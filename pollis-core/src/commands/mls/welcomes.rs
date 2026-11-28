@@ -398,6 +398,20 @@ pub async fn poll_mls_welcomes_inner(state: &Arc<AppState>, user_id: &str, devic
     Ok(())
 }
 
+/// Test-harness only: apply and acknowledge this device's Welcomes and skip the follow-ups
+/// (the post-join catch-up and self-update), so a test can hold a joined lineage stored but
+/// not yet adopted (#2158).
+#[cfg(feature = "test-harness")]
+pub async fn drain_welcomes_without_follow_up(state: &Arc<AppState>, user_id: &str) -> Result<()> {
+    let device_id = state.device_id.lock().await.clone().unwrap_or_default();
+    DRAINING
+        .scope((), async {
+            let _cross_process = state.cross_process_lock().await?;
+            drain_welcomes(state, user_id, &device_id).await.map(|_| ())
+        })
+        .await
+}
+
 /// [`poll_mls_welcomes_inner`] for the unlock (#1959): returns once every Welcome is applied,
 /// acknowledged and its keys adopted, and runs the follow-ups (the post-join self-update, the
 /// KeyPackage top-up, re-joins) in the background. The screen after the unlock needs the groups,

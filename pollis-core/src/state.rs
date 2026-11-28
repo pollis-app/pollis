@@ -143,6 +143,9 @@ pub struct AppState {
     /// (#1960), the unlock's post-join self-update (#1959). [`AppState::settle_background`]
     /// waits for it.
     pub background_work: Arc<std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>>,
+    /// Whether this app's debounced read-cursor push is queued (#1628). Per state, not per
+    /// process, so one device's queued push can never swallow another's.
+    pub read_cursor_push_queued: Arc<std::sync::atomic::AtomicBool>,
     /// Held during a KeyPackage top-up (#1412); `try_lock` so a drain never publishes a second batch.
     pub key_package_refill: Arc<Mutex<()>>,
     /// Last pre-seal missing-device check per conversation (#1571), so a burst of sends checks once,
@@ -229,6 +232,7 @@ impl AppState {
             outbox_awaiting_key: Arc::default(),
             outbox_retrying: Arc::default(),
             background_work: Arc::default(),
+            read_cursor_push_queued: Arc::default(),
             key_package_refill: Arc::new(Mutex::new(())),
             pre_seal_checked: Arc::new(Mutex::new(HashMap::new())),
             outbox_drain: Arc::new(Mutex::new(None)),

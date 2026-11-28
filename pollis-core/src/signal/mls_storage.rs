@@ -45,6 +45,9 @@ pub enum MlsStorageError {
     /// build, or damaged.
     #[error("tree row: unknown layout {0:#04x}")]
     UnknownTreeLayout(u8),
+    /// A compact Tree row with bytes after its tree (#2158): damaged, never read as a tree.
+    #[error("tree row: {0} byte(s) after the tree")]
+    TrailingTreeBytes(usize),
 }
 
 impl From<MlsStorageError> for crate::error::Error {
@@ -85,7 +88,14 @@ pub(crate) mod tree_codec {
     /// Decode a stored Tree row in either encoding.
     pub(crate) fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, MlsStorageError> {
         match bytes {
-            [MAGIC, LAYOUT_POSTCARD_V1, body @ ..] => Ok(postcard::from_bytes(body)?),
+            [MAGIC, LAYOUT_POSTCARD_V1, body @ ..] => {
+                // The body must be exactly one tree: bytes left over mean a damaged row.
+                let (tree, rest) = postcard::take_from_bytes(body)?;
+                if !rest.is_empty() {
+                    return Err(MlsStorageError::TrailingTreeBytes(rest.len()));
+                }
+                Ok(tree)
+            }
             [MAGIC, layout, ..] => Err(MlsStorageError::UnknownTreeLayout(*layout)),
             [MAGIC] => Err(MlsStorageError::UnknownTreeLayout(MAGIC)),
             json => Ok(serde_json::from_slice(json)?),

@@ -344,9 +344,27 @@ const READ_CURSOR_NONCE_LEN: usize = 12;
 /// Without it, reading a busy channel is one signed write per message: amplification and a timing signal.
 const PUSH_DEBOUNCE: Duration = Duration::from_secs(5);
 
-/// Is a debounced push already scheduled?
-/// Process-global: one account per process, and the push reads the table when it fires. One-shot, not a poll.
-static PUSH_SCHEDULED: AtomicBool = AtomicBool::new(false);
+/// The one queued debounced push of an [`AppState`]. Only [`PushSlot::claim`] makes one, and
+/// dropping it frees the slot, so a push that is cancelled (its runtime shut down mid-debounce)
+/// can't leave the slot claimed and swallow every later push.
+struct PushSlot(Arc<AtomicBool>);
+
+impl PushSlot {
+    /// Claim `queued`, or `None` if a push is already queued on it.
+    fn claim(queued: &Arc<AtomicBool>) -> Option<Self> {
+        if queued.swap(true, Ordering::SeqCst) {
+            None
+        } else {
+            Some(PushSlot(Arc::clone(queued)))
+        }
+    }
+}
+
+impl Drop for PushSlot {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
 
 /// Derive this account's cursor-sync key.
 fn derive_cursor_key(account_seed: &[u8], user_id: &str) -> Zeroizing<[u8; 32]> {
@@ -501,16 +519,19 @@ fn schedule_read_cursor_push(state: &Arc<AppState>, user_id: &str) {
     if tokio::runtime::Handle::try_current().is_err() {
         return;
     }
-    if PUSH_SCHEDULED.swap(true, Ordering::SeqCst) {
+    let Some(slot) = PushSlot::claim(&state.read_cursor_push_queued) else {
         return;
-    }
-    let state = Arc::clone(state);
+    };
+    let task_state = Arc::clone(state);
     let user_id = user_id.to_string();
-    tokio::spawn(async move {
+    // Tracked, so `settle_background` (tests, shutdown) waits for the debounced converge
+    // instead of a caller sleeping past the debounce and hoping it landed.
+    state.spawn_background(async move {
+        let state = task_state;
         tokio::time::sleep(PUSH_DEBOUNCE).await;
-        // Cleared BEFORE the push reads the table, so an advance that lands
+        // Freed BEFORE the push reads the table, so an advance that lands
         // during the upload schedules the next one instead of being swallowed.
-        PUSH_SCHEDULED.store(false, Ordering::SeqCst);
+        drop(slot);
         if let Err(e) = converge_read_cursors(&state, &user_id).await {
             crate::diag!("[read-cursor] push failed (will retry on the next advance): {e}");
         }
@@ -527,6 +548,24 @@ pub async fn refresh_read_cursors(user_id: String, state: &Arc<AppState>) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A queued push whose runtime shuts down mid-debounce frees the slot, so the next
+    /// advance still schedules a push; and one state's slot never blocks another's.
+    #[test]
+    fn a_push_cancelled_mid_debounce_frees_the_slot() {
+        let queued = Arc::new(AtomicBool::new(false));
+        let other = Arc::new(AtomicBool::new(false));
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let slot = PushSlot::claim(&queued).expect("the slot starts free");
+        assert!(PushSlot::claim(&queued).is_none(), "one queued push at a time");
+        assert!(PushSlot::claim(&other).is_some(), "another device's push is its own");
+        rt.spawn(async move {
+            let _slot = slot;
+            tokio::time::sleep(Duration::from_secs(3600)).await;
+        });
+        drop(rt);
+        assert!(PushSlot::claim(&queued).is_some(), "the cancelled push left the slot claimed");
+    }
 
     const ME: &str = "u-me";
     const THEM: &str = "u-them";

@@ -64,6 +64,8 @@ pub use welcomes::{
     apply_welcome, poll_mls_welcomes, poll_mls_welcomes_deferring, poll_mls_welcomes_inner, reset_welcome_delivery,
 };
 pub(crate) use welcomes::{drain_owed_welcomes, welcome_drain_may_run_here, welcome_drain_wanted};
+#[cfg(feature = "test-harness")]
+pub use welcomes::drain_welcomes_without_follow_up;
 
 pub use group_state::{
     envelope_lineage, external_join_group, forget_local_mls_group, has_local_group, init_mls_group,

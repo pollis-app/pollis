@@ -91,9 +91,22 @@ const resolve = (page: Page, css: string) =>
     return out;
   }, css);
 
-/** The colour a name paints in: its own colour, with any opacity on the way up multiplied in. */
+/** The colour a name paints in once it has settled: its own colour, with any opacity on the way up
+ *  multiplied in. A name mid-fade-in (the log fading in where its spinner was, #2125) is not a faded
+ *  name, so finite animations and transitions on the way up finish first; endless ones (a blink)
+ *  never do and are left alone. */
 const paintOf = (locator: Locator) =>
-  locator.evaluate((el) => {
+  locator.evaluate(async (el) => {
+    const settling: Promise<unknown>[] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      for (const animation of n.getAnimations()) {
+        if (animation.effect?.getTiming().iterations !== Infinity) {
+          // A cancelled animation rejects `finished`; it has stopped painting either way.
+          settling.push(animation.finished.catch(() => undefined));
+        }
+      }
+    }
+    await Promise.all(settling);
     let opacity = 1;
     for (let n: Element | null = el; n; n = n.parentElement) {
       opacity *= Number(getComputedStyle(n).opacity);
