@@ -175,6 +175,8 @@ pub(crate) fn signature_scheme(suite: Ciphersuite) -> SignatureScheme {
 /// The one way to read a stored group: every production load goes through
 /// [`StoredGroup::read`], so no caller can fold a group it cannot decode into
 /// "no group" and rebuild over it.
+// Built once per load and matched at once; boxing would add an allocation to every load.
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum StoredGroup {
     /// No group: never joined, deleted, or a delete that stopped part way (openmls
     /// reads a group with any row missing as no group). Recovery may rebuild it.
