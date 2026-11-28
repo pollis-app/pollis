@@ -180,12 +180,13 @@ pub(crate) fn apply(
     conversation_id: &str,
 ) -> rusqlite::Result<Applied> {
     let row: Option<(String, Option<String>, Option<String>)> = conn
-        .query_row(
+        .prepare_cached(
             "SELECT sender_id, deleted_at, undecryptable FROM message
              WHERE id = ?1 AND conversation_id = ?2",
-            rusqlite::params![message_id, conversation_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
+        )?
+        .query_row(rusqlite::params![message_id, conversation_id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
         .optional()?;
     let Some((author, deleted_at, undecryptable)) = row else {
         return Ok(Applied::Nothing);

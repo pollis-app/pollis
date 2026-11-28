@@ -5,6 +5,10 @@ use std::sync::Arc;
 use crate::error::Result;
 use crate::state::AppState;
 
+/// The one batched store both the per-epoch hook and the pre-merge sweep use (#2174).
+pub(in crate::commands::messages) mod epoch_store;
+use epoch_store::{store_epoch_run, EpochStore, RunEnvelope, RunSite};
+
 /// One row from `message_envelope`:
 /// `(id, sender_id, ciphertext, reply_to_id, target_message_id, sent_at, type, seq)`.
 ///
@@ -46,7 +50,7 @@ struct ConvIngest {
     newly_delivered: Vec<String>,
 }
 
-/// What one [`decrypt_and_persist_one`] attempt came to (#1312).
+/// What one [`open_and_persist`] attempt came to (#1312).
 #[derive(Debug, PartialEq, Eq)]
 enum Ingested {
     /// Opened — or already held, or nothing to open. Carries the message id
@@ -499,6 +503,25 @@ pub(super) fn into_sealing_order(run: &mut [(usize, usize)], arrival: &[Vec<Opti
     run.sort_by_key(|&(ci, ei)| arrival.get(ci).and_then(|a| a.get(ei)).copied().flatten());
 }
 
+/// An epoch's run, in its order, as [`store_epoch_run`] takes it. An index without decoded bytes
+/// (none by construction) is left out.
+fn run_envelopes<'a>(
+    run: &[(usize, usize)],
+    per_conv: &'a [(String, Vec<EnvelopeRow>)],
+    decoded: &'a HashMap<(usize, usize), Vec<u8>>,
+) -> Vec<RunEnvelope<'a>> {
+    run.iter()
+        .filter_map(|&(ci, ei)| {
+            decoded.get(&(ci, ei)).map(|bytes| RunEnvelope {
+                at: (ci, ei),
+                conversation_id: per_conv[ci].0.as_str(),
+                env: &per_conv[ci].1[ei],
+                bytes,
+            })
+        })
+        .collect()
+}
+
 /// What the committer's sweep ([`sweep_current_epoch`]) persisted, handed back
 /// so the receipts it owes are sent only once the won commit is merged.
 pub(crate) struct SweptEnvelopes {
@@ -553,10 +576,11 @@ pub(crate) async fn sweep_current_epoch(
         .as_ref()
         .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
     let conn = db.conn();
-    let Ok(mut decryptor) = crate::commands::mls::MlsDecryptor::open(conn, mls_group_id) else {
+    // The epoch the staged commit leaves. The run's own load (inside its transaction) decrypts.
+    let Ok(at) = crate::commands::mls::MlsDecryptor::open(conn, mls_group_id).map(|d| d.lineage())
+    else {
         return Ok(swept);
     };
-    let at = decryptor.lineage();
     // Every conversation's envelopes sealed at `at`, decrypted as ONE run in the
     // order they were sealed — the catch-up hook's rule (`into_sealing_order`).
     let mut run: Vec<(usize, usize)> = Vec::new();
@@ -581,17 +605,25 @@ pub(crate) async fn sweep_current_epoch(
         }
     }
     into_sealing_order(&mut run, &arrival);
-    let mut delivered_per_conv: Vec<Vec<String>> = vec![Vec::new(); per_conv.len()];
-    for (ci, ei) in run {
-        let Some(bytes) = decoded.get(&(ci, ei)) else {
-            continue;
-        };
-        let (cid, envs) = &per_conv[ci];
-        if let Ingested::Opened(Some(id)) =
-            decrypt_and_persist_one(conn, &mut decryptor, cid, &envs[ei], bytes, user_id, is_dm)
-        {
-            delivered_per_conv[ci].push(id);
+    let items = run_envelopes(&run, &per_conv, &decoded);
+    let stored = match store_epoch_run(conn, mls_group_id, &items, user_id, is_dm, RunSite::PreMergeSweep)
+    {
+        EpochStore::Stored(stored) => stored,
+        // As before #2174: nothing to sweep with.
+        EpochStore::Unreadable | EpochStore::NoGroup => return Ok(swept),
+        // The commit stays staged (`sweep_before_merge`), so its epoch's keys stay until a pass
+        // has stored every envelope sealed at it.
+        EpochStore::Held(_) => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!(
+                "pre-merge sweep of {mls_group_id}: envelopes sealed at ({}, {}) could not be stored",
+                at.0,
+                at.1
+            )))
         }
+    };
+    let mut delivered_per_conv: Vec<Vec<String>> = vec![Vec::new(); per_conv.len()];
+    for ((ci, _), id) in stored.into_parts().0 {
+        delivered_per_conv[ci].push(id);
     }
     for ((cid, _), delivered) in per_conv.iter().zip(delivered_per_conv) {
         if !delivered.is_empty() {
@@ -677,61 +709,59 @@ async fn ingest_group_envelopes_interleaved(
     let mut newly_delivered: Vec<Vec<String>> = vec![Vec::new(); per_conv.len()];
     {
         let mut on_epoch = |conn: &rusqlite::Connection, generation: i64, epoch: u64| {
+            use crate::commands::mls::EpochFlow;
             // Lexicographic on `(generation, epoch)`: a successor lineage restarts
             // at epoch 0, numerically BELOW the retired lineage's last epoch, so a
             // scalar max would run backwards across a migration.
             let key = (generation, epoch);
-            // One group load per epoch run (#875), valid because every envelope here shares the epoch's key schedule.
-            let opened = by_epoch
-                .get(&key)
-                .map(|indices| (indices, crate::commands::mls::MlsDecryptor::open(conn, mls_group_id)));
-            // Rows that cannot be read (#2158): the epoch is not reached, so no cursor passes
-            // these envelopes and no placeholder is written for them.
-            if let Some((_, Err(crate::commands::mls::NoDecryptor::Unreadable))) = &opened {
-                crate::diag!(
-                    "[ingest] {mls_group_id}: the group at ({generation}, {epoch}) cannot be read \
-                     — holding its envelopes"
-                );
-                return;
-            }
-            max_fired_epoch = Some(max_fired_epoch.map_or(key, |m| m.max(key)));
-            first_fired_epoch.get_or_insert(key);
-            fired.insert(key);
-            if let Some((indices, opened)) = opened {
-                let mut decryptor = match opened {
-                    Ok(decryptor) => decryptor,
-                    // No local group: the epoch counts as reached and these record as failed (#1312).
-                    Err(_) => {
-                        let why = crate::commands::mls::DecryptFailure::no_local_group();
-                        failed.extend(indices.iter().map(|&at| (at, why)));
-                        return;
-                    }
-                };
-                for &(ci, ei) in indices {
-                    // Present for every index in `by_epoch` by construction.
-                    let Some(bytes) = decoded.get(&(ci, ei)) else {
-                        continue;
-                    };
-                    match decrypt_and_persist_one(
-                        conn,
-                        &mut decryptor,
-                        &per_conv[ci].0,
-                        &per_conv[ci].1[ei],
-                        bytes,
-                        user_id,
-                        is_dm,
-                    ) {
-                        Ingested::Opened(Some(delivered_id)) => {
-                            newly_delivered[ci].push(delivered_id);
-                        }
-                        Ingested::Opened(None) => {}
-                        Ingested::Failed(why) => {
-                            failed.insert((ci, ei), why);
-                        }
-                    }
+            let mut reached = |key: (i64, u64)| {
+                max_fired_epoch = Some(max_fired_epoch.map_or(key, |m| m.max(key)));
+                first_fired_epoch.get_or_insert(key);
+                fired.insert(key);
+            };
+            let Some(indices) = by_epoch.get(&key) else {
+                reached(key);
+                return EpochFlow::Continue;
+            };
+            // One group load per chunk of the epoch's run (#875, #2174), valid because every
+            // envelope here shares the epoch's key schedule.
+            let items = run_envelopes(indices, per_conv, &decoded);
+            match store_epoch_run(conn, mls_group_id, &items, user_id, is_dm, RunSite::Replay) {
+                // Rows that cannot be read (#2158): the epoch is not reached, so no cursor passes
+                // these envelopes and no placeholder is written for them.
+                EpochStore::Unreadable => {
+                    crate::diag!(
+                        "[ingest] {mls_group_id}: the group at ({generation}, {epoch}) cannot be read \
+                         — holding its envelopes"
+                    );
+                    EpochFlow::Continue
                 }
-                // Stored: tell a waiting host now, not after the rest of the pass (#1610).
-                super::persisted::note(indices.iter().map(|&(ci, _)| per_conv[ci].0.clone()));
+                // No local group: the epoch counts as reached and these record as failed (#1312).
+                EpochStore::NoGroup => {
+                    reached(key);
+                    let why = crate::commands::mls::DecryptFailure::no_local_group();
+                    failed.extend(indices.iter().map(|&at| (at, why)));
+                    EpochFlow::Continue
+                }
+                EpochStore::Stored(stored) => {
+                    reached(key);
+                    let (delivered, failures) = stored.into_parts();
+                    for ((ci, _), id) in delivered {
+                        newly_delivered[ci].push(id);
+                    }
+                    failed.extend(failures);
+                    EpochFlow::Continue
+                }
+                // #2174: some envelope is neither stored nor recorded. The epoch is NOT reached,
+                // so no cursor passes any envelope sealed at it, and the replay stays here.
+                EpochStore::Held(stored) => {
+                    let (delivered, failures) = stored.into_parts();
+                    for ((ci, _), id) in delivered {
+                        newly_delivered[ci].push(id);
+                    }
+                    failed.extend(failures);
+                    EpochFlow::Hold
+                }
             }
         };
         if let Err(e) = crate::commands::mls::process_pending_commits_inner_with_hook(
@@ -1013,39 +1043,10 @@ fn record_losses(
     }
 }
 
-/// Decrypt one `message` or `edit` envelope at the group's CURRENT epoch and
-/// persist it. Invoked by [`ingest_group_envelopes_interleaved`]'s per-epoch
-/// hook, so the caller has already positioned the local group at this envelope's
-/// epoch.
-/// Infallible: a failure leaves nothing persisted, for a later retry.
-///
-/// Returns the id of a new inbound message (a DM's receipt batch #857, wake news #1628); `None` otherwise.
-/// The ratchet step and the row insert share one savepoint (#1524), so a death can't spend a key without a row.
-fn decrypt_and_persist_one(
-    conn: &rusqlite::Connection,
-    decryptor: &mut crate::commands::mls::MlsDecryptor<'_>,
-    conversation_id: &str,
-    env: &EnvelopeRow,
-    bytes: &[u8],
-    user_id: &str,
-    is_dm: bool,
-) -> Ingested {
-    // #1629: one this device sealed or already opened cannot open again, so it is never tried.
-    if super::ingest_guard::already_held(conn, &env.0) {
-        return Ingested::Opened(None);
-    }
-    #[cfg(feature = "test-harness")]
-    super::ingest_guard::note_attempt(&env.0);
-    let one = OneEnvelope::begin(conn);
-    let out = open_and_persist(conn, decryptor, conversation_id, env, bytes, user_id, is_dm);
-    one.release();
-    out
-}
-
-/// The savepoint [`decrypt_and_persist_one`] holds across one envelope. Rolled
-/// back unless released — on an unwind, and, the case it exists for, never
-/// released at all when the process dies, which SQLite rolls back on the next
-/// open.
+/// The savepoint one envelope runs in (#1524): the ratchet step and the row commit together.
+/// Rolled back unless released — on an unwind, on a failed release, and, the case it exists
+/// for, never released at all when the process dies, which SQLite rolls back on the next open.
+/// Nested inside the chunk's transaction on the batched path ([`epoch_store`]).
 struct OneEnvelope<'c> {
     conn: Option<&'c rusqlite::Connection>,
 }
@@ -1053,24 +1054,19 @@ struct OneEnvelope<'c> {
 impl<'c> OneEnvelope<'c> {
     const SAVEPOINT: &'static str = "SAVEPOINT ingest_envelope";
 
-    fn begin(conn: &'c rusqlite::Connection) -> Self {
-        match conn.execute_batch(Self::SAVEPOINT) {
-            Ok(()) => Self { conn: Some(conn) },
-            // Not fatal: the envelope is still opened, only without the
-            // guarantee — what every pass did before #1524.
-            Err(e) => {
-                crate::diag!("[ingest] could not open the per-envelope savepoint: {e}");
-                Self { conn: None }
-            }
-        }
+    fn begin(conn: &'c rusqlite::Connection) -> rusqlite::Result<Self> {
+        conn.execute_batch(Self::SAVEPOINT)?;
+        Ok(Self { conn: Some(conn) })
     }
 
-    fn release(mut self) {
-        if let Some(conn) = self.conn.take() {
-            if let Err(e) = conn.execute_batch("RELEASE ingest_envelope") {
-                crate::diag!("[ingest] could not release the per-envelope savepoint: {e}");
-            }
+    /// Release the savepoint. A failure leaves it to the drop to roll back, so the caller never
+    /// counts an envelope it did not keep (#2174: this used to report it opened).
+    fn release(&mut self) -> rusqlite::Result<()> {
+        if let Some(conn) = self.conn {
+            conn.execute_batch("RELEASE ingest_envelope")?;
+            self.conn = None;
         }
+        Ok(())
     }
 }
 
@@ -1082,7 +1078,12 @@ impl Drop for OneEnvelope<'_> {
     }
 }
 
-/// The body of [`decrypt_and_persist_one`], inside its savepoint.
+/// Decrypt one `message` or `edit` envelope at the group's CURRENT epoch and persist it, inside
+/// its savepoint ([`OneEnvelope`]). Run by [`epoch_store`] for the per-epoch hook and the
+/// pre-merge sweep, so the caller has already positioned the local group at this envelope's
+/// epoch. A failure leaves nothing persisted, for a later retry.
+///
+/// Returns the id of a new inbound message (a DM's receipt batch #857, wake news #1628); `None` otherwise.
 fn open_and_persist(
     conn: &rusqlite::Connection,
     // The epoch's already-loaded group (#875).
@@ -1172,7 +1173,7 @@ fn open_and_persist(
                         // a real row.
                         // A placeholder's tombstone (an admin delete that reached it) is
                         // kept: the healed row stays deleted (#1735).
-                        let inserted = conn.execute(
+                        let inserted = conn.prepare_cached(
                             "INSERT INTO message
                              (id, conversation_id, sender_id, ciphertext, content, reply_to_id, thread_id, sent_at, link_preview)
                              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
@@ -1184,8 +1185,10 @@ fn open_and_persist(
                                undecryptable = NULL,
                                link_preview = CASE WHEN message.deleted_at IS NULL THEN excluded.link_preview ELSE NULL END
                              WHERE message.undecryptable IS NOT NULL",
-                            rusqlite::params![id, conversation_id, cred_sender, bytes, text, reply_to_id, thread_id, sent_at, link_preview],
-                        );
+                        )
+                        .and_then(|mut stmt| {
+                            stmt.execute(rusqlite::params![id, conversation_id, cred_sender, bytes, text, reply_to_id, thread_id, sent_at, link_preview])
+                        });
                         // The key is spent either way; a row that won't store is a loss to record (#1524).
                         let inserted = match inserted {
                             Ok(n) => n,

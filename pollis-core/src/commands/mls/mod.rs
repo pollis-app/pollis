@@ -70,7 +70,7 @@ pub use group_state::{
     leave_local_mls_group,
     process_pending_commits, process_pending_commits_inner, process_pending_commits_inner_with_hook,
     publish_group_info, try_mls_decrypt, try_mls_decrypt_why, try_mls_encrypt, DecryptFailure,
-    DecryptFailureKind, MlsDecryptor, NoDecryptor, ReplayBound,
+    DecryptFailureKind, EpochFlow, EpochHook, MlsDecryptor, NoDecryptor, ReplayBound,
 };
 // Welcome/external-join interleavings for the flows suite (#1041).
 #[cfg(feature = "test-harness")]

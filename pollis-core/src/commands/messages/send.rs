@@ -766,6 +766,14 @@ mod tests {
 
 /// Test-only hooks (crashes, corruption); compiled out without `test-harness`.
 pub mod test_hooks {
+    /// The batched ingest's faults (#2174).
+    #[cfg(feature = "test-harness")]
+    pub use super::super::ingest::epoch_store::faults::{
+        clear_ingest_faults, end_ingest_transaction, ingest_faults_left, set_ingest_chunk, TxnEnd,
+    };
+    #[cfg(feature = "test-harness")]
+    pub use super::super::ingest::epoch_store::RunSite;
+
     /// Where a simulated process death cuts a send short (#1335).
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Crash {

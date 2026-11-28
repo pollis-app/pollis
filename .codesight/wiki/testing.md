@@ -589,6 +589,16 @@ A placeholder proves a loss is *visible*; the suites also prove there is none.
   `tokio::spawn` and expect a panic. It found a real loss: the spent key was
   persisted while the row was not, and the next pass hit `SecretReuse`. Each
   envelope's decrypt and row now share one savepoint (`ingest::OneEnvelope`).
+- **`flows/batched_ingest.rs`** (#2174): the chunked store's failure path.
+  `test_hooks::end_ingest_transaction(user, RunSite, TxnEnd, skip, times)` ends a
+  chunk's transaction under it (inside an envelope, between two, or at `COMMIT`)
+  the way SQLite does on a full disk; `set_ingest_chunk` shrinks the chunk so a
+  short test crosses boundaries. The tests cover a re-run mid-chunk, a failed DM
+  commit (one delivered receipt each), an epoch that cannot store (it holds: no
+  merge, no cursor move), a failure at epoch N with the commit to N+1 waiting, a
+  real `SQLITE_FULL` (`PRAGMA max_page_count`), a kill mid-chunk (autocommit
+  afterwards, the next write survives a relaunch), and a failing pre-merge sweep
+  (the won commit stays staged), then a rotation, a reconcile and a migration.
 - **`flows/zero_loss.rs`**: each fault and kill point, then
   `zero_loss_soak_multi_device_multi_channel` — two users, three devices (one
   account on a desktop and a phone that is away for long stretches and catches up

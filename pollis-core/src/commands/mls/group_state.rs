@@ -1323,11 +1323,15 @@ pub(crate) async fn process_pending_commits_locked(
 /// Receives `(generation, epoch)`: only the pair is monotone across a migration (#454 P4).
 ///
 /// `bound` is the log head read BEFORE the envelope fetch (#1041); see [`ReplayBound`].
+///
+/// The hook says whether the replay may leave the epoch ([`EpochFlow`]): `Hold` stops it there,
+/// with no further commit and no generation hop, so nothing merges over an epoch whose envelopes
+/// are neither stored nor recorded (#2174).
 pub async fn process_pending_commits_inner_with_hook(
     state: &Arc<AppState>,
     mls_group_id: &str,
     user_id: &str,
-    on_epoch: &mut (dyn FnMut(&rusqlite::Connection, i64, u64) + Send),
+    on_epoch: &mut EpochHook<'_>,
     bound: Option<ReplayBound>,
 ) -> crate::error::Result<()> {
     let _guard = state.mls_group_lock(mls_group_id).await?;
@@ -1394,8 +1398,18 @@ fn nothing_pending(
 /// Hops re-enter the replay with the hook live; bounded because a DS drives it.
 const MAX_GENERATION_HOPS: usize = 4;
 
+/// What a per-epoch hook leaves the replay free to do (#2174).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EpochFlow {
+    /// Every envelope of the epoch is stored or recorded: the replay may move on.
+    Continue,
+    /// Some envelope is neither: the replay stays at this epoch (no commit applied over it, no
+    /// generation hop), and the next pass fires the hook here again.
+    Hold,
+}
+
 /// The per-epoch hook a replay pass may carry.
-type EpochHook<'h> = dyn FnMut(&rusqlite::Connection, i64, u64) + Send + 'h;
+pub type EpochHook<'h> = dyn FnMut(&rusqlite::Connection, i64, u64) -> EpochFlow + Send + 'h;
 
 async fn process_pending_commits_locked_impl(
     state: &Arc<AppState>,
@@ -1513,10 +1527,12 @@ async fn process_one_generation<'h>(
     };
 
     // #418: decrypt the current epoch's envelopes before any commit.
+    // #2174: a hook that holds keeps the pass at this epoch.
+    let mut held = false;
     if let Some(hook) = on_epoch.as_deref_mut() {
         let guard = state.local_db.lock().await;
         if let Some(db) = guard.as_ref() {
-            hook(db.conn(), generation, initial_epoch);
+            held = hook(db.conn(), generation, initial_epoch) == EpochFlow::Hold;
         }
     }
     // Test-harness only: park a replay that holds the lock and knows the epoch it starts from.
@@ -1629,6 +1645,14 @@ async fn process_one_generation<'h>(
     // The epoch a commit that removed our own leaf produced (#1772).
     let mut removed_at: Option<u64> = None;
     for commit in pending {
+        // #2174: the hook could not store this epoch's envelopes; nothing merges over them.
+        if held {
+            crate::diag!(
+                "[mls] process_pending_commits: {mls_group_id} holding at epoch {current_epoch} — \
+                 its envelopes are not stored yet; the next pass retries them (#2174)"
+            );
+            break;
+        }
         // #1041: leave commits at or beyond the bound to the next pass.
         if let Some(b) = bound {
             if !b.admits(generation, commit.epoch as u64) {
@@ -1760,7 +1784,7 @@ async fn process_one_generation<'h>(
             if let Some(hook) = on_epoch.as_deref_mut() {
                 let guard = state.local_db.lock().await;
                 if let Some(db) = guard.as_ref() {
-                    hook(db.conn(), generation, current_epoch);
+                    held = hook(db.conn(), generation, current_epoch) == EpochFlow::Hold;
                 }
             }
         }
@@ -1799,7 +1823,8 @@ async fn process_one_generation<'h>(
     // Only on an ingesting pass: adoption deletes the predecessor's keys.
     // And only when the bound (#1041) allows it.
     let bound_allows_hop = bound.is_none_or(|b| b.allows_generation_beyond(generation));
-    if on_epoch.is_some() && bound_allows_hop {
+    // #2174: adopting a successor discards this lineage's keys, held envelopes included.
+    if on_epoch.is_some() && bound_allows_hop && !held {
         if let Some(new_generation) =
             maybe_advance_generation(state, mls_group_id, user_id, generation).await
         {

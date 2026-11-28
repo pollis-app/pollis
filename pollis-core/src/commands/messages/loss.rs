@@ -122,10 +122,10 @@ pub(crate) fn record_opened_envelope(conn: &rusqlite::Connection, id: &str) {
 }
 
 fn record_known(conn: &rusqlite::Connection, id: &str, kind: &str) {
-    if let Err(e) = conn.execute(
-        "INSERT OR IGNORE INTO known_envelope (id, kind) VALUES (?1, ?2)",
-        rusqlite::params![id, kind],
-    ) {
+    if let Err(e) = conn
+        .prepare_cached("INSERT OR IGNORE INTO known_envelope (id, kind) VALUES (?1, ?2)")
+        .and_then(|mut stmt| stmt.execute(rusqlite::params![id, kind]))
+    {
         crate::diag!("[loss] could not record {kind} envelope {id}: {e}");
     }
 }
@@ -133,12 +133,8 @@ fn record_known(conn: &rusqlite::Connection, id: &str, kind: &str) {
 /// Has this device already accounted for envelope `id` — posted it, or opened
 /// it without keeping a row?
 pub(crate) fn is_known_envelope(conn: &rusqlite::Connection, id: &str) -> bool {
-    conn.query_row(
-        "SELECT 1 FROM known_envelope WHERE id = ?1",
-        rusqlite::params![id],
-        |_| Ok(()),
-    )
-    .optional()
+    conn.prepare_cached("SELECT 1 FROM known_envelope WHERE id = ?1")
+        .and_then(|mut stmt| stmt.query_row(rusqlite::params![id], |_| Ok(())).optional())
     .ok()
     .flatten()
     .is_some()
@@ -158,12 +154,8 @@ pub(crate) fn prune_known_envelopes(conn: &rusqlite::Connection) {
 /// Is there already a real (decrypted) row for this id? A placeholder does not
 /// count — a later successful decrypt replaces it.
 pub(crate) fn has_real_row(conn: &rusqlite::Connection, id: &str) -> bool {
-    conn.query_row(
-        "SELECT 1 FROM message WHERE id = ?1 AND undecryptable IS NULL",
-        rusqlite::params![id],
-        |_| Ok(()),
-    )
-    .optional()
+    conn.prepare_cached("SELECT 1 FROM message WHERE id = ?1 AND undecryptable IS NULL")
+        .and_then(|mut stmt| stmt.query_row(rusqlite::params![id], |_| Ok(())).optional())
     .ok()
     .flatten()
     .is_some()
