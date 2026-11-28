@@ -134,11 +134,18 @@ async fn a_dm_push_answers_what_the_separate_reads_answer() {
             "conversation_id": DM,
             "want_envelopes": true,
             "want_dm": true,
+            // The push asks what a catch-up pass asks of its pending state (#2160).
+            "pending_in_suite": 1,
             "device_id": alice.device_id,
         }),
     )
     .await;
     assert_eq!(got["catch_up"], catch_up, "the catch-up must match /v1/conversations/catch-up");
+    assert_eq!(
+        got["catch_up"]["pending"]["welcome_pending"],
+        serde_json::json!(!got["welcomes"]["welcomes"].as_array().is_some_and(|w| w.is_empty())),
+        "the pending flag agrees with the Welcome read beside it"
+    );
     assert_eq!(got["catch_up"]["envelopes"][0]["id"], "env-1");
 
     let keys = post(
