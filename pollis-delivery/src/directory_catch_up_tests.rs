@@ -462,10 +462,11 @@ async fn the_log_read_answers_the_head_and_group_info_by_their_own_definitions()
             .query("SELECT generation, epoch FROM mls_group_info WHERE conversation_id = 'g'", ())
             .await
             .unwrap();
-        let expected = match rows.next().await.unwrap() {
-            Some(row) => Some(GroupInfoHead { generation: row.get(0).unwrap(), epoch: row.get(1).unwrap() }),
-            None => None,
-        };
+        let expected = rows
+            .next()
+            .await
+            .unwrap()
+            .map(|row| GroupInfoHead { generation: row.get(0).unwrap(), epoch: row.get(1).unwrap() });
         assert_eq!(answer.group_info_head, expected, "log shape {i}");
         // Asked without the pending flag, neither is answered, and the head is unchanged.
         let plain = catch_up_answer(&state, "alice", "a1", &body_2160("c1", false, false, vec![])).await.unwrap();

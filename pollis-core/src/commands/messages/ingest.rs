@@ -473,7 +473,7 @@ async fn catch_up_once(
     } else {
         Vec::new()
     };
-    if delivered.is_empty() && !(post_cursors && !cursors.is_empty()) {
+    if delivered.is_empty() && (!post_cursors || cursors.is_empty()) {
         return Ok((read, PassOutcome::Done(meta)));
     }
     let tail_state = Arc::clone(state);
@@ -663,6 +663,8 @@ pub(crate) async fn sweep_current_epoch(
 /// watermark each conversation may independently advance to.
 ///
 /// Each watermark stops strictly before the first envelope needing a retry (epoch beyond `max_fired_epoch`).
+// The pass's read and the replay's two bounds, each its own input.
+#[allow(clippy::too_many_arguments)]
 async fn ingest_group_envelopes_interleaved(
     state: &Arc<AppState>,
     user_id: &str,
