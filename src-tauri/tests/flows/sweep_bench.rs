@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::concurrent_sweep::stored;
 use crate::harness::{ds_request_mark, ds_requests_since, wipe, DsLatency, TestClient};
 use serial_test::serial;
 
@@ -101,17 +102,6 @@ async fn measured_sweep(bob: &TestClient, label: &str) -> Duration {
     longest_wait
 }
 
-async fn stored(bob: &TestClient, conversation_id: &str) -> i64 {
-    let guard = bob.state.local_db.lock().await;
-    let conn = guard.as_ref().expect("local db open").conn();
-    conn.query_row(
-        "SELECT COUNT(*) FROM message WHERE conversation_id = ?1 AND content LIKE 'backlog %'",
-        rusqlite::params![conversation_id],
-        |r| r.get(0),
-    )
-    .expect("count")
-}
-
 /// The issue's account: 4 groups and 2 DMs, one unread message each, cold then steady.
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
@@ -121,7 +111,7 @@ async fn sweep_bench_six_conversations() {
     measured_sweep(&bob, "cold sweep (4g+2dm)").await;
     measured_sweep(&bob, "steady sweep (4g+2dm)").await;
     for c in &conversations {
-        assert_eq!(stored(&bob, c).await, 1, "{c}");
+        assert_eq!(stored(&bob, c, "backlog").await, 1, "{c}");
     }
     drop((bob, others));
 }
@@ -135,7 +125,7 @@ async fn sweep_bench_backlog() {
     measured_sweep(&bob, "cold sweep, backlog (20g+4dm, 480 env)").await;
     measured_sweep(&bob, "steady sweep (20g+4dm)").await;
     for c in &conversations {
-        assert_eq!(stored(&bob, c).await, 20, "{c}");
+        assert_eq!(stored(&bob, c, "backlog").await, 20, "{c}");
     }
     drop((bob, others));
 }

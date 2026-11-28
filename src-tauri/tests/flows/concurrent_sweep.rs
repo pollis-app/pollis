@@ -52,7 +52,7 @@ async fn tree_has(client: &TestClient, conversation_id: &str, who: &(String, Str
 
 /// Messages from `prefix` stored on `client` for `conversation_id`, read from the local DB
 /// without catching up.
-async fn stored(client: &TestClient, conversation_id: &str, prefix: &str) -> i64 {
+pub(crate) async fn stored(client: &TestClient, conversation_id: &str, prefix: &str) -> i64 {
     let guard = client.state.local_db.lock().await;
     let conn = guard.as_ref().expect("local db open").conn();
     conn.query_row(
