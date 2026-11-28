@@ -154,6 +154,9 @@ pub struct AppState {
     /// KeyPackage rotation) is scoped to its value, so it never acts on a later open's DB or
     /// account.
     pub local_db_epoch: Arc<std::sync::atomic::AtomicU64>,
+    /// Whether this app's debounced read-cursor push is queued (#1628). Per state, not per
+    /// process, so one device's queued push can never swallow another's.
+    pub read_cursor_push_queued: Arc<std::sync::atomic::AtomicBool>,
     /// Held during a KeyPackage top-up (#1412); `try_lock` so a drain never publishes a second batch.
     pub key_package_refill: Arc<Mutex<()>>,
     /// Last pre-seal missing-device check per conversation (#1571), so a burst of sends checks once,
@@ -243,6 +246,7 @@ impl AppState {
             unlock_heal: Arc::default(),
             fresh_local_dbs: Arc::default(),
             local_db_epoch: Arc::default(),
+            read_cursor_push_queued: Arc::default(),
             key_package_refill: Arc::new(Mutex::new(())),
             pre_seal_checked: Arc::new(Mutex::new(HashMap::new())),
             outbox_drain: Arc::new(Mutex::new(None)),
