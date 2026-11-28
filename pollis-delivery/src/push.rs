@@ -1302,6 +1302,10 @@ async fn push_fetch_answer(
         want_dm,
         want_roster: false,
         want_membership_version: false,
+        // The same pending answer and owed cursors a catch-up carries (#2160).
+        pending_in_suite: parsed.count_key_packages_in_suite.filter(|_| want_envelopes),
+        want_blocked: false,
+        advance: parsed.advance.clone(),
         user_id: None,
         device_id: None,
     };

@@ -698,6 +698,13 @@ pub(crate) async fn welcomes_answer(
     })
 }
 
+/// Which `mls_welcome` rows [`pending_welcomes`] returns for the device bound as
+/// `:welcome_user` / `:welcome_device`: undelivered, addressed to it or (legacy) to no device.
+/// The one definition, shared with the catch-up's `welcome_pending` (#2160), so that flag is
+/// true exactly when a drain would find something.
+pub(crate) const PENDING_WELCOME_WHERE: &str = "recipient_id = :welcome_user AND delivered = 0 \
+     AND (recipient_device_id = :welcome_device OR recipient_device_id IS NULL)";
+
 /// The undelivered Welcomes for one `(user, device)`, oldest first, legacy rows included.
 pub async fn pending_welcomes(
     log: &Connection,
@@ -705,13 +712,17 @@ pub async fn pending_welcomes(
     device_id: &str,
 ) -> anyhow::Result<Vec<PendingWelcome>> {
     // `conversation_id` lets the client bind the blob to its row (C1).
+    let sql = format!(
+        "SELECT id, welcome_data, conversation_id FROM mls_welcome \
+         WHERE {PENDING_WELCOME_WHERE} ORDER BY created_at ASC"
+    );
     let mut rows = log
         .query(
-            "SELECT id, welcome_data, conversation_id FROM mls_welcome \
-             WHERE recipient_id = ?1 AND delivered = 0 \
-             AND (recipient_device_id = ?2 OR recipient_device_id IS NULL) \
-             ORDER BY created_at ASC",
-            libsql::params![user_id.to_string(), device_id.to_string()],
+            &sql,
+            libsql::named_params! {
+                ":welcome_user": user_id.to_string(),
+                ":welcome_device": device_id.to_string(),
+            },
         )
         .await?;
     let mut out = Vec::new();

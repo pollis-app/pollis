@@ -39,17 +39,33 @@ pub async fn catch_up(
         Ok(b) => b,
         Err(_) => return Ok(bad_request("invalid body")),
     };
-    let who = match authed_user(&state, &req, parsed.user_id.as_deref()).await? {
-        Ok(u) => u,
+    // The device half comes from the verified signature (#2160): the owed cursors and the
+    // pending Welcomes are keyed on it, as on their own endpoints.
+    let who = match crate::reads::reader(
+        &state,
+        &req,
+        parsed.user_id.as_deref(),
+        Some(parsed.device_id.as_deref().unwrap_or_default()),
+    )
+    .await?
+    {
+        Ok(r) => r,
         Err(resp) => return Ok(resp),
     };
-    let device_id = parsed.device_id.clone().unwrap_or_default();
-    let answer = catch_up_answer(&state, &who, &device_id, &parsed).await?;
+    // With auth on, a body naming a DIFFERENT user is a 403, as `authed_user` refuses it.
+    if let Some(claimed) = parsed.user_id.as_deref() {
+        if state.require_auth && !claimed.is_empty() && claimed != who.user_id {
+            return Ok(axum::response::IntoResponse::into_response(crate::error::AuthRejection::Forbidden));
+        }
+    }
+    let answer = catch_up_answer(&state, &who.user_id, &who.device_id, &parsed).await?;
     Ok(ok_response::<CatchUpBody>(answer))
 }
 
 /// The `/v1/conversations/catch-up` answer for one authenticated user; shared
 /// with `/v1/push/fetch` (#1804).
+///
+/// `device_id` is the verified signing device when the DS enforces auth.
 pub(crate) async fn catch_up_answer(
     state: &AppState,
     who: &str,
@@ -59,39 +75,37 @@ pub(crate) async fn catch_up_answer(
     let who = who.to_string();
     let device_id = device_id.to_string();
 
+    let conn = state.db.conn().await?;
+    // The owed cursors first (#2160), so the envelope read below starts past them.
+    let advanced = Some(apply_advances(&conn, state.require_auth, &who, &device_id, &parsed.advance).await);
+
     // Three round trips, in this order (#2181): (1) everything the main DB
     // decides first, in one read; (2) the log head; (3) the envelopes.
-    let conn = state.db.conn().await?;
     let first = catch_up_probe(&conn, &parsed.conversation_id, &who).await?;
+    let unauthorized = |mls_group_id: String, kind: ConversationKind| CatchUpResponse {
+        authorized: false,
+        mls_group_id,
+        kind,
+        conversation_ids: Vec::new(),
+        envelopes: Vec::new(),
+        dm: None,
+        roster: Vec::new(),
+        head: None,
+        membership_version: None,
+        pending: None,
+        group_info_head: None,
+        blocked: None,
+        advanced,
+    };
     let Some((mls_group_id, kind)) = first.resolved else {
         // Unknown id: unauthorized, never invented.
-        return Ok(CatchUpResponse {
-            authorized: false,
-            mls_group_id: parsed.conversation_id.clone(),
-            kind: ConversationKind::Group,
-            conversation_ids: Vec::new(),
-            envelopes: Vec::new(),
-            dm: None,
-            roster: Vec::new(),
-            head: None,
-            membership_version: None,
-        });
+        return Ok(unauthorized(parsed.conversation_id.clone(), ConversationKind::Group));
     };
 
     // Authorization decides before any envelope query is sent; nothing else
     // the first read found leaves this function for a non-member.
     if !first.member {
-        return Ok(CatchUpResponse {
-            authorized: false,
-            mls_group_id,
-            kind,
-            conversation_ids: Vec::new(),
-            envelopes: Vec::new(),
-            dm: None,
-            roster: Vec::new(),
-            head: None,
-            membership_version: None,
-        });
+        return Ok(unauthorized(mls_group_id, kind));
     }
 
     let conversation_ids = match kind {
@@ -100,12 +114,39 @@ pub(crate) async fn catch_up_answer(
     };
 
     // The log head is read BEFORE the envelopes (#1041), so the client bounds its replay to `head`.
+    let mut pending = None;
+    let mut group_info_head = None;
     let (head, envelopes) = if parsed.want_envelopes {
-        let log = state.log_db.conn().await?;
-        let (generation, epoch) = crate::commit::head(&log, &mls_group_id).await?;
-        let head = LogHead { generation, epoch };
+        let log_read = async {
+            let log = state.log_db.conn().await?;
+            match parsed.pending_in_suite {
+                Some(_) => head_and_pending(&log, &mls_group_id, &who, &device_id).await,
+                None => {
+                    let (generation, epoch) = crate::commit::head(&log, &mls_group_id).await?;
+                    Ok(LogRead { head: LogHead { generation, epoch }, welcome_pending: false, group_info_head: None })
+                }
+            }
+        };
+        // The pool size rides alongside, best-effort, as the Welcome drain reports it (#1412).
+        let pool = async {
+            match parsed.pending_in_suite {
+                Some(suite) => key_package_pool(state, &who, &device_id, suite).await,
+                None => (None, None),
+            }
+        };
+        let (log_read, (unclaimed_key_packages, has_last_resort_key_package)) =
+            tokio::join!(log_read, pool);
+        let log_read = log_read?;
+        if parsed.pending_in_suite.is_some() {
+            pending = Some(DevicePending {
+                welcome_pending: log_read.welcome_pending,
+                unclaimed_key_packages,
+                has_last_resort_key_package,
+            });
+            group_info_head = log_read.group_info_head;
+        }
         let envelopes = fetch_envelopes(&conn, &conversation_ids, &who, &device_id).await?;
-        (Some(head), envelopes)
+        (Some(log_read.head), envelopes)
     } else {
         (None, Vec::new())
     };
@@ -114,6 +155,20 @@ pub(crate) async fn catch_up_answer(
         dm_channel(&conn, &mls_group_id).await?
     } else {
         None
+    };
+
+    // The send's block gate (#2160), over the members just read, by the one block predicate.
+    let blocked = match (&dm, parsed.want_blocked) {
+        (Some(dm), true) => {
+            let others: Vec<String> = dm
+                .members
+                .iter()
+                .map(|m| m.user_id.clone())
+                .filter(|id| id != &who)
+                .collect();
+            Some(!blocked_among(&conn, &who, &others).await?.is_empty())
+        }
+        _ => None,
     };
 
     let roster = if parsed.want_roster {
@@ -138,7 +193,120 @@ pub(crate) async fn catch_up_answer(
         roster,
         head,
         membership_version,
+        pending,
+        group_info_head,
+        blocked,
+        advanced,
     })
+}
+
+/// Apply the owed cursors a catch-up carries (#2160), each through
+/// [`crate::messages::apply_advance_watermark`], the watermark endpoint's own write: the same
+/// identity rule, membership check and `MAX` upsert, so one carried here and one posted there
+/// cannot differ. A refusal (not a member any more, a bad value) counts as processed, as the
+/// endpoint's answer would end it; a database error stops the list, so what follows stays owed.
+/// Returns how many were processed, from the front.
+async fn apply_advances(
+    conn: &Connection,
+    require_auth: bool,
+    who: &str,
+    device_id: &str,
+    advances: &[WatermarkAdvance],
+) -> u32 {
+    let authed = require_auth.then_some((who, device_id));
+    let mut processed = 0u32;
+    for advance in advances.iter().take(MAX_ADVANCES) {
+        let body = crate::messages::WatermarkBody {
+            conversation_id: advance.conversation_id.clone(),
+            user_id: Some(who.to_string()),
+            device_id: device_id.to_string(),
+            last_seq: Some(advance.last_seq),
+            last_fetched_at: advance.last_fetched_at.clone(),
+        };
+        if let Err(e) = crate::messages::apply_advance_watermark(conn, authed, &body).await {
+            tracing::warn!("catch-up: an owed watermark was not applied: {e}");
+            break;
+        }
+        processed += 1;
+    }
+    processed
+}
+
+/// What the catch-up's one log read answers (#2160).
+struct LogRead {
+    head: LogHead,
+    welcome_pending: bool,
+    group_info_head: Option<GroupInfoHead>,
+}
+
+/// The head ([`crate::commit::HEAD_COLUMNS`]), whether a Welcome is pending for this device
+/// anywhere ([`crate::reads::PENDING_WELCOME_WHERE`], the drain's own selection) and the
+/// GroupInfo's position, in ONE statement, so all three are one snapshot of the log: a commit
+/// that added this device and the Welcome it wrote are seen together or not at all.
+async fn head_and_pending(
+    log: &Connection,
+    mls_group_id: &str,
+    user_id: &str,
+    device_id: &str,
+) -> anyhow::Result<LogRead> {
+    let sql = format!(
+        "SELECT {head}, \
+                EXISTS (SELECT 1 FROM mls_welcome WHERE {welcome}), \
+                (SELECT generation FROM mls_group_info WHERE conversation_id = :head_cid), \
+                (SELECT epoch FROM mls_group_info WHERE conversation_id = :head_cid) \
+         FROM {from}",
+        head = crate::commit::HEAD_COLUMNS,
+        welcome = crate::reads::PENDING_WELCOME_WHERE,
+        from = crate::commit::HEAD_FROM,
+    );
+    let mut rows = log
+        .query(
+            &sql,
+            libsql::named_params! {
+                ":head_cid": mls_group_id.to_string(),
+                ":welcome_user": user_id.to_string(),
+                ":welcome_device": device_id.to_string(),
+            },
+        )
+        .await?;
+    let row = rows
+        .next()
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("catch-up log read returned no row"))?;
+    let (generation, epoch) = crate::commit::head_from_row(&row, 0)?;
+    let group_info_head = match (row.get::<Option<i64>>(3)?, row.get::<Option<i64>>(4)?) {
+        (Some(generation), Some(epoch)) => Some(GroupInfoHead { generation, epoch }),
+        _ => None,
+    };
+    Ok(LogRead {
+        head: LogHead { generation, epoch },
+        welcome_pending: row.get::<i64>(2)? != 0,
+        group_info_head,
+    })
+}
+
+/// This device's KeyPackage pool in `suite`, by the drain's own two reads; `(None, None)` when
+/// the count fails, as `/v1/welcomes/fetch` answers it.
+async fn key_package_pool(
+    state: &AppState,
+    user_id: &str,
+    device_id: &str,
+    suite: i64,
+) -> (Option<i64>, Option<bool>) {
+    let counted = async {
+        let main = state.db.conn().await?;
+        let n = crate::account_reads::unclaimed_key_package_count(&main, user_id, device_id, suite).await?;
+        let lr = crate::account_reads::has_last_resort_key_package(&main, user_id, device_id, suite).await?;
+        anyhow::Ok((n, lr))
+    }
+    .await;
+    match counted {
+        Ok((n, lr)) => (Some(n), Some(lr)),
+        Err(e) => {
+            tracing::warn!("catch-up: key-package count failed: {e}");
+            (None, None)
+        }
+    }
 }
 
 /// The user ids that SHOULD have a leaf in this conversation's MLS tree.
@@ -1340,6 +1508,39 @@ pub async fn charge_identifier_lookup(conn: &Connection, user: &str) -> anyhow::
     Ok(used <= IDENTIFIER_LOOKUPS_PER_DAY)
 }
 
+/// Which of `candidates` are in a block relationship with `who`, in either direction, and
+/// direction-blind. The one block predicate: `/v1/directory/users`' `block_check` and the
+/// catch-up's DM `blocked` (#2160) both answer by it.
+pub(crate) async fn blocked_among(
+    conn: &Connection,
+    who: &str,
+    candidates: &[String],
+) -> anyhow::Result<Vec<String>> {
+    let mut blocked = Vec::new();
+    for chunk in candidates.chunks(BIND_CHUNK) {
+        let sql = format!(
+            "SELECT CASE WHEN blocker_id = ?1 THEN blocked_id ELSE blocker_id END \
+             FROM user_block \
+             WHERE (blocker_id = ?1 AND blocked_id IN ({0})) \
+                OR (blocked_id = ?1 AND blocker_id IN ({0}))",
+            placeholders(chunk.len(), 2)
+        );
+        let mut params: Vec<libsql::Value> = Vec::with_capacity(chunk.len() + 1);
+        params.push(who.to_string().into());
+        for id in chunk {
+            params.push(id.clone().into());
+        }
+        let mut rows = conn.query(&sql, params).await?;
+        while let Some(row) = rows.next().await? {
+            let other: String = row.get(0)?;
+            if !blocked.contains(&other) {
+                blocked.push(other);
+            }
+        }
+    }
+    Ok(blocked)
+}
+
 /// POST `/v1/directory/users` — profile hydration and username/email lookup.
 ///
 /// Omits `phone`: nothing renders it, and it is the most re-identifying column.
@@ -1387,28 +1588,7 @@ pub async fn users(State(state): State<AppState>, req: RawRequest) -> Result<Res
         }
     }
 
-    let mut blocked = Vec::new();
-    for chunk in parsed.block_check.chunks(BIND_CHUNK) {
-        let sql = format!(
-            "SELECT CASE WHEN blocker_id = ?1 THEN blocked_id ELSE blocker_id END \
-             FROM user_block \
-             WHERE (blocker_id = ?1 AND blocked_id IN ({0})) \
-                OR (blocked_id = ?1 AND blocker_id IN ({0}))",
-            placeholders(chunk.len(), 2)
-        );
-        let mut params: Vec<libsql::Value> = Vec::with_capacity(chunk.len() + 1);
-        params.push(who.clone().into());
-        for id in chunk {
-            params.push(id.clone().into());
-        }
-        let mut rows = conn.query(&sql, params).await?;
-        while let Some(row) = rows.next().await? {
-            let other: String = row.get(0)?;
-            if !blocked.contains(&other) {
-                blocked.push(other);
-            }
-        }
-    }
+    let blocked = blocked_among(&conn, &who, &parsed.block_check).await?;
 
     Ok(ok_response::<DirectoryUsersBody>(DirectoryUsersResponse {
         users: out,
