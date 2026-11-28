@@ -805,8 +805,8 @@ async fn a_dm_request_shows_the_requester_and_never_a_preview() {
 }
 
 /// #1804: a DM push is answered by ONE request before the preview, not resolve, Welcome
-/// drain, catch-up and key reads one after another; the watermark and the delivered receipt
-/// go after the answer, and still land once the host settles.
+/// drain, catch-up and key reads one after another; the delivered receipt goes after the
+/// answer and still lands once the host settles, and the cursor rides the next request (#2160).
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
 async fn a_dm_push_reads_in_one_request_and_posts_the_rest_after() {
@@ -836,9 +836,11 @@ async fn a_dm_push_reads_in_one_request_and_posts_the_rest_after() {
     for separate in ["/v1/push/resolve", "/v1/welcomes/fetch", "/v1/read/account-keys"] {
         assert!(!paths.iter().any(|p| p == separate), "{separate} was answered by the prefetch: {paths:?}");
     }
-    assert!(paths.iter().any(|p| p == "/v1/watermarks/advance"), "the watermark still advances: {paths:?}");
+    // The cursor is owed (#2160), not posted on its own: the next request carries it.
+    assert!(!paths.iter().any(|p| p == "/v1/watermarks/advance"), "{paths:?}");
 
-    // Nothing is fetched twice: the watermark moved.
+    // Nothing is fetched twice: the next push fetch carried the cursor, and the DS moved it
+    // before it read the envelopes.
     let again = headless(&bob, Some(handle_for(&bob_p.id, &dm, "dm").await), Duration::from_secs(20)).await;
     assert!(items(&again).is_empty(), "{again:?}");
     // (A headless fetch sends no delivered receipt: the device cannot compute a delete

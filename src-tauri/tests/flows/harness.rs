@@ -117,7 +117,8 @@ pub(crate) enum DsFault {
     SendTimesOutUnlanded,
     /// The envelope list arrives, then the commit fetch times out.
     CatchUpTimesOutMidway,
-    /// Everything decrypts, then the cursor report times out.
+    /// A catch-up read (which carries the owed cursors, #2160) lands, then its answer is
+    /// lost: the cursors moved on the DS, the client still owes them and sends them again.
     WatermarkTimesOut,
     /// #1735: one device-list read fails with a 503 (a transient DS error).
     DevicesReadUnavailable,
@@ -545,6 +546,8 @@ pub(crate) struct OldDeliveryService;
 impl OldDeliveryService {
     pub(crate) fn on() -> Self {
         PUSH_FETCH_UNROUTED.store(true, std::sync::atomic::Ordering::SeqCst);
+        // A DS that old predates #2160's catch-up answers too.
+        DS_PREDATES_2160.store(true, std::sync::atomic::Ordering::SeqCst);
         Self
     }
 }
@@ -552,6 +555,7 @@ impl OldDeliveryService {
 impl Drop for OldDeliveryService {
     fn drop(&mut self) {
         PUSH_FETCH_UNROUTED.store(false, std::sync::atomic::Ordering::SeqCst);
+        DS_PREDATES_2160.store(false, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -735,9 +739,15 @@ async fn inject_message_fault(
             take_ds_fault();
             timeout()
         }
-        Some(DsFault::WatermarkTimesOut) if path == pollis_api::messages::WatermarkBody::PATH => {
-            take_ds_fault();
-            timeout()
+        Some(DsFault::WatermarkTimesOut)
+            if path == pollis_api::messages::WatermarkBody::PATH
+                || path == pollis_api::directory::CatchUpBody::PATH =>
+        {
+            let resp = next.run(req).await;
+            if take_ds_fault().is_some() {
+                return timeout();
+            }
+            resp
         }
         Some(DsFault::TransferRequestLandsThenTimesOut)
             if path == pollis_api::history_transfer::RequestTransferBody::PATH =>
