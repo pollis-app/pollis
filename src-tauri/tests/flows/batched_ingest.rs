@@ -81,7 +81,8 @@ async fn reported_cursor(reader: &TestClient, conversation_id: &str) -> Option<i
     }
 }
 
-/// No message envelope at or below `reader`'s reported cursor is missing from its local rows.
+/// No message envelope at or below `reader`'s reported cursor is missing locally: each is a
+/// stored row, or a control frame (a receipt) this device recorded as opened.
 async fn assert_cursor_passes_only_stored_rows(reader: &TestClient, conversation_id: &str) {
     reader.state.settle_background().await;
     let Some(cursor) = reported_cursor(reader, conversation_id).await else {
@@ -101,7 +102,13 @@ async fn assert_cursor_passes_only_stored_rows(reader: &TestClient, conversation
     while let Ok(Some(r)) = rows.next().await {
         passed.push((r.get::<String>(0).expect("id"), r.get::<String>(1).expect("sender")));
     }
-    let held = local_ids(reader, conversation_id).await;
+    let mut held = local_ids(reader, conversation_id).await;
+    {
+        let guard = reader.state.local_db.lock().await;
+        let conn = guard.as_ref().expect("signed in").conn();
+        let mut st = conn.prepare("SELECT id FROM known_envelope").expect("prepare");
+        held.extend(st.query_map([], |r| r.get::<_, String>(0)).expect("query").map(|r| r.expect("row")));
+    }
     let missing: Vec<&String> = passed
         .iter()
         .filter(|(id, sender)| sender != reader.user_id() && !held.contains(id))
@@ -281,7 +288,9 @@ async fn a_full_disk_holds_the_epoch_and_loses_nothing() {
     let _faults = Faults;
     let (alice, bob, group, channel) = pair().await;
     let (start, _) = epoch_of(&bob, &group).await;
-    let at_n = send_n(&alice, &channel, "disk full", 4).await;
+    // Long enough that the epoch cannot fit in the space left inside existing pages.
+    let filler = "x".repeat(1500);
+    let at_n = send_n(&alice, &channel, &format!("disk full {filler}"), 30).await;
     assert!(alice.self_update(&group).await, "alice's rotation must land");
     let after = send_n(&alice, &channel, "room again", 2).await;
     let cursor_before = reported_cursor(&bob, &channel).await;
@@ -295,6 +304,18 @@ async fn a_full_disk_holds_the_epoch_and_loses_nothing() {
         let _: i64 = conn
             .query_row(&format!("PRAGMA max_page_count = {pages}"), [], |r| r.get(0))
             .expect("cap the file");
+        // Use up every free page under the cap: the disk is now full.
+        conn.execute_batch("CREATE TABLE IF NOT EXISTS batched_ingest_fill (b BLOB)")
+            .expect("fill table");
+        let mut filled = 0;
+        while conn
+            .execute("INSERT INTO batched_ingest_fill VALUES (randomblob(4000))", [])
+            .is_ok()
+        {
+            filled += 1;
+        }
+        assert!(conn.is_autocommit());
+        let _ = filled;
     }
     bob.ingest_channel(&channel).await;
     bob.state.settle_background().await;
@@ -318,6 +339,7 @@ async fn a_full_disk_holds_the_epoch_and_loses_nothing() {
         let _: i64 = conn
             .query_row("PRAGMA max_page_count = 1073741823", [], |r| r.get(0))
             .expect("lift the cap");
+        conn.execute_batch("DROP TABLE batched_ingest_fill").expect("free the space");
     }
     let all: Vec<String> = at_n.iter().chain(&after).cloned().collect();
     assert_once("bob", &bob.fetch_channel_messages(&channel).await, &all);
