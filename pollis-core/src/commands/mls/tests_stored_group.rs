@@ -94,8 +94,8 @@ fn fingerprint(db: &rusqlite::Connection, conv: &str) -> (Vec<u8>, u64, Vec<Vec<
 
 // --- encoding --------------------------------------------------------------------------
 
-/// Writes the golden fixtures. Run by hand only when the fixtures must change (a new
-/// layout byte):
+/// Writes the golden fixtures (the JSON fixture is the tree re-encoded as JSON, the form an
+/// older build wrote). Run by hand only when the fixtures must change (a new layout byte):
 /// `cargo test -p pollis-core --lib regenerate_tree_fixtures -- --ignored`.
 #[test]
 #[ignore]
@@ -105,8 +105,8 @@ fn regenerate_tree_fixtures() {
     create_group(&alice, conv, "alice");
     let kp = gen_key_package(&bob, "bob");
     add_member_to_group(&alice, conv, &kp);
-    let json = get_row(&alice, LABEL_TREE, conv).expect("tree row");
-    let tree: TreeSync = tree_codec::decode(&json).unwrap();
+    let tree: TreeSync = tree_codec::decode(&get_row(&alice, LABEL_TREE, conv).expect("tree row")).unwrap();
+    let json = serde_json::to_vec(&tree).unwrap();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/signal/fixtures");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("tree_v1.json"), &json).unwrap();
@@ -163,8 +163,9 @@ fn a_json_tree_row_never_starts_with_the_prefix() {
     assert_eq!(TREE_FIXTURE_COMPACT[..2], [tree_codec::MAGIC, tree_codec::LAYOUT_POSTCARD_V1]);
 }
 
-/// Release N reads a compact Tree row: the same tree hash, epoch and members as from JSON,
-/// and the group still works. Its next commit writes the row back as JSON (N writes JSON).
+/// A compact Tree row loads the same group as JSON: the same tree, epoch and members, and
+/// the group still works. A JSON row an older build left is rewritten compact by its next
+/// commit.
 #[test]
 fn a_compact_tree_row_loads_the_same_group_as_json() {
     let conv = "01JTREECOMPACTROUNDTRIP000";
@@ -173,19 +174,33 @@ fn a_compact_tree_row_loads_the_same_group_as_json() {
     let before = fingerprint(&bob, conv);
     let json = get_row(&bob, LABEL_TREE, conv).unwrap();
 
+    assert_eq!(json[0], tree_codec::MAGIC, "this build writes the compact layout");
     let tree: TreeSync = tree_codec::decode(&json).unwrap();
-    set_row(&bob, LABEL_TREE, conv, &tree_codec::encode_compact(&tree).unwrap());
-    assert_eq!(get_row(&bob, LABEL_TREE, conv).unwrap()[0], tree_codec::MAGIC);
-    assert_eq!(fingerprint(&bob, conv), before, "compact and JSON load the same group");
+    set_row(&bob, LABEL_TREE, conv, &serde_json::to_vec(&tree).unwrap());
+    assert_eq!(fingerprint(&bob, conv), before, "JSON and compact load the same group");
 
     // Still a working group: it seals a message and applies a commit.
     assert!(try_mls_encrypt(&bob, conv, b"over a compact tree").is_some(), "seals");
     assert!(matches!(apply_one(&bob, conv, 1, &commit2), CommitApply::Applied { .. }));
-    assert_ne!(
+    assert_eq!(
         get_row(&bob, LABEL_TREE, conv).unwrap()[0],
         tree_codec::MAGIC,
-        "this release writes JSON: the commit rewrote the row as JSON"
+        "the commit rewrote the older build's JSON row compact"
     );
+}
+
+/// Only the Tree row is compact: the join config (an untagged field postcard cannot read)
+/// and every other entity stay JSON.
+#[test]
+fn only_the_tree_row_is_written_compact() {
+    let conv = "01JTREECOMPACTONLYTREE0000";
+    let db = make_db();
+    create_group(&db, conv, "alice");
+    assert_eq!(get_row(&db, LABEL_TREE, conv).unwrap()[..2], [tree_codec::MAGIC, tree_codec::LAYOUT_POSTCARD_V1]);
+    for label in [LABEL_CONTEXT, LABEL_STATE, b"MlsGroupJoinConfig".as_slice()] {
+        let row = get_row(&db, label, conv).expect("row");
+        assert!(serde_json::from_slice::<serde_json::Value>(&row).is_ok(), "{} is JSON", String::from_utf8_lossy(label));
+    }
 }
 
 /// Every unreadable shape reads as `Unreadable`, never `Absent`, and a missing tree as `Absent`.
