@@ -17,7 +17,8 @@ use super::device::{AddedLeaf, IdentityDirectory, LeafVerdict};
 use super::generation::{local_generation, mls_group_id, set_local_generation};
 use super::provider::{
     current_suite, load_stored_group, load_stored_group_at, parse_credential_device_id,
-    parse_credential_user_id, signature_scheme, store_only, MlsProvider, PollisProvider,
+    parse_credential_user_id, signature_scheme, store_only, GroupHead, MlsProvider, PollisProvider,
+    StoredGroup,
 };
 
 /// Test-harness rendezvous points inside the join and commit paths.
@@ -100,16 +101,24 @@ pub async fn publish_group_info(
     state: &Arc<AppState>,
     conversation_id: &str,
 ) -> crate::error::Result<()> {
+    publish_group_info_reporting(state, conversation_id).await.map(|_| ())
+}
+
+/// [`publish_group_info`], saying whether a GroupInfo was posted (`false`: nothing to publish).
+async fn publish_group_info_reporting(
+    state: &Arc<AppState>,
+    conversation_id: &str,
+) -> crate::error::Result<bool> {
     // Sync scope: nothing !Send crosses await.
     let device_id_opt = state.device_id.lock().await.clone();
     let Some(device_id) = device_id_opt else {
-        return Ok(());
+        return Ok(false);
     };
 
     let exported: Option<(i64, u64, Vec<u8>)> = {
         let guard = state.local_db.lock().await;
         let Some(db) = guard.as_ref() else {
-            return Ok(());
+            return Ok(false);
         };
         let generation = local_generation(db.conn(), conversation_id);
         let provider = PollisProvider::new(db.conn());
@@ -118,7 +127,7 @@ pub async fn publish_group_info(
     };
 
     let Some((generation, epoch, bytes)) = exported else {
-        return Ok(());
+        return Ok(false);
     };
 
     // W4 seam: route through the DS (sole writer), like `submit_commit`.
@@ -139,7 +148,7 @@ pub async fn publish_group_info(
         )));
     }
 
-    Ok(())
+    Ok(true)
 }
 
 /// Export the current `GroupInfo` for `conversation_id` as `(epoch, tls_bytes)`.
@@ -264,13 +273,15 @@ pub(super) fn group_info_head_of(
 ///
 /// Called on every group-touching pass; one read for healthy groups.
 async fn ensure_group_info_published(state: &Arc<AppState>, conversation_id: &str) {
+    // The head alone (#2158): the publish below loads the group, and publishes nothing (and
+    // confirms nothing) when it cannot. A staged commit has no GroupInfo to publish (#1079).
     let local_head = {
         let guard = state.local_db.lock().await;
         let Some(db) = guard.as_ref() else { return };
         let generation = local_generation(db.conn(), conversation_id);
-        match load_stored_group_at(db.conn(), conversation_id, generation) {
-            Some(g) => (generation, g.epoch().as_u64()),
-            None => return,
+        match GroupHead::read(db.conn(), conversation_id, generation) {
+            Some(head) if !head.pending_commit() => head.position(),
+            _ => return,
         }
     };
 
@@ -287,7 +298,7 @@ async fn ensure_group_info_published(state: &Arc<AppState>, conversation_id: &st
     .await
     else {
         // Unreadable: treat the GroupInfo as absent, so we republish (a missed heal is worse).
-        if let Err(e) = publish_group_info(state, conversation_id).await {
+        if let Err(e) = publish_group_info_reporting(state, conversation_id).await {
             crate::diag!(
                 "[mls] ensure_group_info_published: republish for {conversation_id} failed: {e}"
             );
@@ -303,8 +314,11 @@ async fn ensure_group_info_published(state: &Arc<AppState>, conversation_id: &st
         return;
     }
 
-    match publish_group_info(state, conversation_id).await {
-        Ok(_) => confirm_group_info(state, conversation_id, local_head),
+    match publish_group_info_reporting(state, conversation_id).await {
+        Ok(true) => confirm_group_info(state, conversation_id, local_head),
+        // Nothing exported (the group did not load, or a commit was staged since): the next
+        // pass looks again.
+        Ok(false) => {}
         Err(e) => crate::diag!(
             "[mls] ensure_group_info_published: republish for {conversation_id} \
              (local head {local_head:?}, published {published:?}) failed: {e}"
@@ -357,6 +371,8 @@ enum ExternalJoinResult {
     DeferredToWelcome,
     /// A CONFIRMED group is already held (#1220); building another branch would discard it.
     AlreadyMember,
+    /// The lineage's stored group cannot be read (#2158); it is held as is, never replaced.
+    Unreadable,
 }
 
 /// Body of [`external_join_group`]. Assumes the caller already holds the
@@ -375,6 +391,7 @@ pub(crate) async fn external_join_group_inner(
             // A Welcome became available: defer to `apply_welcome`.
             ExternalJoinResult::DeferredToWelcome => return Ok(()),
             // Already in, by another path (#1220). Success: nothing to join.
+            ExternalJoinResult::Unreadable => return Ok(()),
             ExternalJoinResult::AlreadyMember => {
                 crate::diag!(
                     "[mls] external_join_group: {conversation_id} already has a confirmed local \
@@ -521,7 +538,18 @@ async fn external_join_attempt(
             crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
         })?;
         // Already a member by another path (#1220), checked under the build's guard.
-        let stored = load_stored_group_at(db.conn(), conversation_id, stored_generation).is_some();
+        let stored = match load_stored_group_at(db.conn(), conversation_id, stored_generation) {
+            StoredGroup::Loaded(_) => true,
+            StoredGroup::Absent => false,
+            // Never build over rows this build cannot read (#2158).
+            StoredGroup::Unreadable(why) => {
+                crate::diag!(
+                    "[mls] external_join: {conversation_id} generation {stored_generation} holds \
+                     a group this build cannot read ({why}) — not joining over it"
+                );
+                return Ok(ExternalJoinResult::Unreadable);
+            }
+        };
         let unconfirmed =
             super::join_branch::is_unconfirmed(db.conn(), conversation_id, stored_generation);
         if !super::join_branch::external_join_may_replace(stored, unconfirmed) {
@@ -862,7 +890,18 @@ where
     )?;
 
     // Drop only our own leftover branch for THIS lineage, NEVER a confirmed group (#1220) or a predecessor.
-    if let Ok(Some(mut old)) = MlsGroup::load(provider.storage(), &group_id) {
+    let old = match StoredGroup::read(provider.storage(), &group_id) {
+        StoredGroup::Loaded(old) => Some(old),
+        StoredGroup::Absent => None,
+        // Never build over rows this build cannot read (#2158).
+        StoredGroup::Unreadable(why) => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!(
+                "external join for {conversation_id} generation {generation}: the stored group \
+                 cannot be read ({why}) — refusing to replace it"
+            )));
+        }
+    };
+    if let Some(mut old) = old {
         let unconfirmed =
             super::join_branch::is_unconfirmed(provider.raw_conn(), conversation_id, generation);
         if !super::join_branch::external_join_may_replace(true, unconfirmed) {
@@ -944,8 +983,18 @@ where
     let group_id = mls_group_id(conversation_id, generation);
 
     // Delete any stale group with this lineage's ID (repair); a predecessor is untouched.
-    if let Ok(Some(mut old)) = MlsGroup::load(provider.storage(), &group_id) {
-        let _ = old.delete(provider.storage());
+    match StoredGroup::read(provider.storage(), &group_id) {
+        StoredGroup::Loaded(mut old) => {
+            let _ = old.delete(provider.storage());
+        }
+        StoredGroup::Absent => {}
+        // Never create over rows this build cannot read (#2158).
+        StoredGroup::Unreadable(why) => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!(
+                "create mls group: {conversation_id} generation {generation} holds a group this \
+                 build cannot read ({why}) — refusing to replace it"
+            )));
+        }
     }
 
     let config = MlsGroupCreateConfig::builder()
@@ -1023,11 +1072,17 @@ where
 {
     let group_id = mls_group_id(conversation_id, generation);
 
-    let mut group = MlsGroup::load(provider.storage(), &group_id)
-        .map_err(|e| crate::error::Error::Other(anyhow::anyhow!("mls load: {e}")))?
-        .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!(
-            "MLS group not found for conversation {conversation_id}"
-        )))?;
+    let mut group = match StoredGroup::read(provider.storage(), &group_id) {
+        StoredGroup::Loaded(group) => group,
+        StoredGroup::Absent => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!(
+                "MLS group not found for conversation {conversation_id}"
+            )))
+        }
+        StoredGroup::Unreadable(why) => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!("mls load: {why}")))
+        }
+    };
     super::provider::upgrade_sender_ratchet(&mut group, provider.storage());
 
     let signer = own_signer(provider, &group)?;
@@ -1086,7 +1141,7 @@ pub async fn leave_local_mls_group(state: &Arc<AppState>, group_id: &str) -> cra
         let guard = state.local_db.lock().await;
         if let Some(db) = guard.as_ref() {
             let generation = local_generation(db.conn(), group_id);
-            if let Some(group) = load_stored_group_at(db.conn(), group_id, generation) {
+            if let StoredGroup::Loaded(group) = load_stored_group_at(db.conn(), group_id, generation) {
                 super::join_branch::mark_left(
                     db.conn(),
                     group_id,
@@ -1114,11 +1169,23 @@ pub(super) async fn forget_local_mls_group_at(
     let db = guard.as_ref().ok_or_else(|| {
         crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
     })?;
-    if let Some(mut group) = load_stored_group_at(db.conn(), group_id, generation) {
-        // Leaving a lineage leaves its epoch: keep the file KEK, as every merge does.
-        crate::commands::file_keys::keep_epoch_kek(&PollisProvider::new(db.conn()), &group);
-        group.delete(&store_only(db.conn()))
-            .map_err(|e| crate::error::Error::Other(anyhow::anyhow!("mls delete group: {e}")))?;
+    match load_stored_group_at(db.conn(), group_id, generation) {
+        StoredGroup::Loaded(mut group) => {
+            // Leaving a lineage leaves its epoch: keep the file KEK, as every merge does.
+            crate::commands::file_keys::keep_epoch_kek(&PollisProvider::new(db.conn()), &group);
+            group.delete(&store_only(db.conn())).map_err(|e| {
+                crate::error::Error::Other(anyhow::anyhow!("mls delete group: {e}"))
+            })?;
+        }
+        StoredGroup::Absent => {}
+        // Held as is (#2158): nothing here can say what it would delete.
+        StoredGroup::Unreadable(why) => {
+            crate::diag!(
+                "[mls] forget: {group_id} generation {generation} cannot be read ({why}) — \
+                 keeping its rows"
+            );
+            return Ok(());
+        }
     }
     // Whatever was stored is gone, branch or not (#1220).
     super::join_branch::clear(db.conn(), group_id, generation);
@@ -1145,13 +1212,18 @@ pub(super) async fn forget_unconfirmed_branch(
         );
         return;
     }
-    if let Some(mut group) = load_stored_group_at(db.conn(), conversation_id, generation) {
-        if let Err(e) = group.delete(&store_only(db.conn())) {
-            crate::diag!(
-                "[mls] could not delete the doomed external-join branch for {conversation_id}: {e}"
-            );
-            return;
+    match load_stored_group_at(db.conn(), conversation_id, generation) {
+        StoredGroup::Loaded(mut group) => {
+            if let Err(e) = group.delete(&store_only(db.conn())) {
+                crate::diag!(
+                    "[mls] could not delete the doomed external-join branch for {conversation_id}: {e}"
+                );
+                return;
+            }
         }
+        StoredGroup::Absent => {}
+        // Held as is (#2158).
+        StoredGroup::Unreadable(_) => return,
     }
     super::join_branch::clear(db.conn(), conversation_id, generation);
 }
@@ -1352,18 +1424,29 @@ async fn process_one_generation<'h>(
     mut on_epoch: Option<&mut EpochHook<'h>>,
     bound: Option<ReplayBound>,
 ) -> crate::error::Result<bool> {
-    let (generation, has_group) = {
+    // A full load, never the head (#2158): it chooses between replaying and recovering, and
+    // rows whose tree is missing must recover, not replay.
+    let (generation, stored) = {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref().ok_or_else(|| {
             crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
         })?;
         let generation = local_generation(db.conn(), mls_group_id);
-        (
-            generation,
-            load_stored_group_at(db.conn(), mls_group_id, generation).map(|g| g.epoch().as_u64()),
-        )
+        let stored = match load_stored_group_at(db.conn(), mls_group_id, generation) {
+            StoredGroup::Loaded(group) => Some(group.epoch().as_u64()),
+            StoredGroup::Absent => None,
+            // Holds the whole pass: no hook, so no watermark moves; no join over it.
+            StoredGroup::Unreadable(why) => {
+                crate::diag!(
+                    "[mls] process_pending_commits: {mls_group_id} generation {generation} \
+                     cannot be read ({why}) — holding: nothing replayed, joined or advanced"
+                );
+                return Ok(false);
+            }
+        };
+        (generation, stored)
     };
-    let initial_epoch = match has_group {
+    let initial_epoch = match stored {
         Some(epoch) => epoch,
         None => {
             // No local group: arbitrate Welcome vs external join through the Kani-proved I6 gate (`invariants::join_recovery`); a revoked or removed member stays out.
@@ -1660,6 +1743,8 @@ async fn process_one_generation<'h>(
                     recover = Some(reason);
                     break;
                 }
+                // Held (#2158); the gate below sees the same rows and holds too.
+                CommitApply::Unreadable => break,
             }
         };
 
@@ -1702,13 +1787,10 @@ async fn process_one_generation<'h>(
     {
         let guard = state.local_db.lock().await;
         if let Some(db) = guard.as_ref() {
-            if let Some(mut group) = load_stored_group_at(db.conn(), mls_group_id, generation) {
-                if group.pending_commit().is_some() {
-                    crate::diag!(
-                        "[mls] process_pending_commits: clearing a dangling pending commit for {mls_group_id} (never landed) to avoid a phantom-epoch merge"
-                    );
-                    let _ = group.clear_pending_commit(&store_only(db.conn()));
-                }
+            if clear_dangling_commit(db.conn(), mls_group_id, generation) {
+                crate::diag!(
+                    "[mls] process_pending_commits: cleared a dangling pending commit for {mls_group_id} (never landed) to avoid a phantom-epoch merge"
+                );
             }
         }
     }
@@ -1747,13 +1829,22 @@ async fn process_one_generation<'h>(
     }
 
     // Recover if the group is gone OR a commit asked us to (#680), so a wedge is never mistaken for caught-up.
-    let group_exists = {
+    // A full load (#2158): rows whose tree is missing are no group and recover; rows that
+    // cannot be read hold, whatever the replay asked for.
+    let (group_exists, unreadable) = {
         let guard = state.local_db.lock().await;
-        guard.as_ref().is_some_and(|db| {
-            load_stored_group_at(db.conn(), mls_group_id, generation).is_some()
-        })
+        match guard.as_ref().map(|db| load_stored_group_at(db.conn(), mls_group_id, generation)) {
+            Some(StoredGroup::Loaded(_)) => (true, false),
+            Some(StoredGroup::Unreadable(_)) => (false, true),
+            Some(StoredGroup::Absent) | None => (false, false),
+        }
     };
-    if !group_exists || recover.is_some() {
+    if unreadable {
+        crate::diag!(
+            "[mls] process_pending_commits: {mls_group_id} generation {generation} cannot be \
+             read — holding instead of recovering"
+        );
+    } else if !group_exists || recover.is_some() {
         // Unless revoked or removed (fuzzer finding #2).
         // Re-read the gates: a commit may just have removed us.
         let gates = super::ds_reads::conversation_snapshot(
@@ -1802,6 +1893,27 @@ async fn process_one_generation<'h>(
     Ok(false)
 }
 
+/// Clear a commit left staged by an interrupted submit (#411); whether one was cleared.
+///
+/// The head says whether one is staged (#2158); only then is the group loaded. A group that
+/// does not load is left exactly as it is.
+pub(super) fn clear_dangling_commit(
+    conn: &rusqlite::Connection,
+    mls_group_id: &str,
+    generation: i64,
+) -> bool {
+    if !GroupHead::read(conn, mls_group_id, generation).is_some_and(GroupHead::pending_commit) {
+        return false;
+    }
+    let StoredGroup::Loaded(mut group) = load_stored_group_at(conn, mls_group_id, generation) else {
+        return false;
+    };
+    if group.pending_commit().is_none() {
+        return false;
+    }
+    group.clear_pending_commit(&store_only(conn)).is_ok()
+}
+
 /// Adopt a newer suite generation for `mls_group_id` if one exists.
 ///
 /// Two ways a device learns it has been migrated, tried in order:
@@ -1820,9 +1932,25 @@ async fn maybe_advance_generation(
     let stored_successor = {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref()?;
-        (1..=MAX_GENERATION_HOPS as i64)
-            .map(|hop| generation + hop)
-            .find(|g| load_stored_group_at(db.conn(), mls_group_id, *g).is_some())
+        let mut found = None;
+        for successor in (1..=MAX_GENERATION_HOPS as i64).map(|hop| generation + hop) {
+            match load_stored_group_at(db.conn(), mls_group_id, successor) {
+                StoredGroup::Loaded(_) => {
+                    found = Some(successor);
+                    break;
+                }
+                StoredGroup::Absent => {}
+                // No hop past rows this build cannot read (#2158), not even by external join.
+                StoredGroup::Unreadable(why) => {
+                    crate::diag!(
+                        "[mls] process_pending_commits: {mls_group_id} generation {successor} \
+                         cannot be read ({why}) — staying on {generation}"
+                    );
+                    return None;
+                }
+            }
+        }
+        found
     };
     if let Some(successor) = stored_successor {
         // Confirm against the log: a migration that lost its CAS leaves a group on a generation that never opened.
@@ -1912,8 +2040,6 @@ pub(super) async fn adopt_generation_locked(
 pub(super) enum RecoverReason {
     /// The stored group is gone (never built, or already deleted).
     GroupMissing,
-    /// The stored group failed to load from storage.
-    GroupLoadFailed,
     /// The commit bytes did not TLS-deserialize (corrupt / truncated row).
     MalformedCommit,
     /// The deserialized message was not a protocol message.
@@ -1950,6 +2076,8 @@ pub(super) enum CommitApply {
     },
     /// Must rebuild; `apply_one_commit` already deleted the local group.
     Recover(RecoverReason),
+    /// The stored group cannot be read (#2158): nothing applied, nothing deleted; the pass holds.
+    Unreadable,
 }
 
 /// Map an openmls `process_message` error to the recovery it warrants.
@@ -2011,15 +2139,16 @@ where
     C: openmls_traits::crypto::OpenMlsCrypto + openmls_traits::random::OpenMlsRand,
 {
     let group_id = super::generation::mls_group_id(mls_group_id, generation);
-    let mut group = match MlsGroup::load(provider.storage(), &group_id) {
-        Ok(Some(g)) => g,
-        Ok(None) => {
+    let mut group = match StoredGroup::read(provider.storage(), &group_id) {
+        StoredGroup::Loaded(g) => g,
+        StoredGroup::Absent => {
             crate::diag!("[mls] process_pending_commits: no local group for {mls_group_id} gen {generation} at epoch {commit_epoch} — recovering via external-join");
             return CommitApply::Recover(RecoverReason::GroupMissing);
         }
-        Err(e) => {
-            crate::diag!("[mls] process_pending_commits: mls load failed for {mls_group_id}: {e} — recovering via external-join");
-            return CommitApply::Recover(RecoverReason::GroupLoadFailed);
+        // Held, never rebuilt (#2158).
+        StoredGroup::Unreadable(why) => {
+            crate::diag!("[mls] process_pending_commits: {mls_group_id} gen {generation} cannot be read ({why}) — holding at epoch {commit_epoch}");
+            return CommitApply::Unreadable;
         }
     };
 
@@ -2309,8 +2438,10 @@ async fn report_applied_epoch(state: &Arc<AppState>, mls_group_id: &str, user_id
         let guard = state.local_db.lock().await;
         guard.as_ref().and_then(|db| {
             let generation = local_generation(db.conn(), mls_group_id);
-            load_stored_group_at(db.conn(), mls_group_id, generation)
-                .map(|g| (generation, g.epoch().as_u64()))
+            match load_stored_group_at(db.conn(), mls_group_id, generation) {
+                StoredGroup::Loaded(g) => Some((generation, g.epoch().as_u64())),
+                StoredGroup::Absent | StoredGroup::Unreadable(_) => None,
+            }
         })
     };
     if let Some((generation, epoch)) = head {
@@ -2343,11 +2474,14 @@ pub async fn process_pending_commits(
     crate::commands::messages::catch_up_mls_group_interleaved(state, &mls_group_id, &user_id).await
 }
 
-/// Check whether an MLS group exists in the local database.
+/// Check whether an MLS group is held in the local database: stored AND readable.
+///
+/// A group this build cannot read is `false` here, and every path that would act on that
+/// (replay, external join, Welcome, forget) holds it as is on its own (#2158).
 ///
 /// Use this, not `try_mls_encrypt(..).is_none()`, which is also `None` while a commit is staged (#1079).
 pub fn has_local_group(conn: &rusqlite::Connection, conversation_id: &str) -> bool {
-    load_stored_group(conn, conversation_id).is_some()
+    matches!(load_stored_group(conn, conversation_id), StoredGroup::Loaded(_))
 }
 
 /// Try to encrypt `plaintext` with the MLS group for `conversation_id`.
@@ -2407,7 +2541,7 @@ pub fn try_mls_decrypt_why(
     conversation_id: &str,
     ciphertext: &[u8],
 ) -> std::result::Result<(Vec<u8>, String), DecryptFailure> {
-    let Some(mut decryptor) = MlsDecryptor::open(conn, conversation_id) else {
+    let Ok(mut decryptor) = MlsDecryptor::open(conn, conversation_id) else {
         return Err(DecryptFailure::no_local_group());
     };
     decryptor.decrypt(ciphertext)
@@ -2575,19 +2709,35 @@ pub(super) fn classify_decrypt_error<S>(e: &ProcessMessageError<S>) -> DecryptFa
 /// **Safe:** decrypting mutates only the secret tree, which openmls persists inside `process_message`, so a held group equals a reloaded one.
 ///
 /// **Must NOT span a commit**: one per `on_epoch` firing, dropped before the next commit.
+/// Why [`MlsDecryptor::open`] has nothing to open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoDecryptor {
+    /// No group is stored for the conversation.
+    NoGroup,
+    /// A group is stored and cannot be read (#2158): its epoch is not reached, nothing is
+    /// recorded against it.
+    Unreadable,
+}
+
 pub struct MlsDecryptor<'a> {
     provider: PollisProvider<'a>,
     group: MlsGroup,
 }
 
 impl<'a> MlsDecryptor<'a> {
-    /// Load the conversation's live group, or `None` when this device has none.
-    pub fn open(conn: &'a rusqlite::Connection, conversation_id: &str) -> Option<Self> {
-        let group = load_stored_group(conn, conversation_id)?;
-        Some(Self {
-            provider: PollisProvider::new(conn),
-            group,
-        })
+    /// Load the conversation's live group, or say why there is none to open.
+    pub fn open(
+        conn: &'a rusqlite::Connection,
+        conversation_id: &str,
+    ) -> std::result::Result<Self, NoDecryptor> {
+        match load_stored_group(conn, conversation_id) {
+            StoredGroup::Loaded(group) => Ok(Self {
+                provider: PollisProvider::new(conn),
+                group,
+            }),
+            StoredGroup::Absent => Err(NoDecryptor::NoGroup),
+            StoredGroup::Unreadable(_) => Err(NoDecryptor::Unreadable),
+        }
     }
 
     /// The `(generation, epoch)` the loaded group sits at.

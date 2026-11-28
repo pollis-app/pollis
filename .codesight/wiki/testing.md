@@ -475,6 +475,7 @@ the structure that made it slow has not come back.
 | `a_run_of_envelopes_loads_the_group_once` | `mls/tests.rs` | Reloading the whole MLS group per decrypted envelope (was 12 `mls_kv` SELECTs + 1 UPDATE per message; now 12 for the run). Also asserts the per-message secret-tree UPDATE is still there — that write IS forward secrecy. |
 | `no_crate_builds_its_own_reqwest_client_outside_the_seam` | `pollis-relay/src/http.rs` | Any crate calling `reqwest::Client::new()`/`::builder()` outside the three sanctioned factories. A fresh client has an empty connection pool, so each call re-handshakes. |
 | `no_lock_guard_in_a_scrutinee_spans_an_await` | `pollis-core/src/state.rs` | The edition-2021 footgun where a guard taken in an `if let`/`match` scrutinee stays alive for the whole body, so `.clone()` only *looks* like it released the lock. |
+| `an_idle_catch_up_decodes_the_tree_four_times` | `flows/stored_group.rs` | Full `MlsGroup::load`s creeping back into the catch-up pass where the head read (#2158) answers: counted by `counters::tree_reads_all_threads` (one Tree read per full load). |
 | `envelope_fetch_sql_tests` | `messages/ingest.rs` | The batched envelope fetch degenerating back to one query per conversation, and the per-conversation watermark correlation being lost. |
 
 `MlsStore` counts its own statements under `test-harness`

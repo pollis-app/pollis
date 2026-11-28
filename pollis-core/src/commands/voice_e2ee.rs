@@ -13,7 +13,6 @@ use livekit::e2ee::{
     E2eeOptions, EncryptionType,
 };
 use livekit::prelude::Room;
-use openmls::prelude::*;
 use openmls_traits::OpenMlsProvider;
 use rand::rngs::OsRng;
 use rand::RngCore;
@@ -225,13 +224,17 @@ where
 {
     let group_id = crate::commands::mls::generation::mls_group_id(mls_group_id, generation);
 
-    let group = MlsGroup::load(provider.storage(), &group_id)
-        .map_err(|e| Error::Other(anyhow::anyhow!("mls load: {e}")))?
-        .ok_or_else(|| {
-            Error::Other(anyhow::anyhow!(
+    let group = match crate::commands::mls::provider::StoredGroup::read(provider.storage(), &group_id) {
+        crate::commands::mls::provider::StoredGroup::Loaded(group) => group,
+        crate::commands::mls::provider::StoredGroup::Absent => {
+            return Err(Error::Other(anyhow::anyhow!(
                 "MLS group not found for voice channel {mls_group_id}"
-            ))
-        })?;
+            )))
+        }
+        crate::commands::mls::provider::StoredGroup::Unreadable(why) => {
+            return Err(Error::Other(anyhow::anyhow!("mls load: {why}")))
+        }
+    };
 
     let epoch = group.epoch().as_u64();
     let context = epoch.to_be_bytes();

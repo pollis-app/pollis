@@ -5,7 +5,8 @@
 //! Key layout (mirrors openmls_memory_storage):
 //!   scope = the entity-type label (e.g. b"KeyPackage", b"Tree", …)
 //!   key   = serde_json-serialised lookup key + VERSION as 2-byte big-endian suffix
-//!   value = serde_json-serialised entity (or JSON array of byte-arrays for lists)
+//!   value = serde_json-serialised entity (or JSON array of byte-arrays for lists); the Tree
+//!           row may instead carry the compact encoding in [`tree_codec`] (#2158)
 
 use openmls_traits::storage::{traits, Entity, StorageProvider, CURRENT_VERSION};
 use rusqlite::Connection;
@@ -36,11 +37,127 @@ pub enum MlsStorageError {
     Sqlite(#[from] rusqlite::Error),
     #[error("serde: {0}")]
     Serde(#[from] serde_json::Error),
+    /// A Tree row in the compact encoding that did not decode (#2158). Surfaced, never read
+    /// as "no group".
+    #[error("tree row (compact encoding): {0}")]
+    Postcard(#[from] postcard::Error),
+    /// A Tree row whose layout byte this build does not know (#2158): written by a newer
+    /// build, or damaged.
+    #[error("tree row: unknown layout {0:#04x}")]
+    UnknownTreeLayout(u8),
 }
 
 impl From<MlsStorageError> for crate::error::Error {
     fn from(e: MlsStorageError) -> Self {
         crate::error::Error::Other(anyhow::anyhow!("MLS storage: {e}"))
+    }
+}
+
+/// The Tree row's encodings (#2158).
+///
+/// A row is either the JSON every build has written, or a Pollis-owned prefix followed by
+/// a compact binary body:
+///
+/// ```text
+///   [MAGIC = 0x00] [layout byte] [body]
+/// ```
+///
+/// JSON text never starts with `0x00` (RFC 8259: a value or whitespace), so the first
+/// byte tells the two apart, and JSON rows are read forever: an idle group's tree is only
+/// rewritten by its next commit.
+///
+/// The compact body is postcard, which is NOT self-describing: a field openmls adds,
+/// removes or reorders in any type inside `TreeSync` changes the layout, where JSON would
+/// have absorbed it. The layout byte names the layout, so a change gets a new byte and a
+/// migration instead of a misread; the golden fixture in this module's tests fails any
+/// openmls bump that moves it. A body that does not decode, or a layout byte this build
+/// does not know, is an error, so the group reads as unreadable (held), never as absent.
+pub(crate) mod tree_codec {
+    use super::MlsStorageError;
+
+    /// First byte of a prefixed Tree row.
+    pub(crate) const MAGIC: u8 = 0x00;
+
+    /// postcard of openmls `TreeSync` at the openmls rev pinned in `Cargo.lock`
+    /// (`tests::TREE_FIXTURE_OPENMLS_REV`).
+    pub(crate) const LAYOUT_POSTCARD_V1: u8 = 0x01;
+
+    /// Decode a stored Tree row in either encoding.
+    pub(crate) fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, MlsStorageError> {
+        match bytes {
+            [MAGIC, LAYOUT_POSTCARD_V1, body @ ..] => Ok(postcard::from_bytes(body)?),
+            [MAGIC, layout, ..] => Err(MlsStorageError::UnknownTreeLayout(*layout)),
+            [MAGIC] => Err(MlsStorageError::UnknownTreeLayout(MAGIC)),
+            json => Ok(serde_json::from_slice(json)?),
+        }
+    }
+
+    /// Encode a Tree in the compact layout [`LAYOUT_POSTCARD_V1`].
+    ///
+    /// Not yet written by this release: every build must read it before any build writes
+    /// it (a two-release rollout), so today only tests produce it.
+    #[cfg(any(test, feature = "test-harness"))]
+    pub(crate) fn encode_compact<T: serde::Serialize>(tree: &T) -> Result<Vec<u8>, MlsStorageError> {
+        let mut out = vec![MAGIC, LAYOUT_POSTCARD_V1];
+        out.extend_from_slice(&postcard::to_allocvec(tree)?);
+        Ok(out)
+    }
+}
+
+/// Test-harness only: one lineage's raw Tree row, so an integration test can stage what an
+/// interrupted delete, damage or another build would leave behind (#2158).
+#[cfg(feature = "test-harness")]
+pub mod tree_rows {
+    use super::{build_key, tree_codec, CURRENT_VERSION, TREE_LABEL};
+    use rusqlite::{Connection, OptionalExtension};
+
+    fn key(conversation_id: &str, generation: i64) -> Vec<u8> {
+        let group_id = crate::commands::mls::generation::mls_group_id(conversation_id, generation);
+        build_key::<CURRENT_VERSION>(
+            TREE_LABEL,
+            serde_json::to_vec(&group_id).expect("group id serializes"),
+        )
+    }
+
+    /// The stored Tree row, as bytes.
+    pub fn get(conn: &Connection, conversation_id: &str, generation: i64) -> Option<Vec<u8>> {
+        conn.query_row(
+            "SELECT value FROM mls_kv WHERE scope = ?1 AND key = ?2",
+            rusqlite::params![b"" as &[u8], key(conversation_id, generation)],
+            |row| row.get(0),
+        )
+        .optional()
+        .expect("read tree row")
+    }
+
+    /// Overwrite the Tree row with `bytes`.
+    pub fn set(conn: &Connection, conversation_id: &str, generation: i64, bytes: &[u8]) {
+        conn.execute(
+            "INSERT OR REPLACE INTO mls_kv (scope, key, value) VALUES (?1, ?2, ?3)",
+            rusqlite::params![b"" as &[u8], key(conversation_id, generation), bytes],
+        )
+        .expect("write tree row");
+    }
+
+    /// Delete the Tree row alone, as a delete interrupted after it would.
+    pub fn delete(conn: &Connection, conversation_id: &str, generation: i64) {
+        conn.execute(
+            "DELETE FROM mls_kv WHERE scope = ?1 AND key = ?2",
+            rusqlite::params![b"" as &[u8], key(conversation_id, generation)],
+        )
+        .expect("delete tree row");
+    }
+
+    /// Re-encode a JSON Tree row in the compact layout, as a later build writes it.
+    pub fn rewrite_compact(conn: &Connection, conversation_id: &str, generation: i64) {
+        let json = get(conn, conversation_id, generation).expect("a tree row");
+        let tree: openmls::treesync::TreeSync = tree_codec::decode(&json).expect("decode tree row");
+        set(
+            conn,
+            conversation_id,
+            generation,
+            &tree_codec::encode_compact(&tree).expect("encode tree row"),
+        );
     }
 }
 
@@ -72,6 +189,22 @@ pub mod counters {
     thread_local! {
         pub(super) static READS: Cell<u64> = const { Cell::new(0) };
         pub(super) static WRITES: Cell<u64> = const { Cell::new(0) };
+        pub(super) static TREE_READS: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(super) static TREE_READS_ALL: std::sync::atomic::AtomicU64 =
+        std::sync::atomic::AtomicU64::new(0);
+
+    /// Tree rows read on THIS thread so far: one per full `MlsGroup::load` (#2158), none
+    /// for a head read.
+    pub fn tree_reads() -> u64 {
+        TREE_READS.with(|c| c.get())
+    }
+
+    /// [`tree_reads`] across every thread of the process, for a serial integration test
+    /// whose pass hops threads at its awaits.
+    pub fn tree_reads_all_threads() -> u64 {
+        TREE_READS_ALL.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// `(reads, writes)` executed against `mls_kv` on THIS thread so far.
@@ -105,6 +238,17 @@ fn count_write() {
 #[cfg(not(any(test, feature = "test-harness")))]
 #[inline(always)]
 fn count_write() {}
+
+#[cfg(any(test, feature = "test-harness"))]
+#[inline]
+fn count_tree_read() {
+    counters::TREE_READS.with(|c| c.set(c.get() + 1));
+    counters::TREE_READS_ALL.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[cfg(not(any(test, feature = "test-harness")))]
+#[inline(always)]
+fn count_tree_read() {}
 
 /// Thin wrapper around a `rusqlite::Connection` that maps all MLS storage
 /// operations to the `mls_kv(scope, key, value)` table.
@@ -573,7 +717,13 @@ impl StorageProvider<CURRENT_VERSION> for MlsStore<'_> {
         &self,
         group_id: &GroupId,
     ) -> Result<Option<TreeSync>, Self::Error> {
-        self.read::<CURRENT_VERSION, _>(TREE_LABEL, &serde_json::to_vec(group_id)?)
+        // Either encoding (#2158); every full group load reads this row once.
+        count_tree_read();
+        let storage_key = build_key::<CURRENT_VERSION>(TREE_LABEL, serde_json::to_vec(group_id)?);
+        match self.raw_read(&storage_key)? {
+            Some(bytes) => Ok(Some(tree_codec::decode(&bytes)?)),
+            None => Ok(None),
+        }
     }
 
     fn group_context<

@@ -29,7 +29,9 @@ use std::sync::Arc;
 use crate::error::Result;
 use crate::state::AppState;
 
-use super::provider::{load_stored_group, parse_credential_device_id, parse_credential_user_id};
+use super::provider::{
+    load_stored_group, parse_credential_device_id, parse_credential_user_id, StoredGroup,
+};
 
 pub async fn catch_up_all_mls_groups(state: &Arc<AppState>, user_id: &str) -> Result<()> {
     let device_id = state.device_id.lock().await.clone();
@@ -495,7 +497,7 @@ async fn local_tree_drift(
         };
         // Storage-only read; no crypto backend.
         match load_stored_group(db.conn(), conversation_id) {
-            Some(group) => (
+            StoredGroup::Loaded(group) => (
                 group
                     .members()
                     .map(|m| {
@@ -507,7 +509,7 @@ async fn local_tree_drift(
                 group.ciphersuite(),
             ),
             // Missing / unreadable local group: nothing this device can commit.
-            None => return Ok(TreeDrift::Settled),
+            StoredGroup::Absent | StoredGroup::Unreadable(_) => return Ok(TreeDrift::Settled),
         }
     };
     if tree_members.is_empty() {
