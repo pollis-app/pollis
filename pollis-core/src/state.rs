@@ -112,9 +112,6 @@ pub struct AppState {
     pub mls_group_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     /// Per-group single-flight for the ingesting catch-up (#1629), so overlapping triggers never fetch and open the same envelopes twice.
     pub catch_up_flights: crate::commands::messages::ingest_guard::CatchUpFlights,
-    /// Moves whenever a catch-up pass or a Welcome changes this device's MLS state (#2141), so
-    /// a catch-up read made before a seal is used only if nothing changed since it was read.
-    pub catch_up_clock: Arc<crate::commands::messages::ingest_guard::PassClock>,
     /// Which MLS group backs each conversation (#2141): a channel's group, a DM's own id. It
     /// never changes for a conversation; refreshed by every catch-up read, and dropped when
     /// one says this account is not a member (a `membership_changed` wake runs one).
@@ -123,6 +120,12 @@ pub struct AppState {
     /// current (#2141), so the per-pass GroupInfo backstop reads the DS only after the group
     /// moved (or once per process).
     pub group_info_confirmed: Arc<std::sync::Mutex<HashMap<String, (i64, u64)>>>,
+    /// The retention high-water the DS last took from each `(device_id, mls_group_id)`, and
+    /// when (#2160), so an unmoved one is not posted again until a day later. Cleared with
+    /// the user database (lock, logout, re-enrolment).
+    #[allow(clippy::type_complexity)]
+    pub retention_reported:
+        Arc<std::sync::Mutex<HashMap<(String, String), ((i64, u64), std::time::Instant)>>>,
     /// Message ids the user discarded before their send had stored them (#2141): the
     /// delivery that follows removes the row instead of sending it.
     pub discarded_before_stored: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
@@ -216,9 +219,9 @@ impl AppState {
             shutdown_signal: Arc::new(Notify::new()),
             mls_group_locks: Arc::new(Mutex::new(HashMap::new())),
             catch_up_flights: Arc::default(),
-            catch_up_clock: Arc::default(),
             mls_group_memo: Arc::default(),
             group_info_confirmed: Arc::default(),
+            retention_reported: Arc::default(),
             discarded_before_stored: Arc::default(),
             inbound_news: Arc::default(),
             outbox_locks: Arc::new(Mutex::new(HashMap::new())),
@@ -418,6 +421,8 @@ impl AppState {
     /// Close the current user's database (called on logout).
     pub async fn unload_user_db(&self) {
         *self.local_db.lock().await = None;
+        // Reported again after the next unlock or sign-in (#2160).
+        self.retention_reported.lock().unwrap_or_else(|e| e.into_inner()).clear();
         crate::commands::r2::set_cache_user(None);
         // The corpus count is per-account.
         crate::commands::messages::invalidate_corpus_cache();

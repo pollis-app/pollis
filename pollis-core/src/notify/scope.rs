@@ -307,6 +307,10 @@ mod tests {
                 roster: Vec::new(),
                 head: Some(LogHead { generation: 0, epoch: 3 }),
                 membership_version: None,
+                pending: None,
+                group_info_head: None,
+                blocked: None,
+                advanced: None,
             }),
             account_keys: vec![AccountKeyRow {
                 user_id: "bob".into(),

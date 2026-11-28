@@ -64,48 +64,65 @@ pub(crate) async fn catch_up_full(
     post_catch_up(state, conversation_id, want_envelopes, want_dm, want_roster, false).await
 }
 
-/// [`catch_up`] with the membership version the pre-seal check compares (#1874), and no
-/// envelopes: the test harness's non-author edit (`edit_message_as`).
-#[cfg(feature = "test-harness")]
-pub(crate) async fn catch_up_with_membership(
+/// The metadata a seal needs (#1874, #2160), with no envelopes: the group, its membership
+/// version, a DM's members and whether a DM's members block each other. For a seal whose
+/// catch-up was answered by a pass another caller ran, so it read nothing itself.
+pub(crate) async fn catch_up_for_seal(
     state: &Arc<AppState>,
     conversation_id: &str,
-    want_dm: bool,
 ) -> Result<dir::CatchUpResponse> {
-    post_catch_up(state, conversation_id, false, want_dm, false, true).await
+    let body = dir::CatchUpBody {
+        want_dm: true,
+        want_membership_version: true,
+        want_blocked: true,
+        ..catch_up_body(state, conversation_id).await?
+    };
+    let resp: dir::CatchUpResponse = ds_post_json(state, &body).await?;
+    remember_group(state, conversation_id, &resp);
+    Ok(resp)
 }
 
-/// The one catch-up read before a seal (#2141): the conversation's group, its membership
-/// version (#1874), its DM when asked, and the envelopes and log head the interleaved
-/// catch-up applies, all in one request. Hand it to
-/// [`catch_up_mls_group_interleaved_from`](crate::commands::messages::catch_up_mls_group_interleaved_from)
-/// with the [`PassClock`](crate::commands::messages::ingest_guard::PassClock) reading taken
-/// before it, so that catch-up makes no read of its own.
-pub(crate) async fn catch_up_before_seal(
-    state: &Arc<AppState>,
-    conversation_id: &str,
-    want_dm: bool,
-) -> Result<crate::commands::messages::PrefetchedCatchUp> {
-    let clock = state.catch_up_clock.now();
-    // Before the request goes out: a catch-up asked for while it is in flight is not answered by it.
-    let mark = state.catch_up_flights.mark();
-    let response = post_catch_up(state, conversation_id, true, want_dm, false, true).await?;
-    Ok(crate::commands::messages::PrefetchedCatchUp { response, clock, mark })
+/// One catch-up pass's read (#2160).
+pub(crate) struct PassRead {
+    pub response: dir::CatchUpResponse,
+    /// The catch-up requests this read answers for.
+    pub mark: crate::commands::messages::ingest_guard::ReadMark,
+    /// Read by this pass itself, with everything a seal needs (membership version, DM, block
+    /// state). `false` for a push fetch's prefetch, which asks none of those.
+    pub fresh: bool,
 }
 
-/// A catch-up pass's own read of its group's envelopes, and what it answers for: `mark`, the
-/// pass's own, for a read sent now; or a push fetch's prefetch (#1804), served once, with the
-/// older mark taken before that fetch went out. The only way a pass gets envelopes.
+/// A catch-up pass's own read of its group and what it answers for: `mark`, the pass's own, for
+/// a read sent now; or a push fetch's prefetch (#1804), served once, with the older mark taken
+/// before that fetch went out. The only way a pass gets envelopes.
+///
+/// The one combined read (#2160): the envelopes and log head the replay applies, the
+/// membership version a seal compares (#1874), a DM's members and block state, what is pending
+/// for this device (its Welcomes, its KeyPackage pool) and the published GroupInfo's position.
+/// It also carries the cursors this device owes (`messages::owed_cursor`), clearing the ones
+/// the DS says it took.
 pub(crate) async fn catch_up_envelopes(
     state: &Arc<AppState>,
     mls_group_id: &str,
     mark: crate::commands::messages::ingest_guard::ReadMark,
-) -> Result<(dir::CatchUpResponse, crate::commands::messages::ingest_guard::ReadMark)> {
-    if let Some(prefetched) = crate::notify::scope::envelopes(mls_group_id) {
-        return Ok(prefetched);
+) -> Result<PassRead> {
+    if let Some((response, mark)) = crate::notify::scope::envelopes(mls_group_id) {
+        return Ok(PassRead { response, mark, fresh: false });
     }
-    let response = post_catch_up(state, mls_group_id, true, false, false, false).await?;
-    Ok((response, mark))
+    let advance = crate::commands::messages::owed_cursor::to_carry(state).await;
+    let body = dir::CatchUpBody {
+        want_envelopes: true,
+        want_dm: true,
+        want_membership_version: true,
+        want_blocked: true,
+        pending_in_suite: Some(crate::commands::mls::ds_reads::welcome_drain_suite()),
+        advance,
+        ..catch_up_body(state, mls_group_id).await?
+    };
+    let response: dir::CatchUpResponse = ds_post_json(state, &body).await?;
+    remember_group(state, mls_group_id, &response);
+    crate::commands::messages::owed_cursor::carried(state, &body.advance, response.advanced).await;
+    Ok(PassRead { response, mark, fresh: true })
 }
 
 /// The MLS group behind `conversation_id` (#2141), from the memo every catch-up read fills, or
@@ -153,17 +170,31 @@ async fn post_catch_up(
         }
     }
     let body = dir::CatchUpBody {
-        conversation_id: conversation_id.to_string(),
         want_envelopes,
         want_dm,
         want_roster,
         want_membership_version,
-        user_id: Some(current_user_id(state).await?),
-        device_id: state.device_id.lock().await.clone(),
+        ..catch_up_body(state, conversation_id).await?
     };
     let resp: dir::CatchUpResponse = ds_post_json(state, &body).await?;
     remember_group(state, conversation_id, &resp);
     Ok(resp)
+}
+
+/// A catch-up body for `conversation_id` that asks for nothing.
+async fn catch_up_body(state: &Arc<AppState>, conversation_id: &str) -> Result<dir::CatchUpBody> {
+    Ok(dir::CatchUpBody {
+        conversation_id: conversation_id.to_string(),
+        want_envelopes: false,
+        want_dm: false,
+        want_roster: false,
+        want_membership_version: false,
+        pending_in_suite: None,
+        want_blocked: false,
+        advance: Vec::new(),
+        user_id: Some(current_user_id(state).await?),
+        device_id: state.device_id.lock().await.clone(),
+    })
 }
 
 /// Which conversation an envelope belongs to, or `None`.

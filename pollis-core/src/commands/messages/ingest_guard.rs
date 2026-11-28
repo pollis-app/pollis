@@ -51,6 +51,13 @@ pub type CatchUpFlights = Arc<FlightTable>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ReadMark(u64);
 
+impl ReadMark {
+    /// What a pass that applied no read answers for: no request at all (tickets start at 1).
+    /// A pass that stops to drain Welcomes first returns it (#2160), so whoever waited on it
+    /// runs a pass of its own.
+    pub(crate) const NONE: ReadMark = ReadMark(0);
+}
+
 impl FlightTable {
     /// The mark for a read about to be sent. Take it before the request goes out: a request
     /// made while the read is in flight must not count as answered by it.
@@ -89,20 +96,24 @@ pub(crate) fn in_catch_up_pass() -> bool {
 /// on the group's lock.
 ///
 /// `pass` gets the [`ReadMark`] of a read it sends itself and returns the mark of the read it
-/// applied. Usually that is the one it was given; a read made before the pass began (the
-/// pre-seal read, #2141, or a push fetch's prefetch, #1804) carries its own, older mark, so a
-/// request made after that read gets a pass of its own instead of being answered by it.
-pub(crate) async fn coalesced<F, Fut>(
+/// applied, with what it came to. Usually that is the one it was given; a read made before the
+/// pass began (a push fetch's prefetch, #1804) carries its own, older mark, so a request made
+/// after that read gets a pass of its own instead of being answered by it.
+///
+/// `Some(outcome)` when this caller's own pass ran; `None` when a pass another caller ran
+/// already answered its request, so this one read nothing itself (#2160: a seal then makes its
+/// own metadata read).
+pub(crate) async fn coalesced<F, Fut, T>(
     flights: &CatchUpFlights,
     group: &str,
     pass: F,
-) -> crate::error::Result<()>
+) -> crate::error::Result<Option<T>>
 where
     F: FnOnce(ReadMark) -> Fut,
-    Fut: Future<Output = crate::error::Result<ReadMark>>,
+    Fut: Future<Output = crate::error::Result<(ReadMark, T)>>,
 {
     if RUNNING.try_with(|running| running.contains(group)).unwrap_or(false) {
-        return pass(flights.mark()).await.map(|_| ());
+        return pass(flights.mark()).await.map(|(_, outcome)| Some(outcome));
     }
     let flight = {
         let mut map = flights.groups.lock().await;
@@ -125,17 +136,17 @@ where
     #[cfg(not(feature = "test-harness"))]
     let mut covered = flight.covered.lock().await;
     if *covered >= ticket {
-        return Ok(());
+        return Ok(None);
     }
     // A read the pass sends from here on answers every request made up to now.
     let starting = flights.mark();
     let mut running = RUNNING.try_with(Clone::clone).unwrap_or_default();
     running.insert(group.to_string());
-    let applied = RUNNING.scope(running, pass(starting)).await?;
+    let (applied, outcome) = RUNNING.scope(running, pass(starting)).await?;
     // Never more than the read the pass applied answers for, and never less than earlier
     // passes already did.
     *covered = (*covered).max(applied.min(starting).0);
-    Ok(())
+    Ok(Some(outcome))
 }
 
 /// Test-harness only: how many times each envelope reached a decrypt in this process.
@@ -208,7 +219,7 @@ mod tests {
         let pass = |passes: Arc<AtomicUsize>, mark: ReadMark| async move {
             passes.fetch_add(1, Ordering::SeqCst);
             tokio::time::sleep(Duration::from_millis(50)).await;
-            Ok(mark)
+            Ok((mark, ()))
         };
         let first = {
             let (flights, passes) = (flights.clone(), passes.clone());
@@ -238,7 +249,7 @@ mod tests {
             let passes = passes.clone();
             coalesced(&flights, "g", |mark| async move {
                 passes.fetch_add(1, Ordering::SeqCst);
-                Ok(mark)
+                Ok((mark, ()))
             })
             .await
             .unwrap();
@@ -257,7 +268,7 @@ mod tests {
                 coalesced(&flights, "g", |_| async move {
                     passes.fetch_add(1, Ordering::SeqCst);
                     tokio::time::sleep(Duration::from_millis(50)).await;
-                    Err(crate::error::Error::Other(anyhow::anyhow!("offline")))
+                    Err::<(ReadMark, ()), _>(crate::error::Error::Other(anyhow::anyhow!("offline")))
                 })
                 .await
             })
@@ -266,7 +277,7 @@ mod tests {
         let passes2 = passes.clone();
         coalesced(&flights, "g", |mark| async move {
             passes2.fetch_add(1, Ordering::SeqCst);
-            Ok(mark)
+            Ok((mark, ()))
         })
         .await
         .unwrap();
@@ -285,10 +296,10 @@ mod tests {
             coalesced(&flights, "g", |mark| async move {
                 coalesced(&f2, "g", |inner| async move {
                     ran.fetch_add(1, Ordering::SeqCst);
-                    Ok(inner)
+                    Ok((inner, ()))
                 })
                 .await
-                .map(|()| mark)
+                .map(|_| (mark, ()))
             }),
         )
         .await
@@ -307,7 +318,7 @@ mod tests {
             tokio::spawn(async move {
                 coalesced(&flights, "a", |mark| async move {
                     rx.await.ok();
-                    Ok(mark)
+                    Ok((mark, ()))
                 })
                 .await
             })
@@ -315,7 +326,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(10)).await;
         tokio::time::timeout(
             Duration::from_secs(5),
-            coalesced(&flights, "b", |mark| async move { Ok(mark) }),
+            coalesced(&flights, "b", |mark| async move { Ok((mark, ())) }),
         )
         .await
         .expect("group b waited on group a")
@@ -331,86 +342,61 @@ mod tests {
         let flights: CatchUpFlights = Arc::default();
         // A read sent now, before anyone asks.
         let early = flights.mark();
-        coalesced(&flights, "g", |_| async move { Ok(early) }).await.unwrap();
+        coalesced(&flights, "g", |_| async move { Ok((early, ())) }).await.unwrap();
         assert_eq!(flights.covered("g").await, early.0, "only what the early read answers for");
         // A pass reading for itself covers every request made before it began.
-        coalesced(&flights, "g", |mark| async move { Ok(mark) }).await.unwrap();
+        coalesced(&flights, "g", |mark| async move { Ok((mark, ())) }).await.unwrap();
         assert_eq!(flights.covered("g").await, 2);
         // An older read never takes coverage back.
-        coalesced(&flights, "g", |_| async move { Ok(early) }).await.unwrap();
+        coalesced(&flights, "g", |_| async move { Ok((early, ())) }).await.unwrap();
         assert_eq!(flights.covered("g").await, 2);
     }
-}
 
-/// Counts the passes that change this device's MLS state (#2141): every catch-up pass, and a
-/// drain that applied Welcomes. A read made before a seal records [`PassClock::now`]; it is
-/// used in place of a fresh read only if no such pass started, ran or finished since.
-#[derive(Default)]
-pub struct PassClock {
-    /// Starts and ends of passes, and applied Welcome drains.
-    events: AtomicU64,
-    /// Passes running now.
-    running: AtomicU64,
-}
-
-impl PassClock {
-    /// The clock's reading, or `None` while a pass runs (its result would race a read).
-    pub(crate) fn now(&self) -> Option<u64> {
-        if self.running.load(Ordering::SeqCst) > 0 {
-            return None;
-        }
-        Some(self.events.load(Ordering::SeqCst))
+    /// #2160 (the mark rule for a read made before the pass, the push prefetch): a wake whose
+    /// ticket is taken after that read always gets a pass, and so a fresh fetch, of its own,
+    /// even though it waited on the pass that applied the read.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_wake_asked_after_a_prefetch_read_gets_a_fresh_pass() {
+        let flights: CatchUpFlights = Arc::default();
+        // The prefetch goes out before anyone asks.
+        let prefetch = flights.mark();
+        let fresh_reads = Arc::new(AtomicUsize::new(0));
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel::<()>();
+        let first = {
+            let flights = flights.clone();
+            tokio::spawn(async move {
+                coalesced(&flights, "g", |_| async move {
+                    started_tx.send(()).ok();
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    // Applies the prefetch: answers only for what was asked before it.
+                    Ok((prefetch, "prefetch"))
+                })
+                .await
+            })
+        };
+        started_rx.await.unwrap();
+        // The wake asks while that pass runs, i.e. after the prefetch was sent.
+        let reads = fresh_reads.clone();
+        let wake = coalesced(&flights, "g", |mark| async move {
+            reads.fetch_add(1, Ordering::SeqCst);
+            Ok((mark, "fresh"))
+        })
+        .await
+        .unwrap();
+        assert_eq!(first.await.unwrap().unwrap(), Some("prefetch"));
+        assert_eq!(wake, Some("fresh"), "the wake ran its own pass");
+        assert_eq!(fresh_reads.load(Ordering::SeqCst), 1);
     }
 
-    /// Whether nothing changed since `reading`.
-    pub(crate) fn unchanged_since(&self, reading: Option<u64>) -> bool {
-        reading.is_some() && self.now() == reading
-    }
-
-    /// Something outside a pass changed the MLS state (Welcomes applied).
-    pub(crate) fn touch(&self) {
-        self.events.fetch_add(1, Ordering::SeqCst);
-    }
-
-    /// Start a pass; it ends when the returned guard drops.
-    pub(crate) fn pass(self: &Arc<Self>) -> PassGuard {
-        self.running.fetch_add(1, Ordering::SeqCst);
-        self.events.fetch_add(1, Ordering::SeqCst);
-        PassGuard(Arc::clone(self))
-    }
-}
-
-/// A running pass on a [`PassClock`].
-pub(crate) struct PassGuard(Arc<PassClock>);
-
-impl Drop for PassGuard {
-    fn drop(&mut self) {
-        self.0.events.fetch_add(1, Ordering::SeqCst);
-        self.0.running.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
-#[cfg(test)]
-mod pass_clock_tests {
-    use super::*;
-
-    #[test]
-    fn a_read_is_current_only_while_no_pass_touched_the_state() {
-        let clock = Arc::new(PassClock::default());
-        let read = clock.now();
-        assert!(clock.unchanged_since(read));
-        drop(clock.pass());
-        assert!(!clock.unchanged_since(read), "a pass ran since");
-
-        let read = clock.now();
-        let running = clock.pass();
-        assert_eq!(clock.now(), None, "no reading while a pass runs");
-        assert!(!clock.unchanged_since(read));
-        drop(running);
-
-        let read = clock.now();
-        clock.touch();
-        assert!(!clock.unchanged_since(read), "Welcomes applied since");
-        assert!(!clock.unchanged_since(None));
+    /// #2160: a pass that stopped before applying any read (to drain Welcomes first) answers
+    /// nobody, so its waiters run passes of their own, and a covered caller learns it was covered.
+    #[tokio::test]
+    async fn a_pass_that_applied_nothing_covers_nobody() {
+        let flights: CatchUpFlights = Arc::default();
+        let out = coalesced(&flights, "g", |_| async move { Ok((ReadMark::NONE, 1)) }).await.unwrap();
+        assert_eq!(out, Some(1));
+        assert_eq!(flights.covered("g").await, 0);
+        let out = coalesced(&flights, "g", |mark| async move { Ok((mark, 2)) }).await.unwrap();
+        assert_eq!(out, Some(2), "its own pass, not answered by the one before");
     }
 }

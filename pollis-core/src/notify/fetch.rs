@@ -405,9 +405,15 @@ async fn push_fetch(
         user_id: Some(user_id.to_string()),
         device_id: state.device_id.lock().await.clone(),
         count_key_packages_in_suite: Some(crate::commands::mls::ds_reads::welcome_drain_suite()),
+        // The cursors this device owes, as every catch-up read carries them (#2160).
+        advance: crate::commands::messages::owed_cursor::to_carry(state).await,
     };
-    match crate::commands::mls::ds_client::ds_post_json(state, &body).await {
-        Ok(resp) => Ok(Some(resp)),
+    match crate::commands::mls::ds_client::ds_post_json::<pollis_api::devices::PushFetchBody>(state, &body).await {
+        Ok(resp) => {
+            let processed = resp.catch_up.as_ref().and_then(|c| c.advanced);
+            crate::commands::messages::owed_cursor::carried(state, &body.advance, processed).await;
+            Ok(Some(resp))
+        }
         Err(e) => match classify(e) {
             Reason::Network => Err(Reason::Network),
             _ => Ok(None),
@@ -684,7 +690,7 @@ async fn finish(
         // names them, and that set is `send::direct_mentions`; `@all` does not pierce a mute).
         let mention = !is_dm
             && !crate::commands::messages::direct_mentions(
-                &row.content,
+                &crate::commands::messages::Mentions::parse(&row.content),
                 &[(user_id.to_string(), my_name.clone())],
             )
             .is_empty();

@@ -245,8 +245,7 @@ async fn resolve_mls_group(
     state: &Arc<AppState>,
     conversation_id: &str,
 ) -> Result<(String, bool, Option<i64>)> {
-    let resolved =
-        crate::commands::ds_reads::catch_up_with_membership(state, conversation_id, false).await?;
+    let resolved = crate::commands::ds_reads::catch_up_for_seal(state, conversation_id).await?;
     Ok((
         resolved.mls_group_id,
         resolved.kind == pollis_api::directory::ConversationKind::Channel,
@@ -278,8 +277,7 @@ pub async fn edit_message_as(
     let envelope_id = Ulid::new().to_string();
     let (mls_group_id, _is_channel, _) = resolve_mls_group(state, conversation_id).await?;
 
-    // Catch up so the edit is sealed at the current epoch.
-    super::send::poll_welcomes_before_seal(state, user_id, "edit_message_as").await;
+    // Catch up so the edit is sealed at the current epoch (Welcomes drained first when pending).
     if let Err(e) =
         super::catch_up_mls_group_interleaved(state, &mls_group_id, user_id).await
     {
@@ -343,24 +341,12 @@ async fn send_redaction_message(
     user_id: &str,
 ) -> Result<Resolved> {
     let envelope_id = Ulid::new().to_string();
-    // One read (#2141): the group, the membership version (#1874) and the envelopes the
-    // catch-up below applies.
-    // The Welcome poll goes out with it (#2141), applied first as before (#440).
-    let (fetched, ()) = tokio::join!(
-        crate::commands::ds_reads::catch_up_before_seal(state, conversation_id, false),
-        super::send::poll_welcomes_before_seal(state, user_id, "send_redaction"),
-    );
-    let fetched = fetched?;
-    let mls_group_id = fetched.response.mls_group_id.clone();
-    let is_channel = fetched.response.kind == pollis_api::directory::ConversationKind::Channel;
-    let membership_version = fetched.response.membership_version;
-
-    // Catch up before encrypting (#440), as send and edit do: Welcomes were polled above.
-    if let Err(e) =
-        super::catch_up_mls_group_interleaved_from(state, &mls_group_id, user_id, fetched).await
-    {
-        crate::diag!("[messages] send_redaction: catch_up_mls_group for {mls_group_id}: {e}");
-    }
+    // Catch up before encrypting (#440), as send and edit do: the one pre-seal catch-up
+    // (#2160), Welcomes drained first when pending, with the membership version (#1874).
+    let super::send::SealContext { mls_group_id, meta } =
+        super::send::catch_up_before_seal(state, conversation_id, user_id, "send_redaction").await?;
+    let is_channel = meta.kind != pollis_api::directory::ConversationKind::Dm;
+    let membership_version = meta.membership_version;
 
     // Repair a missing local group via external join, as `edit_message` does.
     let needs_repair = {
@@ -809,20 +795,6 @@ pub(super) async fn post_edit(
         ..
     } = edit;
 
-    // Not (or no longer) a member: the outbox records `rejected`. One read (#2141): the group,
-    // the membership version (#1874) and the envelopes the catch-up below applies.
-    // The Welcome poll goes out with it (#2141), applied first as before (#371).
-    let (fetched, ()) = tokio::join!(
-        crate::commands::ds_reads::catch_up_before_seal(state, conversation_id, false),
-        super::send::poll_welcomes_before_seal(state, user_id, "edit_message"),
-    );
-    let fetched = fetched?;
-    if !fetched.response.authorized {
-        return Err(super::outbox::not_a_member());
-    }
-    let mls_group_id = fetched.response.mls_group_id.clone();
-    let membership_version = fetched.response.membership_version;
-
     // The custom-emoji use rule (#848, #1808); text it changes is posted as a new edit.
     let ruled = super::edit_outbox::apply_emoji_rule(state, edit).await?;
     // The edit's preview thumbnail (#1987), uploaded like a send's: a failure
@@ -832,15 +804,13 @@ pub(super) async fn post_edit(
     let new_content = &edit.content;
     let envelope_id = &edit.envelope_id;
 
-    // Catch up before encrypting, or the edit seals at a stale epoch (#371): Welcomes were
-    // polled with the read above.
-    // Interleaved catch-up (#440), so no inbound message is stranded; no lock held here.
-    // It applies the read above (#2141) unless a pass or a Welcome moved the state since.
-    if let Err(e) =
-        super::catch_up_mls_group_interleaved_from(state, &mls_group_id, user_id, fetched).await
-    {
-        crate::diag!("[messages] edit_message: catch_up_mls_group for {mls_group_id}: {e}");
-    }
+    // Catch up before encrypting, or the edit seals at a stale epoch (#371): the one pre-seal
+    // catch-up (#2160), Welcomes drained first when pending, interleaved (#440) so no inbound
+    // message is stranded; no lock held here. Not (or no longer) a member: the outbox records
+    // `rejected`.
+    let super::send::SealContext { mls_group_id, meta } =
+        super::send::catch_up_before_seal(state, conversation_id, user_id, "edit_message").await?;
+    let membership_version = meta.membership_version;
 
     let needs_repair = {
         let guard = state.local_db.lock().await;

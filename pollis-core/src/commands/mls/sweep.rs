@@ -34,14 +34,9 @@ use super::provider::{
 };
 
 pub async fn catch_up_all_mls_groups(state: &Arc<AppState>, user_id: &str) -> Result<()> {
-    let device_id = state.device_id.lock().await.clone();
-    if let Some(ref did) = device_id {
-        if let Err(e) =
-            crate::commands::mls::poll_mls_welcomes_inner(state, user_id, did).await
-        {
-            crate::diag!("[mls-sweep] poll_mls_welcomes: {e}");
-        }
-    }
+    // No separate Welcome drain up front (#2160): each conversation's catch-up drains first when
+    // its own read says a Welcome or a KeyPackage refill is pending for this device, the one
+    // rule send and ingest follow too. The first such pass drains for every conversation.
 
     // Id-only enumeration in ONE request (#987).
     let dirs = crate::commands::ds_reads::conversations(state, user_id).await?;
@@ -315,9 +310,10 @@ async fn self_update_backstop(
 ///
 /// Order matters, and it is the same order `groups::membership` uses:
 ///
-/// 1. **Poll Welcomes** — this device may be the one that was just added.
-/// 2. **Interleaved group catch-up**, so no un-ingested message's keys are dropped (`max_past_epochs = 0`).
-/// 3. **On a leave only**, stage the remove: the leaver cannot remove itself (#1081); racing members converge via `LostRace`.
+/// 1. **Interleaved group catch-up**, so no un-ingested message's keys are dropped
+///    (`max_past_epochs = 0`). It drains Welcomes first when its read says one is pending
+///    for this device (#2160): this device may be the one that was just added.
+/// 2. **On a leave only**, stage the remove: the leaver cannot remove itself (#1081); racing members converge via `LostRace`.
 ///
 /// Every step is best-effort.
 pub async fn apply_membership_wake(
@@ -326,15 +322,6 @@ pub async fn apply_membership_wake(
     user_id: &str,
     is_leave: bool,
 ) {
-    let device_id = state.device_id.lock().await.clone();
-    if let Some(ref device_id) = device_id {
-        if let Err(e) =
-            crate::commands::mls::poll_mls_welcomes_inner(state, user_id, device_id).await
-        {
-            crate::diag!("[mls] poll_welcomes for {conversation_id}: {e}");
-        }
-    }
-
     if let Err(e) = crate::commands::messages::catch_up_mls_group_interleaved(
         state,
         conversation_id,
