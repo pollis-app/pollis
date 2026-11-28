@@ -764,6 +764,9 @@ enum ImportError {
     Frame(wire::FrameError),
     /// The transfer ended (or another run moved it) since it was read: nothing written.
     Moved,
+    /// A conversation in the chunk has a group this build cannot read (#2158): nothing
+    /// written and no ack, so the chunk is fetched again once the group reads.
+    GroupUnreadable,
     Other(Error),
 }
 
@@ -843,9 +846,19 @@ fn import_chunk(
             skipped += 1;
             continue;
         }
-        let has_group = *held
-            .entry(group.clone())
-            .or_insert_with(|| crate::commands::mls::has_local_group(&tx, group));
+        let has_group = match held.get(group) {
+            Some(has) => *has,
+            None => {
+                use crate::commands::mls::provider::{load_stored_group, StoredGroup};
+                let has = match load_stored_group(&tx, group) {
+                    StoredGroup::Loaded(_) => true,
+                    StoredGroup::Absent => false,
+                    // Held, not skipped: dropping the tx rolls back what this chunk wrote.
+                    StoredGroup::Unreadable(_) => return Err(ImportError::GroupUnreadable),
+                };
+                *held.entry(group.clone()).or_insert(has)
+            }
+        };
         if !has_group {
             skipped += 1;
             continue;
@@ -1093,15 +1106,24 @@ async fn run_receiver(
         let imported = {
             let _cross = state.cross_process_lock().await?;
             with_db(state, |c| match import_chunk(c, &row, &req, &chunk, plain_hash, &members_now) {
-                Ok(t) => Ok(Ok(t)),
+                Ok(t) => Ok(Ok(Some(t))),
                 Err(ImportError::Frame(f)) => Ok(Err(Some(f))),
                 Err(ImportError::Moved) => Ok(Err(None)),
+                Err(ImportError::GroupUnreadable) => Ok(Ok(None)),
                 Err(ImportError::Other(e)) => Err(e),
             })
             .await?
         };
         let touched = match imported {
-            Ok(t) => t,
+            Ok(Some(t)) => t,
+            // Nothing written, nothing acked: wait, then fetch this chunk again (#2158).
+            Ok(None) => {
+                crate::diag!("[transfer] chunk {idx}: a group in it cannot be read here — holding it");
+                if waiter.wait(false).await {
+                    return pause(state, id, sink).await;
+                }
+                continue;
+            }
             Err(Some(f)) => return fail(state, id, &format!("chunk {idx} rejected: {f}"), sink).await,
             // Re-read: the loop sees the end (or the other run's progress).
             Err(None) => continue,

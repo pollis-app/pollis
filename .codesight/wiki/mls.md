@@ -1430,10 +1430,16 @@ Before #2158 a load error was folded into "no group" (`.ok().flatten()`), so one
 failed to decode turned into an external rejoin and the loss of every envelope sealed before it.
 The chokepoints that act on "no group" each match `Unreadable` explicitly: the replay start and
 end-of-pass gate (`process_one_generation`), `apply_one_commit` (`CommitApply::Unreadable`),
-`external_join_attempt` / `build_external_commit`, `join_from_welcome`, `create_mls_group_in_suite`,
-`forget_local_mls_group_at` / `forget_unconfirmed_branch`, `maybe_advance_generation` and
-`adopt_undrainable_joins`, and the decrypt hook (`MlsDecryptor::open` → `NoDecryptor::Unreadable`:
-the epoch counts as not reached). `has_local_group` is `Loaded` only. Guard:
+`external_join_attempt` / `build_external_commit` (which refuse while ANY lineage from the device's
+current generation through the one being joined is unreadable, `StoredGroup::first_unreadable`, so
+a join never moves the device off a lineage it still owes envelopes on), `join_from_welcome`,
+`create_mls_group_in_suite`, `forget_local_mls_group_at` / `forget_unconfirmed_branch`,
+`maybe_advance_generation` (`stored_successor`: an unreadable successor anywhere before the first
+readable one stops the hop) and `adopt_undrainable_joins`, the decrypt hook (`MlsDecryptor::open` →
+`NoDecryptor::Unreadable`: the epoch counts as not reached; a direct decrypt reports
+`DecryptFailureKind::GroupUnreadable`, never "no local group"), and history import (a chunk naming
+an unreadable group is held: nothing written, no ack, fetched again later). `has_local_group` is
+`Loaded` only. Guard:
 `every_stored_group_load_goes_through_stored_group_read` fails any new `MlsGroup::load` outside
 `provider.rs`.
 
@@ -1442,8 +1448,9 @@ flat in group size) and answers "what epoch, is a commit staged". It has **no ex
 rows can be present while the tree is gone or unreadable. It is used at exactly three sites, each
 followed by the full load that decides, so "head present, load fails" is a no-op:
 
-- `ensure_group_info_published`: the head positions the backstop (a staged commit skips it); the
-  publish loads the group and confirms only when it actually posted.
+- `ensure_group_info_published`: the head positions the backstop (a staged commit skips it), and a
+  position already confirmed costs no load; otherwise the group is loaded before any DS read (a group
+  that does not load returns, as before), and the publish confirms only when it actually posted.
 - the dangling-commit clear (`clear_dangling_commit`): loads only when the head shows a staged commit.
 - the pin and file re-wraps (`rewrap_kek_if_behind` in `pinned_messages` / `file_keys`): compare the
   head with the cached wrap position first; only a stale wrap loads, exports and labels, all inside
@@ -1461,7 +1468,8 @@ self-describing, so an openmls field change in `TreeSync` moves the layout: the 
 (`LAYOUT_POSTCARD_V1`) names it, the golden fixtures (`src/signal/fixtures/tree_v1.{json,compact}`,
 `compact_tree_layout_is_unchanged`) fail a layout move, and
 `tree_fixture_is_pinned_to_the_locked_openmls_rev` fails any openmls rev bump until it is rechecked.
-An undecodable compact body or an unknown layout byte is `Unreadable`, never `Absent`. Only the Tree
+An undecodable compact body, bytes left after the tree, or an unknown layout byte is `Unreadable`,
+never `Absent`. Only the Tree
 row (98% of a group's bytes); `MlsGroupJoinConfig` stays JSON (an untagged field postcard cannot read).
 **This release still writes JSON.** The writer flips in the follow-up PR, released only after this
 reader is what the fleet runs and the client-policy minimum (#1611) is raised to it on every
