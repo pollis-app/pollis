@@ -219,6 +219,28 @@ impl StoredGroup {
     }
 }
 
+impl StoredGroup {
+    /// The first lineage of `conversation_id` from this device's current generation through
+    /// `to` whose rows cannot be read, if any (#2158).
+    ///
+    /// An external join into lineage `to` moves the device onto it, so it must not happen
+    /// while any lineage it would leave behind is held as unreadable: those envelopes would
+    /// never be read, and the new lineage's cursor would pass them.
+    pub(crate) fn first_unreadable(
+        conn: &rusqlite::Connection,
+        conversation_id: &str,
+        to: i64,
+    ) -> Option<(i64, UnreadableGroup)> {
+        let local = crate::commands::mls::generation::local_generation(conn, conversation_id);
+        (local.min(to)..=local.max(to)).find_map(|generation| {
+            match load_stored_group_at(conn, conversation_id, generation) {
+                StoredGroup::Unreadable(why) => Some((generation, why)),
+                StoredGroup::Absent | StoredGroup::Loaded(_) => None,
+            }
+        })
+    }
+}
+
 /// Load a group from local storage **without** constructing a provider.
 ///
 /// `MlsGroup::load` needs only storage, not crypto.

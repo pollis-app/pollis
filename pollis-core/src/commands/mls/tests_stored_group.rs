@@ -73,8 +73,22 @@ fn unreadable_trees() -> Vec<(&'static str, Vec<u8>)> {
         ("bare prefix", vec![tree_codec::MAGIC]),
         ("damaged JSON", b"{\"tree\": [1, 2".to_vec()),
         ("empty row", Vec::new()),
+        ("a whole tree plus a trailing byte", [TREE_FIXTURE_COMPACT, &[0u8]].concat()),
     ]
 }
+
+/// The two ways a group with a head can fail to load (#2158): its tree row gone, as an
+/// interrupted delete leaves it, or present and unreadable. Each head site must be a no-op
+/// for both.
+fn break_the_tree(db: &rusqlite::Connection, conv: &str, how: &str) {
+    match how {
+        "absent" => delete_row(db, LABEL_TREE, conv),
+        "unreadable" => set_row(db, LABEL_TREE, conv, DAMAGED_COMPACT),
+        other => panic!("{other}"),
+    }
+}
+
+const BROKEN: [&str; 2] = ["absent", "unreadable"];
 
 fn is_unreadable(stored: &StoredGroup) -> bool {
     matches!(stored, StoredGroup::Unreadable(_))
@@ -279,12 +293,16 @@ fn the_dangling_commit_clear_loads_only_for_a_staged_commit() {
     assert!(super::group_state::clear_dangling_commit(&db, conv, 0));
     assert!(!GroupHead::read(&db, conv, 0).unwrap().pending_commit());
 
-    stage_self_update(&PollisProvider::new(&db), conv, 0).unwrap().expect("staged");
-    set_row(&db, LABEL_TREE, conv, DAMAGED_COMPACT);
-    let rows = all_rows(&db);
-    assert!(!super::group_state::clear_dangling_commit(&db, conv, 0));
-    assert_eq!(all_rows(&db), rows, "an unreadable group is never touched");
-    assert!(GroupHead::read(&db, conv, 0).unwrap().pending_commit());
+    for how in BROKEN {
+        let db = make_db();
+        create_group(&db, conv, "alice");
+        stage_self_update(&PollisProvider::new(&db), conv, 0).unwrap().expect("staged");
+        break_the_tree(&db, conv, how);
+        let rows = all_rows(&db);
+        assert!(!super::group_state::clear_dangling_commit(&db, conv, 0), "{how}");
+        assert_eq!(all_rows(&db), rows, "{how}: a group that does not load is never touched");
+        assert!(GroupHead::read(&db, conv, 0).unwrap().pending_commit(), "{how}");
+    }
 }
 
 /// GroupInfo backstop: a group whose head reads and whose tree does not exports nothing, so
@@ -292,13 +310,15 @@ fn the_dangling_commit_clear_loads_only_for_a_staged_commit() {
 #[test]
 fn the_group_info_backstop_exports_nothing_for_an_unreadable_group() {
     let conv = "01JGROUPINFOUNREADABLE0000";
-    let db = make_db();
-    create_mls_group_in_suite(&PollisProvider::new(&db), conv, 0, "alice", "alice_dev", CS_PQ).unwrap();
-    let provider = PollisProvider::new(&db);
-    assert!(super::group_state::export_group_info_blob(&provider, conv, 0).unwrap().is_some());
-    set_row(&db, LABEL_TREE, conv, DAMAGED_COMPACT);
-    assert!(GroupHead::read(&db, conv, 0).is_some());
-    assert!(super::group_state::export_group_info_blob(&provider, conv, 0).unwrap().is_none());
+    for how in BROKEN {
+        let db = make_db();
+        create_mls_group_in_suite(&PollisProvider::new(&db), conv, 0, "alice", "alice_dev", CS_PQ).unwrap();
+        let provider = PollisProvider::new(&db);
+        assert!(super::group_state::export_group_info_blob(&provider, conv, 0).unwrap().is_some());
+        break_the_tree(&db, conv, how);
+        assert!(GroupHead::read(&db, conv, 0).is_some(), "{how}");
+        assert!(super::group_state::export_group_info_blob(&provider, conv, 0).unwrap().is_none(), "{how}");
+    }
 }
 
 /// Pin and file re-wraps: a current wrap costs no load; a stale one re-wraps under the
@@ -322,10 +342,14 @@ fn the_rewraps_compare_the_head_then_load_and_label_with_the_loaded_group() {
     // Wrapped in a later generation than the group holds: not behind.
     assert!(crate::commands::pinned_messages::rewrap_kek_if_behind(&db, conv, (1, 0)).is_none());
 
-    set_row(&db, LABEL_TREE, conv, DAMAGED_COMPACT);
-    assert!(GroupHead::read_local(&db, conv).unwrap().is_past((0, 0)), "the head says behind…");
-    assert!(crate::commands::pinned_messages::rewrap_kek_if_behind(&db, conv, (0, 0)).is_none(), "…the load decides");
-    assert!(crate::commands::file_keys::rewrap_kek_if_behind(&db, conv, (0, 0)).is_none());
+    let good = get_row(&db, LABEL_TREE, conv).unwrap();
+    for how in BROKEN {
+        break_the_tree(&db, conv, how);
+        assert!(GroupHead::read_local(&db, conv).unwrap().is_past((0, 0)), "{how}: the head says behind…");
+        assert!(crate::commands::pinned_messages::rewrap_kek_if_behind(&db, conv, (0, 0)).is_none(), "{how}: …the load decides");
+        assert!(crate::commands::file_keys::rewrap_kek_if_behind(&db, conv, (0, 0)).is_none(), "{how}");
+        set_row(&db, LABEL_TREE, conv, &good);
+    }
 }
 
 // --- Unreadable holds everything ----------------------------------------------------
@@ -348,6 +372,11 @@ fn an_unreadable_group_is_never_replayed_or_rebuilt() {
             MlsDecryptor::open(&bob, conv).err(),
             Some(super::NoDecryptor::Unreadable),
             "{shape}: no decryptor, and not 'no group'"
+        );
+        assert_eq!(
+            try_mls_decrypt_why(&bob, conv, b"x").err().map(|why| why.kind),
+            Some(DecryptFailureKind::GroupUnreadable),
+            "{shape}"
         );
     }
     assert_eq!(MlsDecryptor::open(&make_db(), conv).err(), Some(super::NoDecryptor::NoGroup));
@@ -458,4 +487,52 @@ fn the_head_read_is_used_only_at_its_three_sites() {
         }
     }
     assert!(elsewhere.is_empty(), "GroupHead used outside its sites: {elsewhere:?}");
+}
+
+/// A generation hop stops at an unreadable successor wherever it sits before the first
+/// readable one: gen+1 absent and gen+2 unreadable stays put too (#2158).
+#[test]
+fn a_generation_hop_never_passes_an_unreadable_successor() {
+    use super::group_state::{stored_successor, Successor};
+    let conv = "01JHOPUNREADABLE0000000000";
+    let gen_key = |g: i64| {
+        let mut key = LABEL_TREE.to_vec();
+        key.extend_from_slice(&serde_json::to_vec(&super::generation::mls_group_id(conv, g)).unwrap());
+        key.extend_from_slice(&openmls_traits::storage::CURRENT_VERSION.to_be_bytes());
+        key
+    };
+    let damage = |db: &rusqlite::Connection, g: i64| {
+        db.execute(
+            "UPDATE mls_kv SET value = ?2 WHERE scope = x'' AND key = ?1",
+            rusqlite::params![gen_key(g), DAMAGED_COMPACT],
+        )
+        .unwrap();
+    };
+    let create = |db: &rusqlite::Connection, g: i64| {
+        create_mls_group_in_suite(&PollisProvider::new(db), conv, g, "alice", "alice_dev", CS_PQ).unwrap();
+    };
+
+    let db = make_db();
+    create(&db, 0);
+    assert_eq!(stored_successor(&db, conv, 0), Successor::None);
+    create(&db, 2);
+    assert_eq!(stored_successor(&db, conv, 0), Successor::Stored(2));
+    damage(&db, 2);
+    assert_eq!(stored_successor(&db, conv, 0), Successor::Unreadable(2), "gen+1 absent, gen+2 unreadable");
+    create(&db, 1);
+    assert_eq!(stored_successor(&db, conv, 0), Successor::Stored(1), "a readable gen+1 is the nearest");
+    damage(&db, 1);
+    assert_eq!(stored_successor(&db, conv, 0), Successor::Unreadable(1));
+}
+
+/// An external join into a newer lineage never leaves an unreadable one behind (#2158).
+#[test]
+fn an_external_join_never_leaves_an_unreadable_lineage_behind() {
+    let conv = "01JJOINPASTUNREADABLE00000";
+    let db = make_db();
+    create_group(&db, conv, "alice");
+    assert!(StoredGroup::first_unreadable(&db, conv, 1).is_none());
+    set_row(&db, LABEL_TREE, conv, DAMAGED_COMPACT);
+    assert_eq!(StoredGroup::first_unreadable(&db, conv, 1).map(|(g, _)| g), Some(0), "gen 0 is behind gen 1");
+    assert_eq!(StoredGroup::first_unreadable(&db, conv, 0).map(|(g, _)| g), Some(0));
 }

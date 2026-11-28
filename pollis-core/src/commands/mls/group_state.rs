@@ -273,8 +273,8 @@ pub(super) fn group_info_head_of(
 ///
 /// Called on every group-touching pass; one read for healthy groups.
 async fn ensure_group_info_published(state: &Arc<AppState>, conversation_id: &str) {
-    // The head alone (#2158): the publish below loads the group, and publishes nothing (and
-    // confirms nothing) when it cannot. A staged commit has no GroupInfo to publish (#1079).
+    // The head first (#2158): a position already confirmed costs no load. A staged commit has
+    // no GroupInfo to publish (#1079).
     let local_head = {
         let guard = state.local_db.lock().await;
         let Some(db) = guard.as_ref() else { return };
@@ -288,6 +288,17 @@ async fn ensure_group_info_published(state: &Arc<AppState>, conversation_id: &st
     // Already confirmed published at this very position (#2141): nothing has moved since.
     if group_info_confirmed_at(state, conversation_id) == Some(local_head) {
         return;
+    }
+    // Not confirmed here: only a group that loads goes on to the DS read (#2158), as before.
+    {
+        let guard = state.local_db.lock().await;
+        let Some(db) = guard.as_ref() else { return };
+        if !matches!(
+            load_stored_group_at(db.conn(), conversation_id, local_head.0),
+            StoredGroup::Loaded(_)
+        ) {
+            return;
+        }
     }
 
     // One snapshot answers both staleness and membership; a removed member's republish would 403.
@@ -537,6 +548,16 @@ async fn external_join_attempt(
         let db = guard.as_ref().ok_or_else(|| {
             crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
         })?;
+        // Never join while a lineage this device would leave behind cannot be read (#2158).
+        if let Some((generation, why)) =
+            StoredGroup::first_unreadable(db.conn(), conversation_id, stored_generation)
+        {
+            crate::diag!(
+                "[mls] external_join: {conversation_id} generation {generation} holds a group \
+                 this build cannot read ({why}) — not joining generation {stored_generation}"
+            );
+            return Ok(ExternalJoinResult::Unreadable);
+        }
         // Already a member by another path (#1220), checked under the build's guard.
         let stored = match load_stored_group_at(db.conn(), conversation_id, stored_generation) {
             StoredGroup::Loaded(_) => true,
@@ -888,6 +909,17 @@ where
         &verifiable_group_info,
         provenance,
     )?;
+
+    // The chokepoint (#2158): no join while this lineage, or one the device would leave
+    // behind, cannot be read.
+    if let Some((held, why)) =
+        StoredGroup::first_unreadable(provider.raw_conn(), conversation_id, generation)
+    {
+        return Err(crate::error::Error::Other(anyhow::anyhow!(
+            "external join for {conversation_id} generation {generation}: generation {held} \
+             cannot be read ({why}) — refusing to join"
+        )));
+    }
 
     // Drop only our own leftover branch for THIS lineage, NEVER a confirmed group (#1220) or a predecessor.
     let old = match StoredGroup::read(provider.storage(), &group_id) {
@@ -1914,6 +1946,34 @@ pub(super) fn clear_dangling_commit(
     group.clear_pending_commit(&store_only(conn)).is_ok()
 }
 
+/// What this device stores above lineage `generation`, nearest first (#454 P4, #2158).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Successor {
+    /// Nothing stored above it.
+    None,
+    /// A readable successor at this generation, from a Welcome.
+    Stored(i64),
+    /// A successor at this generation cannot be read: no hop of any kind.
+    Unreadable(i64),
+}
+
+/// The nearest stored successor of lineage `generation`, within [`MAX_GENERATION_HOPS`].
+/// An unreadable one, wherever it sits before the first readable one, stops the hop.
+pub(super) fn stored_successor(
+    conn: &rusqlite::Connection,
+    mls_group_id: &str,
+    generation: i64,
+) -> Successor {
+    for successor in (1..=MAX_GENERATION_HOPS as i64).map(|hop| generation + hop) {
+        match load_stored_group_at(conn, mls_group_id, successor) {
+            StoredGroup::Loaded(_) => return Successor::Stored(successor),
+            StoredGroup::Absent => {}
+            StoredGroup::Unreadable(_) => return Successor::Unreadable(successor),
+        }
+    }
+    Successor::None
+}
+
 /// Adopt a newer suite generation for `mls_group_id` if one exists.
 ///
 /// Two ways a device learns it has been migrated, tried in order:
@@ -1932,25 +1992,18 @@ async fn maybe_advance_generation(
     let stored_successor = {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref()?;
-        let mut found = None;
-        for successor in (1..=MAX_GENERATION_HOPS as i64).map(|hop| generation + hop) {
-            match load_stored_group_at(db.conn(), mls_group_id, successor) {
-                StoredGroup::Loaded(_) => {
-                    found = Some(successor);
-                    break;
-                }
-                StoredGroup::Absent => {}
-                // No hop past rows this build cannot read (#2158), not even by external join.
-                StoredGroup::Unreadable(why) => {
-                    crate::diag!(
-                        "[mls] process_pending_commits: {mls_group_id} generation {successor} \
-                         cannot be read ({why}) — staying on {generation}"
-                    );
-                    return None;
-                }
+        match stored_successor(db.conn(), mls_group_id, generation) {
+            Successor::Stored(successor) => Some(successor),
+            Successor::None => None,
+            // No hop past rows this build cannot read (#2158), not even by external join.
+            Successor::Unreadable(successor) => {
+                crate::diag!(
+                    "[mls] process_pending_commits: {mls_group_id} generation {successor} \
+                     cannot be read — staying on {generation}"
+                );
+                return None;
             }
         }
-        found
     };
     if let Some(successor) = stored_successor {
         // Confirm against the log: a migration that lost its CAS leaves a group on a generation that never opened.
@@ -2541,8 +2594,10 @@ pub fn try_mls_decrypt_why(
     conversation_id: &str,
     ciphertext: &[u8],
 ) -> std::result::Result<(Vec<u8>, String), DecryptFailure> {
-    let Ok(mut decryptor) = MlsDecryptor::open(conn, conversation_id) else {
-        return Err(DecryptFailure::no_local_group());
+    let mut decryptor = match MlsDecryptor::open(conn, conversation_id) {
+        Ok(decryptor) => decryptor,
+        Err(NoDecryptor::NoGroup) => return Err(DecryptFailure::no_local_group()),
+        Err(NoDecryptor::Unreadable) => return Err(DecryptFailure::group_unreadable()),
     };
     decryptor.decrypt(ciphertext)
 }
@@ -2554,6 +2609,8 @@ pub fn try_mls_decrypt_why(
 pub enum DecryptFailureKind {
     /// This device holds no group for the conversation (never joined, or forgotten).
     NoLocalGroup,
+    /// A group is stored and cannot be read (#2158); it is held, not "no group".
+    GroupUnreadable,
     /// The bytes do not TLS-deserialize as an MLS message.
     Malformed,
     /// An MLS message, but not a protocol message (a Welcome, GroupInfo or KeyPackage).
@@ -2603,6 +2660,7 @@ impl DecryptFailureKind {
     pub fn as_str(self) -> &'static str {
         match self {
             DecryptFailureKind::NoLocalGroup => "no local group",
+            DecryptFailureKind::GroupUnreadable => "local group unreadable",
             DecryptFailureKind::Malformed => "malformed bytes",
             DecryptFailureKind::NotAProtocolMessage => "not a protocol message",
             DecryptFailureKind::ForeignLineage => "foreign lineage",
@@ -2641,6 +2699,15 @@ impl DecryptFailure {
     pub fn no_local_group() -> Self {
         Self {
             kind: DecryptFailureKind::NoLocalGroup,
+            sealed_at: None,
+            group_at: None,
+        }
+    }
+
+    /// A group is stored for the conversation and cannot be read (#2158).
+    pub fn group_unreadable() -> Self {
+        Self {
+            kind: DecryptFailureKind::GroupUnreadable,
             sealed_at: None,
             group_at: None,
         }
