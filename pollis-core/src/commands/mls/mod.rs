@@ -58,7 +58,9 @@ pub(crate) use ds_client::ds_livekit_identities;
 
 pub use key_packages::{ensure_mls_key_package, validate_key_package};
 pub use cert_heal::HealHandle;
-pub(crate) use cert_heal::settled as cert_heal_settled;
+#[cfg(feature = "test-harness")]
+pub use cert_heal::wait_for_unlock_heal;
+pub(crate) use key_packages::{key_package_rotation_owed, mark_key_package_rotation_owed};
 // An uncertified-key KeyPackage: the flows suite's malicious-DS model.
 #[cfg(feature = "test-harness")]
 pub use key_packages::forge_key_package_for;

@@ -46,7 +46,9 @@ pub(crate) fn marker(
     published_account_id_pub: Option<&[u8]>,
 ) -> String {
     let mut h = Sha256::new();
-    h.update(b"pollis/device-cert-published/v1");
+    // Tied to the cert format: a new format makes every marker stale, so its first publish is inline.
+    h.update(b"pollis/device-cert-published/");
+    h.update(crate::commands::account_identity::DEVICE_CERT_DOMAIN);
     for field in [user_id.as_bytes(), device_id.as_bytes(), ed_pub, pq_pub, account_id_pub] {
         h.update((field.len() as u64).to_be_bytes());
         h.update(field);
@@ -139,6 +141,7 @@ pub(crate) async fn record_published(
     device_id: &str,
     ed_pub: &[u8],
     pq_pub: &[u8],
+    scope: Option<&HealScope>,
 ) {
     let Ok(key) = crate::commands::account_identity::load_account_id_key(state, user_id).await else {
         return;
@@ -150,6 +153,10 @@ pub(crate) async fn record_published(
         .flatten();
     let value = marker(user_id, device_id, ed_pub, pq_pub, &account_id_pub, published.as_deref());
     let guard = state.local_db.lock().await;
+    // Under the DB lock: a heal whose open has ended never writes into the next one's DB.
+    if HealScope::check_held(scope, state).is_err() {
+        return;
+    }
     if let Some(db) = guard.as_ref() {
         if let Err(e) = db.conn().execute(
             "INSERT INTO kv (key, value) VALUES (?1, ?2) \
@@ -161,30 +168,43 @@ pub(crate) async fn record_published(
     }
 }
 
-/// The unlock a background heal belongs to: every DS step first checks it is still the
-/// unlocked account, so a lock or an account switch makes no further call for it.
+/// The local-DB open a background heal belongs to ([`AppState::local_db_epoch`]): every DS
+/// step, and every local read or write, first checks it is still that open, so a lock, a
+/// re-unlock or an account switch makes no further call or write for it.
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct HealScope {
-    user_id: String,
+    epoch: u64,
 }
 
-/// Whether the heal for `heal_user` may still act, given who is unlocked now. Pure.
-pub(crate) fn still_current(unlocked_user: Option<&str>, heal_user: &str) -> bool {
-    unlocked_user == Some(heal_user)
+/// Whether work scoped to the open `scoped` may still act while the DB is at open `current`. Pure.
+pub(crate) fn still_current(current: u64, scoped: u64) -> bool {
+    current == scoped
 }
 
 impl HealScope {
-    pub(crate) async fn check_opt(scope: Option<&Self>, state: &AppState) -> Result<()> {
+    /// The scope of the DB open in force now.
+    pub(crate) fn current(state: &AppState) -> Self {
+        Self { epoch: state.local_db_epoch.load(std::sync::atomic::Ordering::SeqCst) }
+    }
+
+    /// Fails once the open this scope belongs to has ended. Sound for local work only while
+    /// the caller holds the `local_db` lock, under which the epoch moves.
+    pub(crate) fn check_held(scope: Option<&Self>, state: &AppState) -> Result<()> {
         let Some(scope) = scope else {
             return Ok(());
         };
-        let unlocked = state.unlock.lock().await.as_ref().map(|u| u.user_id.clone());
-        if still_current(unlocked.as_deref(), &scope.user_id) {
+        if still_current(state.local_db_epoch.load(std::sync::atomic::Ordering::SeqCst), scope.epoch) {
             Ok(())
         } else {
             Err(Error::Other(anyhow::anyhow!(
-                "the unlock this cert heal belongs to has ended; standing down"
+                "the unlock this work belongs to has ended; standing down"
             )))
         }
+    }
+
+    /// [`check_held`](Self::check_held) before a DS step.
+    pub(crate) async fn check_opt(scope: Option<&Self>, state: &AppState) -> Result<()> {
+        Self::check_held(scope, state)
     }
 }
 
@@ -236,16 +256,23 @@ pub(crate) async fn run_for_unlock(state: &Arc<AppState>, user_id: &str, mls_was
         None => (None, None),
     };
     let placement = placement(stored.as_deref(), current.as_deref(), bootstrap_session, mls_was_empty);
+    // This unlock's open: an earlier heal, scoped to an earlier one, stands down at its next step.
+    let scope = HealScope::current(state);
     match placement {
         Placement::Inline(why) => {
             crate::diag!("[pin] unlock: device cert heal inline ({why:?})");
+            // An earlier unlock's heal may be mid-request: let it finish (or stand down) first, so
+            // nothing it sends can land after, and over, this publish.
+            settled(state).await;
             heal(state, user_id, device_id.as_deref(), mls_was_empty, None).await;
         }
         Placement::Background => {
             let task_state = Arc::clone(state);
             let user_id = user_id.to_string();
-            // A heal still running from an earlier unlock goes first: one at a time, in order.
-            let previous = state.unlock_heal.lock().unwrap_or_else(|e| e.into_inner()).take();
+            // Take, spawn and set under ONE hold of the slot, so no waiter ever sees it empty
+            // while a heal runs. A heal still running from an earlier unlock goes first.
+            let mut slot = state.unlock_heal.lock().unwrap_or_else(|e| e.into_inner());
+            let previous = slot.take();
             let handle = tokio::spawn(IN_HEAL.scope((), async move {
                 if let Some(previous) = previous {
                     previous.await;
@@ -255,30 +282,40 @@ pub(crate) async fn run_for_unlock(state: &Arc<AppState>, user_id: &str, mls_was
                     super::group_state::rendezvous::Point::UnlockHealStarted,
                 )
                 .await;
-                let scope = HealScope { user_id: user_id.clone() };
                 heal(&task_state, &user_id, device_id.as_deref(), false, Some(&scope)).await;
             }));
-            let shared: HealHandle = handle.map(|_| ()).boxed().shared();
-            *state.unlock_heal.lock().unwrap_or_else(|e| e.into_inner()) = Some(shared);
+            *slot = Some(handle.map(|_| ()).boxed().shared());
         }
     }
 }
 
-/// Wait for the unlock's background heal, if one is running. Answers whether it waited, so a
-/// caller holding a verdict made before can take it again. Never waits inside the heal itself.
-pub(crate) async fn settled(state: &AppState) -> bool {
+/// The unlock's background heal if it is still running, never inside the heal itself. A caller
+/// about to read cross-signing material takes this FIRST: if it is `Some`, a verdict that would
+/// alarm, evict or refuse is taken again after awaiting it, with material read after it.
+pub(crate) fn pending(state: &AppState) -> Option<HealHandle> {
     if IN_HEAL.try_with(|_| ()).is_ok() {
-        return false;
+        return None;
     }
-    let pending = state.unlock_heal.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    match pending {
-        Some(handle) => {
-            let waited = handle.peek().is_none();
-            handle.await;
-            waited
-        }
-        None => false,
+    state
+        .unlock_heal
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .filter(|h| h.peek().is_none())
+        .cloned()
+}
+
+/// Wait for the unlock's background heal, if one is running. Never waits inside the heal itself.
+pub(crate) async fn settled(state: &AppState) {
+    if let Some(handle) = pending(state) {
+        handle.await;
     }
+}
+
+/// Test-harness only: wait for the unlock's heal, as an MLS step would.
+#[cfg(feature = "test-harness")]
+pub async fn wait_for_unlock_heal(state: &AppState) {
+    settled(state).await;
 }
 
 #[cfg(test)]
@@ -351,9 +388,8 @@ mod tests {
     }
 
     #[test]
-    fn a_heal_stands_down_once_its_unlock_is_gone() {
-        assert!(still_current(Some("alice"), "alice"));
-        assert!(!still_current(None, "alice"), "locked");
-        assert!(!still_current(Some("bob"), "alice"), "account switched");
+    fn work_stands_down_once_its_db_open_is_gone() {
+        assert!(still_current(4, 4));
+        assert!(!still_current(5, 4), "locked, re-unlocked or switched since");
     }
 }

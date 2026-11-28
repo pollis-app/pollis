@@ -258,9 +258,12 @@ async fn welcome_admits_never_certified_leaf(
     welcome_bytes: &[u8],
     user_id: &str,
 ) -> Option<(String, String, String)> {
+    // #2185: taken BEFORE the cross-signing material is read. If the unlock's cert heal was
+    // running then, a refusal is decided again after it, on material read after it.
+    let heal = super::cert_heal::pending(state);
     let refusal = never_certified_leaf_in(state, welcome_bytes, user_id).await?;
-    // #2185: a refusal made while the unlock's cert heal was running is checked again after it.
-    if super::cert_heal::settled(state).await {
+    if let Some(heal) = heal {
+        heal.await;
         return never_certified_leaf_in(state, welcome_bytes, user_id).await;
     }
     Some(refusal)
@@ -289,6 +292,9 @@ async fn never_certified_leaf_in(
             return None;
         }
     };
+    #[cfg(feature = "test-harness")]
+    super::group_state::rendezvous::park(super::group_state::rendezvous::Point::LeafDirectoryLoaded)
+        .await;
     leaves.iter().find_map(|(user, device, key, scheme)| {
         directory
             .never_certified(user, device, key, *scheme)
@@ -388,7 +394,9 @@ pub async fn poll_mls_welcomes_deferring(
     device_id: &str,
     rotation: KeyPackageRotation,
 ) -> Result<()> {
-    let rotate = rotation == KeyPackageRotation::Deferred;
+    // Scoped to the DB open this login runs against (#2185): never rotated from a later one.
+    let rotate = (rotation == KeyPackageRotation::Deferred)
+        .then(|| super::cert_heal::HealScope::current(state));
     let only_rotation = || WelcomeFollowUp { refill: false, rotate, joined: Vec::new(), failed: Vec::new() };
     if !may_drain_now(state) {
         crate::diag!("[mls] poll_mls_welcomes: inside a catch-up pass; owed until it ends");
@@ -427,11 +435,12 @@ pub enum KeyPackageRotation {
 }
 
 impl KeyPackageRotation {
-    /// Deferred only for an account whose local DB is open and held MLS state at every open in
-    /// this process: a fresh or wiped DB lost the private keys behind the published pool, so
-    /// it is replaced before anything can claim from it. Pure.
-    pub fn for_login(db_open_for_user: bool, fresh_this_session: bool) -> Self {
-        if db_open_for_user && !fresh_this_session {
+    /// Deferred only for an account whose local DB is open, held MLS state at every open in
+    /// this process, and owes no rotation from an earlier fresh open (a persistent flag, so a
+    /// relaunch before it succeeded still rotates inline): a fresh or wiped DB lost the private
+    /// keys behind the published pool, so it is replaced before anything can claim from it. Pure.
+    pub fn for_login(db_open_for_user: bool, fresh_this_session: bool, rotation_owed: bool) -> Self {
+        if db_open_for_user && !fresh_this_session && !rotation_owed {
             Self::Deferred
         } else {
             Self::Inline
@@ -462,31 +471,37 @@ fn spawn_follow_up(state: &Arc<AppState>, user_id: &str, device_id: &str, follow
 /// What a drain leaves to do once its Welcomes are applied and acknowledged.
 struct WelcomeFollowUp {
     refill: bool,
-    /// The login's full KeyPackage rotation (#2185), in place of the top-up.
-    rotate: bool,
+    /// The login's full KeyPackage rotation (#2185), in place of the top-up, scoped to the DB
+    /// open it was scheduled for.
+    rotate: Option<super::cert_heal::HealScope>,
     joined: Vec<(String, i64)>,
     failed: Vec<String>,
 }
 
 impl WelcomeFollowUp {
     fn is_empty(&self) -> bool {
-        !self.refill && !self.rotate && self.joined.is_empty() && self.failed.is_empty()
+        !self.refill && self.rotate.is_none() && self.joined.is_empty() && self.failed.is_empty()
     }
 
     async fn run(self, state: &Arc<AppState>, user_id: &str, device_id: &str) {
-        if self.rotate {
-            // The full rotation also refills the pool and replaces the last-resort package.
-            if let Err(e) = super::key_packages::rotate_key_packages(state, user_id, device_id).await {
-                crate::diag!("[mls] KeyPackage rotation failed (non-fatal): {e}");
-            }
-        } else if self.refill {
-            // Top the pool up when low (#1412); the drain carries the pool size.
+        // Top the pool up when low (#1412); the drain carries the pool size. A login's full
+        // rotation replaces it, and runs last.
+        if self.refill && self.rotate.is_none() {
             if let Err(e) = replenish_key_packages(state, user_id, device_id).await {
                 crate::diag!("[mls] KP replenishment failed (non-fatal): {e}");
             }
         }
         self_update_joined_groups(state, user_id, &self.joined).await;
         rejoin_after_failed_welcomes(state, user_id, &self.failed, &self.joined).await;
+        // After the self-updates and re-joins (#2185), so a device is never kept out of a group
+        // it could not join while the whole pool is rebuilt and posted.
+        if let Some(scope) = self.rotate {
+            if let Err(e) =
+                super::key_packages::rotate_key_packages(state, user_id, device_id, scope).await
+            {
+                crate::diag!("[mls] KeyPackage rotation failed (non-fatal): {e}");
+            }
+        }
     }
 }
 
@@ -676,7 +691,7 @@ async fn drain_welcomes(
         crate::commands::file_keys::try_adopt_file_keys(state, conversation_id).await;
     }
 
-    Ok(WelcomeFollowUp { refill, rotate: false, joined, failed })
+    Ok(WelcomeFollowUp { refill, rotate: None, joined, failed })
 }
 
 /// Re-join each conversation whose Welcome this pass could not apply (#1571).
@@ -936,9 +951,14 @@ mod rotation_tests {
     /// #2185: the rotation leaves the login path only for a DB that held MLS state at every open.
     #[test]
     fn the_rotation_stays_inline_unless_the_db_is_established() {
-        assert_eq!(KeyPackageRotation::for_login(true, false), KeyPackageRotation::Deferred);
-        assert_eq!(KeyPackageRotation::for_login(true, true), KeyPackageRotation::Inline);
-        assert_eq!(KeyPackageRotation::for_login(false, false), KeyPackageRotation::Inline);
-        assert_eq!(KeyPackageRotation::for_login(false, true), KeyPackageRotation::Inline);
+        assert_eq!(KeyPackageRotation::for_login(true, false, false), KeyPackageRotation::Deferred);
+        for (open, fresh, owed) in [
+            (true, true, false),
+            (true, false, true),
+            (false, false, false),
+            (false, true, true),
+        ] {
+            assert_eq!(KeyPackageRotation::for_login(open, fresh, owed), KeyPackageRotation::Inline);
+        }
     }
 }

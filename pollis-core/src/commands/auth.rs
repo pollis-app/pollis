@@ -40,17 +40,22 @@ pub async fn initialize_identity(
     let device_id = state.device_id.lock().await.clone()
         .ok_or_else(|| anyhow::anyhow!("device_id not set — login incomplete"))?;
 
-    // The full KeyPackage rotation runs on every login (#2185). Before the Welcome drain only
-    // when the local DB is fresh this session (the pool's private keys may be gone); otherwise
+    // The full KeyPackage rotation runs on every login (#2185). Before the Welcome drain when
+    // the local DB is fresh this session or still owes one (the pool's private keys may be gone); otherwise
     // right after it, in its background follow-up, under the refill lock.
-    let db_open_for_user = state.local_db.lock().await.is_some()
-        && state.unlock.lock().await.as_ref().is_some_and(|u| u.user_id == user_id);
+    let rotation_owed = {
+        let guard = state.local_db.lock().await;
+        crate::commands::mls::key_package_rotation_owed(guard.as_ref().map(|db| db.conn()))
+    };
+    let db_open = state.local_db.lock().await.is_some();
+    let unlocked_as_user = state.unlock.lock().await.as_ref().is_some_and(|u| u.user_id == user_id);
+    let db_open_for_user = db_open && unlocked_as_user;
     let fresh = state
         .fresh_local_dbs
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .contains(&user_id);
-    let rotation = crate::commands::mls::KeyPackageRotation::for_login(db_open_for_user, fresh);
+    let rotation = crate::commands::mls::KeyPackageRotation::for_login(db_open_for_user, fresh, rotation_owed);
     if rotation == crate::commands::mls::KeyPackageRotation::Inline {
         match crate::commands::mls::ensure_mls_key_package(state, &user_id, &device_id).await {
             Ok(()) => crate::diag!("[identity] MLS key package ensured for {user_id} device {device_id}"),

@@ -142,11 +142,18 @@ pub struct AppState {
     pub background_work: Arc<std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>>,
     /// The unlock's device-cert heal when it runs in the background (#2185,
     /// `mls::cert_heal`): every step that can evict or graft a leaf waits for it, and so does
-    /// [`AppState::settle_background`].
+    /// [`AppState::settle_background`]. Its own slot, not [`spawn_background`](Self::spawn_background):
+    /// those handles can be awaited only once and are taken by whoever settles first, while this
+    /// one is a shared future that any number of MLS steps await, before or after it finished.
     pub unlock_heal: Arc<std::sync::Mutex<Option<crate::commands::mls::HealHandle>>>,
     /// Accounts whose local DB opened with no MLS state in this process (#2185): their
     /// KeyPackage rotation stays on the login path, since the pool's private keys may be gone.
     pub fresh_local_dbs: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
+    /// Moves every time the local DB is opened or closed, always under the `local_db` lock
+    /// (#2185). Work started for one open (the unlock's cert heal, the login's deferred
+    /// KeyPackage rotation) is scoped to its value, so it never acts on a later open's DB or
+    /// account.
+    pub local_db_epoch: Arc<std::sync::atomic::AtomicU64>,
     /// Held during a KeyPackage top-up (#1412); `try_lock` so a drain never publishes a second batch.
     pub key_package_refill: Arc<Mutex<()>>,
     /// Last pre-seal missing-device check per conversation (#1571), so a burst of sends checks once,
@@ -235,6 +242,7 @@ impl AppState {
             background_work: Arc::default(),
             unlock_heal: Arc::default(),
             fresh_local_dbs: Arc::default(),
+            local_db_epoch: Arc::default(),
             key_package_refill: Arc::new(Mutex::new(())),
             pre_seal_checked: Arc::new(Mutex::new(HashMap::new())),
             outbox_drain: Arc::new(Mutex::new(None)),
@@ -317,7 +325,7 @@ impl AppState {
     /// Wait for every [`spawn_background`](Self::spawn_background) task, including any they
     /// start. For tests and shutdown; the UI never waits on it.
     pub async fn settle_background(&self) {
-        crate::commands::mls::cert_heal_settled(self).await;
+        crate::commands::mls::cert_heal::settled(self).await;
         loop {
             let pending: Vec<_> = {
                 let mut tasks = self.background_work.lock().unwrap_or_else(|e| e.into_inner());
@@ -423,7 +431,16 @@ impl AppState {
         // #2084: names read in an earlier session are re-checked on first use.
         crate::commands::user_cache::mark_all_stale(db.conn());
 
-        *self.local_db.lock().await = Some(db);
+        if mls_empty {
+            // #2185: the published KeyPackage pool may point at private keys this DB lacks; the
+            // next login rotates it inline, whatever process it runs in, until one succeeds.
+            crate::commands::mls::mark_key_package_rotation_owed(db.conn());
+        }
+        {
+            let mut slot = self.local_db.lock().await;
+            *slot = Some(db);
+            self.local_db_epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
         // Spawned (#850): indexing scales with the corpus and must not delay sign-in.
         spawn_search_index_maintenance(self.local_db.clone());
         // Per-user media cache: each client's db_key only decrypts its own entries.
@@ -433,7 +450,11 @@ impl AppState {
 
     /// Close the current user's database (called on logout).
     pub async fn unload_user_db(&self) {
-        *self.local_db.lock().await = None;
+        {
+            let mut slot = self.local_db.lock().await;
+            *slot = None;
+            self.local_db_epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
         crate::commands::r2::set_cache_user(None);
         // The corpus count is per-account.
         crate::commands::messages::invalidate_corpus_cache();

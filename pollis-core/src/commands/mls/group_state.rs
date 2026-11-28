@@ -61,9 +61,12 @@ pub mod rendezvous {
         MlsLockContended,
         /// The unlock's background device-cert heal is spawned; no DS call made yet (#2185).
         UnlockHealStarted,
+        /// Cross-signing material for a leaf verdict (a Welcome's tree, a replay's added
+        /// leaves) is loaded; no verdict taken yet (#2185).
+        LeafDirectoryLoaded,
     }
 
-    const POINTS: usize = 12;
+    const POINTS: usize = 13;
 
     static ARMED: Mutex<[Option<mpsc::UnboundedSender<Release>>; POINTS]> =
         Mutex::new([const { None }; POINTS]);
@@ -1453,6 +1456,9 @@ async fn process_one_generation<'h>(
     // the batch came back empty (nothing applied, every check after it still runs) without the
     // round trip. Any other position, or no head (an older DS), reads the batch as before.
     let at_head = bound.is_some_and(|b| b.generation == generation && b.epoch == initial_epoch);
+    // #2185: taken BEFORE the snapshot carries the cross-signing rows. If the unlock's cert heal
+    // was running then, a flag is decided again after it, on rows read after it.
+    let heal_pending = super::cert_heal::pending(state);
     let snapshot = if at_head {
         nothing_pending(mls_group_id, generation, initial_epoch)
     } else {
@@ -1540,6 +1546,8 @@ async fn process_one_generation<'h>(
             IdentityDirectory::new(Vec::new())
         }
     };
+    #[cfg(feature = "test-harness")]
+    rendezvous::park(rendezvous::Point::LeafDirectoryLoaded).await;
 
     // 3. Apply in epoch order; uncertified grafted leaves (#1161 H4) are flagged and evicted later, never refused.
     let mut flagged: Vec<(AddedLeaf, i64, String, FlagKind)> = Vec::new();
@@ -1686,7 +1694,7 @@ async fn process_one_generation<'h>(
     }
 
     if !flagged.is_empty() {
-        report_uncertified_leaves(state, mls_group_id, user_id, flagged).await;
+        report_uncertified_leaves(state, mls_group_id, user_id, flagged, heal_pending).await;
     }
 
     // A commit removed our leaf (staged as such, or proven by openmls refusing
@@ -2219,13 +2227,16 @@ async fn report_uncertified_leaves(
     mls_group_id: &str,
     user_id: &str,
     flagged: Vec<(AddedLeaf, i64, String, FlagKind)>,
+    heal_pending: Option<super::cert_heal::HealHandle>,
 ) {
-    // #2185: a verdict made while the unlock's cert heal was running is taken again after it,
-    // so a cert the heal fixed neither alarms nor evicts.
-    let flagged = if super::cert_heal::settled(state).await {
-        reverify_flagged(state, user_id, flagged).await
-    } else {
-        flagged
+    // #2185: verdicts made on rows read while the unlock's cert heal was running are taken
+    // again after it, so a cert the heal fixed neither alarms nor evicts.
+    let flagged = match heal_pending {
+        Some(heal) => {
+            heal.await;
+            reverify_flagged(state, user_id, flagged).await
+        }
+        None => flagged,
     };
     if flagged.is_empty() {
         return;

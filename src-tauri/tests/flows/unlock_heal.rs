@@ -308,3 +308,271 @@ async fn the_key_package_rotation_stays_inline_on_a_fresh_local_db() {
         "the rotation did not run inline on a fresh DB: {calls:?}"
     );
 }
+
+/// The heal parked at its start on `client`'s next unlock: returns the release handle once the
+/// unlock has returned with the heal waiting in the background.
+async fn unlock_with_heal_parked(client: &TestClient) -> pollis_core::commands::mls::rendezvous::Release {
+    let mut parked = arm(Point::UnlockHealStarted);
+    unlock(client).await;
+    let release = parked_at(&mut parked, "the heal never started in the background").await;
+    disarm(Point::UnlockHealStarted);
+    release
+}
+
+/// Waits for `fut` up to `ms`; true if it finished.
+async fn finishes_within<F: std::future::Future>(ms: u64, fut: F) -> bool {
+    tokio::time::timeout(Duration::from_millis(ms), fut).await.is_ok()
+}
+
+async fn device_of(c: &TestClient) -> String {
+    c.state.device_id.lock().await.clone().expect("device id")
+}
+
+/// Make `device_id`'s published cert unverifiable and behind the account's identity version,
+/// as a sibling's missed re-sign leaves it: its own publish, or a sibling's re-sign, heals it.
+async fn break_device_cert(user_id: &str, device_id: &str) {
+    let conn = crate::harness::writable_remote().await.conn().await.expect("remote conn");
+    let placeholder = vec![0u8; pollis_lib::commands::account_identity::MLDSA44_SIG_LEN];
+    let n = conn
+        .execute(
+            "UPDATE user_device SET device_cert = ?1, cert_issued_at = '0', cert_identity_version = 0 \
+             WHERE device_id = ?2 AND user_id = ?3",
+            libsql::params![placeholder, device_id.to_string(), user_id.to_string()],
+        )
+        .await
+        .expect("break cert");
+    assert_eq!(n, 1, "no user_device row for {device_id}");
+}
+
+fn security_events_since(mark: usize) -> usize {
+    let path = path::<pollis_api::account::SecurityEventBody>();
+    requested_since(mark).iter().filter(|p| p.as_str() == path).count()
+}
+
+/// The external join (and so `rejoin_after_failed_welcomes`) waits for the unlock's heal.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn an_external_join_waits_for_the_unlock_heal() {
+    wipe().await;
+    let alice = signed_up("heal-join@test.local").await;
+    let group = alice.create_group("Join").await;
+    alice.state.settle_background().await;
+    lock(&alice).await;
+    let release = unlock_with_heal_parked(&alice).await;
+
+    let state = alice.state.clone();
+    let uid = alice.user_id().to_string();
+    let mut join = tokio::spawn(async move {
+        pollis_lib::commands::mls::external_join_group(&state, &group, &uid).await
+    });
+    assert!(
+        !finishes_within(1000, &mut join).await,
+        "an external join ran while the unlock's heal was still pending"
+    );
+    drop(release);
+    join.await.expect("join task").expect("external join");
+}
+
+/// The suite migration waits for the unlock's heal.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_suite_migration_waits_for_the_unlock_heal() {
+    wipe().await;
+    crate::harness::set_current_suite(Some(crate::harness::SUITE_LEGACY));
+    let alice = signed_up("heal-migrate@test.local").await;
+    let group = alice.create_group("Migrate").await;
+    alice.state.settle_background().await;
+    crate::harness::set_current_suite(None);
+    crate::harness::republish_key_packages(&alice).await;
+    lock(&alice).await;
+    let release = unlock_with_heal_parked(&alice).await;
+
+    let control = async {
+        tokio::time::sleep(Duration::from_millis(2000)).await;
+        let generation = crate::harness::ds_head_generation(&group).await;
+        drop(release);
+        generation
+    };
+    let ((), during) = tokio::join!(alice.sweep(), control);
+    assert_eq!(during, 0, "the migration ran while the unlock's heal was still pending");
+    assert_eq!(
+        crate::harness::ds_head_generation(&group).await,
+        1,
+        "the migration never ran after the heal"
+    );
+}
+
+/// A Welcome whose tree holds this device's own leaf, checked against cross-signing material
+/// read while the heal (which republishes that leaf's cert) was still running, is decided again
+/// after it, even when the heal finished before the verdict: nothing is refused or recorded.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_welcome_checked_against_material_read_during_the_heal_is_checked_again() {
+    wipe().await;
+    let alice = signed_up("heal-welcome-a@test.local").await;
+    let bob = signed_up("heal-welcome-b@test.local").await;
+    let bob_id = bob.user_id().to_string();
+    lock(&bob).await;
+    let dm = alice.create_dm(&[&bob_id]).await;
+    alice.state.settle_background().await;
+    break_device_cert(&bob_id, &device_of(&bob).await).await;
+
+    let release_heal = unlock_with_heal_parked(&bob).await;
+    let mut loaded = arm(Point::LeafDirectoryLoaded);
+    let mark = ds_request_mark();
+    let control = async {
+        let at_load = parked_at(&mut loaded, "the Welcome's leaves were never checked").await;
+        // The heal runs to the end between the read and the verdict.
+        drop(release_heal);
+        pollis_lib::commands::mls::wait_for_unlock_heal(&bob.state).await;
+        disarm(Point::LeafDirectoryLoaded);
+        drop(at_load);
+    };
+    let (_, ()) = tokio::join!(
+        bob.invoke_json("initialize_identity", json!({ "userId": bob_id })),
+        control
+    );
+    assert_eq!(
+        security_events_since(mark),
+        0,
+        "the Welcome was refused on material the heal had already fixed"
+    );
+    let holds = {
+        let guard = bob.state.local_db.lock().await;
+        guard
+            .as_ref()
+            .is_some_and(|db| pollis_lib::commands::mls::has_local_group(db.conn(), &dm))
+    };
+    assert!(holds, "bob did not join the DM from its Welcome");
+}
+
+/// A replayed commit that grafted a sibling's leaf, verified against rows read while this
+/// device's heal (which re-signs that sibling's cert) was still running, is verified again
+/// after it, even when the heal finished before the verdict: no alarm.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_leaf_flagged_on_rows_read_during_the_heal_is_verified_again() {
+    wipe().await;
+    let alice = signed_up("heal-flag-a@test.local").await;
+    let mut bob = TestClient::new().await;
+    let bob_p = bob.sign_up("heal-flag-b@test.local").await;
+    let group = alice.create_group("Flag").await;
+    let general = alice.general_channel_id(&group).await;
+    alice.invite(&group, &bob_p.username).await;
+    let invite = bob.first_pending_invite().await.expect("invite");
+    bob.accept_invite(invite["id"].as_str().unwrap()).await;
+    bob.poll().await;
+    bob.sweep().await;
+
+    // The replaying device: a sibling that sits locked while another one joins.
+    let replayer = crate::harness::enroll_another_device(&bob, "heal-flag-b@test.local", 2).await;
+    replayer.state.settle_background().await;
+    replayer.ingest_channel(&general).await;
+    replayer.state.settle_background().await;
+    lock(&replayer).await;
+    let joiner = crate::harness::enroll_another_device(&bob, "heal-flag-b@test.local", 3).await;
+    joiner.state.settle_background().await;
+    joiner.ingest_channel(&general).await;
+    joiner.state.settle_background().await;
+    bob.state.settle_background().await;
+    alice.state.settle_background().await;
+    break_device_cert(&bob_p.id, &device_of(&joiner).await).await;
+
+    let release_heal = unlock_with_heal_parked(&replayer).await;
+    let mut loaded = arm(Point::LeafDirectoryLoaded);
+    let mark = ds_request_mark();
+    let control = async {
+        let at_load = parked_at(&mut loaded, "the replay never verified a leaf").await;
+        drop(release_heal);
+        pollis_lib::commands::mls::wait_for_unlock_heal(&replayer.state).await;
+        disarm(Point::LeafDirectoryLoaded);
+        drop(at_load);
+    };
+    tokio::join!(replayer.ingest_channel(&general), control);
+    replayer.state.settle_background().await;
+    assert_eq!(
+        security_events_since(mark),
+        0,
+        "a leaf whose cert the heal had already fixed raised an alarm"
+    );
+}
+
+/// A DB that opened with no MLS state owes the KeyPackage rotation across relaunches until one
+/// lands: the next login rotates inline even when this process never saw the DB fresh.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn an_owed_rotation_stays_inline_across_a_relaunch() {
+    wipe().await;
+    let alice = signed_up("heal-owed@test.local").await;
+    local_exec(&alice, "DELETE FROM mls_kv").await;
+    lock(&alice).await;
+    unlock(&alice).await;
+    alice.state.settle_background().await;
+    // Relaunch before any login ran the rotation.
+    alice.state.fresh_local_dbs.lock().unwrap().clear();
+    lock(&alice).await;
+    unlock(&alice).await;
+    alice.state.settle_background().await;
+    alice.state.fresh_local_dbs.lock().unwrap().clear();
+
+    let refill = alice.state.key_package_refill.clone().lock_owned().await;
+    let mark = ds_request_mark();
+    alice
+        .invoke_json("initialize_identity", json!({ "userId": alice.user_id() }))
+        .await;
+    let calls = requested_since(mark);
+    assert!(
+        calls.iter().any(|p| p.as_str() == replenish()),
+        "an owed rotation was deferred after a relaunch: {calls:?}"
+    );
+    drop(refill);
+    alice.state.settle_background().await;
+
+    // Once it landed, the next login defers it again.
+    let refill = alice.state.key_package_refill.clone().lock_owned().await;
+    let mark = ds_request_mark();
+    alice
+        .invoke_json("initialize_identity", json!({ "userId": alice.user_id() }))
+        .await;
+    assert!(
+        !requested_since(mark).iter().any(|p| p.as_str() == replenish()),
+        "the owed flag outlived the rotation that paid it"
+    );
+    drop(refill);
+    alice.state.settle_background().await;
+}
+
+/// A heal from an earlier unlock never publishes after a later one: re-unlocked, it stands down
+/// (scoped to its DB open, not to the account), and an inline publish waits for it first.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn an_earlier_unlocks_heal_never_publishes_after_a_later_one() {
+    wipe().await;
+    let alice = signed_up("heal-earlier@test.local").await;
+
+    // Re-unlocked as the same account: the earlier heal stands down; one publish in all.
+    lock(&alice).await;
+    let release = unlock_with_heal_parked(&alice).await;
+    lock(&alice).await;
+    let mark = ds_request_mark();
+    unlock(&alice).await;
+    drop(release);
+    alice.state.settle_background().await;
+    let publishes = requested_since(mark).iter().filter(|p| p.as_str() == publish()).count();
+    assert_eq!(publishes, 1, "the earlier unlock's heal published too");
+
+    // An inline publish waits for the earlier heal before it sends.
+    lock(&alice).await;
+    let release = unlock_with_heal_parked(&alice).await;
+    lock(&alice).await;
+    *alice.state.bootstrap_session.lock().await = Some("spent-token".to_string());
+    let mut second = Box::pin(unlock(&alice));
+    assert!(
+        !finishes_within(1000, &mut second).await,
+        "the inline publish did not wait for the earlier heal"
+    );
+    drop(release);
+    second.await;
+    alice.state.settle_background().await;
+    *alice.state.bootstrap_session.lock().await = None;
+}

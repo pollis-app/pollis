@@ -248,6 +248,9 @@ pub(crate) async fn ensure_device_cert_scoped(
     // 1. Load or create BOTH signing keypairs; cert v2 (#668) binds both.
     let (sig_pub_bytes, pq_sig_pub_bytes) = {
         let guard = state.local_db.lock().await;
+        // Under the DB lock (#2185): the open this heal belongs to may have ended during the
+        // keystore read above, and loading creates signers in whatever DB is open.
+        super::cert_heal::HealScope::check_held(scope, state)?;
         let db = guard.as_ref().ok_or_else(|| {
             crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
         })?;
@@ -339,7 +342,7 @@ pub(crate) async fn ensure_device_cert_scoped(
     );
 
     // #2185: what this publish bound, so the next unlock can tell whether anything changed.
-    super::cert_heal::record_published(state, user_id, device_id, &sig_pub_bytes, &pq_sig_pub_bytes)
+    super::cert_heal::record_published(state, user_id, device_id, &sig_pub_bytes, &pq_sig_pub_bytes, scope)
         .await;
 
     Ok(true)
