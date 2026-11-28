@@ -408,3 +408,39 @@ fn every_stored_group_load_goes_through_stored_group_read() {
         .collect();
     assert!(offenders.is_empty(), "load through StoredGroup::read instead: {offenders:?}");
 }
+
+/// The head read is used at exactly its three sites (the GroupInfo backstop, the
+/// dangling-commit clear, the pin/file re-wrap gate); anywhere else it could be mistaken for
+/// "the group exists".
+#[test]
+fn the_head_read_is_used_only_at_its_three_sites() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/commands");
+    let uses = |file: &str| {
+        let text = std::fs::read_to_string(src.join(file)).unwrap();
+        text.lines().filter(|l| l.contains("GroupHead::")).count()
+    };
+    assert_eq!(uses("mls/group_state.rs"), 2, "ensure_group_info_published + clear_dangling_commit");
+    assert_eq!(uses("pinned_messages.rs"), 1, "rewrap_kek_if_behind");
+    assert_eq!(uses("file_keys.rs"), 1, "rewrap_kek_if_behind");
+    let mut elsewhere = Vec::new();
+    let mut stack = vec![src.clone()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let rel = path.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");
+            let allowed = ["mls/group_state.rs", "pinned_messages.rs", "file_keys.rs", "mls/provider.rs"];
+            let name = path.file_name().unwrap().to_string_lossy();
+            if allowed.contains(&rel.as_str()) || name.starts_with("tests") {
+                continue;
+            }
+            if std::fs::read_to_string(&path).unwrap_or_default().contains("GroupHead") {
+                elsewhere.push(rel);
+            }
+        }
+    }
+    assert!(elsewhere.is_empty(), "GroupHead used outside its sites: {elsewhere:?}");
+}

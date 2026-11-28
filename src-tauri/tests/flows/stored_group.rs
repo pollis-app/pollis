@@ -118,7 +118,7 @@ async fn an_unreadable_group_holds_everything_until_it_reads_again() {
     alice.send_channel_message(&channel_id, "sent while unreadable").await;
     let sealed = newest_seq(&channel_id).await;
 
-    // Every entry point: a channel read, a launch sweep, a bare replay, a join attempt.
+    // Every entry point: a channel read, a launch sweep, a bare replay, a join attempt, a forget.
     let msgs = bob.fetch_channel_messages(&channel_id).await;
     bob.sweep().await;
     pollis_core::commands::mls::process_pending_commits_inner(&bob.state, &group_id, bob.user_id())
@@ -127,6 +127,9 @@ async fn an_unreadable_group_holds_everything_until_it_reads_again() {
     pollis_core::commands::mls::external_join_group(&bob.state, &group_id, bob.user_id())
         .await
         .expect("an external join stands down");
+    pollis_core::commands::mls::forget_local_mls_group(&bob.state, &group_id)
+        .await
+        .expect("a forget keeps the rows");
 
     assert!(!contents(&msgs).contains(&"sent while unreadable"), "{msgs:#?}");
     assert!(placeholders(&msgs).is_empty(), "no placeholder for a held envelope: {msgs:#?}");
