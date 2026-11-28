@@ -100,6 +100,8 @@ mod sealed_sender;
 mod security;
 #[path = "flows/slack_import.rs"]
 mod slack_import;
+#[path = "flows/unlock_heal.rs"]
+mod unlock_heal;
 #[path = "flows/vault.rs"]
 mod vault;
 #[path = "flows/zero_loss.rs"]

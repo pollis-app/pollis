@@ -580,29 +580,10 @@ pub(crate) async fn finish_unlock(
     // Rich notifications (#1599): escrow or drop the key per the setting. Mobile only.
     crate::notify::escrow::refresh_after_unlock(state, &user_id, &db_key).await;
 
-    // Bind first, as in `set_pin`.
-    let device_id = state.device_id.lock().await.clone();
-    if let Some(device_id) = device_id {
-        if let Err(e) =
-            crate::commands::mls::ensure_device_cert(state, &user_id, &device_id).await
-        {
-            crate::diag!("[pin] unlock: ensure_device_cert failed (non-fatal): {e}");
-        }
-    }
-
-    // Fresh local DB: re-arm Welcome delivery, as in `set_pin`.
-    if mls_was_empty {
-        if let Err(e) = crate::commands::mls::reset_welcome_delivery(state, &user_id).await {
-            crate::diag!("[pin] unlock: reset_welcome_delivery failed (non-fatal): {e}");
-        }
-    }
-
-    // Re-sign certs behind `users.identity_version` (a sibling rotated identity). Best-effort.
-    if let Err(e) =
-        crate::commands::mls::resign_stale_device_certs(state, &user_id).await
-    {
-        crate::diag!("[pin] unlock: resign_stale_device_certs failed (non-fatal): {e}");
-    }
+    // Bind, re-arm Welcome delivery on a fresh DB, and re-sign stale sibling certs (#2185):
+    // inline unless this device provably published exactly these keys before, else in the
+    // background behind a handle every leaf-changing MLS step waits for (`mls::cert_heal`).
+    crate::commands::mls::cert_heal::run_for_unlock(state, &user_id, mls_was_empty).await;
 
     // Declare the attachment references sends before #1330 could not. Background.
     crate::commands::messages::spawn_attachment_ref_backfill(state, &user_id);

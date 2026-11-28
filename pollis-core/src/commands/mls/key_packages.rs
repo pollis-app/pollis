@@ -211,6 +211,26 @@ pub async fn ensure_mls_key_package(
     Ok(())
 }
 
+/// The login's full rotation ([`ensure_mls_key_package`]) when it runs behind the unlock
+/// (#2185): it WAITS for the refill lock (a running top-up finishes first, and no top-up runs
+/// during it), takes the cross-process lock, and stands down if the account is no longer the
+/// unlocked one.
+pub(super) async fn rotate_key_packages(
+    state: &Arc<AppState>,
+    user_id: &str,
+    device_id: &str,
+) -> Result<()> {
+    let _refilling = state.key_package_refill.lock().await;
+    let _cross_process = state.cross_process_lock().await?;
+    let unlocked = state.unlock.lock().await.as_ref().map(|u| u.user_id.clone());
+    if !super::cert_heal::still_current(unlocked.as_deref(), user_id) {
+        return Err(crate::error::Error::Other(anyhow::anyhow!(
+            "the unlock this KeyPackage rotation belongs to has ended"
+        )));
+    }
+    ensure_mls_key_package(state, user_id, device_id).await
+}
+
 /// Should a Welcome drain top this device's pool up (#1412)?
 ///
 /// `reported` (the DS's unclaimed count) is the whole answer when present: packages leave the pool without a Welcome.

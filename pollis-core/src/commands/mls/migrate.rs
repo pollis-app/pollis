@@ -55,6 +55,9 @@ pub(super) async fn migrate_to_current_suite_if_due(
         }
     };
 
+    // #2185: the migration adds every member's device; the unlock's cert heal lands first.
+    super::cert_heal::settled(state).await;
+
     // 2. Drain the predecessor first (`max_past_epochs = 0`); the catch-up takes the MLS lock itself.
     crate::commands::messages::catch_up_mls_group_interleaved(
         state,

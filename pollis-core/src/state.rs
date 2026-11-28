@@ -140,6 +140,13 @@ pub struct AppState {
     /// (#1960), the unlock's post-join self-update (#1959). [`AppState::settle_background`]
     /// waits for it.
     pub background_work: Arc<std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>>,
+    /// The unlock's device-cert heal when it runs in the background (#2185,
+    /// `mls::cert_heal`): every step that can evict or graft a leaf waits for it, and so does
+    /// [`AppState::settle_background`].
+    pub unlock_heal: Arc<std::sync::Mutex<Option<crate::commands::mls::HealHandle>>>,
+    /// Accounts whose local DB opened with no MLS state in this process (#2185): their
+    /// KeyPackage rotation stays on the login path, since the pool's private keys may be gone.
+    pub fresh_local_dbs: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
     /// Held during a KeyPackage top-up (#1412); `try_lock` so a drain never publishes a second batch.
     pub key_package_refill: Arc<Mutex<()>>,
     /// Last pre-seal missing-device check per conversation (#1571), so a burst of sends checks once,
@@ -226,6 +233,8 @@ impl AppState {
             outbox_awaiting_key: Arc::default(),
             outbox_retrying: Arc::default(),
             background_work: Arc::default(),
+            unlock_heal: Arc::default(),
+            fresh_local_dbs: Arc::default(),
             key_package_refill: Arc::new(Mutex::new(())),
             pre_seal_checked: Arc::new(Mutex::new(HashMap::new())),
             outbox_drain: Arc::new(Mutex::new(None)),
@@ -308,6 +317,7 @@ impl AppState {
     /// Wait for every [`spawn_background`](Self::spawn_background) task, including any they
     /// start. For tests and shutdown; the UI never waits on it.
     pub async fn settle_background(&self) {
+        crate::commands::mls::cert_heal_settled(self).await;
         loop {
             let pending: Vec<_> = {
                 let mut tasks = self.background_work.lock().unwrap_or_else(|e| e.into_inner());
@@ -397,6 +407,12 @@ impl AppState {
             .query_row("SELECT COUNT(*) FROM mls_kv", [], |r| r.get::<_, i64>(0))
             .map(|c| c == 0)
             .unwrap_or(true);
+        if mls_empty {
+            self.fresh_local_dbs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(user_id.to_string());
+        }
 
         // Best-effort: a failed sweep must never block login.
         if let Err(e) = crate::db::local::evict_old_messages(db.conn()) {

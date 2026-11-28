@@ -923,6 +923,8 @@ pub async fn reconcile_group_mls_impl(
     conversation_id: &str,
     actor_user_id: &str,
 ) -> crate::error::Result<ReconcileOutcome> {
+    // #2185: never evict or add against the certs the unlock's heal is still fixing.
+    super::cert_heal::settled(state).await;
     for attempt in 1..=RECONCILE_ATTEMPTS {
         // Boxed: one pass is a large future; the retry loop must not hold it
         // inline in every caller's state machine.
