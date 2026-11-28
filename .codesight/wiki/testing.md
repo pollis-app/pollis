@@ -589,6 +589,13 @@ A placeholder proves a loss is *visible*; the suites also prove there is none.
   `tokio::spawn` and expect a panic. It found a real loss: the spent key was
   persisted while the row was not, and the next pass hit `SecretReuse`. Each
   envelope's decrypt and row now share one savepoint (`ingest::OneEnvelope`).
+- **`flows/round_trips.rs`** (#2160): a steady receive and open read once (no Welcome drain,
+  no commit read, no cursor post) and owe their cursor, which the next read carries and which
+  survives a lock; a Welcome pending for a just-added device is drained before its first seal;
+  removed, re-added, then send; a blocked DM is never sealed or posted, either side; only a
+  text that names someone reads the roster; an older DS (`harness::DsPredates2160`, which strips
+  the new answer fields) gets the full path; the retention report goes out only when it moves
+  and again after an unlock.
 - **`flows/zero_loss.rs`**: each fault and kill point, then
   `zero_loss_soak_multi_device_multi_channel` — two users, three devices (one
   account on a desktop and a phone that is away for long stretches and catches up
