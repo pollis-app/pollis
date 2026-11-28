@@ -658,38 +658,10 @@ pub(crate) async fn welcomes_answer(
 
     // #1412: this device's pool size, best-effort (the drain must never fail on it).
     // #1571: plus whether it holds a last-resort package.
-    let (unclaimed_key_packages, has_last_resort_key_package) =
-        match count_key_packages_in_suite {
-            Some(suite) => {
-                let counted = async {
-                    let main = state.db.conn().await?;
-                    let n = crate::account_reads::unclaimed_key_package_count(
-                        &main,
-                        &who.user_id,
-                        &who.device_id,
-                        suite,
-                    )
-                    .await?;
-                    let lr = crate::account_reads::has_last_resort_key_package(
-                        &main,
-                        &who.user_id,
-                        &who.device_id,
-                        suite,
-                    )
-                    .await?;
-                    anyhow::Ok((n, lr))
-                }
-                .await;
-                match counted {
-                    Ok((n, lr)) => (Some(n), Some(lr)),
-                    Err(e) => {
-                        tracing::warn!("fetch_welcomes: key-package count failed: {e}");
-                        (None, None)
-                    }
-                }
-            }
-            None => (None, None),
-        };
+    let (unclaimed_key_packages, has_last_resort_key_package) = match count_key_packages_in_suite {
+        Some(suite) => crate::account_reads::key_package_pool(state, &who.user_id, &who.device_id, suite).await,
+        None => (None, None),
+    };
 
     Ok(FetchWelcomesResponse {
         welcomes,
