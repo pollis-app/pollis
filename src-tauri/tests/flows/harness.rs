@@ -555,6 +555,36 @@ impl Drop for OldDeliveryService {
     }
 }
 
+/// Answer catch-up reads (and push fetches' catch-ups) as a DS from before #2160 does, without
+/// `pending`, `group_info_head`, `blocked` or `advanced`, until the guard drops. The requests
+/// are left as they are (they are signed), so the DS still applies carried cursors; the client
+/// sees no acknowledgement and must post them itself, as before.
+pub(crate) struct DsPredates2160;
+
+static DS_PREDATES_2160: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+impl DsPredates2160 {
+    pub(crate) fn on() -> Self {
+        DS_PREDATES_2160.store(true, std::sync::atomic::Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for DsPredates2160 {
+    fn drop(&mut self) {
+        DS_PREDATES_2160.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Strip what a DS from before #2160 never sends from a catch-up answer.
+fn strip_2160_fields(v: &mut serde_json::Value) {
+    if let Some(obj) = v.as_object_mut() {
+        for k in ["pending", "group_info_head", "blocked", "advanced"] {
+            obj.remove(k);
+        }
+    }
+}
+
 /// One `POST /v1/livekit/send-data` wake-up as the in-process DS saw it.
 #[derive(Clone, Debug)]
 pub(crate) struct SentWakeUp {
@@ -659,6 +689,24 @@ async fn inject_message_fault(
             return busy();
         }
         None => {}
+    }
+    let catch_up = path == pollis_api::directory::CatchUpBody::PATH;
+    let push_fetch = path == pollis_api::devices::PushFetchBody::PATH;
+    if (catch_up || push_fetch) && DS_PREDATES_2160.load(std::sync::atomic::Ordering::SeqCst) {
+        let resp = next.run(req).await;
+        if !resp.status().is_success() {
+            return resp;
+        }
+        let (mut parts, body) = resp.into_parts();
+        let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap_or_default();
+        let mut v: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        if catch_up {
+            strip_2160_fields(&mut v);
+        } else if let Some(inner) = v.get_mut("catch_up") {
+            strip_2160_fields(inner);
+        }
+        parts.headers.remove(axum::http::header::CONTENT_LENGTH);
+        return axum::response::Response::from_parts(parts, axum::body::Body::from(serde_json::to_vec(&v).unwrap_or_default()));
     }
     let is_post = path == pollis_api::messages::SendMessageBody::PATH
         || path == pollis_api::messages::EditMessageBody::PATH;
