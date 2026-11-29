@@ -323,11 +323,25 @@ fn may_drain_now(state: &AppState) -> bool {
 
 /// Run a Welcome poll [`may_drain_now`] owed, if this task now may: what the outermost
 /// catch-up does once its pass is done and its locks are released.
+///
+/// One at a time (`AppState::owed_welcome_drain`): a caller that finds one running waits for
+/// it, then drains only if a poll is still owed. The running drain cleared the flag before its
+/// fetch and drains once more for a poll owed while it ran, so a cleared flag means a fetch
+/// made after this caller's poll was owed has answered it. Waiting is safe: a caller here holds
+/// nothing (no pass, no drain, no MLS lock), so the drain it waits for never waits on it.
 pub(crate) async fn drain_owed_welcomes(state: &Arc<AppState>, user_id: &str) {
+    let owed = || state.welcome_poll_owed.load(std::sync::atomic::Ordering::SeqCst);
     if crate::commands::messages::ingest_guard::in_catch_up_pass()
         || DRAINING.try_with(|_| ()).is_ok()
-        || !state.welcome_poll_owed.load(std::sync::atomic::Ordering::SeqCst)
+        || !owed()
     {
+        return;
+    }
+    // Test-harness only: park callers that found the poll owed, so a test lets several through.
+    #[cfg(feature = "test-harness")]
+    super::rendezvous::park(super::rendezvous::Point::OwedDrainChecked).await;
+    let _one = state.owed_welcome_drain.lock().await;
+    if !owed() {
         return;
     }
     let device_id = state.device_id.lock().await.clone();
