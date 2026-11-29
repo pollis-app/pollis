@@ -1291,3 +1291,49 @@ async fn a_racy_conflict_on_upload_is_retried_not_fatal() {
     assert_eq!((s.state.as_str(), d.state.as_str()), ("completed", "completed"));
     assert_eq!(rows(&phone, &[&channel, &dm]).await, rows(&desk, &[&channel, &dm]).await);
 }
+
+/// #2158: a group this device holds and cannot read still gets its history. The rows are
+/// decrypted text and need no MLS state, so they land exactly once, the group's rows are not
+/// touched, and the transfer completes (one damaged group never stalls the rest).
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn history_reaches_a_group_this_device_cannot_read() {
+    use pollis_core::signal::mls_storage::tree_rows;
+    let (desk, _bob, channel, dm, _) = desk_with_history().await;
+    let phone = new_sibling(&desk, &channel, &dm).await;
+    let damaged = [0x00u8, 0x01, 0xff, 0xff, 0xff];
+    // The DM's MLS group id is the DM id (generation 0).
+    {
+        let guard = phone.state.local_db.lock().await;
+        let conn = guard.as_ref().expect("unlocked").conn();
+        assert!(tree_rows::get(conn, &dm, 0).is_some(), "the phone holds the DM's group");
+        tree_rows::set(conn, &dm, 0, &damaged);
+    }
+    let mls_rows = |c: &TestClient| {
+        let state = c.state.clone();
+        async move {
+            let guard = state.local_db.lock().await;
+            let conn = guard.as_ref().expect("unlocked").conn();
+            let mut stmt = conn.prepare("SELECT key, value FROM mls_kv ORDER BY key").unwrap();
+            stmt.query_map([], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+        }
+    };
+    let before = mls_rows(&phone).await;
+
+    let (s, d) = copy(&desk, &phone).await;
+    assert_eq!((s.state.as_str(), d.state.as_str()), ("completed", "completed"), "{s:?} {d:?}");
+    assert_eq!(d.rows_skipped, 0, "no row skipped as 'no group': {d:?}");
+    assert_eq!(rows(&phone, &[&channel, &dm]).await, rows(&desk, &[&channel, &dm]).await);
+    assert_same_rows_per_conversation(&phone, &desk, &[&channel, &dm]).await;
+    assert!(!rows(&phone, &[&dm]).await.is_empty(), "the DM's history landed");
+    assert_eq!(mls_rows(&phone).await, before, "no MLS state touched");
+    let guard = phone.state.local_db.lock().await;
+    assert_eq!(
+        tree_rows::get(guard.as_ref().expect("unlocked").conn(), &dm, 0).as_deref(),
+        Some(&damaged[..]),
+        "the group's rows are byte-identical"
+    );
+}
