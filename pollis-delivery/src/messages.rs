@@ -1294,6 +1294,22 @@ pub async fn advance_watermark(
     outcome_response::<WatermarkBody>(apply_advance_watermark(&conn, identity, &parsed).await?)
 }
 
+/// The `/v1/watermarks/advance` body a cursor carried on a catch-up stands for (#2160), so the
+/// catch-up applies it through [`apply_advance_watermark`] exactly as the endpoint would.
+pub(crate) fn carried_watermark_body(
+    advance: &pollis_api::directory::WatermarkAdvance,
+    user_id: &str,
+    device_id: &str,
+) -> WatermarkBody {
+    WatermarkBody {
+        conversation_id: advance.conversation_id.clone(),
+        user_id: Some(user_id.to_string()),
+        device_id: device_id.to_string(),
+        last_seq: Some(advance.last_seq),
+        last_fetched_at: advance.last_fetched_at.clone(),
+    }
+}
+
 /// Monotone UPSERT of the signer's own `(conversation, user, device)` watermark, as a member, via [`check_cursor_stamp`].
 ///
 /// `reported_at` is stamped on EVERY report (#720 liveness), apart from the cursor so a quiet live device still pins.
