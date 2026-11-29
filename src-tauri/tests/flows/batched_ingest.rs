@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use crate::harness::{
-    ds_head_epoch, local_generation_of, republish_key_packages, set_current_suite, wipe, writable_remote,
+    ds_head_epoch, ds_request_mark, ds_requests_since, local_generation_of, republish_key_packages, set_current_suite, wipe, writable_remote,
     TestClient, SUITE_LEGACY,
 };
 use pollis_core::commands::messages::test_hooks::{
@@ -595,5 +595,54 @@ async fn a_hold_keeps_the_won_commit_staged_until_the_replay_adopts_it() {
     let want = ["held across both".to_string(), "after the rotation".to_string()];
     assert_once("bob", &msgs, &want);
     assert_once("alice", &alice.fetch_channel_messages(&channel).await, &want);
+    assert_cursor_passes_only_stored_rows(&bob, &channel).await;
+}
+
+/// A hold on a pass that skips its commit fetch (#2160: this device stands at the head, so the
+/// replay goes on with an empty batch). The hold still stops the pass, and the cursor it owes,
+/// carried by the next request instead of posted, never passes the envelopes it could not store.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_hold_on_a_pass_that_skips_the_commit_fetch_never_carries_the_cursor_past_it() {
+    let _faults = Faults;
+    let (alice, bob, group, channel) = pair().await;
+    let stored = send_n(&alice, &channel, "stored first", 2).await;
+    assert_once("bob", &bob.fetch_channel_messages(&channel).await, &stored);
+    let (at, _) = epoch_of(&bob, &group).await;
+
+    let held = send_n(&alice, &channel, "held at the head", 3).await;
+    end_ingest_transaction(bob.user_id(), RunSite::Replay, TxnEnd::AtCommit, 0, 1_000);
+    bob.state.settle_background().await;
+    let device = bob.state.device_id.lock().await.clone().expect("device id");
+    let mark = ds_request_mark();
+    // Two passes: the second one's catch-up read carries what the first one owed.
+    bob.ingest_channel(&channel).await;
+    bob.ingest_channel(&channel).await;
+    bob.state.settle_background().await;
+    let paths = ds_requests_since(mark, &device);
+
+    assert!(ingest_faults_left() < 1_000, "nothing tried to store, so nothing held");
+    assert!(
+        !paths.iter().any(|p| p == "/v1/mls/conversation-state"),
+        "the commit fetch was not skipped, so this is not #2160's path: {paths:?}"
+    );
+    assert!(
+        paths.iter().filter(|p| *p == "/v1/conversations/catch-up").count() >= 2,
+        "no second catch-up read carried the owed cursor: {paths:?}"
+    );
+    assert_eq!(epoch_of(&bob, &group).await, (at, false), "a held pass moved the group");
+    let shown = contents(&bob_rows(&bob, &channel).await);
+    for text in &held {
+        assert!(!shown.contains(text), "{text:?} shows although it was never stored");
+    }
+    assert!(
+        reported_cursor(&bob, &channel).await.is_some(),
+        "no cursor reached the DS, so the check below proves nothing"
+    );
+    assert_cursor_passes_only_stored_rows(&bob, &channel).await;
+
+    clear_ingest_faults();
+    let all: Vec<String> = stored.iter().chain(&held).cloned().collect();
+    assert_once("bob", &bob.fetch_channel_messages(&channel).await, &all);
     assert_cursor_passes_only_stored_rows(&bob, &channel).await;
 }

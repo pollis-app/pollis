@@ -601,7 +601,9 @@ A placeholder proves a loss is *visible*; the suites also prove there is none.
   afterwards, the next write survives a relaunch), and a failing pre-merge sweep
   (the won commit stays staged), then a rotation, a reconcile and a migration; and
   a fault lasting through the sweep and the next replay (the held pass keeps the
-  won commit staged: adopted afterwards, no external join).
+  won commit staged: adopted afterwards, no external join); and a hold on a pass
+  that skips its commit fetch (#2160), whose carried cursor never passes the held
+  envelopes.
 - **`flows/round_trips.rs`** (#2160): a steady receive and open read once (no Welcome drain,
   no commit read, no cursor post) and owe their cursor, which the next read carries and which
   survives a lock; a Welcome pending for a just-added device is drained before its first seal;
