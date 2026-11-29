@@ -517,12 +517,76 @@ async fn record_requests(
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default()
         .to_string();
-    DS_REQUESTS.lock().expect("request log").push((device, path.clone()));
+    DS_REQUESTS.lock().expect("request log").push((device.clone(), path.clone()));
     let fetch_path = <pollis_api::devices::PushFetchBody as pollis_api::DsRequest>::PATH;
     if path == fetch_path && PUSH_FETCH_UNROUTED.load(std::sync::atomic::Ordering::SeqCst) {
         return axum::http::StatusCode::NOT_FOUND.into_response();
     }
-    next.run(req).await
+    let delay = DS_DELAY_MS.load(std::sync::atomic::Ordering::SeqCst);
+    if delay == 0 {
+        return next.run(req).await;
+    }
+    let started = std::time::Instant::now();
+    tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+    let response = next.run(req).await;
+    DS_SPANS
+        .lock()
+        .expect("span log")
+        .push((device, started, std::time::Instant::now()));
+    response
+}
+
+/// Benches only: a round trip added to every DS request while a [`DsLatency`] is held (#2161).
+static DS_DELAY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// While a [`DsLatency`] is held: each request's `(signing device, start, end)`.
+static DS_SPANS: std::sync::Mutex<Vec<(String, std::time::Instant, std::time::Instant)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Adds `ms` to every DS request until dropped, recording when each one was in flight.
+pub(crate) struct DsLatency;
+
+impl DsLatency {
+    pub(crate) fn set(ms: u64) -> Self {
+        DS_SPANS.lock().expect("span log").clear();
+        DS_DELAY_MS.store(ms, std::sync::atomic::Ordering::SeqCst);
+        DsLatency
+    }
+
+    /// How long `device` had at least one request in flight since `since`: with a fixed delay
+    /// per request, that over the delay is the number of round trips it waited on in series.
+    pub(crate) fn in_flight(&self, device: &str, since: std::time::Instant) -> std::time::Duration {
+        let mut spans: Vec<(std::time::Instant, std::time::Instant)> = DS_SPANS
+            .lock()
+            .expect("span log")
+            .iter()
+            .filter(|(d, start, _)| d == device && *start >= since)
+            .map(|(_, start, end)| (*start, *end))
+            .collect();
+        spans.sort();
+        let mut total = std::time::Duration::ZERO;
+        let mut open: Option<(std::time::Instant, std::time::Instant)> = None;
+        for (start, end) in spans {
+            match open {
+                Some((s, e)) if start <= e => open = Some((s, e.max(end))),
+                Some((s, e)) => {
+                    total += e - s;
+                    open = Some((start, end));
+                }
+                None => open = Some((start, end)),
+            }
+        }
+        if let Some((s, e)) = open {
+            total += e - s;
+        }
+        total
+    }
+}
+
+impl Drop for DsLatency {
+    fn drop(&mut self) {
+        DS_DELAY_MS.store(0, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 /// How many requests the in-process DS has received so far; pass it to [`ds_requests_since`].
@@ -2228,6 +2292,30 @@ pub(crate) async fn republish_key_packages(client: &TestClient) {
     pollis_lib::commands::mls::ensure_mls_key_package(&client.state, &user_id, &device_id)
         .await
         .expect("republish key package pool");
+}
+
+/// Set (or clear, with `None`) this device's last own-leaf rotation in `conversation_id`.
+pub(crate) async fn set_last_self_update(client: &TestClient, conversation_id: &str, days_ago: Option<i64>) {
+    let guard = client.state.local_db.lock().await;
+    let conn = guard.as_ref().expect("local db open").conn();
+    match days_ago {
+        Some(days) => {
+            let at = (chrono::Utc::now() - chrono::Duration::days(days)).to_rfc3339();
+            conn.execute(
+                "INSERT INTO mls_self_update (conversation_id, last_epoch, last_at) VALUES (?1, 0, ?2) \
+                 ON CONFLICT(conversation_id) DO UPDATE SET last_at = excluded.last_at",
+                rusqlite::params![conversation_id, at],
+            )
+            .expect("set last self-update");
+        }
+        None => {
+            conn.execute(
+                "DELETE FROM mls_self_update WHERE conversation_id = ?1",
+                rusqlite::params![conversation_id],
+            )
+            .expect("clear last self-update");
+        }
+    }
 }
 
 /// Local suite generation for `conversation_id` (#454 P4).

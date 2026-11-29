@@ -7106,6 +7106,7 @@ dependencies = [
  "pollis-relay",
  "pollis-schema",
  "pollis-sqlcipher",
+ "postcard",
  "prost 0.14.4",
  "pulseaudio",
  "quinn",

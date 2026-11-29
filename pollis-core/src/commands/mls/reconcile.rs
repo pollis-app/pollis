@@ -15,7 +15,7 @@ use super::device::{IdentityDirectory, LeafVerdict};
 use super::generation::mls_group_id;
 use super::provider::{
     load_stored_group, parse_credential_device_id, parse_credential_user_id, signature_scheme,
-    store_only, MlsProvider, PollisProvider,
+    store_only, MlsProvider, PollisProvider, StoredGroup,
 };
 
 /// Result of the compare-and-swap commit submission in `reconcile_group_mls_impl`.
@@ -97,11 +97,15 @@ where
     C: openmls_traits::crypto::OpenMlsCrypto + openmls_traits::random::OpenMlsRand,
 {
     let group_id = mls_group_id(conversation_id, generation);
-    let mut group = MlsGroup::load(provider.storage(), &group_id)
-        .map_err(|e| crate::error::Error::Other(anyhow::anyhow!("mls load for merge: {e}")))?
-        .ok_or_else(|| {
-            crate::error::Error::Other(anyhow::anyhow!("group missing at merge time"))
-        })?;
+    let mut group = match StoredGroup::read(provider.storage(), &group_id) {
+        StoredGroup::Loaded(group) => group,
+        StoredGroup::Absent => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!("group missing at merge time")))
+        }
+        StoredGroup::Unreadable(why) => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!("mls load for merge: {why}")))
+        }
+    };
     crate::commands::file_keys::keep_epoch_kek(provider, &group);
     group
         .merge_pending_commit(provider)
@@ -286,14 +290,16 @@ async fn clear_pending_best_effort(state: &Arc<AppState>, conversation_id: &str,
     if let Some(db) = guard.as_ref() {
         let store = store_only(db.conn());
         let group_id = mls_group_id(conversation_id, generation);
-        match MlsGroup::load(&store, &group_id) {
-            Ok(Some(mut group)) => {
+        match StoredGroup::read(&store, &group_id) {
+            StoredGroup::Loaded(mut group) => {
                 if let Err(e) = group.clear_pending_commit(&store) {
                     crate::diag!("[mls] reconcile: clear_pending_commit failed: {e}");
                 }
             }
-            Ok(None) => crate::diag!("[mls] reconcile: group vanished during rollback"),
-            Err(e) => crate::diag!("[mls] reconcile: group load failed during rollback: {e}"),
+            StoredGroup::Absent => crate::diag!("[mls] reconcile: group vanished during rollback"),
+            StoredGroup::Unreadable(why) => {
+                crate::diag!("[mls] reconcile: group load failed during rollback: {why}")
+            }
         }
     }
 }
@@ -654,12 +660,13 @@ where
     C: openmls_traits::crypto::OpenMlsCrypto + openmls_traits::random::OpenMlsRand,
 {
     let group_id = mls_group_id(conversation_id, generation);
-    let group_opt = MlsGroup::load(provider.storage(), &group_id)
-        .map_err(|e| crate::error::Error::Other(anyhow::anyhow!("mls load: {e}")))?;
-    let mut group = match group_opt {
-        Some(g) => g,
-        None => {
+    let mut group = match StoredGroup::read(provider.storage(), &group_id) {
+        StoredGroup::Loaded(g) => g,
+        StoredGroup::Absent => {
             return Ok(None);
+        }
+        StoredGroup::Unreadable(why) => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!("mls load: {why}")))
         }
     };
 
@@ -848,7 +855,9 @@ pub async fn local_epoch_and_pending(
 ) -> Option<(u64, bool)> {
     let guard = state.local_db.lock().await;
     let db = guard.as_ref()?;
-    let group = load_stored_group(db.conn(), conversation_id)?;
+    let StoredGroup::Loaded(group) = load_stored_group(db.conn(), conversation_id) else {
+        return None;
+    };
     Some((group.epoch().as_u64(), group.pending_commit().is_some()))
 }
 
@@ -866,7 +875,9 @@ pub(crate) async fn local_leaf_signature_key(
 ) -> Option<(Vec<u8>, openmls::prelude::SignatureScheme)> {
     let guard = state.local_db.lock().await;
     let db = guard.as_ref()?;
-    let group = load_stored_group(db.conn(), conversation_id)?;
+    let StoredGroup::Loaded(group) = load_stored_group(db.conn(), conversation_id) else {
+        return None;
+    };
     let scheme = group.ciphersuite().signature_algorithm();
     let key = group
         .members()
@@ -891,7 +902,7 @@ pub async fn local_tree_members(
         return Vec::new();
     };
     match load_stored_group(db.conn(), conversation_id) {
-        Some(group) => group
+        StoredGroup::Loaded(group) => group
             .members()
             .map(|m| {
                 (
@@ -900,7 +911,7 @@ pub async fn local_tree_members(
                 )
             })
             .collect(),
-        None => Vec::new(),
+        StoredGroup::Absent | StoredGroup::Unreadable(_) => Vec::new(),
     }
 }
 
@@ -1039,7 +1050,7 @@ async fn reconcile_pass(
         };
         let generation = super::generation::local_generation(db.conn(), &conversation_id);
         match load_stored_group(db.conn(), &conversation_id) {
-            Some(group) => {
+            StoredGroup::Loaded(group) => {
                 let suite = group.ciphersuite();
                 let members = group
                     .members()
@@ -1051,7 +1062,7 @@ async fn reconcile_pass(
                     .collect();
                 (members, suite, generation)
             }
-            None => {
+            StoredGroup::Absent | StoredGroup::Unreadable(_) => {
                 return Ok(PassEnd::Done(ReconcileOutcome::default()));
             }
         }

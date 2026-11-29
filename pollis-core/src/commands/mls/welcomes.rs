@@ -99,7 +99,18 @@ where
     // A confirmed group of this lineage replaced here: the device never saw
     // its removal from it (#1772).
     let mut replaced_held = false;
-    if let Ok(Some(mut old_group)) = MlsGroup::load(provider.storage(), &new_group_id) {
+    let held = match super::provider::StoredGroup::read(provider.storage(), &new_group_id) {
+        super::provider::StoredGroup::Loaded(group) => Some(group),
+        super::provider::StoredGroup::Absent => None,
+        // A Welcome never replaces rows this build cannot read (#2158).
+        super::provider::StoredGroup::Unreadable(why) => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!(
+                "welcome for {raw_group_id}: this device holds that group and cannot read it \
+                 ({why}) — refusing to replace it"
+            )));
+        }
+    };
+    if let Some(mut old_group) = held {
         let local_epoch = old_group.epoch().as_u64();
         // An unconfirmed branch at the Welcome's epoch is doomed, so the Welcome replaces it (#1220).
         let unconfirmed = super::join_branch::is_unconfirmed(
@@ -180,10 +191,12 @@ fn peek_welcome(conn: &rusqlite::Connection, welcome_bytes: &[u8]) -> Option<Wel
                 let welcome_epoch = processed.unverified_group_info().epoch().as_u64();
                 let raw = String::from_utf8(group_id.as_slice().to_vec()).ok()?;
                 let (conversation_id, generation) = super::generation::split_mls_group_id(&raw);
-                let local_epoch = MlsGroup::load(provider.storage(), &group_id)
-                    .ok()
-                    .flatten()
-                    .map(|group| group.epoch().as_u64());
+                let local_epoch = match super::provider::StoredGroup::read(provider.storage(), &group_id) {
+                    super::provider::StoredGroup::Loaded(group) => Some(group.epoch().as_u64()),
+                    // Its apply refuses an unreadable group, so nothing is replayed for it.
+                    super::provider::StoredGroup::Absent
+                    | super::provider::StoredGroup::Unreadable(_) => None,
+                };
                 let confirmed =
                     !super::join_branch::is_unconfirmed(conn, &conversation_id, generation);
                 let replaces_held = confirmed && local_epoch.is_some_and(|e| e < welcome_epoch);
@@ -329,11 +342,25 @@ fn may_drain_now(state: &AppState) -> bool {
 
 /// Run a Welcome poll [`may_drain_now`] owed, if this task now may: what the outermost
 /// catch-up does once its pass is done and its locks are released.
+///
+/// One at a time (`AppState::owed_welcome_drain`): a caller that finds one running waits for
+/// it, then drains only if a poll is still owed. The running drain cleared the flag before its
+/// fetch and drains once more for a poll owed while it ran, so a cleared flag means a fetch
+/// made after this caller's poll was owed has answered it. Waiting is safe: a caller here holds
+/// nothing (no pass, no drain, no MLS lock), so the drain it waits for never waits on it.
 pub(crate) async fn drain_owed_welcomes(state: &Arc<AppState>, user_id: &str) {
+    let owed = || state.welcome_poll_owed.load(std::sync::atomic::Ordering::SeqCst);
     if crate::commands::messages::ingest_guard::in_catch_up_pass()
         || DRAINING.try_with(|_| ()).is_ok()
-        || !state.welcome_poll_owed.load(std::sync::atomic::Ordering::SeqCst)
+        || !owed()
     {
+        return;
+    }
+    // Test-harness only: park callers that found the poll owed, so a test lets several through.
+    #[cfg(feature = "test-harness")]
+    super::rendezvous::park(super::rendezvous::Point::OwedDrainChecked).await;
+    let _one = state.owed_welcome_drain.lock().await;
+    if !owed() {
         return;
     }
     let device_id = state.device_id.lock().await.clone();
@@ -378,6 +405,20 @@ pub async fn poll_mls_welcomes_inner(state: &Arc<AppState>, user_id: &str, devic
         }
     }
     Ok(())
+}
+
+/// Test-harness only: apply and acknowledge this device's Welcomes and skip the follow-ups
+/// (the post-join catch-up and self-update), so a test can hold a joined lineage stored but
+/// not yet adopted (#2158).
+#[cfg(feature = "test-harness")]
+pub async fn drain_welcomes_without_follow_up(state: &Arc<AppState>, user_id: &str) -> Result<()> {
+    let device_id = state.device_id.lock().await.clone().unwrap_or_default();
+    DRAINING
+        .scope((), async {
+            let _cross_process = state.cross_process_lock().await?;
+            drain_welcomes(state, user_id, &device_id).await.map(|_| ())
+        })
+        .await
 }
 
 /// [`poll_mls_welcomes_inner`] for the unlock (#1959): returns once every Welcome is applied,
@@ -778,8 +819,12 @@ async fn welcome_is_corroborated(
     let joined_epoch = {
         let guard = state.local_db.lock().await;
         guard.as_ref().and_then(|db| {
-            super::provider::load_stored_group_at(db.conn(), conversation_id, generation)
-                .map(|g| g.epoch().as_u64())
+            match super::provider::load_stored_group_at(db.conn(), conversation_id, generation) {
+                super::provider::StoredGroup::Loaded(g) => Some(g.epoch().as_u64()),
+                // Unreadable: nothing to judge, and nothing is deleted (#2158).
+                super::provider::StoredGroup::Absent
+                | super::provider::StoredGroup::Unreadable(_) => None,
+            }
         })
     };
     let epoch_is_in_the_log = match joined_epoch {
@@ -831,20 +876,7 @@ async fn adopt_undrainable_joins(state: &Arc<AppState>, joined: &[(String, i64)]
     for (conversation_id, generation) in joined {
         let predecessor = {
             let guard = state.local_db.lock().await;
-            match guard.as_ref() {
-                Some(db) => {
-                    let local = super::generation::local_generation(db.conn(), conversation_id);
-                    let drainable =
-                        super::provider::load_stored_group_at(db.conn(), conversation_id, local)
-                            .is_some();
-                    if *generation > local && !drainable {
-                        Some(local)
-                    } else {
-                        None
-                    }
-                }
-                None => None,
-            }
+            guard.as_ref().and_then(|db| adoptable(db.conn(), conversation_id, *generation))
         };
         if let Some(predecessor) = predecessor {
             crate::diag!(
@@ -860,6 +892,29 @@ async fn adopt_undrainable_joins(state: &Arc<AppState>, joined: &[(String, i64)]
             .await;
         }
     }
+}
+
+/// The predecessor to adopt `generation` over at once, if [`adopt_undrainable_joins`] may: the
+/// device holds no group on its recorded generation, and no lineage from there through
+/// `generation` is unreadable (#2158). An unreadable one, predecessor or in between, is never
+/// left behind; the next pass recovers through the join gate, whose external join holds too.
+pub(super) fn adoptable(
+    conn: &rusqlite::Connection,
+    conversation_id: &str,
+    generation: i64,
+) -> Option<i64> {
+    let local = super::generation::local_generation(conn, conversation_id);
+    if generation <= local {
+        return None;
+    }
+    let drainable = !matches!(
+        super::provider::load_stored_group_at(conn, conversation_id, local),
+        super::provider::StoredGroup::Absent
+    );
+    if drainable || super::provider::StoredGroup::first_unreadable(conn, conversation_id, generation).is_some() {
+        return None;
+    }
+    Some(local)
 }
 
 /// Post-join self-update (issue #666): rotate our own leaf in each group we just

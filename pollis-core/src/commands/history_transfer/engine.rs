@@ -843,9 +843,20 @@ fn import_chunk(
             skipped += 1;
             continue;
         }
-        let has_group = *held
-            .entry(group.clone())
-            .or_insert_with(|| crate::commands::mls::has_local_group(&tx, group));
+        let has_group = match held.get(group) {
+            Some(has) => *has,
+            None => {
+                use crate::commands::mls::provider::{load_stored_group, StoredGroup};
+                let has = match load_stored_group(&tx, group) {
+                    // Held, readable or not (#2158): a copied row is decrypted text and touches
+                    // no MLS state, and membership was checked against the DS above. A group
+                    // this build cannot read keeps its rows, so its history still lands.
+                    StoredGroup::Loaded(_) | StoredGroup::Unreadable(_) => true,
+                    StoredGroup::Absent => false,
+                };
+                *held.entry(group.clone()).or_insert(has)
+            }
+        };
         if !has_group {
             skipped += 1;
             continue;

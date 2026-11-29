@@ -70,13 +70,15 @@ pub use welcomes::{
     KeyPackageRotation,
 };
 pub(crate) use welcomes::drain_owed_welcomes;
+#[cfg(feature = "test-harness")]
+pub use welcomes::drain_welcomes_without_follow_up;
 
 pub use group_state::{
     envelope_lineage, external_join_group, forget_local_mls_group, has_local_group, init_mls_group,
     leave_local_mls_group,
     process_pending_commits, process_pending_commits_inner, process_pending_commits_inner_with_hook,
     publish_group_info, try_mls_decrypt, try_mls_decrypt_why, try_mls_encrypt, DecryptFailure,
-    DecryptFailureKind, MlsDecryptor, ReplayBound,
+    DecryptFailureKind, MlsDecryptor, NoDecryptor, ReplayBound,
 };
 // Welcome/external-join interleavings for the flows suite (#1041).
 #[cfg(feature = "test-harness")]
@@ -87,6 +89,8 @@ pub(crate) use reconcile::{load_pinned_identities, local_leaf_signature_key};
 pub use sweep::catch_up_all_mls_groups;
 pub use sweep::{backstop_before_seal, backstop_on_membership_change, reconcile_backstop_all, reconcile_backstop_one, BackstopReport};
 pub use sweep::apply_membership_wake;
+#[cfg(feature = "test-harness")]
+pub use sweep::SWEEP_CONCURRENCY;
 
 pub use self_update::{self_update_group, self_update_if_due};
 
@@ -103,7 +107,11 @@ pub use reconcile::{local_epoch_and_pending, local_tree_members, set_skip_commit
 /// transfer (#1735) compares it with the receiver's join (A2).
 pub(crate) fn local_position(conn: &rusqlite::Connection, conversation_id: &str) -> Option<(i64, u64)> {
     let generation = generation::local_generation(conn, conversation_id);
-    let group = provider::load_stored_group_at(conn, conversation_id, generation)?;
+    let provider::StoredGroup::Loaded(group) =
+        provider::load_stored_group_at(conn, conversation_id, generation)
+    else {
+        return None;
+    };
     Some((generation, group.epoch().as_u64()))
 }
 

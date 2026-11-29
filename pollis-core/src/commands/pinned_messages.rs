@@ -23,7 +23,7 @@ use crate::state::AppState;
 use super::link_preview::wire::{self, LinkPreview};
 
 use super::mls::generation::local_generation;
-use super::mls::provider::load_stored_group;
+use super::mls::provider::{load_stored_group, GroupHead, StoredGroup};
 use super::mls::PollisProvider;
 
 /// Exporter label for the pin KEK. The exporter secret itself changes every
@@ -117,7 +117,7 @@ fn open(key: &[u8], nonce: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// The KEK from a group's current exporter, with the `(generation, epoch)` that produced it.
-struct PinKek {
+pub(crate) struct PinKek {
     kek: Zeroizing<Vec<u8>>,
     generation: i64,
     epoch: i64,
@@ -129,7 +129,9 @@ struct PinKek {
 /// an await (`PollisProvider` wraps a `!Send` connection).
 fn current_pin_kek(conn: &Connection, mls_conversation_id: &str) -> Option<PinKek> {
     let generation = local_generation(conn, mls_conversation_id);
-    let group = load_stored_group(conn, mls_conversation_id)?;
+    let StoredGroup::Loaded(group) = load_stored_group(conn, mls_conversation_id) else {
+        return None;
+    };
     let provider = PollisProvider::new(conn);
     let epoch = group.epoch().as_u64() as i64;
     let kek = group
@@ -140,6 +142,33 @@ fn current_pin_kek(conn: &Connection, mls_conversation_id: &str) -> Option<PinKe
         generation,
         epoch,
     })
+}
+
+/// The KEK to re-wrap a cached `Kpin` under when this device's group is past `wrapped`, the
+/// position of the wrap it knows; `None` when it is not, or the group does not load.
+///
+/// The head is compared first (#2158), so a current wrap costs no group load or export. The
+/// group is then loaded and the KEK derived and labelled in the same `local_db` guard (the
+/// caller's), with the LOADED group's position, never the head's.
+pub(crate) fn rewrap_kek_if_behind(
+    conn: &Connection,
+    mls_conversation_id: &str,
+    wrapped: (i64, i64),
+) -> Option<PinKek> {
+    GroupHead::derive_if_past(
+        conn,
+        mls_conversation_id,
+        wrapped,
+        || current_pin_kek(conn, mls_conversation_id),
+        PinKek::position,
+    )
+}
+
+impl PinKek {
+    /// The `(generation, epoch)` this KEK was derived at.
+    pub(crate) fn position(&self) -> (i64, i64) {
+        (self.generation, self.epoch)
+    }
 }
 
 fn read_cache(conn: &Connection, mls_conversation_id: &str) -> Result<Option<(Vec<u8>, i64, i64)>> {
@@ -325,13 +354,8 @@ pub async fn maybe_rewrap_pin_key(state: &Arc<AppState>, mls_conversation_id: &s
         let Some((kpin, wrapped_generation, wrapped_epoch)) = cached else {
             return;
         };
-        let Some(kek) = current_pin_kek(db.conn(), mls_conversation_id) else {
-            return;
-        };
-        if (kek.generation, kek.epoch) <= (wrapped_generation, wrapped_epoch) {
-            return;
-        }
-        Some((Zeroizing::new(kpin), kek))
+        let kek = rewrap_kek_if_behind(db.conn(), mls_conversation_id, (wrapped_generation, wrapped_epoch));
+        kek.map(|kek| (Zeroizing::new(kpin), kek))
     };
     let Some((kpin, kek)) = staged else {
         return;

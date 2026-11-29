@@ -475,6 +475,7 @@ the structure that made it slow has not come back.
 | `a_run_of_envelopes_loads_the_group_once` | `mls/tests.rs` | Reloading the whole MLS group per decrypted envelope (was 12 `mls_kv` SELECTs + 1 UPDATE per message; now 12 for the run). Also asserts the per-message secret-tree UPDATE is still there — that write IS forward secrecy. |
 | `no_crate_builds_its_own_reqwest_client_outside_the_seam` | `pollis-relay/src/http.rs` | Any crate calling `reqwest::Client::new()`/`::builder()` outside the three sanctioned factories. A fresh client has an empty connection pool, so each call re-handshakes. |
 | `no_lock_guard_in_a_scrutinee_spans_an_await` | `pollis-core/src/state.rs` | The edition-2021 footgun where a guard taken in an `if let`/`match` scrutinee stays alive for the whole body, so `.clone()` only *looks* like it released the lock. |
+| `an_idle_catch_up_decodes_the_tree_four_times` | `flows/stored_group.rs` | Full `MlsGroup::load`s creeping back into the catch-up pass where the head read (#2158) answers: counted by `counters::tree_reads_all_threads` (one Tree read per full load). |
 | `envelope_fetch_sql_tests` | `messages/ingest.rs` | The batched envelope fetch degenerating back to one query per conversation, and the per-conversation watermark correlation being lost. |
 
 `MlsStore` counts its own statements under `test-harness`
@@ -737,6 +738,10 @@ convergence assertions.
 **Production `pollis-delivery` semantics are never modified** by any of this — the
 faults are pure harness-layer perturbations (`delivery_submit` consumes them; the
 gap helper writes directly to the shared LOG handle).
+
+## The concurrent launch sweep (`flows/concurrent_sweep.rs`, #2161)
+
+The sweep catches up to 8 conversations up at once. The tests pin what the serial loop gave for free: with ten conversations exactly eight replays are in flight together (parked at `Point::ReplayStarted`) and the command does not return while one is still parked (fails on the serial sweep); the migration (2) and self-update (3) budgets are spent exactly across two sweeps; only the trees whose roster rows were dropped are reconciled; a re-add Welcome that lands while the sweep is replaying its group waits behind that replay and loses nothing; a Welcome for a group the sweep is joining by external commit (branch stored, unconfirmed, so it replays nothing) waits on the group's MLS lock and nothing else (fails with that lock removed from the drain's apply); catch-ups that end together each owe a Welcome poll but fetch once (fails without `AppState::owed_welcome_drain`); and two groups re-joined while the sweep and two membership wakes run together finish under a timeout (no lock cycle). `flows/sweep_bench.rs` is the bench (`--ignored`): `DsLatency::set(ms)` in the harness delays every DS request and reports the serial depth, and a probe measures the longest `local_db` wait during the sweep.
 
 ## The adversarial recovery suite (`flows/adversarial.rs`)
 

@@ -98,12 +98,18 @@ mod reports;
 mod sealed_sender;
 #[path = "flows/security.rs"]
 mod security;
+#[path = "flows/stored_group.rs"]
+mod stored_group;
 #[path = "flows/slack_import.rs"]
 mod slack_import;
 #[path = "flows/unlock_heal.rs"]
 mod unlock_heal;
 #[path = "flows/vault.rs"]
 mod vault;
+#[path = "flows/sweep_bench.rs"]
+mod sweep_bench;
+#[path = "flows/concurrent_sweep.rs"]
+mod concurrent_sweep;
 #[path = "flows/zero_loss.rs"]
 mod zero_loss;
 // Needs the media command surface.

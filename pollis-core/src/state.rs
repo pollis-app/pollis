@@ -172,6 +172,9 @@ pub struct AppState {
     /// a drain already running), so the outermost catch-up runs it once it holds nothing
     /// (`mls::welcomes::drain_owed_welcomes`).
     pub welcome_poll_owed: Arc<AtomicBool>,
+    /// One owed Welcome poll at a time (`mls::welcomes::drain_owed_welcomes`): catch-ups that end
+    /// together (the launch sweep's, #2161) would otherwise each fetch and apply the same Welcome.
+    pub owed_welcome_drain: Arc<Mutex<()>>,
     /// Decoded video frames to the media server's WebSocket route: one latest-frame slot per
     /// track per socket (`media_server::FrameFanout`).
     pub screenshare_frame_tx: Arc<crate::media_server::FrameFanout>,
@@ -253,6 +256,7 @@ impl AppState {
             outbox_rerun: Arc::new(AtomicBool::new(false)),
             receipt_drains: Arc::default(),
             welcome_poll_owed: Arc::new(AtomicBool::new(false)),
+            owed_welcome_drain: Arc::new(Mutex::new(())),
             screenshare_frame_tx: Arc::new(crate::media_server::FrameFanout::new()),
             overlay: std::sync::Mutex::new(None),
             state_lock: crate::notify::lock::SharedStateLock::new(
