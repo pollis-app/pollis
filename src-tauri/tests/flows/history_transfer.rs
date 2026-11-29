@@ -1302,13 +1302,6 @@ async fn history_reaches_a_group_this_device_cannot_read() {
     let (desk, _bob, channel, dm, _) = desk_with_history().await;
     let phone = new_sibling(&desk, &channel, &dm).await;
     let damaged = [0x00u8, 0x01, 0xff, 0xff, 0xff];
-    // The DM's MLS group id is the DM id (generation 0).
-    {
-        let guard = phone.state.local_db.lock().await;
-        let conn = guard.as_ref().expect("unlocked").conn();
-        assert!(tree_rows::get(conn, &dm, 0).is_some(), "the phone holds the DM's group");
-        tree_rows::set(conn, &dm, 0, &damaged);
-    }
     let mls_rows = |c: &TestClient| {
         let state = c.state.clone();
         async move {
@@ -1321,9 +1314,21 @@ async fn history_reaches_a_group_this_device_cannot_read() {
                 .unwrap()
         }
     };
+    // Requested while the group reads (its join position is in the request), then the
+    // group becomes unreadable before its chunk arrives.
+    let t = request(&phone, &desk, "sibling").await.expect("request");
+    approve(&desk, &t.transfer_id, Some(TEST_PIN)).await.expect("approve");
+    {
+        let guard = phone.state.local_db.lock().await;
+        let conn = guard.as_ref().expect("unlocked").conn();
+        assert!(tree_rows::get(conn, &dm, 0).is_some(), "the phone holds the DM's group");
+        // The DM's MLS group id is the DM id (generation 0).
+        tree_rows::set(conn, &dm, 0, &damaged);
+    }
     let before = mls_rows(&phone).await;
 
-    let (s, d) = copy(&desk, &phone).await;
+    let (s, d) = run_both(&desk, &phone, &t.transfer_id).await;
+    let (s, d) = (s.expect("source run"), d.expect("receiver run"));
     assert_eq!((s.state.as_str(), d.state.as_str()), ("completed", "completed"), "{s:?} {d:?}");
     assert_eq!(d.rows_skipped, 0, "no row skipped as 'no group': {d:?}");
     assert_eq!(rows(&phone, &[&channel, &dm]).await, rows(&desk, &[&channel, &dm]).await);
