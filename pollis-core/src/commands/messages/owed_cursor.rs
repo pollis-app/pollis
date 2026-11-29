@@ -67,6 +67,9 @@ pub(crate) fn owed(conn: &rusqlite::Connection, device_id: &str) -> Result<Vec<W
     let rows = stmt.query_map(rusqlite::params![prefix, MAX_ADVANCES as i64], |row| {
         Ok(WatermarkAdvance {
             conversation_id: row.get(0)?,
+            // From the key: the device these rows were owed by, which the DS checks against
+            // the signer (a re-enrolment between this read and the request is refused there).
+            device_id: device_id.to_string(),
             last_seq: row.get(1)?,
             last_fetched_at: row.get(2)?,
         })
@@ -126,16 +129,12 @@ pub(crate) async fn carried(state: &Arc<AppState>, sent: &[WatermarkAdvance], pr
 /// `/v1/watermarks/advance`, as every pass did before, and clear each one it took.
 pub(crate) async fn post_unacknowledged(state: &Arc<AppState>, user_id: &str) {
     let owed = to_carry(state).await;
-    let Some(device_id) = state.device_id.lock().await.clone() else {
-        return;
-    };
     let posts = owed.iter().map(|advance| {
-        let device_id = device_id.clone();
         async move {
             let body = pollis_api::messages::WatermarkBody {
                 conversation_id: advance.conversation_id.clone(),
                 user_id: Some(user_id.to_string()),
-                device_id,
+                device_id: advance.device_id.clone(),
                 last_seq: Some(advance.last_seq),
                 last_fetched_at: advance.last_fetched_at.clone(),
             };
@@ -182,6 +181,7 @@ mod tests {
             "never backwards, and never another device's"
         );
         assert_eq!(mine[0].last_fetched_at, "t5");
+        assert!(mine.iter().all(|a| a.device_id == "d1"), "each cursor names the device that owes it");
         assert_eq!(owed(&conn, "d2").unwrap()[0].last_seq, 9);
         // A device id that prefixes another's sees only its own.
         owe(&conn, "d", &[c("z", 1)]).unwrap();

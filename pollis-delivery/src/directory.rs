@@ -216,7 +216,7 @@ async fn apply_advances(
     let authed = require_auth.then_some((who, device_id));
     let mut processed = 0u32;
     for advance in advances.iter().take(MAX_ADVANCES) {
-        let body = crate::messages::carried_watermark_body(advance, who, device_id);
+        let body = crate::messages::carried_watermark_body(advance, who);
         if let Err(e) = crate::messages::apply_advance_watermark(conn, authed, &body).await {
             tracing::warn!("catch-up: an owed watermark was not applied: {e}");
             break;

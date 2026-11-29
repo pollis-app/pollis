@@ -65,11 +65,14 @@ pub struct CatchUpBody {
 /// Most cursors one request may carry in [`CatchUpBody::advance`].
 pub const MAX_ADVANCES: usize = 64;
 
-/// One owed delivery cursor (#2160): what a `/v1/watermarks/advance` body says, keyed on the
-/// signing device.
+/// One owed delivery cursor (#2160): what a `/v1/watermarks/advance` body says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WatermarkAdvance {
     pub conversation_id: String,
+    /// The device whose cursor this is, as on the watermark body. With auth on, the DS refuses
+    /// one that is not the signing device, exactly as the watermark endpoint does, so a cursor
+    /// owed by one device can never move another's.
+    pub device_id: String,
     /// The cursor (#1087).
     pub last_seq: i64,
     /// The legacy column only, as on the watermark body.

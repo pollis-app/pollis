@@ -533,6 +533,7 @@ async fn the_dm_block_gate_is_the_block_predicate() {
 fn advance(conversation_id: &str, last_seq: i64) -> WatermarkAdvance {
     WatermarkAdvance {
         conversation_id: conversation_id.to_string(),
+        device_id: "a1".to_string(),
         last_seq,
         last_fetched_at: crate::messages::seeded_watermark_cursor(),
     }
@@ -634,4 +635,36 @@ fn the_new_fields_are_additive_on_the_wire() {
     .unwrap();
     assert!(old_answer.pending.is_none() && old_answer.group_info_head.is_none());
     assert!(old_answer.blocked.is_none() && old_answer.advanced.is_none());
+}
+
+/// With auth on (#2160 review): a carried cursor is refused exactly as the watermark endpoint
+/// refuses its body: for a conversation the signer is not in, and for any device but the
+/// signing one. Each refusal is still counted in `advanced` (processed, so the client clears
+/// it) and writes no row. Built from JSON, as a client sends it.
+#[tokio::test]
+async fn with_auth_on_a_carried_cursor_is_refused_for_another_device_or_conversation() {
+    let (_dir, open) = state().await;
+    let state = AppState::new(Arc::clone(&open.db), true);
+    let at = crate::messages::seeded_watermark_cursor();
+    let body: CatchUpBody = serde_json::from_value(serde_json::json!({
+        "conversation_id": "c1",
+        "want_envelopes": true,
+        "advance": [
+            // Another device of the signer's account: refused, no row for either device.
+            { "conversation_id": "c2", "device_id": "b2", "last_seq": 2, "last_fetched_at": at },
+            // A conversation the signer is not in: refused.
+            { "conversation_id": "big001", "device_id": "b1", "last_seq": 1, "last_fetched_at": at },
+            // The signer's own device in its own conversation: applied.
+            { "conversation_id": "c3", "device_id": "b1", "last_seq": 2, "last_fetched_at": at },
+        ],
+    }))
+    .unwrap();
+    // Signed by bob's device b1 (the verified identity the handler passes in).
+    let answer = catch_up_answer(&state, "bob", "b1", &body).await.unwrap();
+    assert!(answer.authorized);
+    assert_eq!(answer.advanced, Some(3), "every entry processed, refusals included");
+    assert_eq!(last_seq(&state, "c2", "bob", "b1").await, None, "another device's cursor never moves the signer's");
+    assert_eq!(last_seq(&state, "c2", "bob", "b2").await, None, "nor the other device's, unsigned by it");
+    assert_eq!(last_seq(&state, "big001", "bob", "b1").await, None, "not a member: refused");
+    assert_eq!(last_seq(&state, "c3", "bob", "b1").await, Some(2), "the signer's own cursor applies");
 }
