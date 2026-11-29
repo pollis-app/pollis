@@ -366,6 +366,18 @@ pub async fn set_pin(
         crate::commands::device_unlock::delete_slots(keystore, &user_id).await;
     }
 
+    // #2185: a PIN change while unlocked rewraps the SAME db_key, so the DB already open for this
+    // account stays open. Reopening it would end the open this login's background work (the
+    // cert heal, the deferred KeyPackage rotation) is scoped to, and stand that work down.
+    let same_unlock = state
+        .unlock
+        .lock()
+        .await
+        .as_ref()
+        .is_some_and(|u| u.user_id == user_id && u.db_key.as_slice() == db_key.as_slice());
+    let db_open = state.local_db.lock().await.is_some();
+    let already_open = same_unlock && db_open;
+
     *state.unlock.lock().await = Some(UnlockState {
         user_id: user_id.clone(),
         db_key: db_key.clone(),
@@ -380,7 +392,11 @@ pub async fn set_pin(
     *state.media_server_token.lock().await =
         Some(crate::media_server::fresh_token());
 
-    let mls_was_empty = state.load_user_db_with_key(&user_id, &db_key).await?;
+    let mls_was_empty = if already_open {
+        false
+    } else {
+        state.load_user_db_with_key(&user_id, &db_key).await?
+    };
     // Rich notifications (#1599): escrow or drop the key per the setting. Mobile only.
     crate::notify::escrow::refresh_after_unlock(state, &user_id, &db_key).await;
 

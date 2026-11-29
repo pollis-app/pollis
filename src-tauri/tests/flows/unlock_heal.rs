@@ -576,3 +576,61 @@ async fn an_earlier_unlocks_heal_never_publishes_after_a_later_one() {
     alice.state.settle_background().await;
     *alice.state.bootstrap_session.lock().await = None;
 }
+
+/// A live sibling row whose cert is behind the account's identity version, so this device's
+/// re-sign has something to post.
+async fn add_stale_sibling(user_id: &str, device_id: &str) {
+    let conn = crate::harness::writable_remote().await.conn().await.expect("remote conn");
+    conn.execute(
+        "INSERT INTO user_device \
+           (device_id, user_id, device_cert, cert_issued_at, cert_identity_version, \
+            mls_signature_pub, mls_signature_pub_pq) \
+         VALUES (?1, ?2, ?3, '0', 0, ?4, ?5)",
+        libsql::params![
+            device_id.to_string(),
+            user_id.to_string(),
+            vec![0u8; pollis_lib::commands::account_identity::MLDSA44_SIG_LEN],
+            vec![0xABu8; 32],
+            vec![0xCDu8; pollis_lib::commands::account_identity::MLDSA44_PUB_LEN],
+        ],
+    )
+    .await
+    .expect("insert stale sibling");
+}
+
+/// Changing the PIN while unlocked rewraps the same DB key and keeps the DB open, so this
+/// login's background re-sign and deferred KeyPackage rotation still run.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_pin_change_while_unlocked_keeps_this_logins_heal_and_rotation() {
+    wipe().await;
+    let alice = signed_up("heal-pin-change@test.local").await;
+    add_stale_sibling(alice.user_id(), "stale-sibling").await;
+    alice.state.fresh_local_dbs.lock().unwrap().clear();
+    lock(&alice).await;
+    let release = unlock_with_heal_parked(&alice).await;
+
+    // The deferred rotation is scheduled, held behind the refill lock.
+    let refill = alice.state.key_package_refill.clone().lock_owned().await;
+    alice
+        .invoke_json("initialize_identity", json!({ "userId": alice.user_id() }))
+        .await;
+    let mark = ds_request_mark();
+    invoke::<()>(&alice.webview, "set_pin", json!({ "newPin": "2580", "oldPin": TEST_PIN }))
+        .await
+        .expect("change PIN");
+
+    drop(release);
+    drop(refill);
+    alice.state.settle_background().await;
+    let calls = requested_since(mark);
+    let resign = path::<pollis_api::devices::ResignDeviceCertsBody>();
+    assert!(
+        calls.iter().any(|p| p.as_str() == resign),
+        "the PIN change cancelled this login's re-sign: {calls:?}"
+    );
+    assert!(
+        calls.iter().any(|p| p.as_str() == replenish()),
+        "the PIN change cancelled this login's KeyPackage rotation: {calls:?}"
+    );
+}

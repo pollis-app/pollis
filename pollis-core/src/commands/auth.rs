@@ -43,11 +43,11 @@ pub async fn initialize_identity(
     // The full KeyPackage rotation runs on every login (#2185). Before the Welcome drain when
     // the local DB is fresh this session or still owes one (the pool's private keys may be gone); otherwise
     // right after it, in its background follow-up, under the refill lock.
-    let rotation_owed = {
+    let (db_open, rotation_owed) = {
         let guard = state.local_db.lock().await;
-        crate::commands::mls::key_package_rotation_owed(guard.as_ref().map(|db| db.conn()))
+        let conn = guard.as_ref().map(|db| db.conn());
+        (conn.is_some(), crate::commands::mls::key_package_rotation_owed(conn))
     };
-    let db_open = state.local_db.lock().await.is_some();
     let unlocked_as_user = state.unlock.lock().await.as_ref().is_some_and(|u| u.user_id == user_id);
     let db_open_for_user = db_open && unlocked_as_user;
     let fresh = state
