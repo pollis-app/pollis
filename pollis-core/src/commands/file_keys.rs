@@ -25,7 +25,7 @@ use crate::state::AppState;
 use crate::util::b64;
 
 use super::mls::generation::local_generation;
-use super::mls::provider::load_stored_group;
+use super::mls::provider::{load_stored_group, GroupHead, StoredGroup};
 use super::mls::PollisProvider;
 
 /// Exporter label for the ring's KEK. The exporter secret changes every epoch,
@@ -138,7 +138,7 @@ fn open(key: &[u8], nonce: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>> {
         .map_err(|e| Error::Crypto(format!("file key ring open: {e}")))
 }
 
-struct Kek {
+pub(crate) struct Kek {
     kek: Zeroizing<Vec<u8>>,
     generation: i64,
     epoch: i64,
@@ -148,7 +148,9 @@ struct Kek {
 /// exists. Call inside a `local_db` guard scope.
 fn current_kek(conn: &Connection, mls_conversation_id: &str) -> Option<Kek> {
     let generation = local_generation(conn, mls_conversation_id);
-    let group = load_stored_group(conn, mls_conversation_id)?;
+    let StoredGroup::Loaded(group) = load_stored_group(conn, mls_conversation_id) else {
+        return None;
+    };
     let provider = PollisProvider::new(conn);
     let epoch = group.epoch().as_u64() as i64;
     let kek = group
@@ -159,6 +161,33 @@ fn current_kek(conn: &Connection, mls_conversation_id: &str) -> Option<Kek> {
         generation,
         epoch,
     })
+}
+
+/// The KEK to re-wrap the cached ring under when this device's group is past `wrapped`, the
+/// position of the wrap it knows; `None` when it is not, or the group does not load.
+///
+/// The head is compared first (#2158), so a current ring costs no group load or export. The
+/// group is then loaded and the KEK derived and labelled in the same `local_db` guard (the
+/// caller's), with the LOADED group's position, never the head's.
+pub(crate) fn rewrap_kek_if_behind(
+    conn: &Connection,
+    mls_conversation_id: &str,
+    wrapped: (i64, i64),
+) -> Option<Kek> {
+    GroupHead::derive_if_past(
+        conn,
+        mls_conversation_id,
+        wrapped,
+        || current_kek(conn, mls_conversation_id),
+        Kek::position,
+    )
+}
+
+impl Kek {
+    /// The `(generation, epoch)` this KEK was derived at.
+    pub(crate) fn position(&self) -> (i64, i64) {
+        (self.generation, self.epoch)
+    }
 }
 
 /// Past-epoch KEKs kept per MLS group; only bounds table growth.
@@ -497,12 +526,9 @@ async fn rewrap_if_behind(state: &Arc<AppState>, mls_conversation_id: &str, user
                 return;
             }
         };
-        let Some(kek) = current_kek(db.conn(), mls_conversation_id) else {
+        let Some(kek) = rewrap_kek_if_behind(db.conn(), mls_conversation_id, cached.wrapped_at) else {
             return;
         };
-        if (kek.generation, kek.epoch) <= cached.wrapped_at {
-            return;
-        }
         (cached.ring, kek)
     };
     let (ring, kek) = staged;

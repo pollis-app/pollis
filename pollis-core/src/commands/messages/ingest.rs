@@ -553,7 +553,7 @@ pub(crate) async fn sweep_current_epoch(
         .as_ref()
         .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
     let conn = db.conn();
-    let Some(mut decryptor) = crate::commands::mls::MlsDecryptor::open(conn, mls_group_id) else {
+    let Ok(mut decryptor) = crate::commands::mls::MlsDecryptor::open(conn, mls_group_id) else {
         return Ok(swept);
     };
     let at = decryptor.lineage();
@@ -681,18 +681,31 @@ async fn ingest_group_envelopes_interleaved(
             // at epoch 0, numerically BELOW the retired lineage's last epoch, so a
             // scalar max would run backwards across a migration.
             let key = (generation, epoch);
+            // One group load per epoch run (#875), valid because every envelope here shares the epoch's key schedule.
+            let opened = by_epoch
+                .get(&key)
+                .map(|indices| (indices, crate::commands::mls::MlsDecryptor::open(conn, mls_group_id)));
+            // Rows that cannot be read (#2158): the epoch is not reached, so no cursor passes
+            // these envelopes and no placeholder is written for them.
+            if let Some((_, Err(crate::commands::mls::NoDecryptor::Unreadable))) = &opened {
+                crate::diag!(
+                    "[ingest] {mls_group_id}: the group at ({generation}, {epoch}) cannot be read \
+                     — holding its envelopes"
+                );
+                return;
+            }
             max_fired_epoch = Some(max_fired_epoch.map_or(key, |m| m.max(key)));
             first_fired_epoch.get_or_insert(key);
             fired.insert(key);
-            if let Some(indices) = by_epoch.get(&key) {
-                // One group load per epoch run (#875), valid because every envelope here shares the epoch's key schedule.
-                let Some(mut decryptor) =
-                    crate::commands::mls::MlsDecryptor::open(conn, mls_group_id)
-                else {
+            if let Some((indices, opened)) = opened {
+                let mut decryptor = match opened {
+                    Ok(decryptor) => decryptor,
                     // No local group: the epoch counts as reached and these record as failed (#1312).
-                    let why = crate::commands::mls::DecryptFailure::no_local_group();
-                    failed.extend(indices.iter().map(|&at| (at, why)));
-                    return;
+                    Err(_) => {
+                        let why = crate::commands::mls::DecryptFailure::no_local_group();
+                        failed.extend(indices.iter().map(|&at| (at, why)));
+                        return;
+                    }
                 };
                 for &(ci, ei) in indices {
                     // Present for every index in `by_epoch` by construction.

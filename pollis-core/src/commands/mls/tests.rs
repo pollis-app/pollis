@@ -3594,7 +3594,11 @@ fn a_group_stored_with_the_default_window_is_upgraded_on_load() {
     let (_alice_db, bob_db) = alice_and_bob_with_default_window(conv_id);
     assert_eq!(stored_window(&bob_db, conv_id), 5, "joined with openmls' default");
 
-    let loaded = super::provider::load_stored_group(&bob_db, conv_id).expect("group");
+    let super::provider::StoredGroup::Loaded(loaded) =
+        super::provider::load_stored_group(&bob_db, conv_id)
+    else {
+        panic!("group");
+    };
     assert_eq!(
         loaded.configuration().sender_ratchet_configuration(),
         &super::provider::sender_ratchet_configuration()
@@ -3691,3 +3695,6 @@ fn a_last_resort_key_package_admits_the_device_to_more_than_one_group() {
         "a regular package is one-shot: its private key is gone after the first join"
     );
 }
+
+#[path = "tests_stored_group.rs"]
+mod stored_group;

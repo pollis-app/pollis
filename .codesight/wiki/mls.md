@@ -29,7 +29,7 @@ Source: `pollis-core/src/commands/mls/`
 | `init_mls_group` | mls.rs | Creates a new MLS group — always in `CS_PQ` (#669) |
 | `migrate_to_current_suite_if_due` | mls/migrate.rs | Sweep-driven: stands up a `CS_PQ` **successor group** for any conversation whose stored suite is not `CS_PQ` |
 | `self_update_if_due` | mls/self_update.rs | Sweep-driven leaf rotation for PCS — join + every 7 days ± jitter, ≤3 conversations per sweep (#666) |
-| `has_local_group` | mls.rs | Checks if a local MLS group exists for a conversation |
+| `has_local_group` | mls.rs | Checks if a local MLS group is held (stored AND readable, #2158) for a conversation |
 
 ## Reconcile Flow (the core operation)
 
@@ -1412,6 +1412,69 @@ away; `a_run_of_envelopes_loads_the_group_once` asserts it is still there.
 under a held copy. `ingest_group_envelopes_interleaved` opens one per `on_epoch`
 firing and drops it before the replay applies the next commit — the only correct
 lifetime. Anything longer decrypts against a superseded key schedule.
+
+### Reading a stored group: `StoredGroup`, `GroupHead`, the compact tree (#2158)
+
+**One way in.** Every production load of a stored group is `provider::StoredGroup::read`
+(or `load_stored_group(_at)`, which wraps it), an exhaustive enum:
+
+| Variant | Means | What every path does |
+|---|---|---|
+| `Absent` | No group, including a delete that stopped part way (openmls reads any missing row as no group) | Recovery may rebuild: the I6 join gate, Welcome, external join |
+| `Loaded(MlsGroup)` | The group | As before |
+| `Unreadable` | Rows present that do not decode (JSON or compact), or a failed read | **Holds everything**: no replay, no hook (so no cursor moves and no placeholder is written), no external join over it, no Welcome over it, no create over it, no delete, no generation hop. The rows stay for a build that can read them, and the held envelopes stay on the DS |
+
+Before #2158 a load error was folded into "no group" (`.ok().flatten()`), so one row that
+failed to decode turned into an external rejoin and the loss of every envelope sealed before it.
+The chokepoints that act on "no group" each match `Unreadable` explicitly: the replay start and
+end-of-pass gate (`process_one_generation`), `apply_one_commit` (`CommitApply::Unreadable`),
+`external_join_attempt` / `build_external_commit` (which refuse while ANY lineage from the device's
+current generation through the one being joined is unreadable, `StoredGroup::first_unreadable`, so
+a join never moves the device off a lineage it still owes envelopes on), `join_from_welcome`,
+`create_mls_group_in_suite`, `forget_local_mls_group_at` / `forget_unconfirmed_branch`,
+`maybe_advance_generation` (`stored_successor`: an unreadable successor anywhere before the first
+readable one stops the hop) and `adopt_undrainable_joins` (`welcomes::adoptable`: no adoption while
+any lineage from the recorded generation through the joined one is unreadable), the decrypt hook (`MlsDecryptor::open` →
+`NoDecryptor::Unreadable`: the epoch counts as not reached; a direct decrypt reports
+`DecryptFailureKind::GroupUnreadable`, never "no local group"), and history import (an unreadable group
+counts as held: the copied rows are decrypted text that touch no MLS state, so its history lands and
+the transfer is never stalled by it; before #2158 they were dropped as "no group"). `has_local_group` is
+`Loaded` only. Guard:
+`every_stored_group_load_goes_through_stored_group_read` fails any new `MlsGroup::load` outside
+`provider.rs`.
+
+**The head read.** `GroupHead::read` decodes only the `GroupContext` and `GroupState` rows (µs,
+flat in group size) and answers "what epoch, is a commit staged". It has **no existence meaning**:
+rows can be present while the tree is gone or unreadable. It is used at exactly three sites, each
+followed by the full load that decides, so "head present, load fails" is a no-op:
+
+- `ensure_group_info_published`: the head positions the backstop (a staged commit skips it), and a
+  position already confirmed costs no load; otherwise the group is loaded before any DS read (a group
+  that does not load returns, as before), and the publish confirms only when it actually posted.
+- the dangling-commit clear (`clear_dangling_commit`): loads only when the head shows a staged commit.
+- the pin and file re-wraps (`rewrap_kek_if_behind` in `pinned_messages` / `file_keys`): compare the
+  head with the cached wrap position first; only a stale wrap loads, exports and labels, all inside
+  one `local_db` guard and with the LOADED group's position.
+
+Everything that chooses between replaying and recovering keeps a full load: the replay start, the
+held-before check in `catch_up_interleaved`, the recovery gate, and the applied-epoch report. So an
+idle catch-up pass decodes the tree 4 times (was 6, or 8 with pin and file caches), pinned by
+`flows::stored_group::an_idle_catch_up_decodes_the_tree_four_times`.
+
+**The compact tree encoding (reader only, release N).** `mls_storage::tree_codec`: a Tree row is
+either JSON or `[0x00][layout byte][postcard body]`. `0x00` cannot start JSON text, and JSON rows are
+read forever (an idle group's tree is only rewritten by its next commit). postcard is not
+self-describing, so an openmls field change in `TreeSync` moves the layout: the layout byte
+(`LAYOUT_POSTCARD_V1`) names it, the golden fixtures (`src/signal/fixtures/tree_v1.{json,compact}`,
+`compact_tree_layout_is_unchanged`) fail a layout move, and
+`tree_fixture_is_pinned_to_the_locked_openmls_rev` fails any openmls rev bump until it is rechecked.
+An undecodable compact body, bytes left after the tree, or an unknown layout byte is `Unreadable`,
+never `Absent`. Only the Tree
+row (98% of a group's bytes); `MlsGroupJoinConfig` stays JSON (an untagged field postcard cannot read).
+**This release still writes JSON.** The writer flips in the follow-up PR, released only after this
+reader is what the fleet runs and the client-policy minimum (#1611) is raised to it on every
+platform; downgrading below the reader after that is unsafe. `LOCAL_SCHEMA_VERSION` is not bumped
+(a mismatch wipes the DB).
 
 ### The receive path's remaining round trips (#875)
 

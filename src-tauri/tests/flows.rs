@@ -98,6 +98,8 @@ mod reports;
 mod sealed_sender;
 #[path = "flows/security.rs"]
 mod security;
+#[path = "flows/stored_group.rs"]
+mod stored_group;
 #[path = "flows/slack_import.rs"]
 mod slack_import;
 #[path = "flows/vault.rs"]
