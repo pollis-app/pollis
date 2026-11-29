@@ -374,6 +374,20 @@ pub async fn poll_mls_welcomes_inner(state: &Arc<AppState>, user_id: &str, devic
     Ok(())
 }
 
+/// Test-harness only: apply and acknowledge this device's Welcomes and skip the follow-ups
+/// (the post-join catch-up and self-update), so a test can hold a joined lineage stored but
+/// not yet adopted (#2158).
+#[cfg(feature = "test-harness")]
+pub async fn drain_welcomes_without_follow_up(state: &Arc<AppState>, user_id: &str) -> Result<()> {
+    let device_id = state.device_id.lock().await.clone().unwrap_or_default();
+    DRAINING
+        .scope((), async {
+            let _cross_process = state.cross_process_lock().await?;
+            drain_welcomes(state, user_id, &device_id).await.map(|_| ())
+        })
+        .await
+}
+
 /// [`poll_mls_welcomes_inner`] for the unlock (#1959): returns once every Welcome is applied,
 /// acknowledged and its keys adopted, and runs the follow-ups (the post-join self-update, the
 /// KeyPackage top-up, re-joins) in the background. The screen after the unlock needs the groups,
@@ -769,22 +783,7 @@ async fn adopt_undrainable_joins(state: &Arc<AppState>, joined: &[(String, i64)]
     for (conversation_id, generation) in joined {
         let predecessor = {
             let guard = state.local_db.lock().await;
-            match guard.as_ref() {
-                Some(db) => {
-                    let local = super::generation::local_generation(db.conn(), conversation_id);
-                    // An unreadable predecessor counts as drainable: no hop past it (#2158).
-                    let drainable = !matches!(
-                        super::provider::load_stored_group_at(db.conn(), conversation_id, local),
-                        super::provider::StoredGroup::Absent
-                    );
-                    if *generation > local && !drainable {
-                        Some(local)
-                    } else {
-                        None
-                    }
-                }
-                None => None,
-            }
+            guard.as_ref().and_then(|db| adoptable(db.conn(), conversation_id, *generation))
         };
         if let Some(predecessor) = predecessor {
             crate::diag!(
@@ -800,6 +799,29 @@ async fn adopt_undrainable_joins(state: &Arc<AppState>, joined: &[(String, i64)]
             .await;
         }
     }
+}
+
+/// The predecessor to adopt `generation` over at once, if [`adopt_undrainable_joins`] may: the
+/// device holds no group on its recorded generation, and no lineage from there through
+/// `generation` is unreadable (#2158). An unreadable one, predecessor or in between, is never
+/// left behind; the next pass recovers through the join gate, whose external join holds too.
+pub(super) fn adoptable(
+    conn: &rusqlite::Connection,
+    conversation_id: &str,
+    generation: i64,
+) -> Option<i64> {
+    let local = super::generation::local_generation(conn, conversation_id);
+    if generation <= local {
+        return None;
+    }
+    let drainable = !matches!(
+        super::provider::load_stored_group_at(conn, conversation_id, local),
+        super::provider::StoredGroup::Absent
+    );
+    if drainable || super::provider::StoredGroup::first_unreadable(conn, conversation_id, generation).is_some() {
+        return None;
+    }
+    Some(local)
 }
 
 /// Post-join self-update (issue #666): rotate our own leaf in each group we just

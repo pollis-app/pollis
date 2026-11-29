@@ -7,7 +7,11 @@
 //! - A tree row in the compact encoding loads and works like a JSON one.
 //! - An idle catch-up pass decodes the tree only where it must.
 
-use crate::harness::{ds_head_epoch, expect_losses, wipe, writable_remote, TestClient};
+use crate::harness::{
+    arm_ds_fault, ds_head_epoch, ds_head_generation, expect_losses, local_generation_of,
+    republish_key_packages, set_current_suite, wipe, writable_remote, DsFault, TestClient,
+    SUITE_LEGACY,
+};
 use pollis_core::signal::mls_storage::{counters, tree_rows};
 use pollis_lib::commands::auth::UserProfile;
 use serial_test::serial;
@@ -62,13 +66,33 @@ async fn two_members(name: &str) -> (TestClient, TestClient, String, String) {
 }
 
 async fn tree_row(client: &TestClient, group_id: &str) -> Option<Vec<u8>> {
-    let guard = client.state.local_db.lock().await;
-    tree_rows::get(guard.as_ref().expect("signed in").conn(), group_id, 0)
+    tree_row_at(client, group_id, 0).await
 }
 
 async fn set_tree_row(client: &TestClient, group_id: &str, bytes: &[u8]) {
+    set_tree_row_at(client, group_id, 0, bytes).await
+}
+
+async fn tree_row_at(client: &TestClient, group_id: &str, generation: i64) -> Option<Vec<u8>> {
     let guard = client.state.local_db.lock().await;
-    tree_rows::set(guard.as_ref().expect("signed in").conn(), group_id, 0, bytes);
+    tree_rows::get(guard.as_ref().expect("signed in").conn(), group_id, generation)
+}
+
+async fn set_tree_row_at(client: &TestClient, group_id: &str, generation: i64, bytes: &[u8]) {
+    let guard = client.state.local_db.lock().await;
+    tree_rows::set(guard.as_ref().expect("signed in").conn(), group_id, generation, bytes);
+}
+
+/// A damaged compact body: rows present, tree unreadable.
+const DAMAGED: [u8; 5] = [0x00, 0x01, 0xff, 0xff, 0xff];
+
+/// Move the suite off `SUITE_LEGACY`, as a release does, and let both devices publish
+/// KeyPackages in the new one (`pq_migration`'s `ship_the_new_build`).
+async fn ship_the_new_build(clients: [&TestClient; 2]) {
+    set_current_suite(None);
+    for client in clients {
+        republish_key_packages(client).await;
+    }
 }
 
 /// The highest cursor `user_id` reported for `conversation_id`.
@@ -221,4 +245,98 @@ async fn an_idle_catch_up_decodes_the_tree_four_times() {
     bob.ingest_channel(&channel_id).await;
     let loads = counters::tree_reads_all_threads() - before;
     assert_eq!(loads, 4, "full group loads in an idle catch-up pass");
+}
+
+/// A migration moved the group to generation 1 and Bob's Welcome was lost, while Bob's
+/// generation 0 cannot be read. No external join takes him onto generation 1 (that would
+/// leave generation 0's unread mail behind for good), whichever path asks for one. Once his
+/// rows read again he reads what generation 0 held and then reaches generation 1.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn an_external_join_never_leaves_an_unreadable_lineage_behind() {
+    wipe().await;
+    set_current_suite(Some(SUITE_LEGACY));
+    let (alice, bob, group_id, channel_id) = two_members("JoinPastUnreadable").await;
+    let own = bob.send_channel_message_id(&channel_id, "bob before").await;
+    alice.fetch_channel_messages(&channel_id).await;
+    alice.send_channel_message(&channel_id, "pre").await;
+    let good = tree_row(&bob, &group_id).await.expect("bob's tree row");
+    set_tree_row(&bob, &group_id, &DAMAGED).await;
+    let bob_cursor = cursor(&channel_id, bob.user_id()).await;
+
+    ship_the_new_build([&alice, &bob]).await;
+    arm_ds_fault(DsFault::DropWelcome);
+    alice.sweep().await;
+    assert_eq!(ds_head_generation(&group_id).await, 1, "the migration landed");
+    let head = ds_head_epoch(&group_id).await;
+
+    pollis_core::commands::mls::external_join_group(&bob.state, &group_id, bob.user_id())
+        .await
+        .expect("an external join stands down");
+    // An edit asks for a repair join when no group is held.
+    let _ = bob
+        .invoke_try(
+            "edit_message",
+            serde_json::json!({
+                "conversationId": channel_id,
+                "messageId": own,
+                "userId": bob.user_id(),
+                "newContent": "edited while unreadable",
+            }),
+        )
+        .await;
+
+    assert_eq!(local_generation_of(&bob, &group_id).await, 0, "bob stays on generation 0");
+    assert_eq!(ds_head_epoch(&group_id).await, head, "no join commit on generation 1");
+    assert_eq!(tree_row(&bob, &group_id).await.as_deref(), Some(&DAMAGED[..]), "rows kept");
+    assert_eq!(cursor(&channel_id, bob.user_id()).await, bob_cursor, "the cursor did not move");
+
+    set_tree_row(&bob, &group_id, &good).await;
+    bob.sweep().await;
+    let msgs = bob.fetch_channel_messages(&channel_id).await;
+    assert!(contents(&msgs).contains(&"pre"), "{msgs:#?}");
+    assert!(placeholders(&msgs).is_empty(), "{msgs:#?}");
+    assert_eq!(local_generation_of(&bob, &group_id).await, 1, "then bob reaches generation 1");
+}
+
+/// Bob's Welcome into generation 1 is applied (stored, not adopted) and that generation's
+/// tree cannot be read. No hop takes him there, by adoption or by external join; generation
+/// 0 is kept and nothing sealed on generation 1 is passed. Once it reads, he adopts it and
+/// reads what was sealed there.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_generation_hop_never_passes_an_unreadable_successor() {
+    wipe().await;
+    set_current_suite(Some(SUITE_LEGACY));
+    let (alice, bob, group_id, channel_id) = two_members("HopPastUnreadable").await;
+    ship_the_new_build([&alice, &bob]).await;
+    alice.sweep().await;
+    assert_eq!(ds_head_generation(&group_id).await, 1, "the migration landed");
+    pollis_core::commands::mls::drain_welcomes_without_follow_up(&bob.state, bob.user_id())
+        .await
+        .expect("drain");
+    assert_eq!(local_generation_of(&bob, &group_id).await, 0, "stored, not adopted");
+    let good = tree_row_at(&bob, &group_id, 1).await.expect("bob's generation-1 tree");
+    set_tree_row_at(&bob, &group_id, 1, &DAMAGED).await;
+
+    alice.send_channel_message(&channel_id, "on generation 1").await;
+    let sealed = newest_seq(&channel_id).await;
+    let head = ds_head_epoch(&group_id).await;
+    bob.sweep().await;
+    let msgs = bob.fetch_channel_messages(&channel_id).await;
+
+    assert_eq!(local_generation_of(&bob, &group_id).await, 0, "no hop");
+    assert!(tree_row_at(&bob, &group_id, 0).await.is_some(), "generation 0 kept");
+    assert_eq!(tree_row_at(&bob, &group_id, 1).await.as_deref(), Some(&DAMAGED[..]), "rows kept");
+    assert_eq!(ds_head_epoch(&group_id).await, head, "no external join on generation 1");
+    assert!(!contents(&msgs).contains(&"on generation 1"), "{msgs:#?}");
+    assert!(placeholders(&msgs).is_empty(), "{msgs:#?}");
+    assert!(cursor(&channel_id, bob.user_id()).await.is_none_or(|c| c < sealed), "cursor not past it");
+
+    set_tree_row_at(&bob, &group_id, 1, &good).await;
+    bob.sweep().await;
+    let msgs = bob.fetch_channel_messages(&channel_id).await;
+    assert_eq!(local_generation_of(&bob, &group_id).await, 1, "adopted once it reads");
+    assert!(contents(&msgs).contains(&"on generation 1"), "{msgs:#?}");
+    assert!(placeholders(&msgs).is_empty(), "{msgs:#?}");
 }
