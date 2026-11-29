@@ -469,7 +469,7 @@ mod txn {
     }
 }
 
-/// Test-harness faults for the batched store, each scoped to one user's runs at one site.
+/// Test-harness faults for the batched store, each scoped to one user's runs at the sites armed.
 #[cfg(feature = "test-harness")]
 pub mod faults {
     use super::RunSite;
@@ -489,7 +489,7 @@ pub mod faults {
 
     struct Armed {
         user_id: String,
-        site: RunSite,
+        sites: Vec<RunSite>,
         at: TxnEnd,
         /// Envelopes (or commits, for `AtCommit`) to let through before the first fault.
         skip: usize,
@@ -503,9 +503,15 @@ pub mod faults {
     /// Make `user_id`'s runs at `site` end their transaction at `at`, `times` times, after
     /// letting `skip` such points through.
     pub fn end_ingest_transaction(user_id: &str, site: RunSite, at: TxnEnd, skip: usize, times: usize) {
+        end_ingest_transaction_at(user_id, &[site], at, skip, times);
+    }
+
+    /// [`end_ingest_transaction`] at every site in `sites`, sharing one count: a fault that lasts
+    /// through both the committer's sweep and the replay after it.
+    pub fn end_ingest_transaction_at(user_id: &str, sites: &[RunSite], at: TxnEnd, skip: usize, times: usize) {
         *ARMED.lock().unwrap_or_else(|p| p.into_inner()) = Some(Armed {
             user_id: user_id.to_string(),
-            site,
+            sites: sites.to_vec(),
             at,
             skip,
             left: times,
@@ -542,7 +548,7 @@ pub mod faults {
         let Some(a) = armed.as_mut() else {
             return;
         };
-        if a.left == 0 || a.at != at || a.site != site || a.user_id != user_id {
+        if a.left == 0 || a.at != at || !a.sites.contains(&site) || a.user_id != user_id {
             return;
         }
         if a.skip > 0 {

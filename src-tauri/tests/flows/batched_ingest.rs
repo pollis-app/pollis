@@ -8,12 +8,12 @@
 use std::time::Duration;
 
 use crate::harness::{
-    local_generation_of, republish_key_packages, set_current_suite, wipe, writable_remote,
+    ds_head_epoch, local_generation_of, republish_key_packages, set_current_suite, wipe, writable_remote,
     TestClient, SUITE_LEGACY,
 };
 use pollis_core::commands::messages::test_hooks::{
-    self, clear_ingest_faults, end_ingest_transaction, ingest_faults_left, set_ingest_chunk, Crash,
-    RunSite, TxnEnd,
+    self, clear_ingest_faults, end_ingest_transaction, end_ingest_transaction_at,
+    ingest_faults_left, set_ingest_chunk, Crash, RunSite, TxnEnd,
 };
 use serde_json::json;
 use serial_test::serial;
@@ -439,13 +439,15 @@ async fn a_kill_mid_chunk_leaves_the_connection_in_autocommit() {
 }
 
 /// Park `committer`'s rotation with its commit staged, let `sender` post `text` at the closing
-/// epoch, arm `faults` failed commits on the committer's pre-merge sweep, then release it.
+/// epoch, arm `faults` failed commits on the committer's runs at `sites` (the pre-merge sweep
+/// among them), then release it.
 async fn rotate_with_a_failing_sweep(
     committer: &TestClient,
     sender: &TestClient,
     group: &str,
     channel: &str,
     text: &str,
+    sites: &[RunSite],
     faults: usize,
 ) -> Result<bool, String> {
     use pollis_lib::commands::mls::rendezvous::{self, Point};
@@ -463,10 +465,12 @@ async fn rotate_with_a_failing_sweep(
         .expect("rendezvous closed");
     rendezvous::disarm(Point::SelfUpdateBeforeSubmit);
     sender.send_channel_message(channel, text).await;
-    end_ingest_transaction(committer.user_id(), RunSite::PreMergeSweep, TxnEnd::AtCommit, 0, faults);
+    end_ingest_transaction_at(committer.user_id(), sites, TxnEnd::AtCommit, 0, faults);
     let _ = release.send(());
     rotate.await.expect("rotation task").map_err(|e| e.to_string())
 }
+
+const SWEEP: &[RunSite] = &[RunSite::PreMergeSweep];
 
 /// The committer's pre-merge sweep (#1041) under a failed `COMMIT`: a one-off failure is
 /// re-run in place and the rotation lands; a lasting one fails the sweep, the won commit stays
@@ -481,7 +485,8 @@ async fn a_failed_commit_in_the_pre_merge_sweep_keeps_the_won_commit_staged() {
 
     // A one-off failure: the sweep re-runs it and the rotation merges.
     let (before, _) = epoch_of(&bob, &group).await;
-    let landed = rotate_with_a_failing_sweep(&bob, &alice, &group, &channel, "swept once", 1).await;
+    let landed = rotate_with_a_failing_sweep(&bob, &alice, &group, &channel, "swept once", SWEEP, 1)
+        .await;
     assert_eq!(landed, Ok(true), "a one-off failure must not fail the rotation");
     assert_eq!(ingest_faults_left(), 0, "the sweep never stored anything, so this proves nothing");
     assert!(epoch_of(&bob, &group).await.0 > before);
@@ -491,8 +496,16 @@ async fn a_failed_commit_in_the_pre_merge_sweep_keeps_the_won_commit_staged() {
     // A lasting failure: the sweep fails and the commit stays staged.
     let (before, _) = epoch_of(&bob, &group).await;
     let landed =
-        rotate_with_a_failing_sweep(&bob, &alice, &group, &channel, "swept after the hold", 1_000)
-            .await;
+        rotate_with_a_failing_sweep(
+        &bob,
+        &alice,
+        &group,
+        &channel,
+        "swept after the hold",
+        SWEEP,
+        1_000,
+    )
+    .await;
     assert!(landed.is_err(), "the rotation merged without its sweep: {landed:?}");
     assert_eq!(
         epoch_of(&bob, &group).await,
@@ -533,5 +546,54 @@ async fn a_failed_commit_in_the_pre_merge_sweep_keeps_the_won_commit_staged() {
     let mut alice_want = want.clone();
     alice_want.push("bob on the new suite".to_string());
     assert_once("alice", &alice.fetch_channel_messages(&channel).await, &alice_want);
+    assert_cursor_passes_only_stored_rows(&bob, &channel).await;
+}
+
+/// A storage fault that outlasts the committer's pre-merge sweep and the next catch-up's replay:
+/// the sweep fails with the won commit staged, and the replay holds at the closing epoch. The
+/// held pass must leave that commit staged (it landed; it is not dangling), so once the fault
+/// clears the replay adopts it: no external join, and every message lands once.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_hold_keeps_the_won_commit_staged_until_the_replay_adopts_it() {
+    let _faults = Faults;
+    let (alice, bob, group, channel) = pair().await;
+    let (before, _) = epoch_of(&bob, &group).await;
+    let head_before = ds_head_epoch(&group).await;
+    let both = &[RunSite::PreMergeSweep, RunSite::Replay];
+
+    let landed =
+        rotate_with_a_failing_sweep(&bob, &alice, &group, &channel, "held across both", both, 1_000)
+            .await;
+    assert!(landed.is_err(), "the rotation merged without its sweep: {landed:?}");
+    assert_eq!(ds_head_epoch(&group).await, head_before + 1, "the DS must have accepted bob's commit");
+    assert_eq!(epoch_of(&bob, &group).await, (before, true), "the won commit must stay staged");
+
+    // The fault lasts: this catch-up's replay holds at the closing epoch.
+    bob.ingest_channel(&channel).await;
+    bob.state.settle_background().await;
+    let after_hold = epoch_of(&bob, &group).await;
+    assert!(ingest_faults_left() > 0, "the fault ran out, so nothing held");
+
+    alice.process_commits_for(&channel).await;
+    alice.send_channel_message(&channel, "after the rotation").await;
+
+    clear_ingest_faults();
+    let msgs = bob.fetch_channel_messages(&channel).await;
+    bob.state.settle_background().await;
+    assert_eq!(
+        ds_head_epoch(&group).await,
+        head_before + 1,
+        "bob re-joined by external commit instead of adopting his own (after the held pass his \
+         epoch and staged flag were {after_hold:?})"
+    );
+    assert_eq!(
+        epoch_of(&bob, &group).await,
+        (before + 1, false),
+        "bob never adopted his own commit (after the held pass: {after_hold:?})"
+    );
+    let want = ["held across both".to_string(), "after the rotation".to_string()];
+    assert_once("bob", &msgs, &want);
+    assert_once("alice", &alice.fetch_channel_messages(&channel).await, &want);
     assert_cursor_passes_only_stored_rows(&bob, &channel).await;
 }
