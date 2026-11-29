@@ -11,12 +11,13 @@ use pollis_lib::commands::auth::UserProfile;
 use serial_test::serial;
 
 use crate::harness::{
-    ds_head_epoch, ds_head_generation, parked_at, republish_key_packages, set_current_suite,
-    set_last_self_update, welcome_blobs, wipe, writable_remote, TestClient, SUITE_LEGACY,
+    ds_head_epoch, ds_head_generation, ds_request_mark, ds_requests_since, parked_at,
+    republish_key_packages, set_current_suite, set_last_self_update, welcome_blobs, wipe,
+    writable_remote, TestClient, SUITE_LEGACY,
 };
 
 /// The sweep's concurrency cap.
-const CAP: usize = 8;
+const CAP: usize = pollis_core::commands::mls::SWEEP_CONCURRENCY;
 
 fn contents(msgs: &[serde_json::Value]) -> Vec<&str> {
     msgs.iter().filter_map(|m| m["content"].as_str()).collect()
@@ -400,5 +401,166 @@ async fn two_groups_re_joined_during_a_concurrent_sweep_never_deadlock() {
         assert_eq!(placeholders(&msgs), 0, "{group_id}: nothing was lost: {msgs:#?}");
     }
     assert!(contents(&bob.fetch_channel_messages(&groups[2].1).await).contains(&"untouched"));
+    drop((alice, bob));
+}
+
+/// Delete every KeyPackage `client` has published, so an add skips its device.
+async fn drop_all_packages(client: &TestClient) {
+    let (user, device) = device_of(client).await;
+    writable_remote()
+        .await
+        .conn()
+        .await
+        .expect("remote conn")
+        .execute(
+            "DELETE FROM mls_key_package WHERE user_id = ?1 AND device_id = ?2",
+            libsql::params![user, device],
+        )
+        .await
+        .expect("drop the packages");
+}
+
+/// A Welcome for a group the sweep is joining by external commit (its branch is stored, not yet
+/// confirmed, so the Welcome replaces no held group and replays nothing) waits for the group's
+/// MLS lock: the only thing between it and the join in flight.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_welcome_for_a_group_the_sweep_is_joining_waits_for_its_lock() {
+    wipe().await;
+    let mut alice = TestClient::new().await;
+    let alice_p = alice.sign_up("alice@test.local").await;
+    let mut bob = TestClient::new().await;
+    let bob_p = bob.sign_up("bob@test.local").await;
+
+    let sibling = alice.create_group("Sibling").await;
+    let sibling_channel = join(&alice, &sibling, &bob, &bob_p).await;
+
+    // Bob joins the roster with no KeyPackage, so the add skips his device: he is a member
+    // without a leaf, and his next catch-up joins by external commit.
+    let target = alice.create_group("Joining").await;
+    let target_channel = alice.general_channel_id(&target).await;
+    drop_all_packages(&bob).await;
+    alice.invite(&target, &bob_p.username).await;
+    let invite = bob.first_pending_invite().await.expect("pending invite");
+    bob.accept_invite(invite["id"].as_str().expect("invite id")).await;
+    alice.process_commits_for(&target_channel).await;
+    let bob_device = device_of(&bob).await;
+    assert!(!tree_has(&alice, &target, &bob_device).await, "precondition: bob holds no leaf");
+    republish_key_packages(&bob).await;
+    alice.send_channel_message(&sibling_channel, "sibling backlog").await;
+    for client in [&alice, &bob] {
+        client.state.settle_background().await;
+    }
+
+    // The sweep's catch-up of the target external-joins and parks with its branch stored,
+    // holding the group's lock.
+    let mut joining = rendezvous::arm(Point::ExternalJoinBeforeSubmit);
+    let sweep = spawn_sweep(&bob);
+    let join_parked = parked_at(&mut joining, "the sweep never external-joined").await;
+    rendezvous::disarm(Point::ExternalJoinBeforeSubmit);
+
+    // Meanwhile alice's reconcile adds bob's device; the Welcome lands.
+    let reconciled = pollis_core::commands::mls::reconcile_backstop_one(&alice.state, &target, &alice_p.id)
+        .await
+        .expect("alice's reconcile");
+    assert!(reconciled, "precondition: alice adds bob's device");
+    assert!(!welcome_blobs(&target).await.is_empty(), "precondition: the Welcome is stored");
+
+    // A drain picks it up. It replaces nothing held, so it never waits on a replay: only the
+    // group's lock stands between it and the branch the sweep is still joining with.
+    let mut contended = rendezvous::arm(Point::MlsLockContended);
+    let mut behind_pass = rendezvous::arm(Point::CatchUpWaiting);
+    let mut drain = {
+        bob.activate();
+        let state = bob.state.clone();
+        let user = bob_p.id.clone();
+        tokio::spawn(async move { pollis_core::commands::mls::poll_mls_welcomes(&state, user).await })
+    };
+    let waiting = tokio::time::timeout(Duration::from_secs(30), async {
+        tokio::select! {
+            r = contended.recv() => Ok(r.expect("rendezvous closed")),
+            _ = behind_pass.recv() => Err("the drain waited on a replay, not the lock"),
+            done = &mut drain => {
+                done.expect("drain task").expect("poll_mls_welcomes");
+                Err("the drain applied the Welcome under the join in flight")
+            }
+        }
+    })
+    .await
+    .expect("the drain neither waited for the lock nor finished");
+    rendezvous::disarm(Point::MlsLockContended);
+    rendezvous::disarm(Point::CatchUpWaiting);
+    let waiting = waiting.unwrap_or_else(|why| panic!("{why}"));
+    let _ = waiting.send(());
+    let _ = join_parked.send(());
+    sweep.await.expect("sweep task").expect("sweep");
+    drain.await.expect("drain task").expect("poll_mls_welcomes");
+
+    // One group, one lineage, and it reads.
+    bob.sweep().await;
+    alice.process_commits_for(&target_channel).await;
+    alice.send_channel_message(&target_channel, "after the join").await;
+    let msgs = bob.fetch_channel_messages(&target_channel).await;
+    assert!(contents(&msgs).contains(&"after the join"), "{msgs:#?}");
+    assert_eq!(placeholders(&msgs), 0, "{msgs:#?}");
+    assert!(tree_has(&alice, &target, &bob_device).await, "bob holds one leaf");
+    drop((alice, bob));
+}
+
+/// Catch-ups that end together each owe a Welcome poll; only one fetch runs, and the others
+/// find it answered (#2161: the sweep's concurrent catch-ups end together).
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn concurrent_owed_welcome_polls_fetch_once() {
+    wipe().await;
+    let mut alice = TestClient::new().await;
+    alice.sign_up("alice@test.local").await;
+    let mut bob = TestClient::new().await;
+    let bob_p = bob.sign_up("bob@test.local").await;
+
+    let mut channels = Vec::new();
+    for name in ["One", "Two"] {
+        let group_id = alice.create_group(name).await;
+        join(&alice, &group_id, &bob, &bob_p).await;
+        channels.push(group_id);
+    }
+    // A Welcome waits for bob, so a drain has something to apply (and parks before it).
+    let pending = alice.create_group("Pending").await;
+    alice.invite(&pending, &bob_p.username).await;
+    for client in [&alice, &bob] {
+        client.state.settle_background().await;
+    }
+
+    let device = device_of(&bob).await.1;
+    let mark = ds_request_mark();
+    let mut before_apply = rendezvous::arm(Point::WelcomeBeforeApply);
+    bob.state
+        .welcome_poll_owed
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    bob.activate();
+    let both = {
+        let state = bob.state.clone();
+        let user = bob_p.id.clone();
+        let (one, two) = (channels[0].clone(), channels[1].clone());
+        tokio::spawn(async move {
+            let a = pollis_core::commands::messages::catch_up_mls_group_interleaved(&state, &one, &user);
+            let b = pollis_core::commands::messages::catch_up_mls_group_interleaved(&state, &two, &user);
+            let (a, b) = tokio::join!(a, b);
+            a.and(b)
+        })
+    };
+    let first = parked_at(&mut before_apply, "no owed drain reached the Welcome").await;
+    let second = tokio::time::timeout(Duration::from_secs(3), before_apply.recv()).await;
+    rendezvous::disarm(Point::WelcomeBeforeApply);
+    let _ = first.send(());
+    if let Ok(Some(second)) = second {
+        let _ = second.send(());
+        panic!("two owed drains ran at once");
+    }
+    both.await.expect("catch-ups").expect("catch-up");
+
+    let fetch = <pollis_api::reads::FetchWelcomesBody as pollis_api::DsRequest>::PATH;
+    let fetches = ds_requests_since(mark, &device).iter().filter(|p| p.as_str() == fetch).count();
+    assert_eq!(fetches, 1, "one owed poll, one fetch");
     drop((alice, bob));
 }

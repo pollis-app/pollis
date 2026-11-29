@@ -69,7 +69,7 @@ pub async fn reconcile_backstop_all(
 
 /// Conversations a sweep works on at once (#2161). Bounds the open sockets while the client
 /// speaks HTTP/1.1, and the catch-ups queued on `local_db`.
-const SWEEP_CONCURRENCY: usize = 8;
+pub const SWEEP_CONCURRENCY: usize = 8;
 
 /// Which sweep runs: the steps differ, the order does not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
