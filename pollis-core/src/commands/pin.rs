@@ -375,8 +375,6 @@ pub async fn set_pin(
         .await
         .as_ref()
         .is_some_and(|u| u.user_id == user_id && u.db_key.as_slice() == db_key.as_slice());
-    let db_open = state.local_db.lock().await.is_some();
-    let already_open = same_unlock && db_open;
 
     *state.unlock.lock().await = Some(UnlockState {
         user_id: user_id.clone(),
@@ -392,6 +390,9 @@ pub async fn set_pin(
     *state.media_server_token.lock().await =
         Some(crate::media_server::fresh_token());
 
+    // Whether the DB is still open is read here, after the unlock write, not before it: a lock
+    // that lands in between closes the DB, and this then reopens it as a plain unlock would.
+    let already_open = same_unlock && state.local_db.lock().await.is_some();
     let mls_was_empty = if already_open {
         false
     } else {
