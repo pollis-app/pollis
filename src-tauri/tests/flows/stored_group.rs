@@ -170,6 +170,8 @@ async fn an_unreadable_group_holds_everything_until_it_reads_again() {
     let msgs = bob.fetch_channel_messages(&channel_id).await;
     assert!(contents(&msgs).contains(&"sent while unreadable"), "{msgs:#?}");
     assert!(placeholders(&msgs).is_empty(), "{msgs:#?}");
+    // The cursor that read owes rides on bob's next request (#2160).
+    bob.fetch_channel_messages(&channel_id).await;
     assert!(cursor(&channel_id, bob.user_id()).await.is_some_and(|c| c >= sealed));
 }
 

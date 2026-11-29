@@ -728,6 +728,9 @@ async fn envelope_cleanup_is_watermark_gated_and_never_ttl_gated() {
     alice.send_channel_message(&channel_id, "fresh").await;
     alice.fetch_channel_messages(&channel_id).await;
     bob.fetch_channel_messages(&channel_id).await;
+    // Each device's cursor rides on its next request (#2160).
+    alice.fetch_channel_messages(&channel_id).await;
+    bob.fetch_channel_messages(&channel_id).await;
     run_gc_sweep(&remote).await;
     assert_eq!(
         envelope_count(&remote, &channel_id).await,
