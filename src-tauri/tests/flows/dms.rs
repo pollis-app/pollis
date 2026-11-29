@@ -729,7 +729,22 @@ async fn assert_cursor_never_passes_an_unprocessed_envelope(
     if let Ok(Some(r)) = rows.next().await {
         cursor = r.get::<Option<i64>>(0).unwrap_or(None);
     }
-    let cursor = cursor.expect("the recipient reported a cursor");
+    // The cursor this device still owes counts too (#2160): it rides on its next request, and
+    // it must never pass an unprocessed envelope either.
+    let owed: Option<i64> = {
+        let guard = recipient.state.local_db.lock().await;
+        let db = guard.as_ref().expect("signed in");
+        db.conn()
+            .query_row(
+                "SELECT MAX(json_extract(value, '$.seq')) FROM kv \
+                 WHERE key LIKE 'cursor_owed' || char(31) || '%' || char(31) || ?1",
+                [conversation_id],
+                |r| r.get::<_, Option<i64>>(0),
+            )
+            .ok()
+            .flatten()
+    };
+    let cursor = cursor.max(owed).expect("the recipient reported or owes a cursor");
     let mut passed: Vec<String> = Vec::new();
     let mut rows = conn
         .query(

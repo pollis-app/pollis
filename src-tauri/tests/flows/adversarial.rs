@@ -1341,6 +1341,9 @@ async fn revoked_device_does_not_wedge_envelope_gc() {
 
     // Pre-#685 the ghost disabled the gate; the sweep drives GC (#689).
     bob.fetch_channel_messages(&channel_id).await;
+    // Each device's cursor rides on its next request (#2160).
+    alice.fetch_channel_messages(&channel_id).await;
+    bob.fetch_channel_messages(&channel_id).await;
     {
         let conn = remote.conn().await.expect("remote conn");
         let stale = pollis_delivery::messages::watermark_stale_modifier();

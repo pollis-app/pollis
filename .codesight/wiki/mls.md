@@ -86,7 +86,7 @@ When device A commits a membership change:
      The decision is the pure `invariants::lineage_adoption`, and its **bias is deliberate**: it refuses only on a positive `Uncertified` or a signer demonstrably off the roster. `Unverifiable`, and a read that simply failed, both **adopt** — a device recovering with no local state must not be locked out of recovery by a cert row that has not propagated yet. A 3×3 truth-table test exists so that widening refusal into the `Unverifiable` column fails there rather than in production.
      **Not covered:** a lineage founded by *Welcome* rather than external commit. `join_from_welcome` cannot read the conversation id until the KeyPackage has opened the blob, so the identity read cannot precede the join; that path is guarded instead by the epoch guard, the filed-under check and `welcome_is_corroborated` (#1161 C1). Predecessor chaining was considered and rejected: the chain is only verifiable by a device that still holds predecessor state, which is exactly what this gate's callers do not have.
    - Publishes updated GroupInfo after processing
-   - Reports this device's now-current applied epoch to the DS (`ds_report_commit_since` → **device-signed** `POST /v1/commits/since`) so the server can compute the commit-log **retention floor** (#539, below). The report is authenticated (#681): it raises the floor, so it must be bound to the reporting device. The open `GET /v1/commits/:id` it replaced is retired outright — catch-up reads go through the signed, membership-gated `POST /v1/mls/conversation-state`, so no control-plane read is unauthenticated any more. The report is fully best-effort and bounded by a short (5s) timeout inside `ds_report_commit_since`, so a black-holed DS can never stall catch-up — nor the suite-migration path (`migrate.rs`), which awaits it inline
+   - Reports this device's now-current applied epoch to the DS (`ds_report_commit_since` → **device-signed** `POST /v1/commits/since`) so the server can compute the commit-log **retention floor** (#539, below), when it moved or a day after the last report the DS took (#2160). The report is authenticated (#681): it raises the floor, so it must be bound to the reporting device. The open `GET /v1/commits/:id` it replaced is retired outright — catch-up reads go through the signed, membership-gated `POST /v1/mls/conversation-state`, so no control-plane read is unauthenticated any more. The report is fully best-effort and bounded by a short (5s) timeout inside `ds_report_commit_since`, so a black-holed DS can never stall catch-up — nor the suite-migration path (`migrate.rs`), which awaits it inline
 
 ### A new group has no room yet
 
@@ -471,8 +471,7 @@ from a push were never acknowledged. Now:
   stored inbound DM message always has its receipt sent or owed; a read one by
   `mark_messages_read`. Nothing is owed while the opt-out is on.
 - `receipts::drain_owed` is the one way out, for every caller: the catch-up
-  pass's tail (inline, in a push fetch's deferred tail, or detached after a
-  seal, #1804, #2141), the committer after its merge (`SweptEnvelopes::
+  pass's tail (inline, or in a push fetch's deferred tail, #1804), the committer after its merge (`SweptEnvelopes::
   send_receipts`, in its own task, since the committer still holds the lock the
   seal needs), `mark_messages_read`, and the outbox drain (`flush_outbox`:
   unlock, reconnect, resume). It seals each frame (at most
@@ -646,13 +645,14 @@ read is marked (`ReadMark`) with the counter as it stood just before the read
 went out, and a pass records as covered the mark of the read it applied, not
 the count when the pass began. A pass reading for itself covers everyone who
 asked before it started, as before. A pass applying a read made before it began
-(the pre-seal read, #2141, or a push fetch's prefetch, #1804) covers only the
+(a push fetch's prefetch, #1804) covers only the
 requests made before that read, so a wake that asked after it, for a message
 that read cannot hold, runs its own pass instead of returning with nothing
 fetched. No polling or timers. Test:
 `rich_push::a_wake_after_the_push_read_is_not_covered_by_the_push_pass` (fails
 when a pass covers by its start instead of its read), and
-`ingest_guard::tests::a_pass_covers_only_what_its_read_answers_for`.
+`ingest_guard::tests::a_pass_covers_only_what_its_read_answers_for` and
+`a_wake_asked_after_a_prefetch_read_gets_a_fresh_pass` (#2160).
 A pass that re-enters its own group's catch-up runs in place (a task-local
 records the groups the task is running), so it cannot wait on itself. What
 still logs is a real fault. `secret reuse` on an id this device never opened
@@ -781,7 +781,7 @@ races, and duplicate deliveries. All are additive to the flows above.
   KeyPackage read runs only when some roster device lacks a leaf. The leave wake
   keeps the stale-leaf-only check, so a wake every member answers at once does not
   burn a claim per member from a pool that just ran dry.
-- **Concurrent launch sweep (#2161).** `catch_up_all_mls_groups` and `reconcile_backstop_all` are one function, `sweep::sweep`, in one order: the Welcome drain (launch only), the directory read, then per conversation and up to `SWEEP_CONCURRENCY` (8) at once the catch-up (launch only) followed by the reconcile backstop, then serially, groups before DMs, the migration (launch only) and self-update backstops. The concurrent part is `for_each_concurrent` on the command's own future, not spawned tasks, so the command still returns after the last catch-up and the renderer's `isSyncing` and outbox flush stay ordered behind it. It relies on what already serializes one group: the single-flight catch-up (`catch_up_flights`), the group's MLS lock over its replay and reconcile, and `apply_welcome` requiring that lock's `MlsLockHeld` witness (#2200), so a re-add Welcome for a group the sweep is replaying waits for the replay. A drain started inside a catch-up pass is owed and runs once the pass holds nothing (`welcomes::may_drain_now`), which is what keeps two groups re-joined at once from locking each other. Owed drains run one at a time (`AppState::owed_welcome_drain`): catch-ups that end together find the first drain's fetch has answered them instead of fetching and applying the same Welcome again. Each catch-up is `catch_up_mls_group_interleaved` unchanged, so the sweep posts its watermarks and receipts exactly as every other caller of that path does. Tests: `flows/concurrent_sweep.rs`. Bench: `flows/sweep_bench.rs` (ignored; a fixed delay per DS request via the harness's `DsLatency`).
+- **Concurrent launch sweep (#2161).** `catch_up_all_mls_groups` and `reconcile_backstop_all` are one function, `sweep::sweep`, in one order: the directory read, then per conversation and up to `SWEEP_CONCURRENCY` (8) at once the catch-up (launch only) followed by the reconcile backstop, then serially, groups before DMs, the migration (launch only) and self-update backstops. The concurrent part is `for_each_concurrent` on the command's own future, not spawned tasks, so the command still returns after the last catch-up and the renderer's `isSyncing` and outbox flush stay ordered behind it. It relies on what already serializes one group: the single-flight catch-up (`catch_up_flights`), the group's MLS lock over its replay and reconcile, and `apply_welcome` requiring that lock's `MlsLockHeld` witness (#2200), so a re-add Welcome for a group the sweep is replaying waits for the replay. A drain started inside a catch-up pass is owed and runs once the pass holds nothing (`welcomes::may_drain_now`), which is what keeps two groups re-joined at once from locking each other. Owed drains run one at a time (`AppState::owed_welcome_drain`): catch-ups that end together find the first drain's fetch has answered them instead of fetching and applying the same Welcome again. There is no separate Welcome drain (#2160): each catch-up drains first when its own read says one is pending, and a pass's drain is the owed-poll drain, so concurrent catch-ups that all see a pending Welcome share one drain. Each catch-up is `catch_up_mls_group_interleaved` unchanged, so the sweep owes and carries its cursors and sends its receipts exactly as every other caller of that path does. Tests: `flows/concurrent_sweep.rs`. Bench: `flows/sweep_bench.rs` (ignored; a fixed delay per DS request via the harness's `DsLatency`).
 - **Mobile, join-time and pre-seal backstop (#1571).** The sweep is desktop's, and runs once per sign-in/cold launch (`AppShell` mount) — a desktop left open for hours never runs it again. Mobile never ran it at all. In the incident a user's new desktop external-joined a DM seconds after creation while the creator's add of the user's older desktop (full pool) lost its race, and the new desktop stayed a member for thirteen hours without re-adding its sibling: no rule excludes a user's own devices (`desired_set` is user-agnostic), there was simply no trigger. Four more callers now reach the same `reconcile_if_tree_drifted`: `catch_up_mls_group_interleaved`, once, when a catch-up begins with no group and ends holding one (the joining device adds whoever is still missing — its own other devices included); the bridged `reconcile_backstop_all` (every conversation, no catch-up — mobile runs it after its landing and resume ingest pass, `mobile/lib/mlsBackstop.ts` from `useInboxRealtime`); `backstop_before_seal`, which `send::deliver_queued` runs after its catch-up and before sealing, at most once per conversation per `PRE_SEAL_CHECK_INTERVAL` (10 min, `AppState::pre_seal_checked`) so the next message into a conversation with a missing device adds it first; and `accept_dm_request`, which now catches the DM up and runs it, so the accepter's other devices are added by whichever device accepted. With last-resort packages `has_addable_device` wakes for a current build whose pool is empty; a device with nothing published (an old build's spent pool) still does not wake it.
 - **Departures skip the pre-seal interval (#1874).** The DS bumps `conversation_membership_version` for an MLS group whenever an account or device leaves its roster: account deletion, identity reset, leaving or being removed from a group or DM, device revocation, and logout with data deletion. `send::deliver_queued` reads it on the catch-up it already makes (`CatchUpBody.want_membership_version`), and `backstop_before_seal` runs the check at once when it differs from the version `AppState::pre_seal_checked` recorded at the last check, interval or not. So the first message any remaining member sends after a departure is sealed only after the departed devices' leaves are removed. Edits and redactions (`edit_message`, `send_redaction_message`) run `backstop_on_membership_change`, which checks only on such a change, so they add no reads in steady state. Receipts are left out: they acknowledge what is already stored and carry no message content. Account deletion also has the DS send the `membership_changed` leave wake-up to every group and DM the account was in (`account::spawn_leave_wakes`), in addition to the deleting client's own. A DS without the field returns `None`, and the client keeps the interval alone. Older clients don't ask for the field and are unchanged.
 - **Welcome dedupe + idempotent resubmit (P2).** A `UNIQUE (conversation_id,
@@ -1159,31 +1159,69 @@ every later attempt posts that one unchanged — a re-seal does not move it — 
 after a crash-after-post, whose retry the DS answers as a replay of the first
 post, the sender's copy sits where every recipient's does.
 
-**The critical path of a send, an edit and a delete (#2141).** In the steady state (a warm
-group) each makes ONE catch-up read before it seals: `ds_reads::catch_up_before_seal` asks for
-the group, the membership version (#1874), the DM's members and the envelopes with their log head
-in a single `/v1/conversations/catch-up`, and hands that response to
-`catch_up_mls_group_interleaved_from`, which applies it exactly where the interleaved catch-up's
-own read used to be applied: after the Welcome poll, before the seal, under the per-group
-single-flight, and covers only the catch-up requests made before it was sent (its `ReadMark`,
-see #1629 above). It is used only if nothing changed this device's MLS state since it was read:
-`AppState::catch_up_clock` (`ingest_guard::PassClock`) moves at the start and end of every catch-up
-pass and when a drain applies Welcomes, and a read taken while a pass ran or followed by one is
-dropped for a fresh read, as before. A pass that used it posts its watermarks and delivery
-receipts in the background (`spawn_background`), off the seal's path. On top of that a send makes
-its DM block check and its Welcome poll concurrently (applied in the old order: a blocked DM sends
-nothing, Welcomes before the catch-up), reads the channel roster only when the text has an `@`
-where clients draw mentions, and returns once `settle` has run: the room wake-up and the inbox
-pings go on in a background task holding a `suspend::send_started` guard (attachment and preview
-reference registration stays inline). A self-delete resolves its conversation once (the
-redaction's read), and `pin_message` / `list_pinned_messages` take the MLS group id from
-`AppState::mls_group_memo`, which every catch-up read fills (and empties on "not a member"); the DS
-gates both pin endpoints on membership itself. What still serialises is unchanged: enqueue before
-any network, settle only after the DS confirms (#1335), Welcomes and catch-up applied before the
-seal (#440, #371), the sealing lock (#1079), the conversation's line order (#1636), an edit
-written to the row only after its post (#1555), the redaction before the envelope removal, and the
-pre-seal backstop (#1874). The DS requests each command makes are counted and asserted in
-`src-tauri/tests/flows/chat_latency.rs`.
+**One catch-up rule, and the critical path of a send, an edit and a delete (#2141, #2160).**
+Every caller reaches a group's replay through `catch_up_interleaved` (`messages/ingest.rs`): send,
+edit and delete (`send::catch_up_before_seal`), channel and DM ingest, the sweep, the realtime
+membership wake and the push fetch. Its pass makes ONE `/v1/conversations/catch-up` read, inside
+the per-group single-flight and after the caller's ticket (`ds_reads::catch_up_envelopes`): the
+envelopes with their log head, the membership version (#1874), a DM's members and block state,
+what is pending for this device (`pending`: an undelivered Welcome anywhere, the KeyPackage pool
+and last-resort package), the published GroupInfo's position, and the delivery cursors this device
+owes (below). Then:
+
+- **Welcomes.** No caller drains up front any more. If the read says a Welcome or a refill is
+  pending, or the DS cannot say (`invariants::may_skip_welcome_drain`, Kani-proved; the
+  last-resort case always drains), the pass applies nothing and returns `DrainFirst`; the drain
+  runs right there holding nothing, and a second pass reads again. So the drain still finishes
+  before the replay and before any seal, and in the steady state costs no request. Where a drain
+  may not run (inside a pass or a drain, `welcome_drain_may_run_here`) a pass never asks for one.
+  A pass that returned `DrainFirst` covers nobody (`ReadMark::NONE`).
+- **Commits.** The pass skips the `conversation-state` read only when it can change nothing:
+  `invariants::may_skip_commit_fetch` (no commit at or past the local position is below the
+  bound, no newer lineage, a bound present, no staged commit and no unconfirmed join branch, both
+  read under the `local_db` guard that loads the group; Kani-proved). It then goes on with an
+  empty batch, so the dangling-commit clear, the initial-epoch hook, the GroupInfo backstop, the
+  re-wraps, the recover check and the report all run unchanged.
+- **GroupInfo backstop.** It reuses the head this pass read (the batch's, or the catch-up's when
+  the batch went unread; never an earlier pass's) when that head is at or past the local position
+  (`invariants::group_info_backstop_may_skip`); otherwise it reads as before.
+- **Metadata for a seal.** The pass hands back what its own read said (`ConversationMeta`). A
+  caller answered by someone else's pass (`coalesced` returns `None`), or by a pass that applied a
+  push prefetch, reads the metadata itself (`ds_reads::catch_up_for_seal`), as before. So the
+  membership version a seal compares is always read after its request.
+
+A send then gates a DM on the block state in one place, before anything is sealed (`dm_blocked`:
+the read's own `blocked`, or one `/v1/directory/users` check against a DS that predates it), reads
+the channel roster only when the text names someone (`send::Mentions`, parsed once and used for the
+roster gate, the audience, the direct mentions and the `@all` ping), and returns once `settle` has
+run: the room wake-up and the inbox pings go on in a background task holding a
+`suspend::send_started` guard. A self-delete resolves its conversation once, and `pin_message` /
+`list_pinned_messages` take the MLS group id from `AppState::mls_group_memo`, which every catch-up
+read fills (and empties on "not a member"). What still serialises is unchanged: enqueue before any
+network, settle only after the DS confirms (#1335), Welcomes and catch-up applied before the seal
+(#440, #371), the sealing lock (#1079), the conversation's line order (#1636), an edit written to
+the row only after its post (#1555), the redaction before the envelope removal, and the pre-seal
+backstop (#1874). The DS requests each command makes are counted and asserted in
+`src-tauri/tests/flows/chat_latency.rs`; receive, open, the drain-first rule, the block gate, an
+older DS and the report rule in `round_trips.rs`.
+
+**Owed delivery cursors (#2160).** A pass no longer posts `/v1/watermarks/advance` before it
+returns. It records each conversation's new cursor in the local `kv` table
+(`messages::owed_cursor`, per device, only ever forward), in the same database as the rows it
+covers, and the next request that reaches the DS carries them: every catch-up read
+(`CatchUpBody::advance`) and every push fetch. The DS applies each one with the watermark
+endpoint's own `apply_advance_watermark` (membership check, `MAX` upsert, `reported_at`), before it
+reads the envelopes, and answers how many it processed (`advanced`); only those are cleared. No
+task outlives its pass, a lock or a kill loses nothing (the next request after the unlock carries
+them), and a fetch never re-reads what was stored. A DS that predates the field answers no
+`advanced`: the pass then posts what is owed itself, inline, as before. Delivery receipts keep
+their own durable path (`receipt_owed`, below).
+
+**Retention report (#2160).** `report_applied_epoch` posts `/v1/commits/since` only when the
+`(generation, epoch)` moved past what the DS last took from this device for this group, or a day
+after it did (`group_state::retention_report_due`). The cache (`AppState::retention_reported`,
+keyed `(device_id, mls_group_id)`, kept as a max) is set only on a 2xx and cleared with the user
+database (lock, logout), so the first pass after a launch or an unlock reports.
 
 **Acting on a message still being sent (#2141).** A send's stub carries the core's id from its
 first frame (the renderers keep a few `new_message_id`s ready, `utils/messageIds.ts` /

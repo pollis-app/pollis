@@ -74,7 +74,8 @@ pub const SWEEP_CONCURRENCY: usize = 8;
 /// Which sweep runs: the steps differ, the order does not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pass {
-    /// Desktop's launch sweep: drain Welcomes, catch up, reconcile, migrate, self-update.
+    /// Desktop's launch sweep: catch up (draining Welcomes first when pending), reconcile,
+    /// migrate, self-update.
     Launch,
     /// Mobile's backstop after its own ingest pass, which drained and caught up: reconcile and
     /// self-update only.
@@ -92,9 +93,8 @@ impl Pass {
 
 /// The one sweep, in one order (#2161):
 ///
-/// 1. **Welcome drain** (launch only), so a group this device was just added to is held.
-/// 2. **Directory read**: every group, then every DM, in ONE request (#987).
-/// 3. **Per conversation, concurrently** (at most [`SWEEP_CONCURRENCY`] at once): catch up
+/// 1. **Directory read**: every group, then every DM, in ONE request (#987).
+/// 2. **Per conversation, concurrently** (at most [`SWEEP_CONCURRENCY`] at once): catch up
 ///    (launch only) through the interleaved path, so nothing sealed before a membership change
 ///    is lost, then the reconcile backstop (#430 P1, #1412), so the roster is settled before
 ///    anything below commits. Every MLS group is independent: the catch-up is single-flight
@@ -103,7 +103,10 @@ impl Pass {
 ///    replay of its group), and `local_db` is taken in short scoped sections. Driven on the
 ///    caller's task by `for_each_concurrent`, nothing spawned: this returns only once every
 ///    one has finished.
-/// 4. **Serially, groups then DMs**: the migration backstop (launch only, #454 P4), then the
+///    The Welcome drain is the catch-up's own (#2160): a pass whose read says one is pending
+///    for this device drains first, so a group this device was just added to is held before
+///    its replay, as when the sweep drained up front.
+/// 3. **Serially, groups then DMs**: the migration backstop (launch only, #454 P4), then the
 ///    self-update backstop (#666), last because a migration already records the rotation. In
 ///    order and one at a time, so `MAX_MIGRATIONS_PER_SWEEP` and `MAX_SELF_UPDATES_PER_SWEEP`
 ///    are exact and spent on the same conversations as before.
@@ -113,16 +116,9 @@ async fn sweep(state: &Arc<AppState>, user_id: &str, pass: Pass) -> Result<Backs
     use futures_util::stream::{self, StreamExt};
 
     let tag = pass.tag();
-    if pass == Pass::Launch {
-        let device_id = state.device_id.lock().await.clone();
-        if let Some(ref did) = device_id {
-            if let Err(e) =
-                crate::commands::mls::poll_mls_welcomes_inner(state, user_id, did).await
-            {
-                crate::diag!("{tag} poll_mls_welcomes: {e}");
-            }
-        }
-    }
+    // No Welcome drain up front (#2160): each catch-up below drains first when its own read
+    // says a Welcome or a KeyPackage refill is pending for this device, the one rule every
+    // caller follows; concurrent ones share one drain (`drain_owed_welcomes`).
 
     let dirs = crate::commands::ds_reads::conversations(state, user_id).await?;
     crate::diag!(
@@ -363,9 +359,10 @@ async fn self_update_backstop(
 ///
 /// Order matters, and it is the same order `groups::membership` uses:
 ///
-/// 1. **Poll Welcomes** — this device may be the one that was just added.
-/// 2. **Interleaved group catch-up**, so no un-ingested message's keys are dropped (`max_past_epochs = 0`).
-/// 3. **On a leave only**, stage the remove: the leaver cannot remove itself (#1081); racing members converge via `LostRace`.
+/// 1. **Interleaved group catch-up**, so no un-ingested message's keys are dropped
+///    (`max_past_epochs = 0`). It drains Welcomes first when its read says one is pending
+///    for this device (#2160): this device may be the one that was just added.
+/// 2. **On a leave only**, stage the remove: the leaver cannot remove itself (#1081); racing members converge via `LostRace`.
 ///
 /// Every step is best-effort.
 pub async fn apply_membership_wake(
@@ -374,15 +371,6 @@ pub async fn apply_membership_wake(
     user_id: &str,
     is_leave: bool,
 ) {
-    let device_id = state.device_id.lock().await.clone();
-    if let Some(ref device_id) = device_id {
-        if let Err(e) =
-            crate::commands::mls::poll_mls_welcomes_inner(state, user_id, device_id).await
-        {
-            crate::diag!("[mls] poll_welcomes for {conversation_id}: {e}");
-        }
-    }
-
     if let Err(e) = crate::commands::messages::catch_up_mls_group_interleaved(
         state,
         conversation_id,

@@ -340,6 +340,30 @@ fn may_drain_now(state: &AppState) -> bool {
     !nested
 }
 
+/// Whether a Welcome drain could run in this task now, without owing one (#2160): a catch-up
+/// pass asks for a drain only where one can run, and elsewhere reads as before.
+pub(crate) fn welcome_drain_may_run_here() -> bool {
+    !crate::commands::messages::ingest_guard::in_catch_up_pass() && DRAINING.try_with(|_| ()).is_err()
+}
+
+/// Whether a catch-up pass must drain this device's Welcomes before it replays (#2160), from what
+/// its own read says is pending ([`invariants::may_skip_welcome_drain`]): a Welcome addressed to
+/// this device, a KeyPackage pool the drain would refill (the last-resort package included), or
+/// a DS that does not say.
+///
+/// [`invariants::may_skip_welcome_drain`]: super::invariants::may_skip_welcome_drain
+pub(crate) fn welcome_drain_wanted(pending: Option<&pollis_api::directory::DevicePending>) -> bool {
+    let Some(p) = pending else {
+        return true;
+    };
+    !super::invariants::may_skip_welcome_drain(
+        Some(p.welcome_pending),
+        p.unclaimed_key_packages,
+        p.has_last_resort_key_package,
+        super::key_packages::POOL_TARGET,
+    )
+}
+
 /// Run a Welcome poll [`may_drain_now`] owed, if this task now may: what the outermost
 /// catch-up does once its pass is done and its locks are released.
 ///
@@ -561,10 +585,6 @@ async fn drain_welcomes(
     } = super::ds_reads::fetch_welcomes(state, user_id, device_id).await?;
 
     let had_welcomes = !items.is_empty();
-    if had_welcomes {
-        // A catch-up read made before these is stale for the groups they join (#2141).
-        state.catch_up_clock.touch();
-    }
 
     // A re-add Welcome replaces the group this device still holds for that
     // lineage. Replay that group first, as far as the log goes (#1772): what

@@ -119,20 +119,29 @@ pub async fn head_epoch_in(
 /// The group's head `(generation, epoch)`: [`head_generation`], then [`head_epoch_in`] that
 /// generation, in ONE statement (#1960), so the pair is one round trip and one snapshot.
 pub async fn head(conn: &Connection, conversation_id: &str) -> Result<(i64, i64)> {
+    let sql = format!("SELECT {HEAD_COLUMNS} FROM {HEAD_FROM}");
     let mut rows = conn
-        .query(
-            "SELECT h.gen, \
-                    (SELECT MAX(epoch) FROM mls_commit_log \
-                      WHERE conversation_id = ?1 AND generation = h.gen) \
-             FROM (SELECT COALESCE(MAX(generation), 0) AS gen \
-                     FROM mls_commit_log WHERE conversation_id = ?1) h",
-            libsql::params![conversation_id],
-        )
+        .query(&sql, libsql::named_params! { ":head_cid": conversation_id.to_string() })
         .await?;
     let row = rows.next().await?.ok_or_else(|| anyhow!("no head row"))?;
-    let generation = row.get::<i64>(0)?;
+    head_from_row(&row, 0)
+}
+
+/// The two columns [`head`] reads, for the conversation bound as `:head_cid`, over
+/// [`HEAD_FROM`]; decode them with [`head_from_row`]. Shared with the catch-up's one log read
+/// (#2160), so both answer the head by one definition.
+pub(crate) const HEAD_COLUMNS: &str = "h.gen, \
+     (SELECT MAX(epoch) FROM mls_commit_log WHERE conversation_id = :head_cid AND generation = h.gen)";
+
+/// The `FROM` clause [`HEAD_COLUMNS`] reads.
+pub(crate) const HEAD_FROM: &str = "(SELECT COALESCE(MAX(generation), 0) AS gen \
+     FROM mls_commit_log WHERE conversation_id = :head_cid) h";
+
+/// [`HEAD_COLUMNS`] at `offset` in `row`: `(generation, head epoch)`.
+pub(crate) fn head_from_row(row: &libsql::Row, offset: i32) -> Result<(i64, i64)> {
+    let generation = row.get::<i64>(offset)?;
     // Epochs are non-negative, so `i64 -> u64` is exact.
-    let max_epoch: Option<u64> = row.get::<Option<i64>>(1)?.map(|m| m as u64);
+    let max_epoch: Option<u64> = row.get::<Option<i64>>(offset + 1)?.map(|m| m as u64);
     Ok((generation, head_epoch_of(max_epoch) as i64))
 }
 

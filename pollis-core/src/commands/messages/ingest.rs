@@ -164,29 +164,13 @@ pub async fn ingest_channel_envelopes_inner(
     user_id: &str,
     channel_id: &str,
 ) -> Result<()> {
-    let device_id = state.device_id.lock().await.clone();
-    // Drain welcomes first so a just-joined member has a local group. It runs alongside the
-    // group lookup, which it does not depend on (#1610).
-    let welcomes = async {
-        if let Some(ref did) = device_id {
-            if let Err(e) = crate::commands::mls::poll_mls_welcomes_inner(state, user_id, did).await {
-                crate::diag!("[ingest] poll_mls_welcomes for channel {channel_id}: {e}");
-            }
-        }
-    };
+    // Welcomes are drained by the catch-up itself when its read says one is pending (#2160).
     let mls_group_id = match cached_channel_group(channel_id) {
         // Known: the catch-up below checks membership itself, so no lookup is needed.
-        Some(group) => {
-            welcomes.await;
-            group
-        }
+        Some(group) => group,
         None => {
             // One round trip resolves the group and membership; unauthorized falls back to local.
-            let (resolved, ()) = tokio::join!(
-                crate::commands::ds_reads::catch_up(state, channel_id, false, false),
-                welcomes,
-            );
-            let resolved = resolved?;
+            let resolved = crate::commands::ds_reads::catch_up(state, channel_id, false, false).await?;
             if !resolved.authorized {
                 return Ok(());
             }
@@ -241,55 +225,86 @@ pub(crate) fn remember_channel_group(channel_id: &str, mls_group_id: &str) {
 ///       decrypt (any conversation) envelopes whose MLS epoch == the new epoch
 /// ```
 /// Each envelope's epoch is parsed, not inferred; the replay runs even with zero envelopes (#371).
-// Not `async`: it returns the shared body's future itself, so this entry point adds no layer to
-// the futures of its many callers (a whole send's future is near the compiler's depth limit
-// for proving it `Send` in hosts such as pollis-bot).
+// Not `async`: it returns the shared body's future (mapped) itself, so this entry point adds no
+// async layer to the futures of its many callers (a whole send's future is near the compiler's
+// depth limit for proving it `Send` in hosts such as pollis-bot).
 pub fn catch_up_mls_group_interleaved<'a>(
     state: &'a Arc<AppState>,
     mls_group_id: &'a str,
     user_id: &'a str,
 ) -> impl std::future::Future<Output = Result<()>> + 'a {
-    catch_up_interleaved(state, mls_group_id, user_id, None)
+    use futures_util::FutureExt as _;
+    catch_up_interleaved(state, mls_group_id, user_id).map(|r| r.map(|_| ()))
 }
 
-/// A catch-up read made before a seal (#2141), with the [`PassClock`] reading and the
-/// [`ReadMark`] taken before it.
-///
-/// [`PassClock`]: super::ingest_guard::PassClock
-/// [`ReadMark`]: super::ingest_guard::ReadMark
-pub struct PrefetchedCatchUp {
-    pub response: pollis_api::directory::CatchUpResponse,
-    pub clock: Option<u64>,
-    /// The catch-up requests this read answers for: those made before it was sent.
-    pub mark: super::ingest_guard::ReadMark,
+/// What a catch-up pass's own read said about its conversation (#2160), for a caller that seals
+/// next: the same request as the envelopes, read after this caller asked and after any Welcome
+/// drain it needed, so fresh for this seal.
+#[derive(Debug, Clone)]
+pub struct ConversationMeta {
+    pub authorized: bool,
+    pub kind: pollis_api::directory::ConversationKind,
+    /// The membership version the pre-seal check compares (#1874).
+    pub membership_version: Option<i64>,
+    pub dm: Option<pollis_api::directory::DmChannelWire>,
+    /// A DM's block state (`None` from a DS that predates it: the caller asks separately).
+    pub blocked: Option<bool>,
 }
 
-/// [`catch_up_mls_group_interleaved`] applying `fetched` instead of reading again (#2141): one
-/// read per send, edit or delete instead of two. Applied exactly as a fresh read would be, in
-/// the same place in the sequence (after the Welcome poll, before the seal), under the same
-/// single-flight. Used only if no catch-up pass and no Welcome changed this device's MLS state
-/// since it was read; otherwise the pass reads afresh, as it always did. Its best-effort tail
-/// (watermarks, delivery receipts) goes on in the background, off the seal's path.
+impl ConversationMeta {
+    pub(crate) fn of(resp: &pollis_api::directory::CatchUpResponse) -> Self {
+        Self {
+            authorized: resp.authorized,
+            kind: resp.kind,
+            membership_version: resp.membership_version,
+            dm: resp.dm.clone(),
+            blocked: resp.blocked,
+        }
+    }
+}
+
+/// [`catch_up_mls_group_interleaved`] for a caller that seals next (send, edit, delete; #2160):
+/// the same catch-up, handing back what its pass read about the conversation. `None` when this
+/// caller's request was answered by a pass another caller ran (or one that applied a push
+/// prefetch, which asks none of it): the caller then reads the metadata itself
+/// ([`catch_up_for_seal`](crate::commands::ds_reads::catch_up_for_seal)), as it always did.
 ///
 /// Returned type-erased: it sits inside every send, edit and delete, and hosts that await a
 /// whole send (pollis-bot) otherwise hit the compiler's depth limit proving that future `Send`.
-pub fn catch_up_mls_group_interleaved_from<'a>(
+pub fn catch_up_mls_group_before_seal<'a>(
     state: &'a Arc<AppState>,
     mls_group_id: &'a str,
     user_id: &'a str,
-    fetched: PrefetchedCatchUp,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
-    Box::pin(catch_up_interleaved(state, mls_group_id, user_id, Some(fetched)))
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Option<ConversationMeta>>> + Send + 'a>> {
+    Box::pin(catch_up_interleaved(state, mls_group_id, user_id))
 }
 
+/// What one catch-up pass came to.
+enum PassOutcome {
+    /// Its read says something is pending for this device (a Welcome, a KeyPackage refill, or
+    /// a DS that cannot say): nothing was applied, and the caller drains, then runs a pass that
+    /// reads again (#2160).
+    DrainFirst,
+    /// Replayed and stored; with the metadata its own read carried, if it read for itself.
+    Done(Option<ConversationMeta>),
+}
+
+/// THE catch-up rule every caller follows (#2160): send, edit, delete, channel and DM ingest,
+/// the sweep, the realtime wake and the push fetch all reach a group's replay through here.
+///
+/// 1. A pass reads once (envelopes, head, metadata, what is pending for this device, carrying
+///    the owed cursors).
+/// 2. If that read says a Welcome or a KeyPackage refill is pending (or cannot say), the pass
+///    applies nothing; the drain runs here, holding nothing, and a second pass reads again.
+///    The drain thus always finishes before the replay and before any seal that follows, as
+///    when every caller drained first; when nothing is pending it costs no round trip.
+/// 3. A pass that started without the group joins only; one more pass shows what it holds
+///    (#1571).
 async fn catch_up_interleaved(
     state: &Arc<AppState>,
     mls_group_id: &str,
     user_id: &str,
-    fetched: Option<PrefetchedCatchUp>,
-) -> Result<()> {
-    // Taken by the first pass this call runs, if it is still current then.
-    let fetched = std::sync::Mutex::new(fetched);
+) -> Result<Option<ConversationMeta>> {
     let held = |state: &Arc<AppState>| {
         let state = state.clone();
         let id = mls_group_id.to_string();
@@ -300,20 +315,38 @@ async fn catch_up_interleaved(
                 .is_some_and(|db| crate::commands::mls::has_local_group(db.conn(), &id))
         }
     };
-    let held_before = held(state).await;
+    // Where a drain may not run (inside a pass or a drain), a pass never asks for one: that
+    // caller's enclosing catch-up or drain does it, as it always did.
+    let may_drain = crate::commands::mls::welcome_drain_may_run_here();
+    let mut held_before = held(state).await;
     // Boxed: the largest future on the receive path (#1571 overflowed a test stack).
     // Single-flight per group (#1629): an overlapping pass would open the same envelopes again.
     let flights = &state.catch_up_flights;
-    let once = |mark| {
-        let prefetched = fetched.lock().unwrap_or_else(|e| e.into_inner()).take();
-        Box::pin(catch_up_once(state, mls_group_id, user_id, prefetched, mark))
-    };
-    super::ingest_guard::coalesced(flights, mls_group_id, once).await?;
+    let once = |mark, ask_drain| Box::pin(catch_up_once(state, mls_group_id, user_id, mark, ask_drain));
+    let mut meta = None;
+    match super::ingest_guard::coalesced(flights, mls_group_id, |m| once(m, may_drain)).await? {
+        Some(PassOutcome::DrainFirst) => {
+            drain_welcomes_now(state, user_id).await;
+            // The drain may have brought the group: the pass below starts with it.
+            held_before = held(state).await;
+            if let Some(PassOutcome::Done(m)) =
+                super::ingest_guard::coalesced(flights, mls_group_id, |m| once(m, false)).await?
+            {
+                meta = m;
+            }
+        }
+        Some(PassOutcome::Done(m)) => meta = m,
+        None => {}
+    }
     // A Welcome poll the pass owed (no group, no GroupInfo, #832) runs now that it holds nothing.
     Box::pin(crate::commands::mls::drain_owed_welcomes(state, user_id)).await;
     // A pass that started with no group could only join; run one more pass now (#1571) to show what it holds.
     if !held_before && held(state).await {
-        super::ingest_guard::coalesced(flights, mls_group_id, once).await?;
+        if let Some(PassOutcome::Done(Some(m))) =
+            super::ingest_guard::coalesced(flights, mls_group_id, |m| once(m, false)).await?
+        {
+            meta = Some(m);
+        }
         // A just-joined device runs the re-add backstop once (#1571). Boxed: reconcile can re-enter this catch-up.
         if let Err(e) = Box::pin(crate::commands::mls::reconcile_backstop_one(
             state,
@@ -325,37 +358,51 @@ async fn catch_up_interleaved(
             crate::diag!("[mls-backstop] after joining {mls_group_id}: {e}");
         }
     }
-    Ok(())
+    Ok(meta)
+}
+
+/// The drain a pass asked for ([`PassOutcome::DrainFirst`]): the poll is owed, and the one
+/// owed-poll drain runs it (`mls::drain_owed_welcomes`, single-flight per process), so passes
+/// that ask at once (the sweep's concurrent catch-ups) share one drain whose fetch was made
+/// after each of them asked, instead of each draining. Failures are logged there; the catch-up
+/// goes ahead, as it always did after a failed drain.
+///
+/// Type-erased: a drain replays the groups its Welcomes replace through this same catch-up.
+fn drain_welcomes_now<'a>(
+    state: &'a Arc<AppState>,
+    user_id: &'a str,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+    Box::pin(async move {
+        state
+            .welcome_poll_owed
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::commands::mls::drain_owed_welcomes(state, user_id).await;
+    })
 }
 
 /// One catch-up pass. `mark` is what a read this pass sends itself answers for; the pass returns
-/// the mark of the read it applied, which is older when it applied one made before it began.
+/// the mark of the read it applied, which is older when it applied one made before it began,
+/// and [`ReadMark::NONE`](super::ingest_guard::ReadMark::NONE) when it applied none.
 async fn catch_up_once(
     state: &Arc<AppState>,
     mls_group_id: &str,
     user_id: &str,
-    prefetched: Option<PrefetchedCatchUp>,
     mark: super::ingest_guard::ReadMark,
-) -> Result<super::ingest_guard::ReadMark> {
-    // A read made before the seal is this pass's read when nothing moved since (#2141).
-    let current = prefetched.filter(|p| {
-        state.catch_up_clock.unchanged_since(p.clock)
-            && p.response.authorized
-            && p.response.head.is_some()
-            && p.response.mls_group_id == mls_group_id
-    });
-    let _pass = state.catch_up_clock.pass();
-    let detach_tail = current.is_some();
-    // One request lists the bound conversations and their envelopes past each watermark (#875, #987).
-    // A read made before the pass (a seal's, or a push fetch's) answers only for what was asked
-    // before it was sent; its own mark says so.
-    let (resolved, read) = match current {
-        Some(p) => (p.response, p.mark),
-        None => crate::commands::ds_reads::catch_up_envelopes(state, mls_group_id, mark).await?,
-    };
+    ask_drain: bool,
+) -> Result<(super::ingest_guard::ReadMark, PassOutcome)> {
+    // One request lists the bound conversations and their envelopes past each watermark (#875,
+    // #987), with everything else the pass and a seal after it need (#2160). A push fetch's
+    // prefetch answers only for what was asked before it was sent; its own mark says so.
+    let crate::commands::ds_reads::PassRead { response: resolved, mark: read, fresh } =
+        crate::commands::ds_reads::catch_up_envelopes(state, mls_group_id, mark).await?;
+    let meta = fresh.then(|| ConversationMeta::of(&resolved));
     if !resolved.authorized {
         // Not a member (any more): nothing to do.
-        return Ok(read);
+        return Ok((read, PassOutcome::Done(meta)));
+    }
+    // Something pending for this device (#2160): drain first, then read again.
+    if ask_drain && crate::commands::mls::welcome_drain_wanted(resolved.pending.as_ref()) {
+        return Ok((super::ingest_guard::ReadMark::NONE, PassOutcome::DrainFirst));
     }
     let is_dm = resolved.kind == pollis_api::directory::ConversationKind::Dm;
     // The log head the DS read BEFORE it scanned the envelopes (#1041): the
@@ -366,6 +413,12 @@ async fn catch_up_once(
             generation: h.generation,
             epoch: h.epoch.max(0) as u64,
         });
+    // The GroupInfo's position, read with the head (#2160).
+    let group_info_head = resolved
+        .group_info_head
+        .map(|h| (h.generation, h.epoch.max(0) as u64));
+    // A DS that predates carried cursors (#2160): this pass posts what is owed itself, as before.
+    let post_cursors = resolved.advanced.is_none();
 
     let device_id = state.device_id.lock().await.clone();
 
@@ -380,6 +433,7 @@ async fn catch_up_once(
         &arrival,
         is_dm,
         bound,
+        group_info_head,
     )
     .await?;
 
@@ -391,25 +445,25 @@ async fn catch_up_once(
         results.iter().map(|r| (r.conversation_id.as_str(), r.newly_delivered.as_slice())),
     );
 
-    // Advance each watermark via the DS (best-effort). Envelope GC runs server-side (#689).
-    // Independent posts, so they and the receipts go out together (#1610).
-    let watermark_bodies: Vec<pollis_api::messages::WatermarkBody> = results
+    // Each cursor is owed to the DS (#2160), in the database the rows it covers went into; the
+    // next request carries it (`owed_cursor`). Envelope GC runs server-side (#689).
+    let cursors: Vec<(String, i64, String)> = results
         .iter()
         .filter_map(|res| {
-            let (Some((seq, sent_at)), Some(did)) = (res.watermark.as_ref(), device_id.as_ref()) else {
-                return None;
-            };
-            Some(pollis_api::messages::WatermarkBody {
-                conversation_id: res.conversation_id.clone(),
-                user_id: Some(user_id.to_string()),
-                device_id: did.clone(),
-                // The cursor (#1087). `last_fetched_at` rides along for the
-                // legacy column only; delivery and retention read `last_seq`.
-                last_seq: Some(*seq),
-                last_fetched_at: sent_at.clone(),
-            })
+            let (seq, sent_at) = res.watermark.as_ref()?;
+            // `last_fetched_at` rides along for the legacy column only; delivery and retention
+            // read `last_seq` (#1087).
+            Some((res.conversation_id.clone(), *seq, sent_at.clone()))
         })
         .collect();
+    if let (Some(did), false) = (device_id.as_ref(), cursors.is_empty()) {
+        let guard = state.local_db.lock().await;
+        if let Some(db) = guard.as_ref() {
+            if let Err(e) = super::owed_cursor::owe(db.conn(), did, &cursors) {
+                crate::diag!("[watermark] catch_up_group: cursors for {mls_group_id} not owed (refetched, then owed): {e}");
+            }
+        }
+    }
     // Delivery receipts (#857): what each conversation owes, this pass's and any earlier, through
     // the one receipt drain, which re-checks the gates.
     let delivered: Vec<(String, Vec<String>)> = if is_dm {
@@ -420,30 +474,26 @@ async fn catch_up_once(
     } else {
         Vec::new()
     };
+    if delivered.is_empty() && (!post_cursors || cursors.is_empty()) {
+        return Ok((read, PassOutcome::Done(meta)));
+    }
     let tail_state = Arc::clone(state);
     let tail_user = user_id.to_string();
     let tail = async move {
         let state = &tail_state;
-        let watermarks = futures_util::future::join_all(watermark_bodies.iter().map(|body| async move {
-            if let Err(e) = crate::commands::mls::ds_post_ok(state, body).await {
-                crate::diag!(
-                    "[watermark] catch_up_group: DS advance failed for {}: {e}",
-                    body.conversation_id
-                );
+        let cursors = async {
+            if post_cursors {
+                super::owed_cursor::post_unacknowledged(state, &tail_user).await;
             }
-        }));
+        };
         let receipts = super::receipts::send_owed(state, &tail_user, &delivered);
-        tokio::join!(watermarks, receipts);
+        tokio::join!(cursors, receipts);
     };
     // Everything above is stored; a push fetch posts its notification without waiting for
-    // this (#1804), and neither does a seal (#2141). Anywhere else it runs inline, as before.
-    if detach_tail {
-        state.spawn_background(tail);
-    } else {
-        crate::notify::scope::defer_or_run(tail).await;
-    }
+    // this (#1804). Anywhere else it runs inline, as before.
+    crate::notify::scope::defer_or_run(tail).await;
 
-    Ok(read)
+    Ok((read, PassOutcome::Done(meta)))
 }
 
 /// Bucket one catch-up's envelopes per bound conversation, in the order the
@@ -614,6 +664,8 @@ pub(crate) async fn sweep_current_epoch(
 /// watermark each conversation may independently advance to.
 ///
 /// Each watermark stops strictly before the first envelope needing a retry (epoch beyond `max_fired_epoch`).
+// The pass's read and the replay's two bounds, each its own input.
+#[allow(clippy::too_many_arguments)]
 async fn ingest_group_envelopes_interleaved(
     state: &Arc<AppState>,
     user_id: &str,
@@ -627,6 +679,8 @@ async fn ingest_group_envelopes_interleaved(
     // The log head read before the envelope fetch (#1041); the replay stops
     // short of it. `None` replays to head.
     bound: Option<crate::commands::mls::ReplayBound>,
+    // The published GroupInfo's position, read with `bound` (#2160).
+    group_info_head: Option<(i64, u64)>,
 ) -> Result<Vec<ConvIngest>> {
     // Index message/edit envelopes by `(generation, epoch)` (not epoch alone, #454 P4) for the per-epoch hook.
     let mut by_epoch: HashMap<(i64, u64), Vec<(usize, usize)>> = HashMap::new();
@@ -740,6 +794,7 @@ async fn ingest_group_envelopes_interleaved(
             user_id,
             &mut on_epoch,
             bound,
+            group_info_head,
         )
         .await
         {
@@ -1325,13 +1380,12 @@ pub async fn ingest_dm_envelopes_inner(
     user_id: &str,
     dm_channel_id: &str,
 ) -> Result<()> {
-    let device_id = state.device_id.lock().await.clone();
-
     // Two independent chains, run side by side (#1610), so the envelopes are fetched and stored
     // without first waiting on the membership lookup and the key check:
     // - membership and peers in one request, then each peer's `account_id_pub` re-verified
     //   against the TOFU pin (a change emits `KeyChanged`);
-    // - this device's welcomes, then the catch-up, which checks membership itself.
+    // - the catch-up, which checks membership itself and drains this device's Welcomes first
+    //   when its read says one is pending (#2160).
     let keys = async {
         let resolved =
             crate::commands::ds_reads::catch_up(state, dm_channel_id, false, true).await?;
@@ -1356,15 +1410,8 @@ pub async fn ingest_dm_envelopes_inner(
         }
         Ok(())
     };
-    let fetch = async {
-        if let Some(ref did) = device_id {
-            if let Err(e) = crate::commands::mls::poll_mls_welcomes_inner(state, user_id, did).await {
-                crate::diag!("[ingest] poll_mls_welcomes for DM {dm_channel_id}: {e}");
-            }
-        }
-        // A DM's MLS group backs exactly one conversation.
-        Box::pin(catch_up_mls_group_interleaved(state, dm_channel_id, user_id)).await
-    };
+    // A DM's MLS group backs exactly one conversation.
+    let fetch = Box::pin(catch_up_mls_group_interleaved(state, dm_channel_id, user_id));
     let (keys, fetched) = tokio::join!(keys, fetch);
     // A non-member's catch-up is a no-op, so only the lookup's own failure is reported.
     keys?;

@@ -746,8 +746,10 @@ Android FCM handler both call one plain C function in `pollis-core`
   `/v1/push/resolve`, `/v1/welcomes/fetch`, `/v1/conversations/catch-up` (envelopes, plus a DM's
   members) and `/v1/read/account-keys` (the DM's peers) would, from the same shared handler
   bodies (`reads::welcomes_answer`, `directory::catch_up_answer`,
-  `account_reads::account_key_rows`). It writes nothing: the client still acks Welcomes and
-  advances watermarks. The fetch runs the app's ingest unchanged inside a `notify::scope::Scope`;
+  `account_reads::account_key_rows`). It writes nothing but the delivery cursors the device owes
+  (`PushFetchBody::advance`, applied by the catch-up handler body as on any catch-up read and
+  acknowledged on its `advanced`, #2160): the client still acks Welcomes, and the cursors this
+  fetch's own ingest owes go out with the next request. The fetch runs the app's ingest unchanged inside a `notify::scope::Scope`;
   `ds_reads::catch_up`, `mls::ds_reads::fetch_welcomes` and `ds_reads::account_keys` answer from
   it instead of the network (the catch-up for the handle's conversation or its MLS group,
   envelopes handed out once, then the network; never with a roster or membership version).

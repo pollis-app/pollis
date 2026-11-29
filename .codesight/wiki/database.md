@@ -1057,6 +1057,27 @@ the old sequence of reads for every shape (`directory::catch_up_fold_tests`,
 which keeps the old code verbatim to compare against). A group catch-up went
 from 6 + 1 to 2 + 1 Turso round trips.
 
+**What else a catch-up answers (#2160).** All additive (`serde(default)`; an old client asks none
+of it and gets the same bytes plus `advanced: 0`, which it ignores):
+- `advance` (owed cursors, at most `MAX_ADVANCES`) is applied FIRST, each through
+  `messages::apply_advance_watermark` (the watermark endpoint's own write: identity, membership,
+  `MAX` upsert, `reported_at`), keyed on the VERIFIED signing device; a refusal counts as
+  processed, a database error stops the list. `advanced` says how many were processed.
+- `pending_in_suite` turns on `pending` (`welcome_pending` for this device across all
+  conversations, by `reads::PENDING_WELCOME_WHERE`, the drain's own selection; the KeyPackage pool
+  and last-resort package by the drain's own two reads) and `group_info_head`. The head, the
+  Welcome flag and the GroupInfo position are ONE log-DB statement (`commit::HEAD_COLUMNS` /
+  `HEAD_FROM`, `head_and_pending`), so a commit that added this device and its Welcome are seen
+  together; the pool read runs beside it on the main DB.
+- `want_blocked` (with `want_dm`) answers `blocked` for a DM by `directory::blocked_among`, the
+  one block predicate `/v1/directory/users` also answers by.
+- The catch-up handler now takes the device half from the verified signature (`reads::reader`),
+  as the watermark and Welcome endpoints do; a body naming another user is still a 403.
+- `/v1/push/fetch` passes its `advance` and its suite into the same handler body.
+Pinned by the `catch_up_fold_tests` added with it (`welcome_pending_is_exactly_what_the_drain_would_fetch`,
+`the_log_read_answers_the_head_and_group_info_by_their_own_definitions`,
+`carried_cursors_apply_first_and_exactly_as_the_endpoint_does`, …).
+
 Used by the envelope cleanup sweep — the `CLEANUP_CHANNEL_ENVELOPES` / `CLEANUP_DM_ENVELOPES` DELETEs in `pollis-delivery/src/messages.rs` — to decide when it is safe to drop a row from `message_envelope`. The **trigger** is server-side (#689): the DS runs `sweep_envelope_gc` on a fixed cadence (`POLLIS_DS_GC_SWEEP_SECS`, default 3600s) over every conversation with envelopes, so GC no longer rides a member's ingest path and a conversation whose members all go quiet is still collected. The per-conversation `apply_envelope_gc` (the `/v1/envelopes/gc` endpoint) runs the same watermark-gated cleanup on demand; both share the one cleanup chokepoint. That endpoint has **no client caller and is not meant to have one** — it is operator tooling, classified `Audience::Operator` in `pollis-api`'s endpoint table (so `ds_post` will not accept it) and documented in `docs/ds-operator-endpoints.md` (#925). A row is deleted **only** when every **non-revoked, live** device of every current member has watermarked past `sent_at`. Retention is bounded by the slowest member device **and by device liveness** — invariant **I3** in `docs/backend-core-invariants.md`.
 
 **Device-liveness bound (#720).** A member device that has not **reported** a watermark within `POLLIS_DS_WATERMARK_STALE_MONTHS` (**12 months** — the code default since #1486, also set explicitly in both wrangler configs; `0` disables) stops pinning: the `CLEANUP_*` `?2` arm excludes it from the roster (`cw.reported_at IS NULL OR cw.reported_at >= datetime('now', ?2)`), mirroring the revoked-device exclusion. The bound is keyed on `reported_at` (the device's last report), **never** on `last_fetched_at` or the envelope's `sent_at`, so a device that reported recently pins every envelope below its cursor however old — this is **not** a TTL. The predicate lives OUTSIDE the shared roster macro (which stays byte-for-byte identical to `commit::current_member_devices` for the I5 parity test); it is an envelope-only bound. Both GC paths pass the same window through the one chokepoint, so they cannot diverge. A NULL `reported_at` (pre-migration row, or a device with no watermark row) is treated as live and keeps pinning (fail-closed). Reporting refreshes `reported_at` to now, so the bound is reversible: a returning device pins again immediately, without being revoked or removed from any roster. The trade is the **third accepted message loss** (a device dormant past the window may return to gaps). N was set to **12 months** on 2026-08-04 — rationale in `docs/metadata-retention-policy.md` §1, disclosed publicly on the Learn page and in `CLAUDE.md`.
