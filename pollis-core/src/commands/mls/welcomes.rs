@@ -797,22 +797,7 @@ async fn adopt_undrainable_joins(state: &Arc<AppState>, joined: &[(String, i64)]
     for (conversation_id, generation) in joined {
         let predecessor = {
             let guard = state.local_db.lock().await;
-            match guard.as_ref() {
-                Some(db) => {
-                    let local = super::generation::local_generation(db.conn(), conversation_id);
-                    // An unreadable predecessor counts as drainable: no hop past it (#2158).
-                    let drainable = !matches!(
-                        super::provider::load_stored_group_at(db.conn(), conversation_id, local),
-                        super::provider::StoredGroup::Absent
-                    );
-                    if *generation > local && !drainable {
-                        Some(local)
-                    } else {
-                        None
-                    }
-                }
-                None => None,
-            }
+            guard.as_ref().and_then(|db| adoptable(db.conn(), conversation_id, *generation))
         };
         if let Some(predecessor) = predecessor {
             crate::diag!(
@@ -828,6 +813,29 @@ async fn adopt_undrainable_joins(state: &Arc<AppState>, joined: &[(String, i64)]
             .await;
         }
     }
+}
+
+/// The predecessor to adopt `generation` over at once, if [`adopt_undrainable_joins`] may: the
+/// device holds no group on its recorded generation, and no lineage from there through
+/// `generation` is unreadable (#2158). An unreadable one, predecessor or in between, is never
+/// left behind; the next pass recovers through the join gate, whose external join holds too.
+pub(super) fn adoptable(
+    conn: &rusqlite::Connection,
+    conversation_id: &str,
+    generation: i64,
+) -> Option<i64> {
+    let local = super::generation::local_generation(conn, conversation_id);
+    if generation <= local {
+        return None;
+    }
+    let drainable = !matches!(
+        super::provider::load_stored_group_at(conn, conversation_id, local),
+        super::provider::StoredGroup::Absent
+    );
+    if drainable || super::provider::StoredGroup::first_unreadable(conn, conversation_id, generation).is_some() {
+        return None;
+    }
+    Some(local)
 }
 
 /// Post-join self-update (issue #666): rotate our own leaf in each group we just
