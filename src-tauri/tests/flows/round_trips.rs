@@ -360,3 +360,40 @@ async fn a_catch_up_answer_lost_after_it_landed_loses_nothing() {
     );
     assert_eq!(ds_cursor(&channel, bob.user_id(), &bob_device).await, Some(head_seq(&channel).await));
 }
+
+/// A device added while it was offline, then a launch sweep with no Welcome poll before it
+/// (#2160 review): the sweep's own catch-up sees the Welcome pending and drains it first, so
+/// the device joins and ingests every message sent after its Welcome's epoch, none unreadable.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_device_added_while_offline_joins_and_ingests_on_its_launch_sweep() {
+    wipe().await;
+    let mut alice = TestClient::new().await;
+    alice.sign_up("rt-offline-alice@test.local").await;
+    let mut bob = TestClient::new().await;
+    let bob_p = bob.sign_up("rt-offline-bob@test.local").await;
+    let group = alice.create_group("AddedOffline").await;
+    let channel = alice.general_channel_id(&group).await;
+    alice.invite(&group, &bob_p.username).await;
+    let invite = bob.first_pending_invite().await.expect("invite");
+    bob.accept_invite(invite["id"].as_str().expect("id")).await;
+    // Bob goes quiet: no poll, no ingest. Alice's side adds him and talks on.
+    alice.process_commits_for(&channel).await;
+    let sent = ["while you were away 1", "while you were away 2", "while you were away 3"];
+    for text in sent {
+        alice.send_channel_message(&channel, text).await;
+    }
+
+    let (_, paths) = paths_of(&bob, || bob.sweep()).await;
+    assert!(count(&paths, WELCOMES) >= 1, "the sweep's catch-up drained the Welcome: {paths:?}");
+
+    let msgs = bob.fetch_channel_messages(&channel).await;
+    let texts: Vec<&str> = msgs.iter().filter_map(|m| m["content"].as_str()).collect();
+    for text in sent {
+        assert!(texts.contains(&text), "{text}: {texts:?}");
+    }
+    assert!(
+        !msgs.iter().any(|m| m["undecryptable"].as_bool() == Some(true)),
+        "nothing unreadable: {msgs:#?}"
+    );
+}
