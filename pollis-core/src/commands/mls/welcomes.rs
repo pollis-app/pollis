@@ -337,6 +337,9 @@ pub(crate) async fn drain_owed_welcomes(state: &Arc<AppState>, user_id: &str) {
     {
         return;
     }
+    // Test-harness only: park callers that found the poll owed, so a test lets several through.
+    #[cfg(feature = "test-harness")]
+    super::rendezvous::park(super::rendezvous::Point::OwedDrainChecked).await;
     let _one = state.owed_welcome_drain.lock().await;
     if !owed() {
         return;

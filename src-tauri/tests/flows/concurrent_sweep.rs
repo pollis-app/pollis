@@ -479,7 +479,9 @@ async fn a_welcome_for_a_group_the_sweep_is_joining_waits_for_its_lock() {
     let waiting = tokio::time::timeout(Duration::from_secs(30), async {
         tokio::select! {
             r = contended.recv() => Ok(r.expect("rendezvous closed")),
-            _ = behind_pass.recv() => Err("the drain waited on a replay, not the lock"),
+            // Without the lock, the drain applies the Welcome and only then waits (its
+            // follow-up catch-up queues behind the sweep's pass).
+            _ = behind_pass.recv() => Err("the drain went past the group's lock: it applied the Welcome under the join in flight"),
             done = &mut drain => {
                 done.expect("drain task").expect("poll_mls_welcomes");
                 Err("the drain applied the Welcome under the join in flight")
@@ -524,7 +526,7 @@ async fn concurrent_owed_welcome_polls_fetch_once() {
         join(&alice, &group_id, &bob, &bob_p).await;
         channels.push(group_id);
     }
-    // A Welcome waits for bob, so a drain has something to apply (and parks before it).
+    // A Welcome waits for bob, so a drain has something to fetch and apply.
     let pending = alice.create_group("Pending").await;
     alice.invite(&pending, &bob_p.username).await;
     for client in [&alice, &bob] {
@@ -533,7 +535,9 @@ async fn concurrent_owed_welcome_polls_fetch_once() {
 
     let device = device_of(&bob).await.1;
     let mark = ds_request_mark();
-    let mut before_apply = rendezvous::arm(Point::WelcomeBeforeApply);
+    // Both catch-ups find the poll owed before either drain starts: the overlap the sweep's
+    // concurrent catch-ups produce.
+    let mut checked = rendezvous::arm(Point::OwedDrainChecked);
     bob.state
         .welcome_poll_owed
         .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -549,14 +553,11 @@ async fn concurrent_owed_welcome_polls_fetch_once() {
             a.and(b)
         })
     };
-    let first = parked_at(&mut before_apply, "no owed drain reached the Welcome").await;
-    let second = tokio::time::timeout(Duration::from_secs(3), before_apply.recv()).await;
-    rendezvous::disarm(Point::WelcomeBeforeApply);
+    let first = parked_at(&mut checked, "no catch-up found the poll owed").await;
+    let second = parked_at(&mut checked, "only one catch-up found the poll owed").await;
+    rendezvous::disarm(Point::OwedDrainChecked);
     let _ = first.send(());
-    if let Ok(Some(second)) = second {
-        let _ = second.send(());
-        panic!("two owed drains ran at once");
-    }
+    let _ = second.send(());
     both.await.expect("catch-ups").expect("catch-up");
 
     let fetch = <pollis_api::reads::FetchWelcomesBody as pollis_api::DsRequest>::PATH;
