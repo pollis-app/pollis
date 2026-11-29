@@ -2,7 +2,8 @@
 //!
 //! Catches every MLS group up (decrypting en route) before the user can take any MLS action (#371).
 //!
-//! Best-effort per group: one failure never blocks the rest.
+//! Best-effort per group: one failure never blocks the rest. Conversations are caught up and
+//! reconciled concurrently, the budgeted backstops after them in order (#2161; see [`sweep`]).
 //!
 //! ## Eviction/remove reconcile backstop (issue #430 P1)
 //!
@@ -19,8 +20,8 @@
 //! Mobile runs its own catch-up, so two more callers reach the backstops:
 //!
 //! * [`reconcile_backstop_all`]: every conversation, after mobile's ingest pass on landing and on
-//!   each return to the foreground — the reconcile backstop and the self-update backstop, under the
-//!   same per-pass cap as the sweep;
+//!   each return to the foreground — the reconcile backstop and the self-update backstop, through
+//!   the same [`sweep`] with the same order and per-pass cap;
 //! * [`backstop_before_seal`]: one conversation, before a seal, at most once per [`PRE_SEAL_CHECK_INTERVAL`].
 
 use std::collections::HashSet;
@@ -33,38 +34,12 @@ use super::provider::{
     load_stored_group, parse_credential_device_id, parse_credential_user_id, StoredGroup,
 };
 
+/// Desktop's launch sweep (`AppShell`, and `pollis-bot`): [`sweep`] with every step.
+///
+/// Returns only once every conversation's catch-up has finished, so `isSyncing` and the first
+/// outbox flush, which wait on this command, stay behind all of them (#2161).
 pub async fn catch_up_all_mls_groups(state: &Arc<AppState>, user_id: &str) -> Result<()> {
-    // No separate Welcome drain up front (#2160): each conversation's catch-up drains first when
-    // its own read says a Welcome or a KeyPackage refill is pending for this device, the one
-    // rule send and ingest follow too. The first such pass drains for every conversation.
-
-    // Id-only enumeration in ONE request (#987).
-    let dirs = crate::commands::ds_reads::conversations(state, user_id).await?;
-    let group_ids: Vec<String> = dirs.group_ids;
-    let dm_ids: Vec<String> = dirs.dm_ids;
-
-    crate::diag!(
-        "[mls-sweep] {user_id}: {} group(s), {} dm(s)",
-        group_ids.len(),
-        dm_ids.len()
-    );
-
-    // Capped so an overdue-everywhere device does not storm the log.
-    let mut self_updates = 0usize;
-    // Capped more sharply: migration is the sweep's most expensive step (#454 P4).
-    let mut migrations = 0usize;
-
-    // Regular groups: mls_group_id IS the group id.
-    for gid in &group_ids {
-        sweep_conversation(state, gid, user_id, "group", &mut self_updates, &mut migrations).await;
-    }
-
-    // DMs: mls_group_id IS the dm_channel_id — a single-conversation MLS group.
-    for did in &dm_ids {
-        sweep_conversation(state, did, user_id, "dm", &mut self_updates, &mut migrations).await;
-    }
-
-    Ok(())
+    sweep(state, user_id, Pass::Launch).await.map(|_| ())
 }
 
 /// What [`reconcile_backstop_all`] did.
@@ -82,31 +57,135 @@ pub struct BackstopReport {
 /// in, without the catch-up and migration the full sweep adds (#1571, #1880).
 ///
 /// Mobile's entry, run after its own ingest pass; cheap in steady state (see
-/// [`local_tree_drift`]; the self-update due check is a local read). Per
-/// conversation in the sweep's order: reconcile, then self-update, capped at
-/// `MAX_SELF_UPDATES_PER_SWEEP` landed rotations per pass.
+/// [`local_tree_drift`]; the self-update due check is a local read). [`sweep`] with
+/// [`Pass::Backstop`]: the same order and the same `MAX_SELF_UPDATES_PER_SWEEP` cap as the
+/// launch sweep.
 pub async fn reconcile_backstop_all(
     state: &Arc<AppState>,
     user_id: &str,
 ) -> Result<BackstopReport> {
-    let dirs = crate::commands::ds_reads::conversations(state, user_id).await?;
-    let mut report = BackstopReport::default();
-    for conversation_id in dirs.group_ids.iter().chain(dirs.dm_ids.iter()) {
-        report.checked += 1;
-        match reconcile_if_tree_drifted(state, conversation_id, user_id).await {
-            Ok(true) => report.reconciled += 1,
-            Ok(false) => {}
-            Err(e) => {
-                crate::diag!("[mls-backstop] {conversation_id}: {e}");
-            }
+    sweep(state, user_id, Pass::Backstop).await
+}
+
+/// Conversations a sweep works on at once (#2161). Bounds the open sockets while the client
+/// speaks HTTP/1.1, and the catch-ups queued on `local_db`.
+pub const SWEEP_CONCURRENCY: usize = 8;
+
+/// Which sweep runs: the steps differ, the order does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pass {
+    /// Desktop's launch sweep: catch up (draining Welcomes first when pending), reconcile,
+    /// migrate, self-update.
+    Launch,
+    /// Mobile's backstop after its own ingest pass, which drained and caught up: reconcile and
+    /// self-update only.
+    Backstop,
+}
+
+impl Pass {
+    fn tag(self) -> &'static str {
+        match self {
+            Pass::Launch => "[mls-sweep]",
+            Pass::Backstop => "[mls-backstop]",
         }
-        self_update_backstop(state, conversation_id, user_id, &mut report.self_updated).await;
     }
+}
+
+/// The one sweep, in one order (#2161):
+///
+/// 1. **Directory read**: every group, then every DM, in ONE request (#987).
+/// 2. **Per conversation, concurrently** (at most [`SWEEP_CONCURRENCY`] at once): catch up
+///    (launch only) through the interleaved path, so nothing sealed before a membership change
+///    is lost, then the reconcile backstop (#430 P1, #1412), so the roster is settled before
+///    anything below commits. Every MLS group is independent: the catch-up is single-flight
+///    per group, the group's MLS lock serializes its replay, its reconcile and any Welcome
+///    for it (`apply_welcome` takes that lock's witness, so a Welcome never lands under a
+///    replay of its group), and `local_db` is taken in short scoped sections. Driven on the
+///    caller's task by `for_each_concurrent`, nothing spawned: this returns only once every
+///    one has finished.
+///    The Welcome drain is the catch-up's own (#2160): a pass whose read says one is pending
+///    for this device drains first, so a group this device was just added to is held before
+///    its replay, as when the sweep drained up front.
+/// 3. **Serially, groups then DMs**: the migration backstop (launch only, #454 P4), then the
+///    self-update backstop (#666), last because a migration already records the rotation. In
+///    order and one at a time, so `MAX_MIGRATIONS_PER_SWEEP` and `MAX_SELF_UPDATES_PER_SWEEP`
+///    are exact and spent on the same conversations as before.
+///
+/// Best-effort per conversation: one failure never blocks the rest.
+async fn sweep(state: &Arc<AppState>, user_id: &str, pass: Pass) -> Result<BackstopReport> {
+    use futures_util::stream::{self, StreamExt};
+
+    let tag = pass.tag();
+    // No Welcome drain up front (#2160): each catch-up below drains first when its own read
+    // says a Welcome or a KeyPackage refill is pending for this device, the one rule every
+    // caller follows; concurrent ones share one drain (`drain_owed_welcomes`).
+
+    let dirs = crate::commands::ds_reads::conversations(state, user_id).await?;
     crate::diag!(
-        "[mls-backstop] {user_id}: {} conversation(s) checked, {} reconciled, {} self-updated",
+        "{tag} {user_id}: {} group(s), {} dm(s)",
+        dirs.group_ids.len(),
+        dirs.dm_ids.len()
+    );
+    // Regular groups: mls_group_id IS the group id. DMs: it IS the dm_channel_id.
+    let conversations: Vec<(&str, &str)> = dirs
+        .group_ids
+        .iter()
+        .map(|id| (id.as_str(), "group"))
+        .chain(dirs.dm_ids.iter().map(|id| (id.as_str(), "dm")))
+        .collect();
+
+    let reconciled = std::sync::atomic::AtomicUsize::new(0);
+    let reconciled_ref = &reconciled;
+    stream::iter(conversations.iter().copied())
+        .for_each_concurrent(SWEEP_CONCURRENCY, |(conversation_id, kind)| {
+            // Boxed: the catch-up is the largest future on the receive path.
+            Box::pin(async move {
+                if pass == Pass::Launch {
+                    if let Err(e) = crate::commands::messages::catch_up_mls_group_interleaved(
+                        state,
+                        conversation_id,
+                        user_id,
+                    )
+                    .await
+                    {
+                        crate::diag!("{tag} catch_up_mls_group for {kind} {conversation_id}: {e}");
+                    }
+                }
+                match reconcile_if_tree_drifted(state, conversation_id, user_id).await {
+                    Ok(true) => {
+                        reconciled_ref.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    Ok(false) => {}
+                    Err(e) => {
+                        crate::diag!("{tag} reconcile backstop for {kind} {conversation_id}: {e}");
+                    }
+                }
+            })
+        })
+        .await;
+
+    // Capped more sharply: migration is the sweep's most expensive step (#454 P4).
+    let mut migrations = 0usize;
+    // Capped so an overdue-everywhere device does not storm the log.
+    let mut self_updated = 0usize;
+    for (conversation_id, _) in &conversations {
+        if pass == Pass::Launch {
+            migrate_backstop(state, conversation_id, user_id, &mut migrations).await;
+        }
+        self_update_backstop(state, conversation_id, user_id, &mut self_updated).await;
+    }
+
+    let report = BackstopReport {
+        checked: conversations.len(),
+        reconciled: reconciled.into_inner(),
+        self_updated,
+    };
+    crate::diag!(
+        "{tag} {user_id}: {} conversation(s) checked, {} reconciled, {} self-updated, {} migrated",
         report.checked,
         report.reconciled,
-        report.self_updated
+        report.self_updated,
+        migrations
     );
     Ok(report)
 }
@@ -219,36 +298,6 @@ fn pre_seal_check_due(
         checked.insert(conversation_id.to_string(), (now, membership_version));
     }
     due
-}
-
-/// One conversation's full sweep pass. Ordering is load-bearing:
-///
-/// 1. **Catch up** via the interleaved path, so nothing sealed before a membership change is lost.
-/// 2. **Reconcile backstop** (#430 P1, #1412), before migration so the roster is settled.
-/// 3. **Migration backstop** — move to the hybrid suite if the whole roster can
-///    now follow (#454 P4).
-/// 4. **Self-update backstop** (#666), last: a migration already records the rotation.
-///
-/// Best-effort throughout.
-async fn sweep_conversation(
-    state: &Arc<AppState>,
-    conversation_id: &str,
-    user_id: &str,
-    kind: &str,
-    self_updates: &mut usize,
-    migrations: &mut usize,
-) {
-    if let Err(e) =
-        crate::commands::messages::catch_up_mls_group_interleaved(state, conversation_id, user_id)
-            .await
-    {
-        crate::diag!("[mls-sweep] catch_up_mls_group for {kind} {conversation_id}: {e}");
-    }
-    if let Err(e) = reconcile_if_tree_drifted(state, conversation_id, user_id).await {
-        crate::diag!("[mls-sweep] reconcile backstop for {kind} {conversation_id}: {e}");
-    }
-    migrate_backstop(state, conversation_id, user_id, migrations).await;
-    self_update_backstop(state, conversation_id, user_id, self_updates).await;
 }
 
 /// Post-quantum suite migration for a single conversation (#454 P4).

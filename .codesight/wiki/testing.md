@@ -746,6 +746,10 @@ convergence assertions.
 faults are pure harness-layer perturbations (`delivery_submit` consumes them; the
 gap helper writes directly to the shared LOG handle).
 
+## The concurrent launch sweep (`flows/concurrent_sweep.rs`, #2161)
+
+The sweep catches up to 8 conversations up at once. The tests pin what the serial loop gave for free: with ten conversations exactly eight replays are in flight together (parked at `Point::ReplayStarted`) and the command does not return while one is still parked (fails on the serial sweep); the migration (2) and self-update (3) budgets are spent exactly across two sweeps; only the trees whose roster rows were dropped are reconciled; a re-add Welcome that lands while the sweep is replaying its group waits behind that replay and loses nothing; a Welcome for a group the sweep is joining by external commit (branch stored, unconfirmed, so it replays nothing) waits on the group's MLS lock and nothing else (fails with that lock removed from the drain's apply); catch-ups that end together each owe a Welcome poll but fetch once (fails without `AppState::owed_welcome_drain`); and two groups re-joined while the sweep and two membership wakes run together finish under a timeout (no lock cycle). `flows/sweep_bench.rs` is the bench (`--ignored`): `DsLatency::set(ms)` in the harness delays every DS request and reports the serial depth, and a probe measures the longest `local_db` wait during the sweep.
+
 ## The adversarial recovery suite (`flows/adversarial.rs`)
 
 These scenarios follow the backend-core doctrine: each tries to *create* an

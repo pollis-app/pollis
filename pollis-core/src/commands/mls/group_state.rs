@@ -60,9 +60,11 @@ pub mod rendezvous {
         CatchUpWaiting,
         /// An MLS group lock is held by someone else; this caller is about to wait for it.
         MlsLockContended,
+        /// An outermost catch-up found a Welcome poll owed; it has not yet started the drain.
+        OwedDrainChecked,
     }
 
-    const POINTS: usize = 11;
+    const POINTS: usize = 12;
 
     static ARMED: Mutex<[Option<mpsc::UnboundedSender<Release>>; POINTS]> =
         Mutex::new([const { None }; POINTS]);

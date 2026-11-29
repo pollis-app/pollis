@@ -361,7 +361,10 @@ async fn catch_up_interleaved(
     Ok(meta)
 }
 
-/// The drain a pass asked for ([`PassOutcome::DrainFirst`]). Failures are logged; the catch-up
+/// The drain a pass asked for ([`PassOutcome::DrainFirst`]): the poll is owed, and the one
+/// owed-poll drain runs it (`mls::drain_owed_welcomes`, single-flight per process), so passes
+/// that ask at once (the sweep's concurrent catch-ups) share one drain whose fetch was made
+/// after each of them asked, instead of each draining. Failures are logged there; the catch-up
 /// goes ahead, as it always did after a failed drain.
 ///
 /// Type-erased: a drain replays the groups its Welcomes replace through this same catch-up.
@@ -370,12 +373,10 @@ fn drain_welcomes_now<'a>(
     user_id: &'a str,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
     Box::pin(async move {
-        let device_id = state.device_id.lock().await.clone();
-        if let Some(ref did) = device_id {
-            if let Err(e) = crate::commands::mls::poll_mls_welcomes_inner(state, user_id, did).await {
-                crate::diag!("[ingest] poll_mls_welcomes before the catch-up: {e}");
-            }
-        }
+        state
+            .welcome_poll_owed
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::commands::mls::drain_owed_welcomes(state, user_id).await;
     })
 }
 
