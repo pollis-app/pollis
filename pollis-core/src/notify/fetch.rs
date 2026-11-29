@@ -400,13 +400,15 @@ async fn push_fetch(
     user_id: &str,
     handle: &str,
 ) -> Result<Option<pollis_api::devices::PushFetchResponse>, Reason> {
+    // The cursors this device owes, as every catch-up read carries them (#2160). Read in a
+    // statement of its own: it takes the `device_id` lock the body below holds while built.
+    let advance = crate::commands::messages::owed_cursor::to_carry(state).await;
     let body = pollis_api::devices::PushFetchBody {
         handle: handle.to_string(),
         user_id: Some(user_id.to_string()),
         device_id: state.device_id.lock().await.clone(),
         count_key_packages_in_suite: Some(crate::commands::mls::ds_reads::welcome_drain_suite()),
-        // The cursors this device owes, as every catch-up read carries them (#2160).
-        advance: crate::commands::messages::owed_cursor::to_carry(state).await,
+        advance,
     };
     match crate::commands::mls::ds_client::ds_post_json::<pollis_api::devices::PushFetchBody>(state, &body).await {
         Ok(resp) => {

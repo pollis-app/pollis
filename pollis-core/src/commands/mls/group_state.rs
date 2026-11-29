@@ -2564,9 +2564,11 @@ async fn report_applied_epoch(state: &Arc<AppState>, mls_group_id: &str, user_id
     if !retention_report_due(last, (generation, epoch), std::time::Instant::now()) {
         return;
     }
-    let state = Arc::clone(state);
+    let task_state = Arc::clone(state);
     let user_id = user_id.to_string();
-    tokio::spawn(async move {
+    // Tracked (`spawn_background`), so a host that settles waits for it.
+    state.spawn_background(async move {
+        let state = task_state;
         let taken = super::ds_client::ds_report_commit_since(
             &state,
             &key.1,
