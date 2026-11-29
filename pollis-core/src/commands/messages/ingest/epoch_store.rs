@@ -27,7 +27,8 @@ use super::{open_and_persist, EnvelopeRow, Ingested, OneEnvelope};
 use crate::commands::mls::{DecryptFailure, DecryptFailureKind, MlsDecryptor, NoDecryptor};
 
 /// Most envelopes one transaction stores. Keeps the write lock a notification extension waits on
-/// (its `busy_timeout`) to tens of milliseconds, and lets other users of the local DB in between.
+/// (its `busy_timeout`) to tens of milliseconds. Only another process gets in between chunks: this
+/// process's `local_db` lock is held for the whole epoch run.
 pub(crate) const CHUNK: usize = 200;
 
 /// Which caller is storing a run, for the log (and the harness's faults).
@@ -121,16 +122,20 @@ pub(in crate::commands::messages) fn store_epoch_run(
         return unbatched(conn, mls_group_id, run, user_id, is_dm);
     }
     let mut stored = StoredRun::default();
+    // Whether any chunk committed, even one whose envelopes were all already held (and so added
+    // nothing to `stored`): after that, a group that stops loading holds the epoch.
+    let mut committed_any = false;
     let chunk_len = chunk_len();
     for chunk in run.chunks(chunk_len) {
         match run_chunk(conn, mls_group_id, chunk, user_id, is_dm, site) {
             ChunkRun::Committed(committed) => {
+                committed_any = true;
                 stored.absorb(committed);
                 note_stored(chunk);
             }
             // Only the first chunk can find these: the group cannot change under the guard.
-            ChunkRun::Unreadable if stored.is_empty() => return EpochStore::Unreadable,
-            ChunkRun::NoGroup if stored.is_empty() => return EpochStore::NoGroup,
+            ChunkRun::Unreadable if !committed_any => return EpochStore::Unreadable,
+            ChunkRun::NoGroup if !committed_any => return EpochStore::NoGroup,
             ChunkRun::Unreadable | ChunkRun::NoGroup => {
                 crate::diag!(
                     "[ingest] ERROR {mls_group_id} ({site:?}): the group stopped loading mid-run \
@@ -147,6 +152,7 @@ pub(in crate::commands::messages) fn store_epoch_run(
                 for one in chunk.chunks(1) {
                     match run_chunk(conn, mls_group_id, one, user_id, is_dm, site) {
                         ChunkRun::Committed(committed) => {
+                            committed_any = true;
                             stored.absorb(committed);
                             note_stored(one);
                         }
@@ -177,12 +183,6 @@ pub(in crate::commands::messages) fn store_epoch_run(
         }
     }
     EpochStore::Stored(stored)
-}
-
-impl StoredRun {
-    fn is_empty(&self) -> bool {
-        self.delivered.is_empty() && self.failed.is_empty()
-    }
 }
 
 /// Whether a run may batch: only from an autocommit connection, so its `COMMIT` is the one that

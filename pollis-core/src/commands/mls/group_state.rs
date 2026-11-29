@@ -1854,7 +1854,9 @@ async fn process_one_generation<'h>(
     }
 
     // Clear a commit left dangling by an interrupted submit: had it landed, the replay would have adopted it (#411).
-    {
+    // #2174: not after a hold. The replay stopped short of the commits, so a staged commit may
+    // have landed (a won commit whose sweep could not store) and only the next pass adopts it.
+    if !held {
         let guard = state.local_db.lock().await;
         if let Some(db) = guard.as_ref() {
             if clear_dangling_commit(db.conn(), mls_group_id, generation) {
