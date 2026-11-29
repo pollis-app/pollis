@@ -515,7 +515,7 @@ async fn a_failed_commit_in_the_pre_merge_sweep_keeps_the_won_commit_staged() {
     clear_ingest_faults();
     want.push("swept after the hold".to_string());
     assert_once("bob", &bob.fetch_channel_messages(&channel).await, &want);
-    assert_eq!(epoch_of(&bob, &group).await.1, false, "the staged commit was never adopted");
+    assert!(!epoch_of(&bob, &group).await.1, "the staged commit was never adopted");
     assert!(epoch_of(&bob, &group).await.0 > before);
 
     // A rotation, a reconcile and a migration still work, each with a one-off sweep failure.
