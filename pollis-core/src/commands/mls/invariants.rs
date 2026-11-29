@@ -245,9 +245,139 @@ pub fn lineage_adoption(
     LineageAdoption::Adopt
 }
 
+/// Whether a catch-up pass may go without reading its group's pending commits (#2160): only when
+/// that read could change nothing. `bound` is the log head the pass's envelope read carried
+/// (`(generation, epoch)`, the epoch the next commit would be built from); `at` is where the
+/// local group stands; `pending_commit` and `unconfirmed_branch` are read under the `local_db`
+/// guard that loaded the group.
+///
+/// The read can change nothing exactly when no commit row at or past `at` is below the bound (the
+/// replay applies none, [`ReplayBound::admits`](super::ReplayBound::admits)) and the bound opens
+/// no newer lineage (no generation hop on this pass,
+/// [`ReplayBound::allows_generation_beyond`](super::ReplayBound::allows_generation_beyond)).
+/// Never without a bound (an older DS, a replay that ingests nothing), and never while this
+/// device has a commit of its own staged or holds a join branch the log has not confirmed:
+/// both are settled by what that read returns.
+///
+/// Kani proves: a skip implies a bound, no staged commit, no unconfirmed branch, no admissible
+/// commit and no hop.
+pub fn may_skip_commit_fetch(
+    bound: Option<(i64, u64)>,
+    at: (i64, u64),
+    pending_commit: bool,
+    unconfirmed_branch: bool,
+) -> bool {
+    let Some(bound) = bound else {
+        return false;
+    };
+    if pending_commit || unconfirmed_branch {
+        return false;
+    }
+    let admits_next = at < bound;
+    let opens_newer_lineage = bound.0 > at.0;
+    !admits_next && !opens_newer_lineage
+}
+
+/// Whether a catch-up pass may go without draining this device's Welcomes first (#2160), from
+/// what its own read says is pending: no Welcome addressed to this device anywhere, a last-resort
+/// KeyPackage held, and a pool of at least `pool_target`, i.e. a drain that would apply nothing
+/// and refill nothing (`key_packages::drain_wants_refill(false, ..)` is false). Any field the DS
+/// did not answer (an older DS, a failed count) means drain, as before.
+///
+/// Kani proves: a skip implies `Some(false)`, `Some(true)` and a full pool.
+pub fn may_skip_welcome_drain(
+    welcome_pending: Option<bool>,
+    unclaimed_key_packages: Option<i64>,
+    has_last_resort: Option<bool>,
+    pool_target: i64,
+) -> bool {
+    match (welcome_pending, unclaimed_key_packages, has_last_resort) {
+        (Some(false), Some(unclaimed), Some(true)) => unclaimed >= pool_target,
+        _ => false,
+    }
+}
+
+/// Whether the GroupInfo backstop may go without its own read (#2160): the pass already read the
+/// published head (`prefetched`, `None` when it read none or none exists) and it is at or past
+/// where the group now stands (`local`), so the published GroupInfo is not stale. The log's
+/// GroupInfo only moves forward, so a head read earlier in the pass is still at or past `local`.
+pub fn group_info_backstop_may_skip(prefetched: Option<(i64, u64)>, local: (i64, u64)) -> bool {
+    matches!(prefetched, Some(published) if published >= local)
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// #2160: the commit read is skipped only when it could change nothing.
+    #[kani::proof]
+    fn commit_fetch_skip_only_when_nothing_could_apply() {
+        let has_bound: bool = kani::any();
+        let bound = (kani::any::<i8>() as i64, kani::any::<u8>() as u64);
+        let at = (kani::any::<i8>() as i64, kani::any::<u8>() as u64);
+        let pending: bool = kani::any();
+        let unconfirmed: bool = kani::any();
+        let bound = has_bound.then_some(bound);
+        if may_skip_commit_fetch(bound, at, pending, unconfirmed) {
+            let b = bound.unwrap();
+            assert!(!pending && !unconfirmed);
+            // No commit row at or past `at` in this lineage is below the bound.
+            let row_epoch: u64 = kani::any::<u8>() as u64;
+            kani::assume(row_epoch >= at.1);
+            assert!(!((at.0, row_epoch) < b));
+            // No newer lineage for the hop to adopt.
+            assert!(!(b.0 > at.0));
+        }
+        if bound.is_none() {
+            assert!(!may_skip_commit_fetch(bound, at, pending, unconfirmed));
+        }
+    }
+
+    /// Without the staged-commit gate the property fails: the harness has teeth.
+    fn may_skip_commit_fetch_mutant(bound: Option<(i64, u64)>, at: (i64, u64), _pending: bool) -> bool {
+        bound.is_some_and(|b| !(at < b) && !(b.0 > at.0))
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn commit_fetch_skip_mutant_refuted() {
+        let bound = Some((kani::any::<i8>() as i64, kani::any::<u8>() as u64));
+        let at = (kani::any::<i8>() as i64, kani::any::<u8>() as u64);
+        let pending: bool = kani::any();
+        if may_skip_commit_fetch_mutant(bound, at, pending) {
+            assert!(!pending);
+        }
+    }
+
+    /// #2160: the Welcome drain is skipped only when the DS answered "nothing pending, pool full,
+    /// last resort held".
+    #[kani::proof]
+    fn welcome_drain_skip_only_when_nothing_to_do() {
+        let pending: Option<bool> = if kani::any() { Some(kani::any()) } else { None };
+        let unclaimed: Option<i64> = if kani::any() { Some(kani::any::<i8>() as i64) } else { None };
+        let last_resort: Option<bool> = if kani::any() { Some(kani::any()) } else { None };
+        let target: i64 = kani::any::<u8>() as i64;
+        if may_skip_welcome_drain(pending, unclaimed, last_resort, target) {
+            assert!(pending == Some(false));
+            assert!(last_resort == Some(true));
+            assert!(unclaimed.is_some_and(|n| n >= target));
+        }
+    }
+
+    /// Skipping on the pool alone (ignoring the last-resort package) is refuted.
+    fn may_skip_welcome_drain_mutant(pending: Option<bool>, unclaimed: Option<i64>, target: i64) -> bool {
+        pending == Some(false) && unclaimed.is_some_and(|n| n >= target)
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn welcome_drain_skip_mutant_refuted() {
+        let unclaimed: Option<i64> = Some(kani::any::<i8>() as i64);
+        let last_resort: Option<bool> = Some(kani::any());
+        if may_skip_welcome_drain_mutant(Some(false), unclaimed, 5) {
+            assert!(last_resort == Some(true));
+        }
+    }
 
     /// Fill a FIXED-SIZE stack array with symbolic bytes over the tiny domain
     /// `0..=1` — enough to exercise byte-equal and byte-unequal commits while
@@ -498,6 +628,65 @@ mod proofs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #2160: the commit-read skip, over every small position, against the two `ReplayBound`
+    /// rules it is the conjunction of.
+    #[test]
+    fn the_commit_fetch_is_skipped_only_when_nothing_could_apply() {
+        for bg in 0..3i64 {
+            for be in 0..4u64 {
+                for g in 0..3i64 {
+                    for e in 0..5u64 {
+                        let b = super::super::ReplayBound { generation: bg, epoch: be };
+                        let nothing = !b.admits(g, e) && !b.allows_generation_beyond(g);
+                        assert_eq!(may_skip_commit_fetch(Some((bg, be)), (g, e), false, false), nothing);
+                        // Never with a staged commit, an unconfirmed branch, or no bound.
+                        assert!(!may_skip_commit_fetch(Some((bg, be)), (g, e), true, false));
+                        assert!(!may_skip_commit_fetch(Some((bg, be)), (g, e), false, true));
+                        assert!(!may_skip_commit_fetch(None, (g, e), false, false));
+                    }
+                }
+            }
+        }
+        // At the head of the newest lineage: skipped. One commit behind: read.
+        assert!(may_skip_commit_fetch(Some((0, 4)), (0, 4), false, false));
+        assert!(!may_skip_commit_fetch(Some((0, 5)), (0, 4), false, false));
+        // A successor lineage opened: read (the hop needs it).
+        assert!(!may_skip_commit_fetch(Some((1, 0)), (0, 4), false, false));
+    }
+
+    /// #2160: the drain is skipped exactly when `drain_wants_refill(false, ..)` is false on a
+    /// full answer with no Welcome pending; any missing field drains.
+    #[test]
+    fn the_welcome_drain_is_skipped_only_when_it_would_do_nothing() {
+        let target = super::super::key_packages::POOL_TARGET;
+        for n in -1..(target + 3) {
+            for lr in [false, true] {
+                let refill = super::super::key_packages::drain_wants_refill(false, Some(n), Some(lr));
+                assert_eq!(may_skip_welcome_drain(Some(false), Some(n), Some(lr), target), !refill, "{n} {lr}");
+                assert!(!may_skip_welcome_drain(Some(true), Some(n), Some(lr), target));
+                assert!(!may_skip_welcome_drain(None, Some(n), Some(lr), target));
+                assert!(!may_skip_welcome_drain(Some(false), None, Some(lr), target));
+            }
+            assert!(!may_skip_welcome_drain(Some(false), Some(n), None, target));
+        }
+    }
+
+    /// #2160: the backstop's own read is skipped iff the head the pass read is present and not stale.
+    #[test]
+    fn the_group_info_backstop_skips_its_read_only_on_a_current_head() {
+        for pg in 0..3i64 {
+            for pe in 0..4u64 {
+                for lg in 0..3i64 {
+                    for le in 0..4u64 {
+                        let stale = super::super::group_state::group_info_is_stale(Some((pg, pe)), (lg, le));
+                        assert_eq!(group_info_backstop_may_skip(Some((pg, pe)), (lg, le)), !stale);
+                    }
+                }
+            }
+        }
+        assert!(!group_info_backstop_may_skip(None, (0, 0)), "no head read: read it");
+    }
 
     /// I6: a pending Welcome ALWAYS wins, so a fresh DM recipient never races its own Welcome.
     #[test]

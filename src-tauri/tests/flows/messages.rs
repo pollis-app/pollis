@@ -693,6 +693,9 @@ async fn envelope_cleanup_is_watermark_gated_and_never_ttl_gated() {
     alice.send_channel_message(&channel_id, "neg-hello-2").await;
     alice.fetch_channel_messages(&channel_id).await;
     bob.fetch_channel_messages(&channel_id).await;
+    // Each device's cursor rides on its next request (#2160).
+    alice.fetch_channel_messages(&channel_id).await;
+    bob.fetch_channel_messages(&channel_id).await;
     run_gc_sweep(&remote).await;
     assert_eq!(
         envelope_count(&remote, &channel_id).await,
@@ -723,6 +726,9 @@ async fn envelope_cleanup_is_watermark_gated_and_never_ttl_gated() {
     // Still reclaimable once both have fetched.
     bob.fetch_channel_messages(&channel_id).await;
     alice.send_channel_message(&channel_id, "fresh").await;
+    alice.fetch_channel_messages(&channel_id).await;
+    bob.fetch_channel_messages(&channel_id).await;
+    // Each device's cursor rides on its next request (#2160).
     alice.fetch_channel_messages(&channel_id).await;
     bob.fetch_channel_messages(&channel_id).await;
     run_gc_sweep(&remote).await;
@@ -1831,6 +1837,9 @@ async fn reactions_survive_envelope_collection() {
 
     alice.fetch_channel_messages(&channel_id).await;
     bob.fetch_channel_messages(&channel_id).await;
+    // Each device's cursor rides on its next request (#2160).
+    alice.fetch_channel_messages(&channel_id).await;
+    bob.fetch_channel_messages(&channel_id).await;
     let remote = crate::harness::writable_remote().await;
     run_gc_sweep(&remote).await;
     assert_eq!(
@@ -1925,6 +1934,8 @@ async fn a_real_send_assigns_a_delivery_sequence_and_advances_the_cursor() {
         .expect("a real send must land with a delivery sequence");
     assert!(s1 < s2, "sequences must increase: {s1} then {s2}");
 
+    bob.fetch_channel_messages(&channel_id).await;
+    // The cursor that read owes rides on bob's next request (#2160).
     bob.fetch_channel_messages(&channel_id).await;
 
     let cursor: Option<i64> = {

@@ -592,13 +592,23 @@ A placeholder proves a loss is *visible*; the suites also prove there is none.
 - **`flows/batched_ingest.rs`** (#2174): the chunked store's failure path.
   `test_hooks::end_ingest_transaction(user, RunSite, TxnEnd, skip, times)` ends a
   chunk's transaction under it (inside an envelope, between two, or at `COMMIT`)
-  the way SQLite does on a full disk; `set_ingest_chunk` shrinks the chunk so a
+  the way SQLite does on a full disk (`end_ingest_transaction_at` arms several
+  sites at once); `set_ingest_chunk` shrinks the chunk so a
   short test crosses boundaries. The tests cover a re-run mid-chunk, a failed DM
   commit (one delivered receipt each), an epoch that cannot store (it holds: no
   merge, no cursor move), a failure at epoch N with the commit to N+1 waiting, a
   real `SQLITE_FULL` (`PRAGMA max_page_count`), a kill mid-chunk (autocommit
   afterwards, the next write survives a relaunch), and a failing pre-merge sweep
-  (the won commit stays staged), then a rotation, a reconcile and a migration.
+  (the won commit stays staged), then a rotation, a reconcile and a migration; and
+  a fault lasting through the sweep and the next replay (the held pass keeps the
+  won commit staged: adopted afterwards, no external join).
+- **`flows/round_trips.rs`** (#2160): a steady receive and open read once (no Welcome drain,
+  no commit read, no cursor post) and owe their cursor, which the next read carries and which
+  survives a lock; a Welcome pending for a just-added device is drained before its first seal;
+  removed, re-added, then send; a blocked DM is never sealed or posted, either side; only a
+  text that names someone reads the roster; an older DS (`harness::DsPredates2160`, which strips
+  the new answer fields) gets the full path; the retention report goes out only when it moves
+  and again after an unlock.
 - **`flows/zero_loss.rs`**: each fault and kill point, then
   `zero_loss_soak_multi_device_multi_channel` — two users, three devices (one
   account on a desktop and a phone that is away for long stretches and catches up

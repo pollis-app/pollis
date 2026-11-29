@@ -1234,8 +1234,10 @@ pub async fn resolve_push_handle(
 /// catch-up and DM peer keys in ONE round trip (#1804).
 ///
 /// Answers exactly what the separate endpoints would, for the verified signing
-/// device: the same scoping, the same "not yours reads as unknown". Nothing is
-/// written; the client acks Welcomes and advances watermarks as it always has.
+/// device: the same scoping, the same "not yours reads as unknown". The one write is the
+/// delivery cursors the body carries (`advance`, #2160), applied by the catch-up exactly as
+/// `/v1/watermarks/advance` applies them, for the signing device only; the client still acks
+/// Welcomes itself.
 pub async fn push_fetch(
     State(state): State<AppState>,
     req: RawRequest,
@@ -1302,14 +1304,19 @@ async fn push_fetch_answer(
         want_dm,
         want_roster: false,
         want_membership_version: false,
+        // The same pending answer and owed cursors a catch-up carries (#2160).
+        pending_in_suite: parsed.count_key_packages_in_suite.filter(|_| want_envelopes),
+        want_blocked: false,
+        advance: parsed.advance.clone(),
         user_id: None,
         device_id: None,
     };
+    // The pool is counted once (#2160): the catch-up counts it for its `pending`, and the Welcome
+    // read reports that same count. Only when the catch-up did not (not a member, so it answered
+    // nothing) is it counted here.
     let welcomes = async {
         if want_welcomes {
-            crate::reads::welcomes_answer(state, who, parsed.count_key_packages_in_suite)
-                .await
-                .map(Some)
+            crate::reads::welcomes_answer(state, who, None).await.map(Some)
         } else {
             Ok(None)
         }
@@ -1317,6 +1324,15 @@ async fn push_fetch_answer(
     let catch_up = crate::directory::catch_up_answer(state, &who.user_id, &who.device_id, &catch_up_body);
     let (welcomes, catch_up) = tokio::join!(welcomes, catch_up);
     let catch_up = catch_up?;
+    let mut welcomes = welcomes;
+    if let (Ok(Some(w)), Some(suite)) = (welcomes.as_mut(), parsed.count_key_packages_in_suite) {
+        let (unclaimed, last_resort) = match catch_up.pending {
+            Some(p) => (p.unclaimed_key_packages, p.has_last_resort_key_package),
+            None => crate::account_reads::key_package_pool(state, &who.user_id, &who.device_id, suite).await,
+        };
+        w.unclaimed_key_packages = unclaimed;
+        w.has_last_resort_key_package = last_resort;
+    }
     // The peers whose keys the DM ingest re-verifies (TOFU), read here so it needs no
     // second round trip. Only for a DM this user is in.
     if kind == "dm" && catch_up.authorized {

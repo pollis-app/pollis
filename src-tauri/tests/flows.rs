@@ -88,6 +88,8 @@ mod push_hold;
 mod read_sync;
 #[path = "flows/rejoin.rs"]
 mod rejoin;
+#[path = "flows/round_trips.rs"]
+mod round_trips;
 #[path = "flows/rich_push.rs"]
 mod rich_push;
 #[path = "flows/share.rs"]

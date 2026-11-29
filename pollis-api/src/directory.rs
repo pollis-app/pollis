@@ -39,12 +39,66 @@ pub struct CatchUpBody {
     /// that predates it.
     #[serde(default)]
     pub want_membership_version: bool,
+    /// Also say whether anything is pending for THIS device (#2160): its undelivered Welcomes,
+    /// across all conversations, and its KeyPackage pool in this suite. Answered only with
+    /// `want_envelopes`, on [`CatchUpResponse::pending`]. Ignored by a DS that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_in_suite: Option<i64>,
+    /// For a DM, also say whether the caller and another member block each other (#2160), on
+    /// [`CatchUpResponse::blocked`]. Ignored for groups and by a DS that predates it.
+    #[serde(default)]
+    pub want_blocked: bool,
+    /// This device's delivery cursors still owed to the DS (#2160), applied before the
+    /// envelopes are read, each exactly as `/v1/watermarks/advance` applies one (the same
+    /// membership check and `MAX` upsert). At most [`MAX_ADVANCES`]. A DS that predates the
+    /// field ignores it and answers [`CatchUpResponse::advanced`] with `None`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub advance: Vec<WatermarkAdvance>,
     /// No-auth (dev/test) path only; ignored when the DS enforces auth, though
     /// still signature-bound.
     #[serde(default)]
     pub user_id: Option<String>,
     #[serde(default)]
     pub device_id: Option<String>,
+}
+
+/// Most cursors one request may carry in [`CatchUpBody::advance`].
+pub const MAX_ADVANCES: usize = 64;
+
+/// One owed delivery cursor (#2160): what a `/v1/watermarks/advance` body says.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WatermarkAdvance {
+    pub conversation_id: String,
+    /// The device whose cursor this is, as on the watermark body. With auth on, the DS refuses
+    /// one that is not the signing device, exactly as the watermark endpoint does, so a cursor
+    /// owed by one device can never move another's.
+    pub device_id: String,
+    /// The cursor (#1087).
+    pub last_seq: i64,
+    /// The legacy column only, as on the watermark body.
+    pub last_fetched_at: String,
+}
+
+/// What is pending for the requesting device (#2160), read with the log head.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DevicePending {
+    /// An undelivered Welcome addresses this device, in any conversation: exactly whether
+    /// `/v1/welcomes/fetch` would return one, read in the same log-DB statement as `head`.
+    pub welcome_pending: bool,
+    /// As [`crate::reads::FetchWelcomesResponse::unclaimed_key_packages`]; `None` when the
+    /// count failed.
+    #[serde(default)]
+    pub unclaimed_key_packages: Option<i64>,
+    /// As [`crate::reads::FetchWelcomesResponse::has_last_resort_key_package`].
+    #[serde(default)]
+    pub has_last_resort_key_package: Option<bool>,
+}
+
+/// The `(generation, epoch)` of the GroupInfo the log holds for a group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupInfoHead {
+    pub generation: i64,
+    pub epoch: i64,
 }
 
 /// What kind of thing the requested id turned out to name.
@@ -92,6 +146,23 @@ pub struct CatchUpResponse {
     /// tree before sealing.
     #[serde(default)]
     pub membership_version: Option<i64>,
+    /// What is pending for this device (#2160). `None` unless `pending_in_suite` and
+    /// `want_envelopes` (or from a DS that predates the field): the client then drains.
+    #[serde(default)]
+    pub pending: Option<DevicePending>,
+    /// The published GroupInfo's position, read in the same statement as `head` (#2160).
+    /// `None` when there is none, when `pending_in_suite` was not asked, or from an older DS.
+    #[serde(default)]
+    pub group_info_head: Option<GroupInfoHead>,
+    /// For a DM with `want_blocked`: whether the caller and another member block each other,
+    /// in either direction (#2160). `None` otherwise, and from an older DS.
+    #[serde(default)]
+    pub blocked: Option<bool>,
+    /// How many of [`CatchUpBody::advance`] the DS processed, from the front (#2160): each one
+    /// applied, or refused exactly as the watermark endpoint refuses it. `Some` from every DS
+    /// that knows the field, even for an empty list; `None` from an older DS.
+    #[serde(default)]
+    pub advanced: Option<u32>,
 }
 
 /// A position in the commit log: the next epoch a commit in `generation` would

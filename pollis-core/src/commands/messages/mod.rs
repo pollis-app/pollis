@@ -10,6 +10,7 @@ mod ingest;
 pub(crate) mod ingest_guard;
 pub mod news;
 pub(crate) mod loss;
+pub(crate) mod owed_cursor;
 mod outbox;
 pub(crate) mod pending_change;
 pub mod persisted;
@@ -139,7 +140,7 @@ pub use types::{
 
 pub use send::{send_message, send_message_with_id, send_message_with_preview};
 pub use send::test_hooks;
-pub(crate) use send::direct_mentions;
+pub(crate) use send::{direct_mentions, Mentions};
 pub(crate) use send::{enqueue_message, EnqueueOutcome};
 
 pub use outbox::{
@@ -180,7 +181,7 @@ pub use search::{
 };
 
 pub use ingest::{
-    catch_up_mls_group_interleaved, catch_up_mls_group_interleaved_from, PrefetchedCatchUp,
+    catch_up_mls_group_before_seal, catch_up_mls_group_interleaved, ConversationMeta,
     ingest_channel_envelopes, ingest_channel_envelopes_inner,
     ingest_dm_envelopes, ingest_dm_envelopes_inner,
 };
