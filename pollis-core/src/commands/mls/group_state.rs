@@ -60,11 +60,16 @@ pub mod rendezvous {
         CatchUpWaiting,
         /// An MLS group lock is held by someone else; this caller is about to wait for it.
         MlsLockContended,
+        /// The unlock's background device-cert heal is spawned; no DS call made yet (#2185).
+        UnlockHealStarted,
+        /// Cross-signing material for a leaf verdict (a Welcome's tree, a replay's added
+        /// leaves) is loaded; no verdict taken yet (#2185).
+        LeafDirectoryLoaded,
         /// An outermost catch-up found a Welcome poll owed; it has not yet started the drain.
         OwedDrainChecked,
     }
 
-    const POINTS: usize = 12;
+    const POINTS: usize = 14;
 
     static ARMED: Mutex<[Option<mpsc::UnboundedSender<Release>>; POINTS]> =
         Mutex::new([const { None }; POINTS]);
@@ -413,6 +418,8 @@ pub(crate) async fn external_join_group_inner(
     user_id: &str,
 ) -> crate::error::Result<()> {
     const MAX_JOIN_ATTEMPTS: u32 = 5;
+    // #2185: the join grafts this device's leaf; the unlock's cert heal lands first.
+    super::cert_heal::settled(state).await;
     for attempt in 0..MAX_JOIN_ATTEMPTS {
         match external_join_attempt(state, conversation_id, user_id).await? {
             ExternalJoinResult::Joined => return Ok(()),
@@ -1606,6 +1613,9 @@ async fn process_one_generation<'h>(
         pending_commit,
         unconfirmed,
     );
+    // #2185: taken BEFORE the snapshot carries the cross-signing rows. If the unlock's cert heal
+    // was running then, a flag is decided again after it, on rows read after it.
+    let heal_pending = super::cert_heal::pending(state);
     let snapshot = if skip_fetch {
         nothing_pending(mls_group_id, generation, initial_epoch)
     } else {
@@ -1700,6 +1710,8 @@ async fn process_one_generation<'h>(
             IdentityDirectory::new(Vec::new())
         }
     };
+    #[cfg(feature = "test-harness")]
+    rendezvous::park(rendezvous::Point::LeafDirectoryLoaded).await;
 
     // 3. Apply in epoch order; uncertified grafted leaves (#1161 H4) are flagged and evicted later, never refused.
     let mut flagged: Vec<(AddedLeaf, i64, String, FlagKind)> = Vec::new();
@@ -1848,7 +1860,7 @@ async fn process_one_generation<'h>(
     }
 
     if !flagged.is_empty() {
-        report_uncertified_leaves(state, mls_group_id, user_id, flagged).await;
+        report_uncertified_leaves(state, mls_group_id, user_id, flagged, heal_pending).await;
     }
 
     // A commit removed our leaf (staged as such, or proven by openmls refusing
@@ -2446,7 +2458,20 @@ async fn report_uncertified_leaves(
     mls_group_id: &str,
     user_id: &str,
     flagged: Vec<(AddedLeaf, i64, String, FlagKind)>,
+    heal_pending: Option<super::cert_heal::HealHandle>,
 ) {
+    // #2185: verdicts made on rows read while the unlock's cert heal was running are taken
+    // again after it, so a cert the heal fixed neither alarms nor evicts.
+    let flagged = match heal_pending {
+        Some(heal) => {
+            heal.await;
+            reverify_flagged(state, user_id, flagged).await
+        }
+        None => flagged,
+    };
+    if flagged.is_empty() {
+        return;
+    }
     for (leaf, epoch, reason, kind) in &flagged {
         // #1127: an `Unverifiable` leaf is not evidence; alarming would let a committer manufacture alarms.
         if !kind.alarms() {
@@ -2470,6 +2495,29 @@ async fn report_uncertified_leaves(
         mls_group_id.to_string(),
         user_id.to_string(),
     ));
+}
+
+/// [`report_uncertified_leaves`]' second look: each flagged leaf against a freshly loaded
+/// directory. A directory that cannot be loaded keeps every flag (fail closed).
+async fn reverify_flagged(
+    state: &Arc<AppState>,
+    user_id: &str,
+    flagged: Vec<(AddedLeaf, i64, String, FlagKind)>,
+) -> Vec<(AddedLeaf, i64, String, FlagKind)> {
+    let mut users: Vec<String> = flagged.iter().map(|(leaf, ..)| leaf.user_id.clone()).collect();
+    users.sort();
+    users.dedup();
+    let Ok(directory) = super::reconcile::load_pinned_identities(state, &users, user_id).await else {
+        return flagged;
+    };
+    flagged
+        .into_iter()
+        .filter_map(|(leaf, epoch, _, _)| {
+            let verdict =
+                directory.leaf_verdict(&leaf.user_id, &leaf.device_id, &leaf.signature_key, leaf.scheme);
+            flag_for(verdict).map(|(reason, kind)| (leaf, epoch, reason, kind))
+        })
+        .collect()
 }
 
 /// One `uncertified_mls_leaf` `security_event` (shown on the Security page); best-effort.
