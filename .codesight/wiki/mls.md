@@ -1471,10 +1471,12 @@ current generation through the one being joined is unreadable, `StoredGroup::fir
 a join never moves the device off a lineage it still owes envelopes on), `join_from_welcome`,
 `create_mls_group_in_suite`, `forget_local_mls_group_at` / `forget_unconfirmed_branch`,
 `maybe_advance_generation` (`stored_successor`: an unreadable successor anywhere before the first
-readable one stops the hop) and `adopt_undrainable_joins`, the decrypt hook (`MlsDecryptor::open` →
+readable one stops the hop) and `adopt_undrainable_joins` (`welcomes::adoptable`: no adoption while
+any lineage from the recorded generation through the joined one is unreadable), the decrypt hook (`MlsDecryptor::open` →
 `NoDecryptor::Unreadable`: the epoch counts as not reached; a direct decrypt reports
-`DecryptFailureKind::GroupUnreadable`, never "no local group"), and history import (a chunk naming
-an unreadable group is held: nothing written, no ack, fetched again later). `has_local_group` is
+`DecryptFailureKind::GroupUnreadable`, never "no local group"), and history import (an unreadable group
+counts as held: the copied rows are decrypted text that touch no MLS state, so its history lands and
+the transfer is never stalled by it; before #2158 they were dropped as "no group"). `has_local_group` is
 `Loaded` only. Guard:
 `every_stored_group_load_goes_through_stored_group_read` fails any new `MlsGroup::load` outside
 `provider.rs`.

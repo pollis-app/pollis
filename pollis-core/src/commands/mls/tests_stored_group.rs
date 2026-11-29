@@ -521,3 +521,30 @@ fn an_external_join_never_leaves_an_unreadable_lineage_behind() {
     assert_eq!(StoredGroup::first_unreadable(&db, conv, 1).map(|(g, _)| g), Some(0), "gen 0 is behind gen 1");
     assert_eq!(StoredGroup::first_unreadable(&db, conv, 0).map(|(g, _)| g), Some(0));
 }
+
+/// A Welcome into a later lineage is adopted over an empty predecessor only when nothing in
+/// between is unreadable: gen 0 absent, gen 1 unreadable, gen 2 joined stays put (#2158).
+#[test]
+fn a_welcome_is_never_adopted_past_an_unreadable_lineage() {
+    let conv = "01JADOPTPASTUNREADABLE0000";
+    let tree_key = |g: i64| {
+        let mut key = LABEL_TREE.to_vec();
+        key.extend_from_slice(&serde_json::to_vec(&super::generation::mls_group_id(conv, g)).unwrap());
+        key.extend_from_slice(&openmls_traits::storage::CURRENT_VERSION.to_be_bytes());
+        key
+    };
+    let db = make_db();
+    for g in [1, 2] {
+        create_mls_group_in_suite(&PollisProvider::new(&db), conv, g, "alice", "alice_dev", CS_PQ).unwrap();
+    }
+    assert!(matches!(load_stored_group_at(&db, conv, 0), StoredGroup::Absent));
+    db.execute(
+        "UPDATE mls_kv SET value = ?2 WHERE scope = x'' AND key = ?1",
+        rusqlite::params![tree_key(1), DAMAGED_COMPACT],
+    )
+    .unwrap();
+    assert_eq!(super::welcomes::adoptable(&db, conv, 2), None, "gen 1 unreadable: no adoption");
+    db.execute("DELETE FROM mls_kv WHERE scope = x'' AND key = ?1", [tree_key(1)]).unwrap();
+    assert_eq!(super::welcomes::adoptable(&db, conv, 2), Some(0), "gen 1 gone: adopt over gen 0");
+    assert_eq!(super::welcomes::adoptable(&db, conv, 0), None, "not a later lineage");
+}
