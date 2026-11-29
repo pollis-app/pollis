@@ -223,6 +223,9 @@ async fn a_catch_up_that_times_out_midway_loses_nothing() {
 #[serial]
 async fn a_lost_cursor_report_redelivers_without_a_loss() {
     wipe().await;
+    // Only a DS that predates carried cursors (#2160) is still sent a separate report; the
+    // carried case is `round_trips::a_catch_up_answer_lost_after_it_landed_loses_nothing`.
+    let _old = crate::harness::DsPredates2160::on();
     let mut alice = TestClient::new().await;
     let alice_p = alice.sign_up("zl-alice@test.local").await;
     let mut bob = TestClient::new().await;

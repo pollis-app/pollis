@@ -135,7 +135,9 @@ async fn an_unreadable_group_holds_everything_until_it_reads_again() {
     let (alice, bob, group_id, channel_id) = two_members("Unreadable").await;
     let good = tree_row(&bob, &group_id).await.expect("bob's tree row");
     let head = ds_head_epoch(&group_id).await;
-    let bob_cursor = cursor(&channel_id, bob.user_id()).await;
+    // What bob had handled before the damage: his cursor may reach the DS up to here (it is
+    // owed, #2160, and rides on his next request), never past it.
+    let handled = newest_seq(&channel_id).await;
 
     let damaged = [0x00u8, 0x01, 0xff, 0xff, 0xff];
     set_tree_row(&bob, &group_id, &damaged).await;
@@ -159,8 +161,9 @@ async fn an_unreadable_group_holds_everything_until_it_reads_again() {
     assert!(placeholders(&msgs).is_empty(), "no placeholder for a held envelope: {msgs:#?}");
     assert_eq!(tree_row(&bob, &group_id).await.as_deref(), Some(&damaged[..]), "rows kept as they were");
     assert_eq!(ds_head_epoch(&group_id).await, head, "no join or commit over the group");
-    assert_eq!(cursor(&channel_id, bob.user_id()).await, bob_cursor, "the cursor did not move");
-    assert!(bob_cursor.is_none_or(|c| c < sealed));
+    let held_at = cursor(&channel_id, bob.user_id()).await;
+    assert!(held_at.is_none_or(|c| c <= handled), "the cursor did not pass the held envelope: {held_at:?}");
+    assert!(handled < sealed);
 
     // A build that reads the rows again delivers what was held.
     set_tree_row(&bob, &group_id, &good).await;

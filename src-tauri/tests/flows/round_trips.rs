@@ -12,7 +12,8 @@
 //! - The retention high-water is posted when it moves, not on every pass.
 
 use crate::harness::{
-    ds_request_mark, ds_requests_since, wipe, writable_remote, DsPredates2160, TestClient, TEST_PIN,
+    arm_ds_fault, clear_ds_fault, ds_request_mark, ds_requests_since, wipe, writable_remote, DsFault,
+    DsPredates2160, TestClient, TEST_PIN,
 };
 use serde_json::json;
 use serial_test::serial;
@@ -320,4 +321,42 @@ async fn the_retention_report_goes_out_when_it_moves() {
     let (_, again) = paths_of(&alice, || alice.ingest_channel(&channel)).await;
     assert!(count(&paths, REPORT) + count(&again, REPORT) >= 1, "moved: {paths:?} {again:?}");
     assert_eq!(count(&again, REPORT), 0, "then not again: {again:?}");
+}
+
+/// A catch-up read that carried owed cursors lands, then its answer is lost: the DS moved the
+/// cursors, the client still owes them. The next read sends them again (a no-op on the DS's
+/// `MAX`), every message arrives once, nothing shows as lost, and the cursor ends at the head.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_catch_up_answer_lost_after_it_landed_loses_nothing() {
+    let (alice, bob, _group, channel, _dm) = warm().await;
+    let bob_device = device_of(&bob).await;
+    alice.send_channel_message(&channel, "first").await;
+    bob.ingest_channel(&channel).await;
+    alice.send_channel_message(&channel, "second").await;
+
+    // This read carries the cursor for "first" and fetches "second"; its answer is lost.
+    arm_ds_fault(DsFault::CatchUpLandsThenTimesOut);
+    bob.activate();
+    let lost = pollis_core::commands::messages::ingest_channel_envelopes_inner(
+        &bob.state,
+        bob.user_id(),
+        &channel,
+    )
+    .await;
+    clear_ds_fault();
+    assert!(lost.is_err(), "the answer was lost: {lost:?}");
+
+    bob.ingest_channel(&channel).await;
+    bob.ingest_channel(&channel).await;
+    let msgs = bob.fetch_channel_messages(&channel).await;
+    let texts: Vec<&str> = msgs.iter().filter_map(|m| m["content"].as_str()).collect();
+    for t in ["first", "second"] {
+        assert_eq!(texts.iter().filter(|x| **x == t).count(), 1, "{t} once: {texts:?}");
+    }
+    assert!(
+        !msgs.iter().any(|m| m["undecryptable"].as_bool() == Some(true)),
+        "nothing shows as lost: {msgs:#?}"
+    );
+    assert_eq!(ds_cursor(&channel, bob.user_id(), &bob_device).await, Some(head_seq(&channel).await));
 }

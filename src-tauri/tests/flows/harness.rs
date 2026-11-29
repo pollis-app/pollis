@@ -117,9 +117,12 @@ pub(crate) enum DsFault {
     SendTimesOutUnlanded,
     /// The envelope list arrives, then the commit fetch times out.
     CatchUpTimesOutMidway,
-    /// A catch-up read (which carries the owed cursors, #2160) lands, then its answer is
-    /// lost: the cursors moved on the DS, the client still owes them and sends them again.
+    /// Everything decrypts, then the cursor report times out. Only a pass against a DS that
+    /// predates carried cursors (#2160) still posts one.
     WatermarkTimesOut,
+    /// A catch-up read (which carries the owed cursors, #2160) lands, then its answer is lost:
+    /// the cursors moved on the DS, the client still owes them and sends them again.
+    CatchUpLandsThenTimesOut,
     /// #1735: one device-list read fails with a 503 (a transient DS error).
     DevicesReadUnavailable,
     /// #1735: a history-transfer request lands, then its answer is lost (504).
@@ -739,10 +742,11 @@ async fn inject_message_fault(
             take_ds_fault();
             timeout()
         }
-        Some(DsFault::WatermarkTimesOut)
-            if path == pollis_api::messages::WatermarkBody::PATH
-                || path == pollis_api::directory::CatchUpBody::PATH =>
-        {
+        Some(DsFault::WatermarkTimesOut) if path == pollis_api::messages::WatermarkBody::PATH => {
+            take_ds_fault();
+            timeout()
+        }
+        Some(DsFault::CatchUpLandsThenTimesOut) if path == pollis_api::directory::CatchUpBody::PATH => {
             let resp = next.run(req).await;
             if take_ds_fault().is_some() {
                 return timeout();
