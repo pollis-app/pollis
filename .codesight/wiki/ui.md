@@ -655,6 +655,20 @@ move the window to a target's index and await the commit, with a cancellation
 hook so an effect that re-runs abandons an in-flight reveal. Nothing else in the
 list may reach into the DOM for a row.
 
+**A jump lands at once, through the virtualizer (#2226).** Permalinks, search
+hits, saved messages and reply quotes all centre their row with `centreRow`
+(`virtualizer.scrollToIndex(i, { align: "center" })`), with the flash showing
+where it landed, as in Slack and Discord. The jump effect is a layout effect, so a
+row already in the overscan is centred before paint. It used to be a native smooth
+`scrollIntoView` from a passive effect, which the virtualizer knew nothing about:
+when a jump opened an anchored window, the target first rendered on the log's
+bottom edge (the old live-tail offset), and the glide started whenever the main
+thread was free, sometimes after the reader looked settled, so it read as the log
+moving on its own. In Modern the virtualizer's size compensation could also cut
+the glide short and leave the target off screen. The flash timer sits in a ref, not
+the effect: claiming the jump re-runs the effect, and a cleanup that cancelled the
+timer left the class on the row (a held tint under reduced motion).
+
 **`olderMessages` is deliberately still uncapped.** Truncating it would be the
 wrong trade — "history is bounded, not flaky" bounds what the *server* retains,
 not what a scrolled-back user can see — and windowing removes the reason to

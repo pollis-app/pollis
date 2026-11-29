@@ -6,6 +6,7 @@ import { MessageItem } from "./MessageItem";
 import { useMessageRenderContext } from "./useMessageRenderContext";
 import "./messageHighlight.css";
 import {
+  centreRow,
   estimateRowPx,
   findRow,
   loadMoreThresholdPx,
@@ -522,7 +523,7 @@ export const MessageList: React.FC<MessageListProps> = observer(({
       () => replyRevealRef.current !== token,
     ).then((el) => {
       if (el && replyRevealRef.current === token) {
-        el.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
+        centreRow(rowWindowRef.current, messageId);
       }
     });
     onScrollToMessageRef.current?.(messageId);
@@ -628,39 +629,56 @@ export const MessageList: React.FC<MessageListProps> = observer(({
       ? requestedJumpMessageId
       : null;
 
-  // Consume a pending jump once its row exists; reveal it first if off-window (#874).
-  useEffect(() => {
+  // The flash outlives the effect: claiming the jump clears `jumpTargetMessageId`, which re-runs
+  // it, and a cleanup that cancelled the timer left the class (a held tint under reduced motion).
+  const flashRef = useRef<{ el: HTMLElement; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const endFlash = useCallback(() => {
+    const flash = flashRef.current;
+    if (!flash) {
+      return;
+    }
+    flashRef.current = null;
+    clearTimeout(flash.timer);
+    flash.el.classList.remove("pollis-message-flash");
+    messageJumpStore.clearHighlight();
+  }, []);
+  useEffect(() => endFlash, [endFlash]);
+
+  // Consume a pending jump once its row exists; reveal it first if off-window (#874). A layout
+  // effect, so a row already rendered is centred before paint, never shown on the log's edge (#2226).
+  useLayoutEffect(() => {
     if (!jumpTargetMessageId) {
       return;
     }
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    const land = (el: HTMLElement) => {
+      if (!messageJumpStore.claimMessage(jumpTargetMessageId)) {
+        return;
+      }
+      centreRow(rowWindowRef.current, jumpTargetMessageId);
+      endFlash();
+      el.classList.add("pollis-message-flash");
+      flashRef.current = { el, timer: setTimeout(endFlash, HIGHLIGHT_MS) };
+    };
+    const rendered = findRow(rowWindowRef.current, jumpTargetMessageId);
+    if (rendered) {
+      land(rendered);
+      return;
+    }
     void revealRow(
       rowWindowRef.current,
       jumpTargetMessageId,
       "center",
       () => cancelled,
     ).then((el) => {
-      if (!el || cancelled) {
-        return;
+      if (el && !cancelled) {
+        land(el);
       }
-      if (!messageJumpStore.claimMessage(jumpTargetMessageId)) {
-        return;
-      }
-      el.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
-      el.classList.add("pollis-message-flash");
-      timer = setTimeout(() => {
-        el.classList.remove("pollis-message-flash");
-        messageJumpStore.clearHighlight();
-      }, HIGHLIGHT_MS);
     });
     return () => {
       cancelled = true;
-      if (timer) {
-        clearTimeout(timer);
-      }
     };
-  }, [jumpTargetMessageId, timeline.length]);
+  }, [jumpTargetMessageId, timeline.length, endFlash]);
 
   // Arrow-key log navigation; machine in utils/messageNav.ts.
 
