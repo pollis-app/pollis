@@ -23,6 +23,7 @@ import { HistoryOfferScreen } from "./components/HistoryTransfer/HistoryOfferScr
 import { AppearanceChoiceScreen } from "./components/Auth/AppearanceChoiceScreen";
 import { isFreshSignIn, needsAppearanceChoice } from "./utils/firstRunAppearance";
 import { isSupported } from "./utils/historyTransfer";
+import { updateWinsOverSession } from "./utils/launchChecks";
 import { ClientBlockedScreen } from "./components/ClientBlockedScreen";
 import type { ManagedInstallInfo, ClientPolicyStatus } from "./types";
 import * as api from "./services/api";
@@ -101,32 +102,39 @@ function MainApp() {
   const completeSignIn = useCallback(async (user: User) => {
     // Before the shell renders, so a shared OS account switches language at sign-in.
     await adoptUserLanguage(user.id);
-    try {
-      await api.initializeIdentity(user.id);
-    } catch (err) {
-      console.error("[App] Failed to initialize identity:", err);
-    }
+    // #2185: identity and preferences are independent, so they run together; each keeps its
+    // own try/catch, and `ready` still waits for initializeIdentity's Welcome joins.
+    const identityReady = (async () => {
+      try {
+        await api.initializeIdentity(user.id);
+      } catch (err) {
+        console.error("[App] Failed to initialize identity:", err);
+      }
+    })();
+    const preferencesRead = (async (): Promise<string | null> => {
+      try {
+        const json = await invoke<string>("get_preferences", { userId: user.id });
+        const prefs = {
+          accent_color: getPreference<string | undefined>(json, "accent_color", undefined),
+          background_color: getPreference<string | undefined>(json, "background_color", undefined),
+          font_size: getPreference<string | undefined>(json, "font_size", undefined),
+          shortcut_overrides: getPreference<{ [commandId: string]: string } | undefined>(
+            json,
+            "shortcut_overrides",
+            undefined,
+          ),
+        };
+        applyPreferences(prefs);
+        // Font size is device-local; the legacy remote field (if any) seeds it once.
+        applyDeviceFontSize(user.id, prefs);
+        return json;
+      } catch {
+        return null;
+      }
+    })();
+    const [, preferencesJson] = await Promise.all([identityReady, preferencesRead]);
     if (import.meta.env.DEV) {
       setupDebugDevices(user.id);
-    }
-    let preferencesJson: string | null = null;
-    try {
-      const json = await invoke<string>("get_preferences", { userId: user.id });
-      preferencesJson = json;
-      const prefs = {
-        accent_color: getPreference<string | undefined>(json, "accent_color", undefined),
-        background_color: getPreference<string | undefined>(json, "background_color", undefined),
-        font_size: getPreference<string | undefined>(json, "font_size", undefined),
-        shortcut_overrides: getPreference<{ [commandId: string]: string } | undefined>(
-          json,
-          "shortcut_overrides",
-          undefined,
-        ),
-      };
-      applyPreferences(prefs);
-      // Font size is device-local; the legacy remote field (if any) seeds it once.
-      applyDeviceFontSize(user.id, prefs);
-    } catch {
     }
     const askAppearance = needsAppearanceChoice(freshSignInRef.current, preferencesJson);
     freshSignInRef.current = false;
@@ -163,34 +171,50 @@ function MainApp() {
         }
       }
 
-      // Launch-time auto-update, skipped for package-manager installs and dev builds.
-      if (!import.meta.env.DEV && !opts?.skipUpdate) {
+      // Launch-time auto-update, skipped for package-manager installs and dev builds. It runs
+      // alongside the session reads (#2185); an available update still wins before anything.
+      const checkForUpdate = async (): Promise<boolean> => {
+        if (import.meta.env.DEV || opts?.skipUpdate) {
+          return false;
+        }
         const managed = await invoke<ManagedInstallInfo | null>(
           "detect_managed_install",
         ).catch(() => null);
-        if (!managed) {
-          const { check: checkUpdate } = await import("./bridge");
-          const update = await checkUpdate();
-          if (update) {
-            await invoke("mark_update_required");
-            setAppState("update-required");
-            return;
-          }
+        if (managed) {
+          return false;
         }
-      }
-
-      const session = await api.getSession();
-      if (session) {
+        const { check: checkUpdate } = await import("./bridge");
+        return !!(await checkUpdate());
+      };
+      const readSession = async () => {
+        const session = await api.getSession();
+        if (!session) {
+          return { session };
+        }
         // Revoked while offline: confirm registration; errors fall through.
         const stillRegistered = await api
           .isCurrentDeviceRegistered(session.user.id)
           .catch(() => true);
+        if (!stillRegistered || session.enrollmentRequired) {
+          return { session, stillRegistered };
+        }
+        return { session, stillRegistered, unlockState: await api.getUnlockState() };
+      };
+      const launch = await updateWinsOverSession(checkForUpdate, readSession);
+      if (launch.kind === "update") {
+        await invoke("mark_update_required");
+        setAppState("update-required");
+        return;
+      }
+
+      const { session, stillRegistered, unlockState } = launch.value;
+      if (session) {
         if (!stillRegistered) {
           deviceWasRevoked();
           return;
         }
 
-        if (session.enrollmentRequired) {
+        if (session.enrollmentRequired || !unlockState) {
           // Never enrolled (or keystore wiped): the gate comes first.
           setPendingEnrollmentUser(session.user);
           setAppState("enrollment-required");
@@ -198,7 +222,6 @@ function MainApp() {
         }
 
         // `is_unlocked` is in-memory; pre-PIN upgrades (`pin_set=false`) go to create.
-        const unlockState = await api.getUnlockState();
         if (unlockState.pin_set && !unlockState.is_unlocked) {
           setPendingPinUser(session.user);
           setAppState("pin-entry");

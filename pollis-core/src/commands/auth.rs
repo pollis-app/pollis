@@ -40,14 +40,33 @@ pub async fn initialize_identity(
     let device_id = state.device_id.lock().await.clone()
         .ok_or_else(|| anyhow::anyhow!("device_id not set — login incomplete"))?;
 
-    match crate::commands::mls::ensure_mls_key_package(state, &user_id, &device_id).await {
-        Ok(()) => crate::diag!("[identity] MLS key package ensured for {user_id} device {device_id}"),
-        Err(e) => crate::diag!("[identity] MLS key package error (non-fatal): {e}"),
+    // The full KeyPackage rotation runs on every login (#2185). Before the Welcome drain when
+    // the local DB is fresh this session or still owes one (the pool's private keys may be gone); otherwise
+    // right after it, in its background follow-up, under the refill lock.
+    let (db_open, rotation_owed) = {
+        let guard = state.local_db.lock().await;
+        let conn = guard.as_ref().map(|db| db.conn());
+        (conn.is_some(), crate::commands::mls::key_package_rotation_owed(conn))
+    };
+    let unlocked_as_user = state.unlock.lock().await.as_ref().is_some_and(|u| u.user_id == user_id);
+    let db_open_for_user = db_open && unlocked_as_user;
+    let fresh = state
+        .fresh_local_dbs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(&user_id);
+    let rotation = crate::commands::mls::KeyPackageRotation::for_login(db_open_for_user, fresh, rotation_owed);
+    if rotation == crate::commands::mls::KeyPackageRotation::Inline {
+        match crate::commands::mls::ensure_mls_key_package(state, &user_id, &device_id).await {
+            Ok(()) => crate::diag!("[identity] MLS key package ensured for {user_id} device {device_id}"),
+            Err(e) => crate::diag!("[identity] MLS key package error (non-fatal): {e}"),
+        }
     }
 
     // Re-process pending Welcomes: recovers membership after a local DB wipe. The unlock waits
-    // for the joins only; their self-updates and the KeyPackage top-up run on behind it (#1959).
-    match crate::commands::mls::poll_mls_welcomes_deferring(state, &user_id, &device_id).await {
+    // for the joins only; their self-updates, re-joins and the KeyPackage rotation or top-up run
+    // on behind it (#1959).
+    match crate::commands::mls::poll_mls_welcomes_deferring(state, &user_id, &device_id, rotation).await {
         Ok(()) => {}
         Err(e) => crate::diag!("[identity] poll_mls_welcomes (non-fatal): {e}"),
     }

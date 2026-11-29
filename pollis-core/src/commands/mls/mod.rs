@@ -1,5 +1,6 @@
 //! MLS commands, re-exported at `pollis_core::commands::mls::*`.
 
+pub(crate) mod cert_heal;
 mod delivery;
 mod device;
 pub(crate) mod ds_client;
@@ -56,12 +57,17 @@ pub(crate) use ds_client::ds_livekit_send_data_delivered;
 pub(crate) use ds_client::ds_livekit_identities;
 
 pub use key_packages::{ensure_mls_key_package, validate_key_package};
+pub use cert_heal::HealHandle;
+#[cfg(feature = "test-harness")]
+pub use cert_heal::wait_for_unlock_heal;
+pub(crate) use key_packages::{key_package_rotation_owed, mark_key_package_rotation_owed};
 // An uncertified-key KeyPackage: the flows suite's malicious-DS model.
 #[cfg(feature = "test-harness")]
 pub use key_packages::forge_key_package_for;
 
 pub use welcomes::{
     apply_welcome, poll_mls_welcomes, poll_mls_welcomes_deferring, poll_mls_welcomes_inner, reset_welcome_delivery,
+    KeyPackageRotation,
 };
 pub(crate) use welcomes::drain_owed_welcomes;
 #[cfg(feature = "test-harness")]
