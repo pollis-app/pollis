@@ -15,6 +15,8 @@ mod adversarial;
 mod attachment_dedup;
 #[path = "flows/auth.rs"]
 mod auth;
+#[path = "flows/batched_ingest.rs"]
+mod batched_ingest;
 #[path = "flows/bots.rs"]
 mod bots;
 #[path = "flows/bot_apps.rs"]

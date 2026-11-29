@@ -390,7 +390,8 @@ Three enforcement points, lowest layer first:
    `finalize_won_commit`: it decrypts every envelope of the closing epoch at the
    still-live keys (without moving watermarks) and only then merges. Once the
    commit is in the log the DS admits nothing more at that epoch, so this sweep
-   is complete. If the sweep fails twice the won commit stays STAGED (the next
+   is complete. It stores through the same chunked helper as the replay (#2174);
+   an envelope it cannot store fails the sweep. If the sweep fails twice the won commit stays STAGED (the next
    ingesting catch-up drains the epoch and adopts it from the log); a migration
    merges anyway with a loud log, because abandoning an opened successor
    lineage strands every member. Receipts for swept envelopes are owed with
@@ -597,6 +598,42 @@ it returns, so a process killed between the two used to leave the key spent and
 no row — the next pass hit `secret reuse` and wrote a placeholder for a message
 the device had fully received. A row that will not store is now a `failed`
 (storage) loss rather than a silent one.
+
+**Stored in chunks, never past an unstored row (#2174).** Both the per-epoch hook
+and the committer's pre-merge sweep store through one helper,
+`ingest::epoch_store::store_epoch_run`, so every path (receive, open, send
+catch-up, the cold sweep, the notification fetch, the committer) stores the same
+way. An epoch's run is written in chunks of up to `CHUNK` (200) envelopes, each
+one `BEGIN IMMEDIATE … COMMIT` (one sync at `synchronous=FULL` instead of one per
+envelope), with every envelope still in its own nested `OneEnvelope` savepoint and
+the run still in sealing order. The failure path is in the types:
+
+- `EpochTxn` borrows the `local_db` guard's connection for one chunk inside one
+  hook call and rolls back on drop (a panic included), so the shared connection is
+  in autocommit again before the hook returns; nothing is open across a commit
+  apply, a merge or an `.await`. The group is loaded inside the transaction.
+- A chunk's outcomes reach `newly_delivered` / `failed` only as a
+  `CommittedChunk`, which only a successful `COMMIT` returns.
+- After every envelope and before `COMMIT` the transaction must still be open
+  (SQLite rolls one back by itself on a full disk or an I/O error); a savepoint
+  that will not release, and an envelope that hits a storage error, fail the chunk
+  too, with the envelope rolled back rather than recorded as a loss. A failed
+  chunk is rolled back whole (ratchet included) and re-run one envelope per
+  transaction on a freshly loaded group, inside the same hook call.
+- An envelope even that cannot store makes the run `Held`: the hook returns
+  `EpochFlow::Hold`, the replay applies no further commit and makes no generation
+  hop, the epoch does not count as reached (so no cursor passes any envelope sealed
+  at it), and the next pass retries. The sweep returns `Err`, so
+  `sweep_before_merge` keeps the won commit staged.
+- A run entered on a connection already inside a transaction (never expected; a
+  `debug_assert`) stores one envelope at a time on that transaction, as before
+  #2174, and logs it. `OneEnvelope::release` reports a failed release, so that path
+  counts such an envelope as a `failed` (storage), never as opened.
+
+The per-envelope statements are `prepare_cached`, and each connection caches 64
+statements (`db::local::STATEMENT_CACHE`) so they do not evict `mls_storage`'s.
+Bench (the #2174 issue's harness, 500 envelopes into a 100k-message DB,
+`synchronous=FULL`, Apple M-series APFS, medians): 155 ms per-envelope → 22 ms.
 
 A lineage this device held before #1312 has no recorded join; its floor becomes
 one above the epoch the first catch-up after the upgrade started at
@@ -1449,8 +1486,9 @@ left. That per-message write is forward secrecy and must never be optimised
 away; `a_run_of_envelopes_loads_the_group_once` asserts it is still there.
 
 **A decryptor must never outlive its epoch.** A commit changes the group out from
-under a held copy. `ingest_group_envelopes_interleaved` opens one per `on_epoch`
-firing and drops it before the replay applies the next commit — the only correct
+under a held copy. `epoch_store::store_epoch_run` opens one per chunk of an
+`on_epoch` firing, inside the chunk's transaction, and drops it before the hook
+returns, so before the replay applies the next commit — the only correct
 lifetime. Anything longer decrypts against a superseded key schedule.
 
 ### Reading a stored group: `StoredGroup`, `GroupHead`, the compact tree (#2158)

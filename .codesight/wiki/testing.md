@@ -589,6 +589,21 @@ A placeholder proves a loss is *visible*; the suites also prove there is none.
   `tokio::spawn` and expect a panic. It found a real loss: the spent key was
   persisted while the row was not, and the next pass hit `SecretReuse`. Each
   envelope's decrypt and row now share one savepoint (`ingest::OneEnvelope`).
+- **`flows/batched_ingest.rs`** (#2174): the chunked store's failure path.
+  `test_hooks::end_ingest_transaction(user, RunSite, TxnEnd, skip, times)` ends a
+  chunk's transaction under it (inside an envelope, between two, or at `COMMIT`)
+  the way SQLite does on a full disk (`end_ingest_transaction_at` arms several
+  sites at once); `set_ingest_chunk` shrinks the chunk so a
+  short test crosses boundaries. The tests cover a re-run mid-chunk, a failed DM
+  commit (one delivered receipt each), an epoch that cannot store (it holds: no
+  merge, no cursor move), a failure at epoch N with the commit to N+1 waiting, a
+  real `SQLITE_FULL` (`PRAGMA max_page_count`), a kill mid-chunk (autocommit
+  afterwards, the next write survives a relaunch), and a failing pre-merge sweep
+  (the won commit stays staged), then a rotation, a reconcile and a migration; and
+  a fault lasting through the sweep and the next replay (the held pass keeps the
+  won commit staged: adopted afterwards, no external join); and a hold on a pass
+  that skips its commit fetch (#2160), whose carried cursor never passes the held
+  envelopes.
 - **`flows/round_trips.rs`** (#2160): a steady receive and open read once (no Welcome drain,
   no commit read, no cursor post) and owe their cursor, which the next read carries and which
   survives a lock; a Welcome pending for a just-added device is drained before its first seal;

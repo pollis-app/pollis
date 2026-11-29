@@ -14,6 +14,11 @@ const SCHEMA: &str = include_str!("local_schema.sql");
 /// How long a connection waits on another connection's write lock before `SQLITE_BUSY` (#1599).
 const BUSY_TIMEOUT_MS: u64 = 5_000;
 
+/// Cached prepared statements per connection (#2174). rusqlite's default is 16; the ingest's
+/// per-envelope statements and openmls storage's (`mls_storage`) together need more, and an
+/// eviction re-prepares on every envelope.
+const STATEMENT_CACHE: usize = 64;
+
 /// The local schema, for unit tests that need real tables.
 ///
 /// Prefer [`apply_local_schema`].
@@ -309,6 +314,7 @@ impl LocalDb {
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
         // A notification extension may hold a write on this file (#1599): wait, don't fail with SQLITE_BUSY.
         conn.busy_timeout(std::time::Duration::from_millis(BUSY_TIMEOUT_MS))?;
+        conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE);
         if !is_fresh {
             ensure_incremental_auto_vacuum(&conn)?;
         }
@@ -360,6 +366,7 @@ impl LocalDb {
         )?;
         conn.execute_batch(&format!("PRAGMA key = \"x'{}'\"", hex::encode(key)))?;
         conn.busy_timeout(std::time::Duration::from_millis(BUSY_TIMEOUT_MS))?;
+        conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE);
         let version: String = conn.query_row(
             "SELECT value FROM kv WHERE key = 'schema_version'",
             [],
