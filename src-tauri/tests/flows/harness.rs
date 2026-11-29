@@ -603,6 +603,14 @@ pub(crate) fn ds_requests_since(mark: usize, device: &str) -> Vec<String> {
         .collect()
 }
 
+/// Every path requested since `mark`, signed or not, in order.
+pub(crate) fn all_ds_requests_since(mark: usize) -> Vec<String> {
+    DS_REQUESTS.lock().expect("request log")[mark..]
+        .iter()
+        .map(|(_, p)| p.clone())
+        .collect()
+}
+
 /// Make `/v1/push/fetch` answer 404 (an older DS) until the guard drops.
 pub(crate) struct OldDeliveryService;
 

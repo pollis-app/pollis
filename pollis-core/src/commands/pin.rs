@@ -366,6 +366,16 @@ pub async fn set_pin(
         crate::commands::device_unlock::delete_slots(keystore, &user_id).await;
     }
 
+    // #2185: a PIN change while unlocked rewraps the SAME db_key, so the DB already open for this
+    // account stays open. Reopening it would end the open this login's background work (the
+    // cert heal, the deferred KeyPackage rotation) is scoped to, and stand that work down.
+    let same_unlock = state
+        .unlock
+        .lock()
+        .await
+        .as_ref()
+        .is_some_and(|u| u.user_id == user_id && u.db_key.as_slice() == db_key.as_slice());
+
     *state.unlock.lock().await = Some(UnlockState {
         user_id: user_id.clone(),
         db_key: db_key.clone(),
@@ -380,7 +390,14 @@ pub async fn set_pin(
     *state.media_server_token.lock().await =
         Some(crate::media_server::fresh_token());
 
-    let mls_was_empty = state.load_user_db_with_key(&user_id, &db_key).await?;
+    // Whether the DB is still open is read here, after the unlock write, not before it: a lock
+    // that lands in between closes the DB, and this then reopens it as a plain unlock would.
+    let already_open = same_unlock && state.local_db.lock().await.is_some();
+    let mls_was_empty = if already_open {
+        false
+    } else {
+        state.load_user_db_with_key(&user_id, &db_key).await?
+    };
     // Rich notifications (#1599): escrow or drop the key per the setting. Mobile only.
     crate::notify::escrow::refresh_after_unlock(state, &user_id, &db_key).await;
 
@@ -580,29 +597,10 @@ pub(crate) async fn finish_unlock(
     // Rich notifications (#1599): escrow or drop the key per the setting. Mobile only.
     crate::notify::escrow::refresh_after_unlock(state, &user_id, &db_key).await;
 
-    // Bind first, as in `set_pin`.
-    let device_id = state.device_id.lock().await.clone();
-    if let Some(device_id) = device_id {
-        if let Err(e) =
-            crate::commands::mls::ensure_device_cert(state, &user_id, &device_id).await
-        {
-            crate::diag!("[pin] unlock: ensure_device_cert failed (non-fatal): {e}");
-        }
-    }
-
-    // Fresh local DB: re-arm Welcome delivery, as in `set_pin`.
-    if mls_was_empty {
-        if let Err(e) = crate::commands::mls::reset_welcome_delivery(state, &user_id).await {
-            crate::diag!("[pin] unlock: reset_welcome_delivery failed (non-fatal): {e}");
-        }
-    }
-
-    // Re-sign certs behind `users.identity_version` (a sibling rotated identity). Best-effort.
-    if let Err(e) =
-        crate::commands::mls::resign_stale_device_certs(state, &user_id).await
-    {
-        crate::diag!("[pin] unlock: resign_stale_device_certs failed (non-fatal): {e}");
-    }
+    // Bind, re-arm Welcome delivery on a fresh DB, and re-sign stale sibling certs (#2185):
+    // inline unless this device provably published exactly these keys before, else in the
+    // background behind a handle every leaf-changing MLS step waits for (`mls::cert_heal`).
+    crate::commands::mls::cert_heal::run_for_unlock(state, &user_id, mls_was_empty).await;
 
     // Declare the attachment references sends before #1330 could not. Background.
     crate::commands::messages::spawn_attachment_ref_backfill(state, &user_id);

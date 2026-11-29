@@ -729,6 +729,8 @@ async fn unlock_never_resigns_a_revoked_sibling_device_cert() {
     )
     .await
     .expect("unlock");
+    // The re-sign runs behind the unlock in steady state (#2185).
+    alice.state.settle_background().await;
 
     let cert_state = |device_id: &'static str| {
         let conn = conn.clone();
