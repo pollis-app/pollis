@@ -54,6 +54,20 @@ export function findRow(
   );
 }
 
+/**
+ * Centre a message's row through the virtualizer, at once, as Slack and Discord land a jump
+ * (#2226). A native smooth `scrollIntoView` started late and outside the virtualizer: the row
+ * sat on the log's edge, then glided after the reader had settled, or the virtualizer's size
+ * compensation cut the glide short.
+ */
+export function centreRow(win: MessageRowWindow, messageId: string): void {
+  const index = win.indexOf(messageId);
+  if (index === undefined) {
+    return;
+  }
+  win.virtualizer.scrollToIndex(index, { align: "center" });
+}
+
 /** Frame cap so a row that never renders resolves null, not a hung promise. */
 const MAX_REVEAL_FRAMES = 30;
 
