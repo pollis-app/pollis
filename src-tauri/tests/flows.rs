@@ -104,6 +104,10 @@ mod stored_group;
 mod slack_import;
 #[path = "flows/vault.rs"]
 mod vault;
+#[path = "flows/sweep_bench.rs"]
+mod sweep_bench;
+#[path = "flows/concurrent_sweep.rs"]
+mod concurrent_sweep;
 #[path = "flows/zero_loss.rs"]
 mod zero_loss;
 // Needs the media command surface.
