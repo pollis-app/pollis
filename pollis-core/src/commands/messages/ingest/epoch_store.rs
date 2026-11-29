@@ -62,13 +62,19 @@ pub(in crate::commands::messages) enum EpochStore {
     Held(StoredRun),
 }
 
+/// `(conversation, envelope)` in the caller's per-conversation listing.
+pub(in crate::commands::messages) type At = (usize, usize);
+/// New inbound messages, in run order.
+pub(in crate::commands::messages) type Delivered = Vec<(At, String)>;
+/// Envelopes tried and not opened, with why.
+pub(in crate::commands::messages) type Failures = Vec<(At, DecryptFailure)>;
+
 /// The outcomes of the chunks that committed.
 #[derive(Default)]
 pub(in crate::commands::messages) struct StoredRun {
     /// New inbound messages, in run order.
-    delivered: Vec<((usize, usize), String)>,
-    /// Envelopes tried and not opened, with why.
-    failed: Vec<((usize, usize), DecryptFailure)>,
+    delivered: Delivered,
+    failed: Failures,
 }
 
 impl StoredRun {
@@ -87,9 +93,7 @@ impl StoredRun {
         }
     }
 
-    pub(in crate::commands::messages) fn into_parts(
-        self,
-    ) -> (Vec<((usize, usize), String)>, Vec<((usize, usize), DecryptFailure)>) {
+    pub(in crate::commands::messages) fn into_parts(self) -> (Delivered, Failures) {
         (self.delivered, self.failed)
     }
 }
