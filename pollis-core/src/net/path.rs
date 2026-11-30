@@ -915,9 +915,8 @@ mod tests {
     /// Pins are stable across selections and a reload from disk.
     #[test]
     fn guard_pinning_pins_and_persists() {
-        let dir = std::env::temp_dir().join(format!("pollis-guards-{}", std::process::id()));
-        let path = dir.join("overlay-guards.json");
-        let _ = std::fs::remove_file(&path);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("overlay-guards.json");
         let pool: Vec<RelayEndpoint> = (0..5)
             .map(|i| first_party(&format!("n{i}:9444"), "us-west-2", i as u8 + 1))
             .collect();
@@ -931,7 +930,6 @@ mod tests {
         }
         let reloaded = GuardBook::at(path.clone());
         assert_eq!(reloaded.guards_for(&pool, &usable, 1_000), first);
-        let _ = std::fs::remove_file(&path);
     }
 
     /// A guard that leaves the pool is replaced; the survivor keeps its pin.

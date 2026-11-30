@@ -76,6 +76,35 @@ pub fn is_safe_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// A private temp dir for the whole test process, removed when the process exits.
+///
+/// For process-global test state no single test owns (a data dir set once, the media cache
+/// root): a `static` `TempDir` is never dropped, so it would be left behind in TMPDIR.
+#[cfg(test)]
+pub(crate) fn process_temp_dir(prefix: &str) -> std::path::PathBuf {
+    static DIRS: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+    static AT_EXIT: std::sync::Once = std::sync::Once::new();
+
+    extern "C" fn remove_all() {
+        let dirs = DIRS.lock().unwrap_or_else(|p| p.into_inner());
+        for dir in dirs.iter() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    AT_EXIT.call_once(|| {
+        // SAFETY: registers a plain `extern "C"` function with no arguments.
+        unsafe { libc::atexit(remove_all) };
+    });
+    let dir = tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir()
+        .expect("create a private temp dir")
+        .keep();
+    DIRS.lock().unwrap_or_else(|p| p.into_inner()).push(dir.clone());
+    dir
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -28,13 +28,11 @@ static MEDIA_CACHE_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 /// Private tempdir parent of the test cache root, so a broken guard escapes only into it.
 #[cfg(test)]
-static TEST_CACHE_TEMP: OnceLock<tempfile::TempDir> = OnceLock::new();
+static TEST_CACHE_TEMP: OnceLock<PathBuf> = OnceLock::new();
 
 #[cfg(test)]
 pub(crate) fn test_cache_temp() -> &'static Path {
-    TEST_CACHE_TEMP
-        .get_or_init(|| tempfile::tempdir().expect("create private temp dir for the cache root"))
-        .path()
+    TEST_CACHE_TEMP.get_or_init(|| crate::util::process_temp_dir("pollis-media-cache"))
 }
 
 /// The one cache root every test shares; tests scope by user directory.

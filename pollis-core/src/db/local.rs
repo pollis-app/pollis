@@ -1267,13 +1267,12 @@ mod tests {
     ///
     /// `set_data_dir` is process-global: one shared dir, separated by user id.
     fn scratch_data_dir() -> &'static std::path::Path {
-        static DIR: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
-        let dir = DIR.get_or_init(|| {
-            let dir = tempfile::Builder::new().prefix("pollis-local-db").tempdir().expect("tempdir");
-            set_data_dir(dir.path());
+        static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        DIR.get_or_init(|| {
+            let dir = crate::util::process_temp_dir("pollis-local-db");
+            set_data_dir(&dir);
             dir
-        });
-        dir.path()
+        })
     }
 
     fn db_file(user_id: &str) -> std::path::PathBuf {
