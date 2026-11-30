@@ -572,7 +572,12 @@ fn spawn_search_index_maintenance(local_db: Arc<Mutex<Option<LocalDb>>>) {
             let Some(db) = guard.as_ref() else {
                 return;
             };
-            match crate::db::local::search_index_upkeep(db.conn(), &build) {
+            let started = std::time::Instant::now();
+            let upkeep = crate::db::local::search_index_upkeep(db.conn(), &build);
+            if let Ok(done) = &upkeep {
+                crate::diag!("[search] index upkeep: {done:?} in {}us", started.elapsed().as_micros());
+            }
+            match upkeep {
                 Ok(crate::db::local::SearchUpkeep::Skipped)
                 | Ok(crate::db::local::SearchUpkeep::Checked) => false,
                 Ok(crate::db::local::SearchUpkeep::Repaired) => {
