@@ -978,6 +978,15 @@ impl PushCaps {
     }
 }
 
+/// The tokens a send to `user_ids` would wake, as `(token, user_id)`: the fan-out's own read.
+pub async fn push_targets(conn: &Connection, user_ids: &[String]) -> anyhow::Result<Vec<(String, String)>> {
+    Ok(push_tokens(conn, user_ids)
+        .await?
+        .into_iter()
+        .map(|t| (t.token, t.user_id))
+        .collect())
+}
+
 /// One registered device a send may wake.
 struct PushTarget {
     token: String,
@@ -986,7 +995,9 @@ struct PushTarget {
     caps: PushCaps,
 }
 
-/// Every registered device of `user_ids`.
+/// Every registered device of `user_ids`, minus a token bound to a revoked device (#2259).
+///
+/// A LEFT JOIN, so a row with no device binding (pre-#1090) still counts.
 ///
 /// The handle is minted per RECIPIENT USER (#1122), so it names no conversation.
 async fn push_tokens(conn: &Connection, user_ids: &[String]) -> anyhow::Result<Vec<PushTarget>> {
@@ -994,8 +1005,9 @@ async fn push_tokens(conn: &Connection, user_ids: &[String]) -> anyhow::Result<V
     for chunk in user_ids.chunks(BIND_CHUNK) {
         let placeholders = placeholders(chunk.len(), 1);
         let sql = format!(
-            "SELECT token, platform, user_id, caps FROM push_token \
-             WHERE user_id IN ({placeholders})"
+            "SELECT t.token, t.platform, t.user_id, t.caps FROM push_token t \
+             LEFT JOIN user_device d ON d.device_id = t.device_id AND d.user_id = t.user_id \
+             WHERE t.user_id IN ({placeholders}) AND d.revoked_at IS NULL"
         );
         let params: Vec<libsql::Value> = chunk.iter().map(|u| u.clone().into()).collect();
         let mut rows = conn.query(&sql, params).await?;

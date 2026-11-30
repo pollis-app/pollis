@@ -43,7 +43,7 @@ mobile/app/index.tsx                           gate
 mobile/stores/*                                gate
 mobile/hooks/queries/*                         gate
 mobile/lib/native/*                            gate
-mobile/lib/session/*                           gate auth
+mobile/lib/session/*                           gate auth push-sign-out-release
 design/theme.ts                                theme-startup theme-live-switch profile-prefs tour
 design/messageFormat*                          message-formatting messaging pins
 mobile/theme/*                                 theme-startup theme-live-switch profile-prefs tour
@@ -173,6 +173,6 @@ mobile/app/self/saved.tsx                      empty-states
 mobile/app/approve-device.tsx                  copy-state
 mobile/app/invite/*                            copy-state deep-link
 mobile/app/m/*                                 deep-link
-mobile/lib/push/*                              notification-content push-account-switch
+mobile/lib/push/*                              notification-content push-account-switch push-sign-out-release
 mobile/lib/outbox*                             outbox rapid-send
 mobile/hooks/queries/pendingMessages.ts        outbox rapid-send messaging

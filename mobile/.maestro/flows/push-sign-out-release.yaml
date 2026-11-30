@@ -1,0 +1,60 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - fresh-account
+---
+# PUSH SIGN-OUT RELEASE (#2259) — signing out releases this phone's push token,
+# so the signed-out account's pushes stop reaching it.
+#
+# A signs in and registers, then signs out through the app. The core deletes the
+# token on the DS before it drops the session and logs the release to Diagnostics.
+# B then signs in on the same phone (no wipe in between) and registers the same
+# token. Diagnostics keeps both accounts' lines: A's release, then B's accepted
+# register, and no refusal.
+
+# --- A signs in; its token registers ---
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      FRESH: "push-release-a"
+- runFlow: ../subflows/push-registered.yaml
+- takeScreenshot: push-sign-out-release-01-a-registered
+
+# --- A signs out through the app ---
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "tab-self"
+- scrollUntilVisible:
+    element:
+      id: "btn-sign-out"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "btn-sign-out"
+- extendedWaitUntil:
+    visible:
+      id: "btn-confirm-sign-out"
+    timeout: 10000
+- tapOn:
+    id: "btn-confirm-sign-out"
+- extendedWaitUntil:
+    visible:
+      id: "screen-auth-email"
+    timeout: 30000
+
+# --- B signs in on the same phone, nothing wiped ---
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      FRESH: "push-release-b"
+      KEEP_STATE: "true"
+- runFlow: ../subflows/push-registered.yaml
+- extendedWaitUntil:
+    visible:
+      id: "text-diagnostics-preview"
+      text: "(?s).*\\[push\\] sign-out: push token released.*\\[push\\] token registered \\(install secret: yes\\).*"
+    timeout: 5000
+- assertNotVisible:
+    id: "text-diagnostics-preview"
+    text: "(?s).*\\[push\\] sign-out: push token (not released|release timed out).*"
+- takeScreenshot: push-sign-out-release-02-b-registered

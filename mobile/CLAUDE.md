@@ -1872,7 +1872,7 @@ Current state:
   installation id (keychain, after first unlock, this device only), never in an
   account's data, so the next account signed in on the phone (after a sign-out, a wipe
   or a reinstall that kept the token) can take the token over; a 403 is logged as a
-  token held for another account. Push covers backgrounded/closed delivery;
+  token held for another account. Signing out (and `wipe_local_data`) releases the token on the DS first (#2259, core `logout`; best-effort, logged to diagnostics when it fails), and `endSession()` calls `forgetPushRegistrations()` so whoever signs in next registers again (Maestro `flows/push-sign-out-release.yaml`). Push covers backgrounded/closed delivery;
   foreground delivery is the realtime path above. A tap is held
   (`lib/push/tapGate.ts`) until the device is past the PIN, and the tap that
   cold-started the app is picked up with `getLastNotificationResponse` (#1422):

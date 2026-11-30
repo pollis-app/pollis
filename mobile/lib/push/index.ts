@@ -140,6 +140,11 @@ const registrar = createPushRegistrar({
   },
 });
 
+/** Sign-out released this device's token on the DS (#2259), so whoever signs in next registers. */
+export function forgetPushRegistrations(): void {
+  registrar.forgetAll();
+}
+
 /** Permission + registration; never throws. `prompt` may fire the one-shot OS prompt (never at login). */
 export function ensurePushRegistration(
   userId: string,

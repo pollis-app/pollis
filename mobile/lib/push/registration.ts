@@ -24,6 +24,8 @@ export interface EnsureOptions {
 export interface PushRegistrar {
   ensure(userId: string, options?: EnsureOptions): Promise<string | null>;
   registeredToken(userId: string): string | undefined;
+  /** Sign-out released the token on the DS (#2259): the next sign-in must register again. */
+  forgetAll(): void;
 }
 
 /** The DS's 403 on `/v1/push-tokens` (#2219): the token is held for another account. */
@@ -107,6 +109,9 @@ export function createPushRegistrar(deps: RegistrationDeps): PushRegistrar {
     ensure,
     registeredToken(userId) {
       return registered.get(userId);
+    },
+    forgetAll() {
+      registered.clear();
     },
   };
 }

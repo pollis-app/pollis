@@ -86,6 +86,8 @@ mod push_dismiss;
 mod push_hold;
 #[path = "flows/push_token_switch.rs"]
 mod push_token_switch;
+#[path = "flows/push_token_release.rs"]
+mod push_token_release;
 #[path = "flows/read_sync.rs"]
 mod read_sync;
 #[path = "flows/rejoin.rs"]

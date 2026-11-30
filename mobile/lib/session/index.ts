@@ -10,9 +10,12 @@ import { clearAvatarCache } from "../avatarCache";
 import { clearAllDrafts } from "../drafts";
 import { discardAllShares, setShareTargetEnabled } from "../share/native";
 import { releaseAllShares } from "../share/pending";
+import { forgetPushRegistrations } from "../push";
 import { oncePerProcess, sweepPlaintext, tearDownSession } from "./teardown";
 
 export function endSession(): Promise<void> {
+  // The core released the push token on the way out (#2259); the next sign-in registers again.
+  forgetPushRegistrations();
   return tearDownSession({
     resetStore: appStore.logout,
     leaveSignedInScreens: () => {

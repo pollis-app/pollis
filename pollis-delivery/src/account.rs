@@ -522,6 +522,13 @@ async fn purge_device_state(tx: &Connection, actor: &str, device_id: &str) -> an
     )
     .await?;
     crate::history_transfer::purge_device(tx, actor, device_id).await?;
+    // #2259: a revoked or logged-out device's push tokens go with it, or the phone keeps
+    // getting the account's pushes.
+    tx.execute(
+        "DELETE FROM push_token WHERE user_id = ?1 AND device_id = ?2",
+        libsql::params![actor, device_id],
+    )
+    .await?;
     Ok(())
 }
 

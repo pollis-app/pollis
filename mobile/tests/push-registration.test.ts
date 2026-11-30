@@ -217,3 +217,20 @@ test("a 403 on the push-token route is named as a token held for another account
   assert.equal(isHeldElsewhere(new Error("ds_post /v1/push-tokens 500 Internal Server Error")), false);
   assert.equal(isHeldElsewhere(new Error("network")), false);
 });
+
+test("after sign-out released the token, the same account signing back in registers it again (#2259)", async () => {
+  const f = fake();
+  const r = createPushRegistrar(f.deps);
+
+  assert.equal(await r.ensure("alice", { prompt: false }), "ExponentPushToken[one]");
+  // Signed in again without a sign-out in between: nothing to send.
+  assert.equal(await r.ensure("alice", { prompt: false }), null);
+
+  r.forgetAll();
+  assert.equal(r.registeredToken("alice"), undefined);
+  assert.equal(await r.ensure("alice", { prompt: false }), "ExponentPushToken[one]");
+  assert.deepEqual(f.registered, [
+    ["alice", "ExponentPushToken[one]"],
+    ["alice", "ExponentPushToken[one]"],
+  ]);
+});

@@ -467,6 +467,7 @@ pub async fn wipe_remote(remote: &libsql::Connection, log: &libsql::Connection) 
         "attachment_lease",
         "attachment_removed",
         "attachment_object",
+        "push_token",
         "users",
     ];
     wipe_tables(remote, &main_tables).await?;

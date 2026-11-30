@@ -886,6 +886,12 @@ pub async fn logout(state: &Arc<AppState>, delete_data: bool) -> Result<()> {
     // Snapshot, not clear: the device-signed removal below needs it set.
     let device_id = state.device_id.lock().await.clone();
 
+    // #2259: release this install's push token while the session can still sign, before the
+    // device removal below and before the session is dropped. Best-effort.
+    if let (Some(uid), Some(_)) = (user_id.as_ref(), device_id.as_ref()) {
+        crate::commands::push::release_push_token(state, uid).await;
+    }
+
     // Device-signed removal FIRST, while the signer is still live. Best-effort.
     if delete_data {
         if let (Some(uid), Some(did)) = (user_id.as_ref(), device_id.as_ref()) {
@@ -979,7 +985,8 @@ pub async fn delete_account(
         }
     }
 
-    // Phase 2: one DS transaction; a half-deleted account is a corrupt state.
+    // Phase 2: one DS transaction; a half-deleted account is a corrupt state. It deletes every
+    // push token of the account too (#2259), so nothing is released separately.
     // It also withdraws the envelopes this account sent that may still be
     // waiting for someone (#1866): sealed, they name no sender for the DS to
     // match, so each is listed with its deletion capability.
@@ -1053,13 +1060,31 @@ pub(crate) const WIPED_USER_SLOTS: &[&str] = &[
     LOGIN_EMAIL_KEY,
     // The notification key escrow (#1599).
     crate::notify::escrow::ESCROW_SLOT,
+    // The push token sign-out releases (#2259).
+    crate::commands::push::PUSH_TOKEN_SLOT,
     // Biometric unlock (#1685): `device_unlock::SLOTS`, which a test holds this list to.
     "duk_meta",
     "db_key_duk",
     "account_id_key_duk",
 ];
 
+/// #2259: the first step of [`wipe_local_data`]. A live session releases its push token, as
+/// sign-out does. After `delete_account` there is no session left, and the DS already dropped
+/// the account's tokens.
+pub async fn release_active_push_token(state: &Arc<AppState>) {
+    if state.device_id.lock().await.is_none() {
+        return;
+    }
+    if let Some(uid) = crate::accounts::read_accounts_index()
+        .ok()
+        .and_then(|i| i.last_active_user)
+    {
+        crate::commands::push::release_push_token(state, &uid).await;
+    }
+}
+
 pub async fn wipe_local_data(state: &Arc<AppState>) -> Result<()> {
+    release_active_push_token(state).await;
     {
         // #2225: the DB close and the unlock drop change together.
         let _session = state.unlock_session.lock().await;

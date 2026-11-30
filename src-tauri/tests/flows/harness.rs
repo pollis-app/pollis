@@ -205,6 +205,8 @@ pub(crate) enum DsFault {
     TransferStatusStaleByOne,
     /// #1735: one chunk upload is answered 409 "not contiguous" (the old pre-check race).
     TransferPutNotContiguous,
+    /// #2259: sign-out's push-token release fails with a 503 before the DS stores anything.
+    PushReleaseUnavailable,
 }
 
 impl DsFault {
@@ -950,6 +952,10 @@ async fn inject_message_fault(
             resp
         }
         Some(DsFault::DevicesReadUnavailable) if path == pollis_api::account_reads::DevicesBody::PATH => {
+            take_ds_fault();
+            (axum::http::StatusCode::SERVICE_UNAVAILABLE, "simulated outage (test fault injection)").into_response()
+        }
+        Some(DsFault::PushReleaseUnavailable) if path == pollis_api::devices::ReleasePushTokenBody::PATH => {
             take_ds_fault();
             (axum::http::StatusCode::SERVICE_UNAVAILABLE, "simulated outage (test fault injection)").into_response()
         }
