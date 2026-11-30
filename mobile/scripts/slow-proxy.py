@@ -10,6 +10,12 @@ request the app makes becomes slow, but nothing is cut, so a send stays in fligh
 instead of failing. Remove the file and traffic flows at full speed again,
 including on connections that are already open.
 
+A Maestro flow flips the same switch itself with a plain request to the proxy,
+`GET http://127.0.0.1:<port>/slow` or `/fast` (scripts/slow-network.js under
+.maestro), which is how the iOS rapid-send flow holds a send in flight (#2220):
+the simulator routes the app through this proxy with HTTPS_PROXY in its launchd
+environment (maestro-run.sh), and the flow slows it only around the bursts.
+
 The emulator console's own `network delay` does not shape traffic on current
 emulator builds, which is why this exists. Test tooling only; it never ships.
 """
@@ -54,6 +60,17 @@ async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter)
         client_w.close()
         return
     method, target, version = parts[0], parts[1], parts[2]
+    if target in ("/slow", "/fast"):
+        # A control request addressed to the proxy itself, not proxied traffic.
+        if target == "/slow":
+            open(SWITCH, "a").close()
+        elif os.path.exists(SWITCH):
+            os.remove(SWITCH)
+        body = target[1:].encode("latin-1")
+        client_w.write(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s" % (len(body), body))
+        await client_w.drain()
+        client_w.close()
+        return
     if method.upper() == "CONNECT":
         host, _, port = target.rpartition(":")
         forward = b""

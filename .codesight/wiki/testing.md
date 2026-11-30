@@ -311,7 +311,7 @@ Lazy, process-wide singleton (`tokio::sync::OnceCell`) that owns:
 - `Config` — built by `Config::for_test`, which reads NOTHING from the
   environment since #987 (it used to require `TURSO_URL`/`TURSO_TOKEN` out of a
   CI-provisioned `.env.test`; there is no such field to fill any more).
-- A tempdir used for per-user SQLCipher files, installed with `db::local::set_data_dir`.
+- A data dir for the per-user database files and both libsql files, installed with `db::local::set_data_dir` (`harness::data_dir()`, `$TMPDIR/pollis-flows-<pid>-*`; a full run puts ~2.6 GB in it). It is removed when the process exits, failed and panicked tests included (an `atexit` handler); a run killed outside libtest's control (SIGKILL, Ctrl-C) leaves its dir, and the next run deletes every such dir whose pid is gone (#2215). The TUI harness's `World` removes its dir on drop.
 
 ### `TestClient`
 
@@ -720,8 +720,11 @@ relaunched while slowed, delivery. The shared burst subflow asserts message 1
 is still "sending" (the row's spoken label) before Send is tapped for message
 2, so the run fails instead of passing when the race was not reproduced. It
 failed at that second send on the pre-#1636 build and passed on the fix.
-`.maestro/flows/rapid-send.yaml` is the iOS path (a fresh group's slow first
-send, same guard); its timing on iOS is not proven.
+`.maestro/flows/rapid-send.yaml` is the iOS path, the same steps on the same
+proxy (#2220): `maestro-run.sh` routes the simulator through it with
+`HTTPS_PROXY` in the simulator's launchd environment (the `slow-network` tag),
+and the flow slows and restores it itself (`.maestro/scripts/slow-network.js`).
+A fresh group's first send is no longer slow enough to hold the race.
 One draft, one send (#2099): the core half is
 `one_message_id_handed_over_concurrently_is_delivered_once` in `flows/outbox.rs`
 (one id handed to two sends, a Retry and a drain at once: one envelope, one

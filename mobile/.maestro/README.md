@@ -123,11 +123,20 @@ The order:
    (`subflows/open-create-group.yaml`): the pill strip's "+" ends up past the
    screen edge once the account holds a few groups, and `groups`, which runs
    first, still drives the "+" sheet itself;
-5. **retries:** every failed flow runs once more, all in one more invocation,
+5. on iOS, the `slow-network` flows (`rapid-send`), in an invocation of their
+   own on the same account (#2220). The runner starts `scripts/slow-proxy.py`
+   per simulator (`SLOW_PORT_IOS` 8901, `SLOW_PORT_IPAD` 8902, `SLOW_DELAY_MS`
+   3000 per chunk while slowed) and routes the simulator's apps through it with
+   `HTTPS_PROXY` in its launchd environment, read by the core's HTTP client at
+   the app's next launch; the flow slows and restores the network itself
+   (`scripts/slow-network.js`), and the route is removed afterwards. On Android
+   they are skipped: the emulator can only be slowed when booted through the
+   proxy, which `scripts/maestro-rapid-send.sh` does;
+6. **retries:** every failed flow runs once more, all in one more invocation,
    on a new shared account (and setup again). A flow that passes then is a
    **flake**; one that fails twice **fails** the run (`RETRIES=0` turns it
    off);
-6. `locale-smoke`, when selected, through `scripts/maestro-locale-smoke.sh`
+7. `locale-smoke`, when selected, through `scripts/maestro-locale-smoke.sh`
    with `LOCALES` (default `ar zh hi`: right-to-left, CJK, an Indic script;
    `LOCALES=all` runs every catalogue). It sets the device language per
    locale, so it cannot share the session.
