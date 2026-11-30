@@ -65,6 +65,8 @@ pub async fn sync_rounds(state: &Arc<AppState>, user_id: &str, rounds: usize) ->
 pub struct SyncSnapshot {
     pub round: u64,
     pub tree: data::ConversationTree,
+    /// When the round began: its tree is no newer than this.
+    pub started: std::time::Instant,
 }
 
 /// **not** stop the task; call [`SyncLoop::cancel`].
@@ -96,11 +98,13 @@ pub fn spawn_loop(state: Arc<AppState>, user_id: String, cadence: Duration) -> S
         loop {
             tokio::select! {
                 _ = ticker.tick() => {
+                    let started = std::time::Instant::now();
                     match sync_once(&state, &user_id).await {
                         Ok(tree) => {
                             round += 1;
                             // No receiver means the UI is gone; shutdown will follow.
-                            let _ = snapshot_tx.send(Some(Arc::new(SyncSnapshot { round, tree })));
+                            let _ = snapshot_tx
+                                .send(Some(Arc::new(SyncSnapshot { round, tree, started })));
                         }
                         Err(e) => eprintln!("[sync] round for {user_id} failed: {e}"),
                     }

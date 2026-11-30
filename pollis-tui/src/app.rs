@@ -149,6 +149,9 @@ pub struct App {
     sync_loop: Option<sync::SyncLoop>,
     /// The last consumed sync round; a refresh tick never issues remote queries itself.
     last_sync_round: u64,
+    /// The sidebar tree was read after a change this app made (an accepted invite): a sync round
+    /// that started before then read the tree from before the change, so it does not replace it.
+    tree_read_after: Option<std::time::Instant>,
     /// Message pane height in rows, for page scrolling ([`Self::set_msg_viewport`]).
     msg_height: usize,
     /// Message pane width, for keeping the selection on screen.
@@ -184,6 +187,7 @@ impl App {
             approvals: ApprovalState::default(),
             sync_loop: None,
             last_sync_round: 0,
+            tree_read_after: None,
             msg_height: 0,
             msg_width: 80,
             sync_cadence,
@@ -193,6 +197,15 @@ impl App {
     /// The signed-in user's display name, if any (used by the header bar).
     pub fn identity(&self) -> Option<&str> {
         self.profile.as_ref().map(|p| p.username.as_str())
+    }
+
+    /// Whether the sync loop has finished a round the refresh tick has not consumed yet (used by
+    /// the e2e driver).
+    pub fn sync_round_waiting(&self) -> bool {
+        self.sync_loop
+            .as_ref()
+            .and_then(|l| l.snapshot.borrow().as_ref().map(|s| s.round))
+            .is_some_and(|round| round > self.last_sync_round)
     }
 
     /// The signed-in user's id, once verify-otp has run (used by the e2e driver).
@@ -1184,7 +1197,11 @@ impl App {
                     if snap.round > self.last_sync_round {
                         self.last_sync_round = snap.round;
                         let user_id = self.user_id();
-                        self.home.set_tree(snap.tree.clone(), &user_id);
+                        // #2269: a round already running at an accept would put its older tree
+                        // back until the next round.
+                        if self.tree_read_after.is_none_or(|after| snap.started >= after) {
+                            self.home.set_tree(snap.tree.clone(), &user_id);
+                        }
                         self.refresh_open().await;
                         self.home.refreshes = self.home.refreshes.wrapping_add(1);
                     }
@@ -1489,6 +1506,7 @@ impl App {
         match send::accept_invite(&self.state, &user_id, &invite.id).await {
             Ok(()) => {
                 self.status = Some(format!("Joined {}.", invite.group_name));
+                self.tree_read_after = Some(std::time::Instant::now());
                 self.refresh_tree().await;
                 self.land_on(&invite.group_id)
             }

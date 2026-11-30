@@ -309,7 +309,9 @@ react / thread driven by keystrokes, focus landing on a UI-started DM, and the
 hint bar on first entry), `tests/cli_args.rs` (the real binary's `--help` /
 `--version` / no-TTY behaviour with an empty environment), and
 `tests/ui_race_e2e.rs` (the same scenario with the rendezvous points forcing
-the recipient to lose the epoch-0 external-join race).
+the recipient to lose the epoch-0 external-join race), and
+`tests/ui_invite_accept_e2e.rs` (#2269: an accepted invite's group stays in the
+sidebar when the next refresh consumes a round that started before the accept).
 
 ## Sync model (M2, spec §6)
 
@@ -431,8 +433,9 @@ message surfaces within a frame:
 2. `main.rs`'s run loop is a `tokio::select!` over **{key input mpsc, a
    `UI_REFRESH` (750 ms) `tokio::time::interval`}**. A refresh tick (only while on
    Home) queues `Action::Refresh`; key input never blocks on a slow sync round.
-3. `Action::Refresh` re-runs `data::load_conversations` (rebuilding the sidebar,
-   preserving selection/expansion) and re-reads the open conversation's newest page,
+3. `Action::Refresh` takes the sync loop's newest unconsumed round and puts the tree
+   it enumerated in the sidebar (preserving selection/expansion) — except a round that
+   started before an invite accept, whose tree predates the joined group (#2269) — and re-reads the open conversation's newest page,
    merging it in with `merge_messages` (dedup by id, incoming wins) so scrollback and
    scroll position survive. The sync spinner advances one frame per refresh.
 4. On quit, `App::shutdown()` `cancel()`s the `SyncLoop` (letting the current round
