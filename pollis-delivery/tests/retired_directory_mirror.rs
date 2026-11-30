@@ -79,7 +79,7 @@ fn the_guard_would_catch_a_reintroduction() {
 async fn the_retired_tables_are_gone_from_the_schema() {
     let db = libsql::Builder::new_local(":memory:").build().await.unwrap();
     let conn = db.connect().unwrap();
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
 
     let mut present: Vec<String> = Vec::new();
     for table in RETIRED {

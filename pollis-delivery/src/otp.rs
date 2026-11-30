@@ -1007,7 +1007,7 @@ mod tests {
         let conn = db.conn().await.unwrap();
         // Turso has FK enforcement off; match it.
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         (dir, db, conn)
     }
 

@@ -18,8 +18,10 @@ split, that independence was paid for with ~22 hand-rolled `const SCHEMA` blocks
 across the DS's tests, which had drifted into eleven different `user_device`
 definitions and several `group_member` tables with no primary key — so those
 tests could create duplicate membership rows production rejects. DS tests now
-call `pollis_schema::apply::{main_db, log_db, single_db}` (the `libsql` feature,
-a dev-dependency) and run against exactly what ships. `pollis-device-cert` is
+call `pollis_delivery::db::apply_schema::{main_db, log_db, single_db}` and run
+against exactly what ships. The runner lives in the DS, not in `pollis-schema`
+(#2213): pollis-core depends on `pollis-schema` too, and a libsql-using feature
+there was unified into pollis-core's test binary by `cargo test --workspace`. `pollis-device-cert` is
 the same pattern for the device-cert wire format.
 
 Adding a migration: drop the numbered file in `pollis-schema/migrations/` (or

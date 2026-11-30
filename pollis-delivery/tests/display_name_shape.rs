@@ -14,7 +14,7 @@ const MARKUP: &str = "<img src=\"http://attacker.test/p.png\">";
 async fn fresh() -> common::TempDb {
     let db = common::TempDb::open("db.db").await;
     let conn = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     conn.execute_batch(
         "INSERT INTO users (id, email, username) VALUES ('admin-1','admin@x','admin');\
          INSERT INTO conversation (id, kind) VALUES ('grp-1','group');\

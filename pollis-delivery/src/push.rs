@@ -2110,7 +2110,7 @@ mod tests {
         let db = libsql::Builder::new_local(":memory:").build().await.unwrap();
         let conn = db.connect().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn
     }
 
@@ -2781,7 +2781,7 @@ mod tests {
         );
         {
             let c = db.conn().await.unwrap();
-            pollis_schema::apply::single_db(&c).await.unwrap();
+            crate::db::apply_schema::single_db(&c).await.unwrap();
             add_token(&c, "ExponentPushToken[carol]", "carol-1508").await;
         }
         let (url, seen) = fake_expo(200, serde_json::json!({ "data": [] })).await;
@@ -3013,7 +3013,7 @@ mod tests {
             crate::db::Db::connect_local(path.to_str().unwrap()).await.unwrap(),
         );
         let c = db.conn().await.unwrap();
-        pollis_schema::apply::single_db(&c).await.unwrap();
+        crate::db::apply_schema::single_db(&c).await.unwrap();
         for sql in [
             "INSERT INTO conversation (id, kind) VALUES ('d1', 'dm')",
             "INSERT INTO dm_channel (id, created_by) VALUES ('d1', 'alice-1734')",
@@ -3285,7 +3285,7 @@ mod tests {
                 .unwrap(),
         );
         let c = db.conn().await.unwrap();
-        pollis_schema::apply::single_db(&c).await.unwrap();
+        crate::db::apply_schema::single_db(&c).await.unwrap();
         let mut sql = String::from(
             "INSERT INTO conversation (id, kind) VALUES ('g-2182', 'group');
              INSERT INTO groups (id, name, owner_id) VALUES ('g-2182', 'G', 'u0');

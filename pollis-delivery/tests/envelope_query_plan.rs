@@ -12,7 +12,7 @@ mod common;
 /// The real schema and indexes: the plan is a property of the indexes.
 async fn db() -> common::TempDb {
     let db = common::TempDb::open("plan.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap())
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap())
         .await
         .expect("schema");
     db

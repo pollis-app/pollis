@@ -12,7 +12,7 @@ async fn conn() -> Connection {
     let c = db.connect().unwrap();
     // Production parity: Turso runs with foreign keys off.
     c.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-    pollis_schema::apply::single_db(&c).await.unwrap();
+    pollis_delivery::db::apply_schema::single_db(&c).await.unwrap();
     c
 }
 

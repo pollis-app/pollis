@@ -88,7 +88,7 @@ async fn the_scrub_replaces_ip_shaped_names_and_leaves_ordinary_ones() {
 async fn a_security_event_note_is_redacted_on_write_not_refused() {
     let db = common::TempDb::open("db.db").await;
     let conn = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     conn.execute_batch("INSERT INTO users (id, email, username) VALUES ('u1','u1@x','u1');")
         .await
         .unwrap();

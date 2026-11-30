@@ -21,7 +21,7 @@ const FLOOR: &str = r#"{"v":1,"minimum":{"macos":"1.17.0","android-play":"1.0.21
 /// A database with the schema: `request-otp` writes the mailbox's limits.
 async fn schema_db(file: &str) -> common::TempDb {
     let db = common::TempDb::open(file).await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap())
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap())
         .await
         .expect("schema");
     db

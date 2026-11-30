@@ -22,7 +22,7 @@ const STALE: &str = pollis_delivery::messages::DEFAULT_WATERMARK_STALE_MODIFIER;
 async fn fresh() -> common::TempDb {
     let db = common::TempDb::open("db.db").await;
     let conn = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     // Channel `c1` of group `g1`: alice (a1) and bob (b1); mallory is not a member.
     conn.execute_batch(
         "INSERT INTO conversation (id, kind) VALUES ('c1', 'channel');

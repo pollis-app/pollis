@@ -18,7 +18,7 @@ const MY_DEVICE: &str = "d-me";
 async fn log_db() -> common::TempDb {
     let db = common::TempDb::open("log.db").await;
     let conn = db.conn().await.expect("conn");
-    pollis_schema::apply::log_db(&conn).await.expect("log schema");
+    pollis_delivery::db::apply_schema::log_db(&conn).await.expect("log schema");
     db
 }
 

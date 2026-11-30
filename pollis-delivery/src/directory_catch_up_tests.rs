@@ -231,7 +231,7 @@ async fn state() -> (tempfile::TempDir, AppState) {
         .await
         .unwrap();
     let conn = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&conn).await.unwrap();
+    crate::db::apply_schema::single_db(&conn).await.unwrap();
     let mut sql = String::from(
         "INSERT INTO conversation (id, kind) VALUES ('g', 'group');
          INSERT INTO groups (id, name, owner_id) VALUES ('g', 'G', 'alice');

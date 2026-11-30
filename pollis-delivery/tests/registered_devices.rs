@@ -12,7 +12,7 @@ mod common;
 async fn db_with_devices(rows: &[(&str, &str, Option<&str>)]) -> common::TempDb {
     let db = common::TempDb::open("db.db").await;
     let conn = db.conn().await.expect("conn");
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     for (user_id, _, _) in rows {
         conn.execute(
             "INSERT OR IGNORE INTO users (id, email, username) VALUES (?1, ?1 || '@x', ?1)",

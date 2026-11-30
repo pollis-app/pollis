@@ -719,7 +719,7 @@ mod added_identities_tests {
         let conn = db.connect().unwrap();
         // Turso has FK enforcement off; match it.
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn.execute_batch(
             "INSERT INTO users (id, email, username, account_id_pub)
                  VALUES ('alice', 'a@x.com', 'alice', x'0102');

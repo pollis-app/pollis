@@ -21,7 +21,7 @@ const CONV: &str = "conv-1851";
 
 async fn fresh_db() -> common::TempDb {
     let db = common::TempDb::open("leaf_cert.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap()).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap()).await.expect("schema");
     db
 }
 
