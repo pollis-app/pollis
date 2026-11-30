@@ -117,6 +117,23 @@ real data directory and inspects the resulting file. It is its own test binary
 because pointing the process at a directory is a whole-process act (see [the
 data-dir section](#the-process-wide-data-dir--never-set_var)).
 
+### `cargo test --workspace` (#2213)
+
+A workspace test build compiles every member's dev-dependencies into one feature
+resolution, so a feature one member turns on for a shared crate reaches every
+other member's copy of it. Two such paths used to link libsql's sqlite3 into
+pollis-core's own test binary beside SQLCipher. The first was
+`verifiable-log-serve`'s default `live` feature, now off by default (#2233). The
+second was `pollis-schema`'s `libsql` feature, which `pollis-delivery`'s tests
+enabled; the runner it gated is now `pollis_delivery::db::apply_schema` (#2213).
+With two sqlite3s in one binary, rust-lld failed the link on duplicate symbols,
+and ld64 linked a mix of the two in which every `db::local` at-rest test failed.
+`cargo test --workspace` now links and runs, the same as the per-package
+commands CI uses. If a new dev-dependency feature brings libsql back,
+`db::local::tests::sqlcipher_is_the_sqlite_we_actually_linked` fails in that
+build and names the cause. The flows binary is not part of it: it needs
+`--features test-harness`, and it links libsql on purpose (see below).
+
 ### What `mls-tests.yml` runs, in order
 
 1. `cargo test -p pollis-schema` — the remote schema itself (#924). Seconds-cheap, no system deps, and it is the definition every other job stamps its databases from: it is the only automatic check that every migration file on disk is *listed*, that versions are unique and ascending, and that `single_db_scripts()` keeps main-then-log order (what a single-DB deploy depends on).
