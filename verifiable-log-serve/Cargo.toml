@@ -78,8 +78,13 @@ path = "src/bin/pollis-verify.rs"
 # removing the client's own dependency. `pollis-core` therefore takes this crate
 # with `default-features = false`, and `no_client_side_remote_reads.rs` asserts
 # no `libsql` reaches the client's graph by ANY path.
+#
+# Off by default (#2233): a default feature is switched on for pollis-core's copy
+# too whenever this crate is built in the same cargo command as a client, which
+# linked libsql's sqlite3 into the client in place of SQLCipher. Build the
+# operator binary with `cargo build -p verifiable-log-serve --features live`.
 [features]
-default = ["live"]
+default = []
 live = ["verifiable-log-builder/db-source"]
 
 [dependencies]

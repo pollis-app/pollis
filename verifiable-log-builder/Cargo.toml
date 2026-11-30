@@ -10,9 +10,10 @@ name = "verifiable_log_builder"
 path = "src/lib.rs"
 
 # The builder CLI exists to READ Turso, so it requires `db-source` — the
-# feature that compiles the reader at all. `--no-default-features` builds the
-# pure library half (leaf encodings, invariants, bundle assembly), which is what
-# a verification-only consumer links.
+# feature that compiles the reader at all: `cargo build -p verifiable-log-builder
+# --features db-source`. Without it this crate is the pure library half (leaf
+# encodings, invariants, bundle assembly), which is what a verification-only
+# consumer links.
 [[bin]]
 name = "builder"
 path = "src/bin/builder.rs"
@@ -30,7 +31,14 @@ required-features = ["db-source"]
 # side door — one of the two edges #987 had to cut before the client could be
 # said to hold no database credential.
 [features]
-default = ["db-source"]
+#
+# Off by default (#2233). Cargo unifies features across every package in one
+# invocation, so a DEFAULT feature here was switched on for pollis-core's copy
+# too whenever this crate (or `verifiable-log-serve`) was built in the same
+# command as a client: libsql's sqlite3 then won the link over SQLCipher and
+# the client wrote an unencrypted database. pollis-core refuses to compile if
+# it is on (`READS_A_DATABASE`).
+default = []
 db-source = ["dep:libsql", "dep:pollis-libsql-connector"]
 
 [dependencies]

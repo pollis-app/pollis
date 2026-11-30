@@ -38,6 +38,8 @@ pub async fn setup(cfg: &SoakConfig, scanner: Arc<Scanner>) -> World {
     let cache_root = app_dir.join("media-cache");
     std::fs::create_dir_all(&cache_root).expect("create app dir");
     pollis_core::db::local::set_data_dir(&app_dir);
+    // The DS's libsql sqlite3 serves this process, so the client DB is unencrypted (#2233).
+    pollis_core::db::local::allow_unencrypted_local_db_for_test_harness(true);
     pollis_core::commands::r2::set_media_cache_dir(cache_root.clone());
 
     let http = soak_reqwest::Client::builder()

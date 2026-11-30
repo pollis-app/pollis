@@ -254,6 +254,8 @@ impl LocalDb {
         key: &[u8],
         lock: &std::sync::Arc<crate::notify::lock::SharedStateLock>,
     ) -> Result<Self> {
+        // #2233: before anything touches the path, so a codec-less build creates no file at all.
+        require_sqlcipher()?;
         let key_pragma = format!("PRAGMA key = \"x'{}'\"", hex::encode(key));
 
         // #992: a plaintext DB from a build whose `PRAGMA key` did nothing. Destroy it explicitly so its pages don't linger.
@@ -356,6 +358,7 @@ impl LocalDb {
         key: &[u8],
         lock: &std::sync::Arc<crate::notify::lock::SharedStateLock>,
     ) -> Result<Self> {
+        require_sqlcipher()?;
         let db_path = user_db_path(data_dir, user_id)?;
         if !db_path.is_file() {
             return Err(Error::Other(anyhow::anyhow!("no local database for this user")));
@@ -435,6 +438,72 @@ fn sqlcipher_is_linked(conn: &Connection) -> bool {
             false
         }
     }
+}
+
+// #2233, at build time: the transparency verifier's database reader brings libsql's sqlite3,
+// which takes the link from SQLCipher. Its features are off by default; this stops a cargo
+// command that also builds them (`--features verifiable-log-serve/live`) from producing a client.
+const _: () = assert!(
+    !verifiable_log_serve::READS_A_DATABASE,
+    "pollis-core is being built with verifiable-log-serve's `live` or verifiable-log-builder's \
+     `db-source` feature on, which links libsql's SQLite in place of SQLCipher (#2233). Build the \
+     client and those operator binaries in separate cargo commands."
+);
+
+/// Set only by the test harnesses that run the DS in-process, whose libsql sqlite3 wins the symbols (#2233).
+#[cfg(feature = "test-harness")]
+static UNENCRYPTED_ALLOWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Let this process open a local database without SQLCipher. Only the in-process-DS harnesses
+/// call it (`src-tauri/tests/flows`, `vault_soak`, `pollis-tui/tests`): they link libsql beside
+/// SQLCipher, and `linked_sqlite.rs` pins that their files are unencrypted. Off by default, so a
+/// `test-harness` build that never asks still refuses.
+#[cfg(feature = "test-harness")]
+pub fn allow_unencrypted_local_db_for_test_harness(allowed: bool) {
+    UNENCRYPTED_ALLOWED.store(allowed, std::sync::atomic::Ordering::SeqCst);
+}
+
+fn unencrypted_allowed() -> bool {
+    #[cfg(feature = "test-harness")]
+    {
+        UNENCRYPTED_ALLOWED.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    #[cfg(not(feature = "test-harness"))]
+    {
+        false
+    }
+}
+
+/// Refuse to run when the linked `sqlite3` is not SQLCipher (#2233).
+///
+/// Every local open calls it first, so a mislinked build creates and opens no unencrypted
+/// database; the desktop, CLI and mobile entry points call it at startup so such a build fails
+/// loudly before anything else. The answer is a property of the binary, asked once on an
+/// in-memory connection (the harnesses that link libsql are exempted before that could matter).
+pub fn require_sqlcipher() -> Result<()> {
+    static LINKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if unencrypted_allowed() {
+        return Ok(());
+    }
+    let linked = *LINKED.get_or_init(|| match Connection::open_in_memory() {
+        Ok(conn) => sqlcipher_is_linked(&conn),
+        Err(e) => {
+            crate::diag!("[db] could not open an in-memory database to ask for SQLCipher: {e}");
+            false
+        }
+    });
+    if linked {
+        return Ok(());
+    }
+    crate::diag!(
+        "[db] this binary's sqlite3 is not SQLCipher, so it refuses to create or open a local \
+         database (it would be unencrypted). A second sqlite3 won the link; see #2233."
+    );
+    Err(Error::Other(anyhow::anyhow!(
+        "this build links a SQLite without SQLCipher, so its local database would be unencrypted; \
+         refusing to create or open it. Rebuild the client on its own (`cargo build -p pollis-tui`, \
+         `-p pollis`), not in one cargo command with a crate that links libsql"
+    )))
 }
 
 /// Destroy `db_path` if — and only if — it is an unencrypted SQLite database.
@@ -1186,6 +1255,12 @@ mod tests {
              `destroy_plaintext_database` would decline to act. Nothing here links a second \
              sqlite3; if that changed, the local database is no longer encrypted either."
         );
+    }
+
+    /// #2233: pollis-core's own test binary links only SQLCipher, so the startup gate is open.
+    #[test]
+    fn require_sqlcipher_passes_where_sqlcipher_is_linked() {
+        require_sqlcipher().expect("SQLCipher is the linked sqlite3 here");
     }
 
     /// Through [`LocalDb::open_for_user`], the real app path.
