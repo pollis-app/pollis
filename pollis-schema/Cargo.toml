@@ -10,13 +10,9 @@ description = "The remote (Turso) schema, as data: the numbered migration script
 name = "pollis_schema"
 path = "src/lib.rs"
 
+# No dependencies, and no features (#2213). The connection runner that stamps a
+# libsql handle with these scripts lives in `pollis_delivery::db::apply_schema`:
+# as an optional `libsql` feature here, a workspace test build unified it into
+# pollis-core's copy of this crate, which put libsql's sqlite3 beside SQLCipher
+# in pollis-core's test binary and failed the link on duplicate symbols.
 [dependencies]
-# Optional, and only ever pulled in by a test target: the `libsql` feature adds
-# the three `apply_*` helpers so a test can stamp a real connection with the
-# real schema in one call. The schema constants themselves are plain `&str` and
-# need nothing.
-libsql = { version = "0.10", default-features = false, features = ["core"], optional = true }
-
-[features]
-default = []
-libsql = ["dep:libsql"]

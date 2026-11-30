@@ -3,8 +3,9 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nextProvider } from "react-i18next";
 import "./index.css";
-// Initializes i18next before anything renders.
-import i18n from "./i18n";
+import "./components/ui/motion.css";
+// Initializes i18next; the first render waits for the start-up language (#2186).
+import i18n, { i18nReady } from "./i18n";
 import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { appStore } from "./stores/appStore";
@@ -14,9 +15,11 @@ import { audioLevels } from "./voice/audioLevels";
 import { appHandlesPaste, readClipboardText } from "./bridge";
 import { installAppPaste } from "./utils/appPaste";
 import { initTheme } from "./utils/colorUtils";
+import { initMotion } from "./utils/motion";
 
-// Colour tokens and the default skin, painted before anything renders (design/theme.ts).
+// Colour and motion tokens and the default skin, painted before anything renders (design/theme.ts).
 initTheme();
+initMotion();
 
 // Platform tag for CSS (e.g. macOS already rounds corners).
 const ua = navigator.userAgent;
@@ -67,7 +70,9 @@ if (import.meta.env.VITE_PLAYWRIGHT === 'true') {
 
 const root = createRoot(container!);
 
-root.render(
+// After the start-up language's local chunk is in (no English flash). `finally`, not `then`: a broken
+// chunk still renders (in English), since i18nReady is bounded and never rejects.
+void i18nReady.finally(() => root.render(
   <React.StrictMode>
     <I18nextProvider i18n={i18n}>
       <ErrorBoundary>
@@ -77,4 +82,4 @@ root.render(
       </ErrorBoundary>
     </I18nextProvider>
   </React.StrictMode>
-);
+));

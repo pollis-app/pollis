@@ -142,6 +142,32 @@ pub(crate) fn is_ahead_of(local: &[ReadCursor], remote: &[ReadCursor]) -> bool {
     })
 }
 
+/// The unread-count SELECT (#2171): `?1` is the user.
+///
+/// A loose index scan walks the distinct conversations in `message`, then each one gets a
+/// ranged count on `idx_message_conversation_order`, from its cursor on (or from the start
+/// when it has none). Conversations with and without a cursor are separate `CASE` arms, so no
+/// `OR` stops the row-value compare from bounding the range. The index carries `sender_id` and
+/// `deleted_at`, so no row is read from the table.
+pub(crate) const UNREAD_COUNTS_SQL: &str = "WITH RECURSIVE convs(id) AS (
+       SELECT (SELECT MIN(conversation_id) FROM message)
+       UNION ALL
+       SELECT (SELECT MIN(conversation_id) FROM message WHERE conversation_id > convs.id)
+       FROM convs WHERE convs.id IS NOT NULL
+     )
+     SELECT convs.id, CASE WHEN c.conversation_id IS NULL THEN (
+         SELECT COUNT(*) FROM message m
+         WHERE m.conversation_id = convs.id AND m.sender_id != ?1 AND m.deleted_at IS NULL
+       ) ELSE (
+         SELECT COUNT(*) FROM message m
+         WHERE m.conversation_id = convs.id
+           AND (m.sent_at, m.id) > (c.last_read_at, c.last_read_message_id)
+           AND m.sender_id != ?1 AND m.deleted_at IS NULL
+       ) END AS n
+     FROM convs LEFT JOIN read_cursor c ON c.conversation_id = convs.id
+     WHERE convs.id IS NOT NULL AND n > 0
+     ORDER BY convs.id";
+
 /// Unread counts for every conversation this device holds messages for.
 ///
 /// Conversations with nothing unread are omitted.
@@ -149,20 +175,7 @@ pub(crate) fn is_ahead_of(local: &[ReadCursor], remote: &[ReadCursor]) -> bool {
 /// Excludes own and deleted messages; with no cursor yet, everything from others counts.
 pub(crate) fn unread_counts(conn: &Connection, user_id: &str) -> Result<Vec<UnreadCount>> {
     let mut stmt = conn
-        .prepare(
-            "SELECT m.conversation_id, COUNT(*)
-             FROM message m
-             LEFT JOIN read_cursor c ON c.conversation_id = m.conversation_id
-             WHERE m.sender_id != ?1
-               AND m.deleted_at IS NULL
-               AND (
-                     c.conversation_id IS NULL
-                     OR (m.sent_at, m.id) > (c.last_read_at, c.last_read_message_id)
-                   )
-             GROUP BY m.conversation_id
-             HAVING COUNT(*) > 0
-             ORDER BY m.conversation_id",
-        )
+        .prepare_cached(UNREAD_COUNTS_SQL)
         .map_err(|e| Error::Other(anyhow::anyhow!("prepare unread: {e}")))?;
     let rows = stmt
         .query_map(rusqlite::params![user_id], |row| {
@@ -331,9 +344,27 @@ const READ_CURSOR_NONCE_LEN: usize = 12;
 /// Without it, reading a busy channel is one signed write per message: amplification and a timing signal.
 const PUSH_DEBOUNCE: Duration = Duration::from_secs(5);
 
-/// Is a debounced push already scheduled?
-/// Process-global: one account per process, and the push reads the table when it fires. One-shot, not a poll.
-static PUSH_SCHEDULED: AtomicBool = AtomicBool::new(false);
+/// The one queued debounced push of an [`AppState`]. Only [`PushSlot::claim`] makes one, and
+/// dropping it frees the slot, so a push that is cancelled (its runtime shut down mid-debounce)
+/// can't leave the slot claimed and swallow every later push.
+struct PushSlot(Arc<AtomicBool>);
+
+impl PushSlot {
+    /// Claim `queued`, or `None` if a push is already queued on it.
+    fn claim(queued: &Arc<AtomicBool>) -> Option<Self> {
+        if queued.swap(true, Ordering::SeqCst) {
+            None
+        } else {
+            Some(PushSlot(Arc::clone(queued)))
+        }
+    }
+}
+
+impl Drop for PushSlot {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
 
 /// Derive this account's cursor-sync key.
 fn derive_cursor_key(account_seed: &[u8], user_id: &str) -> Zeroizing<[u8; 32]> {
@@ -488,16 +519,19 @@ fn schedule_read_cursor_push(state: &Arc<AppState>, user_id: &str) {
     if tokio::runtime::Handle::try_current().is_err() {
         return;
     }
-    if PUSH_SCHEDULED.swap(true, Ordering::SeqCst) {
+    let Some(slot) = PushSlot::claim(&state.read_cursor_push_queued) else {
         return;
-    }
-    let state = Arc::clone(state);
+    };
+    let task_state = Arc::clone(state);
     let user_id = user_id.to_string();
-    tokio::spawn(async move {
+    // Tracked, so `settle_background` (tests, shutdown) waits for the debounced converge
+    // instead of a caller sleeping past the debounce and hoping it landed.
+    state.spawn_background(async move {
+        let state = task_state;
         tokio::time::sleep(PUSH_DEBOUNCE).await;
-        // Cleared BEFORE the push reads the table, so an advance that lands
+        // Freed BEFORE the push reads the table, so an advance that lands
         // during the upload schedules the next one instead of being swallowed.
-        PUSH_SCHEDULED.store(false, Ordering::SeqCst);
+        drop(slot);
         if let Err(e) = converge_read_cursors(&state, &user_id).await {
             crate::diag!("[read-cursor] push failed (will retry on the next advance): {e}");
         }
@@ -514,6 +548,24 @@ pub async fn refresh_read_cursors(user_id: String, state: &Arc<AppState>) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A queued push whose runtime shuts down mid-debounce frees the slot, so the next
+    /// advance still schedules a push; and one state's slot never blocks another's.
+    #[test]
+    fn a_push_cancelled_mid_debounce_frees_the_slot() {
+        let queued = Arc::new(AtomicBool::new(false));
+        let other = Arc::new(AtomicBool::new(false));
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let slot = PushSlot::claim(&queued).expect("the slot starts free");
+        assert!(PushSlot::claim(&queued).is_none(), "one queued push at a time");
+        assert!(PushSlot::claim(&other).is_some(), "another device's push is its own");
+        rt.spawn(async move {
+            let _slot = slot;
+            tokio::time::sleep(Duration::from_secs(3600)).await;
+        });
+        drop(rt);
+        assert!(PushSlot::claim(&queued).is_some(), "the cancelled push left the slot claimed");
+    }
 
     const ME: &str = "u-me";
     const THEM: &str = "u-them";

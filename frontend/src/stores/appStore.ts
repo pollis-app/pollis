@@ -8,6 +8,7 @@ import type { CameraSource } from '../camera/types';
 import { isSpeaking } from '../voice/participantAudio';
 // One-way edge: presenceStore imports nothing of ours, so this cannot cycle.
 import { presenceStore } from './presenceStore';
+import { chatGroupId } from '../utils/chatGroup';
 
 type CameraRemote = { trackKey: string; width: number; height: number };
 type EnrollmentApproval = { requestId: string; newDeviceId: string };
@@ -37,6 +38,8 @@ class AppStore implements AppState {
   error: string | null = null;
 
   unreadCounts: Record<string, number> = {};
+  /** The first counts have landed: a badge from here on is news, so it may pop in (#2125). */
+  unreadHydrated = false;
 
   // Voice + local share state; the union is in `types/voice-state.ts`.
   voiceState: VoiceState = { kind: 'idle' };
@@ -180,6 +183,7 @@ class AppStore implements AppState {
       next[c.conversation_id] = c.count;
     }
     this.unreadCounts = next;
+    this.unreadHydrated = true;
   }
 
   markRead(id: string) {
@@ -205,6 +209,11 @@ class AppStore implements AppState {
 
   unreadFor(items: { id: string }[]): number {
     return items.reduce((sum, x) => sum + (this.unreadCounts[x.id] ?? 0), 0);
+  }
+
+  /** The open chat's group: a channel's, never a DM's (#2126). Roles and aliases read this, not `selectedGroupId`. */
+  get chatGroupId(): string | null {
+    return chatGroupId(this);
   }
 
   get totalUnread(): number {
@@ -612,6 +621,7 @@ class AppStore implements AppState {
     this.isLoading = false;
     this.error = null;
     this.unreadCounts = {};
+    this.unreadHydrated = false;
     this.voiceState = { kind: 'idle' };
     this.statusBarAlert = null;
     this.voiceError = null;

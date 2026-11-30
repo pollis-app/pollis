@@ -14,7 +14,7 @@ mod common;
 
 async fn fixture() -> (axum::Router, common::TempDb) {
     let db = common::TempDb::open("db.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap())
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap())
         .await
         .expect("schema");
     db.conn()

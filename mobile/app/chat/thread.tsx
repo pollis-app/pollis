@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, FlatList } from "react-native";
+import {
+  View,
+  FlatList,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
 import { Text } from "../../components/Text";
 import { useNav, useRouteParams } from "../../components/pane/paneContext";
 import { useTranslation } from "react-i18next";
@@ -13,7 +18,8 @@ import { authorName } from "../../lib/authorName";
 import { aliasAvatar, aliasName } from "../../lib/groupAlias";
 import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
 import { outgoingText } from "../../lib/messageText";
-import { botHandles, botIds } from "../../lib/bots";
+import { botIds } from "../../lib/bots";
+import { useMessageBodyContext } from "../../hooks/useMessageBodyContext";
 import {
   useMessages,
   useSendMessage,
@@ -23,6 +29,7 @@ import {
   useGroupMembers,
   useUserGroupsWithChannels,
   useLinkPreviewsEnabled,
+  useIsDmRequest,
   flattenPages,
   type ConversationKind,
   type Message,
@@ -36,10 +43,15 @@ import { useTheme } from "../../components/theme";
 import { useDraft } from "../../hooks/useDraft";
 import { useLinkPreviewDraft } from "../../hooks/useLinkPreviewDraft";
 import { ComposerLinkPreview } from "../../components/chat/ComposerLinkPreview";
+import { classifyArrivals, distanceFromBottom, isNearBottom } from "../../lib/chatFollow";
+import { useReduceMotion } from "../../hooks/useReduceMotion";
+import { REDUCED_FADE_IN, messageRiseIn } from "../../theme/motion";
+
+const RISE = messageRiseIn(false);
 
 /** Slack-style thread screen (#831); state is isolated per thread (#837). */
 function ThreadScreen() {
-  const { accentHex } = useTheme();
+  const { themeKey } = useTheme();
   const router = useNav();
   const { t } = useTranslation("nav");
   const params = useRouteParams<{
@@ -72,8 +84,9 @@ function ThreadScreen() {
   const { data: replies = [], isLoading } = useThreadMessages(threadId);
   const openMedia = useOpenMediaViewer(conversationId, kind, threadId);
   const sendMessage = useSendMessage(conversationId, kind);
-  const retryMessage = useRetryMessage(conversationId, kind, threadId);
-  const discardUnsent = useDiscardUnsent(conversationId, kind, threadId);
+  // `mutate` keeps its identity (#2141): the rows need not re-render on every keystroke.
+  const { mutate: retrySend } = useRetryMessage(conversationId, kind, threadId);
+  const { mutate: discardSend } = useDiscardUnsent(conversationId, kind, threadId);
 
   const mentionGroupId =
     kind === "channel" ? appStore.selectedGroupId ?? null : null;
@@ -89,18 +102,15 @@ function ThreadScreen() {
   const { data: groupsWithChannels } = useUserGroupsWithChannels();
   const botGroup = groupsWithChannels?.find((g) => g.id === mentionGroupId)?.name;
   const botSenders = useMemo(() => botIds(threadMembers ?? []), [threadMembers]);
-  const botMentions = useMemo(() => botHandles(threadMembers ?? []), [threadMembers]);
-  const selfName = currentUser?.username?.toLowerCase() ?? null;
-  const mentionNames = useMemo(() => {
-    const set = new Set<string>(["all"]);
-    for (const c of mentionCandidates) {
-      set.add(c.username.toLowerCase());
-    }
-    if (selfName) {
-      set.add(selfName);
-    }
-    return set;
-  }, [mentionCandidates, selfName]);
+  // Bodies draw as the conversation draws them (#2143): mentions with alias labels, bots, links.
+  const {
+    mentionNames,
+    selfName,
+    mentionLabels: aliasMentionLabels,
+    botMentions,
+  } = useMessageBodyContext(kind, conversationId, mentionGroupId);
+  // No sender previews in an unaccepted DM request, as in its conversation (#1987).
+  const isPendingRequest = useIsDmRequest(kind, conversationId);
 
   // The composer hands over its text at the tap (#2099); true = the composer was cleared.
   const onSend = (typed: string): boolean => {
@@ -115,15 +125,47 @@ function ThreadScreen() {
     return true;
   };
 
-  const newestId = replies[replies.length - 1]?.id;
-  useEffect(() => {
-    if (!newestId) {
-      return;
-    }
-    requestAnimationFrame(() => {
-      listRef.current?.scrollToEnd({ animated: true });
+  // #2125: the same rule as the conversation: follow only from the bottom or after an own reply.
+  const reduceMotion = useReduceMotion();
+  const reduceMotionRef = useRef(reduceMotion);
+  reduceMotionRef.current = reduceMotion;
+  const atBottomRef = useRef(true);
+  const newestFirst = useMemo(() => replies.map((m) => m.id).reverse(), [replies]);
+  const prevIds = useRef<readonly string[] | null>(null);
+  const selfId = currentUser?.id;
+  const arrivals = useMemo(() => {
+    const own = new Set(replies.filter((m) => m.sender_id === selfId).map((m) => m.id));
+    return classifyArrivals({
+      prev: prevIds.current,
+      next: newestFirst,
+      atBottom: atBottomRef.current,
+      isOwn: (id) => own.has(id),
     });
-  }, [newestId]);
+    // `replies` moves with `newestFirst`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newestFirst, selfId]);
+  const risen = useRef(new Set<string>());
+  const rising = useMemo(() => new Set(arrivals.rise), [arrivals]);
+  useEffect(() => {
+    // The first replies to land open the thread at its newest one.
+    const first = prevIds.current === null || prevIds.current.length === 0;
+    prevIds.current = newestFirst;
+    for (const id of arrivals.rise) {
+      risen.current.add(id);
+    }
+    if ((first && newestFirst.length > 0) || arrivals.follow) {
+      requestAnimationFrame(() => {
+        listRef.current?.scrollToEnd({ animated: !first && !reduceMotionRef.current });
+      });
+    }
+  }, [arrivals, newestFirst]);
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    atBottomRef.current = isNearBottom(
+      distanceFromBottom(contentOffset.y, false, contentSize.height, layoutMeasurement.height),
+    );
+  }, []);
+  const riseIn = reduceMotion ? REDUCED_FADE_IN : RISE;
 
   const renderRow = useCallback(
     ({ item: m, index }: { item: Message; index: number }) => {
@@ -150,13 +192,13 @@ function ThreadScreen() {
           text={m.content}
           deleted={!!m.deleted_at}
           attachments={m.attachments}
-          linkPreview={m.link_preview}
+          linkPreview={isPendingRequest ? null : m.link_preview}
           onOpenAttachment={openMedia}
           pending={m.pending}
           failed={m.failed}
           unsentReason={unsentReason(m)}
-          onRetry={retryId ? () => retryMessage.mutate(retryId) : undefined}
-          onDiscard={m.failed ? () => discardUnsent.mutate(m.outboxId ?? m.id) : undefined}
+          onRetry={retryId ? () => retrySend(retryId) : undefined}
+          onDiscard={m.failed ? () => discardSend(m.outboxId ?? m.id) : undefined}
           edited={!!m.edited_at}
           editUnsent={m.edit_unsent}
           continued={continued}
@@ -164,6 +206,7 @@ function ThreadScreen() {
           botGroup={botGroup}
           mentionNames={mentionNames}
           botMentions={botMentions}
+          mentionLabels={aliasMentionLabels}
           selfName={selfName}
           onPressAvatar={
             mine
@@ -174,10 +217,11 @@ function ThreadScreen() {
                     params: { id: m.sender_id },
                   })
           }
+          entering={rising.has(m.id) && !risen.current.has(m.id) ? riseIn : undefined}
         />
       );
     },
-    [currentUser, router, t, replies, mentionNames, selfName, openMedia, retryMessage, discardUnsent, aliases, botSenders, botGroup, botMentions],
+    [currentUser, router, t, replies, mentionNames, selfName, openMedia, retrySend, discardSend, aliases, botSenders, botGroup, botMentions, aliasMentionLabels, isPendingRequest, rising, riseIn],
   );
 
   const rootName = root
@@ -197,7 +241,7 @@ function ThreadScreen() {
           text={root.content}
           deleted={!!root.deleted_at}
           attachments={root.attachments}
-          linkPreview={root.link_preview}
+          linkPreview={isPendingRequest ? null : root.link_preview}
           onOpenAttachment={openMedia}
           edited={!!root.edited_at}
           editUnsent={root.edit_unsent}
@@ -205,6 +249,7 @@ function ThreadScreen() {
           botGroup={botGroup}
           mentionNames={mentionNames}
           botMentions={botMentions}
+          mentionLabels={aliasMentionLabels}
           selfName={selfName}
         />
       ) : null}
@@ -256,10 +301,12 @@ function ThreadScreen() {
         data={replies}
         keyExtractor={(m) => m.id}
         renderItem={renderRow}
-        extraData={accentHex}
+        extraData={themeKey}
         ListHeaderComponent={header}
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingTop: 4, paddingBottom: 12 }}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
       />
       {/* A failed send is told on its own row (UnsentActions), never as a raw error here. */}
       <Composer

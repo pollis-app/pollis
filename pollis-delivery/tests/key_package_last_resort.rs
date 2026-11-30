@@ -14,7 +14,7 @@ mod common;
 
 async fn fresh_db() -> common::TempDb {
     let db = common::TempDb::open("kp-lr.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap()).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap()).await.expect("schema");
     let conn = db.conn().await.unwrap();
     for u in ["alice", "bob"] {
         conn.execute(

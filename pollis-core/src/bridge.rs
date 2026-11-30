@@ -136,6 +136,9 @@ struct InitConfig {
     /// The store build's native version (`nativeApplicationVersion`), never the OTA bundle's.
     #[serde(default)]
     client_version: Option<String>,
+    /// `[perf]` lines for the chat commands (#2141); only a build made to measure sets it.
+    #[serde(default)]
+    perf_marks: bool,
 }
 
 /// Initialize the process-global `AppState`. Safe to call multiple times —
@@ -154,6 +157,9 @@ async fn init_pollis_inner(config_json: String) -> Result<(), BridgeError> {
     APP_STATE
         .get_or_try_init(|| async {
             let parsed: InitConfig = serde_json::from_str(&config_json)?;
+            if parsed.perf_marks {
+                crate::perf::enable();
+            }
             #[cfg(target_os = "android")]
             android_bootstrap(parsed.data_dir.as_deref())?;
             #[cfg(target_os = "ios")]
@@ -163,6 +169,8 @@ async fn init_pollis_inner(config_json: String) -> Result<(), BridgeError> {
             if let Err(e) = crate::diag::init(&log_dir) {
                 crate::diag!("[diag] could not open the diagnostics log: {e}");
             }
+            // #2233: a build whose sqlite3 is not SQLCipher would keep an unencrypted database.
+            crate::db::local::require_sqlcipher()?;
             // Without both R2 origins every attachment is unavailable; refuse by name.
             if let Some(problem) =
                 crate::commands::r2::r2_config_problem(&parsed.r2_endpoint, &parsed.r2_public_url)
@@ -239,7 +247,7 @@ static PARKED_DB: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None)
 /// only when no command is using it (a `try_lock` loop, not an `.await`). Marks the sends still
 /// out unsent and checkpoints the WAL first. Returns the user it was open for, or `Err(())` if
 /// it could not be taken in time.
-fn close_db_bounded(state: &AppState, budget: std::time::Duration) -> Result<Option<String>, ()> {
+pub(crate) fn close_db_bounded(state: &AppState, budget: std::time::Duration) -> Result<Option<String>, ()> {
     let deadline = std::time::Instant::now() + budget;
     loop {
         if let Ok(mut slot) = state.local_db.try_lock() {
@@ -254,6 +262,10 @@ fn close_db_bounded(state: &AppState, budget: std::time::Duration) -> Result<Opt
                     Ok(n) => crate::diag!("[suspend] {n} send(s) left unsent for the foreground"),
                     Err(e) => crate::diag!("[suspend] could not mark unfinished sends: {e}"),
                 }
+            }
+            // Its outbox claims go back (#2100): the other process need not wait out the leases.
+            if let Err(e) = crate::commands::messages::release_outbox_claims_on(db.conn()) {
+                crate::diag!("[suspend] could not release outbox claims: {e}");
             }
             if let Err(e) = db.conn().execute_batch("PRAGMA wal_checkpoint(TRUNCATE);") {
                 crate::diag!("[suspend] wal checkpoint before suspension failed (non-fatal): {e}");
@@ -386,7 +398,7 @@ pub(crate) fn reopen_parked_db() {
     if slot.is_some() {
         return;
     }
-    match crate::db::local::LocalDb::open_existing_for_user_in(&state.local_data_dir(), &user, &key) {
+    match crate::db::local::LocalDb::open_existing_for_user_in(&state.local_data_dir(), &user, &key, &state.state_lock) {
         Ok(db) => {
             // #2084: a rename made while this app was in the background shows on return.
             crate::commands::user_cache::mark_all_stale(db.conn());
@@ -448,6 +460,20 @@ fn ok<T: serde::Serialize>(v: T) -> Result<String, BridgeError> {
     serde_json::to_string(&v).map_err(BridgeError::from)
 }
 
+/// #1335: Expo hands out `file://` URIs; the core reads bare paths.
+fn bare_paths(
+    attachments: Option<Vec<crate::commands::messages::OutgoingAttachment>>,
+) -> Vec<crate::commands::messages::OutgoingAttachment> {
+    attachments
+        .unwrap_or_default()
+        .into_iter()
+        .map(|mut a| {
+            a.path = a.path.map(|p| p.strip_prefix("file://").unwrap_or(&p).to_string());
+            a
+        })
+        .collect()
+}
+
 /// Dispatch a command by name. `args_json` must be a JSON object; pass
 /// `"{}"` (or `""`) for nullary commands. Returns the command's result
 /// re-serialized as a JSON string (the JS side `JSON.parse`s it inside
@@ -461,7 +487,7 @@ pub async fn invoke(cmd: String, args_json: String) -> Result<String, BridgeErro
     run_on_worker(async move {
         let queued = asked.elapsed();
         let name = cmd.clone();
-        let result = invoke_inner(cmd, args_json).await;
+        let result = crate::perf::measured(&name, invoke_inner(cmd, args_json)).await;
         note_slow_command(&name, queued, asked.elapsed() - queued);
         result
     })
@@ -1239,16 +1265,7 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let message_id: Option<String> = arg_opt(&args, "messageId")?;
             // #1335: Expo hands out `file://` URIs; the core reads bare paths.
             let attachments: Vec<messages::OutgoingAttachment> =
-                arg_opt::<Vec<messages::OutgoingAttachment>>(&args, "attachments")?
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|mut a| {
-                        a.path = a
-                            .path
-                            .map(|p| p.strip_prefix("file://").unwrap_or(&p).to_string());
-                        a
-                    })
-                    .collect();
+                bare_paths(arg_opt::<Vec<messages::OutgoingAttachment>>(&args, "attachments")?);
             // #1987: the composer's link preview, checked against `content` in core.
             let link_preview: Option<crate::commands::link_preview::LinkPreviewDraft> =
                 arg_opt(&args, "linkPreview")?;
@@ -1277,6 +1294,21 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             ok(messages::discard_unsent_message(message_id, &state()?).await?)
         }
         "flush_outbox" => ok(messages::flush_outbox(&state()?).await?),
+        // Share into Pollis from another app (#2100): the picker's rows, then the share stored
+        // for every target, then delivered (the picker leaves while it delivers).
+        "share_targets" => {
+            let query: Option<String> = arg_opt(&args, "query")?;
+            let limit: Option<u32> = arg_opt(&args, "limit")?;
+            ok(crate::share::targets::share_targets(&state()?, query, limit).await?)
+        }
+        "share_enqueue" => {
+            let request: crate::share::send::ShareRequest = arg(&args, "request")?;
+            ok(crate::share::send::enqueue_share(&state()?, &request).await?)
+        }
+        "share_deliver" => {
+            let queued: Vec<crate::share::send::QueuedShare> = arg(&args, "queued")?;
+            ok(crate::share::send::deliver_share(&state()?, &queued, |_| {}).await)
+        }
         // Local-first batched reads (#936): pages come straight from the local
         // DB; the caller fires ingest separately, exactly as desktop does.
         "read_channel_messages" => {
@@ -1349,9 +1381,9 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             messages::remove_reaction(message_id, user_id, emoji, &state()?).await?;
             ok(())
         }
-        "get_reactions" => {
-            let message_id: String = arg(&args, "messageId")?;
-            ok(messages::get_reactions(message_id, &state()?).await?)
+        "get_reactions_for_messages" => {
+            let message_ids: Vec<String> = arg(&args, "messageIds")?;
+            ok(messages::get_reactions_for_messages(message_ids, &state()?).await?)
         }
         "edit_message" => {
             let conversation_id: String = arg(&args, "conversationId")?;
@@ -1483,10 +1515,24 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let user_id: String = arg(&args, "userId")?;
             ok(vault::get_vault_messages(user_id, &state()?).await?)
         }
+        // Durable (#2100): `messageId` makes a repeat save once; files go through the queue.
         "send_vault_message" => {
             let user_id: String = arg(&args, "userId")?;
             let content: String = arg(&args, "content")?;
-            ok(vault::send_vault_message(user_id, content, &state()?).await?)
+            let message_id: Option<String> = arg_opt(&args, "messageId")?;
+            // Expo hands out `file://` URIs; the core reads bare paths.
+            let attachments: Vec<messages::OutgoingAttachment> =
+                bare_paths(arg_opt::<Vec<messages::OutgoingAttachment>>(&args, "attachments")?);
+            ok(vault::send_vault_message_with(user_id, message_id, content, attachments, &state()?).await?)
+        }
+        "retry_vault_message" => {
+            let id: String = arg(&args, "id")?;
+            let user_id: String = arg(&args, "userId")?;
+            ok(messages::vault_queue::retry_vault_message(id, user_id, &state()?).await?)
+        }
+        "discard_unsent_vault_message" => {
+            let id: String = arg(&args, "id")?;
+            ok(messages::vault_queue::discard_unsent_vault_message(id, &state()?).await?)
         }
         "edit_vault_message" => {
             let id: String = arg(&args, "id")?;
@@ -1575,6 +1621,12 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             ok(())
         }
         "list_peer_verifications" => ok(safety::list_peer_verifications(&state()?).await?),
+        // The account-key line on a peer's profile (#330, #2114): advisory, never blocking.
+        "audit_peer_account_key" => {
+            let peer_user_id: String = arg(&args, "peerUserId")?;
+            ok(crate::commands::transparency::audit_peer_account_key(&state()?, peer_user_id)
+                .await?)
+        }
         "list_key_change_notices" => {
             let peer_user_ids: Vec<String> = arg(&args, "peerUserIds")?;
             ok(safety::list_key_change_notices(peer_user_ids, &state()?).await?)
@@ -1666,12 +1718,15 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
                 .collect::<Vec<_>>())
         }
 
-        // #2059: the users a room's participants show, for mobile's presence dots.
+        // #2059: the users a room's participants show, for mobile's presence dots. #2110:
+        // `inactive` lists the identities whose `active` attribute is "0"; missing = none.
         "livekit_room_presence" => {
             let room: String = arg(&args, "room")?;
             let identities: Vec<String> = arg(&args, "identities")?;
+            let inactive: Vec<String> = arg_opt(&args, "inactive")?.unwrap_or_default();
             let st = state()?;
-            ok(crate::commands::livekit_roster::room_presence(&st, &room, &identities).await?)
+            ok(crate::commands::livekit_roster::room_presence(&st, &room, &identities, &inactive)
+                .await?)
         }
 
         "list_usable_emoji" => {
@@ -1713,17 +1768,6 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             ok(format!("file://{}", path.display()))
         }
 
-        // The Vault upload path (chat attachments use the outbox); sealed under the Vault file key (#1382).
-        "upload_media" => {
-            let path: String = arg(&args, "path")?;
-            let filename: String = arg(&args, "filename")?;
-            let content_type: String = arg(&args, "contentType")?;
-            // A video's poster frame, base64 (#1837).
-            let poster: Option<String> = arg_opt(&args, "poster")?;
-            let path = path.strip_prefix("file://").unwrap_or(&path).to_string();
-            ok(crate::commands::r2::upload_media(path, filename, content_type, poster, &state()?)
-                .await?)
-        }
         // No loopback server on mobile: decrypt to a sandbox file; the JS side unlinks it on last release.
         "get_media_path" => {
             let r2_key: String = arg(&args, "r2Key")?;
@@ -1786,6 +1830,10 @@ mod tests {
         for cmd in [
             "create_group_invite_link",
             "list_group_invite_links",
+            // #2100
+            "share_targets",
+            "share_enqueue",
+            "share_deliver",
             // #1611
             "check_client_policy",
             "get_client_policy_status",
@@ -1820,7 +1868,6 @@ mod tests {
             "list_security_events",
             "delete_account",
             "wipe_local_data",
-            "upload_media",
             "new_message_id",
             "retry_message",
             "discard_unsent_message",
@@ -1830,6 +1877,8 @@ mod tests {
             "list_pinned_messages",
             "get_vault_messages",
             "send_vault_message",
+            "retry_vault_message",
+            "discard_unsent_vault_message",
             "edit_vault_message",
             "set_vault_message_pinned",
             "delete_vault_message",

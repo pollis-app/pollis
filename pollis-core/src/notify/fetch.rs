@@ -288,7 +288,7 @@ async fn run_locked(
     };
 
     // 4. The app's database, opened without any of the app's open-time housekeeping.
-    let db = match LocalDb::open_existing_for_user_in(&data_dir, user_id, db_key) {
+    let db = match LocalDb::open_existing_for_user_in(&data_dir, user_id, db_key, &state.state_lock) {
         Ok(db) => db,
         Err(crate::error::Error::Database(rusqlite::Error::SqliteFailure(f, _)))
             if f.code == rusqlite::ErrorCode::NotADatabase =>
@@ -400,14 +400,22 @@ async fn push_fetch(
     user_id: &str,
     handle: &str,
 ) -> Result<Option<pollis_api::devices::PushFetchResponse>, Reason> {
+    // The cursors this device owes, as every catch-up read carries them (#2160). Read in a
+    // statement of its own: it takes the `device_id` lock the body below holds while built.
+    let advance = crate::commands::messages::owed_cursor::to_carry(state).await;
     let body = pollis_api::devices::PushFetchBody {
         handle: handle.to_string(),
         user_id: Some(user_id.to_string()),
         device_id: state.device_id.lock().await.clone(),
         count_key_packages_in_suite: Some(crate::commands::mls::ds_reads::welcome_drain_suite()),
+        advance,
     };
-    match crate::commands::mls::ds_client::ds_post_json(state, &body).await {
-        Ok(resp) => Ok(Some(resp)),
+    match crate::commands::mls::ds_client::ds_post_json::<pollis_api::devices::PushFetchBody>(state, &body).await {
+        Ok(resp) => {
+            let processed = resp.catch_up.as_ref().and_then(|c| c.advanced);
+            crate::commands::messages::owed_cursor::carried(state, &body.advance, processed).await;
+            Ok(Some(resp))
+        }
         Err(e) => match classify(e) {
             Reason::Network => Err(Reason::Network),
             _ => Ok(None),
@@ -448,6 +456,8 @@ async fn ingest_once(
     let Some(handle) = handle.filter(|h| !h.is_empty()) else {
         return Ok(None);
     };
+    // Before the fetch goes out: its catch-up answers only for catch-ups asked before it.
+    let mark = state.catch_up_flights.mark();
     let fetched = push_fetch(state, user_id, handle).await?;
     let resolved = match fetched.as_ref() {
         Some(r) => r.conversation_id.clone().zip(r.kind.clone()),
@@ -460,7 +470,7 @@ async fn ingest_once(
         return Ok(None);
     };
     let had_fetch = fetched.is_some();
-    let scope = Scope::new(fetched, tail);
+    let scope = Scope::new(fetched, tail, mark);
     if had_fetch && !scope.has_prefetch() {
         crate::diag!("[notify] a Welcome is pending; reading it fresh under the lock");
     }
@@ -569,7 +579,7 @@ async fn request_item_once(
     }))
 }
 
-fn classify(e: crate::error::Error) -> Reason {
+pub(crate) fn classify(e: crate::error::Error) -> Reason {
     match e {
         crate::error::Error::Network(_) => Reason::Network,
         crate::error::Error::Database(_) => Reason::Internal,
@@ -682,7 +692,7 @@ async fn finish(
         // names them, and that set is `send::direct_mentions`; `@all` does not pierce a mute).
         let mention = !is_dm
             && !crate::commands::messages::direct_mentions(
-                &row.content,
+                &crate::commands::messages::Mentions::parse(&row.content),
                 &[(user_id.to_string(), my_name.clone())],
             )
             .is_empty();

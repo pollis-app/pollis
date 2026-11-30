@@ -1,4 +1,4 @@
-// RTL layout (#855), both skins, real `ar` locale: every assertion measures pixels, never `dir`, and pins LTR too.
+// RTL layout (#855), both skins, real `ar` locale (or RTL_LOCALE): every assertion measures pixels, never `dir`, and pins LTR too.
 
 import { test, expect, type Locator, type Page } from "./lib/zero-loss";
 
@@ -16,8 +16,8 @@ const LATIN_TEXT = "shipping notes for the london office";
 // unambiguous first strong character to resolve on.
 const ARABIC_TEXT = "ملاحظات الشحن لمكتب لندن";
 
-/** The shipped RTL locale; `languages.ts` carries `dir: "rtl"` for it. */
-const RTL_LANG = "ar";
+/** A shipped RTL locale (`dir: "rtl"` in `languages.ts`); RTL_LOCALE=fa runs the same pixels under another one. */
+const RTL_LANG = process.env.RTL_LOCALE ?? "ar";
 const LTR_LANG = "en";
 
 const SKINS = ["terminal", "modern"] as const;
@@ -313,6 +313,32 @@ for (const skin of SKINS) {
       // `dir="auto"` on the body: each body reads in its own script's direction, whatever the app's.
       const bodyOf = (page: Page, id: string) =>
         page.getByTestId(`message-${id}`).getByTestId("message-content");
+
+      if (skin === "terminal") {
+        // Terminal's text runs inline after the name (#2130), so it has no column to hug: the line
+        // follows the interface (name at its reading start, text after it), and each body is
+        // painted in its own script's order inside that line.
+        for (const lang of [RTL_LANG, LTR_LANG]) {
+          await boot(page, skin, lang);
+          await gotoChannel(page);
+          for (const id of [LATIN_MESSAGE_ID, ARABIC_MESSAGE_ID]) {
+            const name = await box(page.getByTestId(`message-${id}`).getByTestId("message-author"));
+            const body = await box(bodyOf(page, id));
+            if (lang === RTL_LANG) {
+              expect(body.right).toBeLessThan(name.left);
+            } else {
+              expect(body.left).toBeGreaterThan(name.right);
+            }
+            const chars = await firstLastCharLefts(bodyOf(page, id));
+            if (id === ARABIC_MESSAGE_ID) {
+              expect(chars.first).toBeGreaterThan(chars.last);
+            } else {
+              expect(chars.first).toBeLessThan(chars.last);
+            }
+          }
+        }
+        return;
+      }
 
       await boot(page, skin, RTL_LANG);
       await gotoChannel(page);

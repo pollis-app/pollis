@@ -54,6 +54,22 @@ ignore = [
     # If a libcrux-backed provider is ever reintroduced, every one of the six
     # must be re-argued from scratch — do not resurrect these entries.
 
+    # RUSTSEC-2026-0620 (#2242): curve25519-dalek's AVX-512 backend miscomputes
+    # scalar multiplication on attacker-chosen points (x86_64 only). 5.0.0 was
+    # bumped to the patched 5.1.0 in Cargo.lock. 4.1.3 remains, through
+    # ed25519-dalek 2 and x25519-dalek 2 (pollis-core, openmls_rust_crypto,
+    # openmls_basic_credential, pollis-relay), and no 4.x release is patched;
+    # ed25519-dalek 3 moves to curve25519-dalek 5, but openmls does not use it
+    # yet. In 4.x the AVX-512 backend is compiled in only on a NIGHTLY compiler,
+    # and every Pollis build that ships (desktop, mobile, CLI, DS, relay) uses
+    # the pinned stable toolchain in rust-toolchain.toml. The build-time guard in
+    # pollis-device-cert/build.rs, which all three linking crates depend on, fails
+    # any nightly x86_64 build that does not pin `curve25519_dalek_backend` to
+    # serial/fiat. Only the fuzz and Kani harnesses are exempt, and they ship
+    # nothing. EXPIRES 2027-03-01: re-check for a 4.x fix or an openmls on
+    # ed25519-dalek 3 by then, and drop this entry when 4.1.3 leaves the graph.
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 (no patched 4.x) selects AVX-512 only on nightly; all shipped builds are pinned stable, guarded by pollis-device-cert/build.rs; 5.x bumped to 5.1.0; expires 2027-03-01" },
+
     # --- Unmaintained crates (informational RUSTSEC, no vulnerability). All are
     # transitive and forced by the desktop/GUI/media stack; no maintained
     # drop-in is adopted by the parents. Compile-time or non-security surfaces.
@@ -425,6 +441,9 @@ skip = [
     { name = "tower", version = "0.4.13" },
     { name = "unicode-width", version = "0.1.14" },
     { name = "universal-hash", version = "0.5.1" },
+    # reqwest 0.12's `stream` feature (#2100: an outbox upload streams its sealed file from
+    # disk) names wasm-streams 0.4 for the wasm32 target only; nothing here builds for wasm.
+    { name = "wasm-streams", version = "0.4.2" },
     { name = "webpki-roots", version = "0.26.11" },
     { name = "windows", version = "0.54.0" },
     { name = "windows", version = "0.61.3" },

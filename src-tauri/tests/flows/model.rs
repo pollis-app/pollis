@@ -157,9 +157,9 @@ async fn run_case(ops: &[Op], nactors: usize, start_legacy: bool) -> Result<(), 
     }
     let mut ids: Vec<String> = Vec::with_capacity(nactors);
     let mut usernames: Vec<String> = Vec::with_capacity(nactors);
-    for i in 0..nactors {
+    for (i, client) in clients.iter_mut().enumerate().take(nactors) {
         let email = format!("user{i}@test.local");
-        let p = clients[i].sign_up(&email).await;
+        let p = client.sign_up(&email).await;
         ids.push(p.id.clone());
         usernames.push(p.username.clone());
     }
@@ -445,16 +445,18 @@ fn model_based_convergence_is_bulletproof() {
         .and_then(|s| s.parse::<u32>().ok())
         .unwrap_or(DEFAULT_CASES);
 
-    let mut config = Config::default();
-    config.cases = cases;
-    // MLS RNG isn't seedable, so a persisted seed could mislead.
-    config.failure_persistence = None;
+    let config = Config {
+        cases,
+        // MLS RNG isn't seedable, so a persisted seed could mislead.
+        failure_persistence: None,
+        ..Config::default()
+    };
 
     let rt = runtime();
     let mut runner = TestRunner::new(config);
     let result = runner.run(&ops_strategy(), |(start_legacy, ops)| {
         rt.block_on(run_case(&ops, NACTORS, start_legacy))
-            .map_err(|detail| TestCaseError::fail(detail))?;
+            .map_err(TestCaseError::fail)?;
         Ok(())
     });
 
@@ -487,10 +489,12 @@ fn model_marathon_convergence() {
         .unwrap_or(6)
         .max(2);
 
-    let mut config = Config::default();
-    config.cases = 1;
-    config.failure_persistence = None;
-    config.max_shrink_iters = 0;
+    let config = Config {
+        cases: 1,
+        failure_persistence: None,
+        max_shrink_iters: 0,
+        ..Config::default()
+    };
 
     let rt = runtime();
     let mut runner = TestRunner::new(config);
@@ -498,7 +502,7 @@ fn model_marathon_convergence() {
     let strat = proptest::collection::vec(op_strategy(actors as u8), ops_n..=ops_n);
     let result = runner.run(&strat, |ops| {
         rt.block_on(run_case(&ops, actors, true))
-            .map_err(|detail| TestCaseError::fail(detail))?;
+            .map_err(TestCaseError::fail)?;
         Ok(())
     });
 

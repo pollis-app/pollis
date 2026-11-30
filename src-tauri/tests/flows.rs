@@ -15,6 +15,8 @@ mod adversarial;
 mod attachment_dedup;
 #[path = "flows/auth.rs"]
 mod auth;
+#[path = "flows/batched_ingest.rs"]
+mod batched_ingest;
 #[path = "flows/bots.rs"]
 mod bots;
 #[path = "flows/bot_apps.rs"]
@@ -25,6 +27,8 @@ mod bot_runtime;
 mod bot_commands;
 #[path = "flows/channel_mute.rs"]
 mod channel_mute;
+#[path = "flows/chat_latency.rs"]
+mod chat_latency;
 #[path = "flows/cross_channel_ingest.rs"]
 mod cross_channel_ingest;
 #[path = "flows/cross_signing.rs"]
@@ -84,8 +88,12 @@ mod push_hold;
 mod read_sync;
 #[path = "flows/rejoin.rs"]
 mod rejoin;
+#[path = "flows/round_trips.rs"]
+mod round_trips;
 #[path = "flows/rich_push.rs"]
 mod rich_push;
+#[path = "flows/share.rs"]
+mod share;
 #[path = "flows/group_aliases.rs"]
 mod group_aliases;
 #[path = "flows/reports.rs"]
@@ -94,10 +102,18 @@ mod reports;
 mod sealed_sender;
 #[path = "flows/security.rs"]
 mod security;
+#[path = "flows/stored_group.rs"]
+mod stored_group;
 #[path = "flows/slack_import.rs"]
 mod slack_import;
+#[path = "flows/unlock_heal.rs"]
+mod unlock_heal;
 #[path = "flows/vault.rs"]
 mod vault;
+#[path = "flows/sweep_bench.rs"]
+mod sweep_bench;
+#[path = "flows/concurrent_sweep.rs"]
+mod concurrent_sweep;
 #[path = "flows/zero_loss.rs"]
 mod zero_loss;
 // Needs the media command surface.

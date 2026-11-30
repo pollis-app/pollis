@@ -576,10 +576,10 @@ pub async fn ds_report_commit_since(
     user_id: &str,
     generation: i64,
     since: i64,
-) {
+) -> bool {
     let device_id = match state.device_id.lock().await.clone() {
         Some(d) => d,
-        None => return,
+        None => return false,
     };
     let body = pollis_api::commit::CommitSinceReport {
         conversation_id: conversation_id.to_string(),
@@ -590,8 +590,12 @@ pub async fn ds_report_commit_since(
         user_id: Some(user_id.to_string()),
         device_id: Some(device_id),
     };
-    // Bound the round-trip; a timeout is swallowed like any failure.
-    let _ = tokio::time::timeout(REPORT_TIMEOUT, ds_post(state, &body)).await;
+    // Bound the round-trip; a timeout is swallowed like any failure. Whether the DS took it
+    // (a 2xx), for the caller's report cache (#2160).
+    matches!(
+        tokio::time::timeout(REPORT_TIMEOUT, ds_post(state, &body)).await,
+        Ok(Ok(resp)) if resp.status().is_success()
+    )
 }
 
 /// Upper bound on one best-effort report round-trip.
@@ -721,6 +725,7 @@ fn new_request_id() -> String {
 /// Send a DS request stamped with a fresh request id (#1305); non-2xx and transport failures are logged with it.
 async fn send_ds(path: &str, request: reqwest::RequestBuilder) -> reqwest::Result<reqwest::Response> {
     let request_id = new_request_id();
+    crate::perf::note_ds_request();
     let result = request.header(pollis_api::redact::REQUEST_ID_HEADER, &request_id).send().await;
     match &result {
         Ok(resp) if !resp.status().is_success() => {

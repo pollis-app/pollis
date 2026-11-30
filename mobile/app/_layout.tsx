@@ -6,21 +6,25 @@ import * as SplashScreen from "expo-splash-screen";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
-import {
-  useFonts,
-  Geist_400Regular,
-  Geist_500Medium,
-  Geist_600SemiBold,
-  Geist_700Bold,
-} from "@expo-google-fonts/geist";
+// Per-weight entry points (#2188): the package index requires all 18 TTFs, so Metro bundled
+// every one into the store binary for the six the app registers.
+import { useFonts } from "@expo-google-fonts/geist/useFonts";
+import { Geist_400Regular } from "@expo-google-fonts/geist/400Regular";
+import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium";
+import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold";
+import { Geist_700Bold } from "@expo-google-fonts/geist/700Bold";
+import { Geist_400Regular_Italic } from "@expo-google-fonts/geist/400Regular_Italic";
+import { Geist_600SemiBold_Italic } from "@expo-google-fonts/geist/600SemiBold_Italic";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useObserver } from "mobx-react-lite";
 import { semantic } from "../theme/tokens";
 import { drillIn } from "../lib/transitions";
+import { useReduceMotion } from "../hooks/useReduceMotion";
 import { ThemeProvider, useThemeRerender } from "../components/theme";
 import { queryClient } from "../lib/queryClient";
 import { initializeNativeBridge, invoke } from "../lib/native";
 import { usePushNotifications } from "../hooks/usePushNotifications";
+import { useShareIntake } from "../hooks/useShareIntake";
 import { useInboxRealtime } from "../hooks/useInboxRealtime";
 import { useEnrollmentApprovals } from "../hooks/useEnrollmentApprovals";
 import { useHistoryTransferService } from "../hooks/useHistoryTransferService";
@@ -47,6 +51,7 @@ import {
 } from "../lib/clientPolicy";
 import { ClientBlockedScreen } from "../components/ClientBlockedScreen";
 import { usePersistedFeed } from "../hooks/usePersistedFeed";
+import { perfSplashHidden } from "../lib/perfMarks";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -92,6 +97,7 @@ function BootReset() {
 // App-level signed-in services; each is a no-op until a user is signed in.
 function SignedInServicesGate() {
   usePushNotifications();
+  useShareIntake();
   useInboxRealtime();
   useEnrollmentApprovals();
   useHistoryTransferService();
@@ -109,12 +115,13 @@ function SignedInServicesGate() {
 // Under ThemeProvider so the scene background follows a palette change (#1447).
 function RootStack({ children }: { children: React.ReactNode }) {
   useThemeRerender();
+  const push = drillIn(useReduceMotion());
   return (
     <Stack
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: semantic.bg },
-        ...drillIn,
+        ...push,
       }}
     >
       {children}
@@ -128,6 +135,9 @@ export default function RootLayout() {
     Geist_500Medium,
     Geist_600SemiBold,
     Geist_700Bold,
+    // Message formatting (#2142): italic, and bold italic.
+    Geist_400Regular_Italic,
+    Geist_600SemiBold_Italic,
   });
   const [bridgeReady, setBridgeReady] = useState(false);
   const [bridgeError, setBridgeError] = useState<Error | null>(null);
@@ -136,6 +146,8 @@ export default function RootLayout() {
   const [policyReady, setPolicyReady] = useState(false);
   const policy = useSyncExternalStore(subscribeClientPolicy, getClientPolicy);
   const blocked = policy?.blocked === true;
+  // Every push, honouring Reduce Motion (#2125).
+  const push = drillIn(useReduceMotion());
   // Set once a block lifts, so the navigator that mounts again re-runs boot routing.
   const wasBlocked = useRef(false);
   const [resetBoot, setResetBoot] = useState(false);
@@ -248,6 +260,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (loaded && bridgeReady && languageReady && sweepReady && policyReady) {
       SplashScreen.hideAsync();
+      perfSplashHidden();
     }
   }, [loaded, bridgeReady, languageReady, sweepReady, policyReady]);
 
@@ -300,86 +313,87 @@ export default function RootLayout() {
               <Stack.Screen name="chat/thread" />
               <Stack.Screen name="media" />
               <Stack.Screen name="vault" />
+              <Stack.Screen name="share" />
               <Stack.Screen name="user/[id]" />
-              <Stack.Screen name="report" options={drillIn} />
+              <Stack.Screen name="report" options={push} />
               <Stack.Screen
                 name="self/preferences"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/language"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/user-settings"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/aliases"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/alias"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/security"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/security-events"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/link-device"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/blocked"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/change-email"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/saved"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/diagnostics"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/open-source/index"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/open-source/[id]"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/change-pin"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/biometric-unlock"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen name="m/[...permalink]" />
               <Stack.Screen name="dev/client-policy" options={{ animation: "none" }} />
               <Stack.Screen name="dev/background" options={{ animation: "none" }} />
-              <Stack.Screen name="approve-device" options={drillIn} />
-              <Stack.Screen name="approve-history-transfer" options={drillIn} />
+              <Stack.Screen name="approve-device" options={push} />
+              <Stack.Screen name="approve-history-transfer" options={push} />
               {/* After setup, like an auth step: no swipe back into initializing. */}
               <Stack.Screen name="history-offer" options={{ animation: "fade", gestureEnabled: false }} />
               <Stack.Screen
                 name="self/history-transfer"
-                options={drillIn}
+                options={push}
               />
               <Stack.Screen
                 name="self/delete-account"
-                options={drillIn}
+                options={push}
               />
             </RootStack>
             {/* A message link's Copy / Open sheet and the IDN confirm. */}

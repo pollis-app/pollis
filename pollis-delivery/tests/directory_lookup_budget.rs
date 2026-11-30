@@ -8,7 +8,7 @@ mod common;
 async fn fresh() -> common::TempDb {
     let db = common::TempDb::open("db.db").await;
     let conn = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     db
 }
 

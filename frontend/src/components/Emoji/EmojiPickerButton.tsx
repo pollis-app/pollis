@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useRowT } from "../../i18n/useRowT";
 import { Smile, type LucideIcon } from "lucide-react";
 import { type Placement, panelHeightPx, resolvePlacement } from "./pickerPlacement";
 import { PressButton } from "../ui/PressButton";
@@ -51,7 +51,7 @@ export const EmojiPickerButton: React.FC<EmojiPickerButtonProps> = ({
   panelTestId,
   onOpenChange,
 }) => {
-  const { t } = useTranslation("emoji");
+  const t = useRowT("emoji");
   const [open, setOpenState] = useState(false);
   const setOpen = useCallback(
     (next: boolean) => {
@@ -142,7 +142,7 @@ export const EmojiPickerButton: React.FC<EmojiPickerButtonProps> = ({
         <div
           data-testid={panelTestId}
           data-placement={resolved.placement}
-          className={`absolute z-40 ${positionClass}`}
+          className={`absolute z-40 ${positionClass} ${resolved.placement === "up" ? "motion-popover-up" : "motion-popover-down"}`}
         >
           {/* No spinner: the local chunk resolves within a frame or two. */}
           <Suspense fallback={null}>

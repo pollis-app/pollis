@@ -35,11 +35,19 @@ pub(super) async fn retract_for_everyone(
     conversation_id: &str,
     message_id: &str,
     user_id: &str,
-) -> Result<()> {
-    send_redaction_message(state, conversation_id, message_id, user_id).await?;
+) -> Result<Resolved> {
+    let resolved = send_redaction_message(state, conversation_id, message_id, user_id).await?;
     let delete_token = super::delete_capability::envelope_delete_token(state, message_id).await;
     let body = delete_message_body(message_id, conversation_id, user_id, user_id, delete_token);
-    crate::commands::mls::ds_post_ok(state, &body).await
+    crate::commands::mls::ds_post_ok(state, &body).await?;
+    Ok(resolved)
+}
+
+/// The MLS group behind a conversation, and whether it is a channel (#2141): resolved once per
+/// delete, by the redaction's read, and reused for the realtime hint.
+pub(super) struct Resolved {
+    pub mls_group_id: String,
+    pub is_channel: bool,
 }
 
 /// Delete a message.
@@ -160,7 +168,7 @@ pub async fn delete_message(
     }
 
     // Self-delete: redaction first, then envelope removal (see `retract_for_everyone`).
-    retract_for_everyone(state, &conversation_id, &message_id, &user_id).await?;
+    let resolved = retract_for_everyone(state, &conversation_id, &message_id, &user_id).await?;
 
     // Soft-delete the local row (the `[deleted]` placeholder recipients see) under one lock.
     let attachments: Vec<AttachmentRef> = {
@@ -208,7 +216,8 @@ pub async fn delete_message(
     }
 
     // Broadcast so connected members apply the redaction now; the envelope is the durable path.
-    let (mls_group_id, is_channel, _) = resolve_mls_group(state, &conversation_id).await?;
+    // The redaction already resolved the group (#2141): no second read.
+    let Resolved { mls_group_id, is_channel } = resolved;
     let (channel_arg, dm_arg) = if is_channel {
         (Some(conversation_id.as_str()), None)
     } else {
@@ -231,12 +240,12 @@ pub async fn delete_message(
 /// `group_id` (all channels in a group share one MLS group); a DM's MLS group is
 /// keyed by the conversation id itself. Returns `(mls_group_id, is_channel,
 /// membership_version)`; the version is for [`backstop_on_membership_change`](crate::commands::mls::backstop_on_membership_change).
+#[cfg(feature = "test-harness")]
 async fn resolve_mls_group(
     state: &Arc<AppState>,
     conversation_id: &str,
 ) -> Result<(String, bool, Option<i64>)> {
-    let resolved =
-        crate::commands::ds_reads::catch_up_with_membership(state, conversation_id, false).await?;
+    let resolved = crate::commands::ds_reads::catch_up_for_seal(state, conversation_id).await?;
     Ok((
         resolved.mls_group_id,
         resolved.kind == pollis_api::directory::ConversationKind::Channel,
@@ -252,7 +261,8 @@ pub async fn send_redaction_as(
     target_message_id: &str,
     user_id: &str,
 ) -> Result<()> {
-    send_redaction_message(state, conversation_id, target_message_id, user_id).await
+    send_redaction_message(state, conversation_id, target_message_id, user_id).await?;
+    Ok(())
 }
 
 /// Test-only: post an edit as an arbitrary caller, so flows can prove recipients reject a non-author's edit (#607).
@@ -267,17 +277,7 @@ pub async fn edit_message_as(
     let envelope_id = Ulid::new().to_string();
     let (mls_group_id, _is_channel, _) = resolve_mls_group(state, conversation_id).await?;
 
-    // Catch up so the edit is sealed at the current epoch.
-    {
-        let device_id = state.device_id.lock().await.clone();
-        if let Some(ref did) = device_id {
-            if let Err(e) =
-                crate::commands::mls::poll_mls_welcomes_inner(state, user_id, did).await
-            {
-                crate::diag!("[messages] edit_message_as: poll_mls_welcomes for {mls_group_id}: {e}");
-            }
-        }
-    }
+    // Catch up so the edit is sealed at the current epoch (Welcomes drained first when pending).
     if let Err(e) =
         super::catch_up_mls_group_interleaved(state, &mls_group_id, user_id).await
     {
@@ -339,27 +339,14 @@ async fn send_redaction_message(
     conversation_id: &str,
     target_message_id: &str,
     user_id: &str,
-) -> Result<()> {
+) -> Result<Resolved> {
     let envelope_id = Ulid::new().to_string();
-    let (mls_group_id, _is_channel, membership_version) =
-        resolve_mls_group(state, conversation_id).await?;
-
-    // Catch up before encrypting (#440), as send and edit do.
-    {
-        let device_id = state.device_id.lock().await.clone();
-        if let Some(ref did) = device_id {
-            if let Err(e) =
-                crate::commands::mls::poll_mls_welcomes_inner(state, user_id, did).await
-            {
-                crate::diag!("[messages] send_redaction: poll_mls_welcomes for {mls_group_id}: {e}");
-            }
-        }
-    }
-    if let Err(e) =
-        super::catch_up_mls_group_interleaved(state, &mls_group_id, user_id).await
-    {
-        crate::diag!("[messages] send_redaction: catch_up_mls_group for {mls_group_id}: {e}");
-    }
+    // Catch up before encrypting (#440), as send and edit do: the one pre-seal catch-up
+    // (#2160), Welcomes drained first when pending, with the membership version (#1874).
+    let super::send::SealContext { mls_group_id, meta } =
+        super::send::catch_up_before_seal(state, conversation_id, user_id, "send_redaction").await?;
+    let is_channel = meta.kind != pollis_api::directory::ConversationKind::Dm;
+    let membership_version = meta.membership_version;
 
     // Repair a missing local group via external join, as `edit_message` does.
     let needs_repair = {
@@ -400,27 +387,14 @@ async fn send_redaction_message(
             envelope_id: &envelope_id,
         },
         sealed,
-        |sealed| pollis_api::messages::SendMessageBody {
-            id: envelope_id.clone(),
-            conversation_id: conversation_id.to_string(),
-            sender_id: Some(super::send::SEALED_SENDER_SENTINEL.to_string()),
-            ciphertext: sealed.wire(),
-            // A redaction is not a reply.
-            reply_to_id: None,
-            sent_at: sealed.sent_at.clone(),
-            sealed: 1,
-            generation: Some(sealed.generation),
-            epoch: Some(sealed.epoch),
-            // A redaction wakes nobody (#987).
-            push_to: None,
-            push_mentions: None,
-            delete_token_hash: delete_token_hash.clone(),
+        |sealed| {
+            super::seal::control_envelope(&envelope_id, conversation_id, sealed, delete_token_hash.clone())
         },
         |_, _| Ok(()),
     )
     .await?;
 
-    Ok(())
+    Ok(Resolved { mls_group_id, is_channel })
 }
 
 /// Attachment identifier extracted from a message's plaintext JSON payload.
@@ -726,6 +700,27 @@ pub async fn edit_message_with_preview(
     let outgoing = link_preview
         .as_ref()
         .and_then(|draft| crate::commands::link_preview::outgoing(draft, &new_content));
+    // A message still being sent (#2141) has no envelope for an edit to target yet.
+    if super::outbox::is_unsent(state, &message_id).await? {
+        let edited = edit_unsent(
+            state,
+            &conversation_id,
+            &message_id,
+            &user_id,
+            &new_content,
+            outgoing.as_ref(),
+        )
+        .await;
+        if let Some(draft) = &link_preview {
+            crate::commands::link_preview::release_draft(draft);
+        }
+        match edited? {
+            super::edit_outbox::UnsentEdit::Rewritten => return Ok(()),
+            super::edit_outbox::UnsentEdit::Queued => {
+                return super::edit_outbox::deliver_edit(state, &message_id).await;
+            }
+        }
+    }
     {
         let guard = state.local_db.lock().await;
         let db = guard
@@ -751,6 +746,40 @@ pub async fn edit_message_with_preview(
     super::edit_outbox::deliver_edit(state, &message_id).await
 }
 
+/// Edit a message that is still being sent (#2141), under the send's own outbox lock, so no
+/// delivery attempt is between reading the row and sealing it. Never sealed, nothing of it has
+/// left the device: its text is rewritten and the send carries the new text. Sealed (the DS
+/// may hold that envelope), the edit is queued and goes out behind the send
+/// (`edit_outbox::deliver_edit` delivers the target first).
+async fn edit_unsent(
+    state: &Arc<AppState>,
+    conversation_id: &str,
+    message_id: &str,
+    user_id: &str,
+    new_content: &str,
+    outgoing: Option<&crate::commands::link_preview::Outgoing>,
+) -> Result<super::edit_outbox::UnsentEdit> {
+    let lock = super::outbox::OutboxLock::acquire(state, message_id).await;
+    let edited = {
+        let guard = state.local_db.lock().await;
+        let db = guard
+            .as_ref()
+            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")));
+        db.and_then(|db| {
+            super::edit_outbox::edit_unsent_on(
+                db.conn(),
+                conversation_id,
+                message_id,
+                user_id,
+                new_content,
+                outgoing,
+            )
+        })
+    };
+    lock.release().await;
+    edited
+}
+
 /// Seal and post one stored edit, then confirm it locally — the network half
 /// of an edit, run under the target's outbox lock by
 /// [`super::edit_outbox::deliver_edit`].
@@ -766,15 +795,6 @@ pub(super) async fn post_edit(
         ..
     } = edit;
 
-    // Not (or no longer) a member: the outbox records `rejected`.
-    let resolved =
-        crate::commands::ds_reads::catch_up_with_membership(state, conversation_id, false).await?;
-    if !resolved.authorized {
-        return Err(super::outbox::not_a_member());
-    }
-    let mls_group_id = resolved.mls_group_id;
-    let membership_version = resolved.membership_version;
-
     // The custom-emoji use rule (#848, #1808); text it changes is posted as a new edit.
     let ruled = super::edit_outbox::apply_emoji_rule(state, edit).await?;
     // The edit's preview thumbnail (#1987), uploaded like a send's: a failure
@@ -784,23 +804,13 @@ pub(super) async fn post_edit(
     let new_content = &edit.content;
     let envelope_id = &edit.envelope_id;
 
-    // Catch up before encrypting, or the edit seals at a stale epoch (#371).
-    {
-        let device_id = state.device_id.lock().await.clone();
-        if let Some(ref did) = device_id {
-            if let Err(e) =
-                crate::commands::mls::poll_mls_welcomes_inner(state, user_id, did).await
-            {
-                crate::diag!("[messages] edit_message: poll_mls_welcomes for {mls_group_id}: {e}");
-            }
-        }
-    }
-    // Interleaved catch-up (#440), so no inbound message is stranded; no lock held here.
-    if let Err(e) =
-        super::catch_up_mls_group_interleaved(state, &mls_group_id, user_id).await
-    {
-        crate::diag!("[messages] edit_message: catch_up_mls_group for {mls_group_id}: {e}");
-    }
+    // Catch up before encrypting, or the edit seals at a stale epoch (#371): the one pre-seal
+    // catch-up (#2160), Welcomes drained first when pending, interleaved (#440) so no inbound
+    // message is stranded; no lock held here. Not (or no longer) a member: the outbox records
+    // `rejected`.
+    let super::send::SealContext { mls_group_id, meta } =
+        super::send::catch_up_before_seal(state, conversation_id, user_id, "edit_message").await?;
+    let membership_version = meta.membership_version;
 
     let needs_repair = {
         let guard = state.local_db.lock().await;

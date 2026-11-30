@@ -53,6 +53,18 @@ fn hide_on_close(window: &tauri::Window, event: &tauri::WindowEvent) {
         }
         api.prevent_close();
         let _ = window.hide();
+        note_window_hidden(window.app_handle(), true);
+    }
+}
+
+/// #2110: a hidden window is not in use, so peers see this user away until it shows again.
+#[cfg(feature = "native-shell")]
+pub(crate) fn note_window_hidden(app: &tauri::AppHandle, hidden: bool) {
+    if let Some(state) = app.try_state::<Arc<AppState>>() {
+        let state = state.inner().clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = pollis_core::commands::livekit::set_window_hidden(hidden, &state).await;
+        });
     }
 }
 
@@ -324,7 +336,10 @@ async fn write_clipboard_text(app: tauri::AppHandle, text: String) -> bool {
 #[tauri::command]
 fn hide_window(window: tauri::Window) {
     #[cfg(target_os = "macos")]
-    let _ = window.hide();
+    {
+        let _ = window.hide();
+        note_window_hidden(window.app_handle(), true);
+    }
 
     #[cfg(not(target_os = "macos"))]
     let _ = window.close();
@@ -340,6 +355,12 @@ pub fn run() {
         single_instance::Claim::Primary(guard) => Some(guard),
         single_instance::Claim::Unavailable => None,
     };
+
+    // #2233: a build whose sqlite3 is not SQLCipher would keep an unencrypted database; refuse it.
+    if let Err(e) = pollis_core::db::local::require_sqlcipher() {
+        eprintln!("pollis: {e}");
+        std::process::exit(1);
+    }
 
     // macOS GUI apps get a soft RLIMIT_NOFILE of 256; EMFILE breaks CoreAudio, DNS and websockets.
     #[cfg(unix)]
@@ -659,6 +680,8 @@ pub fn run() {
             commands::pinned_messages::list_pinned_messages,
             commands::vault::get_vault_messages,
             commands::vault::send_vault_message,
+            commands::vault::retry_vault_message,
+            commands::vault::discard_unsent_vault_message,
             commands::vault::edit_vault_message,
             commands::vault::set_vault_message_pinned,
             commands::vault::delete_vault_message,
@@ -681,6 +704,7 @@ pub fn run() {
             commands::messages::add_reaction,
             commands::messages::remove_reaction,
             commands::messages::get_reactions,
+            commands::messages::get_reactions_for_messages,
             commands::messages::mark_messages_read,
             commands::messages::get_unread_counts,
             commands::messages::mark_conversation_read,
@@ -699,6 +723,7 @@ pub fn run() {
             commands::mls::catch_up_all_mls_groups,
             commands::livekit::subscribe_realtime,
             commands::livekit::connect_rooms,
+            commands::livekit::set_presence_active,
             commands::livekit::publish_typing,
             commands::livekit::publish_voice_presence,
             commands::livekit::list_voice_participants,
@@ -713,8 +738,6 @@ pub fn run() {
             commands::r2::upload_public_file,
             commands::r2::get_public_file_url,
             commands::r2::save_media_to_path,
-            commands::r2::upload_media,
-            commands::r2::upload_media_staged,
             commands::staging::stage_attachment,
             commands::staging::discard_staged_attachment,
             commands::r2::download_file,
@@ -810,6 +833,8 @@ pub fn run() {
                 }
             }
             if let tauri::WindowEvent::Focused(true) = _event {
+                // Shown again (tray, Dock, taskbar): the renderer's own state applies (#2110).
+                note_window_hidden(_window.app_handle(), false);
                 // Evict messages past the local retention window.
                 if let Some(state) = _window.app_handle().try_state::<Arc<AppState>>() {
                     let state = state.inner().clone();
@@ -824,6 +849,7 @@ pub fn run() {
                 if crate::tray::should_hide_on_close(_window.app_handle()) {
                     api.prevent_close();
                     let _ = _window.hide();
+                    note_window_hidden(_window.app_handle(), true);
                 } else if let Some(state) =
                     _window.app_handle().try_state::<Arc<AppState>>()
                 {

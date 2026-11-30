@@ -29,7 +29,7 @@ async fn fresh() -> common::TempDb {
     let conn = db.conn().await.unwrap();
     // Turso runs with foreign keys off; local libsql defaults them on.
     conn.execute_batch("PRAGMA foreign_keys=OFF;").await.expect("schema");
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     conn.execute_batch(
         "INSERT INTO users (id, email, username) VALUES \
            ('admin-1','admin@x','admin'),('joiner-1','joiner@x','joiner'),('other-1','other@x','other');\

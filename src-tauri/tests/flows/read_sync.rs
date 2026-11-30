@@ -2,14 +2,16 @@
 //! a wake reports only news, a read made on one device reaches the others, and a device that has
 //! been running for a while cannot roll back reads the account's other devices made since.
 
-use std::time::Duration;
-
 use crate::harness::{enroll_second_device, wipe, TestClient};
 use serde_json::{json, Value};
 use serial_test::serial;
 
-/// Past the core's 5 s push debounce, so the debounced converge has run.
-const AFTER_PUSH: Duration = Duration::from_secs(7);
+/// Wait until both of alice's devices have finished their debounced cursor push (and any other
+/// tracked background work), so the next step sees the account blob as it really is.
+async fn settle(desk: &TestClient, phone: &TestClient) {
+    desk.state.settle_background().await;
+    phone.state.settle_background().await;
+}
 
 async fn ingest_channel(c: &TestClient, channel: &str) -> Vec<Value> {
     c.activate();
@@ -113,19 +115,19 @@ async fn a_stale_device_cannot_roll_back_a_read_made_on_another() {
     ingest_channel(&desk, &x).await;
     ingest_channel(&phone, &x).await;
     assert!(mark_read(&desk, &x).await);
-    tokio::time::sleep(AFTER_PUSH).await;
+    settle(&desk, &phone).await;
 
     // The phone reads further than the desk ever has, and pushes.
     bob.send_channel_message(&x, "second").await;
     ingest_channel(&phone, &x).await;
     assert!(mark_read(&phone, &x).await);
-    tokio::time::sleep(AFTER_PUSH).await;
+    settle(&desk, &phone).await;
 
     // The desk, still at "first" in x, reads something else; its debounced push follows.
     bob.send_channel_message(&y, "elsewhere").await;
     ingest_channel(&desk, &y).await;
     assert!(mark_read(&desk, &y).await);
-    tokio::time::sleep(AFTER_PUSH).await;
+    settle(&desk, &phone).await;
 
     // A device starting from the account's blob alone (a relaunch with no local cursor).
     {
@@ -168,7 +170,7 @@ async fn a_wake_reports_only_news_and_reads_elsewhere_reach_a_running_device() {
     // The phone reads; the desk, running, converges (the DS nudge's path) and drops the badge.
     assert_eq!(unread(&desk, &x).await, 1);
     assert!(mark_read(&phone, &x).await);
-    tokio::time::sleep(AFTER_PUSH).await;
+    settle(&desk, &phone).await;
     assert_eq!(refresh(&desk).await, vec![x.clone()], "the read made on the phone moved the desk");
     assert_eq!(unread(&desk, &x).await, 0);
     assert!(refresh(&desk).await.is_empty(), "converging again moves nothing");
@@ -178,7 +180,7 @@ async fn a_wake_reports_only_news_and_reads_elsewhere_reach_a_running_device() {
     let m2 = bob.send_channel_message_id(&x, "read on the phone first").await;
     assert_eq!(ids(&ingest_channel(&phone, &x).await), vec![m2]);
     assert!(mark_read(&phone, &x).await);
-    tokio::time::sleep(AFTER_PUSH).await;
+    settle(&desk, &phone).await;
     assert_eq!(refresh(&desk).await, vec![x.clone()]);
     assert!(
         ingest_channel(&desk, &x).await.is_empty(),
@@ -232,7 +234,7 @@ async fn a_read_receipt_from_the_other_device_is_not_news_and_the_nudge_clears_t
     assert_eq!(unread(&desk, &dm).await, 1, "a receipt wake must not add unread");
 
     // The DS nudge after the phone's cursor push: the desk converges and its badge clears.
-    tokio::time::sleep(AFTER_PUSH).await;
+    settle(&desk, &phone).await;
     assert_eq!(refresh(&desk).await, vec![dm.clone()]);
     assert_eq!(unread(&desk, &dm).await, 0);
     assert!(ingest_dm(&desk, &dm).await.is_empty(), "and stays quiet afterwards");
@@ -282,4 +284,29 @@ async fn receipt_wakes_report_nothing() {
     .await;
     assert!(ingest_dm(&alice, &dm).await.is_empty(), "a read receipt is not news");
     assert_eq!(unread(&alice, &dm).await, 0, "alice's own message never badges her");
+}
+
+/// The queued push is per device, not per process: bob's push queued a moment earlier (a
+/// different app, as on CI where tests share one process) must not swallow the phone's, so the
+/// phone's read still reaches the desk.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn another_devices_queued_push_never_swallows_this_ones() {
+    let (desk, phone, bob, x, _y) = desk_phone_and_bob().await;
+
+    bob.send_channel_message(&x, "one").await;
+    desk.send_channel_message(&x, "two").await;
+    for c in [&desk, &phone, &bob] {
+        ingest_channel(c, &x).await;
+    }
+    assert_eq!(unread(&desk, &x).await, 1);
+
+    // Bob's push is queued first; the phone's read lands inside his debounce.
+    assert!(mark_read(&bob, &x).await);
+    assert!(mark_read(&phone, &x).await);
+    settle(&desk, &phone).await;
+    bob.state.settle_background().await;
+
+    assert_eq!(refresh(&desk).await, vec![x.clone()], "the phone's read was swallowed");
+    assert_eq!(unread(&desk, &x).await, 0);
 }

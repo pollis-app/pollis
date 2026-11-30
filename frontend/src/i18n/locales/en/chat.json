@@ -54,6 +54,10 @@
     "replyCount_other": "{{count}} replies"
   },
   "receipts": {
+    "delivered": "Delivered",
+    "read": "Read",
+    "readAt": "Read {{time}}",
+    "readUpTo": "{{name}} has read up to here",
     "readByEveryone": "Read by everyone",
     "readByCount_one": "Read by {{count}} of {{total}}",
     "readByCount_other": "Read by {{count}} of {{total}}",
@@ -65,7 +69,12 @@
     "unknownAuthor": "Unknown",
     "blockedAuthor": "blocked user",
     "blockedBody": "Blocked",
-    "blockedBodyTerminal": "[blocked]"
+    "blockedBodyTerminal": "[blocked]",
+    "newMessages_one": "{{count}} new message",
+    "newMessages_other": "{{count}} new messages",
+    "newMessagesTerminal_one": "[{{count}} new message]",
+    "newMessagesTerminal_other": "[{{count}} new messages]",
+    "newMessagesHint": "Go to the newest message"
   },
   "replyBar": {
     "replyingTo": "replying to <name>{{name}}</name>",

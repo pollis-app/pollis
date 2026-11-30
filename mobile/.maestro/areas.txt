@@ -18,6 +18,8 @@ mobile/scripts/maestro-run.sh                  gate
 mobile/scripts/maestro-app-id.sh               gate
 mobile/scripts/maestro-media.sh                gate media-viewer media-recovery message-media-grid composer-attachments sensitive-media
 mobile/scripts/maestro-locale-smoke.sh         locale-smoke
+mobile/scripts/slow-proxy.py                   rapid-send
+mobile/.maestro/scripts/slow-network.js        rapid-send
 mobile/.maestro/setup/*                        gate
 mobile/.maestro/areas.txt                      gate
 mobile/.maestro/fixtures/*                     media-viewer media-recovery message-media-grid composer-attachments sensitive-media vault-swipe custom-emoji profile-photo
@@ -42,10 +44,11 @@ mobile/stores/*                                gate
 mobile/hooks/queries/*                         gate
 mobile/lib/native/*                            gate
 mobile/lib/session/*                           gate auth
-design/*                                       theme-startup profile-prefs tour
-mobile/theme/*                                 theme-startup profile-prefs tour
-mobile/components/theme.tsx                    theme-startup profile-prefs
-mobile/components/ThemeProbe.tsx               theme-startup
+design/theme.ts                                theme-startup theme-live-switch profile-prefs tour
+design/messageFormat*                          message-formatting messaging pins
+mobile/theme/*                                 theme-startup theme-live-switch profile-prefs tour
+mobile/components/theme.tsx                    theme-startup theme-live-switch profile-prefs
+mobile/components/ThemeProbe.tsx               theme-startup theme-live-switch
 mobile/components/ui.tsx                       gate empty-states tour
 mobile/components/Text.tsx                     gate locale-smoke
 
@@ -61,23 +64,35 @@ mobile/components/ClientBlockedScreen.tsx      client-policy
 mobile/lib/clientPolicy*                       client-policy
 
 # --- groups and channels ---
-mobile/app/(tabs)/groups.tsx                   groups ipad-two-pane empty-states channel-menu
-mobile/components/groups/*                     groups ipad-two-pane channel-menu channel-mute copy-state group-aliases channel-categories
+mobile/app/(tabs)/groups.tsx                   groups ipad-two-pane empty-states channel-menu group-header-pinned
+mobile/components/groups/*                     groups ipad-two-pane channel-menu channel-mute copy-state group-aliases channel-categories group-header-pinned
 mobile/lib/channelLayout.ts                    groups channel-categories
 mobile/lib/categoryCollapse.ts                 channel-categories
-mobile/app/group/*                             groups channel-menu channel-mute custom-emoji copy-state empty-states
+mobile/app/group/*                             groups channel-menu channel-mute custom-emoji copy-state empty-states finished-forms-back
 mobile/components/MasterDetail.tsx             ipad-two-pane
-mobile/components/pane/*                       ipad-two-pane
+mobile/components/pane/*                       ipad-two-pane finished-forms-back
 mobile/app/self/alias*                         group-aliases
 mobile/app/self/aliases.tsx                    group-aliases
 
 # --- conversations ---
-mobile/app/chat/*                              messaging reply outbox composer-draft composer-double-send long-history message-links message-actions-keyboard rapid-send channel-menu
-mobile/components/chat/*                       messaging reply outbox composer-attachments composer-draft composer-double-send message-links message-actions-keyboard message-media-grid sensitive-media pins channel-menu
-mobile/components/chat/*Link*                  link-previews message-links
+mobile/app/chat/*                              messaging reply outbox composer-draft composer-double-send long-history message-links message-actions-keyboard rapid-send channel-menu reaction-layout
+mobile/components/chat/*                       messaging reply outbox composer-attachments composer-draft composer-double-send message-links message-actions-keyboard message-media-grid sensitive-media pins pinned-links channel-menu message-formatting
+mobile/app/chat/thread.tsx                     thread-links keyboard-back
+mobile/components/chat/*Link*                  link-previews message-links thread-links
 mobile/components/chat/ReplyBar.tsx            reply
 mobile/components/chat/SwipeToReply.tsx        reply
 mobile/components/chat/ChannelMenuSheet.tsx    channel-menu channel-mute
+mobile/components/chat/Reaction*               reaction-layout emoji-coverage
+mobile/hooks/queries/reaction*                 reaction-layout emoji-coverage
+mobile/hooks/queries/useReactions.ts           reaction-layout emoji-coverage
+mobile/theme/motion.ts                         reaction-layout custom-emoji messaging channel-categories
+mobile/lib/reactionMotion.ts                   reaction-layout emoji-coverage
+mobile/lib/chatFollow.ts                       messaging rapid-send long-history reply
+mobile/components/chat/NewMessagesButton.tsx   messaging long-history
+mobile/hooks/useReduceMotion.ts                gate
+mobile/hooks/useLateArrival.ts                 groups dms channel-categories
+mobile/components/FadeInAfterLoad.tsx          empty-states dms groups
+mobile/lib/transitions.ts                      gate keyboard-back
 mobile/components/chat/SensitiveCover.tsx      sensitive-media
 mobile/components/chat/UnsentActions.tsx       outbox
 mobile/lib/drafts.ts                           composer-draft
@@ -86,12 +101,14 @@ mobile/lib/composerSubmit.ts                   composer-double-send
 mobile/lib/composerAttachments*                composer-attachments
 mobile/lib/sensitiveMedia*                     sensitive-media
 mobile/lib/links.ts                            message-links link-previews
-mobile/lib/openLink.ts                         message-links
-mobile/lib/linkPreview*                        link-previews
+mobile/lib/openLink.ts                         message-links pinned-links
+mobile/lib/linkPreview*                        link-previews pinned-links
 mobile/lib/replyPreview*                       reply
 mobile/lib/swipeReply*                         reply
 mobile/lib/mentions*                           messaging
-mobile/app/conversation/*                      pins channel-menu
+mobile/app/conversation/*                      pins pinned-links channel-menu message-formatting
+mobile/lib/pins.ts                             pins pinned-links
+mobile/hooks/useMessageBodyContext.ts          messaging message-links pinned-links thread-links
 mobile/lib/messageJump*                        pins search
 mobile/components/emoji/*                      custom-emoji copy-state messaging emoji-coverage
 mobile/lib/emoji*                              custom-emoji
@@ -101,6 +118,8 @@ mobile/app/(tabs)/direct.tsx                   dms empty-states ipad-two-pane
 mobile/components/direct/*                     dms dm-safety empty-states
 mobile/app/dm/*                                dms dm-safety
 mobile/app/user/*                              report
+mobile/components/AccountKeyAuditLine.tsx      report
+mobile/lib/accountKeyAuditStatus.ts            report
 mobile/app/report.tsx                          report
 mobile/app/self/blocked.tsx                    security report empty-states
 
@@ -113,20 +132,28 @@ mobile/lib/attachments*                        composer-attachments media-viewer
 mobile/hooks/useVideoPoster.ts                 composer-attachments
 
 # --- Vault ---
-mobile/app/vault.tsx                           vault vault-media-instant vault-swipe vault-retry
-mobile/components/vault/*                      vault vault-media-instant vault-swipe vault-retry
+mobile/app/vault.tsx                           vault vault-media-instant vault-swipe vault-retry theme-live-switch
+mobile/components/vault/*                      vault vault-media-instant vault-swipe vault-retry message-formatting
 mobile/lib/vault*                              vault vault-retry
 mobile/hooks/queries/useVault.ts               vault vault-retry
+# #2100: share into Pollis. The Android share itself runs by hand (scripts/maestro-share.sh, like
+# the biometric script): Maestro cannot open a share sheet. Here, the Vault it also sends to.
+mobile/app/share.tsx                           vault
+mobile/lib/share/*                             vault
+mobile/hooks/useShareIntake.ts                 vault
+mobile/hooks/queries/useShareTargets.ts        vault
+mobile/.maestro/scripted/share/*               vault
+mobile/scripts/maestro-share.sh                vault
 
 # --- Self, settings, search ---
-mobile/app/(tabs)/self.tsx                     search app-update security open-source
+mobile/app/(tabs)/self.tsx                     search app-update security open-source theme-live-switch
 mobile/components/search/*                     search copy-state
 mobile/app/self/preferences.tsx                profile-prefs notification-content i18n theme-startup
 mobile/app/self/language.tsx                   i18n locale-smoke
 mobile/components/LanguagePicker.tsx           i18n locale-smoke
 mobile/i18n/*                                  i18n locale-smoke
 frontend/src/i18n/locales/*                    i18n locale-smoke
-mobile/app/self/user-settings.tsx              profile-prefs profile-photo change-email
+mobile/app/self/user-settings.tsx              profile-prefs profile-photo change-email theme-live-switch
 mobile/app/self/change-email.tsx               change-email
 mobile/components/self/ProfilePhoto*           profile-photo
 mobile/components/UserAvatar.tsx               profile-photo presence group-aliases

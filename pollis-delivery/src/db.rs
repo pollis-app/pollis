@@ -4,18 +4,25 @@
 //!
 //! ## Why connections are pooled (#777)
 //!
-//! A fresh remote `Connection` builds a new hyper client with an empty pool; reuse keeps it warm.
+//! A `Connection` carries a hrana stream; reusing one saves opening another.
+//! The TCP + TLS socket under it is not the connection's: every connection of
+//! one [`Db`] sends through that database's one keep-alive pool
+//! (`patches/libsql`, #2179), so a socket outlives the 3 s a stream may idle.
 //!
 //! Reuse is safe because:
 //!
 //! 1. **Checkout is exclusive.** No two callers hold one `Connection` (per-connection state, one stream).
 //! 2. **Parked connections are bounded in age** since last *use* ([`DEFAULT_MAX_IDLE`], #1500).
 //! 3. **A connection that saw a transport failure is never parked** ([`note_transport_fault`]).
+//! 4. **A socket that saw one is never reused** (#2179): libsql drops a
+//!    database's pooled sockets itself after a failed exchange or a 5xx, and
+//!    every [`Db`] drops its own again on the first checkout or statement after
+//!    any [`note_transport_fault`].
 //!
 //! Transactions get their own hrana stream, so pooling never shares statement context.
 
 use std::ops::Deref;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -39,7 +46,8 @@ struct Parked {
 /// not parked again.
 static TRANSPORT_FAULTS: AtomicU64 = AtomicU64::new(0);
 
-/// Record a transient database failure (#1500): connections checked out now are dropped on release.
+/// Record a transient database failure (#1500): connections checked out now are dropped on release,
+/// and every [`Db`] opens new sockets for its next request (#2179).
 ///
 /// Coarse on purpose: dropping a healthy one only costs a reconnect.
 pub fn note_transport_fault() {
@@ -91,21 +99,42 @@ impl Pool {
 pub struct ConnGuard {
     /// `Some` for the guard's whole life; `Drop` takes it to park it.
     conn: Option<Connection>,
-    pool: Arc<Pool>,
+    /// The database it came from, for its pool and its sockets.
+    db: Db,
     /// When a parked connection was last used before this checkout; `None` for
     /// a new one, which has no stream to go stale.
     last_used: Option<Instant>,
-    /// Whether anything reached the connection; an untouched guard keeps its old age.
-    touched: AtomicBool,
+    /// When the latest statement through this guard started; `None` while
+    /// untouched, so an untouched guard keeps its old age.
+    ///
+    /// Stamped as each statement starts, before its request goes out, never
+    /// at release: a guard that ran a statement and then sat idle while still
+    /// checked out must not park as fresh (#2179), and an age counted from
+    /// before the request can only err older.
+    last_touch: Mutex<Option<Instant>>,
     /// [`TRANSPORT_FAULTS`] at checkout.
     faults_at_checkout: u64,
+}
+
+impl ConnGuard {
+    /// When this connection was last used, as the pool counts its age.
+    fn age_from(&mut self) -> Instant {
+        let touched = *self.last_touch.get_mut().unwrap_or_else(|e| e.into_inner());
+        match (touched, self.last_used) {
+            (Some(at), _) => at,
+            (None, Some(last_used)) => last_used,
+            (None, None) => Instant::now(),
+        }
+    }
 }
 
 impl Deref for ConnGuard {
     type Target = Connection;
 
     fn deref(&self) -> &Connection {
-        self.touched.store(true, Ordering::Relaxed);
+        *self.last_touch.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        // A statement is about to go out: on sockets no fault has touched.
+        self.db.refresh_sockets_after_fault();
         self.conn
             .as_ref()
             .expect("connection is only taken in Drop")
@@ -114,17 +143,14 @@ impl Deref for ConnGuard {
 
 impl Drop for ConnGuard {
     fn drop(&mut self) {
+        let since = self.age_from();
         let Some(conn) = self.conn.take() else {
             return;
         };
         if transport_faults() != self.faults_at_checkout {
             return;
         }
-        let since = match self.last_used {
-            Some(last_used) if !*self.touched.get_mut() => last_used,
-            _ => Instant::now(),
-        };
-        self.pool.park(conn, since);
+        self.db.pool.park(conn, since);
     }
 }
 
@@ -148,7 +174,7 @@ const REMOTE_PRAGMAS: PerConnPragmas = &[];
 /// `journal_mode=WAL` is per file, set in [`Db::connect_local`].
 const LOCAL_PRAGMAS: PerConnPragmas = &["PRAGMA busy_timeout=5000", "PRAGMA foreign_keys=OFF"];
 
-/// `Clone` is shallow: clones share the `Database` and the pool.
+/// `Clone` is shallow: clones share the `Database`, its sockets and the pool.
 #[derive(Clone)]
 pub struct Db {
     db: Arc<Database>,
@@ -156,6 +182,8 @@ pub struct Db {
     max_idle: Duration,
     /// Stamped on every connection this `Db` builds — see [`PerConnPragmas`].
     pragmas: PerConnPragmas,
+    /// [`TRANSPORT_FAULTS`] when this database's sockets were last dropped (#2179).
+    sockets_fresh_at: Arc<AtomicU64>,
 }
 
 impl Db {
@@ -189,6 +217,17 @@ impl Db {
             pool: Arc::new(Pool::default()),
             max_idle: DEFAULT_MAX_IDLE,
             pragmas,
+            sockets_fresh_at: Arc::new(AtomicU64::new(transport_faults())),
+        }
+    }
+
+    /// #1500 extended to sockets (#2179): after any [`note_transport_fault`],
+    /// the next request on this database opens a new TCP connection instead
+    /// of reusing one the fault may have come from. Cheap when nothing failed.
+    fn refresh_sockets_after_fault(&self) {
+        let faults = transport_faults();
+        if self.sockets_fresh_at.swap(faults, Ordering::SeqCst) != faults {
+            self.db.reset_remote_http_pool();
         }
     }
 
@@ -208,6 +247,7 @@ impl Db {
     /// Never blocks on the pool: an empty pool builds a connection.
     pub async fn conn(&self) -> Result<ConnGuard> {
         let faults_at_checkout = transport_faults();
+        self.refresh_sockets_after_fault();
         let (conn, last_used) = match self.pool.take(self.max_idle) {
             Some(parked) => (parked.conn, Some(parked.since)),
             None => {
@@ -220,9 +260,9 @@ impl Db {
         };
         Ok(ConnGuard {
             conn: Some(conn),
-            pool: Arc::clone(&self.pool),
+            db: self.clone(),
             last_used,
-            touched: AtomicBool::new(false),
+            last_touch: Mutex::new(None),
             faults_at_checkout,
         })
     }
@@ -270,7 +310,7 @@ mod tests {
             .await
             .unwrap();
         let a = db.conn().await.unwrap();
-        pollis_schema::apply::single_db(&a).await.unwrap();
+        crate::db::apply_schema::single_db(&a).await.unwrap();
         a.execute(
             "INSERT INTO conversation_membership_version (conversation_id, version) VALUES ('c', 0)",
             (),
@@ -322,5 +362,127 @@ mod tests {
         tx.commit().await.unwrap();
         b.execute(BUMP, ()).await.expect("the lock is free again");
         assert_eq!(read_n(&b).await, 2);
+    }
+}
+
+/// Stamp a real connection with the real remote schema (`pollis_schema`'s scripts), for tests.
+///
+/// Here rather than in `pollis-schema` (#2213): pollis-core depends on that crate too, and a
+/// libsql-using helper there reached pollis-core's test binary through feature unification.
+pub mod apply_schema {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use libsql::{Connection, Error};
+
+    /// Set by the DS tests' sqld mode (#2216): apply the schema without its `REFERENCES`
+    /// clauses. Every deployment runs `foreign_keys=OFF`, which local files get from
+    /// [`super::LOCAL_PRAGMAS`]. sqld enforces foreign keys and hrana cannot turn that off for
+    /// good: an autocommit statement gets a fresh stream, so a per-connection PRAGMA is lost.
+    static WITHOUT_FOREIGN_KEYS: AtomicBool = AtomicBool::new(false);
+
+    /// Apply every later schema in this process without foreign keys. Tests only.
+    #[doc(hidden)]
+    pub fn without_foreign_keys() {
+        WITHOUT_FOREIGN_KEYS.store(true, Ordering::SeqCst);
+    }
+
+    async fn run(conn: &Connection, scripts: Vec<&'static str>) -> Result<(), Error> {
+        let strip = WITHOUT_FOREIGN_KEYS.load(Ordering::SeqCst);
+        for sql in scripts {
+            // Native batch: parses trigger bodies correctly, unlike a `;` split.
+            if strip {
+                conn.execute_batch(&strip_references(sql)).await?;
+            } else {
+                conn.execute_batch(sql).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `sql` with every column `REFERENCES t(c) [ON DELETE|UPDATE action]…` clause removed.
+    /// Only the upper-case keyword followed by a table name and `(` counts, so comments that
+    /// mention references are left alone; the schema declares no table-level `FOREIGN KEY`.
+    pub(crate) fn strip_references(sql: &str) -> String {
+        const ACTIONS: [&str; 5] = ["CASCADE", "SET NULL", "SET DEFAULT", "RESTRICT", "NO ACTION"];
+        let mut out = String::with_capacity(sql.len());
+        let mut rest = sql;
+        while let Some(at) = rest.find("REFERENCES ") {
+            let after = &rest[at + "REFERENCES ".len()..];
+            let name_len = after
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(after.len());
+            let Some(cols) = after[name_len..].strip_prefix('(') else {
+                out.push_str(&rest[..at + "REFERENCES ".len()]);
+                rest = after;
+                continue;
+            };
+            let Some(close) = cols.find(')') else {
+                out.push_str(rest);
+                return out;
+            };
+            out.push_str(rest[..at].trim_end_matches(' '));
+            let mut tail = &cols[close + 1..];
+            loop {
+                let t = tail.trim_start_matches(' ');
+                let Some(on) = t.strip_prefix("ON DELETE ").or_else(|| t.strip_prefix("ON UPDATE ")) else {
+                    break;
+                };
+                let Some(action) = ACTIONS.iter().find(|a| on.starts_with(**a)) else {
+                    break;
+                };
+                tail = &on[action.len()..];
+            }
+            rest = tail;
+        }
+        out.push_str(rest);
+        out
+    }
+
+    /// The main Turso DB as production has it.
+    pub async fn main_db(conn: &Connection) -> Result<(), Error> {
+        run(conn, pollis_schema::main_scripts()).await
+    }
+
+    /// The separate commit-log DB as production has it.
+    pub async fn log_db(conn: &Connection) -> Result<(), Error> {
+        run(conn, pollis_schema::log_scripts()).await
+    }
+
+    /// Both, on one connection — the single-DB deploy shape.
+    pub async fn single_db(conn: &Connection) -> Result<(), Error> {
+        run(conn, pollis_schema::single_db_scripts()).await
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::strip_references;
+
+        #[test]
+        fn strips_column_references_and_their_actions_only() {
+            assert_eq!(
+                strip_references("a TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"),
+                "a TEXT NOT NULL,\n"
+            );
+            assert_eq!(
+                strip_references("ALTER TABLE c ADD COLUMN k TEXT REFERENCES cat(id) ON DELETE SET NULL;"),
+                "ALTER TABLE c ADD COLUMN k TEXT;"
+            );
+            assert_eq!(strip_references("r TEXT REFERENCES users(id),"), "r TEXT,");
+            assert_eq!(strip_references("u TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE ON UPDATE NO ACTION)"), "u TEXT PRIMARY KEY)");
+            let comment = "-- other accounts' references were excluded\n";
+            assert_eq!(strip_references(comment), comment);
+        }
+
+        /// Every shipped script, stripped, mentions no foreign key at all.
+        #[test]
+        fn the_stripped_schema_declares_no_foreign_key() {
+            for sql in pollis_schema::single_db_scripts() {
+                let stripped = strip_references(sql);
+                for line in stripped.lines().filter(|l| !l.trim_start().starts_with("--")) {
+                    assert!(!line.contains("REFERENCES "), "left a foreign key: {line}");
+                    assert!(!line.contains("FOREIGN KEY"), "left a foreign key: {line}");
+                }
+            }
+        }
     }
 }

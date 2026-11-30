@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useRef, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useNavigate } from "@tanstack/react-router";
 import { MessageItem } from "./MessageItem";
+import { useMessageRenderContext } from "./useMessageRenderContext";
 import "./messageHighlight.css";
-import "./terminalRowNarrow.css";
 import {
+  centreRow,
   estimateRowPx,
   findRow,
   loadMoreThresholdPx,
@@ -15,9 +16,6 @@ import {
 } from "./messageWindow";
 import { useBlockedUsers } from "../../hooks/queries";
 import { useGroupMembers, useUserGroupsWithChannels } from "../../hooks/queries/useGroups";
-import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
-import { mentionLabels } from "../../utils/groupAlias";
-import { botHandleSet, botIdSet } from "../../utils/bots";
 import { observer } from "mobx-react-lite";
 import { formatDayDivider, toMs } from "../../utils/format";
 import { useSkin } from "../../hooks/queries/usePreferences";
@@ -33,10 +31,7 @@ import { useMessagePermalink } from "../../hooks/useMessagePermalink";
 import { messageJumpStore } from "../../stores/messageJumpStore";
 import { useConversationReceipts } from "../../hooks/queries/useReceipts";
 import { useDMConversations } from "../../hooks/queries/useMessages";
-import { useMentionCandidates } from "../../hooks/queries/useMentionCandidates";
-import { useBackgroundIsLight } from "../../utils/usernameColor";
 import { probeRender } from "../../utils/renderProbe";
-import type { MessageRenderContext } from "./messageRenderContext";
 import { appStore } from "../../stores/appStore";
 import { messageNavStore } from "../../stores/messageNavStore";
 import type { MessageNavAction } from "../../utils/messageNav";
@@ -51,6 +46,10 @@ import { placeKeyChangeNotices } from "../../utils/keyChangeTimeline";
 import { receiptTargetId } from "../../utils/receiptTarget";
 import { useMarkConversationRead } from "../../hooks/queries/useUnread";
 import { useReadWhileViewing } from "../../hooks/useReadWhileViewing";
+import { useReducedMotion } from "../../hooks/useReducedMotion";
+import { scrollBehavior } from "../../utils/motion";
+import { classifyAppend, isAtBottom, type AppendResult } from "./liveAppend";
+import { NewMessagesButton } from "./NewMessagesButton";
 
 // How long the permalink jump highlight stays on the target row.
 const HIGHLIGHT_MS = 1800;
@@ -182,21 +181,10 @@ export const MessageList: React.FC<MessageListProps> = observer(({
 
   // The "new" member tag (#1506): tagged for a week after `joined_at`.
   const { data: groupMembers = [] } = useGroupMembers(groupIdForNames ?? null);
-  // Per-group aliases (#2003): only inside a group; a DM shows main profiles.
-  const aliases = useGroupAliases(groupIdForNames ?? null);
-  const aliasMentionLabels = useMemo(
-    () => mentionLabels(aliases, groupMembers),
-    [aliases, groupMembers],
-  );
   const { data: groupsWithChannels } = useUserGroupsWithChannels();
-  const namesGroup = groupIdForNames
-    ? groupsWithChannels?.find((g) => g.id === groupIdForNames)
+  const groupCreatorId = groupIdForNames
+    ? groupsWithChannels?.find((g) => g.id === groupIdForNames)?.created_by
     : undefined;
-  const groupCreatorId = namesGroup?.created_by;
-  const groupName = namesGroup?.name;
-  // Bot badges (#1182) on a bot's messages and on mentions of it.
-  const botIds = useMemo(() => botIdSet(groupMembers), [groupMembers]);
-  const botHandles = useMemo(() => botHandleSet(groupMembers), [groupMembers]);
   const newMemberJoinMs = useMemo(
     () => newMemberJoins(groupMembers, groupCreatorId),
     [groupMembers, groupCreatorId],
@@ -217,57 +205,8 @@ export const MessageList: React.FC<MessageListProps> = observer(({
   }, [isDm, dmConversations, selectedConversationId]);
 
   // List-wide render inputs, subscribed once so the row memo holds (#874).
-  const isLightBg = useBackgroundIsLight();
   const currentUser = appStore.currentUser;
-  const mentionCandidates = useMentionCandidates();
-  const selfName = currentUser?.username?.toLowerCase();
-  const mentionNames = useMemo(() => {
-    const set = new Set<string>(["all"]);
-    for (const c of mentionCandidates) {
-      set.add(c.username.toLowerCase());
-    }
-    if (selfName) {
-      set.add(selfName);
-    }
-    return set;
-  }, [mentionCandidates, selfName]);
-  // A quoted original from before this user joined never reaches them (`utils/replyQuote.ts`).
-  const viewerJoinedAtMs = useMemo(() => {
-    const me = groupMembers.find((m) => m.user_id === currentUser?.id);
-    const ms = me ? Date.parse(me.joined_at) : NaN;
-    return Number.isFinite(ms) ? ms : null;
-  }, [groupMembers, currentUser?.id]);
-
-  const renderCtx = useMemo<MessageRenderContext>(
-    () => ({
-      skin,
-      isLightBg,
-      currentUserId: currentUser?.id,
-      mentionNames,
-      selfName,
-      viewerJoinedAtMs,
-      linkPreviews,
-      aliases,
-      mentionLabels: aliasMentionLabels,
-      botIds,
-      botHandles,
-      groupName,
-    }),
-    [
-      skin,
-      isLightBg,
-      currentUser?.id,
-      mentionNames,
-      selfName,
-      viewerJoinedAtMs,
-      linkPreviews,
-      aliases,
-      aliasMentionLabels,
-      botIds,
-      botHandles,
-      groupName,
-    ],
-  );
+  const renderCtx = useMessageRenderContext(groupIdForNames ?? null, linkPreviews);
 
   // One tick per DM (#1637), on the newest own message with a receipt. A window
   // anchored on older history (`hasNewer`) does not hold that message, so none.
@@ -293,6 +232,9 @@ export const MessageList: React.FC<MessageListProps> = observer(({
     for (const m of sortedMessages) {
       if (wanted.has(m.id)) {
         map.set(m.id, m);
+      } else if (m.outbox_id && wanted.has(m.outbox_id)) {
+        // A reply to a message still being sent names the core's id (#2141).
+        map.set(m.outbox_id, m);
       }
     }
     return map;
@@ -328,7 +270,8 @@ export const MessageList: React.FC<MessageListProps> = observer(({
   const timeline: TimelineItem[] = useMemo(() => {
     const items: TimelineItem[] = sortedMessages.map((message) => ({
       kind: "message",
-      key: `msg:${message.id}`,
+      // Keyed by the core's id (#2141): a stub and the stored row it becomes are one element.
+      key: `msg:${message.outbox_id ?? message.id}`,
       ts: toMs(message.created_at),
       message,
     }));
@@ -372,6 +315,9 @@ export const MessageList: React.FC<MessageListProps> = observer(({
   const rowEstimateRef = useRef(rowEstimatePx);
   rowEstimateRef.current = rowEstimatePx;
   const estimateSize = useCallback(() => rowEstimateRef.current, []);
+  const reduceMotion = useReducedMotion();
+  const logKey = `${selectedChannelId ?? ""}|${selectedConversationId ?? ""}`;
+  const liveTail = !hasNewer && !isFetchingNewer;
 
   const virtualizer = useVirtualizer({
     count: timeline.length,
@@ -382,9 +328,66 @@ export const MessageList: React.FC<MessageListProps> = observer(({
     // Re-pins the visible row across any count change (older page prepended, etc.).
     anchorTo: "end",
     // Follow new messages only from the bottom; never while an anchored window (#1039).
-    followOnAppend: hasNewer || isFetchingNewer ? false : "smooth",
+    followOnAppend: liveTail ? (reduceMotion ? "auto" : "smooth") : false,
     scrollEndThreshold: rowEstimatePx,
   });
+
+  // Live arrivals (#2125), classified during render so a rising row's first paint already
+  // carries its class. The DOM still shows the previous commit here, so "at the bottom" is where
+  // the reader was before these rows landed. Once per timeline (StrictMode renders twice); the
+  // initial load, older pages and a stub's swap for its confirmed row are never arrivals.
+  const risingKeysRef = useRef(new Set<string>());
+  const appendRef = useRef<{
+    logKey: string;
+    timeline: TimelineItem[];
+    result: AppendResult;
+    consumed: boolean;
+  } | null>(null);
+  if (appendRef.current?.timeline !== timeline) {
+    const prev = appendRef.current;
+    const ownKeys = new Set<string>();
+    for (const item of timeline) {
+      if (item.kind === "message" && item.message.sender_id === currentUser?.id) {
+        ownKeys.add(item.key);
+      }
+    }
+    const container = containerRef.current;
+    const result = classifyAppend(
+      prev ? { logKey: prev.logKey, keys: prev.timeline.map((x) => x.key) } : null,
+      { logKey, keys: timeline.map((x) => x.key) },
+      {
+        atBottom: container ? isAtBottom(container, rowEstimatePx) : true,
+        liveTail,
+        isOwn: (key) => ownKeys.has(key),
+      },
+    );
+    if (prev?.logKey !== logKey) {
+      risingKeysRef.current.clear();
+    }
+    for (const key of result.animate) {
+      risingKeysRef.current.add(key);
+    }
+    appendRef.current = { logKey, timeline, result, consumed: false };
+  }
+
+  // "N new messages" while scrolled up; reaching the bottom by any route clears it.
+  const [unseen, setUnseen] = useState(0);
+  useEffect(() => {
+    setUnseen(0);
+  }, [logKey, windowEpoch]);
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || unseen === 0) {
+      return;
+    }
+    const onScroll = () => {
+      if (isAtBottom(container, rowEstimateRef.current)) {
+        setUnseen(0);
+      }
+    };
+    container.addEventListener("scroll", onScroll, { passive: true });
+    return () => container.removeEventListener("scroll", onScroll);
+  }, [unseen]);
 
   const indexByMessageId = useMemo(() => {
     const map = new Map<string, number>();
@@ -411,7 +414,6 @@ export const MessageList: React.FC<MessageListProps> = observer(({
   rowWindowRef.current = rowWindow;
 
   // Open at the newest message; re-runs because the dev double mount rewinds the scroll.
-  const logKey = `${selectedChannelId ?? ""}|${selectedConversationId ?? ""}`;
   const hasRows = timeline.length > 0;
   useEffect(() => {
     if (!hasRows) {
@@ -419,6 +421,28 @@ export const MessageList: React.FC<MessageListProps> = observer(({
     }
     virtualizer.scrollToIndex(timelineRef.current.length - 1, { align: "end" });
   }, [logKey, windowEpoch, hasRows, virtualizer]);
+
+  const goToNewest = useCallback(() => {
+    setUnseen(0);
+    virtualizer.scrollToEnd({ behavior: scrollBehavior() });
+  }, [virtualizer]);
+
+  // Act on a timeline's arrivals once: count the unseen, or take a sender who is scrolled up to
+  // the message they just sent.
+  useLayoutEffect(() => {
+    const append = appendRef.current;
+    if (!append || append.consumed) {
+      return;
+    }
+    append.consumed = true;
+    const { unseen: arrived, jumpToEnd } = append.result;
+    if (arrived > 0) {
+      setUnseen((n) => n + arrived);
+    }
+    if (jumpToEnd) {
+      goToNewest();
+    }
+  }, [timeline, goToNewest]);
 
   const maybeLoadMore = useCallback(() => {
     const container = containerRef.current;
@@ -499,7 +523,7 @@ export const MessageList: React.FC<MessageListProps> = observer(({
       () => replyRevealRef.current !== token,
     ).then((el) => {
       if (el && replyRevealRef.current === token) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        centreRow(rowWindowRef.current, messageId);
       }
     });
     onScrollToMessageRef.current?.(messageId);
@@ -541,10 +565,20 @@ export const MessageList: React.FC<MessageListProps> = observer(({
     if (!conversationId) {
       return;
     }
+    const message = sortedMessagesRef.current.find((m) => m.id === messageId);
     togglePinRef.current.mutate({
       conversationId,
       messageId,
       isPinned: pinnedIdsRef.current.has(messageId),
+      source: message
+        ? {
+            content: message.content_decrypted ?? "",
+            sender_id: message.sender_id,
+            sender_username: message.sender_username ?? null,
+            sender_display_name: message.sender_display_name ?? null,
+            sent_at: new Date(message.created_at).toISOString(),
+          }
+        : null,
     });
   }, []);
 
@@ -595,39 +629,56 @@ export const MessageList: React.FC<MessageListProps> = observer(({
       ? requestedJumpMessageId
       : null;
 
-  // Consume a pending jump once its row exists; reveal it first if off-window (#874).
-  useEffect(() => {
+  // The flash outlives the effect: claiming the jump clears `jumpTargetMessageId`, which re-runs
+  // it, and a cleanup that cancelled the timer left the class (a held tint under reduced motion).
+  const flashRef = useRef<{ el: HTMLElement; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const endFlash = useCallback(() => {
+    const flash = flashRef.current;
+    if (!flash) {
+      return;
+    }
+    flashRef.current = null;
+    clearTimeout(flash.timer);
+    flash.el.classList.remove("pollis-message-flash");
+    messageJumpStore.clearHighlight();
+  }, []);
+  useEffect(() => endFlash, [endFlash]);
+
+  // Consume a pending jump once its row exists; reveal it first if off-window (#874). A layout
+  // effect, so a row already rendered is centred before paint, never shown on the log's edge (#2226).
+  useLayoutEffect(() => {
     if (!jumpTargetMessageId) {
       return;
     }
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    const land = (el: HTMLElement) => {
+      if (!messageJumpStore.claimMessage(jumpTargetMessageId)) {
+        return;
+      }
+      centreRow(rowWindowRef.current, jumpTargetMessageId);
+      endFlash();
+      el.classList.add("pollis-message-flash");
+      flashRef.current = { el, timer: setTimeout(endFlash, HIGHLIGHT_MS) };
+    };
+    const rendered = findRow(rowWindowRef.current, jumpTargetMessageId);
+    if (rendered) {
+      land(rendered);
+      return;
+    }
     void revealRow(
       rowWindowRef.current,
       jumpTargetMessageId,
       "center",
       () => cancelled,
     ).then((el) => {
-      if (!el || cancelled) {
-        return;
+      if (el && !cancelled) {
+        land(el);
       }
-      if (!messageJumpStore.claimMessage(jumpTargetMessageId)) {
-        return;
-      }
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      el.classList.add("pollis-message-flash");
-      timer = setTimeout(() => {
-        el.classList.remove("pollis-message-flash");
-        messageJumpStore.clearHighlight();
-      }, HIGHLIGHT_MS);
     });
     return () => {
       cancelled = true;
-      if (timer) {
-        clearTimeout(timer);
-      }
     };
-  }, [jumpTargetMessageId, timeline.length]);
+  }, [jumpTargetMessageId, timeline.length, endFlash]);
 
   // Arrow-key log navigation; machine in utils/messageNav.ts.
 
@@ -865,8 +916,7 @@ export const MessageList: React.FC<MessageListProps> = observer(({
     <div
       data-testid="message-list"
       ref={containerRef}
-      // `message-list-column`: the width the terminal row's narrow layout reads (#2116).
-      className="message-list-column flex-1 overflow-y-auto min-h-0 bg-bg"
+      className="flex-1 overflow-y-auto min-h-0 bg-bg"
       onKeyDown={handleNavKeyDown}
       onBlur={handleNavBlur}
     >
@@ -883,12 +933,22 @@ export const MessageList: React.FC<MessageListProps> = observer(({
         className="relative"
         style={{ height: `${virtualizer.getTotalSize()}px` }}
       >
-        {virtualItems.map((virtualRow) => (
+        {virtualItems.map((virtualRow) => {
+          // A live arrival rises in: a transform on the row, so its measured height holds.
+          const rising = risingKeysRef.current.has(String(virtualRow.key));
+          return (
           // Absolute placement gives each row a BFC, so divider margins measure inside it.
           <div
             key={virtualRow.key}
             data-index={virtualRow.index}
             ref={virtualizer.measureElement}
+            className={rising ? "motion-rise" : undefined}
+            data-arrival={rising ? "live" : undefined}
+            onAnimationEnd={(e) => {
+              if (e.target === e.currentTarget) {
+                risingKeysRef.current.delete(String(virtualRow.key));
+              }
+            }}
             style={{
               position: "absolute",
               insetInlineStart: 0,
@@ -898,8 +958,12 @@ export const MessageList: React.FC<MessageListProps> = observer(({
           >
             {renderTimelineItem(virtualRow.index)}
           </div>
-        ))}
+          );
+        })}
       </div>
+      {unseen > 0 && liveTail && (
+        <NewMessagesButton count={unseen} skin={skin} onClick={goToNewest} />
+      )}
       {isFetchingNewer && (
         <p
           data-testid="message-loading-newer"

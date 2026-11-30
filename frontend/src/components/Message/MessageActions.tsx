@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useRowT } from "../../i18n/useRowT";
 import {
   Reply,
   Edit2,
@@ -16,13 +16,16 @@ import {
 } from "lucide-react";
 import { ReactionAddButton } from "./ReactionAddButton";
 import { PressButton } from "../ui/PressButton";
+import "./messageActions.css";
 
 type CopyLinkState = "idle" | "copied" | "failed";
 
 interface MessageActionsProps {
   messageId: string;
-  /** Toolbar chrome: floating panel (Modern) or inline strip (terminal). */
+  /** Button sizing per look; both float on the same raised panel (#2144). */
   variant: "modern" | "terminal";
+  /** Still being sent (#2141): no reaction until it is delivered. */
+  pending?: boolean;
   isOwn: boolean;
   canModerate: boolean;
   isSaved: boolean;
@@ -44,6 +47,7 @@ const MENU_CLEARANCE_PX = 220;
 export const MessageActions: React.FC<MessageActionsProps> = ({
   messageId,
   variant,
+  pending = false,
   isOwn,
   canModerate,
   isSaved,
@@ -58,7 +62,7 @@ export const MessageActions: React.FC<MessageActionsProps> = ({
   onDelete,
   onReport,
 }) => {
-  const { t } = useTranslation("chat");
+  const t = useRowT("chat");
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   // Opens up or down from the trigger's viewport position, chosen at open time.
@@ -131,10 +135,10 @@ export const MessageActions: React.FC<MessageActionsProps> = ({
   const visibilityClass = menuOpen || pickerOpen
     ? "opacity-100"
     : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto";
-  const containerClass =
-    variant === "modern"
-      ? `absolute end-4 top-0 -translate-y-1/2 flex items-center gap-1 rounded-control border border-line bg-surface-raised px-1 py-0.5 transition-opacity ${visibilityClass}`
-      : `msg-term-actions flex-shrink-0 ms-2 flex items-center gap-4 h-6 ${visibilityClass}`;
+  // Floats over the row's top edge, clear of its text (`messageActions.css`).
+  const containerClass = `msg-actions flex items-center ${
+    variant === "modern" ? "gap-1" : "gap-2"
+  } rounded-control border border-line bg-surface-raised px-1 py-0.5 transition-opacity ${visibilityClass}`;
 
   // `font-mono`: Terminal's UI face; Modern swaps it back to sans (#1964).
   const menuRowClass =
@@ -167,12 +171,14 @@ export const MessageActions: React.FC<MessageActionsProps> = ({
         <Reply size={iconSize} className="rtl-mirror" />
       </PressButton>
 
-      <ReactionAddButton
-        messageId={messageId}
-        iconSize={iconSize}
-        className={barBtnClass}
-        onOpenChange={setPickerOpen}
-      />
+      {!pending && (
+        <ReactionAddButton
+          messageId={messageId}
+          iconSize={iconSize}
+          className={barBtnClass}
+          onOpenChange={setPickerOpen}
+        />
+      )}
 
       {isOwn && onEdit && (
         <PressButton
@@ -208,7 +214,7 @@ export const MessageActions: React.FC<MessageActionsProps> = ({
               data-testid="message-actions-menu"
               role="menu"
               className={`absolute end-0 z-40 min-w-[11rem] rounded-control border border-line bg-surface-raised py-1 ${
-                opensUp ? "bottom-full mb-1" : "top-full mt-1"
+                opensUp ? "bottom-full mb-1 motion-popover-up" : "top-full mt-1 motion-popover-down"
               }`}
             >
               {onOpenThread && (

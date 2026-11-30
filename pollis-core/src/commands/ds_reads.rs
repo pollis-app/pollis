@@ -64,14 +64,94 @@ pub(crate) async fn catch_up_full(
     post_catch_up(state, conversation_id, want_envelopes, want_dm, want_roster, false).await
 }
 
-/// [`catch_up`] before a seal: with the membership version the pre-seal check
-/// compares (#1874).
-pub(crate) async fn catch_up_with_membership(
+/// The metadata a seal needs (#1874, #2160), with no envelopes: the group, its membership
+/// version, a DM's members and whether a DM's members block each other. For a seal whose
+/// catch-up was answered by a pass another caller ran, so it read nothing itself.
+pub(crate) async fn catch_up_for_seal(
     state: &Arc<AppState>,
     conversation_id: &str,
-    want_dm: bool,
 ) -> Result<dir::CatchUpResponse> {
-    post_catch_up(state, conversation_id, false, want_dm, false, true).await
+    let body = dir::CatchUpBody {
+        want_dm: true,
+        want_membership_version: true,
+        want_blocked: true,
+        ..catch_up_body(state, conversation_id).await?
+    };
+    let resp: dir::CatchUpResponse = ds_post_json(state, &body).await?;
+    remember_group(state, conversation_id, &resp);
+    Ok(resp)
+}
+
+/// One catch-up pass's read (#2160).
+pub(crate) struct PassRead {
+    pub response: dir::CatchUpResponse,
+    /// The catch-up requests this read answers for.
+    pub mark: crate::commands::messages::ingest_guard::ReadMark,
+    /// Read by this pass itself, with everything a seal needs (membership version, DM, block
+    /// state). `false` for a push fetch's prefetch, which asks none of those.
+    pub fresh: bool,
+}
+
+/// A catch-up pass's own read of its group and what it answers for: `mark`, the pass's own, for
+/// a read sent now; or a push fetch's prefetch (#1804), served once, with the older mark taken
+/// before that fetch went out. The only way a pass gets envelopes.
+///
+/// The one combined read (#2160): the envelopes and log head the replay applies, the
+/// membership version a seal compares (#1874), a DM's members and block state, what is pending
+/// for this device (its Welcomes, its KeyPackage pool) and the published GroupInfo's position.
+/// It also carries the cursors this device owes (`messages::owed_cursor`), clearing the ones
+/// the DS says it took.
+pub(crate) async fn catch_up_envelopes(
+    state: &Arc<AppState>,
+    mls_group_id: &str,
+    mark: crate::commands::messages::ingest_guard::ReadMark,
+) -> Result<PassRead> {
+    if let Some((response, mark)) = crate::notify::scope::envelopes(mls_group_id) {
+        return Ok(PassRead { response, mark, fresh: false });
+    }
+    let advance = crate::commands::messages::owed_cursor::to_carry(state).await;
+    let body = dir::CatchUpBody {
+        want_envelopes: true,
+        want_dm: true,
+        want_membership_version: true,
+        want_blocked: true,
+        pending_in_suite: Some(crate::commands::mls::ds_reads::welcome_drain_suite()),
+        advance,
+        ..catch_up_body(state, mls_group_id).await?
+    };
+    let response: dir::CatchUpResponse = ds_post_json(state, &body).await?;
+    remember_group(state, mls_group_id, &response);
+    crate::commands::messages::owed_cursor::carried(state, &body.advance, response.advanced).await;
+    Ok(PassRead { response, mark, fresh: true })
+}
+
+/// The MLS group behind `conversation_id` (#2141), from the memo every catch-up read fills, or
+/// one read when it has none. Membership is not checked here: callers post to endpoints the DS
+/// gates on it.
+pub(crate) async fn mls_group_of(state: &Arc<AppState>, conversation_id: &str) -> Result<String> {
+    let known = state
+        .mls_group_memo
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(conversation_id)
+        .cloned();
+    if let Some(group) = known {
+        return Ok(group);
+    }
+    let resolved = catch_up(state, conversation_id, false, false).await?;
+    if !resolved.authorized {
+        return Err(Error::Other(anyhow::anyhow!("not a member of this conversation")));
+    }
+    Ok(resolved.mls_group_id)
+}
+
+fn remember_group(state: &Arc<AppState>, conversation_id: &str, resp: &dir::CatchUpResponse) {
+    let mut memo = state.mls_group_memo.lock().unwrap_or_else(|e| e.into_inner());
+    if resp.authorized {
+        memo.insert(conversation_id.to_string(), resp.mls_group_id.clone());
+    } else {
+        memo.remove(conversation_id);
+    }
 }
 
 async fn post_catch_up(
@@ -82,22 +162,39 @@ async fn post_catch_up(
     want_roster: bool,
     want_membership_version: bool,
 ) -> Result<dir::CatchUpResponse> {
-    // A push fetch's one-request prefetch (#1804); the roster and the pre-seal version are never prefetched.
-    if !want_roster && !want_membership_version {
+    // A push fetch's one-request prefetch (#1804); the roster and the pre-seal version are never
+    // prefetched, and its envelopes only through `catch_up_envelopes`, which carries their mark.
+    if !want_envelopes && !want_roster && !want_membership_version {
         if let Some(resp) = crate::notify::scope::catch_up(conversation_id, want_envelopes, want_dm) {
             return Ok(resp);
         }
     }
     let body = dir::CatchUpBody {
-        conversation_id: conversation_id.to_string(),
         want_envelopes,
         want_dm,
         want_roster,
         want_membership_version,
+        ..catch_up_body(state, conversation_id).await?
+    };
+    let resp: dir::CatchUpResponse = ds_post_json(state, &body).await?;
+    remember_group(state, conversation_id, &resp);
+    Ok(resp)
+}
+
+/// A catch-up body for `conversation_id` that asks for nothing.
+async fn catch_up_body(state: &Arc<AppState>, conversation_id: &str) -> Result<dir::CatchUpBody> {
+    Ok(dir::CatchUpBody {
+        conversation_id: conversation_id.to_string(),
+        want_envelopes: false,
+        want_dm: false,
+        want_roster: false,
+        want_membership_version: false,
+        pending_in_suite: None,
+        want_blocked: false,
+        advance: Vec::new(),
         user_id: Some(current_user_id(state).await?),
         device_id: state.device_id.lock().await.clone(),
-    };
-    ds_post_json(state, &body).await
+    })
 }
 
 /// Which conversation an envelope belongs to, or `None`.

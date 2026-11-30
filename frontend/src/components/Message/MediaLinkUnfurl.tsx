@@ -1,7 +1,8 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useRowT } from "../../i18n/useRowT";
 import { shellOpen } from "../../bridge";
 import { findUrls, parseLink } from "../../utils/links";
+import { scanText } from "../../../../design/messageFormat";
 import { PressButton } from "../ui/PressButton";
 import { FOCUS_RING } from "../ui/focusRing";
 
@@ -41,7 +42,8 @@ function classify(href: string): MediaKind | null {
 function extractMediaLinks(text: string, exceptHref: string | null): MediaLink[] {
   const out: MediaLink[] = [];
   const seen = new Set<string>();
-  for (const { url } of findUrls(text) ?? []) {
+  // A link inside a code block is not a link (#2142).
+  for (const { url } of findUrls(scanText(text)) ?? []) {
     if (seen.has(url)) {
       continue;
     }
@@ -65,7 +67,7 @@ interface MediaLinkUnfurlProps {
 }
 
 export const MediaLinkUnfurl: React.FC<MediaLinkUnfurlProps> = ({ text, exceptHref = null }) => {
-  const { t } = useTranslation("chat");
+  const t = useRowT("chat");
   const links = useMemo(() => extractMediaLinks(text, exceptHref), [text, exceptHref]);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   // Remote media loads only on a per-URL click, every host: an automatic fetch leaks the reader's IP to a sender-chosen host.

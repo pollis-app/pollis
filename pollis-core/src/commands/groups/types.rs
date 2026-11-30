@@ -68,7 +68,7 @@ pub struct GroupMember {
     pub is_bot: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingInvite {
     pub id: String,
     pub group_id: String,

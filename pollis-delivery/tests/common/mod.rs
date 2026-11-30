@@ -6,6 +6,8 @@
 
 pub mod fake_livekit;
 pub mod mls;
+#[path = "../support/sqld.rs"]
+pub mod sqld;
 
 use pollis_delivery::db::Db;
 use std::ops::Deref;
@@ -16,12 +18,35 @@ use tempfile::TempDir;
 pub struct TempDb {
     db: Arc<Db>,
     _dir: TempDir,
+    /// The server behind `db` when the suite runs over hrana ([`over_sqld`]); killed on drop.
+    sqld: Option<sqld::Sqld>,
+}
+
+/// Whether `TempDb` databases are fresh `sqld` servers reached over hrana, the DS's production
+/// path, rather than local files (#2216). Set `POLLIS_DS_TESTS_OVER_SQLD=1` (and `POLLIS_SQLD`
+/// if the binary is not at `~/.turso/sqld`); see `.codesight/wiki/testing.md`.
+pub fn over_sqld() -> bool {
+    std::env::var_os("POLLIS_DS_TESTS_OVER_SQLD").is_some_and(|v| v == "1")
 }
 
 impl TempDb {
-    /// Open an empty database at `<tempdir>/<file>`; no schema is applied.
+    /// Open an empty database at `<tempdir>/<file>`, or on a fresh `sqld` under
+    /// [`over_sqld`]; no schema is applied.
     pub async fn open(file: &str) -> Self {
         let dir = tempfile::tempdir().expect("tempdir");
+        if over_sqld() {
+            // sqld enforces the foreign keys every deployment leaves off (#2216).
+            pollis_delivery::db::apply_schema::without_foreign_keys();
+            let server = sqld::Sqld::spawn().await;
+            let db = Db::connect_remote(&format!("http://127.0.0.1:{}", server.port), "test")
+                .await
+                .expect("remote db");
+            return Self {
+                db: Arc::new(db),
+                _dir: dir,
+                sqld: Some(server),
+            };
+        }
         let path = dir.path().join(file);
         let db = Db::connect_local(path.to_str().expect("utf-8 path"))
             .await
@@ -29,7 +54,15 @@ impl TempDb {
         Self {
             db: Arc::new(db),
             _dir: dir,
+            sqld: None,
         }
+    }
+
+    /// Whether this database is a `sqld` reached over hrana rather than a local file. hrana
+    /// refuses `PRAGMA busy_timeout` (the server serializes writers itself), so a test that sets
+    /// one on its connections does so only when this is false (#2216).
+    pub fn is_remote(&self) -> bool {
+        self.sqld.is_some()
     }
 
     pub fn arc(&self) -> Arc<Db> {

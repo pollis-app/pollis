@@ -467,6 +467,18 @@ old time cutoff (`read_secs_ago`) still applies alongside, so an older client, o
 before 000056, behaves as before. Before this, a read within ~2 s of arrival — exactly the case
 of reading an open conversation — never cleared that message's push.
 
+**Handles and tickets are written in batches (#2182).** `push::mint_push_handles_for` (every
+caller: the channel/DM fan-out, the held-push release, the DM-request pushes) mints one random
+handle per recipient in memory, then writes them with ONE autocommit multi-row INSERT per 83
+recipients (6 binds a row, under the 500-bind cap), each committed before the first push is
+posted, so a tap always resolves; nothing holds a transaction across the Expo call. A chunk that
+fails is written again one row at a time, after a transient error on a new stream and socket, so
+everyone who can get a handle still does (no handle, no `h`, as before); `ON CONFLICT(handle) DO
+NOTHING` makes that retry safe if the batch had landed after all. Each Expo batch's ok tickets are
+one `INSERT OR IGNORE` too, best-effort. A 200-member channel's fan-out was ~607 sequential
+round trips (first push ~3.8 s after the send at 15 ms RTT); it is now ~17. Each row still
+records its own `message_id` / `message_sent_at`, and the payload still names nothing but `h`.
+
 **Edge cases.** Scrolled up or in an older window: unread, alerts. Threads: replies share the
 conversation's cursor. Mentions follow the same rules; only the existing mute bypass differs.
 Several devices: any active desktop holds the account's pushes; each device reports for itself.
@@ -705,12 +717,12 @@ Android FCM handler both call one plain C function in `pollis-core`
   (`POST /v1/push/fetch`, below; `resolve_push_handle` against an older DS), then runs the app's own
   `ingest_dm_envelopes_inner` / `ingest_channel_envelopes_inner` on a headless
   `AppState`: no realtime, no LiveKit, no media server, the database opened
-  with `LocalDb::open_existing_for_user_in`, which never creates, migrates or
-  wipes. It returns only the inbound messages that call stored; if it stored
+  with `LocalDb::open_existing_for_user_in`, which never migrates or
+  wipes (its one write of schema is the owed-receipt table, best-effort, `database.md` → `receipt_owed`). It returns only the inbound messages that call stored; if it stored
   nothing for the handle's conversation (the app already had it), the newest
   message there from the last 10 minutes, once (its id is kept in `ui_state`
   `notify_fallback_shown`). Setting "Nothing" returns before any fetch. At most 5, oldest first, body ≤ 200 chars
-  with markdown markers removed (`notify/preview.rs`). Attachments become a
+  with formatting markers removed by the renderers' parser (`notify/preview.rs`, #2142). Attachments become a
   placeholder plus `body_key` (`image|video|voice|attachment|sensitive`).
   `muted` is a muted channel with no direct `@username` of this user
   (`mention`), the same rule `push_recipients` uses. Failures are reasons
@@ -734,11 +746,21 @@ Android FCM handler both call one plain C function in `pollis-core`
   `/v1/push/resolve`, `/v1/welcomes/fetch`, `/v1/conversations/catch-up` (envelopes, plus a DM's
   members) and `/v1/read/account-keys` (the DM's peers) would, from the same shared handler
   bodies (`reads::welcomes_answer`, `directory::catch_up_answer`,
-  `account_reads::account_key_rows`). It writes nothing: the client still acks Welcomes and
-  advances watermarks. The fetch runs the app's ingest unchanged inside a `notify::scope::Scope`;
+  `account_reads::account_key_rows`). It writes nothing but the delivery cursors the device owes
+  (`PushFetchBody::advance`, applied by the catch-up handler body as on any catch-up read and
+  acknowledged on its `advanced`, #2160): the client still acks Welcomes, and the cursors this
+  fetch's own ingest owes go out with the next request. The fetch runs the app's ingest unchanged inside a `notify::scope::Scope`;
   `ds_reads::catch_up`, `mls::ds_reads::fetch_welcomes` and `ds_reads::account_keys` answer from
   it instead of the network (the catch-up for the handle's conversation or its MLS group,
   envelopes handed out once, then the network; never with a roster or membership version).
+  **The envelopes go only to a catch-up pass, with their mark.** `ds_reads::catch_up_envelopes`
+  is the one reader that serves them (`scope::envelopes`), together with the `ReadMark` the fetch
+  took before it went out (`ingest_once`). The pass that applies them covers only the catch-up
+  requests made before that read, so a realtime wake that queued behind the same running pass
+  after the push was read still runs its own pass and fetches what arrived since; before, the
+  push's pass covered it by its start time, and that message waited for the next push or
+  foreground (`rich_push::a_wake_after_the_push_read_is_not_covered_by_the_push_pass`). Any
+  other envelope read (the committer's pre-merge sweep) goes to the network.
   **A pending Welcome disables the prefetch:** it was read before the cross-process lock, and
   applying a Welcome another drain already applied would replace a group with an older one, so
   that case keeps the separate requests. A DS without the route (404, any non-network error)
@@ -751,7 +773,10 @@ Android FCM handler both call one plain C function in `pollis-core`
   `…an_older_delivery_service_still_previews`, `…a_pending_welcome_is_drained_fresh_…`.
 - **The tail waits (#1804).** A notification needs the message stored, not the watermark
   advanced or the delivered receipt sent (which costs its own catch-up, an MLS seal, an envelope
-  post and a LiveKit hint). Inside a push fetch, `catch_up_once` hands both to
+  post and a LiveKit hint). A headless fetch is locked, so it cannot sign a receipt at all: the
+  receipt stays owed in `receipt_owed`, written with the message, and the app's next pass or
+  outbox drain sends it (`rich_push::a_message_a_headless_fetch_stored_is_acknowledged_by_the_apps_next_pass`).
+  The in-app fetch is unlocked and sends it from its deferred tail. Inside a push fetch, `catch_up_once` hands both to
   `scope::defer_or_run`, which spawns them on the core runtime into the fetch's `TailSet`;
   everywhere else they run inline as before. The in-app fetch registers them for
   `pollis_notify_settle`; the headless fetch keeps `state.lock` and the open database until they
@@ -775,7 +800,11 @@ Android FCM handler both call one plain C function in `pollis-core`
   `notify_db_key`. Whitepaper §3.8 has the trade-off. Desktop never escrows.
 - **Cross-process lock.** Every MLS-mutating step (all `mls_group_lock`
   sections, welcome drains, KeyPackage top-ups, receipt seals) also holds
-  `flock(<data_dir>/state.lock)` (`notify/lock.rs`). The app shares one hold
+  `flock(<data_dir>/state.lock)` (`notify/lock.rs`), and so does the app's
+  one-time local message-index build after an upgrade (#2171, #2172: it holds
+  SQLite's write lock for seconds, so it only runs when `try_acquire_now`
+  gets the lock, and is skipped otherwise; headless opens never build one,
+  see `database.md` → "How the #2171/#2172 indexes are built"). The app shares one hold
   across its sections; the extension holds it for its whole run with a
   deadline of 40% of its budget, and only for the ingest (it lets go before
   the name and mute lookups). On iOS the host takes

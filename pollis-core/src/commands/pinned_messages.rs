@@ -20,8 +20,10 @@ use zeroize::Zeroizing;
 use crate::error::{Error, Result};
 use crate::state::AppState;
 
+use super::link_preview::wire::{self, LinkPreview};
+
 use super::mls::generation::local_generation;
-use super::mls::provider::load_stored_group;
+use super::mls::provider::{load_stored_group, GroupHead, StoredGroup};
 use super::mls::PollisProvider;
 
 /// Exporter label for the pin KEK. The exporter secret itself changes every
@@ -48,6 +50,10 @@ pub struct PinnedMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sender_display_name: Option<String>,
     pub sent_at: String,
+    /// #2127: the sender's link preview, re-checked against `content`; the renderers draw it as
+    /// they do in the timeline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_preview: Option<LinkPreview>,
 }
 
 /// The sealed snapshot; ids sit inside the ciphertext so a server reshuffle shows as a mismatch.
@@ -59,6 +65,32 @@ struct PinSnapshot {
     sender_id: String,
     sent_at: String,
     content: String,
+    /// #2127: the message's stored preview JSON at pin time (`message.link_preview`'s shape).
+    /// Absent in pins sealed before it existed; older readers ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    link_preview: Option<String>,
+}
+
+/// The preview a pin shows: the sealed one, else (a pin sealed before #2127) this device's copy
+/// of the message, while its text is still what was pinned. Either way re-checked against the
+/// pinned text, so a preview never names a link the body does not hold.
+fn pin_link_preview(conn: &Connection, snapshot: &PinSnapshot) -> Option<LinkPreview> {
+    let json = match &snapshot.link_preview {
+        Some(json) => Some(json.clone()),
+        None => conn
+            .query_row(
+                "SELECT link_preview FROM message \
+                 WHERE id = ?1 AND conversation_id = ?2 AND content = ?3 \
+                   AND deleted_at IS NULL",
+                rusqlite::params![snapshot.message_id, snapshot.conversation_id, snapshot.content],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .flatten(),
+    }?;
+    wire::from_stored(&json, &snapshot.content)
 }
 
 fn seal(key: &[u8], plaintext: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
@@ -85,7 +117,7 @@ fn open(key: &[u8], nonce: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// The KEK from a group's current exporter, with the `(generation, epoch)` that produced it.
-struct PinKek {
+pub(crate) struct PinKek {
     kek: Zeroizing<Vec<u8>>,
     generation: i64,
     epoch: i64,
@@ -97,7 +129,9 @@ struct PinKek {
 /// an await (`PollisProvider` wraps a `!Send` connection).
 fn current_pin_kek(conn: &Connection, mls_conversation_id: &str) -> Option<PinKek> {
     let generation = local_generation(conn, mls_conversation_id);
-    let group = load_stored_group(conn, mls_conversation_id)?;
+    let StoredGroup::Loaded(group) = load_stored_group(conn, mls_conversation_id) else {
+        return None;
+    };
     let provider = PollisProvider::new(conn);
     let epoch = group.epoch().as_u64() as i64;
     let kek = group
@@ -108,6 +142,33 @@ fn current_pin_kek(conn: &Connection, mls_conversation_id: &str) -> Option<PinKe
         generation,
         epoch,
     })
+}
+
+/// The KEK to re-wrap a cached `Kpin` under when this device's group is past `wrapped`, the
+/// position of the wrap it knows; `None` when it is not, or the group does not load.
+///
+/// The head is compared first (#2158), so a current wrap costs no group load or export. The
+/// group is then loaded and the KEK derived and labelled in the same `local_db` guard (the
+/// caller's), with the LOADED group's position, never the head's.
+pub(crate) fn rewrap_kek_if_behind(
+    conn: &Connection,
+    mls_conversation_id: &str,
+    wrapped: (i64, i64),
+) -> Option<PinKek> {
+    GroupHead::derive_if_past(
+        conn,
+        mls_conversation_id,
+        wrapped,
+        || current_pin_kek(conn, mls_conversation_id),
+        PinKek::position,
+    )
+}
+
+impl PinKek {
+    /// The `(generation, epoch)` this KEK was derived at.
+    pub(crate) fn position(&self) -> (i64, i64) {
+        (self.generation, self.epoch)
+    }
 }
 
 fn read_cache(conn: &Connection, mls_conversation_id: &str) -> Result<Option<(Vec<u8>, i64, i64)>> {
@@ -293,13 +354,8 @@ pub async fn maybe_rewrap_pin_key(state: &Arc<AppState>, mls_conversation_id: &s
         let Some((kpin, wrapped_generation, wrapped_epoch)) = cached else {
             return;
         };
-        let Some(kek) = current_pin_kek(db.conn(), mls_conversation_id) else {
-            return;
-        };
-        if (kek.generation, kek.epoch) <= (wrapped_generation, wrapped_epoch) {
-            return;
-        }
-        Some((Zeroizing::new(kpin), kek))
+        let kek = rewrap_kek_if_behind(db.conn(), mls_conversation_id, (wrapped_generation, wrapped_epoch));
+        kek.map(|kek| (Zeroizing::new(kpin), kek))
     };
     let Some((kpin, kek)) = staged else {
         return;
@@ -378,28 +434,23 @@ pub async fn pin_message(
     user_id: String,
     state: &Arc<AppState>,
 ) -> Result<()> {
-    let cu = super::ds_reads::catch_up(state, &conversation_id, false, false).await?;
-    if !cu.authorized {
-        return Err(Error::Other(anyhow::anyhow!(
-            "not a member of this conversation"
-        )));
-    }
-    let mls_id = cu.mls_group_id;
+    // The group from the memo (#2141), not a catch-up read: `/v1/pins/pin` checks membership.
+    let mls_id = super::ds_reads::mls_group_of(state, &conversation_id).await?;
 
     // The snapshot comes from this device's own decrypted copy — a message
     // this device cannot read is a message it cannot pin.
-    let (content, sender_id, sent_at): (String, String, String) = {
+    let (content, sender_id, sent_at, link_preview): (String, String, String, Option<String>) = {
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
             .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
         db.conn()
             .query_row(
-                "SELECT content, sender_id, sent_at FROM message \
+                "SELECT content, sender_id, sent_at, link_preview FROM message \
                  WHERE id = ?1 AND conversation_id = ?2 AND deleted_at IS NULL \
                    AND content IS NOT NULL",
                 rusqlite::params![message_id, conversation_id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .optional()
             .map_err(|e| Error::Other(anyhow::anyhow!("pin snapshot lookup: {e}")))?
@@ -422,6 +473,7 @@ pub async fn pin_message(
         sender_id,
         sent_at,
         content,
+        link_preview,
     };
     let json = serde_json::to_vec(&snapshot)
         .map_err(|e| Error::Other(anyhow::anyhow!("serialize pin snapshot: {e}")))?;
@@ -470,13 +522,9 @@ pub async fn list_pinned_messages(
         return Ok(Vec::new());
     }
 
-    let cu = super::ds_reads::catch_up(state, &conversation_id, false, false).await?;
-    if !cu.authorized {
-        return Err(Error::Other(anyhow::anyhow!(
-            "not a member of this conversation"
-        )));
-    }
-    let kpin = ensure_kpin(state, &cu.mls_group_id, &user_id, false)
+    // The group from the memo (#2141): `read_pins` above already checked membership.
+    let mls_id = super::ds_reads::mls_group_of(state, &conversation_id).await?;
+    let kpin = ensure_kpin(state, &mls_id, &user_id, false)
         .await?
         .ok_or_else(|| {
             Error::Other(anyhow::anyhow!(
@@ -520,6 +568,7 @@ pub async fn list_pinned_messages(
         let sender = crate::commands::user_cache::cached_one(db.conn(), &snapshot.sender_id);
         let sender_username = sender.as_ref().map(|n| n.username.clone());
         let sender_display_name = sender.and_then(|n| n.display_name);
+        let link_preview = pin_link_preview(db.conn(), &snapshot);
         out.push(PinnedMessage {
             id: pin.id,
             conversation_id: pin.conversation_id,
@@ -531,6 +580,7 @@ pub async fn list_pinned_messages(
             sender_username,
             sender_display_name,
             sent_at: snapshot.sent_at,
+            link_preview,
         });
     }
     Ok(out)
@@ -551,7 +601,91 @@ mod tests {
             sender_id: "user-01M2PINNEDSNAPSHOT".into(),
             sent_at: "2026-01-01T00:00:00Z".into(),
             content: "the pinned words".into(),
+            link_preview: None,
         }
+    }
+
+    const PREVIEW_JSON: &str = r#"{"url":"https://example.com/page","title":"Example page"}"#;
+
+    fn conn_with_message(content: &str, preview: Option<&str>) -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE message (id TEXT, conversation_id TEXT, content TEXT, \
+             deleted_at TEXT, link_preview TEXT)",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO message VALUES (?1, ?2, ?3, NULL, ?4)",
+            rusqlite::params!["msg-01M2PINNEDSNAPSHOT", "conv-01M2PINNEDSNAPSHOT", content, preview],
+        )
+        .unwrap();
+        conn
+    }
+
+    fn linked() -> PinSnapshot {
+        PinSnapshot {
+            content: "see https://example.com/page".into(),
+            ..snapshot()
+        }
+    }
+
+    /// #2127: a pin carries the message's preview, re-checked against the pinned text.
+    #[test]
+    fn a_sealed_preview_comes_back_with_the_pin() {
+        let snap = PinSnapshot {
+            link_preview: Some(PREVIEW_JSON.into()),
+            ..linked()
+        };
+        let conn = conn_with_message("unrelated", None);
+        let preview = pin_link_preview(&conn, &snap).expect("preview");
+        assert_eq!(preview.url, "https://example.com/page");
+        assert_eq!(preview.title, "Example page");
+    }
+
+    /// A sealed preview naming a link the pinned text does not hold is never shown.
+    #[test]
+    fn a_preview_for_a_link_not_in_the_pin_is_dropped() {
+        let snap = PinSnapshot {
+            link_preview: Some(PREVIEW_JSON.into()),
+            ..snapshot()
+        };
+        let conn = conn_with_message("unrelated", None);
+        assert!(pin_link_preview(&conn, &snap).is_none());
+    }
+
+    /// A pin sealed before #2127 shows this device's preview while the text still matches.
+    #[test]
+    fn an_older_pin_uses_the_local_preview_of_the_same_text() {
+        let snap = linked();
+        let conn = conn_with_message(&snap.content, Some(PREVIEW_JSON));
+        assert!(pin_link_preview(&conn, &snap).is_some());
+        let edited = conn_with_message("edited, see https://example.com/page", Some(PREVIEW_JSON));
+        assert!(pin_link_preview(&edited, &snap).is_none());
+    }
+
+    /// Older readers parse a snapshot with a preview; newer ones parse one without.
+    #[test]
+    fn the_preview_field_is_additive() {
+        #[derive(Deserialize)]
+        #[allow(dead_code)]
+        struct OldSnapshot {
+            v: u8,
+            message_id: String,
+            conversation_id: String,
+            sender_id: String,
+            sent_at: String,
+            content: String,
+        }
+        let with = PinSnapshot {
+            link_preview: Some(PREVIEW_JSON.into()),
+            ..linked()
+        };
+        let json = serde_json::to_vec(&with).unwrap();
+        assert!(serde_json::from_slice::<OldSnapshot>(&json).is_ok());
+        let without = serde_json::to_vec(&snapshot()).unwrap();
+        assert!(!String::from_utf8_lossy(&without).contains("link_preview"));
+        let back: PinSnapshot = serde_json::from_slice(&without).unwrap();
+        assert!(back.link_preview.is_none());
     }
 
     #[test]

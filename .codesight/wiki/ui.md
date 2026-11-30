@@ -159,7 +159,7 @@ What becomes a link, and why:
   `content:`, `tel:`, `sms:`, custom schemes or the app's own `pollis://` —
   those never match the pattern, and the opener re-checks the scheme of the
   `href` it is about to hand over.
-- **The label is the destination.** There is no markdown on either client, so
+- **The label is the destination.** There is no link syntax on either client (#2142 adds only five styles), so
   no `[label](url)`. A token with credentials in the authority
   (`https://good.example@evil.example`) or a backslash in it (browsers read `\`
   as `/`) is refused outright, because its text names one host and opens
@@ -217,6 +217,55 @@ are `frontend/src/utils/linkPreview.ts`, a byte copy at
   Not in an unaccepted DM request, the Terminal look, search, reply quotes,
   notifications or thread previews. `MediaLinkUnfurl` skips a URL the card
   already shows.
+- **Pinned messages (#2127).** A pin draws its body and card exactly as the
+  timeline does, through the same components: desktop's `PinnedPanel` renders
+  `MessageBody` + `MessageUnfurls` (the card and media tiles `MessageItem` also
+  uses) with a `MessageRenderContext` from `useMessageRenderContext`, the hook
+  `MessageList` builds its own with; mobile's pins page renders
+  `MessageBodyInline` + `MessageLinkPreview` with `useMessageBodyContext`
+  (shared with `chat/[id]`), and offers the row's links as accessibility
+  actions as `MessageRow` does. The preview travels in the sealed pin snapshot
+  (`PinSnapshot.link_preview`, the message's stored JSON at pin time); a pin
+  sealed before that falls back to this device's copy of the message while its
+  text is unchanged. Either way `wire::from_stored` re-checks it against the
+  pinned text, so a card never names a link the pin does not show. Same gates:
+  Modern look only on desktop, none in an unaccepted DM request.
+- **Thread replies (#2143).** The thread panel draws its root and replies as the
+  timeline does: desktop's `ThreadPanel` builds one `MessageRenderContext`
+  (`useMessageRenderContext`, previews off in an unaccepted DM request via
+  `useIsDmRequest`) and every `ThreadMessageRow` renders `MessageBody` +
+  `MessageUnfurls` with it (formatting, mentions, links, the card in Modern,
+  media tiles in both looks). Mobile's `chat/thread.tsx` takes
+  `useMessageBodyContext` (alias mention labels included) and drops the card in a
+  request, as `chat/[id]` does. `e2e/thread-links.spec.ts`,
+  `mobile/.maestro/flows/thread-links.yaml`.
+- **Message formatting (#2142).** Five styles and nothing else: `**bold**`,
+  `*italic*` / `_italic_`, `__underline__` (Discord's meaning), `~~strike~~` and
+  fenced code blocks (a line of three backticks, an optional language word, no
+  highlighting; an unclosed fence is text). One parser per language over one case
+  table: `design/messageFormat.ts` (desktop and mobile; `parseFormatting` returns a
+  token tree, `stripFormatting` serves previews, `scanText` mention and link
+  detection) and `pollis-core/src/message_format.rs` (the core's notification and
+  search previews, the wake audience, `pollis-tui`), both tested against
+  `design/messageFormat.cases.json`. Rules: a backslash escapes a marker or a
+  backtick; markers need content that neither starts nor ends with a space;
+  `_`/`__` never open or close inside a word, `*`/`**` do except next to a digit
+  (`2*3*4` stays); URLs, mentions and emoji tokens are atoms. The renderers build
+  elements from the tree, never HTML: desktop `MessageBody` (`strong` semibold,
+  Terminal's bold the bright ink since DM Mono has no bold face; `em`, `u`, `s`; a
+  code block is a `pre` on `bg-surface`, `font-machine`, wrapping), mobile
+  `MessageBodyInline` (nested `Text`, Geist italic faces) and `MessageBodyText` (a
+  code block as its own raised box, `message-code-block`). Text runs keep mentions,
+  links, emoji and custom emoji inside any style; inside code nothing applies, and a
+  link only in code gets no card, tile or composer preview, a mention there wakes
+  no one. The stored text keeps its markers (no wire change); copying a whole
+  formatted body on desktop copies it as typed, mobile's Copy copies the stored
+  text. Previews strip the markers: conversation previews, reply quotes, a row's
+  spoken label, notifications (`notify/preview.rs`) and search snippets
+  (`search_text::snippet_text`; the index itself is unchanged). Tests:
+  `frontend/tests/message-format.test.ts`, `mobile/tests/message-format.test.ts`,
+  `message_format::tests`, `e2e/message-formatting.spec.ts`,
+  `mobile/.maestro/flows/message-formatting.yaml`, the `pollis-tui` timeline tests.
 - **Setting.** "Generate link previews" (per device, on by default): desktop
   Preferences after Network privacy (off and locked under `strict`), mobile
   Preferences. It governs only this device's sends.
@@ -390,6 +439,71 @@ Concretely, in the message log:
   keystroke in the edit bar; unstable identities there re-render the entire log.
 - Reply targets are resolved once into a `Map` by `MessageList`, not with a
   `find()` per row.
+- **Row identity survives a refetch (#2167).** The live page is the newest 50, so an
+  arrival shifts every index, and React Query's default sharing (by index) gave every
+  row a new object and re-rendered the whole log on each message, edit, delete,
+  receipt or retry. `useMessages` sets `structuralSharing: shareMessagePage(...)`
+  (`utils/messageSharing.ts`): rows are matched **by id** and each is deep-compared
+  with `replaceEqualDeep`, so an unchanged row keeps its object and any changed field
+  (send state, `edit_unsent`, `edited_at`, `deleted_at`, decryption) gives it a new one.
+  Never replace that with an id-only or shallow check, or a custom `areEqual`: a row
+  that turned failed would keep its "sending" render and hide Retry. Two things keep
+  rows equal across reads: the transform (`utils/messageTransform.ts`) uses one shared
+  empty buffer for `ciphertext`/`nonce` and `uploaded_at: 0` on received references
+  (a fresh typed array or `Date.now()` is never equal). Identity reuse is only safe
+  while nothing mutates a cached row in place, so in development every cached row is
+  **frozen** and such a write throws; `tests/message-sharing.test.ts` pins both halves
+  and `render-cost.spec.ts` has the arrival and failed/retried-send cases.
+- **Row mount shares its setup (#2167).** Per-row components take `t` from
+  `useRowT(ns)` (`i18n/useRowT.ts`), one cached `getFixedT` per (language, namespace),
+  not `useTranslation`, which copies the i18next instance on every mount. It
+  re-renders on a language change and on any bundle added (a revision counter, so a
+  lazily loaded catalogue re-labels rows too). Use it only where the component needs
+  nothing but `t` (no `Trans`, `i18n` or `ready`). `utils/format.ts` caches one
+  `Intl.DateTimeFormat` per (locale, options) instead of a `toLocale*String` per call;
+  the cache clears on `languageChanged` and on window focus (a formatter keeps the time
+  zone it was built in).
+
+#### Mobile chat list (#2141, #2168)
+
+The mobile conversation (`mobile/app/chat/[id].tsx`) holds the same rules with its own pieces:
+
+- **Rows** are `MessageRowItem`, `memo` with React's default shallow compare, never a custom
+  comparator. Its props come from `components/chat/messageRowProps.ts`, all per row: the
+  message, its own reactions entry and receipt, `highlighted` as a boolean, the shared `ctx`
+  and the screen's once-built `handlers` (they read live state through a ref). Retry and
+  Discard are derived from the message on every render, so a send that turns failed shows them.
+- **Row objects keep identity** across re-reads: the conversation's infinite query uses
+  `structuralSharing: shareMessagePagesById` (`hooks/queries/messageRows.ts`), which matches
+  rows by id across every page (a page is cut by cursor from the newest, so an arrival slides
+  every row) and keeps a row's old object only when `replaceEqualDeep` finds it deep-equal.
+  A received attachment reference carries `uploaded_at: 0`, not a clock value per read.
+  `mergeReactions` keeps an entry's old array when it reads back equal. Nothing may write into
+  a cached `Message` in place: identity reuse would make the change invisible.
+- **The list** gets hoisted props (`chatItemKey`, `LIST_SHOWN`/`LIST_HIDDEN`, `LIST_CONTENT`, a
+  memoised footer) and `strictMode`, so a keystroke's screen render skips the FlatList and its
+  cells. Items come from `lib/chatItems.ts`, one item object per (message, grouping).
+- **Dates** format through one cached `Intl.DateTimeFormat` per (locale, options)
+  (`components/chat/dates.ts`), cleared on a language change and on every return to the
+  foreground.
+
+Guards: `mobile/tests/chat-row-identity.test.ts` counts the rows React renders on the real
+pipeline (a keystroke 0, an arrival into a paged conversation at most 2, a send turning failed
+1, a reaction re-read 1) and pins every send-state, edit, delete and decryption change to a new
+object; `mobile/tests/chat-render-cost.test.ts` pins the handlers; the device tier is
+`.maestro/flows/chat-perf.yaml`.
+
+### The pre-app backdrop holds still (#2169)
+
+`DotMatrix`, behind every pre-app screen (`BackdropScreen`: lock, sign-in, PIN,
+enrollment) and the crash screen, animates for `ANIMATE_FOR_MS` (2.5 s) after mount
+and then holds its last frame; under `prefers-reduced-motion: reduce` it paints one
+still frame and never animates. Every animated frame is a full-window software repaint
+on Linux (compositing is off), so the endless loop kept a core busy for as long as the
+app sat locked (WebKitGTK throttles `requestAnimationFrame` only for hidden windows,
+not covered or unfocused ones). While held it repaints once on a resize or an accent
+change. `e2e/backdrop-idle.spec.ts` counts its frames through the render probe.
+
 ### Voice stage and controls
 
 The voice UI is `components/Voice/stage/VoiceStage.tsx` (the channel/call screen),
@@ -541,6 +655,20 @@ move the window to a target's index and await the commit, with a cancellation
 hook so an effect that re-runs abandons an in-flight reveal. Nothing else in the
 list may reach into the DOM for a row.
 
+**A jump lands at once, through the virtualizer (#2226).** Permalinks, search
+hits, saved messages and reply quotes all centre their row with `centreRow`
+(`virtualizer.scrollToIndex(i, { align: "center" })`), with the flash showing
+where it landed, as in Slack and Discord. The jump effect is a layout effect, so a
+row already in the overscan is centred before paint. It used to be a native smooth
+`scrollIntoView` from a passive effect, which the virtualizer knew nothing about:
+when a jump opened an anchored window, the target first rendered on the log's
+bottom edge (the old live-tail offset), and the glide started whenever the main
+thread was free, sometimes after the reader looked settled, so it read as the log
+moving on its own. In Modern the virtualizer's size compensation could also cut
+the glide short and leave the target off screen. The flash timer sits in a ref, not
+the effect: claiming the jump re-runs the effect, and a cleanup that cancelled the
+timer left the class on the row (a held tint under reduced motion).
+
 **`olderMessages` is deliberately still uncapped.** Truncating it would be the
 wrong trade — "history is bounded, not flaky" bounds what the *server* retains,
 not what a scrolled-back user can see — and windowing removes the reason to
@@ -626,7 +754,7 @@ every id in between was rendered on the way — through both doors, in both skin
 
 **`content-visibility: auto` on the row does not work** — tried and reverted in
 #874, and not worth retrying. It implies *paint containment*, which clips the
-row's `absolute` hover action bar (`end-4 top-0 -translate-y-1/2`) and its
+row's `absolute` hover action bar (`.msg-actions`, over the row's top edge) and its
 dropdown menu, both of which deliberately overflow the row box. It failed 8
 `bookmarks.spec.ts` cases. It could only work if the action bar were hoisted out
 of the row into a single shared overlay tracking the hovered row (the way Slack
@@ -639,6 +767,23 @@ every DOM-locating path aimed at a target far outside it) and
 back to the tail). All run in both skins. Seeding a paginated conversation in the specs needs `paginate: true` in
 the preload — `frontend/src/__mocks__/tauri-core.ts` otherwise hands back the
 whole seeded conversation in one page, which is what every other spec wants.
+
+**Live arrivals (#2125).** `MessageList` classifies each new timeline during
+render, against the last one, with `components/Message/liveAppend.ts`: keys
+appended after the last shared row, minus as many as vanished in the same
+update (a `pending-` stub swapped for its confirmed row is not a second
+arrival). The DOM still shows the previous commit at that point, so "at the
+bottom" is the reader's position before the rows landed. At the bottom those
+rows get `motion-rise` on the virtual row itself (a transform, so its measured
+height holds; `data-arrival="live"` for tests) and the virtualizer's own
+`followOnAppend` follows (`"auto"` under reduced motion). Scrolled up, nothing
+moves and `NewMessagesButton` counts them; reaching the bottom clears it. A
+row the reader sent while scrolled up takes them to the end. The initial load,
+an older page, a conversation switch and an anchored window (#1039) never
+classify. Classification is once per timeline (StrictMode renders twice) and
+the count is applied in a layout effect. `frontend/tests/live-append.test.ts`
+and `e2e/message-motion.spec.ts`; the token rules are `docs/design/README.md`
+→ Motion.
 ### Query layer (#874)
 
 Four rules, each of which had been broken somewhere and cost real round trips:
@@ -684,19 +829,36 @@ interaction may make.
 
 ### Presence
 
-`presenceStore` infers online-ness from LiveKit room participation, keeping a
-`user_id → Set<room_id>` map so leaving one shared room doesn't flip someone
-offline while they're still in another. Two properties are load-bearing:
+`presenceStore` infers presence from LiveKit room participation, keeping a
+`user_id → room_id → in use` map so leaving one shared room doesn't flip someone
+offline while they're still in another. Three states (#2110): **online** while any
+shared room shows the user in use, **away** while every room that shows them shows
+them not in use, **offline** while none shows them (`statusFromRooms`). "In use" is
+the LiveKit participant attribute `active`: `"0"` means running but not in use, and
+only an explicit `"0"` counts, so a build that predates the attribute (which sets
+none) still shows online. A user is in use in a room while any of their sessions
+there is (`livekit_roster::presence_by_user`, the one rule both apps use). Desktop
+writes its own attribute through the core: the renderer's
+`userActivityStore.presenceActive` (visible and not idle; a blur alone is not away,
+focus is back at once) goes to `set_presence_active`, and the shell reports a
+hidden window (`set_window_hidden`, `src-tauri/src/lib.rs` `note_window_hidden`).
+Mobile writes it from `AppState` in `lib/realtime/client.ts` (background → `"0"`,
+foreground → `"1"`). Changing an attribute needs the token grant
+`canUpdateOwnMetadata`, which the DS adds to every non-view token. Away draws a
+crescent in the dot's box: the online dot with a circle four fifths its size, in
+the ring's colour, bitten out of its top corner. `isPresent` (online or away)
+filters the right panel's people lists; a call can be placed to an away peer.
+Two properties are load-bearing:
 
-- **`isOnline` is deliberately NOT a MobX action.** Actions run untracked, so an
+- **`status` / `isPresent` are deliberately NOT MobX actions.** Actions run untracked, so an
   `action` here would leave its `byUser` reads invisible to the calling
-  `observer()` and presence would stop updating live. It stays a plain method,
-  excluded via `makeAutoObservable(this, { isOnline: false })`.
+  `observer()` and presence would stop updating live. They stay plain methods,
+  excluded via `makeAutoObservable(this, { isPresent: false, status: false })`.
 - **The local user is tracked separately.** Room events only ever describe
   *other* participants — nothing tells us we are online — so `byUser` never
   contains us and every surface would report the signed-in user as offline.
   `appStore.setCurrentUser` (and `logout`) pushes the id into
-  `presenceStore.setSelfUserId`, and `isOnline` short-circuits true for it. The
+  `presenceStore.setSelfUserId`, and `status` short-circuits to online for it. The
   dependency is one-way (`appStore → presenceStore`; presence imports nothing of
   ours) so it cannot cycle. Don't paper over this at a call site with a
   hardcoded `presence="online"`.
@@ -712,8 +874,9 @@ offline while they're still in another. Two properties are load-bearing:
 joined by the JS LiveKit SDK (data-only), not by the core, so there is no
 `presence_changed` event: on every roster change of a room (connect, a
 participant joining or leaving, a reconnect) `mobile/lib/realtime/client.ts`
-hands the room's remote wire identities to the core's `livekit_room_presence`
-bridge arm, which resolves them through the same `#836` cache desktop uses
+hands the room's remote wire identities, and the ones whose `active` attribute is
+`"0"`, to the core's `livekit_room_presence` bridge arm (also on
+`ParticipantAttributesChanged`), which resolves them through the same `#836` cache desktop uses
 (`commands/livekit_roster.rs`, always compiled) and answers the people present,
 self excluded, once each whatever their sessions (`present_user_ids`, the same
 "last session" rule as `emit_departure`). Who a participant counts as is one
@@ -731,13 +894,15 @@ under a spinner (`previewUri` / `busy`), sizes `sm`/`md`/`lg`/points, and the
 dot in its corner, desktop's geometry (`presenceDotGeometry`: a quarter of the
 avatar, 5 at least, a 2-point ring 2 points past the corner). Online is the
 accent ringed in the surface behind the avatar (`on`: `bg`, `panel`, `raised`,
-`high`); offline is hollow, `bg` ringed in `accentMuted`. A bot is a user and
+`high`); away is that dot bitten into a crescent (`awayBite`); offline is hollow,
+`bg` ringed in `accentMuted`. A bot is a user and
 follows the same rule (its Bot badge sits by the name, not on the avatar). The
 letter tile `Avatar` in `ui.tsx` is drawn directly only for groups (rounded, no
 dot), and a group DM's stacked pair passes `presence={false}`: it stands for
-the conversation. Maestro reads `presence-online|offline-<testID>` through
-`<Screen>`'s `AvatarProbe` (`flows/presence.yaml`; someone else going online
-and offline in `scripts/maestro-typing.sh` → `two-client/presence/`).
+the conversation. Maestro reads `presence-online|away|offline-<testID>` through
+`<Screen>`'s `AvatarProbe` (`flows/presence.yaml`; someone else going online,
+away and offline, and the peer seeing the phone away in the background, in
+`scripts/maestro-typing.sh` → `two-client/presence/`). Desktop: `e2e/presence-away.spec.ts`.
 
 ### The right panel (#824, #904)
 
@@ -847,6 +1012,19 @@ pixels. So a move writes `panel.style.width` directly and React is not involved 
 the drag at all — the store and `localStorage` are written **once**, on release, which
 is the only moment a width is worth remembering. The imperative style is cleared before
 that write so the committed render owns the width afterwards.
+
+**A drag selects nothing (#2128).** `pointerdown` calls `preventDefault()`, so no
+selection starts from the press, and sets `<html data-resizing="true">`, which
+`ResizeHandle.css` turns into `-webkit-user-select: none` + `user-select: none` (and the
+col-resize cursor) on every element, `!important` so text that opts back in with
+`user-select: text` is covered too. The prefixed property is the load-bearing one:
+WebKit, the shipping WebView on macOS and Linux, ignores the unprefixed one, so the old
+`body.style.userSelect = "none"` worked in Chromium and did nothing in the app. The flag
+comes off on every way a drag ends: `pointerup`, `pointercancel`, `lostpointercapture`
+(a release outside the window included), `window` `blur` (focus taken mid-drag with no
+release) and unmount. `e2e/resize-no-select.spec.ts` drags both edges in both looks, on
+Chromium **and WebKit** (the config's `webkit` project; Chromium alone passed on the
+broken code).
 
 **RTL.** Which physical edge moves is measured at pointer-down (whichever edge the
 handle is nearer to is the one that moves), so the same component works under
@@ -998,8 +1176,20 @@ user. Cell labels and the preview strip show the locale's CLDR name
 
 Adding a locale to `i18n/languages.ts` and re-running the generator with
 `--refresh-annotations` is the whole procedure; the unit test fails if the two
-lists drift or a table stops covering the full set. Mobile has no localization
-yet and gets no annotation modules.
+lists drift or a table stops covering the full set.
+
+Mobile shares the tables, in another shape (#2188). Metro does not split, so a module
+per locale put every table (~4.7 MB) in the Hermes bundle and every OTA re-sent them.
+Under `mobile/components/emoji/annotations/` only English is a module (`en.ts`, the
+instant fallback); every other locale is `<lang>.emojitable`, the same rows as JSON,
+which `metro.config.js` lists in `assetExts` (a distinct extension, never `json`, which
+would turn the translation catalogues into assets too). The generated `index.ts` reads
+one through `components/emoji/emojiTableAsset.ts` (expo-asset + expo-file-system, bounded
+by a 5 s timeout) when the picker first needs it; assets are keyed by content, so an OTA
+re-sends only a table that changed. A read that fails or stalls rejects, and
+`useEmojiAnnotations` (still the byte copy of desktop's) keeps English and tries again on
+the next open. `mobile/tests/emoji-table-assets.test.ts` pins the layout, the rows against
+desktop's and the English fallback.
 
 ### The composer is a `contentEditable`, not a `<textarea>`
 
@@ -1060,7 +1250,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 > there or in a section above.
 
 <!-- BEGIN GENERATED: component inventory (scripts/ui-inventory.mjs) -->
-**261 `.tsx` files** under `frontend/src`, by directory. Regenerate with
+**264 `.tsx` files** under `frontend/src`, by directory. Regenerate with
 `node scripts/ui-inventory.mjs`; `--check` fails if this is stale.
 
 ### `(root)` (3)
@@ -1144,14 +1334,14 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 ### `components/Layout` (17)
 
 - **AppShell** — `frontend/src/components/Layout/AppShell.tsx`
-- **BreadcrumbNav** — `frontend/src/components/Layout/BreadcrumbNav.tsx`. The bar under the TitleBar: a back/forward chevron pair, then the clickable trail, then search + settings. The chevrons walk **router history**, one entry per click, the way a browser (and Slack, and Discord) does — there is no hierarchical "up one level" navigation any more; the trail's own segments are what jump up the tree. **Both are always rendered**, root included: a control that vanishes at the root shifts everything beside it sideways on the way home. When a direction has nowhere to go it is greyed out and truly `disabled` (a `ui/Button` `variant="ghost"`), so assistive tech is told what the grey says. Enablement comes from `stores/historyNavStore`, which subscribes to `router.history` (event-driven, never polled) and keeps a cursor plus a ceiling — `canGoBack` is `index > 0`, `canGoForward` is `index < maxIndex`, and a PUSH resets the ceiling to the new entry because it discards whatever was ahead. That arithmetic is pure in `utils/historyNav.ts` and pinned by `frontend/tests/history-nav.test.ts`; it exists because no browser API answers "can I go forward?" — `history.length` counts a session, not a direction, and never shrinks on a truncating push. The `nav.back` shortcut (Escape, handled in `AppShell`) routes through the same `historyNavStore.goBack()`, so the key and the chevron cannot land in different places.
+- **BreadcrumbNav** — `frontend/src/components/Layout/BreadcrumbNav.tsx`. The bar under the TitleBar: a back/forward chevron pair, then the clickable trail, then search + settings. The chevrons walk **router history**, one entry per click, the way a browser (and Slack, and Discord) does — there is no hierarchical "up one level" navigation any more; the trail's own segments are what jump up the tree. **Both are always rendered**, root included: a control that vanishes at the root shifts everything beside it sideways on the way home. When a direction has nowhere to go it is greyed out and truly `disabled` (a `ui/Button` `variant="ghost"`), so assistive tech is told what the grey says. Enablement comes from `stores/historyNavStore`, which subscribes to `router.history` (event-driven, never polled) and keeps a cursor plus a ceiling — `canGoBack` is `index > 0`, `canGoForward` is `index < maxIndex`, and a PUSH resets the ceiling to the new entry because it discards whatever was ahead. That arithmetic is pure in `utils/historyNav.ts` and pinned by `frontend/tests/history-nav.test.ts`; it exists because no browser API answers "can I go forward?" — `history.length` counts a session, not a direction, and never shrinks on a truncating push. The `nav.back` shortcut (Escape, handled in `AppShell`) routes through the same `historyNavStore.goBack()`, so the key and the chevron cannot land in different places. **Leaving a finished form (#2129):** every create/edit/confirm page leaves through `hooks/useFinishFlow` — never a plain `navigate` — on submit and on Cancel/Done alike: `finish(opts)` (typed like `navigate`) replaces the form's entry with the result, or, when the entry behind the form already is the result (Rename from the group page, Cancel back to Security), `historyNavStore.pop()`s to it, a Back whose notification is folded in as `POP` so the form also drops out of the forward stack. `leave()` is the same pop with no named target (Report). The store keeps each entry's pathname for this (`reduceHistoryPaths` / `finishMove` in `utils/historyNav.ts`, pinned by `history-nav.test.ts`). Back from a form that is still open is ordinary history. Users: Create group/channel, Rename group/channel, Start DM, Join by invite (both routes), Add bot / Add host / Delete bot, Remove member, Reset alias, Group alias, Leave group, Leave DM, Change PIN, Link device, Copy history, history-transfer approval, Report, and deleting a text or voice channel. Pages that save in place (Invite member, Emoji, Settings, Preferences) do not move and need none. Proven by `e2e/finished-forms-history.spec.ts`.
 - **ConfirmPage** — props: title, paneTestId — `frontend/src/components/Layout/ConfirmPage.tsx`. A confirmation that is its own page (#1968): `PageShell` + `PageColumn` + `ConfirmBlock`. Leave group and Remove member; `e2e/confirm-form-patterns.spec.ts`.
 - **ConversationHeader** — props: title, children — `frontend/src/components/Layout/ConversationHeader.tsx`. The `h-bar` top bar of the channel and DM pages (#1640): title on the start side, every action in one `flex items-center gap-2` row on the end side. Spacing and vertical centring live here only — actions carry no `me-*` margins and nothing is absolutely positioned (the DM call button used to be, and sat on top of the pin). In the DM header the call slot becomes a "Return to call" `PillButton` (same target as the voice bar's channel pill, via `activeCallIdOf` in `types/voice-state.ts`) while any 1:1 call is joining or joined. Pinned by `frontend/tests/conversation-header.test.ts` and `e2e/dm-header-actions.spec.ts`.
 - **DMChat** — props: conversationId, pendingDmRequest, autoFocus — `frontend/src/components/Layout/DMChat.tsx`
 - **MainContent** — props: pendingDmRequest, autoFocus — `frontend/src/components/Layout/MainContent.tsx`
 - **PageShell** — props: title, children, scrollable — `frontend/src/components/Layout/PageShell.tsx`
 - **ResizeHandle** — props: panelRef, edge, label, maxPx, onCommit, onCollapse, onReset — `frontend/src/components/Layout/ResizeHandle.tsx`. Shared by both side panels; drags write `style.width` straight to the panel and never through React. See [Resizable side panels](#resizable-side-panels-985).
-- **Sidebar** — props: isOpen, onToggle — `frontend/src/components/Layout/Sidebar.tsx`. Its settings rows carry `sidebar-row-*` testids like `SectionHeader`'s, so navigation tests never match on a translated label (#932).
+- **Sidebar** — props: isOpen, onToggle — `frontend/src/components/Layout/Sidebar.tsx`. Its settings rows carry `sidebar-row-*` testids like `SectionHeader`'s, so navigation tests never match on a translated label (#932). Group headers are sticky (#2132): each group's row (and its admin "+" menu) sits in an opaque `sticky top-bar` wrapper (`sidebar-group-header-<id>`) inside its `<li>`, so it holds under the sticky Groups header while its channels scroll and the next group's header pushes it out; mobile's group panel already keeps its header above the channel list's scroll view (`e2e/sidebar-sticky-group-headers.spec.ts`, Maestro `group-header-pinned`).
 - **SidebarCategoryLabel** — props: category, channelCount, isCollapsed, onToggle, unread, isAdmin, drag, onNewChannel, onRename, onDelete, isDeleting — `frontend/src/components/Layout/SidebarCategoryLabel.tsx`. A category's label (#2031): chevron, name, the collapsed unread roll-up; for admins "+" and ⋯, whose Rename and Delete replace the label in place.
 - **SidebarGroupChannels** — props: group, isAdmin, collapsedCategories, toggleCategory, activeChannelId, activeVoiceId, connectedVoiceId, unreadCounts, voiceCounts, mutedChannels, creatingCategory, onCreatingCategoryDone — `frontend/src/components/Layout/SidebarGroupChannels.tsx`. One group's blocks of channels in the sidebar (#2031); see "Channel categories".
 - **SidebarProfilePanel** — `frontend/src/components/Layout/SidebarProfilePanel.tsx`. Modern skin only; identity row + the persistent voice strip (channel, mic, deafen, screenshare, disconnect) that replaces terminal's `VoiceBar`. The status/channel text is a button that navigates back to the connected room (same targets as `VoiceBar`'s channel pill), and the strip floors on `min-h-composer` so it lines up with the composer across the sidebar edge.
@@ -1166,10 +1356,10 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **MediaGrid** — props: attachments — `frontend/src/components/Layout/RightPanel/MediaGrid.tsx`
 - **MemberRow** — props: userId, label, avatarKey, isAdmin, isBot, groupName, groupId — `frontend/src/components/Layout/RightPanel/MemberRow.tsx`
 - **MembersPanel** — props: groupId, channelId, conversationId — `frontend/src/components/Layout/RightPanel/MembersPanel.tsx`
-- **PinnedPanel** — props: channelId, conversationId — `frontend/src/components/Layout/RightPanel/PinnedPanel.tsx`. Mobile counterpart (#1315): `mobile/app/conversation/pins.tsx`, a pushed page (iPad: a detail-pane page) behind the chat header's pin button — same rows (author, time, snapshot text + attachments, Unpin), plus a row tap that returns to the conversation scrolled to the message via `resolve_message_permalink` + `mobile/stores/messageJumpStore.ts`.
+- **PinnedPanel** — props: channelId, conversationId — `frontend/src/components/Layout/RightPanel/PinnedPanel.tsx`. Mobile counterpart (#1315): `mobile/app/conversation/pins.tsx`, a pushed page (iPad: a detail-pane page) behind the chat header's pin button — same rows (author, time, snapshot text + attachments, Unpin), plus a row tap that returns to the conversation scrolled to the message via `resolve_message_permalink` + `mobile/stores/messageJumpStore.ts`. The snapshot text renders through the timeline's body and link-preview components on both (#2127, "Link previews" above); `e2e/pinned-links.spec.ts`, `mobile/.maestro/flows/pinned-links.yaml`.
 - **RightPanel** — `frontend/src/components/Layout/RightPanel/RightPanel.tsx`. The generic slot.
 - **SafetyNumberPanel** — props: peerUserId, peerLabel, onBack — `frontend/src/components/Layout/RightPanel/SafetyNumberPanel.tsx`
-- **ThreadMessageRow** — props: message, isRoot — `frontend/src/components/Layout/RightPanel/ThreadMessageRow.tsx`
+- **ThreadMessageRow** — props: message, ctx, isRoot — `frontend/src/components/Layout/RightPanel/ThreadMessageRow.tsx`
 - **ThreadPanel** — props: threadId, channelId, conversationId — `frontend/src/components/Layout/RightPanel/ThreadPanel.tsx`
 
 ### `components/Media` (4)
@@ -1179,7 +1369,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SensitiveCover** — `frontend/src/components/Media/SensitiveCover.tsx`
 - **SensitiveHideButton** — `frontend/src/components/Media/SensitiveHideButton.tsx`
 
-### `components/Message` (27)
+### `components/Message` (29)
 
 - **AttachmentDisplay** — props: attachment, tile, testId, roll — `frontend/src/components/Message/AttachmentDisplay.tsx`
 - **AttachmentNotice** — `frontend/src/components/Message/AttachmentNotice.tsx`. What `AttachmentDisplay` draws, in place of the file, for an attachment it cannot open (#2109): one the operator removed ("File removed", `kind="removed"`) or one from a newer app version ("Update Pollis to open this file", `kind="update"`). No retry. Mobile: `MediaStatus` / `MediaImage` / `AttachmentTile` with `lib/media/removed.ts`.
@@ -1192,18 +1382,20 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **MediaLinkUnfurl** — props: text, exceptHref — `frontend/src/components/Message/MediaLinkUnfurl.tsx`. Inline previews for image/video URLs found in message text. **Every host is click-to-load, with no allowlist.** Painting `<img src>` from message text makes merely opening a message fetch from a host the SENDER chose — a read receipt and an IP disclosure in one, from any message including an unaccepted DM request. There was an exception for `cdn.pollis.com`; it is gone, because the hostname comes out of the message (so the sender picks what the check is run against, and the path was never checked at all) and because a webview image request is the renderer's own, not `http_client`'s, so it cannot ride the relay overlay. The reveal is per-URL and deliberately not remembered.
 - **MediaSpotlight** — props: items, startIndex, openedUrl, onClose — `frontend/src/components/Message/MediaSpotlight.tsx`. The image/video lightbox `AttachmentDisplay` opens (#1788). A card given `roll` (the message's attachments, passed by `MessageItem`, `ThreadMessageRow` and `PinnedPanel`) steps through that message's images and videos: prev/next buttons, ← / → (direction-aware, `horizontalArrowStep`) and an `n / total` position, wrapping at both ends. The roll is `spotlightRoll` in `utils/mediaRoll.ts`, mobile's `collectViewerItems` scoped to one message — same kinds (audio and files open alone), same attachment order, same wrap; `frontend/tests/media-roll.test.ts` runs both on the same message. The arrow listener exists only while a spotlight with more than one item is open, on the window's capture phase, so the log's arrow navigation never also moves. Each item mounts fresh (keyed by id): its URL resolves on arrival, and a still-covered sensitive neighbour shows its cover, revealed by a click. One difference is deliberate: mobile's roll carries on across the whole conversation, while desktop's stops at the message, as #1788 asks. The root carries `data-window-viewer` (as do the audio viewer in `AttachmentDisplay` and the Vault's `MediaGalleryView` viewer): while one is in the document, `index.css` makes every scrollbar transparent, because the Linux webview draws thin overlay scrollbars in a last pass above every stacking order and the chat's would otherwise show over the viewer (#1915). Any new full-window viewer needs the attribute. Coverage: `e2e/media-spotlight.spec.ts`.
 - **MentionToken** — props: name, label, isSelf, isBot, groupName, skin — `frontend/src/components/Message/MentionToken.tsx`
-- **MessageActions** — props: messageId, variant, isOwn, canModerate, isSaved, isPinned, copyLinkState, onReply, onOpenThread, onToggleSave, onTogglePin, onCopyLink, onEdit, onDelete, onReport — `frontend/src/components/Message/MessageActions.tsx`. The per-message hover toolbar, shared by both skins: Reply, Edit (own messages), and a "more" trigger whose anchored menu (icon + label rows, Delete last) carries thread/save/copy-link/delete. Non-modal — `absolute` inside its own `relative` wrapper, same shape as `EmojiPickerButton`. Its Escape claim uses `stopImmediatePropagation` so closing the menu never also fires the window-level `nav.back` Escape shortcut. Keyboard selection **inverts** the focused control (`focus:bg-accent focus:text-bg`; menu rows too, with Delete inverting to `bg-danger` instead of borrowing the affirmative accent) — a recolor alone was invisible in the terminal skin, and it replaces the browser's default focus ring on the menu rows. The inversion is on plain `focus:`, not `focus-visible:`, because `MessageList` projects nav state with a programmatic `.focus()` that WebKitGTK does not reliably treat as focus-visible — the row's own `focus-within:bg-hover` is plain-focus for the same reason. The one row that does **not** take the plain inversion is Copy link: it keeps focus after the click (the menu stays open so the copied/failed feedback lands where the pointer is, #897), so a solid accent fill would paint over its tone (#1059). Copied, the row steps its focus fill down to the selected-row tint (`focus:bg-active focus:text-accent`) so the accent text shows — a pressed button releasing; failed, it inverts to `bg-danger` like Delete. Focus never moves off the row: a keyboard user would lose their place in the menu. The "more" trigger rests one step brighter (`text-dim`) than Reply/Edit: three dots carry less ink than the arrow or pencil, so at a shared `text-muted` it read as disabled.
+- **MessageActions** — props: messageId, variant, pending, isOwn, canModerate, isSaved, isPinned, copyLinkState, onReply, onOpenThread, onToggleSave, onTogglePin, onCopyLink, onEdit, onDelete, onReport — `frontend/src/components/Message/MessageActions.tsx`. The per-message hover toolbar, shared by both skins: Reply, Edit (own messages), and a "more" trigger whose anchored menu (icon + label rows, Delete last) carries thread/save/copy-link/delete. Non-modal — `absolute` inside its own `relative` wrapper, same shape as `EmojiPickerButton`. Its Escape claim uses `stopImmediatePropagation` so closing the menu never also fires the window-level `nav.back` Escape shortcut. Keyboard selection **inverts** the focused control (`focus:bg-accent focus:text-bg`; menu rows too, with Delete inverting to `bg-danger` instead of borrowing the affirmative accent) — a recolor alone was invisible in the terminal skin, and it replaces the browser's default focus ring on the menu rows. The inversion is on plain `focus:`, not `focus-visible:`, because `MessageList` projects nav state with a programmatic `.focus()` that WebKitGTK does not reliably treat as focus-visible — the row's own `focus-within:bg-hover` is plain-focus for the same reason. The one row that does **not** take the plain inversion is Copy link: it keeps focus after the click (the menu stays open so the copied/failed feedback lands where the pointer is, #897), so a solid accent fill would paint over its tone (#1059). Copied, the row steps its focus fill down to the selected-row tint (`focus:bg-active focus:text-accent`) so the accent text shows — a pressed button releasing; failed, it inverts to `bg-danger` like Delete. Focus never moves off the row: a keyboard user would lose their place in the menu. The "more" trigger rests one step brighter (`text-dim`) than Reply/Edit: three dots carry less ink than the arrow or pencil, so at a shared `text-muted` it read as disabled.
 - **MessageAvatar** — props: userId, username, aliasKey, size — `frontend/src/components/Message/MessageAvatar.tsx`
-- **MessageBody** — props: text, ctx — `frontend/src/components/Message/MessageBody.tsx`. Renders resolving `@mentions` as tokens and delegates the rest to `LinkifiedText`. Plain `React.memo`, not `observer()` — it reads no observables, taking skin and the mention roster from `ctx`.
+- **MessageBody** — props: text, ctx — `frontend/src/components/Message/MessageBody.tsx`. Renders the formatting tree (#2142, "Message formatting" above), resolving `@mentions` as tokens in each run and delegating the rest to `LinkifiedText`. Used by `MessageItem`, `PinnedPanel`, `ThreadMessageRow` and the Vault. Plain `React.memo`, not `observer()` — it reads no observables, taking skin and the mention roster from `ctx`.
 - **MessageItem** — props: message, ctx, replyToMessage, authorUsername, isAuthorAdmin, isAuthorNew, canModerate, isGroupStart, onReply, onOpenThread, threadReplyCount, onEdit, onDelete, onToggleSave, onCopyLink, onReport, onTogglePin, copyLinkState, isSaved, isPinned, onScrollToReply, receipt, peerCount, isDm — `frontend/src/components/Message/MessageItem.tsx`. Memoised via `observer()`. `ctx` is the list-wide `MessageRenderContext`; `replyToMessage` and `receipt` are resolved per row BY THE LIST, replacing an `allMessages.find()` (O(N^2)) and a whole-`Map` receipts prop that re-rendered every row whenever any one receipt landed. The row's `hover:bg-hover focus-within:bg-hover` is its pointer/keyboard feedback; mobile's counterpart (`mobile/components/chat/MessageRow.tsx`, #1282) fades a touched row from `bg` to `raised` (`accentFaint` to `accentSoft` on a mention or jump-to tint) after a 100 ms delay, held through the long press and cleared on release, scroll or swipe, on the UI thread (timings in `mobile/lib/pressFeedback.ts`). The long press that opens the sheet also plays a haptic (#1286). Mobile gives tactile feedback for every significant non-navigation action — mutations through one `MutationCache` keyed on `meta.haptic` (`mobile/lib/queryClient.ts`), plus gestures, switches, two-tap confirms and copies; the rules are in `mobile/CLAUDE.md` → Haptics (desktop has no haptic surface). Layout parity (#1970, rule in `docs/design/README.md` → "Message rows"): mobile's header is one non-wrapping line, name in `semantic.text` then the time, as here; its attachments go through `mobile/components/chat/MessageAttachments.tsx` (also the Vault's entry rows), which puts several pictures and videos in a 2-up grid of equal squares (this component's wrapping 96px thumbs) ahead of the files list (`mobile/lib/media/messageAttachments.ts`), and a failed send's `UnsentActions` sit under the attachments.
-- **MessageLinkPreview** — props: text, preview — `frontend/src/components/Message/MessageLinkPreview.tsx`. A received sender preview (#1987), drawn only through `matchPreviewLink`; thumbnail via `getMediaUrl` like an image attachment, blurhash until then. Modern look only (`MessageItem`, `ThreadMessageRow`). Mobile: `mobile/components/chat/MessageLinkPreview.tsx` (thumbnail through `MediaImage`).
+- **MessageLinkPreview** — props: text, preview — `frontend/src/components/Message/MessageLinkPreview.tsx`. A received sender preview (#1987), drawn only through `matchPreviewLink`; thumbnail via `getMediaUrl` like an image attachment, blurhash until then. Modern look only (`MessageItem`, `PinnedPanel` and `ThreadMessageRow` through `MessageUnfurls`). Mobile: `mobile/components/chat/MessageLinkPreview.tsx` (thumbnail through `MediaImage`).
 - **MessageList** — props: messages, conversationId, groupIdForNames, adminUserIds, viewerIsAdmin, onReply, onOpenThread, threadReplyCounts, onEdit, onDelete, onScrollToMessage, getAuthorUsername, hasMore, isFetchingMore, onLoadMore, hasNewer, isFetchingNewer, onLoadNewer, windowEpoch, focusComposer, linkPreviews, pinsConversationId, onVerifyKeyChange — `frontend/src/components/Message/MessageList.tsx`. Passing `focusComposer` opts the list into arrow-key log navigation (bash-history style): ArrowUp from an empty/first-line composer walks the log, Left/Right walk the focused row's action bar, ArrowDown past the newest (or Tab/Escape) returns to the composer. The pure state machine lives in `utils/messageNav.ts` (unit-pinned by `frontend/tests/message-nav.test.ts`), the live state in `stores/messageNavStore.ts`, and rows style keyboard focus purely via CSS `focus-within` so keystrokes re-render nothing; browser-level coverage is `e2e/message-nav.spec.ts`. Windowed via `@tanstack/react-virtual` — see "The windowed log" above; `components/Message/messageWindow.ts` (not a `.tsx`, so not listed here) is the only door from a message id to a live row, and owns the rem-based row estimates and load-more threshold (#934).
 - **MessageQueue** — `frontend/src/components/Message/MessageQueue.tsx`
-- **MessageReactions** — props: messageId, className — `frontend/src/components/Message/MessageReactions.tsx`. The reaction pills, rendered by **both** skins from `MessageItem` and gated on `!isDeleted`. Placement is the row's: both skins render them **inside** the body column. Terminal's body column is the flex column after `name :`, which also holds the media unfurl and the attachment strip/file rows, so pictures, files and pills line up with the message text rather than the timestamp (#1489; they used to start at the far left, pills at `ms-20`). Modern needs the same: as a third child of the `[3.5rem_minmax(0,1fr)]` grid they fell into the avatar gutter of the next row and stacked one per line. Writes are optimistic (`useReactions.ts`): `add_reaction` / `remove_reaction` patch the `["reactions", id]` cache in `onMutate`, roll back on error, and refetch on settle, so a pill appears the instant the emoji is picked; `useToggleReaction` decides add-vs-remove from the cache at click time, so a second quick click takes the reaction back rather than adding it twice. Returns `null` — no wrapper, no reserved height — until the message has a reaction: the previous permanent row with a hover-revealed `+` put a blank line under every message. Adding a reaction is `ReactionAddButton` in the hover bar. Restored in #931 after #874 deleted it as a dead path: the Rust commands survived and mobile still called them, so the feature was live with no desktop UI. A pill toggles — clicking one you are already in removes your reaction, keyed on `(message, user, emoji)` so it never touches anyone else's (`useToggleReaction`, shared with the bar). The emoji is run through `splitEmojiSegments` and a custom one renders via `CustomEmojiImage`, which is what lets a `<:name:hash>` reaction display as an image for a viewer who is not in the group that owns it (#848); reactions are stored as opaque strings, so a custom reaction simply *is* its wire token. **Who reacted (#1684):** hovering a pill names who reacted in its native tooltip ("Ann, Bo and You reacted with 👍", the first three named and the rest counted) and right-clicking it — or the context-menu key / Shift+F10 on a focused pill — opens `ReactionBreakdownPanel` anchored above the row (below when there is no room; outside click or Escape closes). Names come from ONE batched `get_user_profiles` read (`useUserProfiles`, a Tauri shim over the core command mobile's avatars already use), fired only once a pill is hovered/focused or the panel opens; it also seeds each `otherProfile` cache entry. The reactor ids were always on the wire (`get_reactions` → `user_ids`, oldest first, since the DS reads `message_reaction ORDER BY created_at`), so no core or DS change. Grouping is `utils/reactionBreakdown.ts`, which `mobile/lib/reactionBreakdown.ts` copies verbatim (pinned by `frontend/tests/reaction-breakdown.test.ts`). Mobile's counterpart is a long press on a pill (`mobile/components/chat/ReactionPills.tsx` → `ReactionBreakdownSheet.tsx`): a half-height `SheetOverlay` with the same tabs and rows, draggable up to expand and down to collapse or close by its tab strip; a short tap still toggles, the pill is the touch responder so the row's long press (message sheet) never fires, and the row offers "View reactions" as an accessibility action. The chat screen's roster names members with their display names on the first frame (#2085: the roster rows carry them); the sheet's one batched read covers only reactors the roster cannot name (a sender who has left, known by handle alone).
+- **MessageReactions** — props: messageId, className — `frontend/src/components/Message/MessageReactions.tsx`. The reaction pills, rendered by **both** skins from `MessageItem` and gated on `!isDeleted`. Placement is the row's: both skins render them **inside** the body column. Terminal's body column is everything after the timestamp gutter: the name, `:` and text flow there as one inline line whose wrapped text continues under the name (#2130; #1489 had the text as a hanging block after `name :`), and the media unfurl, the attachment strip/file rows and the pills follow on their own lines, starting at the name. The `:` is selectable, so a copied line reads `name: text`; spacing sits on the `:` and badge spans, never on the name's `<bdi>`, which would resolve `me-*` in the name's own direction and push a Latin name off a right-to-left line's edge (`e2e/terminal-message-line.spec.ts`). Modern needs the same: as a third child of the `[3.5rem_minmax(0,1fr)]` grid they fell into the avatar gutter of the next row and stacked one per line. Writes are optimistic (`useReactions.ts`): `add_reaction` / `remove_reaction` patch the `["reactions", id]` cache in `onMutate`, roll back on error, and refetch on settle, so a pill appears the instant the emoji is picked; `useToggleReaction` decides add-vs-remove from the cache at click time, so a second quick click takes the reaction back rather than adding it twice. Returns `null` — no wrapper, no reserved height — until the message has a reaction: the previous permanent row with a hover-revealed `+` put a blank line under every message. So the pills must land with their row (#2115): the messages query reads the whole page's reactions in one `get_reactions_for_messages` and seeds each row's cache (a first open waits up to 150 ms for it), rows never refetch on mount, each pill's emoji sits in a fixed slot so a custom image arriving later never resizes it, and a pill row or custom image that still arrives after first paint fades in over 120 ms (`motion-late-fade` in `components/ui/motion.css`, decided by `hooks/useLateArrival.ts`; none under reduced motion). Mobile does the same with `LATE_FADE_IN` (`mobile/theme/motion.ts`). A pill that joins a row already showing pills pops in, a changed count rolls up and a tapped pill bumps (#2125, `useReactionMotion.ts`; mobile `lib/reactionMotion.ts`). Adding a reaction is `ReactionAddButton` in the hover bar. Restored in #931 after #874 deleted it as a dead path: the Rust commands survived and mobile still called them, so the feature was live with no desktop UI. A pill toggles — clicking one you are already in removes your reaction, keyed on `(message, user, emoji)` so it never touches anyone else's (`useToggleReaction`, shared with the bar). The emoji is run through `splitEmojiSegments` and a custom one renders via `CustomEmojiImage`, which is what lets a `<:name:hash>` reaction display as an image for a viewer who is not in the group that owns it (#848); reactions are stored as opaque strings, so a custom reaction simply *is* its wire token. **Who reacted (#1684):** hovering a pill names who reacted in its native tooltip ("Ann, Bo and You reacted with 👍", the first three named and the rest counted) and right-clicking it — or the context-menu key / Shift+F10 on a focused pill — opens `ReactionBreakdownPanel` anchored above the row (below when there is no room; outside click or Escape closes). Names come from ONE batched `get_user_profiles` read (`useUserProfiles`, a Tauri shim over the core command mobile's avatars already use), fired only once a pill is hovered/focused or the panel opens; it also seeds each `otherProfile` cache entry. The reactor ids were always on the wire (`get_reactions` → `user_ids`, oldest first, since the DS reads `message_reaction ORDER BY created_at`), so no core or DS change. Grouping is `utils/reactionBreakdown.ts`, which `mobile/lib/reactionBreakdown.ts` copies verbatim (pinned by `frontend/tests/reaction-breakdown.test.ts`). Mobile's counterpart is a long press on a pill (`mobile/components/chat/ReactionPills.tsx` → `ReactionBreakdownSheet.tsx`): a half-height `SheetOverlay` with the same tabs and rows, draggable up to expand and down to collapse or close by its tab strip; a short tap still toggles, the pill is the touch responder so the row's long press (message sheet) never fires, and the row offers "View reactions" as an accessibility action. The chat screen's roster names members with their display names on the first frame (#2085: the roster rows carry them); the sheet's one batched read covers only reactors the roster cannot name (a sender who has left, known by handle alone).
+- **MessageUnfurls** — props: text, preview, ctx — `frontend/src/components/Message/MessageUnfurls.tsx`. What follows a message body wherever one is drawn (#2127: `MessageItem` and `PinnedPanel`; #2143: `ThreadMessageRow`): the sender's card (Modern look, `ctx.linkPreviews`), then `MediaLinkUnfurl` for the other media links. Mobile draws `MessageLinkPreview` directly in `MessageRow` (so the conversation and the thread screen) and the pins page.
+- **NewMessagesButton** — props: count, skin, onClick — `frontend/src/components/Message/NewMessagesButton.tsx`. "N new messages" (#2125): rendered by `MessageList` when live arrivals land while the reader is scrolled up (`liveAppend.ts` decides, pinned by `frontend/tests/live-append.test.ts`); a zero-height sticky strip at the log's bottom, so it takes no room; a click goes to the newest, reaching the bottom by hand clears it. `e2e/message-motion.spec.ts`.
 - **ReactionAddButton** — props: messageId, iconSize, className, onOpenChange — `frontend/src/components/Message/ReactionAddButton.tsx`. The add-reaction trigger in the message hover bar, second from the left (reply, **react**, edit, more — the Discord order). A thin skin over `EmojiPickerButton`, so the panel is lazy-loaded, anchored, non-modal, and flipped to whichever side of the row has room (a row at the top of the log opens downward). `onOpenChange` lets `MessageActions` hold the bar visible while the panel is up, exactly as it does for its own menu; `data-nav-action="react"` puts it on the arrow-key path.
 - **ReactionBreakdownPanel** — props: tabs, initialEmoji, resolving, onClose — `frontend/src/components/Message/ReactionBreakdownPanel.tsx`. Discord's "View reactions": a `tablist` of filled emoji tabs (All first when there are several, its count the total; the right-clicked emoji selected; ←/→ move between tabs, mirrored under RTL) over the people who used that emoji in reaction order — avatar, display name, `@handle` when it differs, a "You" chip for yourself, the emojis each person used on the All tab. A row opens `/user/$userId` (not for yourself or an unknown user). A user no profile read can name (left, deleted) is "Unknown user" with the default avatar, never a raw id; while the read is out an unnamed row shows "…". Not a modal: anchored `absolute` by `MessageReactions` like the emoji picker, no portal, no backdrop.
 - **ReactionEmoji** — `frontend/src/components/Message/ReactionEmoji.tsx`. A reaction's face (Unicode, or a custom `<:name:hash>` token as `CustomEmojiImage`) plus `spokenEmoji`, which labels a custom one as `:name:` in tooltips and ARIA labels instead of the raw token.
-- **ReceiptIndicator** — props: receipts, peerCount, visible — `frontend/src/components/Message/ReceiptIndicator.tsx`. Rendered by the Modern skin's message row only; the terminal skin draws no receipt ticks (the receipts query still runs). One tick per DM (#1637), iMessage-style: `MessageList` hands a receipt only to the viewer's newest own message that has one (`receiptTargetId`, `frontend/src/utils/receiptTarget.ts`; mobile's copy is `mobile/lib/receiptTarget.ts`, pinned identical by `frontend/tests/receipt-target.test.ts`). An own message no peer has acknowledged yet is skipped, so the tick stays put until the next one is delivered, and a window anchored on older history (`hasNewer`) shows none. On mobile the tick's state is also read into the row's spoken label (`receiptLabel`).
+- **ReceiptLine** — props: messageId, receipt, peerCount — `frontend/src/components/Message/ReceiptLine.tsx`. The DM status line (#2140), Modern skin only; Terminal shows no receipts (the query still runs). One line in words under the viewer's newest own message a peer has received: "Delivered", then "Read <time>" (`read_at`, the reader's own timestamp), or "Read by n of m" in a larger DM (`utils/receiptLine.ts`). `MessageList` hands a receipt only to the message `receiptTargetId` picks (`frontend/src/utils/receiptTarget.ts`; mobile's copy is `mobile/lib/receiptTarget.ts`, pinned identical by `frontend/tests/receipt-target.test.ts`); a window anchored on older history (`hasNewer`) shows none. Every own DM row holds one, shut; when it moves the old one folds as the new one opens on the same `--motion-base` timing, so the log height holds, and a state change cross-fades two stacked faces (`.motion-fold` and `.receipt-line-faces` in `ui/motion.css`, instant under reduced motion). Mobile differs on purpose: a read-up-to avatar on a rail (`mobile/components/chat/ReadRail.tsx`) in one-to-one DMs, the count tick (`ReceiptIndicator`) in larger ones. `e2e/receipts.spec.ts`.
 - **ReplyPreview** — props: messageId, allMessages, onDismiss, onScrollToMessage — `frontend/src/components/Message/ReplyPreview.tsx`. Mobile's counterpart is `mobile/components/chat/ReplyBar.tsx` (#1270), where a reply starts from a swipe toward the start edge or a double tap on the row (`SwipeToReply.tsx`) as well as the message sheet's Reply.
 - **ThreadReplyCount** — props: count, onOpen — `frontend/src/components/Message/ThreadReplyCount.tsx`
 - **UndecryptableMessage** — props: message, skin — `frontend/src/components/Message/UndecryptableMessage.tsx`
@@ -1232,13 +1424,13 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 
 ### `components/Security` (5)
 
-- **AccountKeyAuditLine** — props: status, detail, testId — `frontend/src/components/Security/AccountKeyAuditLine.tsx`
+- **AccountKeyAuditLine** — props: status, detail, testId — `frontend/src/components/Security/AccountKeyAuditLine.tsx`. The account-key audit as ONE line in every state (#2114): `accountKeyDisplayStatus` (`accountKeyAuditStatus.ts`, byte-copied to `mobile/lib/`) maps the query to `checking` (display-only, never in the wire `AuditStatus`) while it runs, `unavailable` on failure, else the verdict; an `alarm` reason follows the label on the same line, truncated, in full on hover. Rendered for every peer on the profile and always on Security, so nothing below moves when the audit lands (`e2e/account-key-audit.spec.ts`). Mobile twin: `mobile/components/AccountKeyAuditLine.tsx` on `app/user/[id].tsx`.
 - **BuildVerifyLine** — props: status, detail, testId — `frontend/src/components/Security/BuildVerifyLine.tsx`
 - **ExportArchiveButton** — `frontend/src/components/Security/ExportArchiveButton.tsx`
 - **SecurityEventRow** — `frontend/src/components/Security/SecurityEventRow.tsx`. One read-only audit row (heading, detail, time read as UTC); copy per kind from `describeSecurityEvent` in `securityEvents.ts`, which also holds the quick-filter table. Mobile twin: `mobile/components/self/SecurityEventRow.tsx`, whose relative time never shrinks or wraps (#1548: "just now" lost "now").
-- **SecurityStatusLine** — props: testId, status, icon, label, color, reason, children — `frontend/src/components/Security/SecurityStatusLine.tsx`. Icon + label + reason layout shared by `AccountKeyAuditLine` and `BuildVerifyLine` (#1731).
+- **SecurityStatusLine** — props: testId, status, icon, label, color, reason, singleLine, children — `frontend/src/components/Security/SecurityStatusLine.tsx`. Icon + label + reason layout shared by `AccountKeyAuditLine` and `BuildVerifyLine` (#1731).
 
-### `components/ui` (54)
+### `components/ui` (55)
 
 - **AudioPlayer** — props: src, title, className, autoPlay, loop, preload — `frontend/src/components/ui/AudioPlayer.tsx`
 - **Avatar** — props: avatarKey, size, alt, testId, variant, presence — `frontend/src/components/ui/Avatar.tsx`
@@ -1258,7 +1450,8 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **DotMatrix** — props: algorithm, dotSize, spacing, speed, className, style — `frontend/src/components/ui/DotMatrix.tsx`
 - **EditMessageBar** — props: heading, cancelLabel, hint, value, onChange, onSave, onCancel, isSaving, testId, inputTestId, cancelTestId, preview — `frontend/src/components/ui/EditMessageBar.tsx`. The bar that replaces the composer while a message is being edited: heading row with a cancel `X`, a textarea that inverts to accent-on-focus like the composer (`is-focused`), and the Enter/Shift+Enter/Esc hint. The channel/DM log (`MainContent`) and the Vault both render it — they used to carry two divergent inline copies (the Vault's had a Save button and no focus inversion). Enter saves; Escape is the caller's, handled at page level in capture phase. Mounting focuses with the caret at the end, so callers `key` it by the edited message id.
 - **EmojiSuggestList** — props: entries, activeIndex, query, onSelect, onHover — `frontend/src/components/ui/EmojiSuggestList.tsx`
-- **EmptyState** — props: children, testId, messageTestId, tone, background, actions — `frontend/src/components/ui/EmptyState.tsx`. The one "nothing here" treatment for every empty list (#874, #1969): one centred sentence in `text-muted`, and the action that fills the space under it when there is one (Join on an empty voice room; the reasons under search's no-results). Not a loading or error state. `NavigableList`/`NavigableGrid` render it for their `emptyLabel`, so every list page gets it, and `PageShell`'s body is a flex column so a page's `flex-1` list (and the sentence) fills and centres in the pane. Sets `data-empty-state` (`e2e/empty-states.spec.ts`). Mobile twin: `EmptyState` in `mobile/components/ui.tsx` (one sentence, an optional `icon` only where the list is the whole screen, an `action`); the copy key is the same wherever the screens match (`dms:blocked.empty`, `nav:pins.empty`, `nav:thread.empty`, `settings:security.eventsEmpty`, `emoji:manage.empty`, `settings:historyTransfer.noSources`, …). Maestro: `flows/empty-states.yaml`.
+- **EmptyState** — props: children, testId, messageTestId, tone, background, actions, fadeIn — `frontend/src/components/ui/EmptyState.tsx`. The one "nothing here" treatment for every empty list (#874, #1969): one centred sentence in `text-muted`, and the action that fills the space under it when there is one (Join on an empty voice room; the reasons under search's no-results). Not a loading or error state. `NavigableList`/`NavigableGrid` render it for their `emptyLabel`, so every list page gets it, and `PageShell`'s body is a flex column so a page's `flex-1` list (and the sentence) fills and centres in the pane. Sets `data-empty-state` (`e2e/empty-states.spec.ts`). Mobile twin: `EmptyState` in `mobile/components/ui.tsx` (one sentence, an optional `icon` only where the list is the whole screen, an `action`); the copy key is the same wherever the screens match (`dms:blocked.empty`, `nav:pins.empty`, `nav:thread.empty`, `settings:security.eventsEmpty`, `emoji:manage.empty`, `settings:historyTransfer.noSources`, …). Maestro: `flows/empty-states.yaml`.
+- **Fold** — props: open, children, testId — `frontend/src/components/ui/Fold.tsx`. A list that folds open and shut (#2125; the sidebar's channels under a group): closed is unmounted, as before; while shutting the rows stay, inert, for `MOTION.baseMs` on a timer. Nothing moves on first paint or under reduced motion. `e2e/message-motion.spec.ts`.
 - **FormActions** — props: children, cancel — `frontend/src/components/ui/FormActions.tsx`. The one actions row (#1968): left-aligned, natural-width buttons, the action first, an optional ghost Cancel (`cancel` prop) last.
 - **FormLead** — props: title, children, testId, titleTestId — `frontend/src/components/ui/FormLead.tsx`. A form step's heading (`<h2>`, `text-title`) and its sentence (#1968); never a second page title. Join a group, Change PIN, Report, Copy history, Link device.
 - **IconButton** — props: size, activateOn, destructive — `frontend/src/components/ui/IconButton.tsx`

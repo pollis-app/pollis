@@ -154,12 +154,29 @@ interface MockVaultMessage {
   created_at: string;
   updated_at: string;
   pinned: boolean;
+  /** The Vault's queue (#2100): stored, not yet saved. */
+  send_state?: 'pending' | 'failed' | 'rejected';
 }
 
 interface MockBookmark {
   message_id: string;
   conversation_id: string;
   saved_at: string;
+}
+
+/** One pin (#99): a snapshot of the message at pin time, as `PinnedMessage` in pollis-core. */
+interface MockPin {
+  id: string;
+  conversation_id: string;
+  message_id: string;
+  pinned_by: string;
+  pinned_at: string;
+  content: string;
+  sender_id: string;
+  sender_username?: string | null;
+  sent_at: string;
+  /** #2127: the message's preview, sealed with the snapshot. */
+  link_preview?: Record<string, unknown> | null;
 }
 
 /** One custom emoji (#848). Mirrors `CustomEmoji` in `frontend/src/types`. */
@@ -227,6 +244,8 @@ interface MockReceipt {
   message_id: string;
   delivered_by: string[];
   read_by: string[];
+  /** Reader id → when they read it (#2140); a preload may leave it out. */
+  read_at?: Record<string, string>;
 }
 
 /** Mirrors `PendingEnrollmentRequest` (#1096): no code. `correctCode` is mock-only and never listed. */
@@ -316,6 +335,7 @@ interface MockStore {
   dmRequests: MockDmChannel[];
   groupMembers: Record<string, MockGroupMember[]>;
   bookmarks: MockBookmark[];
+  pins: MockPin[];
   vaultMessages: MockVaultMessage[];
   customEmoji: MockCustomEmoji[];
   inviteLinks: MockInviteLink[];
@@ -354,6 +374,8 @@ interface MockStore {
   savedDiagnosticsPath: string | null;
   /** Outbox (#1335): while true every send fails as offline; see `window.__tauriFailSends`. */
   failSends: boolean;
+  /** #2100: a Vault save is stored in the queue, then fails to reach the DS ("Not saved"). */
+  failVaultSaves: boolean;
   /** #2055: the OS says there is no network, so a failed send is not retried in place; `window.__tauriSetOffline`. */
   knownOffline: boolean;
   /** #2055: the core's in-place retry delays (2 s / 5 s / 15 s); specs shorten them. */
@@ -366,6 +388,8 @@ interface MockStore {
   readElsewhere: Record<string, string>;
   /** #2056: every `report_push_activity` this device sent, in order (true = in use). */
   pushActivity: boolean[];
+  /** #2110: every `set_presence_active` this device sent, in order (true = in use). */
+  presenceActivity: boolean[];
   /** #1628: message ids an ingest already stored, so a replay or receipt wake reports no news. */
   ingested: string[];
   /** Security-event log (#1548), any order. */
@@ -442,6 +466,8 @@ const PRIMARY_HOOKS = [
   '__tauriLastArgs',
   '__tauriHold',
   '__tauriRelease',
+  '__tauriSetLatency',
+  '__tauriInvokeLog',
   '__emitRealtimeEvent',
   '__historyTransferStep',
 ] as const;
@@ -488,6 +514,7 @@ const store: MockStore = {
   dmRequests: preload.dmRequests ?? [],
   groupMembers: preload.groupMembers ?? {},
   bookmarks: preload.bookmarks ?? [],
+  pins: preload.pins ?? [],
   vaultMessages: preload.vaultMessages ?? [],
   customEmoji: preload.customEmoji ?? [],
   inviteLinks: preload.inviteLinks ?? [],
@@ -523,6 +550,7 @@ const store: MockStore = {
       : preload.exportSavePath,
   savedDiagnosticsPath: null,
   failSends: preload.failSends === true,
+  failVaultSaves: preload.failVaultSaves === true,
   knownOffline: preload.knownOffline === true,
   outboxRetryDelaysMs: (preload.outboxRetryDelaysMs as number[] | undefined) ?? [2_000, 5_000, 15_000],
   mutedChannels: (preload.mutedChannels as string[] | undefined) ?? [],
@@ -537,6 +565,7 @@ const store: MockStore = {
     ),
   readElsewhere: {},
   pushActivity: [],
+  presenceActivity: [],
   ingested: Object.values((preload.messages ?? {}) as Record<string, MockMessage[]>).flatMap((msgs) =>
     msgs.map((m) => m.id),
   ),
@@ -562,6 +591,9 @@ const store: MockStore = {
 (window as any).__tauriMock = store;
 (window as any).__tauriFailSends = (fail: boolean) => {
   store.failSends = fail;
+};
+(window as any).__tauriFailVaultSaves = (fail: boolean) => {
+  store.failVaultSaves = fail;
 };
 (window as any).__tauriSetOffline = (offline: boolean) => {
   store.knownOffline = offline;
@@ -693,6 +725,21 @@ const lastInvokeArgs: Record<string, unknown> = {};
 for (const command of (preload.holdCommands ?? []) as string[]) {
   heldReplies.set(command, []);
 }
+/**
+ * Chat latency (#2141): each reply settles this many ms after the call, as a round trip to
+ * the DS would; `*` covers every command not named. Set after boot with `__tauriSetLatency`
+ * (a spec keeps the boot fast), or from the `invokeLatencyMs` preload.
+ */
+const invokeLatencyMs: Record<string, number> = { ...((preload.invokeLatencyMs ?? {}) as Record<string, number>) };
+(window as any).__tauriSetLatency = (next: Record<string, number>) => {
+  for (const key of Object.keys(invokeLatencyMs)) {
+    delete invokeLatencyMs[key];
+  }
+  Object.assign(invokeLatencyMs, next);
+};
+/** When each command was called and settled (`performance.now()`), for tap→confirmed (#2141). */
+const invokeLog: Array<{ command: string; args: Record<string, unknown>; at: number; settledAt: number | null }> = [];
+(window as any).__tauriInvokeLog = invokeLog;
 (window as any).__tauriRelease = (command: string) => {
   const waiting = heldReplies.get(command) ?? [];
   heldReplies.delete(command);
@@ -1504,6 +1551,11 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       const { messageId } = args as { messageId: string };
       return store.reactions[messageId] ?? [];
     }
+    // An entry per requested id, empty when none, like the core (#2115).
+    case 'get_reactions_for_messages': {
+      const { messageIds } = args as { messageIds: string[] };
+      return Object.fromEntries(messageIds.map((id) => [id, store.reactions[id] ?? []]));
+    }
     case 'add_reaction': {
       const { messageId, userId, emoji } = args as { messageId: string; userId: string; emoji: string };
       const list = (store.reactions[messageId] ??= []);
@@ -1592,6 +1644,11 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     // #2056: the DS holds phone pushes while this is true; the spec reads the log back.
     case 'report_push_activity':
       store.pushActivity.push(Boolean(args.active));
+      return null;
+
+    // #2110: what peers see as this device's `active` attribute; the spec reads the log back.
+    case 'set_presence_active':
+      store.presenceActivity.push(Boolean(args.active));
       return null;
 
     case 'refresh_read_cursors': {
@@ -2402,13 +2459,40 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       );
 
     case 'send_vault_message': {
-      const { content } = args as { userId: string; content: string };
+      // The Vault's durable queue (#2100): the files arrive un-uploaded, the id is the client's.
+      const { content: text, messageId } = args as {
+        userId: string;
+        content: string;
+        messageId?: string | null;
+      };
       if (store.failSends) {
         throw 'ds_post /v1/vault/save: error sending request for url (https://api.pollis.test/v1/vault/save): connection closed before message completed';
       }
+      const id = messageId ?? `vault_${store.vaultMessages.length + 1}`;
+      const existing = store.vaultMessages.find((v) => v.id === id);
+      if (existing) {
+        return existing;
+      }
+      const files = (args.attachments ?? []) as Array<{ filename: string; contentType: string }>;
+      const content =
+        files.length === 0
+          ? text
+          : JSON.stringify({
+              _att: files.map((a, i) => ({
+                key: `media/mock-${id}-${i}.enc`,
+                url: `https://r2.mock/media/mock-${id}-${i}.enc`,
+                name: a.filename,
+                ct: a.contentType,
+                size: 0,
+                hash: `mock-${id}-${i}`,
+                kv: 0,
+                sha: `sha-${id}-${i}`,
+              })),
+              ...(text ? { _txt: text } : {}),
+            });
       const now = new Date().toISOString();
       const entry: MockVaultMessage = {
-        id: `vault_${store.vaultMessages.length + 1}`,
+        id,
         user_id: store.session?.id ?? 'u_me',
         content,
         created_at: now,
@@ -2416,7 +2500,32 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         pinned: false,
       };
       store.vaultMessages.push(entry);
+      if (store.failVaultSaves) {
+        entry.send_state = 'failed';
+        throw 'ds_post /v1/vault/save: error sending request for url (https://api.pollis.test/v1/vault/save): connection closed before message completed';
+      }
       return entry;
+    }
+
+    case 'retry_vault_message': {
+      const { id } = args as { id: string };
+      const entry = store.vaultMessages.find((v) => v.id === id);
+      if (!entry) {
+        throw 'vault entry is not queued';
+      }
+      if (store.failVaultSaves) {
+        entry.send_state = 'failed';
+        throw 'ds_post /v1/vault/save: error sending request';
+      }
+      delete entry.send_state;
+      return entry;
+    }
+
+    case 'discard_unsent_vault_message': {
+      const { id } = args as { id: string };
+      const before = store.vaultMessages.length;
+      store.vaultMessages = store.vaultMessages.filter((v) => !(v.id === id && v.send_state));
+      return store.vaultMessages.length !== before;
     }
 
     case 'edit_vault_message': {
@@ -2465,6 +2574,53 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
             sent_at: available ? message?.sent_at ?? null : null,
           };
         });
+    }
+
+    // Pins (#99), newest first; a pin snapshots the message's content and preview (#2127).
+    case 'list_pinned_messages': {
+      const { conversationId } = args as { conversationId: string };
+      return store.pins
+        .filter((p) => p.conversation_id === conversationId)
+        .sort((a, b) => b.pinned_at.localeCompare(a.pinned_at));
+    }
+
+    case 'pin_message': {
+      const { conversationId, messageId, userId } = args as {
+        conversationId: string;
+        messageId: string;
+        userId: string;
+      };
+      if (store.pins.some((p) => p.message_id === messageId && p.conversation_id === conversationId)) {
+        return null;
+      }
+      const message = findMessage(messageId);
+      if (!message || message.content == null || message.deleted_at) {
+        throw new Error('message not available to pin');
+      }
+      const sender = Object.values(store.groupMembers)
+        .flat()
+        .find((m) => m.user_id === message.sender_id);
+      store.pins.push({
+        id: `pin_${messageId}`,
+        conversation_id: conversationId,
+        message_id: messageId,
+        pinned_by: userId,
+        pinned_at: nowIso(),
+        content: message.content,
+        sender_id: message.sender_id,
+        sender_username: sender?.username ?? null,
+        sent_at: String(message.sent_at),
+        link_preview: message.link_preview ?? null,
+      });
+      return null;
+    }
+
+    case 'unpin_message': {
+      const { conversationId, messageId } = args as { conversationId: string; messageId: string };
+      store.pins = store.pins.filter(
+        (p) => !(p.message_id === messageId && p.conversation_id === conversationId),
+      );
+      return null;
     }
 
     case 'toggle_saved_message': {
@@ -2828,7 +2984,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       if (!conversationId) {
         return [];
       }
-      return store.receipts[conversationId] ?? [];
+      return (store.receipts[conversationId] ?? []).map((r) => ({ ...r, read_at: r.read_at ?? {} }));
     }
 
     case 'mark_messages_read': {
@@ -2850,7 +3006,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         }
         let entry = list.find((r) => r.message_id === messageId);
         if (!entry) {
-          entry = { message_id: messageId, delivered_by: [], read_by: [] };
+          entry = { message_id: messageId, delivered_by: [], read_by: [], read_at: {} };
           list.push(entry);
         }
         if (!entry.delivered_by.includes(userId)) {
@@ -2858,6 +3014,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         }
         if (!entry.read_by.includes(userId)) {
           entry.read_by.push(userId);
+          entry.read_at = { ...entry.read_at, [userId]: new Date().toISOString() };
         }
       }
       return null;
@@ -2995,6 +3152,34 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'download_file':
       return null;
 
+    // Account-key audits (#330, #2114): `ok` unless `accountKeyAudit` preloads another verdict, or `fail` to reject.
+    case 'audit_peer_account_key': {
+      const { peerUserId } = args as { peerUserId: string };
+      const audit = (preload.accountKeyAudit ?? {}) as { status?: string; detail?: string; fail?: boolean };
+      if (audit.fail) {
+        throw new Error('audit failed');
+      }
+      return {
+        status: audit.status ?? 'ok',
+        detail: audit.detail ?? '',
+        peer_user_id: peerUserId,
+        pinned_identity_version: 1,
+        key_rotated: false,
+        report: null,
+      };
+    }
+
+    case 'self_audit_account_key': {
+      const audit = (preload.accountKeyAudit ?? {}) as { status?: string; detail?: string };
+      return {
+        status: audit.status ?? 'ok',
+        detail: audit.detail ?? '',
+        my_identity_version: 1,
+        my_account_id_pub: '',
+        report: null,
+      };
+    }
+
     default:
       console.warn(`[tauri-mock] Unhandled command: ${command}`, args);
       return null;
@@ -3035,19 +3220,33 @@ export function invoke<T>(command: string, args?: Record<string, unknown>): Prom
   }
   const forcedRejection = rejectWith.get(command);
   if (forcedRejection !== undefined) {
+    // A refusal takes the injected round trip too (#2141), so a spec can act while it is out.
+    const refusalLatency = invokeLatencyMs[command] ?? 0;
+    if (refusalLatency > 0) {
+      return new Promise((_, reject) => setTimeout(() => reject(forcedRejection), refusalLatency));
+    }
     return Promise.reject(forcedRejection);
   }
+  const logged = { command, args: args ?? {}, at: performance.now(), settledAt: null as number | null };
+  invokeLog.push(logged);
   return new Promise((resolve, reject) => {
-    let settle: () => void;
+    let reply: () => void;
     try {
       const result = handleCommand(command, args ?? {}) as T;
-      settle = () => resolve(result);
+      reply = () => resolve(result);
     } catch (err) {
-      settle = () => reject(err);
+      reply = () => reject(err);
     }
+    const settle = () => {
+      logged.settledAt = performance.now();
+      reply();
+    };
     const held = heldReplies.get(command);
+    const latency = invokeLatencyMs[command] ?? invokeLatencyMs['*'] ?? 0;
     if (held) {
       held.push(settle);
+    } else if (latency > 0) {
+      setTimeout(settle, latency);
     } else {
       settle();
     }

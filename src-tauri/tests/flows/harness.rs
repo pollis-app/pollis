@@ -44,13 +44,13 @@ pub(crate) async fn world() -> &'static TestWorld {
     WORLD
         .get_or_init(|| async {
             let mut config = Config::for_test().expect("Config::for_test");
+            // libsql's sqlite3 serves this process, so client DBs are unencrypted (`linked_sqlite.rs`, #2233).
+            pollis_core::db::local::allow_unencrypted_local_db_for_test_harness(true);
 
             // Process-unique, so stale DB files can't leak between runs.
-            let tmp = tempfile::tempdir().expect("tempdir");
-            // Kept for the process; dropping it mid-test would delete open DBs.
-            let path = tmp.keep();
+            let path = data_dir();
             // Not `std::env::set_var`: mutating the env with other threads running is a data race (#923).
-            pollis_core::db::local::set_data_dir(&path);
+            pollis_core::db::local::set_data_dir(path);
 
             let remote_db_path = path.join("test_turso.db");
             let remote = Arc::new(
@@ -92,6 +92,76 @@ pub(crate) async fn world() -> &'static TestWorld {
         .await
 }
 
+/// Names the harness's data dir in TMPDIR, followed by the owning pid (#2215).
+const DATA_DIR_PREFIX: &str = "pollis-flows-";
+
+/// The process's data dir, removed by [`remove_data_dir`] when the process exits.
+static DATA_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// The process's data dir (a run leaves ~2.6 GB in it, #2215), created on first use.
+/// Kept for the process, since dropping it mid-test would delete open DBs, and removed
+/// at exit, failed or panicked tests included: libtest catches a test's panic and
+/// returns or `exit`s, and both run `atexit` handlers. A run that dies without exiting
+/// (SIGKILL, Ctrl-C) leaves its dir, and the next run's [`sweep_dead_runs`] removes it.
+pub(crate) fn data_dir() -> &'static std::path::Path {
+    DATA_DIR.get_or_init(|| {
+        let tmp = std::env::temp_dir();
+        sweep_dead_runs(&tmp);
+        let path = tempfile::Builder::new()
+            .prefix(&format!("{DATA_DIR_PREFIX}{}-", std::process::id()))
+            .tempdir_in(&tmp)
+            .expect("tempdir")
+            .keep();
+        // SAFETY: registers a plain `extern "C" fn` that only reads a set `OnceLock`.
+        unsafe {
+            libc::atexit(remove_data_dir);
+        }
+        path
+    })
+}
+
+extern "C" fn remove_data_dir() {
+    if let Some(path) = DATA_DIR.get() {
+        // A background thread can still be writing a file into it, so retry a few times.
+        for _ in 0..5 {
+            if std::fs::remove_dir_all(path).is_ok() || !path.exists() {
+                return;
+            }
+        }
+        eprintln!("[harness] could not remove {}", path.display());
+    }
+}
+
+/// Removes every harness data dir in `tmp` whose owning process is gone.
+fn sweep_dead_runs(tmp: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(tmp) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(pid) = name
+            .to_str()
+            .and_then(|n| n.strip_prefix(DATA_DIR_PREFIX))
+            .and_then(|rest| rest.split('-').next())
+            .and_then(|pid| pid.parse::<libc::pid_t>().ok())
+        else {
+            continue;
+        };
+        if !pid_is_alive(pid) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// `kill(pid, 0)` probes without signalling; EPERM means alive but someone else's.
+fn pid_is_alive(pid: libc::pid_t) -> bool {
+    // SAFETY: signal 0 performs only the existence and permission check.
+    if unsafe { libc::kill(pid, 0) } == 0 {
+        return true;
+    }
+    std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
 /// One-shot fault menu for the in-process Delivery Service.
 /// SAFETY / SCOPE: every fault lives in the HARNESS layer (this file), NEVER in
 /// `pollis-delivery`. Production commit semantics stay untouched — the real
@@ -117,8 +187,12 @@ pub(crate) enum DsFault {
     SendTimesOutUnlanded,
     /// The envelope list arrives, then the commit fetch times out.
     CatchUpTimesOutMidway,
-    /// Everything decrypts, then the cursor report times out.
+    /// Everything decrypts, then the cursor report times out. Only a pass against a DS that
+    /// predates carried cursors (#2160) still posts one.
     WatermarkTimesOut,
+    /// A catch-up read (which carries the owed cursors, #2160) lands, then its answer is lost:
+    /// the cursors moved on the DS, the client still owes them and sends them again.
+    CatchUpLandsThenTimesOut,
     /// #1735: one device-list read fails with a 503 (a transient DS error).
     DevicesReadUnavailable,
     /// #1735: a history-transfer request lands, then its answer is lost (504).
@@ -145,6 +219,17 @@ impl DsFault {
 /// The armed one-shot fault; only locked across non-await sections.
 pub(crate) static NEXT_DS_FAULT: std::sync::Mutex<Option<DsFault>> =
     std::sync::Mutex::new(None);
+
+/// The next client parked at an armed rendezvous point, or a panic naming `what` after 30 s.
+pub(crate) async fn parked_at(
+    rx: &mut tokio::sync::mpsc::UnboundedReceiver<pollis_core::commands::mls::rendezvous::Release>,
+    what: &str,
+) -> pollis_core::commands::mls::rendezvous::Release {
+    tokio::time::timeout(std::time::Duration::from_secs(30), rx.recv())
+        .await
+        .unwrap_or_else(|_| panic!("{what}"))
+        .expect("rendezvous closed")
+}
 
 /// One-shot: consumed the first time it applies.
 pub(crate) fn arm_ds_fault(fault: DsFault) {
@@ -506,12 +591,76 @@ async fn record_requests(
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default()
         .to_string();
-    DS_REQUESTS.lock().expect("request log").push((device, path.clone()));
+    DS_REQUESTS.lock().expect("request log").push((device.clone(), path.clone()));
     let fetch_path = <pollis_api::devices::PushFetchBody as pollis_api::DsRequest>::PATH;
     if path == fetch_path && PUSH_FETCH_UNROUTED.load(std::sync::atomic::Ordering::SeqCst) {
         return axum::http::StatusCode::NOT_FOUND.into_response();
     }
-    next.run(req).await
+    let delay = DS_DELAY_MS.load(std::sync::atomic::Ordering::SeqCst);
+    if delay == 0 {
+        return next.run(req).await;
+    }
+    let started = std::time::Instant::now();
+    tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+    let response = next.run(req).await;
+    DS_SPANS
+        .lock()
+        .expect("span log")
+        .push((device, started, std::time::Instant::now()));
+    response
+}
+
+/// Benches only: a round trip added to every DS request while a [`DsLatency`] is held (#2161).
+static DS_DELAY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// While a [`DsLatency`] is held: each request's `(signing device, start, end)`.
+static DS_SPANS: std::sync::Mutex<Vec<(String, std::time::Instant, std::time::Instant)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Adds `ms` to every DS request until dropped, recording when each one was in flight.
+pub(crate) struct DsLatency;
+
+impl DsLatency {
+    pub(crate) fn set(ms: u64) -> Self {
+        DS_SPANS.lock().expect("span log").clear();
+        DS_DELAY_MS.store(ms, std::sync::atomic::Ordering::SeqCst);
+        DsLatency
+    }
+
+    /// How long `device` had at least one request in flight since `since`: with a fixed delay
+    /// per request, that over the delay is the number of round trips it waited on in series.
+    pub(crate) fn in_flight(&self, device: &str, since: std::time::Instant) -> std::time::Duration {
+        let mut spans: Vec<(std::time::Instant, std::time::Instant)> = DS_SPANS
+            .lock()
+            .expect("span log")
+            .iter()
+            .filter(|(d, start, _)| d == device && *start >= since)
+            .map(|(_, start, end)| (*start, *end))
+            .collect();
+        spans.sort();
+        let mut total = std::time::Duration::ZERO;
+        let mut open: Option<(std::time::Instant, std::time::Instant)> = None;
+        for (start, end) in spans {
+            match open {
+                Some((s, e)) if start <= e => open = Some((s, e.max(end))),
+                Some((s, e)) => {
+                    total += e - s;
+                    open = Some((start, end));
+                }
+                None => open = Some((start, end)),
+            }
+        }
+        if let Some((s, e)) = open {
+            total += e - s;
+        }
+        total
+    }
+}
+
+impl Drop for DsLatency {
+    fn drop(&mut self) {
+        DS_DELAY_MS.store(0, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 /// How many requests the in-process DS has received so far; pass it to [`ds_requests_since`].
@@ -528,12 +677,22 @@ pub(crate) fn ds_requests_since(mark: usize, device: &str) -> Vec<String> {
         .collect()
 }
 
+/// Every path requested since `mark`, signed or not, in order.
+pub(crate) fn all_ds_requests_since(mark: usize) -> Vec<String> {
+    DS_REQUESTS.lock().expect("request log")[mark..]
+        .iter()
+        .map(|(_, p)| p.clone())
+        .collect()
+}
+
 /// Make `/v1/push/fetch` answer 404 (an older DS) until the guard drops.
 pub(crate) struct OldDeliveryService;
 
 impl OldDeliveryService {
     pub(crate) fn on() -> Self {
         PUSH_FETCH_UNROUTED.store(true, std::sync::atomic::Ordering::SeqCst);
+        // A DS that old predates #2160's catch-up answers too.
+        DS_PREDATES_2160.store(true, std::sync::atomic::Ordering::SeqCst);
         Self
     }
 }
@@ -541,6 +700,37 @@ impl OldDeliveryService {
 impl Drop for OldDeliveryService {
     fn drop(&mut self) {
         PUSH_FETCH_UNROUTED.store(false, std::sync::atomic::Ordering::SeqCst);
+        DS_PREDATES_2160.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Answer catch-up reads (and push fetches' catch-ups) as a DS from before #2160 does, without
+/// `pending`, `group_info_head`, `blocked` or `advanced`, until the guard drops. The requests
+/// are left as they are (they are signed), so the DS still applies carried cursors; the client
+/// sees no acknowledgement and must post them itself, as before.
+pub(crate) struct DsPredates2160;
+
+static DS_PREDATES_2160: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+impl DsPredates2160 {
+    pub(crate) fn on() -> Self {
+        DS_PREDATES_2160.store(true, std::sync::atomic::Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for DsPredates2160 {
+    fn drop(&mut self) {
+        DS_PREDATES_2160.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Strip what a DS from before #2160 never sends from a catch-up answer.
+fn strip_2160_fields(v: &mut serde_json::Value) {
+    if let Some(obj) = v.as_object_mut() {
+        for k in ["pending", "group_info_head", "blocked", "advanced"] {
+            obj.remove(k);
+        }
     }
 }
 
@@ -649,6 +839,24 @@ async fn inject_message_fault(
         }
         None => {}
     }
+    let catch_up = path == pollis_api::directory::CatchUpBody::PATH;
+    let push_fetch = path == pollis_api::devices::PushFetchBody::PATH;
+    if (catch_up || push_fetch) && DS_PREDATES_2160.load(std::sync::atomic::Ordering::SeqCst) {
+        let resp = next.run(req).await;
+        if !resp.status().is_success() {
+            return resp;
+        }
+        let (mut parts, body) = resp.into_parts();
+        let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap_or_default();
+        let mut v: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        if catch_up {
+            strip_2160_fields(&mut v);
+        } else if let Some(inner) = v.get_mut("catch_up") {
+            strip_2160_fields(inner);
+        }
+        parts.headers.remove(axum::http::header::CONTENT_LENGTH);
+        return axum::response::Response::from_parts(parts, axum::body::Body::from(serde_json::to_vec(&v).unwrap_or_default()));
+    }
     let is_post = path == pollis_api::messages::SendMessageBody::PATH
         || path == pollis_api::messages::EditMessageBody::PATH;
     let timeout = || {
@@ -679,6 +887,13 @@ async fn inject_message_fault(
         Some(DsFault::WatermarkTimesOut) if path == pollis_api::messages::WatermarkBody::PATH => {
             take_ds_fault();
             timeout()
+        }
+        Some(DsFault::CatchUpLandsThenTimesOut) if path == pollis_api::directory::CatchUpBody::PATH => {
+            let resp = next.run(req).await;
+            if take_ds_fault().is_some() {
+                return timeout();
+            }
+            resp
         }
         Some(DsFault::TransferRequestLandsThenTimesOut)
             if path == pollis_api::history_transfer::RequestTransferBody::PATH =>
@@ -1323,6 +1538,15 @@ impl TestClient {
         &self.profile.as_ref().expect("not signed in").id
     }
 
+    /// The app relaunched: lock, then unlock with the PIN, so the local database is closed and
+    /// reopened through the app's own open.
+    pub(crate) async fn relaunch(&self) {
+        let uid = self.user_id().to_string();
+        self.invoke_json("lock", serde_json::json!({})).await;
+        self.invoke_json("unlock", serde_json::json!({ "userId": uid, "pin": TEST_PIN }))
+            .await;
+    }
+
     /// Point `accounts.json`'s active user at this client: `ds_post` signs as that global user.
     pub(crate) fn activate(&self) {
         if let Some(p) = &self.profile {
@@ -1839,6 +2063,24 @@ impl TestClient {
 }
 
 impl TestClient {
+    /// `(message_id, reader_id, kind)` of every receipt this client holds in `conversation`,
+    /// in that order.
+    pub(crate) async fn receipts(&self, conversation: &str) -> Vec<(String, String, String)> {
+        let guard = self.state.local_db.lock().await;
+        let conn = guard.as_ref().expect("db").conn();
+        let mut st = conn
+            .prepare(
+                "SELECT r.message_id, r.reader_id, r.kind FROM message_receipt r \
+                 JOIN message m ON m.id = r.message_id WHERE m.conversation_id = ?1 \
+                 ORDER BY 1, 2, 3",
+            )
+            .unwrap();
+        st.query_map([conversation], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect()
+    }
+
     /// `get_dm_messages`, which polls welcomes and processes commits first.
     pub(crate) async fn fetch_dm_messages(&self, dm_channel_id: &str) -> Vec<serde_json::Value> {
         let page: serde_json::Value = self
@@ -2182,6 +2424,30 @@ pub(crate) async fn republish_key_packages(client: &TestClient) {
     pollis_lib::commands::mls::ensure_mls_key_package(&client.state, &user_id, &device_id)
         .await
         .expect("republish key package pool");
+}
+
+/// Set (or clear, with `None`) this device's last own-leaf rotation in `conversation_id`.
+pub(crate) async fn set_last_self_update(client: &TestClient, conversation_id: &str, days_ago: Option<i64>) {
+    let guard = client.state.local_db.lock().await;
+    let conn = guard.as_ref().expect("local db open").conn();
+    match days_ago {
+        Some(days) => {
+            let at = (chrono::Utc::now() - chrono::Duration::days(days)).to_rfc3339();
+            conn.execute(
+                "INSERT INTO mls_self_update (conversation_id, last_epoch, last_at) VALUES (?1, 0, ?2) \
+                 ON CONFLICT(conversation_id) DO UPDATE SET last_at = excluded.last_at",
+                rusqlite::params![conversation_id, at],
+            )
+            .expect("set last self-update");
+        }
+        None => {
+            conn.execute(
+                "DELETE FROM mls_self_update WHERE conversation_id = ?1",
+                rusqlite::params![conversation_id],
+            )
+            .expect("clear last self-update");
+        }
+    }
 }
 
 /// Local suite generation for `conversation_id` (#454 P4).

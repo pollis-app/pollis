@@ -79,7 +79,7 @@ Cool, Green, Purple. Both colours sync across devices as `accent_color` and `bac
 | `accentFaint` / `Soft` / `Mid` | `bg-accent-faint` … | `accentFaint` … | accent over bg at 10 / 16 / 22% | same | Tinted fills (selected chips, pressed rows). |
 | `danger` | `bg-danger`, `text-danger` | `danger` | `#ff6b6b` | `#ff6b6b` | Destructive actions and errors. The one red. |
 | `onDanger` | `text-on-danger` | `onDanger` | `#0a0907` | `#0a0907` | Ink on a danger fill. |
-| `warning` | `text-warning` | — | `#f0c674` | `#f0c674` | Degraded connection, a changed key. |
+| `warning` | `text-warning` | `warning` | `#f0c674` | `#f0c674` | Degraded connection, a changed key, a key that failed its audit. |
 | `success` | `text-connected` | — | `#69d39e` | `#69d39e` | "In a voice room" only. |
 | `hover` / `active` | `bg-hover` / `bg-active` | — | white 5% / accent 13% | accent 8% / 14% | Hovered row / the selected row. |
 
@@ -250,9 +250,11 @@ body 16 against desktop 15 is platform-normal). Desktop sizes are rem at a 15px 
   its twin. Bot management copy says plainly that the bot runs on a machine an admin controls and
   can read what it receives.
 - **Presence** (#132, #2059): a person's avatar carries a small corner dot, a quarter of the
-  avatar: online is the accent ringed in the surface behind it, offline a hollow dot (`bg`
-  ringed in `accentMuted`). Solid, never a glow. Online means a room this device shares shows
-  them; you are always online on your own device. Groups and channels get no dot. Desktop
+  avatar: online is the accent ringed in the surface behind it, away (#2110) the same dot with
+  a bite taken out of its top corner in the ring's colour (a crescent moon, same box), offline a
+  hollow dot (`bg` ringed in `accentMuted`). Solid, never a glow. Online means a room this device
+  shares shows them in use, away that it shows them with the app running but not in use; you are
+  always online on your own device. Groups and channels get no dot. Desktop
   `PresenceAvatar` / `PresenceDot`; mobile draws it on every `UserAvatar`.
 - **Empty states:** every list that can be empty uses `EmptyState`, on desktop
   (`frontend/src/components/ui/EmptyState.tsx`, also what `NavigableList` / `NavigableGrid` draw
@@ -267,7 +269,103 @@ body 16 against desktop 15 is platform-normal). Desktop sizes are rem at a 15px 
   name truncates); a quoted reply sits above it and changes nothing in it. Pictures and videos come
   before files: one keeps its own shape, several sit in equal squares (desktop's wrapping thumbs,
   mobile's 2-up grid, `MessageAttachments`); files and audio follow as a list. A failed send's
-  reason and Retry / Discard go under the whole message, after its attachments.
+  reason and Retry / Discard go under the whole message, after its attachments. In every look and
+  client, attachments start on their own line below the text, with or without text (Slack,
+  Discord).
+- **Message formatting** (#2142): bold, italic, underline, strikethrough and code blocks, nothing
+  else, in every look and client. Bold is the semibold face (Terminal: the bright ink, since DM
+  Mono has no bold; `pollis-tui`: ANSI bold); italic the real italic face (Geist italic on mobile,
+  DM Mono italic in Terminal). A code block is machine text on the next surface step (`surface`
+  on desktop, `raised` on mobile; `pollis-tui` a dim gutter on a solid background), the control
+  radius, never a border, and it wraps. Previews and notifications show the words without markers.
+- **Terminal message line** (desktop Terminal, `pollis-tui`): a shell line, not two columns (#2130).
+  The time sits in its own gutter; the name, `:` and the text flow as one line, and wrapped text
+  continues under the name, never in a hanging block after it. Pictures, files and reactions start
+  at the name on the lines below. A quoted reply's arrow starts where the names start (#2146).
+- **Name colour** (#2146): a person's name has one colour wherever the chat shows it, your own
+  included. On desktop it is the per-user colour (`getUsernameColor`, keyed on the handle), in
+  the message line, the admin chip's fill, reply quotes (on the row and above the composer), and
+  the thread and pinned views, in both looks. There is no accent for self (#1488's rule is
+  gone). Quotes are muted by colour, never by opacity, so the name in them keeps its colour. A
+  mention of you keeps its accent highlight, which marks the mention rather than the name. Mobile
+  draws no per-user colours: every name is `text` (`textDim` in a quote) for everyone, you
+  included.
+- **Message hover actions** (desktop, both looks): Slack/Discord style (#2144). Reply, react, edit
+  and more float on a `surface-raised` panel at the row's top-end corner, over its top edge, with
+  their bottom on the row's first line. They never cover the text at any column width or in either
+  direction, so the whole line stays selectable while they show. Keyboard focus in the row shows
+  them too.
+- **Read receipts** (#2140): DMs only, Modern and Mobile. Terminal has none. **Mobile and desktop
+  differ on purpose**: each uses the better pattern for its platform. A design audit keeps them
+  different and does not unify them.
+  - **Mobile:** the other person's small avatar sits on a narrow rail along the list's right edge,
+    level with the last message of yours they have read. It is one element, never a marker per
+    row. When they read further it glides down to the newer message on `MOTION` timing, and it
+    scrolls with the list. Nothing shows until they have read something, and delivery is never
+    shown. With reduced motion it moves without the glide. One-to-one DMs only; a DM with more
+    members keeps the count indicator (`ReceiptIndicator`) until a later ticket.
+  - **Desktop Modern:** one line in words under your newest message that a peer has received:
+    "Delivered", then "Read 11:03 AM". When it moves to a newer message, the old line collapses as
+    the new one opens, over the same duration, so the log's height stays the same. A change of
+    state cross-fades in place at a fixed height. It follows the new-message rules (#2125): it
+    never scrolls or moves someone who has scrolled up.
+  - With receipts off (#892), on either side, nothing shows on either platform: the opt-out
+    stops delivery receipts too, so there is no "Delivered" to show, and nothing hints that
+    receipts are off.
+
+## Motion
+
+Motion is small and quiet, and it shows what changed; it never decorates (#2125).
+
+- **Tokens.** `MOTION` in [`design/theme.ts`](../../design/theme.ts), shared like the colours:
+  `fastMs` 120 (popovers, a fade under reduced motion), `baseMs` 180 (arrivals, folds, the sheet
+  entrance), `slowMs` 240 (the longest anything runs: the tap bump), `exitMs` 140 (a closing
+  sheet), and one ease-out curve, `cubic-bezier(0.22, 1, 0.36, 1)` (its mirror `easeIn` plays an
+  entrance backwards). Distances and scales are tokens too: a new message rises 10px, a popover
+  4px; a new pill or badge grows from 0.7 to a 1.08 peak. Desktop paints them as `--motion-*`
+  variables (`frontend/src/utils/motion.ts`) and every keyframe lives in
+  `frontend/src/components/ui/motion.css`. Mobile imports the same `MOTION` through
+  `mobile/theme/motion.ts`, which only turns it into Reanimated builders (`EASE_OUT`,
+  `messageRiseIn`, `POP_IN`, `ROLL_IN`, the fold and fade presets), all running on the UI
+  thread. Never type a duration or a curve in a component.
+- **Limits.** Nothing runs longer than 240 ms; nothing overshoots its resting value by more than
+  8 %; no springs that wobble, no glow, no motion that loops (the status bar's unread blink is
+  the one loop, and it stops under reduced motion). `frontend/tests/motion-tokens.test.ts` holds
+  these for desktop; on mobile `tests/sheet-entrance.test.ts` and `tests/reaction-motion.test.ts`
+  check the sheet and pill timings against the same ceiling.
+- **What moves.**
+  - A message that arrives while the reader is at the bottom rises and fades in, and the log
+    follows it. Scrolled up, nothing moves: a "N new messages" button appears at the bottom of
+    the log, and a click, or reaching the bottom by hand, clears it. The first load, older
+    pages, a switch of conversation and a sending message turning into a sent one never move.
+    Sending while scrolled up takes you to your message, as in Slack. Typing never moves the
+    log (#2082).
+  - A new reaction pill pops in, a changed count rolls its digit up, a tapped pill bumps.
+    Pills that were there when the row painted hold still.
+  - Desktop popovers (the emoji picker, the message menu, the reaction breakdown, the suggest
+    list) fade in and rise 4px from the control that opened them; an emoji under the pointer
+    in the picker grows slightly.
+  - Mobile sheets close with their entrance played backwards, in 140 ms, when the sheet closes
+    itself (Close, the backdrop, Android Back). `onClose` runs from a timer at 140 ms, never from
+    the animation, so a stalled animation can never hold a sheet open, and it fires once. A row
+    whose action closes the sheet and goes somewhere else still closes it at once, so the next
+    step is not delayed.
+  - Desktop: the sidebar's group chevron turns as its channels fold open and shut. Mobile: a
+    category in a group's channel list does the same (its rows fade, the rows under it slide).
+    An unread badge that turns up pops in: desktop's sidebar, mobile's tab bar, DM, channel and
+    category rows. A badge that was there when the counts first loaded does not.
+  - Content that replaces a loading state fades in where the loader was: the chat log on both,
+    desktop's lists and empty states, mobile's Groups and DMs tabs.
+- **Reduced motion.** One source per platform. Desktop: `useReducedMotion()`
+  (`frontend/src/hooks/useReducedMotion.ts`) and `scrollBehavior()` for code, and the one
+  `@media (prefers-reduced-motion: reduce)` block at the end of `motion.css` for CSS. Mobile:
+  `useReduceMotion()` (`mobile/hooks/useReduceMotion.ts`), live as the setting changes; the
+  presets in `theme/motion.ts` opt out of Reanimated's own handling, so each caller picks its
+  reduced form from the hook. Under it every movement becomes an opacity fade at `fastMs` or
+  nothing at all: arrivals, pills and popovers fade, bumps, folds, turns, the blink and the
+  scrambled preview text stop, and smooth scrolls jump. On mobile, sheets open and close at
+  once, swipe-to-reply follows the finger then snaps home with no nudge, the media viewer pages
+  and dismisses without sliding, and a stack push cross-fades instead of sliding.
 
 ## Components: reuse first
 
@@ -282,7 +380,7 @@ primitive cannot do what a screen needs, extend it in its own file and use it ev
   `Card`, `EmptyState`, `Avatar`, `PresenceAvatar`, `PresenceDot`, `PillButton`, `PressButton`,
   `BotBadge`, `SasCodeInput` (a code typed off another screen; never pre-filled),
   `NavigableList`, `NavigableGrid`, `TerminalMenu` (Terminal hub pages), `LoaderSpinner`,
-  `IconSpinner`, `ChatInput`, `EditMessageBar`, `SuggestList`.
+  `IconSpinner`, `ChatInput`, `EditMessageBar`, `SuggestList`, `Fold` (a list that folds open and shut).
 - **Mobile** (`mobile/components/ui.tsx`): `Screen`, `Header`, `Body`, `BottomAction`, `Txt`,
   `SectionTitle`, `Group`, `ListRow`, `ActionRow`, `CheckRow`, `Field`, `Toggle`, `EmptyState`, `Button`
   (`primary`, `secondary`, `subtle`, `danger`, `default`), `Chip` (`default`, `solid`, `subtle`,

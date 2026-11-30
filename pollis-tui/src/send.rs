@@ -255,6 +255,12 @@ pub async fn accept_dm(state: &Arc<AppState>, user_id: &str, dm_id: &str) -> Res
     accept_dm_request(dm_id, user_id, state).await
 }
 
+/// Accept the pending group invite `invite_id` as `user_id` (core `accept_group_invite`, #2218).
+pub async fn accept_invite(state: &Arc<AppState>, user_id: &str, invite_id: &str) -> Result<()> {
+    groups::accept_group_invite(invite_id.to_string(), user_id.to_string(), state).await?;
+    Ok(())
+}
+
 /// Invite `invitee_id` to `group_id` as `inviter_id`.
 pub async fn invite(
     state: &Arc<AppState>,

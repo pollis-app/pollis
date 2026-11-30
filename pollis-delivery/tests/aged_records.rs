@@ -12,7 +12,7 @@ async fn conn() -> Connection {
     let c = db.connect().unwrap();
     // Production Turso has foreign keys off; local libsql defaults them on.
     c.execute_batch("PRAGMA foreign_keys=OFF;").await.expect("schema");
-    pollis_schema::apply::single_db(&c).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&c).await.expect("schema");
     c
 }
 

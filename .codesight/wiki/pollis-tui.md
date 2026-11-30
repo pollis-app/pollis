@@ -29,7 +29,9 @@ exact same `pollis_core::commands::*` surface the desktop app reaches over Tauri
   On an existing signed-in device, `E` opens **PendingEnrollments** (↑/↓ move,
   `a` approve, `r` reject). The list shows the requesting **device id and
   nothing else**: `a` opens **ApproveEnrollment**, where the approver TYPES the
-  verification code shown on the NEW device (`Enter` approves, `Esc` back).
+  verification code shown on the NEW device (`Enter` approves, `Esc` back). A
+  successful approval returns to PendingEnrollments with the code cleared
+  (#2129), so the finished code screen is never left open under the next request.
 
   That is #1096, and it is why code entry is its own screen rather than an inline
   field — `a`, `r`, `j`, `k` and `q` are all characters a verification code can
@@ -82,7 +84,7 @@ pollis-tui (binary `pollis`)
 | `src/main.rs` | Entry. Parses arguments (`cli.rs`) and checks for a terminal **before** anything else, then builds the multi-thread tokio runtime, `Config::from_env` → `AppState::new`, terminal setup, `tokio::select!` render/input loop (key input + UI-refresh tick), panic hook, clean sync-loop shutdown. |
 | `src/cli.rs` | `--help` / `--version` (from `CARGO_PKG_VERSION`) and the not-a-terminal message (#1337). Pure, unit-tested; `tests/cli_args.rs` runs the real binary with an empty environment and no TTY. |
 | `src/content.rs` | The message body as the other clients write it: `parse_content` (line-for-line port of mobile's `parseContent` / desktop's, `_att`/`_txt` envelope), `attachment_label`, `format_file_size`, `preview` (quote / prompt snippets), `mention_ranges` (same rule as core's `mention_tokens`), `replace_caption` (an edit keeps the attachments), `resolve_reaction` (`:shortcode:` via the vendored `scripts/emoji-shortcodes.json`, bare form like desktop), `fit_width` (sidebar ellipsis). |
-| `src/timeline.rs` | The message pane's layout: displayed messages → `Block`s of wrapped, styled lines at a given width — date separators, `HH:MM sender` headers, kept newlines, word wrap (hard-break for over-long words), attachment lines, `↳ name: first words` quote context, reaction pills, `↪ N replies`, mention + selection highlight, lost-message runs. `layout_open` is shared by the renderer and the key handler (`scroll_to_show` keeps the selected message on screen). Pure, unit-tested per message shape. |
+| `src/timeline.rs` | The message pane's layout: displayed messages → `Block`s of wrapped, styled lines at a given width — date separators, `HH:MM sender` headers, kept newlines, word wrap (hard-break for over-long words), attachment lines, `↳ name: first words` quote context, reaction pills, `↪ N replies`, mention + selection highlight, lost-message runs. Message formatting (#2142, `pollis_core::message_format`): bold, italic, underline and strikethrough as ANSI modifiers, mentions still highlighted inside them; a code block on its own lines behind a dim `│ ` gutter on a solid background, unparsed; quotes and sidebar previews strip the markers (`content::preview`). `layout_open` is shared by the renderer and the key handler (`scroll_to_show` keeps the selected message on screen). Pure, unit-tested per message shape. |
 | `src/terminal.rs` | `TerminalGuard` — RAII enter/leave raw mode + alt screen; restores the terminal on **every** exit path (quit, `?`, panic). |
 | `src/app.rs` | `App` state machine: `Screen` enum, synchronous `on_key` (auth + Home navigation/compose/prompt/confirm), async `run(Action) -> Option<Action>` (returns a follow-up action), background `SyncLoop` ownership + `shutdown()`. M3b adds the `SendMessage`/`AcceptDm`/`SubmitPrompt` actions + the `begin_*`/`do_*` compose/create handlers; #1337 adds `Screen::SaveSecretKey`, the message actions (`begin_reply`/`begin_edit`/`begin_delete`/`begin_react`/`begin_open_thread`, `Action::DeleteMessage`/`OpenThread`), `refresh_extras` (reactions + thread counts + open thread) and `land_on` (focus the conversation just created). #1335 adds `R` (`begin_retry` → `Action::RetryMessage` → `do_retry`) for a message the durable outbox could not deliver, and routes `x` on an unsent row to a discard instead of a delete. |
 | `src/home.rs` | The three-pane model + **pure, unit-tested** helpers: sidebar flattening (`build_sidebar_rows`), selection movement (`step_selection`/`clamp_selection`), bottom-anchored scroll windowing (`visible_window`), scrollback prefetch (`should_load_older`), page merge/dedup (`merge_messages`). M3b adds the input-mode model (`HomeMode` = Navigate/Compose/Prompt, `PromptKind` + its `label()`), the empty-input guard (`is_blank`), and the pure selection-context helpers (`selected_dm_request`, `context_group`). #1337 adds `HomeMode::ConfirmDelete`, `PromptKind::React`, `ComposeTarget` (new / reply / edit), `ThreadView`, and on `OpenConversation` the reactions, thread counts, selected message id and `displayed()` (thread replies filtered out of the channel view; root + replies in a thread view), `step_message`, `select_conversation`. |
@@ -385,7 +387,7 @@ The main pane lays out through `timeline::layout_open` (see the source table):
 14:06 bob  LONGSTART word word word …
       word word … LONGEND              ← wrapped, never cut off
 14:06 bob  CAPTION_HERE
-      [image: photo.png, 2 KB]         ← `_att` envelope → caption + attachment line
+      [image: photo.png, 2 KB]         ← `_att` envelope → caption, then the attachment on its own line (always, with or without a caption: #2130)
       ↳ bob: ROOT first line …          ← quote-reply context (`reply_to_id`)
 14:07 bob  hey @alice look             ← a mention of you (or @all) is highlighted
 ```

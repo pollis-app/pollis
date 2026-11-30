@@ -9,7 +9,7 @@ const ALICE: &str = "alice-1";
 async fn fresh() -> common::TempDb {
     let db = common::TempDb::open("db.db").await;
     let conn = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     conn.execute_batch(
         "INSERT INTO users (id, email, username) VALUES ('alice-1','a@x','alice');\
          INSERT INTO users (id, email, username) VALUES ('bob-1','b@x','bob');",

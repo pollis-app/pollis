@@ -1,4 +1,4 @@
-// Expo's defaults plus TWO watch folders: the shared translation catalogues (frontend/src/i18n/locales/) and the shared colour source (design/). Nothing else outside mobile/ is watched.
+// Expo's defaults plus TWO watch folders: the shared translation catalogues (frontend/src/i18n/locales/) and design/ (the colour source and the message-formatting parser). Nothing else outside mobile/ is watched.
 
 const { getDefaultConfig } = require("expo/metro-config");
 const { execFileSync } = require("node:child_process");
@@ -6,6 +6,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const config = getDefaultConfig(__dirname);
+
+// The emoji picker's non-English annotation tables (#2188) ship as assets, not modules: Metro
+// does not split, so as modules they were all in the Hermes bundle and every OTA re-sent them.
+// A distinct extension, never `json`, which would turn every JSON import (the translation
+// catalogues among them) into an asset.
+config.resolver.assetExts = [...config.resolver.assetExts, "emojitable"];
 
 config.watchFolders = [
   ...(config.watchFolders ?? []),

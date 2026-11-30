@@ -112,6 +112,23 @@ pub struct AppState {
     pub mls_group_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     /// Per-group single-flight for the ingesting catch-up (#1629), so overlapping triggers never fetch and open the same envelopes twice.
     pub catch_up_flights: crate::commands::messages::ingest_guard::CatchUpFlights,
+    /// Which MLS group backs each conversation (#2141): a channel's group, a DM's own id. It
+    /// never changes for a conversation; refreshed by every catch-up read, and dropped when
+    /// one says this account is not a member (a `membership_changed` wake runs one).
+    pub mls_group_memo: Arc<std::sync::Mutex<HashMap<String, String>>>,
+    /// The local `(generation, epoch)` at which each group's published GroupInfo was last seen
+    /// current (#2141), so the per-pass GroupInfo backstop reads the DS only after the group
+    /// moved (or once per process).
+    pub group_info_confirmed: Arc<std::sync::Mutex<HashMap<String, (i64, u64)>>>,
+    /// The retention high-water the DS last took from each `(device_id, mls_group_id)`, and
+    /// when (#2160), so an unmoved one is not posted again until a day later. Cleared with
+    /// the user database (lock, logout, re-enrolment).
+    #[allow(clippy::type_complexity)]
+    pub retention_reported:
+        Arc<std::sync::Mutex<HashMap<(String, String), ((i64, u64), std::time::Instant)>>>,
+    /// Message ids the user discarded before their send had stored them (#2141): the
+    /// delivery that follows removes the row instead of sending it.
+    pub discarded_before_stored: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
     /// Inbound messages each catch-up pass newly stored, for realtime wakes to announce once (#1628).
     pub inbound_news: crate::commands::messages::news::SharedLedger,
     /// Per-message outbox locks (#1335): never post the same message twice at once.
@@ -126,6 +143,23 @@ pub struct AppState {
     /// (#1960), the unlock's post-join self-update (#1959). [`AppState::settle_background`]
     /// waits for it.
     pub background_work: Arc<std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>>,
+    /// The unlock's device-cert heal when it runs in the background (#2185,
+    /// `mls::cert_heal`): every step that can evict or graft a leaf waits for it, and so does
+    /// [`AppState::settle_background`]. Its own slot, not [`spawn_background`](Self::spawn_background):
+    /// those handles can be awaited only once and are taken by whoever settles first, while this
+    /// one is a shared future that any number of MLS steps await, before or after it finished.
+    pub unlock_heal: Arc<std::sync::Mutex<Option<crate::commands::mls::HealHandle>>>,
+    /// Accounts whose local DB opened with no MLS state in this process (#2185): their
+    /// KeyPackage rotation stays on the login path, since the pool's private keys may be gone.
+    pub fresh_local_dbs: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
+    /// Moves every time the local DB is opened or closed, always under the `local_db` lock
+    /// (#2185). Work started for one open (the unlock's cert heal, the login's deferred
+    /// KeyPackage rotation) is scoped to its value, so it never acts on a later open's DB or
+    /// account.
+    pub local_db_epoch: Arc<std::sync::atomic::AtomicU64>,
+    /// Whether this app's debounced read-cursor push is queued (#1628). Per state, not per
+    /// process, so one device's queued push can never swallow another's.
+    pub read_cursor_push_queued: Arc<std::sync::atomic::AtomicBool>,
     /// Held during a KeyPackage top-up (#1412); `try_lock` so a drain never publishes a second batch.
     pub key_package_refill: Arc<Mutex<()>>,
     /// Last pre-seal missing-device check per conversation (#1571), so a burst of sends checks once,
@@ -135,6 +169,15 @@ pub struct AppState {
     pub outbox_drain: Arc<Mutex<Option<crate::commands::messages::OutboxReport>>>,
     /// A `flush_outbox` that found a drain running asks it to go round again (#1335).
     pub outbox_rerun: Arc<AtomicBool>,
+    /// The receipt drains running per conversation (`messages::receipts::drain_owed`).
+    pub receipt_drains: Arc<crate::commands::messages::ReceiptDrains>,
+    /// A Welcome poll is owed: asked for where a drain may not run (inside a catch-up pass, or
+    /// a drain already running), so the outermost catch-up runs it once it holds nothing
+    /// (`mls::welcomes::drain_owed_welcomes`).
+    pub welcome_poll_owed: Arc<AtomicBool>,
+    /// One owed Welcome poll at a time (`mls::welcomes::drain_owed_welcomes`): catch-ups that end
+    /// together (the launch sweep's, #2161) would otherwise each fetch and apply the same Welcome.
+    pub owed_welcome_drain: Arc<Mutex<()>>,
     /// Decoded video frames to the media server's WebSocket route: one latest-frame slot per
     /// track per socket (`media_server::FrameFanout`).
     pub screenshare_frame_tx: Arc<crate::media_server::FrameFanout>,
@@ -196,16 +239,27 @@ impl AppState {
             shutdown_signal: Arc::new(Notify::new()),
             mls_group_locks: Arc::new(Mutex::new(HashMap::new())),
             catch_up_flights: Arc::default(),
+            mls_group_memo: Arc::default(),
+            group_info_confirmed: Arc::default(),
+            retention_reported: Arc::default(),
+            discarded_before_stored: Arc::default(),
             inbound_news: Arc::default(),
             outbox_locks: Arc::new(Mutex::new(HashMap::new())),
             outbox_enqueuing: Arc::default(),
             outbox_awaiting_key: Arc::default(),
             outbox_retrying: Arc::default(),
             background_work: Arc::default(),
+            unlock_heal: Arc::default(),
+            fresh_local_dbs: Arc::default(),
+            local_db_epoch: Arc::default(),
+            read_cursor_push_queued: Arc::default(),
             key_package_refill: Arc::new(Mutex::new(())),
             pre_seal_checked: Arc::new(Mutex::new(HashMap::new())),
             outbox_drain: Arc::new(Mutex::new(None)),
             outbox_rerun: Arc::new(AtomicBool::new(false)),
+            receipt_drains: Arc::default(),
+            welcome_poll_owed: Arc::new(AtomicBool::new(false)),
+            owed_welcome_drain: Arc::new(Mutex::new(())),
             screenshare_frame_tx: Arc::new(crate::media_server::FrameFanout::new()),
             overlay: std::sync::Mutex::new(None),
             state_lock: crate::notify::lock::SharedStateLock::new(
@@ -235,6 +289,20 @@ impl AppState {
                 .clone()
         };
         let asked = std::time::Instant::now();
+        // Test-harness only: a caller about to wait behind another holder parks first, so a
+        // test can tell "waiting for the lock" from "never asked for it".
+        #[cfg(feature = "test-harness")]
+        let mutex = match Arc::clone(&entry).try_lock_owned() {
+            Ok(mutex) => mutex,
+            Err(_) => {
+                crate::commands::mls::rendezvous::park(
+                    crate::commands::mls::rendezvous::Point::MlsLockContended,
+                )
+                .await;
+                entry.lock_owned().await
+            }
+        };
+        #[cfg(not(feature = "test-harness"))]
         let mutex = entry.lock_owned().await;
         let cross_process = self.cross_process_lock().await?;
         // A long wait here is a user's action queued behind another MLS step (#1937).
@@ -248,6 +316,7 @@ impl AppState {
         Ok(MlsGroupGuard {
             _mutex: mutex,
             _cross_process: cross_process,
+            group: conversation_id.to_string(),
         })
     }
 
@@ -267,6 +336,7 @@ impl AppState {
     /// Wait for every [`spawn_background`](Self::spawn_background) task, including any they
     /// start. For tests and shutdown; the UI never waits on it.
     pub async fn settle_background(&self) {
+        crate::commands::mls::cert_heal::settled(self).await;
         loop {
             let pending: Vec<_> = {
                 let mut tasks = self.background_work.lock().unwrap_or_else(|e| e.into_inner());
@@ -344,13 +414,24 @@ impl AppState {
         user_id: &str,
         db_key: &[u8],
     ) -> crate::error::Result<bool> {
-        let db = LocalDb::open_for_user_in(&self.local_data_dir(), user_id, db_key)?;
+        let db = LocalDb::open_for_user_with_lock(
+            &self.local_data_dir(),
+            user_id,
+            db_key,
+            &self.state_lock,
+        )?;
 
         let mls_empty: bool = db
             .conn()
             .query_row("SELECT COUNT(*) FROM mls_kv", [], |r| r.get::<_, i64>(0))
             .map(|c| c == 0)
             .unwrap_or(true);
+        if mls_empty {
+            self.fresh_local_dbs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(user_id.to_string());
+        }
 
         // Best-effort: a failed sweep must never block login.
         if let Err(e) = crate::db::local::evict_old_messages(db.conn()) {
@@ -361,7 +442,16 @@ impl AppState {
         // #2084: names read in an earlier session are re-checked on first use.
         crate::commands::user_cache::mark_all_stale(db.conn());
 
-        *self.local_db.lock().await = Some(db);
+        if mls_empty {
+            // #2185: the published KeyPackage pool may point at private keys this DB lacks; the
+            // next login rotates it inline, whatever process it runs in, until one succeeds.
+            crate::commands::mls::mark_key_package_rotation_owed(db.conn());
+        }
+        {
+            let mut slot = self.local_db.lock().await;
+            *slot = Some(db);
+            self.local_db_epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
         // Spawned (#850): indexing scales with the corpus and must not delay sign-in.
         spawn_search_index_maintenance(self.local_db.clone());
         // Per-user media cache: each client's db_key only decrypts its own entries.
@@ -371,7 +461,13 @@ impl AppState {
 
     /// Close the current user's database (called on logout).
     pub async fn unload_user_db(&self) {
-        *self.local_db.lock().await = None;
+        {
+            let mut slot = self.local_db.lock().await;
+            *slot = None;
+            self.local_db_epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        // Reported again after the next unlock or sign-in (#2160).
+        self.retention_reported.lock().unwrap_or_else(|e| e.into_inner()).clear();
         crate::commands::r2::set_cache_user(None);
         // The corpus count is per-account.
         crate::commands::messages::invalidate_corpus_cache();
@@ -431,12 +527,17 @@ impl AppState {
 ///
 /// Borrows the guard so it can't outlive the lock.
 pub struct MlsLockHeld<'a> {
-    _guard: &'a MlsGroupGuard,
+    guard: &'a MlsGroupGuard,
 }
 
 impl<'a> MlsLockHeld<'a> {
     pub fn from_guard(guard: &'a MlsGroupGuard) -> Self {
-        Self { _guard: guard }
+        Self { guard }
+    }
+
+    /// The group whose lock is held.
+    pub fn group(&self) -> &str {
+        &self.guard.group
     }
 }
 
@@ -448,6 +549,8 @@ const MLS_LOCK_SLOW_WAIT: std::time::Duration = std::time::Duration::from_secs(1
 pub struct MlsGroupGuard {
     _mutex: tokio::sync::OwnedMutexGuard<()>,
     _cross_process: crate::notify::lock::SharedStateGuard,
+    /// The group (the conversation id `mls_group_lock` was asked for) this guard locks.
+    group: String,
 }
 
 /// Bring the local full-text search index up to date, off the sign-in path (#850).

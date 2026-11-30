@@ -193,6 +193,11 @@ pub struct PushFetchBody {
     /// [`crate::reads::FetchWelcomesBody::count_key_packages_in_suite`] does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count_key_packages_in_suite: Option<i64>,
+    /// This device's owed delivery cursors (#2160), applied as
+    /// [`crate::directory::CatchUpBody::advance`] before the catch-up is read; acknowledged on
+    /// the catch-up's `advanced`. Ignored by a DS that predates it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub advance: Vec<crate::directory::WatermarkAdvance>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

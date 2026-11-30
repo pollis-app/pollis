@@ -19,8 +19,8 @@ async fn fresh(half: Half) -> common::TempDb {
     let db = common::TempDb::open("db.db").await;
     let conn = db.conn().await.unwrap();
     match half {
-        Half::Main => pollis_schema::apply::main_db(&conn).await.expect("schema"),
-        Half::Log => pollis_schema::apply::log_db(&conn).await.expect("schema"),
+        Half::Main => pollis_delivery::db::apply_schema::main_db(&conn).await.expect("schema"),
+        Half::Log => pollis_delivery::db::apply_schema::log_db(&conn).await.expect("schema"),
     }
     db
 }

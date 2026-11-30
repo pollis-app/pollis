@@ -40,6 +40,8 @@ import { PanelCloseRow } from "../ui/PanelCloseRow";
 import { IconButton } from "../ui/IconButton";
 import { usePersistentIdSet } from "../../hooks/usePersistentIdSet";
 import { SidebarRow as Row, SidebarUnreadBadge as UnreadBadge, sidebarIconProps as iconProps } from "./SidebarRow";
+import { useLateArrival } from "../../hooks/useLateArrival";
+import { Fold } from "../ui/Fold";
 import { SidebarGroupChannels } from "./SidebarGroupChannels";
 
 const COLLAPSED_GROUPS_KEY = "pollis.sidebar.collapsedGroups";
@@ -166,67 +168,76 @@ export const Sidebar: React.FC<SidebarProps> = observer(({ isOpen, onToggle }) =
             const addMenuOpen = addMenuGroupId === group.id;
             return (
               <li key={group.id}>
-                <Row
-                  activateOn="press"
-                  indent={1}
-                  isActive={isGroupActive && !activeChannelId && !activeVoiceId}
-                  onClick={() => router.navigate({ to: "/groups/$groupId", params: { groupId: group.id } })}
-                  chevron={{
-                    isCollapsed,
-                    onToggle: () => toggleGroup(group.id),
-                    ariaLabel: isCollapsed
-                      ? t("sidebar.expandGroup", { name: group.name })
-                      : t("sidebar.collapseGroup", { name: group.name }),
-                  }}
-                  label={group.name}
-                  badge={isCollapsed && groupUnread > 0 ? groupUnread : null}
-                  testId={`group-${group.id}`}
-                  actionsPinned={addMenuOpen}
-                  actions={
-                    isAdmin ? (
-                      <IconButton
-                        aria-label={t("channels:categories.addToGroup", { name: group.name })}
-                        aria-expanded={addMenuOpen}
-                        data-testid={`sidebar-group-add-${group.id}`}
-                        onClick={() => setAddMenuGroupId(addMenuOpen ? null : group.id)}
-                      >
-                        <Plus {...iconProps} />
-                      </IconButton>
-                    ) : undefined
-                  }
-                />
-                {addMenuOpen && (
-                  <div data-testid={`sidebar-group-add-menu-${group.id}`}>
-                    <Row
-                      indent={2}
-                      isActive={false}
-                      leading={<Plus {...iconProps} />}
-                      label={t("channels:categories.newChannel")}
-                      testId={`group-${group.id}-new-channel`}
-                      onClick={() => {
-                        setAddMenuGroupId(null);
-                        appStore.setSelectedGroupId(group.id);
-                        appStore.setNewChannelCategoryId(null);
-                        router.navigate({ to: "/groups/$groupId/channels/new", params: { groupId: group.id } });
-                      }}
-                    />
-                    <Row
-                      indent={2}
-                      isActive={false}
-                      leading={<FolderPlus {...iconProps} />}
-                      label={t("channels:categories.newCategory")}
-                      testId={`group-${group.id}-new-category`}
-                      onClick={() => {
-                        setAddMenuGroupId(null);
-                        if (isCollapsed) {
-                          toggleGroup(group.id);
-                        }
-                        setNewCategoryGroupId(group.id);
-                      }}
-                    />
-                  </div>
-                )}
-                {!isCollapsed && (
+                {/* Sticky under the Groups header while its channels scroll, pushed out by the next
+                    group's (#2132). Opaque, since the row's own hover/active fill is translucent. The
+                    "+" menu rides inside it, so opening it from a pinned header shows it on screen. */}
+                <div
+                  className="sticky top-bar z-[1] bg-surface"
+                  data-testid={`sidebar-group-header-${group.id}`}
+                >
+                  <Row
+                    activateOn="press"
+                    indent={1}
+                    isActive={isGroupActive && !activeChannelId && !activeVoiceId}
+                    onClick={() => router.navigate({ to: "/groups/$groupId", params: { groupId: group.id } })}
+                    chevron={{
+                      isCollapsed,
+                      onToggle: () => toggleGroup(group.id),
+                      ariaLabel: isCollapsed
+                        ? t("sidebar.expandGroup", { name: group.name })
+                        : t("sidebar.collapseGroup", { name: group.name }),
+                    }}
+                    label={group.name}
+                    badge={isCollapsed && groupUnread > 0 ? groupUnread : null}
+                    testId={`group-${group.id}`}
+                    actionsPinned={addMenuOpen}
+                    actions={
+                      isAdmin ? (
+                        <IconButton
+                          aria-label={t("channels:categories.addToGroup", { name: group.name })}
+                          aria-expanded={addMenuOpen}
+                          data-testid={`sidebar-group-add-${group.id}`}
+                          onClick={() => setAddMenuGroupId(addMenuOpen ? null : group.id)}
+                        >
+                          <Plus {...iconProps} />
+                        </IconButton>
+                      ) : undefined
+                    }
+                  />
+                  {addMenuOpen && (
+                    <div data-testid={`sidebar-group-add-menu-${group.id}`}>
+                      <Row
+                        indent={2}
+                        isActive={false}
+                        leading={<Plus {...iconProps} />}
+                        label={t("channels:categories.newChannel")}
+                        testId={`group-${group.id}-new-channel`}
+                        onClick={() => {
+                          setAddMenuGroupId(null);
+                          appStore.setSelectedGroupId(group.id);
+                          appStore.setNewChannelCategoryId(null);
+                          router.navigate({ to: "/groups/$groupId/channels/new", params: { groupId: group.id } });
+                        }}
+                      />
+                      <Row
+                        indent={2}
+                        isActive={false}
+                        leading={<FolderPlus {...iconProps} />}
+                        label={t("channels:categories.newCategory")}
+                        testId={`group-${group.id}-new-category`}
+                        onClick={() => {
+                          setAddMenuGroupId(null);
+                          if (isCollapsed) {
+                            toggleGroup(group.id);
+                          }
+                          setNewCategoryGroupId(group.id);
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+                {/* Folds open and shut under the sticky header (#2125); unmounted once shut. */}
+                <Fold open={!isCollapsed} testId={`sidebar-group-fold-${group.id}`}>
                   <SidebarGroupChannels
                     group={group}
                     isAdmin={isAdmin}
@@ -241,7 +252,7 @@ export const Sidebar: React.FC<SidebarProps> = observer(({ isOpen, onToggle }) =
                     creatingCategory={newCategoryGroupId === group.id}
                     onCreatingCategoryDone={() => setNewCategoryGroupId(null)}
                   />
-                )}
+                </Fold>
               </li>
             );
           })}
@@ -378,8 +389,9 @@ interface SectionHeaderProps {
 }
 
 const SectionHeader: React.FC<SectionHeaderProps> = ({ testId, label, icon, isActive, onClick, badge, bordered, borderedBottom, activateOn }) => {
+  // z-[2]: above the pinned group headers (z-[1]), so one pushed out slides under this bar (#2193).
   const cls = [
-    "sticky top-0 z-[1] flex w-full h-bar items-center gap-1.5 px-2.5",
+    "sticky top-0 z-[2] flex w-full h-bar items-center gap-1.5 px-2.5",
     "uppercase tracking-[0.08em] text-start cursor-pointer",
     " bg-surface hover:bg-hover",
     isActive ? "text-accent" : "text-muted",
@@ -388,6 +400,7 @@ const SectionHeader: React.FC<SectionHeaderProps> = ({ testId, label, icon, isAc
   ]
     .filter(Boolean)
     .join(" ");
+  const badgeArrived = useLateArrival(badge != null, appStore.unreadHydrated);
   return (
     <PressButton
       activateOn={activateOn ?? "click"}
@@ -397,7 +410,7 @@ const SectionHeader: React.FC<SectionHeaderProps> = ({ testId, label, icon, isAc
     >
       {icon}
       <span className="flex-1 leading-[100%] text-[0.8rem]">{label}</span>
-      {badge != null && <UnreadBadge count={badge} muted testId={`sidebar-unread-${testId}`} />}
+      {badge != null && <UnreadBadge count={badge} muted arrived={badgeArrived} testId={`sidebar-unread-${testId}`} />}
     </PressButton>
   );
 };

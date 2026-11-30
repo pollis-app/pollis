@@ -10,6 +10,7 @@ mod ingest;
 pub(crate) mod ingest_guard;
 pub mod news;
 pub(crate) mod loss;
+pub(crate) mod owed_cursor;
 mod outbox;
 pub(crate) mod pending_change;
 pub mod persisted;
@@ -24,6 +25,7 @@ mod send;
 mod types;
 // `pub` so the out-of-workspace `fuzz/` crate can fuzz `next_watermark` (#481).
 pub mod watermark;
+pub mod vault_queue;
 
 // Account deletion (#1866) withdraws the account's undelivered envelopes.
 pub(crate) use delete_capability::withdrawable_envelopes;
@@ -45,6 +47,15 @@ pub(super) async fn with_local_conn<T>(
         return Err(crate::error::Error::Other(anyhow::anyhow!("Not signed in")));
     };
     f(db.conn())
+}
+
+/// The first column of every row `sql` (no parameters) returns, as strings.
+pub(super) fn strings_on(conn: &rusqlite::Connection, sql: &str) -> crate::error::Result<Vec<String>> {
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows)
 }
 
 /// [`envelope_sent_at`] with the clock lifted out, so tests can pick the instant.
@@ -129,12 +140,32 @@ pub use types::{
 
 pub use send::{send_message, send_message_with_id, send_message_with_preview};
 pub use send::test_hooks;
-pub(crate) use send::direct_mentions;
+pub(crate) use send::{direct_mentions, Mentions};
+pub(crate) use send::{enqueue_message, EnqueueOutcome};
 
 pub use outbox::{
     discard_unsent_message, flush_outbox, new_message_id, retry_message, OutboxReport,
 };
-pub(crate) use outbox::{mark_suspended_sends_on, spawn_outbox_flush, sweep_orphan_attachments_on};
+pub(crate) use outbox::{
+    deliver as deliver_queued_message, mark_suspended_sends_on, send_state_of, spawn_outbox_flush,
+    sweep_orphan_attachments_on,
+};
+pub(crate) use outbox::claim::{
+    purge_stale_on as purge_stale_outbox_claims_on, release_all_on as release_outbox_claims_on,
+    set_role as set_outbox_claim_role,
+};
+/// This process's outbox claim role. The flows harness runs the app and the share extension in
+/// one process, and the extension's role is set once per process, so a test that plays a dead
+/// predecessor's claim has to use the role this process actually has.
+#[cfg(feature = "test-harness")]
+pub use outbox::claim::role as outbox_claim_role;
+/// Claim an outbox key for this process (#2100); see `outbox::claim`.
+pub(crate) async fn claim_outbox_key(
+    state: &std::sync::Arc<crate::state::AppState>,
+    key: &str,
+) -> Option<outbox::claim::Claim> {
+    outbox::claim::Claim::take(state, key).await
+}
 pub use outbox::OutgoingAttachment;
 pub use outbox::{Enqueuing, Retrying};
 
@@ -150,7 +181,8 @@ pub use search::{
 };
 
 pub use ingest::{
-    catch_up_mls_group_interleaved, ingest_channel_envelopes, ingest_channel_envelopes_inner,
+    catch_up_mls_group_before_seal, catch_up_mls_group_interleaved, ConversationMeta,
+    ingest_channel_envelopes, ingest_channel_envelopes_inner,
     ingest_dm_envelopes, ingest_dm_envelopes_inner,
 };
 // The channel → MLS group memo (#1610), shared with the voice join so it skips the resolve POST.
@@ -177,7 +209,8 @@ pub use read_state::{
     get_unread_counts, mark_conversation_read, pull_read_cursors, refresh_read_cursors, ReadCursor,
     UnreadCount,
 };
-pub use receipts::{get_conversation_receipts, mark_messages_read, MessageReceipts};
+pub use receipts::{get_conversation_receipts, mark_messages_read, MessageReceipts, ReceiptDrains};
+pub(crate) use receipts::{ensure_receipt_owed, owed_table_exists};
 
 pub use reactions::{
     add_reaction, get_reactions, get_reactions_for_messages, remove_reaction, Reaction,

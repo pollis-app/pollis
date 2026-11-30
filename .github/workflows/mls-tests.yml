@@ -374,9 +374,18 @@ jobs:
       # new lint fail the job, which the `gate` check below already reports.
       - name: Rust lints (clippy)
         if: ${{ !cancelled() }}
-        # The two features lint the shelved importer (#1180/#1179), which no
+        # The two import features lint the shelved importer (#1180/#1179), which no
         # shipped build enables: the desktop shims and the TUI's dev-DS peer.
-        run: cargo clippy --workspace --all-targets --features pollis/import,pollis-tui/import-peer -- -D warnings
+        # `vault-soak` (which implies `test-harness`) lints the test targets that
+        # declare it as `required-features`: the flows harness and the vault soak
+        # (#2214). Without it `--all-targets` silently skipped both.
+        run: cargo clippy --workspace --all-targets --features pollis/import,pollis-tui/import-peer,pollis/vault-soak -- -D warnings
+      # The transparency log's database readers, off by default (#2233), linted in a
+      # command of their own: switched on in the workspace command above they would
+      # reach pollis-core, which refuses to compile with them.
+      - name: Rust lints (clippy, transparency-log operator features)
+        if: ${{ !cancelled() }}
+        run: cargo clippy -p verifiable-log-builder -p verifiable-log-serve --all-targets --features verifiable-log-builder/db-source,verifiable-log-serve/live -- -D warnings
 
   # The local database's at-rest guarantee, on the third desktop platform (#998).
   #

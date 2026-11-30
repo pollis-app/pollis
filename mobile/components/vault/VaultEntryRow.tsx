@@ -4,7 +4,8 @@ import { Text } from "../Text";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../icons";
-import { MessageBodyInline } from "../chat/MessageBody";
+import { MessageBodyText } from "../chat/MessageBody";
+import { scanText, stripFormatting } from "../../../design/messageFormat.ts";
 import { MessageAttachments } from "../chat/MessageAttachments";
 import { haptic } from "../../lib/haptics";
 import { linkA11yActions, runLinkA11yAction } from "../../lib/openLink";
@@ -20,6 +21,7 @@ export function VaultEntryRow({
   attachments,
   pinned,
   edited,
+  sendState,
   onOpenActions,
   onTogglePin,
   onEdit,
@@ -32,6 +34,8 @@ export function VaultEntryRow({
   attachments: MessageAttachment[];
   pinned: boolean;
   edited: boolean;
+  /** Still in the Vault's queue (#2100). A pending save looks saved, as a sending message does. */
+  sendState?: "pending" | "failed" | "rejected";
   onOpenActions: () => void;
   onTogglePin: () => void;
   onEdit: () => void;
@@ -47,23 +51,33 @@ export function VaultEntryRow({
     onOpenActions();
   };
 
-  const status = [time, pinned ? t("entry.pinned") : null, edited ? t("entry.edited") : null]
+  const notSaved = sendState === "failed" || sendState === "rejected";
+  const queued = sendState !== undefined;
+  const status = [
+    notSaved ? t("entry.notSaved") : sendState === "pending" ? t("entry.queued") : time,
+    pinned ? t("entry.pinned") : null,
+    edited ? t("entry.edited") : null,
+  ]
     .filter(Boolean)
     .join(", ");
   const label = text
-    ? `${text}, ${status}`
+    ? `${stripFormatting(text)}, ${status}`
     : `${attachments.map((a) => a.filename).join(", ")}, ${status}`;
 
   const linkActions = useMemo(
-    () => linkA11yActions(text, (host) => t("mobile:link.openLabel", { host })),
+    () => linkA11yActions(scanText(text), (host) => t("mobile:link.openLabel", { host })),
     [text, t],
   );
   const a11yActions = [
     { name: "activate" },
     { name: "longpress" },
-    { name: "togglePin", label: pinned ? t("entry.unpin") : t("entry.pin") },
-    { name: "edit", label: t("entry.edit") },
-    { name: "delete", label: t("entry.delete") },
+    ...(queued
+      ? []
+      : [
+          { name: "togglePin", label: pinned ? t("entry.unpin") : t("entry.pin") },
+          { name: "edit", label: t("entry.edit") },
+          { name: "delete", label: t("entry.delete") },
+        ]),
     ...attachments.map((a, i) => ({
       name: `openAttachment${i}`,
       label: t("chat:attachment.openLabel", { filename: a.filename }),
@@ -108,6 +122,14 @@ export function VaultEntryRow({
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
         <Text style={ty.meta}>{time}</Text>
+        {notSaved ? (
+          <Text
+            testID={`vault-not-saved-${entryId}`}
+            style={[ty.meta, { fontFamily: fonts.semibold, color: semantic.danger }]}
+          >
+            {t("entry.notSaved")}
+          </Text>
+        ) : null}
         {pinned ? (
           <View
             testID={`vault-pinned-${entryId}`}
@@ -122,9 +144,7 @@ export function VaultEntryRow({
         {edited ? <Text style={ty.meta}>{t("entry.edited")}</Text> : null}
       </View>
       {text ? (
-        <Text testID={`text-vault-${entryId}`} style={[ty.body, { color: semantic.text }]}>
-          <MessageBodyInline text={text} />
-        </Text>
+        <MessageBodyText testID={`text-vault-${entryId}`} style={[ty.body, { color: semantic.text }]} text={text} />
       ) : null}
       {attachments.length > 0 ? (
         <MessageAttachments

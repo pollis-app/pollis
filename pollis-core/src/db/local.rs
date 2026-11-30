@@ -14,6 +14,11 @@ const SCHEMA: &str = include_str!("local_schema.sql");
 /// How long a connection waits on another connection's write lock before `SQLITE_BUSY` (#1599).
 const BUSY_TIMEOUT_MS: u64 = 5_000;
 
+/// Cached prepared statements per connection (#2174). rusqlite's default is 16; the ingest's
+/// per-envelope statements and openmls storage's (`mls_storage`) together need more, and an
+/// eviction re-prepares on every envelope.
+const STATEMENT_CACHE: usize = 64;
+
 /// The local schema, for unit tests that need real tables.
 ///
 /// Prefer [`apply_local_schema`].
@@ -29,6 +34,173 @@ pub(crate) fn schema_sql() -> &'static str {
 pub fn apply_local_schema(conn: &Connection) -> Result<()> {
     crate::db::search_text::register(conn)?;
     conn.execute_batch(SCHEMA)?;
+    Ok(())
+}
+
+/// The message indexes the read paths are built around (#2171, #2172), in build order.
+///
+/// - `idx_message_conversation_order`: the message list's order (`sent_at, id`) plus `sender_id`
+///   and `deleted_at`, so unread counts, the newest message per conversation and page reads are
+///   answered from the index alone. Every SQLCipher table lookup is a page decrypt; the narrower
+///   index it replaces made the unread count read every stored message.
+/// - `idx_message_conversation_thread`: thread replies only, with every column
+///   `list_thread_summaries` reads.
+///
+/// Deliberately NOT in `local_schema.sql`, which every open replays: only the app's own open
+/// builds these ([`upgrade_message_indexes`]), under the cross-process state lock, best-effort.
+/// Correctness never depends on them, only speed.
+pub(crate) const MESSAGE_INDEXES: [(&str, &str); 2] = [
+    (
+        "idx_message_conversation_order",
+        "CREATE INDEX IF NOT EXISTS idx_message_conversation_order
+             ON message(conversation_id, sent_at, id, sender_id, deleted_at)",
+    ),
+    (
+        "idx_message_conversation_thread",
+        "CREATE INDEX IF NOT EXISTS idx_message_conversation_thread
+             ON message(conversation_id, thread_id, sent_at, deleted_at)
+             WHERE thread_id IS NOT NULL",
+    ),
+];
+
+/// The conversation index [`MESSAGE_INDEXES`] replaces. Dropped only once every one of them
+/// exists; an older build that opens the file recreates it and reads the same results.
+pub(crate) const RETIRED_MESSAGE_INDEX: &str = "idx_message_conversation";
+
+/// Create [`MESSAGE_INDEXES`], then drop [`RETIRED_MESSAGE_INDEX`]: separate statements, the
+/// drop last, so a failure or a kill at any point leaves a usable index set (the old one is
+/// kept until its replacement exists). No lock: callers decide that.
+pub(crate) fn apply_message_indexes(conn: &Connection) -> Result<()> {
+    for (_, create) in MESSAGE_INDEXES {
+        conn.execute_batch(create)?;
+    }
+    conn.execute_batch(&format!("DROP INDEX IF EXISTS {RETIRED_MESSAGE_INDEX}"))?;
+    Ok(())
+}
+
+/// Whether [`apply_message_indexes`] has nothing left to do.
+fn message_indexes_current(conn: &Connection) -> Result<bool> {
+    let mut stmt = conn.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'message'")?;
+    let names: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<std::result::Result<_, _>>()?;
+    Ok(MESSAGE_INDEXES.iter().all(|(name, _)| names.iter().any(|n| n == name))
+        && !names.iter().any(|n| n == RETIRED_MESSAGE_INDEX))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Runs while [`upgrade_message_indexes`] holds the state lock, before the build. Tests only.
+    pub(crate) static DURING_INDEX_BUILD: std::cell::RefCell<Option<Box<dyn Fn()>>> =
+        std::cell::RefCell::new(None);
+}
+
+/// Build [`MESSAGE_INDEXES`] on the app's own open, best-effort (#2171, #2172).
+///
+/// The first open after the upgrade builds them (~0.5 s desktop, seconds on a phone, at 100k
+/// messages). That holds SQLite's write lock throughout, so it runs only under the cross-process
+/// state lock: a notification or share extension mid-decrypt (or mid-`merge_staged_commit`) can
+/// never hit `SQLITE_BUSY` because of it. Never waits: when another process holds the lock, or
+/// the build fails (disk full, busy), it is logged and skipped, the old index stays, and the
+/// next open tries again. An unlock is never refused or delayed for it.
+fn upgrade_message_indexes(
+    conn: &Connection,
+    data_dir: &std::path::Path,
+    lock: &std::sync::Arc<crate::notify::lock::SharedStateLock>,
+) {
+    match message_indexes_current(conn) {
+        Ok(true) => return,
+        Ok(false) => {}
+        Err(e) => {
+            crate::diag!("[db] message index check failed; not building them this open: {e}");
+            return;
+        }
+    }
+    let _hold = match lock.try_acquire_now(data_dir) {
+        Ok(Some(hold)) => hold,
+        Ok(None) => {
+            crate::diag!("[db] another process holds the state lock; message indexes on a later open");
+            return;
+        }
+        Err(e) => {
+            crate::diag!("[db] state lock unavailable ({e}); message indexes on a later open");
+            return;
+        }
+    };
+    #[cfg(test)]
+    DURING_INDEX_BUILD.with(|hook| {
+        if let Some(hook) = hook.borrow().as_ref() {
+            hook();
+        }
+    });
+    let started = std::time::Instant::now();
+    match apply_message_indexes(conn) {
+        Ok(()) => crate::diag!("[db] message indexes built in {} ms", started.elapsed().as_millis()),
+        Err(e) => crate::diag!("[db] message index build failed, old index kept; retried next open: {e}"),
+    }
+}
+
+/// How long a headless open waits on another connection's write lock for the owed-receipt
+/// table's one-time `CREATE`: a small slice of [`BUSY_TIMEOUT_MS`], so it never eats the budget.
+const RECEIPT_OWED_BUSY_MS: u64 = 250;
+
+#[cfg(test)]
+thread_local! {
+    /// Runs while [`ensure_receipt_owed_headless`] holds the state lock, before the `CREATE`.
+    /// Tests only.
+    pub(crate) static DURING_RECEIPT_OWED_CREATE: std::cell::RefCell<Option<Box<dyn Fn()>>> =
+        std::cell::RefCell::new(None);
+}
+
+/// A fresh `AppState`-style state lock, as the share extension and the app hold. Tests only.
+#[cfg(test)]
+pub(crate) fn per_section_lock() -> std::sync::Arc<crate::notify::lock::SharedStateLock> {
+    crate::notify::lock::SharedStateLock::new(crate::notify::lock::LockPolicy::PerSection)
+}
+
+/// The owed-receipt table on a headless open (the notification and share extensions, the
+/// resume reopen), unlike every other piece of DDL, which belongs to the app's own open.
+///
+/// The exception, because a message such an open's caller stores must owe its receipt
+/// (`messages::RECEIPT_OWED_DDL`): without the table, a push stored while the app has not run
+/// since the upgrade would never be acknowledged. It is safe here where an index build is not:
+/// once per file, a single `CREATE TABLE IF NOT EXISTS` (one page), and nothing at all once the
+/// table exists. Under the caller's state lock (`try_acquire_now`; a headless fetch already
+/// holds it), with a short busy timeout, and never fatal: busy or refused, it is logged and the
+/// open goes on; the store creates the table itself in its own savepoint
+/// (`receipts::owe_delivered_on`), and the next open tries again. Errs only if the
+/// connection's own busy timeout cannot be restored.
+fn ensure_receipt_owed_headless(
+    conn: &Connection,
+    data_dir: &std::path::Path,
+    lock: &std::sync::Arc<crate::notify::lock::SharedStateLock>,
+) -> Result<()> {
+    if crate::commands::messages::owed_table_exists(conn) {
+        return Ok(());
+    }
+    let _hold = match lock.try_acquire_now(data_dir) {
+        Ok(Some(hold)) => hold,
+        Ok(None) => {
+            crate::diag!("[db] another process holds the state lock; owed-receipt table on a later open");
+            return Ok(());
+        }
+        Err(e) => {
+            crate::diag!("[db] state lock unavailable ({e}); owed-receipt table on a later open");
+            return Ok(());
+        }
+    };
+    #[cfg(test)]
+    DURING_RECEIPT_OWED_CREATE.with(|hook| {
+        if let Some(hook) = hook.borrow().as_ref() {
+            hook();
+        }
+    });
+    conn.busy_timeout(std::time::Duration::from_millis(RECEIPT_OWED_BUSY_MS))?;
+    let created = crate::commands::messages::ensure_receipt_owed(conn);
+    conn.busy_timeout(std::time::Duration::from_millis(BUSY_TIMEOUT_MS))?;
+    if let Err(e) = created {
+        crate::diag!("[db] owed-receipt table not created on this open ({e}); the store or a later open will");
+    }
     Ok(())
 }
 
@@ -54,17 +226,36 @@ impl LocalDb {
         Self::open_for_user_in(&dirs_path(), user_id, key)
     }
 
-    /// [`LocalDb::open_for_user`] under an explicit data directory
-    /// ([`crate::state::AppState::local_data_dir`]).
+    /// [`LocalDb::open_for_user`] under an explicit data directory, for a caller with no
+    /// `AppState`: it takes the cross-process state lock with a hold of its own.
     pub fn open_for_user_in(data_dir: &std::path::Path, user_id: &str, key: &[u8]) -> Result<Self> {
+        let lock = crate::notify::lock::SharedStateLock::new(crate::notify::lock::LockPolicy::PerSection);
+        Self::open_for_user_with_lock(data_dir, user_id, key, &lock)
+    }
+
+    /// The app's open ([`crate::state::AppState::load_user_db_with_key`]): `lock` is the
+    /// `AppState`'s own state lock, which [`upgrade_message_indexes`] joins.
+    pub fn open_for_user_with_lock(
+        data_dir: &std::path::Path,
+        user_id: &str,
+        key: &[u8],
+        lock: &std::sync::Arc<crate::notify::lock::SharedStateLock>,
+    ) -> Result<Self> {
         crate::private_fs::create_dir_all(data_dir)
             .map_err(|e| crate::error::Error::Other(anyhow::anyhow!("create data dir: {e}")))?;
 
         let db_path = user_db_path(data_dir, user_id)?;
-        Self::open_at(&db_path, key)
+        Self::open_at(data_dir, &db_path, key, lock)
     }
 
-    fn open_at(db_path: &std::path::Path, key: &[u8]) -> Result<Self> {
+    fn open_at(
+        data_dir: &std::path::Path,
+        db_path: &std::path::Path,
+        key: &[u8],
+        lock: &std::sync::Arc<crate::notify::lock::SharedStateLock>,
+    ) -> Result<Self> {
+        // #2233: before anything touches the path, so a codec-less build creates no file at all.
+        require_sqlcipher()?;
         let key_pragma = format!("PRAGMA key = \"x'{}'\"", hex::encode(key));
 
         // #992: a plaintext DB from a build whose `PRAGMA key` did nothing. Destroy it explicitly so its pages don't linger.
@@ -125,13 +316,21 @@ impl LocalDb {
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
         // A notification extension may hold a write on this file (#1599): wait, don't fail with SQLITE_BUSY.
         conn.busy_timeout(std::time::Duration::from_millis(BUSY_TIMEOUT_MS))?;
+        conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE);
         if !is_fresh {
             ensure_incremental_auto_vacuum(&conn)?;
         }
         // Before the schema batch, which indexes one of these columns.
         add_missing_columns(&conn)?;
         apply_local_schema(&conn)?;
-        // Orphan attachment bytes (#1335); nothing can be mid-send at open.
+        // The receipts this device owes. Every open makes sure of it; the app's strictly.
+        // Additive and idempotent: an older build ignores the table.
+        crate::commands::messages::ensure_receipt_owed(&conn)?;
+        // The app's open only, never `open_existing_for_user_in` (#2171, #2172).
+        upgrade_message_indexes(&conn, data_dir, lock);
+        // A killed earlier process's outbox claims (#2100): nothing of it is live.
+        crate::commands::messages::purge_stale_outbox_claims_on(&conn)?;
+        // Orphan attachment bytes (#1335); bytes another process is storing are under its claim.
         crate::commands::messages::sweep_orphan_attachments_on(&conn)?;
         conn.execute(
             "INSERT OR REPLACE INTO kv (key, value) VALUES ('schema_version', ?1)",
@@ -149,12 +348,17 @@ impl LocalDb {
     /// Unlike [`LocalDb::open_for_user_in`], a missing file, a wrong key or a schema mismatch is an
     /// error, not a reason to destroy the file: the app owns the database, and a stale notification
     /// key must never cost the user their history. Nothing that assumes "no other process is using
-    /// this file" (the orphan-attachment sweep, eviction) runs here.
+    /// this file" (the orphan-attachment sweep, eviction) runs here, and no index is ever built
+    /// here ([`MESSAGE_INDEXES`] belong to the app's own open). The owed-receipt table is the one
+    /// exception, best-effort ([`ensure_receipt_owed_headless`]): a message this open's caller
+    /// stores must owe its receipt. `lock` is the caller's `AppState` state lock.
     pub fn open_existing_for_user_in(
         data_dir: &std::path::Path,
         user_id: &str,
         key: &[u8],
+        lock: &std::sync::Arc<crate::notify::lock::SharedStateLock>,
     ) -> Result<Self> {
+        require_sqlcipher()?;
         let db_path = user_db_path(data_dir, user_id)?;
         if !db_path.is_file() {
             return Err(Error::Other(anyhow::anyhow!("no local database for this user")));
@@ -165,6 +369,7 @@ impl LocalDb {
         )?;
         conn.execute_batch(&format!("PRAGMA key = \"x'{}'\"", hex::encode(key)))?;
         conn.busy_timeout(std::time::Duration::from_millis(BUSY_TIMEOUT_MS))?;
+        conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE);
         let version: String = conn.query_row(
             "SELECT value FROM kv WHERE key = 'schema_version'",
             [],
@@ -177,7 +382,10 @@ impl LocalDb {
         }
         conn.execute_batch("PRAGMA foreign_keys=ON;")?;
         // Registers `pollis_search_text`, which the `message` triggers call; the batch is idempotent.
+        // It builds no message index (#2171, #2172): a multi-second build here would hold the
+        // write lock under an app mid-decrypt. Only the app's own open builds them.
         apply_local_schema(&conn)?;
+        ensure_receipt_owed_headless(&conn, data_dir, lock)?;
         Ok(Self { conn })
     }
 
@@ -188,6 +396,8 @@ impl LocalDb {
         conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL;")?;
         conn.execute_batch("PRAGMA foreign_keys=ON;")?;
         apply_local_schema(&conn)?;
+        crate::commands::messages::ensure_receipt_owed(&conn)?;
+        apply_message_indexes(&conn)?;
         Ok(Self { conn })
     }
 
@@ -228,6 +438,72 @@ fn sqlcipher_is_linked(conn: &Connection) -> bool {
             false
         }
     }
+}
+
+// #2233, at build time: the transparency verifier's database reader brings libsql's sqlite3,
+// which takes the link from SQLCipher. Its features are off by default; this stops a cargo
+// command that also builds them (`--features verifiable-log-serve/live`) from producing a client.
+const _: () = assert!(
+    !verifiable_log_serve::READS_A_DATABASE,
+    "pollis-core is being built with verifiable-log-serve's `live` or verifiable-log-builder's \
+     `db-source` feature on, which links libsql's SQLite in place of SQLCipher (#2233). Build the \
+     client and those operator binaries in separate cargo commands."
+);
+
+/// Set only by the test harnesses that run the DS in-process, whose libsql sqlite3 wins the symbols (#2233).
+#[cfg(feature = "test-harness")]
+static UNENCRYPTED_ALLOWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Let this process open a local database without SQLCipher. Only the in-process-DS harnesses
+/// call it (`src-tauri/tests/flows`, `vault_soak`, `pollis-tui/tests`): they link libsql beside
+/// SQLCipher, and `linked_sqlite.rs` pins that their files are unencrypted. Off by default, so a
+/// `test-harness` build that never asks still refuses.
+#[cfg(feature = "test-harness")]
+pub fn allow_unencrypted_local_db_for_test_harness(allowed: bool) {
+    UNENCRYPTED_ALLOWED.store(allowed, std::sync::atomic::Ordering::SeqCst);
+}
+
+fn unencrypted_allowed() -> bool {
+    #[cfg(feature = "test-harness")]
+    {
+        UNENCRYPTED_ALLOWED.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    #[cfg(not(feature = "test-harness"))]
+    {
+        false
+    }
+}
+
+/// Refuse to run when the linked `sqlite3` is not SQLCipher (#2233).
+///
+/// Every local open calls it first, so a mislinked build creates and opens no unencrypted
+/// database; the desktop, CLI and mobile entry points call it at startup so such a build fails
+/// loudly before anything else. The answer is a property of the binary, asked once on an
+/// in-memory connection (the harnesses that link libsql are exempted before that could matter).
+pub fn require_sqlcipher() -> Result<()> {
+    static LINKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if unencrypted_allowed() {
+        return Ok(());
+    }
+    let linked = *LINKED.get_or_init(|| match Connection::open_in_memory() {
+        Ok(conn) => sqlcipher_is_linked(&conn),
+        Err(e) => {
+            crate::diag!("[db] could not open an in-memory database to ask for SQLCipher: {e}");
+            false
+        }
+    });
+    if linked {
+        return Ok(());
+    }
+    crate::diag!(
+        "[db] this binary's sqlite3 is not SQLCipher, so it refuses to create or open a local \
+         database (it would be unencrypted). A second sqlite3 won the link; see #2233."
+    );
+    Err(Error::Other(anyhow::anyhow!(
+        "this build links a SQLite without SQLCipher, so its local database would be unencrypted; \
+         refusing to create or open it. Rebuild the client on its own (`cargo build -p pollis-tui`, \
+         `-p pollis`), not in one cargo command with a crate that links libsql"
+    )))
 }
 
 /// Destroy `db_path` if — and only if — it is an unencrypted SQLite database.
@@ -981,6 +1257,12 @@ mod tests {
         );
     }
 
+    /// #2233: pollis-core's own test binary links only SQLCipher, so the startup gate is open.
+    #[test]
+    fn require_sqlcipher_passes_where_sqlcipher_is_linked() {
+        require_sqlcipher().expect("SQLCipher is the linked sqlite3 here");
+    }
+
     /// Through [`LocalDb::open_for_user`], the real app path.
     ///
     /// `set_data_dir` is process-global: one shared dir, separated by user id.
@@ -1031,7 +1313,7 @@ mod tests {
                 .expect("insert");
         }
         let wrong = [0x5Au8; 32];
-        match LocalDb::open_existing_for_user_in(dir.path(), USER, &wrong) {
+        match LocalDb::open_existing_for_user_in(dir.path(), USER, &wrong, &per_section_lock()) {
             Err(Error::Database(rusqlite::Error::SqliteFailure(f, _))) => {
                 assert_eq!(f.code, rusqlite::ErrorCode::NotADatabase);
             }
@@ -1039,11 +1321,11 @@ mod tests {
             Ok(_) => panic!("a wrong key opened the database"),
         }
         assert!(
-            LocalDb::open_existing_for_user_in(dir.path(), "nobody-here", TEST_KEY).is_err(),
+            LocalDb::open_existing_for_user_in(dir.path(), "nobody-here", TEST_KEY, &per_section_lock()).is_err(),
             "a missing database is an error, never created"
         );
         assert!(!dir.path().join("pollis_nobody-here.db").exists());
-        let db = LocalDb::open_existing_for_user_in(dir.path(), USER, TEST_KEY).expect("right key");
+        let db = LocalDb::open_existing_for_user_in(dir.path(), USER, TEST_KEY, &per_section_lock()).expect("right key");
         let kept: String = db
             .conn()
             .query_row("SELECT content FROM message WHERE id = 'm1'", [], |r| r.get(0))
@@ -2131,5 +2413,279 @@ mod tests {
             );
             println!("wrote {} ({} bytes)", path.display(), bytes.len());
         }
+    }
+}
+
+/// #2171 / #2172: the message indexes are built by the app's own open only, under the state
+/// lock, best-effort, create first and drop last.
+#[cfg(test)]
+mod message_index_tests {
+    use super::*;
+    use crate::notify::lock::{tests::GATE_TESTS, StateLock};
+
+    const USER: &str = "index-user";
+    const KEY: &[u8; 32] = b"pollis-index-upgrade-test-key-32";
+    const OLD_INDEX_DDL: &str =
+        "CREATE INDEX IF NOT EXISTS idx_message_conversation ON message(conversation_id, sent_at)";
+
+    fn names(db: &LocalDb) -> Vec<String> {
+        let mut stmt = db
+            .conn()
+            .prepare(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'message' ORDER BY 1",
+            )
+            .unwrap();
+        stmt.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+    }
+
+    fn has(db: &LocalDb, name: &str) -> bool {
+        names(db).iter().any(|n| n == name)
+    }
+
+    /// A database as the build before this change left it: the old conversation index, none of
+    /// the new ones, and some messages.
+    fn pre_upgrade_db(dir: &std::path::Path) {
+        let db = LocalDb::open_for_user_in(dir, USER, KEY).expect("create");
+        let conn = db.conn();
+        for (name, _) in MESSAGE_INDEXES {
+            conn.execute_batch(&format!("DROP INDEX IF EXISTS {name}")).unwrap();
+        }
+        conn.execute_batch(OLD_INDEX_DDL).unwrap();
+        for i in 0..50 {
+            conn.execute(
+                "INSERT INTO message (id, conversation_id, sender_id, ciphertext, content, thread_id, sent_at)
+                 VALUES (?1, ?2, 'u', X'00', 'x', ?3, '2026-01-01T00:00:00Z')",
+                rusqlite::params![
+                    format!("m{i:02}"),
+                    format!("c{}", i % 3),
+                    (i % 7 == 0).then_some("m00")
+                ],
+            )
+            .unwrap();
+        }
+    }
+
+    fn assert_pre_upgrade(db: &LocalDb) {
+        assert!(has(db, RETIRED_MESSAGE_INDEX), "{:?}", names(db));
+        for (name, _) in MESSAGE_INDEXES {
+            assert!(!has(db, name), "{name} built: {:?}", names(db));
+        }
+    }
+
+    fn assert_upgraded(db: &LocalDb) {
+        assert!(!has(db, RETIRED_MESSAGE_INDEX), "{:?}", names(db));
+        for (name, _) in MESSAGE_INDEXES {
+            assert!(has(db, name), "{name} missing: {:?}", names(db));
+        }
+    }
+
+    #[test]
+    fn a_fresh_app_open_builds_the_indexes_and_retires_the_old_one() {
+        let _serial = GATE_TESTS.blocking_lock();
+        let dir = tempfile::tempdir().unwrap();
+        let db = LocalDb::open_for_user_in(dir.path(), USER, KEY).unwrap();
+        assert_upgraded(&db);
+    }
+
+    /// The headless readers (notification and share extensions, the resume reopen) never build.
+    #[test]
+    fn a_headless_open_never_builds_an_index() {
+        let _serial = GATE_TESTS.blocking_lock();
+        let dir = tempfile::tempdir().unwrap();
+        pre_upgrade_db(dir.path());
+        let db = LocalDb::open_existing_for_user_in(dir.path(), USER, KEY, &per_section_lock()).unwrap();
+        assert_pre_upgrade(&db);
+        drop(db);
+        let db = LocalDb::open_for_user_in(dir.path(), USER, KEY).unwrap();
+        assert_upgraded(&db);
+    }
+
+    /// A headless holder of the state lock and an upgrading open exclude each other: with the
+    /// extension holding it the build is skipped (and the open still succeeds); during the build
+    /// the app holds it, so the extension cannot start.
+    #[test]
+    fn the_build_and_a_headless_lock_holder_are_mutually_exclusive() {
+        let _serial = GATE_TESTS.blocking_lock();
+        let dir = tempfile::tempdir().unwrap();
+        pre_upgrade_db(dir.path());
+
+        let headless = StateLock::try_acquire_in(dir.path()).unwrap().expect("headless holds it");
+        let db = LocalDb::open_for_user_in(dir.path(), USER, KEY).expect("the unlock is never refused");
+        assert_pre_upgrade(&db);
+        drop(db);
+        drop(headless);
+
+        let path = dir.path().to_path_buf();
+        let saw = std::rc::Rc::new(std::cell::Cell::new(false));
+        let seen = saw.clone();
+        DURING_INDEX_BUILD.with(|h| {
+            *h.borrow_mut() = Some(Box::new(move || {
+                assert!(
+                    StateLock::try_acquire_in(&path).unwrap().is_none(),
+                    "an extension could take the state lock during the build"
+                );
+                seen.set(true);
+            }))
+        });
+        let db = LocalDb::open_for_user_in(dir.path(), USER, KEY).unwrap();
+        DURING_INDEX_BUILD.with(|h| *h.borrow_mut() = None);
+        assert!(saw.get(), "the build ran without the hook");
+        assert_upgraded(&db);
+        drop(db);
+        assert!(
+            StateLock::try_acquire_in(dir.path()).unwrap().is_some(),
+            "the lock is released after the build"
+        );
+    }
+
+    /// A failed build (here: the name is taken, as a full disk or a busy file would fail it) is
+    /// logged and skipped: the unlock opens, the old index stays, and the next open finishes.
+    #[test]
+    fn a_failed_build_never_blocks_the_open_and_keeps_the_old_index() {
+        let _serial = GATE_TESTS.blocking_lock();
+        for (blocked, _) in MESSAGE_INDEXES {
+            let dir = tempfile::tempdir().unwrap();
+            pre_upgrade_db(dir.path());
+            {
+                let db = LocalDb::open_existing_for_user_in(dir.path(), USER, KEY, &per_section_lock()).unwrap();
+                db.conn()
+                    .execute_batch(&format!("CREATE VIEW {blocked} AS SELECT 1"))
+                    .unwrap();
+            }
+            let db =
+                LocalDb::open_for_user_in(dir.path(), USER, KEY).expect("the unlock is never refused");
+            assert!(
+                has(&db, RETIRED_MESSAGE_INDEX),
+                "old index dropped after a failed build: {:?}",
+                names(&db)
+            );
+            assert!(!has(&db, blocked));
+            db.conn().execute_batch(&format!("DROP VIEW {blocked}")).unwrap();
+            drop(db);
+            let db = LocalDb::open_for_user_in(dir.path(), USER, KEY).unwrap();
+            assert_upgraded(&db);
+        }
+    }
+
+    /// Killed after a CREATE and before the DROP (or between the two CREATEs): the old index is
+    /// still there, and the next open finishes the job.
+    #[test]
+    fn a_crash_between_create_and_drop_is_harmless() {
+        let _serial = GATE_TESTS.blocking_lock();
+        for done in 1..=MESSAGE_INDEXES.len() {
+            let dir = tempfile::tempdir().unwrap();
+            pre_upgrade_db(dir.path());
+            {
+                let db = LocalDb::open_existing_for_user_in(dir.path(), USER, KEY, &per_section_lock()).unwrap();
+                for (_, create) in &MESSAGE_INDEXES[..done] {
+                    db.conn().execute_batch(create).unwrap();
+                }
+                assert!(has(&db, RETIRED_MESSAGE_INDEX));
+            }
+            let db = LocalDb::open_for_user_in(dir.path(), USER, KEY).unwrap();
+            assert_upgraded(&db);
+        }
+    }
+}
+
+/// The owed-receipt table on a headless open (`ensure_receipt_owed_headless`).
+#[cfg(test)]
+mod receipt_owed_open_tests {
+    use super::*;
+    use crate::commands::messages::owed_table_exists;
+    use crate::notify::lock::{tests::GATE_TESTS, LockPolicy, SharedStateLock, StateLock};
+
+    const USER: &str = "owed-user";
+    const KEY: &[u8; 32] = b"pollis-owed-receipt-test-key-32b";
+
+    /// A file the app last opened before the upgrade: no owed-receipt table.
+    fn pre_upgrade_db(dir: &std::path::Path) {
+        let db = LocalDb::open_for_user_in(dir, USER, KEY).expect("create");
+        db.conn().execute_batch("DROP TABLE receipt_owed").unwrap();
+    }
+
+    fn owed(db: &LocalDb) -> i64 {
+        db.conn()
+            .query_row("SELECT COUNT(*) FROM receipt_owed", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    /// The notification extension's open (it already holds the state lock) and the share
+    /// extension's (it takes it) both create the table, so what they store owes its receipt.
+    #[test]
+    fn a_headless_open_creates_the_table() {
+        let _serial = GATE_TESTS.blocking_lock();
+        for policy in [LockPolicy::HeldByCaller, LockPolicy::PerSection] {
+            let dir = tempfile::tempdir().unwrap();
+            pre_upgrade_db(dir.path());
+            let held = (policy == LockPolicy::HeldByCaller)
+                .then(|| StateLock::try_acquire_in(dir.path()).unwrap().expect("the fetch holds it"));
+            let db = LocalDb::open_existing_for_user_in(dir.path(), USER, KEY, &SharedStateLock::new(policy))
+                .unwrap();
+            assert!(owed_table_exists(db.conn()), "{policy:?}");
+            db.conn()
+                .execute(
+                    "INSERT INTO receipt_owed (conversation_id, message_id, kind, at)
+                     VALUES ('dm1', 'm1', 'delivered', 't0')",
+                    [],
+                )
+                .unwrap();
+            assert_eq!(owed(&db), 1, "{policy:?}");
+            drop(held);
+        }
+    }
+
+    /// Another process holds the state lock: the open goes on without the table (the store
+    /// creates it), and the next open creates it.
+    #[test]
+    fn a_headless_open_never_waits_for_the_state_lock() {
+        let _serial = GATE_TESTS.blocking_lock();
+        let dir = tempfile::tempdir().unwrap();
+        pre_upgrade_db(dir.path());
+        let app = StateLock::try_acquire_in(dir.path()).unwrap().expect("the app holds it");
+        let db = LocalDb::open_existing_for_user_in(dir.path(), USER, KEY, &per_section_lock())
+            .expect("the open is never refused");
+        assert!(!owed_table_exists(db.conn()));
+        drop(db);
+        drop(app);
+        let db = LocalDb::open_existing_for_user_in(dir.path(), USER, KEY, &per_section_lock()).unwrap();
+        assert!(owed_table_exists(db.conn()));
+    }
+
+    /// The database is busy at the `CREATE` (the app mid-write): the open neither fails nor
+    /// waits out its 5 s busy timeout, and keeps that timeout for everything after.
+    #[test]
+    fn a_busy_database_never_fails_or_stalls_a_headless_open() {
+        let _serial = GATE_TESTS.blocking_lock();
+        let dir = tempfile::tempdir().unwrap();
+        pre_upgrade_db(dir.path());
+        let path = user_db_path(dir.path(), USER).unwrap();
+        let writer: std::rc::Rc<std::cell::RefCell<Option<Connection>>> = Default::default();
+        let holds = writer.clone();
+        DURING_RECEIPT_OWED_CREATE.with(|h| {
+            *h.borrow_mut() = Some(Box::new(move || {
+                let conn = Connection::open(&path).unwrap();
+                conn.execute_batch(&format!("PRAGMA key = \"x'{}'\"; BEGIN IMMEDIATE", hex::encode(KEY)))
+                    .unwrap();
+                *holds.borrow_mut() = Some(conn);
+            }))
+        });
+        let started = std::time::Instant::now();
+        let opened = LocalDb::open_existing_for_user_in(dir.path(), USER, KEY, &per_section_lock());
+        DURING_RECEIPT_OWED_CREATE.with(|h| *h.borrow_mut() = None);
+        let db = opened.expect("a busy CREATE never fails the open");
+        assert!(writer.borrow().is_some(), "the hook ran");
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(BUSY_TIMEOUT_MS / 2),
+            "the open waited {:?}",
+            started.elapsed()
+        );
+        assert!(!owed_table_exists(db.conn()));
+        let timeout_ms: i64 = db.conn().query_row("PRAGMA busy_timeout", [], |r| r.get(0)).unwrap();
+        assert_eq!(timeout_ms, BUSY_TIMEOUT_MS as i64, "the open's own busy timeout is restored");
+        writer.borrow_mut().take();
+        drop(db);
+        let db = LocalDb::open_existing_for_user_in(dir.path(), USER, KEY, &per_section_lock()).unwrap();
+        assert!(owed_table_exists(db.conn()), "the next open creates it");
     }
 }

@@ -222,7 +222,8 @@ jobs:
       # (c) Build the signed bundle, then generate the static tree.
       - name: Build builder + serve
         if: steps.decide.outputs.build == 'true'
-        run: cargo build --release --locked -p verifiable-log-builder --bin builder -p verifiable-log-serve --bin serve
+        # The database readers both binaries need are off by default (#2233).
+        run: cargo build --release --locked -p verifiable-log-builder --bin builder -p verifiable-log-serve --bin serve --features verifiable-log-builder/db-source,verifiable-log-serve/live
 
       - name: Generate signed static tree
         id: generate

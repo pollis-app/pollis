@@ -65,7 +65,9 @@ instead of `&&`) and the fuzzer trips the property fast. The committed default i
 **clean** (mutant off) — it calls the real production fn.
 
 ```bash
-# confirm every target's mutant crashes quickly (fails if any is toothless)
+# confirm every target's mutant crashes quickly (fails if any is toothless);
+# each runs until its first crash or its time floor (60 s; 120 s for the
+# stateful targets; FUZZ_TEETH_FLOOR overrides), with no run cap
 FUZZ_MUTANT=1 ./scripts/fuzz-check.sh
 
 # a single mutant, by hand

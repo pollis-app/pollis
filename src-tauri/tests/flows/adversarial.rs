@@ -5,7 +5,7 @@
 use crate::harness::{
     arm_ds_fault, corrupt_commit_row, drop_commit_row, ds_fault_armed, ds_head_epoch,
     ds_prune_commit_log, expect_losses, force_high_water_for_all_members, prune_commits_below,
-    steal_leaf, wipe,
+    set_last_self_update, steal_leaf, wipe,
     writable_remote, DsFault, TestClient,
 };
 use serial_test::serial;
@@ -1133,30 +1133,6 @@ async fn a_stolen_leaf_is_locked_out_once_the_victim_rotates() {
     drop(bob);
 }
 
-/// Set (or clear, with `None`) this device's last own-leaf rotation in `conversation_id`.
-async fn set_last_self_update(client: &TestClient, conversation_id: &str, days_ago: Option<i64>) {
-    let guard = client.state.local_db.lock().await;
-    let conn = guard.as_ref().expect("local db open").conn();
-    match days_ago {
-        Some(days) => {
-            let at = (chrono::Utc::now() - chrono::Duration::days(days)).to_rfc3339();
-            conn.execute(
-                "INSERT INTO mls_self_update (conversation_id, last_epoch, last_at) VALUES (?1, 0, ?2) \
-                 ON CONFLICT(conversation_id) DO UPDATE SET last_at = excluded.last_at",
-                rusqlite::params![conversation_id, at],
-            )
-            .expect("set last self-update");
-        }
-        None => {
-            conn.execute(
-                "DELETE FROM mls_self_update WHERE conversation_id = ?1",
-                rusqlite::params![conversation_id],
-            )
-            .expect("clear last self-update");
-        }
-    }
-}
-
 /// #1880: mobile's backstop rotates overdue leaves like the desktop sweep, at most three per pass,
 /// and leaves a recently rotated one alone.
 #[tokio::test(flavor = "multi_thread")]
@@ -1364,6 +1340,9 @@ async fn revoked_device_does_not_wedge_envelope_gc() {
     );
 
     // Pre-#685 the ghost disabled the gate; the sweep drives GC (#689).
+    bob.fetch_channel_messages(&channel_id).await;
+    // Each device's cursor rides on its next request (#2160).
+    alice.fetch_channel_messages(&channel_id).await;
     bob.fetch_channel_messages(&channel_id).await;
     {
         let conn = remote.conn().await.expect("remote conn");

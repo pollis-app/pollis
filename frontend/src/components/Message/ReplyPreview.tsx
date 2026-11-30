@@ -1,4 +1,4 @@
-import { senderName } from "../../utils/senderName";
+import { senderColorKey, senderName } from "../../utils/senderName";
 import React from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
@@ -8,6 +8,7 @@ import { PressButton } from "../ui/PressButton";
 import { IconButton } from "../ui/IconButton";
 import { useSelectedGroupAliases } from '../../hooks/queries/useGroupAliases';
 import { aliasName } from '../../utils/groupAlias';
+import { stripFormatting } from '../../../../design/messageFormat';
 
 interface ReplyPreviewProps {
   messageId: string;
@@ -25,16 +26,17 @@ export const ReplyPreview: React.FC<ReplyPreviewProps> = ({
   const { t } = useTranslation('chat');
   const isLightBg = useBackgroundIsLight();
   const aliases = useSelectedGroupAliases();
-  const message = allMessages.find((m) => m.id === messageId);
+  // A pending original is named by the core's id, its stub's outbox_id (#2141).
+  const message = allMessages.find((m) => m.id === messageId || m.outbox_id === messageId);
   if (!message) {
     return null;
   }
-  const handle = message.sender_username ?? message.sender_id;
   const author = aliasName(aliases, message.sender_id, senderName(message));
-  const authorColor = getUsernameColor(handle, isLightBg);
+  const authorColor = getUsernameColor(senderColorKey(message), isLightBg);
   // The text, else the first file's name, else (no text on this device) that it could not be decrypted.
   const content =
-    message.content_decrypted ||
+    // The words without the formatting markers (#2142).
+    (message.content_decrypted ? stripFormatting(message.content_decrypted) : '') ||
     (message.content_decrypted != null ? message.attachments?.[0]?.filename : undefined) ||
     t('message.undecryptable.title');
   const snippet = content.length > 80 ? content.substring(0, 80) + '...' : content;

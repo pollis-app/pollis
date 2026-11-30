@@ -174,8 +174,14 @@ pub struct World {
     pub main: Arc<Db>,
     pub log: Arc<Db>,
     pub config: Config,
-    // Kept alive so the temp dir (per-user DBs + libsql files) survives the test.
+    // The temp dir (per-user DBs + libsql files), removed when the world drops, a panicking test's included (#2215).
     _tmp: std::path::PathBuf,
+}
+
+impl Drop for World {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self._tmp);
+    }
 }
 
 impl World {
@@ -195,6 +201,8 @@ pub async fn spawn_world() -> World {
     // Per-user DB paths, so clients share one dir. `set_data_dir`, never `std::env::set_var`,
     // which races the rig's threads (#923).
     pollis_core::db::local::set_data_dir(&tmp);
+    // The in-process DS's libsql sqlite3 serves this process, so client DBs are unencrypted (#2233).
+    pollis_core::db::local::allow_unencrypted_local_db_for_test_harness(true);
 
     let main = Arc::new(
         Db::connect_local(tmp.join("test_turso.db").to_str().expect("utf-8 path"))

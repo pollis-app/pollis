@@ -17,7 +17,7 @@ The `mobile/` directory is **NOT** a pnpm workspace member. It is a standalone E
 - **Use pnpm 10.25.0 here, the version CI uses.** The root `packageManager: pnpm@10.25.0` does not apply under `--ignore-workspace`, so a bare `pnpm` in `mobile/` runs whatever is on `PATH` — Homebrew's is 12.x, which rewrites the lockfile differently from CI and makes `--frozen-lockfile` fail there. Install with `npx -y pnpm@10.25.0 install --ignore-workspace` (or a corepack-pinned pnpm).
 - If Expo complains about missing packages, first check that `node_modules` is inside `mobile/` and not at the repo root.
 - `patches/` holds pnpm patches, registered in `package.json` → `pnpm.patchedDependencies` (not a `mobile/pnpm-workspace.yaml`, which would make `mobile/` look like a workspace root). Today there are two: `decode-uri-component@0.2.2`, which backports 0.5.1's linear decoder (GHSA-vcc3-ghjq-m6fr, GHSA-qr28-fpjm-wq7f) because every `pollis://` link runs through it and 0.5.x is ESM-only (#1296; `tests/deep-link-decode.test.ts`, which also diffs it against 0.5.1 itself, installed as the `decode-uri-component-upstream` devDependency). Drop both once expo-router stops pulling query-string 7. And `react-native-keyboard-controller@1.21.9`, which replays a keyboard hide the library never reported to JS — on Android one applied without an animation, on iOS one after the app returns to the foreground or a stray KVO "interactive" move (#1641, see "Keyboard" below; `tests/keyboard.test.ts`). It is native, so it reaches phones only with a store build, and a keyboard-controller bump must carry it forward or drop it once upstream does the same. `pnpm.overrides` raises vulnerable transitive build-time deps to a patched floor inside the parent's major (today `node-forge`, via the Expo CLI); drop an entry once the parent's own range excludes the bad versions. Make or change a patch with `pnpm patch <pkg>@<ver> --ignore-workspace`, then `pnpm patch-commit <dir> --ignore-workspace` and `pnpm install --ignore-workspace` (which writes the lockfile's `patchedDependencies` hash).
-- Mobile imports **no frontend TypeScript**. Generated data is copied across by its generator (`emojiData.ts`, `emoji/annotations/`). Two shared directories are reached through `watchFolders` in `metro.config.js`: the translation catalogues, `frontend/src/i18n/locales/` (see [Localization](#localization-i18n-1074)), and the colour source, the repo-root `design/` (see [Design tokens](#design-tokens); `.codesight/wiki/code-boundaries.md`). Do not widen that list.
+- Mobile imports **no frontend TypeScript**. Generated data is copied across by its generator (`emojiData.ts`, `emoji/annotations/`). Two shared directories are reached through `watchFolders` in `metro.config.js`: the translation catalogues, `frontend/src/i18n/locales/` (see [Localization](#localization-i18n-1074)), and the repo-root `design/`: the colour source (see [Design tokens](#design-tokens)) and the message-formatting parser, `design/messageFormat.ts` (#2142); `.codesight/wiki/code-boundaries.md`. Do not widen that list.
 
 ## Stack
 
@@ -28,8 +28,8 @@ The `mobile/` directory is **NOT** a pnpm workspace member. It is a standalone E
 - `expo-camera`, `expo-secure-store`, `expo-notifications`
 - `expo-image` (caching, and the blurhash placeholders — there is no separate blurhash package)
 - `@livekit/react-native-webrtc` pinned to `144.1.2` + `@livekit/react-native-expo-plugin` `^1.0.3` (installed for #343, not wired — see "Voice")
-- `lucide-react-native` icons, wrapped in `components/icons.tsx` (stable `Icon.*` API, strokeWidth pinned to 1.75 — `ICON_STROKE`). `react-native-svg` is still used directly for the Initializing dot-field.
-- Geist (UI, the desktop Modern skin's face) via `@expo-google-fonts/geist`, one family name per weight (`fonts.regular/medium/semibold/bold`; never pair with `fontWeight`). Monospace (crypto material, e.g. the enrollment approval code) uses the **system** mono face — `fonts.mono*` = `Platform.select({ ios: 'Menlo', android: 'monospace' })`, no bundled font.
+- `lucide-react-native` icons, wrapped in `components/icons.tsx` (stable `Icon.*` API, strokeWidth pinned to 1.75 — `ICON_STROKE`), one deep import per icon (`lucide-react-native/icons/<file>`), never the barrel, which bundles and builds all ~1,800 (#2187; `tests/lucide-deep-imports.test.ts`, `scripts/lucide-deep-imports.mjs` rewrites one). `react-native-svg` is still used directly for the Initializing dot-field.
+- Geist (UI, the desktop Modern skin's face) via `@expo-google-fonts/geist`, imported per weight (`@expo-google-fonts/geist/400Regular`, …; the package index requires all 18 TTFs, #2188), one family name per weight (`fonts.regular/medium/semibold/bold`; never pair with `fontWeight`). Monospace (crypto material, e.g. the enrollment approval code) uses the **system** mono face — `fonts.mono*` = `Platform.select({ ios: 'Menlo', android: 'monospace' })`, no bundled font.
 - Rust core via `pollis-native` Turbo Module (uniffi-bindgen-react-native)
 
 ## Tests
@@ -61,9 +61,13 @@ tier for that.
 ## Localization (i18n, #1074)
 
 `i18next` + `react-i18next`, the same stack and the **same catalogues** as
-desktop — `mobile/i18n/resources.ts` is a generated static table of every
-`frontend/src/i18n/locales/<lng>/<ns>.json`, which Metro can resolve because
-`metro.config.js` adds that one directory to `watchFolders`. A key is
+desktop — `mobile/i18n/resources.ts` is a generated table of one loader per
+language over `frontend/src/i18n/locales/<lng>/<ns>.json`, which Metro can resolve
+because `metro.config.js` adds that one directory to `watchFolders`. Only English
+and the active language are built at launch (#2187); every language change goes
+through `switchLanguage` in `i18n/load.ts`, which adds the bundle before
+`changeLanguage` — never call `i18n.changeLanguage` directly
+(`tests/i18n-lazy.test.ts`). A key is
 addressed exactly as on desktop (`t("settings:language.heading")`, or
 `t("language.heading")` under `useTranslation("settings")`); copy that exists
 only on mobile lives in the `mobile` namespace, in the same directory, so
@@ -114,7 +118,10 @@ Rules that are easy to get wrong here:
   that encode direction (`back`, `fwd`, the arrows).
 - **Emoji search is localized** through the CLDR annotations the generator
   emits under `components/emoji/annotations/` (#901); `useEmojiAnnotations`
-  loads the active locale's table and English's.
+  loads the active locale's table and English's. Only English is a module; every
+  other table is a `<lang>.emojitable` asset (`assetExts` in `metro.config.js`, never
+  `json`), read by `components/emoji/emojiTableAsset.ts`, so the Hermes bundle and
+  each OTA carry none of them (#2188). A failed read leaves English.
 
 Adding a locale: follow the desktop README, then add the same row to
 `mobile/i18n/languages.ts` and run `node scripts/mobile-i18n-resources.mjs`.
@@ -143,6 +150,19 @@ The bridge is a local RN turbo-module that links our `pollis-core` Rust crate in
 - `cargo-ndk` compiles `pollis-core` for `arm64-v8a`, `armeabi-v7a`, `x86_64` as `.a` (static)
 - `uniffi-bindgen-react-native` generates TS bindings (`src/generated/`), C++ JSI glue (`cpp/`), and CMake setup (`android/CMakeLists.txt`)
 - CMake statically links the Rust `.a` into a turbo-module `.so`
+- **The `.so` exports only its JNI entry points (#2189).** `android/exports.map` is the
+  linker version script (`global: JNI_OnLoad; Java_*; local: *;`), passed from
+  `android/build.gradle` (`noOverwrite`) as `CMAKE_SHARED_LINKER_FLAGS`, never from the
+  generated `CMakeLists.txt`, which ubrn rewrites. Everything else is local, so
+  `--gc-sections` drops what nothing reaches (x86_64 `.so` 38.7 MB → 17.4 MB) and the loader
+  resolves a handful of symbols, not ~74,000. **A new JNI entry point must be named
+  `Java_…` (`extern "C"` + `JNIEXPORT`) or be added to the map**, and to
+  `pollisRequiredExports` in `build.gradle`, whose `verifyPollisNativeExports` step runs
+  `llvm-readelf --dyn-syms` after every `buildCMake<Config>[<abi>]` link and fails the
+  build if `JNI_OnLoad` or one of the five `Java_com_pollisnative_*` symbols is missing, or
+  if more than 16 symbols are exported. Never `-Wl,--exclude-libs` on `libpollis_core.a`: it
+  hides the Rust `JNI_OnLoad`, so `android_kek` never gets the JavaVM and PIN unlock fails.
+  The NDK link already passes `--no-undefined-version`. Native, so store build only.
 
 ### Dev loop — Rust changes
 
@@ -484,6 +504,8 @@ xcodebuild -workspace ios/Pollis.xcworkspace -scheme Pollis \
 #    silently lost (below). Inner bundle first: signing the app seals PlugIns/.
 codesign -f -s - --entitlements ios/PollisNotificationService/PollisNotificationService.entitlements \
   build/Pollis.xcarchive/Products/Applications/Pollis.app/PlugIns/PollisNotificationService.appex
+codesign -f -s - --entitlements ios/PollisShare/PollisShare.entitlements \
+  build/Pollis.xcarchive/Products/Applications/Pollis.app/PlugIns/PollisShare.appex
 codesign -f -s - --entitlements ios/Pollis/Pollis.entitlements \
   build/Pollis.xcarchive/Products/Applications/Pollis.app
 xcodebuild -exportArchive -archivePath build/Pollis.xcarchive \
@@ -528,6 +550,7 @@ unzip -q build/export/Pollis.ipa -d /tmp/ipa
 codesign -dvvv /tmp/ipa/Payload/Pollis.app          # Authority=Apple Distribution
 codesign -d --entitlements :- /tmp/ipa/Payload/Pollis.app   # get-task-allow=false, aps-environment=production, app group + 8JT3WH45NZ.com.pollis.shared
 codesign -d --entitlements :- /tmp/ipa/Payload/Pollis.app/PlugIns/PollisNotificationService.appex   # same app group + keychain group
+codesign -d --entitlements :- /tmp/ipa/Payload/Pollis.app/PlugIns/PollisShare.appex   # app group + shared AND app-only keychain groups
 /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' /tmp/ipa/Payload/Pollis.app/Info.plist
 strings /tmp/ipa/Payload/Pollis.app/main.jsbundle | grep -o 'https://api[a-z.-]*pollis.com'
 jq -r .extra.installChannel /tmp/ipa/Payload/Pollis.app/EXConstants.bundle/app.config   # store
@@ -685,6 +708,70 @@ process's peak physical footprint), never content, under subsystem
 `com.pollis.ios.NotificationService`:
 `log stream --predicate 'subsystem == "com.pollis.ios.NotificationService"'`.
 <!-- measured numbers: see PR #1599-ios-nse -->
+
+#### Share extension (#2100)
+
+`plugins/withShareExtension.js` adds the `PollisShare` share extension
+(`com.pollis.ios.Share`, Swift + SwiftUI in `plugins/share-extension/`, deployment target =
+the app's), so another app's share sheet can send text, links, photos, videos and files into
+Pollis chats. Like the NSE it links `libpollis_core.a` from the app's xcframework; it calls the
+share C ABI (`pollis-core/include/pollis_share.h`, core in `pollis-core/src/share/`). The pbxproj
+work both extensions share is `plugins/iosExtensionTarget.js` (one embed phase holds both appex).
+
+- **Flow.** `ShareIntake.swift` reads the shared items in order: text and web links pre-fill the
+  message; files are copied by the file system into the extension's own temporary directory
+  (never the App Group, never Data in memory), HEIC photos re-encoded to JPEG and HEVC video
+  exported to H.264, as the app's picker asks for the Compatible representation; a video gets a
+  640-edge poster. Over 100 MB or more than 10 items is refused. Then `pollis_share_open`:
+  signed out shows "Sign in to Pollis first"; signed in shows a PIN keypad (the app's own counter
+  and lockout, `pin::check_pin`) and, when biometric unlock is on, Face ID / Touch ID through the
+  app's device unlock key. The picker (`pollis_share_targets`: DMs, text channels and the Vault,
+  up to 5) and the message send in place (`pollis_share_send`); the temporary files are deleted
+  once the core reports `stored`. A target the extension could not finish stays in the outbox
+  and the app delivers it; the sheet says so before Done. Nothing is handed to the app.
+- **The share sheet lists Pollis, never a person or chat.** That needs an extension declaring
+  `IntentsSupported: INSendMessageIntent`; this one never does, so the NSE's donated
+  communication intents stay out of the share sheet. The activation rule is the dictionary form
+  (text, 1 web URL, up to 10 images/movies/files), never `TRUEPREDICATE`.
+  `tests/share-extension.test.ts` pins both.
+- **Keychain.** The extension gets the App Group, the shared group
+  `8JT3WH45NZ.com.pollis.shared` (first: the keystore key) and the app-only group
+  `8JT3WH45NZ.com.pollis.app` (last), where `lib/deviceUnlock.ts` keeps the biometric key
+  (service `pollis.deviceUnlock:auth`, account `duk.<user id>`). A user is in front of the share
+  sheet, and the item only opens behind `.biometryCurrentSet`; the NSE, which runs with nobody
+  present, still never gets that group. Info.plist names them as `PollisAppGroup`,
+  `PollisKeychainAccessGroup`, `PollisAppOnlyKeychainGroup`, and carries `NSFaceIDUsageDescription`.
+- **0xdead10cc.** When the host app leaves the foreground (`NSExtensionHostWillResignActive`) the
+  extension calls `pollis_share_suspend(20000)` inside `performExpiringActivity` (sends finish or
+  park, `state.lock` released, database closed) and `pollis_share_resume` when it returns;
+  `pollis_share_close` always runs before the request completes or is cancelled.
+- **Copy** is `mobile:share.*`, written per `.lproj` as Localizable.strings at prebuild
+  (plurals as `_one` / `_other`, picked in `ShareStrings.swift`).
+- **Logs** are outcomes only, subsystem `com.pollis.ios.Share`.
+
+**Developer portal, once, before a store build carries it** (team `8JT3WH45NZ`):
+
+1. Identifiers → register App ID `com.pollis.ios.Share` (explicit) with **App Groups**
+   (`group.com.pollis.ios`). Keychain groups need no capability.
+2. Nothing in App Store Connect; it ships inside the app's record.
+
+The export then signs it like the NSE: step 4 above has a `codesign` line for
+`PollisShare.appex` (inner bundles first; `scripts/store-build.sh` does the same and checks its
+entitlements). Until step 1 is done, prebuild with `POLLIS_IOS_SHARE=off` (no target, no
+entitlement change). `POLLIS_IOS_NSE=off` turns it off too: without the NSE the app has no App
+Group, so its data is not where the extension looks.
+
+Size: like the NSE, the extension statically links the core a second time, dead-stripped to what
+the share ABI reaches (larger than the NSE's: it also sends). Code pages are clean and file-backed;
+what counts against the share-extension memory limit is the heap, which the streamed outbox keeps
+to a few MB per file (`commands/r2/stream.rs`), plus a HEIC conversion's decoded frame.
+
+**Testing.** A share extension cannot be started from `simctl`, so its Swift logic (state machine,
+core wrappers, intake rules, copy) runs on macOS against a stub core:
+`plugins/share-extension/harness/run.sh` (signed out, the PIN countdown to lockout, biometric
+fallback, the 5-target cap, item limits, sent/queued progress, close on cancel, intake).
+`tests/share-extension.test.ts` covers the plugin. The real sheet is driven on the simulator
+from Photos and Safari (see the PR for the run).
 
 **Deployment target: iOS 16.4.** Expo SDK 56 raised the minimum
 (`ExpoModulesCore.podspec` requires 16.4), so the app **no longer supports
@@ -1251,6 +1338,13 @@ renders the route's own component. Those screens read params with
 to `<Header>`. Opening a conversation/group from elsewhere goes through
 `hooks/useOpenConversation` (phones: push; iPad: select it + return to its tab);
 `chat/[id]` and `group/[id]` redirect to the tab on regular width as a net.
+Finishing a form never pushes its result (#2129): it pops itself (`router.back()`:
+invite, change PIN, link device, add host), replaces itself with the result
+(`router.replace` / `openConversation(…, { replace: true })`: new DM, invite link,
+add bot, the OTP step once its code is used), or pops to a tab (`dismissTo`: create
+group; `useNav().exitToTab` after a delete or leave, which a plain replace would
+leave sitting on top of the deleted group's pages). Pinned by
+`tests/finished-forms.test.ts` and Maestro `flows/finished-forms-back.yaml`.
 A selected group with no conversation open auto-opens its first channel in
 the right pane (Groups tab, while focused). Content width on iPad: every
 full-screen page and every pane page uses `<Screen>`'s one
@@ -1439,7 +1533,7 @@ Current state:
 - **Chat parity set (2026-08, stacked PRs; bridge arms land in PR #967):**
   load-older paging (`useMessages` is an infinite query over `next_cursor`;
   inverted FlatList, `onEndReached`); reaction pills + full emoji picker
-  (`get_reactions` batched per conversation in one queryFn; a long press on a
+  (one `get_reactions_for_messages` per page into a per-conversation map, only the ids it lacks, #2115; a long press on a
   pill opens `components/chat/ReactionBreakdownSheet.tsx`, who reacted with
   what, #1684 — tabs and rows from `lib/reactionBreakdown.ts`, names from the
   roster, whose rows carry display names (#2085), and one `get_user_profiles` only for
@@ -1454,7 +1548,10 @@ Current state:
   → cached `file://`, see `lib/emojiCache.ts`; `CustomEmojiImage` never mounts a source-less `<Image>` (iOS fires `onError` for one, which showed every custom emoji as `:shortcode:` text on iOS, #1562) and retries a failure (`lib/emojiRetry.ts`); Maestro reads what it drew from `EmojiProbe` (`flows/custom-emoji.yaml`, `scripts/maestro-custom-emoji.sh`); management at
   `app/group/emoji.tsx` — every member sees Add, only admins see Remove; the DS enforces it, #1280); DM receipts (`get_conversation_receipts` +
   `mark_messages_read` via FlatList viewability 60%/600ms + AppState gate;
-  synced top-level `send_read_receipts` key, default true); threads
+  synced top-level `send_read_receipts` key, default true; shown in a one-to-one DM as the
+  read-up-to avatar on a right-hand rail, `components/chat/ReadRail.tsx` + `lib/readUpTo.ts`,
+  one element that glides on `BASE_TIMING` (#2140), and in a larger DM as the count tick,
+  `ReceiptIndicator`; Maestro `scripts/maestro-receipts.sh`); threads
   (`read_thread_messages` / `list_thread_summaries`, `send_message` with
   `threadId`, screen at `app/chat/thread.tsx`, replies filtered out of the
   main timeline); mentions (`lib/mentions.ts` port, roster-only candidates,
@@ -1462,8 +1559,8 @@ Current state:
   (`toggle_saved_message` / `list_saved_messages` /
   `resolve_message_permalink`, `pollis://m/<conv>/<msg>` deep link at
   `app/m/[...permalink].tsx`, Saved screen at `app/self/saved.tsx`, verified
-  clipboard copy via expo-clipboard); attachments (picker → `upload_media`
-  path arg → desktop's exact `_att`/`_txt` envelope from `lib/attachments.ts`;
+  clipboard copy via expo-clipboard); attachments (picker → the file path handed to the outbox, or the Vault's queue (#2100),
+  which uploads it and writes desktop's exact `_att`/`_txt` envelope;
   inbound images render via `components/Media.tsx` + `get_media_path`; tapping any
   attachment opens the full-screen viewer `app/media.tsx`, #1248; the picker takes
   photos and videos, and a pending one shows in the composer as desktop's
@@ -1677,7 +1774,9 @@ Current state:
   desktop's corner dot. The feed is the realtime client: on each room's roster
   change it asks the core's `livekit_room_presence` for the users present and
   stores the snapshot in `stores/presenceStore.ts` (per room; a closed room is
-  dropped). The arm is a core change, so the fingerprint runtime version keeps
+  dropped). Away (#2110): the client sets the `active` participant attribute
+  from `AppState` (background `"0"`, foreground `"1"`) and passes the peers
+  whose attribute is `"0"` as `inactive`; a missing attribute is in use. The arm is a core change, so the fingerprint runtime version keeps
   this JS off any binary without it (OTA cannot reach one). See
   `.codesight/wiki/ui.md` → "Presence"; Maestro `flows/presence.yaml` and the
   presence half of `scripts/maestro-typing.sh`.
@@ -1729,7 +1828,8 @@ Current state:
   on a slowed network, and the burst subflow fails unless message 1 is still
   sending when Send is tapped for message 2. It failed exactly there on the
   pre-#1636 build and passed all five parts after. `flows/rapid-send.yaml` is
-  the iOS path, timed by a fresh group's slow first send, with the same guard.
+  the iOS path, the same steps on the same proxy (#2220; `maestro-run.sh`
+  routes the simulator through it, the flow slows it around the bursts).
   `tests/rapid-send.test.ts` pins the hook and the guard. Never gate the chat
   composer on `isPending` again. **One tap, one send (#2099):** `Composer`
   owns the Send tap through `lib/composerSubmit.ts`. It hands `onSend(text)`
@@ -2038,8 +2138,14 @@ there, never here; the rules for using them are `docs/design/README.md`.
   No other hex may appear in UI code. Defaults: accent `#fabf5a` (brand amber),
   background `#0a0907`. Both are runtime-configurable (`setAccentRgb`,
   `setBackgroundRgb`; `<ThemeProvider>` holds them and `useTheme()` re-renders
-  subscribers). `semantic.*` and the `type.*` colours are getters over the live
-  derived theme.
+  subscribers). `semantic.*` colours are getters over the live derived theme.
+  A `type.*` step is a plain object snapshot (`theme/styleSnapshot.ts`): the
+  same object while nothing changes, a new one after every accent, background
+  or script change (#2107). React Native diffs a style prop by identity first,
+  so the old single object with colour getters kept the first colour it painted
+  (the Account profile card's name stayed the old theme's text colour after a
+  background change, until a cold start). Never hand a component an object
+  whose values are getters as a style.
 - **Synced keys, shared with desktop.** The accent is `accent_color` and the
   background `background_color` in the preferences blob; desktop picks the
   background, mobile follows it. Builds before the unification read only
@@ -2065,7 +2171,8 @@ there, never here; the rules for using them are `docs/design/README.md`.
   its route created, and `observer()` is a memo that skips parent re-renders.
   So every route component, and every `observer`/`memo` component that reads
   tokens, calls `useThemeRerender()` (or `useTheme()`), and a `FlatList` whose
-  `renderItem` is a `useCallback` passes `extraData={accentHex}`.
+  `renderItem` is a `useCallback` passes `extraData={themeKey}` (from
+  `useTheme()`; it moves with the accent AND the background, #2107).
   `tests/theme-startup.test.ts` fails on a miss. `<Screen>` draws the
   invisible e2e hooks `theme-accent-<rrggbb>` / `theme-boot-accent-<rrggbb>`
   (`components/ThemeProbe.tsx`; Maestro `theme-startup.yaml`).
@@ -2174,6 +2281,28 @@ The entrance (#1249) runs on Reanimated on the UI thread: one shared value
 drives backdrop opacity and the card's translateY, starting from the window
 height on the Modal's `onShow` (no layout measurement), with a 600 ms
 fallback that settles to static styles — `tests/sheet-entrance.test.ts` pins
-that net. `@gorhom/bottom-sheet` was evaluated and rejected: on Reanimated
+that net. The close (#2125) plays the entrance backwards in `MOTION.exitMs`
+(140 ms, `easeIn`) for the sheet's own dismissals (Close, the backdrop,
+Android Back, all through `requestClose`): the settled styles step aside so
+the exit shows, and `onClose` fires once, from a JS timer at 140 ms, never
+from the animation's callback, so a stalled timing can never hold a sheet
+open. Under Reduce Motion it closes at once; a parent that unmounts the sheet
+itself (a row's action) still closes it at once, and the unmount clears the
+timer. The same test pins all of it.
+
+**Motion (#2125).** Timings and the curve come from `MOTION` in the root
+`design/theme.ts`, through `theme/motion.ts` (Reanimated builders only, no
+numbers of its own). The one Reduce Motion source is `hooks/useReduceMotion.ts`
+(live as the setting changes); `theme/motion.ts`'s presets use
+`ReduceMotion.Never`, so every caller picks its reduced form from the hook. The
+chat and thread logs follow a new message only from the bottom or after the
+reader's own send (`lib/chatFollow.ts`, `tests/chat-follow.test.ts`). Scrolled
+up, `maintainVisibleContentPosition` holds the rows and `NewMessagesButton`
+counts what landed. A live arrival rises 10 pt and fades in; the first load,
+older pages and a stub's swap for its stored row do not. Pills pop, roll and
+bump (`lib/reactionMotion.ts`). A badge pops only when it turns up after the
+first unread counts landed (`hooks/useLateArrival.ts`, armed by
+`appStore.unreadHydrated`). Device proof: `scripts/maestro-new-messages.sh`.
+`@gorhom/bottom-sheet` was evaluated and rejected: on Reanimated
 4.4+ its sheets can mount invisible (gorhom #2721, #2696) and its modal can
 wedge after an interrupted dismiss (#2762); upstream had no fix as of 2026-10.

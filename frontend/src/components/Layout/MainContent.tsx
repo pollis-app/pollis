@@ -16,8 +16,11 @@ import { EditMessageBar } from "../ui/EditMessageBar";
 import { ConfirmBar } from "../ui/ConfirmBar";
 import { ComposerBarHeader } from "../ui/ComposerBarHeader";
 import { useMessages, useSendMessage, messageQueryKeys, useDeleteMessage, useEditMessage, useAcceptDMRequest, useBlockUser } from "../../hooks/queries";
+import { messageIdPool, useDiscardUnsent } from "../../hooks/queries/useMessages";
 import { optimisticLinkPreview, transformChannelMessage, type RawChannelMessage, useThreadSummaries } from "../../hooks/queries/useMessages";
 import { useSkin } from "../../hooks/queries/usePreferences";
+import { usePrefetchReactions } from "../../hooks/queries/useReactions";
+import { reactableIds } from "../../hooks/queries/reactionPrefetch";
 import { useLinkPreviewsEnabled } from "../../hooks/queries/useLinkPreviews";
 import { useLinkPreviewDraft } from "../../hooks/useLinkPreviewDraft";
 import { ComposerLinkPreview } from "../ui/ComposerLinkPreview";
@@ -27,11 +30,13 @@ import { useGroupMembers, useDeleteChannel } from "../../hooks/queries/useGroups
 import type { Message, MessageAttachment } from "../../types";
 import { outgoingAttachments, releaseStaged, type OutgoingAttachment } from "../../utils/attachmentEnvelope";
 import { useTypingPublisher } from "../../hooks/useTypingPublisher";
+import { useFinishFlow } from "../../hooks/useFinishFlow";
 import { messageNavStore } from "../../stores/messageNavStore";
 import { messageJumpStore } from "../../stores/messageJumpStore";
 import { TypingIndicator } from "../TypingIndicator";
 import { EmptyState } from "../ui/EmptyState";
 import { probeRender } from "../../utils/renderProbe";
+import { useLateArrival } from "../../hooks/useLateArrival";
 
 // DM not yet accepted: the chat input becomes an accept/block bar.
 export interface PendingDmRequest {
@@ -110,7 +115,8 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
   const {
     selectedChannelId,
     selectedConversationId,
-    selectedGroupId,
+    // The open chat's group: a channel's, null in a DM, so a DM never resolves roles or aliases (#2126).
+    chatGroupId,
     replyToMessageId,
     setReplyToMessageId,
     currentUser,
@@ -120,24 +126,25 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
   const acceptDmRequestMutation = useAcceptDMRequest();
   const blockUserMutation = useBlockUser();
   const navigate = useNavigate();
+  const { finish } = useFinishFlow();
   const routeSearch = useSearch({ strict: false }) as { message?: string };
   const deleteChannelMutation = useDeleteChannel();
   const isDeletingThisChannel =
     !!selectedChannelId && pendingDeleteChannelId === selectedChannelId;
 
-  const { data: groupMembers = [] } = useGroupMembers(selectedGroupId ?? null);
+  const { data: groupMembers = [] } = useGroupMembers(chatGroupId ?? null);
   const adminUserIds = useMemo(
     () => new Set(groupMembers.filter((m) => m.role === "admin").map((m) => m.user_id)),
     [groupMembers],
   );
   const viewerIsAdmin =
-    !!selectedGroupId && !!currentUser && adminUserIds.has(currentUser.id);
+    !!chatGroupId && !!currentUser && adminUserIds.has(currentUser.id);
 
   const chatInputRef = useRef<ChatInputHandle>(null);
 
   // LiveKit room: the group's MLS id for channels, the conversation id for DMs.
   const typingRoomId = selectedChannelId
-    ? selectedGroupId ?? null
+    ? chatGroupId ?? null
     : selectedConversationId ?? null;
   const typing = useTypingPublisher({
     roomId: typingRoomId,
@@ -150,6 +157,7 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
     selectedChannelId,
     selectedConversationId
   );
+  const logArrived = useLateArrival(!messagesLoading);
   const sendMessageMutation = useSendMessage();
   const { openThread, setSafety } = useRightPanel();
   const { data: threadSummaries } = useThreadSummaries(
@@ -163,11 +171,18 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
     return counts;
   }, [threadSummaries]);
   const deleteMessageMutation = useDeleteMessage();
+  const discardUnsentMutation = useDiscardUnsent();
+  // Ids ready before the first tap (#2141).
+  useEffect(() => {
+    messageIdPool.fill();
+  }, []);
   const editMessageMutation = useEditMessage();
 
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const [editingMessage, setEditingMessage] = useState<Message | null>(null);
+  // A delete the core refused (#2141): the row came back, and this says so above the composer.
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const [editDraftValue, setEditDraftValue] = useState('');
   // An edit rebuilds the message (#1987): the edit bar previews its text like the composer does.
   const skin = useSkin();
@@ -252,8 +267,14 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
     [allMessages],
   );
 
+  // Older pages, anchored windows and new arrivals: one reactions read per change (#2115).
+  const reactionIds = useMemo(() => reactableIds(channelMessages), [channelMessages]);
+  usePrefetchReactions(reactionIds);
+
   // Ref: a fresh callback re-renders the whole list on every edit keystroke (#874).
   const allMessagesRef = useRef(allMessages);
+  const editingRef = useRef(editingMessage);
+  editingRef.current = editingMessage;
   allMessagesRef.current = allMessages;
 
   const loadMore = useCallback(async () => {
@@ -513,30 +534,44 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
     });
   }, [jumpMessageId, selectedChannelId, selectedConversationId, handleScrollToMessage, navigate]);
 
-  const handleConfirmDelete = async () => {
-    if (!pendingDeleteId) {
+  // The bar closes on the tap and the row reads deleted at once (#2141); a refusal brings it back.
+  const handleConfirmDelete = () => {
+    const conversationId = selectedChannelId ?? selectedConversationId;
+    if (!pendingDeleteId || !conversationId) {
       return;
     }
-    try {
-      await deleteMessageMutation.mutateAsync({ messageId: pendingDeleteId });
-    } catch (error) {
-      console.error("Failed to delete message:", error);
-    } finally {
-      setPendingDeleteId(null);
+    setPendingDeleteId(null);
+    setDeleteFailed(false);
+    // Deleting a message still being sent is discarding it (#2141): it never reaches anyone.
+    const target = allMessagesRef.current.find(
+      (m) => m.id === pendingDeleteId || m.outbox_id === pendingDeleteId,
+    );
+    if (target && (target.outbox_id || target.id.startsWith("pending-"))) {
+      discardUnsentMutation.mutate({ outboxId: target.outbox_id ?? target.id, conversationId });
+      return;
     }
+    deleteMessageMutation.mutate(
+      { messageId: pendingDeleteId, conversationId },
+      {
+        onError: (error) => {
+          console.error("Failed to delete message:", error);
+          setDeleteFailed(true);
+        },
+      },
+    );
   };
 
   const handleConfirmDeleteChannel = async () => {
-    if (!selectedChannelId || !selectedGroupId) {
+    if (!selectedChannelId || !chatGroupId) {
       return;
     }
     try {
       await deleteChannelMutation.mutateAsync({
-        groupId: selectedGroupId,
+        groupId: chatGroupId,
         channelId: selectedChannelId,
       });
       setPendingDeleteChannelId(null);
-      navigate({ to: "/groups/$groupId", params: { groupId: selectedGroupId } });
+      finish({ to: "/groups/$groupId", params: { groupId: chatGroupId } });
     } catch (error) {
       console.error("Failed to delete channel:", error);
     }
@@ -544,7 +579,7 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
 
   // Pinned: this re-renders on every edit keystroke (#874).
   const handleEdit = useCallback((messageId: string) => {
-    const message = allMessagesRef.current.find((m) => m.id === messageId);
+    const message = allMessagesRef.current.find((m) => m.id === messageId || m.outbox_id === messageId);
     if (!message) {
       return;
     }
@@ -583,7 +618,10 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
     [currentUser?.id, currentUser?.username],
   );
 
-  const handleSaveEdit = async () => {
+  // The bar closes on submit (#2141): the core stores the edit before it posts (#1555), so a
+  // stored edit that then fails is labelled on its row. Only one the core never stored brings
+  // the bar back, with the text as typed.
+  const handleSaveEdit = () => {
     const trimmed = editDraftValue.trim();
     if (!trimmed || !editingMessage) {
       return;
@@ -592,19 +630,36 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
     if (!conversationId) {
       return;
     }
+    const target = editingMessage;
     const linkPreview = editLinkPreview.takeForSend(trimmed);
-    try {
-      await editMessageMutation.mutateAsync({
+    setEditingMessage(null);
+    editMessageMutation.mutate(
+      {
         conversationId,
         channelId: selectedChannelId ?? undefined,
-        messageId: editingMessage.id,
+        // The core's id: a pending row's stub is named `pending-…` (#2141).
+        messageId: target.outbox_id ?? target.id,
         newContent: trimmed,
         linkPreview,
-      });
-      setEditingMessage(null);
-    } catch (error) {
-      console.error("Failed to edit message:", error);
-    }
+      },
+      {
+        onError: async (error) => {
+          console.error("Failed to edit message:", error);
+          const queryKey = selectedChannelId
+            ? messageQueryKeys.channel(selectedChannelId)
+            : messageQueryKeys.conversation(conversationId);
+          await queryClient.refetchQueries({ queryKey });
+          const row = queryClient
+            .getQueryData<MessagesQueryData>(queryKey)
+            ?.messages.find((m) => m.id === (target.outbox_id ?? target.id));
+          if (row?.edit_unsent || editingRef.current) {
+            return;
+          }
+          setEditDraftValue(trimmed);
+          setEditingMessage(target);
+        },
+      },
+    );
   };
 
   const handleAcceptDmRequest = async () => {
@@ -645,6 +700,7 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
     if (!currentUser) {
       return;
     }
+    setDeleteFailed(false);
     // The optimistic insert lands on the live page (#1039).
     if (isAnchored) {
       leaveAnchoredWindow();
@@ -671,6 +727,8 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
     }));
 
     const optimisticId = `pending-${Date.now()}-${Math.random()}`;
+    // Named before the tap (#2141): the stub is the core's message from its first frame.
+    const preNamed = messageIdPool.take();
     const optimisticMessage: Message = {
       id: optimisticId,
       channel_id: selectedChannelId ?? undefined,
@@ -685,6 +743,7 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
       created_at: Date.now(),
       delivered: false,
       status: 'sending',
+      outbox_id: preNamed ?? undefined,
       reply_to_message_id: replyToMessageId ?? undefined,
       link_preview: optimisticLinkPreview(linkPreview),
     };
@@ -720,8 +779,12 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
     let messageId: string;
     let outgoing: OutgoingAttachment[];
     try {
-      messageId = await invoke<string>("new_message_id");
-      patchStub({ outbox_id: messageId });
+      if (preNamed) {
+        messageId = preNamed;
+      } else {
+        messageId = await invoke<string>("new_message_id");
+        patchStub({ outbox_id: messageId });
+      }
       outgoing = await outgoingAttachments(attachments);
     } catch (error) {
       await releaseStaged(attachments);
@@ -770,32 +833,38 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
             <LoadingSpinner size="base" />
           </div>
         ) : (
-          <MessageList
-            messages={channelMessages}
-            // MLS group id (for DMs, the dm_channel_id).
-            conversationId={selectedGroupId ?? selectedConversationId ?? null}
-            groupIdForNames={selectedGroupId ?? null}
-            adminUserIds={selectedGroupId ? adminUserIds : undefined}
-            viewerIsAdmin={viewerIsAdmin}
-            onOpenThread={openThread}
-            onVerifyKeyChange={setSafety}
-            threadReplyCounts={threadReplyCounts}
-            onReply={handleReply}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-            pinsConversationId={selectedChannelId ?? selectedConversationId ?? null}
-            onScrollToMessage={handleScrollToMessage}
-            getAuthorUsername={getAuthorUsername}
-            hasMore={!!pageCursor}
-            isFetchingMore={loadingMore}
-            onLoadMore={loadMore}
-            hasNewer={!!newerCursor}
-            isFetchingNewer={loadingNewer}
-            onLoadNewer={loadNewer}
-            windowEpoch={windowEpoch}
-            focusComposer={focusComposer}
-            linkPreviews={!pendingDmRequest}
-          />
+          // The log (or its empty sentence) fades in where the spinner was (#2125).
+          <div
+            data-testid="message-log-arrival"
+            className={`flex-1 flex flex-col overflow-hidden min-h-0 ${logArrived ? "motion-fade" : ""}`}
+          >
+            <MessageList
+              messages={channelMessages}
+              // MLS group id (for DMs, the dm_channel_id).
+              conversationId={chatGroupId ?? selectedConversationId ?? null}
+              groupIdForNames={chatGroupId ?? null}
+              adminUserIds={adminUserIds}
+              viewerIsAdmin={viewerIsAdmin}
+              onOpenThread={openThread}
+              onVerifyKeyChange={setSafety}
+              threadReplyCounts={threadReplyCounts}
+              onReply={handleReply}
+              onEdit={handleEdit}
+              onDelete={handleDelete}
+              pinsConversationId={selectedChannelId ?? selectedConversationId ?? null}
+              onScrollToMessage={handleScrollToMessage}
+              getAuthorUsername={getAuthorUsername}
+              hasMore={!!pageCursor}
+              isFetchingMore={loadingMore}
+              onLoadMore={loadMore}
+              hasNewer={!!newerCursor}
+              isFetchingNewer={loadingNewer}
+              onLoadNewer={loadNewer}
+              windowEpoch={windowEpoch}
+              focusComposer={focusComposer}
+              linkPreviews={!pendingDmRequest}
+            />
+          </div>
         )}
       </div>
 
@@ -862,7 +931,6 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
           onChange={setEditDraftValue}
           onSave={handleSaveEdit}
           onCancel={handleCancelEdit}
-          isSaving={editMessageMutation.isPending}
           preview={
             <ComposerLinkPreview
               state={editLinkPreview.state}
@@ -885,7 +953,7 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
           pendingLabel={t("deleteChannel.deleting")}
         />
       ) : pendingDeleteId ? (() => {
-        const target = allMessages.find((m) => m.id === pendingDeleteId);
+        const target = allMessages.find((m) => m.id === pendingDeleteId || m.outbox_id === pendingDeleteId);
         const isModerating = !!target && !!currentUser && target.sender_id !== currentUser.id;
         return (
           <ConfirmBar
@@ -904,6 +972,11 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
         );
       })() : (
         <div data-testid="message-form">
+          {deleteFailed && (
+            <p role="alert" data-testid="delete-message-error" className="px-4 pt-2 text-secondary text-danger">
+              {t("deleteMessage.failed")}
+            </p>
+          )}
           <TypingIndicator
             channelId={selectedChannelId ?? null}
             conversationId={selectedChannelId ? null : selectedConversationId ?? null}

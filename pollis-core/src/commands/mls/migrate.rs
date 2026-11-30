@@ -22,7 +22,7 @@ use crate::state::AppState;
 
 use super::delivery::WelcomeOut;
 use super::group_state::{create_mls_group_in_suite, forget_local_mls_group_at};
-use super::provider::{current_suite, load_stored_group_at, PollisProvider};
+use super::provider::{current_suite, load_stored_group_at, PollisProvider, StoredGroup};
 use super::device::IdentityDirectory;
 use super::reconcile::{
     load_pinned_identities, publish_staged_commit, stage_reconcile_commit,
@@ -50,10 +50,13 @@ pub(super) async fn migrate_to_current_suite_if_due(
         };
         let generation = super::generation::local_generation(db.conn(), conversation_id);
         match load_stored_group_at(db.conn(), conversation_id, generation) {
-            Some(group) if group.ciphersuite() != current_suite() => generation,
+            StoredGroup::Loaded(group) if group.ciphersuite() != current_suite() => generation,
             _ => return Ok(false),
         }
     };
+
+    // #2185: the migration adds every member's device; the unlock's cert heal lands first.
+    super::cert_heal::settled(state).await;
 
     // 2. Drain the predecessor first (`max_past_epochs = 0`); the catch-up takes the MLS lock itself.
     crate::commands::messages::catch_up_mls_group_interleaved(
@@ -76,7 +79,9 @@ pub(super) async fn migrate_to_current_suite_if_due(
             return Ok(false);
         }
         match load_stored_group_at(db.conn(), conversation_id, generation) {
-            Some(group) if group.ciphersuite() != current_suite() => group.epoch().as_u64() as i64,
+            StoredGroup::Loaded(group) if group.ciphersuite() != current_suite() => {
+                group.epoch().as_u64() as i64
+            }
             _ => return Ok(false),
         }
     };

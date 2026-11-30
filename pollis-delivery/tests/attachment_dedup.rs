@@ -78,7 +78,7 @@ async fn conn() -> Connection {
     let db = libsql::Builder::new_local(":memory:").build().await.unwrap();
     let c = db.connect().unwrap();
     c.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-    pollis_schema::apply::single_db(&c).await.unwrap();
+    pollis_delivery::db::apply_schema::single_db(&c).await.unwrap();
     c
 }
 
@@ -140,8 +140,8 @@ async fn send(c: &Connection, r2: &FakeR2, who: &str, msg: &str, conv: &str, id:
     .await;
     exec(c, &format!(
         "INSERT INTO message_envelope \
-             (id, conversation_id, sender_id, ciphertext, sent_at, seq, sealed, delete_token_hash) \
-         VALUES ('{msg}', '{conv}', 'sealed', 'ct', '2026-01-01', 1, 1, '{}')",
+             (id, conversation_id, sender_id, ciphertext, sent_at, sealed, delete_token_hash) \
+         VALUES ('{msg}', '{conv}', 'sealed', 'ct', '2026-01-01', 1, '{}')",
         capability_hash(&token_of(msg))
     ))
     .await;

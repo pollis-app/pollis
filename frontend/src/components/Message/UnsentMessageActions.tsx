@@ -1,5 +1,5 @@
 import React from "react";
-import { useTranslation } from "react-i18next";
+import { useRowT } from "../../i18n/useRowT";
 import { Button } from "../ui/Button";
 import { useDiscardUnsent, useRetryMessage } from "../../hooks/queries/useMessages";
 import { retryTarget, unsentReason } from "../../utils/pendingMessages";
@@ -11,7 +11,7 @@ interface UnsentMessageActionsProps {
 
 /** "Not sent", why, then Retry (same message id, never twice) / Discard (withdrawn from everyone if ever sealed) for an unsent message (#1335, #1668). */
 export const UnsentMessageActions: React.FC<UnsentMessageActionsProps> = ({ message }) => {
-  const { t } = useTranslation("chat");
+  const t = useRowT("chat");
   const retry = useRetryMessage();
   const discard = useDiscardUnsent();
   const retryId = retryTarget(message);
@@ -32,7 +32,7 @@ export const UnsentMessageActions: React.FC<UnsentMessageActionsProps> = ({ mess
           aria-label={t("outbox.retryLabel")}
           isLoading={retry.isPending}
           disabled={retry.isPending || discard.isPending}
-          onClick={() => retry.mutate(retryId)}
+          onClick={() => retry.mutate({ outboxId: retryId, conversationId: message.conversation_id ?? message.channel_id })}
         >
           {t("outbox.retry")}
         </Button>
@@ -43,7 +43,7 @@ export const UnsentMessageActions: React.FC<UnsentMessageActionsProps> = ({ mess
         size="xs"
         aria-label={t("outbox.discardLabel")}
         disabled={retry.isPending || discard.isPending}
-        onClick={() => discard.mutate(discardId)}
+        onClick={() => discard.mutate({ outboxId: discardId, conversationId: message.conversation_id ?? message.channel_id })}
       >
         {t("outbox.discard")}
       </Button>

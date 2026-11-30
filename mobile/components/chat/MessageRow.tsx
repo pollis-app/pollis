@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef, type ComponentProps, type ReactNode } from "react";
 import { View, Pressable } from "react-native";
 import { Text } from "../Text";
 import Animated, {
@@ -13,9 +13,10 @@ import { KeyboardController } from "react-native-keyboard-controller";
 import { UserAvatar } from "../UserAvatar";
 import { Icon } from "../icons";
 import { fonts, semantic, type as ty, typeSize } from "../../theme/tokens";
-import { MessageBodyInline } from "./MessageBody";
+import { MessageBodyText } from "./MessageBody";
 import { ReactionPills } from "./ReactionPills";
 import { ReceiptIndicator, receiptLabel } from "./ReceiptIndicator";
+import { READ_RAIL_WIDTH } from "./ReadRail";
 import { MessageAttachments } from "./MessageAttachments";
 import { MessageLinkPreview } from "./MessageLinkPreview";
 import { SwipeToReply } from "./SwipeToReply";
@@ -23,6 +24,7 @@ import { UnsentActions } from "./UnsentActions";
 import { Tag } from "../Tag";
 import { BotBadge } from "../BotBadge";
 import { findMentions } from "../../lib/mentions";
+import { scanText, stripFormatting } from "../../../design/messageFormat.ts";
 import {
   LONG_PRESS_MS,
   PRESS_FEEDBACK,
@@ -30,6 +32,7 @@ import {
   restingSurface,
 } from "../../lib/pressFeedback";
 import { haptic } from "../../lib/haptics";
+import { PERF_MARKS, perfRowRender, perfRowShown } from "../../lib/perfMarks";
 import { linkA11yActions, runLinkA11yAction } from "../../lib/openLink";
 import type { UnsentReason } from "../../hooks/queries/pendingMessages";
 import type { Reaction } from "../../hooks/queries/useReactions";
@@ -71,6 +74,8 @@ export function MessageRow({
   receipt,
   peerCount = 0,
   showReceipt = false,
+  readRail,
+  readUpToLabel,
   threadCount = 0,
   threadLastReply,
   onOpenThread,
@@ -94,6 +99,7 @@ export function MessageRow({
   botGroup,
   testID,
   messageId,
+  entering,
 }: {
   av: string;
   // The sender's picture; `senderAvatarKey` undefined = the roster does not say.
@@ -121,9 +127,14 @@ export function MessageRow({
   onToggleReaction?: (emoji: string, reacted: boolean) => void;
   // Who reacted with `emoji` (long press on a pill, or the row's a11y action).
   onShowReactions?: (emoji: string) => void;
+  // A group DM's count indicator (#857); a one-to-one DM uses the read-up-to rail instead.
   receipt?: MessageReceipts;
   peerCount?: number;
   showReceipt?: boolean;
+  // The one-to-one DM's read-up-to rail slot (#2140), laid over this row's end edge.
+  readRail?: ReactNode;
+  // Spoken on the row the other person has read up to (#1637): "<name> has read up to here".
+  readUpToLabel?: string | null;
   threadCount?: number;
   threadLastReply?: string;
   onOpenThread?: () => void;
@@ -153,19 +164,40 @@ export function MessageRow({
   botGroup?: string;
   testID?: string;
   messageId?: string;
+  /** A live arrival at the bottom of the log rises in (#2125); read only when the row mounts. */
+  entering?: ComponentProps<typeof Animated.View>["entering"];
 }) {
   const { t } = useTranslation("chat");
+  // #2141: render counts and the commit that shows an action (perf builds only).
+  perfRowRender();
+  useLayoutEffect(() => {
+    if (!PERF_MARKS || !messageId) {
+      return;
+    }
+    perfRowShown({
+      id: messageId,
+      text,
+      deleted,
+      reacted: (emoji) =>
+        !!currentUserId &&
+        (reactions ?? []).some((r) => r.emoji === emoji && r.user_ids.includes(currentUserId)),
+    });
+  }, [messageId, text, deleted, reactions, currentUserId]);
 
   const mentionsSelf = useMemo(() => {
     if (!text || !mentionNames) {
       return false;
     }
-    return findMentions(text).some(
+    // Where the body draws a mention (#2142): inside formatting, never in a code block.
+    return findMentions(scanText(text)).some(
       (m) =>
         mentionNames.has(m.name) &&
         (m.name === "all" || (!!selfName && m.name === selfName)),
     );
   }, [text, mentionNames, selfName]);
+
+  // Pills that land after the row painted fade in rather than blink (#2115).
+  const paintedWithoutReactions = useRef(!reactions || reactions.length === 0);
 
   // Touch feedback (#1282): the fade runs on the UI thread; the swipe clears it from its worklet.
   const press = useSharedValue(0);
@@ -210,7 +242,7 @@ export function MessageRow({
     : [];
   const isReply = replyTo !== undefined;
   const linkActions = useMemo(
-    () => linkA11yActions(text, (host) => t("mobile:link.openLabel", { host })),
+    () => linkA11yActions(scanText(text ?? ""), (host) => t("mobile:link.openLabel", { host })),
     [text, t],
   );
   const a11yActions = [
@@ -237,7 +269,8 @@ export function MessageRow({
       ? t("message.beforeJoin")
       : t("message.undecryptable.title");
   const deletedText = deleted ? t("message.deleted") : null;
-  const spokenText = deletedText ?? text;
+  // Spoken without the formatting markers (#2142).
+  const spokenText = deletedText ?? (text ? stripFormatting(text) : text);
   const quoteLabel = isReply
     ? `${t("mobile:chat.replyQuoteLabel", { name: replyTo?.name ?? "", text: quoteText })}. `
     : "";
@@ -251,11 +284,13 @@ export function MessageRow({
     .join(" ");
   // The row is one element on iOS, so the tick's state is spoken with it (#1637).
   const spokenReceipt =
-    showReceipt && !pending && !failed ? receiptLabel(t, receipt, peerCount) : null;
+    readUpToLabel ??
+    (showReceipt && !pending && !failed ? receiptLabel(t, receipt, peerCount) : null);
 
   return (
     <SwipeToReply onReply={onReply} pressFeedback={press}>
       <AnimatedPressable
+        entering={entering}
         // The list persists "handled" taps (#1859), so a tap on a row dismisses the keyboard here.
         onPress={dismissKeyboard}
         onLongPress={onLongPressTouch}
@@ -299,6 +334,8 @@ export function MessageRow({
         style={[
           {
             paddingHorizontal: 16,
+            // The rail keeps its column clear on every row, so text never reflows as the avatar moves.
+            paddingEnd: readRail ? READ_RAIL_WIDTH + 4 : 16,
             paddingTop: mentionsSelf ? 8 : showHeader ? 10 : 2,
             paddingBottom: mentionsSelf ? 8 : 2,
             marginTop: mentionsSelf && showHeader ? 4 : 0,
@@ -307,6 +344,7 @@ export function MessageRow({
           pressStyle,
         ]}
       >
+        {readRail}
         {isReply ? (
           <Pressable
             testID={`reply-quote-${messageId ?? ""}`}
@@ -405,20 +443,22 @@ export function MessageRow({
                 {deletedText}
               </Text>
             ) : text ? (
-              <Text style={[ty.body, { color: semantic.text }]}>
-                <MessageBodyInline
-                  text={text}
-                  mentionNames={mentionNames}
-                  selfName={selfName}
-                  mentionLabels={mentionLabels}
-                  botMentions={botMentions}
-                />
-                {edited ? (
-                  <Text style={ty.meta} testID={editUnsent ? "text-edit-unsent" : undefined}>
-                    {`  ${editUnsent ? t("message.editUnsent") : t("message.edited")}`}
-                  </Text>
-                ) : null}
-              </Text>
+              <MessageBodyText
+                testID={messageId ? `text-message-${messageId}` : undefined}
+                style={[ty.body, { color: semantic.text }]}
+                text={text}
+                mentionNames={mentionNames}
+                selfName={selfName}
+                mentionLabels={mentionLabels}
+                botMentions={botMentions}
+                trailing={
+                  edited ? (
+                    <Text style={ty.meta} testID={editUnsent ? "text-edit-unsent" : undefined}>
+                      {`  ${editUnsent ? t("message.editUnsent") : t("message.edited")}`}
+                    </Text>
+                  ) : null
+                }
+              />
             ) : null}
             {!deletedText && text && linkPreview ? (
               <MessageLinkPreview text={text} preview={linkPreview} onLongPress={onLongPressTouch} />
@@ -463,6 +503,7 @@ export function MessageRow({
               <ReactionPills
                 messageId={messageId ?? ""}
                 reactions={reactions}
+                fadeIn={paintedWithoutReactions.current}
                 currentUserId={currentUserId}
                 onToggle={onToggleReaction}
                 onShowWho={onShowReactions}

@@ -170,15 +170,83 @@ pub(crate) fn signature_scheme(suite: Ciphersuite) -> SignatureScheme {
     suite.signature_algorithm()
 }
 
+/// What local storage holds for one lineage of a conversation (#2158).
+///
+/// The one way to read a stored group: every production load goes through
+/// [`StoredGroup::read`], so no caller can fold a group it cannot decode into
+/// "no group" and rebuild over it.
+// Built once per load and matched at once; boxing would add an allocation to every load.
+#[allow(clippy::large_enum_variant)]
+pub(crate) enum StoredGroup {
+    /// No group: never joined, deleted, or a delete that stopped part way (openmls
+    /// reads a group with any row missing as no group). Recovery may rebuild it.
+    Absent,
+    /// The group, decoded.
+    Loaded(MlsGroup),
+    /// Rows are stored and cannot be read: a decode error (JSON or binary) or a
+    /// failed read. Everything holds: no replay, no hook, no watermark advance, no
+    /// external join, no Welcome over it, no delete, no generation hop. The rows
+    /// stay as they are, for a build that can read them.
+    Unreadable(UnreadableGroup),
+}
+
+/// Why a stored group could not be read; see [`StoredGroup::Unreadable`].
+#[derive(Debug)]
+pub(crate) struct UnreadableGroup(String);
+
+impl std::fmt::Display for UnreadableGroup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl StoredGroup {
+    /// Read the group stored under `group_id`, as openmls stores it, unchanged.
+    pub(crate) fn read<S>(storage: &S, group_id: &GroupId) -> Self
+    where
+        S: openmls_traits::storage::StorageProvider<1>,
+        S::Error: std::fmt::Display,
+    {
+        match MlsGroup::load(storage, group_id) {
+            Ok(Some(group)) => Self::Loaded(group),
+            Ok(None) => Self::Absent,
+            Err(e) => {
+                let raw = String::from_utf8_lossy(group_id.as_slice()).into_owned();
+                crate::diag!("[mls] stored group {raw} is unreadable ({e}) — holding it as is");
+                Self::Unreadable(UnreadableGroup(e.to_string()))
+            }
+        }
+    }
+}
+
+impl StoredGroup {
+    /// The first lineage of `conversation_id` from this device's current generation through
+    /// `to` whose rows cannot be read, if any (#2158).
+    ///
+    /// An external join into lineage `to` moves the device onto it, so it must not happen
+    /// while any lineage it would leave behind is held as unreadable: those envelopes would
+    /// never be read, and the new lineage's cursor would pass them.
+    pub(crate) fn first_unreadable(
+        conn: &rusqlite::Connection,
+        conversation_id: &str,
+        to: i64,
+    ) -> Option<(i64, UnreadableGroup)> {
+        let local = crate::commands::mls::generation::local_generation(conn, conversation_id);
+        (local.min(to)..=local.max(to)).find_map(|generation| {
+            match load_stored_group_at(conn, conversation_id, generation) {
+                StoredGroup::Unreadable(why) => Some((generation, why)),
+                StoredGroup::Absent | StoredGroup::Loaded(_) => None,
+            }
+        })
+    }
+}
+
 /// Load a group from local storage **without** constructing a provider.
 ///
 /// `MlsGroup::load` needs only storage, not crypto.
 ///
 /// Resolves the conversation's suite generation (#454 P4); use [`load_stored_group_at`] to name a lineage.
-pub(crate) fn load_stored_group(
-    conn: &rusqlite::Connection,
-    conversation_id: &str,
-) -> Option<MlsGroup> {
+pub(crate) fn load_stored_group(conn: &rusqlite::Connection, conversation_id: &str) -> StoredGroup {
     let generation = crate::commands::mls::generation::local_generation(conn, conversation_id);
     load_stored_group_at(conn, conversation_id, generation)
 }
@@ -188,12 +256,92 @@ pub(crate) fn load_stored_group_at(
     conn: &rusqlite::Connection,
     conversation_id: &str,
     generation: i64,
-) -> Option<MlsGroup> {
+) -> StoredGroup {
     let store = MlsStore::new(conn);
     let group_id = crate::commands::mls::generation::mls_group_id(conversation_id, generation);
-    let mut group = MlsGroup::load(&store, &group_id).ok().flatten()?;
-    upgrade_sender_ratchet(&mut group, &store);
-    Some(group)
+    match StoredGroup::read(&store, &group_id) {
+        StoredGroup::Loaded(mut group) => {
+            upgrade_sender_ratchet(&mut group, &store);
+            StoredGroup::Loaded(group)
+        }
+        other => other,
+    }
+}
+
+/// Where a stored group stands, read off its `GroupContext` and `GroupState` rows
+/// alone, without decoding the tree (#2158).
+///
+/// It answers only "what epoch" and "is a commit pending". It does NOT say a group
+/// exists or can be loaded: rows can be present while the tree is missing or cannot
+/// be decoded. So it is used only where a mismatch is harmless because the full
+/// load that follows decides: the GroupInfo backstop, the dangling-commit clear and
+/// the pin/file re-wrap comparison. Existence, recovery and replay use
+/// [`load_stored_group_at`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GroupHead {
+    generation: i64,
+    epoch: u64,
+    pending_commit: bool,
+}
+
+impl GroupHead {
+    /// Read the head of `conversation_id`'s lineage `generation`; `None` when
+    /// either row is missing or unreadable.
+    pub(crate) fn read(
+        conn: &rusqlite::Connection,
+        conversation_id: &str,
+        generation: i64,
+    ) -> Option<Self> {
+        use openmls_traits::storage::StorageProvider as _;
+        let store = MlsStore::new(conn);
+        let group_id = crate::commands::mls::generation::mls_group_id(conversation_id, generation);
+        let context: GroupContext = store.group_context(&group_id).ok().flatten()?;
+        let group_state: MlsGroupState = store.group_state(&group_id).ok().flatten()?;
+        Some(Self {
+            generation,
+            epoch: context.epoch().as_u64(),
+            pending_commit: matches!(group_state, MlsGroupState::PendingCommit(_)),
+        })
+    }
+
+    /// [`GroupHead::read`] at the conversation's current lineage.
+    pub(crate) fn read_local(conn: &rusqlite::Connection, conversation_id: &str) -> Option<Self> {
+        let generation = crate::commands::mls::generation::local_generation(conn, conversation_id);
+        Self::read(conn, conversation_id, generation)
+    }
+
+    /// Whether this head is past `(generation, epoch)`, e.g. the position a cached key wrap
+    /// was made at. Lexicographic, so a successor lineage at epoch 0 is past its predecessor.
+    pub(crate) fn is_past(self, (generation, epoch): (i64, i64)) -> bool {
+        (self.generation, self.epoch as i64) > (generation, epoch)
+    }
+
+    /// A key derived from the group when it is past `wrapped` (#2158), for the pin and file
+    /// re-wraps: the head is compared first, so a current wrap costs no load or export; only
+    /// then does `derive` load the group (in the caller's `local_db` guard), and its result
+    /// counts only if the LOADED group's position, `position(&key)`, is past `wrapped` too.
+    pub(crate) fn derive_if_past<K>(
+        conn: &rusqlite::Connection,
+        conversation_id: &str,
+        wrapped: (i64, i64),
+        derive: impl FnOnce() -> Option<K>,
+        position: impl FnOnce(&K) -> (i64, i64),
+    ) -> Option<K> {
+        if !Self::read_local(conn, conversation_id)?.is_past(wrapped) {
+            return None;
+        }
+        derive().filter(|key| position(key) > wrapped)
+    }
+
+    /// `(generation, epoch)`, lexicographically ordered across a migration (#454 P4).
+    pub(crate) fn position(self) -> (i64, u64) {
+        (self.generation, self.epoch)
+    }
+
+    /// Whether a commit is staged and not yet merged or cleared.
+    pub(crate) fn pending_commit(self) -> bool {
+        self.pending_commit
+    }
 }
 
 /// The storage half on its own, for the storage-only mutations
@@ -224,13 +372,16 @@ pub(crate) fn welcome_ciphersuite(welcome: &Welcome) -> Option<Ciphersuite> {
     Ciphersuite::try_from(code).ok()
 }
 
-/// Read a locally-stored group's ciphersuite. `None` when no group is stored for
-/// `conversation_id` (not yet joined, or forgotten) — callers decide the default.
+/// Read a locally-stored group's ciphersuite. `None` when no group is loadable for
+/// `conversation_id` (not yet joined, forgotten, or unreadable) — callers decide the default.
 pub(crate) fn stored_group_ciphersuite(
     conn: &rusqlite::Connection,
     conversation_id: &str,
 ) -> Option<Ciphersuite> {
-    load_stored_group(conn, conversation_id).map(|g| g.ciphersuite())
+    match load_stored_group(conn, conversation_id) {
+        StoredGroup::Loaded(group) => Some(group.ciphersuite()),
+        StoredGroup::Absent | StoredGroup::Unreadable(_) => None,
+    }
 }
 
 /// Build an MLS `Credential` encoding both user and device identity.

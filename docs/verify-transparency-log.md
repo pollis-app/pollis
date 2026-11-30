@@ -40,7 +40,7 @@ chmod +x pollis-verify-linux-x86_64
 **Build from source** (any platform with a Rust toolchain):
 
 ```bash
-# pollis-verify (and the operator `serve` binary)
+# pollis-verify (add `--features live` for the operator `serve` binary)
 cargo build -p verifiable-log-serve --release
 
 # monitor, the offline bundle verifier (section 6)

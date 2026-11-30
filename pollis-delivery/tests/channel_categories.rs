@@ -37,7 +37,7 @@ const SEED: &[&str] = &[
 ];
 
 async fn seed(c: &Connection) {
-    pollis_schema::apply::single_db(c).await.unwrap();
+    pollis_delivery::db::apply_schema::single_db(c).await.unwrap();
     for sql in SEED {
         c.execute(sql, ()).await.unwrap_or_else(|e| panic!("{sql}: {e}"));
     }

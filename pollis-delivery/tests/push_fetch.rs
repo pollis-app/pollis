@@ -23,7 +23,7 @@ struct Account {
 
 async fn fresh_db() -> common::TempDb {
     let db = common::TempDb::open("delivery.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap())
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap())
         .await
         .expect("schema");
     db
@@ -73,15 +73,10 @@ async fn seed_dm(db: &Db, members: &[&str]) {
         .await
         .unwrap();
     }
+    // Its seq (1) comes from the counter, as for every envelope (#2180).
     conn.execute(
-        "INSERT INTO message_envelope (id, conversation_id, sent_at, sender_id, ciphertext, seq) \
-         VALUES ('env-1', ?1, datetime('now'), 'sealed', 'ct', 1)",
-        libsql::params![DM],
-    )
-    .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO conversation_seq (conversation_id, next_seq) VALUES (?1, 1)",
+        "INSERT INTO message_envelope (id, conversation_id, sent_at, sender_id, ciphertext) \
+         VALUES ('env-1', ?1, datetime('now'), 'sealed', 'ct')",
         libsql::params![DM],
     )
     .await
@@ -139,11 +134,18 @@ async fn a_dm_push_answers_what_the_separate_reads_answer() {
             "conversation_id": DM,
             "want_envelopes": true,
             "want_dm": true,
+            // The push asks what a catch-up pass asks of its pending state (#2160).
+            "pending_in_suite": 1,
             "device_id": alice.device_id,
         }),
     )
     .await;
     assert_eq!(got["catch_up"], catch_up, "the catch-up must match /v1/conversations/catch-up");
+    assert_eq!(
+        got["catch_up"]["pending"]["welcome_pending"],
+        serde_json::json!(!got["welcomes"]["welcomes"].as_array().is_some_and(|w| w.is_empty())),
+        "the pending flag agrees with the Welcome read beside it"
+    );
     assert_eq!(got["catch_up"]["envelopes"][0]["id"], "env-1");
 
     let keys = post(

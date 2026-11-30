@@ -5,25 +5,36 @@ import { appStore } from "../../stores/appStore";
 import { unreadQueryKeys } from "./useUnread";
 import { useObserver } from "mobx-react-lite";
 import type {
-  AttachmentKeyScope,
-  ContentOrigin,
   Message,
-  MessageAttachment,
-  MessageLinkPreview,
   DMConversation,
   LinkPreviewDraft,
-  LinkPreviewWire,
+  Reaction,
 } from "../../types";
 import type { OutgoingAttachment } from "../../utils/attachmentEnvelope";
 import {
   carryStubs,
   mapOutboxRows,
-  outboxFields,
   settleSend,
   withoutOutboxRows,
-  type SendState,
 } from "../../utils/pendingMessages";
 import { activityMs, bumpActivity } from "../../utils/dmActivity";
+import { createMessageIdPool } from "../../utils/messageIds";
+import { shareMessagePage, type MessagePageData } from "../../utils/messageSharing";
+import {
+  optimisticLinkPreview,
+  transformChannelMessage,
+  transformMessage,
+  type RawChannelMessage,
+  type RawMessage,
+} from "../../utils/messageTransform";
+import { applyLocalChanges, restoreRow, type LocalChange } from "../../utils/pendingMessages";
+import {
+  prefetchReactions,
+  reactableIds,
+  REACTIONS_REVEAL_WAIT_MS,
+  reactionQueryKeys,
+  settleWithin,
+} from "./reactionPrefetch";
 
 // Last background ingest per conversation, to debounce channel switching (realtime writes it too).
 const lastIngestAt = new Map<string, number>();
@@ -50,70 +61,23 @@ export const messageQueryKeys = {
     ["messages", "thread-summaries", conversationId] as const,
 };
 
+// The transform moved to utils (#2167); importers keep reaching it here.
+export {
+  linkPreviewFromWire,
+  optimisticLinkPreview,
+  parseContent,
+  transformChannelMessage,
+  type RawChannelMessage,
+} from "../../utils/messageTransform";
+
+// Rows of the live page shared by id (#2167); frozen in development so an in-place write throws.
+const sharePage = shareMessagePage(import.meta.env.DEV);
+
 export const lastMessageQueryKeys = {
   all: ["last-message"] as const,
   // One entry per SET of conversations (#874); invalidate via `all`.
   batch: (conversationIds: string[]) =>
     ["last-message", "batch", conversationIds.join(",")] as const,
-};
-
-interface AttachmentWire {
-  key: string;
-  /** The object id: a random file id (#1382) or a shared `v2-` id (#2109). */
-  hash: string;
-  /** Which key of the conversation's file key ring sealed a v1 file; `0` in the Vault. */
-  kv?: number;
-  /** The reference version: `2` for a shared object (#2109); absent for v1. */
-  v?: number;
-  /** Plaintext SHA-256, verified after decrypt. */
-  sha?: string;
-  name: string;
-  ct: string;
-  size: number;
-  bh?: string;
-  w?: number;
-  h?: number;
-  /** Sensitive media (#1568); omitted unless set. */
-  sens?: boolean;
-  /** A video's poster JPEG, base64 (#1837); omitted unless the sender had one. */
-  pv?: unknown;
-}
-
-type RawMessage = {
-  id: string;
-  conversation_id: string;
-  sender_id: string;
-  content?: string;
-  reply_to_id?: string;
-  /** ULID of the thread root this was sent into (#825). */
-  thread_id?: string;
-  sent_at: string;
-  /** The sender's link preview (#1987), from the message's own trailer. */
-  link_preview?: LinkPreviewWire | null;
-};
-
-export type RawChannelMessage = {
-  id: string;
-  conversation_id: string;
-  sender_id: string;
-  sender_username?: string;
-  sender_display_name?: string | null;
-  ciphertext: string;
-  content?: string;
-  reply_to_id?: string;
-  /** ULID of the thread root, recovered from inside the ciphertext (#825). */
-  thread_id?: string;
-  sent_at: string;
-  edited_at?: string;
-  deleted_at?: string;
-  /** A placeholder for a message this device could not decrypt (#1312). */
-  undecryptable?: boolean;
-  /** Our own message the durable outbox has not delivered yet (#1335). */
-  send_state?: SendState;
-  /** Our edit of it the DS has not confirmed yet (#1555); `content` is the edit. */
-  edit_state?: SendState;
-  /** The sender's link preview (#1987), from the message's own trailer. */
-  link_preview?: LinkPreviewWire | null;
 };
 
 /** Mirror of `pollis_core::commands::messages::OutboxReport`. */
@@ -139,187 +103,7 @@ type RawDmChannel = {
   members: Array<{ user_id: string; username?: string; preferred_name?: string | null; avatar_url?: string; added_by: string; added_at: string }>;
 };
 
-// Decode the content string: plain text, or `{"_att":[…],"_txt":caption}`. Shared by pins (#99) and the Vault (#107); `origin` names each attachment's key (#1382).
-export function parseContent(
-  raw: string | undefined,
-  origin: ContentOrigin,
-): { text: string; attachments: Message['attachments'] } {
-  if (!raw?.startsWith('{')) {
-    return { text: raw ?? '', attachments: [] };
-  }
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed._att)) {
-      return { text: raw, attachments: [] };
-    }
-    return {
-      text: parsed._txt ?? '',
-      attachments: (parsed._att as AttachmentWire[]).map((a, i) => attachmentFromWire(a, i, origin)),
-    };
-  } catch {
-    return { text: raw, attachments: [] };
-  }
-}
-
-/** One `_att` entry as a `MessageAttachment`. No `key` yet: not uploaded by the outbox (#1335), drawn pending. */
-function attachmentFromWire(
-  a: AttachmentWire,
-  i: number,
-  origin: ContentOrigin,
-): MessageAttachment {
-  return {
-    id: a.key ?? `uploading-${i}`,
-    object_key: a.key ?? '',
-    content_hash: a.hash ?? '',
-    sha256: a.sha ?? '',
-    key_scope: keyScopeFor(a, origin),
-    version: a.v === 2 ? 2 : 1,
-    ...(isNewerReference(a) ? { needs_update: true } : {}),
-    filename: a.name,
-    content_type: a.ct,
-    file_size: a.size,
-    uploaded_at: Date.now(),
-    blurhash: a.bh,
-    width: a.w,
-    height: a.h,
-    sensitive: a.sens === true,
-    poster: posterOf(a.pv),
-  };
-}
-
-/** A row's `link_preview` (#1987); its thumbnail uses the `_att` field names, so it loads like an image attachment. */
-function linkPreviewFromWire(
-  wire: LinkPreviewWire | null | undefined,
-  origin: ContentOrigin,
-): MessageLinkPreview | null {
-  if (!wire || typeof wire.url !== 'string' || typeof wire.title !== 'string' || wire.title === '') {
-    return null;
-  }
-  const image = wire.image;
-  return {
-    url: wire.url,
-    title: wire.title,
-    description: typeof wire.description === 'string' && wire.description !== '' ? wire.description : null,
-    image:
-      image && image.key && typeof image.ct === 'string' && image.ct.startsWith('image/')
-        ? attachmentFromWire({ ...image, name: '' }, 0, origin)
-        : null,
-  };
-}
-
-/** A preview as its own row shows it before the stored row is read back: the composer's thumbnail, local only. */
-export function optimisticLinkPreview(
-  draft: LinkPreviewDraft | null | undefined,
-): MessageLinkPreview | null {
-  if (!draft) {
-    return null;
-  }
-  return {
-    url: draft.url,
-    title: draft.title,
-    description: draft.description,
-    image: draft.image
-      ? {
-          id: draft.image.stagedId,
-          object_key: '',
-          content_hash: '',
-          sha256: '',
-          key_scope: null,
-          filename: '',
-          content_type: 'image/jpeg',
-          file_size: 0,
-          uploaded_at: Date.now(),
-          width: draft.image.width,
-          height: draft.image.height,
-          localPreviewUrl: draft.image.dataUrl,
-        }
-      : null,
-  };
-}
-
-/** Longest `pv` accepted; the core sends at most 16 KiB of it. */
-const POSTER_MAX_B64 = 64 * 1024;
-
-/** A sender's `pv` (#1837) only if it is plain base64 of a sane size; anything else is ignored. */
-function posterOf(pv: unknown): string | undefined {
-  if (typeof pv !== 'string' || pv.length === 0 || pv.length > POSTER_MAX_B64) {
-    return undefined;
-  }
-  return /^[A-Za-z0-9+/]+={0,2}$/.test(pv) ? pv : undefined;
-}
-
-/** A reference version this build does not know (#2109): shown as "update to open", never fetched. */
-function isNewerReference(a: AttachmentWire): boolean {
-  return typeof a.v === 'number' && a.v > 2;
-}
-
-/** The attachment's key, or null if it can't be opened (uploading, pre-#1382, or from a newer app). */
-function keyScopeFor(a: AttachmentWire, origin: ContentOrigin): AttachmentKeyScope | null {
-  if (!a.key || !a.sha || isNewerReference(a)) {
-    return null;
-  }
-  // A shared object (#2109) opens under its own reference, wherever it is.
-  if (a.v === 2) {
-    return { kind: 'content' };
-  }
-  if (typeof a.kv !== 'number') {
-    return null;
-  }
-  if (origin === 'vault') {
-    return a.kv === 0 ? { kind: 'vault' } : null;
-  }
-  return a.kv >= 1
-    ? { kind: 'conversation', conversation_id: origin.conversationId, key_version: a.kv }
-    : null;
-}
-
-/** The fields every received message shares; DM and channel rows add their own. */
-function baseMessage(m: RawMessage) {
-  // Undefined content (decryption failure) stays undefined so MessageList shows [encrypted].
-  const parsed = m.content !== undefined ? parseContent(m.content, { conversationId: m.conversation_id }) : null;
-  return {
-    id: m.id,
-    channel_id: undefined,
-    conversation_id: m.conversation_id,
-    sender_id: m.sender_id,
-    ciphertext: new Uint8Array(),
-    nonce: new Uint8Array(),
-    content_decrypted: parsed?.text,
-    reply_to_message_id: m.reply_to_id,
-    thread_id: m.thread_id,
-    is_pinned: false,
-    created_at: new Date(m.sent_at).getTime(),
-    attachments: parsed?.attachments ?? [],
-    link_preview: linkPreviewFromWire(m.link_preview, { conversationId: m.conversation_id }),
-  };
-}
-
-function transformMessage(m: RawMessage): Message {
-  return {
-    ...baseMessage(m),
-    delivered: true,
-    status: 'sent' as const,
-  };
-}
-
-export function transformChannelMessage(m: RawChannelMessage): Message {
-  return {
-    ...baseMessage(m),
-    sender_username: m.sender_username,
-    sender_display_name: m.sender_display_name ?? null,
-    edited_at: m.edited_at,
-    deleted_at: m.deleted_at,
-    undecryptable: m.undecryptable,
-    // A pending edit reads as an ordinary edit; only a failed one is labelled.
-    edit_unsent: m.edit_state === 'failed' || m.edit_state === 'rejected',
-    ...outboxFields(m.id, m.send_state),
-  };
-}
-
-type MessagesQueryResult = {
-  messages: Message[];
-  nextCursor: { sent_at: string; id: string } | null;
-};
+type MessagesQueryResult = MessagePageData;
 
 export function useMessages(channelId: string | null, conversationId: string | null) {
   const currentUser = useObserver(() => appStore.currentUser);
@@ -334,33 +118,40 @@ export function useMessages(channelId: string | null, conversationId: string | n
     queryKey,
     queryFn: async (): Promise<MessagesQueryResult> => {
       // Stubs for sends the store doesn't hold survive the refetch (#1335).
-      const cachedStubs = queryClient.getQueryData<MessagesQueryResult>(queryKey)?.messages;
+      const cached = queryClient.getQueryData<MessagesQueryResult>(queryKey);
+      const cachedStubs = cached?.messages;
+      let page: MessagePage;
       if (isChannel && channelId) {
-        const page = await invoke<MessagePage>('read_channel_messages', {
+        page = await invoke<MessagePage>('read_channel_messages', {
           channelId,
           limit: 50,
         });
-        return {
-          messages: carryStubs((page.messages || []).map(transformChannelMessage), cachedStubs),
-          nextCursor: page.next_cursor ?? null,
-        };
-      }
-
-      if (conversationId) {
-        const page = await invoke<MessagePage>('read_dm_messages', {
+      } else if (conversationId) {
+        page = await invoke<MessagePage>('read_dm_messages', {
           dmChannelId: conversationId,
           limit: 50,
         });
-        return {
-          messages: carryStubs((page.messages || []).map(transformChannelMessage), cachedStubs),
-          nextCursor: page.next_cursor ?? null,
-        };
+      } else {
+        return { messages: [], nextCursor: null };
+      }
+      // Edits and deletes still in flight stay drawn over what the store holds (#2141).
+      const messages = applyLocalChanges(
+        carryStubs((page.messages || []).map(transformChannelMessage), cachedStubs),
+        localChanges,
+      );
+
+      // One reactions read for the page (#2115). A first open waits briefly for it so pills
+      // paint with their rows instead of pushing the log down a beat later.
+      const seeded = prefetchReactions(queryClient, reactableIds(messages), invoke);
+      if (cached === undefined) {
+        await settleWithin(seeded, REACTIONS_REVEAL_WAIT_MS);
       }
 
-      return { messages: [], nextCursor: null };
+      return { messages, nextCursor: page.next_cursor ?? null };
     },
     enabled: !!(channelId || conversationId) && !!currentUser,
     staleTime: 1000 * 30,
+    structuralSharing: sharePage,
   });
 
   // Background ingest after the local read, skipped if one just ran.
@@ -401,6 +192,9 @@ export function useMessages(channelId: string | null, conversationId: string | n
     isLoading: query.isLoading,
   };
 }
+
+/** Ids named before the tap (#2141): a stub carries the core's id from its first frame. */
+export const messageIdPool = createMessageIdPool(() => invoke<string>("new_message_id"));
 
 export function useSendMessage() {
   const queryClient = useQueryClient();
@@ -491,7 +285,17 @@ export function useSendMessage() {
         (old) => ({ ...(old ?? {}), [previewId]: confirmedMessage }),
       );
 
-      queryClient.invalidateQueries({ queryKey });
+      // A just-sent row has no reactions (#2141): seed that, so nothing reads them from the DS.
+      queryClient.setQueryData<Reaction[]>(
+        reactionQueryKeys.message(confirmedMessage.id),
+        (old) => old ?? [],
+      );
+      // The patch above is the row (#2141); re-reading the page would only repeat it. Only a
+      // refetch still in flight may have read the store before this row was written, and
+      // would put the stub back, so then read once more.
+      if (queryClient.isFetching({ queryKey }) > 0) {
+        queryClient.invalidateQueries({ queryKey });
+      }
 
       // Threaded sends (#825) also change the thread and its reply counts.
       if (variables.threadId) {
@@ -537,24 +341,102 @@ function updateMessageLists(
   });
 }
 
+/**
+ * Re-read one conversation's rows (#2141): its page, whichever key it is cached under (a
+ * channel's or a DM's), and any open thread. Never every conversation's.
+ */
+function invalidateConversation(
+  queryClient: ReturnType<typeof useQueryClient>,
+  conversationId: string | undefined,
+) {
+  if (!conversationId) {
+    queryClient.invalidateQueries({ queryKey: messageQueryKeys.all });
+    return;
+  }
+  queryClient.invalidateQueries({ queryKey: messageQueryKeys.channel(conversationId) });
+  queryClient.invalidateQueries({ queryKey: messageQueryKeys.conversation(conversationId) });
+  queryClient.invalidateQueries({ queryKey: messageQueryKeys.threads });
+}
+
+/**
+ * Edits and deletes drawn but not yet stored by the core (#2141), by the core's message id.
+ * Every page read lays them over its rows (`applyLocalChanges`) until the change settles.
+ */
+const localChanges = new Map<string, LocalChange<Message>>();
+
+/** The cache keys one conversation's page may sit under: a channel's or a DM's. */
+function conversationKeys(conversationId: string) {
+  return [messageQueryKeys.channel(conversationId), messageQueryKeys.conversation(conversationId)];
+}
+
+/**
+ * Draw `change` on message `id` in its conversation's page and keep it drawn over refetches
+ * until `settle` (#2141). Returns the row as it was, for a refusal to put back. Only this
+ * conversation's page is touched, never another's (a send failing there meanwhile stays).
+ */
+function drawLocalChange(
+  queryClient: ReturnType<typeof useQueryClient>,
+  conversationId: string,
+  id: string,
+  change: LocalChange<Message>,
+): Message | undefined {
+  localChanges.set(id, change);
+  let before: Message | undefined;
+  for (const key of conversationKeys(conversationId)) {
+    queryClient.setQueryData<MessagesQueryResult>(key, (old) => {
+      if (!old) {
+        return old;
+      }
+      before ??= old.messages.find((m) => m.id === id || m.outbox_id === id);
+      return { ...old, messages: applyLocalChanges(old.messages, new Map([[id, change]])) };
+    });
+  }
+  return before;
+}
+
+/** The change settled: stop drawing it. Put the row back if it was refused. */
+function settleLocalChange(
+  queryClient: ReturnType<typeof useQueryClient>,
+  conversationId: string,
+  id: string,
+  change: LocalChange<Message>,
+  refusedBefore: Message | undefined,
+) {
+  // A later change of the same message (a second edit) keeps its own.
+  if (localChanges.get(id) === change) {
+    localChanges.delete(id);
+  }
+  if (!refusedBefore) {
+    return;
+  }
+  for (const key of conversationKeys(conversationId)) {
+    queryClient.setQueryData<MessagesQueryResult>(key, (old) =>
+      old ? { ...old, messages: restoreRow(old.messages, id, refusedBefore) } : old,
+    );
+  }
+}
+
+/** An unsent row to retry or discard, and the conversation whose page to re-read. */
+type OutboxTarget = { outboxId: string; conversationId?: string };
+
 /** Retry one unsent message (#1335) under the same id, so it never arrives twice. */
 export function useRetryMessage() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (outboxId: string) =>
+    mutationFn: async ({ outboxId }: OutboxTarget) =>
       invoke<RawMessage>("retry_message", { messageId: outboxId }),
-    onMutate: (outboxId) => {
+    onMutate: ({ outboxId }) => {
       updateMessageLists(queryClient, (msgs) =>
         mapOutboxRows(msgs, outboxId, (m) => ({ ...m, status: "sending" as const })),
       );
     },
-    onError: (_err, outboxId) => {
+    onError: (_err, { outboxId }) => {
       updateMessageLists(queryClient, (msgs) =>
         mapOutboxRows(msgs, outboxId, (m) => ({ ...m, status: "failed" as const })),
       );
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: messageQueryKeys.all });
+    onSettled: (_data, _err, { conversationId }) => {
+      invalidateConversation(queryClient, conversationId);
       queryClient.invalidateQueries({ queryKey: lastMessageQueryKeys.all });
     },
   });
@@ -564,13 +446,13 @@ export function useRetryMessage() {
 export function useDiscardUnsent() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (outboxId: string) =>
+    mutationFn: async ({ outboxId }: OutboxTarget) =>
       invoke<boolean>("discard_unsent_message", { messageId: outboxId }),
-    onMutate: (outboxId) => {
+    onMutate: ({ outboxId }) => {
       updateMessageLists(queryClient, (msgs) => withoutOutboxRows(msgs, outboxId));
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: messageQueryKeys.all });
+    onSettled: (_data, _err, { conversationId }) => {
+      invalidateConversation(queryClient, conversationId);
       queryClient.invalidateQueries({ queryKey: lastMessageQueryKeys.all });
     },
   });
@@ -753,12 +635,19 @@ export function useCreateOrGetDMConversation() {
   });
 }
 
+type DeleteMessageVars = { messageId: string; conversationId: string };
+
+/**
+ * Delete for everyone, drawn at once (#2141): the row reads "Message deleted" on the tap, as
+ * on mobile, and comes back if the core refuses. The core still redacts before it removes the
+ * envelope, so nothing here changes what is sent or in which order.
+ */
 export function useDeleteMessage() {
   const queryClient = useQueryClient();
   const currentUser = useObserver(() => appStore.currentUser);
 
   return useMutation({
-    mutationFn: async ({ messageId }: { messageId: string }) => {
+    mutationFn: async ({ messageId }: DeleteMessageVars) => {
       if (!currentUser) {
         throw new Error('No current user');
       }
@@ -767,8 +656,34 @@ export function useDeleteMessage() {
         userId: currentUser.id,
       });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: messageQueryKeys.all });
+    onMutate: ({ messageId, conversationId }) => {
+      const deletedAt = new Date().toISOString();
+      const change: LocalChange<Message> = (m) => ({
+        ...m,
+        content_decrypted: undefined,
+        attachments: [],
+        link_preview: null,
+        deleted_at: deletedAt,
+      });
+      const before = drawLocalChange(queryClient, conversationId, messageId, change);
+      return { change, before };
+    },
+    onError: (_err, { messageId, conversationId }, context) => {
+      if (context) {
+        settleLocalChange(queryClient, conversationId, messageId, context.change, context.before);
+      }
+    },
+    onSuccess: (_data, { messageId, conversationId }, context) => {
+      if (context) {
+        settleLocalChange(queryClient, conversationId, messageId, context.change, undefined);
+      }
+    },
+    // The tombstone drawn on the tap is what the store now holds (#2141): re-reading the page
+    // would only re-render every row. A refusal re-reads it, to show what is really there.
+    onSettled: (_data, err, { conversationId }) => {
+      if (err) {
+        invalidateConversation(queryClient, conversationId);
+      }
       queryClient.invalidateQueries({ queryKey: lastMessageQueryKeys.all });
     },
   });
@@ -785,7 +700,8 @@ type EditMessageVars = {
 
 type EditMessageContext = {
   queryKey: readonly unknown[];
-  previousData: MessagesQueryResult | undefined;
+  change: LocalChange<Message>;
+  before: Message | undefined;
 };
 
 export function useEditMessage() {
@@ -805,42 +721,36 @@ export function useEditMessage() {
         linkPreview: linkPreview ?? null,
       });
     },
-    onMutate: async ({ channelId, conversationId, messageId, newContent, linkPreview }) => {
+    onMutate: ({ channelId, conversationId, messageId, newContent, linkPreview }) => {
       const queryKey = channelId
         ? messageQueryKeys.channel(channelId)
         : messageQueryKeys.conversation(conversationId);
-
-      await queryClient.cancelQueries({ queryKey });
-      const previousData = queryClient.getQueryData<MessagesQueryResult>(queryKey);
-
-      queryClient.setQueryData<MessagesQueryResult>(queryKey, (old) => {
-        if (!old) {
-          return old;
-        }
-        return {
-          ...old,
-          messages: old.messages.map((m) =>
-            m.id === messageId
-              ? {
-                  ...m,
-                  content_decrypted: newContent,
-                  edited_at: new Date().toISOString(),
-                  link_preview: optimisticLinkPreview(linkPreview),
-                }
-              : m
-          ),
-        };
+      const editedAt = new Date().toISOString();
+      const preview = optimisticLinkPreview(linkPreview);
+      const change: LocalChange<Message> = (m) => ({
+        ...m,
+        content_decrypted: newContent,
+        edited_at: editedAt,
+        link_preview: preview,
       });
-
-      return { queryKey, previousData };
+      const before = drawLocalChange(queryClient, channelId || conversationId, messageId, change);
+      return { queryKey, change, before };
     },
-    onError: (_err, _vars, context) => {
-      if (context?.previousData !== undefined) {
-        queryClient.setQueryData(context.queryKey, context.previousData);
+    onError: (_err, { channelId, conversationId, messageId }, context) => {
+      if (context) {
+        settleLocalChange(queryClient, channelId || conversationId, messageId, context.change, context.before);
       }
     },
-    onSettled: (_data, _err, _vars, context) => {
+    onSuccess: (_data, { channelId, conversationId, messageId }, context) => {
       if (context) {
+        settleLocalChange(queryClient, channelId || conversationId, messageId, context.change, undefined);
+      }
+    },
+    // The text drawn on submit is what the store now holds (#2141), so a delivered edit does
+    // not re-read the page (that re-rendered every row). A failed one is read back (the core
+    // kept it, labelled, #1555), and so is one with a preview, whose thumbnail lands later.
+    onSettled: (_data, err, vars, context) => {
+      if (context && (err || vars.linkPreview)) {
         queryClient.invalidateQueries({ queryKey: context.queryKey });
       }
     },

@@ -35,3 +35,32 @@ async fn the_harness_local_database_is_not_encrypted() {
 
     drop(client);
 }
+
+/// #2233: a binary without SQLCipher refuses its local database, unless a harness opts out.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_binary_without_sqlcipher_refuses_to_create_a_local_database() {
+    wipe().await;
+
+    /// Restores the harness's opt-out even if an assertion below panics.
+    struct OptOutRestored;
+    impl Drop for OptOutRestored {
+        fn drop(&mut self) {
+            pollis_core::db::local::allow_unencrypted_local_db_for_test_harness(true);
+        }
+    }
+
+    let dir = pollis_core::db::local::dirs_path().join("refuses-unencrypted");
+    let user_id = ulid::Ulid::new().to_string();
+    let db_path = pollis_core::db::local::user_db_path(&dir, &user_id).expect("db path");
+
+    let _restore = OptOutRestored;
+    pollis_core::db::local::allow_unencrypted_local_db_for_test_harness(false);
+    assert!(
+        pollis_core::db::local::require_sqlcipher().is_err(),
+        "the startup check passed in a binary whose sqlite3 is libsql's"
+    );
+    let opened = pollis_core::db::local::LocalDb::open_for_user_in(&dir, &user_id, &[7u8; 32]);
+    assert!(opened.is_err(), "opened a local database without SQLCipher");
+    assert!(!db_path.exists(), "the refused open still created {db_path:?}");
+}

@@ -104,12 +104,12 @@ The order:
 
 1. the `fresh-account` flows: those that need an account nobody else has
    touched (`auth`, `sign-in-device`, `client-policy`, `diagnostics`, `tour`,
-   `empty-states`, `theme-startup`, `export`, `group-aliases`,
+   `empty-states`, `theme-startup`, `theme-live-switch`, `export`, `group-aliases`,
    the four `vault*` flows, `locale-smoke`). Each clears the app and signs up
    an address of its own: `subflows/fresh-email.yaml` adds `-<name>-<time>` to
    the run's address (`sign-in.yaml` does it when called with `FRESH`);
 2. `setup/peer.yaml`, when a `peer` flow is selected (`dms`, `dm-safety`,
-   `report`): a fresh account on the same device, whose `@handle` the runner
+   `report`, `finished-forms-back`): a fresh account on the same device, whose `@handle` the runner
    reads off Self and passes as `MAESTRO_PEER_HANDLE`. Reading it ends the
    first invocation;
 3. `setup/setup.yaml`: the run's **shared account**. The runner makes a new
@@ -123,11 +123,20 @@ The order:
    (`subflows/open-create-group.yaml`): the pill strip's "+" ends up past the
    screen edge once the account holds a few groups, and `groups`, which runs
    first, still drives the "+" sheet itself;
-5. **retries:** every failed flow runs once more, all in one more invocation,
+5. on iOS, the `slow-network` flows (`rapid-send`), in an invocation of their
+   own on the same account (#2220). The runner starts `scripts/slow-proxy.py`
+   per simulator (`SLOW_PORT_IOS` 8901, `SLOW_PORT_IPAD` 8902, `SLOW_DELAY_MS`
+   3000 per chunk while slowed) and routes the simulator's apps through it with
+   `HTTPS_PROXY` in its launchd environment, read by the core's HTTP client at
+   the app's next launch; the flow slows and restores the network itself
+   (`scripts/slow-network.js`), and the route is removed afterwards. On Android
+   they are skipped: the emulator can only be slowed when booted through the
+   proxy, which `scripts/maestro-rapid-send.sh` does;
+6. **retries:** every failed flow runs once more, all in one more invocation,
    on a new shared account (and setup again). A flow that passes then is a
    **flake**; one that fails twice **fails** the run (`RETRIES=0` turns it
    off);
-6. `locale-smoke`, when selected, through `scripts/maestro-locale-smoke.sh`
+7. `locale-smoke`, when selected, through `scripts/maestro-locale-smoke.sh`
    with `LOCALES` (default `ar zh hi`: right-to-left, CJK, an Indic script;
    `LOCALES=all` runs every catalogue). It sets the device language per
    locale, so it cannot share the session.
@@ -142,6 +151,7 @@ its `onFlowComplete`). Flows that cannot share the account and why:
 | `client-policy`, `diagnostics`, `tour`, `locale-smoke` | they drive the signed-out screens (email, OTP, a blocked build, the device language at first launch) |
 | `empty-states` | every screen it checks is empty only on a new account |
 | `theme-startup` | a new account must settle on the default accent |
+| `theme-live-switch` | its Vault starts empty and its ground starts on the default |
 | `export` | the archive of an attachment-free account offers no download; the shared one has attachments |
 | `group-aliases` | "Apply to all my groups" changes every group of the account, and its list expects two |
 | `vault`, `vault-media-instant`, `vault-swipe`, `vault-retry` | there is one Vault per account, and each checks its empty state and exact contents |
@@ -167,6 +177,7 @@ A flow file still runs alone with a bare `maestro test`: `home.yaml` signs
 | `auth` | email→OTP→PIN→inbox (also the smoke test: bridge + dev DS + keystore live), then a cold relaunch: a wrong PIN puts the pad back with `pin-error`, and the right one's fourth digit must, within a second, show `pin-busy` (the launch loader, with no keypad key left on screen) or have already left the pad (a fast unlock; never a frozen pad) | no |
 | `groups` | create group, open, channel visible | no |
 | `channel-categories` | #2031 an admin's Edit mode on the group panel: create a category, a channel from its "+" (the sheet names the category), drag General into it by its ≡ handle, collapse it (both channels hidden, label kept), rename it, delete it through the confirmation sheet (every channel stays). Shots: Edit mode, the normal view, a collapsed category, the delete confirmation | no |
+| `group-header-pinned` | #2132 a group with 28 channels, more than fit: scrolled to the end of its list, the panel header (name, member count, "+", invite) is still on screen and its menu opens. Phones and iPad (the persistent left column). Shots: top, scrolled, menu | no |
 | `group-aliases` | #2003 Account → Group aliases: two groups start on the main profile; a name and photo set in one group (photo picked through `subflows/pick-square-photo.yaml`, shared with `profile-photo`); "Apply to all my groups" writes the name to both, not the photo; own messages there carry the alias and its photo; "Use my main profile" in one group resets only that one | no |
 | `bots` | #1182 Group settings → Bots: empty list and the "runs on a machine you control, reads what it receives" copy; a wrong pairing code is refused; the typed code (never pre-filled) creates and pairs the bot. Run by `scripts/maestro-bots.sh`, which starts `pollis-bot` and continues in `two-client/bots/` | yes (`pollis-bot` hosts) |
 | `bot-app-approval` | #2005 a bot's App on its page: first approval with access narrowed (a channel off, history shortened, the host dropped, the plain-language lines follow); narrowing the approved App in place; an update whose widened rows say "New access" and start OFF, with Approve held until the new trigger is switched on and the new host left off; the "This bot is not running" notice once the build's files are gone. Runs after `bots` under `scripts/maestro-bots.sh`, whose driver installs v1, then v2, then removes v2's artifact on the bot's host (`APP_HOST`, `APP_NEW_HOST`) | yes (`pollis-bot` host) |
@@ -179,12 +190,16 @@ A flow file still runs alone with a bare `maestro test`: `home.yaml` signs
 | `keyboard-back` | #2098 going back with the keyboard up leaves the screen gone back to at full height: thread → chat by the header back, by the iPhone edge swipe (completed, completed then Home and back, and let go early) and by Android Back; chat → group and back; the group search (a tab switch with the keyboard up), Cancel, Groups. After each, the `keyboard-closed` probe and a point tap at `COMPOSER_POINT`, the composer's bounds with nothing padding the screen, must focus the composer | no |
 | `message-links` | #1682 a long press on a URL in a message opens the link sheet (not the message sheet) with its host, Copy link copies (checked by pasting the system clipboard back into the composer, not only by the 2 s "Copied" label, #1813), Open in browser leaves the app for the system browser; a tap on an `xn--` host opens the confirm sheet showing the ASCII host; a `javascript:` URL stays plain text. Each message is one long wrapping link, because a nested `<Text>` span has no id and a text selector taps the row's centre | no |
 | `link-previews` | #1987 sender-generated link previews: Account → Preferences' Link previews switch is on by default and turns off and on, a link in the draft shows `composer-link-preview` (a real fetch of github.com from the device), × removes it and it stays off for that draft (the message goes out with no card), a fresh draft previews again and the sent message carries `message-link-preview`, a long press on the card opens the row's sheet, an edit that drops the link drops the card, and a tap on a card leaves for the browser | no |
+| `pinned-links` | #2127 links in the pinned list draw as in the timeline: a sent `https://github.com/` message with its card is pinned from the message sheet, the pin's body (`text-pin-*`) is a link whose long press opens the link sheet with the real host (not the row's jump), the pin carries the same `message-link-preview` card, and a tap on it leaves for the browser, not back to the conversation | no |
+| `thread-links` | #2143 a thread reply draws as the conversation does: a `**here** https://github.com/` reply sent from the thread screen (with its `composer-link-preview`) shows the bold word with its markers gone, the link (a long press opens the link sheet with the real host, not the message sheet) and the same `message-link-preview` card, whose tap leaves for the browser | no |
+| `message-formatting` | #2142 basic formatting: a sent `**bold** *italic* __under__ ~~gone~~ 2*3*4 \*kept\*` reads with the markers gone and the arithmetic and escape literal; a code block typed line by line is its own box (`message-code-block`) with `x = **y**` unparsed; the pinned list shows the same stripped words | no |
 | `message-actions-keyboard` | #1859 with the composer focused and the keyboard up, ONE long press on a message opens its action sheet (`btn-edit`) and the keyboard goes down with it (`keyboard-closed` after Close); Edit works from such a press; a plain tap on a row still dismisses the keyboard; one long press on a link opens `sheet-link`. Single attempts on purpose: the retrying long-press subflows would hide a regression | no |
 | `reply` | #1270 swipe a message toward the start edge → reply bar (not the message sheet), send, the row quotes the original; double tap does the same; dismiss cancels; tapping a quote jumps to the original | no |
 | `message-media-grid` | #1970 a channel of text, a quoted reply and a captioned message of three pictures: the pictures sit in the 2-up `message-media-grid` (two squares, then one), and its shot is the gallery for the row's one-line header (name, then time) | no |
 | `channel-menu` | #1193 the channel kebab sheet: every item tapped by `testID`, plus `channel-menu-01-open` — the gallery shot that must show an OPAQUE sheet (no header/composer through its buttons; the invariant itself is pinned in `tests/sheet-opaque.test.ts`) | no |
 | `profile-prefs` | accent re-theme, behavior toggle, display-name save | no |
 | `theme-startup` | #1447 pick lilac, then a cold restart: the first screen (PIN unlock or tabs) carries `theme-boot-accent-bda3e0` and no amber probe before any tap, and the tabs stay lilac after unlock; a fresh account settles on amber even with lilac left in the device store | no |
+| `theme-live-switch` | #2107 the background switched live (dev link `pollis://dev/background`, as desktop's picker sets it), dark → light → dark: Account (profile card), Profile and the Vault (rows repaint in place), each shot on both grounds with no cold start; `theme-bg-<rrggbb>` says which ground a screen rendered | no |
 | `search` | #1202 desktop parity: a seeded message hit with highlighted snippet + "About N results", sort toggle, corpus footer, opening a hit, settings-page quick-jump, and the "why no results" explanation | no |
 | `security` | device list + blocked-list entry | no |
 | `empty-states` | #1969 one empty-state treatment: a fresh account's Groups (sentence + Create / Find), Direct (sentence + New message), Saved and Blocked, then a new group's empty #General and its empty Custom emoji, each a centred `EmptyState` sentence | no |
@@ -203,6 +218,7 @@ A flow file still runs alone with a bare `maestro test`: `home.yaml` signs
 | `dms` | start a DM with a freshly signed-up peer (initiator side). Tag `peer`: `maestro-run.sh` signs the peer up on the same device first (`setup/peer.yaml`); `scripts/maestro-report.sh` uses a second device | same device |
 | `custom-emoji` | #1562 add a static and an animated custom emoji, see both as images (never the `:shortcode:` text) in the group's list, the composer's suggestions, a sent message and again after a cold restart | no |
 | `emoji-coverage` | #2094 the full Emoji 16.0 picker: search finds 🫡 (Emoji 14.0) and reacting with it draws a `pill-reaction-…-🫡`; a toned ZWJ sequence (🧑🏽‍💻) goes on as one pill | no |
+| `reaction-layout` | #2115 reactions land with their messages: react, cold-restart, reopen; the pill is on the first screen, and `reaction-layout-02` / `-03` (a second apart) show the reacted row in the same place | no |
 | `deep-link` | #1223 a `pollis://` link routes both warm (scene `openURLContexts`) and cold (scene `connectionOptions` → `Linking.getInitialURL`) under the UIScene life cycle | no |
 | `i18n` | Preferences shows one Language row; the Language page (from that row and from the Self hub) switches language (copy re-renders), the choice persists across relaunch, Arabic mirrors the layout after relaunch (#1074, #1944) | no |
 | `locale-smoke` (`scripts/maestro-locale-smoke.sh <ios\|ipad\|android> [locale …]`) | #1725 once per shipped locale (the catalogue directories): the app auto-detects the OS language (iOS: the simulator's language, set and rebooted; Android: the app's per-app language), then sign-in, chat list, the Vault conversation, the composer, settings (Preferences' Language row), the Language page (the locale's row selected) and PIN, each checked for raw catalogue keys and screenshotted as `locale-<code>-NN-<screen>`; English is restored on exit. Skipped by `all` | no |
@@ -339,6 +355,16 @@ then waits with a tight timeout: a message into the open DM is on screen within
 the DM opens, with no loading line; and after 35 s in the background one is in
 the DM within 3 s of opening it on resume.
 
+**New messages (automated, #2125):** `mobile/scripts/maestro-new-messages.sh <device>`
+— one device plus the same `live_message_peer` (`scripts/peer-send.js`, and
+`scripts/peer-send-many.js` for a run of numbered messages). The device opens a DM
+with the peer (`two-client/live-message/1-open-dm.yaml`); the peer fills more than a
+screen and sends again: at the bottom the log follows and no `new-messages-button`
+shows (`two-client/new-messages/2-at-bottom.yaml`). The device then scrolls up to the
+DM's first message and the peer sends four: the first message stays in view (a log
+that shifted by four rows would push it off the top), "4 new messages" shows, and a
+tap goes to the newest and the button goes (`3-scrolled-up.yaml`).
+
 **Profile change (automated, #2084):** `mobile/scripts/maestro-profile-change.sh <device>`
 — one device plus `pollis-tui`'s `profile_peer` example. `two-client/profile-change/`:
 the device reads the peer's message under its handle, the peer changes its handle and
@@ -360,17 +386,21 @@ exactly as desktop does). `two-client/typing/`: the peer types and
 `text-typing-indicator` reads "<peer> is typing…", then goes when it stops; the
 device types and the peer sees `typing`, then `stopped` when the draft is
 cleared and again after a send (`scripts/peer-typing.js`).
-**Presence (automated, #2059):** the same `maestro-typing.sh` run goes on to
+**Presence (automated, #2059, #2110):** the same `maestro-typing.sh` run goes on to
 `two-client/presence/`: back on the Direct list the DM's row shows the peer
-online (`presence-online-row-dm-…-avatar`); the script stops the peer, whose
-session leaves the DM's room, and the row's dot turns hollow
-(`presence-offline-…`) with no reload.
-**DM receipts (automated, #1637):** `mobile/scripts/maestro-receipts.sh <device>`
+online (`presence-online-row-dm-…-avatar`); the peer hides its window as desktop
+does on close and the row shows the crescent (`presence-away-…`), then online
+when it shows again (`2-peer-away`); the device goes to the background and the
+peer sees it `away`, then `online` once it is back (`3-device-away`,
+`scripts/peer-presence.js`); the script stops the peer, whose session leaves the
+DM's room, and the row's dot turns hollow (`presence-offline-…`) with no reload.
+**DM receipts (automated, #1637, #2140):** `mobile/scripts/maestro-receipts.sh <device>`
 — one device plus the same `live_message_peer`, which also fetches the DM and
-marks the device's messages read when a flow asks (`scripts/peer-read.js`). Two
-messages read by the peer show ONE tick, on the newest (the row's label ends
-", Read by everyone"); the peer's reply carries none and does not move it; a
-third message read by the peer takes the tick from the second.
+marks the device's messages read when a flow asks (`scripts/peer-read.js`). Nothing
+shows until the peer reads; two messages read by the peer put the read-up-to
+avatar on the newest (the row's label ends ", <peer> has read up to here"); the
+peer's reply and an unread third message do not move it; once the peer reads the
+third, the avatar glides down to it and leaves the second.
 
 **DM order (automated, #1838):** `mobile/scripts/maestro-dm-order.sh <device>`
 — one device plus two `live_message_peer`s. The device opens a DM with peer A,

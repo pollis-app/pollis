@@ -1,20 +1,19 @@
-import { senderName } from "../../utils/senderName";
+import { senderColorKey, senderName } from "../../utils/senderName";
 import React from "react";
-import { useTranslation } from "react-i18next";
+import { useRowT } from "../../i18n/useRowT";
 import { Reply, CornerUpLeft } from "lucide-react";
 import { ThreadReplyCount } from "./ThreadReplyCount";
 import { formatTimeOfDay, formatFullTimestamp, toMs } from "../../utils/format";
 import { observer } from "mobx-react-lite";
 import { MessageBody } from "./MessageBody";
-import { MediaLinkUnfurl } from "./MediaLinkUnfurl";
-import { MessageLinkPreview } from "./MessageLinkPreview";
-import { matchPreviewLink } from "../../utils/linkPreview";
+import { stripFormatting } from "../../../../design/messageFormat";
+import { MessageUnfurls } from "./MessageUnfurls";
 import { getUsernameColor, getUsernameChipColor } from "../../utils/usernameColor";
 import { AttachmentDisplay } from "./AttachmentDisplay";
 import { MessageAvatar } from "./MessageAvatar";
 import { MessageActions } from "./MessageActions";
 import { MessageReactions } from "./MessageReactions";
-import { ReceiptIndicator } from "./ReceiptIndicator";
+import { ReceiptLine } from "./ReceiptLine";
 import { UndecryptableMessage } from "./UndecryptableMessage";
 import { UnsentMessageActions } from "./UnsentMessageActions";
 import { probeRender } from "../../utils/renderProbe";
@@ -54,7 +53,7 @@ interface MessageItemProps {
   isSaved?: boolean;
   isPinned?: boolean;
   onScrollToReply?: (messageId: string) => void;
-  /** Receipts for this message only (#857); Modern skin, DMs only. */
+  /** Receipts for this message only (#857), drawn as the status line (#2140); Modern skin, DMs only. */
   receipt?: MessageReceipts;
   peerCount?: number;
   isDm?: boolean;
@@ -87,22 +86,25 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
   isDm = false,
 }) => {
   probeRender("MessageItem");
-  const { t } = useTranslation("chat");
+  const t = useRowT("chat");
   const { skin, isLightBg, currentUserId } = ctx;
   if (message.undecryptable) {
     return <UndecryptableMessage message={message} skin={skin} />;
   }
   const isOwn = message.sender_id === currentUserId;
-  // Not delivered yet (#1335): no reply/react/pin/edit until it is.
+  // Not delivered yet (#1335). Still sending (#2141), it can be replied to, edited and deleted
+  // (= discarded) under the core's id; reactions, pins and the rest wait until it is delivered.
+  // A failed one offers only Retry / Discard.
   const isUnsent = !!message.outbox_id || message.id.startsWith("pending-");
+  const isFailed = message.status === "failed";
   const displayName = aliasName(ctx.aliases, message.sender_id, authorUsername ?? t("message.unknownAuthor"));
-  const authorColorKey = message.sender_username ?? message.sender_id;
+  const authorColorKey = senderColorKey(message);
+  // One colour per name, the viewer's own included (#2146): the same per-user colour in the line,
+  // the admin chip, reply previews, threads and pins.
   const authorColor = getUsernameColor(authorColorKey, isLightBg);
-  // Admin chip (#1488): own keeps the accent, others their stable colour.
-  const adminChipClass = isOwn ? "bg-accent text-bg" : "text-ink";
-  const adminChipStyle: React.CSSProperties | undefined = isOwn
-    ? undefined
-    : { background: getUsernameChipColor(authorColorKey) };
+  // Admin chip (#1488): an admin's name on their stable colour.
+  const adminChipClass = "text-ink";
+  const adminChipStyle: React.CSSProperties = { background: getUsernameChipColor(authorColorKey) };
 
   const replyTo = replyToMessage ?? null;
 
@@ -126,7 +128,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
     ? aliasName(ctx.aliases, replyTo.sender_id, senderName(replyTo))
     : null;
   const replyToAuthorColor = replyTo
-    ? getUsernameColor(replyTo.sender_username ?? replyTo.sender_id, isLightBg)
+    ? getUsernameColor(senderColorKey(replyTo), isLightBg)
     : null;
 
   // Every message is encrypted, so a quote says what happened: the original was deleted, could
@@ -137,7 +139,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
       ? t("message.deleted")
       : replyTo.content_decrypted == null
         ? t("message.undecryptable.title")
-        : replyTo.content_decrypted.slice(0, 80) ||
+        : stripFormatting(replyTo.content_decrypted).slice(0, 80) ||
           replyTo.attachments?.[0]?.filename ||
           t("message.undecryptable.title")
     : "";
@@ -151,12 +153,6 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
   const content = isDeleted
     ? t("message.deleted")
     : (message.content_decrypted ?? t("message.undecryptable.body_one"));
-
-  // A sender's preview (#1987): Modern look only, never in an unaccepted request, only for a body link.
-  const previewLink =
-    !isDeleted && skin === "modern" && ctx.linkPreviews
-      ? matchPreviewLink(content, message.link_preview)
-      : null;
 
   const isVisualMedia = (ct: string) =>
     ct.startsWith("image/") || ct.startsWith("video/");
@@ -201,22 +197,25 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
     </>
   );
 
+  // A stub without the core's id yet (an empty id pool) has nothing to name a reply, an edit or
+  // a delete by (#2141): no actions until its id arrives.
   const actionsFor = (variant: "modern" | "terminal") =>
-    !isDeleted && !isUnsent && (
+    !isDeleted && !(isUnsent && (isFailed || !message.outbox_id)) && (
       <MessageActions
-        messageId={message.id}
+        messageId={message.outbox_id ?? message.id}
         variant={variant}
+        pending={isUnsent}
         isOwn={isOwn}
         canModerate={canModerate}
         isSaved={isSaved}
         isPinned={isPinned}
         copyLinkState={copyLinkState}
         onReply={onReply}
-        onOpenThread={onOpenThread}
-        onToggleSave={onToggleSave}
-        onTogglePin={onTogglePin}
-        onCopyLink={onCopyLink}
-        onReport={onReport}
+        onOpenThread={isUnsent ? undefined : onOpenThread}
+        onToggleSave={isUnsent ? undefined : onToggleSave}
+        onTogglePin={isUnsent ? undefined : onTogglePin}
+        onCopyLink={isUnsent ? undefined : onCopyLink}
+        onReport={isUnsent ? undefined : onReport}
         onEdit={onEdit}
         onDelete={onDelete}
       />
@@ -224,9 +223,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
 
   if (skin === "modern") {
     const nameClass = isAuthorAdmin ? `${adminChipClass} px-1 rounded-chip` : "";
-    const nameStyle: React.CSSProperties | undefined = isAuthorAdmin
-      ? adminChipStyle
-      : { color: isOwn ? "var(--c-accent)" : authorColor };
+    const nameStyle: React.CSSProperties = isAuthorAdmin ? adminChipStyle : { color: authorColor };
 
     return (
       <div
@@ -234,7 +231,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
         aria-label={t("message.fromLabel", { name: displayName })}
         // Focused programmatically by arrow-key navigation; focus-within mirrors hover.
         tabIndex={-1}
-        className={`group relative grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-2 items-start px-4 ${isGroupStart ? "pt-msg-header" : "pt-msg-group"} pb-msg-row hover:bg-hover focus-within:bg-hover outline-none`}
+        className={`group relative grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-2 items-start px-4 ${isGroupStart ? "pt-msg-header [--msg-actions-anchor:var(--msg-header-gap)]" : "pt-msg-group [--msg-actions-anchor:var(--msg-group-gap)]"} pb-msg-row focus-within:scroll-mt-8 hover:bg-hover focus-within:bg-hover hover:z-10 focus-within:z-10 outline-none`}
       >
         <div className="flex justify-center pt-0.5 select-none">
           {isGroupStart ? (
@@ -261,7 +258,8 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
               <PressButton
                 data-testid={`reply-preview-${message.reply_to_message_id}`}
                 onClick={() => onScrollToReply?.(message.reply_to_message_id!)}
-                className="flex items-center gap-1 text-secondary mb-0.5 opacity-70 hover:opacity-100 transition-opacity min-w-0 text-muted"
+                // Muted by colour, never by opacity: the name keeps its one colour (#2146).
+                className="flex items-center gap-1 text-secondary mb-0.5 min-w-0 text-muted hover:text-dim transition-colors"
               >
                 <CornerUpLeft size={12} className="flex-shrink-0 rtl-mirror" />
                 {replyToAuthor && (
@@ -279,7 +277,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
             ) : (
               <div
                 data-testid={`reply-preview-${message.reply_to_message_id}`}
-                className="flex items-center gap-1 text-secondary mb-0.5 opacity-70 min-w-0 text-muted"
+                className="flex items-center gap-1 text-secondary mb-0.5 min-w-0 text-muted"
               >
                 <CornerUpLeft size={12} className="flex-shrink-0 rtl-mirror" />
                 <span className="truncate max-w-xs">{missingQuoteText}</span>
@@ -319,19 +317,10 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
           >
             <MessageBody text={content} ctx={ctx} />
             {bodyTail}
-            <ReceiptIndicator
-              receipts={receipt}
-              peerCount={peerCount}
-              visible={isOwn && isDm}
-            />
           </div>
 
-          {previewLink && (
-            <MessageLinkPreview text={content} preview={message.link_preview} />
-          )}
-
           {!isDeleted && (
-            <MediaLinkUnfurl text={content} exceptHref={previewLink?.href ?? null} />
+            <MessageUnfurls text={content} preview={message.link_preview} ctx={ctx} />
           )}
 
           {attachmentBlocks}
@@ -343,6 +332,11 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
 
           {/* Inside the body column so pills align with the text. */}
           {!isDeleted && <MessageReactions messageId={message.id} className="mt-1" />}
+
+          {/* The DM status line (#2140): under the whole message, shut unless this row carries it. */}
+          {isOwn && isDm && (
+            <ReceiptLine messageId={message.id} receipt={receipt} peerCount={peerCount} />
+          )}
         </div>
 
         {actionsFor("modern")}
@@ -355,14 +349,17 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
       data-testid={`message-${message.id}`}
       aria-label={t("message.fromLabel", { name: displayName })}
       tabIndex={-1}
-      className="group relative px-4 py-1 hover:bg-hover focus-within:bg-hover outline-none"
+      // Raised while in use (both rows), so its menus paint over the rows after it (a code block's fill).
+      className="group relative px-4 py-1 [--msg-actions-anchor:0.25rem] focus-within:scroll-mt-8 hover:bg-hover focus-within:bg-hover hover:z-10 focus-within:z-10 outline-none"
     >
       {message.reply_to_message_id && (
         replyTo ? (
           <PressButton
             data-testid={`reply-preview-${message.reply_to_message_id}`}
             onClick={() => onScrollToReply?.(message.reply_to_message_id!)}
-            className="flex items-center gap-1 text-secondary font-mono mb-1.5 ps-14 opacity-60 hover:opacity-90 transition-opacity text-muted"
+            // `ps-20` = the time gutter's `w-20`: the arrow starts where the names start (#2146).
+            // Muted by colour, never by opacity, so the name keeps its one colour.
+            className="flex items-center gap-1 text-secondary font-mono mb-1.5 ps-20 text-muted hover:text-dim transition-colors"
           >
             <Reply size={10} className="rtl-unmirror" />
             {replyToAuthor && (
@@ -380,7 +377,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
         ) : (
           <div
             data-testid={`reply-preview-${message.reply_to_message_id}`}
-            className="flex items-center gap-1 text-secondary font-mono mb-1.5 ps-14 opacity-60 text-muted"
+            className="flex items-center gap-1 text-secondary font-mono mb-1.5 ps-20 text-muted"
           >
             <Reply size={10} className="rtl-unmirror" />
             <span className="truncate max-w-xs">{missingQuoteText}</span>
@@ -388,7 +385,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
         )
       )}
 
-      <div className="msg-term-line flex items-start gap-0 min-w-0">
+      <div className="flex items-start gap-0 min-w-0">
         <bdi
           data-testid="message-timestamp"
           dir="ltr"
@@ -399,48 +396,54 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
           {formatTimeOfDay(toMs(message.created_at))}
         </bdi>
 
-        <bdi
-          data-testid="message-author"
-          className={`flex-shrink-0 font-mono text-body font-semibold me-1 ${isAuthorAdmin ? `${adminChipClass} px-1 rounded-chip` : ""}`}
-          style={isAuthorAdmin ? adminChipStyle : {
-            color: isOwn ? "var(--c-accent)" : authorColor,
-          }}
-        >
-          {displayName}
-        </bdi>
-        {botBadge && <span className="me-1 flex-shrink-0 self-center">{botBadge}</span>}
-
-        <span
-          className="font-mono text-body select-none me-1 flex-shrink-0 text-muted"
-          aria-hidden="true"
-        >
-          {":"}
-        </span>
-
-        {/* Body column (#1489): media aligns with the text, not the timestamp. */}
-        <div className="msg-term-body flex-1 min-w-0">
-          <span
-            data-testid="message-content"
-            dir="auto"
-            className={`block font-mono text-body break-words ${isDeleted ? "italic text-muted" : "text-fg"}`}
-            style={{
-              whiteSpace: "pre-wrap",
-            }}
+        {/* One line from the name on (#2130): name, ":" and text flow inline, and wrapped text
+            continues under the name like a shell line. Media and reactions start on their own
+            line below, at the name. */}
+        <div className="flex-1 min-w-0">
+          <div
+            className="font-mono text-body break-words"
+            style={{ whiteSpace: "pre-wrap" }}
           >
-            <MessageBody text={content} ctx={ctx} />
-            {bodyTail}
-            {/* No receipts in the terminal skin (product call). */}
-          </span>
+            <bdi
+              data-testid="message-author"
+              className={`font-semibold ${isAuthorAdmin ? `${adminChipClass} px-1 rounded-chip` : ""}`}
+              style={isAuthorAdmin ? adminChipStyle : { color: authorColor }}
+            >
+              {displayName}
+            </bdi>
+            {/* Spacing sits on these spans, not on the name: a `<bdi>` resolves `me-*` in the
+                name's own direction, which pushes a Latin name off a right-to-left line's edge. */}
+            {botBadge && <span className="ms-1 align-middle">{botBadge}</span>}
+            {/* Selectable, so a copied line reads "name: text". A picture with no caption gets
+                none: there is no text for it to introduce. */}
+            {content !== "" && (
+              <span className="ms-1 text-muted" aria-hidden="true">
+                {": "}
+              </span>
+            )}
+            {/* `dir="auto"` isolates the text, so each body still reads in its own script. */}
+            <span
+              data-testid="message-content"
+              dir="auto"
+              className={isDeleted ? "italic text-muted" : "text-fg"}
+            >
+              <MessageBody text={content} ctx={ctx} />
+              {bodyTail}
+              {/* No receipts in the terminal skin (product call). */}
+            </span>
+          </div>
 
-          {!isDeleted && <MediaLinkUnfurl text={content} />}
+          {!isDeleted && (
+            <MessageUnfurls text={content} preview={message.link_preview} ctx={ctx} />
+          )}
 
           {attachmentBlocks}
 
           {!isDeleted && <MessageReactions messageId={message.id} className="mt-0.5" />}
         </div>
-
-        {actionsFor("terminal")}
       </div>
+
+      {actionsFor("terminal")}
     </div>
   );
 });

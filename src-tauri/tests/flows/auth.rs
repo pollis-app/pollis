@@ -729,6 +729,8 @@ async fn unlock_never_resigns_a_revoked_sibling_device_cert() {
     )
     .await
     .expect("unlock");
+    // The re-sign runs behind the unlock in steady state (#2185).
+    alice.state.settle_background().await;
 
     let cert_state = |device_id: &'static str| {
         let conn = conn.clone();
@@ -1133,7 +1135,7 @@ async fn delete_account_clears_the_users_media_cache() {
     wipe().await;
 
     // `set_media_cache_dir` is first-call-wins, so this is the process's root.
-    let root = std::env::temp_dir().join(format!("pollis-flows-media-{}", std::process::id()));
+    let root = crate::harness::data_dir().join("media-cache");
     pollis_core::commands::r2::set_media_cache_dir(root.clone());
 
     let mut alice = TestClient::new().await;

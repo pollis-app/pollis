@@ -223,6 +223,9 @@ async fn a_catch_up_that_times_out_midway_loses_nothing() {
 #[serial]
 async fn a_lost_cursor_report_redelivers_without_a_loss() {
     wipe().await;
+    // Only a DS that predates carried cursors (#2160) is still sent a separate report; the
+    // carried case is `round_trips::a_catch_up_answer_lost_after_it_landed_loses_nothing`.
+    let _old = crate::harness::DsPredates2160::on();
     let mut alice = TestClient::new().await;
     let alice_p = alice.sign_up("zl-alice@test.local").await;
     let mut bob = TestClient::new().await;
@@ -325,13 +328,6 @@ async fn try_edit(c: &TestClient, channel: &str, id: &str, text: &str) -> Result
     .await
 }
 
-async fn restart(c: &TestClient) {
-    let uid = c.user_id().to_string();
-    c.invoke_json("lock", json!({})).await;
-    c.invoke_json("unlock", json!({ "userId": uid, "pin": crate::harness::TEST_PIN }))
-        .await;
-}
-
 /// Dies with the edit stored and unposted (#1555); the drain delivers it.
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
@@ -349,7 +345,7 @@ async fn an_editor_killed_between_storing_and_posting_converges() {
     assert_eq!(mine["content"], "final");
     assert_eq!(mine["edit_state"], "pending");
 
-    restart(&alice).await;
+    alice.relaunch().await;
     drain(&alice).await;
     for (c, who) in [(&bob, "bob"), (&alice, "alice")] {
         assert_reads_all(c, who, &channel, &["final"]).await;
@@ -372,7 +368,7 @@ async fn an_editor_killed_after_the_post_converges_without_a_fork() {
     assert_reads_all(&bob, "bob", &channel, &["final"]).await;
     assert_eq!(read_one(&alice, &channel, &id).await["edit_state"], "pending");
 
-    restart(&alice).await;
+    alice.relaunch().await;
     drain(&alice).await;
     for (c, who) in [(&bob, "bob"), (&alice, "alice")] {
         assert_reads_all(c, who, &channel, &["final"]).await;

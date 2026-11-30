@@ -17,7 +17,8 @@ use super::device::{AddedLeaf, IdentityDirectory, LeafVerdict};
 use super::generation::{local_generation, mls_group_id, set_local_generation};
 use super::provider::{
     current_suite, load_stored_group, load_stored_group_at, parse_credential_device_id,
-    parse_credential_user_id, signature_scheme, store_only, MlsProvider, PollisProvider,
+    parse_credential_user_id, signature_scheme, store_only, GroupHead, MlsProvider, PollisProvider,
+    StoredGroup,
 };
 
 /// Test-harness rendezvous points inside the join and commit paths.
@@ -50,12 +51,28 @@ pub mod rendezvous {
         OutboxBeforeRow,
         /// A commit this device landed is merged; its key follow-ups have not run (#1937).
         AfterEpochAdvanced,
+        /// A catch-up replay holds the group's MLS lock and has read the local epoch it
+        /// replays from; no commit is fetched or applied yet.
+        ReplayStarted,
+        /// A Welcome drain is about to apply one Welcome (before it takes the group's lock).
+        WelcomeBeforeApply,
+        /// A catch-up caller holds its single-flight ticket and must wait for a running pass.
+        CatchUpWaiting,
+        /// An MLS group lock is held by someone else; this caller is about to wait for it.
+        MlsLockContended,
+        /// The unlock's background device-cert heal is spawned; no DS call made yet (#2185).
+        UnlockHealStarted,
+        /// Cross-signing material for a leaf verdict (a Welcome's tree, a replay's added
+        /// leaves) is loaded; no verdict taken yet (#2185).
+        LeafDirectoryLoaded,
+        /// An outermost catch-up found a Welcome poll owed; it has not yet started the drain.
+        OwedDrainChecked,
     }
 
-    const POINTS: usize = 7;
+    const POINTS: usize = 14;
 
     static ARMED: Mutex<[Option<mpsc::UnboundedSender<Release>>; POINTS]> =
-        Mutex::new([None, None, None, None, None, None, None]);
+        Mutex::new([const { None }; POINTS]);
 
     /// Arm `point`: clients reaching it park and send a [`Release`] on the returned receiver.
     pub fn arm(point: Point) -> mpsc::UnboundedReceiver<Release> {
@@ -91,16 +108,24 @@ pub async fn publish_group_info(
     state: &Arc<AppState>,
     conversation_id: &str,
 ) -> crate::error::Result<()> {
+    publish_group_info_reporting(state, conversation_id).await.map(|_| ())
+}
+
+/// [`publish_group_info`], saying whether a GroupInfo was posted (`false`: nothing to publish).
+async fn publish_group_info_reporting(
+    state: &Arc<AppState>,
+    conversation_id: &str,
+) -> crate::error::Result<bool> {
     // Sync scope: nothing !Send crosses await.
     let device_id_opt = state.device_id.lock().await.clone();
     let Some(device_id) = device_id_opt else {
-        return Ok(());
+        return Ok(false);
     };
 
     let exported: Option<(i64, u64, Vec<u8>)> = {
         let guard = state.local_db.lock().await;
         let Some(db) = guard.as_ref() else {
-            return Ok(());
+            return Ok(false);
         };
         let generation = local_generation(db.conn(), conversation_id);
         let provider = PollisProvider::new(db.conn());
@@ -109,7 +134,7 @@ pub async fn publish_group_info(
     };
 
     let Some((generation, epoch, bytes)) = exported else {
-        return Ok(());
+        return Ok(false);
     };
 
     // W4 seam: route through the DS (sole writer), like `submit_commit`.
@@ -130,7 +155,7 @@ pub async fn publish_group_info(
         )));
     }
 
-    Ok(())
+    Ok(true)
 }
 
 /// Export the current `GroupInfo` for `conversation_id` as `(epoch, tls_bytes)`.
@@ -218,7 +243,7 @@ fn parse_stored_group_info(group_info_bytes: &[u8]) -> Result<VerifiableGroupInf
 /// Republish iff absent or behind us.
 ///
 /// Lexicographic on `(generation, epoch)` (#454 P4): a successor restarts at epoch 0.
-fn group_info_is_stale(published: Option<(i64, u64)>, local: (i64, u64)) -> bool {
+pub(super) fn group_info_is_stale(published: Option<(i64, u64)>, local: (i64, u64)) -> bool {
     match published {
         None => true,
         Some(p) => p < local,
@@ -254,16 +279,49 @@ pub(super) fn group_info_head_of(
 /// Create-time publishing is best-effort; a dropped one would leave the group unjoinable forever.
 ///
 /// Called on every group-touching pass; one read for healthy groups.
-async fn ensure_group_info_published(state: &Arc<AppState>, conversation_id: &str) {
+///
+/// `prefetched` is the published head this pass already read (#2160): its commit batch's, or the
+/// catch-up read's when that batch was not read; `None` when it read none. A current one settles
+/// the check without another read ([`invariants::group_info_backstop_may_skip`]).
+///
+/// [`invariants::group_info_backstop_may_skip`]: super::invariants::group_info_backstop_may_skip
+async fn ensure_group_info_published(
+    state: &Arc<AppState>,
+    conversation_id: &str,
+    prefetched: Option<(i64, u64)>,
+) {
+    // The head first (#2158): a position already confirmed costs no load. A staged commit has
+    // no GroupInfo to publish (#1079).
     let local_head = {
         let guard = state.local_db.lock().await;
         let Some(db) = guard.as_ref() else { return };
         let generation = local_generation(db.conn(), conversation_id);
-        match load_stored_group_at(db.conn(), conversation_id, generation) {
-            Some(g) => (generation, g.epoch().as_u64()),
-            None => return,
+        match GroupHead::read(db.conn(), conversation_id, generation) {
+            Some(head) if !head.pending_commit() => head.position(),
+            _ => return,
         }
     };
+
+    // Already confirmed published at this very position (#2141): nothing has moved since.
+    if group_info_confirmed_at(state, conversation_id) == Some(local_head) {
+        return;
+    }
+    // Not confirmed here: only a group that loads goes on to the DS read (#2158), as before.
+    {
+        let guard = state.local_db.lock().await;
+        let Some(db) = guard.as_ref() else { return };
+        if !matches!(
+            load_stored_group_at(db.conn(), conversation_id, local_head.0),
+            StoredGroup::Loaded(_)
+        ) {
+            return;
+        }
+    }
+    // The pass's own read already shows it published at or past this position (#2160).
+    if super::invariants::group_info_backstop_may_skip(prefetched, local_head) {
+        confirm_group_info(state, conversation_id, local_head);
+        return;
+    }
 
     // One snapshot answers both staleness and membership; a removed member's republish would 403.
     let Ok(snap) = super::ds_reads::conversation_snapshot(
@@ -273,7 +331,7 @@ async fn ensure_group_info_published(state: &Arc<AppState>, conversation_id: &st
     .await
     else {
         // Unreadable: treat the GroupInfo as absent, so we republish (a missed heal is worse).
-        if let Err(e) = publish_group_info(state, conversation_id).await {
+        if let Err(e) = publish_group_info_reporting(state, conversation_id).await {
             crate::diag!(
                 "[mls] ensure_group_info_published: republish for {conversation_id} failed: {e}"
             );
@@ -285,15 +343,38 @@ async fn ensure_group_info_published(state: &Arc<AppState>, conversation_id: &st
     }
     let published = group_info_head_of(&snap);
     if !group_info_is_stale(published, local_head) {
+        confirm_group_info(state, conversation_id, local_head);
         return;
     }
 
-    if let Err(e) = publish_group_info(state, conversation_id).await {
-        crate::diag!(
+    match publish_group_info_reporting(state, conversation_id).await {
+        Ok(true) => confirm_group_info(state, conversation_id, local_head),
+        // Nothing exported (the group did not load, or a commit was staged since): the next
+        // pass looks again.
+        Ok(false) => {}
+        Err(e) => crate::diag!(
             "[mls] ensure_group_info_published: republish for {conversation_id} \
              (local head {local_head:?}, published {published:?}) failed: {e}"
-        );
+        ),
     }
+}
+
+/// Where this device last saw its GroupInfo for `conversation_id` published and current.
+fn group_info_confirmed_at(state: &Arc<AppState>, conversation_id: &str) -> Option<(i64, u64)> {
+    state
+        .group_info_confirmed
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(conversation_id)
+        .copied()
+}
+
+fn confirm_group_info(state: &Arc<AppState>, conversation_id: &str, head: (i64, u64)) {
+    state
+        .group_info_confirmed
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(conversation_id.to_string(), head);
 }
 
 /// Join an existing MLS group via external commit, using the latest
@@ -323,6 +404,8 @@ enum ExternalJoinResult {
     DeferredToWelcome,
     /// A CONFIRMED group is already held (#1220); building another branch would discard it.
     AlreadyMember,
+    /// The lineage's stored group cannot be read (#2158); it is held as is, never replaced.
+    Unreadable,
 }
 
 /// Body of [`external_join_group`]. Assumes the caller already holds the
@@ -335,12 +418,15 @@ pub(crate) async fn external_join_group_inner(
     user_id: &str,
 ) -> crate::error::Result<()> {
     const MAX_JOIN_ATTEMPTS: u32 = 5;
+    // #2185: the join grafts this device's leaf; the unlock's cert heal lands first.
+    super::cert_heal::settled(state).await;
     for attempt in 0..MAX_JOIN_ATTEMPTS {
         match external_join_attempt(state, conversation_id, user_id).await? {
             ExternalJoinResult::Joined => return Ok(()),
             // A Welcome became available: defer to `apply_welcome`.
             ExternalJoinResult::DeferredToWelcome => return Ok(()),
             // Already in, by another path (#1220). Success: nothing to join.
+            ExternalJoinResult::Unreadable => return Ok(()),
             ExternalJoinResult::AlreadyMember => {
                 crate::diag!(
                     "[mls] external_join_group: {conversation_id} already has a confirmed local \
@@ -486,8 +572,29 @@ async fn external_join_attempt(
         let db = guard.as_ref().ok_or_else(|| {
             crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
         })?;
+        // Never join while a lineage this device would leave behind cannot be read (#2158).
+        if let Some((generation, why)) =
+            StoredGroup::first_unreadable(db.conn(), conversation_id, stored_generation)
+        {
+            crate::diag!(
+                "[mls] external_join: {conversation_id} generation {generation} holds a group \
+                 this build cannot read ({why}) — not joining generation {stored_generation}"
+            );
+            return Ok(ExternalJoinResult::Unreadable);
+        }
         // Already a member by another path (#1220), checked under the build's guard.
-        let stored = load_stored_group_at(db.conn(), conversation_id, stored_generation).is_some();
+        let stored = match load_stored_group_at(db.conn(), conversation_id, stored_generation) {
+            StoredGroup::Loaded(_) => true,
+            StoredGroup::Absent => false,
+            // Never build over rows this build cannot read (#2158).
+            StoredGroup::Unreadable(why) => {
+                crate::diag!(
+                    "[mls] external_join: {conversation_id} generation {stored_generation} holds \
+                     a group this build cannot read ({why}) — not joining over it"
+                );
+                return Ok(ExternalJoinResult::Unreadable);
+            }
+        };
         let unconfirmed =
             super::join_branch::is_unconfirmed(db.conn(), conversation_id, stored_generation);
         if !super::join_branch::external_join_may_replace(stored, unconfirmed) {
@@ -827,8 +934,30 @@ where
         provenance,
     )?;
 
+    // The chokepoint (#2158): no join while this lineage, or one the device would leave
+    // behind, cannot be read.
+    if let Some((held, why)) =
+        StoredGroup::first_unreadable(provider.raw_conn(), conversation_id, generation)
+    {
+        return Err(crate::error::Error::Other(anyhow::anyhow!(
+            "external join for {conversation_id} generation {generation}: generation {held} \
+             cannot be read ({why}) — refusing to join"
+        )));
+    }
+
     // Drop only our own leftover branch for THIS lineage, NEVER a confirmed group (#1220) or a predecessor.
-    if let Ok(Some(mut old)) = MlsGroup::load(provider.storage(), &group_id) {
+    let old = match StoredGroup::read(provider.storage(), &group_id) {
+        StoredGroup::Loaded(old) => Some(old),
+        StoredGroup::Absent => None,
+        // Never build over rows this build cannot read (#2158).
+        StoredGroup::Unreadable(why) => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!(
+                "external join for {conversation_id} generation {generation}: the stored group \
+                 cannot be read ({why}) — refusing to replace it"
+            )));
+        }
+    };
+    if let Some(mut old) = old {
         let unconfirmed =
             super::join_branch::is_unconfirmed(provider.raw_conn(), conversation_id, generation);
         if !super::join_branch::external_join_may_replace(true, unconfirmed) {
@@ -910,8 +1039,18 @@ where
     let group_id = mls_group_id(conversation_id, generation);
 
     // Delete any stale group with this lineage's ID (repair); a predecessor is untouched.
-    if let Ok(Some(mut old)) = MlsGroup::load(provider.storage(), &group_id) {
-        let _ = old.delete(provider.storage());
+    match StoredGroup::read(provider.storage(), &group_id) {
+        StoredGroup::Loaded(mut old) => {
+            let _ = old.delete(provider.storage());
+        }
+        StoredGroup::Absent => {}
+        // Never create over rows this build cannot read (#2158).
+        StoredGroup::Unreadable(why) => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!(
+                "create mls group: {conversation_id} generation {generation} holds a group this \
+                 build cannot read ({why}) — refusing to replace it"
+            )));
+        }
     }
 
     let config = MlsGroupCreateConfig::builder()
@@ -989,11 +1128,17 @@ where
 {
     let group_id = mls_group_id(conversation_id, generation);
 
-    let mut group = MlsGroup::load(provider.storage(), &group_id)
-        .map_err(|e| crate::error::Error::Other(anyhow::anyhow!("mls load: {e}")))?
-        .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!(
-            "MLS group not found for conversation {conversation_id}"
-        )))?;
+    let mut group = match StoredGroup::read(provider.storage(), &group_id) {
+        StoredGroup::Loaded(group) => group,
+        StoredGroup::Absent => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!(
+                "MLS group not found for conversation {conversation_id}"
+            )))
+        }
+        StoredGroup::Unreadable(why) => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!("mls load: {why}")))
+        }
+    };
     super::provider::upgrade_sender_ratchet(&mut group, provider.storage());
 
     let signer = own_signer(provider, &group)?;
@@ -1052,7 +1197,7 @@ pub async fn leave_local_mls_group(state: &Arc<AppState>, group_id: &str) -> cra
         let guard = state.local_db.lock().await;
         if let Some(db) = guard.as_ref() {
             let generation = local_generation(db.conn(), group_id);
-            if let Some(group) = load_stored_group_at(db.conn(), group_id, generation) {
+            if let StoredGroup::Loaded(group) = load_stored_group_at(db.conn(), group_id, generation) {
                 super::join_branch::mark_left(
                     db.conn(),
                     group_id,
@@ -1080,11 +1225,23 @@ pub(super) async fn forget_local_mls_group_at(
     let db = guard.as_ref().ok_or_else(|| {
         crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
     })?;
-    if let Some(mut group) = load_stored_group_at(db.conn(), group_id, generation) {
-        // Leaving a lineage leaves its epoch: keep the file KEK, as every merge does.
-        crate::commands::file_keys::keep_epoch_kek(&PollisProvider::new(db.conn()), &group);
-        group.delete(&store_only(db.conn()))
-            .map_err(|e| crate::error::Error::Other(anyhow::anyhow!("mls delete group: {e}")))?;
+    match load_stored_group_at(db.conn(), group_id, generation) {
+        StoredGroup::Loaded(mut group) => {
+            // Leaving a lineage leaves its epoch: keep the file KEK, as every merge does.
+            crate::commands::file_keys::keep_epoch_kek(&PollisProvider::new(db.conn()), &group);
+            group.delete(&store_only(db.conn())).map_err(|e| {
+                crate::error::Error::Other(anyhow::anyhow!("mls delete group: {e}"))
+            })?;
+        }
+        StoredGroup::Absent => {}
+        // Held as is (#2158): nothing here can say what it would delete.
+        StoredGroup::Unreadable(why) => {
+            crate::diag!(
+                "[mls] forget: {group_id} generation {generation} cannot be read ({why}) — \
+                 keeping its rows"
+            );
+            return Ok(());
+        }
     }
     // Whatever was stored is gone, branch or not (#1220).
     super::join_branch::clear(db.conn(), group_id, generation);
@@ -1111,13 +1268,18 @@ pub(super) async fn forget_unconfirmed_branch(
         );
         return;
     }
-    if let Some(mut group) = load_stored_group_at(db.conn(), conversation_id, generation) {
-        if let Err(e) = group.delete(&store_only(db.conn())) {
-            crate::diag!(
-                "[mls] could not delete the doomed external-join branch for {conversation_id}: {e}"
-            );
-            return;
+    match load_stored_group_at(db.conn(), conversation_id, generation) {
+        StoredGroup::Loaded(mut group) => {
+            if let Err(e) = group.delete(&store_only(db.conn())) {
+                crate::diag!(
+                    "[mls] could not delete the doomed external-join branch for {conversation_id}: {e}"
+                );
+                return;
+            }
         }
+        StoredGroup::Absent => {}
+        // Held as is (#2158).
+        StoredGroup::Unreadable(_) => return,
     }
     super::join_branch::clear(db.conn(), conversation_id, generation);
 }
@@ -1132,8 +1294,13 @@ pub async fn process_pending_commits_inner(
     mls_group_id: &str,
     user_id: &str,
 ) -> crate::error::Result<()> {
-    let _guard = state.mls_group_lock(mls_group_id).await?;
-    process_pending_commits_locked(state, mls_group_id, user_id).await
+    let replayed = {
+        let _guard = state.mls_group_lock(mls_group_id).await?;
+        process_pending_commits_locked(state, mls_group_id, user_id).await
+    };
+    // The lock is released: a Welcome poll the replay owed runs now.
+    Box::pin(super::drain_owed_welcomes(state, user_id)).await;
+    replayed
 }
 
 /// Whether this device's `user_device` row still exists, so a revoked device cannot auto-rejoin.
@@ -1200,7 +1367,7 @@ pub(crate) async fn process_pending_commits_locked(
     mls_group_id: &str,
     user_id: &str,
 ) -> crate::error::Result<()> {
-    process_pending_commits_locked_impl(state, mls_group_id, user_id, None, None).await
+    process_pending_commits_locked_impl(state, mls_group_id, user_id, None, PassHeads::default()).await
 }
 
 /// Like [`process_pending_commits_inner`], but calls `on_epoch` at each epoch so the caller decrypts its envelopes before the next commit.
@@ -1212,15 +1379,21 @@ pub(crate) async fn process_pending_commits_locked(
 /// Receives `(generation, epoch)`: only the pair is monotone across a migration (#454 P4).
 ///
 /// `bound` is the log head read BEFORE the envelope fetch (#1041); see [`ReplayBound`].
+///
+/// The hook says whether the replay may leave the epoch ([`EpochFlow`]): `Hold` stops it there,
+/// with no further commit and no generation hop, so nothing merges over an epoch whose envelopes
+/// are neither stored nor recorded (#2174).
 pub async fn process_pending_commits_inner_with_hook(
     state: &Arc<AppState>,
     mls_group_id: &str,
     user_id: &str,
-    on_epoch: &mut (dyn FnMut(&rusqlite::Connection, i64, u64) + Send),
+    on_epoch: &mut EpochHook<'_>,
     bound: Option<ReplayBound>,
+    group_info_head: Option<(i64, u64)>,
 ) -> crate::error::Result<()> {
     let _guard = state.mls_group_lock(mls_group_id).await?;
-    process_pending_commits_locked_impl(state, mls_group_id, user_id, Some(on_epoch), bound).await
+    let heads = PassHeads { bound, group_info: group_info_head };
+    process_pending_commits_locked_impl(state, mls_group_id, user_id, Some(on_epoch), heads).await
 }
 
 /// How far one ingesting replay may advance the local group (#1041).
@@ -1251,24 +1424,70 @@ impl ReplayBound {
     }
 }
 
+/// What a pass's catch-up read said about the log (#2160): its head (the replay's bound) and the
+/// published GroupInfo's position, both read before the envelopes. Empty for a replay with no
+/// such read.
+#[derive(Clone, Copy, Debug, Default)]
+struct PassHeads {
+    bound: Option<ReplayBound>,
+    group_info: Option<(i64, u64)>,
+}
+
+/// The commit batch a replay would read at the head of its lineage (#2141): authorized, empty,
+/// with no gap and no prune. Only the fields the replay reads are meaningful.
+fn nothing_pending(
+    mls_group_id: &str,
+    generation: i64,
+    epoch: u64,
+) -> pollis_api::reads::ConversationState {
+    pollis_api::reads::ConversationState {
+        conversation_id: mls_group_id.to_string(),
+        authorized: true,
+        group_info: None,
+        welcome_pending: false,
+        head: epoch as i64,
+        head_generation: generation,
+        generation,
+        commits: Vec::new(),
+        hole: None,
+        pruned_below: None,
+        commit_at_epoch: None,
+        is_member: None,
+        device_registered: None,
+        device_registered_at: None,
+        member_since: None,
+        added_identities: Vec::new(),
+    }
+}
+
 /// Most suite generations a single pass will hop across (#454 P4).
 ///
 /// Hops re-enter the replay with the hook live; bounded because a DS drives it.
 const MAX_GENERATION_HOPS: usize = 4;
 
+/// What a per-epoch hook leaves the replay free to do (#2174).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EpochFlow {
+    /// Every envelope of the epoch is stored or recorded: the replay may move on.
+    Continue,
+    /// Some envelope is neither: the replay stays at this epoch (no commit applied over it, no
+    /// generation hop), and the next pass fires the hook here again.
+    Hold,
+}
+
 /// The per-epoch hook a replay pass may carry.
-type EpochHook<'h> = dyn FnMut(&rusqlite::Connection, i64, u64) + Send + 'h;
+pub type EpochHook<'h> = dyn FnMut(&rusqlite::Connection, i64, u64) -> EpochFlow + Send + 'h;
 
 async fn process_pending_commits_locked_impl(
     state: &Arc<AppState>,
     mls_group_id: &str,
     user_id: &str,
     mut on_epoch: Option<&mut EpochHook<'_>>,
-    bound: Option<ReplayBound>,
+    heads: PassHeads,
 ) -> crate::error::Result<()> {
     for _hop in 0..MAX_GENERATION_HOPS {
         let advanced =
-            process_one_generation(state, mls_group_id, user_id, on_epoch.as_deref_mut(), bound)
+            process_one_generation(state, mls_group_id, user_id, on_epoch.as_deref_mut(), heads)
                 .await?;
         if !advanced {
             break;
@@ -1284,20 +1503,38 @@ async fn process_one_generation<'h>(
     mls_group_id: &str,
     user_id: &str,
     mut on_epoch: Option<&mut EpochHook<'h>>,
-    bound: Option<ReplayBound>,
+    heads: PassHeads,
 ) -> crate::error::Result<bool> {
-    let (generation, has_group) = {
+    let bound = heads.bound;
+    // A full load, never the head (#2158): it chooses between replaying and recovering, and
+    // rows whose tree is missing must recover, not replay. The same guard reads what decides
+    // whether the commit batch may go unread (#2160): a staged commit, an unconfirmed branch.
+    let (generation, stored, pending_commit, unconfirmed) = {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref().ok_or_else(|| {
             crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
         })?;
         let generation = local_generation(db.conn(), mls_group_id);
-        (
-            generation,
-            load_stored_group_at(db.conn(), mls_group_id, generation).map(|g| g.epoch().as_u64()),
-        )
+        let unconfirmed = super::join_branch::is_unconfirmed(db.conn(), mls_group_id, generation);
+        let mut pending_commit = false;
+        let stored = match load_stored_group_at(db.conn(), mls_group_id, generation) {
+            StoredGroup::Loaded(group) => {
+                pending_commit = group.pending_commit().is_some();
+                Some(group.epoch().as_u64())
+            }
+            StoredGroup::Absent => None,
+            // Holds the whole pass: no hook, so no watermark moves; no join over it.
+            StoredGroup::Unreadable(why) => {
+                crate::diag!(
+                    "[mls] process_pending_commits: {mls_group_id} generation {generation} \
+                     cannot be read ({why}) — holding: nothing replayed, joined or advanced"
+                );
+                return Ok(false);
+            }
+        };
+        (generation, stored, pending_commit, unconfirmed)
     };
-    let initial_epoch = match has_group {
+    let initial_epoch = match stored {
         Some(epoch) => epoch,
         None => {
             // No local group: arbitrate Welcome vs external join through the Kani-proved I6 gate (`invariants::join_recovery`); a revoked or removed member stays out.
@@ -1335,20 +1572,18 @@ async fn process_one_generation<'h>(
                              (not external-joining) to avoid racing our own Welcome"
                         );
                     } else {
-                        // No GroupInfo yet: poll for the Welcome now (#832).
+                        // No GroupInfo yet: poll for the Welcome (#832). Not here: this replay
+                        // holds the group's lock (and, ingesting, its catch-up), and a drain
+                        // takes group locks and waits on catch-ups, so it is owed and runs as
+                        // soon as the caller holds nothing (`welcomes::drain_owed_welcomes`).
                         crate::diag!(
                             "[mls] process_pending_commits: no local group for {mls_group_id} and no \
                              published GroupInfo — awaiting a Welcome (external-join would have \
-                             nothing to join onto); polling welcomes now"
+                             nothing to join onto); polling welcomes once this pass ends"
                         );
-                        // `Box::pin`: this can recurse via poll_mls_welcomes.
-                        if let Err(e) =
-                            Box::pin(super::poll_mls_welcomes(state, user_id.to_string())).await
-                        {
-                            crate::diag!(
-                                "[mls] process_pending_commits: welcome poll for {mls_group_id} failed: {e}"
-                            );
-                        }
+                        state
+                            .welcome_poll_owed
+                            .store(true, std::sync::atomic::Ordering::SeqCst);
                     }
                 }
                 super::invariants::JoinRecovery::ExternalJoin => {
@@ -1366,26 +1601,52 @@ async fn process_one_generation<'h>(
     };
 
     // #418: decrypt the current epoch's envelopes before any commit.
+    // #2174: a hook that holds keeps the pass at this epoch.
+    let mut held = false;
     if let Some(hook) = on_epoch.as_deref_mut() {
         let guard = state.local_db.lock().await;
         if let Some(db) = guard.as_ref() {
-            hook(db.conn(), generation, initial_epoch);
+            held = hook(db.conn(), generation, initial_epoch) == EpochFlow::Hold;
         }
     }
+    // Test-harness only: park a replay that holds the lock and knows the epoch it starts from.
+    #[cfg(feature = "test-harness")]
+    rendezvous::park(rendezvous::Point::ReplayStarted).await;
 
     // 2. Fetch this lineage's pending commits plus cross-signing rows for the users they hint at (#987).
     // The DS reads head and batch in ONE transaction and refuses a non-contiguous batch, which makes the gap handling below safe.
-    let snapshot = super::ds_reads::conversation_snapshot(
-        state,
-        pollis_api::reads::ConversationStateQuery {
-            conversation_id: mls_group_id.to_string(),
-            generation: Some(generation),
-            since: Some(initial_epoch as i64),
-            want_group_info_blob: false,
-            commit_at_epoch: None,
-        },
-    )
-    .await?;
+    //
+    // #2160: the catch-up's own log head, read before its envelopes (#1041), already says when
+    // the batch can change nothing: no commit at or past this position is below the bound and
+    // the bound opens no newer lineage. Never with no bound (an older DS), and never with a
+    // commit of this device's staged or an unconfirmed join branch, which the batch settles
+    // (`invariants::may_skip_commit_fetch`). The pass then goes on with an empty batch, so
+    // everything after it runs unchanged: the dangling-commit clear, the GroupInfo backstop,
+    // the re-wraps, the recover check and the retention report.
+    let skip_fetch = super::invariants::may_skip_commit_fetch(
+        bound.map(|b| (b.generation, b.epoch)),
+        (generation, initial_epoch),
+        pending_commit,
+        unconfirmed,
+    );
+    // #2185: taken BEFORE the snapshot carries the cross-signing rows. If the unlock's cert heal
+    // was running then, a flag is decided again after it, on rows read after it.
+    let heal_pending = super::cert_heal::pending(state);
+    let snapshot = if skip_fetch {
+        nothing_pending(mls_group_id, generation, initial_epoch)
+    } else {
+        super::ds_reads::conversation_snapshot(
+            state,
+            pollis_api::reads::ConversationStateQuery {
+                conversation_id: mls_group_id.to_string(),
+                generation: Some(generation),
+                since: Some(initial_epoch as i64),
+                want_group_info_blob: false,
+                commit_at_epoch: None,
+            },
+        )
+        .await?
+    };
     if !snapshot.authorized {
         // Removed from the conversation: not an error; this pass simply ends.
         crate::diag!(
@@ -1421,6 +1682,13 @@ async fn process_one_generation<'h>(
         );
     }
 
+    // The published GroupInfo's position this pass read (#2160): the batch's, or the catch-up
+    // read's when the batch went unread. Never one from an earlier pass.
+    let group_info_head = if skip_fetch {
+        heads.group_info
+    } else {
+        group_info_head_of(&snapshot)
+    };
     // Captured before consuming the snapshot: only these permit destroying crypto state (#1161 M6).
     let hole_expected = snapshot.hole.and_then(|h| u64::try_from(h.expected).ok());
     let pruned_floor = snapshot.pruned_below.and_then(|f| u64::try_from(f).ok());
@@ -1458,6 +1726,8 @@ async fn process_one_generation<'h>(
             IdentityDirectory::new(Vec::new())
         }
     };
+    #[cfg(feature = "test-harness")]
+    rendezvous::park(rendezvous::Point::LeafDirectoryLoaded).await;
 
     // 3. Apply in epoch order; uncertified grafted leaves (#1161 H4) are flagged and evicted later, never refused.
     let mut flagged: Vec<(AddedLeaf, i64, String, FlagKind)> = Vec::new();
@@ -1468,6 +1738,14 @@ async fn process_one_generation<'h>(
     // The epoch a commit that removed our own leaf produced (#1772).
     let mut removed_at: Option<u64> = None;
     for commit in pending {
+        // #2174: the hook could not store this epoch's envelopes; nothing merges over them.
+        if held {
+            crate::diag!(
+                "[mls] process_pending_commits: {mls_group_id} holding at epoch {current_epoch} — \
+                 its envelopes are not stored yet; the next pass retries them (#2174)"
+            );
+            break;
+        }
         // #1041: leave commits at or beyond the bound to the next pass.
         if let Some(b) = bound {
             if !b.admits(generation, commit.epoch as u64) {
@@ -1582,6 +1860,8 @@ async fn process_one_generation<'h>(
                     recover = Some(reason);
                     break;
                 }
+                // Held (#2158); the gate below sees the same rows and holds too.
+                CommitApply::Unreadable => break,
             }
         };
 
@@ -1597,14 +1877,14 @@ async fn process_one_generation<'h>(
             if let Some(hook) = on_epoch.as_deref_mut() {
                 let guard = state.local_db.lock().await;
                 if let Some(db) = guard.as_ref() {
-                    hook(db.conn(), generation, current_epoch);
+                    held = hook(db.conn(), generation, current_epoch) == EpochFlow::Hold;
                 }
             }
         }
     }
 
     if !flagged.is_empty() {
-        report_uncertified_leaves(state, mls_group_id, user_id, flagged).await;
+        report_uncertified_leaves(state, mls_group_id, user_id, flagged, heal_pending).await;
     }
 
     // A commit removed our leaf (staged as such, or proven by openmls refusing
@@ -1621,16 +1901,15 @@ async fn process_one_generation<'h>(
     }
 
     // Clear a commit left dangling by an interrupted submit: had it landed, the replay would have adopted it (#411).
-    {
+    // #2174: not after a hold. The replay stopped short of the commits, so a staged commit may
+    // have landed (a won commit whose sweep could not store) and only the next pass adopts it.
+    if !held {
         let guard = state.local_db.lock().await;
         if let Some(db) = guard.as_ref() {
-            if let Some(mut group) = load_stored_group_at(db.conn(), mls_group_id, generation) {
-                if group.pending_commit().is_some() {
-                    crate::diag!(
-                        "[mls] process_pending_commits: clearing a dangling pending commit for {mls_group_id} (never landed) to avoid a phantom-epoch merge"
-                    );
-                    let _ = group.clear_pending_commit(&store_only(db.conn()));
-                }
+            if clear_dangling_commit(db.conn(), mls_group_id, generation) {
+                crate::diag!(
+                    "[mls] process_pending_commits: cleared a dangling pending commit for {mls_group_id} (never landed) to avoid a phantom-epoch merge"
+                );
             }
         }
     }
@@ -1639,7 +1918,8 @@ async fn process_one_generation<'h>(
     // Only on an ingesting pass: adoption deletes the predecessor's keys.
     // And only when the bound (#1041) allows it.
     let bound_allows_hop = bound.is_none_or(|b| b.allows_generation_beyond(generation));
-    if on_epoch.is_some() && bound_allows_hop {
+    // #2174: adopting a successor discards this lineage's keys, held envelopes included.
+    if on_epoch.is_some() && bound_allows_hop && !held {
         if let Some(new_generation) =
             maybe_advance_generation(state, mls_group_id, user_id, generation).await
         {
@@ -1657,7 +1937,7 @@ async fn process_one_generation<'h>(
     }
 
     // GroupInfo durability backstop: also heals a dropped create-time publish.
-    ensure_group_info_published(state, mls_group_id).await;
+    ensure_group_info_published(state, mls_group_id, group_info_head).await;
 
     // Pin-key durability backstop (#99): publish a fresh wrap if the epoch moved past it.
     crate::commands::pinned_messages::maybe_rewrap_pin_key(state, mls_group_id).await;
@@ -1669,13 +1949,22 @@ async fn process_one_generation<'h>(
     }
 
     // Recover if the group is gone OR a commit asked us to (#680), so a wedge is never mistaken for caught-up.
-    let group_exists = {
+    // A full load (#2158): rows whose tree is missing are no group and recover; rows that
+    // cannot be read hold, whatever the replay asked for.
+    let (group_exists, unreadable) = {
         let guard = state.local_db.lock().await;
-        guard.as_ref().is_some_and(|db| {
-            load_stored_group_at(db.conn(), mls_group_id, generation).is_some()
-        })
+        match guard.as_ref().map(|db| load_stored_group_at(db.conn(), mls_group_id, generation)) {
+            Some(StoredGroup::Loaded(_)) => (true, false),
+            Some(StoredGroup::Unreadable(_)) => (false, true),
+            Some(StoredGroup::Absent) | None => (false, false),
+        }
     };
-    if !group_exists || recover.is_some() {
+    if unreadable {
+        crate::diag!(
+            "[mls] process_pending_commits: {mls_group_id} generation {generation} cannot be \
+             read — holding instead of recovering"
+        );
+    } else if !group_exists || recover.is_some() {
         // Unless revoked or removed (fuzzer finding #2).
         // Re-read the gates: a commit may just have removed us.
         let gates = super::ds_reads::conversation_snapshot(
@@ -1724,6 +2013,55 @@ async fn process_one_generation<'h>(
     Ok(false)
 }
 
+/// Clear a commit left staged by an interrupted submit (#411); whether one was cleared.
+///
+/// The head says whether one is staged (#2158); only then is the group loaded. A group that
+/// does not load is left exactly as it is.
+pub(super) fn clear_dangling_commit(
+    conn: &rusqlite::Connection,
+    mls_group_id: &str,
+    generation: i64,
+) -> bool {
+    if !GroupHead::read(conn, mls_group_id, generation).is_some_and(GroupHead::pending_commit) {
+        return false;
+    }
+    let StoredGroup::Loaded(mut group) = load_stored_group_at(conn, mls_group_id, generation) else {
+        return false;
+    };
+    if group.pending_commit().is_none() {
+        return false;
+    }
+    group.clear_pending_commit(&store_only(conn)).is_ok()
+}
+
+/// What this device stores above lineage `generation`, nearest first (#454 P4, #2158).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Successor {
+    /// Nothing stored above it.
+    None,
+    /// A readable successor at this generation, from a Welcome.
+    Stored(i64),
+    /// A successor at this generation cannot be read: no hop of any kind.
+    Unreadable(i64),
+}
+
+/// The nearest stored successor of lineage `generation`, within [`MAX_GENERATION_HOPS`].
+/// An unreadable one, wherever it sits before the first readable one, stops the hop.
+pub(super) fn stored_successor(
+    conn: &rusqlite::Connection,
+    mls_group_id: &str,
+    generation: i64,
+) -> Successor {
+    for successor in (1..=MAX_GENERATION_HOPS as i64).map(|hop| generation + hop) {
+        match load_stored_group_at(conn, mls_group_id, successor) {
+            StoredGroup::Loaded(_) => return Successor::Stored(successor),
+            StoredGroup::Absent => {}
+            StoredGroup::Unreadable(_) => return Successor::Unreadable(successor),
+        }
+    }
+    Successor::None
+}
+
 /// Adopt a newer suite generation for `mls_group_id` if one exists.
 ///
 /// Two ways a device learns it has been migrated, tried in order:
@@ -1742,9 +2080,18 @@ async fn maybe_advance_generation(
     let stored_successor = {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref()?;
-        (1..=MAX_GENERATION_HOPS as i64)
-            .map(|hop| generation + hop)
-            .find(|g| load_stored_group_at(db.conn(), mls_group_id, *g).is_some())
+        match stored_successor(db.conn(), mls_group_id, generation) {
+            Successor::Stored(successor) => Some(successor),
+            Successor::None => None,
+            // No hop past rows this build cannot read (#2158), not even by external join.
+            Successor::Unreadable(successor) => {
+                crate::diag!(
+                    "[mls] process_pending_commits: {mls_group_id} generation {successor} \
+                     cannot be read — staying on {generation}"
+                );
+                return None;
+            }
+        }
     };
     if let Some(successor) = stored_successor {
         // Confirm against the log: a migration that lost its CAS leaves a group on a generation that never opened.
@@ -1834,8 +2181,6 @@ pub(super) async fn adopt_generation_locked(
 pub(super) enum RecoverReason {
     /// The stored group is gone (never built, or already deleted).
     GroupMissing,
-    /// The stored group failed to load from storage.
-    GroupLoadFailed,
     /// The commit bytes did not TLS-deserialize (corrupt / truncated row).
     MalformedCommit,
     /// The deserialized message was not a protocol message.
@@ -1872,6 +2217,8 @@ pub(super) enum CommitApply {
     },
     /// Must rebuild; `apply_one_commit` already deleted the local group.
     Recover(RecoverReason),
+    /// The stored group cannot be read (#2158): nothing applied, nothing deleted; the pass holds.
+    Unreadable,
 }
 
 /// Map an openmls `process_message` error to the recovery it warrants.
@@ -1933,15 +2280,16 @@ where
     C: openmls_traits::crypto::OpenMlsCrypto + openmls_traits::random::OpenMlsRand,
 {
     let group_id = super::generation::mls_group_id(mls_group_id, generation);
-    let mut group = match MlsGroup::load(provider.storage(), &group_id) {
-        Ok(Some(g)) => g,
-        Ok(None) => {
+    let mut group = match StoredGroup::read(provider.storage(), &group_id) {
+        StoredGroup::Loaded(g) => g,
+        StoredGroup::Absent => {
             crate::diag!("[mls] process_pending_commits: no local group for {mls_group_id} gen {generation} at epoch {commit_epoch} — recovering via external-join");
             return CommitApply::Recover(RecoverReason::GroupMissing);
         }
-        Err(e) => {
-            crate::diag!("[mls] process_pending_commits: mls load failed for {mls_group_id}: {e} — recovering via external-join");
-            return CommitApply::Recover(RecoverReason::GroupLoadFailed);
+        // Held, never rebuilt (#2158).
+        StoredGroup::Unreadable(why) => {
+            crate::diag!("[mls] process_pending_commits: {mls_group_id} gen {generation} cannot be read ({why}) — holding at epoch {commit_epoch}");
+            return CommitApply::Unreadable;
         }
     };
 
@@ -2137,7 +2485,20 @@ async fn report_uncertified_leaves(
     mls_group_id: &str,
     user_id: &str,
     flagged: Vec<(AddedLeaf, i64, String, FlagKind)>,
+    heal_pending: Option<super::cert_heal::HealHandle>,
 ) {
+    // #2185: verdicts made on rows read while the unlock's cert heal was running are taken
+    // again after it, so a cert the heal fixed neither alarms nor evicts.
+    let flagged = match heal_pending {
+        Some(heal) => {
+            heal.await;
+            reverify_flagged(state, user_id, flagged).await
+        }
+        None => flagged,
+    };
+    if flagged.is_empty() {
+        return;
+    }
     for (leaf, epoch, reason, kind) in &flagged {
         // #1127: an `Unverifiable` leaf is not evidence; alarming would let a committer manufacture alarms.
         if !kind.alarms() {
@@ -2161,6 +2522,29 @@ async fn report_uncertified_leaves(
         mls_group_id.to_string(),
         user_id.to_string(),
     ));
+}
+
+/// [`report_uncertified_leaves`]' second look: each flagged leaf against a freshly loaded
+/// directory. A directory that cannot be loaded keeps every flag (fail closed).
+async fn reverify_flagged(
+    state: &Arc<AppState>,
+    user_id: &str,
+    flagged: Vec<(AddedLeaf, i64, String, FlagKind)>,
+) -> Vec<(AddedLeaf, i64, String, FlagKind)> {
+    let mut users: Vec<String> = flagged.iter().map(|(leaf, ..)| leaf.user_id.clone()).collect();
+    users.sort();
+    users.dedup();
+    let Ok(directory) = super::reconcile::load_pinned_identities(state, &users, user_id).await else {
+        return flagged;
+    };
+    flagged
+        .into_iter()
+        .filter_map(|(leaf, epoch, _, _)| {
+            let verdict =
+                directory.leaf_verdict(&leaf.user_id, &leaf.device_id, &leaf.signature_key, leaf.scheme);
+            flag_for(verdict).map(|(reason, kind)| (leaf, epoch, reason, kind))
+        })
+        .collect()
 }
 
 /// One `uncertified_mls_leaf` `security_event` (shown on the Security page); best-effort.
@@ -2224,31 +2608,77 @@ fn eviction_reconcile(
 
 /// Report this device's `(generation, epoch)` to the DS as the retention high-water (#539).
 ///
-/// Detached so a slow DS never holds the MLS lock; best-effort.
+/// Detached so a slow DS never holds the MLS lock; best-effort. Posted only when the pair moved
+/// past what the DS last took from this device for this group, or that was a day ago (#2160):
+/// the DS write is a forward-only upsert, so a repeat changes nothing, and the daily refresh
+/// bounds a DS row that went missing. The cache starts empty (every launch and unlock reports
+/// at least once).
 async fn report_applied_epoch(state: &Arc<AppState>, mls_group_id: &str, user_id: &str) {
     // A PAIR, compared lexicographically (#454 P4), so a migrated device does not look regressed.
     let head = {
         let guard = state.local_db.lock().await;
         guard.as_ref().and_then(|db| {
             let generation = local_generation(db.conn(), mls_group_id);
-            load_stored_group_at(db.conn(), mls_group_id, generation)
-                .map(|g| (generation, g.epoch().as_u64()))
+            match load_stored_group_at(db.conn(), mls_group_id, generation) {
+                StoredGroup::Loaded(g) => Some((generation, g.epoch().as_u64())),
+                StoredGroup::Absent | StoredGroup::Unreadable(_) => None,
+            }
         })
     };
-    if let Some((generation, epoch)) = head {
-        let state = Arc::clone(state);
-        let conversation_id = mls_group_id.to_string();
-        let user_id = user_id.to_string();
-        tokio::spawn(async move {
-            super::ds_client::ds_report_commit_since(
-                &state,
-                &conversation_id,
-                &user_id,
-                generation,
-                epoch as i64,
-            )
-            .await;
-        });
+    let Some((generation, epoch)) = head else {
+        return;
+    };
+    let Some(device_id) = state.device_id.lock().await.clone() else {
+        return;
+    };
+    let key = (device_id, mls_group_id.to_string());
+    let last = state
+        .retention_reported
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&key)
+        .copied();
+    if !retention_report_due(last, (generation, epoch), std::time::Instant::now()) {
+        return;
+    }
+    let task_state = Arc::clone(state);
+    let user_id = user_id.to_string();
+    // Tracked (`spawn_background`), so a host that settles waits for it.
+    state.spawn_background(async move {
+        let state = task_state;
+        let taken = super::ds_client::ds_report_commit_since(
+            &state,
+            &key.1,
+            &user_id,
+            generation,
+            epoch as i64,
+        )
+        .await;
+        // Only a report the DS took counts, and the cache only ever moves forward.
+        if taken {
+            let mut cache = state.retention_reported.lock().unwrap_or_else(|e| e.into_inner());
+            let reported = ((generation, epoch), std::time::Instant::now());
+            let entry = cache.entry(key).or_insert(reported);
+            if reported.0 >= entry.0 {
+                *entry = reported;
+            }
+        }
+    });
+}
+
+/// How long a reported high-water is trusted before it is reported again unchanged (#2160).
+pub(super) const RETENTION_REPORT_REFRESH: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// Whether the retention high-water is due (#2160): never reported (since this process started,
+/// or the last lock), moved past the last report the DS took, or that report is a day old.
+pub(super) fn retention_report_due(
+    last: Option<((i64, u64), std::time::Instant)>,
+    head: (i64, u64),
+    now: std::time::Instant,
+) -> bool {
+    match last {
+        None => true,
+        Some((reported, at)) => head > reported || now.saturating_duration_since(at) >= RETENTION_REPORT_REFRESH,
     }
 }
 
@@ -2265,11 +2695,14 @@ pub async fn process_pending_commits(
     crate::commands::messages::catch_up_mls_group_interleaved(state, &mls_group_id, &user_id).await
 }
 
-/// Check whether an MLS group exists in the local database.
+/// Check whether an MLS group is held in the local database: stored AND readable.
+///
+/// A group this build cannot read is `false` here, and every path that would act on that
+/// (replay, external join, Welcome, forget) holds it as is on its own (#2158).
 ///
 /// Use this, not `try_mls_encrypt(..).is_none()`, which is also `None` while a commit is staged (#1079).
 pub fn has_local_group(conn: &rusqlite::Connection, conversation_id: &str) -> bool {
-    load_stored_group(conn, conversation_id).is_some()
+    matches!(load_stored_group(conn, conversation_id), StoredGroup::Loaded(_))
 }
 
 /// Try to encrypt `plaintext` with the MLS group for `conversation_id`.
@@ -2329,8 +2762,10 @@ pub fn try_mls_decrypt_why(
     conversation_id: &str,
     ciphertext: &[u8],
 ) -> std::result::Result<(Vec<u8>, String), DecryptFailure> {
-    let Some(mut decryptor) = MlsDecryptor::open(conn, conversation_id) else {
-        return Err(DecryptFailure::no_local_group());
+    let mut decryptor = match MlsDecryptor::open(conn, conversation_id) {
+        Ok(decryptor) => decryptor,
+        Err(NoDecryptor::NoGroup) => return Err(DecryptFailure::no_local_group()),
+        Err(NoDecryptor::Unreadable) => return Err(DecryptFailure::group_unreadable()),
     };
     decryptor.decrypt(ciphertext)
 }
@@ -2342,6 +2777,8 @@ pub fn try_mls_decrypt_why(
 pub enum DecryptFailureKind {
     /// This device holds no group for the conversation (never joined, or forgotten).
     NoLocalGroup,
+    /// A group is stored and cannot be read (#2158); it is held, not "no group".
+    GroupUnreadable,
     /// The bytes do not TLS-deserialize as an MLS message.
     Malformed,
     /// An MLS message, but not a protocol message (a Welcome, GroupInfo or KeyPackage).
@@ -2391,6 +2828,7 @@ impl DecryptFailureKind {
     pub fn as_str(self) -> &'static str {
         match self {
             DecryptFailureKind::NoLocalGroup => "no local group",
+            DecryptFailureKind::GroupUnreadable => "local group unreadable",
             DecryptFailureKind::Malformed => "malformed bytes",
             DecryptFailureKind::NotAProtocolMessage => "not a protocol message",
             DecryptFailureKind::ForeignLineage => "foreign lineage",
@@ -2429,6 +2867,15 @@ impl DecryptFailure {
     pub fn no_local_group() -> Self {
         Self {
             kind: DecryptFailureKind::NoLocalGroup,
+            sealed_at: None,
+            group_at: None,
+        }
+    }
+
+    /// A group is stored for the conversation and cannot be read (#2158).
+    pub fn group_unreadable() -> Self {
+        Self {
+            kind: DecryptFailureKind::GroupUnreadable,
             sealed_at: None,
             group_at: None,
         }
@@ -2497,19 +2944,35 @@ pub(super) fn classify_decrypt_error<S>(e: &ProcessMessageError<S>) -> DecryptFa
 /// **Safe:** decrypting mutates only the secret tree, which openmls persists inside `process_message`, so a held group equals a reloaded one.
 ///
 /// **Must NOT span a commit**: one per `on_epoch` firing, dropped before the next commit.
+/// Why [`MlsDecryptor::open`] has nothing to open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoDecryptor {
+    /// No group is stored for the conversation.
+    NoGroup,
+    /// A group is stored and cannot be read (#2158): its epoch is not reached, nothing is
+    /// recorded against it.
+    Unreadable,
+}
+
 pub struct MlsDecryptor<'a> {
     provider: PollisProvider<'a>,
     group: MlsGroup,
 }
 
 impl<'a> MlsDecryptor<'a> {
-    /// Load the conversation's live group, or `None` when this device has none.
-    pub fn open(conn: &'a rusqlite::Connection, conversation_id: &str) -> Option<Self> {
-        let group = load_stored_group(conn, conversation_id)?;
-        Some(Self {
-            provider: PollisProvider::new(conn),
-            group,
-        })
+    /// Load the conversation's live group, or say why there is none to open.
+    pub fn open(
+        conn: &'a rusqlite::Connection,
+        conversation_id: &str,
+    ) -> std::result::Result<Self, NoDecryptor> {
+        match load_stored_group(conn, conversation_id) {
+            StoredGroup::Loaded(group) => Ok(Self {
+                provider: PollisProvider::new(conn),
+                group,
+            }),
+            StoredGroup::Absent => Err(NoDecryptor::NoGroup),
+            StoredGroup::Unreadable(_) => Err(NoDecryptor::Unreadable),
+        }
     }
 
     /// The `(generation, epoch)` the loaded group sits at.
@@ -2753,5 +3216,27 @@ mod flag_kind_tests {
     fn only_uncertified_alarms() {
         assert!(FlagKind::Uncertified.alarms());
         assert!(!FlagKind::Unverifiable.alarms());
+    }
+}
+
+#[cfg(test)]
+mod retention_report_tests {
+    use super::{retention_report_due, RETENTION_REPORT_REFRESH};
+    use std::time::{Duration, Instant};
+
+    /// #2160: a repeat of the last report the DS took is skipped; a move, a day's age, or no
+    /// memory at all (a restart, a lock) reports.
+    #[test]
+    fn the_high_water_is_reported_when_it_moves_or_ages() {
+        let now = Instant::now();
+        assert!(retention_report_due(None, (0, 3), now), "nothing remembered: report");
+        let fresh = Some(((0, 3), now));
+        assert!(!retention_report_due(fresh, (0, 3), now), "unmoved: skip");
+        assert!(!retention_report_due(fresh, (0, 2), now), "behind what the DS took: skip");
+        assert!(retention_report_due(fresh, (0, 4), now), "an epoch on: report");
+        assert!(retention_report_due(fresh, (1, 0), now), "a new lineage: report");
+        let later = now + RETENTION_REPORT_REFRESH;
+        assert!(retention_report_due(fresh, (0, 3), later), "a day on: report again");
+        assert!(!retention_report_due(fresh, (0, 3), later - Duration::from_secs(1)));
     }
 }

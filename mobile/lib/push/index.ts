@@ -3,6 +3,7 @@
 import { AppState, Platform, Linking } from "react-native";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
+import * as Application from "expo-application";
 import { invoke } from "../native";
 import i18n from "../../i18n";
 import { readPayloadRouting } from "./routing";
@@ -64,6 +65,26 @@ async function ensureAndroidChannel(): Promise<void> {
   });
 }
 
+/**
+ * The iOS simulator's APNs token is a sandbox one, but a simulator build carries no provisioning
+ * profile for Expo to read `aps-environment` from, so Expo would register it as production and the
+ * push would never reach the simulator (#2231). Compile-time on the native side: a device build
+ * never answers SIMULATOR, so devices keep Expo's own detection.
+ */
+async function isIosSimulator(): Promise<boolean> {
+  if (Platform.OS !== "ios") {
+    return false;
+  }
+  try {
+    return (
+      (await Application.getIosApplicationReleaseTypeAsync()) ===
+      Application.ApplicationReleaseType.SIMULATOR
+    );
+  } catch {
+    return false;
+  }
+}
+
 // Our own token requests, so their echo on the token event is not taken for a rotation (#1610).
 const tokenEcho = createTokenEchoFilter();
 
@@ -82,7 +103,9 @@ const registrar = createPushRegistrar({
     }
     const devicePushToken = await Notifications.getDevicePushTokenAsync();
     tokenEcho.noteOwn(String(devicePushToken.data));
-    return (await Notifications.getExpoPushTokenAsync({ projectId, devicePushToken })).data;
+    // `development: false` leaves Expo's own detection in place.
+    const development = await isIosSimulator();
+    return (await Notifications.getExpoPushTokenAsync({ projectId, devicePushToken, development })).data;
   },
   register: async (userId, token) => {
     await invoke("register_push_token", {
