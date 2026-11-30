@@ -469,6 +469,22 @@ against Turso (`patches/libsql`'s `hrana/`). Two kinds of test cover that path:
 
   (`POLLIS_SQLD` defaults to `~/.turso/sqld`; any sqld 0.24.) Unlike Turso, sqld
   enforces foreign keys, so a fixture there must insert parents first.
+- **The whole DS suite over sqld** (#2216, by hand, not in CI):
+
+  ```bash
+  POLLIS_DS_TESTS_OVER_SQLD=1 POLLIS_SQLD=$(command -v sqld) cargo test -p pollis-delivery -- --test-threads=4
+  ```
+
+  Every `common::TempDb` becomes a fresh sqld reached over hrana instead of a
+  local file. Two things differ from the local path, both test-only. First, hrana
+  refuses `PRAGMA busy_timeout`, so the tests that set one skip it when
+  `TempDb::is_remote()` (the server serializes writers itself). Second, sqld
+  enforces the foreign keys every deployment leaves off, and a per-connection
+  `PRAGMA foreign_keys=OFF` does not survive over hrana (each autocommit
+  statement gets a fresh stream). So this mode applies the schema without its
+  `REFERENCES` clauses (`db::apply_schema::without_foreign_keys`). The production
+  DS never applies the schema, and nothing outside this mode changes. Keep the
+  thread count modest: every test starts its own sqld.
 
 ## Contract tests that fail at COMPILE time
 
