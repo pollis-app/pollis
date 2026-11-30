@@ -5,9 +5,9 @@ appId: ${MAESTRO_APP_ID}
 # This subflow REFUSES to pass without reproducing the race: before Send is
 # tapped for message 2, message 1 must still be on screen as sending. If the
 # first send already finished, the steps after it prove nothing, so the
-# assertion fails the run instead. The caller makes the first send slow: a
-# fresh group's MLS setup, or a slowed network on Android
-# (scripts/maestro-rapid-send.sh).
+# assertion fails the run instead. The caller makes the first send slow with
+# a slowed network (flows/rapid-send.yaml; scripts/maestro-rapid-send.sh on
+# Android).
 #
 # Before every Send the button must be on screen, not under the keyboard: each
 # send re-renders the chat, and on Android a Reanimated settled-props race used

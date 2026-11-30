@@ -9,7 +9,8 @@ use std::sync::Arc;
 use anyhow::Result;
 use pollis_core::commands::dm::{list_dm_channels, list_dm_requests, DmChannel};
 use pollis_core::commands::groups::{
-    get_group_members, list_user_groups_with_channels, GroupMember, GroupWithChannels,
+    get_group_members, get_pending_invites, list_user_groups_with_channels, GroupMember,
+    GroupWithChannels, PendingInvite,
 };
 use pollis_core::commands::messages::{
     get_channel_messages, get_dm_messages, get_reactions_for_messages, list_thread_summaries,
@@ -23,12 +24,13 @@ pub const DEFAULT_PAGE: i64 = 50;
 
 /// Every conversation a user participates in, in one snapshot: the groups (each
 /// carrying its channels), accepted DMs and pending DM requests, which the sync loop must
-/// process too.
+/// process too, plus the group invites waiting on this user (not conversations yet).
 #[derive(Debug, Clone)]
 pub struct ConversationTree {
     pub groups: Vec<GroupWithChannels>,
     pub dm_channels: Vec<DmChannel>,
     pub dm_requests: Vec<DmChannel>,
+    pub invites: Vec<PendingInvite>,
 }
 
 impl ConversationTree {
@@ -67,10 +69,12 @@ pub async fn load_conversations(state: &Arc<AppState>, user_id: &str) -> Result<
     drop_voice_channels(&mut groups);
     let dm_channels = list_dm_channels(user_id.to_string(), state).await?;
     let dm_requests = list_dm_requests(user_id.to_string(), state).await?;
+    let invites = get_pending_invites(user_id.to_string(), state).await?;
     Ok(ConversationTree {
         groups,
         dm_channels,
         dm_requests,
+        invites,
     })
 }
 
@@ -193,6 +197,7 @@ mod tests {
             groups: vec![],
             dm_channels: vec![],
             dm_requests: vec![],
+            invites: vec![],
         };
         assert!(tree.is_empty());
         assert_eq!(tree.len(), 0);
@@ -230,6 +235,7 @@ mod tests {
             groups,
             dm_channels: vec![],
             dm_requests: vec![],
+            invites: vec![],
         };
         assert_eq!(
             tree.conversation_ids(),

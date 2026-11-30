@@ -18,6 +18,8 @@ mobile/scripts/maestro-run.sh                  gate
 mobile/scripts/maestro-app-id.sh               gate
 mobile/scripts/maestro-media.sh                gate media-viewer media-recovery message-media-grid composer-attachments sensitive-media
 mobile/scripts/maestro-locale-smoke.sh         locale-smoke
+mobile/scripts/slow-proxy.py                   rapid-send
+mobile/.maestro/scripts/slow-network.js        rapid-send
 mobile/.maestro/setup/*                        gate
 mobile/.maestro/areas.txt                      gate
 mobile/.maestro/fixtures/*                     media-viewer media-recovery message-media-grid composer-attachments sensitive-media vault-swipe custom-emoji profile-photo

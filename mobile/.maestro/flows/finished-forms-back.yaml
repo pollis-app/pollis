@@ -30,6 +30,13 @@ tags:
 - takeScreenshot: finished-forms-01-created
 
 # A page pushed now backs out to the tab, not to the finished form.
+# Wait for the channel list to settle first (#2230): while it shows "Loading
+# channels…" the Members row sits higher, and the tap lands where the row was
+# once "No channels." pushes it down.
+- extendedWaitUntil:
+    visible:
+      id: "group-panel-no-channels"
+    timeout: 30000
 - tapOn:
     id: "row-group-members"
 - assertVisible:

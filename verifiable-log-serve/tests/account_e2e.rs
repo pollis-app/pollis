@@ -246,3 +246,45 @@ fn absent_account_tree_warns_and_commit_log_still_passes() {
 
     server.shutdown();
 }
+
+/// #2206: an account tree whose `entries.json` is over ureq's old 10 MB `into_string` cap still
+/// verifies over HTTP. Dev's real file passed 10 MB at about 5,000 accounts with 1,312-byte
+/// ML-DSA-44 keys; fewer, oversized keys reach the same size without 5,000 per-entry fetches.
+#[test]
+fn account_tree_over_ten_megabytes_verifies() {
+    const USERS: i64 = 500;
+    let rows: Vec<AccountKeyRow> = (1..=USERS)
+        .map(|seq| AccountKeyRow {
+            seq,
+            user_id: format!("u-{seq:05}"),
+            identity_version: 1,
+            account_id_pub: hex::encode(vec![(seq % 251) as u8; 12 * 1024]),
+        })
+        .collect();
+
+    let dir = tempfile::tempdir().unwrap();
+    generate_commit_tree(dir.path());
+    let builder_bundle = build_account_bundle(&rows, &signing_key(), TS).unwrap();
+    layout::generate_account(&to_serve_bundle(&builder_bundle), dir.path()).unwrap();
+
+    let entries = dir.path().join("v1").join("account-keys").join("entries.json");
+    let size = std::fs::metadata(&entries).unwrap().len();
+    assert!(size > 10 * 1024 * 1024, "entries.json is only {size} bytes");
+
+    let server = DevServer::spawn(dir.path().to_path_buf(), 0).unwrap();
+
+    let report = remote::verify_remote(&server.base_url()).unwrap();
+    assert!(report.ok, "both trees should verify; checks: {:?}", report.checks);
+    assert!(report
+        .checks
+        .iter()
+        .any(|(passed, label)| *passed && label.starts_with("account-keys:")));
+
+    let user = account::verify_account(&server.base_url(), "u-00321").unwrap();
+    assert!(user.found);
+    assert!(user.chain_valid, "violations: {:?}", user.violations);
+    assert_eq!(user.keys.len(), 1);
+    assert!(user.keys[0].included);
+
+    server.shutdown();
+}

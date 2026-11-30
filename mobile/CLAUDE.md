@@ -1828,7 +1828,8 @@ Current state:
   on a slowed network, and the burst subflow fails unless message 1 is still
   sending when Send is tapped for message 2. It failed exactly there on the
   pre-#1636 build and passed all five parts after. `flows/rapid-send.yaml` is
-  the iOS path, timed by a fresh group's slow first send, with the same guard.
+  the iOS path, the same steps on the same proxy (#2220; `maestro-run.sh`
+  routes the simulator through it, the flow slows it around the bursts).
   `tests/rapid-send.test.ts` pins the hook and the guard. Never gate the chat
   composer on `isPending` again. **One tap, one send (#2099):** `Composer`
   owns the Send tap through `lib/composerSubmit.ts`. It hands `onSend(text)`

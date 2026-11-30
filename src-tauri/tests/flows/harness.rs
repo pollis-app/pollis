@@ -46,11 +46,9 @@ pub(crate) async fn world() -> &'static TestWorld {
             let mut config = Config::for_test().expect("Config::for_test");
 
             // Process-unique, so stale DB files can't leak between runs.
-            let tmp = tempfile::tempdir().expect("tempdir");
-            // Kept for the process; dropping it mid-test would delete open DBs.
-            let path = tmp.keep();
+            let path = data_dir();
             // Not `std::env::set_var`: mutating the env with other threads running is a data race (#923).
-            pollis_core::db::local::set_data_dir(&path);
+            pollis_core::db::local::set_data_dir(path);
 
             let remote_db_path = path.join("test_turso.db");
             let remote = Arc::new(
@@ -90,6 +88,76 @@ pub(crate) async fn world() -> &'static TestWorld {
             TestWorld { remote, log, config }
         })
         .await
+}
+
+/// Names the harness's data dir in TMPDIR, followed by the owning pid (#2215).
+const DATA_DIR_PREFIX: &str = "pollis-flows-";
+
+/// The process's data dir, removed by [`remove_data_dir`] when the process exits.
+static DATA_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// The process's data dir (a run leaves ~2.6 GB in it, #2215), created on first use.
+/// Kept for the process, since dropping it mid-test would delete open DBs, and removed
+/// at exit, failed or panicked tests included: libtest catches a test's panic and
+/// returns or `exit`s, and both run `atexit` handlers. A run that dies without exiting
+/// (SIGKILL, Ctrl-C) leaves its dir, and the next run's [`sweep_dead_runs`] removes it.
+pub(crate) fn data_dir() -> &'static std::path::Path {
+    DATA_DIR.get_or_init(|| {
+        let tmp = std::env::temp_dir();
+        sweep_dead_runs(&tmp);
+        let path = tempfile::Builder::new()
+            .prefix(&format!("{DATA_DIR_PREFIX}{}-", std::process::id()))
+            .tempdir_in(&tmp)
+            .expect("tempdir")
+            .keep();
+        // SAFETY: registers a plain `extern "C" fn` that only reads a set `OnceLock`.
+        unsafe {
+            libc::atexit(remove_data_dir);
+        }
+        path
+    })
+}
+
+extern "C" fn remove_data_dir() {
+    if let Some(path) = DATA_DIR.get() {
+        // A background thread can still be writing a file into it, so retry a few times.
+        for _ in 0..5 {
+            if std::fs::remove_dir_all(path).is_ok() || !path.exists() {
+                return;
+            }
+        }
+        eprintln!("[harness] could not remove {}", path.display());
+    }
+}
+
+/// Removes every harness data dir in `tmp` whose owning process is gone.
+fn sweep_dead_runs(tmp: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(tmp) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(pid) = name
+            .to_str()
+            .and_then(|n| n.strip_prefix(DATA_DIR_PREFIX))
+            .and_then(|rest| rest.split('-').next())
+            .and_then(|pid| pid.parse::<libc::pid_t>().ok())
+        else {
+            continue;
+        };
+        if !pid_is_alive(pid) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// `kill(pid, 0)` probes without signalling; EPERM means alive but someone else's.
+fn pid_is_alive(pid: libc::pid_t) -> bool {
+    // SAFETY: signal 0 performs only the existence and permission check.
+    if unsafe { libc::kill(pid, 0) } == 0 {
+        return true;
+    }
+    std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
 /// One-shot fault menu for the in-process Delivery Service.
