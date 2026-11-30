@@ -60,7 +60,10 @@
     // Mobile OTA updates (#1250): the one channel /updates/ answers for. A
     // build sends it as `expo-channel-name` (mobile/app.config.js); any other
     // value gets a 400.
-    "OTA_CHANNEL": "production"
+    "OTA_CHANNEL": "production",
+    // #2112: new uploads are shared objects (v2, deduplicated). Every client the
+    // policy minimum admits reads v2 references (#2109).
+    "POLLIS_DS_SHARED_ATTACHMENTS": "on"
   },
   // Mobile OTA updates (#1250, worker/updates.ts): the Worker serves
   // api.pollis.com/updates/ straight from the public release bucket, under its
