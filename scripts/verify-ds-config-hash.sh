@@ -11,15 +11,16 @@
 # A deploy can roll the image while the container keeps an older environment. The Worker compares
 # the reported hash on the requests it handles and restarts a stale container
 # (worker/container-env.ts), so this script's own requests trigger that restart. It retries until
-# WINDOW_SECONDS (as verify-client-policy.sh, sized to measured container cold starts) and fails
-# if the hashes still differ, so a deploy never reports success on an old environment.
+# WINDOW_SECONDS and fails if the hashes still differ, so a deploy never reports success on an old
+# environment. The window is 10 minutes, as for the SHA check: on dev, a deployed var change was
+# answered with the old hash for ~280s before the restarted container reported the new one.
 #
 # EXPECTED_OVERRIDE replaces the expected hash, to show by hand that a mismatch is caught.
 set -uo pipefail
 
 ENVIRONMENT="${1:?usage: verify-ds-config-hash.sh <dev|prod> <version-url>}"
 URL="${2:?usage: verify-ds-config-hash.sh <dev|prod> <version-url>}"
-WINDOW_SECONDS="${WINDOW_SECONDS:-360}"
+WINDOW_SECONDS="${WINDOW_SECONDS:-600}"
 CURL_TIMEOUT_SECONDS="${CURL_TIMEOUT_SECONDS:-60}"
 INTERVAL_SECONDS="${INTERVAL_SECONDS:-6}"
 
