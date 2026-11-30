@@ -309,9 +309,11 @@ react / thread driven by keystrokes, focus landing on a UI-started DM, and the
 hint bar on first entry), `tests/cli_args.rs` (the real binary's `--help` /
 `--version` / no-TTY behaviour with an empty environment), and
 `tests/ui_race_e2e.rs` (the same scenario with the rendezvous points forcing
-the recipient to lose the epoch-0 external-join race), and
+the recipient to lose the epoch-0 external-join race),
 `tests/ui_invite_accept_e2e.rs` (#2269: an accepted invite's group stays in the
-sidebar when the next refresh consumes a round that started before the accept).
+sidebar when the next refresh consumes a round that started before the accept), and
+`tests/ui_stale_round_e2e.rs` (#2279: the same for a new group, a new channel, a
+started DM and an accepted DM request).
 
 ## Sync model (M2, spec §6)
 
@@ -435,7 +437,10 @@ message surfaces within a frame:
    Home) queues `Action::Refresh`; key input never blocks on a slow sync round.
 3. `Action::Refresh` takes the sync loop's newest unconsumed round and puts the tree
    it enumerated in the sidebar (preserving selection/expansion) — except a round that
-   started before an invite accept, whose tree predates the joined group (#2269) — and re-reads the open conversation's newest page,
+   started before a change the app itself just made to the tree (an accepted invite or DM
+   request, a new group, channel or DM: `refresh_tree_after_change`, #2269, #2279), whose
+   tree predates it. Entering Home does not set this, so the first round's Welcome-joined
+   groups still show — and re-reads the open conversation's newest page,
    merging it in with `merge_messages` (dedup by id, incoming wins) so scrollback and
    scroll position survive. The sync spinner advances one frame per refresh.
 4. On quit, `App::shutdown()` `cancel()`s the `SyncLoop` (letting the current round

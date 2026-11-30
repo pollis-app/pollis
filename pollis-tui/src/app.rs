@@ -149,8 +149,9 @@ pub struct App {
     sync_loop: Option<sync::SyncLoop>,
     /// The last consumed sync round; a refresh tick never issues remote queries itself.
     last_sync_round: u64,
-    /// The sidebar tree was read after a change this app made (an accepted invite): a sync round
-    /// that started before then read the tree from before the change, so it does not replace it.
+    /// The sidebar tree was read after a change this app made ([`Self::refresh_tree_after_change`]):
+    /// a sync round that started before then read the tree from before the change, so it does not
+    /// replace it.
     tree_read_after: Option<std::time::Instant>,
     /// Message pane height in rows, for page scrolling ([`Self::set_msg_viewport`]).
     msg_height: usize,
@@ -1494,7 +1495,7 @@ impl App {
         match send::accept_dm(&self.state, &user_id, dm_id).await {
             Ok(()) => {
                 self.status = Some("Request accepted.".to_string());
-                self.refresh_tree().await;
+                self.refresh_tree_after_change().await;
             }
             Err(e) => self.status = Some(format!("Couldn't accept request: {e}")),
         }
@@ -1506,8 +1507,7 @@ impl App {
         match send::accept_invite(&self.state, &user_id, &invite.id).await {
             Ok(()) => {
                 self.status = Some(format!("Joined {}.", invite.group_name));
-                self.tree_read_after = Some(std::time::Instant::now());
-                self.refresh_tree().await;
+                self.refresh_tree_after_change().await;
                 self.land_on(&invite.group_id)
             }
             Err(e) => {
@@ -1555,7 +1555,7 @@ impl App {
             Ok((done, land_on)) => {
                 self.leave_input_mode();
                 self.status = Some(done.to_string());
-                self.refresh_tree().await;
+                self.refresh_tree_after_change().await;
                 if let Some(id) = land_on {
                     return self.land_on(&id);
                 }
@@ -1632,6 +1632,15 @@ impl App {
     }
 
     /// Re-read the tree from the local DB; a failed read keeps the last-good tree.
+    /// [`Self::refresh_tree`] after a change this app just made to it (an accept, a new group,
+    /// channel or DM). A sync round already running read the tree from before the change, and
+    /// consuming it must not put that tree back (#2269, #2279). Not for entering Home: nothing
+    /// changed there, and the first round may bring groups joined by Welcome.
+    async fn refresh_tree_after_change(&mut self) {
+        self.tree_read_after = Some(std::time::Instant::now());
+        self.refresh_tree().await;
+    }
+
     async fn refresh_tree(&mut self) {
         let user_id = self.user_id();
         match data::load_conversations(&self.state, &user_id).await {

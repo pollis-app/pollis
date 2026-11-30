@@ -38,11 +38,7 @@ async fn an_accepted_invite_stays_in_the_sidebar_through_a_round_started_before_
     alice.invite(&group_id, &bob.username()).await;
 
     // B's only sync round (started on entering Home) finishes, and is left unconsumed.
-    let start = std::time::Instant::now();
-    while !bob.app().sync_round_waiting() {
-        assert!(start.elapsed() < SIDEBAR_TIMEOUT, "B's first sync round never finished");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    bob.wait_for_waiting_round(SIDEBAR_TIMEOUT).await;
     let refreshes = bob.app().home.refreshes;
 
     // B sees the invite, its only selectable row, and accepts it through the UI.
