@@ -26,5 +26,9 @@ pub use commit_log::{
 };
 pub use error::{BuilderError, Result};
 pub use source::{AccountKeyRow, CommitRow};
+
+/// Whether this build compiled the database reader (`db-source`), and with it libsql's sqlite3.
+/// A client depending on this crate asserts it is false (#2233).
+pub const READS_A_DATABASE: bool = cfg!(feature = "db-source");
 #[cfg(feature = "db-source")]
 pub use source::{connect, read_account_key_log, read_commit_log};

@@ -293,6 +293,9 @@ openmls_basic_credential = { version = "0.5", features = [
 # Turso reader pulls `libsql` back into the CLIENT through the side door, and
 # #987's whole claim ("the client holds no database credential") stops being
 # true at the dependency level even though no client code calls it.
+# That feature is also off by default there (#2233), because a default feature is
+# unified into this copy whenever the crate is built in the same cargo command;
+# `db::local` refuses to compile if it is on.
 verifiable-log-serve = { path = "../verifiable-log-serve", default-features = false }
 
 # Desktop real-time media stack — optional, pulled in by the `media` feature

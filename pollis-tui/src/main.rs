@@ -43,6 +43,12 @@ fn main() -> ExitCode {
         cli::Command::Run => {}
     }
 
+    // #2233: a build whose sqlite3 is not SQLCipher would keep an unencrypted database; refuse it.
+    if let Err(e) = pollis_core::db::local::require_sqlcipher() {
+        eprintln!("pollis: {e}");
+        return ExitCode::FAILURE;
+    }
+
     let stdin_tty = std::io::stdin().is_terminal();
     let stdout_tty = std::io::stdout().is_terminal();
     if !stdin_tty || !stdout_tty {

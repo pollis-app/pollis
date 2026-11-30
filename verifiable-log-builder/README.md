@@ -113,32 +113,32 @@ the output is deterministic.
 ```bash
 # Generate a throwaway dev keypair. VLOG_SIGNING_KEY is the 32-byte ML-DSA-44
 # seed in hex; the public key is 1312 bytes and signatures 2420.
-cargo run -p verifiable-log-builder --bin builder -- keygen
+cargo run -p verifiable-log-builder --features db-source --bin builder -- keygen
 
 # Build from a local SQLite file (no network).
 VLOG_SIGNING_KEY=<32-byte hex> \
-  cargo run -p verifiable-log-builder --bin builder -- \
+  cargo run -p verifiable-log-builder --features db-source --bin builder -- \
   build --db ./commits.db --out bundle.json --timestamp 1700000000000
 
 # Build from Turso, with the account-key tree as a second bundle.
 TURSO_DATABASE_URL=libsql://... TURSO_AUTH_TOKEN=... VLOG_SIGNING_KEY=... \
-  cargo run -p verifiable-log-builder --bin builder -- \
+  cargo run -p verifiable-log-builder --features db-source --bin builder -- \
   build --out bundle.json --account-out account-bundle.json --timestamp 1700000000000
 
 # Append the new commit-log rows to the persisted leaves, then sign over them
 # (what CI does, #1579). --seed-from-live / --seed-from <entries.json> start a
 # leaves file that does not exist yet; without one, a missing file is an error.
-cargo run -p verifiable-log-builder --bin builder -- \
+cargo run -p verifiable-log-builder --features db-source --bin builder -- \
   append-commit-log --log-db ./commits.db --leaves leaves.json --out leaves.json \
   --published-sth latest.json
 VLOG_SIGNING_KEY=<32-byte hex> \
-  cargo run -p verifiable-log-builder --bin builder -- \
+  cargo run -p verifiable-log-builder --features db-source --bin builder -- \
   build --db ./commits.db --commit-leaves leaves.json --out bundle.json \
   --timestamp 1700000000000
 
 # Build the released-binaries tree from a JSON array of BinaryRecords.
 VLOG_SIGNING_KEY=<32-byte hex> \
-  cargo run -p verifiable-log-builder --bin builder -- \
+  cargo run -p verifiable-log-builder --features db-source --bin builder -- \
   build-binaries --binaries-in records.json --out binaries-bundle.json \
   --timestamp 1700000000000
 
@@ -179,7 +179,7 @@ authorized by MLS group state (`sender_pseudonym` is recorded only).
 ## Tests
 
 ```bash
-cargo test -p verifiable-log-builder
+cargo test -p verifiable-log-builder --features db-source
 ```
 
 The suite seeds a local libSQL file (never a real database), builds a bundle and

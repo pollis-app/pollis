@@ -1,4 +1,5 @@
-//! Gate for live lazy-cache serving mode (`serve live`).
+//! Gate for live lazy-cache serving mode (`serve live`). Requires `--features live`.
+#![cfg(feature = "live")]
 
 use std::path::Path;
 use std::sync::Arc;
