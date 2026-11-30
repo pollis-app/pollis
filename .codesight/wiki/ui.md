@@ -239,9 +239,11 @@ are `frontend/src/utils/linkPreview.ts`, a byte copy at
   `useMessageBodyContext` (alias mention labels included) and drops the card in a
   request, as `chat/[id]` does. `e2e/thread-links.spec.ts`,
   `mobile/.maestro/flows/thread-links.yaml`.
-- **Message formatting (#2142).** Five styles and nothing else: `**bold**`,
-  `*italic*` / `_italic_`, `__underline__` (Discord's meaning), `~~strike~~` and
-  fenced code blocks (a line of three backticks, an optional language word, no
+- **Message formatting (#2142).** Six styles and nothing else: `**bold**`,
+  `*italic*` / `_italic_`, `__underline__` (Discord's meaning), `~~strike~~`,
+  inline code (a run of one or two backticks closed by a run of the same length,
+  unparsed inside, binding before every other style; three or more in a line stay
+  literal) and fenced code blocks (a line of three backticks, an optional language word, no
   highlighting; an unclosed fence is text). One parser per language over one case
   table: `design/messageFormat.ts` (desktop and mobile; `parseFormatting` returns a
   token tree, `stripFormatting` serves previews, `scanText` mention and link
@@ -253,9 +255,11 @@ are `frontend/src/utils/linkPreview.ts`, a byte copy at
   (`2*3*4` stays); URLs, mentions and emoji tokens are atoms. The renderers build
   elements from the tree, never HTML: desktop `MessageBody` (`strong` semibold,
   Terminal's bold the bright ink since DM Mono has no bold face; `em`, `u`, `s`; a
-  code block is a `pre` on `bg-surface`, `font-machine`, wrapping), mobile
-  `MessageBodyInline` (nested `Text`, Geist italic faces) and `MessageBodyText` (a
-  code block as its own raised box, `message-code-block`). Text runs keep mentions,
+  code block is a `pre` on `bg-surface`, `font-machine`, wrapping; inline code a
+  `code` on the same surface, `message-inline-code`), mobile
+  `MessageBodyInline` (nested `Text`, Geist italic faces; inline code a mono run on
+  `raised`) and `MessageBodyText` (a code block as its own raised box,
+  `message-code-block`). Text runs keep mentions,
   links, emoji and custom emoji inside any style; inside code nothing applies, and a
   link only in code gets no card, tile or composer preview, a mention there wakes
   no one. The stored text keeps its markers (no wire change); copying a whole

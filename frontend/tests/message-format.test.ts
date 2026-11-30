@@ -36,6 +36,9 @@ function compact(nodes: FormatNode[]): Compact[] {
     if (n.type === "code") {
       return { code: n.text, lang: n.lang };
     }
+    if (n.type === "inlineCode") {
+      return { ic: n.text };
+    }
     return { [SHORT[n.type]]: compact(n.children) };
   });
 }
