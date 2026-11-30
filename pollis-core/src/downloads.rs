@@ -74,20 +74,20 @@ pub fn mark_downloaded(path: &Path) -> Marking {
         if rc == 0 {
             return Marking::Marked;
         }
-        return Marking::Failed(format!(
+        Marking::Failed(format!(
             "setxattr com.apple.quarantine: {}",
             std::io::Error::last_os_error()
-        ));
+        ))
     }
 
     #[cfg(target_os = "windows")]
     {
         // Via `private_fs` so the source scan below can ban raw `std::fs` creation calls outright.
-        return match crate::private_fs::write(&zone_identifier_path(path), ZONE_IDENTIFIER) {
+        match crate::private_fs::write(&zone_identifier_path(path), ZONE_IDENTIFIER) {
             Ok(()) => Marking::Marked,
             // Non-NTFS destinations have no streams; the save itself succeeded.
             Err(e) => Marking::Failed(format!("write Zone.Identifier: {e}")),
-        };
+        }
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
