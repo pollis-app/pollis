@@ -895,7 +895,17 @@ const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 /// [`MAX_DOCUMENT_BYTES`] bounds its size.
 const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// A blocking HTTP agent with connect and idle timeouts, shared by every fetch path.
+/// The deadline for a whole fetch, from sending the request to the last body byte: generous
+/// enough for a [`MAX_DOCUMENT_BYTES`] document on a slow link, but a server that trickles bytes
+/// just inside [`IDLE_TIMEOUT`] cannot hold a fetch open indefinitely.
+///
+/// Enforced by [`read_body`] between reads rather than by ureq: ureq 2's own overall timeout
+/// replaces its idle (read) timeout instead of adding to it. A read in progress at the deadline
+/// still ends within [`IDLE_TIMEOUT`].
+pub(crate) const OVERALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// A blocking HTTP agent with connect and idle timeouts, shared by every fetch path. The
+/// whole-fetch deadline ([`OVERALL_TIMEOUT`]) is [`read_body`]'s.
 ///
 /// `proxy` (e.g. `socks5h://...`) routes fetches through the overlay to hide the client IP; a
 /// malformed URL is an `Err`, never a silent direct fetch.
@@ -925,14 +935,21 @@ fn build_agent_with(
 /// limit leaves room for 50x that, and still bounds what a hostile server can make us buffer.
 pub(crate) const MAX_DOCUMENT_BYTES: u64 = 512 * 1024 * 1024;
 
-/// Read a fetched document's body as text, up to [`MAX_DOCUMENT_BYTES`]. Every fetch reads its
-/// body through here, so no path keeps a smaller cap.
-pub(crate) fn read_body(resp: ureq::Response, url: &str) -> Result<String> {
-    read_body_limited(resp, url, MAX_DOCUMENT_BYTES)
+/// Read a fetched document's body as text, up to [`MAX_DOCUMENT_BYTES`], failing once
+/// [`OVERALL_TIMEOUT`] has passed since `started` (taken before the request was sent). Every
+/// fetch reads its body through here, so no path keeps a smaller cap or skips the deadline.
+pub(crate) fn read_body(resp: ureq::Response, url: &str, started: std::time::Instant) -> Result<String> {
+    read_body_within(resp, url, MAX_DOCUMENT_BYTES, started + OVERALL_TIMEOUT)
 }
 
-/// [`read_body`] with an explicit `limit`; a body over it is an error naming the limit.
-fn read_body_limited(resp: ureq::Response, url: &str, limit: u64) -> Result<String> {
+/// [`read_body`] with an explicit `limit` and `deadline`; a body over the limit is an error
+/// naming it, and so is one still arriving at the deadline.
+fn read_body_within(
+    resp: ureq::Response,
+    url: &str,
+    limit: u64,
+    deadline: std::time::Instant,
+) -> Result<String> {
     use std::io::Read;
     let too_big = || {
         ServeError::Http(format!(
@@ -945,25 +962,39 @@ fn read_body_limited(resp: ureq::Response, url: &str, limit: u64) -> Result<Stri
             return Err(too_big());
         }
     }
-    let mut body = String::new();
-    resp.into_reader()
-        .take(limit.saturating_add(1))
-        .read_to_string(&mut body)
-        .map_err(|e| ServeError::Http(format!("read body {url}: {e}")))?;
+    let mut reader = resp.into_reader().take(limit.saturating_add(1));
+    let mut body = Vec::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        if std::time::Instant::now() >= deadline {
+            return Err(ServeError::Http(format!(
+                "read body {url}: the document did not arrive within {} s",
+                OVERALL_TIMEOUT.as_secs()
+            )));
+        }
+        let n = match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(ServeError::Http(format!("read body {url}: {e}"))),
+        };
+        body.extend_from_slice(&buf[..n]);
+    }
     if body.len() as u64 > limit {
         return Err(too_big());
     }
-    Ok(body)
+    String::from_utf8(body).map_err(|e| ServeError::Http(format!("read body {url}: {e}")))
 }
 
 /// Blocking GET returning the raw body text. Used where the caller needs the
 /// bytes before deciding how to parse them (the version gate).
 pub(crate) fn fetch_text(agent: &ureq::Agent, url: &str) -> Result<String> {
+    let started = std::time::Instant::now();
     let resp = agent
         .get(url)
         .call()
         .map_err(|e| ServeError::Http(format!("GET {url}: {e}")))?;
-    read_body(resp, url)
+    read_body(resp, url, started)
 }
 
 /// Blocking GET + JSON parse. A non-2xx status, transport error, or malformed
@@ -976,8 +1007,9 @@ pub(crate) fn fetch_json<T: serde::de::DeserializeOwned>(agent: &ureq::Agent, ur
 /// Like [`fetch_text`], but a `404 Not Found` is `Ok(None)`: the document is
 /// simply not published. Any other failure is still an error.
 pub(crate) fn fetch_text_opt(agent: &ureq::Agent, url: &str) -> Result<Option<String>> {
+    let started = std::time::Instant::now();
     match agent.get(url).call() {
-        Ok(resp) => read_body(resp, url).map(Some),
+        Ok(resp) => read_body(resp, url, started).map(Some),
         Err(ureq::Error::Status(404, _)) => Ok(None),
         Err(e) => Err(ServeError::Http(format!("GET {url}: {e}"))),
     }
@@ -1002,6 +1034,10 @@ pub(crate) fn fetch_json_opt<T: serde::de::DeserializeOwned>(
 mod read_body_tests {
     use super::*;
 
+    fn far() -> std::time::Instant {
+        std::time::Instant::now() + OVERALL_TIMEOUT
+    }
+
     fn serve(body: &[u8]) -> (tempfile::TempDir, crate::DevServer) {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("doc.json"), body).unwrap();
@@ -1014,7 +1050,7 @@ mod read_body_tests {
         let (_dir, server) = serve(&[b'x'; 2048]);
         let url = format!("{}/doc.json", server.base_url());
         let resp = build_agent(None).unwrap().get(&url).call().unwrap();
-        let err = read_body_limited(resp, &url, 1024).unwrap_err().to_string();
+        let err = read_body_within(resp, &url, 1024, far()).unwrap_err().to_string();
         assert!(err.contains("larger than the 1024-byte limit"), "{err}");
         assert!(err.contains("doc.json"), "{err}");
         server.shutdown();
@@ -1025,7 +1061,7 @@ mod read_body_tests {
         let (_dir, server) = serve(&[b'x'; 1024]);
         let url = format!("{}/doc.json", server.base_url());
         let resp = build_agent(None).unwrap().get(&url).call().unwrap();
-        assert_eq!(read_body_limited(resp, &url, 1024).unwrap().len(), 1024);
+        assert_eq!(read_body_within(resp, &url, 1024, far()).unwrap().len(), 1024);
         server.shutdown();
     }
 }
@@ -1100,6 +1136,24 @@ mod timeout_tests {
         assert!(started.elapsed() < Duration::from_secs(10), "took {:?}", started.elapsed());
         assert!(err.contains("doc.json"), "{err}");
         release.send(()).unwrap();
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_download_that_trickles_inside_the_idle_timeout_fails_at_the_overall_deadline() {
+        let overall = Duration::from_secs(1);
+        // 60 chunks 100 ms apart: never quiet for long, but about 6 s in all.
+        let (url, _release, server) = trickle(60, Duration::from_millis(100), false);
+        let agent = build_agent_with(None, overall, Duration::from_secs(2)).unwrap();
+        let started = Instant::now();
+        let resp = agent.get(&url).call().unwrap();
+        let err = read_body_within(resp, &url, MAX_DOCUMENT_BYTES, started + overall)
+            .expect_err("the deadline cut it off")
+            .to_string();
+        let took = started.elapsed();
+        assert!(took >= overall && took < Duration::from_secs(4), "took {took:?}: {err}");
+        assert!(err.contains("did not arrive within"), "{err}");
+        drop(agent);
         server.join().unwrap();
     }
 }
