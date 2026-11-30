@@ -199,6 +199,16 @@ impl Driver {
         self.pump(Action::Refresh).await;
     }
 
+    /// Wait (bounded by `timeout`) until the sync loop has finished a round this driver has not
+    /// consumed; with a long cadence, that round's tree predates anything done after this.
+    pub async fn wait_for_waiting_round(&self, timeout: Duration) {
+        let start = Instant::now();
+        while !self.app.sync_round_waiting() {
+            assert!(start.elapsed() < timeout, "no sync round finished within {timeout:?}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     /// Re-read the sidebar the way entering Home does, without consuming a sync round.
     pub async fn reload_home(&mut self) {
         self.pump(Action::EnterHome).await;
