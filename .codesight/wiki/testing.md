@@ -683,8 +683,11 @@ relaunched while slowed, delivery. The shared burst subflow asserts message 1
 is still "sending" (the row's spoken label) before Send is tapped for message
 2, so the run fails instead of passing when the race was not reproduced. It
 failed at that second send on the pre-#1636 build and passed on the fix.
-`.maestro/flows/rapid-send.yaml` is the iOS path (a fresh group's slow first
-send, same guard); its timing on iOS is not proven.
+`.maestro/flows/rapid-send.yaml` is the iOS path, the same steps on the same
+proxy (#2220): `maestro-run.sh` routes the simulator through it with
+`HTTPS_PROXY` in the simulator's launchd environment (the `slow-network` tag),
+and the flow slows and restores it itself (`.maestro/scripts/slow-network.js`).
+A fresh group's first send is no longer slow enough to hold the race.
 One draft, one send (#2099): the core half is
 `one_message_id_handed_over_concurrently_is_delivered_once` in `flows/outbox.rs`
 (one id handed to two sends, a Retry and a drain at once: one envelope, one
