@@ -1,10 +1,32 @@
 appId: ${MAESTRO_APP_ID}
 ---
-# Account → Diagnostics shows the core's line for an ACCEPTED push-token register
+# Notifications on, then Account → Diagnostics shows the core's line for an ACCEPTED push-token register
 # (#2219) and none for a refused one. The screen reads the log once on open, so it
 # is reopened until the register (sign-in-time, async) has landed.
 - tapOn:
     id: "tab-self"
+# Grant notifications the way a user does (a reinstall starts without the
+# permission); the grant registers the token at once.
+- tapOn:
+    id: "row-self-notifications"
+- runFlow:
+    when:
+      visible:
+        id: "toggle-notifications"
+        checked: false
+    commands:
+      - tapOn:
+          id: "toggle-notifications"
+      - tapOn:
+          text: "Allow"
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: "toggle-notifications"
+            checked: true
+          timeout: 10000
+- tapOn:
+    id: "btn-back"
 - retry:
     maxRetries: 4
     commands:
