@@ -23,6 +23,10 @@ nothing declares also fails. Link 1 (Doppler) cannot be checked without a token 
 the deploy's own sync step is what surfaces that one.
 
 Exit 0 = every declared key is wired end to end. Exit 1 = a report of what is broken.
+
+`--config-hash dev|prod` instead prints the hash of the non-secret vars that environment's
+Worker forwards to the container (#2253). The DS reports the same hash of what it actually
+started with as `config_hash` on GET /version, and the deploy workflows compare the two.
 """
 
 from __future__ import annotations
@@ -131,6 +135,48 @@ def ds_read_vars() -> set[str]:
     return found
 
 
+# worker/index.ts `envVars`: these two are always forwarded, with these defaults (`??`, so an
+# empty string is kept); every other container var is forwarded only when set and non-empty.
+FORWARD_DEFAULTS = {"PORT": "8788", "POLLIS_DS_REQUIRE_AUTH": "true"}
+
+# Pinned in pollis-delivery/src/config_hash.rs and worker-tests/container-env.test.ts too.
+HASH_VECTOR = (
+    {
+        "PORT": "8788",
+        "POLLIS_DS_REQUIRE_AUTH": "true",
+        "POLLIS_CLIENT_POLICY_URL": "https://cdn.pollis.com/dev/client-policy.json",
+        "RL_GET_MAX": 'é"x',
+    },
+    "58cacad786dc39af1bc2f8fc82807858af9dbb1ad041baaf61970662f19e0813",
+)
+
+
+def config_hash_of(env: dict[str, str]) -> str:
+    """SHA-256 (hex) of the compact JSON `[[key, value], ...]` sorted by key: the canonical form
+    shared with the DS (`config_hash.rs`) and the Worker (`envFingerprint`)."""
+    import hashlib
+
+    canonical = json.dumps([[k, env[k]] for k in sorted(env)], separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def forwarded_vars(env: str) -> dict[str, str]:
+    """The non-secret vars the Worker hands the container in `env`, by its forwarding rules."""
+    man = load_manifest()
+    cfg = json.loads(strip_jsonc(WRANGLER[env].read_text()))
+    variables = cfg.get("vars", {})
+    out: dict[str, str] = {}
+    for key in man["container_vars"]["keys"] + man["optional_container_vars"]["keys"]:
+        value = variables.get(key)
+        if value is not None and not isinstance(value, str):
+            raise SystemExit(f"wrangler.{env}.jsonc: var {key} must be a string, got {value!r}")
+        if key in FORWARD_DEFAULTS:
+            out[key] = FORWARD_DEFAULTS[key] if value is None else value
+        elif value:
+            out[key] = value
+    return out
+
+
 def main() -> int:
     man = load_manifest()
     sec_both = set(man["secrets"]["both"])
@@ -187,6 +233,10 @@ def main() -> int:
     fwd = worker_forwarded_vars()
     for k in sorted(container_vars - fwd):
         fail(f"link 4: container var {k} is set in wrangler `vars` but NOT forwarded via envVars in {WORKER.name} — a var binds to the WORKER, so the DS will silently use its compiled-in default (this is the #720 bug)")
+    worker_text = WORKER.read_text()
+    for k, default in FORWARD_DEFAULTS.items():
+        if f'{k}: this.env.{k} ?? "{default}"' not in worker_text:
+            fail(f"link 4: {WORKER.name} no longer forwards {k} with default {default!r} — update FORWARD_DEFAULTS, or the deploy's config hash (#2253) will never match")
     tun = worker_tunable_keys()
     for k in sorted(optional_vars - tun):
         fail(f"link 4: optional var {k} is not in TUNABLE_VAR_KEYS in {WORKER.name} — setting it in wrangler `vars` would never reach the container")
@@ -226,4 +276,11 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if config_hash_of(HASH_VECTOR[0]) != HASH_VECTOR[1]:
+        raise SystemExit("config hash: the canonical form no longer matches the shared vector")
+    if len(sys.argv) == 3 and sys.argv[1] == "--config-hash" and sys.argv[2] in WRANGLER:
+        print(config_hash_of(forwarded_vars(sys.argv[2])))
+        sys.exit(0)
+    if len(sys.argv) > 1:
+        raise SystemExit("usage: check-ds-config-chain.py [--config-hash dev|prod]")
     sys.exit(main())

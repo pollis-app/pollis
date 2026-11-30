@@ -23,6 +23,7 @@ pub mod channel_order;
 pub mod cert;
 pub mod client_policy;
 pub mod commit;
+pub mod config_hash;
 pub mod db;
 pub mod devices;
 pub mod directory;
@@ -559,11 +560,16 @@ pub const GIT_SHA: &str = match option_env!("GIT_SHA") {
     None => "unknown",
 };
 
-/// GET /version — the running build's git SHA. Open (no auth), like `/health`.
+/// GET /version — the running build's git SHA and the hash of the non-secret config it started
+/// with (`config_hash`, #2253), so a deploy can confirm both. Open (no auth), like `/health`.
 async fn version() -> impl IntoResponse {
     (
         StatusCode::OK,
-        Json(serde_json::json!({ "service": "pollis-delivery", "sha": GIT_SHA })),
+        Json(serde_json::json!({
+            "service": "pollis-delivery",
+            "sha": GIT_SHA,
+            "config_hash": config_hash::running(),
+        })),
     )
 }
 
