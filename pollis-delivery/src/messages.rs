@@ -6157,11 +6157,11 @@ mod reaction_membership_tests {
     }
 
     async fn seen_by(c: &Connection, who: &str, message_id: &str) -> Vec<(String, Vec<String>)> {
-        let mut membership = std::collections::HashMap::new();
-        crate::directory::visible_reactions(c, message_id, who, &mut membership)
+        crate::directory::visible_reactions(c, &[message_id.to_string()], who)
             .await
             .unwrap()
             .into_iter()
+            .flat_map(|m| m.reactions)
             .map(|r| (r.emoji, r.user_ids))
             .collect()
     }

@@ -647,17 +647,7 @@ pub async fn message_lookup(
     };
 
     // Reactions are gated per row on the same membership.
-    let mut reactions = Vec::new();
-    let mut membership = HashMap::new();
-    for message_id in &parsed.reactions_for {
-        let grouped = visible_reactions(&conn, message_id, &who, &mut membership).await?;
-        if !grouped.is_empty() {
-            reactions.push(MessageReactions {
-                message_id: message_id.clone(),
-                reactions: grouped,
-            });
-        }
-    }
+    let reactions = visible_reactions(&conn, &parsed.reactions_for, &who).await?;
 
     Ok(ok_response::<MessageLookupBody>(MessageLookupResponse {
         conversation_id,
@@ -690,59 +680,91 @@ async fn envelope_conversation(
     }
 }
 
-/// The reactions on one message that `user_id` may see, grouped by emoji in
-/// insertion order.
+/// The reactions on each of `message_ids` that `user_id` may see, grouped by
+/// emoji in insertion order: one entry per requested id that has any, in
+/// request order.
 ///
 /// Visible to members of the conversation it was gated against (#1433), or the envelope's.
 ///
 /// Per row: one declared against another conversation shows only to that one's members.
+///
+/// One statement per [`BIND_CHUNK`] ids, the gate folded in (#2232): a
+/// 200-id page was ~600 serial reads, one envelope, membership and reaction
+/// read per id.
 pub async fn visible_reactions(
     conn: &Connection,
-    message_id: &str,
+    message_ids: &[String],
     user_id: &str,
-    membership: &mut HashMap<String, bool>,
-) -> anyhow::Result<Vec<ReactionWire>> {
-    let envelope = envelope_conversation(conn, message_id, user_id).await?;
-    let mut rows = conn
-        .query(
-            "SELECT emoji, user_id, conversation_id FROM message_reaction \
-             WHERE message_id = ?1 ORDER BY created_at ASC",
-            libsql::params![message_id.to_string()],
-        )
-        .await?;
-    let mut fetched: Vec<(String, String, Option<String>)> = Vec::new();
-    while let Some(row) = rows.next().await? {
-        fetched.push((row.get(0)?, row.get(1)?, row.get(2)?));
+) -> anyhow::Result<Vec<MessageReactions>> {
+    // Each id read once, so a repeat in another chunk cannot double its rows.
+    let mut unique: Vec<&String> = Vec::with_capacity(message_ids.len());
+    let mut seen = std::collections::HashSet::with_capacity(message_ids.len());
+    for id in message_ids {
+        if seen.insert(id.as_str()) {
+            unique.push(id);
+        }
     }
-    drop(rows);
+    let mut by_id: HashMap<String, Vec<ReactionWire>> = HashMap::new();
+    for chunk in unique.chunks(BIND_CHUNK) {
+        let mut params: Vec<(String, libsql::Value)> = Vec::with_capacity(chunk.len() + 1);
+        params.push((":user_id".to_string(), user_id.to_string().into()));
+        let mut names = Vec::with_capacity(chunk.len());
+        for (i, id) in chunk.iter().enumerate() {
+            let name = format!(":m{i}");
+            params.push((name.clone(), (*id).clone().into()));
+            names.push(name);
+        }
+        let mut rows = conn
+            .query(
+                &visible_reactions_sql(&names.join(",")),
+                libsql::params::Params::Named(params),
+            )
+            .await?;
+        while let Some(row) = rows.next().await? {
+            let (message_id, emoji, reactor): (String, String, String) =
+                (row.get(0)?, row.get(1)?, row.get(2)?);
+            let out = by_id.entry(message_id).or_default();
+            match out.iter_mut().find(|r| r.emoji == emoji) {
+                Some(existing) => existing.user_ids.push(reactor),
+                None => out.push(ReactionWire {
+                    emoji,
+                    user_ids: vec![reactor],
+                }),
+            }
+        }
+    }
+    Ok(message_ids
+        .iter()
+        .filter_map(|id| {
+            by_id.get(id).map(|reactions| MessageReactions {
+                message_id: id.clone(),
+                reactions: reactions.clone(),
+            })
+        })
+        .collect())
+}
 
-    let mut out: Vec<ReactionWire> = Vec::new();
-    for (emoji, reactor, conversation) in fetched {
-        let visible = match conversation {
-            None => envelope.is_some(),
-            Some(c) if envelope.as_deref() == Some(c.as_str()) => true,
-            Some(c) => match membership.get(&c) {
-                Some(known) => *known,
-                None => {
-                    let member = crate::writes::is_member(conn, &c, user_id).await?;
-                    membership.insert(c, member);
-                    member
-                }
-            },
-        };
-        if !visible {
-            continue;
-        }
-        let user_id = reactor;
-        match out.iter_mut().find(|r| r.emoji == emoji) {
-            Some(existing) => existing.user_ids.push(user_id),
-            None => out.push(ReactionWire {
-                emoji,
-                user_ids: vec![user_id],
-            }),
-        }
-    }
-    Ok(out)
+/// The visible reaction rows on the messages named by `ids` (named
+/// parameters), per message in `created_at` order.
+///
+/// The gate: a row declared against a conversation shows to that
+/// conversation's members; an undeclared (legacy) row to the members of its
+/// envelope's conversation, and to no one once the envelope is gone. The same
+/// predicate as [`crate::writes::is_member`].
+///
+/// Public so `tests/reaction_lookup_batch.rs` EXPLAINs the real SQL.
+#[doc(hidden)]
+pub fn visible_reactions_sql(ids: &str) -> String {
+    format!(
+        "SELECT r.message_id, r.emoji, r.user_id FROM message_reaction r \
+         LEFT JOIN message_envelope e ON e.id = r.message_id AND e.type = 'message' \
+         WHERE r.message_id IN ({ids}) AND {member} \
+         ORDER BY r.message_id, r.created_at ASC",
+        member = crate::writes::member_predicate(
+            "COALESCE(r.conversation_id, e.conversation_id)",
+            ":user_id"
+        ),
+    )
 }
 
 /// POST `/v1/directory/bootstrap` — the whole sidebar, actor-scoped, in one

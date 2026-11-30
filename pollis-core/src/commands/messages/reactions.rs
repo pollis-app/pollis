@@ -83,11 +83,11 @@ pub async fn get_reactions(
         .unwrap_or_default())
 }
 
-/// Most ids one DS read carries. A page is 50; the DS loops per id, so bound its work per request.
+/// Most ids one DS read carries. A page is 50; bounds each request's body and DS work.
 const REACTIONS_BATCH_MAX: usize = 200;
 
 /// Reactions on several messages, keyed by id, in ONE Delivery Service round trip per
-/// `REACTIONS_BATCH_MAX` ids (#1337, #2115).
+/// `REACTIONS_BATCH_MAX` ids (#1337, #2115), the round trips concurrent (#2232).
 ///
 /// Every requested id has an entry: an empty list is "loaded, no reactions", which a
 /// caller must be able to tell from "not loaded yet" (#2115).
@@ -96,8 +96,10 @@ pub async fn get_reactions_for_messages(
     state: &Arc<AppState>,
 ) -> Result<HashMap<String, Vec<Reaction>>> {
     let (mut out, unique) = empty_entries(message_ids);
-    for chunk in unique.chunks(REACTIONS_BATCH_MAX) {
-        let batched = crate::commands::ds_reads::message_reactions(state, chunk.to_vec()).await?;
+    let reads = unique
+        .chunks(REACTIONS_BATCH_MAX)
+        .map(|chunk| crate::commands::ds_reads::message_reactions(state, chunk.to_vec()));
+    for batched in futures_util::future::try_join_all(reads).await? {
         merge_batched(&mut out, batched);
     }
     Ok(out)
