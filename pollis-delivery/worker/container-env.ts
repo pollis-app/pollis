@@ -36,3 +36,21 @@ export function envVerdict(running: boolean, recorded: string | undefined, curre
   }
   return recorded === current ? "settled" : "restart";
 }
+
+// #2253: the recorded fingerprint says what a start PASSED, not what the running process HAS. A
+// container the rollout started can be adopted by a later start call without being restarted, and
+// a fingerprint recorded then would match while the process keeps an older environment. So the
+// DS also reports a hash of the non-secret vars it started with (`config_hash` on /version,
+// pollis-delivery/src/config_hash.rs), in the same canonical form as `envFingerprint` over the
+// vars this Worker forwards, and a mismatch restarts it whatever the record says.
+
+/**
+ * What the running DS's own report decides. `undefined` is a build that reports no hash (older
+ * than #2253): no opinion, so the recorded fingerprint stands.
+ */
+export function reportedVerdict(reported: string | undefined, expected: string): "settled" | "restart" {
+  if (reported === undefined) {
+    return "settled";
+  }
+  return reported === expected ? "settled" : "restart";
+}

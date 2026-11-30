@@ -227,6 +227,15 @@ jobs:
           [ -n "$APP_ID" ] && pnpm exec wrangler containers instances "$APP_ID" || true
           exit 1
 
+      # #2253: the new SHA says the image rolled, not that the container took this deploy's vars;
+      # a rolled container can keep an older environment. /version reports a hash of the
+      # non-secret vars the DS started with, and this compares it with the hash of the vars this
+      # checkout's wrangler config binds. The Worker restarts a mismatched container on the
+      # requests this step makes; a mismatch that outlasts the window fails the deploy.
+      - name: Verify the running config matches the deployed vars (#2253)
+        if: steps.guard.outputs.ok == 'true'
+        run: ./scripts/verify-ds-config-hash.sh dev "$VERSION_URL"
+
       # #1611: a rolled container can keep the PREVIOUS start's environment, so a var added in
       # this deploy may never reach it. The Worker (worker/container-env.ts) checks every request
       # until it sees a running container started with the current environment and restarts a
