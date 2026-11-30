@@ -911,9 +911,15 @@ pub async fn dm_channels(
     }
     drop(rows);
 
+    // Every listed DM's members in one read per BIND_CHUNK shells (#2183), not
+    // one per DM. Only shells that passed the filters above are named, so the
+    // caller's membership and the block filter carry over unchanged.
+    let ids: Vec<&String> = shells.iter().map(|(id, _, _)| id).collect();
+    let mut by_dm = dm_members_of(conn, &ids).await?;
+
     let mut out = Vec::with_capacity(shells.len());
     for (id, created_by, created_at) in shells {
-        let members = dm_members(conn, &id).await?;
+        let members = by_dm.remove(&id).unwrap_or_default();
         out.push(DmChannelWire {
             id,
             created_by,
@@ -984,6 +990,40 @@ pub async fn dm_members(conn: &Connection, dm_id: &str) -> anyhow::Result<Vec<Dm
             accepted_at: row.get(5)?,
             preferred_name: row.get(6)?,
         });
+    }
+    Ok(out)
+}
+
+/// [`dm_members`] for many DMs at once, keyed by DM id. The explicit
+/// `ORDER BY` is the primary key's order, the order [`dm_members`] returns.
+async fn dm_members_of(
+    conn: &Connection,
+    dm_ids: &[&String],
+) -> anyhow::Result<HashMap<String, Vec<DmMemberWire>>> {
+    let mut out: HashMap<String, Vec<DmMemberWire>> = HashMap::new();
+    for chunk in dm_ids.chunks(BIND_CHUNK) {
+        let sql = format!(
+            "SELECT dcm.dm_channel_id, dcm.user_id, u.username, u.avatar_url, dcm.added_by, \
+                    dcm.added_at, dcm.accepted_at, u.preferred_name \
+             FROM dm_channel_member dcm \
+             LEFT JOIN users u ON u.id = dcm.user_id \
+             WHERE dcm.dm_channel_id IN ({}) \
+             ORDER BY dcm.dm_channel_id, dcm.user_id",
+            placeholders(chunk.len(), 1)
+        );
+        let params: Vec<libsql::Value> = chunk.iter().map(|id| (*id).clone().into()).collect();
+        let mut rows = conn.query(&sql, params).await?;
+        while let Some(row) = rows.next().await? {
+            out.entry(row.get(0)?).or_default().push(DmMemberWire {
+                user_id: row.get(1)?,
+                username: row.get(2)?,
+                avatar_url: row.get(3)?,
+                added_by: row.get(4)?,
+                added_at: row.get(5)?,
+                accepted_at: row.get(6)?,
+                preferred_name: row.get(7)?,
+            });
+        }
     }
     Ok(out)
 }
@@ -1729,3 +1769,7 @@ pub async fn usable_emoji(
 #[cfg(test)]
 #[path = "directory_catch_up_tests.rs"]
 mod catch_up_fold_tests;
+
+#[cfg(test)]
+#[path = "directory_bootstrap_tests.rs"]
+mod bootstrap_member_batch_tests;
