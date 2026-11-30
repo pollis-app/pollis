@@ -609,6 +609,8 @@ run_device() {
 
   if [ -n "${SLOW_PID:-}" ]; then
     kill "$SLOW_PID" 2>/dev/null || true
+    # Reaped here, or the shell reports "Terminated" in the device's run.log.
+    wait "$SLOW_PID" 2>/dev/null || true
   fi
   # Final status: pass on the first attempt, flake on a later one, else fail.
   for n in ${P_FRESH[@]+"${P_FRESH[@]}"} ${P_SHARED[@]+"${P_SHARED[@]}"} ${P_PEER[@]+"${P_PEER[@]}"} ${P_SLOW[@]+"${P_SLOW[@]}"}; do
