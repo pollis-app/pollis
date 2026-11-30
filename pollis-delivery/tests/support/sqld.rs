@@ -311,14 +311,14 @@ impl RemoteDb {
 
     /// The single-DB deploy shape: main and log schema on one server.
     pub async fn single_db() -> RemoteDb {
-        Self::with_schema(|c| Box::pin(pollis_schema::apply::single_db(c))).await
+        Self::with_schema(|c| Box::pin(pollis_delivery::db::apply_schema::single_db(c))).await
     }
 
     pub async fn main_db() -> RemoteDb {
-        Self::with_schema(|c| Box::pin(pollis_schema::apply::main_db(c))).await
+        Self::with_schema(|c| Box::pin(pollis_delivery::db::apply_schema::main_db(c))).await
     }
 
     pub async fn log_db() -> RemoteDb {
-        Self::with_schema(|c| Box::pin(pollis_schema::apply::log_db(c))).await
+        Self::with_schema(|c| Box::pin(pollis_delivery::db::apply_schema::log_db(c))).await
     }
 }

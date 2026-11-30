@@ -367,35 +367,6 @@ pub fn single_db_scripts() -> Vec<&'static str> {
     out
 }
 
-/// Stamp a real connection with the real schema (`libsql` feature).
-#[cfg(feature = "libsql")]
-pub mod apply {
-    use libsql::{Connection, Error};
-
-    async fn run(conn: &Connection, scripts: Vec<&'static str>) -> Result<(), Error> {
-        for sql in scripts {
-            // Native batch: parses trigger bodies correctly, unlike a `;` split.
-            conn.execute_batch(sql).await?;
-        }
-        Ok(())
-    }
-
-    /// The main Turso DB as production has it.
-    pub async fn main_db(conn: &Connection) -> Result<(), Error> {
-        run(conn, super::main_scripts()).await
-    }
-
-    /// The separate commit-log DB as production has it.
-    pub async fn log_db(conn: &Connection) -> Result<(), Error> {
-        run(conn, super::log_scripts()).await
-    }
-
-    /// Both, on one connection — the single-DB deploy shape.
-    pub async fn single_db(conn: &Connection) -> Result<(), Error> {
-        run(conn, super::single_db_scripts()).await
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

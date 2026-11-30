@@ -26,7 +26,7 @@ const ACKED: [&str; 2] = [
 
 async fn fresh() -> common::TempDb {
     let db = common::TempDb::open("db.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap()).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap()).await.expect("schema");
     db.conn().await
         .unwrap()
         .execute(

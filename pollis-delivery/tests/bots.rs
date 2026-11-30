@@ -72,7 +72,7 @@ async fn device(c: &Connection, user_id: &str, device_id: &str) -> Dev {
 async fn world() -> World {
     let db = common::TempDb::open("delivery.db").await;
     let c = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&c).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&c).await.expect("schema");
     for sql in [
         "INSERT INTO users (id, email, username) VALUES ('alice', 'a@x.com', 'alice')",
         "INSERT INTO users (id, email, username) VALUES ('bob', 'b@x.com', 'bob')",

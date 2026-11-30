@@ -21,7 +21,7 @@ mod seq_invariants;
 async fn fresh() -> common::TempDb {
     let db = common::TempDb::open("seeding.db").await;
     let conn = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     // alice (a1) and bob (b1) are certified devices in group g; bob also has
     // b2, registered but never published; carol is invited, not a member.
     conn.execute_batch(

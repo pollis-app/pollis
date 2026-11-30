@@ -20,7 +20,7 @@ const CIPHERSUITE_LEGACY: i64 = 0x0001;
 /// `alice` and `bob` in one group: a claim requires a shared conversation.
 async fn fresh_db() -> common::TempDb {
     let db = common::TempDb::open("kp.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap()).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap()).await.expect("schema");
     let conn = db.conn().await.unwrap();
     for u in ["alice", "bob"] {
         conn.execute(

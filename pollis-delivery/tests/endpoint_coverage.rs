@@ -10,7 +10,7 @@ mod common;
 /// The caller holds the fixture: dropping it deletes the DB's directory (#942).
 async fn router() -> (axum::Router, common::TempDb) {
     let db = common::TempDb::open("db.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap())
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap())
         .await
         .expect("schema");
     // Auth off: with auth on every probe stops at the 401 gate, hiding missing routes.

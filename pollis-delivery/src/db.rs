@@ -310,7 +310,7 @@ mod tests {
             .await
             .unwrap();
         let a = db.conn().await.unwrap();
-        pollis_schema::apply::single_db(&a).await.unwrap();
+        crate::db::apply_schema::single_db(&a).await.unwrap();
         a.execute(
             "INSERT INTO conversation_membership_version (conversation_id, version) VALUES ('c', 0)",
             (),
@@ -362,5 +362,36 @@ mod tests {
         tx.commit().await.unwrap();
         b.execute(BUMP, ()).await.expect("the lock is free again");
         assert_eq!(read_n(&b).await, 2);
+    }
+}
+
+/// Stamp a real connection with the real remote schema (`pollis_schema`'s scripts), for tests.
+///
+/// Here rather than in `pollis-schema` (#2213): pollis-core depends on that crate too, and a
+/// libsql-using helper there reached pollis-core's test binary through feature unification.
+pub mod apply_schema {
+    use libsql::{Connection, Error};
+
+    async fn run(conn: &Connection, scripts: Vec<&'static str>) -> Result<(), Error> {
+        for sql in scripts {
+            // Native batch: parses trigger bodies correctly, unlike a `;` split.
+            conn.execute_batch(sql).await?;
+        }
+        Ok(())
+    }
+
+    /// The main Turso DB as production has it.
+    pub async fn main_db(conn: &Connection) -> Result<(), Error> {
+        run(conn, pollis_schema::main_scripts()).await
+    }
+
+    /// The separate commit-log DB as production has it.
+    pub async fn log_db(conn: &Connection) -> Result<(), Error> {
+        run(conn, pollis_schema::log_scripts()).await
+    }
+
+    /// Both, on one connection — the single-DB deploy shape.
+    pub async fn single_db(conn: &Connection) -> Result<(), Error> {
+        run(conn, pollis_schema::single_db_scripts()).await
     }
 }

@@ -2623,7 +2623,7 @@ mod gc_sql_tests {
         let conn = db.connect().unwrap();
         // Production Turso has FKs off; libsql's local backend turns them on.
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn
     }
 
@@ -3337,7 +3337,7 @@ mod roster_parity_tests {
         let conn = db.connect().unwrap();
         // Production Turso has FKs off; libsql's local backend turns them on.
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn
     }
 
@@ -3745,7 +3745,7 @@ mod admin_delete_visibility_tests {
             conn.query("PRAGMA journal_mode=WAL", ()).await.expect("wal");
             // Production Turso has FKs off; libsql's local backend turns them on.
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         }
         (dir, db)
     }
@@ -4125,7 +4125,7 @@ mod admin_delete_visibility_tests {
             c.query("PRAGMA journal_mode=WAL", ()).await.expect("wal");
             // Production Turso has FKs off; libsql's local backend turns them on.
         c.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&c).await.expect("schema");
+        crate::db::apply_schema::single_db(&c).await.expect("schema");
         }
 
         let writer = db.connect().expect("writer");
@@ -4180,7 +4180,7 @@ mod delete_scope_tests {
         let c = db.connect().unwrap();
         // Production Turso has FKs off; libsql's local backend turns them on.
         c.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&c).await.expect("schema");
+        crate::db::apply_schema::single_db(&c).await.expect("schema");
         c
     }
 
@@ -4330,7 +4330,7 @@ mod epoch_gate_tests {
         let db = libsql::Builder::new_local(":memory:").build().await.unwrap();
         let conn = db.connect().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn
     }
 
@@ -4870,7 +4870,7 @@ mod delete_capability_tests_support {
         let conn = db.connect().unwrap();
         // Production Turso has FKs off; libsql's local backend turns them on.
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn.execute_batch(
             "INSERT INTO conversation (id, kind) VALUES ('c1', 'channel');
              INSERT INTO channels (id, group_id, name) VALUES ('c1', 'g1', 'chan');
@@ -5380,7 +5380,7 @@ mod delivery_sequence_tests {
         let db = libsql::Builder::new_local(":memory:").build().await.unwrap();
         let conn = db.connect().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn.execute_batch(
             "INSERT INTO conversation (id, kind) VALUES ('c1', 'channel');
              INSERT INTO channels (id, group_id, name) VALUES ('c1', 'g1', 'chan');
@@ -5443,7 +5443,7 @@ mod delivery_sequence_tests {
         let writer = libsql::Builder::new_local(&path).build().await.unwrap();
         let writer = writer.connect().unwrap();
         writer.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&writer).await.expect("schema");
+        crate::db::apply_schema::single_db(&writer).await.expect("schema");
         writer
             .execute_batch(
                 "INSERT INTO conversation (id, kind) VALUES ('c1', 'channel');
@@ -5936,7 +5936,7 @@ mod reaction_membership_tests {
         let db = libsql::Builder::new_local(":memory:").build().await.unwrap();
         let c = db.connect().unwrap();
         c.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&c).await.expect("schema");
+        crate::db::apply_schema::single_db(&c).await.expect("schema");
         // `alice` is in g1. `mallory` is in a group of her own, so she is a real
         // authenticated account with a real membership — just not this one.
         c.execute_batch(

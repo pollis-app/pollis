@@ -6,7 +6,7 @@ mod common;
 async fn the_fixture_removes_its_temp_dir_when_dropped() {
     let path = {
         let db = common::TempDb::open("db.db").await;
-        pollis_schema::apply::single_db(&db.conn().await.expect("checkout"))
+        pollis_delivery::db::apply_schema::single_db(&db.conn().await.expect("checkout"))
             .await
             .expect("schema");
 
@@ -27,7 +27,7 @@ async fn the_fixture_removes_its_temp_dir_when_dropped() {
 async fn the_fixture_outlives_the_function_that_built_it() {
     async fn build() -> common::TempDb {
         let db = common::TempDb::open("db.db").await;
-        pollis_schema::apply::single_db(&db.conn().await.expect("checkout"))
+        pollis_delivery::db::apply_schema::single_db(&db.conn().await.expect("checkout"))
             .await
             .expect("schema");
         db

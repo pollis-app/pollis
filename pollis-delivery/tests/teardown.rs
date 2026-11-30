@@ -70,7 +70,7 @@ async fn conn() -> Connection {
     let c = db.connect().unwrap();
     // Production parity.
     c.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-    pollis_schema::apply::single_db(&c).await.unwrap();
+    pollis_delivery::db::apply_schema::single_db(&c).await.unwrap();
     c
 }
 
@@ -866,7 +866,7 @@ async fn main_only_conn() -> Connection {
     let db = libsql::Builder::new_local(":memory:").build().await.unwrap();
     let c = db.connect().unwrap();
     c.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-    pollis_schema::apply::main_db(&c).await.unwrap();
+    pollis_delivery::db::apply_schema::main_db(&c).await.unwrap();
     c
 }
 

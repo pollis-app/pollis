@@ -18,7 +18,7 @@ mod common;
 
 async fn fresh_db() -> common::TempDb {
     let db = common::TempDb::open("ds.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap()).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap()).await.expect("schema");
     db
 }
 
@@ -523,9 +523,9 @@ struct SplitDbs {
 
 async fn split_dbs() -> SplitDbs {
     let main = common::TempDb::open("main.db").await;
-    pollis_schema::apply::main_db(&main.conn().await.unwrap()).await.expect("main schema");
+    pollis_delivery::db::apply_schema::main_db(&main.conn().await.unwrap()).await.expect("main schema");
     let log = common::TempDb::open("log.db").await;
-    pollis_schema::apply::log_db(&log.conn().await.unwrap()).await.expect("log schema");
+    pollis_delivery::db::apply_schema::log_db(&log.conn().await.unwrap()).await.expect("log schema");
     let state = AppState::new_with_log_db(main.arc(), log.arc(), true).with_otp_config(otp_config());
     SplitDbs { main, log, state }
 }

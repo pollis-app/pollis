@@ -21,7 +21,7 @@ const TOKEN: &str = "operator-token";
 
 async fn fresh_db() -> common::TempDb {
     let db = common::TempDb::open("delivery.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.expect("checkout"))
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.expect("checkout"))
         .await
         .expect("schema");
     db
