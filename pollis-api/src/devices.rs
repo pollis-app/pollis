@@ -71,6 +71,15 @@ pub struct PushTokenBody {
     pub install_secret: Option<String>,
 }
 
+/// #2259: sign-out releases this install's push token, so the signed-out account's pushes stop
+/// reaching the phone. The DS deletes the row only when it is `token` AND held by the caller.
+#[derive(Serialize, Deserialize)]
+pub struct ReleasePushTokenBody {
+    pub token: String,
+    #[serde(default)]
+    pub user_id: Option<String>,
+}
+
 /// #2219: length bounds of [`PushTokenBody::install_secret`]; the DS refuses anything outside
 /// them, or with characters other than base64url's.
 pub const PUSH_INSTALL_SECRET_MIN_LEN: usize = 32;

@@ -158,7 +158,7 @@ on `pollis-core`.
   - So a **not-yet-enrolled** device with a mismatch **adopts the session's id** — persisting it to the keystore and registering it under the session. An already-enrolled device also sees a mismatch by design (its stable lookup returns `None`) and keeps its stored id; holding the account key is what separates the two cases.
 - `get_session()` → `AuthResult | null` — rebuild profile from `accounts.json`. Does not open the local DB.
 - `get_device_id()` → `string | null` — this device's stable `device_id` (or null pre-registration). Used to build the per-device voice identity (`voice-{user_id}:{device_id}`) so a client can tell which voice participant is itself (#140). Registered on desktop since #1298 (before that `invoke("get_device_id")` failed, the renderer fell back to `voice-{user_id}` and never matched its own device-suffixed events — e.g. the listen-only `mic_availability`).
-- `logout(delete_data)` — clear session, optionally delete local data
+- `logout(delete_data)` — clear session, optionally delete local data. First releases this install's push token on the DS (#2259, `POST /v1/push-tokens/release`, best-effort, 5 s bound; `wipe_local_data` does the same for a live session). See `database.md` → `push_token` → "Release".
 - `delete_account(user_id)` — delete account from Turso + local (user DB, keystore, that user's media cache, media-server token, staged attachments)
 - `wipe_local_data()` — delete all local databases and keystore entries
 

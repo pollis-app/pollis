@@ -832,3 +832,42 @@ pub async fn apply_register_push_token(
     .await?;
     Ok(WriteOutcome::Ok)
 }
+
+/// POST /v1/push-tokens/release — sign-out drops this install's push token (#2259), so the
+/// signed-out account's pushes stop reaching the phone.
+pub async fn release_push_token(
+    State(state): State<AppState>,
+    req: RawRequest,
+) -> Result<Response, AppError> {
+    let (authed, parsed) =
+        match crate::writes::gate_or_session_and_parse::<ReleasePushTokenBody>(&state, &req).await? {
+            Ok(v) => v,
+            Err(resp) => return Ok(resp),
+        };
+    let conn = state.db.conn().await?;
+    outcome_response::<ReleasePushTokenBody>(
+        apply_release_push_token(&conn, authed.as_deref(), &parsed).await?,
+    )
+}
+
+/// Delete the push token row that is both `body.token` AND held by the actor.
+///
+/// Scoped by both columns, so a caller can only ever drop its own token: another account's
+/// row, or a token this account does not hold, matches nothing. Idempotent, and the answer
+/// is the same whether or not a row went, so it tells the caller nothing about other rows.
+pub async fn apply_release_push_token(
+    conn: &Connection,
+    authed: Option<&str>,
+    body: &ReleasePushTokenBody,
+) -> anyhow::Result<WriteOutcome> {
+    let actor = match resolve_actor(authed, body.user_id.as_deref()) {
+        Ok(a) => a,
+        Err(o) => return Ok(o),
+    };
+    conn.execute(
+        "DELETE FROM push_token WHERE token = ?1 AND user_id = ?2",
+        libsql::params![body.token.clone(), actor],
+    )
+    .await?;
+    Ok(WriteOutcome::Ok)
+}

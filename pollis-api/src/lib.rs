@@ -249,6 +249,7 @@ endpoints! {
     Client   devices::ReplenishKeyPackagesBody  => "/v1/key-packages/replenish",         StatusOk;
     Client   devices::ResignDeviceCertsBody     => "/v1/devices/resign",                 StatusOk;
     Client   devices::PushTokenBody             => "/v1/push-tokens",                    StatusOk;
+    Client   devices::ReleasePushTokenBody      => "/v1/push-tokens/release",            StatusOk;
     Client   devices::ResolvePushHandleBody     => "/v1/push/resolve",                   devices::ResolvePushHandleResponse;
     Client   devices::PushFetchBody             => "/v1/push/fetch",                     devices::PushFetchResponse;
     Client   devices::DismissPushBody           => "/v1/push/dismiss",                   devices::DismissPushResponse;

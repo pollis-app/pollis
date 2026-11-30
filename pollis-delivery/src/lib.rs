@@ -429,6 +429,8 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(<devices::ReplenishKeyPackagesBody as DsRequest>::PATH, post(devices::replenish_key_packages))
         .route(<devices::ResignDeviceCertsBody as DsRequest>::PATH, post(devices::resign_device_certs))
         .route(<devices::PushTokenBody as DsRequest>::PATH, post(devices::register_push_token))
+        // #2259: sign-out releases the caller's own token.
+        .route(<devices::ReleasePushTokenBody as DsRequest>::PATH, post(devices::release_push_token))
         .route(<devices::ResolvePushHandleBody as DsRequest>::PATH, post(push::resolve_push_handle))
         // #1804: a push's resolve, Welcome read and catch-up in one request.
         .route(<devices::PushFetchBody as DsRequest>::PATH, post(push::push_fetch))
