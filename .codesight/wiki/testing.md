@@ -274,7 +274,7 @@ Lazy, process-wide singleton (`tokio::sync::OnceCell`) that owns:
 - `Config` — built by `Config::for_test`, which reads NOTHING from the
   environment since #987 (it used to require `TURSO_URL`/`TURSO_TOKEN` out of a
   CI-provisioned `.env.test`; there is no such field to fill any more).
-- A tempdir used for per-user SQLCipher files, installed with `db::local::set_data_dir`.
+- A data dir for the per-user database files and both libsql files, installed with `db::local::set_data_dir` (`harness::data_dir()`, `$TMPDIR/pollis-flows-<pid>-*`; a full run puts ~2.6 GB in it). It is removed when the process exits, failed and panicked tests included (an `atexit` handler); a run killed outside libtest's control (SIGKILL, Ctrl-C) leaves its dir, and the next run deletes every such dir whose pid is gone (#2215). The TUI harness's `World` removes its dir on drop.
 
 ### `TestClient`
 
