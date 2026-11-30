@@ -1,32 +1,64 @@
 appId: ${MAESTRO_APP_ID}
 tags:
   - parity
+  - slow-network
+# Full speed again whatever happened: a failure while slowed must not slow the
+# flows after this one.
+onFlowComplete:
+  - runScript:
+      file: ../scripts/slow-network.js
+      env:
+        MODE: fast
 ---
 # RAPID SEND (#1636): sending again while a send is still in flight is never
 # refused. Every message shows at once, is delivered once and lands in the
 # order it was sent, also across a kill.
 #
-# The race is held open by the first send in a FRESH group, which pays for
-# MLS group setup (often 15 s or more against the dev DS). Each part uses its
-# own new group for that reason. The burst subflow asserts message 1 is still
-# sending before Send is tapped for message 2, so this flow FAILS rather than
-# passes when the race was not reproduced.
+# The race is held open by a slowed network (#2220): maestro-run.sh routes the
+# simulator through scripts/slow-proxy.py (the `slow-network` tag), and
+# scripts/slow-network.js slows it only around the bursts, so the first send is
+# still going out when Send is tapped again, however fast the DS is. The burst
+# subflow asserts message 1 is still sending before Send is tapped for message
+# 2, so this flow FAILS rather than passes when the race was not reproduced.
 #
-# This is the iOS path (a simulator's network cannot be slowed from inside).
-# On Android, scripts/maestro-rapid-send.sh holds the first send in flight on
-# a slowed network instead, which reproduces the race regardless of timing.
+# The same steps as scripts/maestro-rapid-send.sh on Android, which slows the
+# emulator's network around scripted/rapid-send/ instead.
 
 - runFlow: ../subflows/home.yaml
 
-# ── Part 1: a burst while the first send is out ─────────────────────────────
+# ── Setup at full speed: a group whose MLS setup is settled ─────────────────
 - runFlow:
     file: ../subflows/rapid-send-open-group.yaml
     env:
       GROUP: "E2E Rapid Send Group"
+- tapOn:
+    id: "input-composer"
+- inputText: "rs1636 warm-up"
+- tapOn:
+    id: "btn-send"
+- extendedWaitUntil:
+    notVisible: ".*: rs1636 warm-up, sending"
+    timeout: 120000
+- assertNotVisible:
+    id: "btn-retry-message-.*"
+
+# ── Part 1, slowed: a burst while the first send is out ─────────────────────
+- runScript:
+    file: ../scripts/slow-network.js
+    env:
+      MODE: slow
 - runFlow:
     file: ../subflows/rapid-send-burst.yaml
     env:
       TAG: "rs1636"
+# Still slowed: nothing in the burst has landed yet, and none has failed.
+- assertVisible: ".*: rs1636 four, sending"
+- assertNotVisible:
+    id: "btn-retry-message-.*"
+- runScript:
+    file: ../scripts/slow-network.js
+    env:
+      MODE: fast
 - runFlow:
     file: ../subflows/rapid-send-delivered.yaml
     env:
@@ -45,22 +77,15 @@ tags:
     env:
       TAG: "rs1636"
 
-# ── Part 2: killed mid-burst ────────────────────────────────────────────────
-# A second fresh group, so its first send is slow too. The app is killed right
-# after the burst, while it is still going out. The core stored every message
-# before any network work, so after the relaunch each lands once, in order.
-# On iPad the channel is the two-pane's right pane, with no back button.
-- runFlow: ../subflows/back-on-phone.yaml
-# On iPad the composer keeps focus and the keyboard covers the tab bar.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - hideKeyboard
-- runFlow:
-    file: ../subflows/rapid-send-open-group.yaml
+# ── Part 2, slowed: killed mid-burst ────────────────────────────────────────
+# The app is killed right after a second burst, while it is still going out.
+# The core stored every message before any network work, so after the
+# relaunch, still slowed, each one is there and still sending; at full speed
+# each lands once, in order.
+- runScript:
+    file: ../scripts/slow-network.js
     env:
-      GROUP: "E2E Rapid Kill Group"
+      MODE: slow
 - runFlow:
     file: ../subflows/rapid-send-burst.yaml
     env:
@@ -70,7 +95,28 @@ tags:
 - runFlow:
     file: ../subflows/rapid-send-reopen-group.yaml
     env:
-      GROUP: "E2E Rapid Kill Group"
+      GROUP: "E2E Rapid Send Group"
+- extendedWaitUntil:
+    visible: ".*: rk1636 four, .*"
+    timeout: 30000
+- assertVisible:
+    text: ".*: rk1636 two, .*"
+    below:
+      text: ".*: rk1636 one, .*"
+- assertVisible:
+    text: ".*: rk1636 three, .*"
+    below:
+      text: ".*: rk1636 two, .*"
+- assertVisible:
+    text: ".*: rk1636 four, .*"
+    below:
+      text: ".*: rk1636 three, .*"
+- assertVisible: ".*: rk1636 four, sending"
+- takeScreenshot: rapid-send-rk1636-after-relaunch
+- runScript:
+    file: ../scripts/slow-network.js
+    env:
+      MODE: fast
 - runFlow:
     file: ../subflows/rapid-send-delivered.yaml
     env:

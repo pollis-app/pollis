@@ -14,8 +14,8 @@ appId: ${MAESTRO_APP_ID}
         id: "screen-auth-pin"
     commands:
       - runFlow: enter-pin.yaml
-# Unlock makes DS round trips, which take minutes on the Android run's slowed
-# network (scripts/maestro-rapid-send.sh).
+# Unlock makes DS round trips, which take minutes on the slowed network of the
+# rapid-send runs (flows/rapid-send.yaml, scripts/maestro-rapid-send.sh).
 - extendedWaitUntil:
     visible:
       id: "tab-groups"

@@ -26,14 +26,20 @@
 #   3. setup/setup.yaml, the run's shared account (a new MAESTRO_EMAIL per
 #      device run), then every other flow, each starting from
 #      subflows/home.yaml (relaunch + PIN, no clearState);
-#   4. the failed flows once more, in one more invocation, on a new shared
+#   4. on iOS, the `slow-network` flows (rapid-send) in an invocation of
+#      their own, with the simulator routed through scripts/slow-proxy.py
+#      (#2220), which each flow slows and restores itself; on Android they
+#      run through their own script (maestro-rapid-send.sh) and are skipped;
+#   5. the failed flows once more, in one more invocation, on a new shared
 #      account: passing then is a flake, failing again fails the run;
-#   5. locale-smoke, when selected, through maestro-locale-smoke.sh.
+#   6. locale-smoke, when selected, through maestro-locale-smoke.sh.
 #
 # Env: IOS_DEVICE, IPAD_DEVICE, ANDROID_AVD (device names); RETRIES (default
 # 1); LOCALES (locale-smoke's locales, default "ar zh hi", "all" = every
-# catalogue); NO_HEADROOM=1 skips the memory check; DRY_RUN=1 prints each
-# device's plan and runs nothing.
+# catalogue); SLOW_PORT_IOS / SLOW_PORT_IPAD (the slow proxy's port per
+# simulator, default 8901 / 8902) and SLOW_DELAY_MS (its per-chunk delay while
+# slowed, default 3000); NO_HEADROOM=1 skips the memory check; DRY_RUN=1
+# prints each device's plan and runs nothing.
 #
 # Prereqs (.maestro/README.md): Maestro and a Java runtime; a Release build of
 # the app pointed at the dev DS on every target device; .maestro/.env filled
@@ -53,6 +59,9 @@ IPAD_DEVICE="${IPAD_DEVICE:-iPad Pro 13-inch (M5)}"
 ANDROID_AVD="${ANDROID_AVD:-pollis_e2e}"
 RETRIES="${RETRIES:-1}"
 LOCALES="${LOCALES:-ar zh hi}"
+SLOW_PORT_IOS="${SLOW_PORT_IOS:-8901}"
+SLOW_PORT_IPAD="${SLOW_PORT_IPAD:-8902}"
+SLOW_DELAY_MS="${SLOW_DELAY_MS:-3000}"
 
 usage() {
   sed -n '/^# Usage:/,/^# Examples:/p' "$0" | sed 's/^# \{0,1\}//' >&2
@@ -240,7 +249,8 @@ if [ ${#SELECTED[@]} -eq 0 ]; then
 fi
 
 # ── per-device plan ────────────────────────────────────────────────────────
-# Splits SELECTED for one device into P_FRESH / P_SHARED / P_PEER / P_LOCALE.
+# Splits SELECTED for one device into P_FRESH / P_SHARED / P_PEER / P_SLOW /
+# P_LOCALE.
 # `groups` runs first among the shared flows: it drives the pill strip's "+"
 # itself, which every later group pushes further past the screen edge.
 plan_for() {
@@ -248,11 +258,20 @@ plan_for() {
   P_FRESH=()
   P_SHARED=()
   P_PEER=()
+  P_SLOW=()
   P_LOCALE=""
   P_SKIPPED=()
   for n in "${SELECTED[@]}"; do
     if has_tag "$n" ipad && [ "$dev" != "ipad" ]; then
       P_SKIPPED+=("$n")
+    elif has_tag "$n" slow-network; then
+      # The emulator can only be slowed when booted through the proxy, which
+      # maestro-rapid-send.sh does; a simulator is routed per invocation.
+      if [ "$dev" = "android" ]; then
+        P_SKIPPED+=("$n")
+      else
+        P_SLOW+=("$n")
+      fi
     elif [ "$n" = "locale-smoke" ] && [ -z "${LOCALE:-}" ]; then
       # Not inside maestro-locale-smoke.sh: hand it the locales.
       P_LOCALE=1
@@ -306,7 +325,7 @@ device_name() {
 
 needs_media() {
   local n
-  for n in ${P_FRESH[@]+"${P_FRESH[@]}"} ${P_SHARED[@]+"${P_SHARED[@]}"} ${P_PEER[@]+"${P_PEER[@]}"}; do
+  for n in ${P_FRESH[@]+"${P_FRESH[@]}"} ${P_SHARED[@]+"${P_SHARED[@]}"} ${P_PEER[@]+"${P_PEER[@]}"} ${P_SLOW[@]+"${P_SLOW[@]}"}; do
     if grep -qs -- '- addMedia:' "$(flow_file "$n")"; then
       return 0
     fi
@@ -397,11 +416,26 @@ PY
   return 0
 }
 
+# Routes the simulator's apps through the slow proxy (on) or not (off), from
+# their next launch: reqwest in the core reads HTTPS_PROXY from the launchd
+# environment the app starts in. Every flow relaunches the app first.
+sim_route() {
+  local v
+  for v in HTTPS_PROXY HTTP_PROXY https_proxy http_proxy; do
+    if [ "$1" = on ]; then
+      xcrun simctl spawn "$DEVICE_ID" launchctl setenv "$v" "http://127.0.0.1:$SLOW_PORT"
+    else
+      xcrun simctl spawn "$DEVICE_ID" launchctl unsetenv "$v" || true
+    fi
+  done
+}
+
 # One attempt: the fresh flows (+ the peer's sign-up), then the shared
-# account and every flow on it. Two invocations only when a peer handle has
-# to be read off the screen in between.
+# account and every flow on it, then the slow-network flows on the same
+# account (or a setup of their own). Two invocations only when a peer handle
+# has to be read off the screen in between.
 run_plan() {
-  local attempt="$1" fresh="$2" shared="$3" peer="$4" second="" n
+  local attempt="$1" fresh="$2" shared="$3" peer="$4" slow="${5:-}" second="" n
   local lp="${EMAIL_BASE%@*}" dp="${EMAIL_BASE#*@}"
   # A new shared account per attempt: a retry never inherits what a failed
   # flow left behind.
@@ -427,6 +461,18 @@ run_plan() {
   else
     # shellcheck disable=SC2086
     invoke "$attempt" "a${attempt}" $fresh $second $peer
+  fi
+  if [ -n "${slow// /}" ]; then
+    if [ -n "$second" ]; then
+      second=""
+    else
+      second="setup"
+    fi
+    sim_route on
+    # shellcheck disable=SC2086
+    invoke "$attempt" "a${attempt}-slow" $second $slow
+    sim_route off
+    curl -s -o /dev/null "http://127.0.0.1:$SLOW_PORT/fast" || true
   fi
 }
 
@@ -459,6 +505,18 @@ run_device() {
       fi
       xcrun simctl boot "$id" 2>/dev/null || true
       xcrun simctl bootstatus "$id" >/dev/null 2>&1 || true
+      if [ ${#P_SLOW[@]} -gt 0 ]; then
+        if [ "$dev" = "ipad" ]; then
+          SLOW_PORT="$SLOW_PORT_IPAD"
+        else
+          SLOW_PORT="$SLOW_PORT_IOS"
+        fi
+        python3 -I "$HERE/scripts/slow-proxy.py" "$SLOW_PORT" "$LOG/slow-switch" "$SLOW_DELAY_MS" \
+          > "$LOG/slow-proxy.log" 2>&1 &
+        SLOW_PID=$!
+        # A run that dies part-way must not leave the proxy, or the route to it.
+        trap 'kill "$SLOW_PID" 2>/dev/null || true; sim_route off >/dev/null 2>&1 || true' EXIT
+      fi
       ;;
     android)
       if ! adb devices | grep '^emulator-' >/dev/null; then
@@ -512,10 +570,13 @@ run_device() {
   if [ -n "${LOCALE:-}" ]; then
     ENV_ARGS+=(-e "LOCALE=$LOCALE")
   fi
+  if [ -n "${SLOW_PORT:-}" ]; then
+    ENV_ARGS+=(-e "SLOW_PROXY_PORT=$SLOW_PORT")
+  fi
 
   PEER_HANDLE=""
   tb="$(date +%s)"
-  run_plan 1 "${P_FRESH[*]:-}" "${P_SHARED[*]:-}" "${P_PEER[*]:-}"
+  run_plan 1 "${P_FRESH[*]:-}" "${P_SHARED[*]:-}" "${P_PEER[*]:-}" "${P_SLOW[*]:-}"
   ta="$(date +%s)"
   echo "batch $((ta - tb))" >> "$LOG/times.txt"
 
@@ -524,6 +585,7 @@ run_device() {
     rf=""
     rs=""
     rp=""
+    rsl=""
     for n in ${P_FRESH[@]+"${P_FRESH[@]}"}; do
       if failed_in "$n" "$attempt"; then rf="$rf $n"; fi
     done
@@ -533,17 +595,23 @@ run_device() {
     for n in ${P_PEER[@]+"${P_PEER[@]}"}; do
       if failed_in "$n" "$attempt"; then rp="$rp $n"; fi
     done
-    if [ -z "$rf$rs$rp" ]; then
+    for n in ${P_SLOW[@]+"${P_SLOW[@]}"}; do
+      if failed_in "$n" "$attempt"; then rsl="$rsl $n"; fi
+    done
+    if [ -z "$rf$rs$rp$rsl" ]; then
       break
     fi
     attempt=$((attempt + 1))
-    echo "==> [$dev] retry:$rf$rs$rp"
-    run_plan "$attempt" "$rf" "$rs" "$rp"
+    echo "==> [$dev] retry:$rf$rs$rp$rsl"
+    run_plan "$attempt" "$rf" "$rs" "$rp" "$rsl"
   done
   echo "retries $(( $(date +%s) - ta ))" >> "$LOG/times.txt"
 
+  if [ -n "${SLOW_PID:-}" ]; then
+    kill "$SLOW_PID" 2>/dev/null || true
+  fi
   # Final status: pass on the first attempt, flake on a later one, else fail.
-  for n in ${P_FRESH[@]+"${P_FRESH[@]}"} ${P_SHARED[@]+"${P_SHARED[@]}"} ${P_PEER[@]+"${P_PEER[@]}"}; do
+  for n in ${P_FRESH[@]+"${P_FRESH[@]}"} ${P_SHARED[@]+"${P_SHARED[@]}"} ${P_PEER[@]+"${P_PEER[@]}"} ${P_SLOW[@]+"${P_SLOW[@]}"}; do
     awk -v n="$n" '$1 == n { st[$4] = $2; t[$4] = $3; if ($4 > max) max = $4 }
       END {
         s = "fail"; secs = 0
@@ -614,7 +682,7 @@ if [ -n "${DRY_RUN:-}" ]; then
   # The plan per device, nothing booted or run.
   for dev in "${DEVICES[@]}"; do
     plan_for "$dev"
-    echo "  $dev: fresh [${P_FRESH[*]:-}]${P_PEER[*]:+ peer} setup [${P_SHARED[*]:-}] peer [${P_PEER[*]:-}]${P_LOCALE:+ locale-smoke [$LOCALES]}${P_SKIPPED[*]:+ skipped [${P_SKIPPED[*]}]}"
+    echo "  $dev: fresh [${P_FRESH[*]:-}]${P_PEER[*]:+ peer} setup [${P_SHARED[*]:-}] peer [${P_PEER[*]:-}]${P_SLOW[*]:+ slowed [${P_SLOW[*]}]}${P_LOCALE:+ locale-smoke [$LOCALES]}${P_SKIPPED[*]:+ skipped [${P_SKIPPED[*]}]}"
   done
   exit 0
 fi
@@ -690,6 +758,14 @@ if [ "$TIER" = "all" ]; then
     echo "==> two-client flows run by their own scripts (README \"Two-client flows\"):$skipped"
   fi
 fi
+case " ${DEVICES[*]} " in
+  *" android "*)
+    for n in "${SELECTED[@]}"; do
+      if has_tag "$n" slow-network; then
+        echo "==> $n on Android runs by its own script, on an emulator booted through the slow proxy: scripts/maestro-$n.sh"
+      fi
+    done ;;
+esac
 if [ -n "$FAIL_ANY" ]; then
   exit 1
 fi
