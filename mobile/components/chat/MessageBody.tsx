@@ -143,6 +143,8 @@ function renderNodes(
       }
       case "code":
         return inlineCode(node.text, key, i > 0, i < nodes.length - 1);
+      case "inlineCode":
+        return inlineCode(node.text, key, false, false);
       default: {
         const next: Marks = {
           bold: marks.bold || node.type === "bold",

@@ -76,6 +76,17 @@ function renderNodes(nodes: readonly FormatNode[], ctx: MessageRenderContext): R
         return <u key={i}>{renderNodes(node.children, ctx)}</u>;
       case "strike":
         return <s key={i}>{renderNodes(node.children, ctx)}</s>;
+      case "inlineCode":
+        // In the line, shown exactly as typed, like a block: no formatting, mentions, links or emoji.
+        return (
+          <code
+            key={i}
+            data-testid="message-inline-code"
+            className="font-machine text-secondary text-fg bg-surface rounded-control px-1 whitespace-pre-wrap break-words"
+          >
+            {node.text}
+          </code>
+        );
       case "code":
         // A block on its own lines, shown exactly as typed: no formatting, mentions, links or emoji.
         // Long lines wrap: a scroller would paint over the row menus above it.

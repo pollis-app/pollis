@@ -396,8 +396,8 @@ struct BodyLine {
 }
 
 /// A message body as lines of styled runs (#2142): bold, italic, underline and strikethrough
-/// become ANSI modifiers; mentions keep their highlight inside them; code blocks are their own
-/// lines, unparsed.
+/// become ANSI modifiers; mentions keep their highlight inside them; inline code is a shaded run
+/// in its line and code blocks are their own lines, both unparsed.
 fn body_lines(text: &str, me: &str) -> Vec<BodyLine> {
     use pollis_core::message_format::{parse, Node};
 
@@ -419,6 +419,19 @@ fn body_lines(text: &str, me: &str) -> Vec<BodyLine> {
                 Node::Italic(c) => walk(c, style.add_modifier(Modifier::ITALIC), me, out),
                 Node::Underline(c) => walk(c, style.add_modifier(Modifier::UNDERLINED), me, out),
                 Node::Strike(c) => walk(c, style.add_modifier(Modifier::CROSSED_OUT), me, out),
+                Node::InlineCode(t) => {
+                    if out.last().is_none_or(|l| l.code) {
+                        out.push(BodyLine { segments: Vec::new(), code: false });
+                    }
+                    let code_style = Style::default().fg(Color::Rgb(225, 225, 225)).bg(CODE_BG);
+                    let mut parts = t.split('\n');
+                    let first = parts.next().unwrap_or_default().to_string();
+                    let line = out.last_mut().expect("a line was just ensured");
+                    line.segments.push((first, code_style));
+                    for part in parts {
+                        out.push(BodyLine { segments: vec![(part.to_string(), code_style)], code: false });
+                    }
+                }
                 Node::Code { text, .. } => {
                     let code_style = Style::default().fg(Color::Rgb(225, 225, 225)).bg(CODE_BG);
                     for part in text.split('\n') {
@@ -720,6 +733,18 @@ mod tests {
         let code = span_with(&blocks, "let x");
         assert_eq!(code.style.bg, Some(CODE_BG));
         assert!(code.style.add_modifier.is_empty(), "nothing in code is styled");
+    }
+
+    #[test]
+    fn inline_code_stays_in_its_line_shaded_and_unparsed() {
+        let f = Fixture::new();
+        let m = msg("1", "alice", "run `**pnpm** i` now");
+        let blocks = f.layout(&[&m], None, 60);
+        let lines = all_text(&blocks);
+        assert!(lines[1].ends_with("alice  run **pnpm** i now"), "{lines:?}");
+        let code = span_with(&blocks, "**pnpm** i");
+        assert_eq!(code.style.bg, Some(CODE_BG));
+        assert!(code.style.add_modifier.is_empty(), "nothing in inline code is styled");
     }
 
     #[test]

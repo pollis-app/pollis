@@ -3,14 +3,19 @@
 // pollis-core/src/message_format.rs is the Rust twin (notification and search previews, the
 // terminal client); both run the case table in messageFormat.cases.json, so edit them together.
 //
-// Exactly five styles: **bold**, *italic* or _italic_, __underline__ (Discord's meaning, not
-// GitHub's), ~~strikethrough~~, and ``` fenced code blocks. The output is a token tree; each
+// Exactly six styles: **bold**, *italic* or _italic_, __underline__ (Discord's meaning, not
+// GitHub's), ~~strikethrough~~, `inline code`, and ``` fenced code blocks. The output is a token tree; each
 // platform builds its own elements from it, never an HTML string.
 //
 // Rules (Discord's behaviour, GitHub's flanking where Discord is loose):
 // - A fence is a line of ``` with an optional language word; a later line of ``` closes it.
 //   Inside, nothing is parsed. A fence that never closes is ordinary text.
 // - `\` before \ * _ ~ or ` keeps that character literal.
+// - Inline code opens with a run of one or two backticks and closes at the next run of exactly
+//   that length; nothing inside is parsed, backslashes included. One space at each end is
+//   dropped when both are there and there is more than space inside, so `` `x` `` shows `x`.
+//   Three or more backticks in a line are literal: a fence is its own line. Inline code binds
+//   before every other style, so a marker inside it never opens or closes one outside.
 // - Markers need content: the text inside may not start or end with whitespace.
 // - `_` and `__` never open or close inside a word; `*` and `**` do (GitHub), except next to a
 //   digit, so `2*3*4` stays arithmetic.
@@ -24,7 +29,8 @@ export type FormatStyle = "bold" | "italic" | "underline" | "strike";
 export type FormatNode =
   | { type: "text"; text: string }
   | { type: FormatStyle; children: FormatNode[] }
-  | { type: "code"; lang: string | null; text: string };
+  | { type: "code"; lang: string | null; text: string }
+  | { type: "inlineCode"; text: string };
 
 /** Nesting deeper than this stays literal. */
 const MAX_DEPTH = 16;
@@ -110,7 +116,7 @@ export function plainText(nodes: readonly FormatNode[]): string {
       out += "\n";
       afterCode = false;
     }
-    out += node.type === "text" ? node.text : plainText(node.children);
+    out += node.type === "text" || node.type === "inlineCode" ? node.text : plainText(node.children);
   }
   return out;
 }
@@ -129,7 +135,7 @@ function collectRuns(nodes: readonly FormatNode[], runs: string[]): void {
   for (const node of nodes) {
     if (node.type === "text") {
       runs.push(node.text);
-    } else if (node.type !== "code") {
+    } else if (node.type !== "code" && node.type !== "inlineCode") {
       collectRuns(node.children, runs);
     }
   }
@@ -161,6 +167,23 @@ function parseInline(cs: string[], lo: number, hi: number, depth: number): Forma
     if (c === "\\" && i + 1 < hi && ESCAPABLE.has(cs[i + 1])) {
       buf += cs[i + 1];
       i += 2;
+      continue;
+    }
+    if (c === "`") {
+      const span = codeSpan(cs, i, hi);
+      if (span === null) {
+        // The whole run is literal, so its second backtick cannot open a shorter span.
+        const end = i + tickRun(cs, i, hi);
+        buf += cs.slice(i, end).join("");
+        i = end;
+        continue;
+      }
+      if (buf !== "") {
+        out.push({ type: "text", text: buf });
+        buf = "";
+      }
+      out.push({ type: "inlineCode", text: span.text });
+      i = span.next;
       continue;
     }
     const atomEnd = atom(cs, i, lo, hi);
@@ -248,6 +271,10 @@ function findCloser(cs: string[], c: string, len: number, from: number, lo: numb
       k += 2;
       continue;
     }
+    if (ch === "`") {
+      k = codeSpan(cs, k, hi)?.next ?? k + tickRun(cs, k, hi);
+      continue;
+    }
     const atomEnd = atom(cs, k, lo, hi);
     if (atomEnd > k) {
       k = atomEnd;
@@ -290,6 +317,41 @@ function closeFlank(c: string, cs: string[], after: number, hi: number): boolean
     return !ALNUM.test(next);
   }
   return true;
+}
+
+/** The number of backticks in the run starting at `k`. */
+function tickRun(cs: string[], k: number, hi: number): number {
+  let end = k;
+  while (end < hi && cs[end] === "`") {
+    end += 1;
+  }
+  return end - k;
+}
+
+/** The inline code span whose opening run starts at `k`, or null when none does. */
+function codeSpan(cs: string[], k: number, hi: number): { text: string; next: number } | null {
+  const open = tickRun(cs, k, hi);
+  if (open > 2) {
+    return null;
+  }
+  let j = k + open;
+  while (j < hi) {
+    if (cs[j] !== "`") {
+      j += 1;
+      continue;
+    }
+    const run = tickRun(cs, j, hi);
+    if (run === open) {
+      let text = cs.slice(k + open, j).join("");
+      // CommonMark's padding rule: it lets a span start or end with a backtick (`` `x` ``).
+      if (text.length >= 2 && text.startsWith(" ") && text.endsWith(" ") && /[^ ]/.test(text)) {
+        text = text.slice(1, -1);
+      }
+      return { text, next: j + run };
+    }
+    j += run;
+  }
+  return null;
 }
 
 /** The end of a URL, mention or emoji token starting at `k`, or `k` when none starts there. */

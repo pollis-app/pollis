@@ -31,7 +31,8 @@ const CODE = msg(
   "look:\n```js\nconst x = **y**; // @mia https://example.com/z\n```\ndone",
   2,
 );
-const RICH = msg("m_rich", "hey **@mia** see **https://example.com/a_b**", 3);
+const INLINE = msg("m_inline", "run `pnpm **i** @mia` then `` a`b `` done", 3);
+const RICH = msg("m_rich", "hey **@mia** see **https://example.com/a_b**", 4);
 
 async function boot(page: Page, skin: "modern" | "terminal") {
   await page.addInitScript((data) => {
@@ -49,7 +50,7 @@ async function boot(page: Page, skin: "modern" | "terminal") {
         { user_id: "u_dana", username: "dana", role: "member", joined_at: "2026-01-01T00:00:00Z" },
       ],
     },
-    messages: { [CHANNEL_ID]: [STYLES, ESCAPES, CODE, RICH] },
+    messages: { [CHANNEL_ID]: [STYLES, ESCAPES, CODE, INLINE, RICH] },
     pins: [],
     dmChannels: [],
     dmRequests: [],
@@ -117,6 +118,15 @@ for (const skin of ["modern", "terminal"] as const) {
       await expect(code.getByTestId("message-content")).toContainText("done");
       // A link only inside code gets no media tile or preview.
       await expect(code.getByTestId("message-link-preview")).toHaveCount(0);
+
+      // Inline code: in the line, monospace, exactly as typed, nothing inside parsed.
+      const inline = page.getByTestId(`message-${INLINE.id}`);
+      const spans = inline.getByTestId("message-inline-code");
+      await expect(spans).toHaveText(["pnpm **i** @mia", "a`b"]);
+      await expect(spans.first().locator("strong, [data-testid^=mention-]")).toHaveCount(0);
+      expect(await spans.first().evaluate((el) => getComputedStyle(el).display)).toBe("inline");
+      expect(await spans.first().evaluate((el) => getComputedStyle(el).fontFamily)).toContain("DM Mono");
+      await expect(inline.getByTestId("message-content")).toContainText("run pnpm **i** @mia then a`b done");
 
       // A mention and a link inside bold keep working.
       const rich = page.getByTestId(`message-${RICH.id}`);
