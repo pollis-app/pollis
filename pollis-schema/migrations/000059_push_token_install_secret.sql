@@ -1,0 +1,19 @@
+-- #2219: let an install move its push token to another account it signs into.
+--
+-- #1090 bound a token to the registering `device_id` and honoured a takeover by
+-- another account only from that same device. But a device id is per ACCOUNT
+-- (each sign-in enrols its own), so the account that signs in next on the same
+-- phone always asks from a different one: a sign-out, a reinstall that kept the
+-- token, or a wipe left the token held by the earlier account, and the new
+-- account got a 403 and no pushes.
+--
+-- The install now keeps a random secret beside its token, outliving the
+-- accounts that sign in on it, and sends it with every register. The DS keeps
+-- only its SHA-256 here. Another account may take the token over only by
+-- presenting the secret, which only the install holding the token has; the
+-- token string alone is still not enough, as #1090 requires.
+--
+-- Nullable and additive: a row with no hash (an older client, or one written
+-- before this migration) keeps #1090's device binding, and gets the hash on its
+-- owner's next register.
+ALTER TABLE push_token ADD COLUMN install_secret_hash TEXT;

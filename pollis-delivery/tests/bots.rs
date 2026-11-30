@@ -766,6 +766,7 @@ async fn refusal_no_push_token_for_a_bot() {
         updated_at: "now".into(),
         user_id: None,
         caps: Vec::new(),
+        install_secret: None,
     };
     let outcome = pollis_delivery::devices::apply_register_push_token(&w.c, Some(&bot), Some(&host), &body).await.unwrap();
     assert!(matches!(outcome, WriteOutcome::Forbidden));

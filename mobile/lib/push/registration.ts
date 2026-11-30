@@ -26,6 +26,12 @@ export interface PushRegistrar {
   registeredToken(userId: string): string | undefined;
 }
 
+/** The DS's 403 on `/v1/push-tokens` (#2219): the token is held for another account. */
+export function isHeldElsewhere(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error);
+  return text.includes("/v1/push-tokens") && text.includes("403");
+}
+
 export function createPushRegistrar(deps: RegistrationDeps): PushRegistrar {
   const registered = new Map<string, string>();
   // One flow per user at a time.
@@ -69,7 +75,12 @@ export function createPushRegistrar(deps: RegistrationDeps): PushRegistrar {
       // Not marked, and any earlier success is forgotten too: the DS may still hold an older
       // token (a rotation whose register failed), so the next foreground retries (#1610).
       registered.delete(userId);
-      deps.warn("[push] register_push_token failed:", e);
+      deps.warn(
+        isHeldElsewhere(e)
+          ? "[push] the DS refused this device's push token: it is held for another account, so this account gets no pushes here:"
+          : "[push] register_push_token failed:",
+        e,
+      );
       return null;
     }
     registered.set(userId, token);

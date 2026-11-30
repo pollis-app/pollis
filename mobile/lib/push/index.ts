@@ -4,6 +4,7 @@ import { AppState, Platform, Linking } from "react-native";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import * as Application from "expo-application";
+import * as SecureStore from "expo-secure-store";
 import { invoke } from "../native";
 import i18n from "../../i18n";
 import { readPayloadRouting } from "./routing";
@@ -12,6 +13,7 @@ import { createPushRegistrar, createTokenEchoFilter, type EnsureOptions } from "
 import { handleOfPresented, trayHandles, type Presented } from "./dismiss";
 import { dismissHandles } from "./dismissTask";
 import { pushCapsFor } from "./caps";
+import { createInstallSecret } from "./installSecret";
 import { embeddedExtra } from "../buildInfo";
 import { isTitleless, nativeOpenConversation, presentInForeground } from "./presentation";
 import { appStore } from "../../stores/appStore";
@@ -85,6 +87,21 @@ async function isIosSimulator(): Promise<boolean> {
   }
 }
 
+// #2219: kept where Expo keeps the installation id its token follows (keychain, after first
+// unlock, this device only), so the secret outlives exactly what the token outlives.
+const INSTALL_SECRET_KEY = "pollis.push.installSecret";
+const INSTALL_SECRET_OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+};
+const installSecret = createInstallSecret({
+  read: () => SecureStore.getItemAsync(INSTALL_SECRET_KEY, INSTALL_SECRET_OPTIONS),
+  write: (secret) => SecureStore.setItemAsync(INSTALL_SECRET_KEY, secret, INSTALL_SECRET_OPTIONS),
+  mint: () => invoke<string>("new_push_install_secret"),
+  warn: (message, error) => {
+    console.warn(message, error);
+  },
+});
+
 // Our own token requests, so their echo on the token event is not taken for a rotation (#1610).
 const tokenEcho = createTokenEchoFilter();
 
@@ -114,6 +131,7 @@ const registrar = createPushRegistrar({
       platform: Platform.OS,
       // #1599: sent on every register, since the DS replaces the stored caps each time.
       caps: pushCapsFor(embeddedExtra(), Platform.OS),
+      installSecret: await installSecret(),
     });
     tokenEcho.confirmOwn();
   },

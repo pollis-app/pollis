@@ -1671,10 +1671,22 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let platform: String = arg(&args, "platform")?;
             // #1599: optional, so an older JS bundle (OTA) keeps registering with none.
             let caps: Vec<String> = arg_opt(&args, "caps")?.unwrap_or_default();
-            crate::commands::push::register_push_token(user_id, token, platform, caps, &state()?)
-                .await?;
+            // #2219: optional for the same reason; without it the DS keeps #1090's device rule.
+            let install_secret: Option<String> = arg_opt(&args, "installSecret")?;
+            crate::commands::push::register_push_token(
+                user_id,
+                token,
+                platform,
+                caps,
+                install_secret,
+                &state()?,
+            )
+            .await?;
             ok(())
         }
+
+        // #2219: a fresh install secret; the app keeps it beside its push token.
+        "new_push_install_secret" => ok(crate::commands::push::new_push_install_secret()),
 
         // #1122: resolve the opaque push handle. Null when unknown, expired or not ours.
         "resolve_push_handle" => {

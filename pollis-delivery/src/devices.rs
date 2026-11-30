@@ -662,7 +662,8 @@ pub async fn apply_resign_device_certs(
 
 /// POST /v1/push-tokens — upsert this device's Expo push token. Keyed on the
 /// token (unique per install), so re-registering after an account switch
-/// reassigns ownership rather than duplicating.
+/// reassigns ownership rather than duplicating (when the install proves it is
+/// the holder, #2219).
 pub async fn register_push_token(
     State(state): State<AppState>,
     req: RawRequest,
@@ -712,12 +713,23 @@ pub fn is_expo_push_token(token: &str) -> bool {
     }
 }
 
+/// Whether `secret` is shaped like an install secret (#2219): bounded base64url.
+pub fn is_push_install_secret(secret: &str) -> bool {
+    (pollis_api::devices::PUSH_INSTALL_SECRET_MIN_LEN..=pollis_api::devices::PUSH_INSTALL_SECRET_MAX_LEN)
+        .contains(&secret.len())
+        && secret
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+}
+
 /// Upsert the push token with `user_id = actor`.
 ///
 /// #1090, three bounds on top of that:
 ///
 /// * **Shape.** Non-Expo strings are refused.
-/// * **Device binding.** Only the registering device may re-register a token (legacy rows adopt).
+/// * **Binding.** Another account may take a token over only from the install holding it:
+///   one presenting the install secret whose hash the row keeps (#2219), or, for a row with
+///   no hash, the device that registered it (legacy unbound rows adopt).
 /// * **Cap.** At most [`PUSH_TOKENS_PER_USER`], oldest evicted first.
 ///
 /// `caps` (#1599) is reduced to the known capabilities; anything else is dropped.
@@ -734,6 +746,12 @@ pub async fn apply_register_push_token(
     if !is_expo_push_token(&body.token) {
         return Ok(WriteOutcome::Forbidden);
     }
+    let presented = match body.install_secret.as_deref() {
+        // What the DS keeps of it: the SHA-256, hex.
+        Some(s) if is_push_install_secret(s) => Some(crate::broker::sha256_hex(s.as_bytes())),
+        Some(_) => return Ok(WriteOutcome::Invalid("invalid install_secret")),
+        None => None,
+    };
     // #1182: a bot is reached through realtime, never a push (the schema
     // refuses its token row, too).
     if crate::bots::is_bot(conn, &actor).await? {
@@ -743,25 +761,37 @@ pub async fn apply_register_push_token(
     // Who, if anyone, already holds this token.
     let mut rows = conn
         .query(
-            "SELECT user_id, device_id FROM push_token WHERE token = ?1",
+            "SELECT user_id, device_id, install_secret_hash FROM push_token WHERE token = ?1",
             libsql::params![body.token.clone()],
         )
         .await?;
-    let existing: Option<(String, Option<String>)> = match rows.next().await? {
-        Some(row) => Some((row.get(0)?, row.get::<Option<String>>(1)?)),
+    let existing: Option<(String, Option<String>, Option<String>)> = match rows.next().await? {
+        Some(row) => Some((
+            row.get(0)?,
+            row.get::<Option<String>>(1)?,
+            row.get::<Option<String>>(2)?,
+        )),
         None => None,
     };
     drop(rows);
 
-    if let Some((owner, bound_device)) = &existing {
-        // A different account may only take the token over from the device that
-        // registered it. `None` is a pre-#1090 row with no binding: adopt it.
-        let same_device = match (bound_device.as_deref(), device_id) {
-            (Some(bound), Some(asking)) => bound == asking,
-            (None, _) => true,
-            (Some(_), None) => false,
+    if let Some((owner, bound_device, held_hash)) = &existing {
+        let holder = match held_hash {
+            // #2219: the install holding the token, whichever account it is signed into now.
+            // A device id is per account, so it never says that.
+            Some(held) => presented.as_deref().is_some_and(|p| {
+                use subtle::ConstantTimeEq;
+                bool::from(p.as_bytes().ct_eq(held.as_bytes()))
+            }),
+            // #1090, for a row no install secret has reached yet: the device that registered it.
+            // `None` is a pre-#1090 row with no binding: adopt it.
+            None => match (bound_device.as_deref(), device_id) {
+                (Some(bound), Some(asking)) => bound == asking,
+                (None, _) => true,
+                (Some(_), None) => false,
+            },
         };
-        if owner != &actor && !same_device {
+        if owner != &actor && !holder {
             return Ok(WriteOutcome::Forbidden);
         }
     }
@@ -769,14 +799,15 @@ pub async fn apply_register_push_token(
     // #1599: `caps` is overwritten on every register, never merged, so an install
     // that goes back to a build without the capability goes back to today's payload.
     conn.execute(
-        "INSERT INTO push_token (token, user_id, platform, updated_at, device_id, caps) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+        "INSERT INTO push_token (token, user_id, platform, updated_at, device_id, caps, install_secret_hash) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
          ON CONFLICT(token) DO UPDATE SET \
              user_id = excluded.user_id, \
              platform = excluded.platform, \
              updated_at = excluded.updated_at, \
              device_id = COALESCE(excluded.device_id, push_token.device_id), \
-             caps = excluded.caps",
+             caps = excluded.caps, \
+             install_secret_hash = COALESCE(excluded.install_secret_hash, push_token.install_secret_hash)",
         libsql::params![
             body.token.clone(),
             actor.clone(),
@@ -784,6 +815,7 @@ pub async fn apply_register_push_token(
             body.updated_at.clone(),
             device_id.map(|d| d.to_string()),
             crate::push::PushCaps::from_wire(&body.caps).bits(),
+            presented,
         ],
     )
     .await?;

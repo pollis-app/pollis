@@ -1882,7 +1882,7 @@ fn uri_encode(s: &str, encode_slash: bool) -> String {
     out
 }
 
-fn sha256_hex(data: &[u8]) -> String {
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     hex::encode(Sha256::digest(data))
 }

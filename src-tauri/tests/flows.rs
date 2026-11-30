@@ -84,6 +84,8 @@ mod pq_migration;
 mod push_dismiss;
 #[path = "flows/push_hold.rs"]
 mod push_hold;
+#[path = "flows/push_token_switch.rs"]
+mod push_token_switch;
 #[path = "flows/read_sync.rs"]
 mod read_sync;
 #[path = "flows/rejoin.rs"]

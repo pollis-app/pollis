@@ -1866,7 +1866,13 @@ Current state:
   registering is DS-signed, and on a cold start `appStore.isLocked` reads false
   until the PIN screen mounts, so the hook waits for `isInSignedInApp`, not the
   lock flag alone. A rotation on the PIN screen is kept for the unlock, and a
-  failed attempt is retried only by the next trigger, never by itself. Push covers backgrounded/closed delivery;
+  failed attempt is retried only by the next trigger, never by itself. Every register
+  also sends the install secret (#2219, `lib/push/installSecret.ts`): minted once per
+  install by the core (`new_push_install_secret`) and kept in SecureStore beside Expo's
+  installation id (keychain, after first unlock, this device only), never in an
+  account's data, so the next account signed in on the phone (after a sign-out, a wipe
+  or a reinstall that kept the token) can take the token over; a 403 is logged as a
+  token held for another account. Push covers backgrounded/closed delivery;
   foreground delivery is the realtime path above. A tap is held
   (`lib/push/tapGate.ts`) until the device is past the PIN, and the tap that
   cold-started the app is picked up with `getLastNotificationResponse` (#1422):
@@ -1973,7 +1979,8 @@ Current state:
     `CREATE TABLE`/`CREATE INDEX`; ships to prod via the release pipeline's
     `db-apply.sh`).
   - `register_push_token` — `bridge.rs` arm → `commands::push::register_push_token`
-    (upsert keyed on the token, so a re-register reassigns ownership).
+    (upsert keyed on the token; a re-register by another account reassigns it only
+    with the install secret, #2219).
   - Content-free fan-out — **`pollis_delivery::push::notify_new_message`, in the
     DS, not the client** (#987 moved it off every client so nobody needs a
     credential that can read other people's `push_token` rows). Driven by the
