@@ -27,7 +27,9 @@ device, not on our servers, not anywhere.
 One thing to be precise about. If your old messages are still on
 your screen, someone holding your unlocked device just reads them. Forward secrecy
 protects encrypted traffic, someone who recorded your data months ago and steals a
-key today still can't open what they recorded. Shared files are sealed with a file key that members' devices keep for the life of the conversation.
+key today still can't open what they recorded. Shared files are sealed with a key that
+travels inside the message itself, so anyone who can read the message can open its
+file for as long as they keep the message.
 
 **[01:20–01:40] Scene 4 — a real break**
 Now the future. Normally a stolen key means you're compromised forever. Here, the
