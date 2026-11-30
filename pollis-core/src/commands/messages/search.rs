@@ -742,25 +742,48 @@ async fn read_corpus(state: &Arc<AppState>) -> Result<SearchCorpus> {
     let db = guard
         .as_ref()
         .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
-    let (message_count, earliest_sent_at): (i64, Option<String>) = db.conn().query_row(
-        "SELECT count(*), min(sent_at) FROM message WHERE content IS NOT NULL AND deleted_at IS NULL",
-        [],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
-    let retention_days = crate::db::local::get_message_retention_days(db.conn()).unwrap_or(0);
-    let indexing = crate::db::local::search_backfill_pending(db.conn()).unwrap_or(false);
-    let corpus = SearchCorpus {
-        message_count,
-        earliest_sent_at,
-        retention_days,
-        indexing,
-    };
+    let corpus = corpus_of(db.conn())?;
     store_corpus(&corpus);
     Ok(corpus)
 }
 
+/// How many searchable messages this device holds, and the earliest one's `sent_at` (#2173).
+///
+/// Never a scan of `message` (every page of which SQLCipher decrypts: ~190 ms at 100k rows):
+/// - **count**: FTS5's own row table, `message_fts_docsize`, which the triggers keep at exactly
+///   the rows with `content IS NOT NULL AND deleted_at IS NULL`
+///   (`db::local::tests::the_search_index_cannot_drift`). It lags while the backfill or a rebuild
+///   is running, which `indexing` already reports.
+/// - **earliest**: each conversation's first such row, found through the conversation index
+///   (a loose scan over `conversation_id`, then the lowest `sent_at` in each), so the minimum
+///   reads a handful of rows per conversation.
+const CORPUS_COUNT_SQL: &str = "SELECT count(*) FROM message_fts_docsize";
+const CORPUS_EARLIEST_SQL: &str = "WITH RECURSIVE convs(id) AS (
+        SELECT (SELECT MIN(conversation_id) FROM message)
+        UNION ALL
+        SELECT (SELECT MIN(conversation_id) FROM message WHERE conversation_id > convs.id)
+        FROM convs WHERE convs.id IS NOT NULL
+    )
+    SELECT MIN((SELECT m.sent_at FROM message m
+                WHERE m.conversation_id = convs.id
+                  AND m.content IS NOT NULL AND m.deleted_at IS NULL
+                ORDER BY m.sent_at LIMIT 1))
+    FROM convs WHERE convs.id IS NOT NULL";
+
+fn corpus_of(conn: &rusqlite::Connection) -> Result<SearchCorpus> {
+    let message_count: i64 = conn.query_row(CORPUS_COUNT_SQL, [], |row| row.get(0))?;
+    let earliest_sent_at: Option<String> =
+        conn.query_row(CORPUS_EARLIEST_SQL, [], |row| row.get(0))?;
+    Ok(SearchCorpus {
+        message_count,
+        earliest_sent_at,
+        retention_days: crate::db::local::get_message_retention_days(conn).unwrap_or(0),
+        indexing: crate::db::local::search_backfill_pending(conn).unwrap_or(false),
+    })
+}
+
 /// How long a corpus reading stays good enough to reuse.
-/// The count is a full scan (~10–20 ms at 100k rows): too costly per keystroke, and it moves slowly.
+/// Reading it is cheap now (#2173, ~2 ms at 100k rows), but it moves slowly and search asks per keystroke.
 const CORPUS_TTL: std::time::Duration = std::time::Duration::from_secs(60);
 
 static CORPUS_CACHE: std::sync::Mutex<Option<(std::time::Instant, SearchCorpus)>> =
@@ -1119,6 +1142,181 @@ mod tests {
         let (hits, total) =
             run_query(conn, &parsed, &filters, expr.as_deref(), sort, 25, 0).expect("run_query");
         (hits.into_iter().map(|h| h.message_id).collect(), total)
+    }
+
+    /// What `read_corpus` computed before #2173: a full scan of `message`.
+    fn corpus_by_scan(conn: &rusqlite::Connection) -> (i64, Option<String>) {
+        conn.query_row(
+            "SELECT count(*), min(sent_at) FROM message WHERE content IS NOT NULL AND deleted_at IS NULL",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("scan")
+    }
+
+    fn assert_corpus_matches_scan(conn: &rusqlite::Connection, after: &str) {
+        let corpus = corpus_of(conn).expect("corpus");
+        assert_eq!(
+            (corpus.message_count, corpus.earliest_sent_at),
+            corpus_by_scan(conn),
+            "corpus differs from the full scan after {after}"
+        );
+    }
+
+    /// The index-set states a device can be in (#2171): none, the old one, old and new, new only.
+    fn index_sets() -> Vec<(&'static str, rusqlite::Connection)> {
+        let old = "CREATE INDEX idx_message_conversation ON message(conversation_id, sent_at);";
+        let none = indexed_db();
+        let only_old = indexed_db();
+        only_old.execute_batch(old).expect("old index");
+        let both = indexed_db();
+        both.execute_batch(old).expect("old index");
+        both.execute_batch(crate::db::local::MESSAGE_INDEXES[0].1).expect("new index");
+        let only_new = indexed_db();
+        only_new.execute_batch(old).expect("old index");
+        crate::db::local::apply_message_indexes(&only_new).expect("new indexes");
+        vec![("no index", none), ("old index", only_old), ("old and new", both), ("new indexes", only_new)]
+    }
+
+    /// #2173: the corpus read from the FTS table and the conversation index equals the old full
+    /// scan, through every write shape and on every index set a device can hold.
+    #[test]
+    fn the_corpus_equals_the_full_scan() {
+        for (label, conn) in index_sets() {
+            let conn = &conn;
+            crate::db::local::finish_search_backfill(conn).expect("backfill done");
+            assert_corpus_matches_scan(conn, &format!("an empty database ({label})"));
+            assert_eq!(corpus_of(conn).expect("corpus").earliest_sent_at, None);
+
+            seed(conn, "a1", "c-a", "alice", "first in a", "2026-03-01T10:00:00Z");
+            seed(conn, "a2", "c-a", "bob", "second in a", "2026-03-02T10:00:00Z");
+            seed(conn, "b1", "c-b", "alice", "oldest overall", "2026-01-05T10:00:00Z");
+            seed(conn, "b2", "c-b", "bob", "later in b", "2026-04-01T10:00:00Z");
+            seed(conn, "c1", "c-c", "carol", "only in c", "2026-02-01T10:00:00Z");
+            assert_corpus_matches_scan(conn, &format!("inserts ({label})"));
+
+            // An edit keeps the row in both.
+            conn.execute("UPDATE message SET content = 'edited', edited_at = '2026-05-01T00:00:00Z' WHERE id = 'a1'", [])
+                .expect("edit");
+            assert_corpus_matches_scan(conn, &format!("an edit ({label})"));
+
+            // Soft-deleting the overall oldest moves the earliest to another conversation's row.
+            conn.execute("UPDATE message SET content = NULL, deleted_at = '2026-05-02T00:00:00Z' WHERE id = 'b1'", [])
+                .expect("soft delete");
+            assert_corpus_matches_scan(conn, &format!("a soft delete of the oldest ({label})"));
+
+            // A deleted row that kept its content (tombstone written with the text still set).
+            conn.execute(
+                "INSERT INTO message (id, conversation_id, sender_id, ciphertext, content, sent_at, deleted_at)
+                 VALUES ('t1', 'c-a', 'alice', X'00', 'still here', '2025-12-01T00:00:00Z', '2026-05-03T00:00:00Z')",
+                [],
+            )
+            .expect("tombstone with content");
+            // A placeholder for an envelope never decrypted: no content, older than everything.
+            conn.execute(
+                "INSERT INTO message (id, conversation_id, sender_id, ciphertext, content, sent_at, undecryptable)
+                 VALUES ('p1', 'c-d', 'dave', X'00', NULL, '2025-11-01T00:00:00Z', 'stranded')",
+                [],
+            )
+            .expect("placeholder");
+            assert_corpus_matches_scan(conn, &format!("a tombstone and a placeholder ({label})"));
+
+            // A conversation whose every row is deleted contributes nothing.
+            conn.execute("UPDATE message SET content = NULL, deleted_at = '2026-05-04T00:00:00Z' WHERE id = 'c1'", [])
+                .expect("delete c1");
+            assert_corpus_matches_scan(conn, &format!("emptying a conversation ({label})"));
+
+            // Retention eviction, the one hard DELETE.
+            conn.execute("DELETE FROM message WHERE id = 'a2'", []).expect("evict");
+            assert_corpus_matches_scan(conn, &format!("an eviction ({label})"));
+
+            // Equal sent_at across conversations.
+            seed(conn, "e1", "c-e", "erin", "tie one", "2026-03-01T10:00:00Z");
+            seed(conn, "e2", "c-f", "erin", "tie two", "2026-03-01T10:00:00Z");
+            assert_corpus_matches_scan(conn, &format!("tied timestamps ({label})"));
+        }
+    }
+
+    /// #2173: equal to the scan on a larger, mixed corpus too.
+    #[test]
+    fn the_corpus_equals_the_full_scan_at_scale() {
+        for (label, conn) in index_sets() {
+            let conn = &conn;
+            let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+            let mut next = || {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                x
+            };
+            for i in 0..2_000u64 {
+                let conv = format!("c{:02}", next() % 37);
+                let day = 1 + next() % 28;
+                let month = 1 + next() % 12;
+                let sent = format!("2026-{month:02}-{day:02}T{:02}:00:00Z", next() % 24);
+                seed(conn, &format!("m{i}"), &conv, "u", &format!("body {i}"), &sent);
+                match next() % 10 {
+                    0 => {
+                        conn.execute(
+                            "UPDATE message SET content = NULL, deleted_at = '2026-12-31T00:00:00Z' WHERE id = ?1",
+                            [format!("m{i}")],
+                        )
+                        .expect("delete");
+                    }
+                    1 => {
+                        conn.execute("UPDATE message SET content = NULL, undecryptable = 'failed' WHERE id = ?1", [format!("m{i}")])
+                            .expect("placeholder");
+                    }
+                    _ => {}
+                }
+            }
+            crate::db::local::finish_search_backfill(conn).expect("backfill done");
+            assert_corpus_matches_scan(conn, label);
+        }
+    }
+
+    /// #2173: neither corpus read scans the `message` table, on either conversation index.
+    #[test]
+    fn the_corpus_reads_never_scan_the_message_table() {
+        for (label, conn) in index_sets().into_iter().skip(1) {
+            for sql in [CORPUS_COUNT_SQL, CORPUS_EARLIEST_SQL] {
+                let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).expect("plan");
+                let plan: Vec<String> = stmt
+                    .query_map([], |r| r.get::<_, String>(3))
+                    .expect("plan rows")
+                    .map(|r| r.expect("plan row"))
+                    .collect();
+                assert!(
+                    !plan.iter().any(|l| l == "SCAN message" || l == "SCAN m"),
+                    "{label}: a full scan of message in {plan:?}"
+                );
+            }
+        }
+    }
+
+    /// #2173: while the backfill (or a rebuild) is still running the count can lag the scan, and
+    /// the corpus says so; once it finishes they agree.
+    #[test]
+    fn a_pending_backfill_is_reported_as_indexing() {
+        let conn = indexed_db();
+        conn.execute_batch(
+            "DROP TRIGGER message_fts_ai; DROP TRIGGER message_fts_au; DROP TRIGGER message_fts_ad;",
+        )
+        .expect("drop triggers");
+        for i in 0..5 {
+            seed(&conn, &format!("pre-{i}"), "c1", "alice", "historic", "2026-01-01T00:00:00Z");
+        }
+        crate::db::local::apply_local_schema(&conn).expect("restore triggers");
+
+        let corpus = corpus_of(&conn).expect("corpus");
+        assert!(corpus.indexing, "a pending backfill must report indexing");
+        assert_eq!(corpus.message_count, 0, "premise: nothing indexed yet");
+
+        while crate::db::local::backfill_search_index_chunk(&conn).expect("chunk") > 0 {}
+        crate::db::local::finish_search_backfill(&conn).expect("finish");
+        let corpus = corpus_of(&conn).expect("corpus");
+        assert!(!corpus.indexing);
+        assert_corpus_matches_scan(&conn, "the backfill");
     }
 
     #[test]
