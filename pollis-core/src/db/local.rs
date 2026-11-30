@@ -959,14 +959,7 @@ const BACKFILL_CHUNK: i64 = 2_000;
 
 /// Whether the backfill still has work to do.
 pub fn search_backfill_pending(conn: &Connection) -> Result<bool> {
-    let done: Option<String> = conn
-        .query_row(
-            "SELECT value FROM kv WHERE key = ?1",
-            rusqlite::params![SEARCH_BACKFILL_KEY],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(done.as_deref() != Some("1"))
+    Ok(kv_get(conn, SEARCH_BACKFILL_KEY)?.as_deref() != Some("1"))
 }
 
 /// Index one chunk of messages the FTS table does not hold yet.
