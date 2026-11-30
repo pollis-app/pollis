@@ -405,7 +405,9 @@ pub async fn check(config: &Config, data_dir: &Path, plan: &FetchPlan, timeout: 
 pub(crate) fn data_dir() -> PathBuf {
     #[cfg(test)]
     {
-        std::env::temp_dir().join(format!("pollis-client-policy-test-{}", std::process::id()))
+        static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        DIR.get_or_init(|| crate::util::process_temp_dir("pollis-client-policy-test"))
+            .clone()
     }
     #[cfg(not(test))]
     {
