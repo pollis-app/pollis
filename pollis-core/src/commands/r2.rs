@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 use crate::error::{Error, Result};
 use crate::state::AppState;
 
+pub(crate) mod media_crypto;
 mod stream;
 pub(crate) use stream::{Sealing, StreamUpload};
 
@@ -1178,18 +1179,17 @@ fn derive_cache_key(db_key: &[u8], info: &[u8]) -> [u8; 32] {
 /// Encrypt cache bytes. Output layout: `[12-byte nonce][ciphertext+tag]`.
 /// Encrypts in place, so caching allocates no extra copy (#915; `tests/attachment_memory.rs`).
 pub fn cache_encrypt(mut plaintext: Vec<u8>, db_key: &[u8], info: &[u8]) -> Result<Vec<u8>> {
-    use aes_gcm::{aead::{AeadInPlace, KeyInit}, Aes256Gcm, Key, Nonce};
     use rand::RngCore;
 
     let key = derive_cache_key(db_key, info);
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&key));
+    let cipher = media_crypto::Aes256Gcm::new(&key);
     let mut nonce_bytes = [0u8; CACHE_NONCE_LEN];
     rand::rngs::OsRng.fill_bytes(&mut nonce_bytes);
 
     // Reserve tag and nonce up front: a realloc would copy the whole buffer.
-    plaintext.reserve_exact(CACHE_NONCE_LEN + 16);
+    plaintext.reserve_exact(CACHE_NONCE_LEN + TAG_SIZE);
     cipher
-        .encrypt_in_place(Nonce::from_slice(&nonce_bytes), &[], &mut plaintext)
+        .seal_tail(nonce_bytes, &mut plaintext, 0)
         .map_err(|_| Error::Other(anyhow::anyhow!("media cache encrypt failed")))?;
 
     // `rotate_right` is an in-place memmove, not a second buffer.
@@ -1200,17 +1200,20 @@ pub fn cache_encrypt(mut plaintext: Vec<u8>, db_key: &[u8], info: &[u8]) -> Resu
 
 /// Decrypt a cache file produced by `cache_encrypt`.
 pub fn cache_decrypt(file_bytes: &[u8], db_key: &[u8], info: &[u8]) -> Result<Vec<u8>> {
-    use aes_gcm::{aead::{Aead, KeyInit}, Aes256Gcm, Key, Nonce};
-
-    if file_bytes.len() < CACHE_NONCE_LEN + 16 {
+    if file_bytes.len() < CACHE_NONCE_LEN + TAG_SIZE {
         return Err(Error::Other(anyhow::anyhow!("media cache file too short")));
     }
     let (nonce_bytes, ct) = file_bytes.split_at(CACHE_NONCE_LEN);
+    let nonce: [u8; CACHE_NONCE_LEN] = nonce_bytes.try_into().expect("split at the nonce length");
     let key = derive_cache_key(db_key, info);
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&key));
-    cipher
-        .decrypt(Nonce::from_slice(nonce_bytes), ct)
-        .map_err(|_| Error::Other(anyhow::anyhow!("media cache decrypt failed")))
+    let cipher = media_crypto::Aes256Gcm::new(&key);
+    // One copy, decrypted in place; the tag's 16 bytes stay as spare capacity.
+    let mut out = ct.to_vec();
+    let n = cipher
+        .open_in_place(nonce, &mut out)
+        .map_err(|_| Error::Other(anyhow::anyhow!("media cache decrypt failed")))?;
+    out.truncate(n);
+    Ok(out)
 }
 
 /// Delete an R2 object via a DS-minted presigned DELETE. A 404 counts as success.
@@ -1233,59 +1236,48 @@ const CHUNK_SIZE: usize = 4 * 1024 * 1024; // 4 MiB
 pub(crate) const UPLOAD_CHUNK: usize = CHUNK_SIZE;
 
 /// AES-256-GCM ciphertext overhead per chunk (authentication tag).
-const TAG_SIZE: usize = 16;
+const TAG_SIZE: usize = media_crypto::TAG_LEN;
 
 /// Encrypt plaintext with chunked AES-256-GCM.
 /// Per-chunk nonce = base_nonce XOR little-endian chunk index (first 4 bytes).
 /// Output: flat concatenation of encrypted chunks (each = plaintext_chunk + 16-byte tag).
 pub(crate) fn encrypt_chunked(data: &[u8], key: &[u8; 32], base_nonce: &[u8; 12]) -> Vec<u8> {
-    use aes_gcm::{aead::{Aead, KeyInit}, Aes256Gcm, Key, Nonce};
-
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key));
+    let cipher = media_crypto::Aes256Gcm::new(key);
     let n_chunks = data.len().div_ceil(CHUNK_SIZE);
     let mut out = Vec::with_capacity(data.len() + n_chunks * TAG_SIZE);
 
     for (i, chunk) in data.chunks(CHUNK_SIZE).enumerate() {
-        let mut nonce_bytes = *base_nonce;
-        let idx = (i as u32).to_le_bytes();
-        nonce_bytes[0] ^= idx[0];
-        nonce_bytes[1] ^= idx[1];
-        nonce_bytes[2] ^= idx[2];
-        nonce_bytes[3] ^= idx[3];
-        let ct = cipher.encrypt(Nonce::from_slice(&nonce_bytes), chunk)
+        let start = out.len();
+        out.extend_from_slice(chunk);
+        cipher
+            .seal_tail(stream::chunk_nonce(base_nonce, i as u32), &mut out, start)
             .expect("AES-GCM encrypt should not fail");
-        out.extend_from_slice(&ct);
     }
 
     out
 }
 
-/// Decrypt ciphertext produced by `encrypt_chunked`.
+/// Decrypt ciphertext produced by `encrypt_chunked`. Every chunk's tag is checked before its
+/// bytes are kept, and the first bad chunk fails the whole file.
 pub(crate) fn decrypt_chunked(ciphertext: &[u8], key: &[u8; 32], base_nonce: &[u8; 12]) -> Result<Vec<u8>> {
-    use aes_gcm::{aead::{Aead, KeyInit}, Aes256Gcm, Key, Nonce};
-
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key));
+    let cipher = media_crypto::Aes256Gcm::new(key);
     let chunk_ct_size = CHUNK_SIZE + TAG_SIZE;
     let mut out = Vec::with_capacity(ciphertext.len());
 
     for (i, chunk_ct) in ciphertext.chunks(chunk_ct_size).enumerate() {
-        let mut nonce_bytes = *base_nonce;
-        let idx = (i as u32).to_le_bytes();
-        nonce_bytes[0] ^= idx[0];
-        nonce_bytes[1] ^= idx[1];
-        nonce_bytes[2] ^= idx[2];
-        nonce_bytes[3] ^= idx[3];
-        let pt = cipher.decrypt(Nonce::from_slice(&nonce_bytes), chunk_ct)
+        let start = out.len();
+        out.extend_from_slice(chunk_ct);
+        let n = cipher
+            .open_in_place(stream::chunk_nonce(base_nonce, i as u32), &mut out[start..])
             .map_err(|_| Error::Other(anyhow::anyhow!("attachment decryption failed (chunk {i})")))?;
-        out.extend_from_slice(&pt);
+        out.truncate(start + n);
     }
 
     Ok(out)
 }
 
 fn sha256_bytes(data: &[u8]) -> [u8; 32] {
-    use sha2::{Sha256, Digest};
-    Sha256::digest(data).into()
+    media_crypto::sha256(data)
 }
 
 /// Longest edge of the image a blurhash is computed from.

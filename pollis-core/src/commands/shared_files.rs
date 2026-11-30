@@ -23,7 +23,7 @@
 //! derivable from what the server stores.
 
 use hkdf::Hkdf;
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 use zeroize::Zeroizing;
 
 use crate::error::{Error, Result};
@@ -37,9 +37,9 @@ const SALT: &[u8] = b"pollis-shared-file-v2";
 const KEY_INFO: &[u8] = b"pollis-file-key-v2";
 const NONCE_INFO: &[u8] = b"pollis-file-nonce-v2";
 
-/// SHA-256 of `data`.
+/// SHA-256 of `data` (ring, #2163).
 pub(crate) fn sha256(data: &[u8]) -> [u8; 32] {
-    Sha256::digest(data).into()
+    crate::commands::r2::media_crypto::sha256(data)
 }
 
 /// The key and base nonce a file with plaintext digest `h` is sealed under.
