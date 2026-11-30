@@ -27,6 +27,18 @@ fi
 RUNS="${FUZZ_RUNS:-200000}"
 MAX_TIME="${FUZZ_MAX_TOTAL_TIME:-20}"
 
+# Teeth: the least time each mutant gets to crash (#2229). A mutant that does not
+# crash fails the step, so a slow target must not lose for want of time: it runs
+# for at least its floor, with no run cap, and stops at its first crash.
+# FUZZ_TEETH_FLOOR overrides the default; the stateful targets, whose bug needs
+# a sequence of steps, get more.
+teeth_floor() {
+  case "$1" in
+    outbox|mls_delivery|history_transfer_chunk) echo "${FUZZ_TEETH_FLOOR:-120}" ;;
+    *) echo "${FUZZ_TEETH_FLOOR:-60}" ;;
+  esac
+}
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root/fuzz"
 
@@ -68,8 +80,10 @@ if [[ "${FUZZ_MUTANT:-0}" == "1" ]]; then
     work="$(mktemp -d)"
     cp -r "corpus/$t/." "$work/" 2>/dev/null || true
     build_target "$t"
-    if cargo "+$NIGHTLY" fuzz run "$t" "$work" -- -runs="$RUNS" -max_total_time="$MAX_TIME"; then
-      echo "TEETH FAILURE: mutant '$t' did not crash — the property check is toothless" >&2
+    budget="$(teeth_floor "$t")"
+    if (( MAX_TIME > budget )); then budget="$MAX_TIME"; fi
+    if cargo "+$NIGHTLY" fuzz run "$t" "$work" -- -max_total_time="$budget"; then
+      echo "TEETH FAILURE: mutant '$t' did not crash in ${budget}s — the property check is toothless" >&2
       exit 1
     else
       echo "OK: mutant '$t' crashed (property has teeth)"

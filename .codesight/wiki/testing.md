@@ -1184,7 +1184,13 @@ affects `cargo build` or the release path, and runs out of band (OSS-Fuzz-style)
 `scripts/fuzz-check.sh` builds + short-runs every target on nightly;
 `FUZZ_MUTANT=1 scripts/fuzz-check.sh` builds each target's `--cfg fuzz_mutant`
 variant and asserts the fuzzer trips it fast (teeth — a mutant that doesn't crash
-is itself a failure).
+is itself a failure). Each mutant runs, with no run cap, until its first crash or
+its time floor (`teeth_floor` in the script: 60 s, 120 s for the stateful
+`outbox`, `mls_delivery` and `history_transfer_chunk`; `FUZZ_TEETH_FLOOR`
+overrides it), so a slow target cannot pass the step by running out of time
+(#2229). The stateful targets keep their per-input setup cheap too: `outbox`
+builds one `fuzz_surface::Outbox` per thread and `reset()`s it per input, which
+`fuzz_surface::tests::a_reset_outbox_is_a_fresh_one` pins equal to a fresh build.
 
 **Being detached has a cost the pin-drift check now pays for** (#1042): the fuzz
 workspace does not inherit the root's `[patch.crates-io]` openmls git pin, so it

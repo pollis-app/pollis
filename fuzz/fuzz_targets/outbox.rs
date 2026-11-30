@@ -13,6 +13,10 @@
 //!   * **Never demoted:** a delivered message stays delivered.
 //!
 //! Teeth: `--cfg fuzz_mutant` uses an unguarded `UPDATE`, so a late failure demotes a delivered message.
+//!
+//! One `Outbox` per thread, reset per input (#2229): building the schema for each input held the
+//! target to ~75 exec/s, too slow for the teeth step to find the mutant. `Outbox::reset` is
+//! pinned equal to a fresh build by `fuzz_surface::tests::a_reset_outbox_is_a_fresh_one`.
 #![no_main]
 
 use std::collections::BTreeMap;
@@ -59,8 +63,14 @@ fn fail(outbox: &Outbox, id: &str, permanent: bool) {
     outbox.fail(id, permanent).expect("fail");
 }
 
-fuzz_target!(|ops: Vec<Op>| {
-    let outbox = Outbox::new().expect("outbox");
+thread_local! {
+    static OUTBOX: Outbox = Outbox::new().expect("outbox");
+}
+
+fuzz_target!(|ops: Vec<Op>| OUTBOX.with(|outbox| run(outbox, ops)));
+
+fn run(outbox: &Outbox, ops: Vec<Op>) {
+    outbox.reset().expect("reset");
     // id -> (state, sent_at)
     let mut model: BTreeMap<String, (State, String)> = BTreeMap::new();
     let mut clock = 0u32;
@@ -87,7 +97,7 @@ fuzz_target!(|ops: Vec<Op>| {
                 if !model.contains_key(&id) {
                     continue;
                 }
-                fail(&outbox, &id, permanent);
+                fail(outbox, &id, permanent);
                 if let Some((s, _)) = model.get_mut(&id) {
                     if *s != State::Delivered {
                         *s = if permanent { State::Rejected } else { State::Failed };
@@ -120,7 +130,7 @@ fuzz_target!(|ops: Vec<Op>| {
                         outbox.settle(first).expect("settle");
                         model.get_mut(first).expect("listed is modelled").0 = State::Delivered;
                     } else {
-                        fail(&outbox, first, false);
+                        fail(outbox, first, false);
                         model.get_mut(first).expect("listed is modelled").0 = State::Failed;
                     }
                 }
@@ -151,4 +161,4 @@ fuzz_target!(|ops: Vec<Op>| {
             }
         }
     }
-});
+}
