@@ -119,8 +119,21 @@ pub(crate) fn local_position(conn: &rusqlite::Connection, conversation_id: &str)
 /// (#1735): the recorded first join, else (a lineage held since before #1312)
 /// its current epoch — later than the true join, so a source compared against
 /// it is held to a stricter bar, never a looser one.
+///
+/// A lineage held but unreadable right now (#2224) still has a join position:
+/// the full load decides it is held, and the position comes from the recorded
+/// join, else the head's current epoch (the same bar a load would give). Its
+/// copied rows need no MLS state, so the request includes it.
 pub(crate) fn join_position(conn: &rusqlite::Connection, conversation_id: &str) -> Option<(i64, u64)> {
-    let (generation, epoch) = local_position(conn, conversation_id)?;
+    let generation = generation::local_generation(conn, conversation_id);
+    let epoch = match provider::load_stored_group_at(conn, conversation_id, generation) {
+        provider::StoredGroup::Absent => return None,
+        provider::StoredGroup::Loaded(group) => group.epoch().as_u64(),
+        provider::StoredGroup::Unreadable(_) => match first_join(conn, conversation_id, generation) {
+            Some(joined) => return Some((generation, joined)),
+            None => provider::GroupHead::read(conn, conversation_id, generation)?.position().1,
+        },
+    };
     Some((generation, first_join(conn, conversation_id, generation).unwrap_or(epoch)))
 }
 

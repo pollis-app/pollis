@@ -26,8 +26,8 @@ async fn add_device(db: &Db, user: &str, device: &str, revoked: bool) {
     db.conn().await
         .unwrap()
         .execute(
-            "INSERT INTO user_device (user_id, device_id, revoked_at) \
-             VALUES (?1, ?2, CASE WHEN ?3 THEN datetime('now') ELSE NULL END)",
+            "INSERT INTO user_device (user_id, device_id, mls_signature_pub, revoked_at) \
+             VALUES (?1, ?2, x'01', CASE WHEN ?3 THEN datetime('now') ELSE NULL END)",
             libsql::params![user.to_string(), device.to_string(), revoked as i64],
         )
         .await

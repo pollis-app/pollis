@@ -102,6 +102,8 @@ mod group_aliases;
 mod reports;
 #[path = "flows/sealed_sender.rs"]
 mod sealed_sender;
+#[path = "flows/screen_lock.rs"]
+mod screen_lock;
 #[path = "flows/security.rs"]
 mod security;
 #[path = "flows/stored_group.rs"]

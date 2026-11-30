@@ -275,7 +275,8 @@ pub(crate) fn load_stored_group_at(
 /// exists or can be loaded: rows can be present while the tree is missing or cannot
 /// be decoded. So it is used only where a mismatch is harmless because the full
 /// load that follows decides: the GroupInfo backstop, the dangling-commit clear and
-/// the pin/file re-wrap comparison. Existence, recovery and replay use
+/// the pin/file re-wrap comparison; and the history-request join position, only after a
+/// full load found the lineage held but unreadable (#2224). Existence, recovery and replay use
 /// [`load_stored_group_at`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct GroupHead {

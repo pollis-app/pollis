@@ -67,9 +67,11 @@ pub mod rendezvous {
         LeafDirectoryLoaded,
         /// An outermost catch-up found a Welcome poll owed; it has not yet started the drain.
         OwedDrainChecked,
+        /// A screen lock has dropped the unlock state; the local DB is not closed yet (#2225).
+        LockBeforeDbClose,
     }
 
-    const POINTS: usize = 14;
+    const POINTS: usize = 15;
 
     static ARMED: Mutex<[Option<mpsc::UnboundedSender<Release>>; POINTS]> =
         Mutex::new([const { None }; POINTS]);

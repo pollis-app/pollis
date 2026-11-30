@@ -1342,3 +1342,56 @@ async fn history_reaches_a_group_this_device_cannot_read() {
         "the group's rows are byte-identical"
     );
 }
+
+/// #2224: a group this device holds but cannot read when it ASKS is still in the request. Its
+/// join position comes from the recorded join, not a full load, so it is not deferred, and its
+/// rows land exactly once with the group's rows left as they were.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn history_is_asked_for_a_group_this_device_cannot_read() {
+    use pollis_core::signal::mls_storage::tree_rows;
+    let (desk, _bob, channel, dm, _) = desk_with_history().await;
+    let phone = new_sibling(&desk, &channel, &dm).await;
+    let damaged = [0x00u8, 0x01, 0xff, 0xff, 0xff];
+    {
+        let guard = phone.state.local_db.lock().await;
+        let conn = guard.as_ref().expect("unlocked").conn();
+        assert!(tree_rows::get(conn, &dm, 0).is_some(), "the phone holds the DM's group");
+        // The DM's MLS group id is the DM id (generation 0).
+        tree_rows::set(conn, &dm, 0, &damaged);
+    }
+
+    let t = request(&phone, &desk, "sibling").await.expect("request");
+    let req: serde_json::Value = {
+        let guard = phone.state.local_db.lock().await;
+        let conn = guard.as_ref().expect("unlocked").conn();
+        let raw: Vec<u8> = conn
+            .query_row("SELECT req FROM history_transfer_local WHERE transfer_id = ?1", [&t.transfer_id], |r| r.get(0))
+            .unwrap();
+        serde_json::from_slice(&raw).unwrap()
+    };
+    let asked: Vec<&str> = req["conversations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["conversation_id"].as_str().unwrap())
+        .collect();
+    assert!(asked.contains(&dm.as_str()), "the unreadable DM is in the request: {asked:?}");
+    assert_eq!(t.deferred_conversations, 0, "nothing deferred for want of a load: {t:?}");
+
+    approve(&desk, &t.transfer_id, Some(TEST_PIN)).await.expect("approve");
+    let (s, d) = run_both(&desk, &phone, &t.transfer_id).await;
+    let (s, d) = (s.expect("source run"), d.expect("receiver run"));
+    assert_eq!((s.state.as_str(), d.state.as_str()), ("completed", "completed"), "{s:?} {d:?}");
+    assert_eq!(d.deferred_conversations, 0, "{d:?}");
+    assert_eq!(d.rows_skipped, 0, "no row skipped as 'no group': {d:?}");
+    assert!(!rows(&phone, &[&dm]).await.is_empty(), "the DM's history landed");
+    assert_eq!(rows(&phone, &[&channel, &dm]).await, rows(&desk, &[&channel, &dm]).await);
+    assert_same_rows_per_conversation(&phone, &desk, &[&channel, &dm]).await;
+    let guard = phone.state.local_db.lock().await;
+    assert_eq!(
+        tree_rows::get(guard.as_ref().expect("unlocked").conn(), &dm, 0).as_deref(),
+        Some(&damaged[..]),
+        "the group's rows are byte-identical"
+    );
+}

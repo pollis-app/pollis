@@ -379,6 +379,12 @@ pub(crate) fn reopen_parked_db() {
     let Some(user) = parked.take() else {
         return;
     };
+    // #2225: held to the end, so a lock can't close the session between the key read and
+    // the open and leave this open DB behind it. Busy: retried on the next command.
+    let Ok(_session) = state.unlock_session.try_lock() else {
+        *parked = Some(user);
+        return;
+    };
     let key = match state.unlock.try_lock() {
         Ok(unlock) => match unlock.as_ref() {
             Some(u) if u.user_id == user => u.db_key.clone(),
