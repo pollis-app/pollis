@@ -475,8 +475,6 @@ impl AppState {
         // Reported again after the next unlock or sign-in (#2160).
         self.retention_reported.lock().unwrap_or_else(|e| e.into_inner()).clear();
         crate::commands::r2::set_cache_user(None);
-        // The corpus count is per-account.
-        crate::commands::messages::invalidate_corpus_cache();
     }
 
     /// Whether `(user_id, device_id)` is the device the DS called revoked.

@@ -733,18 +733,15 @@ async fn enrich(
 }
 
 /// What this device actually holds, for the footer that says so (§6 of #850).
+///
+/// Read fresh on every first page (#2173): at ~2 ms it needs no cache, and the 60 s one it had
+/// showed a count from before the user's latest messages ("0 messages" beside a hit).
 async fn read_corpus(state: &Arc<AppState>) -> Result<SearchCorpus> {
-    if let Some(cached) = cached_corpus() {
-        return Ok(cached);
-    }
-
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
         .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
-    let corpus = corpus_of(db.conn())?;
-    store_corpus(&corpus);
-    Ok(corpus)
+    corpus_of(db.conn())
 }
 
 /// How many searchable messages this device holds, and the earliest one's `sent_at` (#2173).
@@ -780,49 +777,6 @@ fn corpus_of(conn: &rusqlite::Connection) -> Result<SearchCorpus> {
         retention_days: crate::db::local::get_message_retention_days(conn).unwrap_or(0),
         indexing: crate::db::local::search_backfill_pending(conn).unwrap_or(false),
     })
-}
-
-/// How long a corpus reading stays good enough to reuse.
-/// Reading it is cheap now (#2173, ~2 ms at 100k rows), but it moves slowly and search asks per keystroke.
-const CORPUS_TTL: std::time::Duration = std::time::Duration::from_secs(60);
-
-static CORPUS_CACHE: std::sync::Mutex<Option<(std::time::Instant, SearchCorpus)>> =
-    std::sync::Mutex::new(None);
-
-fn cached_corpus() -> Option<SearchCorpus> {
-    let guard = CORPUS_CACHE.lock().ok()?;
-    let (at, corpus) = guard.as_ref()?;
-    if at.elapsed() > CORPUS_TTL {
-        return None;
-    }
-    Some(SearchCorpus {
-        message_count: corpus.message_count,
-        earliest_sent_at: corpus.earliest_sent_at.clone(),
-        retention_days: corpus.retention_days,
-        indexing: corpus.indexing,
-    })
-}
-
-fn store_corpus(corpus: &SearchCorpus) {
-    if let Ok(mut guard) = CORPUS_CACHE.lock() {
-        *guard = Some((
-            std::time::Instant::now(),
-            SearchCorpus {
-                message_count: corpus.message_count,
-                earliest_sent_at: corpus.earliest_sent_at.clone(),
-                retention_days: corpus.retention_days,
-                indexing: corpus.indexing,
-            },
-        ));
-    }
-}
-
-/// Drop the cached corpus reading.
-/// Called on sign-out: the next user's corpus differs, and showing the old count would leak.
-pub fn invalidate_corpus_cache() {
-    if let Ok(mut guard) = CORPUS_CACHE.lock() {
-        *guard = None;
-    }
 }
 
 /// What a conversation id means, as the caller learned it from a remote list.
