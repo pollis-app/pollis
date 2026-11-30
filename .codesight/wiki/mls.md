@@ -1099,7 +1099,7 @@ is a wait, not a failure: the outbox keeps the send `pending`
 (`file_keys::FileKeyUnavailable`) and the next drain sends it.
 
 ## History transfer between own devices (#1735)
-A new or lagging device can copy decrypted history from a sibling (`docs/history-transfer-design.md`). MLS-relevant rules: no MLS state moves; the receiver's request lists, per conversation it holds a group for, its join position (`mls::join_position`: the lineage's `first_join`, else the current epoch). The source sends a conversation only after a successful catch-up of that group leaves its local group (`mls::local_position`) at or past that position — otherwise the conversation is deferred, since edits/deletes sealed before the receiver joined are visible only to the source. Changes the receiver decrypts after joining but before it holds their target are kept in `pending_message_change` and applied on arrival.
+A new or lagging device can copy decrypted history from a sibling (`docs/history-transfer-design.md`). MLS-relevant rules: no MLS state moves; the receiver's request lists, per conversation it holds a group for, its join position (`mls::join_position`: the lineage's `first_join`, else the current epoch). A lineage held but unreadable when the request is made is included too (#2224): its position is the recorded join, else the head's epoch, so no load is needed and its copied rows land. The source sends a conversation only after a successful catch-up of that group leaves its local group (`mls::local_position`) at or past that position — otherwise the conversation is deferred, since edits/deletes sealed before the receiver joined are visible only to the source. Changes the receiver decrypts after joining but before it holds their target are kept in `pending_message_change` and applied on arrival.
 
 ## Multi-Device Enrollment
 
@@ -1523,8 +1523,8 @@ the transfer is never stalled by it; before #2158 they were dropped as "no group
 
 **The head read.** `GroupHead::read` decodes only the `GroupContext` and `GroupState` rows (µs,
 flat in group size) and answers "what epoch, is a commit staged". It has **no existence meaning**:
-rows can be present while the tree is gone or unreadable. It is used at exactly three sites, each
-followed by the full load that decides, so "head present, load fails" is a no-op:
+rows can be present while the tree is gone or unreadable. It is used at exactly four sites, each
+after or followed by the full load that decides, so "head present, load fails" is a no-op:
 
 - `ensure_group_info_published`: the head positions the backstop (a staged commit skips it), and a
   position already confirmed costs no load; otherwise the group is loaded before any DS read (a group
@@ -1533,6 +1533,9 @@ followed by the full load that decides, so "head present, load fails" is a no-op
 - the pin and file re-wraps (`rewrap_kek_if_behind` in `pinned_messages` / `file_keys`): compare the
   head with the cached wrap position first; only a stale wrap loads, exports and labels, all inside
   one `local_db` guard and with the LOADED group's position.
+- the history-request join position (`mls::join_position`, #2224): only after the full load found the
+  lineage `Unreadable` (held), and only when no join is recorded for it; it gives the current epoch,
+  the bar a load would give. `Absent` still has no join position.
 
 Everything that chooses between replaying and recovering keeps a full load: the replay start, the
 held-before check in `catch_up_interleaved`, the recovery gate, and the applied-epoch report. So an
