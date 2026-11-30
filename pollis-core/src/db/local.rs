@@ -1,4 +1,5 @@
 use rusqlite::{Connection, OptionalExtension};
+use crate::db::search_text::SEARCH_TEXT_VERSION;
 use crate::error::{Error, Result};
 
 // Windows links `sqlcipher` from `pollis-sqlcipher` (#992); naming the crate is what puts its rlib on the link line.
@@ -958,14 +959,7 @@ const BACKFILL_CHUNK: i64 = 2_000;
 
 /// Whether the backfill still has work to do.
 pub fn search_backfill_pending(conn: &Connection) -> Result<bool> {
-    let done: Option<String> = conn
-        .query_row(
-            "SELECT value FROM kv WHERE key = ?1",
-            rusqlite::params![SEARCH_BACKFILL_KEY],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(done.as_deref() != Some("1"))
+    Ok(kv_get(conn, SEARCH_BACKFILL_KEY)?.as_deref() != Some("1"))
 }
 
 /// Index one chunk of messages the FTS table does not hold yet.
@@ -1007,15 +1001,101 @@ pub fn search_index_is_healthy(conn: &Connection) -> bool {
 
 /// Throw the index away and rebuild it from `message`.
 ///
-/// From Settings' "Rebuild search index" and the open-path auto-repair; the only fix if `pollis_search_text` ever changes.
+/// From Settings' "Rebuild search index" and the open-path auto-repair.
 pub fn rebuild_search_index(conn: &Connection) -> Result<()> {
-    conn.execute_batch("INSERT INTO message_fts(message_fts) VALUES('delete-all');")?;
-    conn.execute(
+    reset_search_index(conn)?;
+    while backfill_search_index_chunk(conn)? > 0 {}
+    finish_search_backfill(conn)?;
+    Ok(())
+}
+
+/// Empty the index and re-arm the backfill, recording that what gets indexed from here on is
+/// [`SEARCH_TEXT_VERSION`]'s output. The backfill then refills it in chunks.
+fn reset_search_index(conn: &Connection) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch("INSERT INTO message_fts(message_fts) VALUES('delete-all');")?;
+    tx.execute(
         "DELETE FROM kv WHERE key = ?1",
         rusqlite::params![SEARCH_BACKFILL_KEY],
     )?;
-    while backfill_search_index_chunk(conn)? > 0 {}
-    finish_search_backfill(conn)?;
+    tx.execute(
+        "INSERT OR REPLACE INTO kv (key, value) VALUES (?1, ?2)",
+        rusqlite::params![SEARCH_TEXT_VERSION_KEY, SEARCH_TEXT_VERSION.to_string()],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// `kv`: the [`SEARCH_TEXT_VERSION`] the index was built with. Absent = unknown, so rebuilt.
+const SEARCH_TEXT_VERSION_KEY: &str = "search_text_version";
+
+/// `kv`: the build that last found the index sound, by a passing check or a finished rebuild.
+const SEARCH_CHECKED_BUILD_KEY: &str = "search_checked_build";
+
+/// This binary's identity for [`SEARCH_CHECKED_BUILD_KEY`]: the crate version does not move
+/// between releases, so the commit is part of it.
+pub fn search_build_id() -> String {
+    format!(
+        "{}+{}",
+        env!("CARGO_PKG_VERSION"),
+        option_env!("POLLIS_GIT_COMMIT").unwrap_or("unknown")
+    )
+}
+
+/// What the unlock-time upkeep did to the search index (#2175).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchUpkeep {
+    /// Nothing: this build has already found the index sound. Only `kv` was read.
+    Skipped,
+    /// First open of this build: `integrity-check` passed.
+    Checked,
+    /// `integrity-check` failed, so the index was rebuilt.
+    Repaired,
+    /// The stored transform version differs from [`SEARCH_TEXT_VERSION`]: the index was emptied
+    /// and the backfill re-armed. Call [`record_search_checked`] once the backfill finishes.
+    Reset,
+}
+
+fn kv_get(conn: &Connection, key: &str) -> Result<Option<String>> {
+    Ok(conn
+        .query_row("SELECT value FROM kv WHERE key = ?1", rusqlite::params![key], |row| {
+            row.get(0)
+        })
+        .optional()?)
+}
+
+/// The unlock-time search-index upkeep, run under the local-DB mutex.
+///
+/// - A changed transform version always resets: deletes the old transform indexed would no
+///   longer match, and a check at this launch could not see drift that happens after it.
+/// - Otherwise `integrity-check` (which reads the whole index) runs once per build, and a
+///   failure rebuilds. Every later unlock of the same build is a `kv` read.
+pub fn search_index_upkeep(conn: &Connection, build: &str) -> Result<SearchUpkeep> {
+    let version = kv_get(conn, SEARCH_TEXT_VERSION_KEY)?;
+    if version.as_deref() != Some(SEARCH_TEXT_VERSION.to_string().as_str()) {
+        reset_search_index(conn)?;
+        return Ok(SearchUpkeep::Reset);
+    }
+    if kv_get(conn, SEARCH_CHECKED_BUILD_KEY)?.as_deref() == Some(build) {
+        return Ok(SearchUpkeep::Skipped);
+    }
+    let upkeep = if search_index_is_healthy(conn) {
+        SearchUpkeep::Checked
+    } else {
+        rebuild_search_index(conn)?;
+        SearchUpkeep::Repaired
+    };
+    record_search_checked(conn, build)?;
+    Ok(upkeep)
+}
+
+/// Record that `build` found the index sound; only after a passing check or a finished rebuild,
+/// so a crash part-way re-checks on the next open.
+pub fn record_search_checked(conn: &Connection, build: &str) -> Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO kv (key, value) VALUES (?1, ?2)",
+        rusqlite::params![SEARCH_CHECKED_BUILD_KEY, build],
+    )?;
     Ok(())
 }
 
@@ -2079,6 +2159,124 @@ mod tests {
             )
             .expect("match");
         assert_eq!(edited, 1, "the pre-backfill edit must be indexed exactly once");
+    }
+
+    /// Damage the FTS5 structure so `integrity-check` fails, as a torn write would.
+    fn corrupt_search_index(conn: &Connection) {
+        conn.execute(
+            "UPDATE message_fts_data SET block = X'00112233445566778899' WHERE id > 10",
+            [],
+        )
+        .expect("corrupt fts data");
+        assert!(!search_index_is_healthy(conn), "premise: the index is damaged");
+    }
+
+    fn kv_value(conn: &Connection, key: &str) -> Option<String> {
+        super::kv_get(conn, key).expect("kv read")
+    }
+
+    /// #2175: a transform version other than this build's (or none recorded) always resets the
+    /// index, whatever `integrity-check` would say, and the backfill refills it.
+    #[test]
+    fn a_changed_search_text_version_reindexes() {
+        for stored in [None, Some("0")] {
+            let db = db();
+            let conn = db.conn();
+            insert_indexable(conn, "m-1", "findable words");
+            insert_indexable(conn, "m-2", "more findable words");
+            finish_search_backfill(conn).expect("finish");
+            match stored {
+                Some(v) => {
+                    conn.execute(
+                        "INSERT OR REPLACE INTO kv (key, value) VALUES (?1, ?2)",
+                        rusqlite::params![super::SEARCH_TEXT_VERSION_KEY, v],
+                    )
+                    .expect("store old version");
+                }
+                None => {
+                    conn.execute(
+                        "DELETE FROM kv WHERE key = ?1",
+                        rusqlite::params![super::SEARCH_TEXT_VERSION_KEY],
+                    )
+                    .expect("forget version");
+                }
+            }
+            record_search_checked(conn, "build-a").expect("record");
+            assert!(search_index_is_healthy(conn), "premise: a check would pass");
+
+            let upkeep = search_index_upkeep(conn, "build-a").expect("upkeep");
+            assert_eq!(upkeep, SearchUpkeep::Reset, "stored version {stored:?}");
+            assert_eq!(
+                kv_value(conn, super::SEARCH_TEXT_VERSION_KEY),
+                Some(SEARCH_TEXT_VERSION.to_string())
+            );
+            assert_eq!(fts_row_count(conn), 0, "the old index is dropped");
+            assert!(search_backfill_pending(conn).expect("pending"));
+
+            while backfill_search_index_chunk(conn).expect("backfill chunk") > 0 {}
+            finish_search_backfill(conn).expect("finish");
+            assert_index_matches(conn, "a version reset and backfill");
+            assert_eq!(
+                search_index_upkeep(conn, "build-a").expect("upkeep"),
+                SearchUpkeep::Skipped,
+                "the reset is one-off"
+            );
+        }
+    }
+
+    /// #2175: `integrity-check` runs on the first open of each build only; a later open of the
+    /// same build does not run it (a damaged index goes unseen), and the next build's does.
+    #[test]
+    fn the_integrity_check_runs_once_per_build() {
+        let db = db();
+        let conn = db.conn();
+        insert_indexable(conn, "m-1", "findable");
+        assert_eq!(search_index_upkeep(conn, "build-a").expect("upkeep"), SearchUpkeep::Reset);
+        while backfill_search_index_chunk(conn).expect("backfill chunk") > 0 {}
+        finish_search_backfill(conn).expect("finish");
+
+        assert_eq!(search_index_upkeep(conn, "build-a").expect("upkeep"), SearchUpkeep::Checked);
+        assert_eq!(kv_value(conn, super::SEARCH_CHECKED_BUILD_KEY).as_deref(), Some("build-a"));
+        assert_eq!(search_index_upkeep(conn, "build-a").expect("upkeep"), SearchUpkeep::Skipped);
+
+        // Damage the index: the same build doesn't look, which is what proves no check ran.
+        corrupt_search_index(conn);
+        assert_eq!(search_index_upkeep(conn, "build-a").expect("upkeep"), SearchUpkeep::Skipped);
+
+        // A new build checks, finds the damage and repairs it.
+        assert_eq!(search_index_upkeep(conn, "build-b").expect("upkeep"), SearchUpkeep::Repaired);
+        assert_index_matches(conn, "auto-repair");
+        assert_eq!(kv_value(conn, super::SEARCH_CHECKED_BUILD_KEY).as_deref(), Some("build-b"));
+        assert_eq!(search_index_upkeep(conn, "build-b").expect("upkeep"), SearchUpkeep::Skipped);
+    }
+
+    /// #2175: the build is recorded only after a pass or a rebuild; a failed check that could
+    /// not be repaired leaves it unrecorded, so the next open checks again.
+    #[test]
+    fn a_failed_check_is_never_recorded_as_passed() {
+        let db = db();
+        let conn = db.conn();
+        insert_indexable(conn, "m-1", "findable");
+        search_index_upkeep(conn, "build-a").expect("reset");
+        while backfill_search_index_chunk(conn).expect("backfill chunk") > 0 {}
+        finish_search_backfill(conn).expect("finish");
+        corrupt_search_index(conn);
+
+        // The rebuild cannot run: the table its backfill reads is gone.
+        conn.execute_batch("DROP TABLE message_fts_docsize")
+            .expect("break the rebuild");
+        assert!(search_index_upkeep(conn, "build-a").is_err());
+        assert_eq!(kv_value(conn, super::SEARCH_CHECKED_BUILD_KEY), None);
+    }
+
+    /// The build id changes with the commit, not only the crate version (which releases don't bump).
+    #[test]
+    fn the_build_id_names_the_commit() {
+        let id = search_build_id();
+        assert!(id.starts_with(concat!(env!("CARGO_PKG_VERSION"), "+")), "{id}");
+        if let Some(commit) = option_env!("POLLIS_GIT_COMMIT") {
+            assert!(id.ends_with(commit), "{id}");
+        }
     }
 
     /// Rebuild must be safe at any time, even on a healthy index.

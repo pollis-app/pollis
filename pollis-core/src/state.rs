@@ -561,23 +561,39 @@ pub struct MlsGroupGuard {
 
 /// Bring the local full-text search index up to date, off the sign-in path (#850).
 ///
-/// 1. **Auto-repair**: rebuild if FTS `integrity-check` fails (contentless delete needs stable output).
+/// 1. **Upkeep** ([`crate::db::local::search_index_upkeep`], #2175): a changed transform version
+///    resets the index; otherwise FTS `integrity-check` runs once per build and a failure rebuilds.
 /// 2. **Backfill** in chunks, yielding so the local-DB mutex never blocks a send.
 fn spawn_search_index_maintenance(local_db: Arc<Mutex<Option<LocalDb>>>) {
     tokio::spawn(async move {
-        {
+        let build = crate::db::local::search_build_id();
+        let reset = {
             let guard = local_db.lock().await;
             let Some(db) = guard.as_ref() else {
                 return;
             };
-            if !crate::db::local::search_index_is_healthy(db.conn()) {
-                crate::diag!("[search] FTS index failed integrity-check; rebuilding");
-                if let Err(e) = crate::db::local::rebuild_search_index(db.conn()) {
-                    crate::diag!("[search] index rebuild failed (non-fatal): {e}");
-                }
-                return;
+            let started = std::time::Instant::now();
+            let upkeep = crate::db::local::search_index_upkeep(db.conn(), &build);
+            if let Ok(done) = &upkeep {
+                crate::diag!("[search] index upkeep: {done:?} in {}us", started.elapsed().as_micros());
             }
-        }
+            match upkeep {
+                Ok(crate::db::local::SearchUpkeep::Skipped)
+                | Ok(crate::db::local::SearchUpkeep::Checked) => false,
+                Ok(crate::db::local::SearchUpkeep::Repaired) => {
+                    crate::diag!("[search] FTS index failed integrity-check; rebuilt");
+                    return;
+                }
+                Ok(crate::db::local::SearchUpkeep::Reset) => {
+                    crate::diag!("[search] search text version changed; reindexing");
+                    true
+                }
+                Err(e) => {
+                    crate::diag!("[search] index upkeep failed (non-fatal): {e}");
+                    return;
+                }
+            }
+        };
 
         loop {
             let indexed = {
@@ -597,6 +613,10 @@ fn spawn_search_index_maintenance(local_db: Arc<Mutex<Option<LocalDb>>>) {
                     Ok(0) => {
                         if let Err(e) = crate::db::local::finish_search_backfill(db.conn()) {
                             crate::diag!("[search] backfill finalisation failed (non-fatal): {e}");
+                        } else if reset {
+                            if let Err(e) = crate::db::local::record_search_checked(db.conn(), &build) {
+                                crate::diag!("[search] recording the reindex failed (non-fatal): {e}");
+                            }
                         }
                         return;
                     }
