@@ -1369,6 +1369,61 @@ async fn revoked_device_does_not_wedge_envelope_gc() {
     drop(bob);
 }
 
+/// #2212: a device that registered but never published its cert has no watermark rows and can
+/// neither fetch nor hold a leaf; it must not pin envelope retention for its user's conversations.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn unpublished_device_does_not_pin_envelope_gc() {
+    wipe().await;
+
+    let mut alice = TestClient::new().await;
+    let mut bob = TestClient::new().await;
+    let _alice_p = alice.sign_up("alice@test.local").await;
+    let bob_p = bob.sign_up("bob@test.local").await;
+
+    let group_id = alice.create_group("GcUnpublished").await;
+    let channel_id = alice.general_channel_id(&group_id).await;
+    join_member(&alice, &bob, &group_id, &channel_id, &bob_p.username).await;
+
+    // Bob starts adding a second device: registered on the DS, cert never published.
+    let remote = writable_remote().await;
+    {
+        let conn = remote.conn().await.expect("remote conn");
+        pollis_delivery::bootstrap::apply_register_device(&conn, &bob_p.id, "bob-unpublished", "Laptop")
+            .await
+            .expect("register device");
+    }
+
+    alice.send_channel_message(&channel_id, "m1").await;
+    alice.send_channel_message(&channel_id, "m2").await;
+    alice.fetch_channel_messages(&channel_id).await;
+    bob.fetch_channel_messages(&channel_id).await;
+    // Each device's cursor rides on its next request (#2160).
+    alice.fetch_channel_messages(&channel_id).await;
+    bob.fetch_channel_messages(&channel_id).await;
+    {
+        let conn = remote.conn().await.expect("remote conn");
+        let stale = pollis_delivery::messages::watermark_stale_modifier();
+        pollis_delivery::messages::sweep_envelope_gc(&conn, &stale)
+            .await
+            .expect("gc sweep");
+    }
+
+    assert_eq!(
+        gc_envelope_count(&channel_id).await,
+        0,
+        "RETENTION PINNED (#2212): a registered device with no published cert held the \
+         floor; every certified member device has read past both envelopes."
+    );
+    assert!(
+        contents(&bob, &channel_id).await.contains(&"m2".to_string()),
+        "bob still reads m2 after the sweep"
+    );
+
+    drop(alice);
+    drop(bob);
+}
+
 /// #680: an undeserializable commit must trigger `Recover(MalformedCommit)` and external-join, not a wedge.
 #[tokio::test(flavor = "multi_thread")]
 #[serial]

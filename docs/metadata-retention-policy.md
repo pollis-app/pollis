@@ -47,7 +47,9 @@ a delivery watermark, not a TTL.**
 An encrypted envelope is deleted when *every current, LIVE member device of its conversation has reported
 a fetch watermark past it* (`pollis-delivery/src/messages.rs`, the `CLEANUP_*` fragments). There is
 **no TTL**: invariant I3 in `docs/backend-core-invariants.md` requires retention bounded by the slowest
-member device, so message age never deletes (#688).
+member device, so message age never deletes (#688). A member device is a certified one: a device
+that registered but never published its cert cannot fetch, and starts at the head when it does, so it
+does not hold the floor (#2212).
 
 **Removed members do not pin (#1778).** "Current" is literal: a device whose user has been removed from
 the conversation stops counting toward the floor the moment the membership row goes. Mail sealed to it

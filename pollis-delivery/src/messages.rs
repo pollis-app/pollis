@@ -58,17 +58,21 @@ pub use pollis_api::messages::*;
 //     `MIN(...) = NULL` over zero rows, so the CASE again returns NULL. A roster
 //     that resolves to nobody is not evidence that everybody collected.
 //
-// Revoked devices are excluded (#685, I5), matching `commit::current_member_devices`.
+// Revoked devices are excluded (#685, I5), matching `commit::current_member_devices`. So is a
+// device that has never published its cert (#2212): it cannot authenticate a fetch or hold a
+// leaf, and its first publish seeds it at the head (`bootstrap::seed_conversation_watermarks`),
+// so no envelope stored before then is ever owed to it.
 //
 // The roster lives in a macro (#722) so `roster_parity_tests` SELECTs exactly what the DELETEs aggregate.
 
-/// The channel roster: every non-revoked device of every member of the group
-/// that owns channel `?1`, LEFT JOINed to that device's watermark for `?1`.
+/// The channel roster: every non-revoked, certified device of every member of
+/// the group that owns channel `?1`, LEFT JOINed to that device's watermark for `?1`.
 macro_rules! channel_member_device_rows {
     () => {
         "FROM group_member gm
        JOIN channels c ON c.id = ?1 AND c.group_id = gm.group_id
        JOIN user_device ud ON ud.user_id = gm.user_id AND ud.revoked_at IS NULL
+                         AND ud.mls_signature_pub IS NOT NULL
        LEFT JOIN conversation_watermark cw
               ON cw.conversation_id = ?1
              AND cw.user_id = ud.user_id
@@ -76,12 +80,13 @@ macro_rules! channel_member_device_rows {
     };
 }
 
-/// The DM roster: every non-revoked device of every member of DM channel `?1`,
-/// LEFT JOINed to that device's watermark for `?1`.
+/// The DM roster: every non-revoked, certified device of every member of DM
+/// channel `?1`, LEFT JOINed to that device's watermark for `?1`.
 macro_rules! dm_member_device_rows {
     () => {
         "FROM dm_channel_member dcm
        JOIN user_device ud ON ud.user_id = dcm.user_id AND ud.revoked_at IS NULL
+                         AND ud.mls_signature_pub IS NOT NULL
        LEFT JOIN conversation_watermark cw
               ON cw.conversation_id = ?1
              AND cw.user_id = ud.user_id
@@ -2636,8 +2641,8 @@ mod gc_sql_tests {
 
     async fn add_device(conn: &Connection, user: &str, device: &str, revoked: bool) {
         conn.execute(
-            "INSERT INTO user_device (user_id, device_id, revoked_at) \
-             VALUES (?1, ?2, CASE WHEN ?3 THEN datetime('now') ELSE NULL END)",
+            "INSERT INTO user_device (user_id, device_id, mls_signature_pub, revoked_at) \
+             VALUES (?1, ?2, x'01', CASE WHEN ?3 THEN datetime('now') ELSE NULL END)",
             libsql::params![user.to_string(), device.to_string(), revoked as i64],
         )
         .await
@@ -2772,6 +2777,53 @@ mod gc_sql_tests {
             0,
             "with the revoked device excluded, COUNT(ud) == COUNT(cw) and the \
              watermark gate prunes; its absent row must not disable GC (#685)"
+        );
+    }
+
+    /// A registered device that never published its cert (#2212): no key,
+    /// so it cannot fetch, and no watermark row. It must not pin the channel.
+    async fn add_unpublished_device(conn: &Connection, user: &str, device: &str) {
+        conn.execute(
+            "INSERT INTO user_device (user_id, device_id) VALUES (?1, ?2)",
+            libsql::params![user.to_string(), device.to_string()],
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn channel_unpublished_device_does_not_pin_gc() {
+        let conn = conn().await;
+        channel_fixture(&conn).await;
+        add_device(&conn, "alice", "a-live", false).await;
+        add_unpublished_device(&conn, "alice", "a-unpublished").await;
+        seed_watermark(&conn, "c1", "alice", "a-live", 10).await;
+        add_envelope(&conn, "e1", "c1", 7).await;
+
+        run_cleanup(&conn, CLEANUP_CHANNEL_ENVELOPES, "c1").await;
+
+        assert_eq!(
+            envelope_count(&conn, "c1").await,
+            0,
+            "a device with no published cert must not hold the floor (#2212)"
+        );
+    }
+
+    #[tokio::test]
+    async fn dm_unpublished_device_does_not_pin_gc() {
+        let conn = conn().await;
+        dm_fixture(&conn).await;
+        add_device(&conn, "alice", "a-live", false).await;
+        add_unpublished_device(&conn, "alice", "a-unpublished").await;
+        seed_watermark(&conn, "d1", "alice", "a-live", 10).await;
+        add_envelope(&conn, "e1", "d1", 7).await;
+
+        run_cleanup(&conn, CLEANUP_DM_ENVELOPES, "d1").await;
+
+        assert_eq!(
+            envelope_count(&conn, "d1").await,
+            0,
+            "a device with no published cert must not hold the floor (#2212)"
         );
     }
 
@@ -3347,8 +3399,8 @@ mod roster_parity_tests {
 
     async fn device(conn: &Connection, user: &str, device: &str, revoked: bool) {
         conn.execute(
-            "INSERT INTO user_device (device_id, user_id, revoked_at) \
-             VALUES (?1, ?2, CASE WHEN ?3 THEN datetime('now') ELSE NULL END)",
+            "INSERT INTO user_device (device_id, user_id, mls_signature_pub, revoked_at) \
+             VALUES (?1, ?2, x'01', CASE WHEN ?3 THEN datetime('now') ELSE NULL END)",
             libsql::params![device.to_string(), user.to_string(), revoked as i64],
         )
         .await
@@ -3424,8 +3476,9 @@ mod roster_parity_tests {
     /// (`c-main`, owned by group `g-main`) and a DM (`dm-main`):
     ///
     ///   * `alice` — a plain member with a single active device.
-    ///   * `bob` — several devices, one of them revoked, and one active device
-    ///     that has never reported a watermark.
+    ///   * `bob` — several devices, one of them revoked, one active device
+    ///     that has never reported a watermark, and one registered device that
+    ///     never published its cert (#2212), which no roster counts.
     ///   * `carol` — a member whose devices are ALL revoked.
     ///   * `dave` — a member whose one active device has no watermark row.
     ///   * `mallory` — not a member of anything, with an active device (and a
@@ -3464,6 +3517,8 @@ mod roster_parity_tests {
         device(conn, "bob", "bob-live", false).await;
         device(conn, "bob", "bob-revoked", true).await;
         device(conn, "bob", "bob-silent", false).await;
+        // Registered, never published its cert (#2212): no key, no watermark row.
+        exec(conn, "INSERT INTO user_device (device_id, user_id) VALUES ('bob-unpublished', 'bob')").await;
         device(conn, "carol", "carol-old-1", true).await;
         device(conn, "carol", "carol-old-2", true).await;
         device(conn, "dave", "dave-1", false).await;
@@ -3620,6 +3675,7 @@ DELETE FROM message_envelope
        FROM group_member gm
        JOIN channels c ON c.id = ?1 AND c.group_id = gm.group_id
        JOIN user_device ud ON ud.user_id = gm.user_id AND ud.revoked_at IS NULL
+                         AND ud.mls_signature_pub IS NOT NULL
        LEFT JOIN conversation_watermark cw
               ON cw.conversation_id = ?1
              AND cw.user_id = ud.user_id
@@ -3640,6 +3696,7 @@ DELETE FROM message_envelope
               END
        FROM dm_channel_member dcm
        JOIN user_device ud ON ud.user_id = dcm.user_id AND ud.revoked_at IS NULL
+                         AND ud.mls_signature_pub IS NOT NULL
        LEFT JOIN conversation_watermark cw
               ON cw.conversation_id = ?1
              AND cw.user_id = ud.user_id
@@ -5385,7 +5442,7 @@ mod delivery_sequence_tests {
             "INSERT INTO conversation (id, kind) VALUES ('c1', 'channel');
              INSERT INTO channels (id, group_id, name) VALUES ('c1', 'g1', 'chan');
              INSERT INTO group_member (group_id, user_id) VALUES ('g1', 'alice');
-             INSERT INTO user_device (user_id, device_id) VALUES ('alice', 'a1');",
+             INSERT INTO user_device (user_id, device_id, mls_signature_pub) VALUES ('alice', 'a1', x'01');",
         )
         .await
         .unwrap();
@@ -5449,7 +5506,7 @@ mod delivery_sequence_tests {
                 "INSERT INTO conversation (id, kind) VALUES ('c1', 'channel');
                  INSERT INTO channels (id, group_id, name) VALUES ('c1', 'g1', 'chan');
                  INSERT INTO group_member (group_id, user_id) VALUES ('g1', 'alice');
-                 INSERT INTO user_device (user_id, device_id) VALUES ('alice', 'a1');",
+                 INSERT INTO user_device (user_id, device_id, mls_signature_pub) VALUES ('alice', 'a1', x'01');",
             )
             .await
             .unwrap();

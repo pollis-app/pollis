@@ -34,7 +34,7 @@ async fn add_member(main: &Db, group_id: &str, user_id: &str, device_id: &str) {
     .await
     .unwrap();
     conn.execute(
-        "INSERT INTO user_device (user_id, device_id, revoked_at) VALUES (?1, ?2, NULL)",
+        "INSERT INTO user_device (user_id, device_id, mls_signature_pub, revoked_at) VALUES (?1, ?2, x'01', NULL)",
         libsql::params![user_id, device_id],
     )
     .await
@@ -152,7 +152,7 @@ async fn revoked_device_does_not_pin_the_floor() {
     main.conn().await
         .unwrap()
         .execute(
-            "INSERT INTO user_device (user_id, device_id, revoked_at) VALUES ('alice', 'a-new', NULL)",
+            "INSERT INTO user_device (user_id, device_id, mls_signature_pub, revoked_at) VALUES ('alice', 'a-new', x'01', NULL)",
             (),
         )
         .await

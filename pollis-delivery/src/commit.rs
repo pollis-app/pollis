@@ -560,7 +560,9 @@ pub async fn record_commit_since(
 }
 
 /// The CURRENT member device ids for a conversation, read from the MAIN DB.
-/// Revoked devices are excluded (I5) so they never pin the floor down.
+/// Revoked devices are excluded (I5) so they never pin the floor down, and so
+/// are devices that never published a cert (#2212): such a device holds no leaf
+/// and cannot fetch, and it joins at the current epoch once it publishes.
 pub(crate) async fn current_member_devices(
     main: &Connection,
     conversation_id: &str,
@@ -569,7 +571,8 @@ pub(crate) async fn current_member_devices(
         .query(
             "SELECT DISTINCT ud.device_id \
              FROM user_device ud \
-             WHERE ud.revoked_at IS NULL AND ud.user_id IN ( \
+             WHERE ud.revoked_at IS NULL AND ud.mls_signature_pub IS NOT NULL \
+               AND ud.user_id IN ( \
                  SELECT user_id FROM dm_channel_member WHERE dm_channel_id = ?1 \
                  UNION \
                  SELECT user_id FROM group_member WHERE group_id = ?1 \

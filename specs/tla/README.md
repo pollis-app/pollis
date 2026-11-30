@@ -91,7 +91,9 @@ and replayed `replay` epoch, `delivered` (decrypted sentAts), and the retention
 Invariants:
 
 - **`NoLossForCurrentMember`** (I3 + I4, anti-F3): retention never removes a
-  message a current member-device still needs.
+  message a current member-device still needs. A member-device is a certified
+  device (`member[k]`); a device registered but never certified is not in the
+  roster (#2212), and it enters `member` only by `Join`, at its join epoch.
 - **`CursorMonotone`**: cursors never regress.
 - **`AcceptedLossesOnly`**: a device has decrypted `m` only if continuously
   present since `m`'s epoch — exactly the two accepted losses (pre-join

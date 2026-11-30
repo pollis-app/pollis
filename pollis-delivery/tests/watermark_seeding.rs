@@ -155,14 +155,8 @@ async fn a_first_publish_starts_a_new_device_at_the_head() {
 #[tokio::test]
 async fn a_new_channel_pins_retention_until_every_device_has_fetched() {
     let db = fresh().await;
-    // Only enrolled devices here: a registered-but-never-published one has no
-    // row anywhere and holds every conversation's retention as it always has.
-    db.conn()
-        .await
-        .unwrap()
-        .execute("DELETE FROM user_device WHERE device_id = 'b2'", ())
-        .await
-        .unwrap();
+    // b2 is registered but never published its cert: it has no row and holds
+    // nothing (#2212), since it can neither fetch nor hold a leaf until it does.
     create_channel(&db, "c").await;
     for i in 1..=3 {
         seq_invariants::send_one(&db, &format!("m{i}"), "c").await;
