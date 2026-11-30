@@ -54,6 +54,9 @@ fn free_port() -> u16 {
 }
 
 impl Sqld {
+    /// A fresh server. A few attempts, each on new ports: `free_port` releases its port
+    /// before sqld binds it, so with many servers starting at once (the whole suite over
+    /// sqld, #2216) another may take it first, and that sqld exits.
     pub async fn spawn() -> Sqld {
         let bin = sqld_binary();
         assert!(
@@ -61,10 +64,19 @@ impl Sqld {
             "no sqld at {} — set POLLIS_SQLD to a sqld 0.24 binary",
             bin.display()
         );
+        for _ in 0..3 {
+            if let Some(me) = Self::try_spawn(&bin).await {
+                return me;
+            }
+        }
+        panic!("sqld did not come up in 3 attempts");
+    }
+
+    async fn try_spawn(bin: &std::path::Path) -> Option<Sqld> {
         let dir = tempfile::tempdir().expect("tempdir");
         let port = free_port();
         let grpc = free_port();
-        let child = std::process::Command::new(&bin)
+        let child = std::process::Command::new(bin)
             .arg("-d")
             .arg(dir.path().join("data.sqld"))
             .arg("--http-listen-addr")
@@ -76,7 +88,7 @@ impl Sqld {
             .stderr(std::process::Stdio::null())
             .spawn()
             .expect("spawn sqld");
-        let me = Sqld {
+        let mut me = Sqld {
             child,
             _dir: dir,
             port,
@@ -85,12 +97,16 @@ impl Sqld {
         for _ in 0..400 {
             if let Ok(resp) = reqwest::get(&health).await {
                 if resp.status().is_success() {
-                    return me;
+                    return Some(me);
                 }
+            }
+            // Exited (its port was taken): try again on new ports rather than wait it out.
+            if matches!(me.child.try_wait(), Ok(Some(_))) {
+                return None;
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
-        panic!("sqld did not come up on {port}");
+        None
     }
 }
 

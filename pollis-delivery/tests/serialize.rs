@@ -137,13 +137,17 @@ async fn concurrent_submitters_yield_exactly_one_winner() {
     let db = fresh_db().await;
     let c = "race";
 
+    let local = !db.is_remote();
     let mut handles = Vec::new();
     for i in 0..8 {
         let db = Arc::clone(&db);
         handles.push(tokio::spawn(async move {
             let conn = db.conn().await.unwrap();
-            // busy_timeout is per-connection: a local-file artifact; Turso serializes server-side.
-            conn.execute_batch("PRAGMA busy_timeout=10000;").await.unwrap();
+            // busy_timeout is per-connection: a local-file artifact; Turso serializes server-side,
+            // and hrana refuses the PRAGMA (#2216).
+            if local {
+                conn.execute_batch("PRAGMA busy_timeout=10000;").await.unwrap();
+            }
             let sender = format!("client{i}");
             submit(&conn, &body(c, 0, &sender)).await.unwrap()
         }));
