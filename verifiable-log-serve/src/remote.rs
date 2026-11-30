@@ -887,13 +887,31 @@ fn verify_binaries_tree(agent: &ureq::Agent, base: &str, report: &mut Report) {
     verify_tree(agent, &spec, &advert, &candidates, new_log, report);
 }
 
-/// A blocking HTTP agent with a sane timeout, shared by every fetch path.
+/// How long a fetch may take to connect.
+const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How long a connected fetch may go without a byte either way (#2270). Not a bound on the whole
+/// request: a large document over a slow link takes as long as it takes while data flows, and
+/// [`MAX_DOCUMENT_BYTES`] bounds its size.
+const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// A blocking HTTP agent with connect and idle timeouts, shared by every fetch path.
 ///
 /// `proxy` (e.g. `socks5h://...`) routes fetches through the overlay to hide the client IP; a
 /// malformed URL is an `Err`, never a silent direct fetch.
 pub(crate) fn build_agent(proxy: Option<&str>) -> Result<ureq::Agent> {
-    let mut builder =
-        ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(30));
+    build_agent_with(proxy, CONNECT_TIMEOUT, IDLE_TIMEOUT)
+}
+
+fn build_agent_with(
+    proxy: Option<&str>,
+    connect: std::time::Duration,
+    idle: std::time::Duration,
+) -> Result<ureq::Agent> {
+    let mut builder = ureq::AgentBuilder::new()
+        .timeout_connect(connect)
+        .timeout_read(idle)
+        .timeout_write(idle);
     if let Some(url) = proxy {
         let proxy = ureq::Proxy::new(url)
             .map_err(|e| ServeError::Http(format!("invalid overlay proxy {url}: {e}")))?;
@@ -1009,6 +1027,80 @@ mod read_body_tests {
         let resp = build_agent(None).unwrap().get(&url).call().unwrap();
         assert_eq!(read_body_limited(resp, &url, 1024).unwrap().len(), 1024);
         server.shutdown();
+    }
+}
+
+// #2270: the agent's timeouts bound connecting and silence, never the whole download.
+#[cfg(test)]
+mod timeout_tests {
+    use super::*;
+
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    const CHUNK: usize = 1024;
+
+    /// A one-connection server: after the request, the headers for `chunks` chunks, then each
+    /// chunk `gap` apart. With `stall`, it stops after the first chunk until `release` fires.
+    fn trickle(
+        chunks: usize,
+        gap: Duration,
+        stall: bool,
+    ) -> (String, mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("localhost:0").unwrap();
+        let url = format!("http://localhost:{}/doc.json", listener.local_addr().unwrap().port());
+        let (release, released) = mpsc::channel::<()>();
+        let handle = std::thread::spawn(move || {
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") && conn.read(&mut byte).unwrap_or(0) == 1 {
+                request.push(byte[0]);
+            }
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", chunks * CHUNK);
+            if conn.write_all(head.as_bytes()).is_err() {
+                return;
+            }
+            for i in 0..chunks {
+                if conn.write_all(&[b'x'; CHUNK]).is_err() {
+                    return;
+                }
+                if stall && i == 0 {
+                    let _ = released.recv_timeout(Duration::from_secs(30));
+                    return;
+                }
+                std::thread::sleep(gap);
+            }
+        });
+        (url, release, handle)
+    }
+
+    #[test]
+    fn a_download_outlasting_the_idle_timeout_completes_while_data_flows() {
+        let idle = Duration::from_millis(500);
+        // 20 chunks 100 ms apart: about 2 s in all, four times the idle timeout.
+        let (url, _release, server) = trickle(20, Duration::from_millis(100), false);
+        let agent = build_agent_with(None, idle, idle).unwrap();
+        let started = Instant::now();
+        let body = fetch_text(&agent, &url).expect("data kept flowing");
+        assert_eq!(body.len(), 20 * CHUNK);
+        assert!(started.elapsed() > idle * 2, "took {:?}", started.elapsed());
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_download_that_goes_silent_fails_at_the_idle_timeout() {
+        let idle = Duration::from_millis(300);
+        let (url, release, server) = trickle(4, Duration::ZERO, true);
+        let agent = build_agent_with(None, Duration::from_secs(5), idle).unwrap();
+        let started = Instant::now();
+        let err = fetch_text(&agent, &url).expect_err("the body stalled").to_string();
+        assert!(started.elapsed() < Duration::from_secs(10), "took {:?}", started.elapsed());
+        assert!(err.contains("doc.json"), "{err}");
+        release.send(()).unwrap();
+        server.join().unwrap();
     }
 }
 
