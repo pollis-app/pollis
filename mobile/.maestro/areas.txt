@@ -173,6 +173,6 @@ mobile/app/self/saved.tsx                      empty-states
 mobile/app/approve-device.tsx                  copy-state
 mobile/app/invite/*                            copy-state deep-link
 mobile/app/m/*                                 deep-link
-mobile/lib/push/*                              notification-content
+mobile/lib/push/*                              notification-content push-account-switch
 mobile/lib/outbox*                             outbox rapid-send
 mobile/hooks/queries/pendingMessages.ts        outbox rapid-send messaging

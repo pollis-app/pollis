@@ -11,11 +11,16 @@ use crate::state::AppState;
 ///
 /// `caps` (#1599): what this build can do with a push, e.g. `["rich"]`. Sent on every
 /// register, since the DS replaces the stored set; empty = today's payload.
+///
+/// `install_secret` (#2219): the install's secret from [`new_push_install_secret`], kept by the
+/// app beside the token. It is what lets the next account signed in on this install take the
+/// token over; without it the DS refuses the token to any account but the one holding it.
 pub async fn register_push_token(
     user_id: String,
     token: String,
     platform: String,
     caps: Vec<String>,
+    install_secret: Option<String>,
     state: &Arc<AppState>,
 ) -> Result<()> {
     let now = chrono::Utc::now().to_rfc3339();
@@ -26,9 +31,45 @@ pub async fn register_push_token(
         updated_at: now,
         user_id: Some(user_id),
         caps,
+        install_secret,
     };
-    crate::commands::mls::ds_post_ok(state, &body).await?;
+    if let Err(e) = crate::commands::mls::ds_post_ok(state, &body).await {
+        if refused_as_held_elsewhere(&e) {
+            // #2219: never silent. The account gets no pushes on this device until it is fixed.
+            crate::diag!(
+                "[push] register refused: the DS holds this push token for another account and this \
+                 install did not prove it holds it (sent install secret: {}); no pushes for this \
+                 account on this device",
+                body.install_secret.is_some()
+            );
+        }
+        return Err(e);
+    }
+    crate::diag!(
+        "[push] token registered (install secret: {})",
+        if body.install_secret.is_some() { "yes" } else { "no" }
+    );
     Ok(())
+}
+
+/// A fresh install secret (#2219): 32 bytes from the OS CSPRNG, base64url. The app mints one
+/// once per install and keeps it beside its push token, outside every account's data.
+pub fn new_push_install_secret() -> String {
+    use base64::Engine as _;
+    use rand::RngCore as _;
+    let mut bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// The DS's 403 on `/v1/push-tokens`: the token is held for another account (#1090, #2219).
+fn refused_as_held_elsewhere(e: &crate::error::Error) -> bool {
+    match e {
+        crate::error::Error::Other(inner) => inner
+            .downcast_ref::<crate::commands::mls::ds_client::DsRefused>()
+            .is_some_and(|r| r.status == reqwest::StatusCode::FORBIDDEN),
+        _ => false,
+    }
 }
 
 /// Trade an opaque push handle for the conversation it was minted for (#1122).

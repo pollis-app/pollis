@@ -64,7 +64,17 @@ pub struct PushTokenBody {
     /// Unknown values are ignored by the DS. Omitted on the wire when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub caps: Vec<String>,
+    /// #2219: a random secret the install keeps beside its push token, outliving every account
+    /// that signs in on it. The DS stores only its hash, and moves a token to another account
+    /// only for the install that presents it. Missing = the pre-#2219 device binding applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_secret: Option<String>,
 }
+
+/// #2219: length bounds of [`PushTokenBody::install_secret`]; the DS refuses anything outside
+/// them, or with characters other than base64url's.
+pub const PUSH_INSTALL_SECRET_MIN_LEN: usize = 32;
+pub const PUSH_INSTALL_SECRET_MAX_LEN: usize = 128;
 
 /// #1599: the client rewrites the notification itself after decrypting on device.
 ///

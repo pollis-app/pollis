@@ -1,0 +1,37 @@
+appId: ${MAESTRO_APP_ID}
+---
+# Account → Diagnostics shows the core's line for an ACCEPTED push-token register
+# (#2219) and none for a refused one. The screen reads the log once on open, so it
+# is reopened until the register (sign-in-time, async) has landed.
+- tapOn:
+    id: "tab-self"
+- retry:
+    maxRetries: 4
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "row-self-diagnostics"
+          direction: DOWN
+          centerElement: true
+      - tapOn:
+          id: "row-self-diagnostics"
+      - assertVisible:
+          id: "screen-self-diagnostics"
+      - runFlow:
+          when:
+            notVisible:
+              id: "text-diagnostics-preview"
+              text: "(?s).*\\[push\\] token registered \\(install secret: yes\\).*"
+          commands:
+            - tapOn:
+                id: "btn-back"
+            - waitForAnimationToEnd:
+                timeout: 3000
+      - extendedWaitUntil:
+          visible:
+            id: "text-diagnostics-preview"
+            text: "(?s).*\\[push\\] token registered \\(install secret: yes\\).*"
+          timeout: 5000
+- assertNotVisible:
+    id: "text-diagnostics-preview"
+    text: "(?s).*\\[push\\] register refused.*"

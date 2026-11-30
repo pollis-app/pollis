@@ -210,3 +210,10 @@ test("a rotation whose register fails is re-registered on the next foreground (#
   assert.deepEqual(f.registered.at(-1), ["alice", "ExponentPushToken[two]"]);
   assert.equal(r.registeredToken("alice"), "ExponentPushToken[two]");
 });
+
+test("a 403 on the push-token route is named as a token held for another account (#2219)", async () => {
+  const { isHeldElsewhere } = await import("../lib/push/registration.ts");
+  assert.equal(isHeldElsewhere(new Error("ds_post /v1/push-tokens 403 Forbidden: forbidden")), true);
+  assert.equal(isHeldElsewhere(new Error("ds_post /v1/push-tokens 500 Internal Server Error")), false);
+  assert.equal(isHeldElsewhere(new Error("network")), false);
+});
