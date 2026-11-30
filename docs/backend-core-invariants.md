@@ -151,6 +151,11 @@ the invariant that makes it unrepresentable.
   passed it**. **No TTL** ever deletes an unconsumed message (kills F3, F4, F6).
 - A member who *leaves* releases their hold (they're no longer current); a
   *new* member starts at their join epoch (caveat (a) preserved).
+- **Member-devices are certified devices (#2212).** A registered device that has
+  never published its cert holds no retention floor: it cannot authenticate a
+  fetch or hold a leaf, and its first publish seeds its cursor at the head
+  (a new device starts empty), so no message stored before then is ever owed to
+  it. Revoked devices are excluded likewise (#685).
 - **Device-liveness bound (#720).** Retention is additionally bounded by device
   *liveness*: a member device that has not **reported** a watermark within a
   configured window (`POLLIS_DS_WATERMARK_STALE_MONTHS`, set to 12 months) stops

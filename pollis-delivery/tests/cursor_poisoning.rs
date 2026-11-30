@@ -29,9 +29,9 @@ async fn fresh() -> common::TempDb {
          INSERT INTO channels (id, group_id, name) VALUES ('c1', 'g1', 'chan');
          INSERT INTO group_member (group_id, user_id, role) VALUES ('g1', 'alice', 'admin');
          INSERT INTO group_member (group_id, user_id) VALUES ('g1', 'bob');
-         INSERT INTO user_device (user_id, device_id) VALUES ('alice', 'a1');
-         INSERT INTO user_device (user_id, device_id) VALUES ('bob', 'b1');
-         INSERT INTO user_device (user_id, device_id) VALUES ('mallory', 'm1');",
+         INSERT INTO user_device (user_id, device_id, mls_signature_pub) VALUES ('alice', 'a1', x'01');
+         INSERT INTO user_device (user_id, device_id, mls_signature_pub) VALUES ('bob', 'b1', x'01');
+         INSERT INTO user_device (user_id, device_id, mls_signature_pub) VALUES ('mallory', 'm1', x'01');",
     )
     .await
     .unwrap();

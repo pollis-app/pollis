@@ -97,7 +97,7 @@ async fn user(c: &Connection, u: &str) {
     exec(c, &format!(
         "INSERT INTO users (id, email, username, account_id_pub) VALUES ('{u}', '{u}@x', '{u}', X'01')"
     )).await;
-    exec(c, &format!("INSERT INTO user_device (device_id, user_id) VALUES ('{u}_dev', '{u}')")).await;
+    exec(c, &format!("INSERT INTO user_device (device_id, user_id, mls_signature_pub) VALUES ('{u}_dev', '{u}', x'01')")).await;
 }
 
 /// Group `g` with channel `ch`; the first member is its admin.
