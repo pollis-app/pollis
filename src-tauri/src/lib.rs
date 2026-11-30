@@ -69,7 +69,9 @@ pub(crate) fn note_window_hidden(app: &tauri::AppHandle, hidden: bool) {
 }
 
 /// Rounded corners via public AppKit APIs; re-adds the titled masks so the traffic lights exist despite `decorations: false`.
+// `cocoa` is deprecated in favour of objc2.
 #[cfg(all(feature = "native-shell", target_os = "macos"))]
+#[allow(deprecated)]
 fn apply_macos_rounded_corners(window: &tauri::WebviewWindow, radius: f64) {
     use cocoa::appkit::{NSWindow, NSWindowStyleMask, NSWindowTitleVisibility};
     use cocoa::base::{id, NO, YES};

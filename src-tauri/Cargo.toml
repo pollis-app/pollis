@@ -248,6 +248,12 @@ arboard = { version = "3", features = ["wayland-data-control"] }
 cocoa = "0.26"
 objc = "0.2.7"
 
+# objc 0.2's `msg_send!` (used with `cocoa` above) expands to a
+# `cfg(feature = "cargo-clippy")` that this crate has no feature for; declare it
+# so the macOS build stays clean under `-D warnings`.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("cargo-clippy"))'] }
+
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Registry", "Win32_Storage_FileSystem", "Win32_System_IO"] }
 # The WebView2 bindings wry already uses, to turn off its form history (`webview_form_data.rs`).

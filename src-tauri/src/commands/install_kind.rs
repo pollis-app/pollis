@@ -3,7 +3,7 @@
 use serde::Serialize;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use tauri::utils::{config::BundleType, platform::bundle_type};
+use tauri::utils::platform::bundle_type;
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -49,7 +49,7 @@ pub fn detect() -> Option<ManagedInstallKind> {
     #[cfg(target_os = "linux")]
     {
         // The AUR PKGBUILD installs our .deb, so pair "Deb" with /etc/os-release.
-        let is_deb_bundle = matches!(bundle_type(), Some(BundleType::Deb));
+        let is_deb_bundle = matches!(bundle_type(), Some(tauri::utils::config::BundleType::Deb));
         if is_deb_bundle && os_release_is_arch() {
             return Some(ManagedInstallKind::Aur);
         }
