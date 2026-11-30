@@ -274,7 +274,8 @@ pub(crate) fn fetch_key_set_document(agent: &ureq::Agent, base: &str) -> Option<
         base.trim_end_matches('/'),
         crate::layout::API_VERSION
     );
-    agent.get(&url).call().ok()?.into_string().ok()
+    let resp = agent.get(&url).call().ok()?;
+    crate::remote::read_body(resp, &url).ok()
 }
 
 /// Fetch the served key set and resolve it against the compiled roots

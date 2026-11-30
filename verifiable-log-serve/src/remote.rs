@@ -902,26 +902,56 @@ pub(crate) fn build_agent(proxy: Option<&str>) -> Result<ureq::Agent> {
     Ok(builder.build())
 }
 
+/// The largest log document a fetch reads (#2206). ureq's `into_string` stops at 10 MB, which
+/// dev's `account-keys/entries.json` passed at about 5,000 accounts (ML-DSA keys are large). This
+/// limit leaves room for 50x that, and still bounds what a hostile server can make us buffer.
+pub(crate) const MAX_DOCUMENT_BYTES: u64 = 512 * 1024 * 1024;
+
+/// Read a fetched document's body as text, up to [`MAX_DOCUMENT_BYTES`]. Every fetch reads its
+/// body through here, so no path keeps a smaller cap.
+pub(crate) fn read_body(resp: ureq::Response, url: &str) -> Result<String> {
+    read_body_limited(resp, url, MAX_DOCUMENT_BYTES)
+}
+
+/// [`read_body`] with an explicit `limit`; a body over it is an error naming the limit.
+fn read_body_limited(resp: ureq::Response, url: &str, limit: u64) -> Result<String> {
+    use std::io::Read;
+    let too_big = || {
+        ServeError::Http(format!(
+            "read body {url}: document is larger than the {limit}-byte limit"
+        ))
+    };
+    // Refuse a declared oversize body up front; the bounded read below catches an undeclared one.
+    if let Some(len) = resp.header("Content-Length").and_then(|v| v.trim().parse::<u64>().ok()) {
+        if len > limit {
+            return Err(too_big());
+        }
+    }
+    let mut body = String::new();
+    resp.into_reader()
+        .take(limit.saturating_add(1))
+        .read_to_string(&mut body)
+        .map_err(|e| ServeError::Http(format!("read body {url}: {e}")))?;
+    if body.len() as u64 > limit {
+        return Err(too_big());
+    }
+    Ok(body)
+}
+
 /// Blocking GET returning the raw body text. Used where the caller needs the
 /// bytes before deciding how to parse them (the version gate).
 pub(crate) fn fetch_text(agent: &ureq::Agent, url: &str) -> Result<String> {
-    agent
+    let resp = agent
         .get(url)
         .call()
-        .map_err(|e| ServeError::Http(format!("GET {url}: {e}")))?
-        .into_string()
-        .map_err(|e| ServeError::Http(format!("read body {url}: {e}")))
+        .map_err(|e| ServeError::Http(format!("GET {url}: {e}")))?;
+    read_body(resp, url)
 }
 
 /// Blocking GET + JSON parse. A non-2xx status, transport error, or malformed
 /// body all map to [`ServeError::Http`].
 pub(crate) fn fetch_json<T: serde::de::DeserializeOwned>(agent: &ureq::Agent, url: &str) -> Result<T> {
-    let body = agent
-        .get(url)
-        .call()
-        .map_err(|e| ServeError::Http(format!("GET {url}: {e}")))?
-        .into_string()
-        .map_err(|e| ServeError::Http(format!("read body {url}: {e}")))?;
+    let body = fetch_text(agent, url)?;
     serde_json::from_str(&body).map_err(|e| ServeError::Http(format!("parse {url}: {e}")))
 }
 
@@ -929,10 +959,7 @@ pub(crate) fn fetch_json<T: serde::de::DeserializeOwned>(agent: &ureq::Agent, ur
 /// simply not published. Any other failure is still an error.
 pub(crate) fn fetch_text_opt(agent: &ureq::Agent, url: &str) -> Result<Option<String>> {
     match agent.get(url).call() {
-        Ok(resp) => resp
-            .into_string()
-            .map(Some)
-            .map_err(|e| ServeError::Http(format!("read body {url}: {e}"))),
+        Ok(resp) => read_body(resp, url).map(Some),
         Err(ureq::Error::Status(404, _)) => Ok(None),
         Err(e) => Err(ServeError::Http(format!("GET {url}: {e}"))),
     }
@@ -944,17 +971,44 @@ pub(crate) fn fetch_json_opt<T: serde::de::DeserializeOwned>(
     agent: &ureq::Agent,
     url: &str,
 ) -> Result<Option<T>> {
-    match agent.get(url).call() {
-        Ok(resp) => {
-            let body = resp
-                .into_string()
-                .map_err(|e| ServeError::Http(format!("read body {url}: {e}")))?;
-            let value =
-                serde_json::from_str(&body).map_err(|e| ServeError::Http(format!("parse {url}: {e}")))?;
-            Ok(Some(value))
-        }
-        Err(ureq::Error::Status(404, _)) => Ok(None),
-        Err(e) => Err(ServeError::Http(format!("GET {url}: {e}"))),
+    match fetch_text_opt(agent, url)? {
+        Some(body) => serde_json::from_str(&body)
+            .map(Some)
+            .map_err(|e| ServeError::Http(format!("parse {url}: {e}"))),
+        None => Ok(None),
+    }
+}
+
+// #2206: the shared body reader enforces its limit with a clear error, and reads up to it.
+#[cfg(test)]
+mod read_body_tests {
+    use super::*;
+
+    fn serve(body: &[u8]) -> (tempfile::TempDir, crate::DevServer) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("doc.json"), body).unwrap();
+        let server = crate::DevServer::spawn(dir.path().to_path_buf(), 0).unwrap();
+        (dir, server)
+    }
+
+    #[test]
+    fn a_body_over_the_limit_fails_naming_the_limit() {
+        let (_dir, server) = serve(&[b'x'; 2048]);
+        let url = format!("{}/doc.json", server.base_url());
+        let resp = build_agent(None).unwrap().get(&url).call().unwrap();
+        let err = read_body_limited(resp, &url, 1024).unwrap_err().to_string();
+        assert!(err.contains("larger than the 1024-byte limit"), "{err}");
+        assert!(err.contains("doc.json"), "{err}");
+        server.shutdown();
+    }
+
+    #[test]
+    fn a_body_at_the_limit_is_read_whole() {
+        let (_dir, server) = serve(&[b'x'; 1024]);
+        let url = format!("{}/doc.json", server.base_url());
+        let resp = build_agent(None).unwrap().get(&url).call().unwrap();
+        assert_eq!(read_body_limited(resp, &url, 1024).unwrap().len(), 1024);
+        server.shutdown();
     }
 }
 
