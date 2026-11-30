@@ -90,6 +90,11 @@ pub struct AppState {
     pub enrollment_approver: Arc<Mutex<Option<String>>>,
     /// PIN unlock state. `Some` once a valid PIN was entered or set; dropped by `lock`.
     pub unlock: Arc<Mutex<Option<UnlockState>>>,
+    /// Held across the `unlock` write and the local DB open or close (#2225) by lock, unlock,
+    /// `set_pin`, logout and the resume reopen, so the two always change together: never
+    /// unlock state with the DB closed, or an open DB with no unlock state. Taken before
+    /// `unlock` and `local_db`, never while holding either.
+    pub unlock_session: Arc<Mutex<()>>,
     /// #1685: who last typed the right PIN to unlock or set it, and when. Spent by turning on
     /// biometric unlock without typing it again; a biometric unlock never sets it. Cleared on lock.
     pub pin_proof: Arc<Mutex<Option<(String, std::time::Instant)>>>,
@@ -252,6 +257,7 @@ impl AppState {
             unlock_heal: Arc::default(),
             fresh_local_dbs: Arc::default(),
             local_db_epoch: Arc::default(),
+            unlock_session: Arc::default(),
             read_cursor_push_queued: Arc::default(),
             key_package_refill: Arc::new(Mutex::new(())),
             pre_seal_checked: Arc::new(Mutex::new(HashMap::new())),
