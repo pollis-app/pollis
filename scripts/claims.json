@@ -18181,9 +18181,9 @@
       "doc": "website/assurance.html",
       "locator": {
         "heading": "3 · Supply chain",
-        "quote": "resolves to 1,144 crates."
+        "quote": "resolves to 1,145 crates."
       },
-      "claim": "Cargo.lock resolves to 1,144 crates.",
+      "claim": "Cargo.lock resolves to 1,145 crates.",
       "kind": "number",
       "anchors": [
         "Cargo.lock"
