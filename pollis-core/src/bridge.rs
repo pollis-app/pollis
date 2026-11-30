@@ -169,6 +169,8 @@ async fn init_pollis_inner(config_json: String) -> Result<(), BridgeError> {
             if let Err(e) = crate::diag::init(&log_dir) {
                 crate::diag!("[diag] could not open the diagnostics log: {e}");
             }
+            // #2233: a build whose sqlite3 is not SQLCipher would keep an unencrypted database.
+            crate::db::local::require_sqlcipher()?;
             // Without both R2 origins every attachment is unavailable; refuse by name.
             if let Some(problem) =
                 crate::commands::r2::r2_config_problem(&parsed.r2_endpoint, &parsed.r2_public_url)

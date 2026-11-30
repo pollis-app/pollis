@@ -231,6 +231,26 @@ binary it would loop forever — zeroing, on every open, the one
 `pollis_{user_id}.db` that two simulated devices of the same user share, out
 from under whichever of them still has it open.
 
+Outside these harnesses an unencrypted local database is refused outright
+(#2233). `db::local::require_sqlcipher()` runs at the top of every local open
+and at desktop, CLI and mobile startup, and it fails when the linked sqlite3
+answers no `PRAGMA cipher_version`. As a result, a mislinked client exits with
+an error before it creates any file. The in-process-DS harnesses (`flows`,
+`vault_soak`, `pollis-tui/tests`) opt out with
+`allow_unencrypted_local_db_for_test_harness(true)`, which exists only under
+pollis-core's `test-harness` feature, and
+`linked_sqlite::a_binary_without_sqlcipher_refuses_to_create_a_local_database`
+proves the refusal by switching the opt-out off in this mislinked process.
+
+The same mislink once reached a real client binary through feature
+unification. If `verifiable-log-serve` or `verifiable-log-builder` was built in
+the same cargo command as `pollis-tui`, their default database-reader features
+switched on for pollis-core's copy too. Those features (`live`, `db-source`)
+are now off by default, and pollis-core fails to compile if they are on
+(`verifiable_log_serve::READS_A_DATABASE`). Build the operator binaries with
+`--features verifiable-log-serve/live,verifiable-log-builder/db-source`, in a
+command of their own.
+
 ### pollis-tui in CI (#487)
 
 `.github/workflows/mls-tests.yml` also runs `cargo test -p pollis-tui` — the
