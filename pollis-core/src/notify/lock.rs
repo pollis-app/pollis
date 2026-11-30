@@ -624,26 +624,54 @@ pub(crate) mod tests {
         assert!(started.elapsed() >= Duration::from_millis(120));
     }
 
+    /// The lock held by another process (the app, to a headless open in this one) until
+    /// dropped, which kills and reaps it.
+    ///
+    /// Deterministic where an in-process [`StateLock`] is not: a sibling test that forks shares
+    /// that one's descriptor until its child execs, so its lock can outlive its drop (see
+    /// [`released`]). A killed and reaped process holds nothing, and the child's own `flock`
+    /// blocks, so a lingering earlier hold only delays [`ProcessHold::take`].
+    pub(crate) struct ProcessHold(std::process::Child);
+
+    impl ProcessHold {
+        /// Returns once the child holds the lock.
+        pub(crate) fn take(data_dir: &Path) -> Self {
+            let path = lock_path(data_dir);
+            std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(&path)
+                .unwrap();
+            let mut child = std::process::Command::new("perl")
+                .arg("-e")
+                .arg("use Fcntl ':flock'; open(my $f, '<', $ARGV[0]) or die; flock($f, LOCK_EX) or die; print \"locked\\n\"; $|=1; sleep 60;")
+                .arg(&path)
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .expect("perl is available on every dev and CI host");
+            let mut out = child.stdout.take().unwrap();
+            let mut buf = [0u8; 7];
+            std::io::Read::read_exact(&mut out, &mut buf).unwrap();
+            assert_eq!(&buf, b"locked\n");
+            Self(child)
+        }
+    }
+
+    impl Drop for ProcessHold {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
     #[test]
     fn a_killed_holder_releases_the_lock() {
         // A child process takes the lock and is killed; the OS must release it.
         let d = dir();
-        let path = lock_path(d.path());
-        std::fs::write(&path, b"").unwrap();
-        let mut child = std::process::Command::new("perl")
-            .arg("-e")
-            .arg("use Fcntl ':flock'; open(my $f, '<', $ARGV[0]) or die; flock($f, LOCK_EX) or die; print \"locked\\n\"; $|=1; sleep 60;")
-            .arg(&path)
-            .stdout(std::process::Stdio::piped())
-            .spawn()
-            .expect("perl is available on every dev and CI host");
-        let mut out = child.stdout.take().unwrap();
-        let mut buf = [0u8; 7];
-        std::io::Read::read_exact(&mut out, &mut buf).unwrap();
-        assert_eq!(&buf, b"locked\n");
+        let child = ProcessHold::take(d.path());
         assert!(StateLock::try_acquire_in(d.path()).unwrap().is_none(), "the child holds it");
-        child.kill().unwrap();
-        child.wait().unwrap();
+        drop(child);
         StateLock::acquire_blocking_in(d.path(), Duration::from_secs(5))
             .expect("a killed holder's lock is released by the OS");
     }

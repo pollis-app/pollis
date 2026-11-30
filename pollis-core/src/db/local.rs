@@ -2593,7 +2593,8 @@ mod message_index_tests {
 mod receipt_owed_open_tests {
     use super::*;
     use crate::commands::messages::owed_table_exists;
-    use crate::notify::lock::{tests::GATE_TESTS, LockPolicy, SharedStateLock, StateLock};
+    use crate::notify::lock::tests::{ProcessHold, GATE_TESTS};
+    use crate::notify::lock::{LockPolicy, SharedStateLock, StateLock};
 
     const USER: &str = "owed-user";
     const KEY: &[u8; 32] = b"pollis-owed-receipt-test-key-32b";
@@ -2637,12 +2638,15 @@ mod receipt_owed_open_tests {
 
     /// Another process holds the state lock: the open goes on without the table (the store
     /// creates it), and the next open creates it.
+    ///
+    /// The app is a real second process: an in-process hold's lock can outlive its drop while a
+    /// concurrently running test forks, which made the open after it miss the lock now and then.
     #[test]
     fn a_headless_open_never_waits_for_the_state_lock() {
         let _serial = GATE_TESTS.blocking_lock();
         let dir = tempfile::tempdir().unwrap();
         pre_upgrade_db(dir.path());
-        let app = StateLock::try_acquire_in(dir.path()).unwrap().expect("the app holds it");
+        let app = ProcessHold::take(dir.path());
         let db = LocalDb::open_existing_for_user_in(dir.path(), USER, KEY, &per_section_lock())
             .expect("the open is never refused");
         assert!(!owed_table_exists(db.conn()));
