@@ -490,6 +490,9 @@ single-derivation convergent scheme; #2109 restored it with separated derivation
 - `content_key(h)`: HKDF-SHA256(salt `pollis-shared-file-v2`, ikm `h`), info
   `pollis-file-key-v2` (key) / `pollis-file-nonce-v2` (base nonce). Deterministic, so identical
   files seal to identical bytes; the chunked AES-256-GCM (4 MiB) is `r2::encrypt_chunked`.
+  The bulk AES-256-GCM and SHA-256 of attachments and the media cache run on ring
+  (`r2::media_crypto`, #2163), byte-identical to the RustCrypto code they replaced: its tests pin
+  known-answer vectors and open old-sealed bytes with the new code and the other way round.
 - `object_id(ciphertext)` = `v2-` + hex SHA-256 of the ciphertext: a name the bucket can check
   bytes against, from which no key follows. `seal` / `open` (open checks the name, decrypts,
   checks `h`).

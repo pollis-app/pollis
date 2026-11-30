@@ -466,13 +466,12 @@ impl<'a> StoredChunks<'a> {
 
 /// SHA-256 of the `n`th stored attachment of `id`.
 async fn stored_attachment_digest(state: &Arc<AppState>, id: &str, n: usize) -> Result<[u8; 32]> {
-    use sha2::Digest;
-    let mut hasher = sha2::Sha256::new();
+    let mut hasher = crate::commands::r2::media_crypto::Sha256Stream::new();
     let mut chunks = StoredChunks::new(state, id, n);
     while let Some(chunk) = chunks.next().await? {
         hasher.update(chunk);
     }
-    Ok(hasher.finalize().into())
+    Ok(hasher.finish())
 }
 
 /// Upload the `n`th stored attachment of `id`, read out of the database one upload chunk at a

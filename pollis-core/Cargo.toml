@@ -159,6 +159,10 @@ ml-kem = { version = "0.3", default-features = false, features = ["alloc"] }
 sha2 = "0.10"
 hmac = "0.12"
 aes-gcm = "0.10"
+# Attachment and media-cache bulk crypto (#2163): AES-256-GCM and SHA-256 with hardware
+# instructions picked at runtime on x86_64 and ARMv8. Already linked on every target through
+# quinn and rustls below, so no new crate; the version is the one they pin.
+ring = "0.17"
 argon2 = "0.5"
 chacha20poly1305 = "0.10"
 rand = "0.8"
