@@ -1,5 +1,8 @@
 //! Deterministic gate suite for the **binaries** builder tenant (binary
 //! transparency, Phase 1 of #453).
+//!
+//! Drives the `builder` binary, which requires the `db-source` feature (`--features db-source`, #2233).
+#![cfg(feature = "db-source")]
 
 use std::path::Path;
 use std::process::Command;

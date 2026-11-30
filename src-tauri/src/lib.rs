@@ -356,6 +356,12 @@ pub fn run() {
         single_instance::Claim::Unavailable => None,
     };
 
+    // #2233: a build whose sqlite3 is not SQLCipher would keep an unencrypted database; refuse it.
+    if let Err(e) = pollis_core::db::local::require_sqlcipher() {
+        eprintln!("pollis: {e}");
+        std::process::exit(1);
+    }
+
     // macOS GUI apps get a soft RLIMIT_NOFILE of 256; EMFILE breaks CoreAudio, DNS and websockets.
     #[cfg(unix)]
     unsafe {

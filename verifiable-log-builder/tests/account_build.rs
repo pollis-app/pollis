@@ -1,4 +1,4 @@
-//! Requires the `db-source` feature (on by default); see #987.
+//! Requires the `db-source` feature (`--features db-source`); see #987.
 #![cfg(feature = "db-source")]
 
 //! Deterministic gate suite for the account-key builder tenant.

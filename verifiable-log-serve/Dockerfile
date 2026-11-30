@@ -15,7 +15,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
+# The operator features are off by default (#2233), and `serve`/`builder` require them.
 RUN cargo build --release -p verifiable-log-serve -p verifiable-log-builder \
+      --features verifiable-log-serve/live,verifiable-log-builder/db-source \
     && strip target/release/serve target/release/builder
 
 FROM debian:bookworm-slim AS runtime

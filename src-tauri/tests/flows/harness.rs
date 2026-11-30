@@ -44,6 +44,8 @@ pub(crate) async fn world() -> &'static TestWorld {
     WORLD
         .get_or_init(|| async {
             let mut config = Config::for_test().expect("Config::for_test");
+            // libsql's sqlite3 serves this process, so client DBs are unencrypted (`linked_sqlite.rs`, #2233).
+            pollis_core::db::local::allow_unencrypted_local_db_for_test_harness(true);
 
             // Process-unique, so stale DB files can't leak between runs.
             let path = data_dir();

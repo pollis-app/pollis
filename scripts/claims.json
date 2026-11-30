@@ -11886,7 +11886,7 @@
         "heading": "1. Get the verifier",
         "quote": "Both land in `target/release/`."
       },
-      "claim": "cargo build -p verifiable-log-serve builds pollis-verify and serve; cargo build -p verifiable-log builds monitor.",
+      "claim": "cargo build -p verifiable-log-serve builds pollis-verify (with --features live, also serve); cargo build -p verifiable-log builds monitor.",
       "kind": "cli",
       "anchors": [
         "verifiable-log-serve/src/bin/**",
