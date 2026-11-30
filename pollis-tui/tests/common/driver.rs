@@ -41,6 +41,12 @@ impl Driver {
     /// Build a fresh, signed-out driver against the shared world. `device_name`
     /// scopes this client's on-disk state.
     pub fn new(world: &World, device_name: &str) -> Self {
+        Self::with_sync_cadence(world, device_name, TEST_SYNC_CADENCE)
+    }
+
+    /// [`Self::new`] with its own sync cadence; a long one leaves only the round that starts on
+    /// entering Home, for a test that orders a change against it.
+    pub fn with_sync_cadence(world: &World, device_name: &str, cadence: Duration) -> Self {
         let data_dir = world.device_dir(device_name);
         // Point the data dir at this client's before anything reads it.
         pollis_core::db::local::set_data_dir(&data_dir);
@@ -48,7 +54,7 @@ impl Driver {
         let keystore: Arc<dyn Keystore> = Arc::new(InMemoryKeystore::new());
         let state = Arc::new(AppState::new_with_parts(world.config.clone(), keystore));
 
-        let app = App::with_sync_cadence(state.clone(), TEST_SYNC_CADENCE);
+        let app = App::with_sync_cadence(state.clone(), cadence);
         let terminal = Terminal::new(TestBackend::new(COLS, ROWS)).expect("build TestBackend");
 
         Self {
@@ -193,6 +199,11 @@ impl Driver {
         self.pump(Action::Refresh).await;
     }
 
+    /// Re-read the sidebar the way entering Home does, without consuming a sync round.
+    pub async fn reload_home(&mut self) {
+        self.pump(Action::EnterHome).await;
+    }
+
     /// Refresh and redraw until `needle` renders or `timeout` elapses, then panic with the buffer.
     pub async fn wait_for(&mut self, needle: &str, timeout: Duration) {
         let start = Instant::now();
@@ -295,6 +306,23 @@ impl Driver {
             .await
             .expect("create_dm_channel")
             .id
+    }
+
+    /// Create a group through the core layer; returns its id.
+    pub async fn create_group(&self, name: &str) -> String {
+        self.activate();
+        pollis_tui::send::new_group(&self.state, &self.user_id(), name)
+            .await
+            .expect("create_group")
+            .id
+    }
+
+    /// Invite `invitee` (a username) to `group_id` through the core layer.
+    pub async fn invite(&self, group_id: &str, invitee: &str) {
+        self.activate();
+        pollis_tui::send::invite(&self.state, group_id, &self.user_id(), invitee)
+            .await
+            .expect("invite_to_group");
     }
 
     /// Accept a pending DM request through the core command layer (the DS path).
