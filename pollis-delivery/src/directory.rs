@@ -981,17 +981,22 @@ pub async fn dm_members(conn: &Connection, dm_id: &str) -> anyhow::Result<Vec<Dm
         .await?;
     let mut out = Vec::new();
     while let Some(row) = rows.next().await? {
-        out.push(DmMemberWire {
-            user_id: row.get(0)?,
-            username: row.get(1)?,
-            avatar_url: row.get(2)?,
-            added_by: row.get(3)?,
-            added_at: row.get(4)?,
-            accepted_at: row.get(5)?,
-            preferred_name: row.get(6)?,
-        });
+        out.push(dm_member_wire(&row, 0)?);
     }
     Ok(out)
+}
+
+/// One member row, its seven columns starting at `at`, in [`dm_members`]' order.
+fn dm_member_wire(row: &libsql::Row, at: i32) -> anyhow::Result<DmMemberWire> {
+    Ok(DmMemberWire {
+        user_id: row.get(at)?,
+        username: row.get(at + 1)?,
+        avatar_url: row.get(at + 2)?,
+        added_by: row.get(at + 3)?,
+        added_at: row.get(at + 4)?,
+        accepted_at: row.get(at + 5)?,
+        preferred_name: row.get(at + 6)?,
+    })
 }
 
 /// [`dm_members`] for many DMs at once, keyed by DM id. The explicit
@@ -1014,15 +1019,7 @@ async fn dm_members_of(
         let params: Vec<libsql::Value> = chunk.iter().map(|id| (*id).clone().into()).collect();
         let mut rows = conn.query(&sql, params).await?;
         while let Some(row) = rows.next().await? {
-            out.entry(row.get(0)?).or_default().push(DmMemberWire {
-                user_id: row.get(1)?,
-                username: row.get(2)?,
-                avatar_url: row.get(3)?,
-                added_by: row.get(4)?,
-                added_at: row.get(5)?,
-                accepted_at: row.get(6)?,
-                preferred_name: row.get(7)?,
-            });
+            out.entry(row.get(0)?).or_default().push(dm_member_wire(&row, 1)?);
         }
     }
     Ok(out)
