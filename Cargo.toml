@@ -110,6 +110,19 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.zune-core]
 opt-level = 3
+# Image meta (blurhash and size) for photo sends, video posters and link previews (#2165):
+# the decode's resize and colour conversion and the 64 px thumbnail run in these crates, which
+# are much faster at 3 for about 1.5% of size. Bulk SHA-256 is on ring (#2163), so sha2 stays at "s".
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.image-webp]
+opt-level = 3
+[profile.release.package.blurhash]
+opt-level = 3
 
 # OpenMLS is pinned to an upstream commit, not a crates.io release (#668).
 #
