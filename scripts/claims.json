@@ -1155,26 +1155,25 @@
       "doc": "learn/manim/scripts/window-not-door.md",
       "locator": {
         "heading": "Forward secrecy and post-compromise security",
-        "quote": "Shared files are sealed with a file key that members' devices keep for the life of the conversation."
+        "quote": "Shared files are sealed with a key that travels inside the message itself, so anyone who can read the message can open its file for as long as they keep the message."
       },
       "also_rendered_in": [
         "website/learn.html",
         "website/learn/media/window-not-door.vtt"
       ],
-      "claim": "A conversation's file keys are kept by members' devices for the life of the conversation.",
+      "claim": "A file's key travels inside its end-to-end encrypted message; whoever keeps the message can open the file.",
       "kind": "security",
       "anchors": [
-        "pollis-core/src/commands/file_keys.rs",
+        "pollis-core/src/commands/shared_files.rs",
         "pollis-core/src/commands/r2.rs",
-        "pollis-core/src/db/local_schema.sql"
+        "pollis-core/src/commands/messages/outbox.rs"
       ],
       "evidence": [
-        "pollis-core/src/db/local_schema.sql:501",
-        "pollis-core/src/commands/r2.rs:830",
-        "pollis-core/src/commands/file_keys.rs:5"
+        "pollis-core/src/commands/shared_files.rs:50",
+        "pollis-core/src/commands/messages/outbox.rs:527"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "fea318660046b76a842437147bfa50947fa124bb"
     },
     {
       "id": "learn-window-not-door-04",
