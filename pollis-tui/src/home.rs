@@ -115,6 +115,14 @@ pub struct ConvRef {
     pub kind: ConvKind,
 }
 
+/// A pending group invite: enough to accept it and land in the group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InviteRef {
+    pub id: String,
+    pub group_id: String,
+    pub group_name: String,
+}
+
 /// What activating a sidebar row does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowTarget {
@@ -122,6 +130,8 @@ pub enum RowTarget {
     ToggleGroup(usize),
     /// A leaf conversation — Enter opens it.
     Open(ConvRef),
+    /// A pending group invite (#2218) — `a` accepts it. Not a conversation until then.
+    Invite(InviteRef),
     /// A non-interactive section label ("DMs", "Requests").
     Header,
 }
@@ -255,13 +265,21 @@ impl HomeState {
         }
     }
 
-    /// Replace the tree and rebuild the sidebar, keeping selection; groups start expanded.
+    /// Replace the tree and rebuild the sidebar, keeping selection; a group starts expanded the
+    /// first time it appears (created, joined or first loaded), and keeps its state after that.
     pub fn set_tree(&mut self, tree: ConversationTree, user_id: &str) {
-        if self.tree.is_none() {
-            for group in &tree.groups {
-                self.expanded.insert(group.id.clone());
-            }
-        }
+        let known: HashSet<&str> = self
+            .tree
+            .iter()
+            .flat_map(|t| t.groups.iter().map(|g| g.id.as_str()))
+            .collect();
+        let new: Vec<String> = tree
+            .groups
+            .iter()
+            .filter(|g| !known.contains(g.id.as_str()))
+            .map(|g| g.id.clone())
+            .collect();
+        self.expanded.extend(new);
         self.tree = Some(tree);
         self.rebuild_rows(user_id);
     }
@@ -303,6 +321,14 @@ impl HomeState {
         }
     }
 
+    /// The selected row's invite iff it is a pending group invite.
+    pub fn selected_invite(&self) -> Option<InviteRef> {
+        match &self.current_row()?.target {
+            RowTarget::Invite(invite) => Some(invite.clone()),
+            _ => None,
+        }
+    }
+
     /// The group that scopes "new channel" / "invite" for the selection, if any.
     pub fn context_group(&self) -> Option<(String, String)> {
         let tree = self.tree.as_ref()?;
@@ -327,13 +353,13 @@ pub fn context_group(
                 return Some((g.id.clone(), g.name.clone()));
             }
             RowTarget::Header => return None,
-            RowTarget::Open(_) => {}
+            RowTarget::Open(_) | RowTarget::Invite(_) => {}
         }
     }
     None
 }
 
-/// Flatten the tree into sidebar rows: groups, then DMs, then Requests.
+/// Flatten the tree into sidebar rows: groups, then DMs, then Requests, then Invites.
 pub fn build_sidebar_rows(
     tree: &ConversationTree,
     expanded: &HashSet<String>,
@@ -399,6 +425,26 @@ pub fn build_sidebar_rows(
                     id: dm.id.clone(),
                     name,
                     kind: ConvKind::DmRequest,
+                }),
+            });
+        }
+    }
+
+    if !tree.invites.is_empty() {
+        rows.push(SidebarRow {
+            label: "Invites".to_string(),
+            depth: 0,
+            target: RowTarget::Header,
+        });
+        for invite in &tree.invites {
+            let from = invite.inviter_username.as_deref().unwrap_or(&invite.inviter_id);
+            rows.push(SidebarRow {
+                label: format!("+ {} (from {from})", invite.group_name),
+                depth: 1,
+                target: RowTarget::Invite(InviteRef {
+                    id: invite.id.clone(),
+                    group_id: invite.group_id.clone(),
+                    group_name: invite.group_name.clone(),
                 }),
             });
         }
@@ -505,7 +551,7 @@ pub fn merge_messages(
 mod tests {
     use super::*;
     use pollis_core::commands::dm::{DmChannel, DmChannelMember};
-    use pollis_core::commands::groups::{Channel, GroupWithChannels};
+    use pollis_core::commands::groups::{Channel, GroupWithChannels, PendingInvite};
 
     fn group(id: &str, name: &str, channels: &[(&str, &str)]) -> GroupWithChannels {
         GroupWithChannels {
@@ -585,7 +631,43 @@ mod tests {
             groups: vec![group("g1", "General", &[("c1", "welcome"), ("c2", "random")])],
             dm_channels: vec![dm("d1", "bob", Some("bob"))],
             dm_requests: vec![dm("r1", "eve", Some("eve"))],
+            invites: vec![],
         }
+    }
+
+    fn invite(id: &str, group: &str, from: Option<&str>) -> PendingInvite {
+        PendingInvite {
+            id: id.to_string(),
+            group_id: format!("g-{id}"),
+            group_name: group.to_string(),
+            inviter_id: "u-inviter".to_string(),
+            inviter_username: from.map(str::to_string),
+            created_at: "t".to_string(),
+        }
+    }
+
+    // #2218: pending invites list last, under their own header, and are selectable.
+    #[test]
+    fn pending_invites_get_their_own_section() {
+        let mut t = tree();
+        t.invites = vec![invite("i1", "Book club", Some("ann")), invite("i2", "Chess", None)];
+        let rows = build_sidebar_rows(&t, &HashSet::new(), "me");
+        assert_eq!(rows.len(), 8);
+        assert_eq!(rows[5].label, "Invites");
+        assert_eq!(rows[5].target, RowTarget::Header);
+        assert_eq!(rows[6].label, "+ Book club (from ann)");
+        assert_eq!(rows[7].label, "+ Chess (from u-inviter)");
+        assert_eq!(
+            rows[6].target,
+            RowTarget::Invite(InviteRef {
+                id: "i1".to_string(),
+                group_id: "g-i1".to_string(),
+                group_name: "Book club".to_string(),
+            })
+        );
+        assert!(rows[6].selectable());
+        assert_eq!(step_selection(&rows, 4, 1), 6);
+        assert_eq!(context_group(&rows, &t, 6), None);
     }
 
     #[test]
@@ -600,6 +682,23 @@ mod tests {
         assert_eq!(rows[3].target, RowTarget::Header);
         assert!(rows[4].label.contains("bob"));
         assert!(rows[6].label.contains("eve") && rows[6].label.contains("pending"));
+    }
+
+    // A group that first appears after the initial load (created or joined) opens expanded,
+    // and one the user collapsed stays collapsed across a refresh.
+    #[test]
+    fn a_new_group_starts_expanded_and_a_collapsed_one_stays_collapsed() {
+        let mut home = HomeState::new();
+        let mut t = tree();
+        t.groups.clear();
+        home.set_tree(t.clone(), "me");
+        t.groups.push(group("g1", "General", &[("c1", "welcome")]));
+        home.set_tree(t.clone(), "me");
+        assert!(home.expanded.contains("g1"));
+        assert!(home.rows.iter().any(|r| r.label.contains("welcome")));
+        home.expanded.remove("g1");
+        home.set_tree(t, "me");
+        assert!(!home.expanded.contains("g1"));
     }
 
     #[test]

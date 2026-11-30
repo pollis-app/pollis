@@ -16,7 +16,7 @@ use crate::enroll_flow::{poll_outcome, ApprovalState, EnrollChoice, PinFlow, Pol
 use crate::content;
 use crate::home::{
     is_blank, should_load_older, ComposeTarget, ConvKind, ConvRef, Focus, HomeMode, HomeState,
-    OpenConversation, PromptKind, RowTarget, ThreadView, PREFETCH_MARGIN,
+    InviteRef, OpenConversation, PromptKind, RowTarget, ThreadView, PREFETCH_MARGIN,
 };
 use crate::timeline;
 
@@ -75,6 +75,8 @@ pub enum Action {
     SendMessage,
     /// Accept the given pending DM request (§8 "Accept DM request").
     AcceptDm(String),
+    /// Accept a pending group invite and land in the group (#2218).
+    AcceptInvite(InviteRef),
     /// Submit the active create/invite prompt.
     SubmitPrompt,
     /// Delete one of the user's own messages (after the `y` confirmation).
@@ -572,7 +574,7 @@ impl App {
             KeyCode::PageUp => self.on_page(true),
             KeyCode::PageDown => self.on_page(false),
             KeyCode::Char('i') => self.begin_compose(),
-            KeyCode::Char('a') => self.begin_accept_dm(),
+            KeyCode::Char('a') => self.begin_accept(),
             KeyCode::Char('g') => self.begin_prompt(PromptKind::NewGroup),
             KeyCode::Char('c') => self.begin_new_channel_prompt(),
             KeyCode::Char('d') => self.begin_prompt(PromptKind::StartDm),
@@ -878,16 +880,22 @@ impl App {
         Some(Action::OpenThread(id))
     }
 
-    /// Accept the selected pending DM request, if the highlighted row is one.
-    fn begin_accept_dm(&mut self) -> Option<Action> {
+    /// Accept the highlighted pending DM request or group invite, if the row is one.
+    fn begin_accept(&mut self) -> Option<Action> {
+        if let Some(invite) = self.home.selected_invite() {
+            self.status = Some(format!("Joining {}…", invite.group_name));
+            return Some(Action::AcceptInvite(invite));
+        }
         match self.home.selected_dm_request() {
             Some(id) => {
                 self.status = Some("Accepting…".to_string());
                 Some(Action::AcceptDm(id))
             }
             None => {
-                self.status =
-                    Some("Highlight a pending request (in Requests) to accept.".to_string());
+                self.status = Some(
+                    "Highlight a pending request (in Requests) or invite (in Invites) to accept."
+                        .to_string(),
+                );
                 None
             }
         }
@@ -1041,6 +1049,10 @@ impl App {
                 None
             }
             RowTarget::Open(conv) => Some(self.begin_open(conv)),
+            RowTarget::Invite(invite) => {
+                self.status = Some(format!("Invited to {} — press a to join.", invite.group_name));
+                None
+            }
             RowTarget::Header => None,
         }
     }
@@ -1182,6 +1194,7 @@ impl App {
             Action::LoadOlder => self.load_open_older().await,
             Action::SendMessage => self.do_send().await,
             Action::AcceptDm(id) => self.do_accept_dm(&id).await,
+            Action::AcceptInvite(invite) => return self.do_accept_invite(invite).await,
             Action::SubmitPrompt => return self.do_submit_prompt().await,
             Action::DeleteMessage(id) => self.do_delete(&id).await,
             Action::OpenThread(id) => self.do_open_thread(&id).await,
@@ -1467,6 +1480,22 @@ impl App {
                 self.refresh_tree().await;
             }
             Err(e) => self.status = Some(format!("Couldn't accept request: {e}")),
+        }
+    }
+
+    /// Accept a pending group invite, then refresh the tree and land on the group's first channel.
+    async fn do_accept_invite(&mut self, invite: InviteRef) -> Option<Action> {
+        let user_id = self.user_id();
+        match send::accept_invite(&self.state, &user_id, &invite.id).await {
+            Ok(()) => {
+                self.status = Some(format!("Joined {}.", invite.group_name));
+                self.refresh_tree().await;
+                self.land_on(&invite.group_id)
+            }
+            Err(e) => {
+                self.status = Some(format!("Couldn't accept invite: {e}"));
+                None
+            }
         }
     }
 
