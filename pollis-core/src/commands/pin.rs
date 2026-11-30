@@ -366,6 +366,10 @@ pub async fn set_pin(
         crate::commands::device_unlock::delete_slots(keystore, &user_id).await;
     }
 
+    // #2225: the unlock write and the DB open below change together under one hold, so a lock
+    // landing mid-change can never leave unlock state with the DB closed.
+    let session = state.unlock_session.lock().await;
+
     // #2185: a PIN change while unlocked rewraps the SAME db_key, so the DB already open for this
     // account stays open. Reopening it would end the open this login's background work (the
     // cert heal, the deferred KeyPackage rotation) is scoped to, and stand that work down.
@@ -390,14 +394,13 @@ pub async fn set_pin(
     *state.media_server_token.lock().await =
         Some(crate::media_server::fresh_token());
 
-    // Whether the DB is still open is read here, after the unlock write, not before it: a lock
-    // that lands in between closes the DB, and this then reopens it as a plain unlock would.
     let already_open = same_unlock && state.local_db.lock().await.is_some();
     let mls_was_empty = if already_open {
         false
     } else {
-        state.load_user_db_with_key(&user_id, &db_key).await?
+        open_db_or_relock(state, &user_id, &db_key).await?
     };
+    drop(session);
     // Rich notifications (#1599): escrow or drop the key per the setting. Mobile only.
     crate::notify::escrow::refresh_after_unlock(state, &user_id, &db_key).await;
 
@@ -570,6 +573,8 @@ pub(crate) async fn finish_unlock(
     let keystore = state.keystore.as_ref();
     let user_id = unlocked.user_id.clone();
     let db_key = unlocked.db_key.clone();
+    // #2225: as in `set_pin`, the unlock write and the DB open change together.
+    let session = state.unlock_session.lock().await;
     *state.unlock.lock().await = Some(UnlockState {
         user_id: unlocked.user_id.clone(),
         db_key: unlocked.db_key,
@@ -593,7 +598,8 @@ pub(crate) async fn finish_unlock(
         .delete_for_user(ACCOUNT_ID_KEY_SLOT_LEGACY, &user_id)
         .await;
 
-    let mls_was_empty = state.load_user_db_with_key(&user_id, &db_key).await?;
+    let mls_was_empty = open_db_or_relock(state, &user_id, &db_key).await?;
+    drop(session);
     // Rich notifications (#1599): escrow or drop the key per the setting. Mobile only.
     crate::notify::escrow::refresh_after_unlock(state, &user_id, &db_key).await;
 
@@ -842,8 +848,23 @@ pub(crate) async fn attempts_remaining(
         .map(|m| MAX_FAILED_ATTEMPTS.saturating_sub(m.failed_attempts)))
 }
 
+/// Open the local DB for an unlock just written under the `unlock_session` hold; if it will not
+/// open, drop that unlock state again, so a failed open leaves the session fully locked (#2225).
+async fn open_db_or_relock(state: &Arc<AppState>, user_id: &str, db_key: &[u8]) -> Result<bool> {
+    match state.load_user_db_with_key(user_id, db_key).await {
+        Ok(mls_was_empty) => Ok(mls_was_empty),
+        Err(e) => {
+            *state.unlock.lock().await = None;
+            *state.pin_proof.lock().await = None;
+            Err(e)
+        }
+    }
+}
+
 /// Screen lock (not log out): drop unlock state and close the local DB.
 pub async fn lock(state: &Arc<AppState>) -> Result<()> {
+    // #2225: held until the DB is closed, so no unlock or PIN change interleaves.
+    let _session = state.unlock_session.lock().await;
     *state.unlock.lock().await = None;
     // A PIN typed before the lock proves nothing after it (#1685).
     *state.pin_proof.lock().await = None;
@@ -853,6 +874,10 @@ pub async fn lock(state: &Arc<AppState>) -> Result<()> {
     *state.media_server_token.lock().await = None;
     // Staged attachments are in-memory plaintext; drop them with the session.
     crate::commands::staging::discard_all_staged();
+    // Test-harness only: unlock state is gone and the DB still open (#2225).
+    #[cfg(feature = "test-harness")]
+    crate::commands::mls::rendezvous::park(crate::commands::mls::rendezvous::Point::LockBeforeDbClose)
+        .await;
     state.unload_user_db().await;
     Ok(())
 }

@@ -900,9 +900,13 @@ pub async fn logout(state: &Arc<AppState>, delete_data: bool) -> Result<()> {
     }
 
     *state.device_id.lock().await = None;
-    state.unload_user_db().await;
-    *state.unlock.lock().await = None;
-    *state.pin_proof.lock().await = None;
+    {
+        // #2225: the DB close and the unlock drop change together.
+        let _session = state.unlock_session.lock().await;
+        state.unload_user_db().await;
+        *state.unlock.lock().await = None;
+        *state.pin_proof.lock().await = None;
+    }
 
     // Every logout drops the notification key escrow (#1599); the next unlock re-creates it.
     if let Some(ref uid) = user_id {
@@ -987,7 +991,8 @@ pub async fn delete_account(
     };
     crate::commands::mls::ds_post_ok(state, &body).await?;
 
-    // Phase 3: local cleanup.
+    // Phase 3: local cleanup. #2225: the DB close and the unlock drop change together.
+    let session = state.unlock_session.lock().await;
     state.unload_user_db().await;
     crate::db::local::remove_user_database(&state.local_data_dir(), &user_id);
 
@@ -996,6 +1001,7 @@ pub async fn delete_account(
     }
     *state.device_id.lock().await = None;
     *state.unlock.lock().await = None;
+    drop(session);
 
     // Everything `logout` drops, deletion drops too (#1256).
     crate::commands::r2::clear_media_cache(crate::commands::r2::CacheScope::User(&user_id));
@@ -1054,9 +1060,13 @@ pub(crate) const WIPED_USER_SLOTS: &[&str] = &[
 ];
 
 pub async fn wipe_local_data(state: &Arc<AppState>) -> Result<()> {
-    state.unload_user_db().await;
-    *state.device_id.lock().await = None;
-    *state.unlock.lock().await = None;
+    {
+        // #2225: the DB close and the unlock drop change together.
+        let _session = state.unlock_session.lock().await;
+        state.unload_user_db().await;
+        *state.device_id.lock().await = None;
+        *state.unlock.lock().await = None;
+    }
 
     // A corrupt index is survivable; everything goes anyway.
     let index = crate::accounts::read_accounts_index().unwrap_or_default();
