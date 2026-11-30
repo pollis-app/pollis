@@ -140,7 +140,6 @@
       "get_dm_channel"
     ],
     "missing_from_cli": [
-      "accept_group_invite",
       "approve_join_request",
       "await_enrollment_approval",
       "block_user",
@@ -159,7 +158,6 @@
       "get_diagnostics",
       "get_group_join_requests",
       "get_my_join_request",
-      "get_pending_invites",
       "get_preferences",
       "get_safety_number",
       "get_unlock_state",
