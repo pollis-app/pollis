@@ -2593,7 +2593,7 @@ mod receipt_owed_open_tests {
     use super::*;
     use crate::commands::messages::owed_table_exists;
     use crate::notify::lock::tests::{ProcessHold, GATE_TESTS};
-    use crate::notify::lock::{LockPolicy, SharedStateLock, StateLock};
+    use crate::notify::lock::{LockPolicy, SharedStateLock};
 
     const USER: &str = "owed-user";
     const KEY: &[u8; 32] = b"pollis-owed-receipt-test-key-32b";
@@ -2618,8 +2618,17 @@ mod receipt_owed_open_tests {
         for policy in [LockPolicy::HeldByCaller, LockPolicy::PerSection] {
             let dir = tempfile::tempdir().unwrap();
             pre_upgrade_db(dir.path());
-            let held = (policy == LockPolicy::HeldByCaller)
-                .then(|| StateLock::try_acquire_in(dir.path()).unwrap().expect("the fetch holds it"));
+            // The fetch's hold is a real second process. Before the open that takes the lock, one
+            // takes it and lets go: its `flock` waits out `pre_upgrade_db`'s in-process hold, which
+            // can outlive its drop while a concurrently running test forks (see `ProcessHold`).
+            let held = ProcessHold::take(dir.path());
+            let held = match policy {
+                LockPolicy::HeldByCaller => Some(held),
+                LockPolicy::PerSection => {
+                    drop(held);
+                    None
+                }
+            };
             let db = LocalDb::open_existing_for_user_in(dir.path(), USER, KEY, &SharedStateLock::new(policy))
                 .unwrap();
             assert!(owed_table_exists(db.conn()), "{policy:?}");
