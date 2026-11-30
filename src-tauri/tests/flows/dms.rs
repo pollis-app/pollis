@@ -65,8 +65,7 @@ async fn block_prevents_dm_creation() {
         }),
     )
     .await
-    .err()
-    .expect("create_dm_channel should fail when blocked");
+    .expect_err("create_dm_channel should fail when blocked");
     assert!(
         err.contains("message request pending"),
         "expected BLOCK_ERR, got: {err}"
@@ -500,8 +499,7 @@ async fn user_block_lifecycle() {
         }),
     )
     .await
-    .err()
-    .expect("create_dm_channel should fail while blocked");
+    .expect_err("create_dm_channel should fail while blocked");
     assert!(
         err.contains("message request pending"),
         "expected BLOCK_ERR, got: {err}"
