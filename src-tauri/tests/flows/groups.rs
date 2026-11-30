@@ -651,7 +651,7 @@ async fn a_group_created_on_one_device_wakes_the_users_other_devices() {
     .unwrap_or_else(|| panic!("create_group must wake the user's other devices on {inbox}"));
     assert!(!(400..500).contains(&wake.status), "the DS refused the wake-up: {wake:?}");
     // No `kind`, so no invite alert for the user's own group.
-    assert!(wake.payload.get("kind").map_or(true, |k| k.is_null()), "{wake:?}");
+    assert!(wake.payload.get("kind").is_none_or(|k| k.is_null()), "{wake:?}");
 
     d2.poll().await;
     assert!(

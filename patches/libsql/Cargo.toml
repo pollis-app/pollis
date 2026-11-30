@@ -56,6 +56,15 @@
 #   `Database` (or the DS must stop dropping connections), keep reads from
 #   leaking sockets, and still never reuse a socket after a fault; run both.
 #
+# Edit 4 (#2214), this Cargo.toml: the `[lints.rust]` table at the end.
+#   Why: Rust 1.89+ warns `mismatched_lifetime_syntaxes` on six upstream
+#   signatures (hrana/cursor.rs, hrana/hyper.rs, local/impls.rs,
+#   local/statement.rs, statement.rs). A path dependency's lints are not
+#   capped the way a registry crate's are, so every Pollis build printed them,
+#   and a `RUSTFLAGS=-D warnings` build failed on code that is not ours.
+#   Allowed here rather than edited, so the sources stay upstream's.
+#   When deleting the patch: nothing; a registry crate's lints are capped.
+#
 # Provenance: every file here except this Cargo.toml and the files named above
 # is byte-identical to the published crate `libsql-0.10.0.crate` (sha256
 # d6bca1704194048f0f0bbc8a8e05ba85c0c67628b03bd59346dd2fdd946a1588, the
@@ -470,3 +479,6 @@ version = "0.4"
 
 [dev-dependencies.tracing-subscriber]
 version = "0.3"
+
+[lints.rust]
+mismatched_lifetime_syntaxes = "allow"

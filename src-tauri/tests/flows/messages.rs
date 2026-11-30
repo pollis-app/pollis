@@ -36,15 +36,15 @@ async fn epoch_ratchet_nine_users_add_remove() {
         clients[n].accept_invite(&invite_id).await;
         clients[n].poll().await;
 
-        for k in 0..n {
-            clients[k].process_commits_for(&channel_id).await;
+        for client in clients.iter_mut().take(n) {
+            client.process_commits_for(&channel_id).await;
         }
 
         let label = format!("msg-{n}");
         clients[0].send_channel_message(&channel_id, &label).await;
 
-        for k in 0..=n {
-            let msgs = clients[k].fetch_channel_messages(&channel_id).await;
+        for (k, client) in clients.iter_mut().enumerate().take(n + 1) {
+            let msgs = client.fetch_channel_messages(&channel_id).await;
             let contents: Vec<&str> = msgs.iter().filter_map(|m| m["content"].as_str()).collect();
             assert!(
                 contents.contains(&label.as_str()),
@@ -79,15 +79,15 @@ async fn epoch_ratchet_nine_users_add_remove() {
         let target_id = profiles[n].id.clone();
         clients[0].remove_member(&group_id, &target_id).await;
 
-        for k in 0..n {
-            clients[k].process_commits_for(&channel_id).await;
+        for client in clients.iter_mut().take(n) {
+            client.process_commits_for(&channel_id).await;
         }
 
         let label = format!("post-remove-{}", n + 1);
         clients[0].send_channel_message(&channel_id, &label).await;
 
-        for k in 0..n {
-            let msgs = clients[k].fetch_channel_messages(&channel_id).await;
+        for (k, client) in clients.iter_mut().enumerate().take(n) {
+            let msgs = client.fetch_channel_messages(&channel_id).await;
             let contents: Vec<&str> = msgs.iter().filter_map(|m| m["content"].as_str()).collect();
             assert!(
                 contents.contains(&label.as_str()),
@@ -158,7 +158,7 @@ async fn random_admin_and_membership_churn() {
     const NUM_OTHERS: usize = 5;
     const MAX_GROUP_SIZE: usize = 5;
     const NUM_OPS: usize = 30;
-    const SEED: u64 = 0xC0FFEE_BEEF_F00D;
+    const SEED: u64 = 0x00C0_FFEE_BEEF_F00D;
 
     let mut clients: Vec<TestClient> = Vec::with_capacity(NUM_OTHERS + 1);
     let mut profiles: Vec<UserProfile> = Vec::with_capacity(NUM_OTHERS + 1);
@@ -357,8 +357,8 @@ async fn verify_message_visibility(
     op_log: &[String],
     channel_id: &str,
 ) {
-    for k in 0..clients.len() {
-        let msgs = clients[k].fetch_channel_messages(channel_id).await;
+    for (k, client) in clients.iter().enumerate() {
+        let msgs = client.fetch_channel_messages(channel_id).await;
         let contents: Vec<&str> = msgs.iter().filter_map(|m| m["content"].as_str()).collect();
         let has = contents.contains(&label);
         if members.contains(&k) {

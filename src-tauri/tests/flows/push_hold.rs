@@ -145,7 +145,7 @@ async fn a_read_a_moment_after_arrival_clears_that_push() {
         id: msg["id"].as_str().expect("id").to_string(),
         sent_at: msg["sent_at"].as_str().expect("sent_at").to_string(),
     };
-    let h = mint_push_handles_for(&conn, &[bob_p.id.clone()], &general, "channel", Some(&message))
+    let h = mint_push_handles_for(&conn, std::slice::from_ref(&bob_p.id), &general, "channel", Some(&message))
         .await[&bob_p.id]
         .clone();
     drop(conn);

@@ -374,9 +374,12 @@ jobs:
       # new lint fail the job, which the `gate` check below already reports.
       - name: Rust lints (clippy)
         if: ${{ !cancelled() }}
-        # The two features lint the shelved importer (#1180/#1179), which no
+        # The two import features lint the shelved importer (#1180/#1179), which no
         # shipped build enables: the desktop shims and the TUI's dev-DS peer.
-        run: cargo clippy --workspace --all-targets --features pollis/import,pollis-tui/import-peer -- -D warnings
+        # `vault-soak` (which implies `test-harness`) lints the test targets that
+        # declare it as `required-features`: the flows harness and the vault soak
+        # (#2214). Without it `--all-targets` silently skipped both.
+        run: cargo clippy --workspace --all-targets --features pollis/import,pollis-tui/import-peer,pollis/vault-soak -- -D warnings
 
   # The local database's at-rest guarantee, on the third desktop platform (#998).
   #
