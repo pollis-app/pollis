@@ -176,7 +176,7 @@ pub use read::{
 };
 
 pub use search::{
-    cache_conversations, invalidate_corpus_cache, rebuild_search_index, search_messages,
+    cache_conversations, rebuild_search_index, search_messages,
     CachedConversation,
 };
 

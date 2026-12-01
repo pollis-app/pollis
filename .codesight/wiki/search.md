@@ -178,7 +178,12 @@ ranked**. `count(*) … MATCH` is **1.4 ms** even for that pathological term, so
 `SearchPage { results, total, next_cursor, sort, corpus }`. `SearchCursor` is an
 **offset**, because relevance ordering is decided after the rows leave SQLite and
 a keyset cursor cannot describe a position in an order the database never
-produced. `corpus` is populated on the first page only. In relevance mode the
+produced. `corpus` is populated on the first page only, read fresh each time (no
+cache, so it counts the message just sent). It never scans `message` (#2173): the count is `message_fts_docsize`'s row count,
+which the triggers keep equal to the indexable rows (it lags only while
+`indexing` is true), and the earliest `sent_at` is a loose scan over the
+conversation index taking each conversation's first indexable row (~1.5 ms at
+100k messages, against ~135 ms for the scan). In relevance mode the
 cursor stops at the 500-candidate rescore ceiling — `total` still reports the
 full match count, but paging past the ceiling would serve rows bm25 never
 ranked, so `next_cursor` goes `None` there; switching to Most recent pages the

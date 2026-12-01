@@ -101,6 +101,9 @@ tags:
 - assertVisible: ".*pelican migration notes.*"
 - assertVisible:
     id: "search-corpus-footer"
+# #2173: the footer counts the message just sent. A cached count from the "se"
+# search above (before the send) read "Searching 0 messages" beside this hit.
+- assertNotVisible: ".*Searching 0 messages.*"
 - takeScreenshot: search-02-message-hit
 - tapOn:
     id: "search-sort-recent"
