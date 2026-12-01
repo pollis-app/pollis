@@ -17,6 +17,7 @@ pub(crate) mod provider;
 pub mod fuzz_surface;
 mod reconcile;
 mod self_update;
+pub(crate) mod signer_cache;
 mod sweep;
 mod welcomes;
 

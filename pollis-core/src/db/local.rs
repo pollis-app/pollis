@@ -221,6 +221,14 @@ pub struct LocalDb {
     conn: Connection,
 }
 
+/// #2159: the expanded signing key lives only while a database is open; any close (lock,
+/// sign-out, account switch, suspension, a headless fetch finishing) drops and zeroizes it.
+impl Drop for LocalDb {
+    fn drop(&mut self) {
+        crate::commands::mls::signer_cache::clear();
+    }
+}
+
 impl LocalDb {
     /// Open the per-user database at `pollis_{user_id}.db`.
     pub fn open_for_user(user_id: &str, key: &[u8]) -> Result<Self> {
