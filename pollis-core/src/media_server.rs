@@ -249,13 +249,16 @@ async fn stream_chunks(
         for i in first..=last {
             let mut buf = Vec::new();
             let ok = reader.read_chunk(i, &mut buf).is_ok();
+            // Evicted before anyone hears of the failure, so the next view fetches it again.
+            if !ok {
+                let _ = std::fs::remove_file(&path);
+            }
             if let Some(tx) = first_tx.take() {
                 let _ = tx.send(ok);
             } else if !ok {
                 let _ = tx.blocking_send(Err(std::io::Error::other("media cache chunk failed its check")));
             }
             if !ok {
-                let _ = std::fs::remove_file(&path);
                 return;
             }
             let base = Chunk::chunk_start(i);
@@ -772,20 +775,24 @@ mod tests {
         let resp = get(&hash_d, Some("bytes=0-99")).await.unwrap();
         assert_eq!(resp.bytes().await.unwrap(), &plaintext[..100]);
 
-        // A range that reaches it: the chunks before it arrive, the damaged one never does, the
-        // body ends in an error, and the file is evicted.
-        let resp = get(&hash_d, Some(&format!("bytes={}-", 2 * CHUNK))).await.unwrap();
-        assert_eq!(resp.status().as_u16(), 206);
+        // A range that reaches it: the chunks before it may arrive, the damaged one never does,
+        // the response ends in an error, and the file is evicted. The server resets the
+        // connection, so the error can surface before the headers are read, or in the body.
         let mut got = Vec::new();
-        let mut body = resp;
         let mut failed = false;
-        loop {
-            match body.chunk().await {
-                Ok(Some(c)) => got.extend_from_slice(&c),
-                Ok(None) => break,
-                Err(_) => {
-                    failed = true;
-                    break;
+        match get(&hash_d, Some(&format!("bytes={}-", 2 * CHUNK))).await {
+            Err(_) => failed = true,
+            Ok(mut body) => {
+                assert_eq!(body.status().as_u16(), 206);
+                loop {
+                    match body.chunk().await {
+                        Ok(Some(c)) => got.extend_from_slice(&c),
+                        Ok(None) => break,
+                        Err(_) => {
+                            failed = true;
+                            break;
+                        }
+                    }
                 }
             }
         }
