@@ -1694,7 +1694,9 @@ Current state:
   envelope, and mobile's format is unchanged.
   - **Android** — `android_kek` in `pollis-core/src/keystore.rs`: non-exportable
     key in the **AndroidKeyStore** (JNI-from-Rust: `JNI_OnLoad` captures the
-    `JavaVM`; system `KeyStore`/`KeyGenerator`/`Cipher`, alias `pollis_keystore_kek`).
+    `JavaVM`; system `KeyStore`/`KeyGenerator`/`Cipher`, alias `pollis_keystore_kek`). The key's handle is looked up once per
+    process and reused (#2177); only the handle is held, the key never leaves the
+    Keystore.
     Runtime-verified on an emulator (full sign-in, cold-relaunch unlock).
   - **iOS** — `ios_kek` in the same file: 32-byte master key as a Keychain
     generic-password item (service `pollis`, account `pollis_keystore_kek`,
