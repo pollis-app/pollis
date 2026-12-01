@@ -294,10 +294,15 @@ backing store no larger than 2× its CSS box, and repacks padded strides.
 
 A sandboxed React Native app cannot serve or fetch `http://127.0.0.1`
 (App Transport Security, Android cleartext rules), so mobile takes the
-file-path route instead: the uniffi bridge's `get_media_path(r2Key, contentHash, sha256, keyScope, destDir)`
+file-path route instead: the uniffi bridge's `get_media_path(r2Key, contentHash, sha256, keyScope, contentType, destDir)`
 decrypts the R2 object to `<cacheDirectory>/pollis-media/<content_hash>` (the file
 id) and returns a
-`file://` path; `mobile/lib/media/cache.ts` ref-counts it (`useMediaUri`).
+`file://` path. Since #2166 it goes through `r2::media_to_file`, which keeps the
+same encrypted cache desktop does (format v2 above, per user, under the PIN-sealed
+DB key, in `<data dir>/media-cache/`, set at `init_pollis`, 500 MB cap): a view of
+a cached file decrypts it chunk by chunk into the sandbox file with no request, a
+copy that does not open is evicted and refetched, and the same unlock, `set_pin`,
+logout and account-deletion wipes empty it; `mobile/lib/media/cache.ts` ref-counts it (`useMediaUri`).
 The last release does not unlink at once: the file joins the
 `MEDIA_RETAIN_MAX` (32) most recently released, so a tile that remounts — a
 Vault Chat ↔ Media switch, a message row scrolled back into view — reads its

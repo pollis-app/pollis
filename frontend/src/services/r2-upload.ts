@@ -129,7 +129,7 @@ export function announceMediaLoaded(contentHash: string, url: string): void {
   mediaUrls.announce(contentHash, url);
 }
 
-/// Attachment → loopback media-server URL; over the 100 MiB cap, a Blob URL via `downloadAndDecryptMedia`.
+/// Attachment → loopback media-server URL; over the per-file cache cap (the upload cap, #2166), a Blob URL via `downloadAndDecryptMedia`.
 export async function getMediaUrl(attachment: MessageAttachment): Promise<string> {
   return mediaUrls.get(attachment.content_hash, async () => {
     const url = await invoke<string>('get_media_url', {

@@ -1108,8 +1108,8 @@ them.
 sealed and fetched whole in memory (4 MiB AEAD chunks, but no streaming), so
 anything larger cannot be stored. Sizes above the cap stay in the corpus on
 purpose: the soak proves each is refused in milliseconds with no request on
-either tap. Files over the 100 MiB per-file cache cap are viewed through the
-in-memory byte path and must leave nothing in the cache.
+either tap. The per-file cache cap equals the upload cap since #2166, so every
+file a Vault upload can make is viewed through the cache.
 
 **What the first run found** (fixed in the same PR): deleting a Vault entry
 released its DS references but nothing ever collected the files — the object

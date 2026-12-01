@@ -185,9 +185,9 @@ pub use ingest::{
     ingest_channel_envelopes, ingest_channel_envelopes_inner,
     ingest_dm_envelopes, ingest_dm_envelopes_inner,
 };
-// The channel → MLS group memo (#1610), shared with the voice join so it skips the resolve POST.
-#[cfg(feature = "media")]
-pub(crate) use ingest::{cached_channel_group, remember_channel_group};
+// The channel → MLS group memo (#1610), shared with the voice join so it skips the resolve POST,
+// and with v1 attachment downloads so they skip the group lookup (#2166).
+pub(crate) use ingest::{cached_channel_group, forget_channel_group, remember_channel_group};
 // History transfer (#1735) runs the same convergence and receipt gate after an import.
 pub(crate) use read_state::converge_read_cursors;
 pub(crate) use receipts::record_transferred_receipt;
@@ -204,6 +204,8 @@ pub use edit_delete::{delete_message, edit_message, edit_message_with_preview};
 pub(crate) use edit_delete::{parse_attachment_refs, spawn_attachment_ref_backfill, AttachmentRef};
 #[cfg(feature = "test-harness")]
 pub use edit_delete::{delete_message_body, edit_message_as, send_redaction_as};
+#[cfg(feature = "test-harness")]
+pub use ingest::test_channel_group;
 
 pub use read_state::{
     get_unread_counts, mark_conversation_read, pull_read_cursors, refresh_read_cursors, ReadCursor,

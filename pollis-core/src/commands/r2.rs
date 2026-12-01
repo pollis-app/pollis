@@ -22,8 +22,11 @@ pub(crate) use stream::{Sealing, StreamUpload};
 /// Hard cap on total cache size before LRU eviction kicks in.
 const MEDIA_CACHE_MAX_BYTES: u64 = 500 * 1024 * 1024;
 
-/// Per-file cap; larger files skip the cache and use the byte path.
-pub const MEDIA_CACHE_MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
+/// Per-file cap; larger files skip the cache and use the byte path. Every attachment an upload
+/// may make fits (#2166): at 100 MiB against a 104 MiB upload cap, a file in between was fetched
+/// and checked, dropped, then fetched again over the byte path.
+pub const MEDIA_CACHE_MAX_FILE_BYTES: u64 = pollis_api::broker::R2_MEDIA_MAX_BYTES;
+const _: () = assert!(MEDIA_CACHE_MAX_FILE_BYTES >= pollis_api::broker::R2_MEDIA_MAX_BYTES);
 
 /// Hard ceiling on how many bytes any single R2 download may buffer, enforced
 /// mid-transfer by [`r2_get_url`].
@@ -134,24 +137,50 @@ fn relation_to_cache_root(root: &Path, dir: &Path) -> CacheRootRelation {
 
 /// Map a MIME type to a file extension. Falls back to `bin`.
 pub(crate) fn ext_for_content_type(ct: &str) -> &'static str {
-    match ct {
-        "image/png" => "png",
-        "image/jpeg" => "jpg",
-        "image/gif" => "gif",
-        "image/webp" => "webp",
-        "image/avif" => "avif",
-        "image/svg+xml" => "svg",
-        "video/mp4" => "mp4",
-        "video/webm" => "webm",
-        "video/quicktime" => "mov",
-        "audio/mpeg" => "mp3",
-        "audio/mp4" | "audio/x-m4a" | "audio/m4a" => "m4a",
-        "audio/webm" => "weba",
-        "audio/ogg" => "ogg",
-        "audio/wav" | "audio/x-wav" => "wav",
-        "audio/flac" => "flac",
-        _ => "bin",
+    CACHE_TYPES
+        .iter()
+        .find(|(types, _)| types.contains(&ct))
+        .map_or(FALLBACK_EXT, |(_, ext)| ext)
+}
+
+/// The content types the cache names, by the extension it gives them. One table for the writer
+/// ([`ext_for_content_type`]) and the lookup ([`CACHE_EXTS`]), so a file one names the other
+/// finds (#2166).
+const CACHE_TYPES: [(&[&str], &str); 15] = [
+    (&["image/png"], "png"),
+    (&["image/jpeg"], "jpg"),
+    (&["image/gif"], "gif"),
+    (&["image/webp"], "webp"),
+    (&["image/avif"], "avif"),
+    (&["image/svg+xml"], "svg"),
+    (&["video/mp4"], "mp4"),
+    (&["video/webm"], "webm"),
+    (&["video/quicktime"], "mov"),
+    (&["audio/mpeg"], "mp3"),
+    (&["audio/mp4", "audio/x-m4a", "audio/m4a"], "m4a"),
+    (&["audio/webm"], "weba"),
+    (&["audio/ogg"], "ogg"),
+    (&["audio/wav", "audio/x-wav"], "wav"),
+    (&["audio/flac"], "flac"),
+];
+
+/// The extension of any other content type.
+const FALLBACK_EXT: &str = "bin";
+
+/// Every extension a cache file can have: [`CACHE_TYPES`]' and the fallback.
+const CACHE_EXTS: [&str; 16] = {
+    let mut exts = [FALLBACK_EXT; 16];
+    let mut i = 0;
+    while i < CACHE_TYPES.len() {
+        exts[i] = CACHE_TYPES[i].1;
+        i += 1;
     }
+    exts
+};
+
+/// Whether a file of `len` bytes is cached; a larger one takes the byte path.
+fn fits_media_cache(len: u64) -> bool {
+    len <= MEDIA_CACHE_MAX_FILE_BYTES
 }
 
 /// Whether `target` is a usable cache file. One that is not (a v1 file from before #2164, or a
@@ -231,22 +260,17 @@ pub(crate) fn find_cached_file_for_user(user_id: &str, content_hash: &str) -> Op
     find_cached_file_in(&user_cache_dir(root, user_id)?, content_hash)
 }
 
+/// The cache file for `content_hash` in `dir`, by stat of the few names a writer can give it
+/// ([`CACHE_EXTS`]), not a scan of the directory (#2166). Only an attachment id or content
+/// digest is ever joined into a path.
 fn find_cached_file_in(dir: &Path, content_hash: &str) -> Option<(PathBuf, String)> {
-    let entries = std::fs::read_dir(dir).ok()?;
-    let prefix = format!("{content_hash}.");
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = match path.file_name().and_then(|s| s.to_str()).map(str::to_string) {
-            Some(n) => n,
-            None => continue,
-        };
-        if !name.starts_with(&prefix) || !name.ends_with(".enc") {
-            continue;
-        }
-        let inner = name[prefix.len()..name.len() - ".enc".len()].to_string();
-        return Some((path, inner));
+    if !pollis_api::messages::is_attachment_id(content_hash) {
+        return None;
     }
-    None
+    CACHE_EXTS.iter().find_map(|ext| {
+        let path = dir.join(format!("{content_hash}.{ext}.enc"));
+        path.is_file().then(|| (path, (*ext).to_string()))
+    })
 }
 
 /// Remove `user_id`'s cached copy of `content_hash` once its last reference is deleted (#1491).
@@ -593,6 +617,26 @@ pub(crate) enum UploadScope {
 }
 
 /// The ring key (and its version) a new v1 upload to `scope` must use.
+/// The MLS group behind `conversation_id`, and whether it came from the process's channel
+/// cache (#2166). Ingest fills that cache for every channel it opens, so a v1 attachment in an
+/// opened conversation needs no DS round trip to find its key ring; a miss asks the DS once and
+/// is remembered. A wrong group can only yield a key that does not open the file, so a caller
+/// that fails with a cached group forgets it and asks again ([`fresh_conversation_group`]).
+async fn conversation_group(state: &Arc<AppState>, conversation_id: &str) -> Result<(String, bool)> {
+    if let Some(group) = crate::commands::messages::cached_channel_group(conversation_id) {
+        return Ok((group, true));
+    }
+    Ok((fresh_conversation_group(state, conversation_id).await?, false))
+}
+
+/// [`conversation_group`] from the DS, replacing whatever was remembered.
+async fn fresh_conversation_group(state: &Arc<AppState>, conversation_id: &str) -> Result<String> {
+    crate::commands::messages::forget_channel_group(conversation_id);
+    let group = crate::commands::mls::ds_reads::resolve_mls_group(state, conversation_id).await?;
+    crate::commands::messages::remember_channel_group(conversation_id, &group);
+    Ok(group)
+}
+
 async fn upload_ring_key(
     state: &Arc<AppState>,
     scope: &UploadScope,
@@ -600,9 +644,14 @@ async fn upload_ring_key(
     let user_id = crate::commands::mls::current_user_id(state).await?;
     match scope {
         UploadScope::Conversation(conversation_id) => {
-            let mls_id =
-                crate::commands::mls::ds_reads::resolve_mls_group(state, conversation_id).await?;
-            crate::commands::file_keys::upload_key(state, &mls_id, &user_id).await
+            let (mls_id, cached) = conversation_group(state, conversation_id).await?;
+            match crate::commands::file_keys::upload_key(state, &mls_id, &user_id).await {
+                Err(_) if cached => {
+                    let mls_id = fresh_conversation_group(state, conversation_id).await?;
+                    crate::commands::file_keys::upload_key(state, &mls_id, &user_id).await
+                }
+                other => other,
+            }
         }
         UploadScope::Vault => Ok((
             0,
@@ -612,10 +661,13 @@ async fn upload_ring_key(
 }
 
 /// The ring key a v1 attachment was sealed under (#1382).
+/// The ring key a v1 attachment in `scope` was sealed under, and whether a cached group found it
+/// (so a file that then fails to open is retried with the group asked afresh).
 async fn download_ring_key(
     state: &Arc<AppState>,
     scope: &AttachmentKeyScope,
-) -> Result<zeroize::Zeroizing<[u8; 32]>> {
+    fresh: bool,
+) -> Result<(zeroize::Zeroizing<[u8; 32]>, bool)> {
     let user_id = crate::commands::mls::current_user_id(state).await?;
     match scope {
         AttachmentKeyScope::Content => Err(Error::Other(anyhow::anyhow!(
@@ -625,13 +677,24 @@ async fn download_ring_key(
             conversation_id,
             key_version,
         } => {
-            let mls_id =
-                crate::commands::mls::ds_reads::resolve_mls_group(state, conversation_id).await?;
-            crate::commands::file_keys::key_at_version(state, &mls_id, &user_id, *key_version)
-                .await
+            let (mls_id, cached) = if fresh {
+                (fresh_conversation_group(state, conversation_id).await?, false)
+            } else {
+                conversation_group(state, conversation_id).await?
+            };
+            match crate::commands::file_keys::key_at_version(state, &mls_id, &user_id, *key_version).await {
+                Ok(key) => Ok((key, cached)),
+                Err(_) if cached => {
+                    let mls_id = fresh_conversation_group(state, conversation_id).await?;
+                    let key =
+                        crate::commands::file_keys::key_at_version(state, &mls_id, &user_id, *key_version).await?;
+                    Ok((key, false))
+                }
+                Err(e) => Err(e),
+            }
         }
         AttachmentKeyScope::Vault => {
-            crate::commands::vault::vault_file_root_key(state, &user_id).await
+            Ok((crate::commands::vault::vault_file_root_key(state, &user_id).await?, false))
         }
     }
 }
@@ -1035,25 +1098,58 @@ pub async fn download_media(
     }
 
     let file_id = parse_hex32("file id", &content_hash)?;
-    let ring_key = download_ring_key(state, &scope).await?;
-    let (enc_key, enc_nonce) = crate::commands::file_keys::derive_file_key(&ring_key, &file_id);
+    let (ring_key, cached) = download_ring_key(state, &scope, false).await?;
+    match open_v1(state, &r2_key, &file_id, expected_sha, ring_key).await {
+        // A remembered group gave a key that does not open the file (#2166): ask the DS, once.
+        Err(V1Failure::Open(_)) if cached => {
+            let (ring_key, _) = download_ring_key(state, &scope, true).await?;
+            open_v1(state, &r2_key, &file_id, expected_sha, ring_key).await.map_err(V1Failure::into_error)
+        }
+        other => other.map_err(V1Failure::into_error),
+    }
+}
+
+/// Why a v1 download failed: fetching it, or opening what was fetched.
+enum V1Failure {
+    Fetch(Error),
+    Open(Error),
+}
+
+impl V1Failure {
+    fn into_error(self) -> Error {
+        match self {
+            V1Failure::Fetch(e) | V1Failure::Open(e) => e,
+        }
+    }
+}
+
+/// Fetch v1 object `r2_key` and open it under `ring_key`: AEAD, then the reference's digest.
+async fn open_v1(
+    state: &Arc<AppState>,
+    r2_key: &str,
+    file_id: &[u8; 32],
+    expected_sha: [u8; 32],
+    ring_key: zeroize::Zeroizing<[u8; 32]>,
+) -> std::result::Result<Vec<u8>, V1Failure> {
+    let (enc_key, enc_nonce) = crate::commands::file_keys::derive_file_key(&ring_key, file_id);
     drop(ring_key);
 
     // DS-minted presigned GET of ciphertext.
-    let get_url = presign_r2(state, "get", &r2_key).await?;
+    let get_url = presign_r2(state, "get", r2_key).await.map_err(V1Failure::Fetch)?;
     let overlay = state.overlay_handle();
     // Buffered whole, so the cap bounds a hostile URL.
-    let ciphertext = match r2_get_url(overlay.as_deref(), &get_url, R2_MAX_DOWNLOAD_BYTES).await? {
-        Some(bytes) => bytes,
-        None => {
-            return Err(Error::Other(anyhow::anyhow!(
+    let ciphertext = match r2_get_url(overlay.as_deref(), &get_url, R2_MAX_DOWNLOAD_BYTES).await {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => {
+            return Err(V1Failure::Fetch(Error::Other(anyhow::anyhow!(
                 "attachment {r2_key} is over the download cap; refusing to buffer it"
-            )))
+            ))))
         }
+        Err(e) => return Err(V1Failure::Fetch(e)),
     };
     // Off the async workers, in the buffer the body arrived in (#2164).
-    let r2_key_owned = r2_key.clone();
-    let plaintext = tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
+    let r2_key_owned = r2_key.to_string();
+    tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
         let plaintext = decrypt_chunked_in_place(ciphertext, &enc_key, &enc_nonce)?;
         // AEAD proves a member sealed it; the sender's digest proves it is what they meant (#879).
         if sha256_bytes(&plaintext) != expected_sha {
@@ -1065,8 +1161,8 @@ pub async fn download_media(
         Ok(plaintext)
     })
     .await
-    .map_err(|e| Error::Other(anyhow::anyhow!("attachment open failed: {e}")))??;
-    Ok(plaintext)
+    .map_err(|e| V1Failure::Fetch(Error::Other(anyhow::anyhow!("attachment open failed: {e}"))))?
+    .map_err(V1Failure::Open)
 }
 
 /// Save an attachment to a location the user picked, marked as a download.
@@ -1135,47 +1231,113 @@ pub async fn get_media_url(
     let bytes = download_media(r2_key, content_hash.clone(), sha256, scope, state).await?;
 
     // Over the per-file cap: empty sentinel, byte-path fallback.
-    if bytes.len() as u64 > MEDIA_CACHE_MAX_FILE_BYTES {
+    if !fits_media_cache(bytes.len() as u64) {
         in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
         return Ok(String::new());
     }
 
-    let dir = media_cache_dir()?;
-    if let Err(e) = crate::private_fs::create_dir_all(&dir) {
-        in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
-        return Err(Error::Other(anyhow::anyhow!("create cache dir: {e}")));
-    }
+    let stored = cache_put(state, &target, &content_hash, bytes).await;
+    in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
+    stored.map(|_| url)
+}
 
-    // Encrypt before writing.
-    let db_key = {
-        let guard = state.unlock.lock().await;
-        match guard.as_ref() {
-            Some(u) => u.db_key.to_vec(),
-            None => {
-                in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
-                return Err(Error::Other(anyhow::anyhow!(
-                    "cannot cache media without an active unlock"
-                )));
-            }
-        }
-    };
-    // Evict first so the cache never peaks above the cap.
+/// The db key of the unlocked user, which every cache file is sealed under.
+async fn cache_db_key(state: &Arc<AppState>) -> Result<zeroize::Zeroizing<Vec<u8>>> {
+    match state.unlock.lock().await.as_ref() {
+        Some(u) => Ok(zeroize::Zeroizing::new(u.db_key.to_vec())),
+        None => Err(Error::Other(anyhow::anyhow!("cannot use the media cache without an active unlock"))),
+    }
+}
+
+/// Store checked plaintext `bytes` of `content_hash` as the cache file `target`: room made
+/// first so the cache never peaks above its cap, then sealed a chunk at a time (#2164).
+async fn cache_put(state: &Arc<AppState>, target: &Path, content_hash: &str, bytes: Vec<u8>) -> Result<()> {
+    let dir = media_cache_dir()?;
+    crate::private_fs::create_dir_all(&dir).map_err(|e| Error::Other(anyhow::anyhow!("create cache dir: {e}")))?;
+    let db_key = cache_db_key(state).await?;
     let new_size = cache_file_len(bytes.len() as u64);
-    let total = cache_total_bytes();
-    if total.saturating_add(new_size) > MEDIA_CACHE_MAX_BYTES {
+    if cache_total_bytes().saturating_add(new_size) > MEDIA_CACHE_MAX_BYTES {
         enforce_cache_cap_to(&dir, MEDIA_CACHE_MAX_BYTES.saturating_sub(new_size));
     }
+    write_cache_file(target, bytes, db_key.to_vec(), content_hash).await?;
+    enforce_cache_cap(&dir);
+    Ok(())
+}
 
-    // Sealed a chunk at a time straight from the opened buffer (#2164).
-    if let Err(e) = write_cache_file(&target, bytes, db_key, &content_hash).await {
-        in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
-        return Err(e);
+/// Write an attachment's plaintext to `dest`, for mobile's `get_media_path` (#2166), which
+/// has no loopback server. From the encrypted cache when it holds the file: each chunk's tag is
+/// checked as it is written, and no request is made. Otherwise downloaded (name, every tag and
+/// the plaintext digest checked, as always), written, and cached for the next view. A cache file
+/// that does not open is evicted and the object fetched again. Returns whether the cache served it.
+pub async fn media_to_file(
+    r2_key: String,
+    content_hash: String,
+    content_type: &str,
+    sha256: String,
+    scope: AttachmentKeyScope,
+    dest: &Path,
+    state: &Arc<AppState>,
+) -> Result<bool> {
+    let target = cache_file_path(&content_hash, content_type).ok();
+    if let Some(target) = target.as_ref() {
+        if cached_and_valid(target).await {
+            if let Ok(db_key) = cache_db_key(state).await {
+                let (src, out, info) = (target.clone(), dest.to_path_buf(), content_hash.clone());
+                let copied = tokio::task::spawn_blocking(move || cache_file_to(&src, &out, &db_key, info.as_bytes()))
+                    .await
+                    .map_err(|e| Error::Other(anyhow::anyhow!("cache read task: {e}")))
+                    .and_then(|r| r);
+                match copied {
+                    Ok(()) => {
+                        // Fresh for the LRU.
+                        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(target) {
+                            let _ = f.set_modified(std::time::SystemTime::now());
+                        }
+                        return Ok(true);
+                    }
+                    Err(e) => {
+                        crate::diag!("[media] cache entry for {content_hash} did not open, fetching again: {e}");
+                        let _ = std::fs::remove_file(target);
+                    }
+                }
+            }
+        }
     }
 
-    enforce_cache_cap(&dir);
+    let bytes = download_media(r2_key, content_hash.clone(), sha256, scope, state).await?;
+    let out = dest.to_path_buf();
+    let bytes = tokio::task::spawn_blocking(move || crate::private_fs::write(&out, &bytes).map(|()| bytes))
+        .await
+        .map_err(|e| Error::Other(anyhow::anyhow!("media write task: {e}")))?
+        .map_err(|e| Error::Other(anyhow::anyhow!("write media file: {e}")))?;
+    if let Some(target) = target.filter(|_| fits_media_cache(bytes.len() as u64)) {
+        // The file is already the caller's; a cache that cannot be written only costs a refetch.
+        if let Err(e) = cache_put(state, &target, &content_hash, bytes).await {
+            crate::diag!("[media] could not cache {content_hash}: {e}");
+        }
+    }
+    Ok(false)
+}
 
-    in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
-    Ok(url)
+/// Decrypt cache file `src` into a new file `dest`, a chunk at a time, every tag checked before
+/// its bytes are written. On failure `dest` is removed. Blocking.
+fn cache_file_to(src: &Path, dest: &Path, db_key: &[u8], info: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let result = (|| -> Result<()> {
+        let mut reader = open_cache_file(src, db_key, info)?;
+        let file = crate::private_fs::create_file(dest).map_err(|e| Error::Other(anyhow::anyhow!("create media file: {e}")))?;
+        let mut out = std::io::BufWriter::with_capacity(1024 * 1024, file);
+        let mut chunk = zeroize::Zeroizing::new(Vec::new());
+        for i in 0..reader.chunks() {
+            reader.read_chunk(i, &mut chunk)?;
+            out.write_all(&chunk).map_err(|e| Error::Other(anyhow::anyhow!("write media file: {e}")))?;
+        }
+        out.flush().map_err(|e| Error::Other(anyhow::anyhow!("write media file: {e}")))
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(dest);
+    }
+    result
 }
 
 /// Delete an R2 object via a DS-minted presigned DELETE. A 404 counts as success.
@@ -1525,6 +1687,63 @@ async fn r2_delete_url(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every attachment an upload may make is cached, so none is fetched twice (#2166).
+    #[test]
+    fn every_attachment_an_upload_may_make_fits_the_cache() {
+        assert!(fits_media_cache(pollis_api::broker::R2_MEDIA_MAX_BYTES));
+        assert!(fits_media_cache(100 * 1024 * 1024 + 1));
+        assert!(!fits_media_cache(pollis_api::broker::R2_MEDIA_MAX_BYTES + 1));
+    }
+
+    /// Whatever name a writer gives a cache file, the lookup finds it (#2166).
+    #[test]
+    fn every_name_a_writer_gives_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut types: Vec<&str> = CACHE_TYPES.iter().flat_map(|(t, _)| t.iter().copied()).collect();
+        types.extend(["application/pdf", "text/plain", ""]);
+        for (i, ct) in types.iter().enumerate() {
+            let hash = format!("{i:064x}");
+            let ext = ext_for_content_type(ct);
+            assert!(CACHE_EXTS.contains(&ext), "{ct} names a file the lookup cannot find");
+            std::fs::write(dir.path().join(format!("{hash}.{ext}.enc")), b"x").unwrap();
+            let (path, found) = find_cached_file_in(dir.path(), &hash).expect(ct);
+            assert_eq!(found, ext);
+            assert!(path.ends_with(format!("{hash}.{ext}.enc")));
+        }
+        // Nothing but an attachment id or digest is joined into a path.
+        assert!(find_cached_file_in(dir.path(), "../etc").is_none());
+        assert!(find_cached_file_in(dir.path(), &"0".repeat(63)).is_none());
+        assert_eq!(CACHE_EXTS.iter().collect::<std::collections::HashSet<_>>().len(), CACHE_EXTS.len());
+    }
+
+    /// One cache lookup by directory size (#2166). Ad hoc, release only:
+    /// `cargo test --release -p pollis-core --lib -- --ignored bench_find_cached_file --nocapture`.
+    #[test]
+    #[ignore]
+    fn bench_find_cached_file() {
+        let exts = ["png", "jpg", "gif", "webp", "mp4", "mov"];
+        for n in [100usize, 1000, 5000] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut hashes = Vec::new();
+            for i in 0..n {
+                let h = hex::encode(sha256_bytes(&(i as u64).to_le_bytes()));
+                std::fs::write(dir.path().join(format!("{h}.{}.enc", exts[i % exts.len()])), b"x").unwrap();
+                hashes.push(h);
+            }
+            let probe: Vec<&String> = hashes.iter().step_by((n / 50).max(1)).collect();
+            let mut times = Vec::new();
+            for _ in 0..15 {
+                let t = std::time::Instant::now();
+                for h in &probe {
+                    assert!(find_cached_file_in(dir.path(), h).is_some());
+                }
+                times.push(t.elapsed() / probe.len() as u32);
+            }
+            times.sort();
+            println!("BENCH find_cached_file {n:>5} entries: {:.1} us per lookup", times[7].as_secs_f64() * 1e6);
+        }
+    }
 
     /// A first view minus the network (#2164): receive the object in 16 KiB frames, open it,
     /// write the cache file. Ad hoc, release only:

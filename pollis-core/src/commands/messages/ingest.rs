@@ -203,6 +203,22 @@ pub(crate) fn cached_channel_group(channel_id: &str) -> Option<String> {
         .cloned()
 }
 
+/// Test-only: what this process remembers as `channel_id`'s group, or set it to `group`, so
+/// flows can poison the cache and prove a reader recovers (#2166).
+#[cfg(feature = "test-harness")]
+pub fn test_channel_group(channel_id: &str, group: Option<&str>) -> Option<String> {
+    if let Some(g) = group {
+        remember_channel_group(channel_id, g);
+    }
+    cached_channel_group(channel_id)
+}
+
+/// Drop `channel_id`'s remembered group, after it led a reader to a key that did not fit
+/// (#2166): the next lookup asks the DS again.
+pub(crate) fn forget_channel_group(channel_id: &str) {
+    CHANNEL_GROUPS.lock().unwrap_or_else(|p| p.into_inner()).remove(channel_id);
+}
+
 pub(crate) fn remember_channel_group(channel_id: &str, mls_group_id: &str) {
     // An empty id is the DS not resolving it; never cache that.
     if mls_group_id.is_empty() {
