@@ -19,7 +19,9 @@ import {
   usePreferences,
   useNotificationContent,
   useLinkPreviewsEnabled,
+  useMessageRetention,
 } from "../../hooks/queries";
+import { MESSAGE_RETENTION_DAYS, retentionChoice } from "../../lib/messageRetention";
 import {
   NOTIFICATION_CONTENT_OPTIONS,
   type NotificationContent,
@@ -168,6 +170,57 @@ function LinkPreviewsSetting() {
   );
 }
 
+function retentionLabel(t: TFunction, days: number): string {
+  const { kind, count } = retentionChoice(days);
+  switch (kind) {
+    case "forever":
+      return t("retention.optionForever");
+    case "years":
+      return t("retention.optionYears", { count });
+    case "days":
+      return t("retention.optionDays", { count });
+  }
+}
+
+// #2292: how long messages stay on THIS device, kept in its own database and never synced. A
+// change deletes what falls outside the window and gives the space back before it returns, so the
+// picked row is busy and the others refuse presses until it lands.
+function MessageRetentionSetting() {
+  const { t } = useTranslation("settings");
+  const { days, saving, set } = useMessageRetention();
+  const heading = t("retention.heading");
+  const shown = saving ?? days;
+
+  return (
+    <View
+      testID="pref-message-retention"
+      accessibilityRole="radiogroup"
+      accessibilityLabel={t("retention.ariaLabel")}
+      style={{ gap: space.sm }}
+    >
+      <Group title={heading}>
+        {MESSAGE_RETENTION_DAYS.map((d) => (
+          <RadioRow
+            key={d}
+            testID={`radio-retention-${d}`}
+            label={retentionLabel(t, d)}
+            selected={shown === d}
+            busy={saving === d}
+            disabled={saving !== undefined}
+            onPress={() => {
+              if (shown !== d) {
+                set.mutate(d);
+              }
+            }}
+          />
+        ))}
+      </Group>
+      {/* #1231: "left" is the start edge under RTL. */}
+      <Text style={[ty.meta, { textAlign: "left" }]}>{t("retention.description")}</Text>
+    </View>
+  );
+}
+
 export default function Preferences() {
   const { t, i18n } = useTranslation("settings");
   const router = useRouter();
@@ -273,6 +326,10 @@ export default function Preferences() {
 
         <View onLayout={sectionLayout("linkPreviews")}>
           <LinkPreviewsSetting />
+        </View>
+
+        <View onLayout={sectionLayout("messageRetention")}>
+          <MessageRetentionSetting />
         </View>
 
         <View onLayout={sectionLayout("notifications")} style={{ gap: space.xxxl }}>

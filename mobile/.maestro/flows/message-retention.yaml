@@ -1,0 +1,66 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - parity
+---
+# MESSAGE RETENTION (#2292) — how long messages stay on this device, the
+# four-row radio list in Preferences (desktop's "Local message history"). The
+# choice lives in this device's own database: re-entering the screen and a
+# relaunch both read it back from the core. Picking one deletes what falls
+# outside the window and gives the space back before it lands, so the row is
+# busy until then. Ends back on Forever.
+
+- runFlow: ../subflows/home.yaml
+
+- tapOn:
+    id: "tab-self"
+- tapOn:
+    id: "row-self-preferences"
+- assertVisible:
+    id: "screen-self-preferences"
+- scrollUntilVisible:
+    element:
+      id: "radio-retention-30"
+    direction: DOWN
+- assertVisible:
+    id: "radio-retention-0"
+    selected: true
+- takeScreenshot: message-retention-01-forever
+
+- tapOn:
+    id: "radio-retention-30"
+- extendedWaitUntil:
+    notVisible:
+      id: "radio-retention-30-busy"
+    timeout: 30000
+- assertVisible:
+    id: "radio-retention-30"
+    selected: true
+- assertVisible:
+    id: "radio-retention-0"
+    selected: false
+- takeScreenshot: message-retention-02-thirty-days
+
+# A relaunch reads it back from the core's database.
+- runFlow: ../subflows/home.yaml
+- tapOn:
+    id: "tab-self"
+- tapOn:
+    id: "row-self-preferences"
+- scrollUntilVisible:
+    element:
+      id: "radio-retention-30"
+    direction: DOWN
+- assertVisible:
+    id: "radio-retention-30"
+    selected: true
+
+# Back to the default so later flows see stock behaviour.
+- tapOn:
+    id: "radio-retention-0"
+- extendedWaitUntil:
+    notVisible:
+      id: "radio-retention-0-busy"
+    timeout: 30000
+- assertVisible:
+    id: "radio-retention-0"
+    selected: true
