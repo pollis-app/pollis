@@ -52,11 +52,19 @@ fn key_is_in_namespace(prefix: &str, stored_key: &str) -> bool {
 #[cfg(target_os = "android")]
 mod android_kek {
     use crate::error::{Error, Result};
-    use jni::objects::{JByteArray, JObject, JValue};
+    use jni::objects::{GlobalRef, JByteArray, JObject, JValue};
     use jni::{JNIEnv, JavaVM};
-    use std::sync::OnceLock;
+    use std::sync::{Mutex, OnceLock};
 
     static VM: OnceLock<JavaVM> = OnceLock::new();
+
+    /// The master key's handle, looked up once per process (#2177), like `ios_kek::MASTER`.
+    ///
+    /// A reference to the Keystore-resident key, never its bytes: the key is non-extractable,
+    /// and `Cipher.init` / `doFinal` still run inside keystore2. Nothing deletes the alias and the
+    /// key is not auth-bound, so the handle cannot go stale. The mutex also serialises the first
+    /// get-or-create, so two threads can never both generate a key.
+    static MASTER: Mutex<Option<GlobalRef>> = Mutex::new(None);
     const ALIAS: &str = "pollis_keystore_kek";
     const GCM_TAG_BITS: i32 = 128;
     const IV_LEN: usize = 12;
@@ -80,8 +88,20 @@ mod android_kek {
         env.convert_byte_array(arr).map_err(|x| e("read byte[]", x))
     }
 
+    /// The master key, from [`MASTER`] after the first call in this process.
+    fn master_key(env: &mut JNIEnv) -> Result<GlobalRef> {
+        let mut slot = MASTER.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(key) = slot.as_ref() {
+            return Ok(key.clone());
+        }
+        let local = load_or_create_master_key(env)?;
+        let key = env.new_global_ref(&local).map_err(|x| e("master key ref", x))?;
+        *slot = Some(key.clone());
+        Ok(key)
+    }
+
     /// Get-or-create the AES-256-GCM master key in the Android Keystore.
-    fn master_key<'a>(env: &mut JNIEnv<'a>) -> Result<JObject<'a>> {
+    fn load_or_create_master_key<'a>(env: &mut JNIEnv<'a>) -> Result<JObject<'a>> {
         let provider = env.new_string("AndroidKeyStore").map_err(|x| e("provider str", x))?;
         let ks = env
             .call_static_method(
@@ -184,7 +204,7 @@ mod android_kek {
         let mut env = vm()?.attach_current_thread().map_err(|x| e("attach", x))?;
         let key = master_key(&mut env)?;
         let c = cipher(&mut env)?;
-        env.call_method(&c, "init", "(ILjava/security/Key;)V", &[JValue::Int(ENCRYPT_MODE), JValue::Object(&key)])
+        env.call_method(&c, "init", "(ILjava/security/Key;)V", &[JValue::Int(ENCRYPT_MODE), JValue::Object(key.as_obj())])
             .map_err(|x| e("Cipher.init encrypt", x))?;
         let iv_obj = env.call_method(&c, "getIV", "()[B", &[]).and_then(|v| v.l()).map_err(|x| e("getIV", x))?;
         let iv = to_bytes(&mut env, iv_obj)?;
@@ -217,7 +237,7 @@ mod android_kek {
             &c,
             "init",
             "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V",
-            &[JValue::Int(DECRYPT_MODE), JValue::Object(&key), JValue::Object(&spec)],
+            &[JValue::Int(DECRYPT_MODE), JValue::Object(key.as_obj()), JValue::Object(&spec)],
         )
         .map_err(|x| e("Cipher.init decrypt", x))?;
         let ct_arr = env.byte_array_from_slice(ct).map_err(|x| e("ct[]", x))?;
@@ -1182,8 +1202,13 @@ mod file_backend {
 
     fn delete_at(path: &Path, codec: &FileCodec, key: &str) -> Result<()> {
         with_write_lock(path, || {
-            let (mut map, _) = read_map_at(path, codec)?;
-            map.remove(key);
+            let (mut map, legacy) = read_map_at(path, codec)?;
+            // #2177: rewriting (seal, write, fsync, rename) only when something changes. Unlock
+            // deletes two slots no current install has; each was a full rewrite. A pre-#882
+            // plaintext file is still rewritten, encrypted, as before.
+            if map.remove(key).is_none() && !legacy {
+                return Ok(());
+            }
             write_map_at(path, codec, &map)
         })
     }
@@ -1495,6 +1520,80 @@ mod file_backend {
 
             delete_at(&path, &codec, "account_id_key_wrapped_u1").unwrap();
             assert_eq!(load_at(&path, &codec, "account_id_key_wrapped_u1").unwrap(), None);
+            std::fs::remove_dir_all(&dir).ok();
+        }
+
+        fn put(path: &Path, codec: &FileCodec, key: &str, value: &[u8]) {
+            let encoded = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, value);
+            store_at(path, codec, key.into(), encoded).unwrap();
+        }
+
+        /// #2177: deleting a slot the store does not hold leaves the file exactly as it was.
+        /// Every write seals with a fresh salt and nonce, so equal bytes prove no rewrite.
+        #[test]
+        fn deleting_an_absent_slot_never_rewrites_the_store() {
+            let dir = std::env::temp_dir().join(format!("pollis-ks-absent-{}", ulid::Ulid::new()));
+            let path = dir.join("keystore.pks");
+            let codec = FileCodec::with_secret(MACHINE_A);
+            put(&path, &codec, "account_id_key_wrapped_u1", b"identity");
+            put(&path, &codec, "session_u1", b"token");
+
+            let before = std::fs::read(&path).unwrap();
+            let mtime = std::fs::metadata(&path).unwrap().modified().unwrap();
+            delete_at(&path, &codec, "db_key_u1").unwrap();
+            delete_at(&path, &codec, "account_id_key_u1").unwrap();
+            assert_eq!(std::fs::read(&path).unwrap(), before, "an absent delete rewrote the store");
+            assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), mtime);
+            assert!(!tmp_path(&path).exists());
+
+            // No store at all: an absent delete creates nothing either.
+            let empty = dir.join("none.pks");
+            delete_at(&empty, &codec, "anything").unwrap();
+            assert!(!empty.exists(), "an absent delete created a store");
+            std::fs::remove_dir_all(&dir).ok();
+        }
+
+        /// #2177: deleting a present slot still removes it, and only it.
+        #[test]
+        fn deleting_a_present_slot_keeps_every_other_slot() {
+            let dir = std::env::temp_dir().join(format!("pollis-ks-present-{}", ulid::Ulid::new()));
+            let path = dir.join("keystore.pks");
+            let codec = FileCodec::with_secret(MACHINE_A);
+            put(&path, &codec, "account_id_key_wrapped_u1", b"identity");
+            put(&path, &codec, "session_u1", b"token");
+            put(&path, &codec, "device_id_u1", b"device");
+
+            let before = std::fs::read(&path).unwrap();
+            delete_at(&path, &codec, "session_u1").unwrap();
+            assert_ne!(std::fs::read(&path).unwrap(), before, "a present delete must rewrite");
+            assert_eq!(load_at(&path, &codec, "session_u1").unwrap(), None);
+            assert_eq!(
+                load_at(&path, &codec, "account_id_key_wrapped_u1").unwrap(),
+                Some(b"identity".to_vec())
+            );
+            assert_eq!(load_at(&path, &codec, "device_id_u1").unwrap(), Some(b"device".to_vec()));
+            std::fs::remove_dir_all(&dir).ok();
+        }
+
+        /// #2177: a delete on a pre-#882 plaintext store re-encrypts it even when the slot is
+        /// absent, as every delete did before; no plaintext file remains.
+        #[test]
+        fn deleting_from_a_plaintext_store_still_encrypts_it() {
+            let dir = std::env::temp_dir().join(format!("pollis-ks-delmig-{}", ulid::Ulid::new()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join("keystore.pks");
+            let encoded =
+                base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b"identity");
+            let legacy = map_of(&[("account_id_key_wrapped_u1", encoded.as_str())]);
+            std::fs::write(&path, serde_json::to_string(&legacy).unwrap()).unwrap();
+
+            let codec = FileCodec::with_secret(MACHINE_A);
+            delete_at(&path, &codec, "db_key_u1").unwrap();
+            let raw = std::fs::read(&path).unwrap();
+            assert_eq!(&raw[..4], &FILE_MAGIC, "the delete must have sealed the plaintext store");
+            let (after, still_legacy) = read_map_at(&path, &codec).unwrap();
+            assert_eq!(after, legacy, "and kept every key");
+            assert!(!still_legacy);
             std::fs::remove_dir_all(&dir).ok();
         }
 
