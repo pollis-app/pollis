@@ -22,8 +22,11 @@ pub(crate) use stream::{Sealing, StreamUpload};
 /// Hard cap on total cache size before LRU eviction kicks in.
 const MEDIA_CACHE_MAX_BYTES: u64 = 500 * 1024 * 1024;
 
-/// Per-file cap; larger files skip the cache and use the byte path.
-pub const MEDIA_CACHE_MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
+/// Per-file cap; larger files skip the cache and use the byte path. Every attachment an upload
+/// may make fits (#2166): at 100 MiB against a 104 MiB upload cap, a file in between was fetched
+/// and checked, dropped, then fetched again over the byte path.
+pub const MEDIA_CACHE_MAX_FILE_BYTES: u64 = pollis_api::broker::R2_MEDIA_MAX_BYTES;
+const _: () = assert!(MEDIA_CACHE_MAX_FILE_BYTES >= pollis_api::broker::R2_MEDIA_MAX_BYTES);
 
 /// Hard ceiling on how many bytes any single R2 download may buffer, enforced
 /// mid-transfer by [`r2_get_url`].
@@ -174,6 +177,11 @@ const CACHE_EXTS: [&str; 16] = {
     }
     exts
 };
+
+/// Whether a file of `len` bytes is cached; a larger one takes the byte path.
+fn fits_media_cache(len: u64) -> bool {
+    len <= MEDIA_CACHE_MAX_FILE_BYTES
+}
 
 /// Whether `target` is a usable cache file. One that is not (a v1 file from before #2164, or a
 /// damaged one) is removed, so the caller fetches the object again; the cache is disposable.
@@ -1223,7 +1231,7 @@ pub async fn get_media_url(
     let bytes = download_media(r2_key, content_hash.clone(), sha256, scope, state).await?;
 
     // Over the per-file cap: empty sentinel, byte-path fallback.
-    if bytes.len() as u64 > MEDIA_CACHE_MAX_FILE_BYTES {
+    if !fits_media_cache(bytes.len() as u64) {
         in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
         return Ok(String::new());
     }
@@ -1613,6 +1621,14 @@ async fn r2_delete_url(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every attachment an upload may make is cached, so none is fetched twice (#2166).
+    #[test]
+    fn every_attachment_an_upload_may_make_fits_the_cache() {
+        assert!(fits_media_cache(pollis_api::broker::R2_MEDIA_MAX_BYTES));
+        assert!(fits_media_cache(100 * 1024 * 1024 + 1));
+        assert!(!fits_media_cache(pollis_api::broker::R2_MEDIA_MAX_BYTES + 1));
+    }
 
     /// Whatever name a writer gives a cache file, the lookup finds it (#2166).
     #[test]
