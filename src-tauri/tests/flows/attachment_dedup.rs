@@ -390,3 +390,41 @@ async fn two_senders_racing_the_same_file_store_one_object() {
     assert_eq!(open(&bob, &a_att).await.expect("opens"), PHOTO);
     drop((alice, bob));
 }
+
+/// A v1 attachment in a conversation this device has opened finds its key ring through the
+/// group ingest remembered: the download asks the DS only for the presigned URL, not for a
+/// catch-up as well (#2166). A remembered group that is wrong costs one fresh lookup, never a
+/// failed or unverified download.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_v1_download_in_an_opened_conversation_skips_the_group_lookup() {
+    let (alice, bob, channel_id, _) = world_switch_off().await;
+    let (_, a_att) = send_photo(&alice, &channel_id, PHOTO).await;
+    let other: &[u8] = b"another photo entirely";
+    let (_, b_att) = send_photo(&alice, &channel_id, other).await;
+    alice.process_commits_for(&channel_id).await;
+    bob.poll().await;
+    bob.activate();
+    let device = bob.state.device_id.lock().await.clone().expect("device");
+    let group = pollis_core::commands::messages::test_channel_group(&channel_id, None)
+        .expect("opening the channel remembered its group");
+
+    for (label, att, bytes) in [("first", &a_att, PHOTO), ("second", &b_att, other)] {
+        let mark = crate::harness::ds_request_mark();
+        let t = std::time::Instant::now();
+        assert_eq!(open_as_v1_reader(&bob, &channel_id, att).await, bytes);
+        let paths = crate::harness::ds_requests_since(mark, &device);
+        println!("[probe] v1 download ({label}): {} DS requests in {:.1} ms: {paths:?}", paths.len(), t.elapsed().as_secs_f64() * 1e3);
+        assert_eq!(paths, vec!["/v1/r2/presign".to_string()], "{label}: only the presign");
+    }
+
+    // A wrong group remembered: the download still opens, after one fresh lookup, and the
+    // right group is remembered again.
+    pollis_core::commands::messages::test_channel_group(&channel_id, Some("not-the-group"));
+    let mark = crate::harness::ds_request_mark();
+    assert_eq!(open_as_v1_reader(&bob, &channel_id, &a_att).await, PHOTO);
+    let paths = crate::harness::ds_requests_since(mark, &device);
+    assert_eq!(paths.iter().filter(|p| p.contains("catch-up")).count(), 1, "one fresh lookup: {paths:?}");
+    assert_eq!(pollis_core::commands::messages::test_channel_group(&channel_id, None), Some(group));
+    drop((alice, bob));
+}

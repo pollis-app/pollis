@@ -609,6 +609,26 @@ pub(crate) enum UploadScope {
 }
 
 /// The ring key (and its version) a new v1 upload to `scope` must use.
+/// The MLS group behind `conversation_id`, and whether it came from the process's channel
+/// cache (#2166). Ingest fills that cache for every channel it opens, so a v1 attachment in an
+/// opened conversation needs no DS round trip to find its key ring; a miss asks the DS once and
+/// is remembered. A wrong group can only yield a key that does not open the file, so a caller
+/// that fails with a cached group forgets it and asks again ([`fresh_conversation_group`]).
+async fn conversation_group(state: &Arc<AppState>, conversation_id: &str) -> Result<(String, bool)> {
+    if let Some(group) = crate::commands::messages::cached_channel_group(conversation_id) {
+        return Ok((group, true));
+    }
+    Ok((fresh_conversation_group(state, conversation_id).await?, false))
+}
+
+/// [`conversation_group`] from the DS, replacing whatever was remembered.
+async fn fresh_conversation_group(state: &Arc<AppState>, conversation_id: &str) -> Result<String> {
+    crate::commands::messages::forget_channel_group(conversation_id);
+    let group = crate::commands::mls::ds_reads::resolve_mls_group(state, conversation_id).await?;
+    crate::commands::messages::remember_channel_group(conversation_id, &group);
+    Ok(group)
+}
+
 async fn upload_ring_key(
     state: &Arc<AppState>,
     scope: &UploadScope,
@@ -616,9 +636,14 @@ async fn upload_ring_key(
     let user_id = crate::commands::mls::current_user_id(state).await?;
     match scope {
         UploadScope::Conversation(conversation_id) => {
-            let mls_id =
-                crate::commands::mls::ds_reads::resolve_mls_group(state, conversation_id).await?;
-            crate::commands::file_keys::upload_key(state, &mls_id, &user_id).await
+            let (mls_id, cached) = conversation_group(state, conversation_id).await?;
+            match crate::commands::file_keys::upload_key(state, &mls_id, &user_id).await {
+                Err(_) if cached => {
+                    let mls_id = fresh_conversation_group(state, conversation_id).await?;
+                    crate::commands::file_keys::upload_key(state, &mls_id, &user_id).await
+                }
+                other => other,
+            }
         }
         UploadScope::Vault => Ok((
             0,
@@ -628,10 +653,13 @@ async fn upload_ring_key(
 }
 
 /// The ring key a v1 attachment was sealed under (#1382).
+/// The ring key a v1 attachment in `scope` was sealed under, and whether a cached group found it
+/// (so a file that then fails to open is retried with the group asked afresh).
 async fn download_ring_key(
     state: &Arc<AppState>,
     scope: &AttachmentKeyScope,
-) -> Result<zeroize::Zeroizing<[u8; 32]>> {
+    fresh: bool,
+) -> Result<(zeroize::Zeroizing<[u8; 32]>, bool)> {
     let user_id = crate::commands::mls::current_user_id(state).await?;
     match scope {
         AttachmentKeyScope::Content => Err(Error::Other(anyhow::anyhow!(
@@ -641,13 +669,24 @@ async fn download_ring_key(
             conversation_id,
             key_version,
         } => {
-            let mls_id =
-                crate::commands::mls::ds_reads::resolve_mls_group(state, conversation_id).await?;
-            crate::commands::file_keys::key_at_version(state, &mls_id, &user_id, *key_version)
-                .await
+            let (mls_id, cached) = if fresh {
+                (fresh_conversation_group(state, conversation_id).await?, false)
+            } else {
+                conversation_group(state, conversation_id).await?
+            };
+            match crate::commands::file_keys::key_at_version(state, &mls_id, &user_id, *key_version).await {
+                Ok(key) => Ok((key, cached)),
+                Err(_) if cached => {
+                    let mls_id = fresh_conversation_group(state, conversation_id).await?;
+                    let key =
+                        crate::commands::file_keys::key_at_version(state, &mls_id, &user_id, *key_version).await?;
+                    Ok((key, false))
+                }
+                Err(e) => Err(e),
+            }
         }
         AttachmentKeyScope::Vault => {
-            crate::commands::vault::vault_file_root_key(state, &user_id).await
+            Ok((crate::commands::vault::vault_file_root_key(state, &user_id).await?, false))
         }
     }
 }
@@ -1051,25 +1090,58 @@ pub async fn download_media(
     }
 
     let file_id = parse_hex32("file id", &content_hash)?;
-    let ring_key = download_ring_key(state, &scope).await?;
-    let (enc_key, enc_nonce) = crate::commands::file_keys::derive_file_key(&ring_key, &file_id);
+    let (ring_key, cached) = download_ring_key(state, &scope, false).await?;
+    match open_v1(state, &r2_key, &file_id, expected_sha, ring_key).await {
+        // A remembered group gave a key that does not open the file (#2166): ask the DS, once.
+        Err(V1Failure::Open(_)) if cached => {
+            let (ring_key, _) = download_ring_key(state, &scope, true).await?;
+            open_v1(state, &r2_key, &file_id, expected_sha, ring_key).await.map_err(V1Failure::into_error)
+        }
+        other => other.map_err(V1Failure::into_error),
+    }
+}
+
+/// Why a v1 download failed: fetching it, or opening what was fetched.
+enum V1Failure {
+    Fetch(Error),
+    Open(Error),
+}
+
+impl V1Failure {
+    fn into_error(self) -> Error {
+        match self {
+            V1Failure::Fetch(e) | V1Failure::Open(e) => e,
+        }
+    }
+}
+
+/// Fetch v1 object `r2_key` and open it under `ring_key`: AEAD, then the reference's digest.
+async fn open_v1(
+    state: &Arc<AppState>,
+    r2_key: &str,
+    file_id: &[u8; 32],
+    expected_sha: [u8; 32],
+    ring_key: zeroize::Zeroizing<[u8; 32]>,
+) -> std::result::Result<Vec<u8>, V1Failure> {
+    let (enc_key, enc_nonce) = crate::commands::file_keys::derive_file_key(&ring_key, file_id);
     drop(ring_key);
 
     // DS-minted presigned GET of ciphertext.
-    let get_url = presign_r2(state, "get", &r2_key).await?;
+    let get_url = presign_r2(state, "get", r2_key).await.map_err(V1Failure::Fetch)?;
     let overlay = state.overlay_handle();
     // Buffered whole, so the cap bounds a hostile URL.
-    let ciphertext = match r2_get_url(overlay.as_deref(), &get_url, R2_MAX_DOWNLOAD_BYTES).await? {
-        Some(bytes) => bytes,
-        None => {
-            return Err(Error::Other(anyhow::anyhow!(
+    let ciphertext = match r2_get_url(overlay.as_deref(), &get_url, R2_MAX_DOWNLOAD_BYTES).await {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => {
+            return Err(V1Failure::Fetch(Error::Other(anyhow::anyhow!(
                 "attachment {r2_key} is over the download cap; refusing to buffer it"
-            )))
+            ))))
         }
+        Err(e) => return Err(V1Failure::Fetch(e)),
     };
     // Off the async workers, in the buffer the body arrived in (#2164).
-    let r2_key_owned = r2_key.clone();
-    let plaintext = tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
+    let r2_key_owned = r2_key.to_string();
+    tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
         let plaintext = decrypt_chunked_in_place(ciphertext, &enc_key, &enc_nonce)?;
         // AEAD proves a member sealed it; the sender's digest proves it is what they meant (#879).
         if sha256_bytes(&plaintext) != expected_sha {
@@ -1081,8 +1153,8 @@ pub async fn download_media(
         Ok(plaintext)
     })
     .await
-    .map_err(|e| Error::Other(anyhow::anyhow!("attachment open failed: {e}")))??;
-    Ok(plaintext)
+    .map_err(|e| V1Failure::Fetch(Error::Other(anyhow::anyhow!("attachment open failed: {e}"))))?
+    .map_err(V1Failure::Open)
 }
 
 /// Save an attachment to a location the user picked, marked as a download.
