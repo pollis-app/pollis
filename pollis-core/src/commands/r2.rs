@@ -134,25 +134,46 @@ fn relation_to_cache_root(root: &Path, dir: &Path) -> CacheRootRelation {
 
 /// Map a MIME type to a file extension. Falls back to `bin`.
 pub(crate) fn ext_for_content_type(ct: &str) -> &'static str {
-    match ct {
-        "image/png" => "png",
-        "image/jpeg" => "jpg",
-        "image/gif" => "gif",
-        "image/webp" => "webp",
-        "image/avif" => "avif",
-        "image/svg+xml" => "svg",
-        "video/mp4" => "mp4",
-        "video/webm" => "webm",
-        "video/quicktime" => "mov",
-        "audio/mpeg" => "mp3",
-        "audio/mp4" | "audio/x-m4a" | "audio/m4a" => "m4a",
-        "audio/webm" => "weba",
-        "audio/ogg" => "ogg",
-        "audio/wav" | "audio/x-wav" => "wav",
-        "audio/flac" => "flac",
-        _ => "bin",
-    }
+    CACHE_TYPES
+        .iter()
+        .find(|(types, _)| types.contains(&ct))
+        .map_or(FALLBACK_EXT, |(_, ext)| ext)
 }
+
+/// The content types the cache names, by the extension it gives them. One table for the writer
+/// ([`ext_for_content_type`]) and the lookup ([`CACHE_EXTS`]), so a file one names the other
+/// finds (#2166).
+const CACHE_TYPES: [(&[&str], &str); 15] = [
+    (&["image/png"], "png"),
+    (&["image/jpeg"], "jpg"),
+    (&["image/gif"], "gif"),
+    (&["image/webp"], "webp"),
+    (&["image/avif"], "avif"),
+    (&["image/svg+xml"], "svg"),
+    (&["video/mp4"], "mp4"),
+    (&["video/webm"], "webm"),
+    (&["video/quicktime"], "mov"),
+    (&["audio/mpeg"], "mp3"),
+    (&["audio/mp4", "audio/x-m4a", "audio/m4a"], "m4a"),
+    (&["audio/webm"], "weba"),
+    (&["audio/ogg"], "ogg"),
+    (&["audio/wav", "audio/x-wav"], "wav"),
+    (&["audio/flac"], "flac"),
+];
+
+/// The extension of any other content type.
+const FALLBACK_EXT: &str = "bin";
+
+/// Every extension a cache file can have: [`CACHE_TYPES`]' and the fallback.
+const CACHE_EXTS: [&str; 16] = {
+    let mut exts = [FALLBACK_EXT; 16];
+    let mut i = 0;
+    while i < CACHE_TYPES.len() {
+        exts[i] = CACHE_TYPES[i].1;
+        i += 1;
+    }
+    exts
+};
 
 /// Whether `target` is a usable cache file. One that is not (a v1 file from before #2164, or a
 /// damaged one) is removed, so the caller fetches the object again; the cache is disposable.
@@ -231,22 +252,17 @@ pub(crate) fn find_cached_file_for_user(user_id: &str, content_hash: &str) -> Op
     find_cached_file_in(&user_cache_dir(root, user_id)?, content_hash)
 }
 
+/// The cache file for `content_hash` in `dir`, by stat of the few names a writer can give it
+/// ([`CACHE_EXTS`]), not a scan of the directory (#2166). Only an attachment id or content
+/// digest is ever joined into a path.
 fn find_cached_file_in(dir: &Path, content_hash: &str) -> Option<(PathBuf, String)> {
-    let entries = std::fs::read_dir(dir).ok()?;
-    let prefix = format!("{content_hash}.");
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = match path.file_name().and_then(|s| s.to_str()).map(str::to_string) {
-            Some(n) => n,
-            None => continue,
-        };
-        if !name.starts_with(&prefix) || !name.ends_with(".enc") {
-            continue;
-        }
-        let inner = name[prefix.len()..name.len() - ".enc".len()].to_string();
-        return Some((path, inner));
+    if !pollis_api::messages::is_attachment_id(content_hash) {
+        return None;
     }
-    None
+    CACHE_EXTS.iter().find_map(|ext| {
+        let path = dir.join(format!("{content_hash}.{ext}.enc"));
+        path.is_file().then(|| (path, (*ext).to_string()))
+    })
 }
 
 /// Remove `user_id`'s cached copy of `content_hash` once its last reference is deleted (#1491).
@@ -1525,6 +1541,55 @@ async fn r2_delete_url(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whatever name a writer gives a cache file, the lookup finds it (#2166).
+    #[test]
+    fn every_name_a_writer_gives_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut types: Vec<&str> = CACHE_TYPES.iter().flat_map(|(t, _)| t.iter().copied()).collect();
+        types.extend(["application/pdf", "text/plain", ""]);
+        for (i, ct) in types.iter().enumerate() {
+            let hash = format!("{i:064x}");
+            let ext = ext_for_content_type(ct);
+            assert!(CACHE_EXTS.contains(&ext), "{ct} names a file the lookup cannot find");
+            std::fs::write(dir.path().join(format!("{hash}.{ext}.enc")), b"x").unwrap();
+            let (path, found) = find_cached_file_in(dir.path(), &hash).expect(ct);
+            assert_eq!(found, ext);
+            assert!(path.ends_with(format!("{hash}.{ext}.enc")));
+        }
+        // Nothing but an attachment id or digest is joined into a path.
+        assert!(find_cached_file_in(dir.path(), "../etc").is_none());
+        assert!(find_cached_file_in(dir.path(), &"0".repeat(63)).is_none());
+        assert_eq!(CACHE_EXTS.iter().collect::<std::collections::HashSet<_>>().len(), CACHE_EXTS.len());
+    }
+
+    /// One cache lookup by directory size (#2166). Ad hoc, release only:
+    /// `cargo test --release -p pollis-core --lib -- --ignored bench_find_cached_file --nocapture`.
+    #[test]
+    #[ignore]
+    fn bench_find_cached_file() {
+        let exts = ["png", "jpg", "gif", "webp", "mp4", "mov"];
+        for n in [100usize, 1000, 5000] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut hashes = Vec::new();
+            for i in 0..n {
+                let h = hex::encode(sha256_bytes(&(i as u64).to_le_bytes()));
+                std::fs::write(dir.path().join(format!("{h}.{}.enc", exts[i % exts.len()])), b"x").unwrap();
+                hashes.push(h);
+            }
+            let probe: Vec<&String> = hashes.iter().step_by((n / 50).max(1)).collect();
+            let mut times = Vec::new();
+            for _ in 0..15 {
+                let t = std::time::Instant::now();
+                for h in &probe {
+                    assert!(find_cached_file_in(dir.path(), h).is_some());
+                }
+                times.push(t.elapsed() / probe.len() as u32);
+            }
+            times.sort();
+            println!("BENCH find_cached_file {n:>5} entries: {:.1} us per lookup", times[7].as_secs_f64() * 1e6);
+        }
+    }
 
     /// A first view minus the network (#2164): receive the object in 16 KiB frames, open it,
     /// write the cache file. Ad hoc, release only:
