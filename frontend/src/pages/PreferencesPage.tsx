@@ -743,7 +743,10 @@ export const PreferencesPage: React.FC = observer(() => {
             className="flex gap-2 flex-wrap"
           >
             {MESSAGE_RETENTION_OPTIONS.map((option) => {
-              const selected = retentionDays === option.days;
+              // #2176: a change deletes and hands the space back before it returns; the choice
+              // shows at once, busy until then, and nothing else can be picked meanwhile.
+              const saving = setRetention.isPending ? setRetention.variables : undefined;
+              const selected = (saving ?? retentionDays) === option.days;
               const label = retentionLabel(option.days);
               return (
                 <Button
@@ -752,6 +755,8 @@ export const PreferencesPage: React.FC = observer(() => {
                   size="sm"
                   aria-label={label}
                   data-testid={`pref-retention-${option.days}`}
+                  disabled={setRetention.isPending}
+                  isLoading={saving === option.days}
                   onClick={() => {
                     if (selected) {
                       return;

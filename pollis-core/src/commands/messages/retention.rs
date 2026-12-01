@@ -18,7 +18,8 @@ pub async fn get_message_retention(state: &Arc<AppState>) -> Result<i64> {
 }
 
 /// Set the retention window (one of `0`, `30`, `90`, `365`) and immediately run
-/// an eviction sweep so the new window's effect is visible right away.
+/// an eviction sweep so the new window's effect is visible right away. Returns once the freed
+/// space is back on the disk (#2176), so the caller shows a busy state until then.
 pub async fn set_message_retention(days: i64, state: &Arc<AppState>) -> Result<()> {
     let guard = state.local_db.lock().await;
     let db = guard
@@ -28,10 +29,18 @@ pub async fn set_message_retention(days: i64, state: &Arc<AppState>) -> Result<(
 }
 
 /// Run an eviction sweep now; returns rows deleted (0 when Forever or no local DB).
+///
+/// The freed pages go back to the disk in the background (#2176).
 pub async fn run_message_eviction(state: &Arc<AppState>) -> Result<usize> {
-    let guard = state.local_db.lock().await;
-    let Some(db) = guard.as_ref() else {
-        return Ok(0);
+    let deleted = {
+        let guard = state.local_db.lock().await;
+        let Some(db) = guard.as_ref() else {
+            return Ok(0);
+        };
+        crate::db::local::evict_old_messages(db.conn())?
     };
-    crate::db::local::evict_old_messages(db.conn())
+    if deleted > 0 {
+        crate::state::spawn_free_page_reclaim(state.local_db.clone());
+    }
+    Ok(deleted)
 }

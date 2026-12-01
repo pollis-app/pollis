@@ -310,7 +310,7 @@ impl LocalDb {
 
         let conn = Connection::open(db_path)?;
         conn.execute_batch(&key_pragma)?;
-        // Incremental auto_vacuum lets `reclaim()` shrink the file; a fresh DB sets it before any pages exist.
+        // Incremental auto_vacuum lets `reclaim_free_pages()` shrink the file; a fresh DB sets it before any pages exist.
         if is_fresh {
             conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL;")?;
         }
@@ -887,11 +887,48 @@ fn ensure_incremental_auto_vacuum(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Reclaim free pages and truncate the WAL so the file actually shrinks.
+/// Free every free page and truncate the WAL so the file actually shrinks.
+///
+/// For a user's own action (a retention change); unlock drains in chunks instead
+/// ([`reclaim_free_pages`] from the spawned maintenance task, #2176).
 pub fn reclaim(conn: &Connection) -> Result<()> {
-    conn.execute_batch("PRAGMA incremental_vacuum;")?;
+    reclaim_free_pages(conn, None)?;
+    checkpoint_truncate(conn)
+}
+
+/// Free pages per step of the background drain (#2176): ~10 ms a step on desktop and ~9 ms on
+/// an emulator (~35 µs a page), so a local-DB mutex hold stays short on a phone too.
+pub const RECLAIM_CHUNK: u32 = 250;
+
+/// Hand up to `max_pages` free pages (all of them for `None`) back to the file system, under
+/// `auto_vacuum=INCREMENTAL`. Returns how many were freed.
+///
+/// `incremental_vacuum` frees ONE page per step and reports each as a row, so the statement is
+/// stepped to the end; `execute_batch` steps it once, which is why the file never shrank (#2176).
+/// In WAL mode the file itself only shrinks at the next [`checkpoint_truncate`].
+pub fn reclaim_free_pages(conn: &Connection, max_pages: Option<u32>) -> Result<u64> {
+    let sql = match max_pages {
+        Some(n) => format!("PRAGMA incremental_vacuum({n})"),
+        None => "PRAGMA incremental_vacuum".to_string(),
+    };
+    let mut stmt = conn.prepare(&sql)?;
+    let mut rows = stmt.query([])?;
+    let mut freed = 0u64;
+    while rows.next()?.is_some() {
+        freed += 1;
+    }
+    Ok(freed)
+}
+
+/// Move the WAL into the main file and truncate both, so freed pages leave the disk.
+pub fn checkpoint_truncate(conn: &Connection) -> Result<()> {
     conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
     Ok(())
+}
+
+/// Pages on the freelist: what [`reclaim_free_pages`] can still give back.
+pub fn free_page_count(conn: &Connection) -> Result<i64> {
+    Ok(conn.query_row("PRAGMA freelist_count", [], |row| row.get(0))?)
 }
 
 /// Read the device-local retention window in days. Absent or `"0"` => `0`
@@ -920,10 +957,14 @@ pub fn set_message_retention_days(conn: &Connection, days: i64) -> Result<()> {
         rusqlite::params![RETENTION_KEY, days.to_string()],
     )?;
     evict_old_messages(conn)?;
-    Ok(())
+    // The user asked for the space back; Settings shows a busy state until it is.
+    reclaim(conn)
 }
 
-/// Delete messages past the window and reclaim; `0` is a no-op. Never touches `mls_kv`.
+/// Delete messages past the window; `0` is a no-op. Never touches `mls_kv`.
+///
+/// Leaves the freed pages on the freelist: unlock's spawned maintenance task hands them back in
+/// [`RECLAIM_CHUNK`]s, and a retention change drains them at once ([`reclaim`]).
 pub fn evict_old_messages(conn: &Connection) -> Result<usize> {
     let days = get_message_retention_days(conn)?;
     if days <= 0 {
@@ -945,7 +986,6 @@ pub fn evict_old_messages(conn: &Connection) -> Result<usize> {
     if deleted > 0 {
         crate::diag!("[db] retention ({days} days) removed {deleted} message(s) from this device");
     }
-    reclaim(conn)?;
     Ok(deleted)
 }
 
@@ -2353,6 +2393,113 @@ mod tests {
         insert_message(conn, "m1", "datetime('now','-100 days')");
         conn.execute("DELETE FROM message", []).unwrap();
         reclaim(conn).expect("reclaim should succeed after a delete");
+    }
+
+    /// Rows big enough to span many pages, received `age_days` ago.
+    fn insert_bulky_messages(conn: &Connection, prefix: &str, n: usize, age_days: i64) {
+        for i in 0..n {
+            conn.execute(
+                "INSERT INTO message (id, conversation_id, sender_id, ciphertext, content, sent_at, received_at)
+                 VALUES (?1, 'conv-a', 'sender1', zeroblob(3000), ?2, '2024-01-01T00:00:00Z', datetime('now', ?3))",
+                rusqlite::params![format!("{prefix}-{i}"), "x".repeat(500), format!("-{age_days} days")],
+            )
+            .unwrap();
+        }
+    }
+
+    fn pages(conn: &Connection) -> (i64, i64) {
+        (
+            conn.query_row("PRAGMA page_count", [], |r| r.get(0)).unwrap(),
+            free_page_count(conn).unwrap(),
+        )
+    }
+
+    /// #2176: `reclaim` used `execute_batch`, which steps `incremental_vacuum` once and so freed
+    /// ONE page. Every free page must go, and the database must get that much smaller.
+    #[test]
+    fn reclaim_frees_every_free_page() {
+        let db = db();
+        let conn = db.conn();
+        insert_bulky_messages(conn, "old", 400, 100);
+        conn.execute("DELETE FROM message", []).unwrap();
+        let (before_pages, before_free) = pages(conn);
+        assert!(before_free > 100, "premise: the delete left many free pages ({before_free})");
+
+        reclaim(conn).unwrap();
+        let (after_pages, after_free) = pages(conn);
+        assert_eq!(after_free, 0, "free pages left behind");
+        assert_eq!(after_pages, before_pages - before_free, "the database did not shrink");
+    }
+
+    /// #2176: the bounded form frees exactly its chunk, so unlock's drain has a known cost per step.
+    #[test]
+    fn a_bounded_reclaim_frees_exactly_its_chunk() {
+        let db = db();
+        let conn = db.conn();
+        insert_bulky_messages(conn, "old", 400, 100);
+        conn.execute("DELETE FROM message", []).unwrap();
+        let (_, free) = pages(conn);
+        assert!(free > 30, "premise: more free pages than one chunk");
+
+        assert_eq!(reclaim_free_pages(conn, Some(25)).unwrap(), 25);
+        assert_eq!(pages(conn).1, free - 25);
+        let rest = reclaim_free_pages(conn, None).unwrap();
+        assert_eq!(rest as i64, free - 25);
+        assert_eq!(pages(conn).1, 0);
+        assert_eq!(reclaim_free_pages(conn, Some(25)).unwrap(), 0, "nothing left to free");
+    }
+
+    /// #2176: unlock's sweep only deletes (the drain runs later, in chunks, off the unlock path);
+    /// a retention change drains at once. Neither touches `mls_kv`.
+    #[test]
+    fn eviction_defers_the_drain_and_a_retention_change_does_not() {
+        let db = db();
+        let conn = db.conn();
+        for k in 0..20 {
+            conn.execute(
+                "INSERT INTO mls_kv (scope, key, value) VALUES ('s', ?1, zeroblob(2000))",
+                rusqlite::params![format!("k{k}").into_bytes()],
+            )
+            .unwrap();
+        }
+        let mls_rows = |c: &Connection| -> i64 { c.query_row("SELECT count(*) FROM mls_kv", [], |r| r.get(0)).unwrap() };
+        insert_bulky_messages(conn, "old", 300, 100);
+        insert_bulky_messages(conn, "new", 20, 1);
+        conn.execute(
+            "INSERT INTO ui_state (key, value, updated_at) VALUES (?1, '30', datetime('now'))",
+            rusqlite::params![RETENTION_KEY],
+        )
+        .unwrap();
+
+        assert_eq!(evict_old_messages(conn).unwrap(), 300);
+        assert!(pages(conn).1 > 100, "the unlock sweep must leave the drain to the background");
+        assert_eq!(message_ids(conn).len(), 20);
+        assert_eq!(mls_rows(conn), 20);
+
+        insert_bulky_messages(conn, "old2", 300, 100);
+        set_message_retention_days(conn, 30).unwrap();
+        assert_eq!(pages(conn).1, 0, "a retention change hands the space back before returning");
+        assert_eq!(message_ids(conn).len(), 20);
+        assert_eq!(mls_rows(conn), 20);
+    }
+
+    /// #2176: on a real file, the drain plus the WAL truncate makes the file on disk smaller.
+    #[test]
+    fn the_database_file_shrinks_after_retention() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        const USER: &str = "shrink";
+        let db = LocalDb::open_for_user_in(dir.path(), USER, TEST_KEY).expect("create");
+        let conn = db.conn();
+        insert_bulky_messages(conn, "old", 600, 100);
+        insert_bulky_messages(conn, "new", 50, 1);
+        checkpoint_truncate(conn).unwrap();
+        let path = dir.path().join(format!("pollis_{USER}.db"));
+        let full = std::fs::metadata(&path).unwrap().len();
+
+        set_message_retention_days(conn, 30).unwrap();
+        let after = std::fs::metadata(&path).unwrap().len();
+        assert!(after * 3 < full, "file {full} B -> {after} B: retention did not shrink it");
+        assert_eq!(message_ids(conn).len(), 50);
     }
 
     /// Test-only path-based mirror; production resolves a path once.

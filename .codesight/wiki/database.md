@@ -1919,9 +1919,15 @@ so message history on a device does not grow without limit.
 - **mls_kv is never evicted.** Only the `message` table is bounded; MLS group state
   (`mls_kv`) is retained so the device stays a valid group member and can keep
   decrypting and receiving *new* messages. Bounded history never breaks delivery.
-- **Reclaiming disk:** the DB runs with `auto_vacuum=INCREMENTAL`; after a sweep
-  deletes rows, `incremental_vacuum` returns the freed pages to the filesystem
-  rather than leaving the file pre-grown.
+- **Reclaiming disk (#2176):** the DB runs with `auto_vacuum=INCREMENTAL`, and freed
+  pages go back to the filesystem, so the file shrinks. `incremental_vacuum` frees one
+  page per step, so `reclaim_free_pages` steps it to the end (`execute_batch` stepped it
+  once: one page per sweep, and the file never shrank). The unlock sweep and the
+  window-focus sweep only delete; `spawn_free_page_reclaim` then drains the freelist in
+  `RECLAIM_CHUNK` (250-page, ~10 ms) steps under short local-DB mutex holds and truncates
+  the WAL at the end. A retention change (`set_message_retention`) drains at once and returns
+  only then; Preferences shows the choice busy meanwhile. 100k messages, 55% evicted: the
+  file goes from 154 MB to 78 MB.
 
 This is purely a local storage cap. It does not affect other devices, other
 members, or delivery of new messages — see the "History is bounded, not flaky"
