@@ -1117,14 +1117,14 @@ pub async fn init_mls_group(
 
 /// Reload an existing MLS group from storage and recover the signer.
 ///
-/// Returns `(MlsGroup, SignatureKeyPair)`; the signer is looked up under the group's own suite scheme.
+/// Returns `(MlsGroup, DeviceSigner)`; the signer is looked up under the group's own suite scheme.
 ///
 /// **Does NOT merge a pending commit (#1079)**: only a site that knows the log's answer may; see `no_new_site_merges_a_pending_commit`.
 pub(super) fn load_group_with_signer<C>(
     provider: &MlsProvider<'_, C>,
     conversation_id: &str,
     generation: i64,
-) -> crate::error::Result<(MlsGroup, SignatureKeyPair)>
+) -> crate::error::Result<(MlsGroup, super::signer_cache::DeviceSigner)>
 where
     C: openmls_traits::crypto::OpenMlsCrypto + openmls_traits::random::OpenMlsRand,
 {
@@ -1153,7 +1153,7 @@ where
 pub(super) fn own_signer<C>(
     provider: &MlsProvider<'_, C>,
     group: &MlsGroup,
-) -> crate::error::Result<SignatureKeyPair>
+) -> crate::error::Result<super::signer_cache::DeviceSigner>
 where
     C: openmls_traits::crypto::OpenMlsCrypto + openmls_traits::random::OpenMlsRand,
 {
@@ -1169,6 +1169,7 @@ where
         &sig_pub_bytes,
         signature_scheme(group.ciphersuite()),
     )
+    .map(super::signer_cache::DeviceSigner::new)
     .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("signer not found in mls_kv")))
 }
 

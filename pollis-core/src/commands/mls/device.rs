@@ -156,7 +156,9 @@ where
         );
     }
 
-    // Slow path: create, store, stash.
+    // Slow path: create, store, stash. A cached expanded key for the old one must never sign
+    // again (#2159).
+    super::signer_cache::clear();
     let sig_keys = SignatureKeyPair::new(scheme)
         .map_err(|e| crate::error::Error::Other(anyhow::anyhow!("sig key gen: {e}")))?;
     sig_keys

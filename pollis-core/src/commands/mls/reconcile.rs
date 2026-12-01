@@ -3,7 +3,6 @@
 //! Diffs the desired roster against the MLS tree and issues one combined add/remove commit + Welcome.
 
 use openmls::prelude::*;
-use openmls_basic_credential::SignatureKeyPair;
 use openmls_traits::OpenMlsProvider;
 
 use std::sync::Arc;
@@ -375,7 +374,7 @@ pub(super) fn desired_set<'a>(
 #[allow(clippy::too_many_arguments)]
 pub fn reconcile_group_mls_core_staged<C>(
     provider: &MlsProvider<'_, C>,
-    signer: &SignatureKeyPair,
+    signer: &impl openmls_traits::signatures::Signer,
     group: &mut MlsGroup,
     roster_user_ids: &std::collections::HashSet<String>,
     available_kps: &[(String, String, KeyPackage)],
@@ -601,7 +600,7 @@ where
 #[allow(clippy::too_many_arguments)]
 pub fn reconcile_group_mls_core<C>(
     provider: &MlsProvider<'_, C>,
-    signer: &SignatureKeyPair,
+    signer: &impl openmls_traits::signatures::Signer,
     group: &mut MlsGroup,
     roster_user_ids: &std::collections::HashSet<String>,
     available_kps: &[(String, String, KeyPackage)],

@@ -107,23 +107,32 @@ async fn ds_post_bytes(
     let timestamp = crate::util::now_unix() as i64;
     let message = canonical_message("POST", path, timestamp, &body_bytes);
 
-    // The provider wraps a !Send connection, so signing stays in this scope, before any await.
+    // Request auth uses the device's ML-DSA-44 key (#668), expanded once while the DB is open
+    // (#2159): a hit signs without the local-DB lock, so ingest and UI reads don't wait on it.
+    let sig = match super::signer_cache::device_key(&user_id, &device_id) {
+        Some(key) => super::signer_cache::sign_with(&key, &message),
+        None => {
+            // The provider wraps a !Send connection, so signing stays in this scope, before any await.
+            let guard = state.local_db.lock().await;
+            let db = guard.as_ref().ok_or_else(|| {
+                Error::Other(anyhow::anyhow!("not signed in for DS request signing"))
+            })?;
+            let provider = PollisProvider::new(db.conn());
+            let (signer, _pub_bytes) = load_or_create_device_signer(
+                &provider,
+                &user_id,
+                &device_id,
+                openmls::prelude::SignatureScheme::MLDSA44,
+            )?;
+            match super::signer_cache::remember_device_key(&user_id, &device_id, &signer) {
+                Some(key) => super::signer_cache::sign_with(&key, &message),
+                None => signer
+                    .sign(&message)
+                    .map_err(|e| Error::Other(anyhow::anyhow!("ds_post sign: {e:?}")))?,
+            }
+        }
+    };
     let signature_b64 = {
-        let guard = state.local_db.lock().await;
-        let db = guard
-            .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("not signed in for DS request signing")))?;
-        // Request auth uses the device's ML-DSA-44 key (#668).
-        let provider = PollisProvider::new(db.conn());
-        let (signer, _pub_bytes) = load_or_create_device_signer(
-            &provider,
-            &user_id,
-            &device_id,
-            openmls::prelude::SignatureScheme::MLDSA44,
-        )?;
-        let sig = signer
-            .sign(&message)
-            .map_err(|e| Error::Other(anyhow::anyhow!("ds_post sign: {e:?}")))?;
         use base64::Engine as _;
         base64::engine::general_purpose::STANDARD.encode(sig)
     };
