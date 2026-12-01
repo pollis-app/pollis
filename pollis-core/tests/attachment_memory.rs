@@ -55,6 +55,13 @@ fn allocated() -> usize {
     ALLOCATED.load(Ordering::Relaxed)
 }
 
+/// The counters are process-wide: one test at a time, or each counts the others' allocations.
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 const MIB: usize = 1024 * 1024;
 const PAYLOAD: usize = 16 * MIB;
 
@@ -62,65 +69,92 @@ fn db_key() -> Vec<u8> {
     vec![9u8; 32]
 }
 
-/// The real path allocates essentially NOTHING to encrypt a cached attachment.
-///
-/// `decrypt_chunked` leaves spare capacity, which `cache_encrypt` encrypts into.
+/// Writing a cache file costs one chunk of memory, whatever the file's size (#915, #2164).
 #[test]
-fn encrypting_a_cached_attachment_allocates_nothing_like_the_payload() {
-    // Spare capacity exactly as `decrypt_chunked` leaves it.
-    let mut plaintext = Vec::with_capacity(PAYLOAD + 4096);
-    plaintext.resize(PAYLOAD, 7u8);
-
+fn sealing_a_cache_file_allocates_one_chunk_not_the_payload() {
+    let _serial = serial();
+    let plaintext = vec![7u8; PAYLOAD];
+    let mut sink = std::io::sink();
     reset();
-    let out = pollis_core::commands::r2::cache_encrypt(plaintext, &db_key(), b"info")
-        .expect("encrypt");
+    let written = pollis_core::commands::r2::cache_seal(&plaintext, &db_key(), b"info", &mut sink)
+        .expect("seal");
     let allocated = allocated();
-
-    assert_eq!(out.len(), PAYLOAD + 12 + 16, "nonce + ciphertext + tag");
+    assert_eq!(written, pollis_core::commands::r2::cache_file_len(PAYLOAD as u64));
     assert!(
-        allocated < PAYLOAD / 4,
-        "cache_encrypt allocated {allocated} bytes for a {PAYLOAD}-byte payload; \
-         it should reuse the caller's buffer, not allocate another copy of it"
+        allocated < MIB,
+        "cache_seal allocated {allocated} bytes for a {PAYLOAD}-byte payload; it should seal a \
+         chunk at a time, not build the file in memory"
     );
 }
 
-/// Even with NO spare capacity, it never needs more than one extra buffer.
+/// Serving a 1 MiB range of a large cached file reads the chunks it covers, not the file.
 #[test]
-fn a_tight_buffer_costs_at_most_one_extra_copy_not_two() {
-    let plaintext = vec![7u8; PAYLOAD];
-
+fn reading_a_range_allocates_the_range_not_the_file() {
+    let _serial = serial();
+    use pollis_core::commands::r2::{open_cache_file, CacheReader};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("big.mp4.enc");
+    let big = 64 * MIB;
+    {
+        let plaintext = vec![3u8; big];
+        let mut f = std::fs::File::create(&path).expect("create");
+        pollis_core::commands::r2::cache_seal(&plaintext, &db_key(), b"info", &mut f).expect("seal");
+    }
     reset();
-    let out =
-        pollis_core::commands::r2::cache_encrypt(plaintext, &db_key(), b"info").expect("encrypt");
+    let mut reader = open_cache_file(&path, &db_key(), b"info").expect("open");
+    let (start, end) = (big as u64 / 2 + 1000, big as u64 / 2 + 1000 + MIB as u64 - 1);
+    let mut served = 0usize;
+    for i in CacheReader::<std::fs::File>::chunk_of(start)..=CacheReader::<std::fs::File>::chunk_of(end) {
+        // A fresh buffer per chunk, as `serve_media` hands each one to the response body.
+        let mut buf = Vec::new();
+        reader.read_chunk(i, &mut buf).expect("chunk");
+        served += buf.len();
+    }
     let allocated = allocated();
-
-    assert_eq!(out.len(), PAYLOAD + 12 + 16);
+    assert!(served >= MIB);
     assert!(
-        allocated < PAYLOAD * 3 / 2,
-        "cache_encrypt allocated {allocated} bytes for a {PAYLOAD}-byte payload; \
-         the pre-#915 shape allocated two full payloads here (ciphertext + \
-         concatenation) and that is what must not come back"
+        allocated < 2 * MIB,
+        "reading a 1 MiB range of a {big}-byte file allocated {allocated} bytes; it should cost \
+         the range plus a chunk"
+    );
+}
+
+/// A first view opens the downloaded object in the buffer it arrived in: no second full-size
+/// buffer for the plaintext (#2164).
+#[test]
+fn opening_a_shared_object_allocates_no_second_copy() {
+    let _serial = serial();
+    use pollis_core::commands::shared_files::{open, seal, sha256};
+    let plaintext = vec![5u8; PAYLOAD];
+    let h = sha256(&plaintext);
+    let (id, ciphertext) = seal(&plaintext, &h);
+    drop(plaintext);
+    reset();
+    let opened = open(&id, ciphertext, &h).expect("open");
+    let allocated = allocated();
+    assert_eq!(opened.len(), PAYLOAD);
+    assert!(
+        allocated < PAYLOAD / 4,
+        "open allocated {allocated} bytes for a {PAYLOAD}-byte object; it should decrypt in the \
+         downloaded buffer"
     );
 }
 
 /// Round trip, so the memory assertions above are not measuring broken crypto.
 #[test]
-fn the_in_place_encryption_still_round_trips_and_keeps_its_layout() {
+fn the_cache_file_round_trips_and_keeps_its_layout() {
+    let _serial = serial();
     let key = db_key();
-    let plaintext: Vec<u8> = (0..4096u32).map(|i| (i % 251) as u8).collect();
-
-    let encrypted =
-        pollis_core::commands::r2::cache_encrypt(plaintext.clone(), &key, b"info").expect("encrypt");
+    let plaintext: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+    let encrypted = pollis_core::commands::r2::cache_encrypt(&plaintext, &key, b"info").expect("encrypt");
     assert_eq!(
-        encrypted.len(),
-        plaintext.len() + 12 + 16,
-        "layout must stay [nonce][ciphertext+tag] or existing cache files stop decrypting"
+        encrypted.len() as u64,
+        pollis_core::commands::r2::cache_file_len(plaintext.len() as u64),
+        "layout: header, then each chunk with its tag"
     );
-
-    let decrypted =
-        pollis_core::commands::r2::cache_decrypt(&encrypted, &key, b"info").expect("decrypt");
+    assert_eq!(&encrypted[..4], b"PMC2");
+    let decrypted = pollis_core::commands::r2::cache_decrypt(&encrypted, &key, b"info").expect("decrypt");
     assert_eq!(decrypted, plaintext);
-
     // Per-file key derivation stops one cached object being served as another.
     assert!(pollis_core::commands::r2::cache_decrypt(&encrypted, &key, b"other").is_err());
 }

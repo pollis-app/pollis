@@ -136,6 +136,12 @@ async fn token_ok(state: &Arc<AppState>, token: &str) -> bool {
 
 /// `GET /<token>/<hash>` — serves the decrypted bytes for a cached
 /// content-addressed media file. Honours single-range `Range` requests.
+///
+/// Reads only the chunks the response covers (#2164), off the async workers, and streams them.
+/// No byte of a chunk is sent before its tag has been checked. The first chunk is checked before
+/// the status line, so a damaged file is a clean error; a later chunk that fails ends the body
+/// early (the connection resets) rather than send it. Either way the file is evicted, and the
+/// next `get_media_url` fetches and checks the object again.
 async fn serve_media(
     State(state): State<Arc<AppState>>,
     Path((token, hash)): Path<(String, String)>,
@@ -151,7 +157,7 @@ async fn serve_media(
     }
 
     let db_key = match state.unlock.lock().await.as_ref() {
-        Some(u) => u.db_key.to_vec(),
+        Some(u) => zeroize::Zeroizing::new(u.db_key.to_vec()),
         None => return StatusCode::FORBIDDEN.into_response(),
     };
 
@@ -161,43 +167,28 @@ async fn serve_media(
         None => return StatusCode::NOT_FOUND.into_response(),
     };
 
-    let file_bytes = match tokio::fs::read(&path).await {
-        Ok(b) => b,
-        Err(_) => return StatusCode::NOT_FOUND.into_response(),
+    // Header and size only; a file that is not a valid v2 file is a miss, evicted.
+    let opened = {
+        let (path, hash) = (path.clone(), hash.clone());
+        tokio::task::spawn_blocking(move || r2cmd::open_cache_file(&path, &db_key, hash.as_bytes())).await
     };
-
-    // `Bytes` so the Range branch returns a zero-copy sub-slice (#480).
-    let plaintext: Bytes = match r2cmd::cache_decrypt(&file_bytes, &db_key, hash.as_bytes()) {
-        Ok(p) => Bytes::from(p),
-        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    let reader = match opened {
+        Ok(Ok(r)) => r,
+        _ => {
+            evict(path).await;
+            return StatusCode::NOT_FOUND.into_response();
+        }
     };
 
     let content_type = r2cmd::content_type_for_ext(&ext);
-    let total_len = plaintext.len() as u64;
+    let total_len = reader.len();
 
     // Single range only; players never request multi-range.
+    let mut range = None;
     if let Some(range_hdr) = headers.get(header::RANGE) {
         if let Ok(range_str) = range_hdr.to_str() {
             match parse_single_range(range_str, total_len) {
-                Ok(Some((start, end))) => {
-                    let slice = plaintext.slice(start as usize..=end as usize);
-                    let len = end - start + 1;
-                    return media_response(
-                        Response::builder()
-                            .status(StatusCode::PARTIAL_CONTENT)
-                            .header(header::CONTENT_TYPE, content_type)
-                            .header(header::CONTENT_LENGTH, len.to_string())
-                            .header(
-                                header::CONTENT_RANGE,
-                                format!("bytes {start}-{end}/{total_len}"),
-                            )
-                            .header(header::ACCEPT_RANGES, "bytes"),
-                        Body::from(slice),
-                    );
-                }
-                Ok(None) => {
-                    // Unparseable: fall through to the full-body 200.
-                }
+                Ok(r) => range = r,
                 Err(()) => {
                     return media_response(
                         Response::builder()
@@ -210,14 +201,81 @@ async fn serve_media(
         }
     }
 
-    media_response(
-        Response::builder()
+    let (start, end) = range.unwrap_or((0, total_len.saturating_sub(1)));
+    let Some(body) = stream_chunks(reader, path, start, end, total_len).await else {
+        return media_response(Response::builder().status(StatusCode::INTERNAL_SERVER_ERROR), Body::empty());
+    };
+    let builder = match range {
+        Some((start, end)) => Response::builder()
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{total_len}"))
+            .header(header::CONTENT_LENGTH, (end - start + 1).to_string()),
+        None => Response::builder()
             .status(StatusCode::OK)
+            .header(header::CONTENT_LENGTH, total_len.to_string()),
+    };
+    media_response(
+        builder
             .header(header::CONTENT_TYPE, content_type)
-            .header(header::CONTENT_LENGTH, total_len.to_string())
             .header(header::ACCEPT_RANGES, "bytes"),
-        Body::from(plaintext),
+        body,
     )
+}
+
+/// Remove a cache file that failed to open or to check; the next view fetches it again.
+async fn evict(path: std::path::PathBuf) {
+    let _ = tokio::task::spawn_blocking(move || std::fs::remove_file(path)).await;
+}
+
+/// The bytes `start..=end` of the file behind `reader`, as a body that yields each chunk once
+/// its tag has been checked. `None` when the first chunk fails (the file is evicted); a later
+/// failure ends the stream with an error instead of the chunk.
+async fn stream_chunks(
+    mut reader: r2cmd::CacheReader<std::fs::File>,
+    path: std::path::PathBuf,
+    start: u64,
+    end: u64,
+    total_len: u64,
+) -> Option<Body> {
+    type Chunk = r2cmd::CacheReader<std::fs::File>;
+    // Two chunks in flight: the reader stays at most one ahead of the socket.
+    let (tx, rx) = tokio::sync::mpsc::channel::<std::io::Result<Bytes>>(2);
+    let (first_tx, first_rx) = tokio::sync::oneshot::channel::<bool>();
+    let first = Chunk::chunk_of(start);
+    // An empty file has one empty chunk; reading it still checks the header.
+    let last = if total_len == 0 { 0 } else { Chunk::chunk_of(end) };
+    tokio::task::spawn_blocking(move || {
+        let mut first_tx = Some(first_tx);
+        for i in first..=last {
+            let mut buf = Vec::new();
+            let ok = reader.read_chunk(i, &mut buf).is_ok();
+            // Evicted before anyone hears of the failure, so the next view fetches it again.
+            if !ok {
+                let _ = std::fs::remove_file(&path);
+            }
+            if let Some(tx) = first_tx.take() {
+                let _ = tx.send(ok);
+            } else if !ok {
+                let _ = tx.blocking_send(Err(std::io::Error::other("media cache chunk failed its check")));
+            }
+            if !ok {
+                return;
+            }
+            let base = Chunk::chunk_start(i);
+            let lo = start.saturating_sub(base).min(buf.len() as u64) as usize;
+            let hi = (end + 1).saturating_sub(base).min(buf.len() as u64) as usize;
+            let piece = Bytes::from(buf).slice(lo..hi.max(lo));
+            // The client went away: stop reading.
+            if tx.blocking_send(Ok(piece)).is_err() {
+                return;
+            }
+        }
+    });
+    if !first_rx.await.unwrap_or(false) {
+        return None;
+    }
+    let stream = futures_util::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|item| (item, rx)) });
+    Some(Body::from_stream(stream))
 }
 
 /// Finish a response from `serve_media` — the single place a body of decrypted
@@ -602,7 +660,7 @@ mod tests {
         crate::private_fs::create_dir_all(&dir).expect("cache dir");
         r2cmd::set_cache_user(Some(USER));
         let plaintext = vec![0xABu8; 4096];
-        let encrypted = r2cmd::cache_encrypt(plaintext, &db_key, content_hash.as_bytes())
+        let encrypted = r2cmd::cache_encrypt(&plaintext, &db_key, content_hash.as_bytes())
             .expect("cache encrypt");
         std::fs::write(dir.join(format!("{content_hash}.png.enc")), &encrypted)
             .expect("write cache file");
@@ -612,8 +670,12 @@ mod tests {
     }
 
     /// The webview must not keep a copy: both the 200 and the 206 (video seek) carry `no-store`.
+    // The guard is held across awaits on purpose: it only keeps the cache tests apart, on a
+    // current-thread runtime.
+    #[allow(clippy::await_holding_lock)]
     #[tokio::test]
     async fn decrypted_bytes_are_never_storable_by_the_webview() {
+        let _serial = r2cmd::serialise_cache_tests();
         let (base, hash) = serving_one_cached_file().await;
         let client = reqwest::Client::new();
 
@@ -651,6 +713,126 @@ mod tests {
         assert_no_store("416", unsatisfiable.headers());
     }
 
+    /// Ranges read only what they cover, and no byte of a chunk that fails its check is ever
+    /// sent (#2164). One test, since the cache's ambient user is process-wide.
+    // See `decrypted_bytes_are_never_storable_by_the_webview` for the guard.
+    #[allow(clippy::await_holding_lock)]
+    #[tokio::test]
+    async fn ranges_stream_checked_chunks_and_damaged_files_are_evicted() {
+        let _serial = r2cmd::serialise_cache_tests();
+        const CHUNK: usize = crate::commands::r2::CHUNK_PLAIN;
+        let (base, _) = serving_one_cached_file().await;
+        let db_key = vec![7u8; 32];
+        let dir = r2cmd::test_cache_root().join("media-server-headers");
+        let client = reqwest::Client::new();
+        let put = |n: char, file: &[u8]| {
+            let hash = n.to_string().repeat(64);
+            let path = dir.join(format!("{hash}.mp4.enc"));
+            crate::private_fs::create_dir_all(&dir).expect("cache dir");
+            std::fs::write(&path, file).expect("write cache file");
+            (hash, path)
+        };
+        let get = |hash: &str, range: Option<&str>| {
+            let mut req = client.get(format!("{base}/{hash}"));
+            if let Some(r) = range {
+                req = req.header(reqwest::header::RANGE, r);
+            }
+            req.send()
+        };
+
+        let plaintext: Vec<u8> = (0..(4 * CHUNK + 999)).map(|i| (i % 251) as u8 ^ (i >> 9) as u8).collect();
+        let sealed = |hash: &str| r2cmd::cache_encrypt(&plaintext, &db_key, hash.as_bytes()).unwrap();
+        let total = plaintext.len();
+
+        // Whole body, a range across a chunk boundary, the last byte, a suffix.
+        let (good, _) = put('c', &sealed(&"c".repeat(64)));
+        let full = get(&good, None).await.unwrap();
+        assert_eq!(full.status().as_u16(), 200);
+        assert_eq!(full.bytes().await.unwrap(), plaintext);
+        let cases = [
+            (format!("bytes={}-{}", CHUNK - 10, CHUNK + 10), CHUNK - 10, CHUNK + 10),
+            (format!("bytes={}-{}", total - 1, total - 1), total - 1, total - 1),
+            (format!("bytes={}-", 4 * CHUNK), 4 * CHUNK, total - 1),
+            ("bytes=-5000".to_string(), total - 5000, total - 1),
+            (format!("bytes=0-{}", CHUNK - 1), 0, CHUNK - 1),
+        ];
+        for (range, s, e) in cases {
+            let resp = get(&good, Some(&range)).await.unwrap();
+            assert_eq!(resp.status().as_u16(), 206, "{range}");
+            assert_eq!(
+                resp.headers().get(reqwest::header::CONTENT_RANGE).unwrap().to_str().unwrap(),
+                format!("bytes {s}-{e}/{total}")
+            );
+            assert_eq!(resp.bytes().await.unwrap(), &plaintext[s..=e], "{range}");
+        }
+
+        // A damaged chunk past the range: the range still serves.
+        let hash_d = "d".repeat(64);
+        let mut damaged = sealed(&hash_d);
+        let chunk3 = crate::commands::r2::CACHE_HEADER_LEN + 3 * (CHUNK + 16) + 7;
+        damaged[chunk3] ^= 1;
+        let (hash_d, path_d) = put('d', &damaged);
+        let resp = get(&hash_d, Some("bytes=0-99")).await.unwrap();
+        assert_eq!(resp.bytes().await.unwrap(), &plaintext[..100]);
+
+        // A range that reaches it: the chunks before it may arrive, the damaged one never does,
+        // the response ends in an error, and the file is evicted. The server resets the
+        // connection, so the error can surface before the headers are read, or in the body.
+        let mut got = Vec::new();
+        let mut failed = false;
+        match get(&hash_d, Some(&format!("bytes={}-", 2 * CHUNK))).await {
+            Err(_) => failed = true,
+            Ok(mut body) => {
+                assert_eq!(body.status().as_u16(), 206);
+                loop {
+                    match body.chunk().await {
+                        Ok(Some(c)) => got.extend_from_slice(&c),
+                        Ok(None) => break,
+                        Err(_) => {
+                            failed = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(failed, "the body must end in an error, not complete");
+        assert!(got.len() <= CHUNK, "nothing past the last good chunk: got {} bytes", got.len());
+        assert_eq!(&got[..], &plaintext[2 * CHUNK..2 * CHUNK + got.len()]);
+        assert!(!path_d.exists(), "a file that failed its check is evicted");
+
+        // Damage in the first chunk served: a clean 500, nothing sent, evicted.
+        let mut first = sealed(&"e".repeat(64));
+        first[crate::commands::r2::CACHE_HEADER_LEN + 1] ^= 1;
+        let (hash_e, path_e) = put('e', &first);
+        let resp = get(&hash_e, None).await.unwrap();
+        assert_eq!(resp.status().as_u16(), 500);
+        assert!(resp.bytes().await.unwrap().is_empty());
+        assert!(!path_e.exists());
+
+        // A v1 file, the wrong key's file, and a truncated one are misses, evicted.
+        let mut v1 = vec![0x11u8; 12];
+        v1.extend_from_slice(&[0x22u8; 4096 + 16]);
+        let (hash_f, path_f) = put('f', &v1);
+        assert_eq!(get(&hash_f, None).await.unwrap().status().as_u16(), 404);
+        assert!(!path_f.exists(), "a v1 file is evicted");
+        let other = r2cmd::cache_encrypt(&plaintext, &[1u8; 32], "a".repeat(64).as_bytes()).unwrap();
+        let (hash_a, _) = put('a', &other);
+        assert_eq!(get(&hash_a, None).await.unwrap().status().as_u16(), 500, "another key");
+        let full_file = sealed(&"9".repeat(64));
+        let (hash_9, path_9) = put('9', &full_file[..full_file.len() - 16]);
+        assert_eq!(get(&hash_9, None).await.unwrap().status().as_u16(), 404, "truncated");
+        assert!(!path_9.exists());
+
+        // An empty file: a 200 with no body, and a range on it is unsatisfiable.
+        let empty = r2cmd::cache_encrypt(&[], &db_key, "8".repeat(64).as_bytes()).unwrap();
+        let (hash_8, _) = put('8', &empty);
+        let resp = get(&hash_8, None).await.unwrap();
+        assert_eq!(resp.status().as_u16(), 200);
+        assert!(resp.bytes().await.unwrap().is_empty());
+        assert_eq!(get(&hash_8, Some("bytes=0-")).await.unwrap().status().as_u16(), 416);
+    }
+
     fn assert_no_store(which: &str, headers: &reqwest::header::HeaderMap) {
         let cache_control = headers
             .get(reqwest::header::CACHE_CONTROL)
@@ -667,6 +849,62 @@ mod tests {
             Some("no-cache"),
             "the {which} response lost its Pragma fallback"
         );
+    }
+
+    /// What one request costs the handler, by file size and range (#2164). Ad hoc, release only:
+    /// `cargo test --release -p pollis-core --lib -- --ignored bench_serve_media --nocapture`.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn bench_serve_media() {
+        use crate::commands::pin::UnlockState;
+        const USER: &str = "media-server-bench";
+        const MIB: u64 = 1024 * 1024;
+        let db_key = vec![7u8; 32];
+        let state = Arc::new(AppState::new_with_parts(
+            crate::config::Config::for_test().expect("test config"),
+            Arc::new(crate::keystore::InMemoryKeystore::new()),
+        ));
+        *state.unlock.lock().await = Some(UnlockState {
+            user_id: USER.to_string(),
+            db_key: zeroize::Zeroizing::new(db_key.clone()),
+            account_id_key: zeroize::Zeroizing::new(vec![9u8; 32]),
+        });
+        let token = fresh_token();
+        *state.media_server_token.lock().await = Some(token.clone());
+        let dir = r2cmd::test_cache_root().join(USER);
+        crate::private_fs::create_dir_all(&dir).expect("cache dir");
+        r2cmd::set_cache_user(Some(USER));
+        let port = spawn(state).await.expect("spawn media server");
+        let client = reqwest::Client::new();
+        for (n, size) in [(1u8, MIB), (2, 20 * MIB), (3, 100 * MIB)] {
+            let hash = format!("{n}").repeat(64);
+            let plaintext: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
+            let encrypted = r2cmd::cache_encrypt(&plaintext, &db_key, hash.as_bytes()).expect("encrypt");
+            std::fs::write(dir.join(format!("{hash}.mp4.enc")), &encrypted).expect("write");
+            let url = format!("http://127.0.0.1:{port}/{token}/{hash}");
+            let mid = size / 2;
+            let cases = [
+                ("first byte (Range 0-0)", Some("bytes=0-0".to_string()), 1),
+                ("1 MiB Range in the middle", Some(format!("bytes={mid}-{}", (mid + MIB - 1).min(size - 1))), MIB.min(size - mid)),
+                ("last 64 KiB", Some(format!("bytes=-{}", 64 * 1024)), 64 * 1024),
+                ("full body", None, size),
+            ];
+            for (name, range, want) in cases {
+                let mut times = Vec::new();
+                for _ in 0..9 {
+                    let mut req = client.get(&url);
+                    if let Some(r) = &range {
+                        req = req.header(reqwest::header::RANGE, r.as_str());
+                    }
+                    let t = std::time::Instant::now();
+                    let body = req.send().await.expect("send").bytes().await.expect("body");
+                    times.push(t.elapsed());
+                    assert_eq!(body.len() as u64, want);
+                }
+                times.sort();
+                println!("BENCH serve {:>3} MiB | {name}: {:.2} ms", size / MIB, times[4].as_secs_f64() * 1e3);
+            }
+        }
     }
 
     /// Structural half: every body `serve_media` returns comes from `media_response`.

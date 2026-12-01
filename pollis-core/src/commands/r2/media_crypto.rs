@@ -5,8 +5,8 @@
 //! instructions at runtime on x86_64 and ARMv8, where RustCrypto as built here runs its portable
 //! code on every aarch64 target. ring is already linked on every target (quinn, rustls), so this
 //! adds no crate. The construction is unchanged, byte for byte: what the RustCrypto code sealed
-//! opens here and the other way round (`tests` below), so stored objects, their names and the
-//! cache files of older builds all still open.
+//! opens here and the other way round (`tests` below), so stored objects and their names are
+//! unchanged. The media cache's own format is `media_cache` (#2164).
 //!
 //! The small inputs (HKDF of keys, MLS) stay on RustCrypto.
 
@@ -55,11 +55,16 @@ impl Aes256Gcm {
     }
 
     /// Encrypt `buf[from..]` in place and append its tag. Each key/nonce pair seals one message:
-    /// the callers derive nonces per chunk (attachments) or draw them at random (the cache).
+    /// the callers derive every nonce from a per-file base and the chunk index.
     pub(crate) fn seal_tail(&self, nonce: [u8; 12], buf: &mut Vec<u8>, from: usize) -> Result<()> {
+        self.seal_tail_with(nonce, &[], buf, from)
+    }
+
+    /// [`Self::seal_tail`] with associated data `aad`, which the tag covers but the output omits.
+    pub(crate) fn seal_tail_with(&self, nonce: [u8; 12], aad: &[u8], buf: &mut Vec<u8>, from: usize) -> Result<()> {
         let tag = self
             .0
-            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(nonce), Aad::empty(), &mut buf[from..])
+            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(nonce), Aad::from(aad), &mut buf[from..])
             .map_err(|_| Error::Other(anyhow::anyhow!("AES-GCM encrypt failed")))?;
         buf.extend_from_slice(tag.as_ref());
         Ok(())
@@ -68,8 +73,13 @@ impl Aes256Gcm {
     /// Check the tag of `ciphertext ‖ tag` in place and decrypt it; returns the plaintext's
     /// length, the prefix of `buf` it now fills. On a bad tag nothing is decrypted.
     pub(crate) fn open_in_place(&self, nonce: [u8; 12], buf: &mut [u8]) -> std::result::Result<usize, ()> {
+        self.open_in_place_with(nonce, &[], buf)
+    }
+
+    /// [`Self::open_in_place`] for a message sealed with associated data `aad`.
+    pub(crate) fn open_in_place_with(&self, nonce: [u8; 12], aad: &[u8], buf: &mut [u8]) -> std::result::Result<usize, ()> {
         self.0
-            .open_in_place(Nonce::assume_unique_for_key(nonce), Aad::empty(), buf)
+            .open_in_place(Nonce::assume_unique_for_key(nonce), Aad::from(aad), buf)
             .map(|pt| pt.len())
             .map_err(|_| ())
     }
@@ -81,11 +91,11 @@ mod tests {
     //! that code as it stood on main before #2163, kept here so the two are compared on every
     //! run; the hex vectors were captured from it.
 
-    use super::super::{cache_decrypt, cache_encrypt, decrypt_chunked, encrypt_chunked, CHUNK_SIZE};
+    use super::super::{decrypt_chunked, encrypt_chunked, CHUNK_SIZE};
     use super::*;
 
     mod rustcrypto {
-        use aes_gcm::aead::{Aead, AeadInPlace, KeyInit};
+        use aes_gcm::aead::{Aead, KeyInit};
         use aes_gcm::{Aes256Gcm, Key, Nonce};
         use sha2::{Digest, Sha256};
 
@@ -120,19 +130,6 @@ mod tests {
                 out.extend(cipher.decrypt(Nonce::from_slice(&chunk_nonce(base, i)), chunk).ok()?);
             }
             Some(out)
-        }
-
-        /// `[nonce][ciphertext][tag]` under `key` (the HKDF output `cache_encrypt` derives).
-        pub(super) fn cache_seal(mut pt: Vec<u8>, key: &[u8; 32], nonce: [u8; 12]) -> Vec<u8> {
-            let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key));
-            cipher.encrypt_in_place(Nonce::from_slice(&nonce), &[], &mut pt).unwrap();
-            [nonce.to_vec(), pt].concat()
-        }
-
-        pub(super) fn cache_open(file: &[u8], key: &[u8; 32]) -> Option<Vec<u8>> {
-            let (nonce, ct) = file.split_at(12);
-            let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key));
-            cipher.decrypt(Nonce::from_slice(nonce), ct).ok()
         }
     }
 
@@ -169,9 +166,6 @@ mod tests {
         (31, "1590c642edc3c0392ee128a1b13f9da97cea2163a2be467aa8bdd6414ad8f93ff900daee9516bd1bb787cc6f815877"),
     ];
 
-    /// A cache file the RustCrypto code wrote: `data(31)` under `[9; 32]` for "some-content-hash",
-    /// nonce `[5; 12]`.
-    const CACHE_FILE: &str = "05050505050505050505050501581aa7f8ce296f45140d89fdcb0caf597e9f8138cce90354772c7ad234dafb315b925298ed986bb96309efaff417";
 
     #[test]
     fn known_answers_match_the_rustcrypto_code() {
@@ -186,8 +180,6 @@ mod tests {
         for &(n, ct_hex) in SMALL {
             assert_eq!(hex::encode(encrypt_chunked(&data(n), &KEY, &NONCE)), ct_hex, "ciphertext at {n} bytes");
         }
-        let file = hex::decode(CACHE_FILE).unwrap();
-        assert_eq!(cache_decrypt(&file, &[9u8; 32], b"some-content-hash").unwrap(), data(31));
     }
 
     #[test]
@@ -227,28 +219,8 @@ mod tests {
             let (new_id, new) = seal(&pt, &h);
             assert_eq!((&new_id, &new), (&old_id, &old), "same object at {n} bytes");
             assert_eq!(object_id(&old), old_id);
-            assert_eq!(open(&old_id, &old, &h).unwrap(), pt);
+            assert_eq!(open(&old_id, old.clone(), &h).unwrap(), pt);
             assert_eq!(rustcrypto::decrypt_chunked(&new, &key, &nonce).unwrap(), pt);
-        }
-    }
-
-    #[test]
-    fn cache_files_cross_open_both_ways() {
-        let db_key = [9u8; 32];
-        let info = b"some-content-hash";
-        let key = super::super::derive_cache_key(&db_key, info);
-        for n in [0, 1, 4096, CHUNK_SIZE + 1] {
-            let pt = data(n);
-            // A cache file an older build wrote opens.
-            let old = rustcrypto::cache_seal(pt.clone(), &key, [5u8; 12]);
-            assert_eq!(cache_decrypt(&old, &db_key, info).unwrap(), pt, "old file at {n}");
-            // One written now opens with the old code, and has the same layout.
-            let new = cache_encrypt(pt.clone(), &db_key, info).unwrap();
-            assert_eq!(new.len(), n + 12 + TAG_LEN);
-            assert_eq!(rustcrypto::cache_open(&new, &key).unwrap(), pt, "new file at {n}");
-            // Same nonce, same bytes.
-            let nonce: [u8; 12] = new[..12].try_into().unwrap();
-            assert_eq!(rustcrypto::cache_seal(pt.clone(), &key, nonce), new);
         }
     }
 
@@ -284,23 +256,13 @@ mod tests {
         let (id, obj) = seal(&pt, &h);
         let mut wrong_h = h;
         wrong_h[0] ^= 1;
-        assert!(open(&id, &obj, &wrong_h).is_err(), "wrong plaintext digest");
+        assert!(open(&id, obj.clone(), &wrong_h).is_err(), "wrong plaintext digest");
         let mut flipped = obj.clone();
         flipped[stride + 1] ^= 1;
-        assert!(open(&id, &flipped, &h).is_err(), "bytes not the object named");
+        assert!(open(&id, flipped.clone(), &h).is_err(), "bytes not the object named");
         let renamed = format!("v2-{}", hex::encode(sha256(&flipped)));
-        assert!(open(&renamed, &flipped, &h).is_err(), "renamed to match, the tag still fails");
+        assert!(open(&renamed, flipped.clone(), &h).is_err(), "renamed to match, the tag still fails");
 
-        // The cache: any flipped bit, a short file, the wrong file's key.
-        let db_key = [9u8; 32];
-        let file = cache_encrypt(data(5000), &db_key, b"a").unwrap();
-        for at in [0, 11, 12, 2000, file.len() - 1] {
-            let mut bad = file.clone();
-            bad[at] ^= 1;
-            assert!(cache_decrypt(&bad, &db_key, b"a").is_err(), "cache bit flipped at {at}");
-        }
-        assert!(cache_decrypt(&file[..27], &db_key, b"a").is_err(), "too short");
-        assert!(cache_decrypt(&file, &db_key, b"b").is_err(), "another file's key");
     }
 }
 

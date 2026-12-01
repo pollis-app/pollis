@@ -871,7 +871,7 @@ mod tests {
 
         let cache = tempfile::tempdir().unwrap();
         let entry = cache.path().join(format!("{hash}.png.enc"));
-        let sealed = crate::commands::r2::cache_encrypt(plaintext.clone(), &db_key, hash.as_bytes()).unwrap();
+        let sealed = crate::commands::r2::cache_encrypt(&plaintext, &db_key, hash.as_bytes()).unwrap();
         std::fs::write(&entry, sealed).unwrap();
         let locate = |h: &str| if h == hash { Some(entry.clone()) } else { None };
 
@@ -904,7 +904,7 @@ mod tests {
         let path = out.path().join("archive.json");
 
         // Wrong key.
-        let sealed = crate::commands::r2::cache_encrypt(b"what the sender meant".to_vec(), &[1u8; 32], hash.as_bytes()).unwrap();
+        let sealed = crate::commands::r2::cache_encrypt(b"what the sender meant", &[1u8; 32], hash.as_bytes()).unwrap();
         std::fs::write(&entry, sealed).unwrap();
         let summary =
             write_archive(&path, &archive, Some(CachedBytes { db_key: &[2u8; 32], locate: &locate })).unwrap();
@@ -912,7 +912,7 @@ mod tests {
         assert_eq!(summary.attachments_missing.len(), 1);
 
         // Right key, substituted bytes.
-        let sealed = crate::commands::r2::cache_encrypt(b"something else".to_vec(), &[2u8; 32], hash.as_bytes()).unwrap();
+        let sealed = crate::commands::r2::cache_encrypt(b"something else", &[2u8; 32], hash.as_bytes()).unwrap();
         std::fs::write(&entry, sealed).unwrap();
         let summary =
             write_archive(&path, &archive, Some(CachedBytes { db_key: &[2u8; 32], locate: &locate })).unwrap();
