@@ -186,7 +186,7 @@ chrono = { version = "0.4", features = ["serde"] }
 # can point control-plane HTTP at the loopback overlay shim (proxy-side DNS). OFF
 # by default at runtime — an unset `POLLIS_OVERLAY` builds a proxy-less client, so
 # enabling the feature changes nothing until the overlay is turned on.
-reqwest = { version = "0.12", features = ["json", "rustls-tls", "socks", "stream"], default-features = false }
+reqwest = { version = "0.12", features = ["json", "rustls-tls", "socks", "stream", "http2"], default-features = false }
 # Parses and resolves link-preview URLs (#1987); already in the graph through reqwest.
 url = "2"
 anyhow = "1"

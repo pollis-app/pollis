@@ -1064,6 +1064,11 @@ criteria = "safe-to-deploy"
 version = "0.18.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.h2]]
+version = "0.4.20"
+criteria = "safe-to-deploy"
+notes = "No independent review performed. hyperium's HTTP/2 implementation, linked since #2162 so the client's reqwest (DS API calls, LiveKit, R2 presigned transfers) negotiates h2 with the Cloudflare front door and multiplexes concurrent requests on one connection. It only parses frames from our own front door, over TLS. The DS image is built alone (`cargo build -p pollis-delivery`) and links no h2; only whole-workspace builds (tests) unify the feature into the DS's hyper. Exempted on hyperium's maturity/maintenance track record, like hyper 1.9 itself, not a source read."
+
 [[exemptions.half]]
 version = "2.7.1"
 criteria = "safe-to-deploy"
