@@ -7,8 +7,14 @@ use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 use crate::error::{Error, Result};
 use crate::state::AppState;
 
+mod media_cache;
 pub(crate) mod media_crypto;
 mod stream;
+pub use media_cache::{
+    cache_decrypt, cache_encrypt, cache_file_len, cache_seal, open_cache_file, CacheReader,
+};
+pub(crate) use media_cache::{looks_valid as cache_file_looks_valid, store_cache_file};
+pub use media_cache::{CHUNK as CHUNK_PLAIN, HEADER_LEN as CACHE_HEADER_LEN};
 pub(crate) use stream::{Sealing, StreamUpload};
 
 // Media cache: encrypted at rest (HKDF of `db_key`), decrypted by `media_server` on demand.
@@ -42,6 +48,14 @@ pub(crate) fn test_cache_root() -> &'static Path {
     let root = MEDIA_CACHE_DIR.get_or_init(|| test_cache_temp().join("media-cache"));
     let _ = crate::private_fs::create_dir_all(root);
     root
+}
+
+/// `CACHE_DIR_WALKS`, the ambient cache user and the shared test root are process-global: every
+/// test that sweeps the cache or serves from it holds this.
+#[cfg(test)]
+pub(crate) fn serialise_cache_tests() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: StdMutex<()> = StdMutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Per-user cache scope (each user has its own `db_key`); `_anon` before sign-in.
@@ -138,6 +152,42 @@ pub(crate) fn ext_for_content_type(ct: &str) -> &'static str {
         "audio/flac" => "flac",
         _ => "bin",
     }
+}
+
+/// Whether `target` is a usable cache file. One that is not (a v1 file from before #2164, or a
+/// damaged one) is removed, so the caller fetches the object again; the cache is disposable.
+pub(crate) async fn cached_and_valid(target: &Path) -> bool {
+    let path = target.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        if !path.exists() {
+            return false;
+        }
+        if cache_file_looks_valid(&path) {
+            return true;
+        }
+        let _ = std::fs::remove_file(&path);
+        false
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// Whether `content_hash` has a usable cache file; see [`cached_and_valid`].
+pub(crate) async fn is_cached(content_hash: &str) -> bool {
+    match find_cached_file(content_hash) {
+        Some((path, _)) => cached_and_valid(&path).await,
+        None => false,
+    }
+}
+
+/// Write `plaintext` to the cache file `target`, off the async workers (#2164). Every cache
+/// writer goes through here.
+pub(crate) async fn write_cache_file(target: &Path, plaintext: Vec<u8>, db_key: Vec<u8>, content_hash: &str) -> Result<u64> {
+    let path = target.to_path_buf();
+    let info = content_hash.to_string();
+    tokio::task::spawn_blocking(move || store_cache_file(&path, &plaintext, &db_key, info.as_bytes()))
+        .await
+        .map_err(|e| Error::Other(anyhow::anyhow!("cache write task: {e}")))?
 }
 
 /// `pub(crate)` so `commands::emoji` shares the cache and its naming scheme.
@@ -437,7 +487,7 @@ pub async fn get_public_file_url(key: String, state: &Arc<AppState>) -> Result<S
     };
     let url = format!("http://127.0.0.1:{port}/{token}/{content_hash}");
 
-    if find_cached_file(&content_hash).is_some() {
+    if is_cached(&content_hash).await {
         return Ok(url);
     }
 
@@ -472,24 +522,10 @@ pub async fn get_public_file_url(key: String, state: &Arc<AppState>) -> Result<S
             }
         }
     };
-    // `Vec::from` moves the uniquely-owned `Bytes` allocation (#915).
-    let encrypted = cache_encrypt(Vec::from(bytes), &db_key, content_hash.as_bytes())?;
-
     let dir = media_cache_dir()?;
     crate::private_fs::create_dir_all(&dir)
         .map_err(|e| Error::Other(anyhow::anyhow!("create cache dir: {e}")))?;
-
-    // Atomic write: a half-written file would be served as corrupt.
-    let mut tmp = target.clone();
-    let final_ext = target.extension().and_then(|s| s.to_str()).unwrap_or("enc");
-    tmp.set_extension(format!("{final_ext}.tmp"));
-    crate::private_fs::write_async(&tmp, encrypted)
-        .await
-        .map_err(|e| Error::Other(anyhow::anyhow!("write public cache: {e}")))?;
-    if let Err(e) = tokio::fs::rename(&tmp, &target).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(Error::Other(anyhow::anyhow!("rename public cache: {e}")));
-    }
+    write_cache_file(&target, bytes, db_key, &content_hash).await?;
 
     enforce_cache_cap(&dir);
     Ok(url)
@@ -992,7 +1028,7 @@ pub async fn download_media(
         let h = expected_sha;
         let id = content_hash.clone();
         return tokio::task::spawn_blocking(move || {
-            crate::commands::shared_files::open(&id, &ciphertext, &h)
+            crate::commands::shared_files::open(&id, ciphertext, &h)
         })
         .await
         .map_err(|e| Error::Other(anyhow::anyhow!("attachment open failed: {e}")))?;
@@ -1015,18 +1051,21 @@ pub async fn download_media(
             )))
         }
     };
-    let plaintext = decrypt_chunked(&ciphertext, &enc_key, &enc_nonce)?;
-    // Drop explicitly so two full-size copies are not resident (#915).
-    drop(ciphertext);
-
-    // AEAD proves a member sealed it; the sender's digest proves it is what they meant (#879).
-    let actual = sha256_bytes(&plaintext);
-    if actual != expected_sha {
-        return Err(Error::Other(anyhow::anyhow!(
-            "attachment {r2_key} does not match the digest in its reference; \
-             refusing to return substituted or corrupted bytes"
-        )));
-    }
+    // Off the async workers, in the buffer the body arrived in (#2164).
+    let r2_key_owned = r2_key.clone();
+    let plaintext = tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
+        let plaintext = decrypt_chunked_in_place(ciphertext, &enc_key, &enc_nonce)?;
+        // AEAD proves a member sealed it; the sender's digest proves it is what they meant (#879).
+        if sha256_bytes(&plaintext) != expected_sha {
+            return Err(Error::Other(anyhow::anyhow!(
+                "attachment {r2_key_owned} does not match the digest in its reference; \
+                 refusing to return substituted or corrupted bytes"
+            )));
+        }
+        Ok(plaintext)
+    })
+    .await
+    .map_err(|e| Error::Other(anyhow::anyhow!("attachment open failed: {e}")))??;
     Ok(plaintext)
 }
 
@@ -1072,7 +1111,7 @@ pub async fn get_media_url(
     let target = cache_file_path(&content_hash, &content_type)?;
 
     // Fast path: already cached. Touch mtime so the LRU sees it as fresh.
-    if target.exists() {
+    if cached_and_valid(&target).await {
         if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&target) {
             let _ = f.set_modified(std::time::SystemTime::now());
         }
@@ -1088,7 +1127,7 @@ pub async fn get_media_url(
     };
     let _guard = lock.lock().await;
 
-    if target.exists() {
+    if cached_and_valid(&target).await {
         in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
         return Ok(url);
     }
@@ -1120,100 +1159,23 @@ pub async fn get_media_url(
             }
         }
     };
-    // `bytes` is MOVED into the encryption (#915).
-    let encrypted = match cache_encrypt(bytes, &db_key, content_hash.as_bytes()) {
-        Ok(c) => c,
-        Err(e) => {
-            in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
-            return Err(e);
-        }
-    };
-
     // Evict first so the cache never peaks above the cap.
-    let new_size = encrypted.len() as u64;
+    let new_size = cache_file_len(bytes.len() as u64);
     let total = cache_total_bytes();
     if total.saturating_add(new_size) > MEDIA_CACHE_MAX_BYTES {
         enforce_cache_cap_to(&dir, MEDIA_CACHE_MAX_BYTES.saturating_sub(new_size));
     }
 
-    // Atomic write: <hash>.<ext>.enc.tmp → rename → <hash>.<ext>.enc.
-    let mut tmp = target.clone();
-    let final_ext = target
-        .extension()
-        .and_then(|s| s.to_str())
-        .unwrap_or("enc");
-    tmp.set_extension(format!("{final_ext}.tmp"));
-    if let Err(e) = crate::private_fs::write_async(&tmp, encrypted).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
+    // Sealed a chunk at a time straight from the opened buffer (#2164).
+    if let Err(e) = write_cache_file(&target, bytes, db_key, &content_hash).await {
         in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
-        return Err(Error::Other(anyhow::anyhow!("write cache tmp: {e}")));
-    }
-    if let Err(e) = tokio::fs::rename(&tmp, &target).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
-        return Err(Error::Other(anyhow::anyhow!("rename cache tmp: {e}")));
+        return Err(e);
     }
 
     enforce_cache_cap(&dir);
 
     in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
     Ok(url)
-}
-
-// Cache file layout: [12-byte nonce][AES-256-GCM(plaintext)][16-byte tag].
-
-const CACHE_HKDF_SALT: &[u8] = b"pollis-media-cache-v1";
-const CACHE_NONCE_LEN: usize = 12;
-
-/// Derive the per-file AES-256-GCM key for cache encryption.
-fn derive_cache_key(db_key: &[u8], info: &[u8]) -> [u8; 32] {
-    use hkdf::Hkdf;
-    use sha2::Sha256;
-    let hk = Hkdf::<Sha256>::new(Some(CACHE_HKDF_SALT), db_key);
-    let mut key = [0u8; 32];
-    hk.expand(info, &mut key)
-        .expect("HKDF expand for cache key should never fail");
-    key
-}
-
-/// Encrypt cache bytes. Output layout: `[12-byte nonce][ciphertext+tag]`.
-/// Encrypts in place, so caching allocates no extra copy (#915; `tests/attachment_memory.rs`).
-pub fn cache_encrypt(mut plaintext: Vec<u8>, db_key: &[u8], info: &[u8]) -> Result<Vec<u8>> {
-    use rand::RngCore;
-
-    let key = derive_cache_key(db_key, info);
-    let cipher = media_crypto::Aes256Gcm::new(&key);
-    let mut nonce_bytes = [0u8; CACHE_NONCE_LEN];
-    rand::rngs::OsRng.fill_bytes(&mut nonce_bytes);
-
-    // Reserve tag and nonce up front: a realloc would copy the whole buffer.
-    plaintext.reserve_exact(CACHE_NONCE_LEN + TAG_SIZE);
-    cipher
-        .seal_tail(nonce_bytes, &mut plaintext, 0)
-        .map_err(|_| Error::Other(anyhow::anyhow!("media cache encrypt failed")))?;
-
-    // `rotate_right` is an in-place memmove, not a second buffer.
-    plaintext.extend_from_slice(&nonce_bytes);
-    plaintext.rotate_right(CACHE_NONCE_LEN);
-    Ok(plaintext)
-}
-
-/// Decrypt a cache file produced by `cache_encrypt`.
-pub fn cache_decrypt(file_bytes: &[u8], db_key: &[u8], info: &[u8]) -> Result<Vec<u8>> {
-    if file_bytes.len() < CACHE_NONCE_LEN + TAG_SIZE {
-        return Err(Error::Other(anyhow::anyhow!("media cache file too short")));
-    }
-    let (nonce_bytes, ct) = file_bytes.split_at(CACHE_NONCE_LEN);
-    let nonce: [u8; CACHE_NONCE_LEN] = nonce_bytes.try_into().expect("split at the nonce length");
-    let key = derive_cache_key(db_key, info);
-    let cipher = media_crypto::Aes256Gcm::new(&key);
-    // One copy, decrypted in place; the tag's 16 bytes stay as spare capacity.
-    let mut out = ct.to_vec();
-    let n = cipher
-        .open_in_place(nonce, &mut out)
-        .map_err(|_| Error::Other(anyhow::anyhow!("media cache decrypt failed")))?;
-    out.truncate(n);
-    Ok(out)
 }
 
 /// Delete an R2 object via a DS-minted presigned DELETE. A 404 counts as success.
@@ -1257,23 +1219,36 @@ pub(crate) fn encrypt_chunked(data: &[u8], key: &[u8; 32], base_nonce: &[u8; 12]
     out
 }
 
-/// Decrypt ciphertext produced by `encrypt_chunked`. Every chunk's tag is checked before its
-/// bytes are kept, and the first bad chunk fails the whole file.
+/// Decrypt ciphertext produced by `encrypt_chunked`, into a new buffer (tests).
+#[cfg(test)]
 pub(crate) fn decrypt_chunked(ciphertext: &[u8], key: &[u8; 32], base_nonce: &[u8; 12]) -> Result<Vec<u8>> {
+    decrypt_chunked_in_place(ciphertext.to_vec(), key, base_nonce)
+}
+
+/// [`decrypt_chunked`] in the buffer that holds the ciphertext (#2164): each chunk opens where
+/// it lies and moves down over the tags before it, so the plaintext needs no second full-size
+/// buffer. On failure the buffer is wiped before it is dropped.
+pub(crate) fn decrypt_chunked_in_place(mut buf: Vec<u8>, key: &[u8; 32], base_nonce: &[u8; 12]) -> Result<Vec<u8>> {
     let cipher = media_crypto::Aes256Gcm::new(key);
-    let chunk_ct_size = CHUNK_SIZE + TAG_SIZE;
-    let mut out = Vec::with_capacity(ciphertext.len());
-
-    for (i, chunk_ct) in ciphertext.chunks(chunk_ct_size).enumerate() {
-        let start = out.len();
-        out.extend_from_slice(chunk_ct);
-        let n = cipher
-            .open_in_place(stream::chunk_nonce(base_nonce, i as u32), &mut out[start..])
-            .map_err(|_| Error::Other(anyhow::anyhow!("attachment decryption failed (chunk {i})")))?;
-        out.truncate(start + n);
+    let stride = CHUNK_SIZE + TAG_SIZE;
+    let total = buf.len();
+    let mut read = 0;
+    let mut write = 0;
+    let mut i: u32 = 0;
+    while read < total {
+        let end = (read + stride).min(total);
+        let opened = cipher.open_in_place(stream::chunk_nonce(base_nonce, i), &mut buf[read..end]);
+        let Ok(n) = opened else {
+            zeroize::Zeroize::zeroize(&mut buf);
+            return Err(Error::Other(anyhow::anyhow!("attachment decryption failed (chunk {i})")));
+        };
+        buf.copy_within(read..read + n, write);
+        write += n;
+        read = end;
+        i += 1;
     }
-
-    Ok(out)
+    buf.truncate(write);
+    Ok(buf)
 }
 
 fn sha256_bytes(data: &[u8]) -> [u8; 32] {
@@ -1502,7 +1477,7 @@ pub(crate) async fn r2_get_url(
     overlay: Option<&pollis_relay::OverlayHandle>,
     url: &PresignedUrl,
     max_bytes: u64,
-) -> Result<Option<bytes::Bytes>> {
+) -> Result<Option<Vec<u8>>> {
     let mut resp = crate::net::overlay::http_client(overlay)
         .get(url.as_str())
         .send()
@@ -1516,14 +1491,17 @@ pub(crate) async fn r2_get_url(
     if resp.content_length().is_some_and(|n| n > max_bytes) {
         return Ok(None);
     }
-    let mut buf = bytes::BytesMut::new();
+    // Sized once from the stated length (#2164), so the body is not copied as it grows. The
+    // length comes through a presigned URL, so it is clamped to the cap, never trusted past it.
+    let reserve = resp.content_length().unwrap_or(0).min(max_bytes) as usize;
+    let mut buf = Vec::with_capacity(reserve);
     while let Some(chunk) = resp.chunk().await? {
         if buf.len() as u64 + chunk.len() as u64 > max_bytes {
             return Ok(None);
         }
         buf.extend_from_slice(&chunk);
     }
-    Ok(Some(buf.freeze()))
+    Ok(Some(buf))
 }
 
 /// DELETE the object at a presigned URL. A 404 counts as success (already gone).
@@ -1547,14 +1525,53 @@ async fn r2_delete_url(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::Mutex;
 
-    /// `CACHE_DIR_WALKS` is process-global; every cache-sweeping test holds this.
-    static WALK_COUNTER: Mutex<()> = Mutex::new(());
+    /// A first view minus the network (#2164): receive the object in 16 KiB frames, open it,
+    /// write the cache file. Ad hoc, release only:
+    /// `cargo test --release -p pollis-core --lib -- --ignored bench_first_view --nocapture`.
+    #[test]
+    #[ignore]
+    fn bench_first_view() {
+        const MIB: usize = 1024 * 1024;
+        let dir = tempfile::tempdir().unwrap();
+        for size in [MIB, 20 * MIB, 100 * MIB] {
+            let pt: Vec<u8> = (0..size).map(|i| (i % 251) as u8 ^ (i >> 12) as u8).collect();
+            let h = crate::commands::shared_files::sha256(&pt);
+            let (id, ct) = crate::commands::shared_files::seal(&pt, &h);
+            let target = dir.path().join("x.mp4.enc");
+            let mut times = Vec::new();
+            for _ in 0..7 {
+                let t = std::time::Instant::now();
+                let received = bench_receive(&ct);
+                let plain = bench_open(&id, received, &h);
+                bench_write_cache(&target, plain);
+                times.push(t.elapsed());
+            }
+            times.sort();
+            println!("BENCH first view {:>3} MiB: {:.2} ms", size / MIB, times[3].as_secs_f64() * 1e3);
+        }
+    }
+
+    /// `r2_get_url`'s body loop: reserved from the stated length.
+    fn bench_receive(src: &[u8]) -> Vec<u8> {
+        let mut buf = Vec::with_capacity(src.len());
+        for c in src.chunks(16 * 1024) {
+            buf.extend_from_slice(c);
+        }
+        buf
+    }
+
+    fn bench_open(id: &str, ct: Vec<u8>, h: &[u8; 32]) -> Vec<u8> {
+        crate::commands::shared_files::open(id, ct, h).unwrap()
+    }
+
+    fn bench_write_cache(target: &Path, plain: Vec<u8>) {
+        store_cache_file(target, &plain, &[3u8; 32], b"hash").unwrap();
+    }
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     fn serialise_sweeps() -> std::sync::MutexGuard<'static, ()> {
-        WALK_COUNTER.lock().unwrap_or_else(|e| e.into_inner())
+        serialise_cache_tests()
     }
 
     static NEXT_DIR: AtomicU64 = AtomicU64::new(0);

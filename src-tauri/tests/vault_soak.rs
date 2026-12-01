@@ -308,7 +308,7 @@ async fn vault_media_soak() {
                         let wrong_opens = pollis_core::commands::r2::cache_decrypt(&bytes, &wrong, file_id.as_bytes()).is_ok();
                         run.push(Proof::check(
                             "local: media cache entry is encrypted at rest",
-                            v.clean() && bytes.len() as u64 == f.size + 28 && opens && !wrong_opens,
+                            v.clean() && bytes.len() as u64 == pollis_core::commands::r2::cache_file_len(f.size) && opens && !wrong_opens,
                             format!(
                                 "{}: {}; opens with the device DB key: {opens}; with a wrong key: {}",
                                 path.strip_prefix(&world.app_dir).unwrap_or(&path).display(),

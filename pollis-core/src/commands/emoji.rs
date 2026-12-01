@@ -626,7 +626,7 @@ pub async fn get_emoji_url(content_hash: String, state: &Arc<AppState>) -> Resul
     let url = crate::media_server::loopback_url(state, &content_hash).await?;
 
     // A cache hit is served by its file extension; no content type needed.
-    if r2::find_cached_file(&content_hash).is_some() {
+    if r2::is_cached(&content_hash).await {
         return Ok(url);
     }
 
@@ -644,19 +644,7 @@ pub async fn get_emoji_url(content_hash: String, state: &Arc<AppState>) -> Resul
             }
         }
     };
-    let encrypted = r2::cache_encrypt(bytes, &db_key, content_hash.as_bytes())?;
-
-    // Atomic write: a half-written cache file would be served as corrupt.
-    let mut tmp = target.clone();
-    let final_ext = target.extension().and_then(|s| s.to_str()).unwrap_or("enc");
-    tmp.set_extension(format!("{final_ext}.tmp"));
-    crate::private_fs::write_async(&tmp, encrypted)
-        .await
-        .map_err(|e| Error::Other(anyhow::anyhow!("write emoji cache: {e}")))?;
-    if let Err(e) = tokio::fs::rename(&tmp, &target).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(Error::Other(anyhow::anyhow!("rename emoji cache: {e}")));
-    }
+    r2::write_cache_file(&target, bytes, db_key, &content_hash).await?;
     Ok(url)
 }
 
@@ -711,7 +699,7 @@ pub async fn download_verified_emoji(
         )));
     }
     // `Vec::from` moves the `Bytes` allocation when uniquely owned (#915).
-    Ok((Vec::from(bytes), content_type))
+    Ok((bytes, content_type))
 }
 
 /// Apply the #848 use rule to outgoing message text: keep a `<:shortcode:hash>` token

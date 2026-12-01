@@ -508,7 +508,9 @@ rather than by an assertion, which makes them cheap and impossible to skip.
 ## Measuring memory, not guessing (#915)
 
 `pollis-core/tests/attachment_memory.rs` installs a counting `#[global_allocator]`
-and asserts how much `cache_encrypt` allocates for a 16 MiB payload. It needs its
+and asserts what caching costs: sealing a cache file allocates one chunk, reading a 1 MiB
+range of a 64 MiB file allocates the range plus a chunk, and a first-view open allocates no
+second copy of the object (#2164). It needs its
 own process — which an integration test binary already is — so the allocator does
 not perturb anything else.
 
