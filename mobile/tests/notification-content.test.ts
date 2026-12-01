@@ -50,8 +50,11 @@ test("the setting is a radio list, one row per choice, after the permission row"
 test("a radio row is spoken as a radio and selection is not colour alone", () => {
   const row = read("../components/RadioRow.tsx");
   assert.match(row, /accessibilityRole="radio"/);
-  assert.match(row, /accessibilityState=\{\{ checked: selected, selected \}\}/);
-  assert.match(row, /selected \? <Icon\.check/);
+  assert.match(row, /accessibilityState=\{\{ checked: selected, selected[,} ]/);
+  assert.match(row, /selected \? \(?\s*<Icon\.check/);
+  // #2292: a pick that takes time shows a spinner in place of the check and refuses presses.
+  assert.match(row, /busy \? \(\s*<ActivityIndicator/);
+  assert.match(row, /disabled=\{disabled \|\| busy\}/);
   assert.match(row, /fontFamily: selected \? fonts\.bold/);
   // Controls are never bordered (design rule): selection is a fill.
   assert.doesNotMatch(row, /border(Width|Start|Left|Color|Style)/);

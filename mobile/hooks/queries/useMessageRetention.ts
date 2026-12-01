@@ -29,6 +29,7 @@ export function useMessageRetention() {
   });
 
   const set = useMutation({
+    // The row's own press is the feedback; a failed change still plays `error`.
     meta: { haptic: {} },
     mutationFn: async (days: number) => {
       await invoke("set_message_retention", { days });
