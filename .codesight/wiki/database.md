@@ -1911,6 +1911,11 @@ so message history on a device does not grow without limit.
   values are `0` / `30` / `90` / `365`, validated by the Rust core
   (`set_message_retention`). This is **device-local** — it lives in the local
   SQLite DB and is **never synced** to remote/Turso or to the user's other devices.
+  Desktop sets it in Preferences; mobile in Account → Preferences → Local message
+  history (#2292, bridge arms `get_message_retention` / `set_message_retention`,
+  `mobile/hooks/queries/useMessageRetention.ts`). Neither touches the synced
+  preferences blob; `src-tauri/tests/flows/message_retention.rs` pins that two devices of
+  one account keep their own values across a relaunch.
 - **Eviction:** the sweep (`run_message_eviction`, also fired immediately when the
   setting changes) deletes `message` rows whose `received_at` is older than the
   window — except unsent ones (`send_state` set, #1335), which are the only copy of

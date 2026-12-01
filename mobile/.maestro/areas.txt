@@ -148,7 +148,10 @@ mobile/scripts/maestro-share.sh                vault
 # --- Self, settings, search ---
 mobile/app/(tabs)/self.tsx                     search app-update security open-source theme-live-switch
 mobile/components/search/*                     search copy-state
-mobile/app/self/preferences.tsx                profile-prefs notification-content i18n theme-startup
+mobile/app/self/preferences.tsx                profile-prefs notification-content i18n theme-startup message-retention
+mobile/hooks/queries/useMessageRetention.ts    message-retention
+mobile/lib/messageRetention.ts                 message-retention
+mobile/components/RadioRow.tsx                 message-retention notification-content i18n
 mobile/app/self/language.tsx                   i18n locale-smoke
 mobile/components/LanguagePicker.tsx           i18n locale-smoke
 mobile/i18n/*                                  i18n locale-smoke

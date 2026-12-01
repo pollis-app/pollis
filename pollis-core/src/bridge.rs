@@ -1417,6 +1417,15 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let url: String = arg(&args, "url")?;
             ok(crate::commands::link_preview::fetch_link_preview(url, &state()?).await?)
         }
+        // Device-local message retention (#2292): stored in this device's DB only, never synced.
+        "get_message_retention" => {
+            ok(crate::commands::messages::get_message_retention(&state()?).await?)
+        }
+        "set_message_retention" => {
+            let days: i64 = arg(&args, "days")?;
+            crate::commands::messages::set_message_retention(days, &state()?).await?;
+            ok(())
+        }
         "get_link_previews_enabled" => {
             ok(crate::commands::link_preview::get_link_previews_enabled(&state()?).await?)
         }

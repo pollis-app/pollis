@@ -64,6 +64,8 @@ mod link_preview;
 mod lost_messages;
 #[path = "flows/messages.rs"]
 mod messages;
+#[path = "flows/message_retention.rs"]
+mod message_retention;
 #[path = "flows/model.rs"]
 mod model;
 #[path = "flows/outbox.rs"]
