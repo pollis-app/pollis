@@ -896,8 +896,8 @@ pub fn reclaim(conn: &Connection) -> Result<()> {
     checkpoint_truncate(conn)
 }
 
-/// Free pages per step of the background drain (#2176): ~10 ms a step on desktop and ~9 ms on
-/// an emulator (~35 µs a page), so a local-DB mutex hold stays short on a phone too.
+/// Free pages per step of the background drain (#2176): ~10 ms a step on desktop and ~5 ms on
+/// the arm64 emulator, so a local-DB mutex hold stays short on a slower phone too.
 pub const RECLAIM_CHUNK: u32 = 250;
 
 /// Hand up to `max_pages` free pages (all of them for `None`) back to the file system, under
