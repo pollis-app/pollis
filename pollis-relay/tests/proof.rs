@@ -246,6 +246,43 @@ async fn t1_reqwest_through_overlay_to_tls_origin() {
     drop(shim);
 }
 
+/// #2162: through the overlay's `socks5h` path the client still offers HTTP/2 over the inner TLS,
+/// so an origin that speaks it (the DS front door) gets one multiplexed connection.
+#[tokio::test]
+async fn t1b_reqwest_negotiates_h2_through_overlay() {
+    pollis_relay::tls::ensure_crypto_provider();
+    let chain = pollis_relay::tls::generate_issued_chain(ORIGIN_NAME).unwrap();
+    let mut server_cfg = rustls::ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(vec![chain.leaf_cert_der.clone()], chain.leaf_key_der)
+        .unwrap();
+    server_cfg.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_cfg));
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let origin_addr = listener.local_addr().unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        let (tcp, _) = listener.accept().await.unwrap();
+        let tls = acceptor.accept(tcp).await.unwrap();
+        let _ = tx.send(tls.get_ref().1.alpn_protocol().map(<[u8]>::to_vec));
+    });
+
+    let relay = spawn_relay(&[ORIGIN_NAME], &[(ORIGIN_NAME, IpAddr::V4(Ipv4Addr::LOCALHOST))]);
+    let shim = OverlayShim::start(policy(OverlayMode::Strict, &[ORIGIN_NAME], &[]), relay.factory())
+        .await
+        .unwrap();
+    let client = pollis_relay::http::http_client_builder(Some(&shim))
+        .add_root_certificate(reqwest::Certificate::from_der(&chain.ca_der).unwrap())
+        .build()
+        .unwrap();
+    let _ = client
+        .get(format!("https://{ORIGIN_NAME}:{}/", origin_addr.port()))
+        .send()
+        .await;
+    assert_eq!(rx.await.unwrap().as_deref(), Some(&b"h2"[..]), "no HTTP/2 through the overlay");
+    drop(shim);
+}
+
 #[tokio::test]
 async fn t2_rustls_connector_through_overlay() {
     let (origin_addr, ca, _c) = spawn_tls_origin("libsql-connector-shape").await;

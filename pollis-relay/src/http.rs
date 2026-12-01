@@ -119,6 +119,99 @@ mod deadline_tests {
     }
 }
 
+/// #2162: the client offers HTTP/2 in ALPN, so a server that speaks it (the DS front door)
+/// multiplexes every request on one connection, and still falls back to HTTP/1.1 where that is
+/// all the server offers.
+#[cfg(test)]
+mod alpn_tests {
+    use super::*;
+    use std::sync::Arc;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    const NAME: &str = "ds.pollis.test";
+
+    /// One TLS connection on a local port, offering `alpn`; reports what was negotiated and
+    /// answers an HTTP/1.1 request when that is what it is.
+    async fn serve_once(
+        alpn: &[&[u8]],
+    ) -> (std::net::SocketAddr, reqwest::Certificate, tokio::sync::oneshot::Receiver<Option<Vec<u8>>>) {
+        let chain = crate::tls::generate_issued_chain(NAME).expect("test chain");
+        let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .expect("protocol versions")
+        .with_no_client_auth()
+        .with_single_cert(vec![chain.leaf_cert_der.clone()], chain.leaf_key_der)
+        .expect("server cert");
+        config.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        tokio::spawn(async move {
+            let (sock, _) = listener.accept().await.expect("accept");
+            let mut tls = acceptor.accept(sock).await.expect("handshake");
+            let negotiated = tls.get_ref().1.alpn_protocol().map(<[u8]>::to_vec);
+            let h1 = negotiated.as_deref() == Some(&b"http/1.1"[..]) || negotiated.is_none();
+            let _ = tx.send(negotiated);
+            if h1 {
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 1024];
+                while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = tls.read(&mut chunk).await.expect("read request");
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                }
+                let _ = tls
+                    .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok")
+                    .await;
+                let _ = tls.shutdown().await;
+            }
+        });
+        let ca = reqwest::Certificate::from_der(&chain.ca_der).expect("ca");
+        (addr, ca, rx)
+    }
+
+    fn client(addr: std::net::SocketAddr, ca: reqwest::Certificate) -> reqwest::Client {
+        http_client_builder(None)
+            .add_root_certificate(ca)
+            .resolve(NAME, addr)
+            .build()
+            .expect("client")
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_server_that_speaks_h2_gets_h2() {
+        let (addr, ca, negotiated) = serve_once(&[b"h2", b"http/1.1"]).await;
+        let _ = client(addr, ca)
+            .get(format!("https://{NAME}:{}/", addr.port()))
+            .send()
+            .await;
+        assert_eq!(
+            negotiated.await.expect("server saw the handshake").as_deref(),
+            Some(&b"h2"[..]),
+            "the client did not offer HTTP/2"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_server_that_speaks_only_http1_still_answers() {
+        let (addr, ca, negotiated) = serve_once(&[b"http/1.1"]).await;
+        let resp = client(addr, ca)
+            .get(format!("https://{NAME}:{}/", addr.port()))
+            .send()
+            .await
+            .expect("an HTTP/1.1-only server must still be reachable");
+        assert_eq!(resp.version(), reqwest::Version::HTTP_11);
+        assert_eq!(resp.status(), 200);
+        assert_eq!(resp.text().await.expect("body"), "ok");
+        assert_eq!(negotiated.await.expect("server saw the handshake").as_deref(), Some(&b"http/1.1"[..]));
+    }
+}
+
 #[cfg(test)]
 mod seam_tests {
     use std::path::{Path, PathBuf};
