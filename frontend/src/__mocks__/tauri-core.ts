@@ -1345,8 +1345,18 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'list_known_accounts':
       return { accounts: preload.knownAccounts ?? [], active_user_id: store.session?.id ?? null };
 
+    // Retention (#2176): a change returns once the core has deleted and handed the space back,
+    // which `retentionSaveDelayMs` stands in for.
     case 'get_message_retention':
-      return 0;
+      return (window as unknown as { __retentionDays?: number }).__retentionDays ?? 0;
+
+    case 'set_message_retention': {
+      const delay = (preload.retentionSaveDelayMs as number | undefined) ?? 0;
+      return new Promise((resolve) => setTimeout(() => {
+        (window as unknown as { __retentionDays?: number }).__retentionDays = args.days as number;
+        resolve(null);
+      }, delay));
+    }
 
     case 'list_peer_verifications':
       return [...verifiedPeers].map((id) => ({

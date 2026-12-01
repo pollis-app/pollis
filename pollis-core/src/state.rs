@@ -460,6 +460,8 @@ impl AppState {
         }
         // Spawned (#850): indexing scales with the corpus and must not delay sign-in.
         spawn_search_index_maintenance(self.local_db.clone());
+        // Spawned (#2176): the pages retention freed go back to the disk off the unlock path.
+        spawn_free_page_reclaim(self.local_db.clone());
         // Per-user media cache: each client's db_key only decrypts its own entries.
         crate::commands::r2::set_cache_user(Some(user_id));
         Ok(mls_empty)
@@ -631,6 +633,54 @@ fn spawn_search_index_maintenance(local_db: Arc<Mutex<Option<LocalDb>>>) {
     });
 }
 
+/// Give the local DB's free pages back to the file system in short steps, so the file shrinks
+/// after retention deletes messages without delaying unlock or blocking a send (#2176).
+///
+/// Each step holds the local-DB mutex for one [`crate::db::local::RECLAIM_CHUNK`]; the WAL is
+/// truncated once at the end, which is when the file on disk actually gets smaller.
+pub(crate) fn spawn_free_page_reclaim(local_db: Arc<Mutex<Option<LocalDb>>>) {
+    tokio::spawn(async move {
+        let started = std::time::Instant::now();
+        let mut freed = 0u64;
+        loop {
+            let guard = local_db.lock().await;
+            let Some(db) = guard.as_ref() else {
+                return;
+            };
+            let pending = match crate::db::local::free_page_count(db.conn()) {
+                Ok(n) => n,
+                Err(e) => {
+                    crate::diag!("[db] free-page count unreadable (non-fatal): {e}");
+                    return;
+                }
+            };
+            if pending == 0 {
+                if freed > 0 {
+                    if let Err(e) = crate::db::local::checkpoint_truncate(db.conn()) {
+                        crate::diag!("[db] checkpoint after reclaim failed (non-fatal): {e}");
+                    }
+                    crate::diag!(
+                        "[db] returned {freed} free page(s) to the disk in {}ms",
+                        started.elapsed().as_millis()
+                    );
+                }
+                return;
+            }
+            match crate::db::local::reclaim_free_pages(db.conn(), Some(crate::db::local::RECLAIM_CHUNK)) {
+                // Not INCREMENTAL (a conversion that failed): nothing to step.
+                Ok(0) => return,
+                Ok(n) => freed += n,
+                Err(e) => {
+                    crate::diag!("[db] free-page reclaim failed (non-fatal): {e}");
+                    return;
+                }
+            }
+            drop(guard);
+            tokio::task::yield_now().await;
+        }
+    });
+}
+
 #[cfg(test)]
 mod guard_lifetime_tests {
     use std::path::{Path, PathBuf};
@@ -752,4 +802,43 @@ mod guard_lifetime_tests {
 pub struct RevokedDevice {
     pub user_id: String,
     pub device_id: String,
+}
+
+#[cfg(test)]
+mod free_page_reclaim_tests {
+    use super::*;
+
+    /// #2176: the background drain hands every free page back, in chunks, and leaves the
+    /// local-DB mutex free between them.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_background_drain_empties_the_freelist() {
+        let db = LocalDb::open_in_memory().expect("db");
+        for i in 0..800 {
+            db.conn()
+                .execute(
+                    "INSERT INTO message (id, conversation_id, sender_id, ciphertext, sent_at)
+                     VALUES (?1, 'c', 's', zeroblob(3000), '2024-01-01T00:00:00Z')",
+                    rusqlite::params![format!("m{i}")],
+                )
+                .expect("insert");
+        }
+        db.conn().execute("DELETE FROM message", []).expect("delete");
+        let free = crate::db::local::free_page_count(db.conn()).expect("count");
+        assert!(free > crate::db::local::RECLAIM_CHUNK as i64, "premise: more than one chunk ({free})");
+
+        let local_db = Arc::new(Mutex::new(Some(db)));
+        spawn_free_page_reclaim(local_db.clone());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let left = {
+                let guard = local_db.lock().await;
+                crate::db::local::free_page_count(guard.as_ref().expect("db").conn()).expect("count")
+            };
+            if left == 0 {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "drain stalled with {left} free pages");
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    }
 }
