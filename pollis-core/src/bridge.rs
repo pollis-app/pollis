@@ -169,6 +169,9 @@ async fn init_pollis_inner(config_json: String) -> Result<(), BridgeError> {
             if let Err(e) = crate::diag::init(&log_dir) {
                 crate::diag!("[diag] could not open the diagnostics log: {e}");
             }
+            // The encrypted media cache (#2166), as desktop keeps it: per user, sealed under the
+            // PIN-sealed DB key, inside the data dir (excluded from backup on iOS).
+            crate::commands::r2::set_media_cache_dir(crate::db::local::dirs_path().join("media-cache"));
             // #2233: a build whose sqlite3 is not SQLCipher would keep an unencrypted database.
             crate::db::local::require_sqlcipher()?;
             // Without both R2 origins every attachment is unavailable; refuse by name.
@@ -1786,38 +1789,40 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             ok(format!("file://{}", path.display()))
         }
 
-        // No loopback server on mobile: decrypt to a sandbox file; the JS side unlinks it on last release.
+        // No loopback server on mobile: decrypt to a sandbox file; the JS side unlinks it on last
+        // release. From the encrypted on-disk cache when it holds the file (#2166).
         "get_media_path" => {
             let r2_key: String = arg(&args, "r2Key")?;
             let content_hash: String = arg(&args, "contentHash")?;
             let sha256: String = arg(&args, "sha256")?;
             let key_scope: crate::commands::r2::AttachmentKeyScope = arg(&args, "keyScope")?;
+            let content_type: String = arg(&args, "contentType").unwrap_or_default();
             let dest_dir: String = arg(&args, "destDir")?;
             let dir = dest_dir.strip_prefix("file://").unwrap_or(&dest_dir);
-            // This failure renders as "Image unavailable", so log the reason to diagnostics.
-            let bytes =
-                match crate::commands::r2::download_media(
-                    r2_key,
-                    content_hash.clone(),
-                    sha256,
-                    key_scope,
-                    &state()?,
-                )
-                .await
-                {
-                    Ok(bytes) => bytes,
-                    Err(e) => {
-                        crate::diag!("[media] get_media_path {content_hash} failed: {e}");
-                        return Err(e.into());
-                    }
-                };
             crate::private_fs::create_dir_all(std::path::Path::new(dir))
                 .map_err(|e| BridgeError::Bridge(format!("create media dir: {e}")))?;
             let path = std::path::Path::new(dir).join(&content_hash);
-            crate::private_fs::write_async(&path, bytes)
-                .await
-                .map_err(|e| BridgeError::Bridge(format!("write media file: {e}")))?;
-            ok(format!("file://{}", path.display()))
+            // This failure renders as "Image unavailable", so log the reason to diagnostics.
+            match crate::commands::r2::media_to_file(
+                r2_key,
+                content_hash.clone(),
+                &content_type,
+                sha256,
+                key_scope,
+                &path,
+                &state()?,
+            )
+            .await
+            {
+                Ok(from_cache) => {
+                    crate::diag!("[media] get_media_path: {}", if from_cache { "from the cache" } else { "downloaded" });
+                    ok(format!("file://{}", path.display()))
+                }
+                Err(e) => {
+                    crate::diag!("[media] get_media_path {content_hash} failed: {e}");
+                    Err(e.into())
+                }
+            }
         }
 
         _ => Err(BridgeError::Bridge(format!(

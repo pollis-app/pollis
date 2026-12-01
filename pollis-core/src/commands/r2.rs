@@ -1236,42 +1236,108 @@ pub async fn get_media_url(
         return Ok(String::new());
     }
 
-    let dir = media_cache_dir()?;
-    if let Err(e) = crate::private_fs::create_dir_all(&dir) {
-        in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
-        return Err(Error::Other(anyhow::anyhow!("create cache dir: {e}")));
-    }
+    let stored = cache_put(state, &target, &content_hash, bytes).await;
+    in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
+    stored.map(|_| url)
+}
 
-    // Encrypt before writing.
-    let db_key = {
-        let guard = state.unlock.lock().await;
-        match guard.as_ref() {
-            Some(u) => u.db_key.to_vec(),
-            None => {
-                in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
-                return Err(Error::Other(anyhow::anyhow!(
-                    "cannot cache media without an active unlock"
-                )));
-            }
-        }
-    };
-    // Evict first so the cache never peaks above the cap.
+/// The db key of the unlocked user, which every cache file is sealed under.
+async fn cache_db_key(state: &Arc<AppState>) -> Result<zeroize::Zeroizing<Vec<u8>>> {
+    match state.unlock.lock().await.as_ref() {
+        Some(u) => Ok(zeroize::Zeroizing::new(u.db_key.to_vec())),
+        None => Err(Error::Other(anyhow::anyhow!("cannot use the media cache without an active unlock"))),
+    }
+}
+
+/// Store checked plaintext `bytes` of `content_hash` as the cache file `target`: room made
+/// first so the cache never peaks above its cap, then sealed a chunk at a time (#2164).
+async fn cache_put(state: &Arc<AppState>, target: &Path, content_hash: &str, bytes: Vec<u8>) -> Result<()> {
+    let dir = media_cache_dir()?;
+    crate::private_fs::create_dir_all(&dir).map_err(|e| Error::Other(anyhow::anyhow!("create cache dir: {e}")))?;
+    let db_key = cache_db_key(state).await?;
     let new_size = cache_file_len(bytes.len() as u64);
-    let total = cache_total_bytes();
-    if total.saturating_add(new_size) > MEDIA_CACHE_MAX_BYTES {
+    if cache_total_bytes().saturating_add(new_size) > MEDIA_CACHE_MAX_BYTES {
         enforce_cache_cap_to(&dir, MEDIA_CACHE_MAX_BYTES.saturating_sub(new_size));
     }
+    write_cache_file(target, bytes, db_key.to_vec(), content_hash).await?;
+    enforce_cache_cap(&dir);
+    Ok(())
+}
 
-    // Sealed a chunk at a time straight from the opened buffer (#2164).
-    if let Err(e) = write_cache_file(&target, bytes, db_key, &content_hash).await {
-        in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
-        return Err(e);
+/// Write an attachment's plaintext to `dest`, for mobile's `get_media_path` (#2166), which
+/// has no loopback server. From the encrypted cache when it holds the file: each chunk's tag is
+/// checked as it is written, and no request is made. Otherwise downloaded (name, every tag and
+/// the plaintext digest checked, as always), written, and cached for the next view. A cache file
+/// that does not open is evicted and the object fetched again. Returns whether the cache served it.
+pub async fn media_to_file(
+    r2_key: String,
+    content_hash: String,
+    content_type: &str,
+    sha256: String,
+    scope: AttachmentKeyScope,
+    dest: &Path,
+    state: &Arc<AppState>,
+) -> Result<bool> {
+    let target = cache_file_path(&content_hash, content_type).ok();
+    if let Some(target) = target.as_ref() {
+        if cached_and_valid(target).await {
+            if let Ok(db_key) = cache_db_key(state).await {
+                let (src, out, info) = (target.clone(), dest.to_path_buf(), content_hash.clone());
+                let copied = tokio::task::spawn_blocking(move || cache_file_to(&src, &out, &db_key, info.as_bytes()))
+                    .await
+                    .map_err(|e| Error::Other(anyhow::anyhow!("cache read task: {e}")))
+                    .and_then(|r| r);
+                match copied {
+                    Ok(()) => {
+                        // Fresh for the LRU.
+                        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(target) {
+                            let _ = f.set_modified(std::time::SystemTime::now());
+                        }
+                        return Ok(true);
+                    }
+                    Err(e) => {
+                        crate::diag!("[media] cache entry for {content_hash} did not open, fetching again: {e}");
+                        let _ = std::fs::remove_file(target);
+                    }
+                }
+            }
+        }
     }
 
-    enforce_cache_cap(&dir);
+    let bytes = download_media(r2_key, content_hash.clone(), sha256, scope, state).await?;
+    let out = dest.to_path_buf();
+    let bytes = tokio::task::spawn_blocking(move || crate::private_fs::write(&out, &bytes).map(|()| bytes))
+        .await
+        .map_err(|e| Error::Other(anyhow::anyhow!("media write task: {e}")))?
+        .map_err(|e| Error::Other(anyhow::anyhow!("write media file: {e}")))?;
+    if let Some(target) = target.filter(|_| fits_media_cache(bytes.len() as u64)) {
+        // The file is already the caller's; a cache that cannot be written only costs a refetch.
+        if let Err(e) = cache_put(state, &target, &content_hash, bytes).await {
+            crate::diag!("[media] could not cache {content_hash}: {e}");
+        }
+    }
+    Ok(false)
+}
 
-    in_flight().lock().expect("in-flight map poisoned").remove(&content_hash);
-    Ok(url)
+/// Decrypt cache file `src` into a new file `dest`, a chunk at a time, every tag checked before
+/// its bytes are written. On failure `dest` is removed. Blocking.
+fn cache_file_to(src: &Path, dest: &Path, db_key: &[u8], info: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let result = (|| -> Result<()> {
+        let mut reader = open_cache_file(src, db_key, info)?;
+        let file = crate::private_fs::create_file(dest).map_err(|e| Error::Other(anyhow::anyhow!("create media file: {e}")))?;
+        let mut out = std::io::BufWriter::with_capacity(1024 * 1024, file);
+        let mut chunk = zeroize::Zeroizing::new(Vec::new());
+        for i in 0..reader.chunks() {
+            reader.read_chunk(i, &mut chunk)?;
+            out.write_all(&chunk).map_err(|e| Error::Other(anyhow::anyhow!("write media file: {e}")))?;
+        }
+        out.flush().map_err(|e| Error::Other(anyhow::anyhow!("write media file: {e}")))
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(dest);
+    }
+    result
 }
 
 /// Delete an R2 object via a DS-minted presigned DELETE. A 404 counts as success.
