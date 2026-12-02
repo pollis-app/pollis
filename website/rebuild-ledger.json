@@ -975,6 +975,46 @@
       "run_url": "https://github.com/pollis-app/pollis/actions/runs/31631140154",
       "classification": null,
       "evidence": null
+    },
+    {
+      "tag": "v1.9.0",
+      "conclusion": "skipped",
+      "created_at": "2026-08-12T19:06:01Z",
+      "event": "workflow_run",
+      "run_id": "31630974720",
+      "run_url": "https://github.com/pollis-app/pollis/actions/runs/31630974720",
+      "classification": null,
+      "evidence": null
+    },
+    {
+      "tag": "v1.8.5",
+      "conclusion": "success",
+      "created_at": "2026-08-11T05:03:20Z",
+      "event": "workflow_run",
+      "run_id": "31460411482",
+      "run_url": "https://github.com/pollis-app/pollis/actions/runs/31460411482",
+      "classification": null,
+      "evidence": null
+    },
+    {
+      "tag": "v1.8.5",
+      "conclusion": "success",
+      "created_at": "2026-08-10T13:16:27Z",
+      "event": "workflow_run",
+      "run_id": "31392058335",
+      "run_url": "https://github.com/pollis-app/pollis/actions/runs/31392058335",
+      "classification": null,
+      "evidence": null
+    },
+    {
+      "tag": "v1.8.4",
+      "conclusion": "success",
+      "created_at": "2026-08-10T06:18:25Z",
+      "event": "workflow_dispatch",
+      "run_id": "31361471279",
+      "run_url": "https://github.com/pollis-app/pollis/actions/runs/31361471279",
+      "classification": null,
+      "evidence": null
     }
   ]
 }
