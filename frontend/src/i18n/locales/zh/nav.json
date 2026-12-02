@@ -81,9 +81,11 @@
   "panel": {
     "thread": "话题",
     "details": "详情",
+    "chat": "聊天",
     "ariaLabel": "对话详情",
     "closeThread": "关闭话题面板（{{shortcut}}）",
     "closeDetails": "关闭详情面板（{{shortcut}}）",
+    "closeChat": "关闭聊天面板（{{shortcut}}）",
     "resize": "调整详情面板宽度（拖动；双击重置）"
   },
   "members": {
@@ -132,7 +134,8 @@
     "moderateBody": "这条消息及其附件将对频道中的所有人移除。",
     "cancel": "取消删除",
     "deleting": "删除中…",
-    "remove": "移除"
+    "remove": "移除",
+    "failed": "无法删除该消息。请重试。"
   },
   "update": {
     "preparing": "正在准备更新…",

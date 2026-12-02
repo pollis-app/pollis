@@ -45,6 +45,10 @@
     "replyCount_other": "{{count}} 条回复"
   },
   "receipts": {
+    "delivered": "已送达",
+    "read": "已读",
+    "readAt": "{{time}} 已读",
+    "readUpTo": "{{name}} 已读到这里",
     "readByEveryone": "所有人均已读",
     "readByCount_other": "{{total}} 人中 {{count}} 人已读",
     "deliveredCount_other": "{{total}} 人中已送达 {{count}} 人"
@@ -54,7 +58,10 @@
     "unknownAuthor": "未知",
     "blockedAuthor": "已屏蔽的用户",
     "blockedBody": "已屏蔽",
-    "blockedBodyTerminal": "[已屏蔽]"
+    "blockedBodyTerminal": "[已屏蔽]",
+    "newMessages_other": "{{count}} 条新消息",
+    "newMessagesTerminal_other": "[{{count}} 条新消息]",
+    "newMessagesHint": "跳到最新消息"
   },
   "replyBar": {
     "replyingTo": "正在回复 <name>{{name}}</name>",

@@ -19,7 +19,11 @@
     "pin": "項目をピン留め",
     "unpin": "項目のピン留めを解除",
     "edit": "項目を編集",
-    "delete": "項目を削除"
+    "delete": "項目を削除",
+    "queued": "保存中…",
+    "notSaved": "未保存",
+    "retry": "再試行",
+    "discard": "破棄"
   },
   "edit": {
     "heading": "項目を編集",

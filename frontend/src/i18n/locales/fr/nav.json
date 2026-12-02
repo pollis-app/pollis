@@ -85,9 +85,11 @@
   "panel": {
     "thread": "Fil",
     "details": "Détails",
+    "chat": "Discussion",
     "ariaLabel": "Détails de la conversation",
     "closeThread": "Fermer le panneau de fil ({{shortcut}})",
     "closeDetails": "Fermer le panneau de détails ({{shortcut}})",
+    "closeChat": "Fermer le panneau de discussion ({{shortcut}})",
     "resize": "Redimensionner le panneau de détails (glisser ; double-clic pour réinitialiser)"
   },
   "members": {
@@ -138,7 +140,8 @@
     "moderateBody": "Ce message et ses pièces jointes seront retirés pour tous les membres du canal.",
     "cancel": "Annuler la suppression",
     "deleting": "Suppression…",
-    "remove": "Retirer"
+    "remove": "Retirer",
+    "failed": "Impossible de supprimer ce message. Réessayez."
   },
   "update": {
     "preparing": "Préparation de la mise à jour…",

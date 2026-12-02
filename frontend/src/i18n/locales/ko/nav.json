@@ -86,9 +86,11 @@
   "panel": {
     "thread": "스레드",
     "details": "세부 정보",
+    "chat": "채팅",
     "ariaLabel": "대화 세부 정보",
     "closeThread": "스레드 패널 닫기 ({{shortcut}})",
     "closeDetails": "세부 정보 패널 닫기 ({{shortcut}})",
+    "closeChat": "채팅 패널 닫기 ({{shortcut}})",
     "resize": "세부 정보 패널 크기 조절 (드래그, 더블 클릭하면 초기화)"
   },
   "members": {
@@ -137,7 +139,8 @@
     "moderateBody": "채널의 모든 사람에게서 이 메시지와 첨부 파일이 제거됩니다.",
     "cancel": "삭제 취소",
     "deleting": "삭제 중…",
-    "remove": "제거"
+    "remove": "제거",
+    "failed": "메시지를 삭제하지 못했습니다. 다시 시도하세요."
   },
   "update": {
     "preparing": "업데이트 준비 중…",

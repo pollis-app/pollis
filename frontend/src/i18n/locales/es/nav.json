@@ -85,9 +85,11 @@
   "panel": {
     "thread": "Hilo",
     "details": "Detalles",
+    "chat": "Chat",
     "ariaLabel": "Detalles de la conversación",
     "closeThread": "Cerrar el panel de hilo ({{shortcut}})",
     "closeDetails": "Cerrar el panel de detalles ({{shortcut}})",
+    "closeChat": "Cerrar el panel de chat ({{shortcut}})",
     "resize": "Redimensionar el panel de detalles (arrastra; doble clic para restablecer)"
   },
   "members": {
@@ -138,7 +140,8 @@
     "moderateBody": "Este mensaje y sus adjuntos se quitarán para todo el mundo en el canal.",
     "cancel": "Cancelar la eliminación",
     "deleting": "Eliminando…",
-    "remove": "Quitar"
+    "remove": "Quitar",
+    "failed": "No se pudo eliminar ese mensaje. Inténtalo de nuevo."
   },
   "update": {
     "preparing": "Preparando la actualización…",

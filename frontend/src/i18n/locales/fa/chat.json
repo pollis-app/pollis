@@ -54,6 +54,10 @@
     "replyCount_other": "{{count}} پاسخ"
   },
   "receipts": {
+    "delivered": "تحویل شد",
+    "read": "خوانده شد",
+    "readAt": "خوانده شد {{time}}",
+    "readUpTo": "{{name}} تا اینجا را خوانده است",
     "readByEveryone": "خوانده‌شده توسط همه",
     "readByCount_one": "خوانده‌شده توسط {{count}} از {{total}}",
     "readByCount_other": "خوانده‌شده توسط {{count}} از {{total}}",
@@ -65,7 +69,12 @@
     "unknownAuthor": "ناشناس",
     "blockedAuthor": "کاربر مسدود",
     "blockedBody": "مسدود",
-    "blockedBodyTerminal": "[مسدود]"
+    "blockedBodyTerminal": "[مسدود]",
+    "newMessages_one": "{{count}} پیام جدید",
+    "newMessages_other": "{{count}} پیام جدید",
+    "newMessagesTerminal_one": "[{{count}} پیام جدید]",
+    "newMessagesTerminal_other": "[{{count}} پیام جدید]",
+    "newMessagesHint": "رفتن به جدیدترین پیام"
   },
   "replyBar": {
     "replyingTo": "در پاسخ به <name>{{name}}</name>",

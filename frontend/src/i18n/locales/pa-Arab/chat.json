@@ -54,6 +54,10 @@
     "replyCount_other": "{{count}} جواب"
   },
   "receipts": {
+    "delivered": "پہنچ گیا",
+    "read": "پڑھیا گیا",
+    "readAt": "{{time}} نوں پڑھیا",
+    "readUpTo": "{{name}} نے ایتھے تک پڑھ لیا اے",
     "readByEveryone": "سب نے پڑھ لیا",
     "readByCount_one": "{{total}} وچوں {{count}} نے پڑھیا",
     "readByCount_other": "{{total}} وچوں {{count}} نے پڑھیا",
@@ -65,7 +69,12 @@
     "unknownAuthor": "انجان",
     "blockedAuthor": "بلاک کیتا یوزر",
     "blockedBody": "بلاک",
-    "blockedBodyTerminal": "[بلاک]"
+    "blockedBodyTerminal": "[بلاک]",
+    "newMessages_one": "{{count}} نواں سنیہا",
+    "newMessages_other": "{{count}} نویں سنیہے",
+    "newMessagesTerminal_one": "[{{count}} نواں سنیہا]",
+    "newMessagesTerminal_other": "[{{count}} نویں سنیہے]",
+    "newMessagesHint": "سب توں نویں سنیہے تے جاؤ"
   },
   "replyBar": {
     "replyingTo": "<name>{{name}}</name> نوں جواب",

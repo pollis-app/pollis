@@ -19,7 +19,11 @@
     "pin": "Phina okufakiwe",
     "unpin": "Susa ukuphina okufakiwe",
     "edit": "Hlela okufakiwe",
-    "delete": "Susa okufakiwe"
+    "delete": "Susa okufakiwe",
+    "queued": "Iyalondoloza…",
+    "notSaved": "Akulondoloziwe",
+    "retry": "Zama futhi",
+    "discard": "Lahla"
   },
   "edit": {
     "heading": "Hlela okufakiwe",

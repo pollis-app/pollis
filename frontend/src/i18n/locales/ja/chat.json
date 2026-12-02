@@ -52,6 +52,10 @@
     "replyCount_other": "{{count}}件の返信"
   },
   "receipts": {
+    "delivered": "配信済み",
+    "read": "既読",
+    "readAt": "{{time}} に既読",
+    "readUpTo": "{{name}} はここまで読みました",
     "readByEveryone": "全員が既読",
     "readByCount_other": "{{total}}人中{{count}}人が既読",
     "deliveredCount_other": "{{total}}人中{{count}}人に配信済み"
@@ -61,7 +65,10 @@
     "unknownAuthor": "不明",
     "blockedAuthor": "ブロックしたユーザー",
     "blockedBody": "ブロック済み",
-    "blockedBodyTerminal": "[ブロック済み]"
+    "blockedBodyTerminal": "[ブロック済み]",
+    "newMessages_other": "新着メッセージ {{count}} 件",
+    "newMessagesTerminal_other": "[新着メッセージ {{count}} 件]",
+    "newMessagesHint": "最新のメッセージへ移動"
   },
   "replyBar": {
     "replyingTo": "<name>{{name}}</name>に返信中",

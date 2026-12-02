@@ -52,6 +52,10 @@
     "replyCount_other": "ìfèsì {{count}}"
   },
   "receipts": {
+    "delivered": "Ó ti dé",
+    "read": "A ti kà á",
+    "readAt": "A kà á ní {{time}}",
+    "readUpTo": "{{name}} ti kà á dé ibí",
     "readByEveryone": "Gbogbo ènìyàn ti kà á",
     "readByCount_other": "{{count}} nínú {{total}} ti kà á",
     "deliveredCount_other": "Ó ti dé ọ̀dọ̀ {{count}} nínú {{total}}"
@@ -61,7 +65,10 @@
     "unknownAuthor": "Àìmọ̀",
     "blockedAuthor": "olùmúlò tí a dènà",
     "blockedBody": "A ti dènà",
-    "blockedBodyTerminal": "[a ti dènà]"
+    "blockedBodyTerminal": "[a ti dènà]",
+    "newMessages_other": "Ìfiránṣẹ́ tuntun {{count}}",
+    "newMessagesTerminal_other": "[Ìfiránṣẹ́ tuntun {{count}}]",
+    "newMessagesHint": "Lọ sí ìfiránṣẹ́ tó jẹ́ tuntun jù"
   },
   "replyBar": {
     "replyingTo": "ò ń fèsì sí <name>{{name}}</name>",

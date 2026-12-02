@@ -54,6 +54,10 @@
     "replyCount_other": "{{count}} जवाब"
   },
   "receipts": {
+    "delivered": "डिलीवर हुआ",
+    "read": "पढ़ा गया",
+    "readAt": "{{time}} पर पढ़ा गया",
+    "readUpTo": "{{name}} ने यहां तक पढ़ लिया है",
     "readByEveryone": "सभी ने पढ़ लिया",
     "readByCount_one": "{{total}} में से {{count}} ने पढ़ा",
     "readByCount_other": "{{total}} में से {{count}} ने पढ़ा",
@@ -65,7 +69,12 @@
     "unknownAuthor": "अनजान",
     "blockedAuthor": "ब्लॉक किया गया यूज़र",
     "blockedBody": "ब्लॉक किया गया",
-    "blockedBodyTerminal": "[ब्लॉक किया गया]"
+    "blockedBodyTerminal": "[ब्लॉक किया गया]",
+    "newMessages_one": "{{count}} नया मैसेज",
+    "newMessages_other": "{{count}} नए मैसेज",
+    "newMessagesTerminal_one": "[{{count}} नया मैसेज]",
+    "newMessagesTerminal_other": "[{{count}} नए मैसेज]",
+    "newMessagesHint": "सबसे नए मैसेज पर जाएं"
   },
   "replyBar": {
     "replyingTo": "<name>{{name}}</name> को जवाब दे रहे हैं",

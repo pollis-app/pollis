@@ -19,7 +19,11 @@
     "pin": "Bana kipengee",
     "unpin": "Banua kipengee",
     "edit": "Hariri kipengee",
-    "delete": "Futa kipengee"
+    "delete": "Futa kipengee",
+    "queued": "Inahifadhi…",
+    "notSaved": "Haijahifadhiwa",
+    "retry": "Jaribu tena",
+    "discard": "Tupa"
   },
   "edit": {
     "heading": "Hariri kipengee",

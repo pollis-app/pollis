@@ -54,6 +54,10 @@
     "replyCount_other": "amsoshi {{count}}"
   },
   "receipts": {
+    "delivered": "Ya isa",
+    "read": "An karanta",
+    "readAt": "An karanta {{time}}",
+    "readUpTo": "{{name}} ya karanta har nan",
     "readByEveryone": "Kowa ya karanta",
     "readByCount_one": "{{count}} cikin {{total}} sun karanta",
     "readByCount_other": "{{count}} cikin {{total}} sun karanta",
@@ -65,7 +69,12 @@
     "unknownAuthor": "Ba a sani ba",
     "blockedAuthor": "mai amfani da aka toshe",
     "blockedBody": "An toshe",
-    "blockedBodyTerminal": "[an toshe]"
+    "blockedBodyTerminal": "[an toshe]",
+    "newMessages_one": "Sabon saƙo {{count}}",
+    "newMessages_other": "Sababbin saƙonni {{count}}",
+    "newMessagesTerminal_one": "[Sabon saƙo {{count}}]",
+    "newMessagesTerminal_other": "[Sababbin saƙonni {{count}}]",
+    "newMessagesHint": "Je zuwa saƙo mafi sabo"
   },
   "replyBar": {
     "replyingTo": "ana amsa wa <name>{{name}}</name>",

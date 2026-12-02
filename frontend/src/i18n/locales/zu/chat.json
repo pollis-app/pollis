@@ -54,6 +54,10 @@
     "replyCount_other": "izimpendulo ezingu-{{count}}"
   },
   "receipts": {
+    "delivered": "Kufikile",
+    "read": "Kufundiwe",
+    "readAt": "Kufundwe ngo-{{time}}",
+    "readUpTo": "U-{{name}} ufunde kwaze kwaba lapha",
     "readByEveryone": "Kufundwe yibo bonke",
     "readByCount_one": "Kufundwe ngu-{{count}} kwabangu-{{total}}",
     "readByCount_other": "Kufundwe ngabangu-{{count}} kwabangu-{{total}}",
@@ -65,7 +69,12 @@
     "unknownAuthor": "Akaziwa",
     "blockedAuthor": "umsebenzisi ovinjiwe",
     "blockedBody": "Kuvinjiwe",
-    "blockedBodyTerminal": "[kuvinjiwe]"
+    "blockedBodyTerminal": "[kuvinjiwe]",
+    "newMessages_one": "Umlayezo omusha ongu-{{count}}",
+    "newMessages_other": "Imilayezo emisha engu-{{count}}",
+    "newMessagesTerminal_one": "[Umlayezo omusha ongu-{{count}}]",
+    "newMessagesTerminal_other": "[Imilayezo emisha engu-{{count}}]",
+    "newMessagesHint": "Iya kumlayezo wakamuva"
   },
   "replyBar": {
     "replyingTo": "uphendula u-<name>{{name}}</name>",
