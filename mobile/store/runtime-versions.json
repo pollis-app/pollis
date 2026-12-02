@@ -612,6 +612,27 @@
       "version": "1.0.44",
       "commit": "8669d23c629f42e0d06606128c813092bb147dde",
       "runtimeVersion": "00b221ab2fe91fb04f3fc31b40939a57e50e4242"
+    },
+    {
+      "platform": "ios",
+      "channel": "app-store",
+      "version": "1.0.45",
+      "commit": "58e6054924751f75cb5a37fca510403d643fb131",
+      "runtimeVersion": "0b68c903f2159635b4e9e62c988934c1b1208c59"
+    },
+    {
+      "platform": "android",
+      "channel": "play",
+      "version": "1.0.45",
+      "commit": "58e6054924751f75cb5a37fca510403d643fb131",
+      "runtimeVersion": "98ea62ae6f9097a842a99a1b0fcbba414dc4b492"
+    },
+    {
+      "platform": "android",
+      "channel": "sideload",
+      "version": "1.0.45",
+      "commit": "58e6054924751f75cb5a37fca510403d643fb131",
+      "runtimeVersion": "98ea62ae6f9097a842a99a1b0fcbba414dc4b492"
     }
   ]
 }
