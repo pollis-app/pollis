@@ -54,6 +54,10 @@
     "replyCount_other": "{{count}} రిప్లైలు"
   },
   "receipts": {
+    "delivered": "చేరింది",
+    "read": "చదివారు",
+    "readAt": "{{time}}కి చదివారు",
+    "readUpTo": "{{name}} ఇక్కడి వరకు చదివారు",
     "readByEveryone": "అందరూ చదివారు",
     "readByCount_one": "{{total}}లో {{count}} మంది చదివారు",
     "readByCount_other": "{{total}}లో {{count}} మంది చదివారు",
@@ -65,7 +69,12 @@
     "unknownAuthor": "తెలియనివారు",
     "blockedAuthor": "బ్లాక్ చేసిన యూజర్",
     "blockedBody": "బ్లాక్ చేయబడింది",
-    "blockedBodyTerminal": "[బ్లాక్ చేయబడింది]"
+    "blockedBodyTerminal": "[బ్లాక్ చేయబడింది]",
+    "newMessages_one": "{{count}} కొత్త మెసేజ్",
+    "newMessages_other": "{{count}} కొత్త మెసేజ్‌లు",
+    "newMessagesTerminal_one": "[{{count}} కొత్త మెసేజ్]",
+    "newMessagesTerminal_other": "[{{count}} కొత్త మెసేజ్‌లు]",
+    "newMessagesHint": "తాజా మెసేజ్‌కి వెళ్లండి"
   },
   "replyBar": {
     "replyingTo": "<name>{{name}}</name>కు రిప్లై ఇస్తున్నారు",

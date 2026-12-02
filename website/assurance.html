@@ -158,10 +158,10 @@
 
         <h3 class="doc-sub-title">Kani — the actual Rust</h3>
         <p>
-          TLA+ checks the design, not the shipped code. 35 Kani harnesses (19 proofs, 16 teeth) run bounded
+          TLA+ checks the design, not the shipped code. 39 Kani harnesses (21 proofs, 18 teeth) run bounded
           model checking over the real Rust functions: the delivery watermark, the rejoin gate that keeps a
-          revoked device out of the tree, own-commit canonicalization, gap detection, the Delivery Service's head
-          arithmetic, and the retention floor. Sixteen of the proofs are paired with a mutant that Kani must refute, such as
+          revoked device out of the tree, own-commit canonicalization, gap detection, the catch-up's decisions to skip a read, the Delivery Service's head
+          arithmetic, and the retention floor. Eighteen of the proofs are paired with a mutant that Kani must refute, such as
           an off-by-one in the watermark, a fail-open rejoin gate, or a retention floor that adds slack instead of
           subtracting it.
         </p>
@@ -200,7 +200,7 @@
       <section class="doc-section">
         <h2 class="doc-section-title">3 · Supply chain</h2>
         <p>
-          Pollis's Rust lockfile resolves to <strong>1,145 crates</strong>. Two gates run on every pull request
+          Pollis's Rust lockfile resolves to <strong>1,146 crates</strong>. Two gates run on every pull request
           and every push to <code>main</code> that touches a manifest, the lockfile or the policy, and weekly on a schedule, both against pinned tool versions
           (<code>cargo-deny 0.19.9</code>, <code>cargo-vet 0.10.2</code>) so the gate itself does not drift.
         </p>

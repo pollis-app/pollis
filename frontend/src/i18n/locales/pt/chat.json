@@ -54,6 +54,10 @@
     "replyCount_other": "{{count}} respostas"
   },
   "receipts": {
+    "delivered": "Entregue",
+    "read": "Lida",
+    "readAt": "Lida {{time}}",
+    "readUpTo": "{{name}} leu até aqui",
     "readByEveryone": "Lida por todos",
     "readByCount_one": "Lida por {{count}} de {{total}}",
     "readByCount_other": "Lida por {{count}} de {{total}}",
@@ -65,7 +69,12 @@
     "unknownAuthor": "Desconhecido",
     "blockedAuthor": "utilizador bloqueado",
     "blockedBody": "Bloqueado",
-    "blockedBodyTerminal": "[bloqueado]"
+    "blockedBodyTerminal": "[bloqueado]",
+    "newMessages_one": "{{count}} mensagem nova",
+    "newMessages_other": "{{count}} mensagens novas",
+    "newMessagesTerminal_one": "[{{count}} mensagem nova]",
+    "newMessagesTerminal_other": "[{{count}} mensagens novas]",
+    "newMessagesHint": "Ir para a mensagem mais recente"
   },
   "replyBar": {
     "replyingTo": "a responder a <name>{{name}}</name>",

@@ -63,8 +63,9 @@ for tool in gh jq; do
   fi
 done
 
-# The workflow has run ~30 times in total, so 100 covers its entire history in
-# one API page and keeps this cheap enough to run on a daily cron.
+# One API page of the newest 100 runs keeps this cheap enough for a daily cron.
+# Runs older than that page are not lost: every run already in the committed
+# ledger is carried over below, so the file only ever grows.
 runs="$(gh run list --workflow="$WORKFLOW" --limit 100 \
   --json conclusion,createdAt,event,databaseId,displayTitle,headSha,headBranch 2>/dev/null)"
 
@@ -237,13 +238,19 @@ jq -n \
   --arg fix_commit "$FALSE_RED_FIX_COMMIT" \
   --arg fix_date "$FALSE_RED_FIX_DATE" \
   --argjson classified "$CLASSIFIED" \
-  --argjson resolved "$resolved" '
+  --argjson resolved "$resolved" \
+  --argjson prev "$prev" '
   {
     generated_at: $generated,
     workflow: "rebuild-verify.yml",
     false_red_fix: { commit: $fix_commit, date: $fix_date },
     runs: (
-      $resolved
+      ($resolved | map(.run_id)) as $fetched
+      # The ledger is the durable record: a run the API page no longer returns
+      # keeps the row it was published with.
+      | $resolved + (($prev.runs // [])
+          | map(select(.run_id as $id | $fetched | index($id) | not))
+          | map(del(.classification, .evidence)))
       | map(. + (($classified[.run_id] // {}) | {classification: .class, evidence: .evidence}))
       | sort_by(.created_at) | reverse
     )

@@ -54,6 +54,10 @@
     "replyCount_other": "{{count}} መልሶች"
   },
   "receipts": {
+    "delivered": "ደርሷል",
+    "read": "ተነቧል",
+    "readAt": "{{time}} ላይ ተነቧል",
+    "readUpTo": "{{name}} እስከዚህ አንብበዋል",
     "readByEveryone": "ሁሉም አንብበውታል",
     "readByCount_one": "ከ{{total}} {{count}} አንብቦታል",
     "readByCount_other": "ከ{{total}} {{count}} አንብበውታል",
@@ -65,7 +69,12 @@
     "unknownAuthor": "ያልታወቀ",
     "blockedAuthor": "የታገደ ተጠቃሚ",
     "blockedBody": "ታግዷል",
-    "blockedBodyTerminal": "[ታግዷል]"
+    "blockedBodyTerminal": "[ታግዷል]",
+    "newMessages_one": "{{count}} አዲስ መልዕክት",
+    "newMessages_other": "{{count}} አዲስ መልዕክቶች",
+    "newMessagesTerminal_one": "[{{count}} አዲስ መልዕክት]",
+    "newMessagesTerminal_other": "[{{count}} አዲስ መልዕክቶች]",
+    "newMessagesHint": "ወደ አዲሱ መልዕክት ሂድ"
   },
   "replyBar": {
     "replyingTo": "ለ<name>{{name}}</name> በመመለስ ላይ",

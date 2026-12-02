@@ -14,7 +14,11 @@
     "pin": "Épingler l’entrée",
     "unpin": "Désépingler l’entrée",
     "edit": "Modifier l’entrée",
-    "delete": "Supprimer l’entrée"
+    "delete": "Supprimer l’entrée",
+    "queued": "Enregistrement…",
+    "notSaved": "Non enregistré",
+    "retry": "Réessayer",
+    "discard": "Supprimer"
   },
   "edit": {
     "heading": "Modifier l’entrée",

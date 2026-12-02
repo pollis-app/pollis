@@ -54,6 +54,10 @@
     "replyCount_other": "{{count}} பதில்கள்"
   },
   "receipts": {
+    "delivered": "சென்றடைந்தது",
+    "read": "படிக்கப்பட்டது",
+    "readAt": "{{time}}-க்குப் படிக்கப்பட்டது",
+    "readUpTo": "{{name}} இதுவரை படித்துள்ளார்",
     "readByEveryone": "அனைவரும் படித்தனர்",
     "readByCount_one": "{{total}} பேரில் {{count}} பேர் படித்தனர்",
     "readByCount_other": "{{total}} பேரில் {{count}} பேர் படித்தனர்",
@@ -65,7 +69,12 @@
     "unknownAuthor": "தெரியாதவர்",
     "blockedAuthor": "தடுக்கப்பட்ட பயனர்",
     "blockedBody": "தடுக்கப்பட்டது",
-    "blockedBodyTerminal": "[தடுக்கப்பட்டது]"
+    "blockedBodyTerminal": "[தடுக்கப்பட்டது]",
+    "newMessages_one": "{{count}} புதிய செய்தி",
+    "newMessages_other": "{{count}} புதிய செய்திகள்",
+    "newMessagesTerminal_one": "[{{count}} புதிய செய்தி]",
+    "newMessagesTerminal_other": "[{{count}} புதிய செய்திகள்]",
+    "newMessagesHint": "புதிய செய்திக்குச் செல்"
   },
   "replyBar": {
     "replyingTo": "<name>{{name}}</name>-க்குப் பதிலளிக்கிறீர்கள்",

@@ -50,6 +50,10 @@
     "replyCount_other": "{{count}} رد"
   },
   "receipts": {
+    "delivered": "تم التسليم",
+    "read": "مقروءة",
+    "readAt": "قُرئت {{time}}",
+    "readUpTo": "قرأ {{name}} حتى هنا",
     "readByEveryone": "قرأها الجميع",
     "readByCount_zero": "قرأها {{count}} من أصل {{total}}",
     "readByCount_one": "قرأها {{count}} شخص من أصل {{total}}",
@@ -69,7 +73,20 @@
     "unknownAuthor": "غير معروف",
     "blockedAuthor": "مستخدم محظور",
     "blockedBody": "محظورة",
-    "blockedBodyTerminal": "[محظورة]"
+    "blockedBodyTerminal": "[محظورة]",
+    "newMessages_zero": "لا رسائل جديدة",
+    "newMessages_one": "رسالة جديدة واحدة",
+    "newMessages_two": "رسالتان جديدتان",
+    "newMessages_few": "{{count}} رسائل جديدة",
+    "newMessages_many": "{{count}} رسالة جديدة",
+    "newMessages_other": "{{count}} رسالة جديدة",
+    "newMessagesTerminal_zero": "[لا رسائل جديدة]",
+    "newMessagesTerminal_one": "[رسالة جديدة واحدة]",
+    "newMessagesTerminal_two": "[رسالتان جديدتان]",
+    "newMessagesTerminal_few": "[{{count}} رسائل جديدة]",
+    "newMessagesTerminal_many": "[{{count}} رسالة جديدة]",
+    "newMessagesTerminal_other": "[{{count}} رسالة جديدة]",
+    "newMessagesHint": "الانتقال إلى أحدث رسالة"
   },
   "replyBar": {
     "replyingTo": "رد على <name>{{name}}</name>",

@@ -55,6 +55,15 @@
       "paths": ["mobile/plugins/withNotificationServiceExtension.js", "mobile/plugins/notification-service"],
       "checked_by": "mobile/tests/notification-service-extension.test.ts"
     },
+    "share-ios": {
+      "title": "iOS share extension (Send to Pollis from another app, #2100)",
+      "decision": "localize",
+      "status": "partial",
+      "reason": "<lproj>/Localizable.strings generated from mobile:share.* at prebuild; the extension follows the iOS language. Android's share picker is a screen of the app and reads the catalogues directly.",
+      "debt": "Counts pick only the one/other forms (ShareStrings.plural), so languages with more plural categories (ar, ru, uk) show their other form; a .stringsdict generated from the catalogue's CLDR categories would cover them.",
+      "paths": ["mobile/plugins/withShareExtension.js", "mobile/plugins/share-extension"],
+      "checked_by": "mobile/tests/share-extension.test.ts"
+    },
     "push-ds-fallback": {
       "title": "The Delivery Service's own push text (\"New message\")",
       "decision": "localize",

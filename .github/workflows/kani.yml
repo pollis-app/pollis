@@ -36,7 +36,7 @@ on:
       - 'verifiable-log/**'
       - 'verifiable-log-builder/**'
       - 'verifiable-log-serve/**'
-      # 21 of the 35 harnesses live in pollis-delivery/src/commit.rs (the I1 head
+      # 21 of the 39 harnesses live in pollis-delivery/src/commit.rs (the I1 head
       # arithmetic and the I4 retention floor), and this path was missing (#877):
       # a PR touching only commit.rs skipped the gate that proves commit.rs.
       # `cargo kani --lib` compiles only the crate's library, so its Worker
@@ -75,7 +75,7 @@ on:
       - 'verifiable-log/**'
       - 'verifiable-log-builder/**'
       - 'verifiable-log-serve/**'
-      # 21 of the 35 harnesses live in pollis-delivery/src/commit.rs (the I1 head
+      # 21 of the 39 harnesses live in pollis-delivery/src/commit.rs (the I1 head
       # arithmetic and the I4 retention floor), and this path was missing (#877):
       # a PR touching only commit.rs skipped the gate that proves commit.rs.
       # `cargo kani --lib` compiles only the crate's library, so its Worker

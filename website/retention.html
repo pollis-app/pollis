@@ -97,7 +97,7 @@
                   late, short enough not to be a standing record of your device changes</td></tr>
               <tr><td>Push notification tokens</td>
                 <td class="doc-td-dim"><strong>180 days</strong> since the device last refreshed, or until the
-                  account is deleted. Apps re-register on launch, so a device in use never reaches this</td></tr>
+                  device is removed or the account is deleted. Apps re-register on launch, so a device in use never reaches this</td></tr>
               <tr><td>Per-device delivery cursors</td>
                 <td class="doc-td-dim"><strong>Kept.</strong> They stop undelivered mail being collected early,
                   so aging them out would risk deleting messages. Removed with the device or the account</td></tr>
@@ -112,6 +112,9 @@
                   not change behind their back</td></tr>
               <tr><td>Downloaded media on your own device</td>
                 <td class="doc-td-dim">Encrypted, capped at 500 MiB, least recently used evicted first</td></tr>
+              <tr><td>Messages on your own device</td>
+                <td class="doc-td-dim">Encrypted. Kept until you delete them, unless you set that device to keep
+                  only the last year, 90 days or 30 days. The setting is per device and affects no one else</td></tr>
             </tbody>
           </table>
         </div>

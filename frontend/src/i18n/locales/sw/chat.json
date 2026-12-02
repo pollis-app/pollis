@@ -54,6 +54,10 @@
     "replyCount_other": "Majibu {{count}}"
   },
   "receipts": {
+    "delivered": "Umefika",
+    "read": "Umesomwa",
+    "readAt": "Umesomwa {{time}}",
+    "readUpTo": "{{name}} amesoma hadi hapa",
     "readByEveryone": "Umesomwa na kila mtu",
     "readByCount_one": "Umesomwa na {{count}} kati ya {{total}}",
     "readByCount_other": "Umesomwa na {{count}} kati ya {{total}}",
@@ -65,7 +69,12 @@
     "unknownAuthor": "Haijulikani",
     "blockedAuthor": "mtumiaji aliyezuiwa",
     "blockedBody": "Ujumbe umezuiwa",
-    "blockedBodyTerminal": "[ujumbe umezuiwa]"
+    "blockedBodyTerminal": "[ujumbe umezuiwa]",
+    "newMessages_one": "Ujumbe {{count}} mpya",
+    "newMessages_other": "Jumbe {{count}} mpya",
+    "newMessagesTerminal_one": "[Ujumbe {{count}} mpya]",
+    "newMessagesTerminal_other": "[Jumbe {{count}} mpya]",
+    "newMessagesHint": "Nenda kwenye ujumbe wa karibuni zaidi"
   },
   "replyBar": {
     "replyingTo": "unamjibu <name>{{name}}</name>",

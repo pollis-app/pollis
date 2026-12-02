@@ -48,6 +48,10 @@
     "replyCount_other": "{{count}} відповіді"
   },
   "receipts": {
+    "delivered": "Доставлено",
+    "read": "Прочитано",
+    "readAt": "Прочитано {{time}}",
+    "readUpTo": "{{name}}: прочитано до цього місця",
     "readByEveryone": "Прочитали всі",
     "readByCount_one": "Прочитали {{count}} з {{total}}",
     "readByCount_few": "Прочитали {{count}} з {{total}}",
@@ -63,7 +67,16 @@
     "unknownAuthor": "Невідомо",
     "blockedAuthor": "заблокований користувач",
     "blockedBody": "Заблоковано",
-    "blockedBodyTerminal": "[заблоковано]"
+    "blockedBodyTerminal": "[заблоковано]",
+    "newMessages_one": "{{count}} нове повідомлення",
+    "newMessages_few": "{{count}} нові повідомлення",
+    "newMessages_many": "{{count}} нових повідомлень",
+    "newMessages_other": "{{count}} нового повідомлення",
+    "newMessagesTerminal_one": "[{{count}} нове повідомлення]",
+    "newMessagesTerminal_few": "[{{count}} нові повідомлення]",
+    "newMessagesTerminal_many": "[{{count}} нових повідомлень]",
+    "newMessagesTerminal_other": "[{{count}} нового повідомлення]",
+    "newMessagesHint": "Перейти до найновішого повідомлення"
   },
   "replyBar": {
     "replyingTo": "відповідь для <name>{{name}}</name>",
