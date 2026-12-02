@@ -1,0 +1,10 @@
+New
+• Choose how long messages stay on this phone, in Account → Preferences.
+• Text between backticks shows as inline code.
+
+Fixes
+• Faster unlock, opening conversations and sending.
+• Smoother chat list and faster start.
+• Photos and files you have opened show again without downloading.
+• Signing out stops that account's notifications.
+• The next account on the same phone gets its notifications.
