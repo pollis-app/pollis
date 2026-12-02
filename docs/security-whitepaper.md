@@ -63,7 +63,7 @@ Corrupt-index snapshots (`accounts.bad-<unix-ms>.json`) have the same contents a
 
 Turso sees only the Delivery Service's connections. Since #987 no client connects to it (§8).
 
-Turso cannot recover message plaintext, any private key, MLS group state or secrets, or attachment plaintext. The account identity key exists server-side only inside the `account_recovery` blob, wrapped under the user's Secret Key, which is never sent (§5.2). Attachments are encrypted on the device before upload, under a per-conversation file key ring that Turso holds only wrapped under an MLS exporter key (`file_keystate`, §9.1).
+Turso cannot recover message plaintext, any private key, MLS group state or secrets, or attachment plaintext. The account identity key exists server-side only inside the `account_recovery` blob, wrapped under the user's Secret Key, which is never sent (§5.2). Attachments are encrypted on the device before upload, and any of their key material Turso holds is sealed under keys it never has (§9.1).
 
 **Metadata minimization** (design and threat model: `docs/metadata-minimization-design.md`):
 
@@ -84,7 +84,7 @@ Visible to any store-and-forward server: which conversations exist, roughly how 
 - Voice audio is frame-encrypted with AES-128-GCM before it leaves the device (§10.2). LiveKit sees RTP routing metadata, not audio.
 - Each join reports the LiveKit SDK name and version, protocol and capability numbers, and the OS name and version. It does not report the device's hardware model: the Rust SDK collects one with no option to stop it, so the workspace replaces the crate it reads it from with a stand-in that reports nothing (#1320, `patches/device-info`; held by `pollis-core/tests/livekit_join_sends_no_device_model.rs`). The mobile JS SDK sends the SDK, protocol and OS name only.
 
-**R2** sees opaque AEAD ciphertext at random object names (§9.2). It never sees the plaintext or any key that opens it.
+**R2** sees opaque AEAD ciphertext under names that carry no key material (§9.2). It never sees the plaintext or any key that opens it.
 
 **Resend** sees an email address and a 6-digit OTP in plaintext while delivering the message.
 
@@ -224,7 +224,7 @@ Other apps' share sheets list Pollis as an app only. Pollis gives the operating 
 
 **Android.** The app copies what was shared into its private cache while Android grants read access. It accepts only content URIs from other apps' providers, never a file path or one of its own providers. The copies are deleted once the share is stored, cancelled or a day old, and at sign-out. The share target is turned off while nobody is signed in.
 
-**Sending.** Each chosen chat gets an ordinary message, sealed under that chat's keys, with its files sealed under that chat's file keys. A Vault copy is sealed under the Vault's keys. Nothing is shared between the copies, and nothing on the wire tells a shared message from a typed one.
+**Sending.** Each chosen chat gets an ordinary message, sealed under that chat's keys, and a Vault copy is sealed under the Vault's keys. Their files are encrypted and stored exactly as any attachment is (§9.1). Nothing on the wire tells a shared message from a typed one.
 
 ---
 
@@ -407,16 +407,16 @@ The consumer validates each claimed package (`KeyPackageIn::validate(crypto, Pro
 
 ### 6.6 Application message encryption
 
-`pollis-core/src/commands/messages/send.rs::send_message` is the single entry point:
+Every message is first stored in the local outbox (`pollis-core/src/commands/messages/send.rs::send_message`, or the share path, §3.10) and then sealed and posted by one function, `send.rs::deliver_queued`:
 
-1. Resolve the conversation (`/v1/conversations/catch-up`). For a DM with a block in either direction, store the message locally and stop (§11.4).
-2. Apply pending Welcomes (`poll_mls_welcomes_inner`) and commits (`process_pending_commits_inner`); with no local group, external-join.
+1. Resolve the conversation (`/v1/conversations/catch-up`) and catch the group up before sealing (`send.rs::catch_up_before_seal`). Apply pending Welcomes (`poll_mls_welcomes_inner`) and commits (`process_pending_commits_inner`); with no local group, external-join.
+2. For a DM with a block in either direction, store the message locally and stop (§11.4).
 3. Pad the plaintext (§1.2) and encrypt it as an MLS `application_data` message (`try_mls_encrypt`). The stored form is `mls:` + hex of the TLS-serialised `MlsMessageOut`.
 4. `POST /v1/messages/send` with the sealed-sender sentinel, `sealed = 1`, and the `(generation, epoch)` the envelope was sealed at. If a commit has landed since, the DS refuses (#1041) and the client catches up, re-seals at the new epoch and posts again (`messages/seal.rs::post_resealing`).
 5. The DS fans out content-free push to the `push_to` audience (§1.2).
 6. The client publishes a LiveKit `new_message` ping to wake online recipients. Non-fatal: offline recipients fetch on their next read.
 
-The `mls:` prefix is a format marker kept from the MLS rollout. Decryption happens at ingest (`messages/ingest.rs::decrypt_and_persist_one` → `MlsDecryptor::decrypt`), which strips it, hex-decodes, calls `MlsGroup::process_message` and stores the result in the encrypted local DB in the same savepoint; `messages/read.rs::list_messages` only reads those stored rows.
+The `mls:` prefix is a format marker kept from the MLS rollout. Decryption happens at ingest (`messages/ingest.rs::open_and_persist` → `MlsDecryptor::decrypt`), which strips it, hex-decodes, calls `MlsGroup::process_message` and stores the result in the encrypted local DB in the same savepoint; `messages/read.rs::list_messages` only reads those stored rows.
 
 **Two processes, one group state (#1599).** On mobile a Notification Service Extension (iOS) or FCM handler (Android) decrypts envelopes while the app may be running. Decrypting consumes secret-tree keys and encrypting advances this device's own ratchet, both read-modify-writes of `mls_kv`. So every MLS-mutating step in either process (commit replay and its decrypt hook, every seal, welcome processing, KeyPackage generation) also holds an exclusive `flock` on `<data_dir>/state.lock` (`pollis-core/src/notify/lock.rs`). Without it, one process could write back a state the other had already advanced past: a rollback, and on the send side a reused generation. The lock is per open file description, so a killed holder releases it, and an in-process headless fetch (Android) is excluded the same way. While the Android app is unlocked, its FCM handler instead fetches on the app's own state and shares the app's hold (#1610), so the app's in-process MLS locks serialize the two. The extension holds it for its ingest, waits at most 40% of its budget for it, and otherwise falls back to the generic notification. On iOS the app stops taking it, drains it and closes its database before it is suspended, since iOS kills a suspended app that holds a file lock in the shared container (`0xdead10cc`). The app shares one hold among its concurrent sections. `src-tauri/tests/flows/rich_push.rs` races the two and checks that nothing is lost or rolled back, and that the extension cannot enter while the app holds a staged commit.
 
@@ -530,9 +530,9 @@ All four produce the same SQLCipher 4 ciphertext; the provider supplies primitiv
 
 SQLCipher covers the message store. Around it, the desktop and terminal clients handle files as follows:
 
-1. **Pasted and dropped files never touch disk.** They arrive in the WebView as `File` objects with no path. Their bytes cross IPC into an in-memory registry (`pollis-core/src/commands/staging.rs`); the renderer holds an opaque id, `upload_media_staged` reads and releases on success, and `lock` / `logout` / `wipe_local_data` release everything. Clipboard images come back as PNG bytes, not a file.
+1. **Pasted and dropped files never touch disk outside the encrypted database.** They arrive in the WebView as `File` objects with no path. Their bytes cross IPC into an in-memory registry (`pollis-core/src/commands/staging.rs`); the renderer holds an opaque id, a send stores the bytes in the outbox inside the encrypted local DB (`messages/outbox.rs`) and then releases them, and `lock` / `logout` / `wipe_local_data` release everything. Clipboard images come back as PNG bytes, not a file.
 2. **The loopback media server forbids caching.** Every response from `serve_media`, including 206 range responses, carries `Cache-Control: no-store, no-cache, must-revalidate, max-age=0` and `Pragma: no-cache`, so WebKitGTK, WKWebView and WebView2 do not store decrypted media on disk (RFC 9111 §3).
-3. **The media cache is encrypted and wiped per user.** The cache is AES-256-GCM under the session `db_key`, sealed in 256 KiB chunks that each carry their own tag, so a read checks every chunk it uses before any of its bytes leave the reader. Desktop and mobile keep the same cache: on mobile it sits in the app's data directory (excluded from backup on iOS), and a view decrypts from it into the same transient sandbox file as before. `logout`, `set_pin` and `unlock` wipe it through an explicit `CacheScope` naming the user. `wipe_local_data` also clears the shell's `app_data_dir()/media-cache`, which differs from `db::local::dirs_path()` on Linux and Windows.
+3. **The media cache is encrypted and wiped per user.** The cache is AES-256-GCM under a per-file key derived from the session `db_key`, sealed in 256 KiB chunks that each carry their own tag, so a read checks every chunk it uses before any of its bytes leave the reader. Desktop and mobile keep the same cache: on mobile it sits in the app's data directory (excluded from backup on iOS), and a view decrypts from it into the same transient sandbox file as before. `logout`, `set_pin` and `unlock` wipe it through an explicit `CacheScope` naming the user. `wipe_local_data` also clears the shell's `app_data_dir()/media-cache`, which differs from `db::local::dirs_path()` on Linux and Windows.
 4. **Everything the app creates is owner-only on unix.** One helper (`pollis-core/src/private_fs.rs`) creates files 0600 and directories 0700, passing the mode to `open(2)`/`mkdir(2)` so a file is never briefly world-readable, and re-applies it through the handle. That covers `accounts.json`, `keystore.pks`, `overlay-guards.json`, the media cache and `pollis-tui.log`. SQLite opens the database and sidecars itself, so `open_at` tightens all three afterwards. "Save attachment as…" (`downloads.rs`) writes through the helper, and a source-scan guard bans `std::fs::write` in the export module, `downloads.rs` and `commands/r2.rs`. **Windows is a deliberate no-op:** files under `%APPDATA%` inherit the profile ACL (owner, SYSTEM, Administrators), and a hand-rolled DACL could only be worse.
 5. **The terminal client's log masks the account email.** `pollis-tui` redirects stderr into `pollis-tui.log`, in the data directory, never the shared temp dir (#1337). The log is 0600, and the `request_otp` / `verify_otp` lines in `commands/auth.rs` mask the local part (`pollis_core::util::mask_email`, same shape as `pollis-delivery/src/redact.rs`).
 
@@ -602,9 +602,9 @@ An object is deleted once every message and Vault entry that refers to it has be
 
 **The client holds no R2 credentials.** It requests a short-lived presigned URL from the DS (`POST /v1/r2/presign`, `r2.rs::presign_r2`) and then does a plain HTTPS `PUT`/`GET`/`DELETE`. SigV4 signing happens in the DS, which holds `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` (`pollis-delivery/src/broker.rs`). Only `R2_S3_ENDPOINT` and `R2_PUBLIC_URL`, both public, are compiled into the client.
 
-A presigned URL authorises one operation on one key for a short window, so a binary yields no ability to list, overwrite or delete the bucket. For `emoji/…` uploads the DS signs `content-length` into the URL, so R2 itself rejects a body of any other size (#848).
+A presigned URL authorises one operation on one key for a short window, so a binary yields no ability to list, overwrite or delete the bucket. For every upload the DS signs `content-length` into the URL, so R2 itself rejects a body of any other size (#848).
 
-`upload_media` reads files from disk by path inside `pollis-core`, so large attachments do not cross the IPC boundary. Bytes with no path (paste, drop) go through `upload_media_staged` (§7.2 item 1).
+The message outbox and the Vault's save queue read an attachment from disk by path inside `pollis-core` (`messages/outbox.rs`), so large attachments do not cross the IPC boundary. Bytes with no path (paste, drop) are staged in memory and passed by id (§7.2 item 1).
 
 ### 9.4 Avatars and group icons
 

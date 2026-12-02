@@ -2,9 +2,9 @@
 //!
 //! A share is one draft (an optional message, and any files) sent to up to
 //! [`MAX_TARGETS`](super::targets::MAX_TARGETS) conversations. Each target gets its own ordinary
-//! message, sealed under that conversation's MLS group and its files under that conversation's
-//! file key ring (#1382): nothing is reused across conversations, and nothing on the wire tells a
-//! shared message from a typed one. The Vault is a target like any other: its copy is a Vault
+//! message, sealed under that conversation's MLS group; its files are stored like any attachment
+//! (one shared object per distinct file, #2109). Nothing on the wire tells a shared message from
+//! a typed one. The Vault is a target like any other: its copy is a Vault
 //! entry, queued through the Vault's own durable queue (`messages::vault_queue`) and sealed
 //! under the account's Vault keys.
 //!
