@@ -94,6 +94,10 @@ test("every locale gets every share string, with positional placeholders", () =>
   }
   assert.match(tables.en, /"pinIncorrect_one" = "[^"]*%1\$@[^"]*";/);
   assert.match(tables.en, /"pinIncorrect_other" = "[^"]*%1\$@[^"]*";/);
+  const ja = JSON.parse(read("../../frontend/src/i18n/locales/ja/mobile.json")).share;
+  const line = (lproj: string, key: string) => tables[lproj].match(new RegExp(`^"${key}" = "(.*)";$`, "m"))?.[1];
+  assert.equal(line("ja", "selected_one"), line("ja", "selected_other"), "no English singular in a language without one");
+  assert.ok(!("selected_one" in ja));
 });
 
 test("the Swift reads only keys the plugin writes", () => {
