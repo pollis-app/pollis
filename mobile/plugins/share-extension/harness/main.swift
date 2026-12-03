@@ -49,6 +49,33 @@ check("one attempt is singular", ShareStrings.plural("pinIncorrect", 1) == "Wron
 check("several attempts are plural", ShareStrings.plural("pinIncorrect", 7) == "Wrong PIN. 7 attempts remaining.")
 check("a placeholder is filled", ShareStrings.t("channelIn", "Book club") == "in Book club")
 
+/// A plural form as read from one language's generated tables (run.sh writes langs/<lproj>.bundle).
+func plural(in lproj: String, _ key: String, _ count: Int) -> String {
+  let saved = ShareStrings.bundle
+  defer { ShareStrings.bundle = saved }
+  guard let langs = ProcessInfo.processInfo.environment["SHARE_LANGS"],
+        let bundle = Bundle(path: "\(langs)/\(lproj).bundle") else {
+    return "(no \(lproj) bundle)"
+  }
+  ShareStrings.bundle = bundle
+  return ShareStrings.plural(key, count)
+}
+
+func pluralCheck(_ lproj: String, _ count: Int, _ expected: String) {
+  let got = plural(in: lproj, "pinIncorrect", count)
+  check("\(lproj) pinIncorrect(\(count)) uses its own plural form", got == expected, got)
+}
+
+pluralCheck("ru", 1, "Неверный PIN-код. Осталась 1 попытка.")
+pluralCheck("ru", 3, "Неверный PIN-код. Осталось 3 попытки.")
+pluralCheck("ru", 5, "Неверный PIN-код. Осталось 5 попыток.")
+pluralCheck("ru", 21, "Неверный PIN-код. Осталась 21 попытка.")
+pluralCheck("ar", 2, "رمز PIN غير صحيح. تبقّت محاولتان.")
+pluralCheck("ar", 3, "رمز PIN غير صحيح. تبقّت 3 محاولات.")
+pluralCheck("ar", 11, "رمز PIN غير صحيح. تبقّت 11 محاولة.")
+pluralCheck("ja", 1, "PINが正しくありません。残り1回です。")
+pluralCheck("en", 1, "Wrong PIN. 1 attempt remaining.")
+
 // MARK: ULID
 
 let ulid = ULID.make()
