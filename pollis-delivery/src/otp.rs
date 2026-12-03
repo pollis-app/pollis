@@ -6,14 +6,13 @@
 //! guess count, lockout) live in the `otp_mailbox` table under a keyed hash of
 //! the address, one statement per decision; the codes live in memory.
 
+use crate::error::Refusal;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use axum::{
     extract::State,
-    http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use hmac::{Hmac, Mac};
 use pollis_device_cert::constant_time_eq;
@@ -932,16 +931,8 @@ pub fn verify_otp_response(result: VerifyOtpResult) -> Response {
             // timestamp in the API; the DS computes it as `u64`.
             session_expires_at: session_expires_at as i64,
         }),
-        VerifyOtpResult::LockedOut => (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(serde_json::json!({ "error": "too many attempts" })),
-        )
-            .into_response(),
-        VerifyOtpResult::InvalidCode => (
-            StatusCode::UNAUTHORIZED,
-            Json(serde_json::json!({ "error": "invalid code" })),
-        )
-            .into_response(),
+        VerifyOtpResult::LockedOut => Refusal::TooManyAttempts.into_response(),
+        VerifyOtpResult::InvalidCode => Refusal::InvalidCode.into_response(),
     }
 }
 
@@ -1671,8 +1662,8 @@ mod tests {
     #[test]
     fn a_dropped_database_connection_is_a_503_and_a_real_failure_a_500() {
         let dropped = internal(anyhow::Error::new(libsql::Error::ConnectionFailed("reset".into())));
-        assert_eq!(dropped.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(dropped.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
         let real = internal(anyhow::anyhow!("no such column: x"));
-        assert_eq!(real.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(real.status(), axum::http::StatusCode::INTERNAL_SERVER_ERROR);
     }
 }

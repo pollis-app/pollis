@@ -17,5 +17,20 @@
     "serverRateLimited": "Trop de requêtes. Patientez un instant, puis réessayez.",
     "serverUnavailable": "Le serveur Pollis n'est pas disponible pour le moment. Réessayez dans un instant.",
     "serverRefused": "Le serveur n'a pas accepté cette requête. Réessayez."
+  },
+  "server": {
+    "invalidCode": "Ce code n'est pas le bon. Vérifiez-le et réessayez.",
+    "invalidCurrentCode": "Le code envoyé à votre adresse e-mail actuelle ne correspond pas. Vérifiez-le et réessayez.",
+    "tooManyAttempts": "Trop de tentatives. Demandez un nouveau code et réessayez.",
+    "emailTaken": "Cette adresse e-mail est déjà utilisée par un autre compte.",
+    "linkLimit": "Vous avez trop de codes de connexion ouverts. Patientez quelques minutes, puis réessayez.",
+    "linkBusy": "Pollis ne peut pas afficher un autre code de connexion pour le moment. Patientez quelques minutes, puis réessayez.",
+    "linkInvalid": "Ce code a expiré ou n'est pas valide. Obtenez-en un nouveau et réessayez.",
+    "pairingInvalid": "Cette demande d'association a expiré ou n'est pas valide. Recommencez l'association.",
+    "pairingBusy": "Pollis ne peut pas accepter une autre demande d'association pour le moment. Patientez quelques minutes, puis réessayez.",
+    "emojiQuota": "Vous avez atteint votre limite d'emoji personnalisés.",
+    "emojiShortcodeTaken": "Un autre emoji de ce groupe utilise déjà ce nom.",
+    "historyTransferLimit": "Trop de demandes de copie de l'historique des messages. Réessayez plus tard.",
+    "inviteInvalid": "Cette invitation n'est plus valide. Demandez-en une nouvelle."
   }
 }

@@ -16,5 +16,20 @@
     "serverRateLimited": "Ìbéèrè ti pọ̀ jù. Dúró díẹ̀, lẹ́yìn náà gbìyànjú lẹ́ẹ̀kan sí i.",
     "serverUnavailable": "Olupin Pollis kò sí lárọ̀ọ́wọ́tó báyìí. Gbìyànjú lẹ́ẹ̀kan sí i láìpẹ́.",
     "serverRefused": "Olupin kò gba ìbéèrè yẹn. Gbìyànjú lẹ́ẹ̀kan sí i."
+  },
+  "server": {
+    "invalidCode": "Kóòdù yẹn kò tọ̀nà. Ṣàyẹ̀wò rẹ̀ kí o sì tún gbìyànjú.",
+    "invalidCurrentCode": "Kóòdù tí a fi ránṣẹ́ sí àdírẹ́sì ímeèlì rẹ lọ́wọ́lọ́wọ́ kò bá a mu. Ṣàyẹ̀wò rẹ̀ kí o sì tún gbìyànjú.",
+    "tooManyAttempts": "Ìgbìyànjú ti pọ̀ jù. Béèrè fún kóòdù tuntun kí o sì tún gbìyànjú.",
+    "emailTaken": "Àkáǹtì mìíràn ti ń lo àdírẹ́sì ímeèlì yẹn tẹ́lẹ̀.",
+    "linkLimit": "Kóòdù ìwọlé tí o ṣí sílẹ̀ ti pọ̀ jù. Dúró fún ìṣẹ́jú díẹ̀, lẹ́yìn náà tún gbìyànjú.",
+    "linkBusy": "Pollis kò lè fi kóòdù ìwọlé mìíràn hàn báyìí. Dúró fún ìṣẹ́jú díẹ̀, lẹ́yìn náà tún gbìyànjú.",
+    "linkInvalid": "Kóòdù yẹn ti parí tàbí kò wúlò. Gba tuntun kí o sì tún gbìyànjú.",
+    "pairingInvalid": "Ìbéèrè ìsopọ̀ yẹn ti parí tàbí kò wúlò. Bẹ̀rẹ̀ ìsopọ̀ náà lẹ́ẹ̀kan sí i.",
+    "pairingBusy": "Pollis kò lè gba ìbéèrè ìsopọ̀ mìíràn báyìí. Dúró fún ìṣẹ́jú díẹ̀, lẹ́yìn náà tún gbìyànjú.",
+    "emojiQuota": "O ti dé òpin ẹ̀mójì àdáni rẹ.",
+    "emojiShortcodeTaken": "Ẹ̀mójì mìíràn nínú ẹgbẹ́ yìí ti ń lo orúkọ yẹn tẹ́lẹ̀.",
+    "historyTransferLimit": "Ìbéèrè láti ṣe ẹ̀dà ìtàn ìfiránṣẹ́ ti pọ̀ jù. Tún gbìyànjú nígbà mìíràn.",
+    "inviteInvalid": "Ìkésíni yìí kò wúlò mọ́. Béèrè fún tuntun."
   }
 }

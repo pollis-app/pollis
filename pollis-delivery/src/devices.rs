@@ -8,6 +8,7 @@
 //!
 //! **Key-package CLAIM** is NOT owner-scoped: you claim someone else's package to add them.
 
+use crate::error::Refusal;
 use axum::{
     extract::State,
     response::Response,
@@ -278,7 +279,7 @@ pub fn claim_outcome_response<B>(outcome: ClaimOutcome) -> Response
 where
     B: pollis_api::DsRequest<Response = ClaimKeyPackageResponse>,
 {
-    use axum::http::StatusCode;
+    
     use axum::response::IntoResponse;
     use base64::Engine as _;
     match outcome {
@@ -289,17 +290,9 @@ where
                 key_package: b64,
             })
         }
-        ClaimOutcome::NoKeyPackage => (
-            StatusCode::NOT_FOUND,
-            axum::Json(serde_json::json!({ "error": "no_key_package" })),
-        )
-            .into_response(),
+        ClaimOutcome::NoKeyPackage => Refusal::NoKeyPackage.into_response(),
         ClaimOutcome::Forbidden => crate::error::AuthRejection::Forbidden.into_response(),
-        ClaimOutcome::RateLimited => (
-            StatusCode::TOO_MANY_REQUESTS,
-            axum::Json(serde_json::json!({ "error": "too_many_claims" })),
-        )
-            .into_response(),
+        ClaimOutcome::RateLimited => Refusal::TooManyClaims.into_response(),
     }
 }
 
