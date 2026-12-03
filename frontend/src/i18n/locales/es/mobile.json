@@ -9,9 +9,9 @@
       "ackLabel": "He guardado mi clave secreta",
       "ackText": "He guardado mi clave secreta en un sitio seguro.",
       "copyFailed": "No se pudo copiar",
-      "intro": "Si pierdes este dispositivo, esta clave es la forma de entrar en uno nuevo. No podemos recuperarla por ti, así que anótala o guárdala en un gestor de contraseñas.",
+      "intro": "Si pierdes este dispositivo, esta clave es la forma de iniciar sesión en uno nuevo. No podemos recuperarla por ti, así que anótala o guárdala en un gestor de contraseñas.",
       "title": "Guarda tu clave secreta",
-      "warning": "Cualquiera con esta clave puede entrar como tú."
+      "warning": "Cualquiera con esta clave puede iniciar sesión como tú."
     },
     "enrollment": {
       "chooserIntro": "Este dispositivo todavía no tiene tus claves. Elige cómo traerlas aquí.",
@@ -365,8 +365,8 @@
     "changeEmail": {
       "confirm": "Confirmar",
       "currentCodeLabel": "Código enviado a {{email}}",
-      "enterCodeIntro": "Introduce el código que hemos enviado a {{email}}.",
-      "enterEmailIntro": "Escribe el correo nuevo. Te enviaremos un código de 6 dígitos para confirmar que es tuyo.",
+      "enterCodeIntro": "Introduce el código que hemos enviado a {{email}} y el que hemos enviado a la dirección que dejas. El cambio tiene que aprobarse desde la dirección a la que pertenece la cuenta.",
+      "enterEmailIntro": "Escribe el correo nuevo. Te enviaremos un código de 6 dígitos a esa dirección y otro a tu dirección actual para aprobar el cambio.",
       "newCodeLabel": "Código enviado a {{email}}",
       "title": "Cambiar el correo",
       "useDifferentEmail": "Usar otro correo",
@@ -731,7 +731,7 @@
     "deleteFailed": "No se pudo eliminar el bot.",
     "app": {
       "loadFailed": "No se pudo cargar la App de este bot.",
-      "none": "Todavía no hay ninguna App que aprobar. Cuando el host del bot inicie una App, aparecerá aquí.",
+      "none": "Todavía no hay ninguna App que aprobar. Cuando el equipo del bot inicie una App, aparecerá aquí.",
       "waiting": "Esperando tu aprobación",
       "notRunning": "Este bot no se está ejecutando: {{reason}}",
       "reasons": {
@@ -846,7 +846,7 @@
         "label": "Instalación de desarrollo",
         "hint": "Ejecuta cualquier compilación firmada con esta clave de desarrollador que no pida más de lo que aprobaste.",
         "key": "Clave {{key}}",
-        "noKey": "Inicia `pollis-bot app sign` para ofrecer una clave de desarrollador."
+        "noKey": "Firma la compilación con `pollis-bot app sign` en el equipo del bot para ofrecer una clave de desarrollador."
       },
       "errors": {
         "stale": "Otro administrador acaba de aprobar este bot. Vuelve a revisarlo antes de aprobar.",
@@ -892,7 +892,7 @@
     "signedOutTitle": "Primero inicia sesión en Pollis",
     "signedOutBody": "Abre Pollis, inicia sesión y vuelve a compartir.",
     "lockedOutTitle": "Abre Pollis para continuar",
-    "lockedOutBody": "Demasiados intentos fallidos. Recupera tu cuenta con tu clave secreta en Pollis.",
+    "lockedOutBody": "Demasiados PIN incorrectos. Recupera tu cuenta con tu clave secreta en Pollis.",
     "openAppTitle": "Primero abre Pollis",
     "openAppBody": "Pollis tiene que terminar una actualización. Ábrelo una vez y vuelve a compartir.",
     "pinHeadline": "Introduce el PIN",

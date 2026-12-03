@@ -731,12 +731,12 @@
     "deleteFailed": "Ba a iya goge bot ɗin ba.",
     "app": {
       "loadFailed": "An kasa loda App ɗin wannan bot.",
-      "none": "Babu App da za a amince da ita tukuna. Idan mai masaukin bot ya fara App, za ta bayyana a nan.",
+      "none": "Babu App da za a amince da ita tukuna. Idan kwamfutar bot ɗin ta fara App, za ta bayyana a nan.",
       "waiting": "Ana jiran amincewarka",
       "notRunning": "Wannan bot ɗin ba ya aiki: {{reason}}",
       "reasons": {
         "malformed": "ba a iya karanta bayanan amincewarta",
-        "wrong_kind": "amincewarta ta wani nau'in build ce",
+        "wrong_kind": "amincewarta ta wani nau'in gini ce",
         "wrong_installation": "amincewarta ta wani bot ko rukuni ce",
         "approver_not_in_group": "mai gudanarwa da ya amince ba ya cikin wannan rukunin yanzu",
         "uncertified_approver": "na'urar da ta amince ba a tabbatar da ita ba",
@@ -746,17 +746,17 @@
         "manifest_mismatch": "manifest ɗin App bai dace da amincewarta ba",
         "widened_grants": "amincewarta ta ba da izini fiye da abin da App ke nema",
         "rolled_back": "an sake amfani da tsohuwar amincewa",
-        "bad_build_signature": "ba a sa hannu a build ɗin da makullin mai haɓakawa da aka amince ba",
+        "bad_build_signature": "ba a sa hannu a ginin da maɓallin mai haɓakawa da aka amince ba",
         "artifact_unavailable": "ba a iya karanta fayilolin App ba",
         "artifact_rolled_back": "na'urar ta bayar da siga mafi tsufa fiye da wadda bot ɗin ya riga ya gudanar, kuma bot ɗin yana ci gaba da ƙin ta"
       },
       "approvedHeading": "App da aka amince",
       "version": "Siga {{version}}",
       "hashLabel": "Hash na App",
-      "developerKeyLabel": "Makullin mai haɓakawa",
+      "developerKeyLabel": "Maɓallin mai haɓakawa",
       "sourceLabel": "Tushe",
       "approvedBy": "{{name}} ne ya amince a ranar {{date}} · bayani {{seq}}",
-      "devMark": "Build na haɓakawa",
+      "devMark": "Ginin gwaji",
       "noEgressMark": "Ba za ta iya aika bayanai waje da wannan rukunin ba",
       "autoUpdateMark": "Sabuntawa suna amincewa da kansu",
       "canDoHeading": "Abin da za ta iya yi",
@@ -844,9 +844,9 @@
       "approving": "Ana amincewa…",
       "dev": {
         "label": "Shigarwa ta haɓakawa",
-        "hint": "Tana gudanar da kowane build da aka sa hannu da wannan makullin mai haɓakawa wanda bai nemi fiye da abin da ka amince ba.",
+        "hint": "Yana gudanar da kowane gini da aka sa hannu da wannan maɓallin mai haɓakawa wanda bai nemi fiye da abin da ka amince ba.",
         "key": "Makulli {{key}}",
-        "noKey": "Fara `pollis-bot app sign` don bayar da makullin mai haɓakawa."
+        "noKey": "Sa hannu a ginin da `pollis-bot app sign` a kwamfutar bot ɗin don bayar da maɓallin mai haɓakawa."
       },
       "errors": {
         "stale": "Wani mai gudanarwa ya amince da wannan bot ɗin yanzun nan. Sake dubawa kafin ka amince.",

@@ -65,7 +65,7 @@
   },
   "composer": {
     "addAttachment": "إضافة مرفق",
-    "allMentionHint": "يُنبِّه كل من في هذه القناة",
+    "allMentionHint": "يُرسل إشعارًا إلى كل من في هذه القناة",
     "filePickerTitle": "إضافة ملفات",
     "inputLabel": "حقل كتابة الرسالة",
     "placeholder": "اكتب رسالة…",

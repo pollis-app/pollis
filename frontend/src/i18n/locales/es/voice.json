@@ -17,7 +17,7 @@
     "shareScreen": "Compartir pantalla",
     "goLive": "Emitir en directo (compartir pantalla)",
     "cancelRecover": "Cancelar (recuperar)",
-    "cancelSharePicker": "Cancelar el selector de pantalla",
+    "cancelSharePicker": "Cancelar el selector para compartir pantalla",
     "turnOnCamera": "Encender la cámara",
     "turnOffCamera": "Apagar la cámara",
     "cancelCameraPicker": "Cancelar el selector de cámara",
@@ -228,7 +228,7 @@
   "cameraError": {
     "unsupported": "La captura de webcam no está disponible en esta plataforma.",
     "permission": "El acceso a la cámara está bloqueado. Concede a Pollis permiso de cámara e inténtalo de nuevo.",
-    "busy": "Otra aplicación está usando la cámara. Ciérrala e inténtalo de nuevo.",
+    "busy": "Otra app está usando la cámara. Ciérrala e inténtalo de nuevo.",
     "helperMissing": "Falta el ayudante de cámara. Reinstala Pollis para restaurarlo.",
     "noCamera": "No se ha encontrado ninguna webcam."
   },

@@ -11,7 +11,7 @@
   "conversation": {
     "fallbackTitle": "다이렉트 메시지",
     "viewProfile": "@{{name}} 프로필 보기",
-    "call": "@{{name}}에게 전화 걸기",
+    "call": "@{{name}}에게 통화 걸기",
     "returnToCall": "@{{name}}과(와)의 통화로 돌아가기",
     "pinsLabel": "고정된 메시지"
   },

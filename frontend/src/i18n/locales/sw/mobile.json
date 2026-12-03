@@ -731,12 +731,12 @@
     "deleteFailed": "Imeshindwa kufuta boti.",
     "app": {
       "loadFailed": "Imeshindikana kupakia App ya boti hii.",
-      "none": "Bado hakuna App ya kuidhinisha. Mwenyeji wa boti akianzisha App, itaonekana hapa.",
+      "none": "Bado hakuna App ya kuidhinisha. Mashine ya boti ikianzisha App, itaonekana hapa.",
       "waiting": "Inasubiri idhini yako",
       "notRunning": "Boti hii haifanyi kazi: {{reason}}",
       "reasons": {
         "malformed": "rekodi yake ya idhini haisomeki",
-        "wrong_kind": "idhini yake ni ya aina nyingine ya build",
+        "wrong_kind": "idhini yake ni ya aina nyingine ya toleo",
         "wrong_installation": "idhini yake ni ya boti au kikundi kingine",
         "approver_not_in_group": "msimamizi aliyeidhinisha hayumo tena kwenye kikundi hiki",
         "uncertified_approver": "kifaa kilichoidhinisha hakijathibitishwa",
@@ -746,7 +746,7 @@
         "manifest_mismatch": "manifest ya App hailingani na idhini yake",
         "widened_grants": "idhini yake inaruhusu zaidi ya kile App inachoomba",
         "rolled_back": "idhini ya zamani imetumiwa tena",
-        "bad_build_signature": "build haijatiwa sahihi kwa ufunguo wa msanidi ulioidhinishwa",
+        "bad_build_signature": "toleo halijatiwa sahihi kwa ufunguo wa msanidi ulioidhinishwa",
         "artifact_unavailable": "faili za App hazikuweza kusomwa",
         "artifact_rolled_back": "mashine ilitoa toleo la zamani kuliko lile ambalo boti tayari iliendesha, na boti inaendelea kulikataa"
       },
@@ -756,7 +756,7 @@
       "developerKeyLabel": "Ufunguo wa msanidi",
       "sourceLabel": "Chanzo",
       "approvedBy": "Iliidhinishwa na {{name}} tarehe {{date}} · rekodi {{seq}}",
-      "devMark": "Build ya uundaji",
+      "devMark": "Toleo la majaribio",
       "noEgressMark": "Haiwezi kutuma data nje ya kikundi hiki",
       "autoUpdateMark": "Masasisho hujiidhinisha yenyewe",
       "canDoHeading": "Inachoweza kufanya",
@@ -844,9 +844,9 @@
       "approving": "Inaidhinisha…",
       "dev": {
         "label": "Usakinishaji wa uundaji",
-        "hint": "Huendesha build yoyote iliyotiwa sahihi kwa ufunguo huu wa msanidi isiyoomba zaidi ya ulichoidhinisha.",
+        "hint": "Inaendesha toleo lolote lililosainiwa kwa ufunguo huu wa msanidi lisiloomba zaidi ya ulichoidhinisha.",
         "key": "Ufunguo {{key}}",
-        "noKey": "Anzisha `pollis-bot app sign` ili kutoa ufunguo wa msanidi."
+        "noKey": "Tia sahihi toleo kwa `pollis-bot app sign` kwenye mashine ya boti ili kutoa ufunguo wa msanidi."
       },
       "errors": {
         "stale": "Msimamizi mwingine ameidhinisha boti hii sasa hivi. Angalia tena kabla ya kuidhinisha.",
