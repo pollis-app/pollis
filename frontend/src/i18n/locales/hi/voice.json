@@ -31,7 +31,8 @@
     "settings": "वॉइस सेटिंग",
     "reconnecting": "फिर से कनेक्ट हो रहा है…",
     "sharing": "{{name}} अपनी स्क्रीन शेयर कर रहे हैं",
-    "sharingMany": "{{count}} लोग अपनी स्क्रीन शेयर कर रहे हैं"
+    "sharingMany_one": "{{count}} व्यक्ति अपनी स्क्रीन शेयर कर रहा है",
+    "sharingMany_other": "{{count}} लोग अपनी स्क्रीन शेयर कर रहे हैं"
   },
   "stage": {
     "emptyRoster": "इस चैनल में कोई नहीं है",

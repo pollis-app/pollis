@@ -30,7 +30,7 @@
     "settings": "语音设置",
     "reconnecting": "正在重新连接…",
     "sharing": "{{name}} 正在共享屏幕",
-    "sharingMany": "{{count}} 人正在共享屏幕"
+    "sharingMany_other": "{{count}} 人正在共享屏幕"
   },
   "stage": {
     "emptyRoster": "此频道中还没有人",

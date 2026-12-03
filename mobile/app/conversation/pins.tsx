@@ -1,5 +1,6 @@
 // Pinned messages (#1315): the conversation's pins, newest first; a row jumps back to the message.
 
+import { joinList } from "../../i18n/list";
 import { useState } from "react";
 import { View, FlatList, Pressable } from "react-native";
 import { Text } from "../../components/Text";
@@ -76,7 +77,7 @@ function PinnedMessagesScreen() {
     const preview = pinPreview(item.content);
     const linkPreview = isRequest ? null : pinLinkPreview(item);
     // Spoken without the formatting markers; links in a code block are not links (#2142).
-    const spoken = stripFormatting(preview.text).trim() || preview.filenames.join(", ");
+    const spoken = stripFormatting(preview.text).trim() || joinList(...preview.filenames);
     // The row is one accessible element, so its links are offered as actions, as a timeline row's are.
     const linkActions = linkA11yActions(scanText(preview.text), (host) => t("mobile:link.openLabel", { host }));
     const first = index === 0;

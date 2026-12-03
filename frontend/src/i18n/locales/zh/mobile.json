@@ -104,6 +104,7 @@
     "loadFailed": "无法加载对话。",
     "loading": "正在加载对话…",
     "wantsToMessage": "想给你发消息",
+    "wantsToMessageA11y": "{{name}} 想给你发消息",
     "newMessage": "新消息",
     "searchLabel": "搜索对话",
     "requests": "消息请求",
@@ -184,9 +185,12 @@
       "joined": "加入于 {{date}}",
       "makeAdmin": "设为管理员",
       "removeAdmin": "取消管理员",
+      "makeAdminA11y": "将 {{handle}} 设为管理员",
+      "removeAdminA11y": "取消 {{handle}} 的管理员身份",
       "roleOwner": "所有者",
       "roleAdmin": "管理员",
-      "removeLabel": "将 {{name}} 移出群组"
+      "removeLabel": "将 {{name}} 移出群组",
+      "resetAliasA11y": "重置 {{handle}} 的别名"
     },
     "new": {
       "blurb": "只有成员能看到群组详情。",
@@ -197,8 +201,8 @@
       "submit": "创建群组"
     },
     "requests": {
-      "approveLabel": "批准申请",
-      "declineLabel": "拒绝申请",
+      "approveA11y": "批准 {{handle}} 的申请",
+      "declineA11y": "拒绝 {{handle}} 的申请",
       "pendingSection": "待处理的申请",
       "processFailed": "无法处理该申请。",
       "requested": "申请于 {{date}}",
@@ -237,8 +241,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "接受邀请",
-    "declineInviteLabel": "拒绝邀请",
+    "acceptInviteA11y": "接受加入 {{group}} 的邀请",
+    "declineInviteA11y": "拒绝加入 {{group}} 的邀请",
     "loading": "正在加载群组…",
     "pendingInvites": "待处理的邀请",
     "title": "群组",
@@ -390,7 +394,7 @@
       "appSection": "应用",
       "deviceCount_other": "{{count}} 台设备",
       "signOut": "退出登录…",
-      "signOutConfirmTitle": "要在此设备上退出 Pollis 吗？",
+      "signOutConfirmTitle": "要在此设备上退出登录 Pollis 吗？",
       "version": "版本",
       "versionValue": "{{version}} ({{build}})",
       "runningUpdate": "更新 {{id}} · {{date}}",
@@ -820,7 +824,7 @@
         "label": "开发安装",
         "hint": "运行由此开发者密钥签名、且请求不超过你所批准范围的任何构建。",
         "key": "密钥 {{key}}",
-        "noKey": "启动 `pollis-bot app sign` 以提供开发者密钥。"
+        "noKey": "在机器人的主机上用 `pollis-bot app sign` 为构建签名，以提供开发者密钥。"
       },
       "errors": {
         "stale": "另一位管理员刚刚批准了此机器人。请在批准前重新查看。",
@@ -877,5 +881,8 @@
     "vault": "保险库",
     "vaultSub": "仅自己可见",
     "unreadable": "部分项目无法打开，已被略过。"
+  },
+  "a11y": {
+    "listSeparator": "，"
   }
 }

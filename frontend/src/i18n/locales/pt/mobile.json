@@ -106,6 +106,7 @@
     "loadFailed": "Não foi possível carregar as conversas.",
     "loading": "A carregar conversas…",
     "wantsToMessage": "quer enviar-lhe mensagens",
+    "wantsToMessageA11y": "{{name}} quer enviar-lhe mensagens",
     "newMessage": "Nova mensagem",
     "searchLabel": "Pesquisar conversas",
     "requests": "Pedidos de mensagem",
@@ -191,9 +192,12 @@
       "joined": "aderiu a {{date}}",
       "makeAdmin": "Tornar administrador",
       "removeAdmin": "Remover administrador",
+      "makeAdminA11y": "Tornar {{handle}} administrador",
+      "removeAdminA11y": "Remover {{handle}} de administrador",
       "roleOwner": "Proprietário",
       "roleAdmin": "Administrador",
-      "removeLabel": "Remover {{name}} do grupo"
+      "removeLabel": "Remover {{name}} do grupo",
+      "resetAliasA11y": "Redefinir o apelido de {{handle}}"
     },
     "new": {
       "blurb": "Só os membros podem ver os detalhes do grupo.",
@@ -204,8 +208,8 @@
       "submit": "Criar grupo"
     },
     "requests": {
-      "approveLabel": "Aprovar pedido",
-      "declineLabel": "Recusar pedido",
+      "approveA11y": "Aprovar o pedido de {{handle}}",
+      "declineA11y": "Recusar o pedido de {{handle}}",
       "pendingSection": "Pedidos pendentes",
       "processFailed": "Não foi possível processar o pedido.",
       "requested": "pedido a {{date}}",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "Aceitar convite",
-    "declineInviteLabel": "Recusar convite",
+    "acceptInviteA11y": "Aceitar o convite para {{group}}",
+    "declineInviteA11y": "Recusar o convite para {{group}}",
     "loading": "A carregar grupos…",
     "pendingInvites": "Convites pendentes",
     "title": "Grupos",
@@ -727,12 +731,12 @@
     "deleteFailed": "Não foi possível eliminar o bot.",
     "app": {
       "loadFailed": "Não foi possível carregar a App deste bot.",
-      "none": "Ainda não há App para aprovar. Quando o host do bot iniciar uma App, ela aparecerá aqui.",
+      "none": "Ainda não há App para aprovar. Quando o anfitrião do bot iniciar uma App, ela aparecerá aqui.",
       "waiting": "Aguardando sua aprovação",
       "notRunning": "Este bot não está em execução: {{reason}}",
       "reasons": {
         "malformed": "o registro de aprovação não pode ser lido",
-        "wrong_kind": "a aprovação é para outro tipo de build",
+        "wrong_kind": "a aprovação é para outro tipo de versão",
         "wrong_installation": "a aprovação pertence a outro bot ou grupo",
         "approver_not_in_group": "o administrador que a aprovou não está mais neste grupo",
         "uncertified_approver": "o dispositivo que a aprovou não é certificado",
@@ -742,7 +746,7 @@
         "manifest_mismatch": "o manifesto da App não corresponde à aprovação",
         "widened_grants": "a aprovação permite mais do que a App pede",
         "rolled_back": "uma aprovação antiga foi reaproveitada",
-        "bad_build_signature": "o build não está assinado pela chave de desenvolvedor aprovada",
+        "bad_build_signature": "a versão não está assinada pela chave de desenvolvedor aprovada",
         "artifact_unavailable": "não foi possível ler os arquivos da App",
         "artifact_rolled_back": "a máquina ofereceu uma versão mais antiga do que uma que o bot já executou, e o bot continua a recusá-la"
       },
@@ -752,7 +756,7 @@
       "developerKeyLabel": "Chave de desenvolvedor",
       "sourceLabel": "Origem",
       "approvedBy": "Aprovada por {{name}} em {{date}} · registro {{seq}}",
-      "devMark": "Build de desenvolvimento",
+      "devMark": "Versão de desenvolvimento",
       "noEgressMark": "Não pode enviar dados para fora deste grupo",
       "autoUpdateMark": "As atualizações se aprovam sozinhas",
       "canDoHeading": "O que ela pode fazer",
@@ -840,9 +844,9 @@
       "approving": "Aprovando…",
       "dev": {
         "label": "Instalação de desenvolvimento",
-        "hint": "Executa qualquer build assinado por esta chave de desenvolvedor que não peça mais do que você aprovou.",
+        "hint": "Executa qualquer versão assinada por esta chave de desenvolvedor que não peça mais do que você aprovou.",
         "key": "Chave {{key}}",
-        "noKey": "Inicie `pollis-bot app sign` para oferecer uma chave de desenvolvedor."
+        "noKey": "Assine a versão com `pollis-bot app sign` no anfitrião do bot para oferecer uma chave de desenvolvedor."
       },
       "errors": {
         "stale": "Outro administrador acabou de aprovar este bot. Confira de novo antes de aprovar.",
@@ -902,5 +906,8 @@
     "vault": "Cofre",
     "vaultSub": "Só você",
     "unreadable": "Não foi possível abrir alguns itens, por isso ficaram de fora."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

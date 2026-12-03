@@ -92,6 +92,28 @@
       "zu": [
         "phephelo",
         "phephelw"
+      ],
+      "es": [
+        "baúl",
+        "Baúl"
+      ],
+      "fr": [
+        "coffre",
+        "Coffre"
+      ],
+      "ar": [
+        "خزن"
+      ],
+      "ru": [
+        "сейф",
+        "Сейф"
+      ],
+      "uk": [
+        "сейф",
+        "Сейф"
+      ],
+      "zh": [
+        "保险库"
       ]
     },
     {
@@ -160,6 +182,33 @@
       ],
       "zu": [
         "divayisi"
+      ],
+      "es": [
+        "dispositivo",
+        "Dispositivo"
+      ],
+      "fr": [
+        "appareil",
+        "Appareil"
+      ],
+      "except": [
+        "voice:stage.speakerUnavailable",
+        "voice:settings.devicesHeading"
+      ],
+      "ar": [
+        "جهاز",
+        "أجهز"
+      ],
+      "ru": [
+        "устройств",
+        "Устройств"
+      ],
+      "uk": [
+        "пристр",
+        "Пристр"
+      ],
+      "zh": [
+        "设备"
       ]
     },
     {
@@ -233,6 +282,42 @@
         "nombolo yokuphepha",
         "nombolo zokuphepha",
         "nombolweni yokuphepha"
+      ],
+      "es": [
+        "número de seguridad",
+        "números de seguridad",
+        "Número de seguridad",
+        "Números de seguridad"
+      ],
+      "fr": [
+        "numéro de sécurité",
+        "numéros de sécurité",
+        "Numéro de sécurité",
+        "Numéros de sécurité"
+      ],
+      "ar": [
+        "رقم الأمان",
+        "أرقام الأمان",
+        "رقمي الأمان",
+        "رقم أمان"
+      ],
+      "ru": [
+        "номер безопасности",
+        "Номер безопасности",
+        "номера безопасности",
+        "Номера безопасности",
+        "номеров безопасности"
+      ],
+      "uk": [
+        "номер безпеки",
+        "Номер безпеки",
+        "номера безпеки",
+        "номери безпеки",
+        "Номери безпеки",
+        "номерів безпеки"
+      ],
+      "zh": [
+        "安全号码"
       ]
     },
     {
@@ -305,6 +390,38 @@
       "zu": [
         "khiye womazisi",
         "khiye bomazisi"
+      ],
+      "es": [
+        "clave de identidad",
+        "claves de identidad",
+        "Clave de identidad",
+        "Claves de identidad"
+      ],
+      "fr": [
+        "clé d'identité",
+        "clés d'identité",
+        "Clé d'identité",
+        "Clés d'identité"
+      ],
+      "ar": [
+        "مفتاح الهوي",
+        "مفتاح هوي",
+        "مفاتيح الهوي"
+      ],
+      "ru": [
+        "ключ идентификации",
+        "Ключ идентификации",
+        "ключа идентификации",
+        "ключом идентификации"
+      ],
+      "uk": [
+        "ключ ідентичності",
+        "Ключ ідентичності",
+        "ключа ідентичності",
+        "ключем ідентичності"
+      ],
+      "zh": [
+        "身份密钥"
       ]
     },
     {
@@ -376,6 +493,38 @@
       "zu": [
         "qinisek",
         "Qinisek"
+      ],
+      "es": [
+        "verific",
+        "Verific",
+        "verifiq",
+        "Verifiq",
+        "verifí",
+        "Verifí"
+      ],
+      "fr": [
+        "vérifi",
+        "Vérifi"
+      ],
+      "ar": [
+        "تحق",
+        "موثَّق",
+        "التوثيق"
+      ],
+      "ru": [
+        "провер",
+        "Провер",
+        "подтвер",
+        "Подтвер"
+      ],
+      "uk": [
+        "перевір",
+        "Перевір",
+        "підтвер",
+        "Підтвер"
+      ],
+      "zh": [
+        "验证"
       ]
     },
     {
@@ -435,6 +584,24 @@
         "PIN"
       ],
       "zu": [
+        "PIN"
+      ],
+      "es": [
+        "PIN"
+      ],
+      "fr": [
+        "PIN"
+      ],
+      "ar": [
+        "PIN"
+      ],
+      "ru": [
+        "PIN"
+      ],
+      "uk": [
+        "PIN"
+      ],
+      "zh": [
         "PIN"
       ]
     },
@@ -510,6 +677,35 @@
         "phina",
         "Phina",
         "phiniw"
+      ],
+      "es": [
+        "fij",
+        "Fij"
+      ],
+      "fr": [
+        "épingl",
+        "Épingl"
+      ],
+      "ar": [
+        "تثبيت",
+        "مثبت",
+        "ثبّت",
+        "ثبت"
+      ],
+      "ru": [
+        "закреп",
+        "Закреп",
+        "открепи",
+        "Открепи"
+      ],
+      "uk": [
+        "закріп",
+        "Закріп",
+        "відкріп",
+        "Відкріп"
+      ],
+      "zh": [
+        "置顶"
       ]
     },
     {
@@ -524,7 +720,8 @@
         "グループ"
       ],
       "except": [
-        "search:group.slugPlaceholder"
+        "search:group.slugPlaceholder",
+        "nav:home.groupsDescription"
       ],
       "ur": [
         "گروپ"
@@ -587,6 +784,33 @@
         "qembu",
         "qenjini",
         "QEMBU"
+      ],
+      "es": [
+        "grupo",
+        "Grupo",
+        "GRUPO"
+      ],
+      "fr": [
+        "groupe",
+        "Groupe",
+        "GROUPE"
+      ],
+      "ar": [
+        "مجموع"
+      ],
+      "ru": [
+        "групп",
+        "Групп",
+        "ГРУПП"
+      ],
+      "uk": [
+        "груп",
+        "Груп",
+        "ГРУП"
+      ],
+      "zh": [
+        "群组",
+        "群聊"
       ]
     },
     {
@@ -658,6 +882,33 @@
       ],
       "zu": [
         "teshi"
+      ],
+      "es": [
+        "canal",
+        "canales",
+        "Canal",
+        "Canales"
+      ],
+      "fr": [
+        "canal",
+        "canaux",
+        "Canal",
+        "Canaux"
+      ],
+      "ar": [
+        "قنا",
+        "قنو"
+      ],
+      "ru": [
+        "канал",
+        "Канал"
+      ],
+      "uk": [
+        "канал",
+        "Канал"
+      ],
+      "zh": [
+        "频道"
       ]
     },
     {
@@ -749,6 +1000,36 @@
       "zu": [
         "qondile",
         "DM"
+      ],
+      "es": [
+        "mensaje directo",
+        "mensajes directos",
+        "Mensaje directo",
+        "Mensajes directos",
+        "MD"
+      ],
+      "fr": [
+        "message privé",
+        "messages privés",
+        "Message privé",
+        "Messages privés",
+        "MP"
+      ],
+      "ar": [
+        "مباشر",
+        "DM"
+      ],
+      "ru": [
+        "личн",
+        "Личн",
+        "ЛС"
+      ],
+      "uk": [
+        "особист",
+        "Особист"
+      ],
+      "zh": [
+        "私信"
       ]
     },
     {
@@ -823,6 +1104,32 @@
         "celo somlayezo",
         "celo zemilayezo",
         "celo Zemilayezo"
+      ],
+      "es": [
+        "solicitud de mensaje",
+        "solicitudes de mensaje",
+        "Solicitud de mensaje",
+        "Solicitudes de mensaje"
+      ],
+      "fr": [
+        "demande de message",
+        "demandes de message",
+        "Demande de message",
+        "Demandes de message"
+      ],
+      "ar": [
+        "مراسلة"
+      ],
+      "ru": [
+        "запрос",
+        "Запрос"
+      ],
+      "uk": [
+        "запит",
+        "Запит"
+      ],
+      "zh": [
+        "消息请求"
       ]
     },
     {
@@ -888,6 +1195,35 @@
       "zu": [
         "rekhodi lokusobala",
         "rekhodini lokusobala"
+      ],
+      "es": [
+        "registro de transparencia",
+        "Registro de transparencia"
+      ],
+      "fr": [
+        "journal de transparence",
+        "Journal de transparence"
+      ],
+      "ar": [
+        "سجل الشفافية",
+        "سجل شفافية"
+      ],
+      "ru": [
+        "журнал прозрачности",
+        "Журнал прозрачности",
+        "журнала прозрачности",
+        "журнале прозрачности",
+        "журналом прозрачности"
+      ],
+      "uk": [
+        "журнал прозорості",
+        "Журнал прозорості",
+        "журналу прозорості",
+        "журналі прозорості",
+        "журналом прозорості"
+      ],
+      "zh": [
+        "透明度日志"
       ]
     },
     {
@@ -962,6 +1298,36 @@
       "zu": [
         "bik",
         "Bik"
+      ],
+      "es": [
+        "denunci",
+        "Denunci",
+        "denuncia",
+        "Denuncia"
+      ],
+      "fr": [
+        "signal",
+        "Signal"
+      ],
+      "ar": [
+        "إبلاغ",
+        "أبلغ",
+        "بلاغ"
+      ],
+      "ru": [
+        "жалоб",
+        "Жалоб",
+        "пожал",
+        "Пожал"
+      ],
+      "uk": [
+        "скарг",
+        "Скарг",
+        "поскарж",
+        "Поскарж"
+      ],
+      "zh": [
+        "举报"
       ]
     },
     {
@@ -1038,6 +1404,32 @@
         "vimb",
         "Vimb",
         "vinj"
+      ],
+      "es": [
+        "bloque",
+        "Bloque"
+      ],
+      "fr": [
+        "bloqu",
+        "Bloqu",
+        "blocage",
+        "Blocage"
+      ],
+      "ar": [
+        "حظر",
+        "حُظر",
+        "محظور"
+      ],
+      "ru": [
+        "блок",
+        "Блок"
+      ],
+      "uk": [
+        "блок",
+        "Блок"
+      ],
+      "zh": [
+        "屏蔽"
       ]
     },
     {
@@ -1104,6 +1496,31 @@
         "Khiye Oyimfihlo",
         "KHIYE OYIMFIHLO",
         "khiye oyimfihlo"
+      ],
+      "es": [
+        "clave secreta",
+        "Clave secreta"
+      ],
+      "fr": [
+        "Clé secrète",
+        "clé secrète"
+      ],
+      "ar": [
+        "المفتاح السري",
+        "مفتاحك السري",
+        "مفتاحي السري",
+        "مفتاح سري"
+      ],
+      "ru": [
+        "Секретн",
+        "секретн"
+      ],
+      "uk": [
+        "Секретн",
+        "секретн"
+      ],
+      "zh": [
+        "安全密钥"
       ]
     },
     {
@@ -1169,6 +1586,28 @@
       "zu": [
         "khiye wokubuyisela",
         "Khiye Wokubuyisela"
+      ],
+      "es": [
+        "clave secreta",
+        "Clave secreta"
+      ],
+      "fr": [
+        "clé secrète",
+        "Clé secrète"
+      ],
+      "ar": [
+        "المفتاح السري"
+      ],
+      "ru": [
+        "секретн",
+        "Секретн"
+      ],
+      "uk": [
+        "секретн",
+        "Секретн"
+      ],
+      "zh": [
+        "安全密钥"
       ]
     },
     {
@@ -1235,6 +1674,32 @@
       "zu": [
         "Khithi Yezimo Eziphuthumayo",
         "KHITHI YEZIMO EZIPHUTHUMAYO"
+      ],
+      "es": [
+        "kit de emergencia",
+        "Kit de emergencia",
+        "KIT DE EMERGENCIA"
+      ],
+      "fr": [
+        "Kit d'urgence",
+        "kit d'urgence",
+        "KIT D'URGENCE"
+      ],
+      "ar": [
+        "حقيبة الطوارئ"
+      ],
+      "ru": [
+        "аварийн",
+        "Аварийн",
+        "АВАРИЙН"
+      ],
+      "uk": [
+        "аварійн",
+        "Аварійн",
+        "АВАРІЙН"
+      ],
+      "zh": [
+        "应急工具包"
       ]
     },
     {
@@ -1325,6 +1790,41 @@
         "menyw",
         "Menyw",
         "MEMO"
+      ],
+      "es": [
+        "invit",
+        "Invit",
+        "INVIT"
+      ],
+      "fr": [
+        "invit",
+        "Invit",
+        "INVIT"
+      ],
+      "ar": [
+        "دعو",
+        "دعا",
+        "ادع",
+        "دُعي"
+      ],
+      "ru": [
+        "приглас",
+        "Приглас",
+        "приглаш",
+        "Приглаш",
+        "ПРИГЛАШ"
+      ],
+      "uk": [
+        "запрош",
+        "Запрош",
+        "ЗАПРОШ",
+        "запроси",
+        "Запроси",
+        "запросі",
+        "Запросі"
+      ],
+      "zh": [
+        "邀请"
       ]
     },
     {
@@ -1396,6 +1896,29 @@
       "zu": [
         "lungu",
         "lungw"
+      ],
+      "es": [
+        "miembro",
+        "Miembro"
+      ],
+      "fr": [
+        "membre",
+        "Membre"
+      ],
+      "ar": [
+        "عضو",
+        "أعضاء"
+      ],
+      "ru": [
+        "участник",
+        "Участник"
+      ],
+      "uk": [
+        "учасник",
+        "Учасник"
+      ],
+      "zh": [
+        "成员"
       ]
     },
     {
@@ -1460,6 +1983,33 @@
       ],
       "zu": [
         "phathi"
+      ],
+      "es": [
+        "admin",
+        "Admin"
+      ],
+      "fr": [
+        "admin",
+        "Admin"
+      ],
+      "ar": [
+        "مشرف",
+        "الإشراف"
+      ],
+      "ru": [
+        "администратор",
+        "Администратор",
+        "админ",
+        "Админ"
+      ],
+      "uk": [
+        "адміністратор",
+        "Адміністратор",
+        "адмін",
+        "Адмін"
+      ],
+      "zh": [
+        "管理员"
       ]
     },
     {
@@ -1528,6 +2078,29 @@
       ],
       "zu": [
         "chungechunge"
+      ],
+      "es": [
+        "hilo",
+        "Hilo"
+      ],
+      "fr": [
+        "fil",
+        "Fil"
+      ],
+      "ar": [
+        "سلسل"
+      ],
+      "ru": [
+        "тред",
+        "Тред"
+      ],
+      "uk": [
+        "гілк",
+        "Гілк",
+        "гілц"
+      ],
+      "zh": [
+        "话题"
       ]
     },
     {
@@ -1597,6 +2170,32 @@
       "zu": [
         "sabel",
         "Sabel"
+      ],
+      "es": [
+        "reacci",
+        "Reacci",
+        "reaccion",
+        "Reaccion"
+      ],
+      "fr": [
+        "réaction",
+        "Réaction",
+        "réagi",
+        "Réagi"
+      ],
+      "ar": [
+        "تفاعل"
+      ],
+      "ru": [
+        "реакц",
+        "Реакц"
+      ],
+      "uk": [
+        "реакц",
+        "Реакц"
+      ],
+      "zh": [
+        "回应"
       ]
     },
     {
@@ -1672,6 +2271,31 @@
       "zu": [
         "balul",
         "Balul"
+      ],
+      "es": [
+        "menci",
+        "Menci"
+      ],
+      "fr": [
+        "mention",
+        "Mention"
+      ],
+      "ar": [
+        "إشار",
+        "يشير"
+      ],
+      "ru": [
+        "упомин",
+        "Упомин",
+        "упомян",
+        "Упомян"
+      ],
+      "uk": [
+        "згад",
+        "Згад"
+      ],
+      "zh": [
+        "提及"
       ]
     },
     {
@@ -1749,6 +2373,46 @@
       "zu": [
         "ngesikrini",
         "Ngesikrini"
+      ],
+      "es": [
+        "compartir pantalla",
+        "Compartir pantalla",
+        "comparte pantalla",
+        "compartiendo pantalla",
+        "Compartiendo pantalla",
+        "compartir la pantalla",
+        "Compartir la pantalla",
+        "comparten pantalla",
+        "compartas pantalla"
+      ],
+      "fr": [
+        "partage d'écran",
+        "Partage d'écran",
+        "partager l'écran",
+        "Partager l'écran",
+        "partage l'écran",
+        "partagent l'écran"
+      ],
+      "ar": [
+        "مشاركة الشاشة",
+        "مشاركة شاشة",
+        "شارك الشاشة",
+        "شارك شاشة"
+      ],
+      "ru": [
+        "показ экрана",
+        "Показ экрана",
+        "показа экрана",
+        "показе экрана",
+        "показом экрана"
+      ],
+      "uk": [
+        "демонстрац",
+        "Демонстрац"
+      ],
+      "zh": [
+        "屏幕共享",
+        "共享屏幕"
       ]
     },
     {
@@ -1836,6 +2500,61 @@
         "Ngena",
         "ngeni",
         "Ngeni"
+      ],
+      "es": [
+        "iniciar sesión",
+        "Iniciar sesión",
+        "inicia sesión",
+        "Inicia sesión",
+        "inicies sesión",
+        "iniciado sesión",
+        "inicio de sesión",
+        "Inicio de sesión",
+        "Sesión iniciada",
+        "sesión iniciada",
+        "iniciando sesión",
+        "Iniciando sesión",
+        "inicie sesión",
+        "Inicie sesión",
+        "inició sesión",
+        "Sesiones iniciadas",
+        "sesiones iniciadas"
+      ],
+      "fr": [
+        "connect",
+        "Connect",
+        "connexion",
+        "Connexion"
+      ],
+      "ar": [
+        "دخول"
+      ],
+      "ru": [
+        "вход",
+        "Вход",
+        "войт",
+        "Войт",
+        "войд",
+        "Войд",
+        "вошл",
+        "Вошл",
+        "вошед",
+        "вошё"
+      ],
+      "uk": [
+        "вхід",
+        "Вхід",
+        "вход",
+        "Вход",
+        "увійш",
+        "Увійш",
+        "увійт",
+        "Увійт",
+        "увійд",
+        "Увійд"
+      ],
+      "zh": [
+        "登录"
       ]
     },
     {
@@ -1920,6 +2639,47 @@
       "zu": [
         "phum",
         "Phum"
+      ],
+      "es": [
+        "cerrar sesión",
+        "Cerrar sesión",
+        "cierra sesión",
+        "Cierra sesión",
+        "cerró la sesión",
+        "cerrado sesión",
+        "Cerrando sesión",
+        "se cerró la sesión",
+        "cerrará la sesión",
+        "cierre de sesión",
+        "cerrado la sesión"
+      ],
+      "fr": [
+        "déconnect",
+        "Déconnect",
+        "déconnexion",
+        "Déconnexion"
+      ],
+      "ar": [
+        "خروج"
+      ],
+      "ru": [
+        "выход",
+        "Выход",
+        "выйт",
+        "Выйт",
+        "вышл"
+      ],
+      "uk": [
+        "вихід",
+        "Вихід",
+        "виход",
+        "Виход",
+        "вийт",
+        "Вийт",
+        "вийш"
+      ],
+      "zh": [
+        "退出登录"
       ]
     },
     {
@@ -1999,6 +2759,32 @@
       "zu": [
         "vul",
         "Vul"
+      ],
+      "es": [
+        "desbloque",
+        "Desbloque"
+      ],
+      "fr": [
+        "déverrouill",
+        "Déverrouill"
+      ],
+      "ar": [
+        "إلغاء القفل",
+        "إلغاء قفل",
+        "ألغِ قفل",
+        "يُلغي",
+        "غير مقفل"
+      ],
+      "ru": [
+        "разблок",
+        "Разблок"
+      ],
+      "uk": [
+        "розблок",
+        "Розблок"
+      ],
+      "zh": [
+        "解锁"
       ]
     },
     {
@@ -2068,6 +2854,29 @@
         "khiph",
         "Khiph",
         "khish"
+      ],
+      "es": [
+        "export",
+        "Export"
+      ],
+      "fr": [
+        "export",
+        "Export"
+      ],
+      "ar": [
+        "تصدير",
+        "صدّر"
+      ],
+      "ru": [
+        "экспорт",
+        "Экспорт"
+      ],
+      "uk": [
+        "експорт",
+        "Експорт"
+      ],
+      "zh": [
+        "导出"
       ]
     },
     {
@@ -2135,6 +2944,26 @@
       ],
       "zu": [
         "ekuqaleni kuya ekugcineni"
+      ],
+      "es": [
+        "de extremo a extremo"
+      ],
+      "fr": [
+        "de bout en bout"
+      ],
+      "ar": [
+        "من طرف إلى طرف"
+      ],
+      "ru": [
+        "сквозн",
+        "Сквозн"
+      ],
+      "uk": [
+        "наскрізн",
+        "Наскрізн"
+      ],
+      "zh": [
+        "端到端加密"
       ]
     },
     {
@@ -2204,6 +3033,1374 @@
       ],
       "zu": [
         "zindlebe"
+      ],
+      "es": [
+        "ensordec",
+        "Ensordec"
+      ],
+      "fr": [
+        "sourdine",
+        "Sourdine"
+      ],
+      "ar": [
+        "السماع"
+      ],
+      "ru": [
+        "звук",
+        "Звук"
+      ],
+      "uk": [
+        "заглуш",
+        "Заглуш"
+      ],
+      "zh": [
+        "拒听"
+      ]
+    },
+    {
+      "id": "bot",
+      "en": "(?<!-)\\bbots?\\b",
+      "flags": "i",
+      "note": "A Pollis bot (an automated account run by pollis-bot), not the CLI name pollis-bot.",
+      "except": [
+        "channels:bots.pairing.codeLabel"
+      ],
+      "ko": [
+        "봇"
+      ],
+      "ja": [
+        "ボット"
+      ],
+      "zh": [
+        "机器人"
+      ],
+      "ru": [
+        "бот",
+        "Бот"
+      ],
+      "uk": [
+        "бот",
+        "Бот"
+      ],
+      "ar": [
+        "بوت"
+      ],
+      "es": [
+        "bot",
+        "Bot"
+      ],
+      "fr": [
+        "bot",
+        "Bot"
+      ],
+      "ur": [
+        "بوٹ"
+      ],
+      "pa-Arab": [
+        "بوٹ"
+      ],
+      "ps": [
+        "بوټ"
+      ],
+      "fa": [
+        "ربات"
+      ],
+      "hi": [
+        "बॉट"
+      ],
+      "bn": [
+        "বট"
+      ],
+      "mr": [
+        "बॉट"
+      ],
+      "te": [
+        "బాట్"
+      ],
+      "ta": [
+        "பாட்"
+      ],
+      "pa-Guru": [
+        "ਬੋਟ"
+      ],
+      "sw": [
+        "boti",
+        "Boti"
+      ],
+      "pt": [
+        "bot",
+        "Bot"
+      ],
+      "ha": [
+        "bot",
+        "Bot"
+      ],
+      "am": [
+        "ቦት",
+        "ቦቶ",
+        "ቦቱ"
+      ],
+      "yo": [
+        "bọ́ọ̀tì",
+        "Bọ́ọ̀tì"
+      ],
+      "zu": [
+        "bot",
+        "Bot"
+      ]
+    },
+    {
+      "id": "botHost",
+      "en": "\\bhosts?\\b",
+      "flags": "i",
+      "note": "A machine that runs a bot (pollis-bot on a server); not a network host.",
+      "except": [
+        "channels:bots.app.grants.egress"
+      ],
+      "ko": [
+        "호스트"
+      ],
+      "ja": [
+        "ホスト"
+      ],
+      "zh": [
+        "主机"
+      ],
+      "ru": [
+        "хост",
+        "Хост"
+      ],
+      "uk": [
+        "хост",
+        "Хост"
+      ],
+      "ar": [
+        "مضيف"
+      ],
+      "es": [
+        "equipo",
+        "Equipo"
+      ],
+      "fr": [
+        "hôte",
+        "Hôte"
+      ],
+      "ur": [
+        "ہوسٹ"
+      ],
+      "pa-Arab": [
+        "ہوسٹ"
+      ],
+      "ps": [
+        "کوربه"
+      ],
+      "fa": [
+        "میزبان"
+      ],
+      "hi": [
+        "होस्ट"
+      ],
+      "bn": [
+        "হোস্ট"
+      ],
+      "mr": [
+        "होस्ट"
+      ],
+      "te": [
+        "హోస్ట్"
+      ],
+      "ta": [
+        "ஹோஸ்ட"
+      ],
+      "pa-Guru": [
+        "ਹੋਸਟ"
+      ],
+      "sw": [
+        "mashine",
+        "Mashine"
+      ],
+      "pt": [
+        "anfitri",
+        "Anfitri"
+      ],
+      "ha": [
+        "kwamfut",
+        "Kwamfut"
+      ],
+      "am": [
+        "አስተናጋ"
+      ],
+      "yo": [
+        "agbàlejò",
+        "Agbàlejò"
+      ],
+      "zu": [
+        "mshini",
+        "mishini"
+      ]
+    },
+    {
+      "id": "app",
+      "en": "\\bApps?\\b(?! Store)",
+      "flags": "",
+      "note": "A bot's App (capitalized in English): the permissions, triggers and build a bot asks for. Not the App Store.",
+      "except": [
+        "mobile:self.hub.appSection",
+        "nav:clientBlocked.openAppStore"
+      ],
+      "ko": [
+        "앱"
+      ],
+      "ja": [
+        "アプリ"
+      ],
+      "zh": [
+        "应用"
+      ],
+      "ru": [
+        "приложени",
+        "Приложени"
+      ],
+      "uk": [
+        "застосун",
+        "Застосун"
+      ],
+      "ar": [
+        "تطبيق"
+      ],
+      "es": [
+        "App"
+      ],
+      "fr": [
+        "App"
+      ],
+      "ur": [
+        "ایپ"
+      ],
+      "pa-Arab": [
+        "ایپ"
+      ],
+      "ps": [
+        "اپ"
+      ],
+      "fa": [
+        "اپ"
+      ],
+      "hi": [
+        "ऐप"
+      ],
+      "bn": [
+        "অ্যাপ"
+      ],
+      "mr": [
+        "ॲप"
+      ],
+      "te": [
+        "యాప్"
+      ],
+      "ta": [
+        "ஆப்"
+      ],
+      "pa-Guru": [
+        "ਐਪ"
+      ],
+      "sw": [
+        "App"
+      ],
+      "pt": [
+        "App"
+      ],
+      "ha": [
+        "App"
+      ],
+      "am": [
+        "መተግበሪያ"
+      ],
+      "yo": [
+        "App"
+      ],
+      "zu": [
+        "App"
+      ]
+    },
+    {
+      "id": "pollisApp",
+      "en": "\\bapps?\\b",
+      "flags": "",
+      "note": "Lower-case app: the Pollis app itself, or another app on the device.",
+      "except": [
+        "channels:bots.app.pending.developmentUnavailable",
+        "mobile:bots.app.dev.noKey",
+        "mobile:permissions.faceId",
+        "settings:security.terminalEnabledLabel"
+      ],
+      "ko": [
+        "앱"
+      ],
+      "ja": [
+        "アプリ"
+      ],
+      "zh": [
+        "应用"
+      ],
+      "ru": [
+        "приложени",
+        "Приложени"
+      ],
+      "uk": [
+        "застосун",
+        "Застосун"
+      ],
+      "ar": [
+        "تطبيق"
+      ],
+      "es": [
+        "app"
+      ],
+      "fr": [
+        "application",
+        "Application"
+      ],
+      "ur": [
+        "ایپ"
+      ],
+      "pa-Arab": [
+        "ایپ"
+      ],
+      "ps": [
+        "اپ"
+      ],
+      "fa": [
+        "اپ",
+        "برنامه"
+      ],
+      "hi": [
+        "ऐप"
+      ],
+      "bn": [
+        "অ্যাপ"
+      ],
+      "mr": [
+        "ॲप"
+      ],
+      "te": [
+        "యాప్"
+      ],
+      "ta": [
+        "ஆப்"
+      ],
+      "pa-Guru": [
+        "ਐਪ"
+      ],
+      "sw": [
+        "programu",
+        "Programu"
+      ],
+      "pt": [
+        "aplicação",
+        "Aplicação"
+      ],
+      "ha": [
+        "manhaj",
+        "Manhaj"
+      ],
+      "am": [
+        "መተግበሪያ"
+      ],
+      "yo": [
+        "áàpù",
+        "Áàpù"
+      ],
+      "zu": [
+        "hlelo"
+      ]
+    },
+    {
+      "id": "slashCommand",
+      "en": "\\bcommands?\\b",
+      "flags": "i",
+      "note": "A bot's slash command in the composer; not a shell command (those keys are excepted).",
+      "except": [
+        "channels:bots.addHost.lead",
+        "channels:bots.create.lead",
+        "channels:bots.errors.requestExpired",
+        "mobile:bots.codeHint",
+        "mobile:bots.errors.expired"
+      ],
+      "ko": [
+        "명령"
+      ],
+      "ja": [
+        "コマンド"
+      ],
+      "zh": [
+        "命令"
+      ],
+      "ru": [
+        "команд",
+        "Команд"
+      ],
+      "uk": [
+        "команд",
+        "Команд"
+      ],
+      "ar": [
+        "أمر",
+        "الأوامر",
+        "أوامر"
+      ],
+      "es": [
+        "comando",
+        "Comando"
+      ],
+      "fr": [
+        "commande",
+        "Commande"
+      ],
+      "ur": [
+        "کمانڈ"
+      ],
+      "pa-Arab": [
+        "کمانڈ"
+      ],
+      "ps": [
+        "کمانډ"
+      ],
+      "fa": [
+        "فرمان"
+      ],
+      "hi": [
+        "कमांड"
+      ],
+      "bn": [
+        "কমান্ড"
+      ],
+      "mr": [
+        "कमांड"
+      ],
+      "te": [
+        "కమాండ్"
+      ],
+      "ta": [
+        "கட்டளை"
+      ],
+      "pa-Guru": [
+        "ਕਮਾਂਡ"
+      ],
+      "sw": [
+        "amri",
+        "Amri"
+      ],
+      "pt": [
+        "comando",
+        "Comando"
+      ],
+      "ha": [
+        "umarni",
+        "Umarni"
+      ],
+      "am": [
+        "ትዕዛዝ",
+        "ትዕዛዞ",
+        "ትዕዛዙ"
+      ],
+      "yo": [
+        "àṣẹ",
+        "Àṣẹ"
+      ],
+      "zu": [
+        "myalo",
+        "Myalo",
+        "miyalo",
+        "Imiyalo"
+      ]
+    },
+    {
+      "id": "category",
+      "en": "\\bcategor(y|ies)\\b",
+      "flags": "i",
+      "note": "A sidebar channel category.",
+      "except": [
+        "emoji:picker.railLabel"
+      ],
+      "ko": [
+        "카테고리"
+      ],
+      "ja": [
+        "カテゴリ"
+      ],
+      "zh": [
+        "分类"
+      ],
+      "ru": [
+        "категори",
+        "Категори"
+      ],
+      "uk": [
+        "категорі",
+        "Категорі"
+      ],
+      "ar": [
+        "فئة",
+        "فئات"
+      ],
+      "es": [
+        "categor",
+        "Categor"
+      ],
+      "fr": [
+        "catégorie",
+        "Catégorie"
+      ],
+      "ur": [
+        "زمر"
+      ],
+      "pa-Arab": [
+        "کیٹیگری"
+      ],
+      "ps": [
+        "کټګور"
+      ],
+      "fa": [
+        "دسته"
+      ],
+      "hi": [
+        "कैटेगरी"
+      ],
+      "bn": [
+        "ক্যাটাগরি"
+      ],
+      "mr": [
+        "श्रेणी"
+      ],
+      "te": [
+        "వర్గ"
+      ],
+      "ta": [
+        "வகை"
+      ],
+      "pa-Guru": [
+        "ਸ਼੍ਰੇਣੀ"
+      ],
+      "sw": [
+        "kategoria",
+        "Kategoria"
+      ],
+      "pt": [
+        "categoria",
+        "Categoria"
+      ],
+      "ha": [
+        "sashe",
+        "Sashe"
+      ],
+      "am": [
+        "ምድብ",
+        "ምድቦ",
+        "ምድቡ"
+      ],
+      "yo": [
+        "ẹ̀ka",
+        "Ẹ̀ka"
+      ],
+      "zu": [
+        "sigaba",
+        "Isigaba"
+      ]
+    },
+    {
+      "id": "joinRequest",
+      "en": "\\bjoin requests?\\b|\\brequests? to join\\b",
+      "flags": "i",
+      "note": "A request to join a group, approved by an admin.",
+      "except": [
+        "channels:joinRequests.pendingFor"
+      ],
+      "ko": [
+        "참여 요청"
+      ],
+      "ja": [
+        "参加リクエスト"
+      ],
+      "zh": [
+        "申请"
+      ],
+      "ru": [
+        "на вступление"
+      ],
+      "uk": [
+        "на приєднання"
+      ],
+      "ar": [
+        "انضمام"
+      ],
+      "es": [
+        "solicitud de acceso",
+        "solicitudes de acceso",
+        "Solicitud de acceso",
+        "Solicitudes de acceso"
+      ],
+      "fr": [
+        "demande d'adhésion",
+        "demandes d'adhésion",
+        "Demande d'adhésion",
+        "Demandes d'adhésion"
+      ],
+      "ur": [
+        "شمولیت"
+      ],
+      "pa-Arab": [
+        "شامل ہون"
+      ],
+      "ps": [
+        "ګډون"
+      ],
+      "fa": [
+        "درخواست عضویت",
+        "درخواست‌های عضویت"
+      ],
+      "hi": [
+        "शामिल होने"
+      ],
+      "bn": [
+        "যোগদান"
+      ],
+      "mr": [
+        "सामील होण्या"
+      ],
+      "te": [
+        "చేర"
+      ],
+      "ta": [
+        "சேர"
+      ],
+      "pa-Guru": [
+        "ਸ਼ਾਮਲ ਹੋਣ"
+      ],
+      "sw": [
+        "ombi la kujiunga",
+        "maombi ya kujiunga",
+        "Ombi la kujiunga",
+        "Maombi ya kujiunga",
+        "la kujiunga",
+        "ya kujiunga"
+      ],
+      "pt": [
+        "pedido de adesão",
+        "pedidos de adesão",
+        "Pedido de adesão",
+        "Pedidos de adesão"
+      ],
+      "ha": [
+        "buƙatar shiga",
+        "buƙatun shiga",
+        "Buƙatar shiga",
+        "Buƙatun shiga",
+        "Buƙatun Shiga"
+      ],
+      "am": [
+        "መቀላቀ"
+      ],
+      "yo": [
+        "ìbéèrè ìdarapọ̀",
+        "Ìbéèrè ìdarapọ̀",
+        "Ìbéèrè Ìdarapọ̀"
+      ],
+      "zu": [
+        "okujoyina"
+      ]
+    },
+    {
+      "id": "inviteLink",
+      "en": "\\binvite links?\\b",
+      "flags": "i",
+      "note": "A shareable link that lets someone join a group.",
+      "except": [
+        "channels:joinByInvite.tokenLabel",
+        "channels:joinByInvite.tokenLabelTerminal",
+        "nav:home.joinDescription",
+        "search:pages.joinKeywords"
+      ],
+      "ko": [
+        "초대 링크"
+      ],
+      "ja": [
+        "招待リンク"
+      ],
+      "zh": [
+        "邀请链接"
+      ],
+      "ru": [
+        "ссыл",
+        "Ссыл",
+        "ССЫЛ"
+      ],
+      "uk": [
+        "посил",
+        "Посил",
+        "ПОСИЛ"
+      ],
+      "ar": [
+        "رابط",
+        "روابط"
+      ],
+      "es": [
+        "enlace de invitación",
+        "enlaces de invitación",
+        "Enlace de invitación",
+        "Enlaces de invitación"
+      ],
+      "fr": [
+        "lien d'invitation",
+        "liens d'invitation",
+        "Lien d'invitation",
+        "Liens d'invitation"
+      ],
+      "ur": [
+        "لنک"
+      ],
+      "pa-Arab": [
+        "لنک"
+      ],
+      "ps": [
+        "لینک"
+      ],
+      "fa": [
+        "پیوند"
+      ],
+      "hi": [
+        "आमंत्रण लिंक"
+      ],
+      "bn": [
+        "আমন্ত্রণ লিঙ্ক"
+      ],
+      "mr": [
+        "आमंत्रण लिंक"
+      ],
+      "te": [
+        "ఆహ్వాన లింక్"
+      ],
+      "ta": [
+        "அழைப்பிதழ் இணைப்ப"
+      ],
+      "pa-Guru": [
+        "ਸੱਦਾ ਲਿੰਕ"
+      ],
+      "sw": [
+        "kiungo cha mwaliko",
+        "viungo vya mwaliko",
+        "Kiungo cha mwaliko",
+        "Viungo vya mwaliko",
+        "cha mwaliko"
+      ],
+      "pt": [
+        "ligação de convite",
+        "ligações de convite",
+        "Ligação de convite",
+        "Ligações de convite"
+      ],
+      "ha": [
+        "mahaɗin gayyata",
+        "mahaɗan gayyata",
+        "Mahaɗin gayyata",
+        "Mahaɗan gayyata"
+      ],
+      "am": [
+        "የግብዣ አገና"
+      ],
+      "yo": [
+        "líǹkì ìkésíni",
+        "Líǹkì ìkésíni"
+      ],
+      "zu": [
+        "xhumanisi sesimemo",
+        "xhumanisi zesimemo",
+        "XHUMANISI SESIMEMO"
+      ]
+    },
+    {
+      "id": "attachment",
+      "en": "\\battachments?\\b",
+      "flags": "i",
+      "note": "A file sent with a message.",
+      "except": [
+        "mobile:permissions.photoLibrary",
+        "search:view.filterHint",
+        "search:view.placeholder"
+      ],
+      "ko": [
+        "첨부"
+      ],
+      "ja": [
+        "添付"
+      ],
+      "zh": [
+        "附件"
+      ],
+      "ru": [
+        "вложен",
+        "Вложен",
+        "ВЛОЖЕН"
+      ],
+      "uk": [
+        "вкладен",
+        "Вкладен",
+        "ВКЛАДЕН"
+      ],
+      "ar": [
+        "مرفق",
+        "إرفاق"
+      ],
+      "es": [
+        "adjunt",
+        "Adjunt"
+      ],
+      "fr": [
+        "pièce jointe",
+        "pièces jointes",
+        "Pièce jointe",
+        "Pièces jointes",
+        "joint"
+      ],
+      "ur": [
+        "اٹیچ"
+      ],
+      "pa-Arab": [
+        "اٹیچ"
+      ],
+      "ps": [
+        "ضمیم"
+      ],
+      "fa": [
+        "پیوست"
+      ],
+      "hi": [
+        "अटैचमेंट"
+      ],
+      "bn": [
+        "অ্যাটাচমেন্ট"
+      ],
+      "mr": [
+        "अटॅचमेंट"
+      ],
+      "te": [
+        "అటాచ్‌మెంట్"
+      ],
+      "ta": [
+        "இணைப்ப"
+      ],
+      "pa-Guru": [
+        "ਅਟੈਚਮੈਂਟ"
+      ],
+      "sw": [
+        "ambatisho",
+        "Kiambatisho",
+        "Viambatisho"
+      ],
+      "pt": [
+        "anex",
+        "Anex"
+      ],
+      "ha": [
+        "haɗ",
+        "Haɗ"
+      ],
+      "am": [
+        "አባሪ"
+      ],
+      "yo": [
+        "àsomọ́",
+        "Àsomọ́"
+      ],
+      "zu": [
+        "namathisel"
+      ]
+    },
+    {
+      "id": "notification",
+      "en": "\\bnotifications?\\b",
+      "flags": "i",
+      "note": "A system notification.",
+      "ko": [
+        "알림"
+      ],
+      "ja": [
+        "通知"
+      ],
+      "zh": [
+        "通知"
+      ],
+      "ru": [
+        "уведом",
+        "Уведом"
+      ],
+      "uk": [
+        "сповіщ",
+        "Сповіщ"
+      ],
+      "ar": [
+        "إشعار"
+      ],
+      "es": [
+        "notific",
+        "Notific",
+        "avis",
+        "Avis"
+      ],
+      "fr": [
+        "notif",
+        "Notif"
+      ],
+      "ur": [
+        "اطلاع",
+        "مطلع"
+      ],
+      "pa-Arab": [
+        "نوٹیفکیشن"
+      ],
+      "ps": [
+        "خبرتیا"
+      ],
+      "fa": [
+        "اعلان"
+      ],
+      "hi": [
+        "सूचना"
+      ],
+      "bn": [
+        "বিজ্ঞপ্তি"
+      ],
+      "mr": [
+        "सूचना"
+      ],
+      "te": [
+        "నోటిఫికేషన్"
+      ],
+      "ta": [
+        "அறிவிப்ப"
+      ],
+      "pa-Guru": [
+        "ਸੂਚਨਾ"
+      ],
+      "sw": [
+        "arifa",
+        "Arifa",
+        "arifu",
+        "julisha"
+      ],
+      "pt": [
+        "notifica",
+        "Notifica"
+      ],
+      "ha": [
+        "sanarwa",
+        "Sanarwa",
+        "sanar",
+        "Sanar"
+      ],
+      "am": [
+        "ማሳወቂያ"
+      ],
+      "yo": [
+        "ìfitónilétí",
+        "Ìfitónilétí",
+        "létí"
+      ],
+      "zu": [
+        "aziso",
+        "Izaziso",
+        "yazisa",
+        "azis"
+      ]
+    },
+    {
+      "id": "call",
+      "en": "\\bcalls?\\b",
+      "flags": "i",
+      "note": "A voice or video call (the noun); the verb in some keys is excepted.",
+      "except": [
+        "channels:bots.app.triggers.webhook",
+        "dms:conversation.call",
+        "mobile:bots.app.triggers.webhook",
+        "nav:profile.call",
+        "settings:display.callRingtoneDescription",
+        "settings:user.displayNamePlaceholder"
+      ],
+      "ko": [
+        "통화"
+      ],
+      "ja": [
+        "通話",
+        "着信",
+        "発信"
+      ],
+      "zh": [
+        "通话",
+        "来电",
+        "呼叫"
+      ],
+      "ru": [
+        "звон",
+        "Звон"
+      ],
+      "uk": [
+        "дзвін",
+        "Дзвін",
+        "дзвон",
+        "Дзвон"
+      ],
+      "ar": [
+        "مكالم",
+        "اتصال",
+        "يتصل",
+        "صوتي"
+      ],
+      "es": [
+        "llamada",
+        "Llamada"
+      ],
+      "fr": [
+        "appel",
+        "Appel"
+      ],
+      "ur": [
+        "کال",
+        "وائس"
+      ],
+      "pa-Arab": [
+        "کال",
+        "وائس"
+      ],
+      "ps": [
+        "زنګ",
+        "غږیز"
+      ],
+      "fa": [
+        "تماس",
+        "صوتی"
+      ],
+      "hi": [
+        "कॉल"
+      ],
+      "bn": [
+        "কল"
+      ],
+      "mr": [
+        "कॉल"
+      ],
+      "te": [
+        "కాల్"
+      ],
+      "ta": [
+        "அழை"
+      ],
+      "pa-Guru": [
+        "ਕਾਲ"
+      ],
+      "sw": [
+        "simu",
+        "Simu"
+      ],
+      "pt": [
+        "chamada",
+        "Chamada"
+      ],
+      "ha": [
+        "kira",
+        "Kira"
+      ],
+      "am": [
+        "ጥሪ",
+        "ደውል",
+        "ደወ"
+      ],
+      "yo": [
+        "ìpè",
+        "Ìpè"
+      ],
+      "zu": [
+        "kholi",
+        "Ikholi",
+        "Amakholi"
+      ]
+    },
+    {
+      "id": "archive",
+      "en": "\\b(un)?archiv(e|ed|es|ing)\\b",
+      "flags": "i",
+      "note": "Archiving a conversation or channel.",
+      "ko": [
+        "아카이브"
+      ],
+      "ja": [
+        "アーカイブ"
+      ],
+      "zh": [
+        "归档"
+      ],
+      "ru": [
+        "архив",
+        "Архив"
+      ],
+      "uk": [
+        "архів",
+        "Архів"
+      ],
+      "ar": [
+        "أرشيف"
+      ],
+      "es": [
+        "archivo",
+        "Archivo"
+      ],
+      "fr": [
+        "archive",
+        "Archive"
+      ],
+      "ur": [
+        "آرکائیو"
+      ],
+      "pa-Arab": [
+        "آرکائیو"
+      ],
+      "ps": [
+        "آرشیف"
+      ],
+      "fa": [
+        "بایگانی"
+      ],
+      "hi": [
+        "आर्काइव"
+      ],
+      "bn": [
+        "আর্কাইভ"
+      ],
+      "mr": [
+        "आर्काइव्ह"
+      ],
+      "te": [
+        "ఆర్కైవ్"
+      ],
+      "ta": [
+        "காப்பக"
+      ],
+      "pa-Guru": [
+        "ਆਰਕਾਈਵ"
+      ],
+      "sw": [
+        "faili ya hifadhi",
+        "Faili ya hifadhi"
+      ],
+      "pt": [
+        "arquivo",
+        "Arquivo"
+      ],
+      "ha": [
+        "ma'ajin bayan",
+        "Ma'ajin bayan"
+      ],
+      "am": [
+        "ማህደ"
+      ],
+      "yo": [
+        "àkójọ",
+        "Àkójọ"
+      ],
+      "zu": [
+        "ngobo yomlando"
+      ]
+    },
+    {
+      "id": "revoke",
+      "en": "\\brevok(e|ed|es|ing)\\b|\\brevocation\\b",
+      "flags": "i",
+      "note": "Revoking a device, bot host, invite link or permission.",
+      "ko": [
+        "해지",
+        "취소"
+      ],
+      "ja": [
+        "取り消"
+      ],
+      "zh": [
+        "撤销"
+      ],
+      "ru": [
+        "отоз",
+        "Отоз",
+        "отзыв",
+        "Отзыв"
+      ],
+      "uk": [
+        "відкли",
+        "Відкли"
+      ],
+      "ar": [
+        "إبطال",
+        "أبطِل",
+        "مُبطَل"
+      ],
+      "es": [
+        "revoc",
+        "Revoc"
+      ],
+      "fr": [
+        "révoqu",
+        "Révoqu",
+        "révocation",
+        "Révocation"
+      ],
+      "ur": [
+        "منسوخ"
+      ],
+      "pa-Arab": [
+        "ہٹا",
+        "ہٹائ"
+      ],
+      "ps": [
+        "باطل"
+      ],
+      "fa": [
+        "لغو"
+      ],
+      "hi": [
+        "वापस"
+      ],
+      "bn": [
+        "প্রত্যাহার"
+      ],
+      "mr": [
+        "काढून टाक"
+      ],
+      "te": [
+        "ఉపసంహర"
+      ],
+      "ta": [
+        "திரும்பப்பெ"
+      ],
+      "pa-Guru": [
+        "ਵਾਪਸ"
+      ],
+      "sw": [
+        "batilish",
+        "Batilish"
+      ],
+      "pt": [
+        "revog",
+        "Revog"
+      ],
+      "ha": [
+        "janye",
+        "Janye"
+      ],
+      "am": [
+        "ሻር",
+        "ሻሩ",
+        "ሽሯ",
+        "ሻረ"
+      ],
+      "yo": [
+        "fagilé",
+        "Fagilé"
+      ],
+      "zu": [
+        "hoxis",
+        "Hoxis"
+      ]
+    },
+    {
+      "id": "enroll",
+      "en": "\\benrol(l|ls|led|ling|lment|lments|ment|ments)?\\b",
+      "flags": "i",
+      "note": "Adding a device to an account (device enrollment).",
+      "ko": [
+        "등록"
+      ],
+      "ja": [
+        "登録"
+      ],
+      "zh": [
+        "注册"
+      ],
+      "ru": [
+        "подключ",
+        "Подключ"
+      ],
+      "uk": [
+        "дода",
+        "Дода"
+      ],
+      "ar": [
+        "تسجيل",
+        "مسجّل",
+        "مسجل"
+      ],
+      "es": [
+        "registr",
+        "Registr"
+      ],
+      "fr": [
+        "enrôl",
+        "Enrôl"
+      ],
+      "ur": [
+        "اندراج"
+      ],
+      "pa-Arab": [
+        "جوڑ",
+        "جڑ"
+      ],
+      "ps": [
+        "ثبت"
+      ],
+      "fa": [
+        "افزود"
+      ],
+      "hi": [
+        "जोड़",
+        "जुड़"
+      ],
+      "bn": [
+        "যোগ",
+        "যুক্ত"
+      ],
+      "mr": [
+        "नोंदणी"
+      ],
+      "te": [
+        "నమోద"
+      ],
+      "ta": [
+        "சேர"
+      ],
+      "pa-Guru": [
+        "ਜੋੜ",
+        "ਜੁੜ"
+      ],
+      "sw": [
+        "sajili",
+        "Usajili"
+      ],
+      "pt": [
+        "regist",
+        "Regist"
+      ],
+      "ha": [
+        "rajista",
+        "Rajista"
+      ],
+      "am": [
+        "ምዝገ",
+        "መዝግ",
+        "መዘገ",
+        "መዝገ"
+      ],
+      "yo": [
+        "forúkọ",
+        "Ìforúkọsílẹ̀"
+      ],
+      "zu": [
+        "bhalis"
       ]
     }
   ]

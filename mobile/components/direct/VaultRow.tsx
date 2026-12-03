@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { View } from "react-native";
 import { Text } from "../Text";
 import { useTranslation } from "react-i18next";
@@ -14,7 +15,7 @@ export function VaultRow({ onPress }: { onPress: () => void }) {
     <DirectHeadRow
       testID="row-vault"
       onPress={onPress}
-      accessibilityLabel={`${name}, ${sub}`}
+      accessibilityLabel={joinList(name, sub)}
       glyph={<Icon.vault size={20} color={semantic.dim} />}
     >
       <View style={{ flex: 1, minWidth: 0 }}>

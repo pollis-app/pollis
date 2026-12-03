@@ -11,13 +11,13 @@
     "deafenTitle": "Заглушити (вимикає звук усіх співрозмовників)",
     "undeafenTitle": "Скасувати заглушення",
     "deafenLabel": "Заглушити",
-    "undeafenLabel": "Увімкнути звук",
+    "undeafenLabel": "Скасувати заглушення",
     "listenOnly": "Мікрофон не виявлено — лише прослуховування",
     "stopScreenShare": "Зупинити демонстрацію екрана",
     "shareScreen": "Демонструвати екран",
     "goLive": "Вийти в ефір (демонстрація екрана)",
     "cancelRecover": "Скасувати (відновлення)",
-    "cancelSharePicker": "Скасувати вибір екрана",
+    "cancelSharePicker": "Скасувати вибір для демонстрації екрана",
     "turnOnCamera": "Увімкнути камеру",
     "turnOffCamera": "Вимкнути камеру",
     "cancelCameraPicker": "Скасувати вибір камери",
@@ -33,7 +33,10 @@
     "settings": "Налаштування звуку",
     "reconnecting": "Повторне підключення…",
     "sharing": "{{name}} демонструє екран",
-    "sharingMany": "Демонструють екран: {{count}}"
+    "sharingMany_one": "{{count}} людина демонструє екран",
+    "sharingMany_few": "{{count}} людини демонструють екран",
+    "sharingMany_many": "{{count}} людей демонструють екран",
+    "sharingMany_other": "{{count}} людини демонструють екран"
   },
   "stage": {
     "emptyRoster": "У цьому каналі нікого немає",

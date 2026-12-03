@@ -1,5 +1,6 @@
 // A sender-generated link preview (#1987), compact: text at the start, a square thumbnail at the end.
 
+import { joinList } from "../../i18n/list";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -104,7 +105,7 @@ export function LinkPreviewCard({
         onLongPress={onLongPress}
         delayLongPress={LONG_PRESS_MS}
         accessibilityRole="link"
-        accessibilityLabel={`${title}, ${host}`}
+        accessibilityLabel={joinList(title, host)}
         style={({ pressed }) => [
           frame,
           { backgroundColor: pressed ? semantic.high : semantic.raised },
