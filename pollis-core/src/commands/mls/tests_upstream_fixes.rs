@@ -277,13 +277,17 @@ fn a_damaged_envelope_does_not_consume_the_key_of_the_intact_one() {
 /// and the stored state must both carry across in both directions.
 ///
 /// Not run by `cargo test` (it needs the other build). To run it, build this test twice:
-/// once as is ("new"), once with the root Cargo.toml's two `openmls = { path = ... }`
-/// patch entries pointed back at the git rev ("old"), each into its own target dir, then
-/// with `POLLIS_INTEROP_DIR` set to one empty directory, run
+/// once as is ("new"), once with the root Cargo.toml's `[patch.crates-io]` openmls entry
+/// pointed back at the git rev and its `[patch."https://github.com/openmls/openmls"]`
+/// openmls entry dropped ("old"), each into its own target dir, then with
+/// `POLLIS_INTEROP_DIR` set to one empty directory, run
 /// `<bin> --ignored --exact commands::mls::tests::upstream_fixes::mixed_version::step`
-/// with `POLLIS_INTEROP_STEP` = 1 old, 2 new, 3 old, 4 new, 5 old, 6 new, 7 old, 8 new.
+/// with `POLLIS_INTEROP_STEP` = 1 to 12, odd steps on the old build and even on the new.
 /// alice and carol live on the old build, bob and dave on the new one; steps 6 and 8 also have
 /// the new build carry on from carol's stored state, and step 7 has the old one read it back.
+/// Steps 9 to 12 are the one commit shape the builds compute differently (an external
+/// rejoin that shrinks and regrows the tree): the old-build member must end up back in
+/// the group either way.
 mod mixed_version {
     use super::*;
     use std::path::PathBuf;
@@ -330,6 +334,45 @@ mod mixed_version {
         put(ct, &try_mls_encrypt(conn, CONV, text).expect("seals"));
     }
 
+    /// Write `conn`'s GroupInfo, as it would publish it, to `name`.
+    fn put_group_info(conn: &rusqlite::Connection, name: &str) {
+        let provider = PollisProvider::new(conn);
+        put(name, &export_group_info_blob(&provider, CONV, 0).unwrap().unwrap().1);
+    }
+
+    /// `user` joins by external commit from the GroupInfo published as `group_info`.
+    fn external_join(conn: &rusqlite::Connection, user: &str, group_info: &str) -> Vec<u8> {
+        let bytes = get(group_info);
+        let mut reader: &[u8] = &bytes;
+        let vgi = match MlsMessageIn::tls_deserialize(&mut reader).unwrap().extract() {
+            MlsMessageBodyIn::GroupInfo(gi) => gi,
+            _ => panic!("expected GroupInfo"),
+        };
+        let identities = no_identities();
+        let provider = PollisProvider::new(conn);
+        build_external_commit(
+            &provider,
+            CONV,
+            0,
+            user,
+            &test_device_id(user),
+            CS_PQ,
+            vgi,
+            &LineageProvenance { identities: &identities, roster: None },
+        )
+        .expect("external join builds")
+        .0
+    }
+
+    /// `(leaf index, user)` of every member in `conn`'s tree.
+    fn leaves(conn: &rusqlite::Connection) -> Vec<(u32, String)> {
+        load_local_group(conn, CONV)
+            .expect("group")
+            .members()
+            .map(|m| (m.index.u32(), parse_credential_user_id(&m.credential)))
+            .collect()
+    }
+
     #[test]
     #[ignore = "cross-build: needs a second build of this test; see the module docs"]
     fn step() {
@@ -374,8 +417,7 @@ mod mixed_version {
                 put("commit_alice", &self_update_and_merge(&alice, CONV));
                 apply_commit(&db("carol"), CONV, &get("commit_alice"));
                 seal(&alice, "ct_alice_2", b"alice 2");
-                let provider = PollisProvider::new(&alice);
-                put("group_info", &export_group_info_blob(&provider, CONV, 0).unwrap().unwrap().1);
+                put_group_info(&alice, "group_info");
             }
             // new: bob catches up; the new build sends from carol's old-written state;
             // dave external-joins from the old build's GroupInfo
@@ -387,27 +429,7 @@ mod mixed_version {
                 opens(&bob, "ct_carol_new_build", b"carol via new build");
 
                 let dave = db("dave");
-                let vgi = {
-                    let bytes = get("group_info");
-                    let mut reader: &[u8] = &bytes;
-                    match MlsMessageIn::tls_deserialize(&mut reader).unwrap().extract() {
-                        MlsMessageBodyIn::GroupInfo(gi) => gi,
-                        _ => panic!("expected GroupInfo"),
-                    }
-                };
-                let identities = no_identities();
-                let provider = PollisProvider::new(&dave);
-                let (commit, _gi) = build_external_commit(
-                    &provider,
-                    CONV,
-                    0,
-                    "dave",
-                    &test_device_id("dave"),
-                    CS_PQ,
-                    vgi,
-                    &LineageProvenance { identities: &identities, roster: None },
-                )
-                .expect("external join builds");
+                let commit = external_join(&dave, "dave", "group_info");
                 put("commit_dave", &commit);
                 apply_commit(&bob, CONV, &commit);
                 seal(&dave, "ct_dave", b"dave");
@@ -441,6 +463,75 @@ mod mixed_version {
                 assert_eq!(auth("bob"), auth("dave"));
                 assert_eq!(auth("bob"), auth("alice"), "all four agree on the epoch");
                 assert_eq!(auth("bob"), auth("carol"));
+            }
+            // old: alice removes carol (leaf 2), leaving dave at the tree's last leaf
+            9 => {
+                let alice = db("alice");
+                assert_eq!(
+                    leaves(&alice),
+                    vec![(0, "alice".into()), (1, "bob".into()), (2, "carol".into()), (3, "dave".into())]
+                );
+                put("commit_remove_carol", &remove_member(&alice, CONV, "carol"));
+                put_group_info(&alice, "group_info_9");
+            }
+            // new: dave loses his group state and rejoins with the same device signer, so the
+            // external commit removes his old leaf 3, shrinking the tree before his new leaf
+            // grows it again: the commit shape the two builds compute differently
+            10 => {
+                let bob = db("bob");
+                let dave = db("dave");
+                apply_commit(&bob, CONV, &get("commit_remove_carol"));
+                apply_commit(&dave, CONV, &get("commit_remove_carol"));
+                {
+                    let provider = PollisProvider::new(&dave);
+                    let group_id = GroupId::from_slice(CONV.as_bytes());
+                    let mut lost = MlsGroup::load(provider.storage(), &group_id).unwrap().unwrap();
+                    lost.delete(provider.storage()).unwrap();
+                }
+                let rejoin = external_join(&dave, "dave", "group_info_9");
+                put("commit_dave_rejoin", &rejoin);
+                let epoch = member_epoch(&bob, CONV) as i64;
+                assert!(matches!(apply_one(&bob, CONV, epoch, &rejoin), CommitApply::Applied { .. }));
+                let expected = vec![(0, "alice".into()), (1, "bob".into()), (2, "dave".into())];
+                assert_eq!(leaves(&bob), expected);
+                assert_eq!(leaves(&dave), expected);
+                seal(&bob, "ct_bob_10", b"bob 10");
+                opens(&dave, "ct_bob_10", b"bob 10");
+                put_group_info(&bob, "group_info_10");
+            }
+            // old: alice meets that commit. Whatever her build makes of it, she must end up
+            // back in the group: applied, or refused and rejoined through the normal recovery.
+            11 => {
+                let alice = db("alice");
+                let epoch = member_epoch(&alice, CONV) as i64;
+                match apply_one(&alice, CONV, epoch, &get("commit_dave_rejoin")) {
+                    CommitApply::Applied { .. } => {
+                        put("step_11", b"applied");
+                        opens(&alice, "ct_bob_10", b"bob 10");
+                    }
+                    CommitApply::Recover(reason) => {
+                        put("step_11", format!("recover {reason:?}").as_bytes());
+                        assert!(load_local_group(&alice, CONV).is_none(), "recovery deleted the group");
+                        put("commit_alice_rejoin", &external_join(&alice, "alice", "group_info_10"));
+                    }
+                    other => panic!("alice wedged: {other:?}"),
+                }
+                seal(&alice, "ct_alice_11", b"alice 11");
+            }
+            // new: bob and dave take alice back (if she rejoined) and read her; all three agree
+            12 => {
+                let outcome = String::from_utf8(get("step_11")).unwrap();
+                println!("old build on the rejoin commit: {outcome}");
+                for name in ["bob", "dave"] {
+                    let conn = db(name);
+                    if outcome != "applied" {
+                        apply_commit(&conn, CONV, &get("commit_alice_rejoin"));
+                    }
+                    opens(&conn, "ct_alice_11", b"alice 11");
+                }
+                let auth = |name: &str| member_auth(&db(name), CONV);
+                assert_eq!(auth("bob"), auth("dave"));
+                assert_eq!(auth("bob"), auth("alice"), "alice is back in the same epoch");
             }
             other => panic!("no step {other}"),
         }
