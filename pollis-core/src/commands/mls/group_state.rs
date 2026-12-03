@@ -572,7 +572,7 @@ async fn external_join_attempt(
     let (commit_bytes, new_group_info_bytes): (Vec<u8>, Option<Vec<u8>>) = {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref().ok_or_else(|| {
-            crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+            crate::error::Error::User(crate::error::UserError::NotSignedIn)
         })?;
         // Never join while a lineage this device would leave behind cannot be read (#2158).
         if let Some((generation, why)) =
@@ -1084,7 +1084,7 @@ pub async fn init_mls_group(
     {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref().ok_or_else(|| {
-            crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+            crate::error::Error::User(crate::error::UserError::NotSignedIn)
         })?;
         let provider = PollisProvider::new(db.conn());
         create_mls_group_in_suite(
@@ -1183,7 +1183,7 @@ pub async fn forget_local_mls_group(
     let generation = {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref().ok_or_else(|| {
-            crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+            crate::error::Error::User(crate::error::UserError::NotSignedIn)
         })?;
         local_generation(db.conn(), group_id)
     };
@@ -1226,7 +1226,7 @@ pub(super) async fn forget_local_mls_group_at(
     let _cross_process = state.cross_process_lock().await?;
     let guard = state.local_db.lock().await;
     let db = guard.as_ref().ok_or_else(|| {
-        crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+        crate::error::Error::User(crate::error::UserError::NotSignedIn)
     })?;
     match load_stored_group_at(db.conn(), group_id, generation) {
         StoredGroup::Loaded(mut group) => {
@@ -1515,7 +1515,7 @@ async fn process_one_generation<'h>(
     let (generation, stored, pending_commit, unconfirmed) = {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref().ok_or_else(|| {
-            crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+            crate::error::Error::User(crate::error::UserError::NotSignedIn)
         })?;
         let generation = local_generation(db.conn(), mls_group_id);
         let unconfirmed = super::join_branch::is_unconfirmed(db.conn(), mls_group_id, generation);

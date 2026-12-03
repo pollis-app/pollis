@@ -296,7 +296,7 @@ async fn resolve_sender(state: &Arc<AppState>, username: &str) -> Result<Option<
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         db.conn()
             .query_row(
                 "SELECT id FROM user_cache WHERE lower(username) = lower(?1)",
@@ -418,7 +418,7 @@ pub async fn search_messages(
             let guard = state.local_db.lock().await;
             let db = guard
                 .as_ref()
-                .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+                .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
             resolve_conversation(db.conn(), raw)
         };
         match resolved {
@@ -457,7 +457,7 @@ pub async fn search_messages(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         run_query(db.conn(), &parsed, &filters, match_expr.as_deref(), sort, limit, offset)?
     };
 
@@ -674,7 +674,7 @@ async fn enrich(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
 
         let mut conversations: HashMap<String, CachedRow> = HashMap::new();
         let ids: Vec<String> = conversation_ids.into_iter().collect();
@@ -740,7 +740,7 @@ async fn read_corpus(state: &Arc<AppState>) -> Result<SearchCorpus> {
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
     corpus_of(db.conn())
 }
 
@@ -826,7 +826,7 @@ pub async fn rebuild_search_index(state: &Arc<AppState>) -> Result<()> {
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
     crate::db::local::rebuild_search_index(db.conn())
 }
 

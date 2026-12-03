@@ -31,7 +31,7 @@ pub async fn apply_welcome(
 ) -> Result<(String, i64)> {
     let guard = state.local_db.lock().await;
     let db = guard.as_ref().ok_or_else(|| {
-        crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+        crate::error::Error::User(crate::error::UserError::NotSignedIn)
     })?;
 
     let mut reader: &[u8] = welcome_bytes;

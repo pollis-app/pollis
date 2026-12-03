@@ -144,22 +144,20 @@ pub(crate) fn link_tag(
 /// Parse a v1 payload into `(link_id, token)`.
 pub(crate) fn parse_payload(payload: &str) -> Result<(String, Zeroizing<Vec<u8>>)> {
     if payload.trim().starts_with(OFFER_PAYLOAD_PREFIX) {
-        return Err(Error::Other(anyhow::anyhow!(
-            "That code is shown by a device that wants to sign in. Scan it with Pollis on your signed-in phone instead."
-        )));
+        return Err(Error::User(crate::error::UserError::LinkCodeIsOffer));
     }
     let rest = payload
         .trim()
         .strip_prefix(LINK_PAYLOAD_PREFIX)
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("That isn't a Pollis sign-in code.")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::LinkCodeNotPollis))?;
     let (link_id, token_b64) = rest
         .split_once(':')
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("That sign-in code is incomplete.")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::LinkCodeIncomplete))?;
     let token = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(token_b64)
-        .map_err(|_| Error::Other(anyhow::anyhow!("That sign-in code is damaged.")))?;
+        .map_err(|_| Error::User(crate::error::UserError::LinkCodeDamaged))?;
     if link_id.is_empty() || link_id.len() > 64 || token.len() != 32 {
-        return Err(Error::Other(anyhow::anyhow!("That sign-in code is damaged.")));
+        return Err(Error::User(crate::error::UserError::LinkCodeDamaged));
     }
     Ok((link_id.to_string(), Zeroizing::new(token)))
 }
@@ -168,25 +166,23 @@ pub(crate) fn parse_payload(payload: &str) -> Result<(String, Zeroizing<Vec<u8>>
 pub(crate) fn parse_offer_payload(payload: &str) -> Result<(String, [u8; 32])> {
     let payload = payload.trim();
     if payload.starts_with(LINK_PAYLOAD_PREFIX) {
-        return Err(Error::Other(anyhow::anyhow!(
-            "That code signs in a new device. Enter it on the device you're signing in instead."
-        )));
+        return Err(Error::User(crate::error::UserError::LinkCodeIsLink));
     }
     let rest = payload
         .strip_prefix(OFFER_PAYLOAD_PREFIX)
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("That isn't a Pollis sign-in code.")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::LinkCodeNotPollis))?;
     let (link_id, key_b64) = rest
         .split_once(':')
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("That sign-in code is incomplete.")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::LinkCodeIncomplete))?;
     let key = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(key_b64)
-        .map_err(|_| Error::Other(anyhow::anyhow!("That sign-in code is damaged.")))?;
+        .map_err(|_| Error::User(crate::error::UserError::LinkCodeDamaged))?;
     if link_id.is_empty() || link_id.len() > 64 || link_id.contains(':') {
-        return Err(Error::Other(anyhow::anyhow!("That sign-in code is damaged.")));
+        return Err(Error::User(crate::error::UserError::LinkCodeDamaged));
     }
     let key: [u8; 32] = key
         .try_into()
-        .map_err(|_| Error::Other(anyhow::anyhow!("That sign-in code is damaged.")))?;
+        .map_err(|_| Error::User(crate::error::UserError::LinkCodeDamaged))?;
     Ok((link_id.to_string(), key))
 }
 
@@ -409,11 +405,11 @@ pub async fn create_device_offer(state: &Arc<AppState>, device_name: Option<Stri
     .await?;
     let status = resp.status();
     if status.as_u16() == 429 {
-        return Err(Error::Other(anyhow::anyhow!("Too many sign-in codes. Wait a minute and try again.")));
+        return Err(Error::User(crate::error::UserError::LinkOfferLimit));
     }
     if !status.is_success() {
         let txt = resp.text().await.unwrap_or_default();
-        return Err(Error::Other(anyhow::anyhow!("link offer failed ({status}): {txt}")));
+        return Err(crate::commands::mls::ds_client::DsRefused::error("ds_post", <pollis_api::links::OfferLinkBody as pollis_api::DsRequest>::PATH, status, txt));
     }
     let v = crate::commands::mls::decode_response::<pollis_api::links::OfferLinkBody>(resp).await?;
 
@@ -451,7 +447,7 @@ pub async fn await_device_offer(state: &Arc<AppState>, link_id: String) -> Resul
         }
         if !status.is_success() {
             let txt = resp.text().await.unwrap_or_default();
-            return Err(Error::Other(anyhow::anyhow!("link poll failed ({status}): {txt}")));
+            return Err(crate::commands::mls::ds_client::DsRefused::error("ds_post", <pollis_api::links::PollOfferBody as pollis_api::DsRequest>::PATH, status, txt));
         }
         let v = crate::commands::mls::decode_response::<pollis_api::links::PollOfferBody>(resp).await?;
         if let Some(session) = v.session {
@@ -502,13 +498,11 @@ pub async fn accept_device_offer(
     .await?;
     let status = resp.status();
     if status.as_u16() == 401 {
-        return Err(Error::Other(anyhow::anyhow!(
-            "That code has expired or was already used. Ask the other device to show a new one."
-        )));
+        return Err(Error::User(crate::error::UserError::LinkOfferExpired));
     }
     if !status.is_success() {
         let txt = resp.text().await.unwrap_or_default();
-        return Err(Error::Other(anyhow::anyhow!("link accept failed ({status}): {txt}")));
+        return Err(crate::commands::mls::ds_client::DsRefused::error("ds_post", <pollis_api::links::AcceptOfferBody as pollis_api::DsRequest>::PATH, status, txt));
     }
     let v = crate::commands::mls::decode_response::<pollis_api::links::AcceptOfferBody>(resp).await?;
     state.device_offer_accepts.lock().await.insert(link_id.clone(), scanned_key);
@@ -568,16 +562,14 @@ pub async fn claim_device_link(
     .await?;
     let status = resp.status();
     if status.as_u16() == 401 {
-        return Err(Error::Other(anyhow::anyhow!(
-            "That code has expired or was already used. Show a new one on your other device."
-        )));
+        return Err(Error::User(crate::error::UserError::LinkCodeExpired));
     }
     if status.as_u16() == 429 {
-        return Err(Error::Other(anyhow::anyhow!("Too many attempts. Wait a minute and try again.")));
+        return Err(Error::User(crate::error::UserError::LinkTooManyAttempts));
     }
     if !status.is_success() {
         let txt = resp.text().await.unwrap_or_default();
-        return Err(Error::Other(anyhow::anyhow!("link claim failed ({status}): {txt}")));
+        return Err(crate::commands::mls::ds_client::DsRefused::error("ds_post", <pollis_api::links::ClaimLinkBody as pollis_api::DsRequest>::PATH, status, txt));
     }
     let v = crate::commands::mls::decode_response::<pollis_api::links::ClaimLinkBody>(resp).await?;
 

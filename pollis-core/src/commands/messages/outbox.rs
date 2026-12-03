@@ -826,7 +826,7 @@ pub(super) fn checked_message_id(id: String) -> Result<String> {
 }
 
 pub(super) fn not_signed_in() -> Error {
-    Error::Other(anyhow::anyhow!("Not signed in"))
+    Error::User(crate::error::UserError::NotSignedIn)
 }
 
 /// The stored row behind an id, with its send state.

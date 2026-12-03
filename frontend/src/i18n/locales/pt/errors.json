@@ -16,7 +16,17 @@
     "serverUnverified": "O servidor não conseguiu verificar este dispositivo. Confirme que a data e a hora estão definidas automaticamente e tente novamente.",
     "serverRateLimited": "Pedidos demais. Aguarde um momento e tente novamente.",
     "serverUnavailable": "O servidor do Pollis não está disponível agora. Tente novamente em instantes.",
-    "serverRefused": "O servidor não aceitou esse pedido. Tente novamente."
+    "serverRefused": "O servidor não aceitou esse pedido. Tente novamente.",
+    "emailRequired": "Introduza um endereço de email.",
+    "emailChangeNotRequested": "Esta alteração não foi pedida a partir desta conta. Peça um novo código.",
+    "linkCodeNotPollis": "Isso não é um código de início de sessão do Pollis.",
+    "linkCodeIncomplete": "Esse código de início de sessão está incompleto.",
+    "linkCodeDamaged": "Esse código de início de sessão está danificado.",
+    "linkCodeIsOffer": "Esse código é mostrado por um dispositivo que quer iniciar sessão. Leia-o com o Pollis no seu telemóvel com sessão iniciada.",
+    "linkCodeIsLink": "Esse código serve para iniciar sessão num dispositivo novo. Introduza-o no dispositivo em que está a iniciar sessão.",
+    "linkOfferExpired": "Esse código expirou ou já foi usado. Peça ao outro dispositivo que mostre um novo.",
+    "linkCodeExpired": "Esse código expirou ou já foi usado. Mostre um novo no seu outro dispositivo.",
+    "linkTooManyAttempts": "Demasiadas tentativas. Aguarde um minuto e tente novamente."
   },
   "server": {
     "invalidCode": "Esse código não está correto. Verifique-o e tente novamente.",
@@ -32,5 +42,19 @@
     "emojiShortcodeTaken": "Outro emoji deste grupo já usa esse nome.",
     "historyTransferLimit": "Demasiados pedidos para copiar o histórico de mensagens. Tente mais tarde.",
     "inviteInvalid": "Este convite já não é válido. Peça um novo."
+  },
+  "transparency": {
+    "logKeyUntrusted": "O registo de transparência está assinado com uma chave em que esta versão não confia, por isso a resposta não é fiável.",
+    "logKeySetUnattributed": "O registo de transparência usa chaves de assinatura que esta versão não consegue ligar à sua raiz de confiança, por isso a resposta não é fiável.",
+    "historyInvalid": "O histórico de chaves publicado falhou a verificação.",
+    "releaseLogInvalid": "O histórico de versões publicado falhou a verificação.",
+    "selfDifferentKey": "O registo publica para si, na versão {{version}}, uma chave diferente da que este dispositivo tem. Alguém pode estar a visar a sua conta.",
+    "selfNewerKey": "O registo publica uma versão de chave mais recente ({{published}}) do que a deste dispositivo ({{local}}). A sua chave pode ter sido alterada sem o seu conhecimento.",
+    "peerKeyAbsent": "A chave que tem desta pessoa não está no registo publicado: o servidor mostrou-lhe uma chave que nunca publicou.",
+    "buildNotAttested": "A impressão digital desta versão não está no registo publicado de {{release}}, por isso não é uma versão publicada pelo Pollis.",
+    "logKeyUnpinned": "Esta versão não confia em nenhuma chave do registo de transparência, por isso o registo não pode ser verificado.",
+    "logUnreachable": "Não foi possível contactar o registo de transparência. Tente mais tarde.",
+    "buildUnreadable": "Não foi possível ler os ficheiros da aplicação para os verificar.",
+    "buildNoFingerprint": "A {{release}} está publicada, mas não tem nenhuma impressão digital com que esta instalação se possa comparar. Verifique esta versão de forma independente."
   }
 }
