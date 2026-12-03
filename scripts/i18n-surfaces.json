@@ -116,18 +116,18 @@
     "email-otp": {
       "title": "Sign-in code email",
       "decision": "localize",
-      "status": "debt",
-      "reason": "Sent by the DS in English.",
-      "debt": "The user's language must reach the DS with the OTP request (a wire change). The oldest store build sends none, so the DS defaults to English for it.",
-      "paths": ["pollis-delivery/src/otp.rs"]
+      "status": "localized",
+      "reason": "Written by the DS from the `server` namespace (compiled in by pollis-delivery/src/email_copy.rs) in the language the app sends as `lang` on request_otp. Used for that email only, never stored (docs/metadata-retention-policy.md). A client that sends no language (store builds from before this, the TUI) gets English.",
+      "paths": ["pollis-delivery/src/otp.rs", "pollis-delivery/src/email_copy.rs", "frontend/src/i18n/locales/en/server.json"],
+      "checked_by": "scripts/i18n-check.mjs (catalogue, placeholders, glossary), cargo test -p pollis-delivery email_copy (every locale renders every email; English unchanged)"
     },
     "email-change": {
       "title": "Email-change verification emails",
       "decision": "localize",
-      "status": "debt",
-      "reason": "Sent by the DS in English.",
-      "debt": "Same as email-otp: the language must travel with the request, back-compatible with the oldest store build.",
-      "paths": ["pollis-delivery/src/email_change.rs"]
+      "status": "localized",
+      "reason": "The code to the new address, the challenge to the current one and the notice after the change, written by the DS from the `server` namespace in the language the app sends as `lang` on request_email_change_otp and verify_email_change. Never stored; a client that sends none gets English.",
+      "paths": ["pollis-delivery/src/email_change.rs", "pollis-delivery/src/email_copy.rs", "frontend/src/i18n/locales/en/server.json"],
+      "checked_by": "scripts/i18n-check.mjs, cargo test -p pollis-delivery email_copy"
     },
     "emoji-names": {
       "title": "Emoji picker names and search keywords",
