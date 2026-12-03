@@ -74,9 +74,9 @@
     "send": "Thumela umlayezo",
     "markSensitive": "Maka u-{{name}} njengokuzwelayo",
     "unmarkSensitive": "Susa uphawu lokuzwelayo ku-{{name}}",
-    "commandAmbiguous": "Ama-app angaphezu kwelilodwa ane-/{{command}}. Khetha elilodwa ohlwini.",
+    "commandAmbiguous": "Ama-App angaphezu kwelilodwa ane-/{{command}}. Khetha elilodwa ohlwini.",
     "commandRequestHint": "Kuthunyelwa ngasese ku-{{app}}, akuthunyelwa kulesi siteshi",
-    "commandRequestUnavailable": "Izicelo ezingasese kuma-app azitholakali kule nguqulo. Akukho okuthunyelwe.",
+    "commandRequestUnavailable": "Izicelo ezingasese kuma-App azitholakali kule nguqulo. Akukho okuthunyelwe.",
     "commandRequestFailed": "Ayikwazanga ukuthumela lo myalo. Akukho okuthunyelwe."
   },
   "mentions": {

@@ -727,12 +727,12 @@
     "deleteFailed": "Não foi possível eliminar o bot.",
     "app": {
       "loadFailed": "Não foi possível carregar a App deste bot.",
-      "none": "Ainda não há App para aprovar. Quando o host do bot iniciar uma App, ela aparecerá aqui.",
+      "none": "Ainda não há App para aprovar. Quando o anfitrião do bot iniciar uma App, ela aparecerá aqui.",
       "waiting": "Aguardando sua aprovação",
       "notRunning": "Este bot não está em execução: {{reason}}",
       "reasons": {
         "malformed": "o registro de aprovação não pode ser lido",
-        "wrong_kind": "a aprovação é para outro tipo de build",
+        "wrong_kind": "a aprovação é para outro tipo de versão",
         "wrong_installation": "a aprovação pertence a outro bot ou grupo",
         "approver_not_in_group": "o administrador que a aprovou não está mais neste grupo",
         "uncertified_approver": "o dispositivo que a aprovou não é certificado",
@@ -742,7 +742,7 @@
         "manifest_mismatch": "o manifesto da App não corresponde à aprovação",
         "widened_grants": "a aprovação permite mais do que a App pede",
         "rolled_back": "uma aprovação antiga foi reaproveitada",
-        "bad_build_signature": "o build não está assinado pela chave de desenvolvedor aprovada",
+        "bad_build_signature": "a versão não está assinada pela chave de desenvolvedor aprovada",
         "artifact_unavailable": "não foi possível ler os arquivos da App",
         "artifact_rolled_back": "a máquina ofereceu uma versão mais antiga do que uma que o bot já executou, e o bot continua a recusá-la"
       },
@@ -752,7 +752,7 @@
       "developerKeyLabel": "Chave de desenvolvedor",
       "sourceLabel": "Origem",
       "approvedBy": "Aprovada por {{name}} em {{date}} · registro {{seq}}",
-      "devMark": "Build de desenvolvimento",
+      "devMark": "Versão de desenvolvimento",
       "noEgressMark": "Não pode enviar dados para fora deste grupo",
       "autoUpdateMark": "As atualizações se aprovam sozinhas",
       "canDoHeading": "O que ela pode fazer",
@@ -840,9 +840,9 @@
       "approving": "Aprovando…",
       "dev": {
         "label": "Instalação de desenvolvimento",
-        "hint": "Executa qualquer build assinado por esta chave de desenvolvedor que não peça mais do que você aprovou.",
+        "hint": "Executa qualquer versão assinada por esta chave de desenvolvedor que não peça mais do que você aprovou.",
         "key": "Chave {{key}}",
-        "noKey": "Inicie `pollis-bot app sign` para oferecer uma chave de desenvolvedor."
+        "noKey": "Assine a versão com `pollis-bot app sign` no anfitrião do bot para oferecer uma chave de desenvolvedor."
       },
       "errors": {
         "stale": "Outro administrador acabou de aprovar este bot. Confira de novo antes de aprovar.",

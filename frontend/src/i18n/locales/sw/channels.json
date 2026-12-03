@@ -305,14 +305,14 @@
     },
     "app": {
       "loadFailed": "Imeshindikana kupakia App ya boti hii.",
-      "noApp": "Mwenyeji wake bado hajatoa App. Anzisha boti pamoja na App nayo itaonekana hapa.",
+      "noApp": "Mashine yake bado haijatoa App. Anzisha boti pamoja na App nayo itaonekana hapa.",
       "notice": {
         "title": "Boti hii haifanyi kazi",
         "waiting": "Inasubiri idhini yako."
       },
       "reasons": {
         "not_approved": "Bado hakuna App iliyoidhinishwa kwa ajili yake.",
-        "hash_mismatch": "Mwenyeji wake anaendesha toleo ambalo hujaidhinisha.",
+        "hash_mismatch": "Mashine yake inaendesha toleo ambalo hujaidhinisha.",
         "developer_key_mismatch": "Toleo lake limesainiwa kwa ufunguo wa msanidi ambao hujaidhinisha.",
         "build_widens": "Toleo lake jipya linaomba zaidi ya ulichoidhinisha.",
         "malformed": "Idhini yake haikuweza kusomwa.",
@@ -327,7 +327,7 @@
         "widened_grants": "Idhini yake inatoa zaidi ya kile App inachoomba.",
         "rolled_back": "Idhini ya zamani ilirudishwa badala ya mpya.",
         "bad_build_signature": "Sahihi ya msanidi kwenye toleo lake si halali.",
-        "artifact_unavailable": "Mwenyeji wake hakuweza kupakia App.",
+        "artifact_unavailable": "Mashine yake haikuweza kupakia App.",
         "artifact_rolled_back": "Mashine yake ilitoa toleo la zamani kuliko lile ambalo boti tayari imeendesha, kwa hiyo boti inaendelea kulikataa."
       },
       "approvedHeading": "App iliyoidhinishwa",
@@ -412,9 +412,9 @@
       },
       "pending": {
         "firstHeading": "Idhinisha App hii",
-        "firstLead": "Mwenyeji wa boti anatoa App hii. Hakuna kinachoendeshwa hadi msimamizi aiidhinishe.",
+        "firstLead": "Mashine ya boti inatoa App hii. Hakuna kinachoendeshwa hadi msimamizi aiidhinishe.",
         "updateHeading": "Sasisho linasubiri",
-        "updateLead": "Mwenyeji wake anatoa toleo jipya. Angalia kilichobadilika kabla ya kuidhinisha.",
+        "updateLead": "Mashine yake inatoa toleo jipya. Angalia kilichobadilika kabla ya kuidhinisha.",
         "nothingNew": "Haiombi kitu kipya.",
         "neededHint": "Ruhusu kila ufikiaji mpya uliowekwa alama kuwa unahitajika ili kuidhinisha sasisho hili.",
         "approve": "Idhinisha",

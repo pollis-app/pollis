@@ -295,14 +295,14 @@
       "requestExpired": "配对码已过期。请重新运行命令以获取新的配对码。"
     },
     "app": {
-      "loadFailed": "无法加载此机器人的 App。",
-      "noApp": "它的主机还没有提供 App。用 App 启动机器人后，它会显示在这里。",
+      "loadFailed": "无法加载此机器人的应用。",
+      "noApp": "它的主机还没有提供应用。用应用启动机器人后，它会显示在这里。",
       "notice": {
         "title": "此机器人未在运行",
         "waiting": "等待你的批准。"
       },
       "reasons": {
-        "not_approved": "尚未为它批准任何 App。",
+        "not_approved": "尚未为它批准任何应用。",
         "hash_mismatch": "它的主机运行着一个你未批准的版本。",
         "developer_key_mismatch": "它的版本由你未批准的开发者密钥签名。",
         "build_widens": "它的新版本要求的权限超出了你的批准范围。",
@@ -312,18 +312,18 @@
         "approver_not_in_group": "批准它的管理员已不在此群组中。",
         "uncertified_approver": "无法确认批准它的设备属于管理员。",
         "bad_signature": "它的批准签名校验未通过。",
-        "transparency_alarm": "批准者的密钥与公开密钥日志不符。",
+        "transparency_alarm": "批准的管理员的密钥与公开密钥日志不符。",
         "not_admin": "批准它的人不是此群组的管理员。",
-        "manifest_mismatch": "它的 App 与已批准的不一致。",
-        "widened_grants": "它的批准授予的权限超出了 App 的请求。",
+        "manifest_mismatch": "它的应用与已批准的不一致。",
+        "widened_grants": "它的批准授予的权限超出了应用的请求。",
         "rolled_back": "一个较旧的批准取代了较新的批准。",
         "bad_build_signature": "它的版本的开发者签名校验未通过。",
-        "artifact_unavailable": "它的主机无法加载 App。",
+        "artifact_unavailable": "它的主机无法加载应用。",
         "artifact_rolled_back": "它的机器提供了比机器人已运行过的版本更旧的版本，因此机器人会一直拒绝它。"
       },
-      "approvedHeading": "已批准的 App",
+      "approvedHeading": "已批准的应用",
       "version": "版本 {{version}}",
-      "appHash": "App 哈希",
+      "appHash": "应用哈希",
       "developerKey": "开发者密钥",
       "source": "来源",
       "approvedBy": "由 {{name}} 于 {{date}} 批准",
@@ -368,7 +368,7 @@
       "anyChannel": "你选择的任意频道",
       "grants": {
         "heading": "访问权限",
-        "description": "拿掉它不需要的权限。它得到的永远不会超过其 App 的请求。",
+        "description": "拿掉它不需要的权限。它得到的永远不会超过其应用的请求。",
         "channels": "它读取的频道",
         "noChannels": "此群组没有它请求的频道。",
         "history": "它可以读取的历史天数（0 到 {{max}}）",
@@ -402,8 +402,8 @@
         "schedule_decreased": "计划 {{value}} 运行更少：每 {{next}} 一次，之前每 {{previous}} 一次"
       },
       "pending": {
-        "firstHeading": "批准此 App",
-        "firstLead": "机器人的主机提供了此 App。在管理员批准之前，什么都不会运行。",
+        "firstHeading": "批准此应用",
+        "firstLead": "机器人的主机提供了此应用。在管理员批准之前，什么都不会运行。",
         "updateHeading": "有一个更新在等待",
         "updateLead": "它的主机提供了新版本。批准前请先查看变更内容。",
         "nothingNew": "它没有请求任何新权限。",
@@ -423,7 +423,7 @@
       },
       "errors": {
         "stale": "另一位管理员刚刚批准了此机器人。请重新查看后再批准。",
-        "changed": "自此页面打开以来，App 已发生变化。请重新查看后再批准。",
+        "changed": "自此页面打开以来，应用已发生变化。请重新查看后再批准。",
         "failed": "无法保存批准。"
       },
       "commandKinds": {
