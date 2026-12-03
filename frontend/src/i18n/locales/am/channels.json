@@ -20,6 +20,7 @@
     "newChannel": "አዲስ ቻናል",
     "inviteMember": "ሰዎችን ጋብዝ",
     "joinRequests": "የመቀላቀል ጥያቄዎች",
+    "bots": "ቦቶች",
     "leave": "ቡድኑን ልቀቅ",
     "joinVoiceChat": "የድምፅ ውይይቱን ተቀላቀል",
     "inCall_one": "{{count}} በጥሪ ላይ",
@@ -232,6 +233,76 @@
     "failed": "ቅጽል ስሙን ዳግም ማስጀመር አልተቻለም"
   },
   "bots": {
+    "pageTitle": "ቦቶች — {{group}}",
+    "intro": "ቦት በPollis አገልጋዮች ላይ ሳይሆን አስተዳዳሪ በሚቆጣጠረው ማሽን ላይ የሚሰራ የዚህ ቡድን አባል ነው። በዚህ ቡድን ውስጥ የሚቀበለውን እያንዳንዱን መልዕክት ማንበብ እና በቻናሎቹ ውስጥ መለጠፍ ይችላል።",
+    "empty": "እስካሁን ምንም ቦት የለም።",
+    "add": "ቦት ያክሉ",
+    "capReached": "ይህ ቡድን {{count}} ቦቶች አሉት፤ ይህም ሊኖረው የሚችለው ከፍተኛው ብዛት ነው። ሌላ ለማከል አንዱን ይሰርዙ።",
+    "hostCount_one": "{{count}} አስተናጋጅ",
+    "hostCount_other": "{{count}} አስተናጋጆች",
+    "manage": "ቦቱን አስተዳድር",
+    "adminOnly": "የዚህን ቡድን ቦቶች የሚያስተዳድሩት የቡድኑ አስተዳዳሪዎች ብቻ ናቸው።",
+    "notFound": "ይህ ቦት ከእንግዲህ የለም።",
+    "loadFailed": "ቦቶቹን መጫን አልተቻለም።",
+    "badge": {
+      "label": "ቦት",
+      "labelTerminal": "[ቦት]",
+      "managedBy": "በ{{group}} አስተዳዳሪዎች የሚተዳደር"
+    },
+    "pairing": {
+      "commandLabel": "ይህን በቦቱ ማሽን ላይ ያስኪዱ",
+      "machineNotice": "ቦቱ በዚያ ማሽን ላይ ይሰራል፣ ቁልፎቹንም እዚያው ያስቀምጣል። የሚቀበለውን ሁሉ ማንበብ ስለሚችል እርስዎ የሚቆጣጠሩትን ማሽን ይጠቀሙ።",
+      "codeLabel": "pollis-bot ያሳየው ኮድ"
+    },
+    "create": {
+      "pageTitle": "ቦት ያክሉ — {{group}}",
+      "leadTitle": "ቦት ያጣምሩ",
+      "lead": "ቦቱን በሚያስኬደው ማሽን ላይ pollis-bot ይጫኑ፣ ከዚያ ከታች ያለውን ትዕዛዝ እዚያው ያስኪዱ። ኮድ ያትማል፤ ያንን ኮድ እዚህ ይተይቡ።",
+      "nameLabel": "የቦት ስም",
+      "submit": "ቦት ያክሉ",
+      "submitting": "በማከል ላይ…",
+      "failed": "ቦቱን ማከል አልተቻለም።"
+    },
+    "addHost": {
+      "pageTitle": "አስተናጋጅ ያክሉ — {{bot}}",
+      "leadTitle": "አስተናጋጅ ያክሉ",
+      "lead": "አንዱ ማሽን ሲቋረጥ ሁለተኛ ማሽን {{bot}} መስራቱን እንዲቀጥል ያደርጋል። በዚያ ማሽን ላይ pollis-bot ይጫኑና ከታች ያለውን ትዕዛዝ ያስኪዱ፤ እዚህ የሚተይቡትን ኮድ ያትማል። ከቦቱ የአሁን አስተናጋጆች አንዱ የቦቱን ቁልፎች ያስተላልፍለታል።",
+      "submit": "አስተናጋጅ ያክሉ",
+      "submitting": "በማከል ላይ…",
+      "failed": "አስተናጋጁን ማከል አልተቻለም።"
+    },
+    "detail": {
+      "hostsHeading": "አስተናጋጆች",
+      "hostsDescription": "ይህ ቦት የሚሰራባቸው ማሽኖች። እያንዳንዳቸው የቦቱን ቁልፎች ይይዛሉ፣ የሚቀበለውንም ማንበብ ይችላሉ።",
+      "hostsEmpty": "ይህ ቦት ምንም አስተናጋጅ የለውም።",
+      "lastSeen": "ለመጨረሻ ጊዜ የታየው {{time}}",
+      "neverSeen": "እስካሁን አልታየም",
+      "addHost": "አስተናጋጅ ያክሉ",
+      "recoveryNote": "ሁሉም አስተናጋጆች ከጠፉ ቦቱ ሊመለስ አይችልም፦ ይሰርዙትና አዲስ ይፍጠሩ።",
+      "revoke": "ሻር",
+      "revokeConfirm": "<name>{{host}}</name>ን ይሻሩ?",
+      "revokeConsequence": "ያ ማሽን ቦቱን ማስኬድ ያቆማል። ሌሎቹ አስተናጋጆቹ ማስኬዱን ይቀጥላሉ።",
+      "revokeLastConsequence": "ይህ የቦቱ ብቸኛ አስተናጋጅ ነው። ከተሻረ በኋላ ቦቱ ሊመለስ አይችልም፦ ይሰርዙትና አዲስ ይፍጠሩ።",
+      "revokeSubmit": "አስተናጋጁን ሻር",
+      "revoking": "በመሻር ላይ…",
+      "revokeFailed": "አስተናጋጁን መሻር አልተቻለም።",
+      "deleteHeading": "ይህን ቦት ሰርዝ",
+      "deleteDescription": "ቡድኑን ይለቃል፣ በሁሉም አስተናጋጆች ላይም መስራቱን ያቆማል።",
+      "delete": "ቦቱን ሰርዝ"
+    },
+    "delete": {
+      "pageTitle": "ቦቱን ሰርዝ",
+      "confirm": "<strong>{{name}}</strong>ን ይሰርዙ?",
+      "consequence": "ቡድኑን ይለቃል፣ በሁሉም አስተናጋጆች ላይም መስራቱን ያቆማል። ይህ ሊቀለበስ አይችልም።",
+      "submit": "ቦቱን ሰርዝ",
+      "submitting": "በመሰረዝ ላይ…",
+      "failed": "ቦቱን መሰረዝ አልተቻለም።"
+    },
+    "errors": {
+      "codeMismatch": "ያ ኮድ አይዛመድም። ከቦቱ ማሽን ላይ እንደገና አንብበው ይተይቡት።",
+      "capReached": "ይህ ቡድን ሊኖረው የሚችለውን ከፍተኛ የቦቶች ብዛት አስቀድሞ ይዟል። ሌላ ለማከል አንዱን ይሰርዙ።",
+      "requestExpired": "ያ ኮድ ጊዜው አልፏል። አዲስ ኮድ ለማግኘት ትዕዛዙን እንደገና ያስኪዱ።"
+    },
     "app": {
       "loadFailed": "የዚህን ቦት App መጫን አልተቻለም።",
       "noApp": "አስተናጋጁ እስካሁን ምንም App አላቀረበም። ቦቱን ከApp ጋር ያስጀምሩት፣ እዚህ ይታያል።",
@@ -370,5 +441,42 @@
       },
       "runningAutoUpdated": "ስሪት {{version}} እየሰራ ነው፣ ከጸደቀው ምንጭ በራስ-ሰር ተዘምኗል"
     }
+  },
+  "categories": {
+    "newCategory": "አዲስ ምድብ",
+    "newChannel": "አዲስ ቻናል",
+    "nameLabel": "የምድብ ስም",
+    "namePlaceholder": "የምድብ ስም",
+    "create": "ፍጠር",
+    "creating": "በመፍጠር ላይ…",
+    "rename": "ስም ቀይር",
+    "renaming": "በማስቀመጥ ላይ…",
+    "renameCategory": "የምድቡን ስም ቀይር",
+    "deleteCategory": "ምድቡን ሰርዝ",
+    "deleteQuestion": "{{name}}ን ይሰርዙ?",
+    "deleteConsequence_one": "ያለው {{count}} ቻናል ወደ ቡድኑ አናት ይዛወራል።",
+    "deleteConsequence_other": "ያሉት {{count}} ቻናሎች ወደ ቡድኑ አናት ይዛወራሉ።",
+    "deleteConsequenceEmpty": "ምንም ቻናል የለውም።",
+    "delete": "ሰርዝ",
+    "deleting": "በመሰረዝ ላይ…",
+    "expand": "{{name}}ን ዘርጋ",
+    "collapse": "{{name}}ን ሰብስብ",
+    "options": "የ{{name}} አማራጮች",
+    "newChannelIn": "በ{{name}} ውስጥ አዲስ ቻናል",
+    "createIn": "በ{{name}} መጨረሻ ላይ ይቀመጣል።",
+    "addToGroup": "ወደ {{name}} አክል",
+    "unread_one": "{{name}}፣ {{count}} ያልተነበበ መልዕክት",
+    "unread_other": "{{name}}፣ {{count}} ያልተነበቡ መልዕክቶች",
+    "move": "{{name}}ን አንቀሳቅስ",
+    "moveUp": "ወደ ላይ አንቀሳቅስ",
+    "moveDown": "ወደ ታች አንቀሳቅስ",
+    "edit": "አርትዕ",
+    "editChannels": "ቻናሎችን አርትዕ",
+    "done": "ተከናውኗል",
+    "editHint": "ቅደም ተከተሉን ለመቀየር መያዣዎቹን ይጎትቱ። ቻናሎች በማንኛውም ምድብ ውስጥ መሆን ይችላሉ።",
+    "createFailed": "ምድቡን መፍጠር አልተቻለም።",
+    "renameFailed": "የምድቡን ስም መቀየር አልተቻለም።",
+    "deleteFailed": "ምድቡን መሰረዝ አልተቻለም።",
+    "moveFailed": "ማንቀሳቀስ አልተቻለም። ዝርዝሩ ወደ ነበረበት ተመልሷል።"
   }
 }

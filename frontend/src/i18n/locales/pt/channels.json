@@ -20,6 +20,7 @@
     "newChannel": "Novo canal",
     "inviteMember": "Convidar pessoas",
     "joinRequests": "Pedidos de adesão",
+    "bots": "Bots",
     "leave": "Sair do grupo",
     "joinVoiceChat": "Entrar na conversa de voz",
     "inCall_one": "{{count}} na chamada",
@@ -232,6 +233,76 @@
     "failed": "Não foi possível redefinir o apelido"
   },
   "bots": {
+    "pageTitle": "Bots — {{group}}",
+    "intro": "Um bot é um membro deste grupo que funciona numa máquina controlada por um administrador, não nos servidores do Pollis. Pode ler todas as mensagens que recebe neste grupo e publicar nos seus canais.",
+    "empty": "Ainda não há bots.",
+    "add": "Adicionar um bot",
+    "capReached": "Este grupo tem {{count}} bots, o máximo que pode ter. Elimine um para adicionar outro.",
+    "hostCount_one": "{{count}} anfitrião",
+    "hostCount_other": "{{count}} anfitriões",
+    "manage": "Gerir bot",
+    "adminOnly": "Só os administradores deste grupo gerem os seus bots.",
+    "notFound": "Este bot já não existe.",
+    "loadFailed": "Não foi possível carregar os bots.",
+    "badge": {
+      "label": "Bot",
+      "labelTerminal": "[bot]",
+      "managedBy": "Gerido pelos administradores de {{group}}"
+    },
+    "pairing": {
+      "commandLabel": "Execute isto na máquina do bot",
+      "machineNotice": "O bot funciona nessa máquina e guarda lá as suas chaves. Pode ler tudo o que recebe, por isso use uma máquina que controla.",
+      "codeLabel": "Código mostrado pelo pollis-bot"
+    },
+    "create": {
+      "pageTitle": "Adicionar um bot — {{group}}",
+      "leadTitle": "Emparelhar um bot",
+      "lead": "Instale o pollis-bot na máquina que vai executar o bot e, nessa máquina, execute o comando abaixo. É mostrado um código; escreva-o aqui.",
+      "nameLabel": "Nome do bot",
+      "submit": "Adicionar bot",
+      "submitting": "A adicionar…",
+      "failed": "Não foi possível adicionar o bot."
+    },
+    "addHost": {
+      "pageTitle": "Adicionar um anfitrião — {{bot}}",
+      "leadTitle": "Adicionar um anfitrião",
+      "lead": "Uma segunda máquina mantém {{bot}} a funcionar quando uma delas falha. Instale lá o pollis-bot e execute o comando abaixo; é mostrado um código para escrever aqui. Um dos anfitriões atuais do bot entrega-lhe as chaves do bot.",
+      "submit": "Adicionar anfitrião",
+      "submitting": "A adicionar…",
+      "failed": "Não foi possível adicionar o anfitrião."
+    },
+    "detail": {
+      "hostsHeading": "Anfitriões",
+      "hostsDescription": "As máquinas onde este bot funciona. Cada uma guarda as chaves do bot e pode ler o que ele recebe.",
+      "hostsEmpty": "Este bot não tem anfitriões.",
+      "lastSeen": "Visto pela última vez {{time}}",
+      "neverSeen": "Ainda não visto",
+      "addHost": "Adicionar um anfitrião",
+      "recoveryNote": "Se todos os anfitriões se perderem, o bot não pode ser recuperado: elimine-o e crie um novo.",
+      "revoke": "Revogar",
+      "revokeConfirm": "Revogar <name>{{host}}</name>?",
+      "revokeConsequence": "Essa máquina deixa de executar o bot. Os outros anfitriões continuam a executá-lo.",
+      "revokeLastConsequence": "Este é o único anfitrião do bot. Depois de revogado, o bot não pode ser recuperado: elimine-o e crie um novo.",
+      "revokeSubmit": "Revogar anfitrião",
+      "revoking": "A revogar…",
+      "revokeFailed": "Não foi possível revogar o anfitrião.",
+      "deleteHeading": "Eliminar este bot",
+      "deleteDescription": "Sai do grupo e deixa de funcionar em todos os anfitriões.",
+      "delete": "Eliminar bot"
+    },
+    "delete": {
+      "pageTitle": "Eliminar bot",
+      "confirm": "Eliminar <strong>{{name}}</strong>?",
+      "consequence": "Sai do grupo e deixa de funcionar em todos os anfitriões. Não é possível anular.",
+      "submit": "Eliminar bot",
+      "submitting": "A eliminar…",
+      "failed": "Não foi possível eliminar o bot."
+    },
+    "errors": {
+      "codeMismatch": "Esse código não corresponde. Volte a lê-lo na máquina do bot e escreva-o.",
+      "capReached": "Este grupo já tem o máximo de bots que pode ter. Elimine um para adicionar outro.",
+      "requestExpired": "Esse código expirou. Execute o comando novamente para obter um novo."
+    },
     "app": {
       "loadFailed": "Não foi possível carregar o App deste bot.",
       "noApp": "O host dele ainda não ofereceu um App. Inicie o bot com um App e ele aparecerá aqui.",
@@ -370,5 +441,42 @@
       },
       "runningAutoUpdated": "Executando a versão {{version}}, atualizada automaticamente a partir da origem aprovada"
     }
+  },
+  "categories": {
+    "newCategory": "Nova categoria",
+    "newChannel": "Novo canal",
+    "nameLabel": "Nome da categoria",
+    "namePlaceholder": "Nome da categoria",
+    "create": "Criar",
+    "creating": "A criar…",
+    "rename": "Mudar o nome",
+    "renaming": "A guardar…",
+    "renameCategory": "Mudar o nome da categoria",
+    "deleteCategory": "Eliminar categoria",
+    "deleteQuestion": "Eliminar {{name}}?",
+    "deleteConsequence_one": "{{count}} canal passa para o topo do grupo.",
+    "deleteConsequence_other": "Os seus {{count}} canais passam para o topo do grupo.",
+    "deleteConsequenceEmpty": "Não tem canais.",
+    "delete": "Eliminar",
+    "deleting": "A eliminar…",
+    "expand": "Expandir {{name}}",
+    "collapse": "Recolher {{name}}",
+    "options": "Opções de {{name}}",
+    "newChannelIn": "Novo canal em {{name}}",
+    "createIn": "Fica no fundo de {{name}}.",
+    "addToGroup": "Adicionar a {{name}}",
+    "unread_one": "{{name}}, {{count}} mensagem não lida",
+    "unread_other": "{{name}}, {{count}} mensagens não lidas",
+    "move": "Mover {{name}}",
+    "moveUp": "Mover para cima",
+    "moveDown": "Mover para baixo",
+    "edit": "Editar",
+    "editChannels": "Editar canais",
+    "done": "Concluído",
+    "editHint": "Arraste as pegas para reordenar. Os canais podem ir para qualquer categoria.",
+    "createFailed": "Não foi possível criar a categoria.",
+    "renameFailed": "Não foi possível mudar o nome da categoria.",
+    "deleteFailed": "Não foi possível eliminar a categoria.",
+    "moveFailed": "Não foi possível mover. A lista voltou ao que era."
   }
 }

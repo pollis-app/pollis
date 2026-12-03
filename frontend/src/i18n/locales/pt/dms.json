@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "Definições da conversa",
     "leave": "Sair da conversa",
+    "leaveQuestion": "Sair da conversa com <strong>{{name}}</strong>?",
+    "leaveQuestionUnnamed": "Sair desta conversa?",
+    "leaveConsequence": "Deixará de receber as novas mensagens desta conversa.",
     "submitting": "A sair…",
     "leaveFailed": "Não foi possível sair da conversa",
     "cancel": "Cancelar (Esc)"

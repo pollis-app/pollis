@@ -20,6 +20,7 @@
     "newChannel": "Chaneli mpya",
     "inviteMember": "Alika watu",
     "joinRequests": "Maombi ya kujiunga",
+    "bots": "Boti",
     "leave": "Ondoka kwenye kikundi",
     "joinVoiceChat": "Jiunge na gumzo la sauti",
     "inCall_one": "{{count}} yuko kwenye simu",
@@ -232,6 +233,76 @@
     "failed": "Imeshindwa kurejesha jina bandia"
   },
   "bots": {
+    "pageTitle": "Boti — {{group}}",
+    "intro": "Boti ni mwanachama wa kikundi hiki anayeendeshwa kwenye mashine inayodhibitiwa na msimamizi, si kwenye seva za Pollis. Inaweza kusoma kila ujumbe inaopokea katika kikundi hiki na kuchapisha kwenye chaneli zake.",
+    "empty": "Bado hakuna boti.",
+    "add": "Ongeza boti",
+    "capReached": "Kikundi hiki kina boti {{count}}, idadi ya juu kabisa kinachoweza kuwa nayo. Futa moja ili kuongeza nyingine.",
+    "hostCount_one": "mashine {{count}}",
+    "hostCount_other": "mashine {{count}}",
+    "manage": "Simamia boti",
+    "adminOnly": "Wasimamizi wa kikundi hiki pekee ndio wanaosimamia boti zake.",
+    "notFound": "Boti hii haipo tena.",
+    "loadFailed": "Imeshindwa kupakia boti.",
+    "badge": {
+      "label": "Boti",
+      "labelTerminal": "[boti]",
+      "managedBy": "Inasimamiwa na wasimamizi wa {{group}}"
+    },
+    "pairing": {
+      "commandLabel": "Endesha hii kwenye mashine ya boti",
+      "machineNotice": "Boti huendeshwa kwenye mashine hiyo na huhifadhi funguo zake huko. Inaweza kusoma kila kitu inachopokea, kwa hivyo tumia mashine unayoidhibiti.",
+      "codeLabel": "Msimbo ulioonyeshwa na pollis-bot"
+    },
+    "create": {
+      "pageTitle": "Ongeza boti — {{group}}",
+      "leadTitle": "Oanisha boti",
+      "lead": "Sakinisha pollis-bot kwenye mashine itakayoendesha boti, kisha uendeshe amri iliyo hapa chini huko. Itachapisha msimbo; uandike msimbo huo hapa.",
+      "nameLabel": "Jina la boti",
+      "submit": "Ongeza boti",
+      "submitting": "Inaongeza…",
+      "failed": "Imeshindwa kuongeza boti."
+    },
+    "addHost": {
+      "pageTitle": "Ongeza mashine — {{bot}}",
+      "leadTitle": "Ongeza mashine",
+      "lead": "Mashine ya pili huiweka {{bot}} ikiendelea kufanya kazi mojawapo ikizimika. Sakinisha pollis-bot huko na uendeshe amri iliyo hapa chini; itachapisha msimbo wa kuandika hapa. Mojawapo ya mashine za sasa za boti huikabidhi funguo za boti.",
+      "submit": "Ongeza mashine",
+      "submitting": "Inaongeza…",
+      "failed": "Imeshindwa kuongeza mashine."
+    },
+    "detail": {
+      "hostsHeading": "Mashine",
+      "hostsDescription": "Mashine ambazo boti hii huendeshwa juu yake. Kila moja hushikilia funguo za boti na inaweza kusoma inachopokea.",
+      "hostsEmpty": "Boti hii haina mashine yoyote.",
+      "lastSeen": "Ilionekana mara ya mwisho {{time}}",
+      "neverSeen": "Bado haijaonekana",
+      "addHost": "Ongeza mashine",
+      "recoveryNote": "Mashine zote zikipotea, boti haiwezi kurejeshwa: ifute na uunde mpya.",
+      "revoke": "Batilisha",
+      "revokeConfirm": "Ungependa kubatilisha <name>{{host}}</name>?",
+      "revokeConsequence": "Mashine hiyo itaacha kuendesha boti. Mashine zake nyingine zitaendelea kuiendesha.",
+      "revokeLastConsequence": "Hii ndiyo mashine pekee ya boti. Ikishabatilishwa, boti haiwezi kurejeshwa: ifute na uunde mpya.",
+      "revokeSubmit": "Batilisha mashine",
+      "revoking": "Inabatilisha…",
+      "revokeFailed": "Imeshindwa kubatilisha mashine.",
+      "deleteHeading": "Futa boti hii",
+      "deleteDescription": "Itaondoka kwenye kikundi na kuacha kuendeshwa kwenye kila mashine.",
+      "delete": "Futa boti"
+    },
+    "delete": {
+      "pageTitle": "Futa boti",
+      "confirm": "Ungependa kufuta <strong>{{name}}</strong>?",
+      "consequence": "Itaondoka kwenye kikundi na kuacha kuendeshwa kwenye kila mashine. Hili haliwezi kutenduliwa.",
+      "submit": "Futa boti",
+      "submitting": "Inafuta…",
+      "failed": "Imeshindwa kufuta boti."
+    },
+    "errors": {
+      "codeMismatch": "Msimbo huo haulingani. Usome tena kwenye mashine ya boti na uuandike.",
+      "capReached": "Kikundi hiki tayari kina boti nyingi kadri kinavyoweza. Futa moja ili kuongeza nyingine.",
+      "requestExpired": "Msimbo huo umeisha muda. Endesha amri tena upate msimbo mpya."
+    },
     "app": {
       "loadFailed": "Imeshindikana kupakia App ya boti hii.",
       "noApp": "Mwenyeji wake bado hajatoa App. Anzisha boti pamoja na App nayo itaonekana hapa.",
@@ -370,5 +441,42 @@
       },
       "runningAutoUpdated": "Inaendesha toleo {{version}}, lililosasishwa kiotomatiki kutoka chanzo kilichoidhinishwa"
     }
+  },
+  "categories": {
+    "newCategory": "Kategoria mpya",
+    "newChannel": "Chaneli mpya",
+    "nameLabel": "Jina la kategoria",
+    "namePlaceholder": "Jina la kategoria",
+    "create": "Unda",
+    "creating": "Inaunda…",
+    "rename": "Badilisha jina",
+    "renaming": "Inahifadhi…",
+    "renameCategory": "Badilisha jina la kategoria",
+    "deleteCategory": "Futa kategoria",
+    "deleteQuestion": "Ungependa kufuta {{name}}?",
+    "deleteConsequence_one": "Chaneli yake {{count}} itahamia juu ya kikundi.",
+    "deleteConsequence_other": "Chaneli zake {{count}} zitahamia juu ya kikundi.",
+    "deleteConsequenceEmpty": "Haina chaneli yoyote.",
+    "delete": "Futa",
+    "deleting": "Inafuta…",
+    "expand": "Panua {{name}}",
+    "collapse": "Kunja {{name}}",
+    "options": "Chaguo za {{name}}",
+    "newChannelIn": "Chaneli mpya katika {{name}}",
+    "createIn": "Itawekwa chini kabisa ya {{name}}.",
+    "addToGroup": "Ongeza kwenye {{name}}",
+    "unread_one": "{{name}}, ujumbe {{count}} haujasomwa",
+    "unread_other": "{{name}}, jumbe {{count}} hazijasomwa",
+    "move": "Hamisha {{name}}",
+    "moveUp": "Sogeza juu",
+    "moveDown": "Sogeza chini",
+    "edit": "Hariri",
+    "editChannels": "Hariri chaneli",
+    "done": "Imekamilika",
+    "editHint": "Buruta vishikio ili kupanga upya. Chaneli zinaweza kuwekwa katika kategoria yoyote.",
+    "createFailed": "Imeshindwa kuunda kategoria.",
+    "renameFailed": "Imeshindwa kubadilisha jina la kategoria.",
+    "deleteFailed": "Imeshindwa kufuta kategoria.",
+    "moveFailed": "Imeshindwa kuihamisha. Orodha imerudi kama ilivyokuwa."
   }
 }

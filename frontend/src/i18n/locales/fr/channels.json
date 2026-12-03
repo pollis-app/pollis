@@ -20,6 +20,7 @@
     "newChannel": "Nouveau canal",
     "inviteMember": "Inviter des personnes",
     "joinRequests": "Demandes d'adhésion",
+    "bots": "Bots",
     "leave": "Quitter le groupe",
     "joinVoiceChat": "Rejoindre le canal vocal",
     "inCall_one": "{{count}} en appel",
@@ -108,6 +109,10 @@
     "pageTitle": "Membres",
     "empty": "Aucun membre.",
     "self": "(vous)",
+    "role": {
+      "admin": "admin",
+      "member": "membre"
+    },
     "adminToggle": "admin",
     "kick": "Exclure",
     "verified": "Contact vérifié",
@@ -195,6 +200,9 @@
     "copyLabel": "Copier le lien d'invitation",
     "copy": "Copier",
     "copied": "Copié",
+    "copyFailed": "Impossible de copier",
+    "copiedLabel": "Lien d'invitation copié",
+    "copyFailedLabel": "Impossible de copier le lien d'invitation",
     "unbounded": "Sans expiration · utilisations illimitées",
     "maxUses_one": "{{count}} utilisation",
     "maxUses_other": "{{count}} utilisations",
@@ -225,6 +233,76 @@
     "failed": "Impossible de réinitialiser l'alias"
   },
   "bots": {
+    "pageTitle": "Bots — {{group}}",
+    "intro": "Un bot est un membre de ce groupe qui fonctionne sur une machine contrôlée par un admin, et non sur les serveurs de Pollis. Il peut lire chaque message qu'il reçoit dans ce groupe et publier dans ses canaux.",
+    "empty": "Aucun bot pour l'instant.",
+    "add": "Ajouter un bot",
+    "capReached": "Ce groupe compte {{count}} bots, le maximum autorisé. Supprimez-en un pour en ajouter un autre.",
+    "hostCount_one": "{{count}} hôte",
+    "hostCount_other": "{{count}} hôtes",
+    "manage": "Gérer le bot",
+    "adminOnly": "Seuls les admins de ce groupe gèrent ses bots.",
+    "notFound": "Ce bot n'existe plus.",
+    "loadFailed": "Impossible de charger les bots.",
+    "badge": {
+      "label": "Bot",
+      "labelTerminal": "[bot]",
+      "managedBy": "Géré par les admins de {{group}}"
+    },
+    "pairing": {
+      "commandLabel": "Lancez ceci sur la machine du bot",
+      "machineNotice": "Le bot fonctionne sur cette machine et y conserve ses clés. Il peut lire tout ce qu'il reçoit : utilisez une machine que vous contrôlez.",
+      "codeLabel": "Code affiché par pollis-bot"
+    },
+    "create": {
+      "pageTitle": "Ajouter un bot — {{group}}",
+      "leadTitle": "Appairer un bot",
+      "lead": "Installez pollis-bot sur la machine qui exécutera le bot, puis lancez-y la commande ci-dessous. Elle affiche un code ; saisissez-le ici.",
+      "nameLabel": "Nom du bot",
+      "submit": "Ajouter le bot",
+      "submitting": "Ajout…",
+      "failed": "Impossible d'ajouter le bot."
+    },
+    "addHost": {
+      "pageTitle": "Ajouter un hôte — {{bot}}",
+      "leadTitle": "Ajouter un hôte",
+      "lead": "Une deuxième machine permet à {{bot}} de continuer à fonctionner si l'une tombe en panne. Installez-y pollis-bot et lancez la commande ci-dessous ; elle affiche un code à saisir ici. L'un des hôtes actuels du bot lui transmet les clés du bot.",
+      "submit": "Ajouter l'hôte",
+      "submitting": "Ajout…",
+      "failed": "Impossible d'ajouter l'hôte."
+    },
+    "detail": {
+      "hostsHeading": "Hôtes",
+      "hostsDescription": "Les machines sur lesquelles ce bot fonctionne. Chacune détient les clés du bot et peut lire ce qu'il reçoit.",
+      "hostsEmpty": "Ce bot n'a aucun hôte.",
+      "lastSeen": "Dernière activité : {{time}}",
+      "neverSeen": "Pas encore vu",
+      "addHost": "Ajouter un hôte",
+      "recoveryNote": "Si tous les hôtes sont perdus, le bot est irrécupérable : supprimez-le et créez-en un nouveau.",
+      "revoke": "Révoquer",
+      "revokeConfirm": "Révoquer <name>{{host}}</name> ?",
+      "revokeConsequence": "Cette machine cesse d'exécuter le bot. Ses autres hôtes continuent de le faire fonctionner.",
+      "revokeLastConsequence": "C'est le seul hôte du bot. Une fois révoqué, le bot sera irrécupérable : supprimez-le et créez-en un nouveau.",
+      "revokeSubmit": "Révoquer l'hôte",
+      "revoking": "Révocation…",
+      "revokeFailed": "Impossible de révoquer l'hôte.",
+      "deleteHeading": "Supprimer ce bot",
+      "deleteDescription": "Il quitte le groupe et cesse de fonctionner sur tous ses hôtes.",
+      "delete": "Supprimer le bot"
+    },
+    "delete": {
+      "pageTitle": "Supprimer le bot",
+      "confirm": "Supprimer <strong>{{name}}</strong> ?",
+      "consequence": "Il quitte le groupe et cesse de fonctionner sur tous ses hôtes. Action irréversible.",
+      "submit": "Supprimer le bot",
+      "submitting": "Suppression…",
+      "failed": "Impossible de supprimer le bot."
+    },
+    "errors": {
+      "codeMismatch": "Ce code ne correspond pas. Vérifiez-le sur la machine du bot et saisissez-le à nouveau.",
+      "capReached": "Ce groupe a déjà autant de bots qu'il peut en contenir. Supprimez-en un pour en ajouter un autre.",
+      "requestExpired": "Ce code a expiré. Relancez la commande pour en obtenir un nouveau."
+    },
     "app": {
       "loadFailed": "Impossible de charger l'App de ce bot.",
       "noApp": "Son hôte n'a pas encore proposé d'App. Lancez le bot avec une App et elle apparaîtra ici.",
@@ -363,5 +441,42 @@
       },
       "runningAutoUpdated": "Exécute la version {{version}}, mise à jour automatiquement depuis la source approuvée"
     }
+  },
+  "categories": {
+    "newCategory": "Nouvelle catégorie",
+    "newChannel": "Nouveau canal",
+    "nameLabel": "Nom de la catégorie",
+    "namePlaceholder": "Nom de la catégorie",
+    "create": "Créer",
+    "creating": "Création…",
+    "rename": "Renommer",
+    "renaming": "Enregistrement…",
+    "renameCategory": "Renommer la catégorie",
+    "deleteCategory": "Supprimer la catégorie",
+    "deleteQuestion": "Supprimer {{name}} ?",
+    "deleteConsequence_one": "Son canal ({{count}}) sera déplacé en haut du groupe.",
+    "deleteConsequence_other": "Ses {{count}} canaux seront déplacés en haut du groupe.",
+    "deleteConsequenceEmpty": "Elle ne contient aucun canal.",
+    "delete": "Supprimer",
+    "deleting": "Suppression…",
+    "expand": "Développer {{name}}",
+    "collapse": "Réduire {{name}}",
+    "options": "Options de {{name}}",
+    "newChannelIn": "Nouveau canal dans {{name}}",
+    "createIn": "Il sera placé en bas de {{name}}.",
+    "addToGroup": "Ajouter à {{name}}",
+    "unread_one": "{{name}}, {{count}} message non lu",
+    "unread_other": "{{name}}, {{count}} messages non lus",
+    "move": "Déplacer {{name}}",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "edit": "Modifier",
+    "editChannels": "Modifier les canaux",
+    "done": "Terminé",
+    "editHint": "Faites glisser les poignées pour réorganiser. Les canaux peuvent aller dans n'importe quelle catégorie.",
+    "createFailed": "Impossible de créer la catégorie.",
+    "renameFailed": "Impossible de renommer la catégorie.",
+    "deleteFailed": "Impossible de supprimer la catégorie.",
+    "moveFailed": "Déplacement impossible. La liste a été rétablie."
   }
 }

@@ -8,6 +8,11 @@
   "viewToggle": "Vista del baúl",
   "viewChat": "Chat",
   "viewMedia": "Multimedia",
+  "saving": "Guardando…",
+  "saveFailed": "No se pudo guardar en tu baúl. Tu borrador ha vuelto al editor.",
+  "saveFailedOffline": "No se pudo conectar con Pollis para guardarlo. Tu borrador ha vuelto al editor: comprueba tu conexión e inténtalo de nuevo.",
+  "saveFailedTooLarge": "Un archivo es demasiado grande para tu baúl. Tu borrador ha vuelto al editor: quítalo y vuelve a enviarlo.",
+  "saveRetry": "Reintentar",
   "entry": {
     "pinned": "Fijado",
     "edited": "(editado)",

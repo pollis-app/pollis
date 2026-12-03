@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "对话设置",
     "leave": "退出对话",
+    "leaveQuestion": "退出与 <strong>{{name}}</strong> 的对话？",
+    "leaveQuestionUnnamed": "退出此对话？",
+    "leaveConsequence": "你将不再收到其中的新消息。",
     "submitting": "退出中…",
     "leaveFailed": "退出对话失败",
     "cancel": "取消（Esc）"

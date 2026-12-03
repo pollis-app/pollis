@@ -18,8 +18,10 @@
     "dmAvatarAlt": "Avatar de {{name}}",
     "close": "Fermer la barre latérale ({{shortcut}})",
     "resize": "Redimensionner la barre latérale (glisser ; double-clic pour réinitialiser)",
+    "searchMessages": "Rechercher dans les messages",
     "vault": "Coffre",
-    "securityEvents": "Événements de sécurité"
+    "securityEvents": "Événements de sécurité",
+    "copyHistory": "Copier l'historique"
   },
   "profile": {
     "you": "Vous",
@@ -42,6 +44,11 @@
     "leaveGroup": "Quitter le groupe",
     "members": "Membres",
     "removeMember": "Retirer un membre",
+    "bots": "Bots",
+    "addBot": "Ajouter un bot",
+    "bot": "Bot",
+    "addBotHost": "Ajouter un hôte",
+    "deleteBot": "Supprimer le bot",
     "newMessage": "Nouveau message",
     "requests": "Demandes",
     "blockedUsers": "Utilisateurs bloqués",
@@ -57,7 +64,9 @@
     "search": "Recherche",
     "searchButton": "Rechercher ({{shortcut}})",
     "settings": "Paramètres",
-    "securityEvents": "Événements de sécurité"
+    "securityEvents": "Événements de sécurité",
+    "copyHistory": "Copier l'historique des messages",
+    "historyRequest": "Demande d'historique"
   },
   "statusBar": {
     "groupsUnread_one": "Messages de groupe non lus : {{count}}",
@@ -75,6 +84,7 @@
     "declineCall": "Refuser l'appel",
     "dismissVoiceError": "Ignorer l'erreur vocale",
     "dismissScreenShareError": "Ignorer l'erreur de partage d'écran",
+    "dismissCameraError": "Ignorer l'erreur de caméra",
     "syncing": "synchronisation…"
   },
   "shell": {

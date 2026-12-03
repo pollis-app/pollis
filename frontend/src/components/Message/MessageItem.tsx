@@ -152,7 +152,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
 
   const content = isDeleted
     ? t("message.deleted")
-    : (message.content_decrypted ?? t("message.undecryptable.body_one"));
+    : (message.content_decrypted ?? t("message.undecryptable.body", { count: 1 }));
 
   const isVisualMedia = (ct: string) =>
     ct.startsWith("image/") || ct.startsWith("video/");

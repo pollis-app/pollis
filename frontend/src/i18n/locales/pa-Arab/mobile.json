@@ -355,6 +355,7 @@
       "blockedOn": "{{date}} نوں بلاک کیتا",
       "title": "بلاک کیتے",
       "unblock": "ان بلاک کرو",
+      "unblockLabel": "‎@{{handle}} نوں ان بلاک کرو",
       "unblockFailed": "ان بلاک نہیں ہو سکیا۔"
     },
     "changeEmail": {
@@ -469,6 +470,8 @@
       "pairIntro": "اک نویں ڈیوائس تہاڈے اکاؤنٹ نال جڑنا چاہندی اے۔",
       "reject": "رد کرو",
       "rejectA11y": "ڈیوائس جوڑنا رد کرو",
+      "revokeA11y": "{{name}} ہٹاؤ",
+      "revokeArmedA11y": "پکا کرو: {{name}} ہٹاؤ",
       "safetyHeading": "حفاظت",
       "thisDevice": "{{name}} · ایہہ ڈیوائس",
       "blockedUsers": "بلاک کیتے یوزر",

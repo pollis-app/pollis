@@ -276,6 +276,7 @@
     "mediaScreenShare": "Pín ojú ẹ̀rọ",
     "revokeMediaOnExitLabel": "Fagilé àwọn àṣẹ ẹ̀rọ nígbà tí Pollis bá pa",
     "revokeMediaOnExitDescription": "Nígbà tí ó bá tàn, Pollis máa ń pa àwọn àṣẹ kámẹ́rà / máíkì / ojú ẹ̀rọ tí ó ti fi pamọ́ rẹ́ bí ó ṣe ń pa, kí ẹ̀rọ ìṣiṣẹ́ (OS) lè tún béèrè nígbà tó kàn.",
+    "revokeNowQuestion": "Ṣé o fẹ́ fagilé àǹfààní sí kámẹ́rà, máíkì àti ojú ẹ̀rọ báyìí?",
     "revokeNowNote": "Èyí máa pa àwọn àṣẹ tí Pollis ti fi pamọ́ rẹ́.",
     "revokeNowConfirm": "Fìdí múlẹ̀",
     "revokeNowButton": "Fagilé báyìí",

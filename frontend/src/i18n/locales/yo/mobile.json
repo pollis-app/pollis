@@ -346,6 +346,7 @@
       "blockedOn": "a dènà ní {{date}}",
       "title": "Àwọn tí a dènà",
       "unblock": "Mú ìdènà kúrò",
+      "unblockLabel": "Mú ìdènà @{{handle}} kúrò",
       "unblockFailed": "A kò lè mú ìdènà kúrò."
     },
     "changeEmail": {
@@ -456,6 +457,8 @@
       "pairIntro": "Ẹ̀rọ tuntun kan fẹ́ so pọ̀ mọ́ àkáǹtì rẹ.",
       "reject": "Kọ̀",
       "rejectA11y": "Kọ̀ ìforúkọsílẹ̀",
+      "revokeA11y": "Fagilé {{name}}",
+      "revokeArmedA11y": "Fìdí múlẹ̀: fagilé {{name}}",
       "safetyHeading": "Ààbò",
       "thisDevice": "{{name}} · ẹ̀rọ yìí",
       "blockedUsers": "Àwọn olùmúlò tí a dènà",

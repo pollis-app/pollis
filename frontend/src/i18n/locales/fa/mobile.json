@@ -355,6 +355,7 @@
       "blockedOn": "مسدودشده در {{date}}",
       "title": "مسدودشده‌ها",
       "unblock": "رفع مسدودیت",
+      "unblockLabel": "رفع مسدودیت @{{handle}}",
       "unblockFailed": "رفع مسدودیت ممکن نشد."
     },
     "changeEmail": {
@@ -469,6 +470,8 @@
       "pairIntro": "یک دستگاه جدید می‌خواهد به حساب شما پیوند داده شود.",
       "reject": "رد",
       "rejectA11y": "رد افزودن دستگاه",
+      "revokeA11y": "لغو دسترسی {{name}}",
+      "revokeArmedA11y": "تأیید: لغو دسترسی {{name}}",
       "safetyHeading": "ایمنی",
       "thisDevice": "{{name}} · این دستگاه",
       "blockedUsers": "کاربران مسدودشده",

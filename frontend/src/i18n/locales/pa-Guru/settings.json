@@ -281,6 +281,7 @@
     "mediaScreenShare": "ਸਕ੍ਰੀਨ ਸ਼ੇਅਰ",
     "revokeMediaOnExitLabel": "Pollis ਬੰਦ ਹੋਣ 'ਤੇ ਸਿਸਟਮ ਇਜਾਜ਼ਤਾਂ ਵਾਪਸ ਲਓ",
     "revokeMediaOnExitDescription": "ਚਾਲੂ ਹੋਣ 'ਤੇ, Pollis ਬੰਦ ਹੁੰਦੇ ਸਮੇਂ ਆਪਣੀਆਂ ਰੱਖਿਅਤ ਕੈਮਰਾ / ਮਾਈਕ੍ਰੋਫ਼ੋਨ / ਸਕ੍ਰੀਨ ਇਜਾਜ਼ਤਾਂ ਸਾਫ਼ ਕਰ ਦਿੰਦਾ ਹੈ, ਤਾਂ ਜੋ ਅਗਲੀ ਵਾਰ OS ਦੁਬਾਰਾ ਪੁੱਛੇ।",
+    "revokeNowQuestion": "ਕੀ ਕੈਮਰਾ, ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਅਤੇ ਸਕ੍ਰੀਨ ਦੀ ਪਹੁੰਚ ਹੁਣੇ ਵਾਪਸ ਲੈਣੀ ਹੈ?",
     "revokeNowNote": "ਇਹ Pollis ਦੀਆਂ ਰੱਖਿਅਤ ਇਜਾਜ਼ਤਾਂ ਸਾਫ਼ ਕਰਦਾ ਹੈ।",
     "revokeNowConfirm": "ਪੁਸ਼ਟੀ ਕਰੋ",
     "revokeNowButton": "ਹੁਣੇ ਵਾਪਸ ਲਓ",

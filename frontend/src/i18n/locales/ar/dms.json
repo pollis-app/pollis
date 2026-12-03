@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "إعدادات المحادثة",
     "leave": "مغادرة المحادثة",
+    "leaveQuestion": "مغادرة محادثتك مع <strong>{{name}}</strong>؟",
+    "leaveQuestionUnnamed": "مغادرة هذه المحادثة؟",
+    "leaveConsequence": "لن تتلقى رسائلها الجديدة بعد الآن.",
     "submitting": "جارٍ المغادرة…",
     "leaveFailed": "تعذّرت مغادرة المحادثة",
     "cancel": "إلغاء (Esc)"

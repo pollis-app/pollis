@@ -7,7 +7,15 @@
     "edited": "(modifié)",
     "editUnsent": "(modification non envoyée)",
     "newMember": "nouveau",
-    "newMemberTitle": "A rejoint le groupe ces 7 derniers jours"
+    "newMemberTitle": "A rejoint le groupe ces 7 derniers jours",
+    "undecryptable": {
+      "tag": "indéchiffrable",
+      "title": "Impossible de déchiffrer",
+      "body_one": "{{count}} message n'a pas pu être déchiffré sur cet appareil.",
+      "body_other": "{{count}} messages n'ont pas pu être déchiffrés sur cet appareil.",
+      "detail": "Quelque chose a été envoyé ici, mais cet appareil n'a pas pu le lire. Vos autres appareils l'ont peut-être encore.",
+      "diagnostics": "Voir les diagnostics"
+    }
   },
   "status": {
     "pending": "en attente",
@@ -85,12 +93,12 @@
   "reactions": {
     "add": "Ajouter une réaction",
     "all": "Toutes",
-    "allTabLabel_many": "Toutes, {{count}} réactions",
     "allTabLabel_one": "Toutes, {{count}} réaction",
+    "allTabLabel_many": "Toutes, {{count}} réactions",
     "allTabLabel_other": "Toutes, {{count}} réactions",
     "contextHint": "Clic droit pour voir qui a réagi",
-    "hoverMore_many": "{{names}} et {{count}} autres ont réagi avec {{emoji}}",
     "hoverMore_one": "{{names}} et {{count}} autre ont réagi avec {{emoji}}",
+    "hoverMore_many": "{{names}} et {{count}} autres ont réagi avec {{emoji}}",
     "hoverMore_other": "{{names}} et {{count}} autres ont réagi avec {{emoji}}",
     "hoverNames": "{{names}} a réagi avec {{emoji}}",
     "pillLabel_one": "{{emoji}} {{count}} réaction",
@@ -98,8 +106,8 @@
     "rowLabel": "{{name}}, a réagi avec {{emojis}}",
     "selfName": "{{name}} (vous)",
     "sheetTitle": "Réactions",
-    "tabLabel_many": "{{emoji}}, {{count}} réactions",
     "tabLabel_one": "{{emoji}}, {{count}} réaction",
+    "tabLabel_many": "{{emoji}}, {{count}} réactions",
     "tabLabel_other": "{{emoji}}, {{count}} réactions",
     "unknownUser": "Utilisateur inconnu",
     "viewWho": "Voir les réactions",
@@ -111,7 +119,8 @@
     "attachments_one": "{{count}} pièce jointe",
     "attachments_other": "{{count}} pièces jointes",
     "attachmentsTerminal_one": "[{{count}} pièce jointe]",
-    "attachmentsTerminal_other": "[{{count}} pièces jointes]"
+    "attachmentsTerminal_other": "[{{count}} pièces jointes]",
+    "undecryptable": "Un message n'a pas pu être déchiffré sur cet appareil"
   },
   "attachment": {
     "viewLabel": "Voir {{filename}}",
@@ -180,5 +189,11 @@
     "notice": "Votre numéro de sécurité avec {{name}} a changé.",
     "verify": "Le vérifier",
     "defaultName": "ce contact"
+  },
+  "typing": {
+    "one": "{{name}} est en train d'écrire…",
+    "two": "{{first}} et {{second}} sont en train d'écrire…",
+    "several_one": "{{count}} personne est en train d'écrire…",
+    "several_other": "{{count}} personnes sont en train d'écrire…"
   }
 }

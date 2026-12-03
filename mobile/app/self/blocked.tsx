@@ -46,7 +46,7 @@ export default function Blocked() {
                     <Chip
                       variant="outline"
                       testID={`btn-unblock-${b.user_id}`}
-                      accessibilityLabel={`${t("mobile:self.blocked.unblock")} @${handle}`}
+                      accessibilityLabel={t("mobile:self.blocked.unblockLabel", { handle })}
                       disabled={unblock.isPending}
                       onPress={() => unblock.mutate(b.user_id)}
                     >

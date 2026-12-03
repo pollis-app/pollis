@@ -9,7 +9,8 @@
     "noMatches": "Aucun résultat",
     "emptyHint": "Aller à un canal, un canal vocal, un MP, un utilisateur ou une page de paramètres",
     "live": "Direct",
-    "liveTerminal": "[direct]"
+    "liveTerminal": "[direct]",
+    "searchMessagesFor": "Rechercher « {{query}} » dans les messages"
   },
   "pages": {
     "userName": "Profil",
@@ -52,10 +53,16 @@
     "savedKeywords": "enregistrés signet signets favoris épinglés plus tard permalien lien",
     "arcadeName": "Arcade",
     "arcadeKeywords": "arcade jeu astéroïdes vaisseau tirer easter egg jouer",
+    "searchName": "Rechercher dans les messages",
+    "searchKeywords": "rechercher recherche messages trouver texte intégral historique filtre de dans avant après contient pièce jointe lien",
     "vaultName": "Coffre",
     "vaultKeywords": "coffre vault notes personnelles stockage privé chiffré fichiers",
+    "diagnosticsName": "Diagnostics",
+    "diagnosticsKeywords": "diagnostics journal journaux débogage assistance support dépannage signaler problème erreur",
     "openSourceName": "Licences open source",
-    "openSourceKeywords": "open source licences licence tiers attribution mentions crédits bibliothèques paquets dépendances légal copyright"
+    "openSourceKeywords": "open source licences licence tiers attribution mentions crédits bibliothèques paquets dépendances légal copyright",
+    "copyHistoryName": "Copier l'historique des messages",
+    "copyHistoryKeywords": "copier historique messages transfert récupérer anciens messages appareils synchroniser déplacer téléphone ordinateur"
   },
   "page": {
     "title": "Recherche"
@@ -63,9 +70,33 @@
   "view": {
     "placeholder": "Rechercher dans les messages…",
     "minLength": "Saisissez au moins 2 caractères pour lancer la recherche",
+    "filterHint": "Filtres : from:@utilisateur  in:#canal  before:AAAA-MM-JJ  after:  on:  has:attachment  has:link",
     "emptyHint": "Recherchez dans votre historique de messages",
     "searching": "Recherche…",
-    "noResults": "Aucun résultat"
+    "loadMore": "Charger plus de résultats",
+    "aboutResults": "Environ {{count}} résultat",
+    "aboutResults_one": "Environ {{count}} résultat",
+    "aboutResults_other": "Environ {{count}} résultats",
+    "sortRecent": "Plus récents",
+    "sortRelevant": "Plus pertinents",
+    "inThread": "dans un fil",
+    "hasAttachment": "pièce jointe",
+    "noResults": "Aucun résultat",
+    "noResultsWhy": "La recherche ne porte que sur ce que cet appareil a déchiffré — le serveur ne détient que du texte chiffré et ne peut pas chercher à votre place. Un message peut manquer parce que :",
+    "reasonNotIngested": "il se trouve dans une conversation que vous n'avez pas encore ouverte sur cet appareil",
+    "reasonBeforeJoin": "il a été envoyé avant que vous ne rejoigniez cette conversation",
+    "reasonNewDevice": "il a été envoyé avant l'ajout de cet appareil à votre compte",
+    "reasonRetention": "il est hors de la période d'historique conservée localement",
+    "reasonDeleted": "il a été supprimé, ce qui efface définitivement son texte",
+    "corpus": "Recherche dans {{count}} message stocké sur cet appareil.",
+    "corpus_one": "Recherche dans {{count}} message stocké sur cet appareil.",
+    "corpus_other": "Recherche dans {{count}} messages stockés sur cet appareil.",
+    "corpusWithDate": "Recherche dans {{count}} message stocké sur cet appareil, jusqu'au {{date}}.",
+    "corpusWithDate_one": "Recherche dans {{count}} message stocké sur cet appareil, jusqu'au {{date}}.",
+    "corpusWithDate_other": "Recherche dans {{count}} messages stockés sur cet appareil, jusqu'au {{date}}.",
+    "indexing": "Indexation des anciens messages en cours…",
+    "retentionLink": "Historique conservé {{days}} jours — modifier",
+    "whyOnDevice": "Pourquoi la recherche se fait sur l'appareil"
   },
   "group": {
     "title": "Trouver un groupe",

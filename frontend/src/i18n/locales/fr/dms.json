@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "Paramètres de la conversation",
     "leave": "Quitter la conversation",
+    "leaveQuestion": "Quitter votre conversation avec <strong>{{name}}</strong> ?",
+    "leaveQuestionUnnamed": "Quitter cette conversation ?",
+    "leaveConsequence": "Vous ne recevrez plus ses nouveaux messages.",
     "submitting": "Sortie…",
     "leaveFailed": "Échec de la sortie de la conversation",
     "cancel": "Annuler (Échap)"

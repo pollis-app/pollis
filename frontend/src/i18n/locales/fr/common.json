@@ -20,6 +20,21 @@
     "today": "Aujourd'hui",
     "yesterday": "Hier"
   },
+  "keys": {
+    "ctrl": "Ctrl",
+    "alt": "Alt",
+    "shift": "Maj",
+    "escape": "Échap",
+    "space": "Espace",
+    "enter": "Entrée",
+    "tab": "Tab",
+    "backspace": "Retour arrière",
+    "delete": "Suppr",
+    "home": "Début",
+    "end": "Fin",
+    "pageUp": "Page préc.",
+    "pageDown": "Page suiv."
+  },
   "presence": {
     "label": "Présence : {{status}}",
     "away": "absent",

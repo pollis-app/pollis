@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "ਗੱਲਬਾਤ ਸੈਟਿੰਗਾਂ",
     "leave": "ਗੱਲਬਾਤ ਛੱਡੋ",
+    "leaveQuestion": "ਕੀ <strong>{{name}}</strong> ਨਾਲ ਆਪਣੀ ਗੱਲਬਾਤ ਛੱਡਣੀ ਹੈ?",
+    "leaveQuestionUnnamed": "ਕੀ ਇਹ ਗੱਲਬਾਤ ਛੱਡਣੀ ਹੈ?",
+    "leaveConsequence": "ਤੁਹਾਨੂੰ ਇਸਦੇ ਨਵੇਂ ਸੁਨੇਹੇ ਮਿਲਣੇ ਬੰਦ ਹੋ ਜਾਣਗੇ।",
     "submitting": "ਛੱਡੀ ਜਾ ਰਹੀ ਹੈ…",
     "leaveFailed": "ਗੱਲਬਾਤ ਛੱਡੀ ਨਹੀਂ ਜਾ ਸਕੀ",
     "cancel": "ਰੱਦ ਕਰੋ (Esc)"

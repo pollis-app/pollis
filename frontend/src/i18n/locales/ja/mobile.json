@@ -346,6 +346,7 @@
       "blockedOn": "{{date}} にブロック",
       "title": "ブロック中",
       "unblock": "ブロックを解除",
+      "unblockLabel": "@{{handle}} のブロックを解除",
       "unblockFailed": "ブロックを解除できませんでした。"
     },
     "changeEmail": {
@@ -456,6 +457,8 @@
       "pairIntro": "新しいデバイスがあなたのアカウントとのペアリングを求めています。",
       "reject": "拒否",
       "rejectA11y": "登録を拒否",
+      "revokeA11y": "{{name}} を取り消す",
+      "revokeArmedA11y": "確認：{{name}} を取り消す",
       "safetyHeading": "安全",
       "thisDevice": "{{name}} · このデバイス",
       "blockedUsers": "ブロック中のユーザー",

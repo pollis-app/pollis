@@ -7,7 +7,14 @@
     "edited": "（已编辑）",
     "editUnsent": "（编辑未发送）",
     "newMember": "新",
-    "newMemberTitle": "加入不到 7 天"
+    "newMemberTitle": "加入不到 7 天",
+    "undecryptable": {
+      "tag": "无法解密",
+      "title": "无法解密",
+      "body_other": "{{count}} 条消息无法在此设备上解密。",
+      "detail": "有内容发送到了这里，但此设备无法读取。你的其他设备可能仍然有它。",
+      "diagnostics": "查看诊断信息"
+    }
   },
   "status": {
     "pending": "待发送",
@@ -96,7 +103,8 @@
     "noMessages": "还没有消息",
     "withSender": "{{name}}：{{text}}",
     "attachments_other": "{{count}} 个附件",
-    "attachmentsTerminal_other": "[{{count}} 个附件]"
+    "attachmentsTerminal_other": "[{{count}} 个附件]",
+    "undecryptable": "有一条消息无法在此设备上解密"
   },
   "attachment": {
     "viewLabel": "查看 {{filename}}",
@@ -165,5 +173,10 @@
     "notice": "你与 {{name}} 的安全号码已更改。",
     "verify": "去验证",
     "defaultName": "此联系人"
+  },
+  "typing": {
+    "one": "{{name}} 正在输入…",
+    "two": "{{first}} 和 {{second}} 正在输入…",
+    "several_other": "{{count}} 人正在输入…"
   }
 }

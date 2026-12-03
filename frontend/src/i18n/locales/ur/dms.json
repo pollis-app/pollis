@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "گفتگو کی ترتیبات",
     "leave": "گفتگو چھوڑیں",
+    "leaveQuestion": "<strong>{{name}}</strong> کے ساتھ اپنی گفتگو چھوڑیں؟",
+    "leaveQuestionUnnamed": "یہ گفتگو چھوڑیں؟",
+    "leaveConsequence": "آپ کو اس کے نئے پیغامات ملنا بند ہو جائیں گے۔",
     "submitting": "چھوڑ رہے ہیں…",
     "leaveFailed": "گفتگو چھوڑی نہیں جا سکی",
     "cancel": "منسوخ کریں (Esc)"

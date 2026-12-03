@@ -28,7 +28,10 @@
     "goToChannel": "Aller au canal vocal {{name}}",
     "participants_one": "{{count}} participant",
     "participants_other": "{{count}} participants",
-    "settings": "Paramètres vocaux"
+    "settings": "Paramètres vocaux",
+    "reconnecting": "Reconnexion…",
+    "sharing": "{{name}} partage son écran",
+    "sharingMany": "{{count}} personnes partagent leur écran"
   },
   "stage": {
     "emptyRoster": "Personne dans ce canal",
@@ -39,19 +42,41 @@
     "hangUp": "Raccrocher",
     "noActiveStream": "aucun flux actif",
     "connecting": "Connexion…",
+    "reconnecting": "Reconnexion…",
+    "reconnectingAttempt": "Reconnexion… (tentative {{attempt}})",
     "ringing": "Sonnerie…",
     "calling": "Appel…",
-    "settingsLink": "Paramètres vocaux"
+    "settingsLink": "Paramètres vocaux",
+    "speakerUnavailable": "Aucun haut-parleur — vous n'entendrez personne tant qu'aucun périphérique de sortie n'est disponible.",
+    "layoutGrid": "Afficher tout le monde (grille)",
+    "layoutSpotlight": "Mettre le flux en avant",
+    "resolution": "Résolution",
+    "resolutionShow": "Modifier la résolution envoyée",
+    "resolutionHide": "Masquer la résolution",
+    "resolutionPanel": "Résolution de ce que vous envoyez",
+    "startedSpeaking": "{{name}} a commencé à parler"
   },
   "tile": {
     "connectingTitle": "Connexion…",
     "connectingLabel": "Connexion",
+    "reconnectingTitle": "Reconnexion…",
+    "reconnectingLabel": "Reconnexion",
     "quality": "Connexion : {{quality}}",
+    "qualityUnknown": "pas encore mesurée",
+    "qualityExcellent": "excellente",
+    "qualityGood": "bonne",
+    "qualityPoor": "faible",
+    "qualityLost": "perdue",
     "liveBadge": "DIRECT",
     "fullscreenTitle": "plein écran",
     "fullscreenLabel": "Ouvrir en plein écran",
     "spotlightTitle": "mise en avant",
     "spotlightLabel": "Mettre cette vidéo en avant",
+    "spotlightNamed": "{{name}} — mettre cette vidéo en avant",
+    "micMuted": "Micro coupé",
+    "micSpeaking": "Parle",
+    "micOpen": "Micro activé",
+    "mutedHint": "Votre micro est coupé — réactivez-le pour être entendu",
     "volumeFor": "Volume de sortie pour {{name}}"
   },
   "share": {
@@ -68,7 +93,7 @@
     "audioExcludesCall": "L'appel lui-même n'est jamais inclus.",
     "audioLive": "Son activé",
     "audioPending": "Démarrage du son…",
-    "audioOffLabel": "Sharing without sound"
+    "audioOffLabel": "Partage sans le son"
   },
   "camera": {
     "pickerHeading": "Choisir une caméra",
@@ -79,6 +104,11 @@
     "you": "vous",
     "closeLabel": "Fermer le flux",
     "closeTitle": "Fermer le flux (Échap)"
+  },
+  "sidebar": {
+    "membersLabel": "Dans ce canal vocal",
+    "memberMuted": "Micro coupé",
+    "memberLive": "Partage son écran"
   },
   "inputMode": {
     "heading": "Mode d'entrée",
@@ -164,6 +194,9 @@
     "captureResolution": "Résolution du partage",
     "resolutionOption": "{{height}}p",
     "resolutionSource": "Source",
+    "shareResolutionHint": "Limite la taille à laquelle votre écran partagé est envoyé. 1080p convient à la plupart des appels ; Source envoie votre écran en taille réelle, ce qui sollicite davantage le processeur et la bande passante sur un écran 4K ou Retina. Une modification s'applique immédiatement, y compris à un partage déjà en cours.",
+    "cameraResolution": "Résolution de la caméra",
+    "cameraResolutionHint": "Limite la taille à laquelle votre caméra est envoyée. Source envoie ce que capte votre caméra ; un réglage plus bas économise le processeur et la bande passante sur une machine ou un réseau lent. Une modification s'applique immédiatement, y compris à une caméra déjà active.",
     "behaviorHeading": "Comportement",
     "autoJoinVoice": "Rejoindre le vocal automatiquement",
     "autoJoinVoiceDescription": "Rejoint automatiquement le vocal à l'ouverture d'un canal vocal. Désactivez cette option pour voir qui est dans le canal avant de le rejoindre.",
@@ -180,6 +213,9 @@
     "deadline": "La connexion a pris trop de temps et a été abandonnée. Réessayez.",
     "busy": "Une session vocale est déjà en cours.",
     "generic": "Impossible de rejoindre le vocal. Réessayez."
+  },
+  "disconnected": {
+    "lost": "Connexion vocale perdue — rejoignez à nouveau le canal pour continuer."
   },
   "shareError": {
     "cancelled": "Partage d'écran annulé — aucune fenêtre ni aucun écran n'a été sélectionné.",

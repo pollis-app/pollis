@@ -18,8 +18,10 @@
     "dmAvatarAlt": "{{name}} 的头像",
     "close": "关闭侧边栏（{{shortcut}}）",
     "resize": "调整侧边栏宽度（拖动；双击重置）",
+    "searchMessages": "搜索消息",
     "vault": "保险库",
-    "securityEvents": "安全事件"
+    "securityEvents": "安全事件",
+    "copyHistory": "复制历史"
   },
   "profile": {
     "you": "你",
@@ -42,6 +44,11 @@
     "leaveGroup": "退出群组",
     "members": "成员",
     "removeMember": "移除成员",
+    "bots": "机器人",
+    "addBot": "添加机器人",
+    "bot": "机器人",
+    "addBotHost": "添加主机",
+    "deleteBot": "删除机器人",
     "newMessage": "新消息",
     "requests": "申请",
     "blockedUsers": "已屏蔽用户",
@@ -57,7 +64,9 @@
     "search": "搜索",
     "searchButton": "搜索（{{shortcut}}）",
     "settings": "设置",
-    "securityEvents": "安全事件"
+    "securityEvents": "安全事件",
+    "copyHistory": "复制消息历史",
+    "historyRequest": "历史请求"
   },
   "statusBar": {
     "groupsUnread_other": "未读群组消息：{{count}}",
@@ -71,6 +80,7 @@
     "declineCall": "拒接来电",
     "dismissVoiceError": "忽略语音错误",
     "dismissScreenShareError": "忽略屏幕共享错误",
+    "dismissCameraError": "忽略摄像头错误",
     "syncing": "同步中…"
   },
   "shell": {

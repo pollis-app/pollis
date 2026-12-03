@@ -355,6 +355,7 @@
       "blockedOn": "blocked {{date}}",
       "title": "Blocked",
       "unblock": "Unblock",
+      "unblockLabel": "Unblock @{{handle}}",
       "unblockFailed": "Couldn't unblock."
     },
     "changeEmail": {
@@ -469,6 +470,8 @@
       "pairIntro": "A new device wants to pair with your account.",
       "reject": "Reject",
       "rejectA11y": "Reject enrollment",
+      "revokeA11y": "Revoke {{name}}",
+      "revokeArmedA11y": "Confirm: revoke {{name}}",
       "safetyHeading": "Safety",
       "thisDevice": "{{name}} · this device",
       "blockedUsers": "Blocked users",

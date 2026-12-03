@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "কথোপকথনের সেটিংস",
     "leave": "কথোপকথন ছেড়ে দিন",
+    "leaveQuestion": "<strong>{{name}}</strong>-এর সাথে আপনার কথোপকথন ছেড়ে দেবেন?",
+    "leaveQuestionUnnamed": "এই কথোপকথন ছেড়ে দেবেন?",
+    "leaveConsequence": "আপনি এর নতুন মেসেজ আর পাবেন না।",
     "submitting": "ছেড়ে যাওয়া হচ্ছে…",
     "leaveFailed": "কথোপকথন ছাড়া যায়নি",
     "cancel": "বাতিল করুন (Esc)"

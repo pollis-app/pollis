@@ -281,6 +281,7 @@
     "mediaScreenShare": "Kushiriki skrini",
     "revokeMediaOnExitLabel": "Batilisha ruhusa za mfumo Pollis inapofungwa",
     "revokeMediaOnExitDescription": "Ikiwashwa, Pollis hufuta ruhusa zake zilizohifadhiwa za kamera / maikrofoni / skrini inapofungwa, kwa hivyo mfumo wa uendeshaji utauliza tena wakati ujao.",
+    "revokeNowQuestion": "Ungependa kubatilisha ruhusa za kamera, maikrofoni na skrini sasa?",
     "revokeNowNote": "Hii hufuta ruhusa zilizohifadhiwa za Pollis.",
     "revokeNowConfirm": "Thibitisha",
     "revokeNowButton": "Batilisha sasa",

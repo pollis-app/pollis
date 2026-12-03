@@ -355,6 +355,7 @@
       "blockedOn": "an toshe {{date}}",
       "title": "Waɗanda aka toshe",
       "unblock": "Cire toshewa",
+      "unblockLabel": "Cire toshewar @{{handle}}",
       "unblockFailed": "Ba a iya cire toshewa ba."
     },
     "changeEmail": {
@@ -469,6 +470,8 @@
       "pairIntro": "Wata sabuwar na'ura na son haɗuwa da asusunku.",
       "reject": "Ƙi",
       "rejectA11y": "Ƙi rajista",
+      "revokeA11y": "Janye izinin {{name}}",
+      "revokeArmedA11y": "Tabbatar: janye izinin {{name}}",
       "safetyHeading": "Tsaro",
       "thisDevice": "{{name}} · wannan na'ura",
       "blockedUsers": "Masu amfani da aka toshe",
