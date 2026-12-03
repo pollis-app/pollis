@@ -176,7 +176,7 @@ pub(crate) enum HandoverTarget {
 }
 
 impl HandoverTarget {
-    #[cfg(any(test, feature = "fuzzing"))]
+    #[cfg(any(test, feature = "fuzzing", feature = "test-harness"))]
     pub(crate) fn is_hybrid(&self) -> bool {
         matches!(self, HandoverTarget::Hybrid { .. })
     }

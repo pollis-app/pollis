@@ -421,3 +421,36 @@ async fn biometric_unlock_never_stands_in_for_the_pin_when_linking() {
     accept(&phone, &payload, TEST_PIN).await.unwrap_or_else(|e| panic!("accept with the PIN: {e}"));
     create_link(&phone).await;
 }
+
+/// #2314: the QR's link id commits to the new device's ML-KEM-768 key. A DS
+/// that strips it from the request is caught (tampered, nothing wrapped); the
+/// honest request gets the hybrid wrap.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_scanned_request_whose_post_quantum_key_was_stripped_is_never_wrapped_to() {
+    wipe().await;
+    let (phone, _) = primary_with_group("scan-pq@test.local").await;
+    let mut desktop = TestClient::new().await;
+    let (link_id, payload) = offer(&desktop).await;
+    assert!(link_id.contains("-PQ1-"), "the QR's link id advertises the ML-KEM key: {link_id}");
+    accept(&phone, &payload, TEST_PIN).await.unwrap_or_else(|e| panic!("accept: {e}"));
+    let wait = desktop.invoke_json("await_device_offer", json!({ "linkId": link_id })).await;
+    let profile: UserProfile = serde_json::from_value(wait["profile"].clone()).expect("UserProfile");
+    desktop.profile = Some(profile.clone());
+    let handle = desktop.invoke_json("start_device_enrollment", json!({ "userId": profile.id })).await;
+    let request_id = handle["request_id"].as_str().expect("request_id").to_string();
+
+    let conn = crate::harness::writable_remote().await.conn().await.expect("remote conn");
+    conn.execute(
+        "UPDATE device_enrollment_request SET new_device_kem_pub = NULL WHERE id = ?1",
+        libsql::params![request_id.clone()],
+    )
+    .await
+    .expect("strip the key");
+    let done = phone
+        .invoke_json("finish_device_offer", json!({ "userId": phone.user_id(), "linkId": link_id }))
+        .await;
+    assert_eq!(done["state"], "tampered", "a stripped post-quantum key must not be wrapped around: {done}");
+    let status = desktop.invoke_json("poll_enrollment_status", json!({ "requestId": request_id })).await;
+    assert_eq!(status["status"], "pending", "nothing was approved: {status}");
+}
