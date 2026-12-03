@@ -1,6 +1,6 @@
 {
   "boundary": {
-    "instruction": "애플리케이션을 다시 시작하세요.",
+    "instruction": "앱을 다시 시작하세요.",
     "message": "예기치 않은 오류가 발생했습니다.",
     "restart": "다시 시작",
     "tag": "치명적 오류",

@@ -892,8 +892,9 @@ stores the pending envelopes, then rewrites the title (sender, or
 "sender · conversation"), body and `threadIdentifier` (conversation id). It
 also attaches an `INSendMessageIntent` carrying no message text, for the
 Messages-style look. Setting "Nothing", an all-muted fetch or an empty fetch
-gives the localised generic text. Any failure or `serviceExtensionTimeWillExpire`
-delivers the push untouched. `userInfo` is never modified, so taps and #1508
+gives the localised generic text, and so does any failure, a missing App Group or
+`serviceExtensionTimeWillExpire`: the push arrives with the DS's English text, which
+knows no language, so it is never shown as it arrived. `userInfo` is never modified, so taps and #1508
 dismissal still work by `data.h`. Build, signing and portal details:
 `mobile/CLAUDE.md` → "Notification Service Extension".
 

@@ -74,9 +74,9 @@
     "send": "Tuma ujumbe",
     "markSensitive": "Weka alama kwamba {{name}} ni nyeti",
     "unmarkSensitive": "Ondoa alama ya nyeti kwenye {{name}}",
-    "commandAmbiguous": "Programu zaidi ya moja zina /{{command}}. Chagua moja kwenye orodha.",
+    "commandAmbiguous": "App zaidi ya moja zina /{{command}}. Chagua moja kwenye orodha.",
     "commandRequestHint": "Inatumwa kwa faragha kwa {{app}}, haichapishwi kwenye chaneli hii",
-    "commandRequestUnavailable": "Maombi ya faragha kwa programu hayapatikani katika toleo hili. Hakuna kilichochapishwa.",
+    "commandRequestUnavailable": "Maombi ya faragha kwa App hayapatikani katika toleo hili. Hakuna kilichochapishwa.",
     "commandRequestFailed": "Imeshindwa kutuma amri hii. Hakuna kilichochapishwa."
   },
   "mentions": {

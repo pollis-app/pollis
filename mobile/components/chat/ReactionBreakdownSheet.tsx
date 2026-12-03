@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { useEffect, useMemo, useState } from "react";
 import { View, Pressable, ScrollView, FlatList, useWindowDimensions } from "react-native";
 import { Text } from "../Text";
@@ -306,7 +307,7 @@ function ReactorRow({
       }
       chevron={pressable}
       accessibilityLabel={t("reactions.rowLabel", {
-        name: handle && !person.isSelf ? `${spokenName}, ${handle}` : spokenName,
+        name: handle && !person.isSelf ? joinList(spokenName, handle) : spokenName,
         emojis: spokenEmojis,
       })}
       onPress={pressable ? () => onPress?.(person.userId) : undefined}

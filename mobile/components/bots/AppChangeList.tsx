@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
 import { Text } from "../Text";
@@ -54,7 +55,7 @@ export function AppChangeList({
             onPress={disabled ? undefined : flip}
             disabled={disabled}
             accessibilityRole="switch"
-            accessibilityLabel={`${t("bots.app.newAccess")}, ${text}`}
+            accessibilityLabel={joinList(t("bots.app.newAccess"), text)}
             accessibilityState={{ checked: on, disabled: !!disabled }}
             style={{
               flexDirection: "row",

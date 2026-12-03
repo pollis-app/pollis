@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { useState } from "react";
 import { View, FlatList, Pressable } from "react-native";
 import { Text } from "../../components/Text";
@@ -88,7 +89,7 @@ export default function SavedScreen() {
         <Pressable
           testID={`row-saved-${item.message_id}`}
           accessibilityRole="button"
-          accessibilityLabel={`${preview}, ${savedAgo}`}
+          accessibilityLabel={joinList(preview, savedAgo)}
           accessibilityHint={t("mobile:self.saved.openA11y")}
           onPress={() => void openItem(item)}
           style={({ pressed }) => ({
