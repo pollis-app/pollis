@@ -8,7 +8,9 @@
 //! goes to a temporary file in the data dir, and the PUT streams that file. Peak memory is a
 //! couple of chunks whatever the file size.
 //!
-//! The temporary file holds only ciphertext under a fresh per-file key, and is deleted when the
+//! The temporary file holds only ciphertext (under a fresh per-object key for a key-ring upload, or
+//! the convergent key derived from the plaintext digest for a shared, deduplicated object), and is
+//! deleted when the
 //! upload ends, succeeds or not ([`TempFile`]); a killed process's leftovers are swept by the
 //! next upload ([`sweep_stale`]).
 

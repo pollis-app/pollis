@@ -106,6 +106,7 @@
     "loadFailed": "ውይይቶችን መጫን አልተቻለም።",
     "loading": "ውይይቶችን በመጫን ላይ…",
     "wantsToMessage": "መልዕክት ሊልክልዎ ይፈልጋል",
+    "wantsToMessageA11y": "{{name}} መልዕክት ሊልክልዎ ይፈልጋል",
     "newMessage": "አዲስ መልዕክት",
     "searchLabel": "ውይይቶችን ፈልግ",
     "requests": "የመልዕክት ጥያቄዎች",
@@ -191,9 +192,12 @@
       "joined": "የተቀላቀለው {{date}}",
       "makeAdmin": "አስተዳዳሪ አድርግ",
       "removeAdmin": "ከአስተዳዳሪነት አስወግድ",
+      "makeAdminA11y": "{{handle}}ን አስተዳዳሪ አድርግ",
+      "removeAdminA11y": "{{handle}}ን ከአስተዳዳሪነት አስወግድ",
       "roleOwner": "ባለቤት",
       "roleAdmin": "አስተዳዳሪ",
-      "removeLabel": "{{name}}ን ከቡድኑ አስወግድ"
+      "removeLabel": "{{name}}ን ከቡድኑ አስወግድ",
+      "resetAliasA11y": "የ{{handle}}ን ቅጽል ስም ዳግም አስጀምር"
     },
     "new": {
       "blurb": "የቡድኑን ዝርዝሮች ማየት የሚችሉት አባላት ብቻ ናቸው።",
@@ -204,8 +208,8 @@
       "submit": "ቡድን ፍጠር"
     },
     "requests": {
-      "approveLabel": "ጥያቄውን አጽድቅ",
-      "declineLabel": "ጥያቄውን አትቀበል",
+      "approveA11y": "የ{{handle}}ን ጥያቄ አጽድቅ",
+      "declineA11y": "የ{{handle}}ን ጥያቄ አትቀበል",
       "pendingSection": "በመጠባበቅ ላይ ያሉ ጥያቄዎች",
       "processFailed": "ጥያቄውን ማስኬድ አልተቻለም።",
       "requested": "የተጠየቀው {{date}}",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "ግብዣውን ተቀበል",
-    "declineInviteLabel": "ግብዣውን አትቀበል",
+    "acceptInviteA11y": "የ{{group}} ግብዣን ተቀበል",
+    "declineInviteA11y": "የ{{group}} ግብዣን አትቀበል",
     "loading": "ቡድኖችን በመጫን ላይ…",
     "pendingInvites": "በመጠባበቅ ላይ ያሉ ግብዣዎች",
     "title": "ቡድኖች",
@@ -902,5 +906,8 @@
     "vault": "ካዝና",
     "vaultSub": "እርስዎ ብቻ",
     "unreadable": "አንዳንድ ንጥሎች መከፈት ስላልቻሉ ቀርተዋል።"
+  },
+  "a11y": {
+    "listSeparator": "፣ "
   }
 }

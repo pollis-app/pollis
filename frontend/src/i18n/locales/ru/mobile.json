@@ -110,6 +110,7 @@
     "loadFailed": "Не удалось загрузить переписки.",
     "loading": "Загрузка переписок…",
     "wantsToMessage": "хочет вам написать",
+    "wantsToMessageA11y": "{{name}} хочет вам написать",
     "newMessage": "Новое сообщение",
     "searchLabel": "Поиск по перепискам",
     "requests": "Запросы на переписку",
@@ -205,9 +206,12 @@
       "joined": "в группе с {{date}}",
       "makeAdmin": "Назначить администратором",
       "removeAdmin": "Лишить прав администратора",
+      "makeAdminA11y": "Назначить {{handle}} администратором",
+      "removeAdminA11y": "Лишить {{handle}} прав администратора",
       "roleOwner": "Владелец",
       "roleAdmin": "Администратор",
-      "removeLabel": "Удалить {{name}} из группы"
+      "removeLabel": "Удалить {{name}} из группы",
+      "resetAliasA11y": "Сбросить псевдоним {{handle}}"
     },
     "new": {
       "blurb": "Подробности группы видят только участники.",
@@ -218,8 +222,8 @@
       "submit": "Создать группу"
     },
     "requests": {
-      "approveLabel": "Одобрить запрос",
-      "declineLabel": "Отклонить запрос",
+      "approveA11y": "Одобрить запрос {{handle}}",
+      "declineA11y": "Отклонить запрос {{handle}}",
       "pendingSection": "Ожидающие запросы",
       "processFailed": "Не удалось обработать запрос.",
       "requested": "запрос от {{date}}",
@@ -261,8 +265,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "Принять приглашение",
-    "declineInviteLabel": "Отклонить приглашение",
+    "acceptInviteA11y": "Принять приглашение в {{group}}",
+    "declineInviteA11y": "Отклонить приглашение в {{group}}",
     "loading": "Загрузка групп…",
     "pendingInvites": "Ожидающие приглашения",
     "title": "Группы",
@@ -952,5 +956,8 @@
     "vault": "Сейф",
     "vaultSub": "Только вы",
     "unreadable": "Некоторые объекты не удалось открыть, поэтому они пропущены."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

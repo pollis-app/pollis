@@ -106,6 +106,7 @@
     "loadFailed": "Ayikwazanga ukulayisha izingxoxo.",
     "loading": "Ilayisha izingxoxo…",
     "wantsToMessage": "ufuna ukukuthumelela umlayezo",
+    "wantsToMessageA11y": "{{name}} ufuna ukukuthumelela umlayezo",
     "newMessage": "Umlayezo omusha",
     "searchLabel": "Sesha izingxoxo",
     "requests": "Izicelo zemilayezo",
@@ -191,9 +192,12 @@
       "joined": "ujoyine {{date}}",
       "makeAdmin": "Yenza umphathi",
       "removeAdmin": "Susa umphathi",
+      "makeAdminA11y": "Yenza u-{{handle}} umphathi",
+      "removeAdminA11y": "Susa u-{{handle}} njengomphathi",
       "roleOwner": "Umnikazi",
       "roleAdmin": "Umphathi",
-      "removeLabel": "Susa u-{{name}} eqenjini"
+      "removeLabel": "Susa u-{{name}} eqenjini",
+      "resetAliasA11y": "Setha kabusha igama lokuzisholo lika-{{handle}}"
     },
     "new": {
       "blurb": "Amalungu kuphela angabona imininingwane yeqembu.",
@@ -204,8 +208,8 @@
       "submit": "Dala iqembu"
     },
     "requests": {
-      "approveLabel": "Vuma isicelo",
-      "declineLabel": "Yenqaba isicelo",
+      "approveA11y": "Vuma isicelo sika-{{handle}}",
+      "declineA11y": "Yenqaba isicelo sika-{{handle}}",
       "pendingSection": "Izicelo ezilindile",
       "processFailed": "Ayikwazanga ukucubungula isicelo.",
       "requested": "kuceliwe {{date}}",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "Yamukela isimemo",
-    "declineInviteLabel": "Yenqaba isimemo",
+    "acceptInviteA11y": "Yamukela isimemo sika-{{group}}",
+    "declineInviteA11y": "Yenqaba isimemo sika-{{group}}",
     "loading": "Ilayisha amaqembu…",
     "pendingInvites": "Izimemo ezilindile",
     "title": "Amaqembu",
@@ -902,5 +906,8 @@
     "vault": "Isiphephelo",
     "vaultSub": "Wena kuphela",
     "unreadable": "Ezinye izinto azikwazanga ukuvulwa, ngakho zishiyiwe."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

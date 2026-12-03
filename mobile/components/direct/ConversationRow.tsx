@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { Pressable, View } from "react-native";
 import { Text } from "../Text";
 import { useTranslation } from "react-i18next";
@@ -54,13 +55,11 @@ export function ConversationRow({
       ? t("direct.ownPreview", { text: preview })
       : preview
     : null;
-  const spoken = [
+  const spoken = joinList(
     isUnread ? t("tabs.withUnread", { label: name, count: unread }) : name,
     shownPreview,
     time,
-  ]
-    .filter(Boolean)
-    .join(", ");
+  );
 
   return (
     <Pressable

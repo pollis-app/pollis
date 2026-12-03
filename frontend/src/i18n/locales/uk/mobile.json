@@ -110,6 +110,7 @@
     "loadFailed": "Не вдалося завантажити розмови.",
     "loading": "Завантаження розмов…",
     "wantsToMessage": "хоче писати вам",
+    "wantsToMessageA11y": "{{name}} хоче писати вам",
     "newMessage": "Нове повідомлення",
     "searchLabel": "Пошук розмов",
     "requests": "Запити на листування",
@@ -205,9 +206,12 @@
       "joined": "у групі з {{date}}",
       "makeAdmin": "Зробити адміністратором",
       "removeAdmin": "Зняти права адміністратора",
+      "makeAdminA11y": "Зробити {{handle}} адміністратором",
+      "removeAdminA11y": "Зняти з {{handle}} права адміністратора",
       "roleOwner": "Власник",
       "roleAdmin": "Адміністратор",
-      "removeLabel": "Видалити {{name}} з групи"
+      "removeLabel": "Видалити {{name}} з групи",
+      "resetAliasA11y": "Скинути псевдонім {{handle}}"
     },
     "new": {
       "blurb": "Подробиці групи бачать лише учасники.",
@@ -218,8 +222,8 @@
       "submit": "Створити групу"
     },
     "requests": {
-      "approveLabel": "Схвалити запит",
-      "declineLabel": "Відхилити запит",
+      "approveA11y": "Схвалити запит {{handle}}",
+      "declineA11y": "Відхилити запит {{handle}}",
       "pendingSection": "Запити в очікуванні",
       "processFailed": "Не вдалося обробити запит.",
       "requested": "запит від {{date}}",
@@ -261,8 +265,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "Прийняти запрошення",
-    "declineInviteLabel": "Відхилити запрошення",
+    "acceptInviteA11y": "Прийняти запрошення до {{group}}",
+    "declineInviteA11y": "Відхилити запрошення до {{group}}",
     "loading": "Завантаження груп…",
     "pendingInvites": "Запрошення в очікуванні",
     "title": "Групи",
@@ -952,5 +956,8 @@
     "vault": "Сейф",
     "vaultSub": "Лише ви",
     "unreadable": "Деякі елементи не вдалося відкрити, тому їх пропущено."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

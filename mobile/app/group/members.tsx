@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useNav, useRouteParams } from "../../components/pane/paneContext";
@@ -178,8 +179,8 @@ function Members() {
                     accessibilityLabel={
                       isBot
                         ? devBots.has(m.user_id)
-                          ? `${name}, ${t("mobile:bots.badgeA11y", { group: groupName })}, ${t("mobile:bots.app.devMark")}`
-                          : `${name}, ${t("mobile:bots.badgeA11y", { group: groupName })}`
+                          ? joinList(name, t("mobile:bots.badgeA11y", { group: groupName }), t("mobile:bots.app.devMark"))
+                          : joinList(name, t("mobile:bots.badgeA11y", { group: groupName }))
                         : undefined
                     }
                     chevron={!isMe}
@@ -215,11 +216,11 @@ function Members() {
                         variant="outline"
                         selected={isAdmin}
                         testID={`btn-toggle-role-${m.user_id}`}
-                        accessibilityLabel={`${
+                        accessibilityLabel={
                           isAdmin
-                            ? t("mobile:group.members.removeAdmin")
-                            : t("mobile:group.members.makeAdmin")
-                        }, ${handle}`}
+                            ? t("mobile:group.members.removeAdminA11y", { handle })
+                            : t("mobile:group.members.makeAdminA11y", { handle })
+                        }
                         onPress={() => onToggleRole(m.user_id, m.role)}
                       >
                         {setRole.isPending
@@ -236,7 +237,7 @@ function Members() {
                           accessibilityLabel={
                             resetArmed
                               ? t("mobile:group.settings.tapAgainToConfirm")
-                              : `${t("members.resetAlias")}, ${handle}`
+                              : t("mobile:group.members.resetAliasA11y", { handle })
                           }
                           onPress={() => onResetAlias(m.user_id)}
                         >

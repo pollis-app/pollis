@@ -106,6 +106,7 @@
     "loadFailed": "কথোপকথন লোড করা যায়নি।",
     "loading": "কথোপকথন লোড হচ্ছে…",
     "wantsToMessage": "আপনাকে মেসেজ পাঠাতে চান",
+    "wantsToMessageA11y": "{{name}} আপনাকে মেসেজ পাঠাতে চান",
     "newMessage": "নতুন মেসেজ",
     "searchLabel": "কথোপকথন সার্চ করুন",
     "requests": "মেসেজ অনুরোধ",
@@ -191,9 +192,12 @@
       "joined": "যোগ দিয়েছেন {{date}}",
       "makeAdmin": "অ্যাডমিন করুন",
       "removeAdmin": "অ্যাডমিন থেকে সরান",
+      "makeAdminA11y": "{{handle}}-কে অ্যাডমিন করুন",
+      "removeAdminA11y": "{{handle}}-কে অ্যাডমিন থেকে সরান",
       "roleOwner": "মালিক",
       "roleAdmin": "অ্যাডমিন",
-      "removeLabel": "{{name}}-কে গ্রুপ থেকে সরান"
+      "removeLabel": "{{name}}-কে গ্রুপ থেকে সরান",
+      "resetAliasA11y": "{{handle}}-এর ছদ্মনাম রিসেট করুন"
     },
     "new": {
       "blurb": "শুধু সদস্যরাই গ্রুপের বিবরণ দেখতে পান।",
@@ -204,8 +208,8 @@
       "submit": "গ্রুপ তৈরি করুন"
     },
     "requests": {
-      "approveLabel": "অনুরোধ অনুমোদন করুন",
-      "declineLabel": "অনুরোধ প্রত্যাখ্যান করুন",
+      "approveA11y": "{{handle}}-এর অনুরোধ অনুমোদন করুন",
+      "declineA11y": "{{handle}}-এর অনুরোধ প্রত্যাখ্যান করুন",
       "pendingSection": "অপেক্ষমাণ অনুরোধ",
       "processFailed": "অনুরোধটি প্রক্রিয়া করা যায়নি।",
       "requested": "অনুরোধ করেছেন {{date}}",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "আমন্ত্রণ গ্রহণ করুন",
-    "declineInviteLabel": "আমন্ত্রণ প্রত্যাখ্যান করুন",
+    "acceptInviteA11y": "{{group}}-এর আমন্ত্রণ গ্রহণ করুন",
+    "declineInviteA11y": "{{group}}-এর আমন্ত্রণ প্রত্যাখ্যান করুন",
     "loading": "গ্রুপ লোড হচ্ছে…",
     "pendingInvites": "অপেক্ষমাণ আমন্ত্রণ",
     "title": "গ্রুপ",
@@ -902,5 +906,8 @@
     "vault": "ভল্ট",
     "vaultSub": "শুধু আপনি",
     "unreadable": "কিছু আইটেম খোলা যায়নি, তাই সেগুলো বাদ দেওয়া হয়েছে।"
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

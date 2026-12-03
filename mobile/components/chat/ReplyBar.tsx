@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { View, Pressable } from "react-native";
 import { Text } from "../Text";
 import { Trans, useTranslation } from "react-i18next";
@@ -40,7 +41,7 @@ export function ReplyBar({
         onPress={onPressQuote}
         disabled={!onPressQuote}
         accessibilityRole="button"
-        accessibilityLabel={`${t("mobile:chat.replyingToLabel", { name })}, ${snippet}`}
+        accessibilityLabel={joinList(t("mobile:chat.replyingToLabel", { name }), snippet)}
         accessibilityHint={onPressQuote ? t("replyBar.scrollToMessage") : undefined}
         style={{ flex: 1, minWidth: 0, minHeight: layout.touchMin, justifyContent: "center" }}
       >

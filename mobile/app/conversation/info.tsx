@@ -1,5 +1,6 @@
 // Conversation info (#826): member roster + shared media for a channel or DM.
 
+import { joinList } from "../../i18n/list";
 import { useMemo } from "react";
 import { View, Pressable, useWindowDimensions } from "react-native";
 import { Text } from "../../components/Text";
@@ -176,7 +177,7 @@ function ConversationInfo() {
                   }
                   sub={roleLabel}
                   accessibilityLabel={
-                    roleLabel ? `${memberName}, ${roleLabel}` : memberName
+                    joinList(memberName, roleLabel)
                   }
                   chevron={!isMe}
                   onPress={

@@ -99,6 +99,13 @@ Rules that are easy to get wrong here:
   redesign. Where an uppercase string is genuinely needed (an acronym), use
   `upper(t(...))`, never `.toUpperCase()` on translated text
   (locale-invariant casing is wrong in Turkish and a no-op in Arabic).
+- **Never glue translated parts with English punctuation** (`` `${a}, ${b}` ``,
+  `.join(", ")`) in a spoken label or a visible list. An action on a target is
+  one translated template with a placeholder (`mobile:group.requests.approveA11y`,
+  "Approve request from {{handle}}"); descriptive parts go through `joinList`
+  (`i18n/list.ts`), which uses `mobile:a11y.listSeparator` ("، " in Arabic
+  script, "、" in Japanese). Hermes has no `Intl.ListFormat`, so the separator
+  is copy. `tests/list-join.test.ts` fails on a new glued literal.
 - **`Text` comes from `components/Text.tsx`, never from `react-native`**
   (#1941). It sets `lineBreakStrategyIOS="hangul-word"`, without which iOS
   breaks Korean lines between syllables inside a word; it only changes how

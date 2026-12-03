@@ -106,6 +106,7 @@
     "loadFailed": "बातचीत लोड नहीं हो सकीं।",
     "loading": "बातचीत लोड हो रही हैं…",
     "wantsToMessage": "आपको मैसेज भेजना चाहते हैं",
+    "wantsToMessageA11y": "{{name}} आपको मैसेज भेजना चाहते हैं",
     "newMessage": "नया मैसेज",
     "searchLabel": "बातचीत खोजें",
     "requests": "मैसेज अनुरोध",
@@ -191,9 +192,12 @@
       "joined": "{{date}} को शामिल हुए",
       "makeAdmin": "एडमिन बनाएं",
       "removeAdmin": "एडमिन से हटाएं",
+      "makeAdminA11y": "{{handle}} को एडमिन बनाएं",
+      "removeAdminA11y": "{{handle}} को एडमिन से हटाएं",
       "roleOwner": "मालिक",
       "roleAdmin": "एडमिन",
-      "removeLabel": "{{name}} को ग्रुप से हटाएं"
+      "removeLabel": "{{name}} को ग्रुप से हटाएं",
+      "resetAliasA11y": "{{handle}} का उपनाम रीसेट करें"
     },
     "new": {
       "blurb": "ग्रुप की जानकारी सिर्फ़ सदस्य देख सकते हैं।",
@@ -204,8 +208,8 @@
       "submit": "ग्रुप बनाएं"
     },
     "requests": {
-      "approveLabel": "अनुरोध को मंज़ूरी दें",
-      "declineLabel": "अनुरोध अस्वीकार करें",
+      "approveA11y": "{{handle}} के अनुरोध को मंज़ूरी दें",
+      "declineA11y": "{{handle}} का अनुरोध अस्वीकार करें",
       "pendingSection": "बाकी अनुरोध",
       "processFailed": "अनुरोध पर कार्रवाई नहीं हो सकी।",
       "requested": "{{date}} को अनुरोध किया",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "आमंत्रण स्वीकार करें",
-    "declineInviteLabel": "आमंत्रण अस्वीकार करें",
+    "acceptInviteA11y": "{{group}} का आमंत्रण स्वीकार करें",
+    "declineInviteA11y": "{{group}} का आमंत्रण अस्वीकार करें",
     "loading": "ग्रुप लोड हो रहे हैं…",
     "pendingInvites": "बाकी आमंत्रण",
     "title": "ग्रुप",
@@ -902,5 +906,8 @@
     "vault": "वॉल्ट",
     "vaultSub": "सिर्फ़ आप",
     "unreadable": "कुछ आइटम खोले नहीं जा सके, इसलिए उन्हें छोड़ दिया गया।"
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { Pressable, View } from "react-native";
 import { Text } from "../Text";
 import { Toggle } from "../ui";
@@ -34,7 +35,7 @@ export function ToggleRow({
       }
       disabled={disabled}
       accessibilityRole="switch"
-      accessibilityLabel={sub ? `${label}, ${sub}` : label}
+      accessibilityLabel={joinList(label, sub)}
       accessibilityState={{ checked: on, disabled: !!disabled }}
       style={({ pressed }) => ({
         flexDirection: "row",

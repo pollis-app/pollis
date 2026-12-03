@@ -106,6 +106,7 @@
     "loadFailed": "संभाषणे लोड करता आली नाहीत.",
     "loading": "संभाषणे लोड होत आहेत…",
     "wantsToMessage": "तुम्हाला मेसेज पाठवू इच्छितात",
+    "wantsToMessageA11y": "{{name}} तुम्हाला मेसेज पाठवू इच्छितात",
     "newMessage": "नवीन मेसेज",
     "searchLabel": "संभाषणे शोधा",
     "requests": "मेसेज विनंत्या",
@@ -191,9 +192,12 @@
       "joined": "{{date}} रोजी सामील झाले",
       "makeAdmin": "ॲडमिन बनवा",
       "removeAdmin": "ॲडमिन पदावरून काढा",
+      "makeAdminA11y": "{{handle}} यांना ॲडमिन बनवा",
+      "removeAdminA11y": "{{handle}} यांना ॲडमिन पदावरून काढा",
       "roleOwner": "मालक",
       "roleAdmin": "ॲडमिन",
-      "removeLabel": "{{name}} यांना ग्रुपमधून काढा"
+      "removeLabel": "{{name}} यांना ग्रुपमधून काढा",
+      "resetAliasA11y": "{{handle}} यांचे टोपणनाव रीसेट करा"
     },
     "new": {
       "blurb": "फक्त सदस्यच ग्रुपचे तपशील पाहू शकतात.",
@@ -204,8 +208,8 @@
       "submit": "ग्रुप तयार करा"
     },
     "requests": {
-      "approveLabel": "विनंती मंजूर करा",
-      "declineLabel": "विनंती नाकारा",
+      "approveA11y": "{{handle}} यांची विनंती मंजूर करा",
+      "declineA11y": "{{handle}} यांची विनंती नाकारा",
       "pendingSection": "प्रलंबित विनंत्या",
       "processFailed": "विनंतीवर प्रक्रिया करता आली नाही.",
       "requested": "{{date}} रोजी विनंती केली",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "आमंत्रण स्वीकारा",
-    "declineInviteLabel": "आमंत्रण नाकारा",
+    "acceptInviteA11y": "{{group}} चे आमंत्रण स्वीकारा",
+    "declineInviteA11y": "{{group}} चे आमंत्रण नाकारा",
     "loading": "ग्रुप लोड होत आहेत…",
     "pendingInvites": "प्रलंबित आमंत्रणे",
     "title": "ग्रुप",
@@ -902,5 +906,8 @@
     "vault": "व्हॉल्ट",
     "vaultSub": "फक्त तुम्ही",
     "unreadable": "काही आयटम उघडता आले नाहीत, म्हणून ते वगळले."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }
