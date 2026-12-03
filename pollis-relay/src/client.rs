@@ -81,7 +81,7 @@ impl RelayLink {
     ) -> anyhow::Result<RelayLink> {
         tls::ensure_crypto_provider();
 
-        let mut client_crypto = rustls::ClientConfig::builder()
+        let mut client_crypto = pollis_tls::client_config_builder()
             .dangerous()
             .with_custom_certificate_verifier(PinnedServerCertVerifier::new(relay_cert.clone()))
             .with_no_client_auth();

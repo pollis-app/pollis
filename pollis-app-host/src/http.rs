@@ -152,7 +152,9 @@ impl PublicHttpClient {
     }
 
     pub fn with_resolver(resolver: PublicResolver) -> PublicHttpClient {
+        // ureq's own default is the classical-only ring provider (#2310).
         let agent = ureq::AgentBuilder::new()
+            .tls_config(pollis_tls::webpki_client_config())
             .resolver(resolver)
             .redirects(0)
             .try_proxy_from_env(false)

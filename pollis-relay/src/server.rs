@@ -436,7 +436,7 @@ impl RelayServer {
     {
         tls::ensure_crypto_provider();
 
-        let mut server_crypto = rustls::ServerConfig::builder()
+        let mut server_crypto = pollis_tls::server_config_builder()
             .with_no_client_auth()
             .with_single_cert(vec![config.identity.cert_der.clone()], config.identity.key_der.clone_key())?;
         // Every generation, newest first: rustls picks the first of OUR list the peer offered.
@@ -1046,7 +1046,7 @@ async fn open_next_hop(
 ) -> anyhow::Result<RelayStream> {
     tls::ensure_crypto_provider();
 
-    let mut client_crypto = rustls::ClientConfig::builder()
+    let mut client_crypto = pollis_tls::client_config_builder()
         .dangerous()
         .with_custom_certificate_verifier(FingerprintPinnedVerifier::new(extend.next_cert_sha256))
         .with_no_client_auth();

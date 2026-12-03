@@ -28,6 +28,8 @@ use pollis_delivery::{build_app_state, build_router_with_state, db::Db, AppState
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // Every outbound TLS (R2, LiveKit, Turso) offers hybrid X25519MLKEM768 first (#2310).
+    pollis_tls::install_default();
     use tracing_subscriber::prelude::*;
     tracing_subscriber::registry()
         .with(

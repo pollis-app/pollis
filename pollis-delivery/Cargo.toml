@@ -92,6 +92,8 @@ rand = "0.8"
 # Send the OTP email via Resend (server-side; the key lives in DS env now, not
 # the client build). rustls so we don't depend on the host's OpenSSL.
 reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+# The one rustls provider: ring + hybrid X25519MLKEM768 (#2310).
+pollis-tls = { path = "../pollis-tls" }
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

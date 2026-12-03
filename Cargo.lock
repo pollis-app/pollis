@@ -5537,6 +5537,7 @@ dependencies = [
  "pkcs8 0.11.0",
  "rand_core 0.10.1",
  "sha3 0.11.0",
+ "zeroize",
 ]
 
 [[package]]
@@ -6989,6 +6990,7 @@ version = "1.1.0"
 dependencies = [
  "getrandom 0.4.2",
  "pollis-app-manifest",
+ "pollis-tls",
  "sha2 0.11.0",
  "tempfile",
  "thiserror 2.0.21",
@@ -7023,6 +7025,7 @@ dependencies = [
  "pollis-app-host",
  "pollis-app-manifest",
  "pollis-core",
+ "pollis-tls",
  "rand 0.8.6",
  "reqwest 0.12.28",
  "serde",
@@ -7128,6 +7131,7 @@ dependencies = [
  "pollis-relay",
  "pollis-schema",
  "pollis-sqlcipher",
+ "pollis-tls",
  "postcard",
  "prost 0.14.4",
  "pulseaudio",
@@ -7185,6 +7189,7 @@ dependencies = [
  "pollis-device-cert",
  "pollis-libsql-connector",
  "pollis-schema",
+ "pollis-tls",
  "rand 0.8.6",
  "rand_core 0.6.4",
  "reqwest 0.12.28",
@@ -7225,6 +7230,7 @@ dependencies = [
  "http 0.2.12",
  "hyper 0.14.32",
  "libsql",
+ "pollis-tls",
  "rcgen",
  "tokio",
  "tokio-rustls",
@@ -7245,6 +7251,7 @@ dependencies = [
  "hmac 0.12.1",
  "ml-dsa",
  "pollis-device-cert",
+ "pollis-tls",
  "quinn",
  "rcgen",
  "reqwest 0.12.28",
@@ -7278,6 +7285,20 @@ dependencies = [
  "sha2 0.10.9",
  "sqlcipher-src",
  "tempfile",
+]
+
+[[package]]
+name = "pollis-tls"
+version = "1.1.0"
+dependencies = [
+ "ml-kem",
+ "rcgen",
+ "ring",
+ "rustls",
+ "tokio",
+ "tokio-rustls",
+ "webpki-roots 1.0.10",
+ "zeroize",
 ]
 
 [[package]]
@@ -10906,6 +10927,7 @@ dependencies = [
  "libsql",
  "ml-dsa",
  "pollis-relay",
+ "pollis-tls",
  "serde",
  "serde_json",
  "tempfile",

@@ -58,6 +58,8 @@ base64 = "0.22"
 zeroize = "1"
 # `pollis-bot post` calls the local webhook endpoint.
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
+# The one rustls provider: ring + hybrid X25519MLKEM768 (#2310).
+pollis-tls = { path = "../pollis-tls" }
 
 [dev-dependencies]
 # `InMemoryKeystore` for the scoped-keystore test.

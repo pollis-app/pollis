@@ -65,6 +65,8 @@ pub fn load_config(data_dir: &Path) -> Option<Config> {
 /// Point this process at `data_dir` the way the app's own init would, so every path (and on
 /// Android, the keystore namespace) matches the app's. Never migrates anything.
 pub fn adopt_data_dir(data_dir: &Path) {
+    // This process may never build an AppState; its DS calls still go out over rustls (#2310).
+    pollis_relay::tls::ensure_crypto_provider();
     #[cfg(target_os = "ios")]
     {
         // A relocation, not an explicit dir: the keystore namespace stays unprefixed.

@@ -133,6 +133,7 @@ pub(crate) async fn fetch(
             .checked_duration_since(Instant::now())
             .filter(|d| !d.is_zero())
             .ok_or(Refused::Timeout)?;
+        pollis_relay::tls::ensure_crypto_provider();
         let client = reqwest::Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())

@@ -13,7 +13,7 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio_rustls::client::TlsStream;
 use tokio_rustls::rustls::pki_types::ServerName;
-use tokio_rustls::rustls::{self, ClientConfig, RootCertStore};
+use tokio_rustls::rustls::RootCertStore;
 use tokio_rustls::TlsConnector;
 
 /// A `tower::Service<http::Uri>` that opens an `http` or `https` connection.
@@ -33,11 +33,8 @@ impl Connector {
 
     /// Verify servers against `roots` instead (tests).
     pub fn with_roots(roots: RootCertStore) -> Self {
-        // Explicit provider: `builder()` panics with more than one backend compiled in.
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let mut config = ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .expect("ring's provider supports rustls's default protocol versions")
+        // Explicit provider: ring + the hybrid X25519MLKEM768 group (#2310).
+        let mut config = pollis_tls::client_config_builder()
             .with_root_certificates(roots)
             .with_no_client_auth();
         // libsql's hrana client speaks HTTP/1.1 only.

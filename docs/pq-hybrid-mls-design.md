@@ -130,7 +130,7 @@ split cleanly:
 | **PIN-wrapped local keys** | Argon2id + XChaCha20-Poly1305 (whitepaper §3) | **NO** | Symmetric; local; never on-wire. Not harvestable. |
 | **SQLCipher DB** | AES-256-GCM (whitepaper §7) | **NO (practically)** | Symmetric AES-256; Grover halves the security level to 128 bits, which is fine. Not asymmetric, not Shor-breakable. |
 | **Attachment keys** (#2109; files stored before it: the #1382 file key ring) | AES-256-GCM per file, the key derived from the plaintext digest that travels inside the MLS message; older files under a ring wrapped by a KEK from `MlsGroup::export_secret("pollis-file-kek")` (whitepaper §9.1) | **YES, transitively** | The file ciphertext is symmetric, but what opens it (the digest in the message, or the wrapped ring in `file_keystate`) is protected by the MLS epoch secret: recorded from a classic-suite epoch, it falls with that epoch's X25519 tree. Under the hybrid suite it does not. Identical files share one object, so its name also lets anyone holding the file test whether it is stored, independent of the suite. |
-| **TURSO_TOKEN / R2 / LiveKit transport (TLS)** | TLS 1.3 | out of scope | Transport HNDL is the platform's problem, not the MLS protocol's. Noted, not addressed here. |
+| **DS / R2 / LiveKit / Turso / relay transport (TLS)** | TLS 1.3 with hybrid **X25519MLKEM768** key exchange (#2310, `pollis-tls`) | **NO** | Outside the MLS protocol, but closed on its own: every rustls config in the workspace offers the hybrid first, and every endpoint the apps and the DS dial negotiates it (`pollis-tls/tests/live.rs`). |
 
 **Conclusion:** the crown jewel is the **HPKE/DHKEM key agreement inside MLS.** That —
 and only that — is what this design makes hybrid. Everything symmetric is already at
