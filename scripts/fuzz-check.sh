@@ -19,7 +19,7 @@ set -euo pipefail
 
 # Nightly toolchain to use. Overridable; defaults to the rustup `nightly` channel.
 NIGHTLY="${NIGHTLY:-nightly}"
-TARGETS=(next_watermark classify resolve may_rejoin prune_floor framing sealing_order ds_bodies outbox decrypt_untrusted mls_delivery history_transfer_chunk)
+TARGETS=(next_watermark classify resolve may_rejoin prune_floor framing sealing_order ds_bodies outbox decrypt_untrusted mls_delivery history_transfer_chunk pq_mldsa_diff pq_mlkem_diff)
 if [[ -n "${FUZZ_TARGETS:-}" ]]; then
   read -ra TARGETS <<< "$FUZZ_TARGETS"
 fi
@@ -69,6 +69,18 @@ if [[ "$root_revs" != "$fuzz_revs" ]]; then
   echo "fuzz: $fuzz_revs" >&2
   exit 1
 fi
+
+# The differential PQ targets must fuzz the ml-dsa / ml-kem that ship. The fuzz
+# crate has no committed lockfile, so it pins them with `=`; refuse to run if a
+# pin differs from the root Cargo.lock (bump both together).
+for crate in ml-dsa ml-kem; do
+  locked="$(awk -v n="name = \"$crate\"" '$0 == n { getline; gsub(/version = |"/, ""); print }' "$repo_root/Cargo.lock")"
+  pinned="$(grep -E "^$crate = " Cargo.toml | sed -E 's/.*version = "=([^"]+)".*/\1/')"
+  if [[ -z "$locked" || "$locked" != "$pinned" ]]; then
+    echo "$crate pin drift: fuzz/Cargo.toml pins '$pinned', the root Cargo.lock has '$locked'." >&2
+    exit 1
+  fi
+done
 
 # Teeth mode: build each target's deliberate mutant and assert the fuzzer finds a
 # crash quickly. A mutant that does NOT crash is itself a failure (toothless).
