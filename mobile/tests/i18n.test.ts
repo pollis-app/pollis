@@ -40,10 +40,13 @@ test("the language registry matches the shipped catalogue directories", () => {
   }
 });
 
-test("the namespace list matches the English catalogue files", () => {
+test("the namespace list matches the English catalogue files", async () => {
+  // `server` is the Delivery Service's email copy, which no app loads.
+  const { SERVER_ONLY_NAMESPACES } = await import("../../scripts/mobile-i18n-resources.mjs");
   const files = readdirSync(join(LOCALES_DIR, "en"))
     .filter((f) => f.endsWith(".json"))
     .map((f) => f.replace(/\.json$/, ""))
+    .filter((ns) => !SERVER_ONLY_NAMESPACES.includes(ns))
     .sort();
   assert.deepEqual([...NAMESPACES].sort(), files);
 });
