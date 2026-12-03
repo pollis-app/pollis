@@ -31,7 +31,8 @@
     "settings": "وائس کی ترتیبات",
     "reconnecting": "دوبارہ کنیکٹ ہو رہا ہے…",
     "sharing": "{{name}} اپنی اسکرین شیئر کر رہا ہے",
-    "sharingMany": "{{count}} لوگ اپنی اسکرینیں شیئر کر رہے ہیں"
+    "sharingMany_one": "{{count}} شخص اپنی اسکرین شیئر کر رہا ہے",
+    "sharingMany_other": "{{count}} لوگ اپنی اسکرینیں شیئر کر رہے ہیں"
   },
   "stage": {
     "emptyRoster": "اس چینل میں کوئی نہیں",
