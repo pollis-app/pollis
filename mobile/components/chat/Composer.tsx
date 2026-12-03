@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { View, Pressable, Platform, ScrollView, type TextInput } from "react-native";
 import { Text } from "../Text";
@@ -236,8 +237,8 @@ export function Composer({
                 accessibilityRole="button"
                 accessibilityLabel={
                   c.needsTarget
-                    ? `/${c.command}, ${c.description}, ${c.appName} (${t("mobile:bots.badge")})`
-                    : `/${c.command}, ${c.description}`
+                    ? joinList(`/${c.command}`, c.description, c.appName, t("mobile:bots.badge"))
+                    : joinList(`/${c.command}`, c.description)
                 }
                 onPress={() => acceptCommand(c)}
                 style={({ pressed }) => suggestionRow(pressed, i)}

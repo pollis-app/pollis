@@ -1,3 +1,4 @@
+import { joinList } from "../i18n/list";
 import React from "react";
 import {
   ActivityIndicator,
@@ -883,7 +884,7 @@ export function ListRow({
   const parts = [name, sub, value].filter(
     (p): p is string => typeof p === "string" && p.length > 0,
   );
-  const spoken = accessibilityLabel ?? (parts.length ? parts.join(", ") : undefined);
+  const spoken = accessibilityLabel ?? (parts.length ? joinList(...parts) : undefined);
   const press = usePressIn(disabled ? undefined : onPress, pressInAllowed(pressIn, !!onLongPress));
   return (
     <Pressable
@@ -1006,7 +1007,7 @@ export function ActionRow({
       ) : null}
       <View
         accessible
-        accessibilityLabel={accessibilityLabel ?? (sub ? `${name}, ${sub}` : name)}
+        accessibilityLabel={accessibilityLabel ?? joinList(name, sub)}
         style={{ flex: 1, minWidth: 0, gap: 2 }}
       >
         <Text numberOfLines={2} style={{ fontFamily: fonts.medium, fontSize: typeSize.rowTitle, color: semantic.text }}>

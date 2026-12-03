@@ -106,6 +106,7 @@
     "loadFailed": "Couldn't load conversations.",
     "loading": "Loading conversations…",
     "wantsToMessage": "wants to message you",
+    "wantsToMessageA11y": "{{name}} wants to message you",
     "newMessage": "New message",
     "searchLabel": "Search conversations",
     "requests": "Message requests",
@@ -191,9 +192,12 @@
       "joined": "joined {{date}}",
       "makeAdmin": "Make admin",
       "removeAdmin": "Remove admin",
+      "makeAdminA11y": "Make {{handle}} an admin",
+      "removeAdminA11y": "Remove {{handle}} as admin",
       "roleOwner": "Owner",
       "roleAdmin": "Admin",
-      "removeLabel": "Remove {{name}} from the group"
+      "removeLabel": "Remove {{name}} from the group",
+      "resetAliasA11y": "Reset alias for {{handle}}"
     },
     "new": {
       "blurb": "Only members can see the group's details.",
@@ -204,8 +208,8 @@
       "submit": "Create group"
     },
     "requests": {
-      "approveLabel": "Approve request",
-      "declineLabel": "Decline request",
+      "approveA11y": "Approve request from {{handle}}",
+      "declineA11y": "Decline request from {{handle}}",
       "pendingSection": "Pending requests",
       "processFailed": "Couldn't process the request.",
       "requested": "requested {{date}}",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "Accept invite",
-    "declineInviteLabel": "Decline invite",
+    "acceptInviteA11y": "Accept invite to {{group}}",
+    "declineInviteA11y": "Decline invite to {{group}}",
     "loading": "Loading groups…",
     "pendingInvites": "Pending invites",
     "title": "Groups",
@@ -902,5 +906,8 @@
     "vault": "Vault",
     "vaultSub": "Only you",
     "unreadable": "Some items couldn't be opened, so they were left out."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

@@ -106,6 +106,7 @@
     "loadFailed": "Não foi possível carregar as conversas.",
     "loading": "A carregar conversas…",
     "wantsToMessage": "quer enviar-lhe mensagens",
+    "wantsToMessageA11y": "{{name}} quer enviar-lhe mensagens",
     "newMessage": "Nova mensagem",
     "searchLabel": "Pesquisar conversas",
     "requests": "Pedidos de mensagem",
@@ -191,9 +192,12 @@
       "joined": "aderiu a {{date}}",
       "makeAdmin": "Tornar administrador",
       "removeAdmin": "Remover administrador",
+      "makeAdminA11y": "Tornar {{handle}} administrador",
+      "removeAdminA11y": "Remover {{handle}} de administrador",
       "roleOwner": "Proprietário",
       "roleAdmin": "Administrador",
-      "removeLabel": "Remover {{name}} do grupo"
+      "removeLabel": "Remover {{name}} do grupo",
+      "resetAliasA11y": "Redefinir o apelido de {{handle}}"
     },
     "new": {
       "blurb": "Só os membros podem ver os detalhes do grupo.",
@@ -204,8 +208,8 @@
       "submit": "Criar grupo"
     },
     "requests": {
-      "approveLabel": "Aprovar pedido",
-      "declineLabel": "Recusar pedido",
+      "approveA11y": "Aprovar o pedido de {{handle}}",
+      "declineA11y": "Recusar o pedido de {{handle}}",
       "pendingSection": "Pedidos pendentes",
       "processFailed": "Não foi possível processar o pedido.",
       "requested": "pedido a {{date}}",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "Aceitar convite",
-    "declineInviteLabel": "Recusar convite",
+    "acceptInviteA11y": "Aceitar o convite para {{group}}",
+    "declineInviteA11y": "Recusar o convite para {{group}}",
     "loading": "A carregar grupos…",
     "pendingInvites": "Convites pendentes",
     "title": "Grupos",
@@ -902,5 +906,8 @@
     "vault": "Cofre",
     "vaultSub": "Só você",
     "unreadable": "Não foi possível abrir alguns itens, por isso ficaram de fora."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

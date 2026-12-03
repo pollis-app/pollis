@@ -106,6 +106,7 @@
     "loadFailed": "گل باتاں لوڈ نہیں ہو سکیاں۔",
     "loading": "گل باتاں لوڈ ہو رہیاں نیں…",
     "wantsToMessage": "تہانوں سنیہا بھیجنا چاہندا اے",
+    "wantsToMessageA11y": "{{name}} تہانوں سنیہا بھیجنا چاہندا اے",
     "newMessage": "نواں سنیہا",
     "searchLabel": "گل باتاں سرچ کرو",
     "requests": "سنیہے دیاں درخواستاں",
@@ -191,9 +192,12 @@
       "joined": "{{date}} نوں شامل ہوئے",
       "makeAdmin": "ایڈمن بناؤ",
       "removeAdmin": "ایڈمن توں ہٹاؤ",
+      "makeAdminA11y": "{{handle}} نوں ایڈمن بناؤ",
+      "removeAdminA11y": "{{handle}} نوں ایڈمن توں ہٹاؤ",
       "roleOwner": "مالک",
       "roleAdmin": "ایڈمن",
-      "removeLabel": "{{name}} نوں گروپ وچوں ہٹاؤ"
+      "removeLabel": "{{name}} نوں گروپ وچوں ہٹاؤ",
+      "resetAliasA11y": "{{handle}} دا اُپ ناں ری سیٹ کرو"
     },
     "new": {
       "blurb": "گروپ دی تفصیل صرف ممبر ای ویکھ سکدے نیں۔",
@@ -204,8 +208,8 @@
       "submit": "گروپ بناؤ"
     },
     "requests": {
-      "approveLabel": "درخواست منظور کرو",
-      "declineLabel": "درخواست رد کرو",
+      "approveA11y": "‎{{handle}} دی درخواست منظور کرو",
+      "declineA11y": "‎{{handle}} دی درخواست رد کرو",
       "pendingSection": "باقی درخواستاں",
       "processFailed": "درخواست تے کارروائی نہیں ہو سکی۔",
       "requested": "{{date}} نوں درخواست کیتی",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "دعوت منظور کرو",
-    "declineInviteLabel": "دعوت رد کرو",
+    "acceptInviteA11y": "{{group}} دی دعوت منظور کرو",
+    "declineInviteA11y": "{{group}} دی دعوت رد کرو",
     "loading": "گروپ لوڈ ہو رہے نیں…",
     "pendingInvites": "باقی دعوتاں",
     "title": "گروپ",
@@ -902,5 +906,8 @@
     "vault": "والٹ",
     "vaultSub": "صرف تسیں",
     "unreadable": "کجھ آئٹم کھل نہیں سکے، ایس لئی اوہناں نوں چھڈ دتا گیا۔"
+  },
+  "a11y": {
+    "listSeparator": "، "
   }
 }

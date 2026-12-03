@@ -104,6 +104,7 @@
     "loadFailed": "A kò lè gbé àwọn ìjíròrò wọlé.",
     "loading": "Ó ń gbé àwọn ìjíròrò wọlé…",
     "wantsToMessage": "fẹ́ fi ìfiránṣẹ́ ránṣẹ́ sí ọ",
+    "wantsToMessageA11y": "{{name}} fẹ́ fi ìfiránṣẹ́ ránṣẹ́ sí ọ",
     "newMessage": "Ìfiránṣẹ́ tuntun",
     "searchLabel": "Wá àwọn ìjíròrò",
     "requests": "Àwọn ìbéèrè ìfiránṣẹ́",
@@ -184,9 +185,12 @@
       "joined": "darapọ̀ ní {{date}}",
       "makeAdmin": "Fi ṣe alábòójútó",
       "removeAdmin": "Yọ ipò alábòójútó kúrò",
+      "makeAdminA11y": "Fi {{handle}} ṣe alábòójútó",
+      "removeAdminA11y": "Yọ ipò alábòójútó {{handle}} kúrò",
       "roleOwner": "Ẹni tó ni ín",
       "roleAdmin": "Alábòójútó",
-      "removeLabel": "Yọ {{name}} kúrò nínú ẹgbẹ́"
+      "removeLabel": "Yọ {{name}} kúrò nínú ẹgbẹ́",
+      "resetAliasA11y": "Tún orúkọ àpèjẹ {{handle}} ṣe"
     },
     "new": {
       "blurb": "Àwọn ọmọ ẹgbẹ́ nìkan ló lè rí àlàyé ẹgbẹ́ náà.",
@@ -197,8 +201,8 @@
       "submit": "Ṣẹ̀dá ẹgbẹ́"
     },
     "requests": {
-      "approveLabel": "Fọwọ́ sí ìbéèrè",
-      "declineLabel": "Kọ̀ ìbéèrè",
+      "approveA11y": "Fọwọ́ sí ìbéèrè {{handle}}",
+      "declineA11y": "Kọ̀ ìbéèrè {{handle}}",
       "pendingSection": "Àwọn ìbéèrè tó ń dúró",
       "processFailed": "A kò lè ṣe ìbéèrè náà.",
       "requested": "béèrè ní {{date}}",
@@ -237,8 +241,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "Gba ìkésíni",
-    "declineInviteLabel": "Kọ̀ ìkésíni",
+    "acceptInviteA11y": "Gba ìkésíni sí {{group}}",
+    "declineInviteA11y": "Kọ̀ ìkésíni sí {{group}}",
     "loading": "Ó ń gbé àwọn ẹgbẹ́ wọlé…",
     "pendingInvites": "Àwọn ìkésíni tó ń dúró",
     "title": "Àwọn ẹgbẹ́",
@@ -877,5 +881,8 @@
     "vault": "Àpótí ìpamọ́",
     "vaultSub": "Ìwọ nìkan",
     "unreadable": "A kò lè ṣí àwọn nǹkan kan, nítorí náà a fi wọ́n sílẹ̀."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

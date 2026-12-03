@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import Animated, { FadeOut } from "react-native-reanimated";
 import { useTranslation } from "react-i18next";
 import { Chip } from "../ui";
@@ -31,7 +32,7 @@ export function NewMessagesButton({ count, onPress }: { count: number; onPress: 
         variant="solid"
         pressIn
         onPress={onPress}
-        accessibilityLabel={`${label}. ${t("list.newMessagesHint")}`}
+        accessibilityLabel={joinList(label, t("list.newMessagesHint"))}
         leading={<Icon.chevronDown size={16} color={semantic.onAccent} />}
       >
         {label}

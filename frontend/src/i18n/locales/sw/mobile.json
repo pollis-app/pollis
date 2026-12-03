@@ -106,6 +106,7 @@
     "loadFailed": "Imeshindwa kupakia mazungumzo.",
     "loading": "Inapakia mazungumzo…",
     "wantsToMessage": "anataka kukutumia ujumbe",
+    "wantsToMessageA11y": "{{name}} anataka kukutumia ujumbe",
     "newMessage": "Ujumbe mpya",
     "searchLabel": "Tafuta mazungumzo",
     "requests": "Maombi ya ujumbe",
@@ -191,9 +192,12 @@
       "joined": "alijiunga {{date}}",
       "makeAdmin": "Fanya msimamizi",
       "removeAdmin": "Ondoa usimamizi",
+      "makeAdminA11y": "Mfanye {{handle}} msimamizi",
+      "removeAdminA11y": "Ondoa usimamizi wa {{handle}}",
       "roleOwner": "Mmiliki",
       "roleAdmin": "Msimamizi",
-      "removeLabel": "Mwondoe {{name}} kwenye kikundi"
+      "removeLabel": "Mwondoe {{name}} kwenye kikundi",
+      "resetAliasA11y": "Rejesha jina bandia la {{handle}}"
     },
     "new": {
       "blurb": "Wanachama pekee wanaweza kuona maelezo ya kikundi.",
@@ -204,8 +208,8 @@
       "submit": "Unda kikundi"
     },
     "requests": {
-      "approveLabel": "Idhinisha ombi",
-      "declineLabel": "Kataa ombi",
+      "approveA11y": "Idhinisha ombi la {{handle}}",
+      "declineA11y": "Kataa ombi la {{handle}}",
       "pendingSection": "Maombi yanayosubiri",
       "processFailed": "Imeshindwa kushughulikia ombi.",
       "requested": "aliomba {{date}}",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "Kubali mwaliko",
-    "declineInviteLabel": "Kataa mwaliko",
+    "acceptInviteA11y": "Kubali mwaliko wa {{group}}",
+    "declineInviteA11y": "Kataa mwaliko wa {{group}}",
     "loading": "Inapakia vikundi…",
     "pendingInvites": "Mialiko inayosubiri",
     "title": "Vikundi",
@@ -902,5 +906,8 @@
     "vault": "Hazina",
     "vaultSub": "Wewe pekee",
     "unreadable": "Baadhi ya vipengee havikuweza kufunguliwa, kwa hivyo viliachwa."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }
