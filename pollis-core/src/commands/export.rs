@@ -572,7 +572,7 @@ pub async fn export_archive(
         guard
             .as_ref()
             .map(|u| (u.user_id.clone(), u.db_key.clone()))
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?
     };
     let scope = match conversation_id {
         Some(conversation_id) => ArchiveScope::Conversation { conversation_id },
@@ -584,7 +584,7 @@ pub async fn export_archive(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         build_archive(db.conn(), &user_id, scope)?
     };
     // The cache is looked up for the unlocked user BY NAME, never through the

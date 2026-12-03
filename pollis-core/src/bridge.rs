@@ -85,7 +85,8 @@ pub enum BridgeError {
 
 impl From<crate::error::Error> for BridgeError {
     fn from(e: crate::error::Error) -> Self {
-        BridgeError::Bridge(e.to_string())
+        // `wire`, not `to_string`: a coded failure keeps its code for the app (#2340).
+        BridgeError::Bridge(e.wire())
     }
 }
 impl From<serde_json::Error> for BridgeError {

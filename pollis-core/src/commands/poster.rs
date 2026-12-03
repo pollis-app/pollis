@@ -206,7 +206,7 @@ pub async fn get_local_video_poster(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     saved_poster(db.conn(), &content_hash)
 }
 
@@ -225,7 +225,7 @@ pub async fn save_local_video_poster(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     save_poster(db.conn(), &content_hash, &poster)?;
     Ok(poster)
 }

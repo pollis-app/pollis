@@ -38,6 +38,7 @@ import { appStore } from "../../stores/appStore";
 import { observer } from "mobx-react-lite";
 import { useThemeRerender } from "../../components/theme";
 import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
+import { checkReasonText } from "../../lib/checkReason";
 
 interface RawProfile {
   id: string;
@@ -158,7 +159,7 @@ function UserProfile() {
         {!isSelf ? (
           <AccountKeyAuditLine
             status={accountKeyDisplayStatus(peerAudit)}
-            detail={peerAudit.data?.detail ?? ""}
+            detail={checkReasonText(peerAudit.data?.reason, peerAudit.data?.detail ?? "")}
           />
         ) : null}
         {isBot ? (

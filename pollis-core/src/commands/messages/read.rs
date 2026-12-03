@@ -18,7 +18,7 @@ pub async fn list_messages(
     state: &Arc<AppState>,
 ) -> Result<Vec<Message>> {
     let guard = state.local_db.lock().await;
-    let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+    let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
     let limit = limit.unwrap_or(50);
 
     let messages = if let Some(before) = before_id {
@@ -155,7 +155,7 @@ async fn read_local_channel_page(
     limit: i64,
 ) -> Result<Vec<ChannelMessage>> {
     let guard = state.local_db.lock().await;
-    let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+    let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
 
     let mut rows: Vec<ChannelMessage> = Vec::new();
     match cursor {
@@ -201,7 +201,7 @@ async fn hydrate_rows(
     }
     {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         super::edit_outbox::overlay_pending_edits(db.conn(), messages)?;
     }
 
@@ -282,7 +282,7 @@ pub(crate) async fn fresh_unread_messages(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         let ids = super::read_state::newest_unread_of(db.conn(), user_id, stored)?;
         let mut out: Vec<ChannelMessage> = Vec::with_capacity(ids.len());
         for id in &ids {
@@ -327,7 +327,7 @@ pub async fn read_last_messages(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
 
         last_messages_on(db.conn(), &ids)?
     };
@@ -366,7 +366,7 @@ pub async fn read_messages_around(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
 
         let anchor: Option<(String, String)> = db
             .conn()
@@ -483,7 +483,7 @@ pub async fn read_messages_after(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         read_after_on(db.conn(), &conversation_id, &cursor, limit)?
     };
 
@@ -503,7 +503,7 @@ pub async fn read_thread_messages(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
 
         let mut stmt = db.conn().prepare(
             "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview
@@ -555,6 +555,6 @@ pub async fn list_thread_summaries(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
     thread_summaries_on(db.conn(), &conversation_id)
 }

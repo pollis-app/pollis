@@ -40,6 +40,7 @@ import { invoke } from "../bridge";
 import { isMac, isLinux, isWindows } from "../utils/platform";
 import { formatDateTime } from "../utils/format";
 import { useShortcutLabel } from "../keyboard";
+import { checkReasonText } from "../utils/checkReason";
 import {
   AUTO_LOCK_OPTIONS,
   loadDeviceAutoLockMinutes,
@@ -283,7 +284,7 @@ export const SecurityPage: React.FC = observer(() => {
             {/* One line from the first frame: "Checking key…", then the verdict (#2114). */}
             <AccountKeyAuditLine
               status={accountKeyDisplayStatus(selfAudit)}
-              detail={selfAudit.data?.detail ?? ""}
+              detail={checkReasonText(selfAudit.data?.reason, selfAudit.data?.detail ?? "")}
               testId="self-account-key-audit"
             />
           </section>
@@ -333,7 +334,7 @@ export const SecurityPage: React.FC = observer(() => {
             {buildVerify.data && (
               <BuildVerifyLine
                 status={buildVerify.data.status}
-                detail={buildVerify.data.detail}
+                detail={checkReasonText(buildVerify.data.reason, buildVerify.data.detail)}
                 testId="own-build-verify"
               />
             )}
