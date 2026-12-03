@@ -31,7 +31,8 @@
     "settings": "تنظیمات صدا",
     "reconnecting": "در حال اتصال دوباره…",
     "sharing": "{{name}} در حال اشتراک‌گذاری صفحه است",
-    "sharingMany": "{{count}} نفر در حال اشتراک‌گذاری صفحه هستند"
+    "sharingMany_one": "{{count}} نفر در حال اشتراک‌گذاری صفحه است",
+    "sharingMany_other": "{{count}} نفر در حال اشتراک‌گذاری صفحه هستند"
   },
   "stage": {
     "emptyRoster": "کسی در این کانال نیست",

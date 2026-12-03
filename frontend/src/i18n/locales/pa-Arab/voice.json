@@ -31,7 +31,8 @@
     "settings": "آواز دیاں سیٹنگز",
     "reconnecting": "دوبارہ جڑ رہیا اے…",
     "sharing": "{{name}} اپنی سکرین شیئر کر رہے نیں",
-    "sharingMany": "{{count}} لوک اپنیاں سکریناں شیئر کر رہے نیں"
+    "sharingMany_one": "{{count}} بندہ اپنی سکرین شیئر کر رہیا اے",
+    "sharingMany_other": "{{count}} لوک اپنیاں سکریناں شیئر کر رہے نیں"
   },
   "stage": {
     "emptyRoster": "ایس چینل وچ کوئی نہیں",

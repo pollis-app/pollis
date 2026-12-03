@@ -33,7 +33,10 @@
     "settings": "Налаштування звуку",
     "reconnecting": "Повторне підключення…",
     "sharing": "{{name}} демонструє екран",
-    "sharingMany": "Демонструють екран: {{count}}"
+    "sharingMany_one": "{{count}} людина демонструє екран",
+    "sharingMany_few": "{{count}} людини демонструють екран",
+    "sharingMany_many": "{{count}} людей демонструють екран",
+    "sharingMany_other": "{{count}} людини демонструють екран"
   },
   "stage": {
     "emptyRoster": "У цьому каналі нікого немає",

@@ -31,7 +31,8 @@
     "settings": "የድምፅ ቅንብሮች",
     "reconnecting": "እንደገና በመገናኘት ላይ…",
     "sharing": "{{name}} ስክሪናቸውን እያጋሩ ነው",
-    "sharingMany": "{{count}} ሰዎች ስክሪናቸውን እያጋሩ ነው"
+    "sharingMany_one": "{{count}} ሰው ስክሪኑን እያጋራ ነው",
+    "sharingMany_other": "{{count}} ሰዎች ስክሪናቸውን እያጋሩ ነው"
   },
   "stage": {
     "emptyRoster": "በዚህ ቻናል ውስጥ ማንም የለም",

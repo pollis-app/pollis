@@ -30,7 +30,7 @@
     "settings": "음성 설정",
     "reconnecting": "다시 연결하는 중…",
     "sharing": "{{name}}님이 화면을 공유하고 있습니다",
-    "sharingMany": "{{count}}명이 화면을 공유하고 있습니다"
+    "sharingMany_other": "{{count}}명이 화면을 공유하고 있습니다"
   },
   "stage": {
     "emptyRoster": "이 채널에 아무도 없습니다",

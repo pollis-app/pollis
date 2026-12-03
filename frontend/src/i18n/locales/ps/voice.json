@@ -31,7 +31,8 @@
     "settings": "د غږ تنظیمات",
     "reconnecting": "بیا وصلېږي…",
     "sharing": "{{name}} خپل سکرین شریکوي",
-    "sharingMany": "{{count}} کسان خپل سکرینونه شریکوي"
+    "sharingMany_one": "{{count}} کس خپله سکرین شریکوي",
+    "sharingMany_other": "{{count}} کسان خپل سکرینونه شریکوي"
   },
   "stage": {
     "emptyRoster": "په دې چینل کې هېڅوک نشته",
