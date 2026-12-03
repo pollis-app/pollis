@@ -33,6 +33,8 @@ yarn-error.*
 # certificate, compiled into every prod build. Its private key never enters the
 # repo (scripts/generate-ota-signing-key.sh writes it to ~/.pollis/).
 !store/ota-code-signing.pem
+# ...and the certificates of later keys (#2306, store/ota-signing-keys.json).
+!store/ota-code-signing-*.pem
 
 # local env files (.env holds real EXPO_PUBLIC_* secrets; .env.example is tracked)
 .env

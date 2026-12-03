@@ -141,9 +141,10 @@ function fileHookTransform(source, chunk, isEndOfFile, encoding) {
   return Buffer.from(normaliseGradleRewrite(source.filePath, text), "utf8");
 }
 
-// The certificate's bytes, or "absent" before the owner has generated it.
+// The embedded certificate's bytes (the newest key's, #2306), or "absent" before the owner has generated it.
 function otaCertificateDigest() {
-  const cert = path.join(__dirname, "store", "ota-code-signing.pem");
+  const keys = JSON.parse(fs.readFileSync(path.join(__dirname, "store", "ota-signing-keys.json"), "utf8")).keys;
+  const cert = path.join(__dirname, "store", keys[keys.length - 1].certificate);
   if (!fs.existsSync(cert)) {
     return "absent\n";
   }
