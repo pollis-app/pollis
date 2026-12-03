@@ -1231,7 +1231,8 @@ builds one `fuzz_surface::Outbox` per thread and `reset()`s it per input, which
 workspace does not inherit the root's `[patch.crates-io]` openmls git pin, so it
 carries its own copy in `fuzz/Cargo.toml` — without it, resolution falls back to
 registry openmls, which lacks the PQ-ciphersuites feature and the crate does not
-build. `fuzz-check.sh` refuses to run if the two revs differ; bump both together.
+build. `fuzz-check.sh` refuses to run if the two revs differ, or if either stops patching
+`openmls` to the in-tree copy `patches/openmls` (#2337); bump both together.
 
 **Scheduled since #1042** (`fuzz.yml`): weekly Monday soak — unlimited runs,
 10 min per target, then the `FUZZ_MUTANT=1` teeth pass — on a pinned nightly, with
