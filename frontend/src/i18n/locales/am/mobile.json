@@ -355,6 +355,7 @@
       "blockedOn": "የታገደው {{date}}",
       "title": "የታገዱ",
       "unblock": "እገዳ አንሳ",
+      "unblockLabel": "የ@{{handle}}ን እገዳ አንሳ",
       "unblockFailed": "እገዳውን ማንሳት አልተቻለም።"
     },
     "changeEmail": {
@@ -469,6 +470,8 @@
       "pairIntro": "አዲስ መሣሪያ ከመለያዎ ጋር መጣመር ይፈልጋል።",
       "reject": "ውድቅ አድርግ",
       "rejectA11y": "ምዝገባውን ውድቅ አድርግ",
+      "revokeA11y": "{{name}}ን ሻር",
+      "revokeArmedA11y": "ያረጋግጡ፦ {{name}}ን ሻር",
       "safetyHeading": "ደህንነት",
       "thisDevice": "{{name}} · ይህ መሣሪያ",
       "blockedUsers": "የታገዱ ተጠቃሚዎች",

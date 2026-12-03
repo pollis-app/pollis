@@ -9,7 +9,8 @@
     "noMatches": "No se han encontrado coincidencias",
     "emptyHint": "Ve a un canal, canal de voz, MD, usuario o página de ajustes",
     "live": "Directo",
-    "liveTerminal": "[directo]"
+    "liveTerminal": "[directo]",
+    "searchMessagesFor": "Buscar «{{query}}» en los mensajes"
   },
   "pages": {
     "userName": "Perfil",
@@ -52,10 +53,16 @@
     "savedKeywords": "guardados marcador marcadores destacados fijados para después enlace permanente",
     "arcadeName": "Arcade",
     "arcadeKeywords": "arcade juego asteroides nave disparar huevo de pascua jugar",
+    "searchName": "Buscar mensajes",
+    "searchKeywords": "buscar mensajes encontrar texto completo historial filtrar de en antes después tiene adjunto enlace search",
     "vaultName": "Baúl",
     "vaultKeywords": "baúl vault notas personales almacenamiento privado cifrado archivos",
+    "diagnosticsName": "Diagnóstico",
+    "diagnosticsKeywords": "diagnóstico registro registros depurar soporte solucionar problemas informe problema error logs",
     "openSourceName": "Licencias de código abierto",
-    "openSourceKeywords": "código abierto licencias licencia terceros atribución avisos créditos bibliotecas paquetes dependencias legal copyright open source"
+    "openSourceKeywords": "código abierto licencias licencia terceros atribución avisos créditos bibliotecas paquetes dependencias legal copyright open source",
+    "copyHistoryName": "Copiar historial de mensajes",
+    "copyHistoryKeywords": "copiar historial mensajes transferir mensajes antiguos dispositivos sincronizar mover teléfono móvil ordenador"
   },
   "page": {
     "title": "Buscar"
@@ -63,9 +70,33 @@
   "view": {
     "placeholder": "Buscar mensajes…",
     "minLength": "Escribe al menos 2 caracteres para buscar",
+    "filterHint": "Filtros: from:@usuario  in:#canal  before:AAAA-MM-DD  after:  on:  has:attachment  has:link",
     "emptyHint": "Busca en tu historial de mensajes",
     "searching": "Buscando…",
-    "noResults": "Sin resultados"
+    "loadMore": "Cargar más resultados",
+    "aboutResults": "Aprox. {{count}} resultado",
+    "aboutResults_one": "Aprox. {{count}} resultado",
+    "aboutResults_other": "Unos {{count}} resultados",
+    "sortRecent": "Más recientes",
+    "sortRelevant": "Más relevantes",
+    "inThread": "en un hilo",
+    "hasAttachment": "adjunto",
+    "noResults": "Sin resultados",
+    "noResultsWhy": "La búsqueda solo abarca lo que este dispositivo ha descifrado: el servidor guarda texto cifrado y no puede buscar por ti. Puede faltar un mensaje porque:",
+    "reasonNotIngested": "está en una conversación que aún no has abierto en este dispositivo",
+    "reasonBeforeJoin": "se envió antes de que te unieras a esa conversación",
+    "reasonNewDevice": "se envió antes de que este dispositivo se añadiera a tu cuenta",
+    "reasonRetention": "queda fuera del periodo de tu historial local de mensajes",
+    "reasonDeleted": "se eliminó, lo que borra el texto para siempre",
+    "corpus": "Buscando en {{count}} mensaje guardado en este dispositivo.",
+    "corpus_one": "Buscando en {{count}} mensaje guardado en este dispositivo.",
+    "corpus_other": "Buscando en {{count}} mensajes guardados en este dispositivo.",
+    "corpusWithDate": "Buscando en {{count}} mensaje guardado en este dispositivo, desde el {{date}}.",
+    "corpusWithDate_one": "Buscando en {{count}} mensaje guardado en este dispositivo, desde el {{date}}.",
+    "corpusWithDate_other": "Buscando en {{count}} mensajes guardados en este dispositivo, desde el {{date}}.",
+    "indexing": "Aún se están indexando mensajes anteriores…",
+    "retentionLink": "Historial conservado durante {{days}} días: cambiar",
+    "whyOnDevice": "Por qué la búsqueda se hace en el dispositivo"
   },
   "group": {
     "title": "Buscar grupo",

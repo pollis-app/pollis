@@ -7,7 +7,17 @@
     "edited": "(изменено)",
     "editUnsent": "(изменение не отправлено)",
     "newMember": "новый",
-    "newMemberTitle": "В группе меньше 7 дней"
+    "newMemberTitle": "В группе меньше 7 дней",
+    "undecryptable": {
+      "tag": "не расшифровано",
+      "title": "Не удалось расшифровать",
+      "body_one": "{{count}} сообщение не удалось расшифровать на этом устройстве.",
+      "body_few": "{{count}} сообщения не удалось расшифровать на этом устройстве.",
+      "body_many": "{{count}} сообщений не удалось расшифровать на этом устройстве.",
+      "body_other": "{{count}} сообщения не удалось расшифровать на этом устройстве.",
+      "detail": "Сюда что-то отправили, но это устройство не смогло это прочитать. На других ваших устройствах оно может быть.",
+      "diagnostics": "Открыть диагностику"
+    }
   },
   "status": {
     "pending": "в очереди",
@@ -97,26 +107,26 @@
   "reactions": {
     "add": "Добавить реакцию",
     "all": "Все",
+    "allTabLabel_one": "Все, {{count}} реакция",
     "allTabLabel_few": "Все, {{count}} реакции",
     "allTabLabel_many": "Все, {{count}} реакций",
-    "allTabLabel_one": "Все, {{count}} реакция",
     "allTabLabel_other": "Все, {{count}} реакции",
     "contextHint": "Нажмите правой кнопкой, чтобы увидеть, кто отреагировал",
+    "hoverMore_one": "{{names}} и ещё {{count}}: реакция {{emoji}}",
     "hoverMore_few": "{{names}} и ещё {{count}}: реакция {{emoji}}",
     "hoverMore_many": "{{names}} и ещё {{count}}: реакция {{emoji}}",
-    "hoverMore_one": "{{names}} и ещё {{count}}: реакция {{emoji}}",
     "hoverMore_other": "{{names}} и ещё {{count}}: реакция {{emoji}}",
     "hoverNames": "{{names}}: реакция {{emoji}}",
+    "pillLabel_one": "{{emoji}} {{count}} реакция",
     "pillLabel_few": "{{emoji}} {{count}} реакции",
     "pillLabel_many": "{{emoji}} {{count}} реакций",
-    "pillLabel_one": "{{emoji}} {{count}} реакция",
     "pillLabel_other": "{{emoji}} {{count}} реакции",
     "rowLabel": "{{name}}, реакция: {{emojis}}",
     "selfName": "{{name}} (вы)",
     "sheetTitle": "Реакции",
+    "tabLabel_one": "{{emoji}}, {{count}} реакция",
     "tabLabel_few": "{{emoji}}, {{count}} реакции",
     "tabLabel_many": "{{emoji}}, {{count}} реакций",
-    "tabLabel_one": "{{emoji}}, {{count}} реакция",
     "tabLabel_other": "{{emoji}}, {{count}} реакции",
     "unknownUser": "Неизвестный пользователь",
     "viewWho": "Посмотреть реакции",
@@ -132,7 +142,8 @@
     "attachmentsTerminal_one": "[{{count}} вложение]",
     "attachmentsTerminal_few": "[{{count}} вложения]",
     "attachmentsTerminal_many": "[{{count}} вложений]",
-    "attachmentsTerminal_other": "[{{count}} вложения]"
+    "attachmentsTerminal_other": "[{{count}} вложения]",
+    "undecryptable": "Не удалось расшифровать сообщение на этом устройстве"
   },
   "attachment": {
     "viewLabel": "Посмотреть {{filename}}",
@@ -201,5 +212,13 @@
     "notice": "Ваш номер безопасности с {{name}} изменился.",
     "verify": "Проверить",
     "defaultName": "этим контактом"
+  },
+  "typing": {
+    "one": "{{name}} печатает…",
+    "two": "{{first}} и {{second}} печатают…",
+    "several_one": "{{count}} человек печатает…",
+    "several_few": "{{count}} человека печатают…",
+    "several_many": "{{count}} человек печатают…",
+    "several_other": "{{count}} человека печатают…"
   }
 }

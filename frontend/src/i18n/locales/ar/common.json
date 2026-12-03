@@ -20,6 +20,21 @@
     "today": "اليوم",
     "yesterday": "أمس"
   },
+  "keys": {
+    "ctrl": "Ctrl",
+    "alt": "Alt",
+    "shift": "Shift",
+    "escape": "Esc",
+    "space": "مسافة",
+    "enter": "Enter",
+    "tab": "Tab",
+    "backspace": "Backspace",
+    "delete": "Delete",
+    "home": "Home",
+    "end": "End",
+    "pageUp": "Page Up",
+    "pageDown": "Page Down"
+  },
   "presence": {
     "label": "الحالة: {{status}}",
     "away": "بعيد",

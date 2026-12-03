@@ -355,6 +355,7 @@
       "blockedOn": "{{date}} को ब्लॉक किया",
       "title": "ब्लॉक किए गए",
       "unblock": "अनब्लॉक करें",
+      "unblockLabel": "@{{handle}} को अनब्लॉक करें",
       "unblockFailed": "अनब्लॉक नहीं हो सका।"
     },
     "changeEmail": {
@@ -469,6 +470,8 @@
       "pairIntro": "एक नया डिवाइस आपके खाते से जुड़ना चाहता है।",
       "reject": "अस्वीकार करें",
       "rejectA11y": "डिवाइस जोड़ने का अनुरोध अस्वीकार करें",
+      "revokeA11y": "{{name}} हटाएं",
+      "revokeArmedA11y": "पुष्टि करें: {{name}} हटाएं",
       "safetyHeading": "सुरक्षा",
       "thisDevice": "{{name}} · यह डिवाइस",
       "blockedUsers": "ब्लॉक किए गए यूज़र",

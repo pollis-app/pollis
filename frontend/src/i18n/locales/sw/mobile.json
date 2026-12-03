@@ -355,6 +355,7 @@
       "blockedOn": "alizuiwa {{date}}",
       "title": "Waliozuiwa",
       "unblock": "Ondoa kizuizi",
+      "unblockLabel": "Ondoa kizuizi kwa @{{handle}}",
       "unblockFailed": "Imeshindwa kuondoa kizuizi."
     },
     "changeEmail": {
@@ -469,6 +470,8 @@
       "pairIntro": "Kifaa kipya kinataka kuoanishwa na akaunti yako.",
       "reject": "Kataa",
       "rejectA11y": "Kataa usajili",
+      "revokeA11y": "Batilisha {{name}}",
+      "revokeArmedA11y": "Thibitisha: batilisha {{name}}",
       "safetyHeading": "Usalama",
       "thisDevice": "{{name}} · kifaa hiki",
       "blockedUsers": "Watumiaji waliozuiwa",

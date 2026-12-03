@@ -355,6 +355,7 @@
       "blockedOn": "{{date}} کو بلاک کیا",
       "title": "بلاک کردہ",
       "unblock": "ان بلاک کریں",
+      "unblockLabel": "‎@{{handle}}‎ کو ان بلاک کریں",
       "unblockFailed": "ان بلاک نہیں ہو سکا۔"
     },
     "changeEmail": {
@@ -469,6 +470,8 @@
       "pairIntro": "ایک نئی ڈیوائس آپ کے اکاؤنٹ سے جڑنا چاہتی ہے۔",
       "reject": "مسترد کریں",
       "rejectA11y": "اندراج مسترد کریں",
+      "revokeA11y": "{{name}} منسوخ کریں",
+      "revokeArmedA11y": "تصدیق کریں: {{name}} منسوخ کریں",
       "safetyHeading": "حفاظت",
       "thisDevice": "{{name}} · یہ ڈیوائس",
       "blockedUsers": "بلاک کردہ صارفین",

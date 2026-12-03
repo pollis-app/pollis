@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "Ètò Ìjíròrò",
     "leave": "Kúrò nínú ìjíròrò",
+    "leaveQuestion": "Ṣé o fẹ́ kúrò nínú ìjíròrò rẹ pẹ̀lú <strong>{{name}}</strong>?",
+    "leaveQuestionUnnamed": "Ṣé o fẹ́ kúrò nínú ìjíròrò yìí?",
+    "leaveConsequence": "O kò ní gba àwọn ìfiránṣẹ́ tuntun rẹ̀ mọ́.",
     "submitting": "Ó ń kúrò…",
     "leaveFailed": "Kò ṣeé ṣe láti kúrò nínú ìjíròrò",
     "cancel": "Fagilé (Esc)"

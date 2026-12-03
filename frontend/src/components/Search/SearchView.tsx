@@ -2,7 +2,7 @@ import { senderName } from "../../utils/senderName";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchMessages } from "../../hooks/queries/useSearchMessages";
-import { formatShortDateTime } from "../../utils/format";
+import { activeLocale, formatShortDateTime } from "../../utils/format";
 import { Button } from "../ui/Button";
 import { TextInput } from "../ui/TextInput";
 import { EmojiText } from "../Emoji/EmojiText";
@@ -276,7 +276,7 @@ const CorpusFooter: React.FC<{
 }> = ({ corpus, onOpenRetentionSettings }) => {
   const { t } = useTranslation("search");
   const earliest = corpus.earliest_sent_at
-    ? new Date(corpus.earliest_sent_at).toLocaleDateString()
+    ? new Date(corpus.earliest_sent_at).toLocaleDateString(activeLocale())
     : null;
 
   return (

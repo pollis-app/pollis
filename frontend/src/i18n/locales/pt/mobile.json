@@ -355,6 +355,7 @@
       "blockedOn": "bloqueado a {{date}}",
       "title": "Bloqueados",
       "unblock": "Desbloquear",
+      "unblockLabel": "Desbloquear @{{handle}}",
       "unblockFailed": "Não foi possível desbloquear."
     },
     "changeEmail": {
@@ -469,6 +470,8 @@
       "pairIntro": "Um novo dispositivo quer emparelhar-se com a sua conta.",
       "reject": "Rejeitar",
       "rejectA11y": "Rejeitar registo",
+      "revokeA11y": "Revogar {{name}}",
+      "revokeArmedA11y": "Confirmar: revogar {{name}}",
       "safetyHeading": "Segurança",
       "thisDevice": "{{name}} · este dispositivo",
       "blockedUsers": "Utilizadores bloqueados",

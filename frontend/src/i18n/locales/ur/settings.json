@@ -281,6 +281,7 @@
     "mediaScreenShare": "اسکرین شیئر",
     "revokeMediaOnExitLabel": "Pollis بند ہونے پر سسٹم کی اجازتیں منسوخ کریں",
     "revokeMediaOnExitDescription": "آن ہونے پر، Pollis بند ہوتے وقت کیمرہ / مائیکروفون / اسکرین کی اپنی محفوظ اجازتیں صاف کر دیتا ہے، تاکہ OS اگلی بار دوبارہ پوچھے۔",
+    "revokeNowQuestion": "کیمرہ، مائیکروفون اور اسکرین تک رسائی ابھی منسوخ کریں؟",
     "revokeNowNote": "اس سے Pollis کی محفوظ اجازتیں صاف ہو جاتی ہیں۔",
     "revokeNowConfirm": "تصدیق کریں",
     "revokeNowButton": "ابھی منسوخ کریں",

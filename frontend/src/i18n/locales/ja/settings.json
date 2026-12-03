@@ -276,6 +276,7 @@
     "mediaScreenShare": "画面共有",
     "revokeMediaOnExitLabel": "Pollisの終了時にシステムの権限を取り消す",
     "revokeMediaOnExitDescription": "オンにすると、Pollisは終了時に保存済みのカメラ/マイク/画面の権限を消去するため、次回OSが再度許可を求めます。",
+    "revokeNowQuestion": "カメラ、マイク、画面へのアクセスを今すぐ取り消しますか？",
     "revokeNowNote": "Pollisに保存された権限を消去します。",
     "revokeNowConfirm": "確認",
     "revokeNowButton": "今すぐ取り消す",

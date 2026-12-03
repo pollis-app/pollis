@@ -18,8 +18,10 @@
     "dmAvatarAlt": "Аватар {{name}}",
     "close": "Закрыть боковую панель ({{shortcut}})",
     "resize": "Изменить ширину боковой панели (потяните; двойной щелчок — сброс)",
+    "searchMessages": "Поиск сообщений",
     "vault": "Сейф",
-    "securityEvents": "События безопасности"
+    "securityEvents": "События безопасности",
+    "copyHistory": "Копирование истории"
   },
   "profile": {
     "you": "Вы",
@@ -42,6 +44,11 @@
     "leaveGroup": "Покинуть группу",
     "members": "Участники",
     "removeMember": "Исключить участника",
+    "bots": "Боты",
+    "addBot": "Добавить бота",
+    "bot": "Бот",
+    "addBotHost": "Добавить хост",
+    "deleteBot": "Удалить бота",
     "newMessage": "Новое сообщение",
     "requests": "Запросы",
     "blockedUsers": "Заблокированные",
@@ -57,7 +64,9 @@
     "search": "Поиск",
     "searchButton": "Поиск ({{shortcut}})",
     "settings": "Настройки",
-    "securityEvents": "События безопасности"
+    "securityEvents": "События безопасности",
+    "copyHistory": "Копирование истории сообщений",
+    "historyRequest": "Запрос истории"
   },
   "statusBar": {
     "groupsUnread_one": "Непрочитанных сообщений в группах: {{count}}",
@@ -83,6 +92,7 @@
     "declineCall": "Отклонить звонок",
     "dismissVoiceError": "Скрыть ошибку голосовой связи",
     "dismissScreenShareError": "Скрыть ошибку показа экрана",
+    "dismissCameraError": "Скрыть ошибку камеры",
     "syncing": "синхронизация…"
   },
   "shell": {

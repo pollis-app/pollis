@@ -259,14 +259,17 @@
   "invite": {
     "backToPollis": "返回 Pollis",
     "checking": "正在检查你的邀请…",
+    "confirm": "加入后，此群组中的所有人都会看到你的用户名和设备身份。只加入你信任的链接。",
+    "confirmTitle": "加入此群组？",
+    "confirmTitleNamed": "加入 {{name}}？",
+    "join": "加入群组",
+    "joining": "正在加入…",
     "failed": "这个邀请链接已失效，请索要新的链接。",
     "groupInvite": "群组邀请",
     "locked": "请先解锁 Pollis，然后重新打开邀请链接。",
     "openPollis": "打开 Pollis",
     "signedOut": "请先登录 Pollis，然后重新打开邀请链接。",
-    "title": "邀请",
-    "confirmTitle": "加入此群组？",
-    "confirmTitleNamed": "加入 {{name}}？"
+    "title": "邀请"
   },
   "language": {
     "restartRequired": "重启 Pollis 以切换布局方向。"
@@ -304,6 +307,11 @@
     "opening": "正在打开消息…",
     "title": "消息链接"
   },
+  "pins": {
+    "openA11y": "在对话中显示该消息",
+    "rowLabel": "{{author}}，{{when}}：{{text}}",
+    "unpinA11y": "取消置顶来自 {{author}} 的消息"
+  },
   "push": {
     "channelMessages": "消息",
     "genericTitle": "新消息",
@@ -338,12 +346,15 @@
       "blockedOn": "屏蔽于 {{date}}",
       "title": "已屏蔽",
       "unblock": "取消屏蔽",
+      "unblockLabel": "取消屏蔽 @{{handle}}",
       "unblockFailed": "无法取消屏蔽。"
     },
     "changeEmail": {
       "confirm": "确认",
+      "currentCodeLabel": "发送到 {{email}} 的验证码",
       "enterCodeIntro": "输入我们发送到 {{email}} 的验证码。",
       "enterEmailIntro": "输入新邮箱。我们会发送 6 位验证码以确认它属于你。",
+      "newCodeLabel": "发送到 {{email}} 的验证码",
       "title": "更改邮箱",
       "useDifferentEmail": "使用其他邮箱",
       "sendCode": "发送验证码"
@@ -446,6 +457,8 @@
       "pairIntro": "有一台新设备想要与你的账户配对。",
       "reject": "拒绝",
       "rejectA11y": "拒绝设备注册",
+      "revokeA11y": "撤销 {{name}}",
+      "revokeArmedA11y": "确认：撤销 {{name}}",
       "safetyHeading": "安全",
       "thisDevice": "{{name}} · 此设备",
       "blockedUsers": "已屏蔽的用户",
@@ -515,8 +528,106 @@
     "unblockUser": "取消屏蔽用户",
     "verified": "◆ 已验证"
   },
+  "vault": {
+    "rowSub": "私人笔记和文件，仅你可见",
+    "sheetTitle": "保险库条目",
+    "loadFailed": "无法加载你的保险库。",
+    "saveFailed": "无法保存到你的保险库。草稿已放回输入框。",
+    "saveFailedOffline": "无法连接 Pollis 来保存。草稿已放回输入框 — 请检查网络连接后重试。",
+    "saveFailedTooLarge": "有文件太大，无法存入你的保险库。草稿已放回输入框 — 请移除该文件后重新发送。",
+    "retry": "重试"
+  },
   "reactions": {
     "pillHint": "长按查看谁回应了"
+  },
+  "historyTransfer": {
+    "offer": {
+      "title": "复制你的消息历史",
+      "body": "要从 {{device}} 复制你的消息历史吗？你以前的消息也会显示在此设备上。",
+      "pickBody": "要从你的另一台设备复制消息历史吗？你以前的消息也会显示在此设备上。",
+      "pickHeading": "复制来源",
+      "copy": "复制历史",
+      "notNow": "以后再说",
+      "continue": "继续使用 Pollis",
+      "continueHint": "Pollis 打开期间会持续复制。你可以在“设置 → 安全”中查看进度。",
+      "loading": "正在查找你的其他设备…"
+    },
+    "picker": {
+      "title": "复制消息历史",
+      "intro": "选择你的另一台设备作为消息历史的复制来源。你需要在那台设备上批准。",
+      "heading": "你的设备",
+      "online": "在线",
+      "lastActive": "{{when}}活跃",
+      "neverActive": "最近未上线",
+      "unsupported": "请在此设备上更新 Pollis",
+      "loadFailed": "无法加载你的设备。",
+      "requestFailed": "无法发送请求。请重试。",
+      "requesting": "正在询问 {{device}}…",
+      "copyAgain": "从另一台设备复制"
+    },
+    "status": {
+      "waitingTitle": "请在 {{device}} 上批准",
+      "waitingBody": "在 {{device}} 上打开 Pollis 并批准请求。",
+      "waitingSourceTitle": "正在等待 {{device}}",
+      "waitingSourceBody": "{{device}} 马上就会开始接收你的消息历史。",
+      "receivingTitle": "正在复制消息历史",
+      "receivingBody": "来自 {{device}}。请在两台设备上都保持 Pollis 打开。",
+      "sendingTitle": "正在发送消息历史",
+      "sendingBody": "发送到 {{device}}。请在两台设备上都保持 Pollis 打开。",
+      "rows_other": "已复制 {{count}} 条消息",
+      "chunks_other": "{{count}} 个批次",
+      "pausedTitle": "已暂停",
+      "pausedBody": "正在等待 {{device}} — 请在两台设备上都保持 Pollis 打开。",
+      "doneTitle": "消息历史已复制",
+      "doneBody_other": "已复制 {{count}} 条消息。",
+      "sentTitle": "消息历史已发送",
+      "sentBody_other": "已向 {{device}} 发送 {{count}} 条消息。",
+      "deferred_other": "{{count}} 个对话尚未就绪 — 请稍后重试。",
+      "declinedTitle": "已在 {{device}} 上被拒绝",
+      "declinedBody": "没有复制任何内容。",
+      "cancelledTitle": "复制已取消",
+      "cancelledBody": "已复制的消息会保留在此设备上。",
+      "expiredTitle": "请求已过期",
+      "expiredBody": "{{device}} 未及时批准。",
+      "failedTitle": "复制失败",
+      "failedBody": "出了点问题。已复制的消息会保留在此设备上。",
+      "cancel": "取消",
+      "cancelling": "正在取消…",
+      "resume": "继续",
+      "retry": "重试",
+      "done": "完成",
+      "actionFailed": "操作未成功。请重试。"
+    },
+    "approve": {
+      "title": "复制消息历史",
+      "body": "{{device}}（添加于 {{date}}）想要复制你的消息历史。它将能读取你以前的所有消息。",
+      "bodyNoDate": "{{device}} 想要复制你的消息历史。它将能读取你以前的所有消息。",
+      "pinPrompt": "输入你的 PIN 以批准。",
+      "approve": "批准",
+      "approving": "正在批准…",
+      "decline": "拒绝",
+      "declining": "正在拒绝…",
+      "gone": "此请求已不再等待处理。",
+      "loading": "正在加载请求…",
+      "unknownDevice": "你的另一台设备"
+    },
+    "security": {
+      "row": "复制消息历史",
+      "rowSub": "来自你的另一台设备",
+      "rowActive": "正在从 {{device}} 复制…",
+      "rowSending": "正在发送到 {{device}}…",
+      "rowPaused": "已暂停 — 请在 {{device}} 上打开 Pollis",
+      "pendingRow": "{{device}} 想要获取你的消息历史",
+      "pendingRowSub": "查看请求"
+    },
+    "events": {
+      "approvedHeading": "已共享消息历史",
+      "approvedDetail": "已允许 {{device}} 复制你的消息历史",
+      "approvedDetailUnknown": "已允许另一台设备复制你的消息历史",
+      "completedHeading": "消息历史已复制",
+      "completedDetail": "已在此账户和 {{device}} 之间复制",
+      "completedDetailUnknown": "已在你的两台设备之间复制"
+    }
   },
   "biometric": {
     "methodIos": "面容 ID 或触控 ID",

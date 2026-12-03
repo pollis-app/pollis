@@ -346,6 +346,7 @@
       "blockedOn": "{{date}} 차단함",
       "title": "차단됨",
       "unblock": "차단 해제",
+      "unblockLabel": "@{{handle}} 차단 해제",
       "unblockFailed": "차단을 해제하지 못했습니다."
     },
     "changeEmail": {
@@ -456,6 +457,8 @@
       "pairIntro": "새 기기가 내 계정과 페어링하려고 합니다.",
       "reject": "거부",
       "rejectA11y": "기기 등록 거부",
+      "revokeA11y": "{{name}} 해지",
+      "revokeArmedA11y": "확인: {{name}} 해지",
       "safetyHeading": "안전",
       "thisDevice": "{{name}} · 이 기기",
       "blockedUsers": "차단한 사용자",

@@ -262,8 +262,8 @@ export default function Security() {
                         testID={`btn-revoke-device-${d.device_id}`}
                         accessibilityLabel={
                           armed
-                            ? `${t("security.revokeNowConfirm")}: ${t("security.revokeConfirmSubmit")} ${name}`
-                            : `${t("security.revokeConfirmSubmit")} ${name}`
+                            ? t("mobile:self.security.revokeArmedA11y", { name })
+                            : t("mobile:self.security.revokeA11y", { name })
                         }
                         onPress={() => onRevoke(d.device_id)}
                       >

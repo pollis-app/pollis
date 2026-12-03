@@ -28,7 +28,10 @@
     "goToChannel": "Ir al canal de voz {{name}}",
     "participants_one": "{{count}} participante",
     "participants_other": "{{count}} participantes",
-    "settings": "Ajustes de voz"
+    "settings": "Ajustes de voz",
+    "reconnecting": "Reconectando…",
+    "sharing": "{{name}} está compartiendo su pantalla",
+    "sharingMany": "{{count}} personas están compartiendo su pantalla"
   },
   "stage": {
     "emptyRoster": "No hay nadie en este canal",
@@ -39,19 +42,41 @@
     "hangUp": "Colgar",
     "noActiveStream": "no hay emisión activa",
     "connecting": "Conectando…",
+    "reconnecting": "Reconectando…",
+    "reconnectingAttempt": "Reconectando… (intento {{attempt}})",
     "ringing": "Sonando…",
     "calling": "Llamando…",
-    "settingsLink": "Ajustes de voz"
+    "settingsLink": "Ajustes de voz",
+    "speakerUnavailable": "No hay altavoz: no oirás a nadie hasta que haya un dispositivo de salida disponible.",
+    "layoutGrid": "Mostrar a todos (cuadrícula)",
+    "layoutSpotlight": "Destacar la emisión",
+    "resolution": "Resolución",
+    "resolutionShow": "Cambiar la resolución que envías",
+    "resolutionHide": "Ocultar la resolución",
+    "resolutionPanel": "Resolución de lo que envías",
+    "startedSpeaking": "{{name}} ha empezado a hablar"
   },
   "tile": {
     "connectingTitle": "Conectando…",
     "connectingLabel": "Conectando",
+    "reconnectingTitle": "Reconectando…",
+    "reconnectingLabel": "Reconectando",
     "quality": "Conexión: {{quality}}",
+    "qualityUnknown": "aún sin medir",
+    "qualityExcellent": "excelente",
+    "qualityGood": "buena",
+    "qualityPoor": "mala",
+    "qualityLost": "perdida",
     "liveBadge": "DIRECTO",
     "fullscreenTitle": "pantalla completa",
     "fullscreenLabel": "Abrir en pantalla completa",
     "spotlightTitle": "destacar",
     "spotlightLabel": "Destacar este vídeo",
+    "spotlightNamed": "{{name}}: destacar este vídeo",
+    "micMuted": "Silenciado",
+    "micSpeaking": "Hablando",
+    "micOpen": "Micrófono activo",
+    "mutedHint": "Estás silenciado: activa el micrófono para que te oigan",
     "volumeFor": "Volumen de salida de {{name}}"
   },
   "share": {
@@ -68,7 +93,7 @@
     "audioExcludesCall": "La propia llamada nunca se incluye.",
     "audioLive": "Sonido activado",
     "audioPending": "Iniciando el sonido…",
-    "audioOffLabel": "Sharing without sound"
+    "audioOffLabel": "Compartiendo sin sonido"
   },
   "camera": {
     "pickerHeading": "Elige una cámara",
@@ -79,6 +104,11 @@
     "you": "tú",
     "closeLabel": "Cerrar la emisión",
     "closeTitle": "Cerrar la emisión (Esc)"
+  },
+  "sidebar": {
+    "membersLabel": "En este canal de voz",
+    "memberMuted": "Silenciado",
+    "memberLive": "Compartiendo su pantalla"
   },
   "inputMode": {
     "heading": "Modo de entrada",
@@ -164,6 +194,9 @@
     "captureResolution": "Resolución del uso compartido",
     "resolutionOption": "{{height}}p",
     "resolutionSource": "Original",
+    "shareResolutionHint": "Limita el tamaño con el que se envía tu pantalla compartida. 1080p va bien para la mayoría de las llamadas; Original envía el tamaño completo de tu pantalla, lo que cuesta más CPU y ancho de banda en una pantalla 4K o Retina. Los cambios se aplican al instante, también a una pantalla que ya estés compartiendo.",
+    "cameraResolution": "Resolución de la cámara",
+    "cameraResolutionHint": "Limita el tamaño con el que se envía tu cámara. Original envía lo que capta tu cámara; un ajuste más bajo ahorra CPU y ancho de banda en una máquina o red lentas. Los cambios se aplican al instante, también a una cámara ya encendida.",
     "behaviorHeading": "Comportamiento",
     "autoJoinVoice": "Unirse a voz automáticamente",
     "autoJoinVoiceDescription": "Entra automáticamente en la voz al abrir un canal de voz. Desactívalo para ver quién hay en el canal antes de entrar.",
@@ -180,6 +213,9 @@
     "deadline": "La conexión tardó demasiado y se abandonó. Inténtalo de nuevo.",
     "busy": "Ya hay una sesión de voz en curso.",
     "generic": "No se pudo unir a la voz. Inténtalo de nuevo."
+  },
+  "disconnected": {
+    "lost": "Se perdió la conexión de voz: vuelve a unirte al canal para continuar."
   },
   "shareError": {
     "cancelled": "Compartir pantalla cancelado: no se eligió ninguna ventana ni pantalla.",

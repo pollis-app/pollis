@@ -281,6 +281,7 @@
     "mediaScreenShare": "سکرین شیئر",
     "revokeMediaOnExitLabel": "Pollis بند ہون تے سسٹم دیاں اجازتاں واپس لؤ",
     "revokeMediaOnExitDescription": "ایہہ چالو ہووے تاں Pollis بند ہوندیاں اپنیاں سیو کیتیاں کیمرہ / مائیکروفون / سکرین دیاں اجازتاں صاف کر دیندا اے، تاں جے اگلی واری OS فیر پچھے۔",
+    "revokeNowQuestion": "کیمرے، مائیکروفون تے سکرین دی رسائی ہنے واپس لینی اے؟",
     "revokeNowNote": "ایہہ Pollis دیاں سیو کیتیاں اجازتاں صاف کردا اے۔",
     "revokeNowConfirm": "پکا کرو",
     "revokeNowButton": "ہنے واپس لؤ",

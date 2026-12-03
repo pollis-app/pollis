@@ -267,14 +267,17 @@
   "invite": {
     "backToPollis": "Volver a Pollis",
     "checking": "Comprobando tu invitación…",
+    "confirm": "Al unirte, compartes tu nombre de usuario y la identidad de tu dispositivo con todos los miembros de este grupo. Únete solo con enlaces de confianza.",
+    "confirmTitle": "¿Unirte a este grupo?",
+    "confirmTitleNamed": "¿Unirte a {{name}}?",
+    "join": "Unirse al grupo",
+    "joining": "Uniéndote…",
     "failed": "Este enlace de invitación ya no funciona. Pide uno nuevo.",
     "groupInvite": "Invitación a un grupo",
     "locked": "Desbloquea Pollis primero y luego vuelve a abrir el enlace de invitación.",
     "openPollis": "Abrir Pollis",
     "signedOut": "Inicia sesión en Pollis primero y luego vuelve a abrir el enlace de invitación.",
-    "title": "Invitación",
-    "confirmTitle": "¿Unirte a este grupo?",
-    "confirmTitleNamed": "¿Unirte a {{name}}?"
+    "title": "Invitación"
   },
   "language": {
     "restartRequired": "Reinicia Pollis para cambiar la dirección de la interfaz."
@@ -312,6 +315,11 @@
     "opening": "Abriendo mensaje…",
     "title": "Enlace al mensaje"
   },
+  "pins": {
+    "openA11y": "Muestra el mensaje en la conversación",
+    "rowLabel": "{{author}}, {{when}}: {{text}}",
+    "unpinA11y": "Dejar de fijar el mensaje de {{author}}"
+  },
   "push": {
     "channelMessages": "Mensajes",
     "genericTitle": "Mensaje nuevo",
@@ -347,12 +355,15 @@
       "blockedOn": "bloqueado el {{date}}",
       "title": "Bloqueados",
       "unblock": "Desbloquear",
+      "unblockLabel": "Desbloquear a @{{handle}}",
       "unblockFailed": "No se pudo desbloquear."
     },
     "changeEmail": {
       "confirm": "Confirmar",
+      "currentCodeLabel": "Código enviado a {{email}}",
       "enterCodeIntro": "Introduce el código que hemos enviado a {{email}}.",
       "enterEmailIntro": "Escribe el correo nuevo. Te enviaremos un código de 6 dígitos para confirmar que es tuyo.",
+      "newCodeLabel": "Código enviado a {{email}}",
       "title": "Cambiar el correo",
       "useDifferentEmail": "Usar otro correo",
       "sendCode": "Enviar código"
@@ -459,6 +470,8 @@
       "pairIntro": "Un dispositivo nuevo quiere vincularse a tu cuenta.",
       "reject": "Rechazar",
       "rejectA11y": "Rechazar el registro",
+      "revokeA11y": "Revocar {{name}}",
+      "revokeArmedA11y": "Confirmar: revocar {{name}}",
       "safetyHeading": "Seguridad",
       "thisDevice": "{{name}} · este dispositivo",
       "blockedUsers": "Usuarios bloqueados",
@@ -531,8 +544,111 @@
     "unblockUser": "Desbloquear usuario",
     "verified": "◆ Verificado"
   },
+  "vault": {
+    "rowSub": "Notas y archivos privados, solo para ti",
+    "sheetTitle": "Entrada del baúl",
+    "loadFailed": "No se pudo cargar tu baúl.",
+    "saveFailed": "No se pudo guardar en tu baúl. Tu borrador ha vuelto al editor.",
+    "saveFailedOffline": "No se pudo conectar con Pollis para guardarlo. Tu borrador ha vuelto al editor: comprueba tu conexión e inténtalo de nuevo.",
+    "saveFailedTooLarge": "Un archivo es demasiado grande para tu baúl. Tu borrador ha vuelto al editor: quítalo y vuelve a enviarlo.",
+    "retry": "Reintentar"
+  },
   "reactions": {
     "pillHint": "Mantén pulsado para ver quién reaccionó"
+  },
+  "historyTransfer": {
+    "offer": {
+      "title": "Copiar tu historial de mensajes",
+      "body": "¿Copiar tu historial de mensajes desde {{device}}? Tus mensajes anteriores también aparecerán en este dispositivo.",
+      "pickBody": "¿Copiar tu historial de mensajes desde otro de tus dispositivos? Tus mensajes anteriores también aparecerán en este dispositivo.",
+      "pickHeading": "Copiar desde",
+      "copy": "Copiar historial",
+      "notNow": "Ahora no",
+      "continue": "Continuar a Pollis",
+      "continueHint": "La copia continúa mientras Pollis esté abierto. Puedes seguirla en Ajustes → Seguridad.",
+      "loading": "Buscando tus otros dispositivos…"
+    },
+    "picker": {
+      "title": "Copiar historial de mensajes",
+      "intro": "Elige uno de tus otros dispositivos desde el que copiar tu historial de mensajes. Lo aprobarás en ese dispositivo.",
+      "heading": "Tus dispositivos",
+      "online": "En línea",
+      "lastActive": "Activo {{when}}",
+      "neverActive": "Sin actividad reciente",
+      "unsupported": "Actualiza Pollis en este dispositivo",
+      "loadFailed": "No se pudieron cargar tus dispositivos.",
+      "requestFailed": "No se pudo enviar la solicitud. Inténtalo de nuevo.",
+      "requesting": "Preguntando a {{device}}…",
+      "copyAgain": "Copiar desde otro dispositivo"
+    },
+    "status": {
+      "waitingTitle": "Aprueba en {{device}}",
+      "waitingBody": "Abre Pollis en {{device}} y aprueba la solicitud.",
+      "waitingSourceTitle": "Esperando a {{device}}",
+      "waitingSourceBody": "{{device}} empezará a recibir tu historial de mensajes en un momento.",
+      "receivingTitle": "Copiando el historial de mensajes",
+      "receivingBody": "Desde {{device}}. Mantén Pollis abierto en ambos dispositivos.",
+      "sendingTitle": "Enviando el historial de mensajes",
+      "sendingBody": "A {{device}}. Mantén Pollis abierto en ambos dispositivos.",
+      "rows_one": "{{count}} mensaje copiado",
+      "rows_other": "{{count}} mensajes copiados",
+      "chunks_one": "{{count}} lote",
+      "chunks_other": "{{count}} lotes",
+      "pausedTitle": "En pausa",
+      "pausedBody": "Esperando a {{device}}: mantén Pollis abierto en ambos.",
+      "doneTitle": "Historial de mensajes copiado",
+      "doneBody_one": "Se copió {{count}} mensaje.",
+      "doneBody_other": "Se copiaron {{count}} mensajes.",
+      "sentTitle": "Historial de mensajes enviado",
+      "sentBody_one": "Se envió {{count}} mensaje a {{device}}.",
+      "sentBody_other": "Se enviaron {{count}} mensajes a {{device}}.",
+      "deferred_one": "{{count}} conversación aún no estaba lista: inténtalo de nuevo más tarde.",
+      "deferred_other": "{{count}} conversaciones aún no estaban listas: inténtalo de nuevo más tarde.",
+      "declinedTitle": "Rechazado en {{device}}",
+      "declinedBody": "No se ha copiado nada.",
+      "cancelledTitle": "Copia cancelada",
+      "cancelledBody": "Los mensajes copiados hasta ahora se quedan en este dispositivo.",
+      "expiredTitle": "Solicitud caducada",
+      "expiredBody": "{{device}} no la aprobó a tiempo.",
+      "failedTitle": "La copia ha fallado",
+      "failedBody": "Algo ha ido mal. Los mensajes copiados hasta ahora se quedan en este dispositivo.",
+      "cancel": "Cancelar",
+      "cancelling": "Cancelando…",
+      "resume": "Reanudar",
+      "retry": "Reintentar",
+      "done": "Listo",
+      "actionFailed": "No ha funcionado. Inténtalo de nuevo."
+    },
+    "approve": {
+      "title": "Copiar historial de mensajes",
+      "body": "{{device}} (añadido el {{date}}) quiere copiar tu historial de mensajes. Podrá leer todos tus mensajes anteriores.",
+      "bodyNoDate": "{{device}} quiere copiar tu historial de mensajes. Podrá leer todos tus mensajes anteriores.",
+      "pinPrompt": "Introduce tu PIN para aprobar.",
+      "approve": "Aprobar",
+      "approving": "Aprobando…",
+      "decline": "Rechazar",
+      "declining": "Rechazando…",
+      "gone": "Esta solicitud ya no está pendiente.",
+      "loading": "Cargando la solicitud…",
+      "unknownDevice": "Tu otro dispositivo"
+    },
+    "security": {
+      "row": "Copiar historial de mensajes",
+      "rowSub": "Desde otro de tus dispositivos",
+      "rowActive": "Copiando desde {{device}}…",
+      "rowSending": "Enviando a {{device}}…",
+      "rowPaused": "En pausa: abre Pollis en {{device}}",
+      "pendingRow": "{{device}} quiere tu historial de mensajes",
+      "pendingRowSub": "Revisa la solicitud"
+    },
+    "events": {
+      "approvedHeading": "Historial de mensajes compartido",
+      "approvedDetail": "Permitiste que {{device}} copiara tu historial de mensajes",
+      "approvedDetailUnknown": "Permitiste que otro dispositivo copiara tu historial de mensajes",
+      "completedHeading": "Historial de mensajes copiado",
+      "completedDetail": "Copiado entre esta cuenta y {{device}}",
+      "completedDetailUnknown": "Copiado entre dos de tus dispositivos"
+    }
   },
   "biometric": {
     "methodIos": "Face ID o Touch ID",

@@ -355,6 +355,7 @@
       "blockedOn": "بلاک شوی {{date}}",
       "title": "بلاک شوي",
       "unblock": "له بلاک وباسئ",
+      "unblockLabel": "‎@{{handle}} له بلاک وباسئ",
       "unblockFailed": "له بلاک ونه ایستل شو."
     },
     "changeEmail": {
@@ -469,6 +470,8 @@
       "pairIntro": "یوه نوې وسیله غواړي ستاسو له حساب سره وتړل شي.",
       "reject": "رد یې کړئ",
       "rejectA11y": "ثبتول رد کړئ",
+      "revokeA11y": "{{name}} باطل کړئ",
+      "revokeArmedA11y": "تایید کړئ: {{name}} باطل کړئ",
       "safetyHeading": "خوندیتوب",
       "thisDevice": "{{name}} · دا وسیله",
       "blockedUsers": "بلاک شوي کارنان",

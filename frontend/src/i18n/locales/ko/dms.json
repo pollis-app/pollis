@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "대화 설정",
     "leave": "대화 나가기",
+    "leaveQuestion": "<strong>{{name}}</strong>님과의 대화에서 나가시겠습니까?",
+    "leaveQuestionUnnamed": "이 대화에서 나가시겠습니까?",
+    "leaveConsequence": "이 대화의 새 메시지를 더 이상 받지 않습니다.",
     "submitting": "나가는 중…",
     "leaveFailed": "대화에서 나가지 못했습니다",
     "cancel": "취소(Esc)"

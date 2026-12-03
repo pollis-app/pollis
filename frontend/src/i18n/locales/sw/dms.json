@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "Mipangilio ya mazungumzo",
     "leave": "Ondoka kwenye mazungumzo",
+    "leaveQuestion": "Ungependa kuondoka kwenye mazungumzo yako na <strong>{{name}}</strong>?",
+    "leaveQuestionUnnamed": "Ungependa kuondoka kwenye mazungumzo haya?",
+    "leaveConsequence": "Hutapokea tena jumbe zake mpya.",
     "submitting": "Inaondoka…",
     "leaveFailed": "Imeshindwa kuondoka kwenye mazungumzo",
     "cancel": "Ghairi (Esc)"

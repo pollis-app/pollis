@@ -281,6 +281,7 @@
     "mediaScreenShare": "स्क्रीन शेअर",
     "revokeMediaOnExitLabel": "Pollis बंद होताना सिस्टम परवानग्या रद्द करा",
     "revokeMediaOnExitDescription": "सुरू असताना, Pollis बंद होताना त्याच्या सेव्ह केलेल्या कॅमेरा / मायक्रोफोन / स्क्रीन परवानग्या साफ करते, त्यामुळे पुढच्या वेळी OS पुन्हा विचारते.",
+    "revokeNowQuestion": "कॅमेरा, मायक्रोफोन आणि स्क्रीनच्या परवानग्या आत्ता रद्द करायच्या?",
     "revokeNowNote": "हे Pollis च्या सेव्ह केलेल्या परवानग्या साफ करते.",
     "revokeNowConfirm": "कन्फर्म करा",
     "revokeNowButton": "आत्ता रद्द करा",

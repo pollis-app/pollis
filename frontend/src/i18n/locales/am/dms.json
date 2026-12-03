@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "የውይይት ቅንብሮች",
     "leave": "ውይይቱን ልቀቅ",
+    "leaveQuestion": "ከ<strong>{{name}}</strong> ጋር ያለዎትን ውይይት ይልቀቁ?",
+    "leaveQuestionUnnamed": "ይህን ውይይት ይልቀቁ?",
+    "leaveConsequence": "የዚህን ውይይት አዲስ መልዕክቶች መቀበል ያቆማሉ።",
     "submitting": "በመልቀቅ ላይ…",
     "leaveFailed": "ውይይቱን መልቀቅ አልተሳካም",
     "cancel": "ይቅር (Esc)"

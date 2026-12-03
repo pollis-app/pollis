@@ -355,6 +355,7 @@
       "blockedOn": "{{date}} ਨੂੰ ਬਲੌਕ ਕੀਤਾ",
       "title": "ਬਲੌਕ ਕੀਤੇ",
       "unblock": "ਅਨਬਲੌਕ ਕਰੋ",
+      "unblockLabel": "@{{handle}} ਨੂੰ ਅਨਬਲੌਕ ਕਰੋ",
       "unblockFailed": "ਅਨਬਲੌਕ ਨਹੀਂ ਹੋ ਸਕਿਆ।"
     },
     "changeEmail": {
@@ -469,6 +470,8 @@
       "pairIntro": "ਇੱਕ ਨਵਾਂ ਡਿਵਾਈਸ ਤੁਹਾਡੇ ਖਾਤੇ ਨਾਲ ਜੁੜਨਾ ਚਾਹੁੰਦਾ ਹੈ।",
       "reject": "ਅਸਵੀਕਾਰ ਕਰੋ",
       "rejectA11y": "ਡਿਵਾਈਸ ਜੋੜਨਾ ਅਸਵੀਕਾਰ ਕਰੋ",
+      "revokeA11y": "{{name}} ਦੀ ਪਹੁੰਚ ਵਾਪਸ ਲਓ",
+      "revokeArmedA11y": "ਪੁਸ਼ਟੀ ਕਰੋ: {{name}} ਦੀ ਪਹੁੰਚ ਵਾਪਸ ਲਓ",
       "safetyHeading": "ਸੁਰੱਖਿਆ",
       "thisDevice": "{{name}} · ਇਹ ਡਿਵਾਈਸ",
       "blockedUsers": "ਬਲੌਕ ਕੀਤੇ ਵਰਤੋਂਕਾਰ",

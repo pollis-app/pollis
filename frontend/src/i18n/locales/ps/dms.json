@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "د خبرو اترو تنظیمات",
     "leave": "له خبرو اترو ووځئ",
+    "leaveQuestion": "له <strong>{{name}}</strong> سره له خپلو خبرو اترو وځئ؟",
+    "leaveQuestionUnnamed": "له دې خبرو اترو وځئ؟",
+    "leaveConsequence": "نور به یې نوي پیغامونه ترلاسه نه کړئ.",
     "submitting": "وځي…",
     "leaveFailed": "له خبرو اترو وتل ناکام شول",
     "cancel": "لغوه (Esc)"

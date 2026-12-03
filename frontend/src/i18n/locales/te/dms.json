@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "సంభాషణ సెట్టింగ్‌లు",
     "leave": "సంభాషణ నుండి నిష్క్రమించు",
+    "leaveQuestion": "<strong>{{name}}</strong>తో మీ సంభాషణ నుండి నిష్క్రమించాలా?",
+    "leaveQuestionUnnamed": "ఈ సంభాషణ నుండి నిష్క్రమించాలా?",
+    "leaveConsequence": "దీని కొత్త మెసేజ్‌లు ఇకపై మీకు అందవు.",
     "submitting": "నిష్క్రమిస్తోంది…",
     "leaveFailed": "సంభాషణ నుండి నిష్క్రమించడం విఫలమైంది",
     "cancel": "రద్దు చేయి (Esc)"

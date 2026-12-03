@@ -62,7 +62,7 @@ export const ThreadMessageRow: React.FC<ThreadMessageRowProps> = observer(
           <p
             className={`italic text-muted ${isTerminal ? "text-row" : "text-body"}`}
           >
-            {t("chat:message.undecryptable.body_one")}
+            {t("chat:message.undecryptable.body", { count: 1 })}
           </p>
         ) : null}
         {/* As the timeline (#2143): the sender's preview (#1987, Modern look), then media link tiles. */}

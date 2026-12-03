@@ -355,6 +355,7 @@
       "blockedOn": "kuvinjwe {{date}}",
       "title": "Abavinjiwe",
       "unblock": "Susa ukuvimba",
+      "unblockLabel": "Susa ukuvimba ku-@{{handle}}",
       "unblockFailed": "Ayikwazanga ukususa ukuvimba."
     },
     "changeEmail": {
@@ -469,6 +470,8 @@
       "pairIntro": "Idivayisi entsha ifuna ukubhangqa ne-akhawunti yakho.",
       "reject": "Yenqaba",
       "rejectA11y": "Yenqaba ukubhalisa",
+      "revokeA11y": "Hoxisa {{name}}",
+      "revokeArmedA11y": "Qinisekisa: hoxisa {{name}}",
       "safetyHeading": "Ukuphepha",
       "thisDevice": "{{name}} · le divayisi",
       "blockedUsers": "Abasebenzisi abavinjiwe",
