@@ -31,7 +31,8 @@
     "settings": "Paramètres vocaux",
     "reconnecting": "Reconnexion…",
     "sharing": "{{name}} partage son écran",
-    "sharingMany": "{{count}} personnes partagent leur écran"
+    "sharingMany_one": "{{count}} personne partage son écran",
+    "sharingMany_other": "{{count}} personnes partagent leur écran"
   },
   "stage": {
     "emptyRoster": "Personne dans ce canal",

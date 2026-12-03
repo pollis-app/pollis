@@ -31,7 +31,8 @@
     "settings": "Definições de voz",
     "reconnecting": "A restabelecer a ligação…",
     "sharing": "{{name}} está a partilhar o ecrã",
-    "sharingMany": "{{count}} pessoas estão a partilhar o ecrã"
+    "sharingMany_one": "{{count}} pessoa está a partilhar o ecrã",
+    "sharingMany_other": "{{count}} pessoas estão a partilhar o ecrã"
   },
   "stage": {
     "emptyRoster": "Ninguém neste canal",
