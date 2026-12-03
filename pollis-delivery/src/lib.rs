@@ -28,6 +28,7 @@ pub mod db;
 pub mod devices;
 pub mod directory;
 pub mod email_change;
+pub mod email_copy;
 pub mod emoji;
 pub mod error;
 pub mod error_log;

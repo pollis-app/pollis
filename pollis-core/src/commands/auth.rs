@@ -75,10 +75,11 @@ pub async fn initialize_identity(
 }
 
 /// Request an OTP to be sent to the given email address.
-/// Generated, stored and emailed server-side by the DS.
+/// Generated, stored and emailed server-side by the DS, in `lang` (the app's language) when given.
 pub async fn request_otp(
     state: &Arc<AppState>,
     email: String,
+    lang: Option<String>,
 ) -> Result<()> {
     crate::diag!(
         "[auth] request_otp: email={} → delivery_url={:?}",
@@ -89,6 +90,7 @@ pub async fn request_otp(
         state,
         &pollis_api::otp::RequestOtpBody {
             email,
+            lang,
         },
     )
     .await?;
@@ -569,6 +571,7 @@ pub async fn request_email_change_otp(
     state: &Arc<AppState>,
     user_id: String,
     new_email: String,
+    lang: Option<String>,
 ) -> Result<()> {
     let trimmed = new_email.trim().to_string();
     if trimmed.is_empty() {
@@ -582,6 +585,7 @@ pub async fn request_email_change_otp(
         state,
         &pollis_api::email_change::RequestEmailChangeBody {
             new_email: trimmed,
+            lang,
         },
     )
     .await?;
@@ -596,6 +600,7 @@ pub async fn verify_email_change(
     new_email: String,
     code: String,
     current_code: String,
+    lang: Option<String>,
 ) -> Result<()> {
     let trimmed = new_email.trim().to_string();
 
@@ -605,6 +610,7 @@ pub async fn verify_email_change(
             new_email: trimmed.clone(),
             code,
             current_code: Some(current_code),
+            lang,
         },
     )
     .await?;
