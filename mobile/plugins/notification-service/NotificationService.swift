@@ -30,8 +30,8 @@ final class NotificationService: UNNotificationServiceExtension {
     lock.unlock()
 
     guard let dataDir = PollisShared.dataDirectory() else {
-      log.error("no app group container; delivering the push as it arrived")
-      deliver(request.content)
+      log.error("no app group container; delivering the generic text")
+      deliver(Self.generic(from: request.content))
       return
     }
     let handle = Self.handle(of: request.content.userInfo)
@@ -56,8 +56,8 @@ final class NotificationService: UNNotificationServiceExtension {
     let fallback = original
     lock.unlock()
     if let fallback {
-      log.error("time expired; delivering the push as it arrived")
-      deliver(fallback)
+      log.error("time expired; delivering the generic text")
+      deliver(Self.generic(from: fallback))
     }
   }
 
@@ -83,8 +83,10 @@ final class NotificationService: UNNotificationServiceExtension {
     with result: PollisNotifyResult?,
     completion: @escaping (UNNotificationContent) -> Void
   ) {
+    // A failed fetch still shows the generic text in the iOS language: the push itself carries
+    // the Delivery Service's text, and the server knows no language.
     guard let result, result.ok else {
-      completion(original)
+      completion(generic(from: original))
       return
     }
     let mode = result.mode ?? "full"

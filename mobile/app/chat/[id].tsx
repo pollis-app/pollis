@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
@@ -906,7 +907,7 @@ function TextChat(props: ChatViewProps = {}) {
     }
     // A DM opened before anyone wrote in it: name it from its members.
     const names = dmPeers.map((p) => p.preferred_name || p.username).filter(Boolean);
-    return names.length > 0 ? names.join(", ") : null;
+    return names.length > 0 ? joinList(...names) : null;
   }, [kind, messages, currentUser?.id, dmPeers]);
 
   // #2085: a DM's title is the live peer name (display name first), so a rename shows at once;

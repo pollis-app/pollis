@@ -1,6 +1,6 @@
 {
   "boundary": {
-    "instruction": "アプリケーションを再起動してください。",
+    "instruction": "アプリを再起動してください。",
     "message": "予期しないエラーが発生しました。",
     "restart": "再起動",
     "tag": "致命的なエラー",

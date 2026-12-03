@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { View } from "react-native";
 import { Text } from "../Text";
 import i18n from "../../i18n";
@@ -142,7 +143,7 @@ export function SecurityEventRow({ event }: { event: SecurityEvent }) {
     <View
       testID={`row-security-event-${event.id}`}
       accessible
-      accessibilityLabel={[heading, when, detail].filter(Boolean).join(", ")}
+      accessibilityLabel={joinList(heading, when, detail)}
       style={{
         paddingHorizontal: space.xxl,
         paddingVertical: space.md,

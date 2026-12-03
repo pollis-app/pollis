@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { useState } from "react";
 import { useNav } from "../pane/paneContext";
 import { useTranslation } from "react-i18next";
@@ -86,7 +87,7 @@ export function GroupMenuSheet({
             glyph={<Icon.inbox size={22} color={semantic.dim} />}
             name={t("channels:group.joinRequests")}
             badge={pendingRequests}
-            accessibilityLabel={`${t("channels:group.joinRequests")}, ${t("channels:groups.joinRequestsPending", { count: pendingRequests })}`}
+            accessibilityLabel={joinList(t("channels:group.joinRequests"), t("channels:groups.joinRequestsPending", { count: pendingRequests }))}
             onPress={() => go("/group/requests")}
           />
         ) : null}
