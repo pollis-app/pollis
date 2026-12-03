@@ -79,6 +79,7 @@ mod profile_change;
 #[path = "flows/pinning.rs"]
 mod pinning;
 #[path = "flows/pq_key_packages.rs"]
+mod pq_enrollment;
 mod pq_key_packages;
 #[path = "flows/pq_migration.rs"]
 mod pq_migration;

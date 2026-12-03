@@ -313,7 +313,7 @@ async fn a_request_whose_key_is_not_the_scanned_one_is_never_wrapped_to() {
         let mut pending = desktop.state.device_link_pending.lock().await;
         let link = pending.as_mut().expect("collecting the offer leaves pending link state");
         link.kind = pollis_core::commands::device_link::PendingLinkKind::Offered {
-            ephemeral_secret: zeroize::Zeroizing::new([0x5A; 32]),
+            ephemeral_secret: zeroize::Zeroizing::new(vec![0x5A; 96]),
         };
     }
     let handle = desktop.invoke_json("start_device_enrollment", json!({ "userId": profile.id })).await;

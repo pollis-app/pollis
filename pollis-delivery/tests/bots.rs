@@ -114,6 +114,8 @@ fn pairing_body(target: PairingTarget) -> (BotPairingRequestBody, [u8; 32]) {
         device_id: format!("host-{}", ulid::Ulid::new()),
         device_name: Some("rack-1".into()),
         target,
+        kem_pub: None,
+        request_id: None,
     };
     (body, secret)
 }
