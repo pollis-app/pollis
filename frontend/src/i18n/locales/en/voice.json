@@ -31,7 +31,8 @@
     "settings": "Voice settings",
     "reconnecting": "Reconnecting…",
     "sharing": "{{name}} is sharing their screen",
-    "sharingMany": "{{count}} people are sharing their screens"
+    "sharingMany_one": "{{count}} person is sharing their screen",
+    "sharingMany_other": "{{count}} people are sharing their screens"
   },
   "stage": {
     "emptyRoster": "No one in this channel",

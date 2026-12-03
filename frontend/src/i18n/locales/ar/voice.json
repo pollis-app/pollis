@@ -35,7 +35,12 @@
     "settings": "إعدادات الصوت",
     "reconnecting": "جارٍ إعادة الاتصال…",
     "sharing": "{{name}} يشارك شاشته",
-    "sharingMany": "عدد من يشاركون شاشاتهم: {{count}}"
+    "sharingMany_zero": "لا أحد يشارك شاشته",
+    "sharingMany_one": "شخص واحد يشارك شاشته",
+    "sharingMany_two": "شخصان يشاركان شاشتيهما",
+    "sharingMany_few": "{{count}} أشخاص يشاركون شاشاتهم",
+    "sharingMany_many": "{{count}} شخصًا يشاركون شاشاتهم",
+    "sharingMany_other": "{{count}} شخص يشاركون شاشاتهم"
   },
   "stage": {
     "emptyRoster": "لا أحد في هذه القناة",

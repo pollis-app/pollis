@@ -9,7 +9,7 @@ tags:
 #
 # What it proves on a device: the swipe opens the reply bar and NOT the
 # message sheet; the reply is sent with reply_to_id and its row renders the
-# quote of the original ("Reply to <name>: <text>. …" leads the row's one
+# quote of the original ("Reply to <name>: <text>, …" leads the row's one
 # accessibility label, components/chat/MessageRow.tsx); a double tap does
 # the same; the bar's dismiss cancels a reply; a long press still opens the
 # message sheet with its pressed-state fade (#1282) in place.
@@ -74,7 +74,7 @@ tags:
 - assertNotVisible:
     id: "bar-reply"
 - extendedWaitUntil:
-    visible: "Reply to .*: reply target\\. .*: swipe reply, .*"
+    visible: "Reply to .*: reply target, .*: swipe reply, .*"
     timeout: 15000
 - assertVisible:
     id: "reply-quote-.*"
@@ -100,7 +100,7 @@ tags:
     times: 3
     commands:
       - doubleTapOn:
-          text: "Reply to .*: reply target\\. .*: swipe reply, .*"
+          text: "Reply to .*: reply target, .*: swipe reply, .*"
       - extendedWaitUntil:
           visible:
             id: "bar-reply"
@@ -123,7 +123,7 @@ tags:
 
 # ── Double tap, then send ───────────────────────────────────────────────
 - doubleTapOn:
-    text: "Reply to .*: reply target\\. .*: swipe reply, .*"
+    text: "Reply to .*: reply target, .*: swipe reply, .*"
 - extendedWaitUntil:
     visible:
       id: "bar-reply"
@@ -132,7 +132,7 @@ tags:
 - tapOn:
     id: "btn-send"
 - extendedWaitUntil:
-    visible: "Reply to .*: swipe reply\\. .*: double tap reply, .*"
+    visible: "Reply to .*: swipe reply, .*: double tap reply, .*"
     timeout: 15000
 - takeScreenshot: reply-04-double-tap-sent
 

@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { I18nManager, PanResponder, Pressable, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
@@ -256,7 +257,7 @@ function GroupChannelListImpl(props: Props) {
       : unread > 0
         ? t("group.panel.channelUnread", { name: c.name, count: unread })
         : c.name;
-    const label = isMuted ? `${base}, ${t("channels:channel.mutedHint")}` : base;
+    const label = isMuted ? joinList(base, t("channels:channel.mutedHint")) : base;
     const icon = isVoice ? <Icon.speak size={16} color={color} /> : <Icon.hash size={16} color={color} />;
     if (editing) {
       return (
