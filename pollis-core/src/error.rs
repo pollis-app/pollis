@@ -188,6 +188,8 @@ impl UserError {
     }
 }
 
+pub type Result<T> = std::result::Result<T, Error>;
+
 #[cfg(test)]
 mod user_error_tests {
     use super::*;
@@ -235,5 +237,3 @@ mod user_error_tests {
         }
     }
 }
-
-pub type Result<T> = std::result::Result<T, Error>;
