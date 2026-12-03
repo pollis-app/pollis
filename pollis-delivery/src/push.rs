@@ -1034,7 +1034,9 @@ async fn push_tokens(conn: &Connection, user_ids: &[String]) -> anyhow::Result<V
 /// A `rich` token (#1599) with a handle gets the same `{h}` in another envelope:
 ///
 /// * **iOS:** today's message plus `mutableContent`, so the Notification Service
-///   Extension may rewrite it. The generic title and body stay as what shows if it can't.
+///   Extension may rewrite it. It replaces the English title and body even when its fetch
+///   fails, with the same generic text in the iOS language, so this English reaches a
+///   screen only for tokens without `rich` (builds from before #1599).
 /// * **Android:** data-only, high priority: no title, body, channel or tag, so no
 ///   system notification exists and the app posts its own (tagged `h`, on its own channel).
 ///
