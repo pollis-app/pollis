@@ -31,7 +31,8 @@
     "settings": "Izilungiselelo zezwi",
     "reconnecting": "Iphinde ixhume…",
     "sharing": "{{name}} wabelana ngesikrini sakhe",
-    "sharingMany": "Abantu abangu-{{count}} babelana ngezikrini zabo"
+    "sharingMany_one": "Umuntu o-{{count}} wabelana ngesikrini sakhe",
+    "sharingMany_other": "Abantu abangu-{{count}} babelana ngezikrini zabo"
   },
   "stage": {
     "emptyRoster": "Akekho kulesi siteshi",

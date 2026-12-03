@@ -74,9 +74,9 @@
     "send": "Fi ìfiránṣẹ́ ránṣẹ́",
     "markSensitive": "Sàmì sí {{name}} pé ó jẹ́ ẹlẹgẹ́",
     "unmarkSensitive": "Yọ àmì ẹlẹgẹ́ kúrò lára {{name}}",
-    "commandAmbiguous": "Ju ìṣàfilọ́lẹ̀ kan lọ ló ní /{{command}}. Yan ọ̀kan nínú àkójọ.",
+    "commandAmbiguous": "Ju App kan lọ ló ní /{{command}}. Yan ọ̀kan nínú àkójọ.",
     "commandRequestHint": "A fi ránṣẹ́ ní ìkọ̀kọ̀ sí {{app}}, a kò fi sí ìkànnì yìí",
-    "commandRequestUnavailable": "Ìbéèrè ìkọ̀kọ̀ sí àwọn ìṣàfilọ́lẹ̀ kò sí ní ẹ̀yà yìí. Kò sí ohun tí a fi síta.",
+    "commandRequestUnavailable": "Ìbéèrè ìkọ̀kọ̀ sí àwọn App kò sí ní ẹ̀yà yìí. Kò sí ohun tí a fi síta.",
     "commandRequestFailed": "A kò lè fi àṣẹ yìí ránṣẹ́. Kò sí ohun tí a fi síta."
   },
   "mentions": {

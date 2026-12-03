@@ -295,14 +295,14 @@
       "requestExpired": "コードの有効期限が切れました。コマンドを再実行して新しいコードを取得してください。"
     },
     "app": {
-      "loadFailed": "このボットのAppを読み込めませんでした。",
-      "noApp": "ホストがまだAppを提示していません。ボットをAppと一緒に起動すると、ここに表示されます。",
+      "loadFailed": "このボットのアプリを読み込めませんでした。",
+      "noApp": "ホストがまだアプリを提示していません。ボットをアプリと一緒に起動すると、ここに表示されます。",
       "notice": {
         "title": "このボットは動作していません",
         "waiting": "あなたの承認を待っています。"
       },
       "reasons": {
-        "not_approved": "まだAppが承認されていません。",
+        "not_approved": "まだアプリが承認されていません。",
         "hash_mismatch": "ホストが承認されていないビルドを実行しています。",
         "developer_key_mismatch": "ビルドが承認されていない開発者キーで署名されています。",
         "build_widens": "新しいビルドが承認した範囲を超える権限を求めています。",
@@ -314,16 +314,16 @@
         "bad_signature": "承認の署名を検証できません。",
         "transparency_alarm": "承認した管理者の鍵が公開鍵ログと一致しません。",
         "not_admin": "このグループの管理者ではない人が承認しました。",
-        "manifest_mismatch": "Appが承認されたものと一致しません。",
-        "widened_grants": "承認がAppの求める以上の権限を与えています。",
+        "manifest_mismatch": "アプリが承認されたものと一致しません。",
+        "widened_grants": "承認がアプリの求める以上の権限を与えています。",
         "rolled_back": "新しい承認の代わりに古い承認が戻されました。",
         "bad_build_signature": "ビルドの開発者署名を検証できません。",
-        "artifact_unavailable": "ホストがAppを読み込めませんでした。",
+        "artifact_unavailable": "ホストがアプリを読み込めませんでした。",
         "artifact_rolled_back": "そのマシンが、ボットがすでに実行したものより古いバージョンを提示したため、ボットは拒否し続けます。"
       },
-      "approvedHeading": "承認済みのApp",
+      "approvedHeading": "承認済みのアプリ",
       "version": "バージョン {{version}}",
-      "appHash": "Appハッシュ",
+      "appHash": "アプリのハッシュ",
       "developerKey": "開発者キー",
       "source": "入手元",
       "approvedBy": "{{name}} が {{date}} に承認",
@@ -368,7 +368,7 @@
       "anyChannel": "あなたが選ぶ任意のチャンネル",
       "grants": {
         "heading": "アクセス",
-        "description": "不要な権限は外してください。Appが求める以上の権限を得ることはありません。",
+        "description": "不要な権限は外してください。アプリが求める以上の権限を得ることはありません。",
         "channels": "読み取るチャンネル",
         "noChannels": "このグループには求められているチャンネルがありません。",
         "history": "読み取れる履歴の日数（0〜{{max}}）",
@@ -402,8 +402,8 @@
         "schedule_decreased": "スケジュール {{value}} の実行が減ります：{{next}}ごと（以前は{{previous}}ごと）"
       },
       "pending": {
-        "firstHeading": "このAppを承認",
-        "firstLead": "ボットのホストがこのAppを提示しています。管理者が承認するまで何も動作しません。",
+        "firstHeading": "このアプリを承認",
+        "firstLead": "ボットのホストがこのアプリを提示しています。管理者が承認するまで何も動作しません。",
         "updateHeading": "更新が待機中です",
         "updateLead": "ホストが新しいビルドを提示しています。承認する前に変更点を確認してください。",
         "nothingNew": "新しく求めるものはありません。",
@@ -423,7 +423,7 @@
       },
       "errors": {
         "stale": "別の管理者がたった今このボットを承認しました。もう一度確認してから承認してください。",
-        "changed": "このページを開いてからAppが変わりました。もう一度確認してから承認してください。",
+        "changed": "このページを開いてからアプリが変わりました。もう一度確認してから承認してください。",
         "failed": "承認を保存できませんでした。"
       },
       "commandKinds": {
