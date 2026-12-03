@@ -305,14 +305,14 @@
     },
     "app": {
       "loadFailed": "No se pudo cargar la App de este bot.",
-      "noApp": "Su host aún no ha ofrecido una App. Inicia el bot con una App y aparecerá aquí.",
+      "noApp": "Su equipo aún no ha ofrecido una App. Inicia el bot con una App y aparecerá aquí.",
       "notice": {
         "title": "Este bot no se está ejecutando",
         "waiting": "Esperando tu aprobación."
       },
       "reasons": {
         "not_approved": "Todavía no se ha aprobado ninguna App para él.",
-        "hash_mismatch": "Su host ejecuta una compilación que no has aprobado.",
+        "hash_mismatch": "Su equipo ejecuta una compilación que no has aprobado.",
         "developer_key_mismatch": "Su compilación está firmada por una clave de desarrollador que no has aprobado.",
         "build_widens": "Su nueva compilación pide más de lo que aprobaste.",
         "malformed": "No se pudo leer su aprobación.",
@@ -327,7 +327,7 @@
         "widened_grants": "Su aprobación concede más de lo que pide la App.",
         "rolled_back": "Se volvió a poner una aprobación anterior en lugar de una más reciente.",
         "bad_build_signature": "La firma de desarrollador de su compilación no es válida.",
-        "artifact_unavailable": "Su host no pudo cargar la App.",
+        "artifact_unavailable": "Su equipo no pudo cargar la App.",
         "artifact_rolled_back": "Su máquina ofreció una versión más antigua que una que el bot ya ejecutó, así que el bot la sigue rechazando."
       },
       "approvedHeading": "App aprobada",
@@ -412,9 +412,9 @@
       },
       "pending": {
         "firstHeading": "Aprobar esta App",
-        "firstLead": "El host del bot ofrece esta App. No se ejecuta nada hasta que un administrador la apruebe.",
+        "firstLead": "El equipo del bot ofrece esta App. No se ejecuta nada hasta que un administrador la apruebe.",
         "updateHeading": "Hay una actualización esperando",
-        "updateLead": "Su host ofrece una nueva compilación. Revisa qué cambió antes de aprobarla.",
+        "updateLead": "Su equipo ofrece una nueva compilación. Revisa qué cambió antes de aprobarla.",
         "nothingNew": "No pide nada nuevo.",
         "neededHint": "Permite cada acceso nuevo marcado como necesario para aprobar esta actualización.",
         "approve": "Aprobar",
