@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { View } from "react-native";
 import { Text } from "../Text";
 import { Icon } from "../icons";
@@ -40,7 +41,7 @@ export function StepRow({ name, status, state }: { name: string; status: string;
   return (
     <View
       accessible
-      accessibilityLabel={`${name}, ${status}`}
+      accessibilityLabel={joinList(name, status)}
       style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 32 }}
     >
       {mark}

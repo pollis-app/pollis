@@ -157,7 +157,7 @@
   "joinRequests": {
     "pageTitle": "درخواست‌های عضویت — {{group}}",
     "allPageTitle": "درخواست‌های عضویت",
-    "pendingFor": "درخواست‌های در انتظار برای پیوستن به <accent>{{name}}</accent>",
+    "pendingFor": "درخواست‌های عضویت در انتظار برای <accent>{{name}}</accent>",
     "empty": "درخواست در انتظاری وجود ندارد.",
     "allEmpty": "درخواست عضویت در انتظاری وجود ندارد.",
     "approve": "تأیید",

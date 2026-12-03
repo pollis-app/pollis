@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { useEffect, useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { Text } from "../Text";
@@ -145,9 +146,7 @@ function GroupPanelImpl({
           onPress={() => setMenuOpen(true)}
           accessibilityRole="button"
           accessibilityLabel={
-            memberCountLabel
-              ? `${t("group.panel.menuLabel", { name: groupName })}, ${memberCountLabel}`
-              : t("group.panel.menuLabel", { name: groupName })
+            joinList(t("group.panel.menuLabel", { name: groupName }), memberCountLabel)
           }
           style={{ flex: 1, minWidth: 0, minHeight: layout.touchMin, justifyContent: "center", gap: 2 }}
         >
@@ -280,9 +279,7 @@ function GroupPanelImpl({
           name={t("group.panel.members")}
           value={membersKnown ? String(members.length) : undefined}
           accessibilityLabel={
-            memberCountLabel
-              ? `${t("group.panel.members")}, ${memberCountLabel}`
-              : t("group.panel.members")
+            joinList(t("group.panel.members"), memberCountLabel)
           }
           onPress={() => router.push({ pathname: "/group/members", params: { groupId } })}
         />
@@ -300,7 +297,7 @@ function GroupPanelImpl({
             name={t("channels:group.joinRequests")}
             count={joinRequests.length}
             dimWhenRead={false}
-            accessibilityLabel={`${t("channels:group.joinRequests")}, ${t("channels:groups.joinRequestsPending", { count: joinRequests.length })}`}
+            accessibilityLabel={joinList(t("channels:group.joinRequests"), t("channels:groups.joinRequestsPending", { count: joinRequests.length }))}
             onPress={() => router.push({ pathname: "/group/requests", params: { groupId } })}
           />
         ) : null}

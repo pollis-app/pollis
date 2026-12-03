@@ -74,10 +74,10 @@
     "send": "ارسال پیام",
     "markSensitive": "علامت‌گذاری {{name}} به‌عنوان حساس",
     "unmarkSensitive": "برداشتن علامت حساس از {{name}}",
-    "commandAmbiguous": "بیش از یک اپ دستور /{{command}} را دارد. یکی را از فهرست انتخاب کنید.",
+    "commandAmbiguous": "بیش از یک اپ فرمان /{{command}} را دارد. یکی را از فهرست انتخاب کنید.",
     "commandRequestHint": "به‌صورت خصوصی برای {{app}} ارسال می‌شود و در این کانال منتشر نمی‌شود",
     "commandRequestUnavailable": "درخواست خصوصی به اپ‌ها در این نسخه در دسترس نیست. چیزی منتشر نشد.",
-    "commandRequestFailed": "ارسال این دستور ممکن نشد. چیزی منتشر نشد."
+    "commandRequestFailed": "ارسال این فرمان ممکن نشد. چیزی منتشر نشد."
   },
   "mentions": {
     "listLabel": "پیشنهادهای اشاره",
@@ -119,7 +119,7 @@
     "unread_other": "Pollis — {{count}} خوانده‌نشده"
   },
   "commands": {
-    "listLabel": "پیشنهادهای دستور",
-    "matching": "دستورهای مطابق با <hl>/{{query}}</hl>"
+    "listLabel": "پیشنهادهای فرمان",
+    "matching": "فرمان‌های مطابق با <hl>/{{query}}</hl>"
   }
 }

@@ -104,6 +104,7 @@
     "loadFailed": "会話を読み込めませんでした。",
     "loading": "会話を読み込んでいます…",
     "wantsToMessage": "があなたにメッセージを送ろうとしています",
+    "wantsToMessageA11y": "{{name}} があなたにメッセージを送ろうとしています",
     "newMessage": "新規メッセージ",
     "searchLabel": "会話を検索",
     "requests": "メッセージリクエスト",
@@ -184,9 +185,12 @@
       "joined": "{{date}} に参加",
       "makeAdmin": "管理者にする",
       "removeAdmin": "管理者から外す",
+      "makeAdminA11y": "{{handle}} を管理者にする",
+      "removeAdminA11y": "{{handle}} を管理者から外す",
       "roleOwner": "オーナー",
       "roleAdmin": "管理者",
-      "removeLabel": "{{name}} をグループから削除"
+      "removeLabel": "{{name}} をグループから削除",
+      "resetAliasA11y": "{{handle}} の名前をリセット"
     },
     "new": {
       "blurb": "グループの詳細はメンバーだけが見られます。",
@@ -197,8 +201,8 @@
       "submit": "グループを作成"
     },
     "requests": {
-      "approveLabel": "リクエストを承認",
-      "declineLabel": "リクエストを拒否",
+      "approveA11y": "{{handle}} のリクエストを承認",
+      "declineA11y": "{{handle}} のリクエストを拒否",
       "pendingSection": "保留中のリクエスト",
       "processFailed": "リクエストを処理できませんでした。",
       "requested": "{{date}} にリクエスト",
@@ -237,8 +241,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "招待を承諾",
-    "declineInviteLabel": "招待を辞退",
+    "acceptInviteA11y": "{{group}} への招待を承諾",
+    "declineInviteA11y": "{{group}} への招待を辞退",
     "loading": "グループを読み込んでいます…",
     "pendingInvites": "保留中の招待",
     "title": "グループ",
@@ -820,7 +824,7 @@
         "label": "開発用インストール",
         "hint": "この開発者キーで署名され、承認した範囲を超えないビルドなら何でも実行します。",
         "key": "キー {{key}}",
-        "noKey": "開発者キーを提示するには `pollis-bot app sign` を起動してください。"
+        "noKey": "開発者キーを提示するには、ボットのホストで `pollis-bot app sign` を使ってビルドに署名してください。"
       },
       "errors": {
         "stale": "別の管理者がたった今このボットを承認しました。承認する前にもう一度確認してください。",
@@ -877,5 +881,8 @@
     "vault": "保管庫",
     "vaultSub": "自分だけ",
     "unreadable": "開けなかった項目があったため、除外しました。"
+  },
+  "a11y": {
+    "listSeparator": "、"
   }
 }
