@@ -17,6 +17,8 @@ import { LoadingSpinner } from "../ui/LoaderSpinner";
 import { IconSpinner } from "../ui/IconSpinner";
 import { SignalBars } from "./SignalBars";
 import { useShortcutLabel } from "../../keyboard";
+import { activeLocale } from "../../utils/format";
+import { formatList } from "../../utils/listFormat";
 import {
   micControlTitleKey,
   micControlAriaLabelKey,
@@ -298,7 +300,7 @@ export const VoiceBar: React.FC<VoiceBarProps> = observer(({ channelId, channelN
         <span
           data-testid="voice-bar-sharing"
           className="flex items-center gap-1 min-w-0 truncate text-danger"
-          title={sharerNames.join(", ")}
+          title={formatList(sharerNames, activeLocale())}
         >
           <Monitor size={12} className="shrink-0" />
           <span className="truncate">
