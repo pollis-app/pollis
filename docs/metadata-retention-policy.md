@@ -443,7 +443,9 @@ LiveKit sees connection metadata inherent to routing — a participant, a room, 
 (#828/#835/#836) it sees **pseudonyms, not identities**. Room names are HMAC-derived
 (`pollis-delivery/src/room_id.rs::room_pseudonym`) and participant identities are SIV-encrypted per room
 (`pollis-delivery/src/participant_id.rs::participant_pseudonym`), both applied at token-mint and roster
-time, so the SFU cannot map a participant back to a user, a device, or a logical room. Tests pin both
+time, so the SFU cannot map a participant back to a user, a device, or a logical room. Both are keyed by
+`POLLIS_PSEUDONYM_KEY` (`pollis-delivery/src/pseudonym_key.rs`), a DS-only secret the LiveKit server never
+holds. Tests pin both
 directions (`never_leaks_the_user_or_device_id`, `never_leaks_the_logical_name`). Realtime signalling JSON
 does not carry the sender (`docs/metadata-minimization-design.md` v2).
 
