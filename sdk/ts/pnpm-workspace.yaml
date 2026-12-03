@@ -16,3 +16,9 @@ minimumReleaseAge: 20160
 # dependency, so its postinstall (a self-check) is not needed.
 ignoredBuiltDependencies:
   - esbuild
+
+# Security floor for a transitive dep. minimatch arrives only through
+# @bytecodealliance/jco-std (ComponentizeJS → jco), which pins 10.x and calls
+# only `new Minimatch(pattern, options).match(path)`, unchanged in 11.
+overrides:
+  minimatch@>=10.0.0 <11.0.8: ^11.0.8
