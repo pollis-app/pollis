@@ -748,7 +748,7 @@ Every other device the user enrolled is cryptographically orphaned: its account 
 | Database credentials (`TURSO_TOKEN`, `LOG_DB_TOKEN`) | bearer | DS environment only (§8) | The client binary |
 | `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | SigV4 | DS environment only | The client binary |
 | `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | JWT signing | DS environment only | The client binary |
-| `POLLIS_PSEUDONYM_KEY` | HKDF-SHA256 → separate HMAC keys for LiveKit room names and participant identities | DS environment only | The client binary; the LiveKit server |
+| `POLLIS_PSEUDONYM_KEY` | DS-only derivation root: HKDF-SHA256 → separate HMAC keys for LiveKit room names, participant identities and the sign-in code limit table (`otp_mailbox`) | DS environment only | The client binary; the LiveKit server |
 | `RESEND_API_KEY`, `EXPO_TOKEN` | bearer | DS environment only | The client binary |
 | Transparency-log signing key | ML-DSA-44 seed | GitHub Actions secret `STH_SIGNING_KEY` (`docs/sth-signing-key-custody.md`) | The client; the DS |
 
