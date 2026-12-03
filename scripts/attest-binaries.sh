@@ -33,6 +33,10 @@
 #     inside an install. The AppImage needs no `exe` leaf — its shipped bytes ARE
 #     the payload and the running app hashes them directly via $APPIMAGE, which
 #     is a strictly stronger check (whole payload, not just the main binary).
+#   * the macOS updater bundle (`.app.tar.gz`, what the auto-updater downloads)
+#     gets a `signed` leaf of bundle `app`, bound to the dmg's payload (#2315): the
+#     app installs only an update whose bytes are logged. The other platforms'
+#     updaters download the installers already logged above.
 #   * the release's SBOM gets a `payload` leaf after the binaries (bundle
 #     `sbom`, platform and arch `any`; #1848, see the end).
 #
@@ -253,6 +257,42 @@ if [ -n "${dmg:-}" ]; then
   # The Mach-O the user actually runs, inside the signed bundle — bound to the
   # normalized payload via the shared pay_sha.
   emit_exe darwin aarch64 dmg "$name" "$pay_sha" "$app/Contents/MacOS/$MAIN_BIN"
+
+  # The macOS UPDATER bundle (#2315): the `.app.tar.gz` the auto-updater downloads
+  # and unpacks over the installed app. The desktop app refuses an update whose
+  # downloaded bytes are not a logged artifact of that release, so this leaf is
+  # what lets a macOS install update at all. It is a `signed` leaf of bundle `app`
+  # (the same notarized `.app` the .dmg wraps, packed by the bundler), bound to the
+  # dmg's payload leaf above via the shared pay_sha. Windows, AppImage, deb and rpm
+  # need no extra leaf: the updater downloads exactly the installer logged above.
+  #
+  # Bound by evidence, not by assumption: the Mach-O inside the tarball must hash
+  # to the dmg's `exe` leaf, or the two are different builds and the release's
+  # attestation fails (updater_bundle_sha, scripts/lib/attest-helpers.sh).
+  #
+  # UPDATER_BUNDLES=required (the default) hard-fails without the tarball: a
+  # release whose updater bundle is unlogged cannot be installed by the updater.
+  # `skip` is for backfilling a tag released before #2315 (attest-release.yml),
+  # whose GitHub release does not carry the tarball.
+  updater="$(find_one '*.app.tar.gz' || true)"
+  case "${UPDATER_BUNDLES:-required}" in
+    required|skip) ;;
+    *)
+      echo "::error::attest: UPDATER_BUNDLES must be 'required' or 'skip', got '${UPDATER_BUNDLES}'"
+      exit 1
+      ;;
+  esac
+  if [ -n "${updater:-}" ]; then
+    # Exits under set -e, after updater_bundle_sha has said why.
+    updater_sha="$(updater_bundle_sha "$updater" "$app/Contents/MacOS/$MAIN_BIN")"
+    emit darwin aarch64 app "$(basename "$updater")" signed "$pay_sha" "$updater_sha"
+  elif [ "${UPDATER_BUNDLES:-required}" = "required" ]; then
+    echo "::error::attest: macOS updater bundle (*.app.tar.gz) missing under ${ARTIFACTS_DIR}."
+    echo "::error::  The desktop app installs only logged updates, so a release without this"
+    echo "::error::  leaf cannot reach macOS. To backfill a tag released before #2315, set"
+    echo "::error::  UPDATER_BUNDLES=skip."
+    exit 1
+  fi
 fi
 
 # ── Windows: NSIS .exe wraps a normalized exe+resources payload (payload + signed) ──
