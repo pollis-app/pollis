@@ -109,10 +109,11 @@ turn:
 # dev voice was dead on arrival — the dev DS minted perfectly valid tokens that
 # the server refused.
 #
-# The pairs must stay DISTINCT. The DS derives room names and participant
-# identities by HMAC over LIVEKIT_API_SECRET (pollis-delivery/src/room_id.rs and
-# participant_id.rs), so one shared secret across both environments would map the
-# same conversation to the same room pseudonym in both — a dev client would join
-# the production room. The deploy workflow refuses to render two identical keys.
+# The pairs must stay DISTINCT. Until the DS-only POLLIS_PSEUDONYM_KEY is set, the
+# DS derives room names and participant identities from LIVEKIT_API_SECRET
+# (pollis-delivery/src/pseudonym_key.rs), so one shared secret across both
+# environments would map the same conversation to the same room pseudonym in both —
+# a dev client would join the production room. The deploy workflow refuses to
+# render two identical keys. POLLIS_PSEUDONYM_KEY itself never belongs here (#2311).
 #
 # A bare checkout of this file therefore carries no credentials by design.

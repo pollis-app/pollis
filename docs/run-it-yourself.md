@@ -212,6 +212,7 @@ R2_BUCKET=<your bucket>
 LIVEKIT_URL=wss://<your-livekit-domain>
 LIVEKIT_API_KEY=<from step 3>
 LIVEKIT_API_SECRET=<from step 3>
+POLLIS_PSEUDONYM_KEY=<openssl rand -base64 32>   # DS only; never put it on the LiveKit server
 
 RESEND_API_KEY=<your Resend key>   # the DS sends the OTP email
 DEV_OTP=000000                     # or set this to skip email entirely
