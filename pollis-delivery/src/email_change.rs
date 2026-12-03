@@ -23,7 +23,7 @@ use axum::{
 
 use crate::error::{AppError, AuthRejection};
 use crate::otp::{
-    normalize_email, process_request_otp, process_request_otp_for, OtpConfig, OtpScope, OtpStore,
+    normalize_email, process_request_otp_for, OtpConfig, OtpScope, OtpStore,
     VerifyOutcome,
 };
 use crate::writes::{bad_request, gate, RawRequest};
@@ -56,7 +56,7 @@ impl Default for EmailChangeStore {
 }
 
 impl EmailChangeStore {
-    /// Record `requester` for `new_email` (latest wins), then send BOTH codes via [`process_request_otp`].
+    /// Record `requester` for `new_email` (latest wins), then send BOTH codes via [`process_request_otp_for`]: the new address gets its own email (#2351).
     ///
     /// `current_email` comes from the database, never the body; `None` sends only the new code.
     pub async fn request(
@@ -75,7 +75,15 @@ impl EmailChangeStore {
                 .expect("email-change requesters mutex poisoned");
             g.insert(normalize_email(new_email), requester.to_string());
         }
-        process_request_otp(conn, &self.otp, cfg, new_email, lang).await?;
+        process_request_otp_for(
+            conn,
+            &self.otp,
+            cfg,
+            new_email,
+            crate::otp::OtpPurpose::EmailChangeNew,
+            lang,
+        )
+        .await?;
         if let Some(current) = current_email {
             process_request_otp_for(
                 conn,

@@ -4,6 +4,10 @@
       "subject": "Lambar shigarku ta Pollis",
       "body": "Lambar tantancewarku ita ce: {{code}}\n\nWannan lambar za ta ƙare cikin minti 10."
     },
+    "changeNew": {
+      "subject": "Ku tabbatar da sabon adireshin imel ɗinku na Pollis",
+      "body": "Wani ya nemi a mayar da wani asusun Pollis zuwa wannan adireshin imel.\n\nDon tabbatarwa, shigar da wannan lambar a Pollis: {{code}}\n\nZa ta ƙare cikin minti 10.\n\nIdan ba ku ba ne, ku yi watsi da wannan imel: babu asusun da zai koma wannan adireshin ba tare da lambar ba."
+    },
     "changeChallenge": {
       "subject": "Tabbatar da canjin imel a asusunku na Pollis",
       "body": "Wani ya nemi a canza adireshin imel na asusunku na Pollis daga wannan zuwa wani daban.\n\nDon amincewa, shigar da wannan lambar a Pollis: {{code}}\n\nZa ta ƙare cikin minti 10.\n\nIdan ba ku ba ne, KADA ku shigar da lambar. Wani yana da damar shiga ɗaya daga cikin na'urorinku — ku janye izinin wannan na'urar daga Saituna a kan na'urar da har yanzu kuke iko da ita, sannan ku tuntuɓi support@pollis.com."
