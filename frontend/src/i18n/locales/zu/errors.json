@@ -17,5 +17,20 @@
     "serverRateLimited": "Izicelo ziningi kakhulu. Linda kancane, bese uzama futhi.",
     "serverUnavailable": "Iseva ye-Pollis ayitholakali njengamanje. Zama futhi emva kwesikhashana.",
     "serverRefused": "Iseva ayisamukelanga leso sicelo. Zama futhi."
+  },
+  "server": {
+    "invalidCode": "Leyo khodi ayilungile. Yihlole bese uzama futhi.",
+    "invalidCurrentCode": "Ikhodi ethunyelwe ekhelini lakho le-imeyili lamanje ayifani. Yihlole bese uzama futhi.",
+    "tooManyAttempts": "Imizamo iningi kakhulu. Cela ikhodi entsha bese uzama futhi.",
+    "emailTaken": "Lelo kheli le-imeyili selisetshenziswa enye i-akhawunti.",
+    "linkLimit": "Unamakhodi okungena amaningi kakhulu avuliwe. Linda imizuzu embalwa, bese uzama futhi.",
+    "linkBusy": "I-Pollis ayikwazi ukubonisa enye ikhodi yokungena njengamanje. Linda imizuzu embalwa, bese uzama futhi.",
+    "linkInvalid": "Leyo khodi iphelelwe yisikhathi noma ayivumelekile. Thola entsha bese uzama futhi.",
+    "pairingInvalid": "Leso sicelo sokubhanqa siphelelwe yisikhathi noma asivumelekile. Qala ukubhanqa kabusha.",
+    "pairingBusy": "I-Pollis ayikwazi ukwamukela esinye isicelo sokubhanqa njengamanje. Linda imizuzu embalwa, bese uzama futhi.",
+    "emojiQuota": "Ufinyelele umkhawulo wakho wama-emoji wangokwezifiso.",
+    "emojiShortcodeTaken": "Enye i-emoji kuleli qembu isivele isebenzisa lelo gama.",
+    "historyTransferLimit": "Izicelo eziningi kakhulu zokukopisha umlando wemilayezo. Zama futhi kamuva.",
+    "inviteInvalid": "Lesi simemo asisavumelekile. Cela esisha."
   }
 }

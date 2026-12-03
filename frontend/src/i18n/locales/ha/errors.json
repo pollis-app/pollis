@@ -17,5 +17,20 @@
     "serverRateLimited": "Buƙatu sun yi yawa. Jira ɗan lokaci, sannan a sake gwadawa.",
     "serverUnavailable": "Sabar Pollis ba ta samuwa yanzu. Sake gwadawa nan ba da jimawa ba.",
     "serverRefused": "Sabar ba ta karɓi wannan buƙata ba. Sake gwadawa."
+  },
+  "server": {
+    "invalidCode": "Wannan lambar ba daidai ba ce. Ku duba ta sannan ku sake gwadawa.",
+    "invalidCurrentCode": "Lambar da aka aika zuwa adireshin imel ɗinku na yanzu ba ta dace ba. Ku duba ta sannan ku sake gwadawa.",
+    "tooManyAttempts": "Ƙoƙari ya yi yawa. Ku nemi sabuwar lamba sannan ku sake gwadawa.",
+    "emailTaken": "Wani asusu na daban yana amfani da wannan adireshin imel tuni.",
+    "linkLimit": "Kuna da lambobin shiga da yawa a buɗe. Ku jira 'yan mintuna, sannan ku sake gwadawa.",
+    "linkBusy": "Pollis ba zai iya nuna wata lambar shiga ba a yanzu. Ku jira 'yan mintuna, sannan ku sake gwadawa.",
+    "linkInvalid": "Wannan lambar ta ƙare ko ba ta da inganci. Ku sami sabuwa sannan ku sake gwadawa.",
+    "pairingInvalid": "Wannan buƙatar haɗawa ta ƙare ko ba ta da inganci. Ku sake fara haɗawa.",
+    "pairingBusy": "Pollis ba zai iya karɓar wata buƙatar haɗawa ba a yanzu. Ku jira 'yan mintuna, sannan ku sake gwadawa.",
+    "emojiQuota": "Kun kai iyakar emoji na musamman ɗinku.",
+    "emojiShortcodeTaken": "Wani emoji a wannan rukunin yana amfani da wannan sunan tuni.",
+    "historyTransferLimit": "Buƙatun kwafar tarihin saƙonni sun yi yawa. Ku sake gwadawa daga baya.",
+    "inviteInvalid": "Wannan gayyatar ba ta da inganci yanzu. Ku nemi sabuwa."
   }
 }

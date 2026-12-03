@@ -16,5 +16,20 @@
     "serverRateLimited": "请求过多。请稍等片刻再试。",
     "serverUnavailable": "Pollis 服务器暂时不可用。请稍后再试。",
     "serverRefused": "服务器未接受该请求。请重试。"
+  },
+  "server": {
+    "invalidCode": "验证码不正确。请检查后重试。",
+    "invalidCurrentCode": "发送到你当前邮箱的验证码不匹配。请检查后重试。",
+    "tooManyAttempts": "尝试次数过多。请重新获取验证码后再试。",
+    "emailTaken": "该邮箱已被其他账户使用。",
+    "linkLimit": "你打开的登录码过多。请等待几分钟后再试。",
+    "linkBusy": "Pollis 目前无法再显示登录码。请等待几分钟后再试。",
+    "linkInvalid": "该代码已过期或无效。请获取新的代码后重试。",
+    "pairingInvalid": "该配对请求已过期或无效。请重新开始配对。",
+    "pairingBusy": "Pollis 目前无法再接受配对请求。请等待几分钟后再试。",
+    "emojiQuota": "你已达到自定义表情的上限。",
+    "emojiShortcodeTaken": "此群组中的另一个表情已使用该名称。",
+    "historyTransferLimit": "复制消息历史的请求过多。请稍后再试。",
+    "inviteInvalid": "此邀请已失效。请索取新的邀请。"
   }
 }

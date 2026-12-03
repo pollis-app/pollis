@@ -12,14 +12,13 @@
 //!
 //! Step 2 requires the verifying `authed` to be step 1's requester; the email binds from the signature.
 
+use crate::error::Refusal;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use axum::{
     extract::State,
-    http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 
 use crate::error::{AppError, AuthRejection};
@@ -380,26 +379,10 @@ pub fn email_change_response(outcome: EmailChangeOutcome) -> Response {
         EmailChangeOutcome::Updated { username } => crate::writes::ok_response::<
             VerifyEmailChangeBody,
         >(pollis_api::email_change::EmailChanged::Ok { username }),
-        EmailChangeOutcome::InvalidCode => (
-            StatusCode::UNAUTHORIZED,
-            Json(serde_json::json!({ "error": "invalid code" })),
-        )
-            .into_response(),
-        EmailChangeOutcome::InvalidCurrentCode => (
-            StatusCode::UNAUTHORIZED,
-            Json(serde_json::json!({ "error": "invalid current-address code" })),
-        )
-            .into_response(),
-        EmailChangeOutcome::LockedOut => (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(serde_json::json!({ "error": "too many attempts" })),
-        )
-            .into_response(),
+        EmailChangeOutcome::InvalidCode => Refusal::InvalidCode.into_response(),
+        EmailChangeOutcome::InvalidCurrentCode => Refusal::InvalidCurrentCode.into_response(),
+        EmailChangeOutcome::LockedOut => Refusal::TooManyAttempts.into_response(),
         EmailChangeOutcome::Mismatch => AuthRejection::Forbidden.into_response(),
-        EmailChangeOutcome::EmailTaken => (
-            StatusCode::CONFLICT,
-            Json(serde_json::json!({ "error": "email already in use" })),
-        )
-            .into_response(),
+        EmailChangeOutcome::EmailTaken => Refusal::EmailTaken.into_response(),
     }
 }

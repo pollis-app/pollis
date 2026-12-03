@@ -59,6 +59,7 @@ pub mod util;
 pub mod vault;
 pub mod writes;
 
+use crate::error::Refusal;
 use std::sync::Arc;
 
 use axum::{
@@ -684,11 +685,7 @@ async fn submit(State(state): State<AppState>, req: RawRequest) -> Result<Respon
         Ok(b) => b,
         // Malformed JSON is a client error, not a server error.
         Err(_) => {
-            return Ok((
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": "invalid body" })),
-            )
-                .into_response())
+            return Ok(Refusal::InvalidRequest("invalid body".into()).into_response())
         }
     };
 
@@ -765,11 +762,7 @@ async fn report_commit_since(
     let parsed: CommitSinceReport = match serde_json::from_slice(&req.body) {
         Ok(b) => b,
         Err(_) => {
-            return Ok((
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": "invalid body" })),
-            )
-                .into_response())
+            return Ok(Refusal::InvalidRequest("invalid body".into()).into_response())
         }
     };
 
