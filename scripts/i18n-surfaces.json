@@ -92,42 +92,42 @@
       "title": "pollis-core error text shown verbatim",
       "decision": "localize",
       "status": "partial",
-      "reason": "Screens show a failed command's message. The PIN and lock messages (wrong PIN with attempts left, locked out, no PIN, not signed in, unlock first) are mapped to errors:core.* at the bridge on both apps.",
-      "debt": "The rest of the core's messages reach the UI in English. They need stable error codes across the Tauri and uniffi boundaries (a pollis-core change, so a store build for mobile) and a key per code; map them incrementally, auth and security flows first.",
-      "paths": ["frontend/src/i18n/coreErrors.ts", "mobile/i18n/coreErrors.ts", "pollis-core/src/commands/pin.rs", "pollis-core/src/commands/device_unlock.rs"],
-      "checked_by": "mobile/tests/core-errors.test.ts"
+      "reason": "Screens show a failed command's message. A UserError crosses as `core_error:<code>: <English>` (#2340) and is mapped by code at the bridge on both apps: the sign-in and email-change failures, the device-link code failures and not signed in. The PIN and lock messages of older cores are mapped by pattern. The core's DS failures in those flows go through the DS refusal mapping (ds-errors).",
+      "debt": "The core's other messages (groups, messages, media, bots, vault, history transfer, …) still reach the UI in English. Each needs a UserError variant and a key; never more pattern matching.",
+      "paths": ["frontend/src/i18n/coreErrors.ts", "mobile/i18n/coreErrors.ts", "pollis-core/src/error.rs", "pollis-core/src/commands/auth.rs", "pollis-core/src/commands/device_link.rs", "pollis-core/src/commands/pin.rs", "pollis-core/src/commands/device_unlock.rs"],
+      "checked_by": "mobile/tests/core-errors.test.ts (every UserError code mapped), cargo test -p pollis-core error::user_error_tests"
     },
     "ds-errors": {
       "title": "Delivery Service error text passed through to the UI",
       "decision": "localize",
-      "status": "debt",
-      "reason": "DS error bodies (an invalid code, a rate limit) are English strings the core forwards.",
-      "debt": "Needs an error code in the DS's error body, which the client maps to a key; the client must keep showing the text for a DS that sends no code.",
-      "paths": ["pollis-delivery/src/error.rs", "pollis-core/src/commands/mls/ds_client.rs"]
+      "status": "localized",
+      "reason": "Every DS error body is a Refusal with a stable `code` beside its English `error` (#2331). The apps map the code to errors:server.* (or, for a code with no sentence of its own, the errors:core.* status sentence) at the bridge, and never show a coded refusal's English. A DS from before codes still gets the status mapping; apps from before codes still show `error`, which is unchanged.",
+      "paths": ["pollis-delivery/src/error.rs", "pollis-core/src/commands/mls/ds_client.rs", "frontend/src/i18n/coreErrors.ts", "mobile/i18n/coreErrors.ts"],
+      "checked_by": "cargo test -p pollis-delivery error:: (every refusal's status, code and English; no error body written outside Refusal), mobile/tests/core-errors.test.ts (every DS code mapped or deliberately left to the status)"
     },
     "server-detail-strings": {
       "title": "Server-written detail strings (build verification, account-key audit, voice errors)",
       "decision": "localize",
-      "status": "debt",
-      "reason": "Human-readable `detail` text written by the server or the core and rendered verbatim.",
-      "debt": "Needs a code instead of prose on the wire (or from the core), with the copy moved into the catalogues.",
-      "paths": ["pollis-core/src/commands/transparency.rs", "pollis-core/src/commands/voice_join_error.rs"]
+      "status": "localized",
+      "reason": "The transparency reports carry a `reason` code with its parameters beside the English `detail` (#2340), worded from errors:transparency.* wherever the apps show a reason; a core without reasons shows `detail` as before. Voice-join errors travel as `voice_join:<kind>` and are worded from voice:joinError.*.",
+      "paths": ["pollis-core/src/commands/transparency.rs", "pollis-core/src/commands/voice_join_error.rs", "frontend/src/utils/checkReason.ts", "mobile/lib/checkReason.ts"],
+      "checked_by": "mobile/tests/check-reason.test.ts (every CheckReason worded), cargo test -p pollis-core transparency"
     },
     "email-otp": {
       "title": "Sign-in code email",
       "decision": "localize",
-      "status": "debt",
-      "reason": "Sent by the DS in English.",
-      "debt": "The user's language must reach the DS with the OTP request (a wire change). The oldest store build sends none, so the DS defaults to English for it.",
-      "paths": ["pollis-delivery/src/otp.rs"]
+      "status": "localized",
+      "reason": "Written by the DS from the `server` namespace (compiled in by pollis-delivery/src/email_copy.rs) in the language the app sends as `lang` on request_otp. Used for that email only, never stored (docs/metadata-retention-policy.md). A client that sends no language (store builds from before this, the TUI) gets English.",
+      "paths": ["pollis-delivery/src/otp.rs", "pollis-delivery/src/email_copy.rs", "frontend/src/i18n/locales/en/server.json"],
+      "checked_by": "scripts/i18n-check.mjs (catalogue, placeholders, glossary), cargo test -p pollis-delivery email_copy (every locale renders every email; English unchanged)"
     },
     "email-change": {
       "title": "Email-change verification emails",
       "decision": "localize",
-      "status": "debt",
-      "reason": "Sent by the DS in English.",
-      "debt": "Same as email-otp: the language must travel with the request, back-compatible with the oldest store build.",
-      "paths": ["pollis-delivery/src/email_change.rs"]
+      "status": "localized",
+      "reason": "The code to the new address, the challenge to the current one and the notice after the change, written by the DS from the `server` namespace in the language the app sends as `lang` on request_email_change_otp and verify_email_change. Never stored; a client that sends none gets English.",
+      "paths": ["pollis-delivery/src/email_change.rs", "pollis-delivery/src/email_copy.rs", "frontend/src/i18n/locales/en/server.json"],
+      "checked_by": "scripts/i18n-check.mjs, cargo test -p pollis-delivery email_copy"
     },
     "emoji-names": {
       "title": "Emoji picker names and search keywords",

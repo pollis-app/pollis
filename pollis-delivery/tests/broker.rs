@@ -1,5 +1,6 @@
 //! Known-answer tests for the broker's pure signing functions (#393), with an injected clock.
 
+use pollis_delivery::pseudonym_key::PseudonymKey;
 use base64::Engine as _;
 use hmac::{Hmac, Mac};
 use pollis_delivery::broker::{
@@ -345,7 +346,7 @@ fn presign_canonical_query_is_sorted() {
 #[test]
 fn minted_grant_never_carries_the_raw_conversation_id() {
     let conv = "01KZVDFR5Z9DKJ27YN91S3KS6N";
-    let wire = pollis_delivery::room_id::room_pseudonym(LK_SECRET, conv);
+    let wire = pollis_delivery::room_id::room_pseudonym(&PseudonymKey::legacy(LK_SECRET), conv);
 
     let token =
         sign_livekit_token(LK_KEY, LK_SECRET, &wire, "alice", true, 1_700_000_000).unwrap();
@@ -368,8 +369,8 @@ fn minted_sub_never_carries_the_raw_user_or_device_id() {
     let conv = "01KZVDFR5Z9DKJ27YN91S3KS6N";
 
     for kind in [ParticipantKind::Realtime, ParticipantKind::Voice, ParticipantKind::View] {
-        let identity = participant_pseudonym(LK_SECRET, conv, user, device, kind);
-        let wire = pollis_delivery::room_id::room_pseudonym(LK_SECRET, conv);
+        let identity = participant_pseudonym(&PseudonymKey::legacy(LK_SECRET), conv, user, device, kind);
+        let wire = pollis_delivery::room_id::room_pseudonym(&PseudonymKey::legacy(LK_SECRET), conv);
         let token =
             sign_livekit_token(LK_KEY, LK_SECRET, &wire, &identity, true, 1_700_000_000).unwrap();
         let (_h, payload, _s) = split_jwt(&token);
@@ -388,12 +389,12 @@ fn minted_sub_never_carries_the_raw_user_or_device_id() {
 #[test]
 fn identity_is_determined_by_the_signer_not_the_request() {
     let room = "01KZVDFR5Z9DKJ27YN91S3KS6N";
-    let alice = participant_pseudonym(LK_SECRET, room, "alice", "dev-a", ParticipantKind::Voice);
-    let bob = participant_pseudonym(LK_SECRET, room, "bob", "dev-a", ParticipantKind::Voice);
+    let alice = participant_pseudonym(&PseudonymKey::legacy(LK_SECRET), room, "alice", "dev-a", ParticipantKind::Voice);
+    let bob = participant_pseudonym(&PseudonymKey::legacy(LK_SECRET), room, "bob", "dev-a", ParticipantKind::Voice);
     assert_ne!(alice, bob);
     for kind in [ParticipantKind::Realtime, ParticipantKind::Voice, ParticipantKind::View] {
-        let id = participant_pseudonym(LK_SECRET, room, "alice", "dev-a", kind);
+        let id = participant_pseudonym(&PseudonymKey::legacy(LK_SECRET), room, "alice", "dev-a", kind);
         assert_ne!(id, bob);
-        assert_eq!(resolve_participant(LK_SECRET, room, &id).unwrap().0, "alice");
+        assert_eq!(resolve_participant(&PseudonymKey::legacy(LK_SECRET), room, &id).unwrap().0, "alice");
     }
 }

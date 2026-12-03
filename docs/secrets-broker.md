@@ -125,8 +125,9 @@ the name and metadata it also covers stay empty).
 **Identity is an opaque per-room pseudonym (#836).** `sub` used to be the raw
 `{user}:{device}` and `name` the user's username, which handed the SFU the
 membership of every room. It is now `{prefix}{base64url(siv ‖ ct ‖ tag)}` — the
-user id encrypted under a key derived from `LIVEKIT_API_SECRET` and the
-**logical** room, with the device id folded into the synthetic IV so a user's
+user id encrypted under a key derived from `POLLIS_PSEUDONYM_KEY` (a DS-only
+secret the LiveKit server never holds, #2311; the legacy keying from
+`LIVEKIT_API_SECRET` until it is set) and the **logical** room, with the device id folded into the synthetic IV so a user's
 devices stay distinct participants (#140) without either id reaching the wire.
 Deriving it here, from the verified signer, is what keeps "a client cannot mint a
 token as another user" true while the value becomes meaningless to LiveKit.
@@ -135,7 +136,10 @@ Display names are resolved through `/v1/livekit/identities` instead. See
 the SFU can and cannot still correlate.
 
 Env: `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_URL` — all three required,
-else `503`. The secret is never logged. Optional `LIVEKIT_API_URL` (an `https://`
+else `503`. `POLLIS_PSEUDONYM_KEY` (optional, DS-only, 32+ bytes) keys the room and
+participant pseudonyms; `POLLIS_PSEUDONYM_KEY_PREVIOUS` and
+`POLLIS_PSEUDONYM_OVERLAP_UNTIL` drive a key switch (`docs/deployments.md` →
+"LiveKit pseudonym key"). The secret is never logged. Optional `LIVEKIT_API_URL` (an `https://`
 base) redirects only the DS's own server-side LiveKit calls (Twirp, health check,
 probe); clients always get `LIVEKIT_URL` (#1751).
 

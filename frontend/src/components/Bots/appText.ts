@@ -2,17 +2,14 @@ import type { TFunction } from "i18next";
 import type { ActionKind, ManifestChange, TriggerKind } from "../../types";
 import { activeLocale, formatFileSize } from "../../utils/format";
 import { errorMessage } from "../../utils/errorMessage";
+import { formatList } from "../../utils/listFormat";
 import { appApprovalErrorKind, isAppReasonCode, type AppLine } from "../../utils/botApps";
 
 type T = TFunction<"channels">;
 
 /** "a, b and c" in the app language. */
 function joinList(items: ReadonlyArray<string>): string {
-  try {
-    return new Intl.ListFormat(activeLocale(), { style: "long", type: "conjunction" }).format(items);
-  } catch {
-    return items.join(", ");
-  }
+  return formatList(items, activeLocale());
 }
 
 /** "30 days" in the app language, plural rules and all. */

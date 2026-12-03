@@ -228,6 +228,104 @@ async fn server_side_calls_use_livekit_api_url_when_set() {
     assert_eq!(seen.lock().unwrap().len(), 1, "the call must reach the LIVEKIT_API_URL host");
 }
 
+/// A stand-in LiveKit whose `SendData` answers 404 (nobody there) for the rooms in
+/// `empty` and 200 otherwise, recording every room it was asked about.
+async fn fake_livekit_with_empty_rooms(
+    empty: Vec<String>,
+) -> (String, Arc<Mutex<Vec<String>>>) {
+    let seen: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    let app = Router::new().route(
+        "/twirp/livekit.RoomService/SendData",
+        post(move |Json(body): Json<serde_json::Value>| {
+            let sink = Arc::clone(&sink);
+            let empty = empty.clone();
+            async move {
+                let room = body["room"].as_str().unwrap_or_default().to_string();
+                sink.lock().unwrap().push(room.clone());
+                if empty.contains(&room) {
+                    (StatusCode::NOT_FOUND, Json(serde_json::json!({ "code": "not_found" })))
+                } else {
+                    (StatusCode::OK, Json(serde_json::json!({})))
+                }
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    (format!("ws://{addr}"), seen)
+}
+
+/// Wait (bounded) until `seen` holds `n` entries; the previous-key send is detached.
+async fn wait_for(seen: &Arc<Mutex<Vec<String>>>, n: usize) -> Vec<String> {
+    for _ in 0..100 {
+        if seen.lock().unwrap().len() >= n {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let mut rooms = seen.lock().unwrap().clone();
+    rooms.sort();
+    rooms
+}
+
+/// #2311: which room names a wake reaches, before, during and after a key overlap.
+#[tokio::test]
+async fn wakes_reach_both_room_names_only_during_a_key_overlap() {
+    use pollis_delivery::broker::{room_send_data, SendOutcome};
+    use pollis_delivery::pseudonym_key::PseudonymKey;
+    use pollis_delivery::room_id::room_pseudonym;
+    const SECRET: &str = "secret-secret-secret-secret";
+    const NEW_KEY: &str = "a-ds-only-pseudonym-key-of-32-bytes!";
+    let legacy = room_pseudonym(&PseudonymKey::legacy(SECRET), "inbox-alice");
+    let new = room_pseudonym(&PseudonymKey::derive(NEW_KEY), "inbox-alice");
+    let payload = serde_json::json!({ "type": "inbox_refresh" });
+    let db = fresh_db().await;
+
+    // Key unset: exactly today's behaviour, the legacy name only.
+    let (url, seen) = fake_livekit_with_empty_rooms(Vec::new()).await;
+    let state = AppState::new(db.arc(), false).with_broker_config(livekit_broker(&url));
+    assert_eq!(room_send_data(&state, "inbox-alice", &payload).await, Ok(SendOutcome::Delivered));
+    assert_eq!(wait_for(&seen, 2).await, vec![legacy.clone()]);
+
+    // Overlap open: both names.
+    let (url, seen) = fake_livekit_with_empty_rooms(Vec::new()).await;
+    let broker = BrokerConfig { pseudonym_key: Some(NEW_KEY.into()), ..livekit_broker(&url) };
+    let state = AppState::new(db.arc(), false).with_broker_config(broker);
+    assert_eq!(room_send_data(&state, "inbox-alice", &payload).await, Ok(SendOutcome::Delivered));
+    let mut both = vec![legacy.clone(), new.clone()];
+    both.sort();
+    assert_eq!(wait_for(&seen, 2).await, both);
+
+    // Overlap open, the new-name room empty, a device still in the legacy one: the
+    // wake counts as delivered, so a ring is not reported unanswered.
+    let (url, seen) = fake_livekit_with_empty_rooms(vec![new.clone()]).await;
+    let broker = BrokerConfig { pseudonym_key: Some(NEW_KEY.into()), ..livekit_broker(&url) };
+    let state = AppState::new(db.arc(), false).with_broker_config(broker);
+    assert_eq!(room_send_data(&state, "inbox-alice", &payload).await, Ok(SendOutcome::Delivered));
+    assert_eq!(wait_for(&seen, 2).await, both);
+
+    // Both empty: empty.
+    let (url, _) = fake_livekit_with_empty_rooms(vec![new.clone(), legacy.clone()]).await;
+    let broker = BrokerConfig { pseudonym_key: Some(NEW_KEY.into()), ..livekit_broker(&url) };
+    let state = AppState::new(db.arc(), false).with_broker_config(broker);
+    assert_eq!(room_send_data(&state, "inbox-alice", &payload).await, Ok(SendOutcome::RoomEmpty));
+
+    // Overlap over: the new name only.
+    let (url, seen) = fake_livekit_with_empty_rooms(Vec::new()).await;
+    let broker = BrokerConfig {
+        pseudonym_key: Some(NEW_KEY.into()),
+        pseudonym_overlap_until: Some(1),
+        ..livekit_broker(&url)
+    };
+    let state = AppState::new(db.arc(), false).with_broker_config(broker);
+    assert_eq!(room_send_data(&state, "inbox-alice", &payload).await, Ok(SendOutcome::Delivered));
+    assert_eq!(wait_for(&seen, 2).await, vec![new]);
+}
+
 fn broadcast_payload(recorded: &serde_json::Value) -> serde_json::Value {
     let raw = base64::engine::general_purpose::STANDARD
         .decode(recorded["data"].as_str().expect("data field"))

@@ -1,0 +1,20 @@
+{
+  "email": {
+    "signIn": {
+      "subject": "Your Pollis sign-in code",
+      "body": "Your verification code is: {{code}}\n\nThis code expires in 10 minutes."
+    },
+    "changeNew": {
+      "subject": "Confirm your new email address for Pollis",
+      "body": "Someone asked to move a Pollis account to this email address.\n\nTo confirm it, enter this code in Pollis: {{code}}\n\nIt expires in 10 minutes.\n\nIf this was not you, ignore this email: no account moves to this address without the code."
+    },
+    "changeChallenge": {
+      "subject": "Confirm the email change on your Pollis account",
+      "body": "Someone asked to change the email address on your Pollis account away from this one.\n\nTo approve it, enter this code in Pollis: {{code}}\n\nIt expires in 10 minutes.\n\nIf this was not you, do NOT enter the code. Someone has access to one of your devices — revoke that device from Settings on a device you still control, and contact support@pollis.com."
+    },
+    "changeNotice": {
+      "subject": "Your Pollis email address was changed",
+      "body": "The email address on your Pollis account was changed to {{newEmail}}.\n\nIf this was you, nothing further is needed.\n\nIf it was not, someone has access to one of your devices. Revoke that device from Settings on a device you still control, and contact support@pollis.com."
+    }
+  }
+}

@@ -92,7 +92,7 @@ async fn main() -> Result<()> {
         }
         return Ok(());
     }
-    auth::request_otp(&state, email.clone()).await?;
+    auth::request_otp(&state, email.clone(), None).await?;
     let me = auth::verify_otp(&state, email, otp).await?;
     match mode.as_str() {
         "new" => {

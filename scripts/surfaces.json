@@ -974,6 +974,7 @@
     "mobile/.maestro/README.md": "test-suite guide",
     "mobile/store/ExportOptions.plist": "iOS build export config",
     "mobile/store/ota-code-signing.pem": "OTA public signing cert (build input)",
+    "mobile/store/ota-signing-keys.json": "OTA signing key registry (build input)",
     "mobile/store/runtime-versions.json": "OTA runtime ledger (build input)",
     "pollis-sqlcipher/tests/fixtures/README.md": "test fixture note",
     "scripts/x11-clipboard-repro/README.md": "repro harness note",

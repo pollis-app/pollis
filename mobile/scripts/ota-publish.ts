@@ -19,6 +19,7 @@ import {
   assertCodeSigningCertificate,
   assertKeyMatchesCertificate,
   assertAliasEntries,
+  assertLedgerKeys,
   assertManifestShape,
   assertNoSecretValues,
   assertOnlyPublicEnvReads,
@@ -31,6 +32,7 @@ import {
   expandAliases,
   mergeRecords,
   parseMultipart,
+  parseSigningKeys,
   parseStoreBuilds,
   reachOf,
   partName,
@@ -40,8 +42,11 @@ import {
   sha256Base64Url,
   sha256Hex,
   signBody,
+  currentSigningKey,
+  signingKeyForRuntimeVersion,
   verifyBody,
   type BinaryRecord,
+  type OtaSigningKey,
   type Plan,
   type PlanAction,
   type PlanEntry,
@@ -52,7 +57,8 @@ import {
 
 const MOBILE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = resolve(MOBILE, "..");
-const CERT_PATH = join(MOBILE, "store", "ota-code-signing.pem");
+// #2306: every OTA code-signing key and the versions each one serves.
+const KEYS_PATH = join(MOBILE, "store", "ota-signing-keys.json");
 const ACCUMULATOR_KEY = "internal/binary-records.json";
 const LEDGER_PATH = join(MOBILE, "store", "runtime-versions.json");
 
@@ -104,8 +110,19 @@ function run(cmd: string, args: string[], options: { cwd?: string; env?: NodeJS.
   return typeof r.stdout === "string" ? r.stdout : "";
 }
 
+function readKeys(): OtaSigningKey[] {
+  return parseSigningKeys(readFileSync(KEYS_PATH, "utf8"));
+}
+
 function readLedger(): StoreBuild[] {
-  return parseStoreBuilds(readFileSync(LEDGER_PATH, "utf8"));
+  const builds = parseStoreBuilds(readFileSync(LEDGER_PATH, "utf8"));
+  assertLedgerKeys(builds, readKeys());
+  return builds;
+}
+
+// The key (and so the certificate) the binaries of this runtime version trust (#2306).
+function keyFor(platform: Platform, runtimeVersion: string): OtaSigningKey {
+  return signingKeyForRuntimeVersion(platform, runtimeVersion, readLedger(), readKeys());
 }
 
 function readPlan(dir: string): Plan {
@@ -128,14 +145,15 @@ function fileBytes(dir: string, sha256: string): Buffer {
   return bytes;
 }
 
-function readCertificate(): string {
-  if (!existsSync(CERT_PATH)) {
+function readCertificate(key: OtaSigningKey = currentSigningKey(readKeys())): string {
+  const certPath = join(MOBILE, "store", key.certificate);
+  if (!existsSync(certPath)) {
     fail(
-      `${relative(REPO, CERT_PATH)} is missing — the owner generates it with ` +
+      `${relative(REPO, certPath)} (OTA key ${key.keyid}) is missing — the owner generates it with ` +
         "mobile/scripts/generate-ota-signing-key.sh and commits it; no OTA can be built or signed without it",
     );
   }
-  const pem = readFileSync(CERT_PATH, "utf8");
+  const pem = readFileSync(certPath, "utf8");
   assertCodeSigningCertificate(pem);
   return pem;
 }
@@ -580,12 +598,6 @@ function cmdPrepareRollback(opts: Record<string, string>): void {
 
 function cmdSign(opts: Record<string, string>): void {
   const dir = resolve(need(opts, "in"));
-  const key = process.env.OTA_CODE_SIGNING_KEY;
-  if (!key) {
-    fail("OTA_CODE_SIGNING_KEY is not set (it exists only in the protected ota-signing environment)");
-  }
-  const cert = readCertificate();
-  assertKeyMatchesCertificate(key, cert);
   const plan = readPlan(dir);
   if (plan.version !== 1 || plan.channel !== CHANNEL || plan.baseUrl !== UPDATES_BASE_URL) {
     fail("plan does not target the production channel at the production update URL");
@@ -628,9 +640,28 @@ function cmdSign(opts: Record<string, string>): void {
   }
   // Aliases (#1446) are checked against this checkout's ledger.
   assertAliasEntries(plan.entries, readLedger());
+  // #2306: each entry is signed by the key its runtime version's binaries embed; only the keys
+  // this plan needs must be present, and each is proved against its certificate first.
+  const signers = new Map<string, { pem: string; cert: string }>();
   for (const e of plan.entries) {
-    e.signature = signBody(e.body, key);
-    verifyBody(e.body, e.signature, cert);
+    const k = keyFor(e.platform, e.runtimeVersion);
+    let signer = signers.get(k.keyid);
+    if (!signer) {
+      const pem = process.env[k.secret];
+      if (!pem) {
+        fail(
+          `${k.secret} is not set: ${e.platform}/${e.runtimeVersion} needs OTA key ${k.keyid} ` +
+            "(it exists only in the protected ota-signing environment)",
+        );
+      }
+      const cert = readCertificate(k);
+      assertKeyMatchesCertificate(pem, cert, k.keyid);
+      signer = { pem, cert };
+      signers.set(k.keyid, signer);
+    }
+    e.signature = signBody(e.body, signer.pem, k.keyid);
+    verifyBody(e.body, e.signature, signer.cert, new Date(), k.keyid);
+    console.log(`${e.platform}/${e.runtimeVersion}: signed with OTA key ${k.keyid}`);
   }
   writePlan(dir, plan);
   console.log(`signed ${plan.entries.length} entr${plan.entries.length === 1 ? "y" : "ies"} of group ${plan.groupId}`);
@@ -645,9 +676,9 @@ function cmdUpload(opts: Record<string, string>): void {
     fail("--phase must be content, live or all");
   }
   const plan = readPlan(dir);
-  const cert = readCertificate();
   for (const e of plan.entries) {
-    verifyBody(e.body, pointerFor(e).signature, cert);
+    const k = keyFor(e.platform, e.runtimeVersion);
+    verifyBody(e.body, pointerFor(e).signature, readCertificate(k), new Date(), k.keyid);
   }
   if (phase !== "live") {
     uploadContent(r2, dir, plan);
@@ -775,23 +806,30 @@ function cmdLogAppend(opts: Record<string, string>): void {
   fail("could not append to the accumulator after 5 attempts");
 }
 
-async function fetchUpdate(baseUrl: string, platform: Platform, runtimeVersion: string): Promise<{ status: number; headers: Headers; body: Buffer }> {
+async function fetchUpdate(
+  baseUrl: string,
+  platform: Platform,
+  runtimeVersion: string,
+  keyid: string,
+): Promise<{ status: number; headers: Headers; body: Buffer }> {
   const res = await fetch(`${baseUrl}/api/manifest`, {
     headers: {
       "expo-protocol-version": "1",
       "expo-platform": platform,
       "expo-runtime-version": runtimeVersion,
       "expo-channel-name": CHANNEL,
-      "expo-expect-signature": 'sig, keyid="main", alg="rsa-v1_5-sha256"',
+      "expo-expect-signature": `sig, keyid="${keyid}", alg="rsa-v1_5-sha256"`,
       accept: "multipart/mixed,application/expo+json,application/json",
     },
   });
   return { status: res.status, headers: res.headers, body: Buffer.from(await res.arrayBuffer()) };
 }
 
-async function verifyOne(baseUrl: string, cert: string, platform: Platform, runtimeVersion: string, expect?: PlanEntry): Promise<void> {
+async function verifyOne(baseUrl: string, platform: Platform, runtimeVersion: string, expect?: PlanEntry): Promise<void> {
   const label = `${platform}/${runtimeVersion}`;
-  const res = await fetchUpdate(baseUrl, platform, runtimeVersion);
+  const key = keyFor(platform, runtimeVersion);
+  const cert = readCertificate(key);
+  const res = await fetchUpdate(baseUrl, platform, runtimeVersion, key.keyid);
   if (res.status !== 200) {
     throw new Error(`${label}: HTTP ${res.status}`);
   }
@@ -804,7 +842,7 @@ async function verifyOne(baseUrl: string, cert: string, platform: Platform, runt
     throw new Error(`${label}: no manifest or directive part`);
   }
   const kind = partName(signed);
-  verifyBody(signed.body, signed.headers["expo-signature"] ?? "", cert);
+  verifyBody(signed.body, signed.headers["expo-signature"] ?? "", cert, new Date(), key.keyid);
   if (expect) {
     if (kind !== expect.kind || signed.body.toString("utf8") !== expect.body) {
       throw new Error(`${label}: the Worker serves different bytes than were signed`);
@@ -828,16 +866,15 @@ async function verifyOne(baseUrl: string, cert: string, platform: Platform, runt
 }
 
 async function cmdVerify(opts: Record<string, string>): Promise<void> {
-  const cert = readCertificate();
   const baseUrl = opts["base-url"] ?? UPDATES_BASE_URL;
   if (opts.in) {
     const plan = readPlan(resolve(opts.in));
     for (const e of plan.entries) {
-      await verifyOne(baseUrl, cert, e.platform, e.runtimeVersion, e);
+      await verifyOne(baseUrl, e.platform, e.runtimeVersion, e);
     }
     return;
   }
-  await verifyOne(baseUrl, cert, need(opts, "platform") as Platform, need(opts, "runtime-version"));
+  await verifyOne(baseUrl, need(opts, "platform") as Platform, need(opts, "runtime-version"));
 }
 
 const HELP = `usage: node scripts/ota-publish.ts <command> [options]
@@ -845,7 +882,7 @@ const HELP = `usage: node scripts/ota-publish.ts <command> [options]
   build              --out <dir> [--platforms ios,android] [--allow-dirty]
   prepare-republish  --from-group <groupId> --out <dir> --bucket <b> --endpoint <url>
   prepare-rollback   --platform ios|android|all --runtime-version <rv>|all --out <dir> --bucket <b> --endpoint <url>
-  sign               --in <dir>                     (needs OTA_CODE_SIGNING_KEY)
+  sign               --in <dir>                     (needs the OTA_CODE_SIGNING_KEY* secret of each key the plan uses; store/ota-signing-keys.json)
   upload             --in <dir> --bucket <b> --endpoint <url> [--phase content|live|all]
   attest             --in <dir> --out <dir>
   log-append         --records <file> --bucket <b> --endpoint <url>

@@ -70,6 +70,7 @@ CORE=(pollis-core pollis-api pollis-relay pollis-device-cert pollis-schema
 
 DS=(pollis-delivery pollis-api pollis-schema pollis-device-cert
     pollis-libsql-connector Cargo.toml Cargo.lock rust-toolchain.toml
+    "frontend/src/i18n/locales/*/server.json"
     .github/scripts/sync-ds-secrets.sh scripts/db-apply.sh)
 DESKTOP=(src-tauri frontend pollis-capture-proto pollis-capture-linux
          pollis-capture-macos "${CORE[@]}")
@@ -78,7 +79,7 @@ CLI=(pollis-tui "${CORE[@]}")
 # can never ride an OTA. JS = what an OTA can carry.
 MOBILE_NATIVE=("${CORE[@]}" mobile/modules mobile/plugins mobile/patches
                mobile/app.config.js mobile/app.json mobile/package.json
-               mobile/pnpm-lock.yaml mobile/store/ota-code-signing.pem
+               mobile/pnpm-lock.yaml 'mobile/store/ota-code-signing*.pem'
                mobile/fingerprint.config.js)
 MOBILE_ALL=(mobile frontend/src/i18n/locales "${CORE[@]}")
 VERIFIER=(verifiable-log-serve verifiable-log-builder verifiable-log pollis-relay

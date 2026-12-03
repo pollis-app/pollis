@@ -5,6 +5,7 @@ import { invoke } from "../../lib/native";
 import { appStore } from "../../stores/appStore";
 import { useObserver } from "mobx-react-lite";
 import type { AuditVerdict } from "../../lib/accountKeyAuditStatus";
+import type { CheckReason } from "../../lib/checkReason";
 
 export interface SafetyNumberInfo {
   safety_number: string;
@@ -101,8 +102,10 @@ export function useKeyChangeNotices(peerUserIds: string[]) {
 /** Mirrors `PeerAuditReport` in `pollis-core/src/commands/transparency.rs` (#330). */
 export interface PeerAuditReport {
   status: AuditVerdict;
-  /** One line, shown as the reason on `alarm`. */
+  /** One line, shown as the reason on `alarm` (English). */
   detail: string;
+  /** The same as a code the app words (#2340); absent from older cores. */
+  reason?: CheckReason | null;
   peer_user_id: string;
   pinned_identity_version: number | null;
   key_rotated: boolean;

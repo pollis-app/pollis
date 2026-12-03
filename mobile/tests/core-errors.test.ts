@@ -116,6 +116,92 @@ test("another refusal keeps the DS's own sentence, and never shows a bare code o
   assert.equal(localizeCoreError("ds_post /v1/groups/join 404 Not Found: null"), generic);
 });
 
+test("a coded DS refusal says what went wrong, whatever its status (#2331)", async () => {
+  await i18n.changeLanguage("en");
+  // A wrong emailed code is a 401, which by status alone read as "check your clock".
+  assert.equal(
+    localizeCoreError('ds_post /v1/auth/verify-otp 401 Unauthorized: {"error":"invalid code","code":"invalid_code"}'),
+    "That code isn't right. Check it and try again.",
+  );
+  assert.equal(
+    localizeCoreError('ds_post /v1/emoji/upload 409 Conflict: {"error":"emoji quota exceeded","code":"emoji_quota","limit":50}'),
+    "You've reached your custom emoji limit.",
+  );
+  assert.equal(
+    localizeCoreError('ds_post /v1/groups/join 403 Forbidden: {"error":"invite_invalid","code":"invite_invalid"}'),
+    "This invite is no longer valid. Ask for a new one.",
+  );
+  await i18n.changeLanguage("ru");
+  assert.equal(
+    localizeCoreError('ds_post /v1/account/email 409 Conflict: {"error":"email already in use","code":"email_taken"}'),
+    "Этот адрес эл. почты уже используется другим аккаунтом.",
+  );
+  await i18n.changeLanguage("en");
+});
+
+test("a coded refusal with no sentence of its own never shows the DS's English", () => {
+  const generic = "The server didn't accept that request. Try again.";
+  assert.equal(localizeCoreError('ds_post /v1/history/ack 409 Conflict: {"error":"not transferring","code":"conflict"}'), generic);
+  assert.equal(localizeCoreError('ds_post /v1/vault/save 400 Bad Request: {"error":"description is too long","code":"invalid_request"}'), generic);
+  // Unknown to this build: the status still decides.
+  assert.equal(
+    localizeCoreError('ds_post /v1/x 503 Service Unavailable: {"error":"later","code":"some_future_code"}'),
+    "The Pollis server isn't available right now. Try again in a moment.",
+  );
+});
+
+test("every code the DS can send is mapped here or deliberately left to the status", () => {
+  const rust = readFileSync(join(here, "../../pollis-delivery/src/error.rs"), "utf8");
+  const codeFn = rust.slice(rust.indexOf("pub fn code(&self)"), rust.indexOf("pub fn status(&self)"));
+  const codes = new Set([...codeFn.matchAll(/=> "([a-z_]+)"/g)].map((m) => m[1]));
+  assert.ok(codes.size > 20, `parsed ${codes.size} codes`);
+  const mapped = readFileSync(join(here, "../i18n/coreErrors.ts"), "utf8");
+  // No sentence of their own: the status mapping says it (or, for these two, the core acts first).
+  const byStatus = new Set(["invalid_request", "not_found", "conflict", "window_full", "no_key_package", "device_revoked", "attachment_removed"]);
+  for (const code of codes) {
+    assert.ok(byStatus.has(code) || mapped.includes(`case "${code}":`), `DS code ${code} has no mapping`);
+  }
+});
+
+test("a coded core failure is worded by its code (#2340)", async () => {
+  await i18n.changeLanguage("en");
+  assert.equal(
+    localizeCoreError("core_error:otp_invalid: Invalid code. Please check and try again."),
+    "That code isn't right. Check it and try again.",
+  );
+  assert.equal(
+    localizeCoreError("core_error:link_code_damaged: That sign-in code is damaged."),
+    "That sign-in code is damaged.",
+  );
+  await i18n.changeLanguage("ru");
+  assert.equal(
+    localizeCoreError("core_error:link_code_not_pollis: That isn't a Pollis sign-in code."),
+    "Это не код для входа в Pollis.",
+  );
+  assert.equal(
+    localizeCoreError("core_error:not_signed_in: Not signed in"),
+    i18n.t("errors:core.noActiveUser"),
+  );
+  await i18n.changeLanguage("en");
+  // A code from a newer core than this bundle knows: its English, never the prefix.
+  assert.equal(localizeCoreError("core_error:some_future_code: Something new happened."), "Something new happened.");
+  const mapped = localizeCoreFailure(new Error("core_error:email_taken: That email was just claimed by another account."));
+  assert.ok(mapped instanceof Error);
+  assert.equal((mapped as Error).message, "That email address is already used by another account.");
+});
+
+test("every core code is mapped here", () => {
+  const rust = readFileSync(join(here, "../../pollis-core/src/error.rs"), "utf8");
+  const codeFn = rust.slice(rust.indexOf("impl UserError"), rust.indexOf("pub fn english(self)"));
+  const codes = [...codeFn.matchAll(/=> "([a-z_]+)"/g)].map((m) => m[1]);
+  assert.ok(codes.length >= 16, `parsed ${codes.length} codes`);
+  assert.ok(rust.includes('pub const USER_ERROR_PREFIX: &str = "core_error:";'));
+  const mapped = readFileSync(join(here, "../i18n/coreErrors.ts"), "utf8");
+  for (const code of codes) {
+    assert.ok(mapped.includes(`case "${code}":`), `core code ${code} has no mapping`);
+  }
+});
+
 test("a DS failure that is not a refusal passes through", () => {
   const sendFailed = "ds_post /v1/vault/save: error sending request for url (https://api.pollis.test/v1/vault/save): connection closed";
   assert.equal(localizeCoreError(sendFailed), sendFailed);

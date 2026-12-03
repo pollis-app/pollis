@@ -2,7 +2,8 @@
  * English, the fallback, is bundled eagerly. Every other language is its own local chunk
  * (`locale-<lng>`, vite.config.ts), loaded before first render and before a switch
  * (`languageLoader.ts`), so there is no untranslated flash; the chunks ship inside the signed app
- * bundle, so a load never touches the network. The mobile-only namespace is not bundled on desktop.
+ * bundle, so a load never touches the network. The mobile-only namespace is not bundled on desktop,
+ * and `server` (the Delivery Service's email copy, compiled into it) by neither app.
  * Listing a code in `languages.ts` makes it selectable.
  */
 
@@ -11,12 +12,12 @@ import { NAMESPACES } from "./namespaces";
 type Catalogue = Record<string, unknown>;
 
 const eagerModules = import.meta.glob<Catalogue>(
-  ["./locales/en/*.json", "!**/mobile.json"],
+  ["./locales/en/*.json", "!**/mobile.json", "!**/server.json"],
   { eager: true, import: "default" },
 );
 
 const lazyModules = import.meta.glob<Catalogue>(
-  ["./locales/*/*.json", "!**/en/*.json", "!**/mobile.json"],
+  ["./locales/*/*.json", "!**/en/*.json", "!**/mobile.json", "!**/server.json"],
   { import: "default" },
 );
 
