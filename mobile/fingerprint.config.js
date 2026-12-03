@@ -154,7 +154,9 @@ function otaCertificateDigest() {
 /** @type {import('expo/fingerprint').Config} */
 module.exports = {
   sourceSkips: ["ExpoConfigVersions", "PackageJsonAndroidAndIosScriptsIfNotContainRun"],
-  ignorePaths: [...GENERATED_NATIVE_BRIDGE, ...NODE_MODULES_BUILD_OUTPUT],
+  // The key registry (#2306) is read by app.config.js, but what a binary embeds from it is the
+  // certificate (hashed below) and its key id, which always changes with the certificate.
+  ignorePaths: [...GENERATED_NATIVE_BRIDGE, ...NODE_MODULES_BUILD_OUTPUT, "store/ota-signing-keys.json"],
   extraSources: [
     {
       type: "contents",

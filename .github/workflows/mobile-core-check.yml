@@ -175,7 +175,8 @@ jobs:
               - 'mobile/assets/**'
               - 'mobile/google-services.json'
               - 'mobile/PrivacyInfo.xcprivacy'
-              - 'mobile/store/ota-code-signing.pem'
+              - 'mobile/store/ota-code-signing*.pem'
+              - 'mobile/store/ota-signing-keys.json'
               - 'mobile/store/ExportOptions.plist'
             # Metro bundles these straight from frontend/ (metro.config.js
             # watchFolders, #1074), and metro.config.js generates the Open

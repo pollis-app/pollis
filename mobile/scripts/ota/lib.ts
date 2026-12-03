@@ -747,7 +747,7 @@ export interface OtaSigningKey {
 
 const KEYID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const CERT_FILE_RE = /^ota-code-signing(-[a-z0-9-]+)?\.pem$/;
-const SECRET_RE = /^OTA_CODE_SIGNING_KEY(_[A-Z0-9]+)?$/;
+const SECRET_RE = /^OTA_CODE_SIGNING_KEY(_[A-Z0-9][A-Z0-9_]*)?$/;
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 
 export function compareVersions(a: string, b: string): number {
