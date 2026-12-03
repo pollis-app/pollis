@@ -89,6 +89,12 @@ variable "directory_key_b64" {
   default     = ""
 }
 
+variable "directory_mldsa_key_b64" {
+  description = "Pinned ML-DSA-44 directory-signing PUBLIC key (base64, raw 1312 bytes; #2308). Set, the node requires the directory and the revocation list to carry a valid ML-DSA-44 signature as well as the Ed25519 one. Empty = Ed25519 only, as before."
+  type        = string
+  default     = ""
+}
+
 variable "revocation_url" {
   description = "URL of the signed relay-revocation list (#813). Paired with directory_key_b64; both must be set for this node to extend circuits."
   type        = string

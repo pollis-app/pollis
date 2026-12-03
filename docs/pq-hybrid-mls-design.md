@@ -367,10 +367,14 @@ migration that cannot claim a target-suite KeyPackage for every roster device ab
   Ed25519 key itself is *not* gone — it is still generated, published to
   `user_device.mls_signature_pub` and bound by the v2 device cert, because the scheme is
   what decides whether a stored key can verify a leaf persisted under an older code point.
-- The **relay directory** signing key (`POLLIS_OVERLAY_DIRECTORY_KEY`,
+- ~~The **relay directory** signing key (`POLLIS_OVERLAY_DIRECTORY_KEY`,
   `pollis-core/src/net/directory.rs`). The signed directory artifact is produced by a Node
-  Lambda and `node:crypto` has no ML-DSA, so this one cannot move until its signer can.
-  (The relay *handshake* itself did move — the device signs it with its ML-DSA-44 key.)
+  Lambda and `node:crypto` has no ML-DSA, so this one cannot move until its signer can.~~
+  **#2308: dual-signed.** `node:crypto` gained ML-DSA (Node 24.7), so the reconciler signs
+  the directory and the revocation list with ML-DSA-44 as well as Ed25519
+  (`pollis-relay/src/envelope.rs`), and a client or relay built with
+  `POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY` requires both. (The relay *handshake* itself moved
+  under #668 — the device signs it with its ML-DSA-44 key.)
 
 With that, the §6 headline changes: authentication *is* post-quantum now, on every path
 except the two listed above. §6 states the new scope.
@@ -970,8 +974,11 @@ before anything reaches CI or the fleet.
   landed: (a) the classic suite `0x0001`, whose leaves signed Ed25519 — so any group not
   yet migrated was still classically authenticated; (b) the relay **directory** signing key
   (`POLLIS_OVERLAY_DIRECTORY_KEY`), which stays Ed25519 because its signer is a Node
-  Lambda and `node:crypto` has no ML-DSA. **#669 closed (a)** by retiring the suite: every
-  MLS leaf in existence is now ML-DSA-44. (b) remains the one live Ed25519 surface.
+  Lambda and `node:crypto` had no ML-DSA. **#669 closed (a)** by retiring the suite: every
+  MLS leaf in existence is now ML-DSA-44. **#2308 closed (b)** for clients built with the
+  directory's ML-DSA-44 key: the directory and revocation list carry both signatures and such
+  a client requires both. The full list of what is still classical, and the plan if classical
+  signatures must go, is `docs/security/classical-signatures.md`.
 - **It does not retroactively protect already-sent classic traffic.** Everything sent
   before a group migrates was sealed with X25519 and is, in principle, harvestable. The
   migration caps the *future* harvest window; it cannot un-harvest the past. This is
@@ -1456,12 +1463,12 @@ For anyone reading this document as a statement of *current* fact rather than as
 | Account identity key | Ed25519 | **ML-DSA-44** (private key is still a 32-byte seed) |
 | DS request auth | Ed25519 over `mls_signature_pub`, 88 b64 chars | **ML-DSA-44** over `mls_signature_pub_pq`, ~3228 b64 chars |
 | Transparency-log STH | Ed25519, `sth:v1*` contexts | **ML-DSA-44**, `sth:v2` / `sth:v2:account-keys` / `sth:v2:binaries` |
-| Relay directory key | Ed25519 | **unchanged** — the signer is a Node Lambda and `node:crypto` has no ML-DSA |
+| Relay directory key | Ed25519 | **Ed25519 + ML-DSA-44** (#2308): both signatures on every envelope; a build pinning the ML-DSA key requires both |
 | Turso schema | `000010` (KP `ciphersuite`, `user_device.pq_capable`) | + `000011_device_pq_signature_pub.sql` (`user_device.mls_signature_pub_pq`, nullable) |
 
 Honest scope, restated: **post-quantum confidentiality** for message content (hybrid
 X25519 + ML-KEM-768 KEM) **and post-quantum authenticity** for identity, device certs and
-the transparency log (ML-DSA-44) — with the relay directory key still Ed25519, no fix for
+the transparency log (ML-DSA-44), the relay directory dual-signed (#2308), no fix for
 metadata or endpoint compromise, and no retroactive protection of already-sent classic
 traffic or already-signed Ed25519 history (§6). Retiring the classic suite does not change
 that last clause: a migration is forward-only, and traffic sealed under a retired suite

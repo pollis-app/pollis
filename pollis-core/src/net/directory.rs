@@ -9,7 +9,6 @@
 use std::time::Duration;
 
 use base64::Engine as _;
-use ed25519_dalek::{Signature, VerifyingKey};
 use serde::Deserialize;
 
 /// Per-fetch timeout; the pool keeps its membership meanwhile.
@@ -51,13 +50,6 @@ pub enum DirectoryError {
 ///
 /// Safe because every other artifact this key signs carries a `type`.
 pub const DIRECTORY_TYPE: &str = "pollis-relay-directory";
-
-/// The signed envelope: base64 payload bytes plus a base64 Ed25519 signature over them.
-#[derive(Deserialize)]
-struct Envelope {
-    payload_b64: String,
-    signature_b64: String,
-}
 
 /// The Directory object (the exact bytes that get base64'd into `payload_b64`).
 #[derive(Debug, Clone, Deserialize)]
@@ -166,22 +158,9 @@ pub fn verify_directory(
     pinned_pubkey_b64: &str,
     now_secs: i64,
 ) -> Result<Directory, DirectoryError> {
-    let envelope: Envelope =
-        serde_json::from_slice(envelope_bytes).map_err(|_| DirectoryError::MalformedEnvelope)?;
-
-    let payload = base64::engine::general_purpose::STANDARD
-        .decode(envelope.payload_b64.as_bytes())
-        .map_err(|_| DirectoryError::BadBase64("payload_b64"))?;
-    let signature_bytes = base64::engine::general_purpose::STANDARD
-        .decode(envelope.signature_b64.as_bytes())
-        .map_err(|_| DirectoryError::BadBase64("signature_b64"))?;
-
-    let verifying_key = verifying_key_from_b64(pinned_pubkey_b64)?;
-    let signature =
-        Signature::from_slice(&signature_bytes).map_err(|_| DirectoryError::BadSignatureLen)?;
-    verifying_key
-        .verify_strict(&payload, &signature)
-        .map_err(|_| DirectoryError::BadSignature)?;
+    // Ed25519, plus ML-DSA-44 when the spec pins it (#2308, `pollis_relay::envelope`).
+    let payload = pollis_relay::envelope::verify_envelope(envelope_bytes, pinned_pubkey_b64)
+        .map_err(DirectoryError::from)?;
 
     let directory: Directory =
         serde_json::from_slice(&payload).map_err(|_| DirectoryError::MalformedPayload)?;
@@ -207,13 +186,17 @@ pub fn verify_directory(
     Ok(directory)
 }
 
-/// Rebuild an Ed25519 [`VerifyingKey`] from the base64 of its raw 32 bytes.
-fn verifying_key_from_b64(pinned_pubkey_b64: &str) -> Result<VerifyingKey, DirectoryError> {
-    let raw = base64::engine::general_purpose::STANDARD
-        .decode(pinned_pubkey_b64.trim().as_bytes())
-        .map_err(|_| DirectoryError::BadBase64("pinned key"))?;
-    let raw: [u8; 32] = raw.try_into().map_err(|_| DirectoryError::BadPinnedKey)?;
-    VerifyingKey::from_bytes(&raw).map_err(|_| DirectoryError::BadPinnedKey)
+impl From<pollis_relay::envelope::EnvelopeError> for DirectoryError {
+    fn from(e: pollis_relay::envelope::EnvelopeError) -> DirectoryError {
+        use pollis_relay::envelope::EnvelopeError as E;
+        match e {
+            E::MalformedEnvelope => DirectoryError::MalformedEnvelope,
+            E::BadBase64(what) => DirectoryError::BadBase64(what),
+            E::BadPinnedKey | E::BadPinnedMlDsaKey => DirectoryError::BadPinnedKey,
+            E::BadSignatureLen => DirectoryError::BadSignatureLen,
+            E::BadSignature | E::MissingMlDsaSignature | E::BadMlDsaSignature => DirectoryError::BadSignature,
+        }
+    }
 }
 
 #[cfg(test)]
