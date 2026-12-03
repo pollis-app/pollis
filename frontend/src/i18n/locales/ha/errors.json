@@ -16,7 +16,17 @@
     "serverUnverified": "Sabar ba ta iya tantance wannan na'ura ba. Tabbatar an saita kwanan wata da lokaci ta atomatik, sannan a sake gwadawa.",
     "serverRateLimited": "Buƙatu sun yi yawa. Jira ɗan lokaci, sannan a sake gwadawa.",
     "serverUnavailable": "Sabar Pollis ba ta samuwa yanzu. Sake gwadawa nan ba da jimawa ba.",
-    "serverRefused": "Sabar ba ta karɓi wannan buƙata ba. Sake gwadawa."
+    "serverRefused": "Sabar ba ta karɓi wannan buƙata ba. Sake gwadawa.",
+    "emailRequired": "Ku shigar da adireshin imel.",
+    "emailChangeNotRequested": "Ba daga wannan asusun aka nemi wannan canjin ba. Ku nemi sabuwar lamba.",
+    "linkCodeNotPollis": "Wannan ba lambar shiga ta Pollis ba ce.",
+    "linkCodeIncomplete": "Wannan lambar shiga ba ta cika ba.",
+    "linkCodeDamaged": "Wannan lambar shiga ta lalace.",
+    "linkCodeIsOffer": "Na'urar da ke son shiga ce ke nuna wannan lambar. Maimakon haka, ku duba ta da Pollis a wayarku da kuka riga kuka shiga.",
+    "linkCodeIsLink": "Wannan lambar don shiga sabuwar na'ura ce. Maimakon haka, ku shigar da ita a na'urar da kuke shiga.",
+    "linkOfferExpired": "Wannan lambar ta ƙare ko an riga an yi amfani da ita. Ku ce wa ɗayan na'urar ta nuna sabuwa.",
+    "linkCodeExpired": "Wannan lambar ta ƙare ko an riga an yi amfani da ita. Ku nuna sabuwa a ɗayan na'urarku.",
+    "linkTooManyAttempts": "Ƙoƙari ya yi yawa. Ku jira minti ɗaya sannan ku sake gwadawa."
   },
   "server": {
     "invalidCode": "Wannan lambar ba daidai ba ce. Ku duba ta sannan ku sake gwadawa.",
@@ -32,5 +42,19 @@
     "emojiShortcodeTaken": "Wani emoji a wannan rukunin yana amfani da wannan sunan tuni.",
     "historyTransferLimit": "Buƙatun kwafar tarihin saƙonni sun yi yawa. Ku sake gwadawa daga baya.",
     "inviteInvalid": "Wannan gayyatar ba ta da inganci yanzu. Ku nemi sabuwa."
+  },
+  "transparency": {
+    "logKeyUntrusted": "An sa hannu a rajistar bayyana gaskiya da maɓallin da wannan sigar ba ta amince da shi ba, don haka ba za a iya dogara da amsarta ba.",
+    "logKeySetUnattributed": "Rajistar bayyana gaskiya tana amfani da maɓallan sa hannu waɗanda wannan sigar ba za ta iya danganta su da tushenta na amana ba, don haka ba za a iya dogara da amsarta ba.",
+    "historyInvalid": "An kasa tantance tarihin maɓallan da aka wallafa.",
+    "releaseLogInvalid": "An kasa tantance tarihin sigogin da aka wallafa.",
+    "selfDifferentKey": "Rajistar tana wallafa muku, a sigar {{version}}, maɓallin da ya bambanta da wanda ke wannan na'urar. Wataƙila wani yana nufar asusunku.",
+    "selfNewerKey": "Rajistar tana wallafa sabuwar sigar maɓalli ({{published}}) fiye da wadda ke wannan na'urar ({{local}}). Wataƙila an canza maɓallinku ba tare da saninku ba.",
+    "peerKeyAbsent": "Maɓallin da kuke da shi na wannan mutumin ba ya cikin rajistar da aka wallafa: sabar ta nuna muku maɓallin da ba ta taɓa wallafawa ba.",
+    "buildNotAttested": "Zanen yatsan wannan sigar ba ya cikin rajistar da aka wallafa ta {{release}}, don haka ba sigar da Pollis ta fitar a bainar jama'a ba ce.",
+    "logKeyUnpinned": "Wannan sigar ba ta amince da kowane maɓallin rajistar bayyana gaskiya ba, don haka ba za a iya duba rajistar ba.",
+    "logUnreachable": "An kasa isa ga rajistar bayyana gaskiya. Ku sake gwadawa daga baya.",
+    "buildUnreadable": "An kasa karanta fayilolin manhajar don a duba su.",
+    "buildNoFingerprint": "An wallafa {{release}}, amma ba ta da zanen yatsa da wannan shigarwar za ta iya kwatanta kanta da shi. Ku tantance wannan sigar da kanku."
   }
 }
