@@ -390,7 +390,7 @@
       "appSection": "应用",
       "deviceCount_other": "{{count}} 台设备",
       "signOut": "退出登录…",
-      "signOutConfirmTitle": "要在此设备上退出 Pollis 吗？",
+      "signOutConfirmTitle": "要在此设备上退出登录 Pollis 吗？",
       "version": "版本",
       "versionValue": "{{version}} ({{build}})",
       "runningUpdate": "更新 {{id}} · {{date}}",
@@ -820,7 +820,7 @@
         "label": "开发安装",
         "hint": "运行由此开发者密钥签名、且请求不超过你所批准范围的任何构建。",
         "key": "密钥 {{key}}",
-        "noKey": "启动 `pollis-bot app sign` 以提供开发者密钥。"
+        "noKey": "在机器人的主机上用 `pollis-bot app sign` 为构建签名，以提供开发者密钥。"
       },
       "errors": {
         "stale": "另一位管理员刚刚批准了此机器人。请在批准前重新查看。",
