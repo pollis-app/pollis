@@ -15,6 +15,45 @@
     "serverUnverified": "Olupin kò lè jẹ́rìísí ẹ̀rọ yìí. Rí i dájú pé ọjọ́ àti àkókò ń ṣètò ara wọn fúnra wọn, lẹ́yìn náà gbìyànjú lẹ́ẹ̀kan sí i.",
     "serverRateLimited": "Ìbéèrè ti pọ̀ jù. Dúró díẹ̀, lẹ́yìn náà gbìyànjú lẹ́ẹ̀kan sí i.",
     "serverUnavailable": "Olupin Pollis kò sí lárọ̀ọ́wọ́tó báyìí. Gbìyànjú lẹ́ẹ̀kan sí i láìpẹ́.",
-    "serverRefused": "Olupin kò gba ìbéèrè yẹn. Gbìyànjú lẹ́ẹ̀kan sí i."
+    "serverRefused": "Olupin kò gba ìbéèrè yẹn. Gbìyànjú lẹ́ẹ̀kan sí i.",
+    "emailRequired": "Tẹ àdírẹ́sì ímeèlì kan.",
+    "emailChangeNotRequested": "A kò béèrè ìyípadà yìí láti inú àkáǹtì yìí. Béèrè fún kóòdù tuntun.",
+    "linkCodeNotPollis": "Èyí kì í ṣe kóòdù ìwọlé Pollis.",
+    "linkCodeIncomplete": "Kóòdù ìwọlé yìí kò pé.",
+    "linkCodeDamaged": "Kóòdù ìwọlé yìí ti bàjẹ́.",
+    "linkCodeIsOffer": "Ẹ̀rọ tó fẹ́ wọlé ló ń fi kóòdù yìí hàn. Dípò bẹ́ẹ̀, fi Pollis lórí fóònù rẹ tí o ti wọlé ṣàyẹ̀wò rẹ̀.",
+    "linkCodeIsLink": "Kóòdù yìí wà fún wíwọlé sórí ẹ̀rọ tuntun. Dípò bẹ́ẹ̀, tẹ̀ ẹ́ sórí ẹ̀rọ tí o ń wọlé sí.",
+    "linkOfferExpired": "Kóòdù yìí ti parí tàbí wọ́n ti lò ó tẹ́lẹ̀. Ní kí ẹ̀rọ kejì fi tuntun hàn.",
+    "linkCodeExpired": "Kóòdù yìí ti parí tàbí wọ́n ti lò ó tẹ́lẹ̀. Fi tuntun hàn lórí ẹ̀rọ rẹ kejì.",
+    "linkTooManyAttempts": "Ìgbìyànjú ti pọ̀ jù. Dúró fún ìṣẹ́jú kan kí o sì tún gbìyànjú."
+  },
+  "server": {
+    "invalidCode": "Kóòdù yẹn kò tọ̀nà. Ṣàyẹ̀wò rẹ̀ kí o sì tún gbìyànjú.",
+    "invalidCurrentCode": "Kóòdù tí a fi ránṣẹ́ sí àdírẹ́sì ímeèlì rẹ lọ́wọ́lọ́wọ́ kò bá a mu. Ṣàyẹ̀wò rẹ̀ kí o sì tún gbìyànjú.",
+    "tooManyAttempts": "Ìgbìyànjú ti pọ̀ jù. Béèrè fún kóòdù tuntun kí o sì tún gbìyànjú.",
+    "emailTaken": "Àkáǹtì mìíràn ti ń lo àdírẹ́sì ímeèlì yẹn tẹ́lẹ̀.",
+    "linkLimit": "Kóòdù ìwọlé tí o ṣí sílẹ̀ ti pọ̀ jù. Dúró fún ìṣẹ́jú díẹ̀, lẹ́yìn náà tún gbìyànjú.",
+    "linkBusy": "Pollis kò lè fi kóòdù ìwọlé mìíràn hàn báyìí. Dúró fún ìṣẹ́jú díẹ̀, lẹ́yìn náà tún gbìyànjú.",
+    "linkInvalid": "Kóòdù yẹn ti parí tàbí kò wúlò. Gba tuntun kí o sì tún gbìyànjú.",
+    "pairingInvalid": "Ìbéèrè ìsopọ̀ yẹn ti parí tàbí kò wúlò. Bẹ̀rẹ̀ ìsopọ̀ náà lẹ́ẹ̀kan sí i.",
+    "pairingBusy": "Pollis kò lè gba ìbéèrè ìsopọ̀ mìíràn báyìí. Dúró fún ìṣẹ́jú díẹ̀, lẹ́yìn náà tún gbìyànjú.",
+    "emojiQuota": "O ti dé òpin ẹ̀mójì àdáni rẹ.",
+    "emojiShortcodeTaken": "Ẹ̀mójì mìíràn nínú ẹgbẹ́ yìí ti ń lo orúkọ yẹn tẹ́lẹ̀.",
+    "historyTransferLimit": "Ìbéèrè láti ṣe ẹ̀dà ìtàn ìfiránṣẹ́ ti pọ̀ jù. Tún gbìyànjú nígbà mìíràn.",
+    "inviteInvalid": "Ìkésíni yìí kò wúlò mọ́. Béèrè fún tuntun."
+  },
+  "transparency": {
+    "logKeyUntrusted": "Kọ́kọ́rọ́ tí ẹ̀yà yìí kò gbẹ́kẹ̀lé ni wọ́n fi buwọ́lu àkọsílẹ̀ gbangba náà, nítorí náà a kò lè gbẹ́kẹ̀lé ìdáhùn rẹ̀.",
+    "logKeySetUnattributed": "Àkọsílẹ̀ gbangba náà ń lo àwọn kọ́kọ́rọ́ ìbuwọ́lù tí ẹ̀yà yìí kò lè so mọ́ gbòǹgbò tí ó gbẹ́kẹ̀lé, nítorí náà a kò lè gbẹ́kẹ̀lé ìdáhùn rẹ̀.",
+    "historyInvalid": "Ìtàn kọ́kọ́rọ́ tí a tẹ̀jáde kò yege ìjẹ́rìísí.",
+    "releaseLogInvalid": "Ìtàn àwọn ẹ̀yà tí a tẹ̀jáde kò yege ìjẹ́rìísí.",
+    "selfDifferentKey": "Àkọsílẹ̀ náà ń tẹ kọ́kọ́rọ́ kan jáde fún ọ ní ẹ̀yà {{version}} tí ó yàtọ̀ sí èyí tí ẹ̀rọ yìí ní. Ó ṣeé ṣe kí ẹnìkan máa dojú kọ àkáǹtì rẹ.",
+    "selfNewerKey": "Àkọsílẹ̀ náà ń tẹ ẹ̀yà kọ́kọ́rọ́ tuntun ({{published}}) jáde ju èyí tí ẹ̀rọ yìí ní ({{local}}). Ó ṣeé ṣe kí wọ́n ti yí kọ́kọ́rọ́ rẹ padà láìmọ̀ rẹ.",
+    "peerKeyAbsent": "Kọ́kọ́rọ́ tí o ní fún ẹni yìí kò sí nínú àkọsílẹ̀ tí a tẹ̀jáde: sáfà náà fi kọ́kọ́rọ́ kan hàn ọ́ tí kò tẹ̀jáde rí.",
+    "buildNotAttested": "Àmì ìdánimọ̀ ẹ̀yà yìí kò sí nínú àkọsílẹ̀ tí a tẹ̀jáde fún {{release}}, nítorí náà kì í ṣe ẹ̀yà tí Pollis tẹ̀jáde ní gbangba.",
+    "logKeyUnpinned": "Ẹ̀yà yìí kò gbẹ́kẹ̀lé kọ́kọ́rọ́ àkọsílẹ̀ gbangba kankan, nítorí náà a kò lè ṣàyẹ̀wò àkọsílẹ̀ náà.",
+    "logUnreachable": "A kò lè dé àkọsílẹ̀ gbangba náà. Tún gbìyànjú nígbà mìíràn.",
+    "buildUnreadable": "A kò lè ka àwọn fáìlì áàpù láti ṣàyẹ̀wò wọn.",
+    "buildNoFingerprint": "A ti tẹ {{release}} jáde, ṣùgbọ́n kò ní àmì ìdánimọ̀ kankan tí ìfisórí yìí lè fi ara rẹ̀ wé. Jẹ́rìísí ẹ̀yà yìí fúnra rẹ."
   }
 }

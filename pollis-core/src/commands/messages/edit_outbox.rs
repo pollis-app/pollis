@@ -30,7 +30,7 @@ pub(super) struct QueuedEdit {
 }
 
 fn not_signed_in() -> Error {
-    Error::Other(anyhow::anyhow!("Not signed in"))
+    Error::User(crate::error::UserError::NotSignedIn)
 }
 
 /// Store an edit — the first thing `edit_message` does, before any network.

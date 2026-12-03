@@ -19,6 +19,7 @@
 //!
 //! With `authed == None` (auth off) the role/identity checks are skipped.
 
+use crate::error::Refusal;
 use axum::{
     extract::State,
     response::{IntoResponse as _, Response},
@@ -1470,19 +1471,11 @@ pub async fn redeem_invite_link(
 /// The single rejection response: one status, one body, for every way a token
 /// can fail to be live.
 fn redeem_rejected() -> Response {
-    (
-        axum::http::StatusCode::FORBIDDEN,
-        axum::Json(serde_json::json!({ "error": "invite_invalid" })),
-    )
-        .into_response()
+    Refusal::InviteInvalid.into_response()
 }
 
 fn redeem_rate_limited() -> Response {
-    (
-        axum::http::StatusCode::TOO_MANY_REQUESTS,
-        axum::Json(serde_json::json!({ "error": "too_many_attempts" })),
-    )
-        .into_response()
+    Refusal::InviteTooManyAttempts.into_response()
 }
 
 /// What a presented token turned out to be, after the rate limit and every predicate.

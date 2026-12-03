@@ -113,7 +113,7 @@ pub async fn get_safety_number(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     let pin: Option<(Vec<u8>, i64)> = db
         .conn()
         .query_row(
@@ -154,7 +154,7 @@ pub async fn list_peer_verifications(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         let mut stmt = db.conn().prepare(
             "SELECT peer_user_id, account_id_pub, verified FROM contact_verification",
         )?;
@@ -216,7 +216,7 @@ pub async fn list_key_change_notices(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     key_change_notices_for(db.conn(), &peer_user_ids)
 }
 
@@ -255,7 +255,7 @@ pub async fn set_contact_verified(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     db.conn().execute(
         "INSERT INTO contact_verification \
            (peer_user_id, account_id_pub, identity_version, verified) \
@@ -285,7 +285,7 @@ pub async fn check_and_pin_account_key(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     let pinned: Option<Vec<u8>> = db
         .conn()
         .query_row(
@@ -366,7 +366,7 @@ pub async fn batch_check_and_pin_account_keys(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         let mut existing: std::collections::HashMap<String, Vec<u8>> =
             std::collections::HashMap::new();
         {

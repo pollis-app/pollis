@@ -47,6 +47,11 @@ const SECRET_KEYS = [
   "LIVEKIT_URL",
   // #1751: optional server-only base for the DS's own LiveKit calls; unset uses LIVEKIT_URL.
   "LIVEKIT_API_URL",
+  // #2311: DS-only key for the LiveKit room/participant pseudonyms (never on the
+  // LiveKit host), the retired one during a rotation, and the overlap's end.
+  "POLLIS_PSEUDONYM_KEY",
+  "POLLIS_PSEUDONYM_KEY_PREVIOUS",
+  "POLLIS_PSEUDONYM_OVERLAP_UNTIL",
   "R2_S3_ENDPOINT",
   "R2_ACCESS_KEY_ID",
   "R2_SECRET_KEY",

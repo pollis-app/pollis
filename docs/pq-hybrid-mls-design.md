@@ -1143,6 +1143,32 @@ fleet, that shortcut is gone: the next code-point change **is** a generation mig
 `welcome_ciphersuite` returning `None` for an unimplemented code point means "cannot join",
 never "fall back to classic". Do not read #668's in-place edit as a precedent.
 
+#### Moving to a registered code point (#2307)
+
+**Where it stands (2026-12-03).** The IANA MLS registry still lists no post-quantum suite.
+`draft-ietf-mls-pq-ciphersuites-08` (November 2026) proposes `0x0020` for
+`MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`, the suite Pollis runs as
+`0x0052`; until IANA assigns it, any number can still move. `scripts/openmls-upstream-check.mjs`
+(monthly, `.github/workflows/openmls-upstream.yml`, report-only) watches the registry for
+that suite name and the draft for a new revision, and flags both.
+
+**The plan, once IANA registers it.**
+1. Check the registered suite is byte-for-byte what `0x0052` does: KEM combiner and its
+   HPKE `DeriveKeyPair` (the copy pins hpke-rs 0.7's derivation, see
+   `patches/openmls-rust-crypto/Cargo.toml`), AEAD, hash, and ML-DSA-44 with an empty
+   context. If anything differs it is a new suite, not a renumbering.
+2. Move the openmls pin to a rev that implements it, as a migration (above), with the
+   hpke golden tests (`hpke_golden_group_from_hpke_rs_0_7_replays`) extended to it.
+3. Ship clients that can **join** the new code point (Welcome and KeyPackages) before any
+   group is born on it, exactly as §3.3 gated classic → hybrid: KeyPackages for both code
+   points are published, and births stay on `0x0052` until the oldest store build accepts
+   the new one.
+4. Then flip `CS_PQ` and let `migrate_to_current_suite_if_due` move every group by
+   successor generation (whitepaper §6.10): no member is stranded, history already
+   decrypted stays, and the DS orders `(conversation_id, generation, epoch)` as today.
+5. Retire `0x0052` births and KeyPackages once every lineage has moved; keep the read path
+   for persisted groups as #669 did for `0x0001`.
+
 ### 7.5 In-tree work (our side), verified against `origin/main`
 
 - **Suite plumbing (P1b — DONE):** the 31 references to `CS` / `.ciphersuite()` split far

@@ -1,0 +1,38 @@
+{
+  "about": "Reviewed differences between patches/openmls-* and upstream at the pinned rev (#2307). Regenerate with `node scripts/openmls-upstream-check.mjs --update-baseline` after reviewing them.",
+  "rev": "34222ef632c87df58baaa7614c8a72ac235c5f07",
+  "copies": {
+    "patches/openmls-rust-crypto": {
+      "Cargo.toml": {
+        "upstream": "c456d6a76a2a5fd71759dbe7ba1fd450e7f9c77bdc5c05b5587b8239165338a0",
+        "local": "9ff48ff7a3d384ac18421e218ecbeba787c3416384bef2b43947e6f93de79576"
+      },
+      "README.md": {
+        "upstream": "40c8a2082df8683a14fcb7861f1be983a85ff99d73e866a5ce2bc7319720e92b",
+        "local": "d24c9be5ac833f586300bbedc4e7da5f173ac020bd75ab06cc8095d5e6bfcaff"
+      },
+      "src/lib.rs": {
+        "upstream": "f58817ff70694be69b6912c2058dd9213e388274a7791c8bc8b1b299ea2797c8",
+        "local": "2e95e29aa8536a85931515ace1b9cfcc7601d5f881406c71682413d6afff98cc"
+      },
+      "src/provider.rs": {
+        "upstream": "f67a506a7d72a6d71d5703cf9a793167c3d63f4440aad89ba3dc2d849db84ceb",
+        "local": "7d22ed0c5a11e112663713abcde19ee5dbd7628fe2604493bf1df5d87d4f90e1"
+      }
+    },
+    "patches/openmls-basic-credential": {
+      "Cargo.toml": {
+        "upstream": "7b74ffec352c9bb8a9ac48c5f1797ab136f985da7a647845ed227972447887d8",
+        "local": "ae211f3f0d4c2374f84b46f4e18d96f2f9cce082fdf47d9801d25578222a9835"
+      },
+      "README.md": {
+        "upstream": "965f3a6f43290d2461caef53c7c09f29002321930a0ead55cfc7fddc6b1525df",
+        "local": "9d2aa24acb2babf29daa4c3fb65f48810e92e2c1472a0a423afa12f0ff86f51f"
+      },
+      "src/lib.rs": {
+        "upstream": "7e2185c9dc4b03956ef850dca2a5d6ec457c5037f2b73c41065474e1880b32a7",
+        "local": "78299635400ef88716af5d243ab0708ab998501f9034050806bafc736b1f1252"
+      }
+    }
+  }
+}

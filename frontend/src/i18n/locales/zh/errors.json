@@ -15,6 +15,45 @@
     "serverUnverified": "服务器无法验证此设备。请确认日期和时间设为自动，然后重试。",
     "serverRateLimited": "请求过多。请稍等片刻再试。",
     "serverUnavailable": "Pollis 服务器暂时不可用。请稍后再试。",
-    "serverRefused": "服务器未接受该请求。请重试。"
+    "serverRefused": "服务器未接受该请求。请重试。",
+    "emailRequired": "请输入邮箱地址。",
+    "emailChangeNotRequested": "此更改并非由此账户发起。请重新获取验证码。",
+    "linkCodeNotPollis": "这不是 Pollis 登录码。",
+    "linkCodeIncomplete": "此登录码不完整。",
+    "linkCodeDamaged": "此登录码已损坏。",
+    "linkCodeIsOffer": "此代码显示在想要登录的设备上。请改用已登录手机上的 Pollis 扫描它。",
+    "linkCodeIsLink": "此代码用于登录新设备。请在你正在登录的设备上输入它。",
+    "linkOfferExpired": "此代码已过期或已被使用。请让另一台设备显示新的代码。",
+    "linkCodeExpired": "此代码已过期或已被使用。请在另一台设备上显示新的代码。",
+    "linkTooManyAttempts": "尝试次数过多。请等待一分钟后重试。"
+  },
+  "server": {
+    "invalidCode": "验证码不正确。请检查后重试。",
+    "invalidCurrentCode": "发送到你当前邮箱的验证码不匹配。请检查后重试。",
+    "tooManyAttempts": "尝试次数过多。请重新获取验证码后再试。",
+    "emailTaken": "该邮箱已被其他账户使用。",
+    "linkLimit": "你打开的登录码过多。请等待几分钟后再试。",
+    "linkBusy": "Pollis 目前无法再显示登录码。请等待几分钟后再试。",
+    "linkInvalid": "该代码已过期或无效。请获取新的代码后重试。",
+    "pairingInvalid": "该配对请求已过期或无效。请重新开始配对。",
+    "pairingBusy": "Pollis 目前无法再接受配对请求。请等待几分钟后再试。",
+    "emojiQuota": "你已达到自定义表情的上限。",
+    "emojiShortcodeTaken": "此群组中的另一个表情已使用该名称。",
+    "historyTransferLimit": "复制消息历史的请求过多。请稍后再试。",
+    "inviteInvalid": "此邀请已失效。请索取新的邀请。"
+  },
+  "transparency": {
+    "logKeyUntrusted": "透明度日志使用了此版本不信任的密钥签名，因此其结果不可信。",
+    "logKeySetUnattributed": "透明度日志使用的签名密钥无法追溯到此版本信任的根，因此其结果不可信。",
+    "historyInvalid": "已发布的密钥历史未通过验证。",
+    "releaseLogInvalid": "已发布的版本历史未通过验证。",
+    "selfDifferentKey": "日志为你在版本 {{version}} 发布的密钥与此设备持有的不同。你的账户可能正被针对。",
+    "selfNewerKey": "日志发布的密钥版本（{{published}}）比此设备持有的（{{local}}）更新。你的密钥可能在你不知情的情况下被更改。",
+    "peerKeyAbsent": "你为此人保存的密钥不在已发布的日志中：服务器向你展示了一个从未发布的密钥。",
+    "buildNotAttested": "此版本的指纹不在 {{release}} 的已发布日志中，因此它不是 Pollis 公开发布的版本。",
+    "logKeyUnpinned": "此版本不信任任何透明度日志密钥，因此无法检查日志。",
+    "logUnreachable": "无法连接透明度日志。请稍后再试。",
+    "buildUnreadable": "无法读取此应用的文件进行检查。",
+    "buildNoFingerprint": "{{release}} 已发布，但没有可供此安装进行比对的指纹。请另行验证此版本。"
   }
 }

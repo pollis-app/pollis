@@ -158,6 +158,11 @@ jobs:
       - name: changelog-section unit tests
         run: node --test scripts/test-changelog-section.mjs
 
+      # #2307: the monthly openmls upstream check's pure pieces (no network), and
+      # that the reviewed copy baseline still matches the pin.
+      - name: openmls-upstream-check unit tests
+        run: node --test scripts/test-openmls-upstream-check.mjs
+
       # And that the same checker refuses a credential in a release build job's
       # environment. The account-wide R2 write key and the LiveKit API secret sat
       # in every build job's $GITHUB_ENV — readable by every build.rs, proc-macro,

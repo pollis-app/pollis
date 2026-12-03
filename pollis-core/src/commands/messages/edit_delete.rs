@@ -72,7 +72,7 @@ pub async fn delete_message(
     // Authorship comes from the LOCAL row; the envelope's `sender_id` is always the sealed sentinel (#607).
     let local_row: Option<(String, String)> = {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         db.conn()
             .query_row(
                 "SELECT sender_id, conversation_id FROM message WHERE id = ?1",
@@ -132,7 +132,7 @@ pub async fn delete_message(
         // Soft-delete locally; the admin may hold no row, and the tombstone propagates anyway.
         let attachments: Vec<AttachmentRef> = {
             let guard = state.local_db.lock().await;
-            let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
 
             let content: Option<String> = db.conn()
                 .query_row(
@@ -173,7 +173,7 @@ pub async fn delete_message(
     // Soft-delete the local row (the `[deleted]` placeholder recipients see) under one lock.
     let attachments: Vec<AttachmentRef> = {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
 
         let (content, link_preview): (Option<String>, Option<String>) = db.conn()
             .query_row(
@@ -287,7 +287,7 @@ pub async fn edit_message_as(
     // Ask "is there a group?": a failed encrypt can mean a staged commit (#1079), which must not rejoin.
     let needs_repair = {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         !crate::commands::mls::has_local_group(db.conn(), &mls_group_id)
     };
     if needs_repair {
@@ -351,7 +351,7 @@ async fn send_redaction_message(
     // Repair a missing local group via external join, as `edit_message` does.
     let needs_repair = {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         !crate::commands::mls::has_local_group(db.conn(), &mls_group_id)
     };
     if needs_repair {
@@ -628,7 +628,7 @@ async fn upload_edit_preview(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         let tx = db.conn().unchecked_transaction()?;
         tx.execute(
             "UPDATE outbox_edit SET link_preview = ?1 WHERE target_message_id = ?2 AND envelope_id = ?3",
@@ -725,7 +725,7 @@ pub async fn edit_message_with_preview(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         super::edit_outbox::enqueue_edit_with_preview_on(
             db.conn(),
             &conversation_id,
@@ -764,7 +764,7 @@ async fn edit_unsent(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")));
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn));
         db.and_then(|db| {
             super::edit_outbox::edit_unsent_on(
                 db.conn(),
@@ -814,7 +814,7 @@ pub(super) async fn post_edit(
 
     let needs_repair = {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         !crate::commands::mls::has_local_group(db.conn(), &mls_group_id)
     };
     if needs_repair {
@@ -882,7 +882,7 @@ pub(super) async fn post_edit(
     // Delivered: the row takes the new text now, and only now.
     let replaced = {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         super::edit_outbox::confirm_edit_on(db.conn(), edit, &sealed.sent_at)?
     };
     // #1987: the new thumbnail is held by the message; the one it replaced is not. Best-effort.

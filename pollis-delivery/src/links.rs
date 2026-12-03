@@ -18,15 +18,15 @@
 //! [`SessionScope::DeviceLink`]: crate::session::SessionScope::DeviceLink
 //! [`SessionScope::DeviceOffer`]: crate::session::SessionScope::DeviceOffer
 
+use crate::error::Refusal;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use axum::{
     body::Bytes,
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
     response::{IntoResponse, Response},
-    Json,
 };
 use pollis_device_cert::constant_time_eq;
 use sha2::{Digest, Sha256};
@@ -430,11 +430,7 @@ pub async fn create_link(State(state): State<AppState>, req: RawRequest) -> Resu
     }
     let now = crate::util::now_unix();
     if !state.links.create(&parsed.link_id, &actor, verifier, now) {
-        return Ok((
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(serde_json::json!({ "error": "too many open links" })),
-        )
-            .into_response());
+        return Ok(Refusal::LinkLimit.into_response());
     }
     Ok(ok_response::<CreateLinkBody>(CreateLinkResponse {
         expires_at: now.saturating_add(LINK_TTL_SECS) as i64,
@@ -497,11 +493,7 @@ pub async fn offer_link(State(state): State<AppState>, _headers: HeaderMap, body
     let device_name = clean_device_name(parsed.device_name);
     let now = crate::util::now_unix();
     if !state.links.offer(&parsed.link_id, verifier, &parsed.device_id, device_name, now) {
-        return (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(serde_json::json!({ "error": "cannot hold another sign-in code right now" })),
-        )
-            .into_response();
+        return Refusal::LinkBusy.into_response();
     }
     ok_response::<OfferLinkBody>(OfferLinkResponse { expires_at: now.saturating_add(OFFER_TTL_SECS) as i64 })
 }
@@ -633,12 +625,12 @@ async fn refuse_bot(state: &AppState, user_id: &str) -> Result<bool, AppError> {
 }
 
 fn refused() -> Response {
-    (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "invalid or expired link" }))).into_response()
+    Refusal::LinkInvalid.into_response()
 }
 
 fn internal(e: impl std::fmt::Display) -> Response {
     tracing::error!("link: internal error: {e}");
-    (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "error": "internal error" }))).into_response()
+    Refusal::Internal.into_response()
 }
 
 #[cfg(test)]

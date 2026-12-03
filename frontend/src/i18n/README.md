@@ -4,7 +4,9 @@
 `locales/<language>/<namespace>.json`. English is bundled into the entry chunk;
 every other language is its own local `locale-<lng>` chunk, loaded before it is
 shown (`languageLoader.ts`, #2186). The `mobile` namespace is not bundled on
-desktop. Change language only through `setLanguage` / `adoptUserLanguage`, never
+desktop, and `server` (the Delivery Service's emails, compiled into the DS by
+`pollis-delivery/src/email_copy.rs`) by neither app: translate it like any other
+namespace, keeping its `{{code}}` / `{{newEmail}}` placeholders. Change language only through `setLanguage` / `adoptUserLanguage`, never
 `i18n.changeLanguage` directly.
 
 Canonical article: [`.codesight/wiki/i18n.md`](../../../.codesight/wiki/i18n.md).
