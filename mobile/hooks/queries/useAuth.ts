@@ -2,6 +2,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { invoke } from "../../lib/native";
+import { activeLocale } from "../../i18n";
 import { endSession } from "../../lib/session";
 import { forgetDeviceKey } from "../../lib/deviceUnlock";
 import { appStore } from "../../stores/appStore";
@@ -44,7 +45,8 @@ export function useRequestOtp() {
     // Tactile feedback (#1286): lib/queryClient.ts plays it.
     meta: { haptic: {} },
     mutationFn: async (email: string) => {
-      await invoke("request_otp", { email });
+      // The app's language, so the Delivery Service writes the code's email in it (#1724).
+      await invoke("request_otp", { email, lang: activeLocale() });
     },
   });
 }

@@ -1,0 +1,16 @@
+{
+  "email": {
+    "signIn": {
+      "subject": "Kóòdù ìwọlé Pollis rẹ",
+      "body": "Kóòdù ìjẹ́rìísí rẹ ni: {{code}}\n\nKóòdù yìí yóò parí láàárín ìṣẹ́jú 10."
+    },
+    "changeChallenge": {
+      "subject": "Jẹ́rìísí ìyípadà ímeèlì lórí àkáǹtì Pollis rẹ",
+      "body": "Ẹnìkan béèrè láti yí àdírẹ́sì ímeèlì àkáǹtì Pollis rẹ padà láti èyí sí òmíràn.\n\nLáti fọwọ́ sí i, tẹ kóòdù yìí sínú Pollis: {{code}}\n\nYóò parí láàárín ìṣẹ́jú 10.\n\nTí kì í bá ṣe ìwọ, MÁ ṢE tẹ kóòdù náà. Ẹnìkan ní àǹfààní sí ọ̀kan nínú àwọn ẹ̀rọ rẹ — fagilé ẹ̀rọ náà láti inú Ètò lórí ẹ̀rọ tí o ṣì ń darí, kí o sì kàn sí support@pollis.com."
+    },
+    "changeNotice": {
+      "subject": "A ti yí àdírẹ́sì ímeèlì àkáǹtì Pollis rẹ padà",
+      "body": "A ti yí àdírẹ́sì ímeèlì àkáǹtì Pollis rẹ padà sí {{newEmail}}.\n\nTí ìwọ ni, kò sí ohun mìíràn tí o nílò láti ṣe.\n\nTí kì í bá ṣe ìwọ, ẹnìkan ní àǹfààní sí ọ̀kan nínú àwọn ẹ̀rọ rẹ. Fagilé ẹ̀rọ náà láti inú Ètò lórí ẹ̀rọ tí o ṣì ń darí, kí o sì kàn sí support@pollis.com."
+    }
+  }
+}

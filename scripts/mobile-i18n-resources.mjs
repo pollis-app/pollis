@@ -9,6 +9,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const LOCALES_DIR = join(ROOT, "frontend/src/i18n/locales");
 export const OUTPUT_PATH = join(ROOT, "mobile/i18n/resources.ts");
 
+/** Namespaces no app loads: `server` is the Delivery Service's email copy, compiled into it. */
+export const SERVER_ONLY_NAMESPACES = ["server"];
+
 /** `{ en: ["auth", "chat", …], … }`, both levels sorted. */
 export function listCatalogues(localesDir = LOCALES_DIR) {
   const out = {};
@@ -18,6 +21,7 @@ export function listCatalogues(localesDir = LOCALES_DIR) {
     }
     out[code] = readdirSync(join(localesDir, code))
       .filter((f) => f.endsWith(".json"))
+      .filter((f) => !SERVER_ONLY_NAMESPACES.includes(f.replace(/\.json$/, "")))
       .map((f) => f.replace(/\.json$/, ""))
       .sort();
   }
