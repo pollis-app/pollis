@@ -1,0 +1,16 @@
+{
+  "email": {
+    "signIn": {
+      "subject": "Msimbo wako wa kuingia kwenye Pollis",
+      "body": "Msimbo wako wa uthibitisho ni: {{code}}\n\nMsimbo huu utaisha muda baada ya dakika 10."
+    },
+    "changeChallenge": {
+      "subject": "Thibitisha mabadiliko ya barua pepe kwenye akaunti yako ya Pollis",
+      "body": "Mtu ameomba kubadilisha anwani ya barua pepe ya akaunti yako ya Pollis kutoka hii kwenda nyingine.\n\nIli kuidhinisha, weka msimbo huu kwenye Pollis: {{code}}\n\nUtaisha muda baada ya dakika 10.\n\nIkiwa si wewe, USIWEKE msimbo huu. Mtu anaweza kufikia mojawapo ya vifaa vyako — batilisha kifaa hicho kupitia Mipangilio kwenye kifaa ambacho bado unakidhibiti, kisha wasiliana na support@pollis.com."
+    },
+    "changeNotice": {
+      "subject": "Anwani ya barua pepe ya akaunti yako ya Pollis imebadilishwa",
+      "body": "Anwani ya barua pepe ya akaunti yako ya Pollis imebadilishwa kuwa {{newEmail}}.\n\nIkiwa ni wewe, hakuna kingine kinachohitajika.\n\nIkiwa si wewe, mtu anaweza kufikia mojawapo ya vifaa vyako. Batilisha kifaa hicho kupitia Mipangilio kwenye kifaa ambacho bado unakidhibiti, kisha wasiliana na support@pollis.com."
+    }
+  }
+}

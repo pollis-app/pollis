@@ -1,6 +1,6 @@
 {
   "boundary": {
-    "instruction": "애플리케이션을 다시 시작하세요.",
+    "instruction": "앱을 다시 시작하세요.",
     "message": "예기치 않은 오류가 발생했습니다.",
     "restart": "다시 시작",
     "tag": "치명적 오류",
@@ -16,5 +16,20 @@
     "serverRateLimited": "요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
     "serverUnavailable": "지금은 Pollis 서버를 사용할 수 없습니다. 잠시 후 다시 시도하세요.",
     "serverRefused": "서버가 해당 요청을 받아들이지 않았습니다. 다시 시도하세요."
+  },
+  "server": {
+    "invalidCode": "코드가 올바르지 않습니다. 확인하고 다시 시도하세요.",
+    "invalidCurrentCode": "현재 이메일 주소로 보낸 코드가 일치하지 않습니다. 확인하고 다시 시도하세요.",
+    "tooManyAttempts": "시도 횟수가 너무 많습니다. 새 코드를 요청하고 다시 시도하세요.",
+    "emailTaken": "이 이메일 주소는 이미 다른 계정에서 사용 중입니다.",
+    "linkLimit": "열려 있는 로그인 코드가 너무 많습니다. 몇 분 후에 다시 시도하세요.",
+    "linkBusy": "지금은 Pollis에서 로그인 코드를 더 표시할 수 없습니다. 몇 분 후에 다시 시도하세요.",
+    "linkInvalid": "코드가 만료되었거나 유효하지 않습니다. 새 코드를 받아 다시 시도하세요.",
+    "pairingInvalid": "페어링 요청이 만료되었거나 유효하지 않습니다. 페어링을 다시 시작하세요.",
+    "pairingBusy": "지금은 Pollis에서 페어링 요청을 더 받을 수 없습니다. 몇 분 후에 다시 시도하세요.",
+    "emojiQuota": "사용자 지정 이모지 한도에 도달했습니다.",
+    "emojiShortcodeTaken": "이 그룹의 다른 이모지가 이미 그 이름을 사용하고 있습니다.",
+    "historyTransferLimit": "메시지 기록 복사 요청이 너무 많습니다. 나중에 다시 시도하세요.",
+    "inviteInvalid": "이 초대는 더 이상 유효하지 않습니다. 새 초대를 요청하세요."
   }
 }

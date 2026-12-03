@@ -29,12 +29,12 @@
 //! Through the account-deletion path ([`delete_bot_in_tx`]), users row first
 //! (the schema's delete order). Group teardown deletes a group's bots the same way.
 
+use crate::error::Refusal;
 use axum::{
     body::Bytes,
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
     response::{IntoResponse, Response},
-    Json,
 };
 use libsql::Connection;
 use pollis_device_cert::constant_time_eq;
@@ -180,12 +180,11 @@ fn internal(e: impl Into<anyhow::Error>) -> Response {
 }
 
 fn conflict(msg: &str) -> Response {
-    (StatusCode::CONFLICT, Json(serde_json::json!({ "error": msg }))).into_response()
+    Refusal::Conflict(msg.to_string()).into_response()
 }
 
 fn refused() -> Response {
-    (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "invalid or expired pairing request" })))
-        .into_response()
+    Refusal::PairingInvalid.into_response()
 }
 
 /// The verified `(user_id, device_id)`. Every bot endpoint that records or
@@ -246,11 +245,7 @@ pub async fn pairing_request(State(state): State<AppState>, _headers: HeaderMap,
             ok_response::<BotPairingRequestBody>(BotPairingRequestResponse { request_id, expires_at })
         }
         Ok(PairingRequestOutcome::Invalid(why)) => bad_request(why),
-        Ok(PairingRequestOutcome::Full) => (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(serde_json::json!({ "error": "cannot hold another pairing request right now" })),
-        )
-            .into_response(),
+        Ok(PairingRequestOutcome::Full) => Refusal::PairingBusy.into_response(),
         Ok(PairingRequestOutcome::CodeTaken) => conflict("code_taken"),
         Err(e) => internal(e),
     }

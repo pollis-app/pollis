@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { Pressable, View } from "react-native";
 import { Text } from "../Text";
 import { useTranslation } from "react-i18next";
@@ -44,9 +45,7 @@ export function SearchResultRow({
     <Pressable
       testID={`row-message-${result.message_id}`}
       accessibilityRole="button"
-      accessibilityLabel={[sender, snippet.text, where, when]
-        .filter(Boolean)
-        .join(", ")}
+      accessibilityLabel={joinList(sender, snippet.text, where, when)}
       onPress={onPress}
       style={({ pressed }) => ({
         flexDirection: "row",

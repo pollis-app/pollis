@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { View } from "react-native";
 import { Text } from "../Text";
 import { Icon } from "../icons";
@@ -79,7 +80,7 @@ export function ReadOnlyField({
     <View
       testID={testID}
       accessible
-      accessibilityLabel={`${accessibilityLabel}, ${value}`}
+      accessibilityLabel={joinList(accessibilityLabel, value)}
       style={{
         flexDirection: "row",
         alignItems: "center",

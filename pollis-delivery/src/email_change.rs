@@ -12,14 +12,13 @@
 //!
 //! Step 2 requires the verifying `authed` to be step 1's requester; the email binds from the signature.
 
+use crate::error::Refusal;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use axum::{
     extract::State,
-    http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 
 use crate::error::{AppError, AuthRejection};
@@ -67,6 +66,7 @@ impl EmailChangeStore {
         requester: &str,
         new_email: &str,
         current_email: Option<&str>,
+        lang: Option<&str>,
     ) -> anyhow::Result<()> {
         {
             let mut g = self
@@ -75,7 +75,7 @@ impl EmailChangeStore {
                 .expect("email-change requesters mutex poisoned");
             g.insert(normalize_email(new_email), requester.to_string());
         }
-        process_request_otp(conn, &self.otp, cfg, new_email).await?;
+        process_request_otp(conn, &self.otp, cfg, new_email, lang).await?;
         if let Some(current) = current_email {
             process_request_otp_for(
                 conn,
@@ -83,6 +83,7 @@ impl EmailChangeStore {
                 cfg,
                 current,
                 crate::otp::OtpPurpose::EmailChangeChallenge,
+                lang,
             )
             .await?;
         }
@@ -160,6 +161,7 @@ pub async fn request_email_change_otp(
                 &requester,
                 &new_email,
                 current_email.as_deref(),
+                parsed.lang.as_deref(),
             )
             .await
         {
@@ -215,6 +217,7 @@ pub async fn verify_email_change(
         &parsed.new_email,
         &parsed.code,
         parsed.current_code.as_deref(),
+        parsed.lang.as_deref(),
     )
     .await
     {
@@ -224,6 +227,7 @@ pub async fn verify_email_change(
 }
 
 /// Validate the OTP + requester binding, then swap `users.email`; shared with the harness.
+#[allow(clippy::too_many_arguments)]
 pub async fn apply_verify_email_change(
     conn: &libsql::Connection,
     store: &EmailChangeStore,
@@ -232,6 +236,7 @@ pub async fn apply_verify_email_change(
     new_email: &str,
     code: &str,
     current_code: Option<&str>,
+    lang: Option<&str>,
 ) -> anyhow::Result<EmailChangeOutcome> {
     // Canonical form, as the OTP store and `users.email` (#1088) hold it.
     let canonical = normalize_email(new_email);
@@ -332,7 +337,7 @@ pub async fn apply_verify_email_change(
             tracing::warn!(error = %e, "email change: failed to record the security event");
         }
         if let Some(key) = &cfg.resend_api_key {
-            if let Err(e) = crate::otp::send_email_change_notice(key, old, trimmed).await {
+            if let Err(e) = crate::otp::send_email_change_notice(key, old, trimmed, lang).await {
                 tracing::warn!(error = %e, "email change: failed to notify the old address");
             }
         }
@@ -380,26 +385,10 @@ pub fn email_change_response(outcome: EmailChangeOutcome) -> Response {
         EmailChangeOutcome::Updated { username } => crate::writes::ok_response::<
             VerifyEmailChangeBody,
         >(pollis_api::email_change::EmailChanged::Ok { username }),
-        EmailChangeOutcome::InvalidCode => (
-            StatusCode::UNAUTHORIZED,
-            Json(serde_json::json!({ "error": "invalid code" })),
-        )
-            .into_response(),
-        EmailChangeOutcome::InvalidCurrentCode => (
-            StatusCode::UNAUTHORIZED,
-            Json(serde_json::json!({ "error": "invalid current-address code" })),
-        )
-            .into_response(),
-        EmailChangeOutcome::LockedOut => (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(serde_json::json!({ "error": "too many attempts" })),
-        )
-            .into_response(),
+        EmailChangeOutcome::InvalidCode => Refusal::InvalidCode.into_response(),
+        EmailChangeOutcome::InvalidCurrentCode => Refusal::InvalidCurrentCode.into_response(),
+        EmailChangeOutcome::LockedOut => Refusal::TooManyAttempts.into_response(),
         EmailChangeOutcome::Mismatch => AuthRejection::Forbidden.into_response(),
-        EmailChangeOutcome::EmailTaken => (
-            StatusCode::CONFLICT,
-            Json(serde_json::json!({ "error": "email already in use" })),
-        )
-            .into_response(),
+        EmailChangeOutcome::EmailTaken => Refusal::EmailTaken.into_response(),
     }
 }

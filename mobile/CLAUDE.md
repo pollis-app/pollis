@@ -99,6 +99,13 @@ Rules that are easy to get wrong here:
   redesign. Where an uppercase string is genuinely needed (an acronym), use
   `upper(t(...))`, never `.toUpperCase()` on translated text
   (locale-invariant casing is wrong in Turkish and a no-op in Arabic).
+- **Never glue translated parts with English punctuation** (`` `${a}, ${b}` ``,
+  `.join(", ")`) in a spoken label or a visible list. An action on a target is
+  one translated template with a placeholder (`mobile:group.requests.approveA11y`,
+  "Approve request from {{handle}}"); descriptive parts go through `joinList`
+  (`i18n/list.ts`), which uses `mobile:a11y.listSeparator` ("، " in Arabic
+  script, "、" in Japanese). Hermes has no `Intl.ListFormat`, so the separator
+  is copy. `tests/list-join.test.ts` fails on a new glued literal.
 - **`Text` comes from `components/Text.tsx`, never from `react-native`**
   (#1941). It sets `lineBreakStrategyIOS="hangul-word"`, without which iOS
   breaks Korean lines between syllables inside a word; it only changes how
@@ -116,6 +123,12 @@ Rules that are easy to get wrong here:
   Yoga mirrors flex layout and `left/right` positioning on its own; what it
   cannot mirror is a glyph, so `components/icons.tsx` flips only the icons
   that encode direction (`back`, `fwd`, the arrows).
+- **Hermes has no `Intl.PluralRules` or `Intl.ListFormat`** (only Collator,
+  DateTimeFormat, NumberFormat). `i18n/pluralRules.ts` supplies `PluralRules`
+  from the CLDR rules of every catalogue language, installed in `i18n/index.ts`
+  before i18next initialises; without it i18next knows only `one`/`other`
+  (`tests/plural-rules.test.ts` checks each rule against Node's ICU). Never
+  call `Intl.ListFormat` or another missing `Intl` API.
 - **Emoji search is localized** through the CLDR annotations the generator
   emits under `components/emoji/annotations/` (#901); `useEmojiAnnotations`
   loads the active locale's table and English's. Only English is a module; every
@@ -626,7 +639,7 @@ puts `data`. What it shows:
 | ok, mode `full` | title = sender (group: "sender · conversation"), body = preview or a localised placeholder for `body_key`, `threadIdentifier` = conversation id, and a Messages-style communication notification with the app's letter avatar (a circle for the sender, a rounded square for a group) |
 | ok, mode `name` | the same title, body "Sent a message" |
 | ok, mode `none`, nothing new, or every item muted | localised "New message / You have a new message" |
-| `ok:false` (not logged in, lock busy, timeout, …), no App Group, `serviceExtensionTimeWillExpire` | the push exactly as it arrived |
+| `ok:false` (not logged in, lock busy, timeout, …), no App Group, `serviceExtensionTimeWillExpire` | the same localised "New message" (never the DS's English text as it arrived) |
 
 A muted item still gets the generic text, not silence: dropping a push needs
 Apple's `com.apple.developer.usernotifications.filtering` entitlement, which we
@@ -637,7 +650,7 @@ any. `userInfo` is never touched, so a tap routes by `h` exactly as before and
 #1508 still finds the notification by `data.h`. Rich content starts only
 after the first PIN unlock on a build that has the extension, because that
 unlock escrows the DB key for the extension (pollis-core). Until then the fetch
-fails and the push shows as it arrived. Strings come from
+fails and the localised generic text shows. Strings come from
 `mobile:push.*` in the shared catalogues (the same keys as the Android handler); the plugin writes
 `<lproj>/Localizable.strings` at prebuild, so the extension follows the iOS
 language, not the in-app choice.
@@ -745,8 +758,11 @@ work both extensions share is `plugins/iosExtensionTarget.js` (one embed phase h
   extension calls `pollis_share_suspend(20000)` inside `performExpiringActivity` (sends finish or
   park, `state.lock` released, database closed) and `pollis_share_resume` when it returns;
   `pollis_share_close` always runs before the request completes or is cancelled.
-- **Copy** is `mobile:share.*`, written per `.lproj` as Localizable.strings at prebuild
-  (plurals as `_one` / `_other`, picked in `ShareStrings.swift`).
+- **Copy** is `mobile:share.*`, written per `.lproj` as Localizable.strings at prebuild. Plural
+  families go to a Localizable.stringsdict beside it, keyed by the family name, carrying exactly
+  the language's CLDR categories (Arabic six, Russian four, Japanese `other`); `ShareStrings.plural`
+  formats with the strings language's locale, so iOS picks the form. A share plural may
+  interpolate only `{{count}}` (the plugin refuses anything else).
 - **Logs** are outcomes only, subsystem `com.pollis.ios.Share`.
 
 **Developer portal, once, before a store build carries it** (team `8JT3WH45NZ`):

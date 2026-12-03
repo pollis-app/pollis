@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, View, type TextInput } from "react-native";
 import { Text } from "../../components/Text";
@@ -225,7 +226,7 @@ function Self() {
               testID="row-self-preferences"
               glyph={<Icon.appearance size={GLYPH} color={semantic.text} />}
               name={appearanceName}
-              accessibilityLabel={`${appearanceName}, ${accentName}`}
+              accessibilityLabel={joinList(appearanceName, accentName)}
               end={
                 <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
                   <View

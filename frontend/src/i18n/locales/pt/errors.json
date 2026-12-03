@@ -17,5 +17,20 @@
     "serverRateLimited": "Pedidos demais. Aguarde um momento e tente novamente.",
     "serverUnavailable": "O servidor do Pollis não está disponível agora. Tente novamente em instantes.",
     "serverRefused": "O servidor não aceitou esse pedido. Tente novamente."
+  },
+  "server": {
+    "invalidCode": "Esse código não está correto. Verifique-o e tente novamente.",
+    "invalidCurrentCode": "O código enviado para o seu endereço de email atual não corresponde. Verifique-o e tente novamente.",
+    "tooManyAttempts": "Demasiadas tentativas. Peça um novo código e tente novamente.",
+    "emailTaken": "Esse endereço de email já é usado por outra conta.",
+    "linkLimit": "Tem demasiados códigos de início de sessão abertos. Aguarde alguns minutos e tente novamente.",
+    "linkBusy": "O Pollis não consegue mostrar outro código de início de sessão neste momento. Aguarde alguns minutos e tente novamente.",
+    "linkInvalid": "Esse código expirou ou não é válido. Obtenha um novo e tente novamente.",
+    "pairingInvalid": "Esse pedido de emparelhamento expirou ou não é válido. Comece o emparelhamento de novo.",
+    "pairingBusy": "O Pollis não consegue aceitar outro pedido de emparelhamento neste momento. Aguarde alguns minutos e tente novamente.",
+    "emojiQuota": "Atingiu o seu limite de emojis personalizados.",
+    "emojiShortcodeTaken": "Outro emoji deste grupo já usa esse nome.",
+    "historyTransferLimit": "Demasiados pedidos para copiar o histórico de mensagens. Tente mais tarde.",
+    "inviteInvalid": "Este convite já não é válido. Peça um novo."
   }
 }

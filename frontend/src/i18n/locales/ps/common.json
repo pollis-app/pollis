@@ -65,7 +65,7 @@
   },
   "composer": {
     "addAttachment": "ضمیمه ورزیاته کړئ",
-    "allMentionHint": "په دې چینل کې هرچا ته خبر ورکوي",
+    "allMentionHint": "په دې چینل کې هرچا ته خبرتیا لېږي",
     "filePickerTitle": "فایلونه ورزیات کړئ",
     "inputLabel": "د پیغام لیکلو ځای",
     "placeholder": "پیغام ولیکئ…",

@@ -104,6 +104,7 @@ on:
       - 'pollis-delivery/worker/**'
       - 'pollis-delivery/worker-tests/**'
       - 'pollis-delivery/wrangler.*.jsonc'
+      - 'pollis-delivery/src/error.rs'
       - '.github/workflows/mobile-ota-release.yml'
       - '.github/workflows/mobile-apk-release.yml'
       - '.github/workflows/mobile-core-check.yml'
@@ -212,6 +213,8 @@ jobs:
               - 'pollis-delivery/wrangler.*.jsonc'
               - '.github/workflows/mobile-ota-release.yml'
               - '.github/workflows/mobile-apk-release.yml'
+              # The DS refusal codes the bridge's error mapping covers (#2331).
+              - 'pollis-delivery/src/error.rs'
       - name: Detect app changes (mobile/ minus what never ships)
         id: app
         if: ${{ github.event_name == 'pull_request' }}

@@ -586,7 +586,8 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
         }
         "request_otp" => {
             let email: String = arg(&args, "email")?;
-            auth::request_otp(&state()?, email).await?;
+            let lang: Option<String> = arg_opt(&args, "lang")?;
+            auth::request_otp(&state()?, email, lang).await?;
             ok(())
         }
         "verify_otp" => {
@@ -617,7 +618,8 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
         "request_email_change_otp" => {
             let user_id: String = arg(&args, "userId")?;
             let new_email: String = arg(&args, "newEmail")?;
-            auth::request_email_change_otp(&state()?, user_id, new_email).await?;
+            let lang: Option<String> = arg_opt(&args, "lang")?;
+            auth::request_email_change_otp(&state()?, user_id, new_email, lang).await?;
             ok(())
         }
         "verify_email_change" => {
@@ -625,7 +627,8 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let new_email: String = arg(&args, "newEmail")?;
             let code: String = arg(&args, "code")?;
             let current_code: String = arg(&args, "currentCode")?;
-            auth::verify_email_change(&state()?, user_id, new_email, code, current_code).await?;
+            let lang: Option<String> = arg_opt(&args, "lang")?;
+            auth::verify_email_change(&state()?, user_id, new_email, code, current_code, lang).await?;
             ok(())
         }
         "start_device_enrollment" => {

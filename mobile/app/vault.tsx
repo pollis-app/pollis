@@ -1,5 +1,6 @@
 // The Vault (#1316): a chat with yourself, synced to every enrolled device; port of desktop's Vault.tsx.
 
+import { joinList } from "../i18n/list";
 import { useCallback, useMemo, useState } from "react";
 import { FlatList, View } from "react-native";
 import { Text } from "../components/Text";
@@ -384,7 +385,7 @@ function VaultScreen() {
 
       {actionTarget && actionParsed ? (
         <VaultEntrySheet
-          quote={actionParsed.text || actionParsed.attachments.map((a) => a.filename).join(", ")}
+          quote={actionParsed.text || joinList(...actionParsed.attachments.map((a) => a.filename))}
           quoteTime={`${dayLabel(entryTime(actionTarget))} · ${timeLabel(entryTime(actionTarget))}`}
           pinned={actionTarget.pinned}
           queued={actionTarget.send_state !== undefined}
