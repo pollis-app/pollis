@@ -60,7 +60,7 @@ test("security-looking upstream subjects are flagged, including private-fork mer
   }
 });
 
-// The situation this checker exists for (found on its first run, 2026-12-03): advisories
+// The situation this checker exists for: advisories
 // published against openmls after the rev Pollis pins. Every one of them must be flagged.
 test("advisories published after the pinned rev are flagged; older ones are not", () => {
   const pinDate = "2026-07-23T12:06:40+02:00";
