@@ -89,9 +89,7 @@ pub async fn delete_message(
             match crate::commands::ds_reads::message_conversation(state, &message_id).await? {
                 Some(cid) => (String::new(), cid),
                 None => {
-                    return Err(crate::error::Error::Other(anyhow::anyhow!(
-                        "Message not found"
-                    )));
+                    return Err(crate::error::Error::UserDetail(crate::error::UserError::MessageUnavailable, "Message not found".into()));
                 }
             }
         }
@@ -104,19 +102,13 @@ pub async fn delete_message(
         let role =
             crate::commands::ds_reads::group_role(state, &conversation_id, &user_id).await?;
         if !role.exists {
-            return Err(crate::error::Error::Other(anyhow::anyhow!(
-                "only the sender can delete this message"
-            )));
+            return Err(crate::error::Error::UserDetail(crate::error::UserError::SenderOnlyDelete, "only the sender can delete this message".into()));
         }
         if !role.authorized {
-            return Err(crate::error::Error::Other(anyhow::anyhow!(
-                crate::commands::groups::authz::NOT_A_MEMBER
-            )));
+            return Err(crate::error::Error::User(crate::error::UserError::NotGroupMember));
         }
         if role.role.as_deref() != Some("admin") {
-            return Err(crate::error::Error::Other(anyhow::anyhow!(
-                "only group admins can delete other members' messages"
-            )));
+            return Err(crate::error::Error::UserDetail(crate::error::UserError::GroupAdminOnly, "only group admins can delete other members' messages".into()));
         }
         // The resolved group id, so the nudge addresses the group the check ran against.
         let group_id = role.group_id.clone();
@@ -193,9 +185,7 @@ pub async fn delete_message(
         )?;
 
         if rows_affected == 0 {
-            return Err(crate::error::Error::Other(anyhow::anyhow!(
-                "Message not found or you are not the sender"
-            )));
+            return Err(crate::error::Error::UserDetail(crate::error::UserError::MessageUnavailable, "Message not found or you are not the sender".into()));
         }
 
         let mut refs = parse_attachment_refs(&content.unwrap_or_default());

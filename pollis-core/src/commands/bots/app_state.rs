@@ -117,7 +117,7 @@ pub async fn app_state_keys(state: &Arc<AppState>, installation_id: &str) -> Res
     let guard = state.unlock.lock().await;
     let unlock = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("bot installation is not active")))?;
+        .ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
     Ok(AppStateKeys::derive(&unlock.account_id_key, installation_id))
 }
 

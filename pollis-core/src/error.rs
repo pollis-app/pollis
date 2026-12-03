@@ -55,6 +55,12 @@ pub enum Error {
     #[error("{}", .0.english())]
     User(UserError),
 
+    /// A [`UserError`] whose English says more than the code (the action an admin may take,
+    /// which of several "not found" cases). `Display` is the English, unchanged from before
+    /// the code existed; the apps word the code.
+    #[error("{1}")]
+    UserDetail(UserError, String),
+
     #[error("{0}")]
     Other(#[from] anyhow::Error),
 }
@@ -71,6 +77,7 @@ impl Error {
     pub fn wire(&self) -> String {
         match self {
             Error::User(e) => format!("{USER_ERROR_PREFIX}{}: {}", e.code(), e.english()),
+            Error::UserDetail(e, english) => format!("{USER_ERROR_PREFIX}{}: {english}", e.code()),
             other => other.to_string(),
         }
     }
@@ -129,6 +136,64 @@ pub enum UserError {
     LinkTooManyAttempts,
     /// A command that needs a signed-in user ran without one.
     NotSignedIn,
+    /// Copying history: the source and the destination are the same device.
+    HistorySelfCopy,
+    /// Copying history: the other device is not a verified device of this account.
+    HistoryDeviceUnverified,
+    /// Copying history: a copy to this device is already under way.
+    HistoryAlreadyCopying,
+    /// Copying history: the other device is gone (revoked or signed out).
+    HistoryDeviceGone,
+    /// Copying history: the source device refused the request.
+    HistoryRefused,
+    /// Copying history: the request was already approved, refused or withdrawn.
+    HistoryNotWaiting,
+    /// Copying history: approving needs the PIN.
+    HistoryPinRequired,
+    /// Copying history: the request expired.
+    HistoryExpired,
+    /// Copying history: the account's request budget is spent.
+    HistoryTooMany,
+    /// Copying history: no transfer with that id on this device.
+    HistoryNotFound,
+    /// The caller is not (or no longer) in the group.
+    NotGroupMember,
+    /// The person an action targets is not in the group.
+    TargetNotGroupMember,
+    /// An admin-only action by a member; the English names the action.
+    GroupAdminOnly,
+    /// Deleting someone else's message in a DM.
+    SenderOnlyDelete,
+    /// The message is gone, deleted, or not the caller's to change.
+    MessageUnavailable,
+    /// A DM with no one but the caller.
+    DmWithSelf,
+    /// The channel no longer exists.
+    ChannelGone,
+    /// The group no longer exists.
+    GroupGone,
+    /// A group-alias update that changes nothing.
+    NothingToChange,
+    /// Editing a message still in the outbox.
+    MessageNotSentYet,
+    /// Pinning a message this device cannot read (yet).
+    PinUnavailable,
+    /// Saving a Vault entry with no text and no file.
+    VaultEntryEmpty,
+    /// The Vault entry no longer exists.
+    VaultEntryGone,
+    /// The bot is gone from the group (or the caller does not administer it).
+    BotGone,
+    /// The bot host is gone.
+    BotHostGone,
+    /// The bot's installation in this group is not active.
+    BotInactive,
+    /// An empty image file (profile picture, custom emoji).
+    ImageEmpty,
+    /// An image over the size limit (profile picture, custom emoji).
+    ImageTooLarge,
+    /// An image that cannot be read: unknown or unsupported format, no frames, zero size.
+    ImageUnreadable,
 }
 
 impl UserError {
@@ -150,6 +215,35 @@ impl UserError {
             UserError::LinkOfferLimit => "link_offer_limit",
             UserError::LinkTooManyAttempts => "link_too_many_attempts",
             UserError::NotSignedIn => "not_signed_in",
+            UserError::HistorySelfCopy => "history_self_copy",
+            UserError::HistoryDeviceUnverified => "history_device_unverified",
+            UserError::HistoryAlreadyCopying => "history_already_copying",
+            UserError::HistoryDeviceGone => "history_device_gone",
+            UserError::HistoryRefused => "history_refused",
+            UserError::HistoryNotWaiting => "history_not_waiting",
+            UserError::HistoryPinRequired => "history_pin_required",
+            UserError::HistoryExpired => "history_expired",
+            UserError::HistoryTooMany => "history_too_many",
+            UserError::HistoryNotFound => "history_not_found",
+            UserError::NotGroupMember => "not_group_member",
+            UserError::TargetNotGroupMember => "target_not_group_member",
+            UserError::GroupAdminOnly => "group_admin_only",
+            UserError::SenderOnlyDelete => "sender_only_delete",
+            UserError::MessageUnavailable => "message_unavailable",
+            UserError::DmWithSelf => "dm_with_self",
+            UserError::ChannelGone => "channel_gone",
+            UserError::GroupGone => "group_gone",
+            UserError::NothingToChange => "nothing_to_change",
+            UserError::MessageNotSentYet => "message_not_sent_yet",
+            UserError::PinUnavailable => "pin_unavailable",
+            UserError::VaultEntryEmpty => "vault_entry_empty",
+            UserError::VaultEntryGone => "vault_entry_gone",
+            UserError::BotGone => "bot_gone",
+            UserError::BotHostGone => "bot_host_gone",
+            UserError::BotInactive => "bot_inactive",
+            UserError::ImageEmpty => "image_empty",
+            UserError::ImageTooLarge => "image_too_large",
+            UserError::ImageUnreadable => "image_unreadable",
         }
     }
 
@@ -184,6 +278,35 @@ impl UserError {
             UserError::LinkOfferLimit => "Too many sign-in codes. Wait a minute and try again.",
             UserError::LinkTooManyAttempts => "Too many attempts. Wait a minute and try again.",
             UserError::NotSignedIn => "Not signed in",
+            UserError::HistorySelfCopy => "A device can't copy history from itself.",
+            UserError::HistoryDeviceUnverified => "That device can't be verified as one of yours.",
+            UserError::HistoryAlreadyCopying => "History is already being copied to this device.",
+            UserError::HistoryDeviceGone => "That device is no longer available.",
+            UserError::HistoryRefused => "The request was refused.",
+            UserError::HistoryNotWaiting => "This request is no longer waiting for approval.",
+            UserError::HistoryPinRequired => "Enter your PIN to approve.",
+            UserError::HistoryExpired => "This request expired.",
+            UserError::HistoryTooMany => "Too many requests — try again.",
+            UserError::HistoryNotFound => "No such transfer.",
+            UserError::NotGroupMember => "you are not a member of this group",
+            UserError::TargetNotGroupMember => "user is not a member of this group",
+            UserError::GroupAdminOnly => "only group admins can do that",
+            UserError::SenderOnlyDelete => "only the sender can delete this message",
+            UserError::MessageUnavailable => "Message not found",
+            UserError::DmWithSelf => "cannot create a DM with only yourself",
+            UserError::ChannelGone => "channel not found",
+            UserError::GroupGone => "group not found",
+            UserError::NothingToChange => "nothing to change",
+            UserError::MessageNotSentYet => "message has not been sent yet",
+            UserError::PinUnavailable => "message not available to pin",
+            UserError::VaultEntryEmpty => "vault entry is empty",
+            UserError::VaultEntryGone => "vault entry not found",
+            UserError::BotGone => "no bot with that id in this group",
+            UserError::BotHostGone => "no such host for this bot",
+            UserError::BotInactive => "bot installation is not active",
+            UserError::ImageEmpty => "image file is empty",
+            UserError::ImageTooLarge => "that image is too large",
+            UserError::ImageUnreadable => "could not decode that image",
         }
     }
 }
@@ -194,7 +317,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 16] = [
+    const ALL: [UserError; 45] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
@@ -211,6 +334,35 @@ mod user_error_tests {
         UserError::LinkOfferLimit,
         UserError::LinkTooManyAttempts,
         UserError::NotSignedIn,
+        UserError::HistorySelfCopy,
+        UserError::HistoryDeviceUnverified,
+        UserError::HistoryAlreadyCopying,
+        UserError::HistoryDeviceGone,
+        UserError::HistoryRefused,
+        UserError::HistoryNotWaiting,
+        UserError::HistoryPinRequired,
+        UserError::HistoryExpired,
+        UserError::HistoryTooMany,
+        UserError::HistoryNotFound,
+        UserError::NotGroupMember,
+        UserError::TargetNotGroupMember,
+        UserError::GroupAdminOnly,
+        UserError::SenderOnlyDelete,
+        UserError::MessageUnavailable,
+        UserError::DmWithSelf,
+        UserError::ChannelGone,
+        UserError::GroupGone,
+        UserError::NothingToChange,
+        UserError::MessageNotSentYet,
+        UserError::PinUnavailable,
+        UserError::VaultEntryEmpty,
+        UserError::VaultEntryGone,
+        UserError::BotGone,
+        UserError::BotHostGone,
+        UserError::BotInactive,
+        UserError::ImageEmpty,
+        UserError::ImageTooLarge,
+        UserError::ImageUnreadable,
     ];
 
     /// The renderer gets the code; the TUI and logs keep the English, unchanged.
@@ -223,6 +375,9 @@ mod user_error_tests {
             serde_json::to_string(&e).unwrap(),
             "\"core_error:otp_invalid: Invalid code. Please check and try again.\""
         );
+        let detail = Error::UserDetail(UserError::GroupAdminOnly, "only group admins can delete channels".into());
+        assert_eq!(detail.to_string(), "only group admins can delete channels");
+        assert_eq!(detail.wire(), "core_error:group_admin_only: only group admins can delete channels");
         let other = Error::Other(anyhow::anyhow!("boom"));
         assert_eq!(other.wire(), "boom");
     }

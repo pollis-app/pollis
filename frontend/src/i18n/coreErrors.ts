@@ -82,6 +82,64 @@ function coreCodeText(code: string): string | null {
       return i18n.t("errors:server.linkBusy");
     case "link_too_many_attempts":
       return i18n.t("errors:core.linkTooManyAttempts");
+    case "history_self_copy":
+      return i18n.t("errors:core.historySelfCopy");
+    case "history_device_unverified":
+      return i18n.t("errors:core.historyDeviceUnverified");
+    case "history_already_copying":
+      return i18n.t("errors:core.historyAlreadyCopying");
+    case "history_device_gone":
+      return i18n.t("errors:core.historyDeviceGone");
+    case "history_refused":
+      return i18n.t("errors:core.historyRefused");
+    case "history_not_waiting":
+      return i18n.t("errors:core.historyNotWaiting");
+    case "history_pin_required":
+      return i18n.t("errors:core.historyPinRequired");
+    case "history_expired":
+      return i18n.t("errors:core.historyExpired");
+    case "history_too_many":
+      return i18n.t("errors:server.historyTransferLimit");
+    case "history_not_found":
+      return i18n.t("errors:core.historyNotFound");
+    case "not_group_member":
+      return i18n.t("errors:core.notGroupMember");
+    case "target_not_group_member":
+      return i18n.t("errors:core.targetNotGroupMember");
+    case "group_admin_only":
+      return i18n.t("errors:core.groupAdminOnly");
+    case "sender_only_delete":
+      return i18n.t("errors:core.senderOnlyDelete");
+    case "message_unavailable":
+      return i18n.t("errors:core.messageUnavailable");
+    case "dm_with_self":
+      return i18n.t("errors:core.dmWithSelf");
+    case "channel_gone":
+      return i18n.t("errors:core.channelGone");
+    case "group_gone":
+      return i18n.t("errors:core.groupGone");
+    case "nothing_to_change":
+      return i18n.t("errors:core.nothingToChange");
+    case "message_not_sent_yet":
+      return i18n.t("errors:core.messageNotSentYet");
+    case "pin_unavailable":
+      return i18n.t("errors:core.pinUnavailable");
+    case "vault_entry_empty":
+      return i18n.t("errors:core.vaultEntryEmpty");
+    case "vault_entry_gone":
+      return i18n.t("errors:core.vaultEntryGone");
+    case "bot_gone":
+      return i18n.t("errors:core.botGone");
+    case "bot_host_gone":
+      return i18n.t("errors:core.botHostGone");
+    case "bot_inactive":
+      return i18n.t("errors:core.botInactive");
+    case "image_empty":
+      return i18n.t("errors:core.imageEmpty");
+    case "image_too_large":
+      return i18n.t("errors:core.imageTooLarge");
+    case "image_unreadable":
+      return i18n.t("errors:core.imageUnreadable");
     case "not_signed_in":
       return i18n.t("errors:core.noActiveUser");
     default:

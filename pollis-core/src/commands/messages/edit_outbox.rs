@@ -245,13 +245,11 @@ pub(super) fn edit_unsent_on(
 }
 
 fn not_sent_yet() -> Error {
-    Error::Other(anyhow::anyhow!("message has not been sent yet"))
+    crate::error::Error::UserDetail(crate::error::UserError::MessageNotSentYet, "message has not been sent yet".into())
 }
 
 fn not_editable() -> Error {
-    Error::Other(anyhow::anyhow!(
-        "Message not found, already deleted, or you are not the sender"
-    ))
+    crate::error::Error::UserDetail(crate::error::UserError::MessageUnavailable, "Message not found, already deleted, or you are not the sender".into())
 }
 
 /// The stored edit of `target`, with its state.
