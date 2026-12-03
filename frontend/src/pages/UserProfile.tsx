@@ -18,6 +18,7 @@ import { BotBadge } from "../components/ui/BotBadge";
 import { isBotUser } from "../utils/bots";
 import { AppMark } from "../components/Bots/AppMark";
 import { useGroupApps } from "../hooks/queries/useBotApps";
+import { checkReasonText } from "../utils/checkReason";
 
 export const UserProfilePage: React.FC = observer(() => {
   const { t } = useTranslation("dms");
@@ -214,7 +215,7 @@ export const UserProfilePage: React.FC = observer(() => {
               {!isSelf && (
                 <AccountKeyAuditLine
                   status={accountKeyDisplayStatus(peerAudit)}
-                  detail={peerAudit.data?.detail ?? ""}
+                  detail={checkReasonText(peerAudit.data?.reason, peerAudit.data?.detail ?? "")}
                   testId="peer-account-key-audit"
                 />
               )}

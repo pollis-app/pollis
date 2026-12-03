@@ -1130,6 +1130,7 @@ mod tests {
         let r = report(vec![version(1, 0, KEY_A)], true);
         let out = derive_self_audit(&r, LOG_PIN, PIN_SET, &KeySetTrust::default(), KEY_B, 1);
         assert_eq!(out.status, AuditStatus::Alarm);
+        assert_eq!(out.reason, Some(CheckReason::SelfDifferentKey { version: 1 }));
     }
 
     #[test]
@@ -1138,6 +1139,11 @@ mod tests {
         let r = report(vec![version(1, 0, KEY_A), version(2, 1, KEY_B)], true);
         let out = derive_self_audit(&r, LOG_PIN, PIN_SET, &KeySetTrust::default(), KEY_A, 1);
         assert_eq!(out.status, AuditStatus::Alarm);
+        assert_eq!(out.reason, Some(CheckReason::SelfNewerKey { published: 2, local: 1 }));
+        // The apps read it as `{"kind": …, …params}` beside the English detail.
+        let wire = serde_json::to_value(&out).unwrap();
+        assert_eq!(wire["reason"], serde_json::json!({ "kind": "self_newer_key", "published": 2, "local": 1 }));
+        assert!(wire["detail"].as_str().unwrap().contains("newer key version"));
     }
 
     #[test]
@@ -1145,6 +1151,7 @@ mod tests {
         let r = report(vec![version(1, 0, KEY_A)], true);
         let out = derive_self_audit(&r, KEY_B, PIN_SET, &KeySetTrust::default(), KEY_A, 1);
         assert_eq!(out.status, AuditStatus::Alarm);
+        assert_eq!(out.reason, Some(CheckReason::LogKeyUntrusted));
     }
 
     #[test]
@@ -1152,6 +1159,7 @@ mod tests {
         let r = report(vec![version(1, 0, KEY_A)], false);
         let out = derive_self_audit(&r, LOG_PIN, PIN_SET, &KeySetTrust::default(), KEY_A, 1);
         assert_eq!(out.status, AuditStatus::Alarm);
+        assert_eq!(out.reason, Some(CheckReason::HistoryInvalid));
     }
 
     /// A build with no pin must WITHHOLD trust: `Unavailable`, never `Ok` or `Alarm`.
@@ -1353,6 +1361,7 @@ mod tests {
         let r = report(vec![version(1, 0, KEY_A)], true);
         let out = derive_peer_audit(&r, LOG_PIN, PIN_SET, &KeySetTrust::default(), "peer", Some((KEY_Z, 1)));
         assert_eq!(out.status, AuditStatus::Alarm);
+        assert_eq!(out.reason, Some(CheckReason::PeerKeyAbsent));
     }
 
     #[test]
@@ -1360,6 +1369,9 @@ mod tests {
         let r = report(vec![version(1, 0, KEY_A)], true);
         let out = derive_peer_audit(&r, LOG_PIN, PIN_SET, &KeySetTrust::default(), "peer", None);
         assert_eq!(out.status, AuditStatus::Pending);
+        // Nothing a renderer shows, so no reason; the wire leaves the field out.
+        assert_eq!(out.reason, None);
+        assert!(serde_json::to_value(&out).unwrap().get("reason").is_none());
     }
 
     #[test]
@@ -1521,6 +1533,11 @@ mod tests {
         let r = release_report("v1.1.0", true, true, &[HASH_OTHER]);
         let out = derive_build_verify(&r, &mine(), "1.1.0", Some("abc1234"));
         assert_eq!(out.status, BuildVerifyStatus::Mismatch);
+        assert_eq!(out.reason, Some(CheckReason::BuildNotAttested { release: "v1.1.0".into() }));
+        assert_eq!(
+            serde_json::to_value(&out).unwrap()["reason"],
+            serde_json::json!({ "kind": "build_not_attested", "release": "v1.1.0" })
+        );
     }
 
     #[test]

@@ -144,7 +144,7 @@ iOS permission prompts come from `mobile:permissions.*`, written as
 helpers in `plugins/iosLocales.js`, also used by the push extension), and
 `tests/permission-strings.test.ts` keeps app.json's English plugin options
 equal to the `en` catalogue — change the copy in the catalogue and app.json
-together. Android's permission dialogs are the OS's own. Core PIN/lock errors
+together. Android's permission dialogs are the OS's own. Core errors (coded `core_error:` failures, PIN/lock text, DS refusal codes)
 are localized at the bridge (`i18n/coreErrors.ts`, a byte copy of desktop's;
 `tests/core-errors.test.ts`). Hardcoded JSX copy fails `scripts/i18n-check.mjs`
 (see `.codesight/wiki/i18n.md` → "Coverage").
