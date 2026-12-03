@@ -8,7 +8,6 @@
 
 use std::time::Duration;
 
-use base64::Engine as _;
 use serde::Deserialize;
 
 /// Per-fetch timeout; the pool keeps its membership meanwhile.
@@ -202,6 +201,7 @@ impl From<pollis_relay::envelope::EnvelopeError> for DirectoryError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::Engine as _;
     use ed25519_dalek::{Signer, SigningKey};
 
     fn signing_key() -> SigningKey {
