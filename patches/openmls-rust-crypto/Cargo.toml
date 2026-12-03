@@ -12,6 +12,11 @@
 #     label, is switched back off below. pollis-core's
 #     `hpke_derive_keypair_matches_hpke_rs_0_7` test pins the outputs.
 #
+# Pollis-owned changes in src/provider.rs, to carry over if this copy is ever
+# replaced by upstream: the ML-DSA verifying-key cache (#2159), and hedged
+# ML-DSA signing (`sign_ml_dsa`; upstream signs deterministically). The
+# vectors in pollis-pq-kat run through this provider.
+#
 # Name, version and feature names must match the upstream crate, or the patch
 # stops applying. Delete this directory and its patch entry when the openmls
 # rev moves to a release on hpke-rs 0.8 (and audit the DeriveKeyPair label

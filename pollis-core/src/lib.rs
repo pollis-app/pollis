@@ -15,6 +15,7 @@ pub mod error;
 pub mod keystore;
 pub mod media_server;
 pub mod message_format;
+mod mldsa;
 pub mod net;
 pub mod notify;
 pub mod perf;

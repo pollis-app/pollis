@@ -22,7 +22,7 @@
 //! needs an open installation, so it lives in `apps.rs`. Everything here is pure.
 
 use base64::Engine as _;
-use ml_dsa::{Keypair as _, MlDsa44, Signer as _, SigningKey};
+use ml_dsa::{Keypair as _, MlDsa44, SigningKey};
 use pollis_api::bot_apps::AppApprovalKind;
 use pollis_app_manifest::{AdminGrants, Manifest};
 use serde::{Deserialize, Serialize};
@@ -374,7 +374,7 @@ pub fn new_developer_seed() -> [u8; 32] {
 /// Sign one build (its App hash) with a developer key.
 pub fn sign_dev_build(seed: &[u8; 32], app_hash: &[u8; 32]) -> DevBuildSignature {
     let key = SigningKey::<MlDsa44>::from_seed(&(*seed).into());
-    let sig = key.sign(&approval::signed_message_in(APP_DEV_BUILD_DOMAIN, app_hash)).encode().to_vec();
+    let sig = crate::mldsa::sign(&key, &approval::signed_message_in(APP_DEV_BUILD_DOMAIN, app_hash)).encode().to_vec();
     DevBuildSignature { developer_key: developer_key_public(seed), signature: b64().encode(sig) }
 }
 

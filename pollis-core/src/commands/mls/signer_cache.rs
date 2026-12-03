@@ -7,7 +7,8 @@
 //! account switch, suspension and a headless fetch finishing. Nothing is shared across
 //! processes; an extension fills its own and drops it when it closes its database.
 //!
-//! Signatures are byte-identical: ML-DSA signing here is deterministic, over the same key.
+//! Signing is hedged ([`crate::mldsa`]), as the MLS credential's own path is, so a cached key's
+//! signatures verify exactly like the uncached ones without being byte-identical to them.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -153,10 +154,9 @@ impl Signer for DeviceSigner {
     }
 }
 
-/// An ML-DSA-44 signature, encoded as `SignatureKeyPair::sign` encodes it.
+/// An ML-DSA-44 signature (hedged), encoded as `SignatureKeyPair::sign` encodes it.
 pub(crate) fn sign_with(key: &MlDsa44Key, payload: &[u8]) -> Vec<u8> {
-    use ml_dsa::Signer as _;
-    key.sign(payload).encode().to_vec()
+    crate::mldsa::sign(key, payload).encode().to_vec()
 }
 
 #[cfg(test)]
@@ -171,17 +171,29 @@ mod tests {
         SignatureKeyPair::new(SignatureScheme::MLDSA44).expect("key pair")
     }
 
+    /// Whether `sig` over `payload` verifies under `kp`'s public key, as the MLS provider checks it.
+    fn verifies(kp: &SignatureKeyPair, payload: &[u8], sig: &[u8]) -> bool {
+        use openmls_traits::crypto::OpenMlsCrypto as _;
+        openmls_rust_crypto::RustCrypto::default()
+            .verify_signature(SignatureScheme::MLDSA44, payload, kp.public(), sig)
+            .is_ok()
+    }
+
     #[test]
-    fn a_cached_key_signs_byte_identically() {
+    fn a_cached_key_signs_like_the_pair() {
         let kp = pair();
         let cache = SignerCache::new();
         for payload in [&b""[..], b"hello", &[7u8; 4096][..]] {
-            let want = kp.sign(payload).expect("pair signs");
+            let from_pair = kp.sign(payload).expect("pair signs");
+            assert!(verifies(&kp, payload, &from_pair));
             let key = cache.remember_device_key("u", "d", &kp).expect("cached");
-            assert_eq!(sign_with(&key, payload), want);
+            let cached = sign_with(&key, payload);
+            assert_eq!(cached.len(), from_pair.len());
+            assert!(verifies(&kp, payload, &cached));
+            assert!(!verifies(&kp, b"other", &cached));
             let signer = DeviceSigner::new(copy(&kp));
             assert!(matches!(signer, DeviceSigner::MlDsa44(_)));
-            assert_eq!(signer.sign(payload).expect("cached signs"), want);
+            assert!(verifies(&kp, payload, &signer.sign(payload).expect("cached signs")));
         }
         assert_eq!(cache.len(), 1, "one key, one entry");
     }
@@ -205,8 +217,10 @@ mod tests {
         cache.remember_device_key("u", "d2", &b).expect("b");
         let ka = cache.device_key("u", "d1").expect("a cached");
         let kb = cache.device_key("u", "d2").expect("b cached");
-        assert_eq!(sign_with(&ka, b"x"), a.sign(b"x").expect("a"));
-        assert_eq!(sign_with(&kb, b"x"), b.sign(b"x").expect("b"));
+        assert!(verifies(&a, b"x", &sign_with(&ka, b"x")));
+        assert!(!verifies(&b, b"x", &sign_with(&ka, b"x")));
+        assert!(verifies(&b, b"x", &sign_with(&kb, b"x")));
+        assert!(!verifies(&a, b"x", &sign_with(&kb, b"x")));
         assert!(cache.device_key("other", "d1").is_none());
     }
 
@@ -264,6 +278,7 @@ mod tests {
         assert!(device_key(&user, "d").is_none(), "the old key is still cached after a regenerate");
 
         let key = remember_device_key(&user, "d", &new).expect("cached");
-        assert_eq!(sign_with(&key, b"m"), new.sign(b"m").expect("sign"));
+        assert!(verifies(&new, b"m", &sign_with(&key, b"m")));
+        assert!(!verifies(&old, b"m", &sign_with(&key, b"m")));
     }
 }
