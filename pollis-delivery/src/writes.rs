@@ -276,11 +276,7 @@ fn resolve_recipient(authed: Authed, body_user_id: Option<String>) -> Result<Str
 }
 
 pub(crate) fn bad_request(msg: &str) -> Response {
-    (
-        StatusCode::BAD_REQUEST,
-        Json(serde_json::json!({ "error": msg })),
-    )
-        .into_response()
+    crate::error::Refusal::InvalidRequest(msg.to_string()).into_response()
 }
 
 /// 200 + the ONE success body `B`'s endpoint is declared to answer with (#922).

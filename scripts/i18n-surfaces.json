@@ -100,10 +100,10 @@
     "ds-errors": {
       "title": "Delivery Service error text passed through to the UI",
       "decision": "localize",
-      "status": "debt",
-      "reason": "DS error bodies (an invalid code, a rate limit) are English strings the core forwards.",
-      "debt": "Needs an error code in the DS's error body, which the client maps to a key; the client must keep showing the text for a DS that sends no code.",
-      "paths": ["pollis-delivery/src/error.rs", "pollis-core/src/commands/mls/ds_client.rs"]
+      "status": "localized",
+      "reason": "Every DS error body is a Refusal with a stable `code` beside its English `error` (#2331). The apps map the code to errors:server.* (or, for a code with no sentence of its own, the errors:core.* status sentence) at the bridge, and never show a coded refusal's English. A DS from before codes still gets the status mapping; apps from before codes still show `error`, which is unchanged.",
+      "paths": ["pollis-delivery/src/error.rs", "pollis-core/src/commands/mls/ds_client.rs", "frontend/src/i18n/coreErrors.ts", "mobile/i18n/coreErrors.ts"],
+      "checked_by": "cargo test -p pollis-delivery error:: (every refusal's status, code and English; no error body written outside Refusal), mobile/tests/core-errors.test.ts (every DS code mapped or deliberately left to the status)"
     },
     "server-detail-strings": {
       "title": "Server-written detail strings (build verification, account-key audit, voice errors)",

@@ -17,5 +17,20 @@
     "serverRateLimited": "Too many requests. Wait a moment, then try again.",
     "serverUnavailable": "The Pollis server isn't available right now. Try again in a moment.",
     "serverRefused": "The server didn't accept that request. Try again."
+  },
+  "server": {
+    "invalidCode": "That code isn't right. Check it and try again.",
+    "invalidCurrentCode": "The code sent to your current email address didn't match. Check it and try again.",
+    "tooManyAttempts": "Too many attempts. Request a new code and try again.",
+    "emailTaken": "That email address is already used by another account.",
+    "linkLimit": "You have too many sign-in codes open. Wait a few minutes, then try again.",
+    "linkBusy": "Pollis can't show another sign-in code right now. Wait a few minutes, then try again.",
+    "linkInvalid": "That code has expired or isn't valid. Get a new one and try again.",
+    "pairingInvalid": "That pairing request has expired or isn't valid. Start pairing again.",
+    "pairingBusy": "Pollis can't take another pairing request right now. Wait a few minutes, then try again.",
+    "emojiQuota": "You've reached your custom emoji limit.",
+    "emojiShortcodeTaken": "Another emoji in this group already uses that name.",
+    "historyTransferLimit": "Too many requests to copy message history. Try again later.",
+    "inviteInvalid": "This invite is no longer valid. Ask for a new one."
   }
 }

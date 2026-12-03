@@ -13,6 +13,7 @@
 //! every message referring to them is deleted (#1881); an emoji only while no
 //! group references it (#848).
 
+use crate::error::Refusal;
 use axum::{
     extract::State,
     http::StatusCode,
@@ -131,7 +132,7 @@ fn resolve_user(authed: &Authed, body_user_id: Option<&str>) -> Result<String, R
 fn not_configured(what: &str) -> Response {
     (
         StatusCode::SERVICE_UNAVAILABLE,
-        Json(serde_json::json!({ "error": format!("{what} broker not configured") })),
+        Json(Refusal::UnavailableBecause(format!("{what} broker not configured")).body()),
     )
         .into_response()
 }
@@ -448,7 +449,7 @@ pub(crate) fn twirp_base(livekit_url: &str) -> String {
 fn bad_gateway(what: impl std::fmt::Display) -> Response {
     (
         StatusCode::BAD_GATEWAY,
-        Json(serde_json::json!({ "error": what.to_string() })),
+        Json(Refusal::Upstream { timeout: false, error: what.to_string() }.body()),
     )
         .into_response()
 }
@@ -461,10 +462,7 @@ fn upstream_error(e: &crate::livekit::TwirpFailure) -> Response {
     if e.is_timeout() {
         return (
             StatusCode::GATEWAY_TIMEOUT,
-            Json(serde_json::json!({
-                "error": e.to_string(),
-                "retryable": true,
-            })),
+            Json(Refusal::Upstream { timeout: true, error: e.to_string() }.body()),
         )
             .into_response();
     }
@@ -1554,11 +1552,7 @@ pub async fn r2_presign(
     if let (R2Family::Media, Some(id)) = (object.family, object.content_hash) {
         let conn = state.db.conn().await?;
         if crate::messages::object_is_removed(&conn, id).await? {
-            return Ok((
-                StatusCode::GONE,
-                Json(serde_json::json!({ "error": pollis_api::messages::ATTACHMENT_REMOVED })),
-            )
-                .into_response());
+            return Ok(Refusal::AttachmentRemoved.into_response());
         }
     }
 
