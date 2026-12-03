@@ -1,6 +1,7 @@
 // The extension's copy (#2100): `mobile:share.*` from the shared catalogues, written per .lproj as
 // Localizable.strings by plugins/withShareExtension.js, so it follows the iOS language. i18next
-// placeholders arrive as positional `%1$@`; plurals as `<key>_one` / `<key>_other`.
+// placeholders arrive as positional `%1$@`. Plural families are Localizable.stringsdict entries
+// keyed by the family name, carrying each language's own CLDR categories, so iOS picks the form.
 
 import Foundation
 
@@ -16,10 +17,14 @@ enum ShareStrings {
     String(format: t(key), arguments: args.map { $0 as CVarArg })
   }
 
-  /// `<key>_one` for exactly one when the language has it, else `<key>_other`; `%1$@` = count.
+  /// The language the strings were read in (`zh-Hans`, `pa-Arab`), not the region's.
+  static var language: Locale {
+    Locale(identifier: bundle.preferredLocalizations.first ?? "en")
+  }
+
+  /// The family's form for `count` (Localizable.stringsdict), by the plural rules of the language
+  /// the strings are in: an English-region phone set to Russian still gets the Russian forms.
   static func plural(_ key: String, _ count: Int) -> String {
-    let one = "\(key)_one"
-    let format = count == 1 && t(one) != one ? t(one) : t("\(key)_other")
-    return String(format: format, String(count))
+    String(format: t(key), locale: language, count)
   }
 }

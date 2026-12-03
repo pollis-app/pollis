@@ -116,6 +116,12 @@ Rules that are easy to get wrong here:
   Yoga mirrors flex layout and `left/right` positioning on its own; what it
   cannot mirror is a glyph, so `components/icons.tsx` flips only the icons
   that encode direction (`back`, `fwd`, the arrows).
+- **Hermes has no `Intl.PluralRules` or `Intl.ListFormat`** (only Collator,
+  DateTimeFormat, NumberFormat). `i18n/pluralRules.ts` supplies `PluralRules`
+  from the CLDR rules of every catalogue language, installed in `i18n/index.ts`
+  before i18next initialises; without it i18next knows only `one`/`other`
+  (`tests/plural-rules.test.ts` checks each rule against Node's ICU). Never
+  call `Intl.ListFormat` or another missing `Intl` API.
 - **Emoji search is localized** through the CLDR annotations the generator
   emits under `components/emoji/annotations/` (#901); `useEmojiAnnotations`
   loads the active locale's table and English's. Only English is a module; every
@@ -745,8 +751,11 @@ work both extensions share is `plugins/iosExtensionTarget.js` (one embed phase h
   extension calls `pollis_share_suspend(20000)` inside `performExpiringActivity` (sends finish or
   park, `state.lock` released, database closed) and `pollis_share_resume` when it returns;
   `pollis_share_close` always runs before the request completes or is cancelled.
-- **Copy** is `mobile:share.*`, written per `.lproj` as Localizable.strings at prebuild
-  (plurals as `_one` / `_other`, picked in `ShareStrings.swift`).
+- **Copy** is `mobile:share.*`, written per `.lproj` as Localizable.strings at prebuild. Plural
+  families go to a Localizable.stringsdict beside it, keyed by the family name, carrying exactly
+  the language's CLDR categories (Arabic six, Russian four, Japanese `other`); `ShareStrings.plural`
+  formats with the strings language's locale, so iOS picks the form. A share plural may
+  interpolate only `{{count}}` (the plugin refuses anything else).
 - **Logs** are outcomes only, subsystem `com.pollis.ios.Share`.
 
 **Developer portal, once, before a store build carries it** (team `8JT3WH45NZ`):

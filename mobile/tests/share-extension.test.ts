@@ -15,6 +15,7 @@ const plugin = require("../plugins/withShareExtension.js");
 const nse = require("../plugins/withNotificationServiceExtension.js");
 const { foldEmbedPhases } = require("../plugins/iosExtensionTarget.js");
 const appJson = require("../app.json");
+const plist = require("@expo/plist").default;
 
 const config = { ios: { bundleIdentifier: "com.pollis.ios", buildNumber: "1002300" }, version: "1.0.23" };
 const ids = plugin.identifiers(config, { teamId: "8JT3WH45NZ" });
@@ -82,34 +83,68 @@ test("versions equal the app's and the share sheet shows the name Pollis", () =>
   assert.equal(info.CFBundleDisplayName, "Pollis");
 });
 
+const PLURAL_KEY = /_(zero|one|two|few|many|other)$/;
+const catalogue = (lng: string) => JSON.parse(read(`../../frontend/src/i18n/locales/${lng}/mobile.json`)).share;
+
 test("every locale gets every share string, with positional placeholders", () => {
   const tables = plugin.localizableStrings();
   assert.deepEqual(Object.keys(tables).sort(), SHIPPED_LPROJ);
-  const en = JSON.parse(read("../../frontend/src/i18n/locales/en/mobile.json")).share;
+  const en = catalogue("en");
   for (const [lproj, text] of Object.entries(tables) as [string, string][]) {
-    for (const key of Object.keys(en)) {
+    for (const key of Object.keys(en).filter((k) => !PLURAL_KEY.test(k))) {
       assert.match(text, new RegExp(`^"${key}" = ".+";$`, "m"), `${lproj} ${key}`);
     }
     assert.ok(!text.includes("{{"), `${lproj} has no i18next placeholder left`);
+    assert.ok(!/^"\w+_(zero|one|two|few|many|other)" =/m.test(text), `${lproj}: plural forms live in the stringsdict`);
   }
-  assert.match(tables.en, /"pinIncorrect_one" = "[^"]*%1\$@[^"]*";/);
-  assert.match(tables.en, /"pinIncorrect_other" = "[^"]*%1\$@[^"]*";/);
-  const ja = JSON.parse(read("../../frontend/src/i18n/locales/ja/mobile.json")).share;
-  const line = (lproj: string, key: string) => tables[lproj].match(new RegExp(`^"${key}" = "(.*)";$`, "m"))?.[1];
-  assert.equal(line("ja", "selected_one"), line("ja", "selected_other"), "no English singular in a language without one");
-  assert.ok(!("selected_one" in ja));
+  assert.match(tables.en, /^"channelIn" = "in %1\$@";$/m);
+});
+
+test("plural families are a stringsdict carrying each language's own CLDR categories", () => {
+  const dicts = plugin.localizableStringsdict();
+  assert.deepEqual(Object.keys(dicts).sort(), SHIPPED_LPROJ);
+  const families = [...new Set(Object.keys(catalogue("en")).filter((k) => PLURAL_KEY.test(k)).map((k) => k.replace(PLURAL_KEY, "")))];
+  assert.ok(families.includes("pinIncorrect"));
+  for (const [lproj, xml] of Object.entries(dicts) as [string, string][]) {
+    const lng = lproj === "zh-Hans" ? "zh" : lproj;
+    const dict = plist.parse(xml);
+    assert.deepEqual(Object.keys(dict).sort(), [...families].sort(), lproj);
+    const categories: string[] = new Intl.PluralRules(lng).resolvedOptions().pluralCategories;
+    for (const family of families) {
+      const entry = dict[family];
+      assert.equal(entry.NSStringLocalizedFormatKey, "%#@count@");
+      assert.equal(entry.count.NSStringFormatSpecTypeKey, "NSStringPluralRuleType");
+      assert.equal(entry.count.NSStringFormatValueTypeKey, "d");
+      const forms = Object.keys(entry.count).filter((k) => !k.startsWith("NSString"));
+      assert.ok(forms.includes("other"), `${lproj} ${family} has other`);
+      for (const form of forms) {
+        assert.ok(categories.includes(form), `${lproj} ${family}: ${form} is a ${lng} category`);
+        assert.ok(!entry.count[form].includes("{{"), `${lproj} ${family}_${form} has no i18next placeholder`);
+      }
+    }
+  }
+  const ru = plist.parse(dicts.ru).pinIncorrect.count;
+  assert.deepEqual(Object.keys(ru).filter((k) => !k.startsWith("NSString")), ["one", "few", "many", "other"]);
+  assert.equal(ru.many, catalogue("ru").pinIncorrect_many.replace("{{count}}", "%d"));
+  assert.equal(Object.keys(plist.parse(dicts.ar).pinIncorrect.count).length, 2 + 6, "Arabic carries all six");
+  assert.deepEqual(Object.keys(plist.parse(dicts.ja).pinIncorrect.count).filter((k) => !k.startsWith("NSString")), ["other"]);
 });
 
 test("the Swift reads only keys the plugin writes", () => {
   const written = new Set([...plugin.localizableStrings().en.matchAll(/^"(\w+)" =/gm)].map((m) => m[1]));
+  const families = new Set(Object.keys(plist.parse(plugin.localizableStringsdict().en)));
   const swift = plugin.SWIFT_SOURCES.filter((f: string) => f !== "LetterAvatar.swift")
     .map((f: string) => read(`../plugins/share-extension/${f}`))
     .join("\n");
   const plain = [...swift.matchAll(/ShareStrings\.t\("(\w+)"/g)].map((m) => m[1]);
-  const plurals = [...swift.matchAll(/ShareStrings\.plural\("(\w+)"/g)].flatMap((m) => [`${m[1]}_one`, `${m[1]}_other`]);
+  const plurals = [...swift.matchAll(/ShareStrings\.plural\("(\w+)"/g)].map((m) => m[1]);
   assert.ok(plain.length > 10, "the Swift uses the catalogue");
-  for (const key of [...plain, ...plurals]) {
+  assert.ok(plurals.length > 0, "the Swift uses a plural family");
+  for (const key of plain) {
     assert.ok(written.has(key), `mobile:share.${key} is written`);
+  }
+  for (const family of plurals) {
+    assert.ok(families.has(family), `mobile:share.${family} is a stringsdict entry`);
   }
 });
 
