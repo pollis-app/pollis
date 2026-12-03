@@ -170,7 +170,7 @@ pub async fn get_notification_content(state: &Arc<AppState>) -> Result<Notificat
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     Ok(read_mode(db.conn()))
 }
 
@@ -191,7 +191,7 @@ pub async fn set_notification_content(state: &Arc<AppState>, mode: &str) -> Resu
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         write_mode(db.conn(), mode)?;
     }
     sync_escrow(state.keystore.as_ref(), &user_id, &db_key, mode).await

@@ -6,14 +6,13 @@
 //! guess count, lockout) live in the `otp_mailbox` table under a keyed hash of
 //! the address, one statement per decision; the codes live in memory.
 
+use crate::error::Refusal;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use axum::{
     extract::State,
-    http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use hmac::{Hmac, Mac};
 use pollis_device_cert::constant_time_eq;
@@ -22,6 +21,7 @@ use rand::{Rng, RngCore};
 use sha2::{Digest, Sha256};
 use ulid::Ulid;
 
+use crate::email_copy::{self, EmailKind};
 use crate::redact::mask_email;
 use crate::session::SessionStore;
 use crate::writes::bad_request;
@@ -597,7 +597,8 @@ pub async fn request_otp(State(state): State<AppState>, body: axum::body::Bytes)
         Ok(c) => c,
         Err(e) => return internal(e),
     };
-    match process_request_otp(&conn, &state.otp, &state.otp_config, email).await {
+    let lang = parsed.lang.as_deref();
+    match process_request_otp(&conn, &state.otp, &state.otp_config, email, lang).await {
         Ok(()) => ok_200(),
         Err(e) => internal(e),
     }
@@ -609,8 +610,9 @@ pub async fn process_request_otp(
     otp: &OtpStore,
     cfg: &OtpConfig,
     email: &str,
+    lang: Option<&str>,
 ) -> anyhow::Result<()> {
-    process_request_otp_for(conn, otp, cfg, email, OtpPurpose::SignIn).await
+    process_request_otp_for(conn, otp, cfg, email, OtpPurpose::SignIn, lang).await
 }
 
 /// What a code is being sent FOR — it selects the email the recipient reads, and
@@ -625,17 +627,22 @@ pub enum OtpPurpose {
     /// #1161: re-proving the CURRENT address before the account's email is
     /// changed away from it.
     EmailChangeChallenge,
+    /// Proving the NEW address an account is moving to (#2351): says so, rather than
+    /// reading as a sign-in code the recipient never asked for.
+    EmailChangeNew,
 }
 
 /// [`process_request_otp`], with the mail template chosen explicitly.
 ///
-/// One database statement (the mailbox's limits), then the send.
+/// One database statement (the mailbox's limits), then the send. `lang` picks the email's
+/// language ([`crate::email_copy::resolve_lang`]) and nothing else.
 pub async fn process_request_otp_for(
     conn: &libsql::Connection,
     otp: &OtpStore,
     cfg: &OtpConfig,
     email: &str,
     purpose: OtpPurpose,
+    lang: Option<&str>,
 ) -> anyhow::Result<()> {
     // #1182: a bot's address can receive no mail and no account signs in with
     // one; nothing is stored or sent, and the caller answers 200 as for any.
@@ -646,7 +653,9 @@ pub async fn process_request_otp_for(
     let review = cfg
         .review_login
         .as_ref()
-        .filter(|r| purpose == OtpPurpose::SignIn && r.matches(email));
+        .filter(|r| {
+            matches!(purpose, OtpPurpose::SignIn | OtpPurpose::EmailChangeNew) && r.matches(email)
+        });
     let code = match (&cfg.dev_otp, review) {
         (Some(dev), _) => dev.clone(),
         (None, Some(r)) => r.code.clone(),
@@ -677,9 +686,12 @@ pub async fn process_request_otp_for(
             }
             if let Some(key) = &cfg.resend_api_key {
                 let sent = match purpose {
-                    OtpPurpose::SignIn => send_otp_email(key, email, &code).await,
+                    OtpPurpose::SignIn => send_otp_email(key, email, &code, lang).await,
+                    OtpPurpose::EmailChangeNew => {
+                        send_email_change_new_address(key, email, &code, lang).await
+                    }
                     OtpPurpose::EmailChangeChallenge => {
-                        send_email_change_challenge(key, email, &code).await
+                        send_email_change_challenge(key, email, &code, lang).await
                     }
                 };
                 if let Err(e) = sent {
@@ -724,9 +736,27 @@ pub(crate) async fn send_email(
 /// Hand the code to Resend.
 ///
 /// Awaited by the handler, so [`crate::util::Upstream::Resend`] bounds it (#913); still 200.
-async fn send_otp_email(api_key: &str, email: &str, code: &str) -> anyhow::Result<()> {
-    let text = format!("Your verification code is: {code}\n\nThis code expires in 10 minutes.");
-    send_email(api_key, email, "Your Pollis sign-in code", &text).await
+///
+/// `lang` is the app's language from the request (see [`crate::email_copy`]).
+async fn send_otp_email(
+    api_key: &str,
+    email: &str,
+    code: &str,
+    lang: Option<&str>,
+) -> anyhow::Result<()> {
+    let mail = email_copy::render(EmailKind::SignIn, lang, &[("code", code)]);
+    send_email(api_key, email, &mail.subject, &mail.text).await
+}
+
+/// Ask the NEW address to confirm the account may move to it (#2351).
+async fn send_email_change_new_address(
+    api_key: &str,
+    new_email: &str,
+    code: &str,
+    lang: Option<&str>,
+) -> anyhow::Result<()> {
+    let mail = email_copy::render(EmailKind::ChangeNew, lang, &[("code", code)]);
+    send_email(api_key, new_email, &mail.subject, &mail.text).await
 }
 
 /// Ask the CURRENT address to authorize moving the account off it (#1161).
@@ -736,18 +766,10 @@ async fn send_email_change_challenge(
     api_key: &str,
     current_email: &str,
     code: &str,
+    lang: Option<&str>,
 ) -> anyhow::Result<()> {
-    let text = format!(
-        "Someone asked to change the email address on your Pollis account away \
-         from this one.\n\n\
-         To approve it, enter this code in Pollis: {code}\n\n\
-         It expires in 10 minutes.\n\n\
-         If this was not you, do NOT enter the code. Someone has access to one \
-         of your devices — revoke that device from Settings on a device you \
-         still control, and contact support@pollis.com."
-    );
-    let subject = "Confirm the email change on your Pollis account";
-    send_email(api_key, current_email, subject, &text).await
+    let mail = email_copy::render(EmailKind::ChangeChallenge, lang, &[("code", code)]);
+    send_email(api_key, current_email, &mail.subject, &mail.text).await
 }
 
 /// Tell the address an account has just MOVED OFF that it happened (L3).
@@ -759,21 +781,10 @@ pub(crate) async fn send_email_change_notice(
     api_key: &str,
     old_email: &str,
     new_email: &str,
+    lang: Option<&str>,
 ) -> anyhow::Result<()> {
-    let text = format!(
-        "The email address on your Pollis account was changed to {new_email}.\n\n\
-         If this was you, nothing further is needed.\n\n\
-         If it was not, someone has access to one of your devices. Revoke that \
-         device from Settings on a device you still control, and contact \
-         support@pollis.com."
-    );
-    send_email(
-        api_key,
-        old_email,
-        "Your Pollis email address was changed",
-        &text,
-    )
-    .await
+    let mail = email_copy::render(EmailKind::ChangeNotice, lang, &[("newEmail", new_email)]);
+    send_email(api_key, old_email, &mail.subject, &mail.text).await
 }
 
 /// POST /v1/auth/verify-otp — attempt-limited check, then create-or-load the account and a session.
@@ -939,16 +950,8 @@ pub fn verify_otp_response(result: VerifyOtpResult) -> Response {
             // timestamp in the API; the DS computes it as `u64`.
             session_expires_at: session_expires_at as i64,
         }),
-        VerifyOtpResult::LockedOut => (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(serde_json::json!({ "error": "too many attempts" })),
-        )
-            .into_response(),
-        VerifyOtpResult::InvalidCode => (
-            StatusCode::UNAUTHORIZED,
-            Json(serde_json::json!({ "error": "invalid code" })),
-        )
-            .into_response(),
+        VerifyOtpResult::LockedOut => Refusal::TooManyAttempts.into_response(),
+        VerifyOtpResult::InvalidCode => Refusal::InvalidCode.into_response(),
     }
 }
 
@@ -1355,7 +1358,7 @@ mod tests {
         let (_d, _db, c) = db().await;
         let store = OtpStore::default();
         let cfg = review_cfg();
-        process_request_otp(&c, &store, &cfg, " REVIEW@pollis.com ").await.unwrap();
+        process_request_otp(&c, &store, &cfg, " REVIEW@pollis.com ", None).await.unwrap();
         let now = crate::util::now_unix();
         assert_eq!(check(&store, &c, "review@pollis.com", "424242", &cfg, now).await, VerifyOutcome::Ok);
     }
@@ -1367,7 +1370,7 @@ mod tests {
         let (_d, _db, c) = db().await;
         let store = OtpStore::default();
         let cfg = review_cfg();
-        process_request_otp(&c, &store, &cfg, "alice@x.com").await.unwrap();
+        process_request_otp(&c, &store, &cfg, "alice@x.com", None).await.unwrap();
         let now = crate::util::now_unix();
         assert_ne!(check(&store, &c, "alice@x.com", "424242", &cfg, now).await, VerifyOutcome::Ok);
     }
@@ -1379,7 +1382,7 @@ mod tests {
         let (_d, _db, c) = db().await;
         let store = OtpStore::new(OtpScope::EmailChangeCurrent);
         let cfg = review_cfg();
-        process_request_otp_for(&c, &store, &cfg, "review@pollis.com", OtpPurpose::EmailChangeChallenge)
+        process_request_otp_for(&c, &store, &cfg, "review@pollis.com", OtpPurpose::EmailChangeChallenge, None)
             .await
             .unwrap();
         let now = crate::util::now_unix();
@@ -1393,7 +1396,7 @@ mod tests {
         let (_d, _db, c) = db().await;
         let store = OtpStore::default();
         let cfg = review_cfg();
-        process_request_otp(&c, &store, &cfg, "review@pollis.com").await.unwrap();
+        process_request_otp(&c, &store, &cfg, "review@pollis.com", None).await.unwrap();
         let now = crate::util::now_unix();
         for _ in 0..=cfg.max_attempts {
             check(&store, &c, "review@pollis.com", "000000", &cfg, now).await;
@@ -1410,7 +1413,7 @@ mod tests {
         let cfg = review_cfg();
         let now = crate::util::now_unix();
         assert_eq!(check(&store, &c, "review@pollis.com", "424242", &cfg, now).await, VerifyOutcome::NotFound);
-        process_request_otp(&c, &store, &cfg, "review@pollis.com").await.unwrap();
+        process_request_otp(&c, &store, &cfg, "review@pollis.com", None).await.unwrap();
         assert_eq!(check(&store, &c, "review@pollis.com", "424242", &cfg, now).await, VerifyOutcome::Ok);
         store.consume("review@pollis.com", &cfg);
         assert_eq!(check(&store, &c, "review@pollis.com", "424242", &cfg, now).await, VerifyOutcome::NotFound);
@@ -1678,8 +1681,8 @@ mod tests {
     #[test]
     fn a_dropped_database_connection_is_a_503_and_a_real_failure_a_500() {
         let dropped = internal(anyhow::Error::new(libsql::Error::ConnectionFailed("reset".into())));
-        assert_eq!(dropped.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(dropped.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
         let real = internal(anyhow::anyhow!("no such column: x"));
-        assert_eq!(real.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(real.status(), axum::http::StatusCode::INTERNAL_SERVER_ERROR);
     }
 }

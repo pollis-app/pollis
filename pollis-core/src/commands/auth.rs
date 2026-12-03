@@ -75,10 +75,11 @@ pub async fn initialize_identity(
 }
 
 /// Request an OTP to be sent to the given email address.
-/// Generated, stored and emailed server-side by the DS.
+/// Generated, stored and emailed server-side by the DS, in `lang` (the app's language) when given.
 pub async fn request_otp(
     state: &Arc<AppState>,
     email: String,
+    lang: Option<String>,
 ) -> Result<()> {
     crate::diag!(
         "[auth] request_otp: email={} → delivery_url={:?}",
@@ -89,6 +90,7 @@ pub async fn request_otp(
         state,
         &pollis_api::otp::RequestOtpBody {
             email,
+            lang,
         },
     )
     .await?;
@@ -96,7 +98,12 @@ pub async fn request_otp(
     crate::diag!("[auth] request_otp: DS responded HTTP {status}");
     if !status.is_success() {
         let txt = resp.text().await.unwrap_or_default();
-        return Err(anyhow::anyhow!("request-otp failed ({status}): {txt}").into());
+        return Err(crate::commands::mls::ds_client::DsRefused::error(
+            "ds_post_plain",
+            <pollis_api::otp::RequestOtpBody as pollis_api::DsRequest>::PATH,
+            status,
+            txt,
+        ));
     }
     Ok(())
 }
@@ -147,17 +154,19 @@ async fn verify_otp_ds(
     let status = resp.status();
     crate::diag!("[auth] verify_otp: DS responded HTTP {status}");
     if status.as_u16() == 401 {
-        return Err(anyhow::anyhow!("Invalid code. Please check and try again.").into());
+        return Err(crate::error::Error::User(crate::error::UserError::OtpInvalid));
     }
     if status.as_u16() == 429 {
-        return Err(anyhow::anyhow!(
-            "Too many attempts. Please request a new code."
-        )
-        .into());
+        return Err(crate::error::Error::User(crate::error::UserError::OtpTooManyAttempts));
     }
     if !status.is_success() {
         let txt = resp.text().await.unwrap_or_default();
-        return Err(anyhow::anyhow!("verify-otp failed ({status}): {txt}").into());
+        return Err(crate::commands::mls::ds_client::DsRefused::error(
+            "ds_post_plain",
+            <pollis_api::otp::VerifyOtpBody as pollis_api::DsRequest>::PATH,
+            status,
+            txt,
+        ));
     }
     let v =
         crate::commands::mls::decode_response::<pollis_api::otp::VerifyOtpBody>(resp).await?;
@@ -569,10 +578,11 @@ pub async fn request_email_change_otp(
     state: &Arc<AppState>,
     user_id: String,
     new_email: String,
+    lang: Option<String>,
 ) -> Result<()> {
     let trimmed = new_email.trim().to_string();
     if trimmed.is_empty() {
-        return Err(anyhow::anyhow!("Email is required.").into());
+        return Err(crate::error::Error::User(crate::error::UserError::EmailRequired));
     }
 
     // `authed` (== this user) is derived from the signature by `ds_post`; the
@@ -582,6 +592,7 @@ pub async fn request_email_change_otp(
         state,
         &pollis_api::email_change::RequestEmailChangeBody {
             new_email: trimmed,
+            lang,
         },
     )
     .await?;
@@ -596,6 +607,7 @@ pub async fn verify_email_change(
     new_email: String,
     code: String,
     current_code: String,
+    lang: Option<String>,
 ) -> Result<()> {
     let trimmed = new_email.trim().to_string();
 
@@ -605,6 +617,7 @@ pub async fn verify_email_change(
             new_email: trimmed.clone(),
             code,
             current_code: Some(current_code),
+            lang,
         },
     )
     .await?;
@@ -621,30 +634,23 @@ pub async fn verify_email_change(
         401 => {
             // The DS says which code failed (#1161).
             let txt = resp.text().await.unwrap_or_default();
-            if txt.contains("current-address") {
-                return Err(anyhow::anyhow!(
-                    "The code sent to your current email address didn't match. Check it and try again."
-                )
-                .into());
+            if txt.contains("current-address") || txt.contains("invalid_current_code") {
+                return Err(crate::error::Error::User(crate::error::UserError::EmailCurrentCodeMismatch));
             }
-            return Err(anyhow::anyhow!("Invalid code. Please check and try again.").into());
+            return Err(crate::error::Error::User(crate::error::UserError::OtpInvalid));
         }
-        429 => {
-            return Err(anyhow::anyhow!("Too many attempts. Please request a new code.").into())
-        }
-        403 => {
-            return Err(anyhow::anyhow!(
-                "This change wasn't requested from this account. Request a new code."
-            )
-            .into())
-        }
-        409 => {
-            return Err(anyhow::anyhow!("That email was just claimed by another account.").into())
-        }
+        429 => return Err(crate::error::Error::User(crate::error::UserError::OtpTooManyAttempts)),
+        403 => return Err(crate::error::Error::User(crate::error::UserError::EmailChangeNotRequested)),
+        409 => return Err(crate::error::Error::User(crate::error::UserError::EmailTaken)),
         _ => {
             let s = resp.status();
             let txt = resp.text().await.unwrap_or_default();
-            return Err(anyhow::anyhow!("verify-email-change failed ({s}): {txt}").into());
+            return Err(crate::commands::mls::ds_client::DsRefused::error(
+                "ds_post",
+                <pollis_api::email_change::VerifyEmailChangeBody as pollis_api::DsRequest>::PATH,
+                s,
+                txt,
+            ));
         }
     };
 
@@ -781,7 +787,7 @@ async fn dev_login_ds(state: &Arc<AppState>, email: String) -> Result<UserProfil
                 "[auth] DEV_EMAIL: no local account for {}; first-device DS bootstrap",
                 crate::util::mask_email(&email)
             );
-            request_otp(state, email.clone()).await?;
+            request_otp(state, email.clone(), None).await?;
             return verify_otp(state, email, dev_otp_code()).await;
         }
     };
@@ -793,7 +799,7 @@ async fn dev_login_ds(state: &Arc<AppState>, email: String) -> Result<UserProfil
         None => Ulid::new().to_string(),
     };
 
-    request_otp(state, email.clone()).await?;
+    request_otp(state, email.clone(), None).await?;
 
     let resp = crate::commands::mls::ds_post_plain(
         state,

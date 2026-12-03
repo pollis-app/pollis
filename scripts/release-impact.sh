@@ -70,6 +70,7 @@ CORE=(pollis-core pollis-api pollis-relay pollis-device-cert pollis-schema
 
 DS=(pollis-delivery pollis-api pollis-schema pollis-device-cert
     pollis-libsql-connector Cargo.toml Cargo.lock rust-toolchain.toml
+    "frontend/src/i18n/locales/*/server.json"
     .github/scripts/sync-ds-secrets.sh scripts/db-apply.sh)
 DESKTOP=(src-tauri frontend pollis-capture-proto pollis-capture-linux
          pollis-capture-macos "${CORE[@]}")

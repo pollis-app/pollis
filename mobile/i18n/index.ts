@@ -20,6 +20,10 @@ import {
 } from "./languages";
 import { loadDeviceLanguage, saveDeviceLanguage } from "./storage";
 import { setScriptMetrics } from "../theme/tokens";
+import { installPluralRules } from "./pluralRules";
+
+// Before init: Hermes has no Intl.PluralRules, without which i18next knows only one/other.
+installPluralRules();
 
 const initialLanguage = resolveDeviceLanguage(deviceLanguageCandidates());
 

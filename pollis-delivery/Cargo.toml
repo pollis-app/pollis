@@ -86,6 +86,8 @@ hex = "0.4"
 # `r2` module asks `/v1/r2/presign` rather than signing locally — so these are
 # the only copies of either scheme in the workspace, not a mirror of one.
 hmac = "0.12"
+# HKDF-SHA256 for the LiveKit pseudonym keys (pseudonym_key.rs, #2311).
+hkdf = "0.12"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # CSPRNG for OTP codes and 256-bit session tokens (OsRng).
 rand = "0.8"
