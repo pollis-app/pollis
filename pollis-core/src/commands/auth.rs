@@ -787,7 +787,7 @@ async fn dev_login_ds(state: &Arc<AppState>, email: String) -> Result<UserProfil
                 "[auth] DEV_EMAIL: no local account for {}; first-device DS bootstrap",
                 crate::util::mask_email(&email)
             );
-            request_otp(state, email.clone()).await?;
+            request_otp(state, email.clone(), None).await?;
             return verify_otp(state, email, dev_otp_code()).await;
         }
     };
@@ -799,7 +799,7 @@ async fn dev_login_ds(state: &Arc<AppState>, email: String) -> Result<UserProfil
         None => Ulid::new().to_string(),
     };
 
-    request_otp(state, email.clone()).await?;
+    request_otp(state, email.clone(), None).await?;
 
     let resp = crate::commands::mls::ds_post_plain(
         state,
