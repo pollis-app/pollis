@@ -1,3 +1,4 @@
+import { joinList } from "../i18n/list";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { Text } from "./Text";
 import { Icon } from "./icons";
@@ -32,7 +33,7 @@ export function RadioRow({
       onPress={onPress}
       disabled={disabled || busy}
       accessibilityRole="radio"
-      accessibilityLabel={sub ? `${label}, ${sub}` : label}
+      accessibilityLabel={joinList(label, sub)}
       accessibilityState={{ checked: selected, selected, busy, disabled: disabled || busy }}
       style={({ pressed }) => ({
         flexDirection: "row",

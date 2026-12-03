@@ -106,6 +106,7 @@
     "loadFailed": "خبرې اترې بار نه شوې.",
     "loading": "خبرې اترې بارېږي…",
     "wantsToMessage": "غواړي تاسو ته پیغام ولېږي",
+    "wantsToMessageA11y": "{{name}} غواړي تاسو ته پیغام ولېږي",
     "newMessage": "نوی پیغام",
     "searchLabel": "په خبرو اترو کې لټون",
     "requests": "د پیغام غوښتنې",
@@ -191,9 +192,12 @@
       "joined": "ورګډ شو {{date}}",
       "makeAdmin": "اډمین یې کړئ",
       "removeAdmin": "له اډمینۍ یې لرې کړئ",
+      "makeAdminA11y": "{{handle}} اډمین کړئ",
+      "removeAdminA11y": "{{handle}} له اډمینۍ لرې کړئ",
       "roleOwner": "مالک",
       "roleAdmin": "اډمین",
-      "removeLabel": "{{name}} له ګروپ څخه لرې کړئ"
+      "removeLabel": "{{name}} له ګروپ څخه لرې کړئ",
+      "resetAliasA11y": "د {{handle}} مستعار نوم بیا تنظیم کړئ"
     },
     "new": {
       "blurb": "یوازې غړي د ګروپ جزئیات لیدلی شي.",
@@ -204,8 +208,8 @@
       "submit": "ګروپ جوړ کړئ"
     },
     "requests": {
-      "approveLabel": "غوښتنه منظوره کړئ",
-      "declineLabel": "غوښتنه رد کړئ",
+      "approveA11y": "د ‎{{handle}} غوښتنه منظوره کړئ",
+      "declineA11y": "د ‎{{handle}} غوښتنه رد کړئ",
       "pendingSection": "په تمه غوښتنې",
       "processFailed": "غوښتنه پروسس نه شوه.",
       "requested": "غوښتنه شوې {{date}}",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "بلنه ومنئ",
-    "declineInviteLabel": "بلنه رد کړئ",
+    "acceptInviteA11y": "{{group}} ته بلنه ومنئ",
+    "declineInviteA11y": "{{group}} ته بلنه رد کړئ",
     "loading": "ګروپونه بارېږي…",
     "pendingInvites": "په تمه بلنې",
     "title": "ګروپونه",
@@ -902,5 +906,8 @@
     "vault": "والټ",
     "vaultSub": "یوازې تاسو",
     "unreadable": "ځینې توکي پرانیستل نه شول، نو پرېښودل شول."
+  },
+  "a11y": {
+    "listSeparator": "، "
   }
 }

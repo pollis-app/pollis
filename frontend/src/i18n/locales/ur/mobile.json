@@ -106,6 +106,7 @@
     "loadFailed": "گفتگوئیں لوڈ نہیں ہو سکیں۔",
     "loading": "گفتگوئیں لوڈ ہو رہی ہیں…",
     "wantsToMessage": "آپ کو پیغام بھیجنا چاہتا ہے",
+    "wantsToMessageA11y": "{{name}} آپ کو پیغام بھیجنا چاہتا ہے",
     "newMessage": "نیا پیغام",
     "searchLabel": "گفتگوئیں تلاش کریں",
     "requests": "پیغام کی درخواستیں",
@@ -191,9 +192,12 @@
       "joined": "{{date}} کو شامل ہوا",
       "makeAdmin": "ایڈمن بنائیں",
       "removeAdmin": "ایڈمن سے ہٹائیں",
+      "makeAdminA11y": "{{handle}} کو ایڈمن بنائیں",
+      "removeAdminA11y": "{{handle}} کو ایڈمن سے ہٹائیں",
       "roleOwner": "مالک",
       "roleAdmin": "ایڈمن",
-      "removeLabel": "{{name}} کو گروپ سے ہٹائیں"
+      "removeLabel": "{{name}} کو گروپ سے ہٹائیں",
+      "resetAliasA11y": "{{handle}} کا عرفی نام ری سیٹ کریں"
     },
     "new": {
       "blurb": "گروپ کی تفصیلات صرف اراکین دیکھ سکتے ہیں۔",
@@ -204,8 +208,8 @@
       "submit": "گروپ بنائیں"
     },
     "requests": {
-      "approveLabel": "درخواست منظور کریں",
-      "declineLabel": "درخواست مسترد کریں",
+      "approveA11y": "‎{{handle}}‎ کی درخواست منظور کریں",
+      "declineA11y": "‎{{handle}}‎ کی درخواست مسترد کریں",
       "pendingSection": "زیر التواء درخواستیں",
       "processFailed": "درخواست پر کارروائی نہیں ہو سکی۔",
       "requested": "{{date}} کو درخواست کی",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "دعوت قبول کریں",
-    "declineInviteLabel": "دعوت مسترد کریں",
+    "acceptInviteA11y": "{{group}} کی دعوت قبول کریں",
+    "declineInviteA11y": "{{group}} کی دعوت مسترد کریں",
     "loading": "گروپس لوڈ ہو رہے ہیں…",
     "pendingInvites": "زیر التواء دعوتیں",
     "title": "گروپس",
@@ -902,5 +906,8 @@
     "vault": "والٹ",
     "vaultSub": "صرف آپ",
     "unreadable": "کچھ آئٹمز کھولے نہیں جا سکے، اس لیے انہیں چھوڑ دیا گیا۔"
+  },
+  "a11y": {
+    "listSeparator": "، "
   }
 }

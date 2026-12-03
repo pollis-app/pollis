@@ -106,6 +106,7 @@
     "loadFailed": "No se pudieron cargar las conversaciones.",
     "loading": "Cargando conversaciones…",
     "wantsToMessage": "quiere escribirte",
+    "wantsToMessageA11y": "{{name}} quiere escribirte",
     "newMessage": "Nuevo mensaje",
     "searchLabel": "Buscar conversaciones",
     "requests": "Solicitudes de mensajes",
@@ -191,9 +192,12 @@
       "joined": "se unió el {{date}}",
       "makeAdmin": "Hacer admin",
       "removeAdmin": "Quitar admin",
+      "makeAdminA11y": "Hacer admin a {{handle}}",
+      "removeAdminA11y": "Quitar admin a {{handle}}",
       "roleOwner": "Propietario",
       "roleAdmin": "Admin",
-      "removeLabel": "Quitar a {{name}} del grupo"
+      "removeLabel": "Quitar a {{name}} del grupo",
+      "resetAliasA11y": "Restablecer el alias de {{handle}}"
     },
     "new": {
       "blurb": "Solo los miembros pueden ver los detalles del grupo.",
@@ -204,8 +208,8 @@
       "submit": "Crear grupo"
     },
     "requests": {
-      "approveLabel": "Aprobar solicitud",
-      "declineLabel": "Rechazar solicitud",
+      "approveA11y": "Aprobar la solicitud de {{handle}}",
+      "declineA11y": "Rechazar la solicitud de {{handle}}",
       "pendingSection": "Solicitudes pendientes",
       "processFailed": "No se pudo procesar la solicitud.",
       "requested": "solicitado el {{date}}",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "Aceptar invitación",
-    "declineInviteLabel": "Rechazar invitación",
+    "acceptInviteA11y": "Aceptar la invitación a {{group}}",
+    "declineInviteA11y": "Rechazar la invitación a {{group}}",
     "loading": "Cargando grupos…",
     "pendingInvites": "Invitaciones pendientes",
     "title": "Grupos",
@@ -902,5 +906,8 @@
     "vault": "Baúl",
     "vaultSub": "Solo tú",
     "unreadable": "Algunos elementos no se pudieron abrir, así que se omitieron."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

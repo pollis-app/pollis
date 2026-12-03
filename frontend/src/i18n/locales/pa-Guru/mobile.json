@@ -106,6 +106,7 @@
     "loadFailed": "ਗੱਲਬਾਤਾਂ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀਆਂ।",
     "loading": "ਗੱਲਬਾਤਾਂ ਲੋਡ ਹੋ ਰਹੀਆਂ ਹਨ…",
     "wantsToMessage": "ਤੁਹਾਨੂੰ ਸੁਨੇਹਾ ਭੇਜਣਾ ਚਾਹੁੰਦਾ ਹੈ",
+    "wantsToMessageA11y": "{{name}} ਤੁਹਾਨੂੰ ਸੁਨੇਹਾ ਭੇਜਣਾ ਚਾਹੁੰਦਾ ਹੈ",
     "newMessage": "ਨਵਾਂ ਸੁਨੇਹਾ",
     "searchLabel": "ਗੱਲਬਾਤਾਂ ਖੋਜੋ",
     "requests": "ਸੁਨੇਹਾ ਬੇਨਤੀਆਂ",
@@ -191,9 +192,12 @@
       "joined": "{{date}} ਨੂੰ ਸ਼ਾਮਲ ਹੋਇਆ",
       "makeAdmin": "ਐਡਮਿਨ ਬਣਾਓ",
       "removeAdmin": "ਐਡਮਿਨ ਤੋਂ ਹਟਾਓ",
+      "makeAdminA11y": "{{handle}} ਨੂੰ ਐਡਮਿਨ ਬਣਾਓ",
+      "removeAdminA11y": "{{handle}} ਨੂੰ ਐਡਮਿਨ ਤੋਂ ਹਟਾਓ",
       "roleOwner": "ਮਾਲਕ",
       "roleAdmin": "ਐਡਮਿਨ",
-      "removeLabel": "{{name}} ਨੂੰ ਗਰੁੱਪ ਵਿੱਚੋਂ ਹਟਾਓ"
+      "removeLabel": "{{name}} ਨੂੰ ਗਰੁੱਪ ਵਿੱਚੋਂ ਹਟਾਓ",
+      "resetAliasA11y": "{{handle}} ਦਾ ਉਪਨਾਮ ਰੀਸੈੱਟ ਕਰੋ"
     },
     "new": {
       "blurb": "ਸਿਰਫ਼ ਮੈਂਬਰ ਹੀ ਗਰੁੱਪ ਦੇ ਵੇਰਵੇ ਦੇਖ ਸਕਦੇ ਹਨ।",
@@ -204,8 +208,8 @@
       "submit": "ਗਰੁੱਪ ਬਣਾਓ"
     },
     "requests": {
-      "approveLabel": "ਬੇਨਤੀ ਮਨਜ਼ੂਰ ਕਰੋ",
-      "declineLabel": "ਬੇਨਤੀ ਅਸਵੀਕਾਰ ਕਰੋ",
+      "approveA11y": "{{handle}} ਦੀ ਬੇਨਤੀ ਮਨਜ਼ੂਰ ਕਰੋ",
+      "declineA11y": "{{handle}} ਦੀ ਬੇਨਤੀ ਅਸਵੀਕਾਰ ਕਰੋ",
       "pendingSection": "ਬਕਾਇਆ ਬੇਨਤੀਆਂ",
       "processFailed": "ਬੇਨਤੀ 'ਤੇ ਕਾਰਵਾਈ ਨਹੀਂ ਹੋ ਸਕੀ।",
       "requested": "{{date}} ਨੂੰ ਬੇਨਤੀ ਕੀਤੀ",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "ਸੱਦਾ ਸਵੀਕਾਰ ਕਰੋ",
-    "declineInviteLabel": "ਸੱਦਾ ਅਸਵੀਕਾਰ ਕਰੋ",
+    "acceptInviteA11y": "{{group}} ਦਾ ਸੱਦਾ ਸਵੀਕਾਰ ਕਰੋ",
+    "declineInviteA11y": "{{group}} ਦਾ ਸੱਦਾ ਅਸਵੀਕਾਰ ਕਰੋ",
     "loading": "ਗਰੁੱਪ ਲੋਡ ਹੋ ਰਹੇ ਹਨ…",
     "pendingInvites": "ਬਕਾਇਆ ਸੱਦੇ",
     "title": "ਗਰੁੱਪ",
@@ -902,5 +906,8 @@
     "vault": "ਵਾਲਟ",
     "vaultSub": "ਸਿਰਫ਼ ਤੁਸੀਂ",
     "unreadable": "ਕੁਝ ਆਈਟਮਾਂ ਖੋਲ੍ਹੀਆਂ ਨਹੀਂ ਜਾ ਸਕੀਆਂ, ਇਸ ਲਈ ਉਹਨਾਂ ਨੂੰ ਛੱਡ ਦਿੱਤਾ ਗਿਆ।"
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

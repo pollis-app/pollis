@@ -114,6 +114,7 @@
     "loadFailed": "تعذّر تحميل المحادثات.",
     "loading": "جارٍ تحميل المحادثات…",
     "wantsToMessage": "يريد مراسلتك",
+    "wantsToMessageA11y": "{{name}} يريد مراسلتك",
     "newMessage": "رسالة جديدة",
     "searchLabel": "ابحث في المحادثات",
     "requests": "طلبات المراسلة",
@@ -219,9 +220,12 @@
       "joined": "انضم {{date}}",
       "makeAdmin": "تعيين مشرفًا",
       "removeAdmin": "إزالة الإشراف",
+      "makeAdminA11y": "تعيين {{handle}} مشرفًا",
+      "removeAdminA11y": "إزالة الإشراف عن {{handle}}",
       "roleOwner": "المالك",
       "roleAdmin": "مشرف",
-      "removeLabel": "إزالة {{name}} من المجموعة"
+      "removeLabel": "إزالة {{name}} من المجموعة",
+      "resetAliasA11y": "إعادة تعيين الاسم المستعار الخاص بـ {{handle}}"
     },
     "new": {
       "blurb": "لا يرى تفاصيل المجموعة إلا الأعضاء.",
@@ -232,8 +236,8 @@
       "submit": "إنشاء المجموعة"
     },
     "requests": {
-      "approveLabel": "الموافقة على الطلب",
-      "declineLabel": "رفض الطلب",
+      "approveA11y": "الموافقة على طلب ‎{{handle}}",
+      "declineA11y": "رفض طلب ‎{{handle}}",
       "pendingSection": "الطلبات قيد الانتظار",
       "processFailed": "تعذّرت معالجة الطلب.",
       "requested": "طُلب {{date}}",
@@ -277,8 +281,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "قبول الدعوة",
-    "declineInviteLabel": "رفض الدعوة",
+    "acceptInviteA11y": "قبول الدعوة إلى {{group}}",
+    "declineInviteA11y": "رفض الدعوة إلى {{group}}",
     "loading": "جارٍ تحميل المجموعات…",
     "pendingInvites": "الدعوات قيد الانتظار",
     "title": "المجموعات",
@@ -1002,5 +1006,8 @@
     "vault": "الخزنة",
     "vaultSub": "أنت فقط",
     "unreadable": "تعذّر فتح بعض العناصر، لذا تم استبعادها."
+  },
+  "a11y": {
+    "listSeparator": "، "
   }
 }

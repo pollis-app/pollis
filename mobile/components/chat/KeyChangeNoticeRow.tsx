@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { View, Pressable } from "react-native";
 import { Text } from "../Text";
 import { useTranslation } from "react-i18next";
@@ -25,7 +26,7 @@ export function KeyChangeNoticeRow({
     <Pressable
       testID={`row-key-change-${noticeId}`}
       accessibilityRole="button"
-      accessibilityLabel={`${text} ${link}, ${time}`}
+      accessibilityLabel={joinList(text, link, time)}
       onPress={onVerify}
       style={{
         paddingHorizontal: 16,
