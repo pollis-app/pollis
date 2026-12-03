@@ -330,9 +330,9 @@ jobs:
       # via xcrun with no extra env. Gates the `target_os = "ios"` branches
       # (ios_kek Keychain seal, mobile stubs) exactly like the android job.
       #
-      # `build`, NOT `check`: mobile links a vendored OpenSSL + SQLCipher
-      # (rusqlite's `bundled-sqlcipher-vendored-openssl`), and a whole class of
-      # iOS breakage lives in the LINK, which `cargo check` never reaches.
+      # `build`, NOT `check`: mobile links a bundled SQLCipher (CommonCrypto on
+      # iOS since #2305), and a whole class of iOS breakage lives in the LINK,
+      # which `cargo check` never reaches.
       # Building emits the cdylib and staticlib the xcframework is cut from, so
       # the link is exercised. Android gets this coverage from the android-build
       # job below; iOS has no artifact job, so it has to come from here.
@@ -359,8 +359,8 @@ jobs:
       # build-script `links` override for a library named "env"), leaving the
       # real target at rustc's 10.0 default while the file claimed otherwise.
       #
-      # It matters because cc-rs builds the vendored OpenSSL 3.5 + SQLCipher
-      # against the current iPhoneOS SDK. Link those objects at 10.0 and the
+      # It matters because cc-rs builds SQLCipher against the current iPhoneOS
+      # SDK (and built a vendored OpenSSL too, before #2305). Link those objects at 10.0 and the
       # release build dies on `___chkstk_darwin`, a libSystem stub that only
       # exists from iOS 12. Note the failure is RELEASE-ONLY — the debug link
       # above survives 10.0 quite happily — so the build step alone would not
@@ -386,6 +386,21 @@ jobs:
               "build; it must NOT be moved to .cargo/config.toml's global" \
               "[env] (breaks macOS desktop builds), and cargo silently" \
               "ignores [target.<triple>.env]."
+            exit 1
+          fi
+
+      # #2305: SQLCipher on iOS takes its crypto from CommonCrypto, as on macOS,
+      # and no OpenSSL is linked. libsqlite3-sys switches to OpenSSL silently if
+      # the build machine has an OPENSSL_DIR, so read the outcome off the link.
+      - name: Assert the iOS core uses CommonCrypto and links no OpenSSL
+        run: |
+          lib=target/aarch64-apple-ios/debug/libpollis_core.dylib
+          if ! nm -u "$lib" | grep -q '_CCCryptorCreate'; then
+            echo "::error::SQLCipher in the iOS core does not call CommonCrypto (CCCryptorCreate not imported)."
+            exit 1
+          fi
+          if nm "$lib" | grep -qE ' _(EVP_CIPHER_fetch|EVP_EncryptInit_ex|OPENSSL_init_crypto)$'; then
+            echo "::error::OpenSSL is linked into the iOS core; mobile must link none (#2305)."
             exit 1
           fi
 
@@ -558,6 +573,22 @@ jobs:
       - name: Generate uniffi bindings + cross-compile pollis-core (3 ABIs)
         working-directory: mobile/modules/pollis-native
         run: uniffi-bindgen-react-native build android --config ubrn.config.yaml --and-generate
+
+      # #2305: Android's SQLCipher uses the pollis-sqlcipher RustCrypto
+      # provider (its version string is compiled in) and no OpenSSL is linked.
+      - name: Assert the Android core uses pollis-sqlcipher and links no OpenSSL
+        working-directory: mobile/modules/pollis-native/android/android/src/main/jniLibs
+        run: |
+          for lib in */libpollis_core.*; do
+            if ! grep -aq 'pollis-rustcrypto-' "$lib"; then
+              echo "::error::$lib: SQLCipher is not built over pollis-sqlcipher."
+              exit 1
+            fi
+            if grep -aqE 'OpenSSL 3\.[0-9]+\.[0-9]+ ' "$lib"; then
+              echo "::error::$lib links OpenSSL; mobile must link none (#2305)."
+              exit 1
+            fi
+          done
 
       # Generates the android/ project from app.json (deps already installed).
       - name: Expo prebuild (android)

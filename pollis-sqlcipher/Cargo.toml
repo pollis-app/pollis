@@ -14,7 +14,7 @@ build = "build.rs"
 #
 # `default-features = false` on pbkdf2 drops its `simple` feature, which would
 # pull `password-hash` for a PHC-string API nothing here uses.
-aes = "0.8"
+aes = "0.9"
 sha1 = "0.10"
 sha2 = "0.10"
 hmac = "0.12"

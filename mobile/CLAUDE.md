@@ -781,8 +781,8 @@ generated `ios/Podfile` (`platform :ios`). The Rust side is
 `modules/pollis-native/ubrn.config.yaml`, which pins
 `IPHONEOS_DEPLOYMENT_TARGET="16.4"` via its ios `cargoExtras`
 (`cargo --config env.…`); the two must stay in lockstep. Without the Rust pin,
-rustc targets iOS 10.0 while cc-rs builds the
-vendored OpenSSL 3.5 + SQLCipher against the current SDK, and the
+rustc targets iOS 10.0 while cc-rs builds
+SQLCipher against the current SDK, and the
 `libpollis_core.dylib` link dies on `___chkstk_darwin` (a libSystem stub that
 only exists from iOS 12). It bites **only in release** — a debug link at 10.0
 succeeds — which is why it can sit latent until someone cuts a store build.
