@@ -13,6 +13,7 @@
 //! every message referring to them is deleted (#1881); an emoji only while no
 //! group references it (#848).
 
+use crate::error::Refusal;
 use axum::{
     extract::State,
     http::StatusCode,
@@ -36,8 +37,19 @@ pub struct BrokerConfig {
     /// LiveKit API key — the JWT `iss` claim (env `LIVEKIT_API_KEY`).
     pub livekit_api_key: Option<String>,
     /// LiveKit API secret — the HS256 signing key (env `LIVEKIT_API_SECRET`).
-    /// NEVER logged.
+    /// NEVER logged. The LiveKit server holds it too, so it keys no pseudonym once
+    /// `pseudonym_key` is set (#2311).
     pub livekit_api_secret: Option<String>,
+    /// DS-only key for the LiveKit room and participant pseudonyms (env
+    /// `POLLIS_PSEUDONYM_KEY`, #2311). Never sent to the LiveKit host. Unset → the
+    /// legacy keying from `livekit_api_secret`. NEVER logged.
+    pub pseudonym_key: Option<String>,
+    /// The retired `POLLIS_PSEUDONYM_KEY` during a rotation of it (env
+    /// `POLLIS_PSEUDONYM_KEY_PREVIOUS`). Unset → the previous keying is the legacy one.
+    pub pseudonym_key_previous: Option<String>,
+    /// End of the key-switch overlap, unix seconds (env `POLLIS_PSEUDONYM_OVERLAP_UNTIL`).
+    /// Unset → open: the previous keying is addressed until this is set.
+    pub pseudonym_overlap_until: Option<u64>,
     /// LiveKit ws URL handed back to the client (env `LIVEKIT_URL`).
     pub livekit_url: Option<String>,
     /// Optional base URL for the DS's own server-side LiveKit calls (Twirp
@@ -71,6 +83,17 @@ impl BrokerConfig {
             livekit_api_secret: var("LIVEKIT_API_SECRET"),
             livekit_url: var("LIVEKIT_URL"),
             livekit_api_url: var("LIVEKIT_API_URL"),
+            pseudonym_key: var("POLLIS_PSEUDONYM_KEY"),
+            pseudonym_key_previous: var("POLLIS_PSEUDONYM_KEY_PREVIOUS"),
+            pseudonym_overlap_until: var("POLLIS_PSEUDONYM_OVERLAP_UNTIL").and_then(|v| {
+                let parsed = v.trim().parse::<u64>().ok();
+                if parsed.is_none() {
+                    tracing::warn!(
+                        "POLLIS_PSEUDONYM_OVERLAP_UNTIL is not unix seconds; the overlap stays open"
+                    );
+                }
+                parsed
+            }),
             // Also accept the established client env names, reusing the same Doppler secrets.
             r2_endpoint: var("R2_ENDPOINT").or_else(|| var("R2_S3_ENDPOINT")),
             r2_region: var("R2_REGION").unwrap_or_else(|| "auto".to_string()),
@@ -86,6 +109,19 @@ impl BrokerConfig {
             self.livekit_api_key.as_deref()?,
             self.livekit_api_secret.as_deref()?,
             self.livekit_url.as_deref()?,
+        ))
+    }
+
+    /// The LiveKit pseudonym keys in force (#2311); `None` exactly when
+    /// [`Self::livekit_ready`] is. Falls back to the legacy keying from
+    /// `LIVEKIT_API_SECRET` whenever `POLLIS_PSEUDONYM_KEY` is unset or unusable.
+    pub fn pseudonyms(&self) -> Option<crate::pseudonym_key::PseudonymKeys> {
+        let (_, api_secret, _) = self.livekit_ready()?;
+        Some(crate::pseudonym_key::PseudonymKeys::resolve(
+            api_secret,
+            self.pseudonym_key.as_deref(),
+            self.pseudonym_key_previous.as_deref(),
+            self.pseudonym_overlap_until,
         ))
     }
 
@@ -131,7 +167,7 @@ fn resolve_user(authed: &Authed, body_user_id: Option<&str>) -> Result<String, R
 fn not_configured(what: &str) -> Response {
     (
         StatusCode::SERVICE_UNAVAILABLE,
-        Json(serde_json::json!({ "error": format!("{what} broker not configured") })),
+        Json(Refusal::UnavailableBecause(format!("{what} broker not configured")).body()),
     )
         .into_response()
 }
@@ -212,9 +248,15 @@ pub async fn livekit_token(
     let kind = crate::participant_id::ParticipantKind::from_wire(parsed.kind.as_deref());
     let can_publish_data = kind != crate::participant_id::ParticipantKind::View;
 
+    // #2311: minted under the CURRENT key only; the previous one is only ever addressed.
+    let Some(keys) = state.broker.pseudonyms() else {
+        return Ok(not_configured("livekit"));
+    };
+    let key = keys.current();
+
     // #836: identity encrypted under a key scoped to the LOGICAL room; `device_id` keeps devices distinct (#140).
     let identity = crate::participant_id::participant_pseudonym(
-        api_secret,
+        key,
         &parsed.room,
         &user_id,
         &device_id,
@@ -222,7 +264,7 @@ pub async fn livekit_token(
     );
 
     // #828: authz used the LOGICAL room; LiveKit sees only the pseudonym, and the client never holds the mapping.
-    let wire_room = crate::room_id::room_pseudonym(api_secret, &parsed.room);
+    let wire_room = crate::room_id::room_pseudonym(key, &parsed.room);
 
     let token = sign_livekit_token(
         api_key,
@@ -448,7 +490,7 @@ pub(crate) fn twirp_base(livekit_url: &str) -> String {
 fn bad_gateway(what: impl std::fmt::Display) -> Response {
     (
         StatusCode::BAD_GATEWAY,
-        Json(serde_json::json!({ "error": what.to_string() })),
+        Json(Refusal::Upstream { timeout: false, error: what.to_string() }.body()),
     )
         .into_response()
 }
@@ -461,10 +503,7 @@ fn upstream_error(e: &crate::livekit::TwirpFailure) -> Response {
     if e.is_timeout() {
         return (
             StatusCode::GATEWAY_TIMEOUT,
-            Json(serde_json::json!({
-                "error": e.to_string(),
-                "retryable": true,
-            })),
+            Json(Refusal::Upstream { timeout: true, error: e.to_string() }.body()),
         )
             .into_response();
     }
@@ -788,25 +827,65 @@ pub enum SendOutcome {
 /// [`send_data_room_is_empty`] recognises) is accepted as [`SendOutcome::RoomEmpty`]:
 /// a nudge has nobody to reach, but a ring must know its callee was absent.
 ///
+/// During a pseudonym-key overlap (#2311) the payload also goes to the room's
+/// previous-key name, where devices that have not reconnected since the switch still
+/// sit. The current room's answer decides; the previous room counts only when the
+/// current one is empty or failing, so an empty old room never adds its ~3 s 503 to a
+/// delivered nudge.
+///
 /// Shared with server-side emitters (e.g. `bootstrap::enrollment_request`, whose pre-enrollment device cannot sign).
 pub async fn room_send_data(
     state: &AppState,
     room: &str,
     payload: &serde_json::Value,
 ) -> Result<SendOutcome, String> {
+    let keys = state
+        .broker
+        .pseudonyms()
+        .ok_or_else(|| "livekit not configured".to_string())?;
+    let raw = serde_json::to_vec(payload).unwrap_or_default();
+
+    // #828: map at the chokepoint so no caller can hand LiveKit the logical room.
+    let previous = keys.previous_at(crate::util::now_unix()).map(|key| {
+        let state = state.clone();
+        let wire_room = crate::room_id::room_pseudonym(key, room);
+        let raw = raw.clone();
+        tokio::spawn(async move { send_data_to_wire_room(&state, &wire_room, &raw).await })
+    });
+    let wire_room = crate::room_id::room_pseudonym(keys.current(), room);
+    let current = send_data_to_wire_room(state, &wire_room, &raw).await;
+    if current == Ok(SendOutcome::Delivered) {
+        return current;
+    }
+    let Some(previous) = previous else {
+        return current;
+    };
+    match previous.await {
+        Ok(Ok(SendOutcome::Delivered)) => Ok(SendOutcome::Delivered),
+        Ok(Err(e)) => {
+            tracing::info!(route = "livekit.RoomService/SendData", "previous-key room: {e}");
+            current
+        }
+        _ => current,
+    }
+}
+
+/// One `SendData` to one already-pseudonymised room name.
+async fn send_data_to_wire_room(
+    state: &AppState,
+    wire_room: &str,
+    raw: &[u8],
+) -> Result<SendOutcome, String> {
     let (api_key, api_secret, _) = state
         .broker
         .livekit_ready()
         .ok_or_else(|| "livekit not configured".to_string())?;
 
-    let raw = serde_json::to_vec(payload).unwrap_or_default();
     let data_b64 = {
         use base64::Engine as _;
-        base64::engine::general_purpose::STANDARD.encode(&raw)
+        base64::engine::general_purpose::STANDARD.encode(raw)
     };
-    // #828: map at the chokepoint so no caller can hand LiveKit the logical room.
-    let wire_room = crate::room_id::room_pseudonym(api_secret, room);
-    let token = sign_livekit_admin_token(api_key, api_secret, &wire_room, crate::util::now_unix())
+    let token = sign_livekit_admin_token(api_key, api_secret, wire_room, crate::util::now_unix())
         .map_err(|e| format!("sign admin token: {e}"))?;
     // #1751: one nonce per nudge, the same on the retry, so LiveKit can drop a
     // duplicate if the first attempt landed but its answer was lost.
@@ -871,10 +950,13 @@ pub const LIVEKIT_TOKEN_TTL_SECS: u64 = 15 * 60;
 /// Evict one participant identity from one LiveKit room via server-side
 /// `RoomService/RemoveParticipant`.
 ///
+/// `wire_room` is already the pseudonym (#828), paired with an identity minted under
+/// the same key: [`evict_identities`] walks every active key (#2311).
+///
 /// A 404 (room or identity absent) is success: the desired end state.
-pub async fn room_remove_participant(
+async fn remove_participant_from_wire_room(
     state: &AppState,
-    room: &str,
+    wire_room: &str,
     identity: &str,
 ) -> Result<(), String> {
     let (api_key, api_secret, _) = state
@@ -882,9 +964,7 @@ pub async fn room_remove_participant(
         .livekit_ready()
         .ok_or_else(|| "livekit not configured".to_string())?;
 
-    // #828: addressed by the room pseudonym, as in `room_send_data`.
-    let wire_room = crate::room_id::room_pseudonym(api_secret, room);
-    let token = sign_livekit_admin_token(api_key, api_secret, &wire_room, crate::util::now_unix())
+    let token = sign_livekit_admin_token(api_key, api_secret, wire_room, crate::util::now_unix())
         .map_err(|e| format!("sign admin token: {e}"))?;
     let reply = crate::livekit::twirp(
         state,
@@ -906,7 +986,7 @@ pub async fn room_remove_participant(
 ///
 /// Devices are explicit: membership loss evicts all, a revocation only one.
 pub fn participant_identities(
-    api_secret: &str,
+    key: &crate::pseudonym_key::PseudonymKey,
     logical_room: &str,
     user_id: &str,
     device_ids: &[String],
@@ -921,7 +1001,7 @@ pub fn participant_identities(
             ParticipantKind::View,
         ] {
             out.push(crate::participant_id::participant_pseudonym(
-                api_secret,
+                key,
                 logical_room,
                 user_id,
                 device,
@@ -1057,7 +1137,7 @@ async fn evict_identities(
     user_id: &str,
     device_ids: &[String],
 ) {
-    let Some((_, api_secret, _)) = state.broker.livekit_ready() else {
+    let Some(keys) = state.broker.pseudonyms() else {
         return;
     };
     if rooms.is_empty() || device_ids.is_empty() {
@@ -1065,16 +1145,23 @@ async fn evict_identities(
     }
 
     let mut tasks = tokio::task::JoinSet::new();
-    for room in rooms {
-        for identity in participant_identities(api_secret, room, user_id, device_ids) {
-            let state = state.clone();
-            let room = room.clone();
-            tasks.spawn(async move {
-                if let Err(e) = room_remove_participant(&state, &room, &identity).await {
-                    // Pseudonym + logical room: names the failure without linking user to conversation.
-                    tracing::warn!("RemoveParticipant failed: {e}");
-                }
-            });
+    // #2311: during a key overlap a session may hold either key's identity, in that
+    // key's room name; evict both, or a session that never reconnected keeps access.
+    for key in keys.active() {
+        for room in rooms {
+            let wire_room = crate::room_id::room_pseudonym(key, room);
+            for identity in participant_identities(key, room, user_id, device_ids) {
+                let state = state.clone();
+                let wire_room = wire_room.clone();
+                tasks.spawn(async move {
+                    if let Err(e) =
+                        remove_participant_from_wire_room(&state, &wire_room, &identity).await
+                    {
+                        // Names the failure without linking user to conversation.
+                        tracing::warn!("RemoveParticipant failed: {e}");
+                    }
+                });
+            }
         }
     }
     while tasks.join_next().await.is_some() {}
@@ -1098,9 +1185,8 @@ pub async fn livekit_participants(
         return Ok(bad_request("room required"));
     }
 
-    let (api_key, api_secret, _) = match state.broker.livekit_ready() {
-        Some(t) => t,
-        None => return Ok(not_configured("livekit")),
+    let Some(keys) = state.broker.pseudonyms() else {
+        return Ok(not_configured("livekit"));
     };
 
     let user_id = match resolve_user(&authed, parsed.user_id.as_deref()) {
@@ -1118,11 +1204,56 @@ pub async fn livekit_participants(
         }
     }
 
-    // #828: authorize the logical room, address LiveKit by its pseudonym.
-    let wire_room = crate::room_id::room_pseudonym(api_secret, &parsed.room);
-    let token = sign_livekit_admin_token(api_key, api_secret, &wire_room, crate::util::now_unix())?;
+    // #828: authorize the logical room, address LiveKit by its pseudonym. #2311: during
+    // a key overlap the previous-key room is listed too, best-effort, so people who have
+    // not reconnected since the switch still show.
+    let mut resolved: Vec<(String, String)> = Vec::new();
+    for (i, key) in keys.active().into_iter().enumerate() {
+        let wire_room = crate::room_id::room_pseudonym(key, &parsed.room);
+        let identities = match list_wire_room_identities(&state, &wire_room).await {
+            Ok(ids) => ids,
+            Err(resp) if i == 0 => return Ok(resp),
+            Err(_) => continue,
+        };
+        // #836: anything not resolving to a real user under THIS room's key, or a `view` receiver, is dropped.
+        resolved.extend(identities.into_iter().filter_map(|identity| {
+            let (user_id, kind) =
+                crate::participant_id::resolve_participant(key, &parsed.room, &identity)?;
+            (kind != crate::participant_id::ParticipantKind::View).then_some((identity, user_id))
+        }));
+    }
+
+    // Display names are re-attached from the DS's DB (#836).
+    let names = {
+        let ids: Vec<String> = resolved.iter().map(|(_, u)| u.clone()).collect();
+        let conn = state.db.conn().await?;
+        lookup_usernames(&conn, &ids).await.unwrap_or_default()
+    };
+    let participants: Vec<ResolvedIdentity> = resolved
+        .into_iter()
+        .map(|(identity, uid)| {
+            let name = names.get(&uid).cloned().unwrap_or_else(|| uid.clone());
+            // No `kind` on the roster; skipped when absent.
+            ResolvedIdentity { identity, user_id: uid, name, kind: None }
+        })
+        .collect();
+    Ok(ok_response::<LivekitParticipantsBody>(LivekitParticipantsResponse { participants }))
+}
+
+/// The participant identities in one already-pseudonymised room, via
+/// `RoomService/ListParticipants`. A 404 (no such room yet) is an empty list; any other
+/// failure is the response the participants endpoint answers with.
+async fn list_wire_room_identities(
+    state: &AppState,
+    wire_room: &str,
+) -> Result<Vec<String>, Response> {
+    let Some((api_key, api_secret, _)) = state.broker.livekit_ready() else {
+        return Err(not_configured("livekit"));
+    };
+    let token = sign_livekit_admin_token(api_key, api_secret, wire_room, crate::util::now_unix())
+        .map_err(|e| bad_gateway(format!("sign admin token: {e}")))?;
     let listed = crate::livekit::twirp(
-        &state,
+        state,
         "ListParticipants",
         &token,
         &serde_json::json!({ "room": wire_room }),
@@ -1141,49 +1272,13 @@ pub async fn livekit_participants(
     }
 
     match listed {
-        Ok(r) if r.status == StatusCode::NOT_FOUND => Ok(ok_response::<
-            LivekitParticipantsBody,
-        >(
-            LivekitParticipantsResponse { participants: Vec::new() },
-        )),
-        Ok(r) if r.status.is_success() => {
-            let parsed_resp: RsResp = match serde_json::from_str(&r.body) {
-                Ok(p) => p,
-                Err(e) => return Ok(bad_gateway(format!("ListParticipants decode: {e}"))),
-            };
-            // #836: anything not resolving to a real user under THIS room's key, or a `view` receiver, is dropped.
-            let resolved: Vec<(String, String)> = parsed_resp
-                .participants
-                .into_iter()
-                .filter_map(|p| {
-                    let (user_id, kind) = crate::participant_id::resolve_participant(
-                        api_secret,
-                        &parsed.room,
-                        &p.identity,
-                    )?;
-                    (kind != crate::participant_id::ParticipantKind::View)
-                        .then_some((p.identity, user_id))
-                })
-                .collect();
-
-            // Display names are re-attached from the DS's DB (#836).
-            let names = {
-                let ids: Vec<String> = resolved.iter().map(|(_, u)| u.clone()).collect();
-                let conn = state.db.conn().await?;
-                lookup_usernames(&conn, &ids).await.unwrap_or_default()
-            };
-            let participants: Vec<ResolvedIdentity> = resolved
-                .into_iter()
-                .map(|(identity, uid)| {
-                    let name = names.get(&uid).cloned().unwrap_or_else(|| uid.clone());
-                    // No `kind` on the roster; skipped when absent.
-                    ResolvedIdentity { identity, user_id: uid, name, kind: None }
-                })
-                .collect();
-            Ok(ok_response::<LivekitParticipantsBody>(LivekitParticipantsResponse { participants }))
-        }
-        Ok(r) => Ok(bad_gateway(format!("ListParticipants {}: {}", r.status, r.body))),
-        Err(e) => Ok(upstream_error(&e)),
+        Ok(r) if r.status == StatusCode::NOT_FOUND => Ok(Vec::new()),
+        Ok(r) if r.status.is_success() => match serde_json::from_str::<RsResp>(&r.body) {
+            Ok(p) => Ok(p.participants.into_iter().map(|p| p.identity).collect()),
+            Err(e) => Err(bad_gateway(format!("ListParticipants decode: {e}"))),
+        },
+        Ok(r) => Err(bad_gateway(format!("ListParticipants {}: {}", r.status, r.body))),
+        Err(e) => Err(upstream_error(&e)),
     }
 }
 
@@ -1206,9 +1301,8 @@ pub async fn livekit_identities(
         return Ok(bad_request("room required"));
     }
 
-    let (_, api_secret, _) = match state.broker.livekit_ready() {
-        Some(t) => t,
-        None => return Ok(not_configured("livekit")),
+    let Some(keys) = state.broker.pseudonyms() else {
+        return Ok(not_configured("livekit"));
     };
 
     let user_id = match resolve_user(&authed, parsed.user_id.as_deref()) {
@@ -1219,12 +1313,13 @@ pub async fn livekit_identities(
         return Ok(AuthRejection::Forbidden.into_response());
     }
 
+    // #2311: a client still in the previous-key room sees previous-key identities.
+    let active = keys.active();
     let resolved: Vec<(String, String, crate::participant_id::ParticipantKind)> = parsed
         .identities
         .iter()
         .filter_map(|identity| {
-            let (uid, kind) =
-                crate::participant_id::resolve_participant(api_secret, &parsed.room, identity)?;
+            let (uid, kind) = resolve_under_any(&active, &parsed.room, identity)?;
             Some((identity.clone(), uid, kind))
         })
         .collect();
@@ -1256,6 +1351,16 @@ pub async fn livekit_identities(
         .collect();
 
     Ok(ok_response::<LivekitIdentitiesBody>(LivekitIdentitiesResponse { identities }))
+}
+
+/// Resolve `identity` under the first of `keys` that minted it (current key first).
+fn resolve_under_any(
+    keys: &[&crate::pseudonym_key::PseudonymKey],
+    logical_room: &str,
+    identity: &str,
+) -> Option<(String, crate::participant_id::ParticipantKind)> {
+    keys.iter()
+        .find_map(|key| crate::participant_id::resolve_participant(key, logical_room, identity))
 }
 
 /// Most rooms one `room-counts` call may ask about; a sidebar has a handful.
@@ -1330,45 +1435,25 @@ pub async fn livekit_room_counts(
 /// receivers and identities that don't resolve under this room's key are not
 /// counted. Any failure is 0.
 async fn room_voice_count(state: &AppState, room: &str) -> u32 {
-    let Some((api_key, api_secret, _)) = state.broker.livekit_ready() else {
+    let Some(keys) = state.broker.pseudonyms() else {
         return 0;
     };
-    let wire_room = crate::room_id::room_pseudonym(api_secret, room);
-    let Ok(token) =
-        sign_livekit_admin_token(api_key, api_secret, &wire_room, crate::util::now_unix())
-    else {
-        return 0;
-    };
-    #[derive(Deserialize)]
-    struct RsResp {
-        #[serde(default)]
-        participants: Vec<RsParticipant>,
+    // #2311: during a key overlap, count both names of the room.
+    let mut count = 0;
+    for key in keys.active() {
+        let wire_room = crate::room_id::room_pseudonym(key, room);
+        let Ok(identities) = list_wire_room_identities(state, &wire_room).await else {
+            continue;
+        };
+        count += identities
+            .iter()
+            .filter(|identity| {
+                crate::participant_id::resolve_participant(key, room, identity)
+                    .is_some_and(|(_, kind)| kind != crate::participant_id::ParticipantKind::View)
+            })
+            .count() as u32;
     }
-    #[derive(Deserialize)]
-    struct RsParticipant {
-        #[serde(default)]
-        identity: String,
-    }
-    let listed = crate::livekit::twirp(
-        state,
-        "ListParticipants",
-        &token,
-        &serde_json::json!({ "room": wire_room }),
-    )
-    .await;
-    let Ok(reply) = listed else { return 0 };
-    if !reply.status.is_success() {
-        return 0;
-    }
-    let Ok(parsed) = serde_json::from_str::<RsResp>(&reply.body) else { return 0 };
-    parsed
-        .participants
-        .iter()
-        .filter(|p| {
-            crate::participant_id::resolve_participant(api_secret, room, &p.identity)
-                .is_some_and(|(_, kind)| kind != crate::participant_id::ParticipantKind::View)
-        })
-        .count() as u32
+    count
 }
 
 /// Default presigned-URL lifetime, in seconds.
@@ -1554,11 +1639,7 @@ pub async fn r2_presign(
     if let (R2Family::Media, Some(id)) = (object.family, object.content_hash) {
         let conn = state.db.conn().await?;
         if crate::messages::object_is_removed(&conn, id).await? {
-            return Ok((
-                StatusCode::GONE,
-                Json(serde_json::json!({ "error": pollis_api::messages::ATTACHMENT_REMOVED })),
-            )
-                .into_response());
+            return Ok(Refusal::AttachmentRemoved.into_response());
         }
     }
 

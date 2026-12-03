@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize)]
 pub struct RequestEmailChangeBody {
     pub new_email: String,
+    /// The app's language, for the two codes' emails; see [`crate::otp::RequestOtpBody::lang`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -21,6 +24,10 @@ pub struct VerifyEmailChangeBody {
     /// Without it a stolen unlocked device could move the recovery address; required despite `serde(default)`.
     #[serde(default)]
     pub current_code: Option<String>,
+    /// The app's language, for the notice sent to the address being left; see
+    /// [`crate::otp::RequestOtpBody::lang`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
 }
 
 /// `POST /v1/auth/verify-email-change` — the swap, plus the caller's username

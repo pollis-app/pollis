@@ -17,5 +17,20 @@
     "serverRateLimited": "Maombi ni mengi mno. Subiri kidogo, kisha ujaribu tena.",
     "serverUnavailable": "Seva ya Pollis haipatikani kwa sasa. Jaribu tena baada ya muda mfupi.",
     "serverRefused": "Seva haikukubali ombi hilo. Jaribu tena."
+  },
+  "server": {
+    "invalidCode": "Msimbo huo si sahihi. Uangalie kisha ujaribu tena.",
+    "invalidCurrentCode": "Msimbo uliotumwa kwa anwani yako ya sasa ya barua pepe haulingani. Uangalie kisha ujaribu tena.",
+    "tooManyAttempts": "Majaribio mengi mno. Omba msimbo mpya kisha ujaribu tena.",
+    "emailTaken": "Anwani hiyo ya barua pepe tayari inatumiwa na akaunti nyingine.",
+    "linkLimit": "Una misimbo mingi mno ya kuingia iliyo wazi. Subiri dakika chache, kisha ujaribu tena.",
+    "linkBusy": "Pollis haiwezi kuonyesha msimbo mwingine wa kuingia kwa sasa. Subiri dakika chache, kisha ujaribu tena.",
+    "linkInvalid": "Msimbo huo umeisha muda au si halali. Pata mpya kisha ujaribu tena.",
+    "pairingInvalid": "Ombi hilo la kuoanisha limeisha muda au si halali. Anza kuoanisha upya.",
+    "pairingBusy": "Pollis haiwezi kupokea ombi lingine la kuoanisha kwa sasa. Subiri dakika chache, kisha ujaribu tena.",
+    "emojiQuota": "Umefikia kikomo chako cha emoji maalum.",
+    "emojiShortcodeTaken": "Emoji nyingine katika kikundi hiki tayari inatumia jina hilo.",
+    "historyTransferLimit": "Maombi mengi mno ya kunakili historia ya ujumbe. Jaribu tena baadaye.",
+    "inviteInvalid": "Mwaliko huu si halali tena. Omba mpya."
   }
 }
