@@ -67,10 +67,10 @@
     "push-ds-fallback": {
       "title": "The Delivery Service's own push text (\"New message\")",
       "decision": "localize",
-      "status": "debt",
-      "reason": "Shown when the device cannot fetch the message itself (a token without the rich capability, the iOS extension timing out, before the first unlock on a new build).",
-      "debt": "Needs a DS change: send localization keys the app bundle resolves (APNs title-loc-key/loc-key, an Android data-only fallback) or the device's language, backward-compatible with the oldest store build, which sends no language.",
-      "paths": ["pollis-delivery/src/push.rs"]
+      "status": "localized",
+      "reason": "Every push is content-free, so the text is written on the phone, never by the server: a token with the rich capability (#1599) gets its generic text from mobile:push.* in the OS language on every path. Android posts its own notification (the fetch's deadline and a failure included); the iOS extension replaces the DS's English title and body on a failed fetch, a missing App Group, before the first unlock on a new build and at serviceExtensionTimeWillExpire. The DS learns no language. Its English \"New message\" reaches a screen only on builds from before #1599, which register without the rich capability and send no language either.",
+      "paths": ["pollis-delivery/src/push.rs", "mobile/plugins/notification-service/NotificationService.swift", "mobile/modules/pollis-native/android/src/main/java/com/pollisnative/push/RichPushNotifier.kt"],
+      "checked_by": "mobile/plugins/notification-service/harness/run.sh (every fallback path is the localized generic text), node scripts/mobile-android-push-strings.mjs --check, mobile/tests/notification-service-extension.test.ts"
     },
     "desktop-notifications": {
       "title": "Desktop OS notifications",

@@ -13,10 +13,12 @@ func check(_ name: String, _ ok: Bool, _ detail: String = "") {
   }
 }
 
+// The Delivery Service's English text, spelled differently from the catalogue's so a check can
+// tell "as it arrived" from "the generic text in the iOS language".
 func original() -> UNNotificationContent {
   let c = UNMutableNotificationContent()
-  c.title = "New message"
-  c.body = "You have a new message"
+  c.title = "DS title"
+  c.body = "DS body"
   c.userInfo = ["body": ["h": "handle-1"], "aps": ["mutable-content": 1]]
   return c
 }
@@ -114,13 +116,17 @@ check("request kind decodes", requestItem.isRequest)
 check("no kind (older core) = a message", !dmItemIsRequest())
 
 c = run("{\"ok\":false,\"reason\":\"lock_busy\"}")
-check("failure: original as it arrived", c.title == "New message" && c.body == "You have a new message" && keepsHandle(c))
+check("failure: the generic text, not the DS's", c.title == L10n.genericTitle && c.body == L10n.genericBody && keepsHandle(c), "\(c.title) / \(c.body)")
 
 c = run("not json")
-check("garbage: original", c.title == "New message" && keepsHandle(c))
+check("garbage: generic", c.title == L10n.genericTitle && keepsHandle(c), c.title)
 
 c = run(nil)
-check("default stub (internal): original", c.title == "New message")
+check("default stub (internal): generic", c.title == L10n.genericTitle, c.title)
+
+// What expiry and a missing App Group deliver.
+let expired = NotificationService.generic(from: original())
+check("expiry / no App Group: generic, routing kept", expired.title == L10n.genericTitle && expired.body == L10n.genericBody && keepsHandle(expired))
 
 let noMuted = "{\"conversation_id\":\"c1\",\"sender_name\":\"Ana\",\"body\":\"x\"}"
 c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(noMuted)]}")

@@ -104,6 +104,7 @@
     "loadFailed": "A kò lè gbé àwọn ìjíròrò wọlé.",
     "loading": "Ó ń gbé àwọn ìjíròrò wọlé…",
     "wantsToMessage": "fẹ́ fi ìfiránṣẹ́ ránṣẹ́ sí ọ",
+    "wantsToMessageA11y": "{{name}} fẹ́ fi ìfiránṣẹ́ ránṣẹ́ sí ọ",
     "newMessage": "Ìfiránṣẹ́ tuntun",
     "searchLabel": "Wá àwọn ìjíròrò",
     "requests": "Àwọn ìbéèrè ìfiránṣẹ́",
@@ -184,9 +185,12 @@
       "joined": "darapọ̀ ní {{date}}",
       "makeAdmin": "Fi ṣe alábòójútó",
       "removeAdmin": "Yọ ipò alábòójútó kúrò",
+      "makeAdminA11y": "Fi {{handle}} ṣe alábòójútó",
+      "removeAdminA11y": "Yọ ipò alábòójútó {{handle}} kúrò",
       "roleOwner": "Ẹni tó ni ín",
       "roleAdmin": "Alábòójútó",
-      "removeLabel": "Yọ {{name}} kúrò nínú ẹgbẹ́"
+      "removeLabel": "Yọ {{name}} kúrò nínú ẹgbẹ́",
+      "resetAliasA11y": "Tún orúkọ àpèjẹ {{handle}} ṣe"
     },
     "new": {
       "blurb": "Àwọn ọmọ ẹgbẹ́ nìkan ló lè rí àlàyé ẹgbẹ́ náà.",
@@ -197,8 +201,8 @@
       "submit": "Ṣẹ̀dá ẹgbẹ́"
     },
     "requests": {
-      "approveLabel": "Fọwọ́ sí ìbéèrè",
-      "declineLabel": "Kọ̀ ìbéèrè",
+      "approveA11y": "Fọwọ́ sí ìbéèrè {{handle}}",
+      "declineA11y": "Kọ̀ ìbéèrè {{handle}}",
       "pendingSection": "Àwọn ìbéèrè tó ń dúró",
       "processFailed": "A kò lè ṣe ìbéèrè náà.",
       "requested": "béèrè ní {{date}}",
@@ -237,8 +241,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "Gba ìkésíni",
-    "declineInviteLabel": "Kọ̀ ìkésíni",
+    "acceptInviteA11y": "Gba ìkésíni sí {{group}}",
+    "declineInviteA11y": "Kọ̀ ìkésíni sí {{group}}",
     "loading": "Ó ń gbé àwọn ẹgbẹ́ wọlé…",
     "pendingInvites": "Àwọn ìkésíni tó ń dúró",
     "title": "Àwọn ẹgbẹ́",
@@ -252,7 +256,7 @@
     "pillSelected": "{{name}}, ti yàn án",
     "pillUnread": "{{name}}, àwọn ìfiránṣẹ́ tí a kò kà",
     "pillSelectedUnread": "{{name}}, ti yàn án, àwọn ìfiránṣẹ́ tí a kò kà",
-    "joinRequestsSection": "Àwọn ìbéèrè láti darapọ̀",
+    "joinRequestsSection": "Àwọn ìbéèrè ìdarapọ̀",
     "accept": "Gbà",
     "decline": "Kọ̀"
   },
@@ -652,7 +656,7 @@
     "camera": "Pollis nílò kámẹ́rà rẹ láti ṣe síkáànù kóòdù QR fún wíwọlé láti àwọn ẹ̀rọ rẹ míì àti láti ya fọ́tò profáìlì rẹ.",
     "photoLibrary": "Pollis nílò àyè sí àkójọ fọ́tò rẹ kí o lè so àwọn àwòrán mọ́ ìfiránṣẹ́, yan fọ́tò profáìlì rẹ, kí o sì gbé èmójì àkànṣe ẹgbẹ́ sókè.",
     "photoLibraryAdd": "Pollis ń fi àwọn fọ́tò àti fídíò tí o yàn pamọ́ sí àkójọ fọ́tò rẹ.",
-    "faceId": "Pollis ń lo Face ID láti ṣí sílẹ̀ dípò PIN rẹ, kìkì tí o bá tàn án."
+    "faceId": "Pollis ń lo Face ID láti ṣí Pollis sílẹ̀ dípò PIN rẹ, kìkì tí o bá tàn án."
   },
   "bots": {
     "title": "Àwọn bọ́ọ̀tì",
@@ -711,7 +715,7 @@
       "notRunning": "Bọ́ọ̀tì yìí kò ṣiṣẹ́: {{reason}}",
       "reasons": {
         "malformed": "a kò lè ka àkọsílẹ̀ ìfọwọ́sí rẹ̀",
-        "wrong_kind": "ìfọwọ́sí rẹ̀ jẹ́ fún irú build mìíràn",
+        "wrong_kind": "ìfọwọ́sí rẹ̀ jẹ́ fún irú àkọ́kọ́ mìíràn",
         "wrong_installation": "ìfọwọ́sí rẹ̀ jẹ́ ti bọ́ọ̀tì tàbí ẹgbẹ́ mìíràn",
         "approver_not_in_group": "alábòójútó tó fọwọ́ sí i kò sí nínú ẹgbẹ́ yìí mọ́",
         "uncertified_approver": "ẹ̀rọ tó fọwọ́ sí i kò ní ìjẹ́rìísí",
@@ -721,17 +725,17 @@
         "manifest_mismatch": "manifest App náà kò bá ìfọwọ́sí rẹ̀ mu",
         "widened_grants": "ìfọwọ́sí rẹ̀ gbà ju ohun tí App náà béèrè lọ",
         "rolled_back": "a tún lo ìfọwọ́sí àtijọ́ kan",
-        "bad_build_signature": "a kò fi kọ́kọ́rọ́ olùgbéejáde tí a fọwọ́ sí buwọ́lu build náà",
+        "bad_build_signature": "a kò fi kọ́kọ́rọ́ olùgbéjáde tí a fọwọ́ sí buwọ́lu àkọ́kọ́ náà",
         "artifact_unavailable": "a kò lè ka àwọn fáìlì App náà",
         "artifact_rolled_back": "ẹ̀rọ náà pèsè ẹ̀dà tó pẹ́ ju èyí tí bọ́ọ̀tì ti ṣiṣẹ́ rí, bọ́ọ̀tì sì ń kọ̀ ọ́ ṣáá"
       },
       "approvedHeading": "App tí a fọwọ́ sí",
       "version": "Ẹ̀dà {{version}}",
       "hashLabel": "Hash App",
-      "developerKeyLabel": "Kọ́kọ́rọ́ olùgbéejáde",
+      "developerKeyLabel": "Kọ́kọ́rọ́ olùgbéjáde",
       "sourceLabel": "Orísun",
       "approvedBy": "{{name}} ló fọwọ́ sí i ní {{date}} · àkọsílẹ̀ {{seq}}",
-      "devMark": "Build ìdàgbàsókè",
+      "devMark": "Àkọ́kọ́ ìdàgbàsókè",
       "noEgressMark": "Kò lè fi dátà ránṣẹ́ sí ìta ẹgbẹ́ yìí",
       "autoUpdateMark": "Àwọn ìmúdójúìwọ̀n ń fọwọ́ sí ara wọn",
       "canDoHeading": "Ohun tí ó lè ṣe",
@@ -818,9 +822,9 @@
       "approving": "Ó ń fọwọ́ sí i…",
       "dev": {
         "label": "Ìfisórí ìdàgbàsókè",
-        "hint": "Ó ń ṣiṣẹ́ build èyíkéyìí tí a fi kọ́kọ́rọ́ olùgbéejáde yìí buwọ́lu tí kò béèrè ju ohun tí o fọwọ́ sí lọ.",
+        "hint": "Ó ń ṣiṣẹ́ àkọ́kọ́ èyíkéyìí tí kọ́kọ́rọ́ olùgbéjáde yìí fọwọ́ sí, tí kò béèrè ju ohun tí o fọwọ́ sí lọ.",
         "key": "Kọ́kọ́rọ́ {{key}}",
-        "noKey": "Bẹ̀rẹ̀ `pollis-bot app sign` láti pèsè kọ́kọ́rọ́ olùgbéejáde."
+        "noKey": "Fi `pollis-bot app sign` buwọ́lu àkọ́kọ́ náà lórí agbàlejò bọ́ọ̀tì láti pèsè kọ́kọ́rọ́ olùgbéjáde."
       },
       "errors": {
         "stale": "Alábòójútó mìíràn ṣẹ̀ṣẹ̀ fọwọ́ sí bọ́ọ̀tì yìí. Tún wò ó kí o tó fọwọ́ sí i.",
@@ -877,5 +881,8 @@
     "vault": "Àpótí ìpamọ́",
     "vaultSub": "Ìwọ nìkan",
     "unreadable": "A kò lè ṣí àwọn nǹkan kan, nítorí náà a fi wọ́n sílẹ̀."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

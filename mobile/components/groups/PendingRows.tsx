@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { View } from "react-native";
 import { Text } from "../Text";
 import { useNav } from "../pane/paneContext";
@@ -50,7 +51,7 @@ export function PendingRows({
                   glyph={<Icon.inbox size={20} color={semantic.dim} />}
                   name={g.name}
                   sub={sub}
-                  accessibilityLabel={`${g.name}, ${sub}`}
+                  accessibilityLabel={joinList(g.name, sub)}
                   end={<Badge testID={`badge-join-requests-${g.id}`}>{count}</Badge>}
                   chevron
                   onPress={() =>
@@ -83,7 +84,7 @@ export function PendingRows({
                   <View style={{ flexDirection: "row", gap: space.xs }}>
                     <Chip
                       testID={`btn-decline-invite-${inv.id}`}
-                      accessibilityLabel={`${t("groups.declineInviteLabel")}, ${inv.group_name}`}
+                      accessibilityLabel={t("groups.declineInviteA11y", { group: inv.group_name })}
                       variant="danger"
                       onPress={() => declineInvite.mutate(inv.id)}
                     >
@@ -91,7 +92,7 @@ export function PendingRows({
                     </Chip>
                     <Chip
                       testID={`btn-accept-invite-${inv.id}`}
-                      accessibilityLabel={`${t("groups.acceptInviteLabel")}, ${inv.group_name}`}
+                      accessibilityLabel={t("groups.acceptInviteA11y", { group: inv.group_name })}
                       selected
                       onPress={() => acceptInvite.mutate(inv.id)}
                     >

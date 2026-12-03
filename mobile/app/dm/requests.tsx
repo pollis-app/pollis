@@ -71,7 +71,7 @@ export default function DMRequests() {
                   >
                     <View
                       accessible
-                      accessibilityLabel={`${label.name}, ${t("direct.wantsToMessage")}`}
+                      accessibilityLabel={t("direct.wantsToMessageA11y", { name: label.name })}
                       style={{
                         flexDirection: "row",
                         alignItems: "center",

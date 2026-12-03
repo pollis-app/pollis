@@ -31,7 +31,8 @@
     "settings": "Saitunan murya",
     "reconnecting": "Ana sake haɗawa…",
     "sharing": "{{name}} na raba allo",
-    "sharingMany": "Mutane {{count}} suna raba allo"
+    "sharingMany_one": "Mutum {{count}} yana raba allo",
+    "sharingMany_other": "Mutane {{count}} suna raba allo"
   },
   "stage": {
     "emptyRoster": "Babu kowa a wannan tasha",
