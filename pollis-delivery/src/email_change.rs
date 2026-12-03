@@ -228,6 +228,7 @@ pub async fn verify_email_change(
 }
 
 /// Validate the OTP + requester binding, then swap `users.email`; shared with the harness.
+#[allow(clippy::too_many_arguments)]
 pub async fn apply_verify_email_change(
     conn: &libsql::Connection,
     store: &EmailChangeStore,
