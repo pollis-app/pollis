@@ -5,6 +5,7 @@ import { useUserProfiles } from "../../hooks/queries/useUserProfile";
 import { observer } from "mobx-react-lite";
 import { appStore } from "../../stores/appStore";
 import { activeLocale } from "../../utils/format";
+import { formatList } from "../../utils/listFormat";
 import {
   buildReactionBreakdown,
   mergeProfiles,
@@ -103,10 +104,10 @@ export const MessageReactions: React.FC<MessageReactionsProps> = observer(({ mes
       return `${t("reactions.pillLabel", { emoji: spoken, count })}\n${t("reactions.contextHint")}`;
     }
     const { names, others } = summarizeNames(tab.people, nameOf);
-    const list = new Intl.ListFormat(activeLocale(), { type: "conjunction" }).format(names);
+    const list = formatList(names, activeLocale());
     const line =
       others > 0
-        ? t("reactions.hoverMore", { names: names.join(", "), count: others, emoji: spoken })
+        ? t("reactions.hoverMore", { names: formatList(names, activeLocale(), "unit"), count: others, emoji: spoken })
         : t("reactions.hoverNames", { names: list, emoji: spoken });
     return `${line}\n${t("reactions.contextHint")}`;
   };
