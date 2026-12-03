@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { View } from "react-native";
 import { Text } from "../Text";
 import { useTranslation } from "react-i18next";
@@ -44,7 +45,7 @@ export function ProfileCard({
         />
         <View
           accessible
-          accessibilityLabel={`${displayName}, ${sub}`}
+          accessibilityLabel={joinList(displayName, sub)}
           style={{ flex: 1, minWidth: 0, gap: 2 }}
         >
           {/* One line each, cut at the end. */}

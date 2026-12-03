@@ -305,14 +305,14 @@
     },
     "app": {
       "loadFailed": "An kasa loda App ɗin wannan bot.",
-      "noApp": "Mai masaukinsa bai bayar da App ba tukuna. Fara bot ɗin da App kuma za ta bayyana a nan.",
+      "noApp": "Kwamfutarsa ba ta bayar da App ba tukuna. Fara bot ɗin da App kuma za ta bayyana a nan.",
       "notice": {
         "title": "Wannan bot ba ya aiki",
         "waiting": "Yana jiran amincewarka."
       },
       "reasons": {
         "not_approved": "Ba a amince da wata App ɗinsa ba tukuna.",
-        "hash_mismatch": "Mai masaukinsa yana gudanar da ginin da ba ka amince da shi ba.",
+        "hash_mismatch": "Kwamfutarsa tana gudanar da ginin da ba ka amince da shi ba.",
         "developer_key_mismatch": "An sa hannu kan ginin sa da maɓallin mai haɓakawa da ba ka amince da shi ba.",
         "build_widens": "Sabon ginin sa yana neman fiye da abin da ka amince.",
         "malformed": "Ba a iya karanta amincewarsa ba.",
@@ -327,7 +327,7 @@
         "widened_grants": "Amincewarsa tana bayar da fiye da abin da App ke nema.",
         "rolled_back": "An mayar da tsohuwar amincewa a madadin sabuwa.",
         "bad_build_signature": "Sa hannun mai haɓakawa a kan ginin sa bai inganta ba.",
-        "artifact_unavailable": "Mai masaukinsa ya kasa loda App ɗin.",
+        "artifact_unavailable": "Kwamfutarsa ta kasa loda App ɗin.",
         "artifact_rolled_back": "Na'urarsa ta bayar da sigar da ta girmi wadda bot ɗin ya riga ya gudanar, don haka bot ɗin yana ci gaba da ƙin ta."
       },
       "approvedHeading": "App da aka amince",
@@ -412,9 +412,9 @@
       },
       "pending": {
         "firstHeading": "Amince da wannan App",
-        "firstLead": "Mai masaukin bot ɗin yana bayar da wannan App. Babu abin da zai yi aiki har sai mai gudanarwa ya amince.",
+        "firstLead": "Kwamfutar bot ɗin tana bayar da wannan App. Babu abin da zai yi aiki har sai mai gudanarwa ya amince.",
         "updateHeading": "Akwai sabuntawa da ke jira",
-        "updateLead": "Mai masaukinsa yana bayar da sabon gini. Duba abin da ya canza kafin ka amince.",
+        "updateLead": "Kwamfutarsa tana bayar da sabon gini. Duba abin da ya canza kafin ka amince.",
         "nothingNew": "Ba ya neman wani sabon abu.",
         "neededHint": "Ba da izini ga kowace sabuwar damar shiga da aka yi wa alama ana buƙata don amincewa da wannan sabuntawa.",
         "approve": "Amince",

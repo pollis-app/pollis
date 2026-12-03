@@ -74,7 +74,7 @@ export default function JoinRequests() {
                     <Chip
                       selected
                       testID={`btn-approve-${r.id}`}
-                      accessibilityLabel={`${t("mobile:group.requests.approveLabel")}, ${handle}`}
+                      accessibilityLabel={t("mobile:group.requests.approveA11y", { handle })}
                       loading={approve.isPending && approve.variables === r.id}
                       disabled={submit.busy && !(approve.isPending && approve.variables === r.id)}
                       onPress={() => decide(approve, r.id)}
@@ -84,7 +84,7 @@ export default function JoinRequests() {
                     <Chip
                       variant="danger"
                       testID={`btn-reject-${r.id}`}
-                      accessibilityLabel={`${t("mobile:group.requests.declineLabel")}, ${handle}`}
+                      accessibilityLabel={t("mobile:group.requests.declineA11y", { handle })}
                       loading={reject.isPending && reject.variables === r.id}
                       disabled={submit.busy && !(reject.isPending && reject.variables === r.id)}
                       onPress={() => decide(reject, r.id)}
