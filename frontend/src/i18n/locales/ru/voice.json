@@ -33,7 +33,10 @@
     "settings": "Настройки звука",
     "reconnecting": "Переподключение…",
     "sharing": "{{name}} показывает экран",
-    "sharingMany": "Показывают экран: {{count}}"
+    "sharingMany_one": "{{count}} человек показывает экран",
+    "sharingMany_few": "{{count}} человека показывают экран",
+    "sharingMany_many": "{{count}} человек показывают экран",
+    "sharingMany_other": "{{count}} человека показывают экран"
   },
   "stage": {
     "emptyRoster": "В этом канале никого нет",
