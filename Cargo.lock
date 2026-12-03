@@ -6236,7 +6236,6 @@ dependencies = [
 [[package]]
 name = "openmls"
 version = "0.8.1"
-source = "git+https://github.com/openmls/openmls?rev=34222ef632c87df58baaa7614c8a72ac235c5f07#34222ef632c87df58baaa7614c8a72ac235c5f07"
 dependencies = [
  "log",
  "openmls_basic_credential",
