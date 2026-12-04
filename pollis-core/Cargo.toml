@@ -505,6 +505,9 @@ required-features = ["cli"]
 # same proof shape as `pollis-relay/tests/proof.rs` T2. rustls 0.23 / tokio-rustls
 # 0.26 are already in the lockfile (reqwest + quinn); no new supply-chain crates.
 [dev-dependencies]
+# The HTTP/3 tests' HTTPS server speaks HTTP/2 like the Cloudflare front door (#2357); already in
+# the lockfile through reqwest.
+h2 = "0.4"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 # Scratch data directory for the `db::local` at-rest tests, which have to open a
 # database through `open_for_user` and then read the bytes it left on disk.

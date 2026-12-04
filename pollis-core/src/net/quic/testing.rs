@@ -1,11 +1,13 @@
 //! Local HTTP/3 and HTTPS servers and network impairment proxies for the transport's tests and
 //! its benchmark (#2357). Test-only.
 //!
-//! The proxies stand in for `tc netem`, which needs root: the UDP one really delays and drops
-//! datagrams, so QUIC's own loss recovery runs; the TCP one cannot drop segments from user space,
-//! so it charges TCP's recovery time instead: one RTT for a loss fast retransmit repairs, two
-//! (a tail-loss probe) for a loss at the end of a burst, and the 1 s SYN timeout for a lost
-//! connection attempt, all with head-of-line blocking.
+//! The proxies stand in for `tc netem`, which needs root. The UDP one really delays (in order)
+//! and drops datagrams, so QUIC's own congestion control and loss recovery run. The TCP one
+//! cannot drop segments from user space, so it charges what TCP's kernel would: one RTT for the
+//! handshake, slow start from a 10-segment window, one RTT for a loss fast retransmit repairs and
+//! two (a tail-loss probe) for one at the end of a burst, the window halved per loss, the 1 s SYN
+//! timeout for a lost connection attempt, all with head-of-line blocking. Bandwidth is not
+//! limited on either side.
 
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -56,7 +58,7 @@ impl Pki {
     /// The reqwest client a host would use, trusting the test CA: TCP, TLS on `pollis-tls`.
     pub(crate) fn tcp_client(&self) -> reqwest::Client {
         let mut tls = pollis_tls::client_config_builder().with_root_certificates(self.roots.clone()).with_no_client_auth();
-        tls.alpn_protocols = vec![b"http/1.1".to_vec()];
+        tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
         // The shipped factory's builder (timeouts and all), trusting the test CA instead.
         pollis_relay::http::http_client_builder(None).use_preconfigured_tls(tls).build().expect("test client")
     }
@@ -119,11 +121,14 @@ pub(crate) struct Behaviour {
     pub alt_svc: Option<String>,
     /// h3: answer 425 Too Early to a request that arrived as early data.
     pub too_early: bool,
+    /// h3: end the stream this long after the body, as the Cloudflare edge does; the client's
+    /// h3 is then mid-read when a caller drops the body.
+    pub fin_after: Duration,
 }
 
 impl Default for Behaviour {
     fn default() -> Self {
-        Behaviour { delay: Duration::ZERO, body_len: 2, alt_svc: None, too_early: false }
+        Behaviour { delay: Duration::ZERO, body_len: 2, alt_svc: None, too_early: false, fin_after: Duration::ZERO }
     }
 }
 
@@ -146,7 +151,7 @@ impl Servers {
         let behaviour = Arc::new(Mutex::new(Behaviour::default()));
         let h3_connections = Arc::new(AtomicU64::new(0));
 
-        let tcp_tls = pki.server_config(recording_provider(hybrid, &groups), b"http/1.1");
+        let tcp_tls = pki.server_config(recording_provider(hybrid, &groups), b"h2");
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let tcp_port = listener.local_addr().unwrap().port();
         tokio::spawn(serve_tcp(listener, Arc::new(tcp_tls), Arc::clone(&seen), Arc::clone(&behaviour)));
@@ -235,6 +240,7 @@ async fn serve_h3(endpoint: quinn::Endpoint, seen: Arc<Mutex<Vec<Seen>>>, behavi
                         return;
                     }
                     let _ = stream.send_data(body).await;
+                    tokio::time::sleep(b.fin_after).await;
                     let _ = stream.finish().await;
                 });
             }
@@ -242,6 +248,8 @@ async fn serve_h3(endpoint: quinn::Endpoint, seen: Arc<Mutex<Vec<Seen>>>, behavi
     }
 }
 
+/// The HTTPS server speaks HTTP/2, as the Cloudflare front door does, so concurrent TCP requests
+/// share one connection exactly as the shipped client's do (#2162).
 async fn serve_tcp(listener: TcpListener, tls: Arc<rustls::ServerConfig>, seen: Arc<Mutex<Vec<Seen>>>, behaviour: Arc<Mutex<Behaviour>>) {
     let acceptor = tokio_rustls::TlsAcceptor::from(tls);
     let mut id = 0u64;
@@ -249,42 +257,37 @@ async fn serve_tcp(listener: TcpListener, tls: Arc<rustls::ServerConfig>, seen: 
         id += 1;
         let (acceptor, seen, behaviour) = (acceptor.clone(), Arc::clone(&seen), Arc::clone(&behaviour));
         tokio::spawn(async move {
-            let Ok(mut tls) = acceptor.accept(sock).await else { return };
-            let mut buf = Vec::new();
-            loop {
-                // One request: headers, then `content-length` bytes of body.
-                let (path, consumed) = loop {
-                    if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                        let head = String::from_utf8_lossy(&buf[..end]).to_string();
-                        let len = head
-                            .lines()
-                            .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
-                            .unwrap_or(0);
-                        if buf.len() >= end + 4 + len {
-                            let path = head.split_whitespace().nth(1).unwrap_or("/").to_string();
-                            break (path, end + 4 + len);
+            let Ok(tls) = acceptor.accept(sock).await else { return };
+            let Ok(mut conn) = h2::server::handshake(tls).await else { return };
+            while let Some(Ok((req, mut respond))) = conn.accept().await {
+                let (seen, behaviour) = (Arc::clone(&seen), Arc::clone(&behaviour));
+                tokio::spawn(async move {
+                    let path = req.uri().path().to_string();
+                    let mut body = req.into_body();
+                    while let Some(Ok(chunk)) = body.data().await {
+                        let _ = body.flow_control().release_capacity(chunk.len());
+                    }
+                    let b = behaviour.lock().unwrap().clone();
+                    seen.lock().unwrap().push(Seen { via: "tcp", path, early: false, connection: id, at: Instant::now() });
+                    tokio::time::sleep(b.delay).await;
+                    let mut data = response_body(b.body_len);
+                    let mut resp = http::Response::builder()
+                        .status(200)
+                        .header("content-length", data.len())
+                        .header("x-transport", "tcp");
+                    if let Some(alt) = &b.alt_svc {
+                        resp = resp.header("alt-svc", alt);
+                    }
+                    let Ok(mut send) = respond.send_response(resp.body(()).unwrap(), false) else { return };
+                    while !data.is_empty() {
+                        send.reserve_capacity(data.len());
+                        let Some(Ok(cap)) = std::future::poll_fn(|cx| send.poll_capacity(cx)).await else { return };
+                        let chunk = data.split_to(cap.min(data.len()));
+                        if send.send_data(chunk, data.is_empty()).is_err() {
+                            return;
                         }
                     }
-                    let mut chunk = [0u8; 8192];
-                    match tls.read(&mut chunk).await {
-                        Ok(0) | Err(_) => return,
-                        Ok(n) => buf.extend_from_slice(&chunk[..n]),
-                    }
-                };
-                buf.drain(..consumed);
-                let b = behaviour.lock().unwrap().clone();
-                seen.lock().unwrap().push(Seen { via: "tcp", path, early: false, connection: id, at: Instant::now() });
-                tokio::time::sleep(b.delay).await;
-                let body = response_body(b.body_len);
-                let mut head = format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\nx-transport: tcp\r\n", body.len());
-                if let Some(alt) = &b.alt_svc {
-                    head.push_str(&format!("alt-svc: {alt}\r\n"));
-                }
-                head.push_str("\r\n");
-                if tls.write_all(head.as_bytes()).await.is_err() || tls.write_all(&body).await.is_err() {
-                    return;
-                }
-                let _ = tls.flush().await;
+                });
             }
         });
     }
@@ -345,6 +348,29 @@ pub(crate) fn zero_rtt_packets(mut d: &[u8]) -> usize {
     count
 }
 
+/// One direction of a delay line: datagrams leave in the order they came, each `one_way` late.
+fn delay_line(one_way: Duration, out: Arc<UdpSocket>, to: Option<SocketAddr>) -> tokio::sync::mpsc::UnboundedSender<Vec<u8>> {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(tokio::time::Instant, Vec<u8>)>();
+    tokio::spawn(async move {
+        while let Some((at, data)) = rx.recv().await {
+            tokio::time::sleep_until(at).await;
+            let _ = match to {
+                Some(addr) => out.send_to(&data, addr).await,
+                None => out.send(&data).await,
+            };
+        }
+    });
+    let (in_tx, mut in_rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+    tokio::spawn(async move {
+        while let Some(data) = in_rx.recv().await {
+            if tx.send((tokio::time::Instant::now() + one_way, data)).is_err() {
+                return;
+            }
+        }
+    });
+    in_tx
+}
+
 /// A UDP proxy in front of an HTTP/3 server, with a separate upstream socket per client
 /// address, so a client that moves shows up at the server as a new path (migration).
 pub(crate) struct UdpProxy {
@@ -356,54 +382,49 @@ impl UdpProxy {
     pub(crate) async fn start(upstream: SocketAddr, impair: Impair) -> UdpProxy {
         let front = Arc::new(UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap());
         let addr = loopback(front.local_addr().unwrap());
-        let impair = Arc::new(Mutex::new(impair));
         let zero_rtt = Arc::new(AtomicU64::new(0));
-        let (imp, zr) = (Arc::clone(&impair), Arc::clone(&zero_rtt));
+        let zr = Arc::clone(&zero_rtt);
+        let one_way = impair.rtt / 2;
         tokio::spawn(async move {
-            let mut paths: HashMap<SocketAddr, Arc<UdpSocket>> = HashMap::new();
+            let mut paths: HashMap<SocketAddr, tokio::sync::mpsc::UnboundedSender<Vec<u8>>> = HashMap::new();
             let mut buf = vec![0u8; 65536];
             while let Ok((n, client)) = front.recv_from(&mut buf).await {
-                let i = *imp.lock().unwrap();
                 zr.fetch_add(zero_rtt_packets(&buf[..n]) as u64, Ordering::SeqCst);
-                if i.blackhole || lost(i.loss) {
+                if impair.blackhole || lost(impair.loss) {
                     continue;
                 }
                 let up = match paths.get(&client) {
-                    Some(up) => Arc::clone(up),
+                    Some(up) => up.clone(),
                     None => {
-                        let up = Arc::new(UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap());
-                        up.connect(upstream).await.unwrap();
-                        let (up2, front2, imp2) = (Arc::clone(&up), Arc::clone(&front), Arc::clone(&imp));
+                        let sock = Arc::new(UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap());
+                        sock.connect(upstream).await.unwrap();
+                        let down = delay_line(one_way, Arc::clone(&front), Some(client));
+                        let reader = Arc::clone(&sock);
                         tokio::spawn(async move {
                             let mut buf = vec![0u8; 65536];
-                            while let Ok(n) = up2.recv(&mut buf).await {
-                                let i = *imp2.lock().unwrap();
-                                if i.blackhole || lost(i.loss) {
+                            while let Ok(n) = reader.recv(&mut buf).await {
+                                if lost(impair.loss) {
                                     continue;
                                 }
-                                let (front, data) = (Arc::clone(&front2), buf[..n].to_vec());
-                                tokio::spawn(async move {
-                                    tokio::time::sleep(i.rtt / 2).await;
-                                    let _ = front.send_to(&data, client).await;
-                                });
+                                if down.send(buf[..n].to_vec()).is_err() {
+                                    return;
+                                }
                             }
                         });
-                        paths.insert(client, Arc::clone(&up));
+                        let up = delay_line(one_way, sock, None);
+                        paths.insert(client, up.clone());
                         up
                     }
                 };
-                let data = buf[..n].to_vec();
-                tokio::spawn(async move {
-                    tokio::time::sleep(i.rtt / 2).await;
-                    let _ = up.send(&data).await;
-                });
+                let _ = up.send(buf[..n].to_vec());
             }
         });
         UdpProxy { addr, zero_rtt }
     }
 }
 
-/// A TCP proxy in front of the HTTPS server, charging TCP's recovery time for each loss.
+/// A TCP proxy in front of the HTTPS server, charging TCP's handshake, slow start and loss
+/// recovery (see the module doc).
 pub(crate) struct TcpProxy {
     pub port: u16,
     conns: Arc<Mutex<Vec<tokio::task::AbortHandle>>>,
@@ -413,25 +434,21 @@ impl TcpProxy {
     pub(crate) async fn start(upstream_port: u16, impair: Impair) -> TcpProxy {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        let impair = Arc::new(Mutex::new(impair));
         let conns: Arc<Mutex<Vec<tokio::task::AbortHandle>>> = Arc::default();
-        let (imp, cs) = (Arc::clone(&impair), Arc::clone(&conns));
+        let cs = Arc::clone(&conns);
         tokio::spawn(async move {
             while let Ok((client, _)) = listener.accept().await {
-                let imp = Arc::clone(&imp);
                 let task = tokio::spawn(async move {
-                    let i = *imp.lock().unwrap();
-                    // The SYN (and its answer) take a one-way trip each; a lost one waits the 1 s RTO.
-                    let syn = if lost(i.loss) { Duration::from_secs(1) } else { Duration::ZERO };
-                    tokio::time::sleep(i.rtt + syn).await;
+                    // SYN, SYN-ACK: one RTT before data flows; a lost SYN waits the 1 s RTO.
+                    let syn = if lost(impair.loss) { Duration::from_secs(1) } else { Duration::ZERO };
+                    tokio::time::sleep(impair.rtt + syn).await;
                     let Ok(server) = TcpStream::connect((Ipv4Addr::LOCALHOST, upstream_port)).await else { return };
                     let _ = client.set_nodelay(true);
                     let _ = server.set_nodelay(true);
                     let (cr, cw) = client.into_split();
                     let (sr, sw) = server.into_split();
-                    let up = tokio::spawn(pipe(cr, sw, Arc::clone(&imp)));
-                    let down = tokio::spawn(pipe(sr, cw, imp));
-                    let _ = tokio::join!(up, down);
+                    // Both directions inside this task, so aborting it closes the connection.
+                    tokio::join!(pipe(cr, sw, impair), pipe(sr, cw, impair));
                 });
                 cs.lock().unwrap().push(task.abort_handle());
             }
@@ -448,10 +465,14 @@ impl TcpProxy {
 }
 
 const SEGMENT: usize = 1400;
+/// Linux's initial window, in segments (RFC 6928); QUIC starts at the same ten packets.
+const INITIAL_CWND: usize = 10;
 
-async fn pipe(mut from: tokio::net::tcp::OwnedReadHalf, mut to: tokio::net::tcp::OwnedWriteHalf, impair: Arc<Mutex<Impair>>) {
+/// One direction of a TCP connection: segments leave a congestion window per RTT (slow start
+/// doubling it, a loss halving it), each `rtt / 2` late, in order.
+async fn pipe(mut from: tokio::net::tcp::OwnedReadHalf, mut to: tokio::net::tcp::OwnedWriteHalf, impair: Impair) {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(tokio::time::Instant, Vec<u8>)>();
-    let writer = tokio::spawn(async move {
+    let writer = async move {
         while let Some((at, data)) = rx.recv().await {
             tokio::time::sleep_until(at).await;
             if to.write_all(&data).await.is_err() {
@@ -459,29 +480,46 @@ async fn pipe(mut from: tokio::net::tcp::OwnedReadHalf, mut to: tokio::net::tcp:
             }
         }
         let _ = to.shutdown().await;
-    });
-    let mut last = tokio::time::Instant::now();
-    let mut buf = vec![0u8; 65536];
-    loop {
-        let n = match from.read(&mut buf).await {
-            Ok(0) | Err(_) => break,
-            Ok(n) => n,
-        };
-        let i = *impair.lock().unwrap();
-        let segments: Vec<&[u8]> = buf[..n].chunks(SEGMENT).collect();
-        let total = segments.len();
-        for (k, seg) in segments.into_iter().enumerate() {
-            let mut at = tokio::time::Instant::now() + i.rtt / 2;
-            if lost(i.loss) {
-                // Three later segments trigger fast retransmit (one RTT); otherwise a tail-loss probe (two).
-                at += if total - k > 3 { i.rtt } else { i.rtt * 2 };
+    };
+    let reader = async move {
+        let mut cwnd = INITIAL_CWND;
+        let mut flight_start = tokio::time::Instant::now();
+        let mut in_flight = 0usize;
+        let mut last = tokio::time::Instant::now();
+        let mut buf = vec![0u8; 65536];
+        loop {
+            let n = match from.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => n,
+            };
+            let now = tokio::time::Instant::now();
+            // An idle gap longer than an RTT starts a new flight (the window is kept, as Linux does).
+            if now >= flight_start + impair.rtt {
+                flight_start = now;
+                in_flight = 0;
             }
-            last = last.max(at);
-            if tx.send((last, seg.to_vec())).is_err() {
-                return;
+            let segments: Vec<&[u8]> = buf[..n].chunks(SEGMENT).collect();
+            let total = segments.len();
+            for (k, seg) in segments.into_iter().enumerate() {
+                if in_flight >= cwnd {
+                    // The window is full: the rest waits for the ACKs, one RTT on; slow start doubles it.
+                    flight_start += impair.rtt;
+                    in_flight = 0;
+                    cwnd *= 2;
+                }
+                in_flight += 1;
+                let mut at = flight_start.max(now) + impair.rtt / 2;
+                if lost(impair.loss) {
+                    // Three later segments trigger fast retransmit (one RTT); else a tail-loss probe (two).
+                    at += if total - k > 3 { impair.rtt } else { impair.rtt * 2 };
+                    cwnd = (cwnd / 2).max(2);
+                }
+                last = last.max(at);
+                if tx.send((last, seg.to_vec())).is_err() {
+                    return;
+                }
             }
         }
-    }
-    drop(tx);
-    let _ = writer.await;
+    };
+    tokio::join!(reader, writer);
 }

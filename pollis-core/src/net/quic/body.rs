@@ -45,16 +45,25 @@ impl http_body::Body for ChannelBody {
     }
 }
 
-/// Pump `stream`'s body into a [`ChannelBody`]. A reader that drops the body stops the stream
-/// (`H3_REQUEST_CANCELLED`), so an over-cap download is aborted, not drained; a chunk that takes
-/// longer than `read_timeout` ends the body with an error, as reqwest's read timeout does.
+/// Panics in a pump task (tests assert there are none: shipped builds abort on panic).
+#[cfg(test)]
+pub(super) static PUMP_PANICS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Pump `stream`'s body into a [`ChannelBody`]. A reader that drops the body drops the stream,
+/// and quinn tells the server to stop sending, so an over-cap download is aborted, not drained;
+/// a chunk that takes longer than `read_timeout` ends the body with an error, as reqwest's read
+/// timeout does.
+///
+/// No `stop_sending` here either: upstream h3-quinn 0.0.10 unwraps a stream an in-flight read has
+/// taken (h3 reads ahead), and a panic aborts a release build. `patches/h3-quinn` removes that
+/// unwrap for h3's own calls; this path does not depend on it.
 pub(super) fn pump(
     mut stream: h3::client::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>,
     content_length: Option<u64>,
     read_timeout: Duration,
 ) -> ChannelBody {
     let (tx, rx) = mpsc::channel(CHANNEL_DEPTH);
-    tokio::spawn(async move {
+    let task = async move {
         loop {
             let next = tokio::time::timeout(read_timeout, stream.recv_data()).await;
             let item = match next {
@@ -64,14 +73,18 @@ pub(super) fn pump(
                 Err(_) => Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "HTTP/3 body read timed out")),
             };
             let failed = item.is_err();
-            if tx.send(item).await.is_err() {
-                stream.stop_sending(h3::error::Code::H3_REQUEST_CANCELLED);
-                return;
-            }
-            if failed {
+            if tx.send(item).await.is_err() || failed {
                 return;
             }
         }
-    });
+    };
+    #[cfg(test)]
+    let task = async move {
+        use futures_util::FutureExt as _;
+        if std::panic::AssertUnwindSafe(task).catch_unwind().await.is_err() {
+            PUMP_PANICS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    };
+    tokio::spawn(task);
     ChannelBody { rx, remaining: content_length }
 }

@@ -296,13 +296,24 @@ async fn an_h3_response_reads_like_a_tcp_one() {
     }
     assert_eq!(total, 300_000);
 
-    // Dropping a body half-read stops the stream; the connection carries on.
+    // Dropping a body half-read, or unread, stops the stream; the connection carries on, and
+    // nothing panics (a release build aborts on panic).
+    servers.behaviour.lock().unwrap().fin_after = Duration::from_millis(300);
     let (mut resp, _) = r.send(reqwest::Method::GET, &url, Class::Read, DS).await;
     resp.chunk().await.unwrap();
     drop(resp);
+    // A small body arrives with its headers while the end of the stream is held back, so h3 is
+    // mid-read when the unread response is dropped (what the live edge does to an unread answer).
+    servers.behaviour.lock().unwrap().body_len = 2;
+    for _ in 0..5 {
+        drop(r.send(reqwest::Method::GET, &url, Class::Read, DS).await);
+    }
+    servers.behaviour.lock().unwrap().body_len = 300_000;
     let (resp, _) = r.send(reqwest::Method::GET, &url, Class::Read, DS).await;
     assert_eq!(resp.bytes().await.unwrap().len(), 300_000);
     assert_eq!(r.transport.stats().quic_handshakes, 1);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(super::body::PUMP_PANICS.load(Ordering::SeqCst), 0, "a body pump panicked");
 }
 
 /// Plain `http://` (the flows suite's in-process DS, a self-hosted dev DS) never tries QUIC.

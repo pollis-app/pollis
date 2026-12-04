@@ -779,15 +779,29 @@ async fn ds_post_plain_bytes(
     path: &str,
     body_bytes: Vec<u8>,
 ) -> Result<reqwest::Response> {
+    ds_post_unsigned_bytes(state, path, None, body_bytes, "ds_post_plain").await
+}
+
+/// The unsigned sender behind [`ds_post_plain`] and [`ds_post_session`]: an optional
+/// `X-Pollis-Session` bearer, never resent, never 0-RTT.
+async fn ds_post_unsigned_bytes(
+    state: &Arc<AppState>,
+    path: &str,
+    session_token: Option<&str>,
+    body_bytes: Vec<u8>,
+    label: &str,
+) -> Result<reqwest::Response> {
     let url = format!("{}{}", delivery_base(state)?, path);
     refuse_if_outdated(state)?;
     let overlay = state.overlay_handle();
-    let request = ds_headers(state, crate::net::overlay::http_client(overlay.as_deref()).post(&url))
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(body_bytes);
+    let mut request = ds_headers(state, crate::net::overlay::http_client(overlay.as_deref()).post(&url));
+    if let Some(token) = session_token {
+        request = request.header("X-Pollis-Session", token);
+    }
+    let request = request.header(reqwest::header::CONTENT_TYPE, "application/json").body(body_bytes);
     let resp = send_ds(path, request, Class::Write, overlay.is_some())
         .await
-        .map_err(|e| Error::Other(anyhow::anyhow!("ds_post_plain {path}: {e}")))?;
+        .map_err(|e| Error::Other(anyhow::anyhow!("{label} {path}: {e}")))?;
     screen_upgrade_required(state, path, resp).await
 }
 
@@ -809,17 +823,7 @@ async fn ds_post_session_bytes(
     session_token: &str,
     body_bytes: Vec<u8>,
 ) -> Result<reqwest::Response> {
-    let url = format!("{}{}", delivery_base(state)?, path);
-    refuse_if_outdated(state)?;
-    let overlay = state.overlay_handle();
-    let request = ds_headers(state, crate::net::overlay::http_client(overlay.as_deref()).post(&url))
-        .header("X-Pollis-Session", session_token)
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(body_bytes);
-    let resp = send_ds(path, request, Class::Write, overlay.is_some())
-        .await
-        .map_err(|e| Error::Other(anyhow::anyhow!("ds_post_session {path}: {e}")))?;
-    screen_upgrade_required(state, path, resp).await
+    ds_post_unsigned_bytes(state, path, Some(session_token), body_bytes, "ds_post_session").await
 }
 
 /// [`ds_post_session`] for bootstrap writes that must NOT silently fail: any
@@ -914,10 +918,10 @@ mod dev_key_tests {
             .matches(concat!("ds_headers(state, crate::net::overlay::http_client", "(overlay"))
             .count();
         assert_eq!(calls, wrapped, "a DS request builder skips ds_headers");
-        assert_eq!(wrapped, 3);
+        assert_eq!(wrapped, 2);
         // ...and every one of them sends through `send_ds`, which stamps the
         // request id (#1305).
-        assert_eq!(src.matches(concat!("send_ds", "(path, request, ")).count(), 3);
+        assert_eq!(src.matches(concat!("send_ds", "(path, request, ")).count(), 2);
     }
 }
 

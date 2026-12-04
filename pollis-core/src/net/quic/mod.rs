@@ -55,10 +55,9 @@ const ALPN_H3: &[u8] = b"h3";
 /// How long a request waits for QUIC on a network it has not been seen on before going over
 /// TCP. About one handshake on a slow mobile link; paid at most once per network.
 const HEAD_START: Duration = Duration::from_millis(400);
-/// The QUIC handshake's own deadline, matching TCP's connect timeout (`pollis_relay::http`).
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
-/// Per-read deadline for a response, matching TCP's read timeout.
-const READ_TIMEOUT: Duration = Duration::from_secs(30);
+/// The QUIC handshake gets TCP's connect deadline, and a response TCP's per-read one.
+const HANDSHAKE_TIMEOUT: Duration = pollis_relay::http::CONNECT_TIMEOUT;
+const READ_TIMEOUT: Duration = pollis_relay::http::READ_TIMEOUT;
 /// Idle connections close after this; no keep-alive pings (no polling, CLAUDE.md).
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -272,10 +271,6 @@ enum Outcome {
     Failed(SendError),
 }
 
-fn now_unix() -> u64 {
-    crate::util::now_unix()
-}
-
 impl Transport {
     /// The process's transport, remembering paths in the data dir.
     pub(crate) fn global() -> Arc<Transport> {
@@ -362,7 +357,7 @@ impl Transport {
         };
         if learn {
             if let (Some(alt), Some(port)) = (resp.headers().get("alt-svc").and_then(|v| v.to_str().ok()), port) {
-                self.memory.lock().expect("path memory").learn_alt_svc(&origin, port, alt, now_unix());
+                self.memory.lock().expect("path memory").learn_alt_svc(&origin, port, alt, crate::util::now_unix());
             }
         }
         self.note_done(route.label, via, started);
@@ -406,7 +401,7 @@ impl Transport {
             Some(b) => Bytes::copy_from_slice(b.as_bytes()?),
         };
         let known = route.prior_knowledge
-            || self.memory.lock().expect("path memory").advertises_h3(&origin, now_unix());
+            || self.memory.lock().expect("path memory").advertises_h3(&origin, crate::util::now_unix());
         known.then_some(Target { host, port, origin, body })
     }
 
@@ -417,7 +412,7 @@ impl Transport {
         let (blocked, head_start) = {
             let memory = self.memory.lock().expect("path memory");
             (
-                memory.quic_blocked(network, &target.origin, now_unix()),
+                memory.quic_blocked(network, &target.origin, crate::util::now_unix()),
                 memory.head_start(network, &target.origin, self.opts.head_start),
             )
         };
@@ -568,13 +563,13 @@ impl Transport {
                 } else {
                     crate::diag!("[net] {}: HTTP/3 connected in {}ms", d.host, started.elapsed().as_millis());
                 }
-                self.memory.lock().expect("path memory").record_works(d.network, &d.origin, conn.rtt(), now_unix());
+                self.memory.lock().expect("path memory").record_works(d.network, &d.origin, conn.rtt(), crate::util::now_unix());
             }
             Err(e) => {
                 self.counters.quic_failures.fetch_add(1, Ordering::Relaxed);
                 crate::diag!("[net] {}: HTTP/3 unavailable on this network, using TCP ({e})", d.host);
                 let _ = tx.send(Phase::Failed);
-                self.memory.lock().expect("path memory").record_broken(d.network, &d.origin, now_unix());
+                self.memory.lock().expect("path memory").record_broken(d.network, &d.origin, crate::util::now_unix());
             }
         }
     }
