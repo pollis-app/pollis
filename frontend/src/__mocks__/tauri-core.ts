@@ -1891,8 +1891,27 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'save_media_to_path':
       return 'unsupported';
 
-    case 'get_update_check_plan':
-      return { kind: 'direct' };
+    // #2315: the scripted updater, from `window.__POLLIS_UPDATER__`: `none` (no update),
+    // `succeed` (one that installs) or `fail` (one whose install is refused).
+    case 'check_for_update':
+      return updaterMode() === 'none' ? null : { version: '9.9.9', currentVersion: '1.0.0' };
+    case 'install_verified_update': {
+      const onEvent = args.onEvent as { onmessage?: ((e: unknown) => void) | null } | undefined;
+      const send = (e: unknown) => onEvent?.onmessage?.(e);
+      const mode = updaterMode();
+      return (async () => {
+        send({ event: 'Started', data: { contentLength: 100 } });
+        send({ event: 'Progress', data: { chunkLength: 50 } });
+        // Slow enough that a spec can see the busy state.
+        await new Promise((r) => setTimeout(r, 300));
+        if (mode === 'fail') {
+          throw 'the update failed its signature check or download: error sending request for url (https://cdn.pollis.com/releases/update.json)';
+        }
+        send({ event: 'Progress', data: { chunkLength: 50 } });
+        send({ event: 'Finished' });
+        return null;
+      })();
+    }
 
     case 'get_latest_release_notes':
       return preload.releaseNotes ?? null;
@@ -3217,6 +3236,10 @@ function mockWirePreview(draft: unknown): Record<string, unknown> | null {
 let linkPreviewsEnabled = true;
 
 const verifiedPeers = new Set<string>((preload.verifiedPeers as string[] | undefined) ?? []);
+
+function updaterMode(): 'none' | 'succeed' | 'fail' {
+  return (window as unknown as { __POLLIS_UPDATER__?: 'none' | 'succeed' | 'fail' }).__POLLIS_UPDATER__ ?? 'none';
+}
 
 export function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (primaryInvoke) {

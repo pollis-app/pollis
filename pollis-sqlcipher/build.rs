@@ -3,7 +3,7 @@
 //! The source is the same file `libsqlite3-sys`'s `bundled-sqlcipher` builds on
 //! every other platform (`sqlcipher-src` 420: SQLCipher 4.20.0 on SQLite 3.54.1).
 //! Flags mirror `libsqlite3-sys` 0.40.0's `build_bundled` list for
-//! `bundled-sqlcipher`.
+//! `bundled-sqlcipher`. Windows (#992) and Android (#2305) link it.
 
 fn main() {
     let source = sqlcipher_src::source_dir().join(sqlcipher_src::SOURCE_FILE);
@@ -38,7 +38,9 @@ fn main() {
         .define("HAVE_STDINT_H", "1")
         // Temp tables and the rollback journal must never land unencrypted.
         .define("SQLITE_HAS_CODEC", None)
-        .define("SQLITE_TEMP_STORE", "2")
+        // 2 (memory unless asked), or 3 (always memory) on Android, as libsqlite3-sys does:
+        // SQLite cannot find a temp directory there. Temp data never reaches disk unencrypted.
+        .define("SQLITE_TEMP_STORE", if target_os == "android" { "3" } else { "2" })
         // Current SQLCipher refuses to compile without its init/shutdown hooks.
         .define("SQLITE_EXTRA_INIT", "sqlcipher_extra_init")
         .define("SQLITE_EXTRA_SHUTDOWN", "sqlcipher_extra_shutdown")
@@ -55,6 +57,9 @@ fn main() {
     if target_os == "linux" || target_os == "android" {
         println!("cargo:rustc-link-lib=dylib=m");
         println!("cargo:rustc-link-lib=dylib=dl");
+    }
+    // Bionic has pthreads inside libc and ships no libpthread to link.
+    if target_os == "linux" {
         println!("cargo:rustc-link-lib=dylib=pthread");
     }
 }

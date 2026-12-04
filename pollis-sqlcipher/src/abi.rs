@@ -6,8 +6,9 @@
 use std::ffi::CStr;
 use std::os::raw::{c_char, c_int, c_ulong, c_void};
 
-use aes::cipher::generic_array::GenericArray;
-use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
+// aes 0.9: ARMv8 AES instructions (Android, Windows on Arm) and AES-NI are detected at run time,
+// with no cfg flag; 0.8 needed `--cfg aes_armv8` and otherwise ran a software fixslice (#2305).
+use aes::cipher::{Block, BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
 use hmac::{Hmac, Mac};
 use sha1::Sha1;
 use sha2::{Sha256, Sha512};
@@ -435,9 +436,9 @@ pub unsafe extern "C" fn cbc_start(
     }
     let key_bytes = std::slice::from_raw_parts(key, keylen as usize);
     let aes = match keylen {
-        16 => AesKey::A128(Box::new(aes::Aes128::new(GenericArray::from_slice(key_bytes)))),
-        24 => AesKey::A192(Box::new(aes::Aes192::new(GenericArray::from_slice(key_bytes)))),
-        32 => AesKey::A256(Box::new(aes::Aes256::new(GenericArray::from_slice(key_bytes)))),
+        16 => AesKey::A128(Box::new(aes::Aes128::new_from_slice(key_bytes).expect("16-byte key"))),
+        24 => AesKey::A192(Box::new(aes::Aes192::new_from_slice(key_bytes).expect("24-byte key"))),
+        32 => AesKey::A256(Box::new(aes::Aes256::new_from_slice(key_bytes).expect("32-byte key"))),
         _ => return CRYPT_ERROR,
     };
     let mut iv_bytes = [0u8; AES_BLOCK];
@@ -447,20 +448,22 @@ pub unsafe extern "C" fn cbc_start(
 }
 
 fn encrypt_block(key: &AesKey, block: &mut [u8; AES_BLOCK]) {
-    let ga = GenericArray::from_mut_slice(block);
+    let b: &mut Block<aes::Aes128> = block.into();
     match key {
-        AesKey::A128(k) => k.encrypt_block(ga),
-        AesKey::A192(k) => k.encrypt_block(ga),
-        AesKey::A256(k) => k.encrypt_block(ga),
+        AesKey::A128(k) => k.encrypt_block(b),
+        AesKey::A192(k) => k.encrypt_block(b),
+        AesKey::A256(k) => k.encrypt_block(b),
     }
 }
 
-fn decrypt_block(key: &AesKey, block: &mut [u8; AES_BLOCK]) {
-    let ga = GenericArray::from_mut_slice(block);
+/// Decrypts every block of `blocks` in place, independently (ECB). CBC decryption has no chain
+/// dependency on the cipher output, so the whole page goes through the cipher's parallel path
+/// (several blocks per round on ARMv8 / AES-NI) and the XOR with the previous ciphertext follows.
+fn decrypt_blocks(key: &AesKey, blocks: &mut [Block<aes::Aes128>]) {
     match key {
-        AesKey::A128(k) => k.decrypt_block(ga),
-        AesKey::A192(k) => k.decrypt_block(ga),
-        AesKey::A256(k) => k.decrypt_block(ga),
+        AesKey::A128(k) => k.decrypt_blocks(blocks),
+        AesKey::A192(k) => k.decrypt_blocks(blocks),
+        AesKey::A256(k) => k.decrypt_blocks(blocks),
     }
 }
 
@@ -514,20 +517,25 @@ pub unsafe extern "C" fn cbc_decrypt(
         return CRYPT_ERROR;
     }
     let state = &mut *((*cbc).state as *mut CbcState);
-    let input = std::slice::from_raw_parts(ct, len);
-    let output = std::slice::from_raw_parts_mut(pt, len);
-    let mut block = [0u8; AES_BLOCK];
-    let mut carry = [0u8; AES_BLOCK];
-    for offset in (0..len).step_by(AES_BLOCK) {
-        block.copy_from_slice(&input[offset..offset + AES_BLOCK]);
-        carry.copy_from_slice(&block);
-        decrypt_block(&state.key, &mut block);
-        for (byte, mask) in block.iter_mut().zip(state.iv.iter()) {
-            *byte ^= *mask;
-        }
-        output[offset..offset + AES_BLOCK].copy_from_slice(&block);
-        state.iv = carry;
+    if len == 0 {
+        return CRYPT_OK;
     }
+    // SQLCipher may decrypt in place (`ct == pt`), so keep the ciphertext before overwriting it.
+    let input = std::slice::from_raw_parts(ct, len).to_vec();
+    let output = std::slice::from_raw_parts_mut(pt, len);
+    let mut blocks: Vec<Block<aes::Aes128>> = input
+        .chunks_exact(AES_BLOCK)
+        .map(|c| Block::<aes::Aes128>::try_from(c).expect("16-byte chunk"))
+        .collect();
+    decrypt_blocks(&state.key, &mut blocks);
+    for (index, block) in blocks.iter().enumerate() {
+        let offset = index * AES_BLOCK;
+        let prev: &[u8] = if index == 0 { &state.iv } else { &input[offset - AES_BLOCK..offset] };
+        for ((out, byte), mask) in output[offset..offset + AES_BLOCK].iter_mut().zip(block.iter()).zip(prev) {
+            *out = *byte ^ *mask;
+        }
+    }
+    state.iv.copy_from_slice(&input[len - AES_BLOCK..]);
     CRYPT_OK
 }
 

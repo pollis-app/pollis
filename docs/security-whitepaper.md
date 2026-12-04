@@ -490,23 +490,22 @@ A device (the receiver) may ask a sibling device of the same account (the source
 
 Source: `pollis-core/src/db/local.rs`.
 
-- **Library:** `rusqlite` 0.43 linking SQLCipher 4.20.0 on SQLite 3.54.1, the same amalgamation on every platform (via `bundled-sqlcipher` features on Linux, macOS and mobile; via the `pollis-sqlcipher` crate on Windows, §7.0). Page-level AES-256-CBC with per-page HMAC-SHA512.
+- **Library:** `rusqlite` 0.43 linking SQLCipher 4.20.0 on SQLite 3.54.1, the same amalgamation on every platform (via `bundled-sqlcipher` on Linux, macOS and iOS; via the `pollis-sqlcipher` crate on Windows and Android, §7.0). Page-level AES-256-CBC with per-page HMAC-SHA512.
 - **Key:** `PRAGMA key = "x'{hex}'"` with the 32-byte raw key, which bypasses SQLCipher's PBKDF2. Appropriate because the key is 32 CSPRNG bytes, not a passphrase.
 - **Path:** `pollis_{user_id}.db` under the platform data dir (Linux `~/.local/share/pollis`, macOS `~/Library/Application Support/com.pollis.app`, Windows `%APPDATA%\pollis`; iOS `Library/Application Support/pollis` in the app container, excluded from backup; Android passes `POLLIS_DATA_DIR`). `journal_mode=WAL`, `foreign_keys=ON`.
 - **Schema version:** on a `LOCAL_SCHEMA_VERSION` mismatch the DB and its sidecars are destroyed and recreated. This triggers only on a missing version row, a version mismatch, or `NotADatabase` (wrong key); any other error surfaces rather than deleting the database.
 
-### 7.0 Where SQLCipher's crypto comes from, per platform (#992)
+### 7.0 Where SQLCipher's crypto comes from, per platform (#992, #2305)
 
 The on-disk format is identical everywhere; the library supplying AES and HMAC is not.
 
 | Platform | rusqlite feature | SQLCipher crypto provider |
 |---|---|---|
 | Linux | `bundled-sqlcipher` | System OpenSSL, linked as a **shared** object |
-| macOS | `bundled-sqlcipher` | CommonCrypto (`-DSQLCIPHER_CRYPTO_CC`) |
-| iOS / Android | `bundled-sqlcipher-vendored-openssl` | Statically vendored OpenSSL |
-| Windows | `sqlcipher` (linked) + the `pollis-sqlcipher` crate | `-DSQLCIPHER_CRYPTO_LIBTOMCRYPT`, backed by RustCrypto (`aes`, `sha1`, `sha2`, `hmac`, `pbkdf2`) |
+| macOS, iOS | `bundled-sqlcipher` | CommonCrypto (`-DSQLCIPHER_CRYPTO_CC`) |
+| Windows, Android | `sqlcipher` (linked) + the `pollis-sqlcipher` crate | `-DSQLCIPHER_CRYPTO_LIBTOMCRYPT`, backed by RustCrypto (`aes`, `sha1`, `sha2`, `hmac`, `pbkdf2`) |
 
-All four produce the same SQLCipher 4 ciphertext; the provider supplies primitives, not format.
+All three produce the same SQLCipher 4 ciphertext; the provider supplies primitives, not format. The mobile apps link no OpenSSL (#2305; they vendored a static one before). `aes` 0.9 uses the ARMv8 AES instructions or AES-NI where the CPU has them, detected at run time, and on 64-bit Android `sha2` uses the ARMv8 SHA-512 instructions the same way.
 
 **Why Windows differs.** Windows has no shared system libcrypto, so `bundled-sqlcipher` links static OpenSSL, and MSVC pulls whole object files from a static archive. SQLCipher built against OpenSSL 3 headers drags in OpenSSL's provider core and with it much of X.509/PEM/RSA/EC, most of which the BoringSSL that `libwebrtc-sys` links also defines; MSVC treats the duplicate symbols as fatal. Pointing SQLCipher at BoringSSL is also wrong: BoringSSL changed `PKCS5_PBKDF2_HMAC` and related lengths from `int` to `size_t`. `pollis-sqlcipher` compiles the stock SQLCipher amalgamation against a small header implemented by RustCrypto crates already in the graph, so no second libcrypto enters the image.
 
@@ -516,7 +515,7 @@ All four produce the same SQLCipher 4 ciphertext; the provider supplies primitiv
 - `sqlcipher_is_the_sqlite_we_actually_linked`: `PRAGMA cipher_version` must answer on every platform, no `cfg` exception.
 - `the_local_database_file_is_encrypted_at_rest`: writes a message via `LocalDb::open_for_user`, reads the file's raw bytes, and requires that the body is absent, the plaintext SQLite header is absent, and neither an unkeyed nor a wrong-keyed connection can read it.
 - `the_crypto_provider_is_the_one_this_platform_documents` (#998): `PRAGMA cipher_provider` must match the table above. The table records a build outcome: `libsqlite3-sys` picks CommonCrypto on Apple only when it finds no OpenSSL, so an `OPENSSL_DIR` (or `OPENSSL_LIB_DIR` + `OPENSSL_INCLUDE_DIR`) on a build machine silently moves macOS to OpenSSL.
-- The Windows provider has known-answer tests against RFC 6070, RFC 4231 and NIST SP 800-38A vectors.
+- The `pollis-sqlcipher` provider (Windows, Android) has known-answer tests against RFC 6070, RFC 4231 and NIST SP 800-38A vectors.
 
 **Where they run (#998).** Linux on `ubuntu-24.04` in `.github/workflows/mls-tests.yml`; Windows on `windows-latest` in `.github/workflows/windows-link.yml`; macOS on `macos-latest` (Apple Silicon, matching the shipped `aarch64-apple-darwin`) in `mls-tests.yml`'s `macos-at-rest` job. All are path-filtered to Rust changes and report through each workflow's always-reporting gate. The macOS job builds `pollis-core` with `--no-default-features`, dropping the media stack; `cargo tree -i libsqlite3-sys` is identical with and without `media`, so the linked sqlite3 is the same.
 
