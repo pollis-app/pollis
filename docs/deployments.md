@@ -376,7 +376,7 @@ evidence a workflow is dead; the scenario it runs is listed in
 
 | Workflow | Scenario | Extra fixtures |
 |---|---|---|
-| `e2e-smoke.yml` | `e2e/smoke.js` — app launches, login screen renders | none (no DS, no DB) |
+| `e2e-smoke.yml` | `e2e/smoke.js` — app launches, login screen renders; `e2e/taskbar-icon-linux.js` — the unread red dot on the Linux window icon (X11), harmless on Wayland (#2262) | none (no DS, no DB) |
 | `e2e-full.yml` | `e2e/e2e.js` + `e2e/invalid-otp.js` — full signup, and wrong-OTP rejection | backend (libsql + real DS) |
 | `e2e-restart-persistence.yml` | `restart-persistence.js` — account survives a full app restart | backend |
 | `e2e-two-client.yml` | `two-client.js` — A's message converges into B's UI | backend |

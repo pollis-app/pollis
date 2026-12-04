@@ -1351,7 +1351,9 @@ pnpm --filter @pollis/e2e e2e invalid-otp
 `smoke.js` is the fast, backend-free one: the logged-out path
 (`checkStoredSession()` in `frontend/src/App.tsx`) resolves entirely from
 local Tauri commands, so it never calls out to the delivery service or
-Turso. `.github/workflows/e2e-smoke.yml` runs it on `workflow_dispatch`. Every
+Turso. `.github/workflows/e2e-smoke.yml` runs it on `workflow_dispatch`, followed by
+`taskbar-icon-linux.js` (#2262: the unread red dot on the Linux window icon under X11,
+and the same calls under a headless Weston). Every
 other scenario needs a writable test Turso with the schema applied plus a running
 delivery service — all stood up automatically by
 `e2e/scripts/start-backend.sh` (a libsql server + `scripts/db-apply.sh` +

@@ -924,6 +924,7 @@ dismissal still work by `data.h`. Build, signing and portal details:
 | `frontend/src/voice/voiceBridge.ts` | Calls `notify('voice_self_join'/'voice_self_leave')` for local actions (was `hooks/useVoiceChannel.ts`, deleted) |
 | `frontend/src/hooks/useIncomingCallTakeover.ts` · `frontend/src/pages/IncomingCallPage.tsx` · `frontend/src/voice/incomingCall.ts` | Incoming-call takeover route, its trigger, and the shared accept / decline (#1639) |
 | `frontend/src/hooks/useBadge.ts` | Reads `unreadCounts` from the MobX store, applies dock/taskbar badge |
+| `frontend/src/utils/unreadBadge.ts` | The app-icon indicator per platform (#2262): macOS the Dock badge (`setBadgeCount`); Windows swaps the window icon to `/taskbar-icon-notification.png`; Linux does both — the count for docks on the Unity launcher API (Ubuntu Dock, Plank, KDE), the icon for panels that draw the window icon (Cinnamon, MATE, Xfce; on Wayland the compositor uses the `.desktop` icon, so the swap is a no-op). Syncs run one at a time so an older count never lands last. Tests: `frontend/tests/unread-badge.test.ts`, `e2e/taskbar-unread.spec.ts`, real app `e2e/taskbar-icon-linux.js` |
 | `pollis-core/src/realtime.rs` | `RealtimeEvent` enum (Rust → JS wire format) |
 | `pollis-core/src/commands/livekit/` | `dispatch_data()` parses payloads, sends typed events to JS |
 | `pollis-core/src/commands/sfx.rs` | `play_sfx` rodio implementation; the looping `start_ring` / `start_ringback` tones (`LoopingTone`, one slot each) |
