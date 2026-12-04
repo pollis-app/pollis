@@ -10,9 +10,8 @@ accounts and a legal declaration that only the owner holds (WS4/PL-17 registers 
 
 > **Export-control caveat.** The encryption / EAR analysis below is an engineering reading, not
 > legal advice. U.S. export law carries real penalties. Confirm the ECCN, the license exception,
-> and the filing cadence against current BIS guidance (and/or counsel) before submitting. The
-> *exporter of record* (the owner / the entity that registers the Apple + Google accounts) is
-> responsible for the filing.
+> and whether any filing is owed against current BIS guidance (and/or counsel) before relying on
+> it. The *exporter of record* is **Pollis Inc.** (§2), which is responsible for any filing.
 
 ---
 
@@ -115,70 +114,137 @@ JSON.
 
 ---
 
-## 2. iOS export compliance — the non-trivial part
+## 2. Export compliance (encryption) — iOS and Android
 
-Pollis provides **end-to-end encryption** (MLS / RFC 9420: ChaCha20-Poly1305, HKDF-SHA-384, X25519 + ML-KEM-768, ML-DSA-44; AES-256-GCM for attachments,
-Ed25519, plus a PQ-hybrid layer using standardized ML-KEM / ML-DSA — see `docs/pq-hybrid-mls-design.md`,
-migration `000011_device_pq_signature_pub.sql`). This is **not** the trivial "No" path that
-HTTPS-only apps take.
+**Last checked: 2026-12-04, against `main` (mobile 1.0.46) and the live store records.**
+§2.1 and §2.4 are facts read from the code, the dependency tree and the stores. §2.2 and §2.3 are
+an engineering reading of the rules, not legal advice. §2.5 lists what is still open; those items
+are the owner's to decide.
 
-### 2.1 `ITSAppUsesNonExemptEncryption`
+**Exporter of record: Pollis Inc.** The App Store listing has been published under the company's
+Apple team (`8JT3WH45NZ`) since 2026-10-28. The retired personal team (`9JF7WWYMU2`) only ever
+held an app record that never passed review. Any filing (§2.3) names Pollis Inc. as the
+manufacturer/exporter. On Google Play the listed seller is Pollis Inc., but
+`docs/store-listing.md` §6 records the Play developer account as a personal account
+(2026-10-02). See §2.5 item 3.
 
-**Value: `NO` (false)** — decided by the owner 2026-10-02, replacing the earlier `YES` draft.
+### 2.1 What the mobile app actually ships
 
-What the key means is Apple's, not the EAR's: it asks whether the app uses encryption that is
-**not exempt from Apple's export-compliance *documentation* requirement**. Apple's own
-questionnaire treats standard, published algorithms (no proprietary crypto) in a mass-market app
-as needing no uploaded documentation **unless the app is distributed in France**, where the ANSSI
-declaration must be uploaded. Pollis uses only standard algorithms and is excluded from France
-until ANSSI is filed, so the documentation-exempt answer is `NO` — the same value Signal ships.
+Pollis is an **end-to-end-encrypted messenger**, and encryption is its primary function. It
+uses only standard, published algorithms and has no proprietary cryptography. The table covers
+what the store binaries link: `pollis-core` built with `--no-default-features`
+(`mobile/modules/pollis-native/ubrn.config.yaml`), plus the JS/native packages in
+`mobile/package.json`.
 
-This does **not** make Pollis exempt from US export rules. It is still self-classified 5D992.c
-under License Exception ENC §740.17(b)(1), and the **annual self-classification report (§2.3)
-must still be filed** by February 1 each year.
+| Purpose | Algorithms | Implementation | Where |
+|---|---|---|---|
+| Message E2EE (MLS, RFC 9420) | Ciphersuite `0x0052`: X-Wing KEM (ML-KEM-768 + X25519) for HPKE, ChaCha20-Poly1305, SHA-384 / HKDF, **ML-DSA-44** signatures. The only suite on which groups are created. | `openmls` 0.8 + `openmls_rust_crypto` (RustCrypto: `ml-kem`, `ml-dsa`, `x-wing`, `chacha20poly1305`) | `pollis-core/src/commands/mls/provider.rs` (`CS_PQ`); `docs/pq-hybrid-mls-design.md` |
+| Account and device signatures | ML-DSA-44 for the account identity key, device request signing (`X-Pollis-*`) and every Pollis-owned signature. Ed25519 for the device certificate the relay handshake checks. | `ml-dsa`, `ed25519-dalek` | `pollis-core/src/mldsa.rs`, `pollis-device-cert` |
+| History copy between own devices (#1735) | ML-KEM-768 + X25519 combined through HKDF, XChaCha20-Poly1305 for the chunks | `ml-kem`, `x25519-dalek`, `chacha20poly1305` | `docs/history-transfer-design.md` |
+| Attachments and the media cache | AES-256-GCM, SHA-256 | `aes-gcm` | `pollis-core/src/commands/r2*` |
+| Transport: DS API, media, relay | TLS 1.3 through `rustls` 0.23 on the `pollis-tls` provider: ring's suites, with the **hybrid X25519MLKEM768** key exchange offered first on every connection (#2310). HTTP/2 over TLS (`reqwest`) and **HTTP/3 over QUIC** (`quinn` + `h3`, same provider, #2357). | `pollis-tls`, `rustls`, `ring`, `ml-kem`, `quinn`, `h3` | `pollis-tls/`, `pollis-core/src/net/quic/` |
+| Local database at rest | SQLCipher 4 page encryption (AES-256 with HMAC-SHA512 page authentication) under a raw 256-bit key sealed under the PIN. **iOS: CommonCrypto** (`bundled-sqlcipher`). **Android: RustCrypto** through the `pollis-sqlcipher` provider. | `rusqlite` / `pollis-sqlcipher` | `pollis-core/Cargo.toml` (per-target `rusqlite`), `pollis-core/src/db/local.rs` |
+| Device keystore at rest | AES-256-GCM in Rust under a key-encryption key held by the **iOS Keychain** / **Android Keystore** | `aes-gcm`; OS keystores | `pollis-core/src/keystore.rs` |
+| Realtime events (data only, no media on mobile) | WebRTC data channels (DTLS) and WSS signalling to the LiveKit SFU | `livekit-client` + `@livekit/react-native-webrtc` | `mobile/lib/realtime/` |
+| OS services | HTTPS for Expo push registration and OTA update fetches (OS HTTP stack); RSA signature *verification* of OTA manifests (authentication only); Keychain / Keystore via `expo-secure-store` | Apple / Google platform crypto, `expo-updates` | `mobile/app.config.js`, `mobile/CLAUDE.md` → "OTA updates" |
 
-The earlier `YES` draft read the key as the EAR's "non-exempt" and was rejected at upload: with
-`true`, App Store Connect refuses the binary (ITMS-90592) unless an approved Encryption
-Documentation record exists and its code is baked in as `ITSEncryptionExportComplianceCode`.
+**No OpenSSL on mobile.** It was removed in #2305: iOS SQLCipher uses CommonCrypto and Android
+SQLCipher uses `pollis-sqlcipher`. Checked with `cargo tree -p pollis-core --no-default-features
+--target aarch64-apple-ios` and `--target aarch64-linux-android`. Neither tree contains
+`openssl-sys` or `aws-lc`, and both contain `pollis-tls`, `rustls`, `ring`, `quinn`, `h3`,
+`ml-kem`, `ml-dsa` and `x-wing`.
 
-**When France is added** (after the ANSSI declaration): create the Encryption Documentation in
-App Store Connect with the ANSSI receipt, wait for approval, then set
+For any form that asks for a one-line description: *"End-to-end-encrypted messaging app. Uses
+standard published algorithms only: MLS (RFC 9420) with ML-KEM-768/X25519 (X-Wing),
+ChaCha20-Poly1305, AES-256-GCM, SHA-2, HKDF, ML-DSA-44 and Ed25519; TLS 1.3 (including hybrid
+X25519MLKEM768) and QUIC for transport; SQLCipher for local storage."*
+
+### 2.2 Classification (engineering reading)
+
+The app uses only standard cryptography and is publicly available as mass-market consumer
+software. It is sold through public stores, installed by the user without the supplier's help,
+and its cryptography cannot be changed by the user. That fits the **Cryptography Note (Note 3
+to Category 5, Part 2)**, which makes it a self-classified **ECCN 5D992.c** item exported under
+**License Exception ENC, EAR §740.17(b)(1)**. Note 4 ("cryptography ancillary to the primary
+function") does **not** fit a messenger whose primary function is encryption. Post-quantum
+algorithms do not change this: ML-KEM and ML-DSA are published NIST standards (FIPS 203 /
+FIPS 204), and X-Wing and X25519MLKEM768 are published IETF constructions.
+
+The same reading covers the desktop app, the CLI and the Android sideload APK. They share
+`pollis-core` and its algorithms.
+
+### 2.3 Filings with the U.S. government
+
+- **Encryption registration (ERN).** Not part of this route. BIS removed the encryption
+  registration requirement in 2016.
+- **CCATS (classification request).** Not needed for the §740.17(b)(1) self-classification
+  route. A CCATS is for the (b)(2)/(b)(3) paths.
+- **Annual self-classification report (Supplement No. 8 to Part 742, to `crypt@bis.doc.gov`
+  and `enc@nsa.gov`, due February 1): open, see §2.5 item 1.** Earlier versions of this doc said
+  the report "must still be filed". That predates checking BIS's March 2021 rule (86 FR 16482).
+  As commonly summarised, that rule removed the report for most mass-market items under
+  §740.17(b)(1) and kept it for a narrower set (mass-market components, chips/chipsets,
+  executable software for them, and similar). Whether a finished consumer app is outside that
+  set, and so owes no report, is the open question.
+
+### 2.4 What the stores record today (read-only check, 2026-12-04)
+
+**App Store Connect** (app `6827840396`, `com.pollis.ios`, Pollis Inc.):
+
+- `mobile/app.json` → `expo.ios.infoPlist.ITSAppUsesNonExemptEncryption: false`. There is **no**
+  `ITSEncryptionExportComplianceCode`.
+- Every recent build (1.0.39 → 1.0.46, build numbers 1003900–1004600) records
+  `usesNonExemptEncryption: false`.
+- There are **no** App Encryption Declarations on the app record.
+- Availability: 174 of 175 territories. **France is not available** (`available: false`,
+  `CANNOT_SELL`), and `availableInNewTerritories` is on.
+- App Review approved the Pollis Inc. record with these answers (1.0.20, 2026-11-05). Every
+  version since has used the same answers and raised nothing about export compliance.
+  Approval only means Apple accepted the declaration; it is not a legal clearance.
+
+What the `false` value means is Apple's, not the EAR's. The key asks whether the app needs
+Apple's export-compliance **documentation**. Apple asks for none from an app that uses only
+standard algorithms and is not distributed in France, where the ANSSI declaration must be
+uploaded. That is why the value is `false` even though the app is an encryption item. An
+earlier `true` draft was refused at upload (ITMS-90592), because `true` needs an approved
+Encryption Documentation record and its code in the binary.
+
+**If France is ever added on iOS:** file the ANSSI declaration, create the Encryption
+Documentation in App Store Connect with the receipt, wait for approval, then set
 `ITSAppUsesNonExemptEncryption: true` **and** `ITSEncryptionExportComplianceCode: "<code>"` in
-`mobile/app.json` → `expo.ios.infoPlist` before the next upload.
+`mobile/app.json` → `expo.ios.infoPlist` before the next upload. Builds already in the store
+keep their own value.
 
-### 2.2 Which EAR exemption / classification applies
+**Google Play** (`com.pollis.mobile`): Play Console has no export-compliance questionnaire.
+Export compliance is the developer's own responsibility under the Developer Distribution
+Agreement. The production track (1.0.46) is available in 177 countries, **France included**.
+The sideload APK (pollis.com/android) and the desktop downloads are not limited by country either.
 
-Pollis uses only **standard, published cryptographic algorithms** and is **publicly available
-(mass market)**. That makes it eligible for **License Exception ENC under EAR §740.17(b)(1)**,
-self-classified as **ECCN 5D992.c** (mass-market encryption software). It does **not** need the
-heavier §740.17(b)(2)/(b)(3) classification-request (CCATS) path, which is for non-standard crypto
-or network-infrastructure-grade items.
+### 2.5 Needs Dan's decision
 
-Apple's follow-up question — *"Does your app qualify for any of the exemptions?"* — the practical
-answer is that it qualifies for the **mass-market self-classification** route, so the owner will
-either:
-- upload the **year-based export-compliance documentation** (the self-classification), or
-- provide a **CCATS / ERN** number if the owner chooses/needs the registration route.
-
-### 2.3 What the owner must actually file with the U.S. government (repo cannot do this)
-
-1. **Encryption registration (one-time), if applicable** — an encryption registration in BIS's
-   SNAP-R system (Supplement No. 5 to EAR Part 742) yields an **ERN** (Encryption Registration
-   Number). Confirm current applicability for a pure 5D992.c mass-market self-classification —
-   the requirement has shifted over time; verify against current §742.15 before relying on it.
-2. **Annual self-classification report (recurring)** — for items self-classified under
-   §740.17(b)(1) as 5A992.c / 5D992.c, email a self-classification report to **BIS**
-   (`crypt@bis.doc.gov`) and the **NSA** (`enc@nsa.gov`) **by February 1 each year**, covering
-   products first exported/self-classified in the prior calendar year (Supplement No. 8 to EAR
-   Part 742). Contents: product name, model/app identifier, ECCN (5D992.c), a short description of
-   the encryption (E2EE messenger; standard AES-GCM/ECDH/Ed25519/HKDF/SHA-2 + ML-KEM/ML-DSA),
-   author, and availability (public App Store / Play).
-3. **Keep the CCATS/ERN/self-classification record** to hand to Apple (and Google, if asked) as
-   export-compliance documentation.
-
-**Bottom line for the owner:** answer Apple's encryption question **Yes**, take the mass-market
-**5D992.c self-classification** route, and put the **annual Feb-1 BIS/NSA report** on a recurring
-calendar. This repo can state the position; only the owner can file it.
+1. **Whether Pollis Inc. files the annual BIS/NSA self-classification report.**
+   - *Facts:* mobile, desktop and the CLI are each self-classified 5D992.c under §740.17(b)(1)
+     (§2.2). The March 2021 BIS rule narrowed which mass-market items need the report (§2.3).
+     Nothing has been filed for 2026 so far as this repo records. The next due date is
+     **2027-02-01**, covering items first exported in 2026.
+   - *Options:* (a) file it anyway. It is one CSV email (product name, ECCN 5D992.c,
+     authorization type, item description, manufacturer Pollis Inc.).
+     (b) Confirm with counsel or BIS that a finished consumer app falls outside the post-2021
+     reporting set, and record that conclusion here.
+2. **France on Google Play (and the sideload APK / desktop).**
+   - *Facts:* iOS deliberately excludes France until an ANSSI declaration exists. Play
+     production, the sideload APK and the desktop downloads are available in France. French
+     law (Law 2004-575, Arts. 29–30; décret 2007-663) covers supplying means of cryptology in
+     France, whatever the store. Apple enforces it at upload; Google does not.
+   - *Options:* (a) file the ANSSI declaration (one-time, free), which also opens France on iOS
+     (§2.4). (b) Remove France from Play's country availability to match iOS, accepting that the
+     APK and desktop downloads are not geo-limited. (c) Keep the current mix.
+3. **The Play developer account type.**
+   - *Facts:* `docs/store-listing.md` says the seller name on both stores is Pollis Inc. It also
+     records the Play developer account, as of 2026-10-02, as a personal account under
+     `dan@pollis.com`. The App Store account is the company's (team `8JT3WH45NZ`).
+   - *Options:* (a) keep it as is. (b) Convert or transfer the Play app to an organization
+     account for Pollis Inc., so that both stores name the same exporter of record.
 
 ---
 
@@ -265,8 +331,9 @@ upward (comparable apps: Signal 17+, Discord 17+, Telegram 17+ on the App Store)
 |---|---|---|
 | `PrivacyInfo.xcprivacy` + `app.json` wiring | — | **DONE** |
 | SystemBootTime decision (WebRTC linkage) | verify at EAS build (PL-18) | flagged UNVERIFIED above |
-| `ITSAppUsesNonExemptEncryption` value | **set `false`** 2026-10-02 (France excluded) | done (§2.1) |
-| BIS/NSA export self-classification + annual report | **owner files** | drafted (§2.3) |
+| `ITSAppUsesNonExemptEncryption` value | **`false`** on every recent build (France excluded on iOS); checked 2026-12-04 | done (§2.4) |
+| BIS/NSA annual self-classification report | **Needs Dan's decision** (§2.5 item 1) | facts in §2.3 |
+| France / ANSSI (Play, APK, desktop) | **Needs Dan's decision** (§2.5 item 2) | facts in §2.4 |
 | App Store "App Privacy" nutrition label | **owner files** | drafted (§1, §0) |
 | Play "Data safety" form | **owner files** | drafted (§3) |
 | Age ratings (Apple + IARC) | **owner files** | drafted (§4) |
