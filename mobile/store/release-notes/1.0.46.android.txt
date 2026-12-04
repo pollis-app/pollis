@@ -1,0 +1,8 @@
+New
+• Sign-in emails and error messages now appear in your language.
+
+Fixes
+• Faster on slow or patchy connections, and requests keep going when you switch between Wi-Fi and mobile data.
+• A new reply in a thread always scrolls into view when you are reading the latest one.
+• More of the app is translated.
+• Other fixes and improvements.
