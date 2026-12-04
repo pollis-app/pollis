@@ -17,6 +17,7 @@ import {
   isSecurityLooking,
   parseIanaSuites,
   pinnedRev,
+  reviewedReason,
 } from "./openmls-upstream-check.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -51,6 +52,24 @@ test("the backport copy's carried advisories and commits are read from its manif
   // Named in the prose but not applied.
   assert.ok(!isCarried("8948a1481", carried));
   assert.ok(!isCarried("157ce3ab8", carried));
+});
+
+// The #2337 follow-up triaged every security-looking upstream commit the checker listed: each
+// is either carried by the copy or recorded as reviewed with a reason, never both.
+test("security-looking upstream commits are carried or reviewed with a reason", () => {
+  const carried = carriedFixes(readFileSync(join(repo, "patches/openmls/Cargo.toml"), "utf8"));
+  const { reviewedCommits } = JSON.parse(readFileSync(join(repo, "patches/openmls-upstream-baseline.json"), "utf8"));
+  assert.ok(isCarried("94bf73a5", carried));
+  for (const sha of ["c10873be", "99800a91", "7c94cc35", "fe0567eb", "ce54fc10", "84a3e80c"]) {
+    assert.ok(reviewedReason(sha, reviewedCommits), sha);
+    assert.ok(!isCarried(sha, carried), `${sha} is either carried or reviewed`);
+  }
+  for (const [sha, reason] of Object.entries(reviewedCommits)) {
+    assert.match(sha, /^[0-9a-f]{40}$/);
+    assert.ok(reason.length > 10 && !reason.includes("\n"), `${sha} has a one-line reason`);
+  }
+  assert.equal(reviewedReason("94bf73a5", reviewedCommits), undefined);
+  assert.equal(reviewedReason("deadbeef", undefined), undefined);
 });
 
 test("a copy is clean when it equals upstream or matches the reviewed port, and drift otherwise", () => {
