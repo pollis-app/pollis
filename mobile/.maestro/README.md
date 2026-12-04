@@ -605,7 +605,12 @@ warning when arming the remaining one, and deletes the bot
 (`4-revoke-delete.yaml`); both hosts then forget the deleted bot. The
 `pollis-bot` command lines are variables at the top of the script. The fixture
 App's `on-command` runs its arguments as a script, so `5-commands.yaml` sends
-`ack <reply>` and the App replies to the command.
+`ack <reply>` and the App replies to the command. It runs on the Android
+emulator and the iOS simulator (pass a simulator UDID): the flows open the bot
+by its ids (`row-bot-<id>`, `row-member-<id>`; the script passes `BOT_ID`), go
+back with the header's `btn-back`, and check the Bot badge and App marks on
+Android only, because a `Tag` is hidden from screen readers and iOS leaves it
+out of the hierarchy Maestro reads.
 
 **Unread for messages that arrived while away (automated, #1422):** `mobile/scripts/maestro-unread.sh <device>`
 — the lost-message shape with `pollis-tui`'s `unread_peer` example, which sends
