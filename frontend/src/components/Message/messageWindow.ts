@@ -31,6 +31,23 @@ export function loadMoreThresholdPx(): number {
   return LOAD_MORE_THRESHOLD_REM * rootFontSizePx();
 }
 
+/**
+ * How near the end still counts as following the newest message (#2263), in rem so it tracks the
+ * font size. Generous on purpose, as Element (200px) and use-stick-to-bottom (70px) are: a late
+ * reaction row, a link preview or a tall message must never knock a reader out of following.
+ */
+export const FOLLOW_THRESHOLD_REM = 10;
+
+/** The follow threshold in px at the current root size; read per call. */
+export function followThresholdPx(): number {
+  return followThresholdPxAt(rootFontSizePx());
+}
+
+/** Same, from an explicit root size (for the unit test). */
+export function followThresholdPxAt(rootPx: number): number {
+  return FOLLOW_THRESHOLD_REM * rootPx;
+}
+
 /** Same, from an explicit root size (for the unit test). */
 export function loadMoreThresholdPxAt(rootPx: number): number {
   return LOAD_MORE_THRESHOLD_REM * rootPx;
