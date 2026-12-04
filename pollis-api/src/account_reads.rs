@@ -184,6 +184,10 @@ pub struct EnrollmentRequestRow {
     /// base64. Approval-side only.
     #[serde(default)]
     pub new_device_ephemeral_pub: Option<String>,
+    /// base64, the ML-KEM-768 key (#2314). Approval-side only; absent for an
+    /// older requester and from a DS that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_device_kem_pub: Option<String>,
     /// Approval-side only.
     #[serde(default)]
     pub verification_code: Option<String>,

@@ -918,7 +918,9 @@ fn build_agent_with(
     connect: std::time::Duration,
     idle: std::time::Duration,
 ) -> Result<ureq::Agent> {
+    // ureq's own default is the classical-only ring provider (#2310).
     let mut builder = ureq::AgentBuilder::new()
+        .tls_config(pollis_tls::webpki_client_config())
         .timeout_connect(connect)
         .timeout_read(idle)
         .timeout_write(idle);

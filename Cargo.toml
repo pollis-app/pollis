@@ -18,6 +18,7 @@ members = [
     "pollis-schema",
     "pollis-sqlcipher",
     "pollis-libsql-connector",
+    "pollis-tls",
     "pollis-app-manifest",
     "pollis-app-host",
     "pollis-app-dev",

@@ -265,11 +265,34 @@ async fn reconcile_group(
     crate::commands::mls::reconcile_group_mls_impl(state, group_id, me).await
 }
 
+/// The new host's post-quantum advertisement (#2314), checked before signing.
+///
+/// The code binds the host's `device_id`; the approval binds `request_id`. Both
+/// must advertise the same thing, and a tagged pair needs the matching
+/// ML-KEM-768 key, so the hosts that act on the approval can trust its request
+/// id for the format of the wrap.
+fn check_post_quantum_advertisement(request: &BotPairingRequestWire, ephemeral: &[u8]) -> Result<()> {
+    use crate::commands::seed_handover::{advertised, resolve_target};
+    let altered = |why: String| err(format!("{PAIRING_CODE_MISMATCH}: the request was altered in transit ({why})"));
+    let by_code = advertised(&request.device_id).map_err(|e| altered(e.to_string()))?;
+    let by_approval = advertised(&request.request_id).map_err(|e| altered(e.to_string()))?;
+    if by_code != by_approval {
+        return Err(altered("its ids disagree".to_string()));
+    }
+    let served_kem = match request.kem_pub.as_deref() {
+        Some(k) => Some(crate::commands::ds_reads::decode_b64("kem_pub", k)?),
+        None => None,
+    };
+    resolve_target(&request.device_id, ephemeral, served_kem.as_deref()).map_err(|e| altered(e.to_string()))?;
+    Ok(())
+}
+
 /// Approve a new host for a bot by the code it printed: sign a host approval
 /// with this device's key and hand it to the DS for the bot's hosts.
 pub async fn add_bot_host(state: &Arc<AppState>, bot_user_id: String, code: String) -> Result<BotHost> {
     let (group_id, _bot, _) = bot_and_group(state, &bot_user_id).await?;
-    let (request, _ephemeral) = checked_request(state, &group_id, &code).await?;
+    let (request, ephemeral) = checked_request(state, &group_id, &code).await?;
+    check_post_quantum_advertisement(&request, &ephemeral)?;
     match &request.target {
         PairingTarget::ExistingBot { bot_user_id: named } if *named == bot_user_id => {}
         PairingTarget::ExistingBot { .. } => {

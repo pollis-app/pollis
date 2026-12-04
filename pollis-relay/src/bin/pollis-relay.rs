@@ -58,6 +58,7 @@ fn parse_args() -> HashMap<String, String> {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber_init();
+    pollis_relay::tls::ensure_crypto_provider();
 
     let args = parse_args();
 

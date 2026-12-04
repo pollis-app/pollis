@@ -53,16 +53,18 @@ Path dependencies from each crate's `Cargo.toml` (`dev` = dev-dependency only):
 ```
 src-tauri (pollis)      → pollis-core, pollis-capture-proto        dev: pollis-api, pollis-delivery, pollis-sqlcipher
 pollis-tui              → pollis-core                               dev: pollis-api, pollis-delivery
-pollis-bot              → pollis-core, pollis-api
+pollis-bot              → pollis-core, pollis-api, pollis-tls
 pollis-core             → pollis-api, pollis-schema, pollis-device-cert, pollis-relay,
-                          verifiable-log-serve, pollis-capture-proto, pollis-sqlcipher
-pollis-delivery (DS)    → pollis-api, pollis-schema, pollis-device-cert, pollis-libsql-connector
-pollis-relay            → pollis-device-cert, verifiable-log
-verifiable-log-serve    → verifiable-log, verifiable-log-builder    dev: pollis-relay
+                          verifiable-log-serve, pollis-capture-proto, pollis-sqlcipher, pollis-tls
+pollis-delivery (DS)    → pollis-api, pollis-schema, pollis-device-cert, pollis-libsql-connector, pollis-tls
+pollis-relay            → pollis-device-cert, verifiable-log, pollis-tls
+verifiable-log-serve    → verifiable-log, verifiable-log-builder, pollis-tls    dev: pollis-relay
 verifiable-log-builder  → verifiable-log, pollis-libsql-connector (optional)
+pollis-libsql-connector → pollis-tls
+pollis-app-host         → pollis-tls
 pollis-capture-linux/-macos → pollis-capture-proto
 leaves: pollis-api, pollis-schema, pollis-device-cert, verifiable-log, pollis-capture-proto,
-        pollis-sqlcipher, pollis-libsql-connector, patches/device-info
+        pollis-sqlcipher, pollis-tls, patches/device-info
 ```
 
 Rules that follow from it:
