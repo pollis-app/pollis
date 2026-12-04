@@ -60,7 +60,10 @@ $SUDO apt-get install -y --no-install-recommends \
   clang \
   ninja-build \
   `# --- display: no real X server on the runner / in the image ---` \
-  xvfb
+  xvfb \
+  `# --- window-icon checks (taskbar-icon-linux.js, #2262): xprop/xwininfo, a headless Wayland ---` \
+  x11-utils \
+  weston
 
 # --- v4l2loopback kernel module for the virtual camera (M3b) --------------------
 # The DKMS module is built against a SPECIFIC kernel's headers, so it's

@@ -712,6 +712,11 @@ const osClipboard: { files: string[]; image: number[]; text: string | null } = {
   osClipboard.text = next.text ?? null;
 };
 
+/** The window's app-icon state (#2262): the badge count and the byte size of the icon last set. */
+const windowChrome: { badge: number | null; iconBytes: number | null } = { badge: null, iconBytes: null };
+(window as any).__tauriWindowChrome = windowChrome;
+const mockImages = new Map<number, number>();
+
 /** Reply gating (#1040): `__tauriHold(cmd)` parks replies until `__tauriRelease(cmd)`. */
 const heldReplies = new Map<string, Array<() => void>>();
 const lastInvokeArgs: Record<string, unknown> = {};
@@ -1674,6 +1679,22 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       store.readElsewhere = {};
       return moved;
     }
+
+    // The real `@tauri-apps/api/image` + `/window` modules call these through `__TAURI_INTERNALS__` (#2262).
+    case 'plugin:image|from_bytes': {
+      const bytes = args.bytes as ArrayLike<number> | ArrayBuffer;
+      const rid = mockImages.size + 1;
+      mockImages.set(rid, bytes instanceof ArrayBuffer ? bytes.byteLength : bytes.length);
+      return rid;
+    }
+
+    case 'plugin:window|set_badge_count':
+      windowChrome.badge = (args.value as number | null | undefined) ?? null;
+      return null;
+
+    case 'plugin:window|set_icon':
+      windowChrome.iconBytes = mockImages.get(args.value as number) ?? null;
+      return null;
 
     case 'plugin:notification|is_permission_granted':
       return store.notificationPermission;

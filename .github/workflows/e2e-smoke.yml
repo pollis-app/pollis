@@ -84,3 +84,29 @@ jobs:
           artifacts-path: |
             e2e/artifacts/FAIL.png
             e2e/artifacts/FAIL.html
+
+      # #2262: the unread red dot on the Linux panel icon. X11 reads the window's _NET_WM_ICON
+      # with xprop; Wayland (headless Weston) checks the same calls are harmless there.
+      - name: Run Linux taskbar-icon check (X11)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/desktop-e2e
+        with:
+          command: pnpm e2e taskbar-icon-linux
+          working-directory: e2e
+          artifact-name: e2e-taskbar-icon-x11-failure
+          artifacts-path: |
+            e2e/artifacts/FAIL.png
+            e2e/artifacts/FAIL.html
+
+      - name: Run Linux taskbar-icon check (Wayland)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/desktop-e2e
+        env:
+          TASKBAR_ICON_BACKEND: wayland
+        with:
+          command: pnpm e2e taskbar-icon-linux
+          working-directory: e2e
+          artifact-name: e2e-taskbar-icon-wayland-failure
+          artifacts-path: |
+            e2e/artifacts/FAIL.png
+            e2e/artifacts/FAIL.html
