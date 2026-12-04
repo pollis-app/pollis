@@ -1,11 +1,10 @@
 use std::sync::Arc;
 use ulid::Ulid;
 
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::state::AppState;
 
 use super::types::{Channel, ChannelCategory};
-use super::authz;
 
 /// Every channel in a group.
 /// Members-only (#917): channel names are content-adjacent metadata.
@@ -16,7 +15,7 @@ pub async fn list_group_channels(
 ) -> Result<Vec<Channel>> {
     let resp = crate::commands::ds_reads::group(state, &group_id, &requester_id, false).await?;
     if !resp.authorized {
-        return Err(Error::Other(anyhow::anyhow!(authz::NOT_A_MEMBER)));
+        return Err(crate::error::Error::User(crate::error::UserError::NotGroupMember));
     }
     Ok(resp
         .channels
@@ -177,13 +176,11 @@ pub async fn update_channel(
     // The DS resolves the channel to its group, so this is one request.
     let role = crate::commands::ds_reads::group_role(state, &channel_id, &requester_id).await?;
     if !role.exists {
-        return Err(Error::Other(anyhow::anyhow!("channel not found")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::ChannelGone, "channel not found".into()));
     }
     let group_id = role.group_id.clone();
     if role.role.as_deref() != Some("admin") {
-        return Err(Error::Other(anyhow::anyhow!(
-            "only group admins can update channels"
-        )));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::GroupAdminOnly, "only group admins can update channels".into()));
     }
 
     // Take the updated row from the DS response (#987).
@@ -232,12 +229,10 @@ pub async fn delete_channel(
 ) -> Result<()> {
     let role = crate::commands::ds_reads::group_role(state, &channel_id, &requester_id).await?;
     if !role.exists {
-        return Err(Error::Other(anyhow::anyhow!("channel not found")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::ChannelGone, "channel not found".into()));
     }
     if role.role.as_deref() != Some("admin") {
-        return Err(Error::Other(anyhow::anyhow!(
-            "only group admins can delete channels"
-        )));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::GroupAdminOnly, "only group admins can delete channels".into()));
     }
     let group_id = role.group_id.clone();
 

@@ -30,7 +30,7 @@
     "settings": "Ètò ohùn",
     "reconnecting": "Ó ń tún sopọ̀…",
     "sharing": "{{name}} ń pín ojú ẹ̀rọ rẹ̀",
-    "sharingMany": "Ènìyàn {{count}} ń pín ojú ẹ̀rọ wọn"
+    "sharingMany_other": "Ènìyàn {{count}} ń pín ojú ẹ̀rọ wọn"
   },
   "stage": {
     "emptyRoster": "Kò sí ẹnìkan nínú ìkànnì yìí",

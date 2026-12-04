@@ -28,7 +28,8 @@ import { EC2Client, DescribeInstancesCommand } from "@aws-sdk/client-ec2";
 import { SSMClient, GetParameterCommand, PutParameterCommand } from "@aws-sdk/client-ssm";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { CloudWatchClient, PutMetricDataCommand } from "@aws-sdk/client-cloudwatch";
-import { createPrivateKey, sign } from "node:crypto";
+import { createPrivateKey } from "node:crypto";
+import { signEnvelopeBytes } from "./envelope.mjs";
 import { readDesiredTotal, drawPlacement, placementNeedsRedraw, placementTotal, mayDrain, clamp } from "./placement.mjs";
 import { parseVersion, protocolMismatch, directoryEligible, selectCycleTargets } from "./staleness.mjs";
 import { parseRevocationSet, revokesRelay, buildRevocationPayload, directoryAnchor, directoryTtlFor } from "./revocation.mjs";
@@ -38,6 +39,10 @@ const REGIONS = JSON.parse(env("MANAGED_REGIONS")); // { "us-west-2": "<asg-name
 const DESIRED_STATE_PARAM = env("DESIRED_STATE_PARAM"); // SSM param holding {"total": N}
 const PLACEMENT_PARAM = env("PLACEMENT_PARAM"); // SSM param holding the current random draw
 const SIGNING_KEY_PARAM = env("SIGNING_KEY_PARAM"); // SSM SecureString: Ed25519 private PKCS8 PEM
+// #2308: SSM SecureString holding the ML-DSA-44 private key (PKCS8 PEM) that ALSO signs both
+// artifacts. A missing parameter means Ed25519 only (the pre-#2308 envelope); once it exists,
+// every envelope carries both signatures. Minted by scripts/mint-mldsa-signing-key.sh.
+const MLDSA_SIGNING_KEY_PARAM = env("MLDSA_SIGNING_KEY_PARAM", "");
 const IDENTITY_CERT_PARAM = env("IDENTITY_CERT_PARAM"); // SSM SecureString: base64(DER) of the pool QUIC cert
 // CI's record of the intended build ({"image","sha"}); unset means nothing is cycled.
 const INTENDED_IMAGE_PARAM = env("INTENDED_IMAGE_PARAM", "");
@@ -502,11 +507,21 @@ async function signEnvelope(payload) {
   const payloadBytes = Buffer.from(JSON.stringify(payload), "utf8");
   const privatePem = await readParam(SIGNING_KEY_PARAM, true);
   const privateKey = createPrivateKey({ key: privatePem, format: "pem" });
-  const signature = sign(null, payloadBytes, privateKey); // Ed25519 => digest algo is null
-  return {
-    payload_b64: payloadBytes.toString("base64"),
-    signature_b64: signature.toString("base64"),
-  };
+  const mldsaPem = MLDSA_SIGNING_KEY_PARAM ? await readOptionalParam(MLDSA_SIGNING_KEY_PARAM, true) : null;
+  const mldsaKey = mldsaPem ? createPrivateKey({ key: mldsaPem, format: "pem" }) : undefined;
+  return signEnvelopeBytes(payloadBytes, privateKey, mldsaKey);
+}
+
+// A parameter that may not exist yet: null when absent, any other failure is thrown.
+async function readOptionalParam(name, decrypt) {
+  try {
+    return await readParam(name, decrypt);
+  } catch (e) {
+    if (e?.name === "ParameterNotFound") {
+      return null;
+    }
+    throw e;
+  }
 }
 
 // Drain the regions the draw moved away from — but only once the pool can stand

@@ -304,20 +304,20 @@
       "requestExpired": "Leyo khodi iphelelwe yisikhathi. Qhuba umyalo futhi ukuze uthole entsha."
     },
     "app": {
-      "loadFailed": "Asikwazanga ukulayisha i-App yale bhothi.",
-      "noApp": "Umsingathi wayo akakanikezi i-App. Qala ibhothi nge-App futhi izovela lapha.",
+      "loadFailed": "Asikwazanga ukulayisha i-App yale bot.",
+      "noApp": "Umshini wayo awukakanikezi i-App. Qala i-bot nge-App futhi izovela lapha.",
       "notice": {
-        "title": "Le bhothi ayisebenzi",
+        "title": "Le bot ayisebenzi",
         "waiting": "Ilinde imvume yakho."
       },
       "reasons": {
         "not_approved": "Ayikanikezwa imvume i-App yayo.",
-        "hash_mismatch": "Umsingathi wayo usebenzisa ukwakhiwa ongakuvumanga.",
+        "hash_mismatch": "Umshini wayo usebenzisa ukwakhiwa ongakuvumanga.",
         "developer_key_mismatch": "Ukwakhiwa kwayo kusayinwe ngokhiye kanjiniyela ongamvumanga.",
         "build_widens": "Ukwakhiwa kwayo okusha kucela okungaphezu kwalokho okuvumile.",
         "malformed": "Imvume yayo ayikwazanga ukufundwa.",
         "wrong_kind": "Imvume yayo ingeyohlobo olungalungile.",
-        "wrong_installation": "Imvume yayo yenzelwe enye ibhothi.",
+        "wrong_installation": "Imvume yayo yenzelwe enye i-bot.",
         "approver_not_in_group": "Umphathi oyivumile akaseko kuleli qembu.",
         "uncertified_approver": "Asikwazanga ukuqinisekisa ukuthi idivayisi eyivumile ingeyomphathi.",
         "bad_signature": "Isiginesha yemvume yayo ayilungile.",
@@ -327,8 +327,8 @@
         "widened_grants": "Imvume yayo inika okungaphezu kwalokho i-App ekucelayo.",
         "rolled_back": "Imvume endala ibuyiselwe esikhundleni sentsha.",
         "bad_build_signature": "Isiginesha kanjiniyela yokwakhiwa kwayo ayilungile.",
-        "artifact_unavailable": "Umsingathi wayo akakwazanga ukulayisha i-App.",
-        "artifact_rolled_back": "Umshini wayo unikeze inguqulo endala kuneyodwa ibhothi esivele iyisebenzisile, ngakho ibhothi iqhubeka iyenqaba."
+        "artifact_unavailable": "Umshini wayo awukwazanga ukulayisha i-App.",
+        "artifact_rolled_back": "Umshini wayo unikeze inguqulo endala kuneyodwa i-bot esivele iyisebenzisile, ngakho i-bot iqhubeka iyenqaba."
       },
       "approvedHeading": "I-App evunyiwe",
       "version": "Inguqulo {{version}}",
@@ -412,9 +412,9 @@
       },
       "pending": {
         "firstHeading": "Vuma le App",
-        "firstLead": "Umsingathi webhothi unikeza le App. Akukho okusebenzayo kuze kube umphathi uyayivuma.",
+        "firstLead": "Umshini we-bot unikeza le App. Akukho okusebenzayo kuze kube umphathi uyayivuma.",
         "updateHeading": "Kunesibuyekezo esilindile",
-        "updateLead": "Umsingathi wayo unikeza ukwakhiwa okusha. Bheka okushintshile ngaphambi kokuthi uvume.",
+        "updateLead": "Umshini wayo unikeza ukwakhiwa okusha. Bheka okushintshile ngaphambi kokuthi uvume.",
         "nothingNew": "Ayiceli lutho olusha.",
         "neededHint": "Vumela konke ukufinyelela okusha okumakwe ngokuthi kuyadingeka ukuze uvume lesi sibuyekezo.",
         "approve": "Vuma",
@@ -424,14 +424,14 @@
         "developmentHint": "Isebenzisa noma yikuphi ukwakhiwa okusayinwe ngalo khiye kanjiniyela okungaceli okungaphezu kwalokho okuvumile.",
         "developmentUnavailable": "Qala i-pollis app dev ukuze unikeze ukhiye kanjiniyela.",
         "autoUpdate": "Vuma ngokuzenzakalelayo ngokuzayo",
-        "autoUpdateHint": "Ibhothi isebenzisa ngokwayo inguqulo entsha evela emthonjeni ofanayo uma ingaceli lutho olwengeziwe, ngaphandle komphathi. Noma yini ecela okwengeziwe isalinde imvume."
+        "autoUpdateHint": "I-bot isebenzisa ngokwayo inguqulo entsha evela emthonjeni ofanayo uma ingaceli lutho olwengeziwe, ngaphandle komphathi. Noma yini ecela okwengeziwe isalinde imvume."
       },
       "edit": {
         "save": "Londoloza ukufinyelela",
         "saving": "Iyalondoloza…"
       },
       "errors": {
-        "stale": "Omunye umphathi usanda kuvuma le bhothi. Phinda ubheke ngaphambi kokuthi uvume.",
+        "stale": "Omunye umphathi usanda kuvuma le bot. Phinda ubheke ngaphambi kokuthi uvume.",
         "changed": "I-App ishintshile selokhu leli khasi lavulwa. Phinda ubheke ngaphambi kokuthi uvume.",
         "failed": "Asikwazanga ukulondoloza imvume."
       },

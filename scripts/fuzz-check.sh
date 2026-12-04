@@ -69,6 +69,12 @@ if [[ "$root_revs" != "$fuzz_revs" ]]; then
   echo "fuzz: $fuzz_revs" >&2
   exit 1
 fi
+# openmls itself is the patched copy in patches/openmls (#2337), in both.
+if ! grep -qE '^openmls = \{ path = "patches/openmls" \}' "$repo_root/Cargo.toml" \
+  || ! grep -qE '^openmls = \{ path = "\.\./patches/openmls" \}' Cargo.toml; then
+  echo "openmls pin drift: the root and fuzz/ Cargo.toml must both patch openmls to patches/openmls." >&2
+  exit 1
+fi
 
 # Teeth mode: build each target's deliberate mutant and assert the fuzzer finds a
 # crash quickly. A mutant that does NOT crash is itself a failure (toothless).

@@ -552,7 +552,7 @@ pub async fn verify_host_approval(
 async fn wrap_rank(state: &Arc<AppState>, session: &BotSession, now: i64) -> Result<usize> {
     let account_pub = {
         let guard = state.unlock.lock().await;
-        let u = guard.as_ref().ok_or_else(|| err("bot installation is not active"))?;
+        let u = guard.as_ref().ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
         account_pub_of(
             u.account_id_key
                 .as_slice()
@@ -582,7 +582,7 @@ fn is_recent(last_seen: Option<&str>, now: i64) -> bool {
 
 async fn is_consumed(state: &Arc<AppState>, request_id: &str) -> Result<bool> {
     let guard = state.local_db.lock().await;
-    let db = guard.as_ref().ok_or_else(|| err("bot installation is not active"))?;
+    let db = guard.as_ref().ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
     Ok(db
         .conn()
         .query_row(
@@ -595,7 +595,7 @@ async fn is_consumed(state: &Arc<AppState>, request_id: &str) -> Result<bool> {
 
 async fn mark_consumed(state: &Arc<AppState>, request_id: &str) -> Result<()> {
     let guard = state.local_db.lock().await;
-    let db = guard.as_ref().ok_or_else(|| err("bot installation is not active"))?;
+    let db = guard.as_ref().ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
     db.conn().execute(
         "INSERT OR IGNORE INTO bot_consumed_host_request (request_id) VALUES (?1)",
         rusqlite::params![request_id],
@@ -696,7 +696,7 @@ async fn handle_one(
     let wrapped = {
         let seed = {
             let guard = state.unlock.lock().await;
-            let u = guard.as_ref().ok_or_else(|| err("bot installation is not active"))?;
+            let u = guard.as_ref().ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
             Zeroizing::new(u.account_id_key.to_vec())
         };
         crate::commands::seed_handover::wrap_seed(&target, &approval.request_id, &seed)?

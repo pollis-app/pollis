@@ -826,7 +826,7 @@ pub(super) fn checked_message_id(id: String) -> Result<String> {
 }
 
 pub(super) fn not_signed_in() -> Error {
-    Error::Other(anyhow::anyhow!("Not signed in"))
+    Error::User(crate::error::UserError::NotSignedIn)
 }
 
 /// The stored row behind an id, with its send state.
@@ -1569,13 +1569,13 @@ async fn deliver_locked(
         let guard = state.local_db.lock().await;
         let db = guard.as_ref().ok_or_else(not_signed_in)?;
         let Some((row, send_state)) = load(db.conn(), id)? else {
-            return Err(Error::Other(anyhow::anyhow!("Message not found")));
+            return Err(crate::error::Error::UserDetail(crate::error::UserError::MessageUnavailable, "Message not found".into()));
         };
         if send_state.is_none() {
             return Ok(row);
         }
         let Some(content) = row.content.clone() else {
-            return Err(Error::Other(anyhow::anyhow!("Message not found")));
+            return Err(crate::error::Error::UserDetail(crate::error::UserError::MessageUnavailable, "Message not found".into()));
         };
         // A drained message's author label comes from this device's cached profile.
         let sender_username = match sender_username {
@@ -1749,7 +1749,7 @@ pub async fn retry_message(message_id: String, state: &Arc<AppState>) -> Result<
         let db = guard.as_ref().ok_or_else(not_signed_in)?;
         return load(db.conn(), &message_id)?
             .map(|(m, _)| m)
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Message not found")));
+            .ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::MessageUnavailable, "Message not found".into()));
     }
     deliver(state, &message_id, None).await
 }

@@ -435,7 +435,7 @@ pub struct DsRefused {
 }
 
 impl DsRefused {
-    fn error(label: &str, path: &str, status: reqwest::StatusCode, body: String) -> Error {
+    pub(crate) fn error(label: &str, path: &str, status: reqwest::StatusCode, body: String) -> Error {
         Error::Other(anyhow::Error::new(DsRefused {
             label: label.to_string(),
             path: path.to_string(),
@@ -875,7 +875,7 @@ mod dev_key_tests {
     #[tokio::test]
     async fn the_ds_builders_send_the_dev_key_only_when_configured() {
         let (ds, seen) = recording_ds().await;
-        let body = pollis_api::otp::RequestOtpBody { email: "a@example.com".into() };
+        let body = pollis_api::otp::RequestOtpBody { email: "a@example.com".into(), lang: None };
 
         let keyed = state(ds.clone(), Some("dev-key"));
         ds_post_plain(&keyed, &body).await.unwrap();
@@ -1108,7 +1108,7 @@ mod client_policy_tests {
     }
 
     fn body() -> pollis_api::otp::RequestOtpBody {
-        pollis_api::otp::RequestOtpBody { email: "a@example.com".into() }
+        pollis_api::otp::RequestOtpBody { email: "a@example.com".into(), lang: None }
     }
 
     #[tokio::test]

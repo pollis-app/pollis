@@ -5,7 +5,6 @@ use crate::error::{Error, Result};
 use crate::state::AppState;
 
 use super::types::JoinRequest;
-use super::authz;
 
 /// Request access to a group. Creates a pending join request.
 pub async fn request_group_access(
@@ -23,7 +22,7 @@ pub async fn request_group_access(
     match crate::commands::mls::ds_post_json(state, &body).await? {
         pollis_api::groups::JoinRequestCreated::Ok => {}
         pollis_api::groups::JoinRequestCreated::NoSuchGroup => {
-            return Err(Error::Other(anyhow::anyhow!("group not found")));
+            return Err(crate::error::Error::UserDetail(crate::error::UserError::GroupGone, "group not found".into()));
         }
         pollis_api::groups::JoinRequestCreated::AlreadyMember => {
             return Err(Error::Other(anyhow::anyhow!(
@@ -57,7 +56,7 @@ pub async fn get_group_join_requests(
     // The DS returns `join_requests` only to an admin, so guard and payload are one decision.
     let resp = crate::commands::ds_reads::group(state, &group_id, &requester_id, false).await?;
     if !resp.authorized {
-        return Err(Error::Other(anyhow::anyhow!(authz::NOT_A_MEMBER)));
+        return Err(crate::error::Error::User(crate::error::UserError::NotGroupMember));
     }
     if resp.role.as_deref() != Some("admin") {
         return Err(Error::Other(anyhow::anyhow!(

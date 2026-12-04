@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { useLayoutEffect, useMemo, useRef, type ComponentProps, type ReactNode } from "react";
 import { View, Pressable } from "react-native";
 import { Text } from "../Text";
@@ -272,8 +273,8 @@ export function MessageRow({
   // Spoken without the formatting markers (#2142).
   const spokenText = deletedText ?? (text ? stripFormatting(text) : text);
   const quoteLabel = isReply
-    ? `${t("mobile:chat.replyQuoteLabel", { name: replyTo?.name ?? "", text: quoteText })}. `
-    : "";
+    ? t("mobile:chat.replyQuoteLabel", { name: replyTo?.name ?? "", text: quoteText })
+    : null;
 
   const spokenName = [
     name,
@@ -298,9 +299,12 @@ export function MessageRow({
         onPressIn={onPressIn}
         onPressOut={onPressOut}
         testID={testID}
-        accessibilityLabel={`${quoteLabel}${spokenText ? t("preview.withSender", { name: spokenName, text: spokenText }) : spokenName}, ${spokenStatus}${
-          spokenReceipt ? `, ${spokenReceipt}` : ""
-        }`}
+        accessibilityLabel={joinList(
+          quoteLabel,
+          spokenText ? t("preview.withSender", { name: spokenName, text: spokenText }) : spokenName,
+          spokenStatus,
+          spokenReceipt,
+        )}
         accessibilityActions={a11yActions}
         onAccessibilityAction={(e) => {
           const action = e.nativeEvent.actionName;

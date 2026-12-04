@@ -200,7 +200,7 @@ pub async fn run_history_transfer(
     };
     let row = with_db(state, |c| store::load(c, &transfer_id))
         .await?
-        .ok_or_else(|| err("No such transfer."))?;
+        .ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::HistoryNotFound, "No such transfer.".into()))?;
     if row.state.is_ended() {
         return emit(state, &transfer_id, &sink).await;
     }
@@ -276,7 +276,7 @@ async fn pause(state: &Arc<AppState>, id: &str, sink: &Arc<dyn EventSink<History
 }
 
 async fn load(state: &Arc<AppState>, id: &str) -> Result<LocalRow> {
-    with_db(state, |c| store::load(c, id)).await?.ok_or_else(|| err("No such transfer."))
+    with_db(state, |c| store::load(c, id)).await?.ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::HistoryNotFound, "No such transfer.".into()))
 }
 
 fn parse_req(row: &LocalRow) -> Result<wire::Req> {

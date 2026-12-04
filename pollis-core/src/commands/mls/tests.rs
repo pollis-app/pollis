@@ -1577,6 +1577,43 @@ fn validate_key_package_handles_any_suite() {
     validate_key_package_round_trip(&PollisProvider::new(&pq_db), CS_PQ);
 }
 
+/// **No Ed25519 leaf gets into a post-quantum group** (#2308, `pq_signatures_only`).
+///
+/// Every device still mints and certifies an Ed25519 key (for groups persisted under the retired
+/// `0x0001`), so the refusal must come from MLS itself: a KeyPackage for `CS_PQ` whose leaf is
+/// Ed25519-signed is either impossible to build or refused by validation, and never reaches
+/// `add_members`.
+#[test]
+fn pq_signatures_only_an_ed25519_key_package_never_joins_a_pq_group() {
+    let alice_db = make_db();
+    create_group(&alice_db, "01JTEST0000000000000PQONLY", "alice");
+
+    let bob_db = make_db();
+    let bob_provider = PollisProvider::new(&bob_db);
+    let ed_keys = SignatureKeyPair::new(SignatureScheme::ED25519).unwrap();
+    ed_keys.store(bob_provider.storage()).unwrap();
+    let cred_with_key = CredentialWithKey {
+        credential: make_credential("bob", &test_device_id("bob")),
+        signature_key: OpenMlsSignaturePublicKey::new(ed_keys.to_public_vec().into(), SignatureScheme::ED25519)
+            .unwrap()
+            .into(),
+    };
+    let built = KeyPackage::builder().build(CS_PQ, &bob_provider, &ed_keys, cred_with_key);
+    let Ok(bundle) = built else {
+        // Refused at build time: nothing to send.
+        return;
+    };
+    let bytes = bundle.key_package().tls_serialize_detached().unwrap();
+
+    let alice_provider = PollisProvider::new(&alice_db);
+    let mut reader: &[u8] = &bytes;
+    let kp_in = KeyPackageIn::tls_deserialize(&mut reader).unwrap();
+    assert!(
+        kp_in.validate(alice_provider.crypto(), ProtocolVersion::Mls10).is_err(),
+        "a CS_PQ KeyPackage signed with Ed25519 must fail validation"
+    );
+}
+
 /// **One backend, and it stays RustCrypto.**
 ///
 /// Type-level: reintroducing a backend (#454 RUSTSEC-2026-0211 routing) has to face this test.
@@ -3698,3 +3735,6 @@ fn a_last_resort_key_package_admits_the_device_to_more_than_one_group() {
 
 #[path = "tests_stored_group.rs"]
 mod stored_group;
+
+#[path = "tests_upstream_fixes.rs"]
+mod upstream_fixes;

@@ -251,7 +251,7 @@ pub async fn get_unread_counts(user_id: String, state: &Arc<AppState>) -> Result
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     unread_counts(db.conn(), &user_id)
 }
 
@@ -270,7 +270,7 @@ pub async fn mark_conversation_read(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         mark_conversation_read_at(db.conn(), &conversation_id, &user_id)?
     };
     // Only a cursor that moved is worth syncing.
@@ -478,7 +478,7 @@ pub async fn pull_read_cursors(state: &Arc<AppState>, user_id: &str) -> Result<V
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     merge_read_cursors(db.conn(), &remote)
 }
 
@@ -503,7 +503,7 @@ pub(crate) async fn converge_read_cursors(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         let moved = merge_read_cursors(db.conn(), &remote)?;
         (moved, all_read_cursors(db.conn())?)
     };

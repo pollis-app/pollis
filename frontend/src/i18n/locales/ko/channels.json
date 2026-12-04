@@ -9,7 +9,7 @@
     "find": "그룹 찾기",
     "loadFailed": "불러오지 못했습니다",
     "loadError": "오류: {{message}}",
-    "joinRequestsPending_other": "대기 중인 가입 요청 {{count}}개"
+    "joinRequestsPending_other": "대기 중인 참여 요청 {{count}}개"
   },
   "group": {
     "notFound": "그룹을 찾을 수 없습니다",
@@ -153,11 +153,11 @@
     "sendFailed": "초대를 보내지 못했습니다"
   },
   "joinRequests": {
-    "pageTitle": "가입 요청 — {{group}}",
-    "allPageTitle": "가입 요청",
-    "pendingFor": "<accent>{{name}}</accent>에 대한 대기 중인 가입 요청",
+    "pageTitle": "참여 요청 — {{group}}",
+    "allPageTitle": "참여 요청",
+    "pendingFor": "<accent>{{name}}</accent>에 대한 대기 중인 참여 요청",
     "empty": "대기 중인 요청이 없습니다.",
-    "allEmpty": "대기 중인 가입 요청이 없습니다.",
+    "allEmpty": "대기 중인 참여 요청이 없습니다.",
     "approve": "승인",
     "reject": "거부"
   },
@@ -295,14 +295,14 @@
       "requestExpired": "코드가 만료되었습니다. 명령을 다시 실행해 새 코드를 받으세요."
     },
     "app": {
-      "loadFailed": "이 봇의 App을 불러오지 못했습니다.",
-      "noApp": "호스트가 아직 App을 제공하지 않았습니다. 봇을 App과 함께 시작하면 여기에 표시됩니다.",
+      "loadFailed": "이 봇의 앱을 불러오지 못했습니다.",
+      "noApp": "호스트가 아직 앱을 제공하지 않았습니다. 봇을 앱과 함께 시작하면 여기에 표시됩니다.",
       "notice": {
         "title": "이 봇은 실행 중이 아닙니다",
         "waiting": "관리자님의 승인을 기다리고 있습니다."
       },
       "reasons": {
-        "not_approved": "아직 승인된 App이 없습니다.",
+        "not_approved": "아직 승인된 앱이 없습니다.",
         "hash_mismatch": "호스트가 승인하지 않은 빌드를 실행하고 있습니다.",
         "developer_key_mismatch": "빌드가 승인하지 않은 개발자 키로 서명되었습니다.",
         "build_widens": "새 빌드가 승인한 것보다 더 많은 권한을 요청합니다.",
@@ -314,16 +314,16 @@
         "bad_signature": "승인의 서명이 맞지 않습니다.",
         "transparency_alarm": "승인한 관리자의 키가 공개 키 로그와 일치하지 않습니다.",
         "not_admin": "이 그룹의 관리자가 아닌 사람이 승인했습니다.",
-        "manifest_mismatch": "App이 승인된 것과 일치하지 않습니다.",
-        "widened_grants": "승인이 App이 요청한 것보다 더 많은 권한을 줍니다.",
+        "manifest_mismatch": "앱이 승인된 것과 일치하지 않습니다.",
+        "widened_grants": "승인이 앱이 요청한 것보다 더 많은 권한을 줍니다.",
         "rolled_back": "더 최신 승인 대신 이전 승인이 다시 적용되었습니다.",
         "bad_build_signature": "빌드의 개발자 서명이 맞지 않습니다.",
-        "artifact_unavailable": "호스트가 App을 불러오지 못했습니다.",
+        "artifact_unavailable": "호스트가 앱을 불러오지 못했습니다.",
         "artifact_rolled_back": "머신이 봇이 이미 실행한 것보다 오래된 버전을 제공해서 봇이 계속 거부합니다."
       },
-      "approvedHeading": "승인된 App",
+      "approvedHeading": "승인된 앱",
       "version": "버전 {{version}}",
-      "appHash": "App 해시",
+      "appHash": "앱 해시",
       "developerKey": "개발자 키",
       "source": "출처",
       "approvedBy": "{{name}} 님이 {{date}}에 승인",
@@ -368,7 +368,7 @@
       "anyChannel": "관리자님이 고르는 아무 채널",
       "grants": {
         "heading": "접근 권한",
-        "description": "필요 없는 권한은 빼세요. App이 요청한 것보다 더 많이 받는 일은 없습니다.",
+        "description": "필요 없는 권한은 빼세요. 앱이 요청한 것보다 더 많이 받는 일은 없습니다.",
         "channels": "읽는 채널",
         "noChannels": "이 그룹에는 요청한 채널이 없습니다.",
         "history": "읽을 수 있는 기록 일수 (0~{{max}})",
@@ -402,8 +402,8 @@
         "schedule_decreased": "일정 {{value}}이(가) 덜 자주 실행됨: {{next}}마다, 이전에는 {{previous}}마다"
       },
       "pending": {
-        "firstHeading": "이 App 승인",
-        "firstLead": "봇의 호스트가 이 App을 제공합니다. 관리자가 승인하기 전에는 아무것도 실행되지 않습니다.",
+        "firstHeading": "이 앱 승인",
+        "firstLead": "봇의 호스트가 이 앱을 제공합니다. 관리자가 승인하기 전에는 아무것도 실행되지 않습니다.",
         "updateHeading": "업데이트가 대기 중입니다",
         "updateLead": "호스트가 새 빌드를 제공합니다. 승인하기 전에 변경 사항을 확인하세요.",
         "nothingNew": "새로 요청하는 것이 없습니다.",
@@ -423,7 +423,7 @@
       },
       "errors": {
         "stale": "다른 관리자가 방금 이 봇을 승인했습니다. 승인하기 전에 다시 확인하세요.",
-        "changed": "이 페이지를 연 뒤 App이 바뀌었습니다. 승인하기 전에 다시 확인하세요.",
+        "changed": "이 페이지를 연 뒤 앱이 바뀌었습니다. 승인하기 전에 다시 확인하세요.",
         "failed": "승인을 저장하지 못했습니다."
       },
       "commandKinds": {

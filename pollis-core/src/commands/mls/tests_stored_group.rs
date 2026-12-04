@@ -129,19 +129,30 @@ fn regenerate_tree_fixtures() {
 
 /// The fixtures were written by the openmls rev this build locks. A bump makes this fail, so
 /// whoever bumps openmls re-checks the compact layout ([`compact_tree_layout_is_unchanged`]).
+///
+/// Since #2337 `openmls` itself is the in-tree copy at `patches/openmls` (that rev plus
+/// upstream's security fixes, which leave every serde shape alone), so the rev is read
+/// from the copy's own Cargo.toml and from the sibling crates still locked to it.
 #[test]
 fn tree_fixture_is_pinned_to_the_locked_openmls_rev() {
     let lock = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../Cargo.lock"));
     let source = format!("git+https://github.com/openmls/openmls?rev={TREE_FIXTURE_OPENMLS_REV}#");
-    let openmls = lock
-        .split("[[package]]")
-        .find(|pkg| pkg.contains("\nname = \"openmls\"\n"))
-        .expect("openmls in Cargo.lock");
-    assert!(
-        openmls.contains(&source),
+    let package = |name: &str| {
+        lock.split("[[package]]")
+            .find(|pkg| pkg.contains(&format!("\nname = \"{name}\"\n")))
+            .unwrap_or_else(|| panic!("{name} in Cargo.lock"))
+    };
+    let moved = format!(
         "openmls moved off {TREE_FIXTURE_OPENMLS_REV}: re-run the compact-layout fixture tests \
          against the new rev, and give any layout change a new layout byte (#2158)"
     );
+    assert!(package("openmls_traits").contains(&source), "{moved}");
+    assert!(
+        !package("openmls").contains("\nsource = "),
+        "openmls no longer resolves to patches/openmls: {moved}"
+    );
+    let copy = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../patches/openmls/Cargo.toml"));
+    assert!(copy.contains(&format!("({TREE_FIXTURE_OPENMLS_REV})")), "{moved}");
 }
 
 /// Golden: the compact layout of a tree written today is byte-for-byte the checked-in one,

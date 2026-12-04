@@ -99,6 +99,13 @@ Rules that are easy to get wrong here:
   redesign. Where an uppercase string is genuinely needed (an acronym), use
   `upper(t(...))`, never `.toUpperCase()` on translated text
   (locale-invariant casing is wrong in Turkish and a no-op in Arabic).
+- **Never glue translated parts with English punctuation** (`` `${a}, ${b}` ``,
+  `.join(", ")`) in a spoken label or a visible list. An action on a target is
+  one translated template with a placeholder (`mobile:group.requests.approveA11y`,
+  "Approve request from {{handle}}"); descriptive parts go through `joinList`
+  (`i18n/list.ts`), which uses `mobile:a11y.listSeparator` ("، " in Arabic
+  script, "、" in Japanese). Hermes has no `Intl.ListFormat`, so the separator
+  is copy. `tests/list-join.test.ts` fails on a new glued literal.
 - **`Text` comes from `components/Text.tsx`, never from `react-native`**
   (#1941). It sets `lineBreakStrategyIOS="hangul-word"`, without which iOS
   breaks Korean lines between syllables inside a word; it only changes how
@@ -116,6 +123,12 @@ Rules that are easy to get wrong here:
   Yoga mirrors flex layout and `left/right` positioning on its own; what it
   cannot mirror is a glyph, so `components/icons.tsx` flips only the icons
   that encode direction (`back`, `fwd`, the arrows).
+- **Hermes has no `Intl.PluralRules` or `Intl.ListFormat`** (only Collator,
+  DateTimeFormat, NumberFormat). `i18n/pluralRules.ts` supplies `PluralRules`
+  from the CLDR rules of every catalogue language, installed in `i18n/index.ts`
+  before i18next initialises; without it i18next knows only `one`/`other`
+  (`tests/plural-rules.test.ts` checks each rule against Node's ICU). Never
+  call `Intl.ListFormat` or another missing `Intl` API.
 - **Emoji search is localized** through the CLDR annotations the generator
   emits under `components/emoji/annotations/` (#901); `useEmojiAnnotations`
   loads the active locale's table and English's. Only English is a module; every
@@ -137,7 +150,7 @@ iOS permission prompts come from `mobile:permissions.*`, written as
 helpers in `plugins/iosLocales.js`, also used by the push extension), and
 `tests/permission-strings.test.ts` keeps app.json's English plugin options
 equal to the `en` catalogue — change the copy in the catalogue and app.json
-together. Android's permission dialogs are the OS's own. Core PIN/lock errors
+together. Android's permission dialogs are the OS's own. Core errors (coded `core_error:` failures, PIN/lock text, DS refusal codes)
 are localized at the bridge (`i18n/coreErrors.ts`, a byte copy of desktop's;
 `tests/core-errors.test.ts`). Hardcoded JSX copy fails `scripts/i18n-check.mjs`
 (see `.codesight/wiki/i18n.md` → "Coverage").
@@ -626,7 +639,7 @@ puts `data`. What it shows:
 | ok, mode `full` | title = sender (group: "sender · conversation"), body = preview or a localised placeholder for `body_key`, `threadIdentifier` = conversation id, and a Messages-style communication notification with the app's letter avatar (a circle for the sender, a rounded square for a group) |
 | ok, mode `name` | the same title, body "Sent a message" |
 | ok, mode `none`, nothing new, or every item muted | localised "New message / You have a new message" |
-| `ok:false` (not logged in, lock busy, timeout, …), no App Group, `serviceExtensionTimeWillExpire` | the push exactly as it arrived |
+| `ok:false` (not logged in, lock busy, timeout, …), no App Group, `serviceExtensionTimeWillExpire` | the same localised "New message" (never the DS's English text as it arrived) |
 
 A muted item still gets the generic text, not silence: dropping a push needs
 Apple's `com.apple.developer.usernotifications.filtering` entitlement, which we
@@ -637,7 +650,7 @@ any. `userInfo` is never touched, so a tap routes by `h` exactly as before and
 #1508 still finds the notification by `data.h`. Rich content starts only
 after the first PIN unlock on a build that has the extension, because that
 unlock escrows the DB key for the extension (pollis-core). Until then the fetch
-fails and the push shows as it arrived. Strings come from
+fails and the localised generic text shows. Strings come from
 `mobile:push.*` in the shared catalogues (the same keys as the Android handler); the plugin writes
 `<lproj>/Localizable.strings` at prebuild, so the extension follows the iOS
 language, not the in-app choice.
@@ -745,8 +758,11 @@ work both extensions share is `plugins/iosExtensionTarget.js` (one embed phase h
   extension calls `pollis_share_suspend(20000)` inside `performExpiringActivity` (sends finish or
   park, `state.lock` released, database closed) and `pollis_share_resume` when it returns;
   `pollis_share_close` always runs before the request completes or is cancelled.
-- **Copy** is `mobile:share.*`, written per `.lproj` as Localizable.strings at prebuild
-  (plurals as `_one` / `_other`, picked in `ShareStrings.swift`).
+- **Copy** is `mobile:share.*`, written per `.lproj` as Localizable.strings at prebuild. Plural
+  families go to a Localizable.stringsdict beside it, keyed by the family name, carrying exactly
+  the language's CLDR categories (Arabic six, Russian four, Japanese `other`); `ShareStrings.plural`
+  formats with the strings language's locale, so iOS picks the form. A share plural may
+  interpolate only `{{count}}` (the plugin refuses anything else).
 - **Logs** are outcomes only, subsystem `com.pollis.ios.Share`.
 
 **Developer portal, once, before a store build carries it** (team `8JT3WH45NZ`):
@@ -999,9 +1015,10 @@ afterwards targets only the binaries built afterwards.
 - **App** (`app.config.js`): `updates` is on only when the build sets
   `POLLIS_OTA=production` (store builds, the sideload APK workflow). Then it
   has the URL, `ON_LOAD`/`0`, the channel header `expo-channel-name:
-  production`, and `codeSigningCertificate: ./store/ota-code-signing.pem` +
-  `codeSigningMetadata {keyid: main, alg: rsa-v1_5-sha256}` — the app refuses
-  any unsigned or wrongly signed manifest or directive. **No per-install
+  production`, and the newest key in `store/ota-signing-keys.json` as
+  `codeSigningCertificate` + `codeSigningMetadata {keyid, alg: rsa-v1_5-sha256}`
+  (today `./store/ota-code-signing.pem`, keyid `main`; see "Keys") — the app
+  refuses any unsigned or wrongly signed manifest or directive. **No per-install
   identifier on update requests:** expo-updates puts a random per-install UUID
   in `EAS-Client-ID` on every manifest and asset request (and the last fatal
   JS error in `Expo-Fatal-Error`); `requestHeaders` overrides them with a
@@ -1136,20 +1153,52 @@ afterwards targets only the binaries built afterwards.
 
 ### Keys
 
-- **Private key**: generated once by the owner with
-  `scripts/generate-ota-signing-key.sh` (writes `~/.pollis/ota-signing/`,
-  refuses to overwrite, proves the pair, prints the next steps). It goes to
-  Doppler as `OTA_CODE_SIGNING_KEY`, synced **only** to the `ota-signing`
+- **Registry** (`store/ota-signing-keys.json`, #2306): every key, oldest first,
+  each with its `keyid`, certificate file, secret name and `firstVersion` (the
+  first app version built with it). A store build embeds the **last** key
+  (`app.config.js`); `ota-publish.ts` signs each runtime version with the key
+  the registry gives its recorded binaries' version (`signingKeyForRuntimeVersion`),
+  so `republish` and `rollback-to-embedded` for an old build keep using the old
+  key, and the new key never signs for a binary that does not trust it. `sign`
+  needs only the secrets of the keys its plan uses and proves each against its
+  certificate first. Ledger entries may carry `otaKeyId` (store-build.sh prints
+  `ota_key=`); it must match the registry. `tests/ota-keys.test.ts` pins all of it,
+  including that the signing job is handed exactly the registry's secrets.
+  The registry itself is outside the fingerprint (`fingerprint.config.js`
+  `ignorePaths`): the embedded certificate is hashed, and a key id never changes
+  without its certificate.
+- **Keys today**: `main`, RSA-2048, `store/ota-code-signing.pem`, secret
+  `OTA_CODE_SIGNING_KEY`, certificate valid to 2046 — every build so far.
+- **Private keys**: generated by the owner with
+  `scripts/generate-ota-signing-key.sh <keyid> <firstVersion>` (RSA-4096, 10-year
+  certificate made by expo's own certificate library; writes the key to
+  `~/.pollis/ota-signing/<keyid>/` and the certificate to
+  `store/ota-code-signing-<keyid>.pem`, refuses to overwrite, proves the pair,
+  prints the next steps). Each goes to Doppler `prd_prod` as
+  `OTA_CODE_SIGNING_KEY_<KEYID>`, synced **only** to the `ota-signing`
   environment secret, plus an offline copy; then it is deleted locally. Never
   in the repo, never a repository-level secret, never on the DS or its Worker.
-- **Certificate**: `store/ota-code-signing.pem` (the one `*.pem` that
-  `.gitignore` lets through), compiled into every prod build. 20-year
-  validity — expo-updates checks it, and an expired certificate silently ends
-  OTA for every build carrying it. Rotation = new key + new certificate + a
-  store build; the certificate is part of the fingerprint, so the new build has
-  a new runtime version, and builds carrying the old certificate keep taking
-  only old-key-signed updates (or none, once the old key is retired). If the
-  key leaked: `docs/signing-key-compromise-runbook.md` → "OTA code-signing key".
+- **Certificates** are compiled into every prod build. expo-updates checks the
+  validity window, and an expired certificate silently ends OTA for every build
+  carrying it, so a certificate must outlive the builds that carry it (10 years
+  is far past any supported build).
+- **Rolling to a new key** (planned: RSA-4096 before 2030, when 112-bit keys
+  such as RSA-2048 are deprecated):
+  1. Owner: `scripts/generate-ota-signing-key.sh ota-2026 <next version>`; store
+     the key in Doppler as printed (`OTA_CODE_SIGNING_KEY_OTA_2026`).
+  2. One PR: the certificate (`git add -f`, `*.pem` is ignored), the registry
+     entry the script prints, the matching
+     `OTA_CODE_SIGNING_KEY_OTA_2026: ${{ secrets.OTA_CODE_SIGNING_KEY_OTA_2026 }}`
+     line in the `sign` step of `mobile-ota-release.yml`, and `package.json`
+     `version` raised to `firstVersion` if lower. The certificate changes the
+     fingerprint, so the next store builds have new runtime versions.
+  3. Every OTA after that reaches only builds with the new certificate, signed
+     with the new key; installed older builds keep receiving rollbacks (and any
+     republish) under `main`.
+  4. Retire `main` once no build older than `firstVersion` is in use: delete its
+     secret from Doppler and the environment (the signer then refuses to sign for
+     those builds). Keep its registry entry, so the ledger still resolves.
+- If a key leaked: `docs/signing-key-compromise-runbook.md` → "OTA code-signing key".
 
 ### Runbook
 

@@ -16,11 +16,10 @@
 //!
 //! *Adding* needs group membership; *using* any group holding it ([`user_can_use_emoji`]).
 
+use crate::error::Refusal;
 use axum::{
     extract::State,
-    http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use libsql::Connection;
 
@@ -97,19 +96,11 @@ where
         EmojiOutcome::Ok => crate::writes::ok_response::<B>(pollis_api::StatusOk::Ok),
         EmojiOutcome::Forbidden => AuthRejection::Forbidden.into_response(),
         EmojiOutcome::Invalid(why) => bad_request(why),
-        EmojiOutcome::QuotaExceeded => (
-            StatusCode::CONFLICT,
-            Json(serde_json::json!({
-                "error": "emoji quota exceeded",
-                "limit": EMOJI_MAX_PER_USER,
-            })),
-        )
-            .into_response(),
-        EmojiOutcome::ShortcodeTaken => (
-            StatusCode::CONFLICT,
-            Json(serde_json::json!({ "error": "shortcode already used in this group" })),
-        )
-            .into_response(),
+        EmojiOutcome::QuotaExceeded => Refusal::EmojiQuota {
+            limit: EMOJI_MAX_PER_USER,
+        }
+        .into_response(),
+        EmojiOutcome::ShortcodeTaken => Refusal::EmojiShortcodeTaken.into_response(),
     })
 }
 

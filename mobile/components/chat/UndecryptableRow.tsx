@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { View, Pressable } from "react-native";
 import { Text } from "../Text";
 import { useTranslation } from "react-i18next";
@@ -28,7 +29,7 @@ export function UndecryptableRow({
     <View
       testID={`row-message-${messageId}`}
       accessible
-      accessibilityLabel={`${title}, ${time}. ${body} ${detail}`}
+      accessibilityLabel={joinList(title, time, body, detail)}
       accessibilityHint={link}
       accessibilityActions={[{ name: "activate", label: link }]}
       onAccessibilityAction={(e) => {

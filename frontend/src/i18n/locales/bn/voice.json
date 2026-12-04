@@ -31,7 +31,8 @@
     "settings": "ভয়েস সেটিংস",
     "reconnecting": "আবার কানেক্ট হচ্ছে…",
     "sharing": "{{name}} তাঁর স্ক্রিন শেয়ার করছেন",
-    "sharingMany": "{{count}} জন তাঁদের স্ক্রিন শেয়ার করছেন"
+    "sharingMany_one": "{{count}} জন তাঁর স্ক্রিন শেয়ার করছেন",
+    "sharingMany_other": "{{count}} জন তাঁদের স্ক্রিন শেয়ার করছেন"
   },
   "stage": {
     "emptyRoster": "এই চ্যানেলে কেউ নেই",

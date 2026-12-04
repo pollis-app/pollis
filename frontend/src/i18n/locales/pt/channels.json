@@ -304,15 +304,15 @@
       "requestExpired": "Esse código expirou. Execute o comando novamente para obter um novo."
     },
     "app": {
-      "loadFailed": "Não foi possível carregar o App deste bot.",
-      "noApp": "O host dele ainda não ofereceu um App. Inicie o bot com um App e ele aparecerá aqui.",
+      "loadFailed": "Não foi possível carregar a App deste bot.",
+      "noApp": "O anfitrião dele ainda não ofereceu uma App. Inicie o bot com uma App e ela aparecerá aqui.",
       "notice": {
         "title": "Este bot não está em execução",
         "waiting": "Aguardando sua aprovação."
       },
       "reasons": {
-        "not_approved": "Nenhum App foi aprovado para ele ainda.",
-        "hash_mismatch": "O host dele executa uma versão que você não aprovou.",
+        "not_approved": "Nenhuma App foi aprovada para ele ainda.",
+        "hash_mismatch": "O anfitrião dele executa uma versão que você não aprovou.",
         "developer_key_mismatch": "A versão dele é assinada por uma chave de desenvolvedor que você não aprovou.",
         "build_widens": "A nova versão dele pede mais do que você aprovou.",
         "malformed": "Não foi possível ler a aprovação dele.",
@@ -323,16 +323,16 @@
         "bad_signature": "A assinatura da aprovação dele não é válida.",
         "transparency_alarm": "As chaves do administrador que o aprovou não correspondem ao registro público de chaves.",
         "not_admin": "Ele foi aprovado por alguém que não é administrador deste grupo.",
-        "manifest_mismatch": "O App dele não corresponde ao que foi aprovado.",
-        "widened_grants": "A aprovação dele concede mais do que o App pede.",
+        "manifest_mismatch": "A App dele não corresponde à que foi aprovada.",
+        "widened_grants": "A aprovação dele concede mais do que a App pede.",
         "rolled_back": "Uma aprovação mais antiga foi colocada no lugar de uma mais recente.",
         "bad_build_signature": "A assinatura de desenvolvedor da versão dele não é válida.",
-        "artifact_unavailable": "O host dele não conseguiu carregar o App.",
+        "artifact_unavailable": "O anfitrião dele não conseguiu carregar a App.",
         "artifact_rolled_back": "A máquina dele ofereceu uma versão mais antiga do que uma que o bot já executou, então o bot continua recusando-a."
       },
-      "approvedHeading": "App aprovado",
+      "approvedHeading": "App aprovada",
       "version": "Versão {{version}}",
-      "appHash": "Hash do App",
+      "appHash": "Hash da App",
       "developerKey": "Chave de desenvolvedor",
       "source": "Origem",
       "approvedBy": "Aprovado por {{name}} em {{date}}",
@@ -377,7 +377,7 @@
       "anyChannel": "qualquer canal que você escolher",
       "grants": {
         "heading": "Acesso",
-        "description": "Tire o que ele não precisa. Ele nunca recebe mais do que o App pede.",
+        "description": "Tire o que ele não precisa. Ele nunca recebe mais do que a App pede.",
         "channels": "Canais que ele lê",
         "noChannels": "Este grupo não tem nenhum canal que ele pede.",
         "history": "Dias de histórico que ele pode ler (0 a {{max}})",
@@ -411,10 +411,10 @@
         "schedule_decreased": "O agendamento {{value}} roda com menos frequência: a cada {{next}}, antes a cada {{previous}}"
       },
       "pending": {
-        "firstHeading": "Aprovar este App",
-        "firstLead": "O host do bot oferece este App. Nada é executado até que um administrador o aprove.",
+        "firstHeading": "Aprovar esta App",
+        "firstLead": "O anfitrião do bot oferece esta App. Nada é executado até que um administrador a aprove.",
         "updateHeading": "Há uma atualização aguardando",
-        "updateLead": "O host dele oferece uma nova versão. Veja o que mudou antes de aprovar.",
+        "updateLead": "O anfitrião dele oferece uma nova versão. Veja o que mudou antes de aprovar.",
         "nothingNew": "Não pede nada novo.",
         "neededHint": "Permita cada novo acesso marcado como necessário para aprovar esta atualização.",
         "approve": "Aprovar",
@@ -432,7 +432,7 @@
       },
       "errors": {
         "stale": "Outro administrador acabou de aprovar este bot. Confira de novo antes de aprovar.",
-        "changed": "O App mudou desde que esta página foi aberta. Confira de novo antes de aprovar.",
+        "changed": "A App mudou desde que esta página foi aberta. Confira de novo antes de aprovar.",
         "failed": "Não foi possível salvar a aprovação."
       },
       "commandKinds": {

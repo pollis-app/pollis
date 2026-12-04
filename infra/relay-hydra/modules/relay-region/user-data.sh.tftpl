@@ -74,6 +74,7 @@ docker run -d --name pollis-relay --restart=always --network host \
   -e POLLIS_RELAY_ALLOWLIST='${relay_allowlist}' \
   -e POLLIS_RELAY_IDENTITY=/var/lib/pollis-relay/identity.key \
   -e POLLIS_RELAY_DIRECTORY_KEY='${directory_key_b64}' \
+  -e POLLIS_RELAY_DIRECTORY_MLDSA_KEY='${directory_mldsa_key_b64}' \
   -e POLLIS_RELAY_REVOCATION_URL='${revocation_url}' \
   -e POLLIS_RELAY_DIRECTORY_URL='${directory_url}' \
   "$RELAY_IMAGE"

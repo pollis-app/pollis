@@ -11,7 +11,6 @@ use std::sync::{Arc, RwLock};
 
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
-use ed25519_dalek::{Signature, VerifyingKey};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -198,13 +197,6 @@ pub enum RevocationError {
     NotConfigured,
 }
 
-/// The signed envelope: base64 payload plus an Ed25519 signature over exactly those bytes.
-#[derive(Deserialize)]
-struct RevocationEnvelope {
-    payload_b64: String,
-    signature_b64: String,
-}
-
 /// The revocation payload — the exact bytes that get base64'd into `payload_b64`.
 #[derive(Deserialize)]
 struct RevocationPayload {
@@ -318,22 +310,9 @@ pub fn verify_revocations(
     now_secs: i64,
     seq_floor: u64,
 ) -> Result<RevocationList, RevocationError> {
-    let envelope: RevocationEnvelope = serde_json::from_slice(envelope_bytes)
-        .map_err(|_| RevocationError::MalformedEnvelope)?;
-
-    let payload = B64
-        .decode(envelope.payload_b64.as_bytes())
-        .map_err(|_| RevocationError::BadBase64("payload_b64"))?;
-    let signature_bytes = B64
-        .decode(envelope.signature_b64.as_bytes())
-        .map_err(|_| RevocationError::BadBase64("signature_b64"))?;
-
-    let verifying_key = verifying_key_from_b64(pinned_pubkey_b64)?;
-    let signature =
-        Signature::from_slice(&signature_bytes).map_err(|_| RevocationError::BadSignatureLen)?;
-    verifying_key
-        .verify_strict(&payload, &signature)
-        .map_err(|_| RevocationError::BadSignature)?;
+    // Ed25519, plus ML-DSA-44 when the spec pins it (#2308, `crate::envelope`).
+    let payload = crate::envelope::verify_envelope(envelope_bytes, pinned_pubkey_b64)
+        .map_err(RevocationError::from)?;
 
     let payload: RevocationPayload =
         serde_json::from_slice(&payload).map_err(|_| RevocationError::MalformedPayload)?;
@@ -400,14 +379,17 @@ pub fn verify_revocations(
     })
 }
 
-/// Rebuild an Ed25519 [`VerifyingKey`] from the base64 of its raw 32 bytes (the
-/// `POLLIS_OVERLAY_DIRECTORY_KEY` shape).
-fn verifying_key_from_b64(pinned_pubkey_b64: &str) -> Result<VerifyingKey, RevocationError> {
-    let raw = B64
-        .decode(pinned_pubkey_b64.trim().as_bytes())
-        .map_err(|_| RevocationError::BadBase64("pinned key"))?;
-    let raw: [u8; 32] = raw.try_into().map_err(|_| RevocationError::BadPinnedKey)?;
-    VerifyingKey::from_bytes(&raw).map_err(|_| RevocationError::BadPinnedKey)
+impl From<crate::envelope::EnvelopeError> for RevocationError {
+    fn from(e: crate::envelope::EnvelopeError) -> RevocationError {
+        use crate::envelope::EnvelopeError as E;
+        match e {
+            E::MalformedEnvelope => RevocationError::MalformedEnvelope,
+            E::BadBase64(what) => RevocationError::BadBase64(what),
+            E::BadPinnedKey | E::BadPinnedMlDsaKey => RevocationError::BadPinnedKey,
+            E::BadSignatureLen => RevocationError::BadSignatureLen,
+            E::BadSignature | E::MissingMlDsaSignature | E::BadMlDsaSignature => RevocationError::BadSignature,
+        }
+    }
 }
 
 fn normalize_addr(addr: &str) -> String {

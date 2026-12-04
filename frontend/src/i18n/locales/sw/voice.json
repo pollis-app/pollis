@@ -31,7 +31,8 @@
     "settings": "Mipangilio ya sauti",
     "reconnecting": "Inaunganisha tena…",
     "sharing": "{{name}} anashiriki skrini yake",
-    "sharingMany": "Watu {{count}} wanashiriki skrini zao"
+    "sharingMany_one": "Mtu {{count}} anashiriki skrini yake",
+    "sharingMany_other": "Watu {{count}} wanashiriki skrini zao"
   },
   "stage": {
     "emptyRoster": "Hakuna mtu kwenye chaneli hii",

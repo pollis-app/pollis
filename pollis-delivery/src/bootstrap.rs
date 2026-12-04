@@ -11,6 +11,7 @@
 //!
 //! `user_id` is ALWAYS bound from the session record, never the body.
 
+use crate::error::Refusal;
 use axum::{
     body::Bytes,
     extract::State,
@@ -40,7 +41,11 @@ where
 fn conflict(msg: &str) -> Response {
     (
         StatusCode::CONFLICT,
-        Json(serde_json::json!({ "status": "conflict", "error": msg })),
+        Json({
+            let mut body = Refusal::Conflict(msg.to_string()).body();
+            body["status"] = serde_json::json!("conflict");
+            body
+        }),
     )
         .into_response()
 }

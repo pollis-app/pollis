@@ -26,7 +26,7 @@
     "securityName": "سیکیورٹی",
     "securityKeywords": "آڈٹ لاگ ڈیوائسز شناختی کلید تبدیلی کیمرہ مائیکروفون اسکرین اجازت اجازتیں منسوخ رازداری رسائی audit log devices identity key rotation camera microphone screen permission permissions revoke privacy access",
     "securityEventsName": "سیکیورٹی واقعات",
-    "securityEventsKeywords": "سیکیورٹی واقعات آڈٹ لاگ تاریخ ڈیوائسز شامل منسوخ مسترد شناخت خفیہ کلید بحالی ای میل تبدیل security events audit log history devices enrolled revoked rejected identity secret key recovery email changed",
+    "securityEventsKeywords": "سیکیورٹی واقعات آڈٹ لاگ تاریخ ڈیوائسز اندراج منسوخ مسترد شناخت خفیہ کلید بحالی ای میل تبدیل security events audit log history devices enrolled revoked rejected identity secret key recovery email changed",
     "shortcutsName": "کی بائنڈنگز",
     "shortcutsKeywords": "کی بائنڈنگز کی بورڈ شارٹ کٹس ہاٹ کیز key bindings keyboard shortcuts hotkeys keybindings cmd ctrl",
     "updateName": "سافٹ ویئر اپ ڈیٹ",

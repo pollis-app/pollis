@@ -254,7 +254,7 @@ async fn ensure_kpin(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         if let Some((kpin, _, _)) = read_cache(db.conn(), mls_conversation_id)? {
             return Ok(Some(Zeroizing::new(kpin)));
         }
@@ -268,7 +268,7 @@ async fn ensure_kpin(
             let guard = state.local_db.lock().await;
             let db = guard
                 .as_ref()
-                .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+                .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
             let Some(kek) = current_pin_kek(db.conn(), mls_conversation_id) else {
                 return Ok(None);
             };
@@ -290,7 +290,7 @@ async fn ensure_kpin(
                 let guard = state.local_db.lock().await;
                 let db = guard
                     .as_ref()
-                    .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+                    .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
                 match current_pin_kek(db.conn(), mls_conversation_id) {
                     Some(t) => t,
                     None => return Ok(None),
@@ -301,7 +301,7 @@ async fn ensure_kpin(
                 let guard = state.local_db.lock().await;
                 let db = guard
                     .as_ref()
-                    .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+                    .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
                 write_cache(db.conn(), mls_conversation_id, &kpin, kek.generation, kek.epoch)?;
                 return Ok(Some(kpin));
             }
@@ -317,7 +317,7 @@ async fn ensure_kpin(
             let guard = state.local_db.lock().await;
             let db = guard
                 .as_ref()
-                .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+                .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
             let Some(kek) = current_pin_kek(db.conn(), mls_conversation_id) else {
                 return Ok(None);
             };
@@ -443,7 +443,7 @@ pub async fn pin_message(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         db.conn()
             .query_row(
                 "SELECT content, sender_id, sent_at, link_preview FROM message \
@@ -454,7 +454,7 @@ pub async fn pin_message(
             )
             .optional()
             .map_err(|e| Error::Other(anyhow::anyhow!("pin snapshot lookup: {e}")))?
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("message not available to pin")))?
+            .ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::PinUnavailable, "message not available to pin".into()))?
     };
 
     let kpin = ensure_kpin(state, &mls_id, &user_id, true)
@@ -536,7 +536,7 @@ pub async fn list_pinned_messages(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
 
     let mut out = Vec::with_capacity(resp.pins.len());
     for pin in resp.pins {
