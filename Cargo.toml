@@ -40,6 +40,7 @@ exclude = [
     "patches/openmls",
     "patches/libsql",
     "patches/cpal",
+    "patches/h3-quinn",
     # The fixture App's guest source (#2004): a wasm32-wasip2 component with its
     # own [workspace] and lockfile, built by pollis-app-host/fixtures/build.sh.
     "pollis-app-host/fixtures/test-app",
@@ -157,6 +158,8 @@ opt-level = 3
 # the Pollis edits, and how to verify the copy. The other openmls crates stay
 # on the rev.
 [patch.crates-io]
+# h3-quinn 0.0.10 with a panic removed (#2357); see patches/h3-quinn/Cargo.toml.
+h3-quinn = { path = "patches/h3-quinn" }
 openmls = { path = "patches/openmls" }
 openmls_traits = { git = "https://github.com/openmls/openmls", rev = "34222ef632c87df58baaa7614c8a72ac235c5f07" }
 # These two are Pollis copies of the crates at that same rev, differing only

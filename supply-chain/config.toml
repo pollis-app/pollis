@@ -1074,11 +1074,6 @@ version = "0.0.8"
 criteria = "safe-to-deploy"
 notes = "No independent review performed. hyperium's HTTP/3 implementation (frames, QPACK), direct dependency of pollis-core since #2357: DS requests and media fetches go over HTTP/3 when the origin speaks it. Parses frames only from first-party origins, inside a QUIC connection whose TLS is verified against the same roots as reqwest. The same crate reqwest's own `http3` feature is built on. Exempted on hyperium's track record, like h2 and hyper above, not a source read."
 
-[[exemptions.h3-quinn]]
-version = "0.0.10"
-criteria = "safe-to-deploy"
-notes = "No independent review performed. The thin adapter between h3 and quinn (already exempted below), direct dependency of pollis-core since #2357; same provenance and exposure as [[exemptions.h3]]."
-
 [[exemptions.half]]
 version = "2.7.1"
 criteria = "safe-to-deploy"
