@@ -101,7 +101,8 @@ test("near the bottom is as generous as desktop's ten rem", () => {
   assert.ok(!isNearBottom(161));
 });
 
-test("the thread re-pins to its end on every content size change while following", () => {
-  assert.match(thread, /onContentSizeChange=\{onContentSizeChange\}/);
+test("the thread re-pins to its end on every content or viewport size change while following", () => {
+  assert.match(thread, /onContentSizeChange=\{pinWhileFollowing\}/);
+  assert.match(thread, /onLayout=\{pinWhileFollowing\}/);
   assert.match(thread, /if \(atBottomRef\.current && \(prevIds\.current\?\.length \?\? 0\) > 0\) \{\s*listRef\.current\?\.scrollToEnd\(\{ animated: false \}\)/);
 });

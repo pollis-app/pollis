@@ -171,9 +171,10 @@ function ThreadScreen() {
     );
   }, []);
   // Not inverted, so rows growing at the end (a reply laid out taller than first drawn, a link
-  // preview, an image, a reaction row) push the newest reply down out of view: while following,
-  // keep the list pinned to its end on every content size change (#2263).
-  const onContentSizeChange = useCallback(() => {
+  // preview, an image, a reaction row) push the newest reply down out of view, and so does the
+  // list getting shorter (the keyboard opening): while following, keep the list pinned to its end
+  // on every content or viewport size change (#2263).
+  const pinWhileFollowing = useCallback(() => {
     if (atBottomRef.current && (prevIds.current?.length ?? 0) > 0) {
       listRef.current?.scrollToEnd({ animated: false });
     }
@@ -319,7 +320,8 @@ function ThreadScreen() {
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingTop: 4, paddingBottom: 12 }}
         onScroll={onScroll}
-        onContentSizeChange={onContentSizeChange}
+        onContentSizeChange={pinWhileFollowing}
+        onLayout={pinWhileFollowing}
         scrollEventThrottle={32}
       />
       {/* A failed send is told on its own row (UnsentActions), never as a raw error here. */}
