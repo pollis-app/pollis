@@ -206,6 +206,13 @@ pollis-relay = { path = "../pollis-relay" }
 # endpoint. Same versions/features pollis-relay already pins (ring, no aws-lc-rs)
 # and both are already in the workspace lockfile: no new supply-chain surface.
 quinn = { version = "0.11", default-features = false, features = ["ring", "runtime-tokio", "rustls"] }
+# HTTP/3 for DS requests and media fetches (#2357, `src/net/quic/`): hyperium's h3 over the
+# quinn above, the pair reqwest's own (cfg-gated, unstable) `http3` feature is built from.
+# `http` is already in the tree through reqwest/hyper.
+h3 = "0.0.8"
+h3-quinn = "0.0.10"
+http = "1"
+http-body = "1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 # The one rustls provider: ring + hybrid X25519MLKEM768 (#2310).
 pollis-tls = { path = "../pollis-tls" }
