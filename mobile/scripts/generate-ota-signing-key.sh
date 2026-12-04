@@ -102,9 +102,9 @@ Generated:
 
 Next, in this order:
 
-  1. Store the PRIVATE KEY in Doppler (project pollis, config prd_prod) as ${SECRET}
+  1. Store the PRIVATE KEY in Doppler (project pollis-ota, config prd) as ${SECRET}
      (from a file, never pasted into a terminal):
-       doppler secrets set ${SECRET} -p pollis -c prd_prod < "${KEY_DIR}/private-key.pem"
+       doppler secrets set ${SECRET} -p pollis-ota -c prd < "${KEY_DIR}/private-key.pem"
      Doppler must sync it ONLY to the GitHub environment \`ota-signing\` as the
      environment secret ${SECRET} — never as a repository secret. The signing job
      in .github/workflows/mobile-ota-release.yml passes it to the signer.
