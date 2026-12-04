@@ -85,10 +85,11 @@ jobs:
           # caches PRs and the nightly DO restore evicted (#759, #1803).
           save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
-      # Build-time deps for compiling SQLCipher + the vendored openssl-sys
-      # (libsqlite3-sys pulls openssl-src) from source. The resulting binary
-      # links only glibc — no runtime libssl/libcrypto/libsqlite (verified by
-      # ldd), so the installer needs no libcrypto check.
+      # Build-time deps for compiling SQLCipher from source against the
+      # system libcrypto (pollis-core/Cargo.toml: Linux links OpenSSL as a
+      # shared object, so it cannot collide with libwebrtc's BoringSSL). The
+      # binary needs libcrypto.so.3 and libdbus-1.so.3 at run time; both ship
+      # with every desktop distro the installer targets.
       - name: Install build dependencies
         run: |
           sudo apt-get update
