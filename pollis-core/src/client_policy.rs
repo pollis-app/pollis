@@ -219,6 +219,8 @@ pub async fn fetch(url: &str, plan: &FetchPlan, timeout: Duration) -> Result<Cli
     if let Some(json) = url.strip_prefix("inline:") {
         return parse_body(json);
     }
+    // May run before AppState exists; reqwest reads the process-default provider (#2310).
+    pollis_relay::tls::ensure_crypto_provider();
     let mut builder = reqwest::Client::builder().timeout(timeout).connect_timeout(timeout);
     match plan {
         FetchPlan::Direct => {}

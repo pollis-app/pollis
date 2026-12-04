@@ -248,7 +248,7 @@ async fn park_once(relay: &ParkedRelay, state: &Arc<ParkingState>) -> anyhow::Re
 async fn dial(relay: &ParkedRelay) -> anyhow::Result<(quinn::Endpoint, quinn::Connection)> {
     tls::ensure_crypto_provider();
 
-    let mut client_crypto = rustls::ClientConfig::builder()
+    let mut client_crypto = pollis_tls::client_config_builder()
         .dangerous()
         .with_custom_certificate_verifier(PinnedServerCertVerifier::new(relay.cert.clone()))
         .with_no_client_auth();
@@ -441,7 +441,7 @@ mod tests {
             let identity = tls::generate_self_signed(RELAY_SERVER_NAME).unwrap();
             let cert = identity.cert_der.clone();
 
-            let mut server_crypto = rustls::ServerConfig::builder()
+            let mut server_crypto = pollis_tls::server_config_builder()
                 .with_no_client_auth()
                 .with_single_cert(vec![identity.cert_der], identity.key_der)
                 .unwrap();

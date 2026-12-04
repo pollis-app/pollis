@@ -46,7 +46,7 @@ where
 {
     tls::ensure_crypto_provider();
 
-    let mut config = rustls::ClientConfig::builder_with_protocol_versions(TLS13_ONLY)
+    let mut config = pollis_tls::client_config_builder_with_versions(TLS13_ONLY)
         .dangerous()
         .with_custom_certificate_verifier(PinnedServerCertVerifier::new(hop_cert.clone()))
         .with_no_client_auth();
@@ -66,7 +66,7 @@ where
 pub fn layer_acceptor(identity: &SelfSignedIdentity) -> anyhow::Result<TlsAcceptor> {
     tls::ensure_crypto_provider();
 
-    let mut config = rustls::ServerConfig::builder_with_protocol_versions(TLS13_ONLY)
+    let mut config = pollis_tls::server_config_builder_with_versions(TLS13_ONLY)
         .with_no_client_auth()
         .with_single_cert(
             vec![identity.cert_der.clone()],

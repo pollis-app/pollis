@@ -26,6 +26,8 @@ url = "2"
 # The reference http-fetch client (src/http.rs): rustls + webpki roots, already
 # in the tree through verifiable-log-serve.
 ureq = { version = "2", default-features = false, features = ["tls"] }
+# The one rustls provider: ring + hybrid X25519MLKEM768 (#2310).
+pollis-tls = { path = "../pollis-tls" }
 sha2 = "0.11"
 getrandom = "0.4"
 thiserror = "2"
