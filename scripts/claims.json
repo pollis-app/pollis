@@ -5899,19 +5899,19 @@
       "doc": "docs/security-whitepaper.md",
       "locator": {
         "heading": "5.1 Approval path (in-band, sibling-device-mediated)",
-        "quote": "The private half lives only in memory (`AppState.enrollment_ephemeral_keys`); restarting the app forfeits the request."
+        "quote": "The private halves live only in memory (`AppState.enrollment_ephemeral_keys`); restarting the app forfeits the request."
       },
-      "claim": "The enrollment ephemeral X25519 private key is held only in memory.",
+      "claim": "The enrollment ephemeral X25519 and ML-KEM-768 private keys are held only in memory.",
       "kind": "security",
       "anchors": [
         "pollis-core/src/commands/device_enrollment.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/device_enrollment.rs:326",
-        "pollis-core/src/commands/device_enrollment.rs:410"
+        "pollis-core/src/state.rs:74",
+        "pollis-core/src/commands/device_enrollment.rs:327"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "fe8d7a2687312afc3f668140c8acf53fe05c1f8c",
       "also_rendered_in": []
     },
     {
@@ -5941,7 +5941,7 @@
       "doc": "docs/security-whitepaper.md",
       "locator": {
         "heading": "5.1 Approval path (in-band, sibling-device-mediated)",
-        "quote": "It writes a `device_enrollment_request` row (ephemeral public key, code, `pending`, 10-minute TTL) through a session-gated DS endpoint (`/v1/auth/enrollment-request`)"
+        "quote": "It writes a `device_enrollment_request` row (ephemeral public keys, code, `pending`, 10-minute TTL) through a session-gated DS endpoint (`/v1/auth/enrollment-request`)"
       },
       "claim": "The request has a 10-minute TTL, is written via the session-gated /v1/auth/enrollment-request, and the DS sends enrollment_requested to the inbox room.",
       "kind": "number",
@@ -5956,7 +5956,7 @@
       ],
       "fact": "enrollment-request-ttl-minutes",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "fe8d7a2687312afc3f668140c8acf53fe05c1f8c",
       "also_rendered_in": []
     },
     {
@@ -5986,20 +5986,19 @@
       "doc": "docs/security-whitepaper.md",
       "locator": {
         "heading": "5.1 Approval path (in-band, sibling-device-mediated)",
-        "quote": "The blob is `approver_pub ‖ nonce ‖ ciphertext+tag`, 92 bytes."
+        "quote": "The blob is `0x02 ‖ approver_pub ‖ mlkem_ct ‖ nonce ‖ ciphertext+tag`, 1181 bytes"
       },
-      "claim": "The approver does contributory-checked X25519, HKDF wrap key with both pubs in info, AES-256-GCM with 12-byte nonce over the 32-byte seed; 92-byte blob; security event device_enrolled via=approval.",
+      "claim": "The approver encapsulates to the requester's committed ML-KEM-768 key and does contributory-checked X25519; HKDF over both shared secrets and the transcript; AES-256-GCM with 12-byte nonce over the 32-byte seed; 1181-byte v2 blob (92-byte X25519-only blob for pre-#2314 peers); security event device_enrolled via=approval.",
       "kind": "security",
       "anchors": [
-        "pollis-core/src/commands/device_enrollment.rs"
+        "pollis-core/src/commands/device_enrollment.rs",
+        "pollis-core/src/commands/seed_handover.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/device_enrollment.rs:76",
-        "pollis-core/src/commands/device_enrollment.rs:174",
-        "pollis-core/src/commands/device_enrollment.rs:205"
+        "pollis-core/src/commands/seed_handover.rs:62"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "fe8d7a2687312afc3f668140c8acf53fe05c1f8c",
       "also_rendered_in": []
     },
     {
@@ -8206,9 +8205,9 @@
       "doc": "docs/security-whitepaper.md",
       "locator": {
         "heading": "7.0 Where SQLCipher's crypto comes from, per platform (#992)",
-        "quote": "All four produce the same SQLCipher 4 ciphertext; the provider supplies primitives, not format."
+        "quote": "All three produce the same SQLCipher 4 ciphertext; the provider supplies primitives, not format."
       },
-      "claim": "SQLCipher's crypto provider is system OpenSSL (shared) on Linux, CommonCrypto on macOS, vendored OpenSSL on mobile, and LibTomCrypt-over-RustCrypto via pollis-sqlcipher on Windows.",
+      "claim": "SQLCipher's crypto provider is system OpenSSL (shared) on Linux, CommonCrypto on macOS and iOS, and LibTomCrypt-over-RustCrypto via pollis-sqlcipher on Windows and Android.",
       "kind": "security",
       "anchors": [
         "pollis-core/Cargo.toml",
@@ -8216,12 +8215,13 @@
         "pollis-sqlcipher/Cargo.toml"
       ],
       "evidence": [
-        "pollis-core/Cargo.toml:77",
-        "pollis-sqlcipher/build.rs:46",
-        "pollis-core/src/db/local.rs:915"
+        "pollis-core/Cargo.toml:99",
+        "pollis-core/Cargo.toml:108",
+        "pollis-core/Cargo.toml:110",
+        "pollis-core/Cargo.toml:115"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "fe8d7a2687312afc3f668140c8acf53fe05c1f8c",
       "also_rendered_in": []
     },
     {
@@ -8271,7 +8271,7 @@
       "doc": "docs/security-whitepaper.md",
       "locator": {
         "heading": "7.0 Where SQLCipher's crypto comes from, per platform (#992)",
-        "quote": "The Windows provider has known-answer tests against RFC 6070, RFC 4231 and NIST SP 800-38A vectors."
+        "quote": "The `pollis-sqlcipher` provider (Windows, Android) has known-answer tests against RFC 6070, RFC 4231 and NIST SP 800-38A vectors."
       },
       "claim": "pollis-sqlcipher has KATs for RFC 6070, RFC 4231 and SP 800-38A.",
       "kind": "process",
@@ -8279,12 +8279,12 @@
         "pollis-sqlcipher/src/abi.rs"
       ],
       "evidence": [
-        "pollis-sqlcipher/src/abi.rs:598",
-        "pollis-sqlcipher/src/abi.rs:636",
-        "pollis-sqlcipher/src/abi.rs:701"
+        "pollis-sqlcipher/src/abi.rs:606",
+        "pollis-sqlcipher/src/abi.rs:642",
+        "pollis-sqlcipher/src/abi.rs:709"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "fe8d7a2687312afc3f668140c8acf53fe05c1f8c",
       "also_rendered_in": []
     },
     {
@@ -16010,7 +16010,7 @@
       "doc": "docs/operational-continuity.md",
       "locator": {
         "heading": "2. Asset register — what is singly held",
-        "quote": "Doppler `prd_prod` → the `ota-signing` GitHub environment only"
+        "quote": "Doppler project `pollis-ota`, config `prd` → the `ota-signing` GitHub environment only"
       },
       "claim": "The OTA code-signing key is only readable by the ota-signing GitHub environment job.",
       "kind": "security",
@@ -16018,11 +16018,11 @@
         ".github/workflows/mobile-ota-release.yml"
       ],
       "evidence": [
-        ".github/workflows/mobile-ota-release.yml:312",
-        ".github/workflows/mobile-ota-release.yml:323"
+        ".github/workflows/mobile-ota-release.yml:327",
+        ".github/workflows/mobile-ota-release.yml:348"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "fe8d7a2687312afc3f668140c8acf53fe05c1f8c",
       "also_rendered_in": []
     },
     {
@@ -18778,7 +18778,7 @@
       "doc": "website/assurance.html",
       "locator": {
         "heading": "3 · Supply chain",
-        "quote": "resolves to 1,146 crates."
+        "quote": "resolves to 1,149 crates."
       },
       "claim": "Cargo.lock resolves to 1,146 crates.",
       "kind": "number",

@@ -14,8 +14,8 @@
     "by": "sweep-claims"
   },
   "facts": {
-    "sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-    "date": "2026-12-02",
+    "sha": "fe8d7a2687312afc3f668140c8acf53fe05c1f8c",
+    "date": "2026-12-04",
     "by": "pre-release-sweeps"
   },
   "cli": {
@@ -24,13 +24,13 @@
     "by": "pre-release-sweeps"
   },
   "installers": {
-    "sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-    "date": "2026-12-02",
+    "sha": "fe8d7a2687312afc3f668140c8acf53fe05c1f8c",
+    "date": "2026-12-04",
     "by": "pre-release-sweeps"
   },
   "surfaces": {
-    "sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-    "date": "2026-12-02",
+    "sha": "fe8d7a2687312afc3f668140c8acf53fe05c1f8c",
+    "date": "2026-12-04",
     "by": "pre-release-sweeps"
   },
   "platform-matrix": {
