@@ -525,8 +525,8 @@ this one went straight to `cdn.pollis.com` — on every window focus, and in
 `strict` too, which is exactly the silent-direct §10.1 forbids.
 
 It is not an exception any more. `pollis-core/src/commands/update.rs` exposes
-`get_update_check_plan`, which the renderer's `bridge/updater.ts` consults before
-every check:
+`get_update_check_plan`, which the shell's `check_for_update`
+(`src-tauri/src/commands/verified_update.rs`, #2315) consults before every check:
 
 | overlay state | plan |
 | --- | --- |
@@ -536,7 +536,9 @@ every check:
 | `strict`, no circuit | `blocked` — the check does not happen at all |
 
 The proxy reaches the artifact download too, not only the manifest fetch: the
-plugin stores it on the `Update` that `check` returns. Two mechanical details
+plugin stores it on the `Update` that `check` returns. The transparency-log check
+that runs before every install (#2315) goes through the overlay like the in-app
+build check (`overlay_proxy` in `pollis-core/src/commands/transparency.rs`). Two mechanical details
 keep this working — `src-tauri/Cargo.toml` declares `reqwest 0.13` with the
 `socks` feature purely so cargo unifies it into the plugin's copy (`pollis-core`
 is on 0.12, a different major, so its `socks` does not reach there), and
@@ -603,8 +605,10 @@ one of the hosts the overlay exists to hide the address from.
     for free). Fail-closed is preserved end to end: a rejected/unreachable directory yields an empty
     pool → `prefer` direct, `strict` degrade, never a silent unverified send. The directory FETCH is
     deliberately direct (it bootstraps the pool it cannot yet route through; integrity comes from the
-    signature, not the transport). The directory-signing key stays **Ed25519** after #668: the
-    envelope is minted by a Node Lambda and `node:crypto` has no ML-DSA implementation, and a
+    signature, not the transport). Since #2308 the envelope also carries an ML-DSA-44 signature,
+    which builds pinning `POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY` require (`pollis-relay/src/envelope.rs`).
+    Before it, the key stayed **Ed25519** after #668: the
+    envelope is minted by a Node Lambda and `node:crypto` had no ML-DSA implementation, and a
     directory signature is only useful live (short TTL, re-signed each reconcile, every entry still
     pinned to its own QUIC cert) so there is no harvest-now/forge-later exposure — see
     `docs/relay-operations.md` §Step 3. The static `POLLIS_OVERLAY_RELAY` path (Slice 2a) remains the

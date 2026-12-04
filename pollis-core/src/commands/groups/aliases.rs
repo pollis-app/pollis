@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::state::AppState;
 
 /// One alias. `None` fields fall back to the user's main profile.
@@ -80,7 +80,7 @@ pub async fn set_group_alias(
     state: &Arc<AppState>,
 ) -> Result<()> {
     if display_name.is_none() && avatar_url.is_none() {
-        return Err(Error::Other(anyhow::anyhow!("nothing to change")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::NothingToChange, "nothing to change".into()));
     }
     let body = pollis_api::profile::SetGroupAliasBody {
         user_id,

@@ -29,12 +29,12 @@
 //! Through the account-deletion path ([`delete_bot_in_tx`]), users row first
 //! (the schema's delete order). Group teardown deletes a group's bots the same way.
 
+use crate::error::Refusal;
 use axum::{
     body::Bytes,
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
     response::{IntoResponse, Response},
-    Json,
 };
 use libsql::Connection;
 use pollis_device_cert::constant_time_eq;
@@ -152,6 +152,11 @@ fn valid_device_id(id: &str) -> bool {
     !id.trim().is_empty() && id.len() <= 64
 }
 
+/// A host-proposed request id (#2314): what the client's own id rule accepts.
+fn valid_request_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
 /// Record a DS-authored security event. Not counted against the client budget.
 pub(crate) async fn security_event(
     conn: &Connection,
@@ -180,12 +185,11 @@ fn internal(e: impl Into<anyhow::Error>) -> Response {
 }
 
 fn conflict(msg: &str) -> Response {
-    (StatusCode::CONFLICT, Json(serde_json::json!({ "error": msg }))).into_response()
+    Refusal::Conflict(msg.to_string()).into_response()
 }
 
 fn refused() -> Response {
-    (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "invalid or expired pairing request" })))
-        .into_response()
+    Refusal::PairingInvalid.into_response()
 }
 
 /// The verified `(user_id, device_id)`. Every bot endpoint that records or
@@ -246,11 +250,7 @@ pub async fn pairing_request(State(state): State<AppState>, _headers: HeaderMap,
             ok_response::<BotPairingRequestBody>(BotPairingRequestResponse { request_id, expires_at })
         }
         Ok(PairingRequestOutcome::Invalid(why)) => bad_request(why),
-        Ok(PairingRequestOutcome::Full) => (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(serde_json::json!({ "error": "cannot hold another pairing request right now" })),
-        )
-            .into_response(),
+        Ok(PairingRequestOutcome::Full) => Refusal::PairingBusy.into_response(),
         Ok(PairingRequestOutcome::CodeTaken) => conflict("code_taken"),
         Err(e) => internal(e),
     }
@@ -274,6 +274,20 @@ pub async fn apply_pairing_request(
     };
     if !valid_device_id(&body.device_id) {
         return Ok(Invalid("invalid device_id"));
+    }
+    // #2314: stored opaque; the admin and the wrapping host check it against the
+    // commitment in the ids, which the DS cannot rewrite without being noticed.
+    let kem_pub = match body.kem_pub.as_deref() {
+        None => None,
+        Some(k) => match decode_exact(k, crate::bootstrap::ENROLLMENT_KEM_PUB_LEN) {
+            Some(b) => Some(b),
+            None => return Ok(Invalid("kem_pub must be an ML-KEM-768 key")),
+        },
+    };
+    if let Some(id) = body.request_id.as_deref() {
+        if !valid_request_id(id) {
+            return Ok(Invalid("invalid request_id"));
+        }
     }
     let device_name = clean_device_name(body.device_name.as_deref());
     let (kind, account_id_pub, bot_user_id, group_id) = match &body.target {
@@ -312,14 +326,14 @@ pub async fn apply_pairing_request(
         libsql::params![code_lookup.clone(), now as i64],
     )
     .await?;
-    let request_id = ulid::Ulid::new().to_string();
+    let request_id = body.request_id.clone().unwrap_or_else(|| ulid::Ulid::new().to_string());
     let expires_at = now.saturating_add(PAIRING_TTL_SECS) as i64;
     let inserted = tx
         .execute(
             "INSERT OR IGNORE INTO bot_pairing_request \
              (id, kind, code_lookup, poll_verifier, ephemeral_pub, device_id, device_name, \
-              account_id_pub, user_id, group_id, expires_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+              account_id_pub, user_id, group_id, expires_at, kem_pub) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             libsql::params![
                 request_id.clone(),
                 kind,
@@ -332,9 +346,11 @@ pub async fn apply_pairing_request(
                 bot_user_id,
                 group_id,
                 expires_at,
+                kem_pub,
             ],
         )
         .await?;
+    // A taken code, or (rarely) a taken proposed id: the host retries with fresh keys either way.
     if inserted == 0 {
         return Ok(PairingRequestOutcome::CodeTaken);
     }
@@ -377,7 +393,7 @@ pub async fn apply_pairing_lookup(
     };
     let mut rows = conn
         .query(
-            "SELECT id, kind, ephemeral_pub, device_id, device_name, account_id_pub, user_id, expires_at \
+            "SELECT id, kind, ephemeral_pub, device_id, device_name, account_id_pub, user_id, expires_at, kem_pub \
              FROM bot_pairing_request \
              WHERE code_lookup = ?1 AND status = 'pending' AND expires_at > ?2 \
                AND (kind = 'create' OR group_id = ?3)",
@@ -402,6 +418,7 @@ pub async fn apply_pairing_lookup(
         device_name: row.get(4)?,
         target,
         expires_at: row.get(7)?,
+        kem_pub: row.get::<Option<Vec<u8>>>(8)?.as_deref().map(crate::util::b64),
     })))
 }
 
@@ -942,7 +959,7 @@ pub async fn apply_pending_bot_hosts(
     let mut rows = conn
         .query(
             "SELECT id, device_id, device_name, ephemeral_pub, host_approval, reviewed_by, \
-                    approver_device_id, expires_at \
+                    approver_device_id, expires_at, kem_pub \
              FROM bot_pairing_request \
              WHERE user_id = ?1 AND kind = 'add_host' AND status = 'pending' \
                AND host_approval IS NOT NULL AND expires_at > ?2 \
@@ -963,6 +980,7 @@ pub async fn apply_pending_bot_hosts(
             approver_user_id: row.get(5)?,
             approver_device_id: row.get(6)?,
             expires_at: row.get(7)?,
+            kem_pub: row.get::<Option<Vec<u8>>>(8)?.as_deref().map(crate::util::b64),
         });
     }
     Ok(Some(out))

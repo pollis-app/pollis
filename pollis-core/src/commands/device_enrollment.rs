@@ -1,6 +1,8 @@
 //! Device enrollment — approval path.
 //!
-//! Moves `account_id_key` from an enrolled device to a new one over an ephemeral X25519 channel.
+//! Moves `account_id_key` from an enrolled device to a new one, sealed to the new device's
+//! ephemeral keys: hybrid X25519 + ML-KEM-768 when the request advertises it (#2314,
+//! `commands::seed_handover`), X25519 alone for a requester from before it.
 //!
 //! Every tier both requests and approves.
 //!
@@ -17,7 +19,6 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
-use ulid::Ulid;
 use x25519_dalek::{PublicKey, StaticSecret};
 
 use crate::error::{Error, Result};
@@ -72,7 +73,7 @@ const X25519_PUB_LEN: usize = 32;
 const AES_NONCE_LEN: usize = 12;
 const ACCOUNT_ID_PRIVATE_LEN: usize = 32;
 // approver_pub (32) || nonce (12) || ciphertext+tag (32 + 16) = 92
-const WRAPPED_ACCOUNT_KEY_LEN: usize = X25519_PUB_LEN + AES_NONCE_LEN + ACCOUNT_ID_PRIVATE_LEN + 16;
+pub(crate) const WRAPPED_ACCOUNT_KEY_LEN: usize = X25519_PUB_LEN + AES_NONCE_LEN + ACCOUNT_ID_PRIVATE_LEN + 16;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct EnrollmentHandle {
@@ -139,7 +140,7 @@ pub struct SecurityEventsPage {
 ///
 /// Salted per request ([`sas_salt`]) so a key→code table (a one-time 2^40 precomputation
 /// if unsalted) must be rebuilt for every request inside its TTL.
-fn derive_verification_code(
+pub(crate) fn derive_verification_code(
     ephemeral_pub: &[u8],
     request_id: &str,
     user_id: &str,
@@ -250,19 +251,19 @@ pub async fn start_device_enrollment(
     // A device signed in by SHOWING a QR (#1361) must enroll with the key that QR carried.
     let offered_secret = match state.device_link_pending.lock().await.as_ref().map(|l| &l.kind) {
         Some(crate::commands::device_link::PendingLinkKind::Offered { ephemeral_secret }) => {
-            Some(**ephemeral_secret)
+            Some(ephemeral_secret.clone())
         }
         _ => None,
     };
-    let mut private_bytes = [0u8; 32];
-    match offered_secret {
-        Some(secret) => private_bytes = secret,
-        None => OsRng.fill_bytes(&mut private_bytes),
-    }
-    let ephemeral_secret = StaticSecret::from(private_bytes);
-    let ephemeral_public = PublicKey::from(&ephemeral_secret);
+    // X25519 + ML-KEM-768 (#2314). The request id advertises both keys, so the
+    // approver's code check also authenticates the post-quantum one.
+    let keys = match offered_secret {
+        Some(secret) => crate::commands::seed_handover::RequesterKeys::from_secret(&secret)?,
+        None => crate::commands::seed_handover::RequesterKeys::generate(),
+    };
+    let ephemeral_public = PublicKey::from(keys.x25519_pub);
 
-    let request_id = Ulid::new().to_string();
+    let request_id = keys.tagged_id();
     let now = chrono::Utc::now();
     let expires_at = now + chrono::Duration::seconds(ENROLLMENT_TTL_SECS);
     let expires_at_str = expires_at.to_rfc3339();
@@ -301,6 +302,7 @@ pub async fn start_device_enrollment(
             let body = pollis_api::bootstrap::EnrollmentRequestBody {
                 request_id: request_id.clone(),
                 new_device_ephemeral_pub: b64.encode(ephemeral_public.as_bytes()),
+                new_device_kem_pub: Some(b64.encode(&keys.mlkem_pub)),
                 verification_code: verification_code.clone(),
                 created_at: created_at_str.clone(),
                 expires_at: expires_at_str.clone(),
@@ -325,7 +327,7 @@ pub async fn start_device_enrollment(
         .enrollment_ephemeral_keys
         .lock()
         .await
-        .insert(request_id.clone(), private_bytes.to_vec());
+        .insert(request_id.clone(), keys.secret.to_vec());
 
     // The DS sends the inbox nudge: this pre-enrollment device cannot device-sign.
     crate::diag!(
@@ -414,8 +416,9 @@ pub async fn poll_enrollment_status(
                 })?
             };
 
+            let priv_bytes = zeroize::Zeroizing::new(priv_bytes);
             let account_id_private =
-                unwrap_account_key(&wrapped, &priv_bytes)?;
+                crate::commands::seed_handover::unwrap_seed(&wrapped, &priv_bytes, &request_id)?;
 
             // Next: pin-create (`set_pin` wraps the key), then `finalize_device_enrollment`.
             // An AEAD open doesn't prove WHICH seed is inside, so adopt checks it is the published one.
@@ -468,7 +471,8 @@ pub async fn await_enrollment_approval(
     }
 }
 
-pub(crate) fn unwrap_account_key(wrapped: &[u8], requester_private: &[u8]) -> Result<Vec<u8>> {
+/// Open a v1 (X25519-only) blob. Callers go through `seed_handover::unwrap_seed`.
+pub(crate) fn unwrap_account_key_v1(wrapped: &[u8], requester_private: &[u8]) -> Result<Vec<u8>> {
     if wrapped.len() != WRAPPED_ACCOUNT_KEY_LEN {
         return Err(Error::Crypto(format!(
             "wrapped_account_key has wrong length: {} (expected {})",
@@ -554,6 +558,10 @@ pub async fn approve_device_enrollment(
             )))
         }
     };
+    let served_kem_pub: Option<Vec<u8>> = match row.new_device_kem_pub.as_deref() {
+        Some(b64) => Some(crate::commands::ds_reads::decode_b64("new_device_kem_pub", b64)?),
+        None => None,
+    };
     let stored_code: String = row.verification_code.unwrap_or_default();
     let status: String = row.status;
     let expires_at_str: String = row.expires_at;
@@ -597,25 +605,31 @@ pub async fn approve_device_enrollment(
         )));
     }
 
+    // The code binds `request_id`, so its post-quantum advertisement is authenticated too (#2314).
+    let target = crate::commands::seed_handover::resolve_target(
+        &request_id,
+        &ephemeral_pub,
+        served_kem_pub.as_deref(),
+    )
+    .map_err(|e| Error::Other(anyhow::anyhow!("enrollment request {request_id}: {e}")))?;
+
     wrap_and_approve(
         state,
         &approver_device_id,
         &request_id,
         &user_id,
         &new_device_id,
-        &ephemeral_pub,
+        &target,
         "approval",
     )
     .await
 
 }
 
-/// Wrap an account identity seed to a requester's ephemeral X25519 key, in the
-/// enrollment format `approver_pub || nonce || ciphertext`.
-///
-/// The one wrap both human enrollment ([`wrap_and_approve`]) and a bot's
-/// add-host (#1182, `commands::bots`) use. Callers MUST have authenticated `ephemeral_pub`.
-pub(crate) fn wrap_account_seed_to(ephemeral_pub: &[u8], account_id_private: &[u8]) -> Result<Vec<u8>> {
+/// The v1 wrap: an account identity seed sealed to a requester's ephemeral X25519
+/// key alone, `approver_pub || nonce || ciphertext`. Only for a requester that
+/// advertised no post-quantum key; callers go through `seed_handover::wrap_seed`.
+pub(crate) fn wrap_account_seed_v1(ephemeral_pub: &[u8], account_id_private: &[u8]) -> Result<Vec<u8>> {
     let mut rng = OsRng;
 
     let mut approver_priv_bytes = zeroize::Zeroizing::new([0u8; 32]);
@@ -643,15 +657,16 @@ pub(crate) fn wrap_account_seed_to(ephemeral_pub: &[u8], account_id_private: &[u
     Ok(out)
 }
 
-/// Wrap `account_id_key` to a new device's ephemeral key and post the approval.
-/// Callers MUST have authenticated `ephemeral_pub`; `via` lands in the security event.
+/// Wrap `account_id_key` to a new device's ephemeral key(s) and post the approval.
+/// Callers MUST have authenticated `target` (`seed_handover::resolve_target`
+/// over an authenticated id); `via` lands in the security event.
 pub(crate) async fn wrap_and_approve(
     state: &Arc<AppState>,
     approver_device_id: &str,
     request_id: &str,
     user_id: &str,
     new_device_id: &str,
-    ephemeral_pub: &[u8],
+    target: &crate::commands::seed_handover::HandoverTarget,
     via: &str,
 ) -> Result<()> {
     let request_id = request_id.to_string();
@@ -661,7 +676,7 @@ pub(crate) async fn wrap_and_approve(
         crate::commands::account_identity::load_account_id_key(state, &user_id).await?;
     let account_id_private = zeroize::Zeroizing::new(signing_key.to_seed().to_vec());
 
-    let wrapped = wrap_account_seed_to(ephemeral_pub, &account_id_private)?;
+    let wrapped = crate::commands::seed_handover::wrap_seed(target, &request_id, &account_id_private)?;
 
     // The DS binds the request to the signer, so a device approves only its OWN account.
     let metadata = format!("via={via},approver={approver_device_id}");
@@ -998,7 +1013,7 @@ mod tests {
         assert_eq!(wrapped.len(), WRAPPED_ACCOUNT_KEY_LEN);
 
         // New device unwraps
-        let unwrapped = unwrap_account_key(&wrapped, &requester_priv_bytes).unwrap();
+        let unwrapped = unwrap_account_key_v1(&wrapped, &requester_priv_bytes).unwrap();
         assert_eq!(unwrapped, plaintext);
     }
 
@@ -1033,7 +1048,7 @@ mod tests {
         wrapped.extend_from_slice(&ct);
 
         // Attacker can't decrypt.
-        assert!(unwrap_account_key(&wrapped, &attacker_priv).is_err());
+        assert!(unwrap_account_key_v1(&wrapped, &attacker_priv).is_err());
     }
 
     /// Low-order points must be refused; `x25519-dalek` 2.x does not do it for us.
@@ -1073,7 +1088,7 @@ mod tests {
             blob.extend_from_slice(&nonce);
             blob.extend_from_slice(&ct);
 
-            let err = unwrap_account_key(&blob, &requester_priv)
+            let err = unwrap_account_key_v1(&blob, &requester_priv)
                 .expect_err("a non-contributory exchange must be refused");
             assert!(
                 format!("{err}").contains("non-contributory"),
@@ -1296,7 +1311,7 @@ mod tests {
         blob.extend_from_slice(&nonce);
         blob.extend_from_slice(&ct);
 
-        let out = unwrap_account_key(&blob, &req_priv_bytes).expect("unwrap");
+        let out = unwrap_account_key_v1(&blob, &req_priv_bytes).expect("unwrap");
         assert_eq!(out, secret.to_vec(), "the legitimate pair must still round-trip");
     }
 
@@ -1330,7 +1345,7 @@ mod tests {
         blob.extend_from_slice(&ct);
 
         // The real new device cannot open it.
-        assert!(unwrap_account_key(&blob, &victim_bytes).is_err());
+        assert!(unwrap_account_key_v1(&blob, &victim_bytes).is_err());
         let _ = victim_pub;
     }
 }

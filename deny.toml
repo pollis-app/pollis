@@ -28,6 +28,16 @@ db-urls = ["https://github.com/rustsec/advisory-db"]
 # unsoundness). Everything below has NO patched release reachable from our
 # pinned graph; each entry states why it is non-exploitable or unavoidable.
 # Every ignore is a specific RUSTSEC id — never a blanket suppression.
+#
+# `cargo audit` (which reads Cargo.lock, not the resolved graph) also reports
+# `crypto-bigint` 0.5.5, `libcrux-kem` 0.0.9 and `libcrux-hmac-drbg` 0.0.1.
+# None of them is compiled into anything: the lockfile records every optional
+# dependency of the pinned openmls workspace (`openmls_test` ->
+# `openmls_libcrux_crypto` -> `hpke-rs-libcrux` 0.7; `k256` -> `elliptic-curve`
+# 0.13), whether or not a feature enables it, and Pollis enables none of them.
+# `cargo update` cannot drop them while the openmls pin stays; they go when the
+# pin moves. This gate resolves the graph with all features and does not see
+# them, which is correct (#2305).
 ignore = [
     # --- Vulnerabilities with no reachable fix (transitive, upstream-pinned) ---
 
@@ -511,9 +521,13 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # Cargo.toml. #668 moves MLS authentication to ML-DSA-44, which needs the PQ
 # signature ciphersuite `0x0052` (`MLS_128_MLKEM768X25519_CHACHA20POLY1305_
 # SHA384_MLDSA44`). That code point exists in NO published openmls release, so
-# the patch is the only way to get it; it covers openmls, openmls_traits and
+# the patch is the only way to get it; it covers openmls_traits and
 # openmls_memory_storage plus their internal helper crates, which is why the
 # whole repo is listed rather than a single crate.
+#
+# openmls itself is an in-tree copy of the crate at that rev plus upstream's
+# own security-fix commits (patches/openmls, #2337; a path source, and its
+# Cargo.toml lists every commit applied and how to verify the copy).
 #
 # The other two, openmls_rust_crypto and openmls_basic_credential, are in-tree
 # copies of the crates at that same rev (patches/openmls-rust-crypto,

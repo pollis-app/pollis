@@ -1032,7 +1032,7 @@ mod tests {
         let chain = pollis_relay::tls::generate_issued_chain(ORIGIN_NAME).unwrap();
         let ca = chain.ca_der.clone();
 
-        let mut server_cfg = rustls::ServerConfig::builder()
+        let mut server_cfg = pollis_tls::server_config_builder()
             .with_no_client_auth()
             .with_single_cert(vec![chain.leaf_cert_der.clone()], chain.leaf_key_der)
             .unwrap();
@@ -1215,7 +1215,7 @@ mod tests {
 
         let mut roots = rustls::RootCertStore::empty();
         roots.add(ca).unwrap();
-        let mut client_cfg = rustls::ClientConfig::builder()
+        let mut client_cfg = pollis_tls::client_config_builder()
             .with_root_certificates(roots)
             .with_no_client_auth();
         client_cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
@@ -1280,7 +1280,7 @@ mod tests {
 
         let mut roots = rustls::RootCertStore::empty();
         roots.add(ca.clone()).unwrap();
-        let mut client_cfg = rustls::ClientConfig::builder()
+        let mut client_cfg = pollis_tls::client_config_builder()
             .with_root_certificates(roots)
             .with_no_client_auth();
         client_cfg.alpn_protocols = vec![b"http/1.1".to_vec()];

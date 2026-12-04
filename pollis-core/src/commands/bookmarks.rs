@@ -178,7 +178,7 @@ where
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     f(db.conn())
 }
 

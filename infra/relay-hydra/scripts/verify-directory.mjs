@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 // Runs the client's verification path on the live directory and revocation list; fails closed.
 // Usage:
-//   node scripts/verify-directory.mjs <directory-url> <POLLIS_OVERLAY_DIRECTORY_KEY>
+//   node scripts/verify-directory.mjs <directory-url> <POLLIS_OVERLAY_DIRECTORY_KEY> [<POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY>]
+// With the ML-DSA-44 key, both signatures are required, as a client built with it requires (#2308).
 
 import { verifyDirectory, revocationAnchor, admitRelays, directoryPeers, admitPeers } from "../lib/directory-verify.mjs";
 import { verifyRevocations } from "../lib/revocation-verify.mjs";
+import { pinnedKeySpec } from "../lib/envelope.mjs";
 
-const [, , url, pubKeyB64] = process.argv;
+const [, , url, edKeyB64, mldsaKeyB64] = process.argv;
+const pubKeyB64 = edKeyB64 && pinnedKeySpec(edKeyB64, mldsaKeyB64);
 if (!url || !pubKeyB64) {
-  console.error("usage: verify-directory.mjs <directory-url> <public-key-b64>");
+  console.error("usage: verify-directory.mjs <directory-url> <ed25519-public-key-b64> [<ml-dsa-44-public-key-b64>]");
   process.exit(2);
 }
 

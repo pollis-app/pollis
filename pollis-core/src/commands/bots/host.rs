@@ -62,7 +62,8 @@ pub struct PairingHandle {
     pub device_id: String,
     /// `None` for a new bot, the bot's id when adding a host.
     pub existing_bot_user_id: Option<String>,
-    ephemeral_secret: Zeroizing<[u8; 32]>,
+    /// X25519 secret, then (add-host, #2314) the ML-KEM-768 seed.
+    ephemeral_secret: Zeroizing<Vec<u8>>,
     poll_secret: Zeroizing<[u8; 32]>,
     /// The new bot's account seed, generated here; `None` when adding a host.
     account_seed: Option<Zeroizing<[u8; 32]>>,
@@ -128,11 +129,23 @@ async fn file_pairing_request(
     existing_bot_user_id: Option<String>,
     account_seed: Option<Zeroizing<[u8; 32]>>,
 ) -> Result<PairingHandle> {
-    let device_id = ulid::Ulid::new().to_string();
+    let new_bot_device_id = ulid::Ulid::new().to_string();
     for _ in 0..CODE_TAKEN_RETRIES {
-        let mut ephemeral_secret = Zeroizing::new([0u8; 32]);
-        OsRng.fill_bytes(&mut *ephemeral_secret);
-        let ephemeral_pub = PublicKey::from(&StaticSecret::from(*ephemeral_secret));
+        // Add-host receives the account seed, so it gets X25519 + ML-KEM-768
+        // (#2314): its device id (bound by the code the admin types) and its
+        // request id (bound by the admin's signed approval) both commit to the
+        // keys. A new bot generates its own seed and receives nothing.
+        let (ephemeral_secret, ephemeral_pub, device_id, kem_pub, proposed_request_id) = if account_seed.is_some() {
+            let mut secret = Zeroizing::new(vec![0u8; 32]);
+            OsRng.fill_bytes(&mut secret);
+            let public = PublicKey::from(&StaticSecret::from(<[u8; 32]>::try_from(&secret[..]).expect("32 bytes")));
+            (secret, public, new_bot_device_id.clone(), None, None)
+        } else {
+            let keys = crate::commands::seed_handover::RequesterKeys::generate();
+            let public = PublicKey::from(keys.x25519_pub);
+            let (device_id, request_id) = (keys.tagged_id(), keys.tagged_id());
+            (keys.secret, public, device_id, Some(b64().encode(&keys.mlkem_pub)), Some(request_id))
+        };
         let mut poll_secret = Zeroizing::new([0u8; 32]);
         OsRng.fill_bytes(&mut *poll_secret);
 
@@ -144,6 +157,8 @@ async fn file_pairing_request(
             device_id: device_id.clone(),
             device_name: device_name.clone(),
             target: target.clone(),
+            kem_pub,
+            request_id: proposed_request_id.clone(),
         };
         let resp = crate::commands::mls::ds_post_plain(state, &body).await?;
         let status = resp.status();
@@ -156,6 +171,15 @@ async fn file_pairing_request(
             return Err(err(format!("bot pairing request refused ({status}): {txt}")));
         }
         let created = crate::commands::mls::decode_response::<BotPairingRequestBody>(resp).await?;
+        // A DS that drops the proposed id would leave the approval without the
+        // commitment, and a current admin refuses such a request: stop here instead.
+        if let Some(proposed) = &proposed_request_id {
+            if created.request_id != *proposed {
+                return Err(err(
+                    "the server did not keep this host's request id; it may need updating before hosts can be added",
+                ));
+            }
+        }
         crate::diag!("[bots] pairing request {} filed; waiting for an admin", created.request_id);
         return Ok(PairingHandle {
             request_id: created.request_id,
@@ -214,10 +238,11 @@ pub async fn await_pairing(state: &Arc<AppState>, handle: &PairingHandle) -> Res
                     return Err(err("the DS answered an add-host outcome for a different bot"));
                 }
                 let wrapped = crate::commands::ds_reads::decode_b64("wrapped_account_key", &wrapped_account_key)?;
-                let seed_vec = Zeroizing::new(crate::commands::device_enrollment::unwrap_account_key(
+                let seed_vec = crate::commands::seed_handover::unwrap_seed(
                     &wrapped,
-                    &*handle.ephemeral_secret,
-                )?);
+                    &handle.ephemeral_secret,
+                    &handle.request_id,
+                )?;
                 let seed: Zeroizing<[u8; 32]> = Zeroizing::new(
                     seed_vec
                         .as_slice()
@@ -527,7 +552,7 @@ pub async fn verify_host_approval(
 async fn wrap_rank(state: &Arc<AppState>, session: &BotSession, now: i64) -> Result<usize> {
     let account_pub = {
         let guard = state.unlock.lock().await;
-        let u = guard.as_ref().ok_or_else(|| err("bot installation is not active"))?;
+        let u = guard.as_ref().ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
         account_pub_of(
             u.account_id_key
                 .as_slice()
@@ -557,7 +582,7 @@ fn is_recent(last_seen: Option<&str>, now: i64) -> bool {
 
 async fn is_consumed(state: &Arc<AppState>, request_id: &str) -> Result<bool> {
     let guard = state.local_db.lock().await;
-    let db = guard.as_ref().ok_or_else(|| err("bot installation is not active"))?;
+    let db = guard.as_ref().ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
     Ok(db
         .conn()
         .query_row(
@@ -570,7 +595,7 @@ async fn is_consumed(state: &Arc<AppState>, request_id: &str) -> Result<bool> {
 
 async fn mark_consumed(state: &Arc<AppState>, request_id: &str) -> Result<()> {
     let guard = state.local_db.lock().await;
-    let db = guard.as_ref().ok_or_else(|| err("bot installation is not active"))?;
+    let db = guard.as_ref().ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
     db.conn().execute(
         "INSERT OR IGNORE INTO bot_consumed_host_request (request_id) VALUES (?1)",
         rusqlite::params![request_id],
@@ -655,13 +680,26 @@ async fn handle_one(
         return Ok(HostApprovalOutcome::Refused { request_id, reason: ApprovalRefusal::NotAdmin(why) });
     }
     let ephemeral = crate::commands::ds_reads::decode_b64("ephemeral_pub", &pending.ephemeral_pub)?;
+    // #2314: the signed approval's request id carries the new host's
+    // post-quantum advertisement; a stripped or swapped ML-KEM key is refused.
+    let served_kem = match pending.kem_pub.as_deref() {
+        Some(k) => Some(crate::commands::ds_reads::decode_b64("kem_pub", k)?),
+        None => None,
+    };
+    let target = match crate::commands::seed_handover::resolve_target(&approval.request_id, &ephemeral, served_kem.as_deref()) {
+        Ok(t) => t,
+        Err(e) => {
+            crate::diag!("[bots] TAMPERING: request {request_id}: {e}");
+            return Ok(HostApprovalOutcome::Refused { request_id, reason: ApprovalRefusal::Tampered });
+        }
+    };
     let wrapped = {
         let seed = {
             let guard = state.unlock.lock().await;
-            let u = guard.as_ref().ok_or_else(|| err("bot installation is not active"))?;
+            let u = guard.as_ref().ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
             Zeroizing::new(u.account_id_key.to_vec())
         };
-        crate::commands::device_enrollment::wrap_account_seed_to(&ephemeral, &seed)?
+        crate::commands::seed_handover::wrap_seed(&target, &approval.request_id, &seed)?
     };
     let body = WrapBotHostBody {
         request_id: request_id.clone(),

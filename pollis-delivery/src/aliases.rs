@@ -392,6 +392,12 @@ pub struct AvatarReclaimReport {
     pub failed: u64,
 }
 
+/// Whether a profile or an alias still names avatar key `?1`. Each arm is a
+/// lookup on a partial `avatar_url` index (migration 000060, #2184), not a read
+/// of the whole table; `tests/avatar_query_plan.rs` holds it to that.
+pub const AVATAR_KEY_REFERENCED_SQL: &str = "SELECT 1 FROM users WHERE avatar_url = ?1 \
+     UNION ALL SELECT 1 FROM group_alias WHERE avatar_url = ?1 LIMIT 1";
+
 /// Delete every released avatar object that has waited out `grace_secs` and that
 /// neither a profile (`users.avatar_url`) nor an alias (`group_alias.avatar_url`)
 /// references. A referenced key just loses its release row. A failed delete
@@ -412,11 +418,7 @@ pub async fn reclaim_released_avatars(
     for key in pending {
         let referenced = {
             let mut rows = conn
-                .query(
-                    "SELECT 1 FROM users WHERE avatar_url = ?1 \
-                     UNION ALL SELECT 1 FROM group_alias WHERE avatar_url = ?1 LIMIT 1",
-                    libsql::params![key.clone()],
-                )
+                .query(AVATAR_KEY_REFERENCED_SQL, libsql::params![key.clone()])
                 .await?;
             rows.next().await?.is_some()
         };

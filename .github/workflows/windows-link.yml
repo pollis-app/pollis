@@ -42,6 +42,7 @@ on:
       - 'pollis-device-cert/**'
       - 'pollis-import/**'
       - 'pollis-libsql-connector/**'
+      - 'pollis-tls/**'
       - 'pollis-relay/**'
       - 'pollis-schema/**'
       - 'pollis-sqlcipher/**'
@@ -97,6 +98,7 @@ jobs:
               - 'pollis-device-cert/**'
               - 'pollis-import/**'
               - 'pollis-libsql-connector/**'
+              - 'pollis-tls/**'
               - 'pollis-relay/**'
               - 'pollis-schema/**'
               # The vendored SQLCipher amalgamation and its crypto provider

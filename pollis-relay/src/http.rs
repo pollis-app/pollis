@@ -27,6 +27,8 @@ static OVERLAY_CLIENT: Mutex<Option<(SocketAddr, reqwest::Client)>> = Mutex::new
 /// over building the client directly when you need to customize TLS roots etc.;
 /// [`http_client`] is the zero-config entry point.
 pub fn http_client_builder(overlay: Option<&OverlayHandle>) -> reqwest::ClientBuilder {
+    // reqwest builds its rustls config from the process-default provider (#2310).
+    crate::tls::ensure_crypto_provider();
     let mut builder = reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .read_timeout(READ_TIMEOUT);
@@ -130,20 +132,49 @@ mod alpn_tests {
 
     const NAME: &str = "ds.pollis.test";
 
+    fn server_config(chain: &crate::tls::IssuedChain) -> rustls::ServerConfig {
+        pollis_tls::server_config_builder()
+            .with_no_client_auth()
+            .with_single_cert(vec![chain.leaf_cert_der.clone()], chain.leaf_key_der.clone_key())
+            .expect("server cert")
+    }
+
+    /// The shared client offers hybrid X25519MLKEM768 (#2310): a server that
+    /// accepts nothing else still completes the handshake with it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_shared_client_offers_the_hybrid_group() {
+        let chain = crate::tls::generate_issued_chain(NAME).expect("test chain");
+        let mut hybrid_only = pollis_tls::provider();
+        hybrid_only.kx_groups = vec![pollis_tls::X25519MLKEM768];
+        let config = rustls::ServerConfig::builder_with_provider(Arc::new(hybrid_only))
+            .with_safe_default_protocol_versions()
+            .expect("versions")
+            .with_no_client_auth()
+            .with_single_cert(vec![chain.leaf_cert_der.clone()], chain.leaf_key_der.clone_key())
+            .expect("server cert");
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        tokio::spawn(async move {
+            let (sock, _) = listener.accept().await.expect("accept");
+            let tls = acceptor.accept(sock).await;
+            let group = tls.as_ref().ok().and_then(|t| t.get_ref().1.negotiated_key_exchange_group()).map(|g| g.name());
+            let _ = tx.send(group);
+        });
+        let ca = reqwest::Certificate::from_der(&chain.ca_der).expect("ca");
+        let _ = client(addr, ca).get(format!("https://{NAME}:{}/", addr.port())).send().await;
+        assert_eq!(rx.await.expect("server saw the handshake"), Some(rustls::NamedGroup::X25519MLKEM768));
+        assert!(pollis_tls::default_offers_hybrid());
+    }
+
     /// One TLS connection on a local port, offering `alpn`; reports what was negotiated and
     /// answers an HTTP/1.1 request when that is what it is.
     async fn serve_once(
         alpn: &[&[u8]],
     ) -> (std::net::SocketAddr, reqwest::Certificate, tokio::sync::oneshot::Receiver<Option<Vec<u8>>>) {
         let chain = crate::tls::generate_issued_chain(NAME).expect("test chain");
-        let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .expect("protocol versions")
-        .with_no_client_auth()
-        .with_single_cert(vec![chain.leaf_cert_der.clone()], chain.leaf_key_der)
-        .expect("server cert");
+        let mut config = server_config(&chain);
         config.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
         let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");

@@ -127,12 +127,13 @@ split cleanly:
 | **Welcome messages** | HPKE(X25519) | **YES** | `mls_welcome.welcome_data` is HPKE-sealed to the joiner's init key. Recorded now, opened later. |
 | **Voice frame key** | AES-128-GCM, derived via `MlsGroup::export_secret` (whitepaper §10.2) | **YES, transitively** | The voice key is exported from the MLS epoch secret. If the epoch secret falls to a broken X25519 tree, so does the voice key. AES-128 itself is only *weakened* by Grover (≈2⁶⁴ quantum work), not broken. |
 | **Account identity + device signatures** | ML-DSA-44 since #668 (`account_identity.rs`, `verify_device_cert` in `pollis-device-cert`); Ed25519 before it, and Ed25519 on classic-suite leaves until #669 retired that suite | **NO (for HNDL)** | A signature authenticates; it does not seal. A future CRQC that forges Ed25519 enables *active* impersonation *going forward*, but cannot retroactively decrypt anything. This row is why signatures were deferred — and, per §2.4, why "HNDL-exposed?" turned out to be the wrong question for the *long-lived-verifiability* assets (account keys, device certs, the transparency log). |
+| **Account identity seed handover** (device enrollment, both QR link directions, bot add-host) | Hybrid **X25519 + ML-KEM-768**, HKDF over both shared secrets and the full transcript, since #2314 (`seed_handover.rs`, whitepaper §5.1); X25519 alone before it, and still for a request from or an approval by an app that predates it | **YES — now hybrid** | The seed travels through the DS sealed to the new device's ephemeral keys. It is the root of device trust and the Vault, read-cursor and delete keys derive from it, so a recording opened later would be worth more than any one group's traffic. The new device commits to its ML-KEM key inside the id the approver already authenticates, so a DS cannot strip it to force the X25519-only format between current apps. |
 | **PIN-wrapped local keys** | Argon2id + XChaCha20-Poly1305 (whitepaper §3) | **NO** | Symmetric; local; never on-wire. Not harvestable. |
 | **SQLCipher DB** | AES-256-CBC + HMAC-SHA512 per page (whitepaper §7) | **NO (practically)** | Symmetric AES-256; Grover halves the security level to 128 bits, which is fine. Not asymmetric, not Shor-breakable. |
 | **Attachment keys** (#2109; files stored before it: the #1382 file key ring) | AES-256-GCM per file, the key derived from the plaintext digest that travels inside the MLS message; older files under a ring wrapped by a KEK from `MlsGroup::export_secret("pollis-file-kek")` (whitepaper §9.1) | **YES, transitively** | The file ciphertext is symmetric, but what opens it (the digest in the message, or the wrapped ring in `file_keystate`) is protected by the MLS epoch secret: recorded from a classic-suite epoch, it falls with that epoch's X25519 tree. Under the hybrid suite it does not. Identical files share one object, so its name also lets anyone holding the file test whether it is stored, independent of the suite. |
 | **Account-key handover (device enrollment approval, QR device link)** | Ephemeral X25519 ECDH → HKDF-SHA256 → AES-256-GCM wrapping the 32-byte ML-DSA-44 account seed, relayed through the DS (whitepaper §5.1) | **YES** | Outside MLS, so the hybrid suite does not cover it. The seed is the account's root of trust and the Vault, read-cursor and delete-capability keys derive from it. Status: classical X25519 today; moving to the hybrid ML-KEM-768 + X25519 construction that history transfer already uses. |
 | **Device-to-device history transfer** (#1735) | Hybrid ML-KEM-768 + X25519 → HKDF-SHA256 → XChaCha20-Poly1305 (`history_transfer/crypto.rs`) | **NO** | Hybrid: the session key needs both shared secrets, so a broken X25519 alone opens nothing. |
-| **Client transport (TLS: DS, R2, relay overlay, LiveKit signalling)** | TLS 1.3 via rustls with the `ring` provider: X25519 / P-256 / P-384 key exchange only | **YES, metadata only** | Message content inside is MLS (hybrid), so it is not exposed. What TLS alone protects is: session bearers, request metadata (conversation ids, membership, timing), presigned URLs and the account-key handover blobs above. Status: classical today; hybrid `X25519MLKEM768` key exchange for client connections is planned (needs a rustls provider that offers it). |
+| **Transport (TLS: DS, R2, relay overlay, LiveKit signalling, DS → Turso)** | TLS 1.3 with hybrid **X25519MLKEM768** key exchange (#2310, `pollis-tls`) | **NO** | Outside the MLS protocol, but closed on its own: every rustls config in the workspace offers the hybrid first, and every endpoint the apps and the DS dial negotiates it (`pollis-tls/tests/live.rs`). |
 
 **Conclusion:** the crown jewel is the **HPKE/DHKEM key agreement inside MLS.** That —
 and only that — is what this design makes hybrid. Everything symmetric is already at
@@ -367,10 +368,14 @@ migration that cannot claim a target-suite KeyPackage for every roster device ab
   Ed25519 key itself is *not* gone — it is still generated, published to
   `user_device.mls_signature_pub` and bound by the v2 device cert, because the scheme is
   what decides whether a stored key can verify a leaf persisted under an older code point.
-- The **relay directory** signing key (`POLLIS_OVERLAY_DIRECTORY_KEY`,
+- ~~The **relay directory** signing key (`POLLIS_OVERLAY_DIRECTORY_KEY`,
   `pollis-core/src/net/directory.rs`). The signed directory artifact is produced by a Node
-  Lambda and `node:crypto` has no ML-DSA, so this one cannot move until its signer can.
-  (The relay *handshake* itself did move — the device signs it with its ML-DSA-44 key.)
+  Lambda and `node:crypto` has no ML-DSA, so this one cannot move until its signer can.~~
+  **#2308: dual-signed.** `node:crypto` gained ML-DSA (Node 24.7), so the reconciler signs
+  the directory and the revocation list with ML-DSA-44 as well as Ed25519
+  (`pollis-relay/src/envelope.rs`), and a client or relay built with
+  `POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY` requires both. (The relay *handshake* itself moved
+  under #668 — the device signs it with its ML-DSA-44 key.)
 
 With that, the §6 headline changes: authentication *is* post-quantum now, on every path
 except the two listed above. §6 states the new scope.
@@ -970,8 +975,11 @@ before anything reaches CI or the fleet.
   landed: (a) the classic suite `0x0001`, whose leaves signed Ed25519 — so any group not
   yet migrated was still classically authenticated; (b) the relay **directory** signing key
   (`POLLIS_OVERLAY_DIRECTORY_KEY`), which stays Ed25519 because its signer is a Node
-  Lambda and `node:crypto` has no ML-DSA. **#669 closed (a)** by retiring the suite: every
-  MLS leaf in existence is now ML-DSA-44. (b) remains the one live Ed25519 surface.
+  Lambda and `node:crypto` had no ML-DSA. **#669 closed (a)** by retiring the suite: every
+  MLS leaf in existence is now ML-DSA-44. **#2308 closed (b)** for clients built with the
+  directory's ML-DSA-44 key: the directory and revocation list carry both signatures and such
+  a client requires both. The full list of what is still classical, and the plan if classical
+  signatures must go, is `docs/security/classical-signatures.md`.
 - **It does not retroactively protect already-sent classic traffic.** Everything sent
   before a group migrates was sealed with X25519 and is, in principle, harvestable. The
   migration caps the *future* harvest window; it cannot un-harvest the past. This is
@@ -1039,6 +1047,14 @@ replays a `0x0052` group recorded by 0.7 (`pollis-core/tests/fixtures/hpke_golde
 HPKE seal/open and export too. **Upstream `main` does not
 enable that feature**, so the eventual rev bump has a second wire break to plan for besides
 code-point churn: that test fails until it is handled as a migration.
+
+**Amended by #2337:** `openmls` itself is now an in-tree copy too (`patches/openmls`): the
+crate at the same rev with upstream's later security-fix commits applied, rather than a move
+to upstream `main` (0.10, with API changes). The fixes change only decoding and tree/ratchet
+bookkeeping, not any encoding or stored-state shape; `patches/openmls/Cargo.toml` lists each
+commit and how to verify the copy, and
+`pollis-core/src/commands/mls/tests_upstream_fixes.rs` holds a regression test per fix plus
+the two-build interop check. The other openmls crates stay on the rev.
 
 ### 7.1 What the pinned tree can already do (as of #454; see the amendment above)
 
@@ -1135,6 +1151,32 @@ moved and no group was stranded on `0x004D`. Once hybrid groups actually exist i
 fleet, that shortcut is gone: the next code-point change **is** a generation migration, and
 `welcome_ciphersuite` returning `None` for an unimplemented code point means "cannot join",
 never "fall back to classic". Do not read #668's in-place edit as a precedent.
+
+#### Moving to a registered code point (#2307)
+
+**Where it stands (2026-12-03).** The IANA MLS registry still lists no post-quantum suite.
+`draft-ietf-mls-pq-ciphersuites-08` (November 2026) proposes `0x0020` for
+`MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`, the suite Pollis runs as
+`0x0052`; until IANA assigns it, any number can still move. `scripts/openmls-upstream-check.mjs`
+(monthly, `.github/workflows/openmls-upstream.yml`, report-only) watches the registry for
+that suite name and the draft for a new revision, and flags both.
+
+**The plan, once IANA registers it.**
+1. Check the registered suite is byte-for-byte what `0x0052` does: KEM combiner and its
+   HPKE `DeriveKeyPair` (the copy pins hpke-rs 0.7's derivation, see
+   `patches/openmls-rust-crypto/Cargo.toml`), AEAD, hash, and ML-DSA-44 with an empty
+   context. If anything differs it is a new suite, not a renumbering.
+2. Move the openmls pin to a rev that implements it, as a migration (above), with the
+   hpke golden tests (`hpke_golden_group_from_hpke_rs_0_7_replays`) extended to it.
+3. Ship clients that can **join** the new code point (Welcome and KeyPackages) before any
+   group is born on it, exactly as §3.3 gated classic → hybrid: KeyPackages for both code
+   points are published, and births stay on `0x0052` until the oldest store build accepts
+   the new one.
+4. Then flip `CS_PQ` and let `migrate_to_current_suite_if_due` move every group by
+   successor generation (whitepaper §6.10): no member is stranded, history already
+   decrypted stays, and the DS orders `(conversation_id, generation, epoch)` as today.
+5. Retire `0x0052` births and KeyPackages once every lineage has moved; keep the read path
+   for persisted groups as #669 did for `0x0001`.
 
 ### 7.5 In-tree work (our side), verified against `origin/main`
 
@@ -1456,12 +1498,12 @@ For anyone reading this document as a statement of *current* fact rather than as
 | Account identity key | Ed25519 | **ML-DSA-44** (private key is still a 32-byte seed) |
 | DS request auth | Ed25519 over `mls_signature_pub`, 88 b64 chars | **ML-DSA-44** over `mls_signature_pub_pq`, ~3228 b64 chars |
 | Transparency-log STH | Ed25519, `sth:v1*` contexts | **ML-DSA-44**, `sth:v2` / `sth:v2:account-keys` / `sth:v2:binaries` |
-| Relay directory key | Ed25519 | **unchanged** — the signer is a Node Lambda and `node:crypto` has no ML-DSA |
+| Relay directory key | Ed25519 | **Ed25519 + ML-DSA-44** (#2308): both signatures on every envelope; a build pinning the ML-DSA key requires both |
 | Turso schema | `000010` (KP `ciphersuite`, `user_device.pq_capable`) | + `000011_device_pq_signature_pub.sql` (`user_device.mls_signature_pub_pq`, nullable) |
 
 Honest scope, restated: **post-quantum confidentiality** for message content (hybrid
 X25519 + ML-KEM-768 KEM) **and post-quantum authenticity** for identity, device certs and
-the transparency log (ML-DSA-44) — with the relay directory key still Ed25519, no fix for
+the transparency log (ML-DSA-44), the relay directory dual-signed (#2308), no fix for
 metadata or endpoint compromise, and no retroactive protection of already-sent classic
 traffic or already-signed Ed25519 history (§6). Retiring the classic suite does not change
 that last clause: a migration is forward-only, and traffic sealed under a retired suite

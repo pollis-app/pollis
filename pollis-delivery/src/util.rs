@@ -141,6 +141,7 @@ fn http_client() -> reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT
         .get_or_init(|| {
+            pollis_tls::install_default();
             reqwest::Client::builder()
                 .connect_timeout(std::time::Duration::from_secs(5))
                 .build()
@@ -211,6 +212,7 @@ pub fn livekit_probe_get(url: &str) -> reqwest::RequestBuilder {
 }
 
 fn build_livekit_client(pooled: bool) -> reqwest::Client {
+    pollis_tls::install_default();
     let builder = reqwest::Client::builder()
         .connect_timeout(LIVEKIT_CONNECT_TIMEOUT)
         // Probes a connection the network silently dropped, so it errors

@@ -206,6 +206,9 @@ impl AppState {
 
     /// Build AppState from parts; tests inject an [`InMemoryKeystore`].
     pub fn new_with_parts(config: Config, keystore: Arc<dyn Keystore>) -> Self {
+        // Before any client exists: reqwest and LiveKit's websocket build their rustls
+        // config from the process-default provider, which must carry the hybrid group (#2310).
+        pollis_relay::tls::ensure_crypto_provider();
         Self {
             config,
             local_db: Arc::new(Mutex::new(None)),

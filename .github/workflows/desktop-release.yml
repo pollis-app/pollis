@@ -5,7 +5,8 @@ name: Desktop Release (Tauri)
 # git push --tags`) runs the full ceremony: signed macOS DMG/ZIP, Azure
 # Trusted-Signed Windows NSIS, Linux AppImage/.deb/.rpm, R2 upload, GitHub
 # release, AUR push, install.sh + latest.json refresh, and the Tauri-format
-# `cdn.pollis.com/releases/update-*.json` updater manifests (minisign-signed).
+# `cdn.pollis.com/releases/update-*.json` updater manifests (minisign-signed,
+# published once the release is in the binaries transparency log, #2315).
 #
 # This is the ONLY workflow in the repo that triggers on a `v*` tag — the
 # Electron pipeline was removed along with the rest of the Electron shell, so a
@@ -126,6 +127,9 @@ jobs:
           # pin this key). Absent → the app builds fine and the overlay is inert.
           echo "POLLIS_OVERLAY_DIRECTORY_URL=${{ secrets.POLLIS_OVERLAY_DIRECTORY_URL }}" >> $GITHUB_ENV
           echo "POLLIS_OVERLAY_DIRECTORY_KEY=${{ secrets.POLLIS_OVERLAY_DIRECTORY_KEY }}" >> $GITHUB_ENV
+          # #2308: the ML-DSA-44 key that also signs the directory and revocation list.
+          # Set, the client requires both signatures; unset, Ed25519 only as before.
+          echo "POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY=${{ secrets.POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY }}" >> $GITHUB_ENV
 
       # webrtc-audio-processing-sys (vendored): meson + ninja drive the C++
       # build, clang/cmake are already on macOS GitHub runners.
@@ -322,6 +326,9 @@ jobs:
           # pin this key). Absent → the app builds fine and the overlay is inert.
           echo "POLLIS_OVERLAY_DIRECTORY_URL=${{ secrets.POLLIS_OVERLAY_DIRECTORY_URL }}" >> $GITHUB_ENV
           echo "POLLIS_OVERLAY_DIRECTORY_KEY=${{ secrets.POLLIS_OVERLAY_DIRECTORY_KEY }}" >> $GITHUB_ENV
+          # #2308: the ML-DSA-44 key that also signs the directory and revocation list.
+          # Set, the client requires both signatures; unset, Ed25519 only as before.
+          echo "POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY=${{ secrets.POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY }}" >> $GITHUB_ENV
 
       - name: Install dependencies
         run: pnpm install
@@ -743,6 +750,9 @@ jobs:
           # pin this key). Absent → the app builds fine and the overlay is inert.
           echo "POLLIS_OVERLAY_DIRECTORY_URL=${{ secrets.POLLIS_OVERLAY_DIRECTORY_URL }}" >> $GITHUB_ENV
           echo "POLLIS_OVERLAY_DIRECTORY_KEY=${{ secrets.POLLIS_OVERLAY_DIRECTORY_KEY }}" >> $GITHUB_ENV
+          # #2308: the ML-DSA-44 key that also signs the directory and revocation list.
+          # Set, the client requires both signatures; unset, Ed25519 only as before.
+          echo "POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY=${{ secrets.POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY }}" >> $GITHUB_ENV
 
       # --frozen-lockfile: fail (don't silently re-resolve) if pnpm-lock.yaml
       # drifted — the Linux payload is the reproducible unit, so its JS inputs
@@ -1003,6 +1013,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: write
+    # The CHANGELOG entry, for the update manifests `publish-update-manifests` writes.
+    outputs:
+      release_notes: ${{ steps.release_notes.outputs.section }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1129,104 +1142,6 @@ jobs:
             echo "${DELIM}"
           } >> "$GITHUB_OUTPUT"
 
-      # Tauri's updater resolves the configured endpoint URL with the
-      # current binary's bundle_type before fetching, so each bundle type
-      # gets its own manifest (URL + signature must match the bytes the
-      # client will actually try to install). The legacy `update.json` is
-      # kept as a fallback for clients shipped before the templated
-      # endpoint was added (it points to the AppImage).
-      - name: Publish per-bundle update manifests to R2
-        run: |
-          VERSION="${GITHUB_REF_NAME}"
-          VERSION_NUM="${VERSION#v}"
-          ENDPOINT="https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"
-          CDN="https://cdn.pollis.com/releases/${VERSION}"
-          PUB_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-
-          # Read signatures from artifact files
-          MAC_SIG=$(find artifacts/pollis-macos -name "*.tar.gz.sig" -exec cat {} \; | head -1)
-          WIN_SIG=$(find artifacts/pollis-windows -name "*.exe.sig" -exec cat {} \; | head -1)
-          LINUX_SIG=$(find artifacts/pollis-linux -name "*.AppImage.sig" -exec cat {} \; | head -1)
-          DEB_SIG=$(find artifacts/pollis-linux -name "*.deb.sig" -exec cat {} \; | head -1)
-          RPM_SIG=$(find artifacts/pollis-linux -name "*.rpm.sig" -exec cat {} \; | head -1)
-          # Fail rather than publish a deb/rpm manifest that cannot verify.
-          for v in MAC_SIG WIN_SIG LINUX_SIG DEB_SIG RPM_SIG; do
-            if [ -z "${!v}" ]; then
-              echo "::error::${v} is empty — the bundler did not sign that updater artifact"
-              exit 1
-            fi
-          done
-
-          # Find the actual filenames for the updater bundles
-          MAC_TAR=$(find artifacts/pollis-macos -name "*.tar.gz" -exec basename {} \; | head -1)
-          WIN_EXE=$(find artifacts/pollis-windows -name "*.exe" -exec basename {} \; | head -1)
-          LINUX_APPIMAGE=$(find artifacts/pollis-linux -name "*.AppImage" -exec basename {} \; | head -1)
-
-          # The .deb/.rpm were uploaded under these names by "Upload installers to R2";
-          # the minisign signature covers the bytes, not the file name.
-          LINUX_DEB="pollis-${VERSION}-linux.deb"
-          LINUX_RPM="pollis-${VERSION}-linux.rpm"
-
-          # Helper: emit a single-platform manifest. Tauri only reads the
-          # platform key matching the client's target/arch; the others are
-          # ignored, but we keep them so the file can also be read by
-          # tooling that's looking for cross-platform info. The Linux entry is
-          # the package the client's own bundle type installs: $2/$3.
-          # `notes` is this release's CHANGELOG entry (#1916), the standard Tauri
-          # updater field; it is left out entirely when there is no entry.
-          emit_manifest() {
-            local out="$1"
-            local linux_file="${2:-$LINUX_APPIMAGE}"
-            local linux_sig="${3:-$LINUX_SIG}"
-            jq -n \
-              --arg version "$VERSION_NUM" \
-              --arg pub_date "$PUB_DATE" \
-              --arg notes "${RELEASE_NOTES:-}" \
-              --arg mac_url "${CDN}/${MAC_TAR}" \
-              --arg mac_sig "$MAC_SIG" \
-              --arg win_url "${CDN}/${WIN_EXE}" \
-              --arg win_sig "$WIN_SIG" \
-              --arg linux_url "${CDN}/${linux_file}" \
-              --arg linux_sig "$linux_sig" \
-              '{
-                version: $version,
-                pub_date: $pub_date,
-                platforms: {
-                  "darwin-aarch64": { url: $mac_url, signature: $mac_sig },
-                  "windows-x86_64": { url: $win_url, signature: $win_sig },
-                  "linux-x86_64": { url: $linux_url, signature: $linux_sig }
-                }
-              } + (if $notes == "" then {} else { notes: $notes } end)' > "$out"
-          }
-
-          # Per-bundle manifests. A .deb/.rpm client's updater refuses any
-          # payload that is not its own package type ("invalid updater binary
-          # format", #1758), so each gets the matching signed package and
-          # installs it with `pkexec dpkg -i` / `pkexec rpm -U`. AUR installs
-          # (a repacked .deb on Arch) never self-update: the install-kind
-          # guard routes them to their package manager.
-          emit_manifest update-appimage.json
-          emit_manifest update-deb.json "$LINUX_DEB" "$DEB_SIG"
-          emit_manifest update-rpm.json "$LINUX_RPM" "$RPM_SIG"
-          emit_manifest update-app.json
-          emit_manifest update-nsis.json
-          # Legacy single-manifest endpoint, still hit by clients shipped
-          # before the templated `update-{{bundle_type}}.json` endpoint.
-          emit_manifest update.json
-
-          for f in update-appimage.json update-deb.json update-rpm.json update-app.json update-nsis.json update.json; do
-            aws s3 cp "$f" "s3://pollis/releases/$f" \
-              --endpoint-url "${ENDPOINT}" \
-              --content-type "application/json" \
-              --cache-control "no-cache"
-          done
-        env:
-          RELEASE_NOTES: ${{ steps.release_notes.outputs.section }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_KEY }}
-          AWS_DEFAULT_REGION: auto
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
       - name: Publish latest.json to R2
         run: |
           VERSION="${GITHUB_REF_NAME}"
@@ -1342,6 +1257,7 @@ jobs:
         with:
           files: |
             artifacts/pollis-macos/**/*.dmg
+            artifacts/pollis-macos/**/*.app.tar.gz
             artifacts/pollis-windows/**/*.exe
             artifacts/pollis-linux/**/*.AppImage
             artifacts/pollis-linux/**/*.deb
@@ -1429,13 +1345,13 @@ jobs:
   # Pollis GitHub Actions identity and recorded in the PUBLIC Rekor log, with NO
   # Pollis-held key on the verification path.
   #
-  # This is an ADDITIONAL, OPTIONAL layer: it NEVER gates install or auto-update.
+  # This is an ADDITIONAL, OPTIONAL layer: no client checks it before installing.
   # The minisign updater flow (update-*.json + .sig, Tauri updater) and OS
   # code-signing are untouched — provenance only adds a non-Pollis anchor. Like
-  # `attest-and-log` it `needs: [release]`, so the installers, updater manifests,
-  # latest.json and GitHub release are already out by the time it runs; a failure
-  # here therefore CANNOT corrupt a shipped release — provenance just lags a
-  # release until the next successful run.
+  # `attest-and-log` it `needs: [release]`, so the installers, latest.json and
+  # GitHub release are already out by the time it runs; a failure here therefore
+  # CANNOT corrupt a shipped release. It does delay the desktop update manifests,
+  # which wait for attest-and-log (which needs this job, #877) since #2315.
   provenance:
     needs: [release]
     runs-on: ubuntu-latest
@@ -1594,10 +1510,12 @@ jobs:
   # build and publish the /v1/binaries tree.
   #
   # Ordering & failure isolation: this `needs: [release]`, so by the time it
-  # runs the installers, updater manifests, latest.json and GitHub release are
-  # already out. A failure here therefore CANNOT corrupt a shipped release — it
-  # only means the binaries tree lags one release until the next successful run.
-  # It is logged loudly, never silently swallowed, and the release stands.
+  # runs the installers, latest.json and GitHub release are already out. A
+  # failure here therefore CANNOT corrupt a shipped release. Since #2315 it does
+  # hold back the desktop UPDATE MANIFESTS (`publish-update-manifests` waits for
+  # this job and for the published tree), because the app installs only logged
+  # updates: until this succeeds, clients stay on the previous release. It is
+  # logged loudly, never silently swallowed, and the release stands.
   #
   # It ALSO `needs: [provenance]` (#877). Every leaf this job writes stamps a
   # `provenance_uri` pointing at the artifact's SLSA attestation on the CDN, and
@@ -1777,3 +1695,148 @@ jobs:
           set -euo pipefail
           gh workflow run transparency-publish.yml --repo "$GITHUB_REPOSITORY"
           echo "dispatched transparency-publish; the binaries tree will carry ${GITHUB_REF_NAME} shortly"
+
+  # The desktop update manifests (`update-*.json`), published only once the
+  # release is in the PUBLISHED binaries transparency log (#2315).
+  #
+  # The desktop app installs an update only when the downloaded file is a logged
+  # artifact of that release, checked against the log's pinned ML-DSA key
+  # (pollis-core `verify_update_artifact`, fail-closed). A manifest that pointed
+  # at the release before the log did would offer every client an update it then
+  # refuses. So the manifests wait for attest-and-log (which merges the leaves and
+  # dispatches transparency-publish) and then for the published tree itself.
+  #
+  # Everything users download by hand (installers, latest.json, install.sh, the
+  # GitHub release, AUR) still goes out in `release`, as before; only the
+  # auto-update offer waits, typically ~30 min. Clients shipped before #2315 read
+  # the same manifests and simply see the update that much later.
+  #
+  # If attest-and-log or transparency-publish fails, this job fails after its
+  # wait and NO manifest moves: every client stays on the previous release, which
+  # is safe. Recovery: fix the cause (re-run provenance / attest-and-log, or
+  # dispatch transparency-publish), then "Re-run failed jobs" on this workflow
+  # run. attest-and-log is idempotent (a tag already accumulated is a no-op).
+  publish-update-manifests:
+    needs: [release, attest-and-log]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+
+      # Exactly the files the manifests below point at: the macOS updater
+      # tarball, the NSIS installer, and the three Linux packages.
+      - name: Wait for the release's updater artifacts in the published log
+        run: |
+          set -euo pipefail
+          ./scripts/wait-for-logged-release.sh "${GITHUB_REF_NAME}" \
+            "$(find artifacts/pollis-macos   -name '*.app.tar.gz' | head -1)" \
+            "$(find artifacts/pollis-windows -name '*.exe'        | head -1)" \
+            "$(find artifacts/pollis-linux   -name '*.AppImage'   | head -1)" \
+            "$(find artifacts/pollis-linux   -name '*.deb'        | head -1)" \
+            "$(find artifacts/pollis-linux   -name '*.rpm'        | head -1)"
+
+      # Tauri's updater resolves the configured endpoint URL with the
+      # current binary's bundle_type before fetching, so each bundle type
+      # gets its own manifest (URL + signature must match the bytes the
+      # client will actually try to install). The legacy `update.json` is
+      # kept as a fallback for clients shipped before the templated
+      # endpoint was added (it points to the AppImage).
+      - name: Publish per-bundle update manifests to R2
+        run: |
+          VERSION="${GITHUB_REF_NAME}"
+          VERSION_NUM="${VERSION#v}"
+          ENDPOINT="https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          CDN="https://cdn.pollis.com/releases/${VERSION}"
+          PUB_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          # Read signatures from artifact files
+          MAC_SIG=$(find artifacts/pollis-macos -name "*.tar.gz.sig" -exec cat {} \; | head -1)
+          WIN_SIG=$(find artifacts/pollis-windows -name "*.exe.sig" -exec cat {} \; | head -1)
+          LINUX_SIG=$(find artifacts/pollis-linux -name "*.AppImage.sig" -exec cat {} \; | head -1)
+          DEB_SIG=$(find artifacts/pollis-linux -name "*.deb.sig" -exec cat {} \; | head -1)
+          RPM_SIG=$(find artifacts/pollis-linux -name "*.rpm.sig" -exec cat {} \; | head -1)
+          # Fail rather than publish a deb/rpm manifest that cannot verify.
+          for v in MAC_SIG WIN_SIG LINUX_SIG DEB_SIG RPM_SIG; do
+            if [ -z "${!v}" ]; then
+              echo "::error::${v} is empty — the bundler did not sign that updater artifact"
+              exit 1
+            fi
+          done
+
+          # Find the actual filenames for the updater bundles
+          MAC_TAR=$(find artifacts/pollis-macos -name "*.tar.gz" -exec basename {} \; | head -1)
+          WIN_EXE=$(find artifacts/pollis-windows -name "*.exe" -exec basename {} \; | head -1)
+          LINUX_APPIMAGE=$(find artifacts/pollis-linux -name "*.AppImage" -exec basename {} \; | head -1)
+
+          # The .deb/.rpm were uploaded under these names by "Upload installers to R2";
+          # the minisign signature covers the bytes, not the file name.
+          LINUX_DEB="pollis-${VERSION}-linux.deb"
+          LINUX_RPM="pollis-${VERSION}-linux.rpm"
+
+          # Helper: emit a single-platform manifest. Tauri only reads the
+          # platform key matching the client's target/arch; the others are
+          # ignored, but we keep them so the file can also be read by
+          # tooling that's looking for cross-platform info. The Linux entry is
+          # the package the client's own bundle type installs: $2/$3.
+          # `notes` is this release's CHANGELOG entry (#1916), the standard Tauri
+          # updater field; it is left out entirely when there is no entry.
+          emit_manifest() {
+            local out="$1"
+            local linux_file="${2:-$LINUX_APPIMAGE}"
+            local linux_sig="${3:-$LINUX_SIG}"
+            jq -n \
+              --arg version "$VERSION_NUM" \
+              --arg pub_date "$PUB_DATE" \
+              --arg notes "${RELEASE_NOTES:-}" \
+              --arg mac_url "${CDN}/${MAC_TAR}" \
+              --arg mac_sig "$MAC_SIG" \
+              --arg win_url "${CDN}/${WIN_EXE}" \
+              --arg win_sig "$WIN_SIG" \
+              --arg linux_url "${CDN}/${linux_file}" \
+              --arg linux_sig "$linux_sig" \
+              '{
+                version: $version,
+                pub_date: $pub_date,
+                platforms: {
+                  "darwin-aarch64": { url: $mac_url, signature: $mac_sig },
+                  "windows-x86_64": { url: $win_url, signature: $win_sig },
+                  "linux-x86_64": { url: $linux_url, signature: $linux_sig }
+                }
+              } + (if $notes == "" then {} else { notes: $notes } end)' > "$out"
+          }
+
+          # Per-bundle manifests. A .deb/.rpm client's updater refuses any
+          # payload that is not its own package type ("invalid updater binary
+          # format", #1758), so each gets the matching signed package and
+          # installs it with `pkexec dpkg -i` / `pkexec rpm -U`. AUR installs
+          # (a repacked .deb on Arch) never self-update: the install-kind
+          # guard routes them to their package manager.
+          emit_manifest update-appimage.json
+          emit_manifest update-deb.json "$LINUX_DEB" "$DEB_SIG"
+          emit_manifest update-rpm.json "$LINUX_RPM" "$RPM_SIG"
+          emit_manifest update-app.json
+          emit_manifest update-nsis.json
+          # Legacy single-manifest endpoint, still hit by clients shipped
+          # before the templated `update-{{bundle_type}}.json` endpoint.
+          emit_manifest update.json
+
+          for f in update-appimage.json update-deb.json update-rpm.json update-app.json update-nsis.json update.json; do
+            aws s3 cp "$f" "s3://pollis/releases/$f" \
+              --endpoint-url "${ENDPOINT}" \
+              --content-type "application/json" \
+              --cache-control "no-cache"
+          done
+        env:
+          RELEASE_NOTES: ${{ needs.release.outputs.release_notes }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_KEY }}
+          AWS_DEFAULT_REGION: auto
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -96,6 +96,8 @@ fn http() -> &'static reqwest::Client {
 }
 
 fn build_http() -> reqwest::Client {
+    // reqwest reads the process-default rustls provider (#2310).
+    pollis_tls::install_default();
     reqwest::Client::builder()
         .timeout(FETCH_TIMEOUT)
         .https_only(true)

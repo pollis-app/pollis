@@ -38,7 +38,7 @@ pub async fn boot(state: &Arc<AppState>) -> Result<Boot> {
 
 /// Step 1 of signup: ask the Delivery Service to send an OTP to `email`.
 pub async fn request_otp(state: &Arc<AppState>, email: &str) -> Result<()> {
-    auth::request_otp(state, email.to_string()).await?;
+    auth::request_otp(state, email.to_string(), None).await?;
     Ok(())
 }
 

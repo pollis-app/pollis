@@ -1206,7 +1206,8 @@ unreported-disables-Tier-1) — a violation is a fuzzer crash.
 
 Since #1537 six stateful and untrusted-input targets sit beside them
 (`mls_delivery`, `decrypt_untrusted`, `framing`, `ds_bodies`, `sealing_order`,
-`outbox`; table in `fuzz/README.md`). They reach pollis-core through the
+`outbox`; table in `fuzz/README.md`; later `history_transfer_chunk`, and
+`seed_handover` for the hybrid account-seed handover, #2314). They reach pollis-core through the
 `fuzzing` feature's `commands::{messages,mls}::fuzz_surface`, which wraps the
 production functions without copying them. `mls_delivery` is the model-based one: real openmls
 groups on pollis-core's provider and decryptor, a model DS with the epoch gate,
@@ -1238,7 +1239,8 @@ builds one `fuzz_surface::Outbox` per thread and `reset()`s it per input, which
 workspace does not inherit the root's `[patch.crates-io]` openmls git pin, so it
 carries its own copy in `fuzz/Cargo.toml` — without it, resolution falls back to
 registry openmls, which lacks the PQ-ciphersuites feature and the crate does not
-build. `fuzz-check.sh` refuses to run if the two revs differ; bump both together.
+build. `fuzz-check.sh` refuses to run if the two revs differ, or if either stops patching
+`openmls` to the in-tree copy `patches/openmls` (#2337); bump both together.
 
 **Scheduled since #1042** (`fuzz.yml`): weekly Monday soak — unlimited runs,
 10 min per target, then the `FUZZ_MUTANT=1` teeth pass — on a pinned nightly, with

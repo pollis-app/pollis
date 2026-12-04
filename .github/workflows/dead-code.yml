@@ -168,7 +168,7 @@ jobs:
             echo '```'
             cargo +nightly udeps --all-targets --no-default-features \
               -p pollis-core -p pollis-api -p pollis-delivery -p pollis-relay \
-              -p pollis-schema -p pollis-device-cert -p pollis-libsql-connector 2>&1 \
+              -p pollis-schema -p pollis-device-cert -p pollis-libsql-connector -p pollis-tls 2>&1 \
               | sed -n '/^unused dependencies:/,$p' || true
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"

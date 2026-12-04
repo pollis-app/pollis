@@ -640,7 +640,7 @@ pub(crate) async fn sweep_current_epoch(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
     let conn = db.conn();
     // The epoch the staged commit leaves. The run's own load (inside its transaction) decrypts.
     let Ok(at) = crate::commands::mls::MlsDecryptor::open(conn, mls_group_id).map(|d| d.lineage())
@@ -854,7 +854,7 @@ async fn ingest_group_envelopes_interleaved(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         for (ci, (cid, envs)) in per_conv.iter().enumerate() {
             for (ei, (env_id, _, _, _, target_id, _, env_type, env_seq)) in envs.iter().enumerate() {
                 if env_type != "delete" {
@@ -945,7 +945,7 @@ async fn ingest_group_envelopes_interleaved(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         record_losses(
             db.conn(),
             mls_group_id,

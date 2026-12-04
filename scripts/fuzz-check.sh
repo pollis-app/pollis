@@ -19,7 +19,7 @@ set -euo pipefail
 
 # Nightly toolchain to use. Overridable; defaults to the rustup `nightly` channel.
 NIGHTLY="${NIGHTLY:-nightly}"
-TARGETS=(next_watermark classify resolve may_rejoin prune_floor framing sealing_order ds_bodies outbox decrypt_untrusted mls_delivery history_transfer_chunk pq_mldsa_diff pq_mlkem_diff)
+TARGETS=(next_watermark classify resolve may_rejoin prune_floor framing sealing_order ds_bodies outbox decrypt_untrusted mls_delivery history_transfer_chunk seed_handover pq_mldsa_diff pq_mlkem_diff)
 if [[ -n "${FUZZ_TARGETS:-}" ]]; then
   read -ra TARGETS <<< "$FUZZ_TARGETS"
 fi
@@ -67,6 +67,12 @@ if [[ "$root_revs" != "$fuzz_revs" ]]; then
   echo "openmls pin drift: fuzz/Cargo.toml's [patch.crates-io] rev does not match the root Cargo.toml's." >&2
   echo "root: $root_revs" >&2
   echo "fuzz: $fuzz_revs" >&2
+  exit 1
+fi
+# openmls itself is the patched copy in patches/openmls (#2337), in both.
+if ! grep -qE '^openmls = \{ path = "patches/openmls" \}' "$repo_root/Cargo.toml" \
+  || ! grep -qE '^openmls = \{ path = "\.\./patches/openmls" \}' Cargo.toml; then
+  echo "openmls pin drift: the root and fuzz/ Cargo.toml must both patch openmls to patches/openmls." >&2
   exit 1
 fi
 

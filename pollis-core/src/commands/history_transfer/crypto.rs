@@ -70,7 +70,7 @@ pub(crate) fn receiver_keys() -> ReceiverKeys {
     ReceiverKeys { secret, x25519_pub, mlkem_pub }
 }
 
-fn receiver_publics(secret: &[u8]) -> Result<([u8; X25519_LEN], Vec<u8>), CryptoError> {
+pub(crate) fn receiver_publics(secret: &[u8]) -> Result<([u8; X25519_LEN], Vec<u8>), CryptoError> {
     if secret.len() != KEM_SECRET_LEN {
         return Err(CryptoError::Length);
     }

@@ -50,6 +50,11 @@ pub struct EnrollmentRequestBody {
     /// New device's ephemeral X25519 public key, base64 (STANDARD). The private
     /// half never leaves the requesting device.
     pub new_device_ephemeral_pub: String,
+    /// New device's ephemeral ML-KEM-768 encapsulation key, base64 (STANDARD),
+    /// 1184 bytes (#2314). Set by every client that advertises it in `request_id`;
+    /// absent from older clients, and ignored by a DS that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_device_kem_pub: Option<String>,
     pub verification_code: String,
     pub created_at: String,
     pub expires_at: String,

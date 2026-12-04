@@ -13,6 +13,7 @@ import { useUserProfile, useUpdateProfile, useUpdateAvatar, useUserAvatar, userQ
 import { TextInput } from "../components/ui/TextInput";
 import { Button } from "../components/ui/Button";
 import { invoke, readFile } from "../bridge";
+import { activeLocale } from "../utils/format";
 import { EmptyState } from "../components/ui/EmptyState";
 import { isValidUsername } from "../utils/username";
 import { GroupAliasesSection } from "../components/Profile/GroupAliasesSection";
@@ -194,7 +195,7 @@ export const SettingsPage: React.FC = observer(() => {
     setEmailChangePending(true);
     setEmailChangeError(null);
     try {
-      await invoke("request_email_change_otp", { userId: currentUser.id, newEmail: target });
+      await invoke("request_email_change_otp", { userId: currentUser.id, newEmail: target, lang: activeLocale() });
       setEmailChangeStep("verify");
     } catch (err) {
       setEmailChangeError(errorMessage(err));
@@ -221,6 +222,7 @@ export const SettingsPage: React.FC = observer(() => {
         newEmail: pendingNewEmail.trim(),
         code: emailOtpCode.trim(),
         currentCode: currentEmailOtpCode.trim(),
+        lang: activeLocale(),
       });
       // The email comes from `appStore.currentUser`, so update the store and the cached profile.
       const changedTo = pendingNewEmail.trim();

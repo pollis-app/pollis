@@ -22,11 +22,10 @@
 //!
 //! Protocol and threat model: `docs/history-transfer-design.md`.
 
+use crate::error::Refusal;
 use axum::{
     extract::State,
-    http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use libsql::Connection;
 
@@ -102,20 +101,16 @@ fn respond<B: pollis_api::DsRequest>(outcome: Outcome<B::Response>) -> Response 
     match outcome {
         Outcome::Ok(body) | Outcome::Unchanged(body) => ok_response::<B>(body),
         Outcome::NotFound => {
-            (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "not found" }))).into_response()
+            Refusal::NotFound.into_response()
         }
         Outcome::Invalid(why) => bad_request(why),
         Outcome::Conflict(why) => {
-            (StatusCode::CONFLICT, Json(serde_json::json!({ "error": why }))).into_response()
+            Refusal::Conflict(why.to_string()).into_response()
         }
         Outcome::WindowFull => {
-            (StatusCode::CONFLICT, Json(serde_json::json!({ "error": "window_full" }))).into_response()
+            Refusal::HistoryWindowFull.into_response()
         }
-        Outcome::TooMany => (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(serde_json::json!({ "error": "too many history transfer requests" })),
-        )
-            .into_response(),
+        Outcome::TooMany => Refusal::HistoryTransferLimit.into_response(),
     }
 }
 

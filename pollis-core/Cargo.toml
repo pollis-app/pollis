@@ -105,10 +105,13 @@ async-trait = "0.1"
 #   macOS    `bundled-sqlcipher`, and libsqlite3-sys compiles SQLCipher against
 #            CommonCrypto (`-DSQLCIPHER_CRYPTO_CC`) — no OpenSSL in the picture
 #            at all, so nothing to collide.
-#   mobile   `bundled-sqlcipher-vendored-openssl`. NDK/iOS builds have no system
-#            libcrypto to link, and no libwebrtc either (mobile drops `media`
-#            and uses the native LiveKit SDK), so vendoring is both necessary
-#            and safe.
+#   iOS      `bundled-sqlcipher`: CommonCrypto exactly as on macOS (an Apple
+#            target built on an Apple host). No OpenSSL (#2305).
+#   Android  the same linked `sqlcipher` + `pollis-sqlcipher` arrangement as
+#            Windows, below. The NDK has no system libcrypto, and the vendored
+#            OpenSSL mobile linked before #2305 tied the at-rest encryption to
+#            `openssl-src` releases, which stopped following the 3.5 LTS line.
+#            No mobile platform links OpenSSL.
 #   Windows  the plain `sqlcipher` (linked, NOT bundled) feature, resolving to
 #            the `pollis-sqlcipher` crate — which builds the same SQLCipher
 #            amalgamation with `-DSQLCIPHER_CRYPTO_LIBTOMCRYPT` and backs that
@@ -204,6 +207,8 @@ pollis-relay = { path = "../pollis-relay" }
 # and both are already in the workspace lockfile: no new supply-chain surface.
 quinn = { version = "0.11", default-features = false, features = ["ring", "runtime-tokio", "rustls"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+# The one rustls provider: ring + hybrid X25519MLKEM768 (#2310).
+pollis-tls = { path = "../pollis-tls" }
 # The offline device-certificate primitive (payload format + verification),
 # shared verbatim with pollis-relay so the relay's handshake and pollis-core's
 # MLS accept path can never drift. pollis-core mints certs; pollis-relay verifies
@@ -351,10 +356,10 @@ webrtc-audio-processing = { version = "2", features = ["bundled"], optional = tr
 [target.'cfg(target_os = "linux")'.dependencies]
 pulseaudio = { version = "0.3", optional = true }
 
-# See the note above the [dependencies] table — mobile vendors OpenSSL,
-# desktop links the system one.
+# See the note above the [dependencies] table: no mobile platform links OpenSSL
+# (#2305). iOS uses CommonCrypto, Android the `pollis-sqlcipher` provider; each
+# declares its rusqlite in its own table below.
 [target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
-rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "functions", "blob"] }
 # `db::local`'s disposal path needs `O_NOFOLLOW`, whose value is per-platform,
 # so libc has to be present on EVERY unix target rather than only the desktop
 # ones the table further down covers.
@@ -365,6 +370,8 @@ libc = "0.2"
 # backups), mirroring the Android Keystore path below (issue #185 Section A).
 # Version 3.x is already in the workspace lock via desktop transitives.
 [target.'cfg(target_os = "ios")'.dependencies]
+# CommonCrypto, as on macOS (see the note above [dependencies]).
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher", "functions", "blob"] }
 security-framework = "3"
 # Marks the data directory excluded from backup (#1306, `ios_storage`). Both
 # are already in the lock via security-framework 3.
@@ -375,6 +382,11 @@ core-foundation-sys = { version = "0.8", features = ["mac_os_10_8_features"] }
 # are encrypted at rest under a hardware-backed AES key (issue #185 Section A).
 # Only reaches the JVM (no app classes) so it needs no Context / classloader.
 [target.'cfg(target_os = "android")'.dependencies]
+# Linked `sqlcipher` from `pollis-sqlcipher`, as on Windows (see the Windows
+# table and the note above [dependencies]). Nothing in an Android build may
+# enable `libsqlite3-sys/bundled*` either.
+rusqlite = { version = "0.43", features = ["sqlcipher", "modern_sqlite", "functions", "blob"] }
+pollis-sqlcipher = { path = "../pollis-sqlcipher" }
 jni = "0.21"
 
 # macOS screen capture (ScreenCaptureKit) no longer lives in this
