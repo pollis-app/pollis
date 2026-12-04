@@ -6,14 +6,13 @@
 //! guess count, lockout) live in the `otp_mailbox` table under a keyed hash of
 //! the address, one statement per decision; the codes live in memory.
 
+use crate::error::Refusal;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use axum::{
     extract::State,
-    http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use hmac::{Hmac, Mac};
 use pollis_device_cert::constant_time_eq;
@@ -57,6 +56,12 @@ pub struct OtpConfig {
     pub review_login: Option<ReviewLogin>,
     /// The key mailbox rows are stored under; see [`MailboxKey`].
     pub mailbox_key: MailboxKey,
+    /// The key rows were stored under before a key switch (#2338). While
+    /// [`Self::mailbox_overlap_until`] has not passed, an address's live row under it
+    /// is moved to [`Self::mailbox_key`] on first use, so no limit is lost or reset.
+    pub previous_mailbox_key: Option<MailboxKey>,
+    /// End of that overlap, unix seconds (`POLLIS_PSEUDONYM_OVERLAP_UNTIL`); `None` = open.
+    pub mailbox_overlap_until: Option<u64>,
 }
 
 /// A store-review sign-in: one exact address and the fixed code that signs it
@@ -102,15 +107,23 @@ impl Default for OtpConfig {
             max_sends_per_window: 3,
             review_login: None,
             mailbox_key: MailboxKey::random(),
+            previous_mailbox_key: None,
+            mailbox_overlap_until: None,
         }
     }
 }
 
 impl OtpConfig {
     /// Build from DS env: `RESEND_API_KEY`, `DEV_OTP`, `OTP_TTL_SECS`, and the
-    /// mailbox key from `LIVEKIT_API_SECRET`.
+    /// mailbox keys (see [`mailbox_keys`]).
     pub fn from_env() -> Self {
         let defaults = Self::default();
+        let var = |k: &str| std::env::var(k).ok().filter(|s| !s.is_empty());
+        let (mailbox_key, previous_mailbox_key) = mailbox_keys(
+            var("LIVEKIT_API_SECRET").as_deref(),
+            var("POLLIS_PSEUDONYM_KEY").as_deref(),
+            var("POLLIS_PSEUDONYM_KEY_PREVIOUS").as_deref(),
+        );
         Self {
             resend_api_key: std::env::var("RESEND_API_KEY").ok().filter(|s| !s.is_empty()),
             dev_otp: std::env::var("DEV_OTP").ok().filter(|s| !s.is_empty()),
@@ -119,24 +132,46 @@ impl OtpConfig {
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(defaults.ttl_secs),
             review_login: review_login_from_env(),
-            mailbox_key: mailbox_key_from_env(),
+            mailbox_key,
+            previous_mailbox_key,
+            mailbox_overlap_until: var("POLLIS_PSEUDONYM_OVERLAP_UNTIL")
+                .and_then(|v| v.trim().parse().ok()),
             ..defaults
         }
     }
 }
 
-/// The mailbox key, derived from `LIVEKIT_API_SECRET`: a DS-only secret every
-/// deployment has, so every process of one deployment computes the same rows.
-/// Rotating that secret starts every mailbox afresh, as a new key must.
+/// The mailbox key in force and the one it replaced, from the DS secrets (#2338).
 ///
-/// Without it (local dev) the key is per process, logged at WARN.
-fn mailbox_key_from_env() -> MailboxKey {
-    match std::env::var("LIVEKIT_API_SECRET").ok().filter(|s| !s.is_empty()) {
-        Some(secret) => MailboxKey::derive(&secret),
-        None => {
-            tracing::warn!("LIVEKIT_API_SECRET unset — OTP mailbox limits are kept per process");
-            MailboxKey::random()
+/// - `POLLIS_PSEUDONYM_KEY` usable (the DS-only derivation root, `pseudonym_key.rs`):
+///   its own HKDF expansion. The previous key is `POLLIS_PSEUDONYM_KEY_PREVIOUS`'s
+///   expansion during a rotation, else the legacy key below.
+/// - Otherwise the legacy key, derived from `LIVEKIT_API_SECRET`, exactly as before.
+/// - Neither (local dev): a per-process key, logged at WARN.
+///
+/// Every process of one deployment computes the same key, so rows hold across restarts.
+pub fn mailbox_keys(
+    api_secret: Option<&str>,
+    root: Option<&str>,
+    previous_root: Option<&str>,
+) -> (MailboxKey, Option<MailboxKey>) {
+    use crate::pseudonym_key::refusal;
+    let legacy = api_secret.map(MailboxKey::derive);
+    match root.filter(|k| refusal(k, api_secret).is_none()) {
+        Some(root) => {
+            let previous = previous_root
+                .filter(|p| refusal(p, api_secret).is_none() && *p != root)
+                .map(MailboxKey::from_root)
+                .or(legacy);
+            (MailboxKey::from_root(root), previous)
         }
+        None => match legacy {
+            Some(key) => (key, None),
+            None => {
+                tracing::warn!("LIVEKIT_API_SECRET unset — OTP mailbox limits are kept per process");
+                (MailboxKey::random(), None)
+            }
+        },
     }
 }
 
@@ -181,6 +216,14 @@ impl MailboxKey {
         Self(Arc::new(
             HmacSha256::new_from_slice(&key).expect("HMAC accepts any key length"),
         ))
+    }
+
+    /// The key under the DS-only derivation root `POLLIS_PSEUDONYM_KEY` (#2338).
+    pub fn from_root(root: &str) -> Self {
+        let mut key = crate::pseudonym_key::mailbox_key_bytes(root);
+        let mac = HmacSha256::new_from_slice(&key).expect("HMAC accepts any key length");
+        key.fill(0);
+        Self(Arc::new(mac))
     }
 
     /// A fresh random key, for a DS with no secret to derive from (local dev,
@@ -415,6 +458,7 @@ impl OtpStore {
         now: u64,
     ) -> anyhow::Result<PrepareOutcome> {
         let mailbox = cfg.mailbox_key.mailbox(self.scope, email);
+        self.adopt_previous_row(conn, cfg, email, &mailbox, now).await?;
         let mut rows = conn
             .query(
                 PREPARE_SQL,
@@ -485,6 +529,7 @@ impl OtpStore {
         accept: Accept,
     ) -> anyhow::Result<Verified> {
         let mailbox = cfg.mailbox_key.mailbox(self.scope, email);
+        self.adopt_previous_row(conn, cfg, email, &mailbox, now).await?;
         match self.match_code(&mailbox, code, now) {
             CodeMatch::Matched => {
                 let mut params: Vec<libsql::Value> = vec![mailbox.clone().into(), (now as i64).into()];
@@ -542,6 +587,39 @@ impl OtpStore {
                 Ok(Verified::Rejected(outcome))
             }
         }
+    }
+
+    /// During a mailbox-key overlap (#2338), move `email`'s live row from the previous
+    /// key to `mailbox` (its name under the current key), so a throttle, send budget or
+    /// lockout in progress carries over the switch instead of starting afresh. One
+    /// statement; a row already under the current key wins. Codes need no move: they
+    /// live in this process, which started under the current key.
+    async fn adopt_previous_row(
+        &self,
+        conn: &libsql::Connection,
+        cfg: &OtpConfig,
+        email: &str,
+        mailbox: &str,
+        now: u64,
+    ) -> anyhow::Result<()> {
+        let Some(previous) = cfg.previous_mailbox_key.as_ref() else {
+            return Ok(());
+        };
+        if cfg.mailbox_overlap_until.is_some_and(|until| now >= until) {
+            return Ok(());
+        }
+        let old = previous.mailbox(self.scope, email);
+        if old == mailbox {
+            return Ok(());
+        }
+        conn.execute(
+            "UPDATE otp_mailbox SET mailbox = ?1 \
+              WHERE mailbox = ?2 AND expires_at >= ?3 \
+                AND NOT EXISTS (SELECT 1 FROM otp_mailbox WHERE mailbox = ?1)",
+            libsql::params![mailbox.to_string(), old, now as i64],
+        )
+        .await?;
+        Ok(())
     }
 
     /// Compare `code` against this process's live codes for `mailbox`.
@@ -628,6 +706,9 @@ pub enum OtpPurpose {
     /// #1161: re-proving the CURRENT address before the account's email is
     /// changed away from it.
     EmailChangeChallenge,
+    /// Proving the NEW address an account is moving to (#2351): says so, rather than
+    /// reading as a sign-in code the recipient never asked for.
+    EmailChangeNew,
 }
 
 /// [`process_request_otp`], with the mail template chosen explicitly.
@@ -651,7 +732,9 @@ pub async fn process_request_otp_for(
     let review = cfg
         .review_login
         .as_ref()
-        .filter(|r| purpose == OtpPurpose::SignIn && r.matches(email));
+        .filter(|r| {
+            matches!(purpose, OtpPurpose::SignIn | OtpPurpose::EmailChangeNew) && r.matches(email)
+        });
     let code = match (&cfg.dev_otp, review) {
         (Some(dev), _) => dev.clone(),
         (None, Some(r)) => r.code.clone(),
@@ -683,6 +766,9 @@ pub async fn process_request_otp_for(
             if let Some(key) = &cfg.resend_api_key {
                 let sent = match purpose {
                     OtpPurpose::SignIn => send_otp_email(key, email, &code, lang).await,
+                    OtpPurpose::EmailChangeNew => {
+                        send_email_change_new_address(key, email, &code, lang).await
+                    }
                     OtpPurpose::EmailChangeChallenge => {
                         send_email_change_challenge(key, email, &code, lang).await
                     }
@@ -739,6 +825,17 @@ async fn send_otp_email(
 ) -> anyhow::Result<()> {
     let mail = email_copy::render(EmailKind::SignIn, lang, &[("code", code)]);
     send_email(api_key, email, &mail.subject, &mail.text).await
+}
+
+/// Ask the NEW address to confirm the account may move to it (#2351).
+async fn send_email_change_new_address(
+    api_key: &str,
+    new_email: &str,
+    code: &str,
+    lang: Option<&str>,
+) -> anyhow::Result<()> {
+    let mail = email_copy::render(EmailKind::ChangeNew, lang, &[("code", code)]);
+    send_email(api_key, new_email, &mail.subject, &mail.text).await
 }
 
 /// Ask the CURRENT address to authorize moving the account off it (#1161).
@@ -932,16 +1029,8 @@ pub fn verify_otp_response(result: VerifyOtpResult) -> Response {
             // timestamp in the API; the DS computes it as `u64`.
             session_expires_at: session_expires_at as i64,
         }),
-        VerifyOtpResult::LockedOut => (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(serde_json::json!({ "error": "too many attempts" })),
-        )
-            .into_response(),
-        VerifyOtpResult::InvalidCode => (
-            StatusCode::UNAUTHORIZED,
-            Json(serde_json::json!({ "error": "invalid code" })),
-        )
-            .into_response(),
+        VerifyOtpResult::LockedOut => Refusal::TooManyAttempts.into_response(),
+        VerifyOtpResult::InvalidCode => Refusal::InvalidCode.into_response(),
     }
 }
 
@@ -1122,6 +1211,93 @@ mod tests {
             assert_eq!(check(&store, &c, "a@x.com", "000000", &cfg, after).await, VerifyOutcome::Invalid);
         }
         assert_eq!(check(&store, &c, "a@x.com", "654321", &cfg, after).await, VerifyOutcome::Ok);
+    }
+
+    const LK: &str = "livekit-api-secret-livekit-api-secret";
+    const ROOT: &str = "a-ds-only-derivation-root-of-32-bytes!";
+    const ROOT2: &str = "another-ds-only-derivation-root-32-bytes";
+
+    /// #2338 fail-safe: with no DS-only root the mailbox key is exactly today's.
+    #[test]
+    fn without_a_root_the_mailbox_key_is_the_legacy_one() {
+        let (current, previous) = mailbox_keys(Some(LK), None, None);
+        let legacy = MailboxKey::derive(LK).mailbox(OtpScope::SignIn, "a@x.com");
+        assert_eq!(current.mailbox(OtpScope::SignIn, "a@x.com"), legacy);
+        assert!(previous.is_none());
+        // A refused root (too short, or the LiveKit secret again) is ignored too.
+        for bad in ["short", LK] {
+            let (current, previous) = mailbox_keys(Some(LK), Some(bad), None);
+            assert_eq!(current.mailbox(OtpScope::SignIn, "a@x.com"), legacy);
+            assert!(previous.is_none());
+        }
+    }
+
+    /// With the root set, the key no longer depends on the LiveKit secret, and the
+    /// legacy key (first switch) or the named previous root (rotation) is the previous.
+    #[test]
+    fn the_root_keys_mailboxes_and_names_its_predecessor() {
+        let at = |k: &MailboxKey| k.mailbox(OtpScope::SignIn, "a@x.com");
+        let (a, prev) = mailbox_keys(Some(LK), Some(ROOT), None);
+        let (b, _) = mailbox_keys(Some("some-other-livekit-secret"), Some(ROOT), None);
+        assert_eq!(at(&a), at(&b));
+        assert_ne!(at(&a), at(&MailboxKey::derive(LK)));
+        assert_eq!(at(&prev.unwrap()), at(&MailboxKey::derive(LK)));
+
+        let (c, prev) = mailbox_keys(Some(LK), Some(ROOT2), Some(ROOT));
+        assert_eq!(at(&prev.unwrap()), at(&a));
+        assert_ne!(at(&c), at(&a));
+    }
+
+    /// The switch must not reset a lockout: a mailbox locked under the old key stays
+    /// locked under the new one, and its row moves rather than being duplicated.
+    #[tokio::test]
+    async fn a_key_switch_carries_a_lockout_over() {
+        let (_d, _db, c) = db().await;
+        let before = OtpConfig { mailbox_key: MailboxKey::derive(LK), ..cfg() };
+        let store = OtpStore::default();
+        prepare(&store, &c, "a@x.com", "123456", &before, 1000).await;
+        for _ in 0..6 {
+            check(&store, &c, "a@x.com", "000000", &before, 1000).await;
+        }
+        let old_row = rows(&c).await;
+        assert_eq!(old_row.len(), 1);
+
+        // The DS restarts with the root set: a fresh process (no codes), new key.
+        let (mailbox_key, previous_mailbox_key) = mailbox_keys(Some(LK), Some(ROOT), None);
+        let after = OtpConfig { mailbox_key, previous_mailbox_key, ..cfg() };
+        let store = OtpStore::default();
+        assert_eq!(prepare(&store, &c, "a@x.com", "654321", &after, 1001).await, PrepareOutcome::Refused);
+        assert_eq!(check(&store, &c, "a@x.com", "654321", &after, 1001).await, VerifyOutcome::LockedOut);
+        let new_row = rows(&c).await;
+        assert_eq!(new_row.len(), 1, "the row moved, it was not copied");
+        assert_ne!(new_row, old_row);
+        assert_eq!(new_row[0], after.mailbox_key.mailbox(OtpScope::SignIn, "a@x.com"));
+    }
+
+    /// The send budget carries over too, and once the overlap has ended an old row
+    /// is no longer looked for.
+    #[tokio::test]
+    async fn a_key_switch_carries_the_send_budget_until_the_overlap_ends() {
+        let (_d, _db, c) = db().await;
+        let before = OtpConfig { mailbox_key: MailboxKey::derive(LK), ..cfg() };
+        let store = OtpStore::default();
+        for _ in 0..before.max_sends_per_window {
+            assert!(matches!(prepare(&store, &c, "a@x.com", "123456", &before, 1000).await, PrepareOutcome::Send(_)));
+        }
+        let (mailbox_key, previous_mailbox_key) = mailbox_keys(Some(LK), Some(ROOT), None);
+
+        // Overlap over: the old row is ignored, so this address starts afresh.
+        let ended = OtpConfig {
+            mailbox_key: mailbox_key.clone(),
+            previous_mailbox_key: previous_mailbox_key.clone(),
+            mailbox_overlap_until: Some(1000),
+            ..cfg()
+        };
+        assert!(matches!(prepare(&OtpStore::default(), &c, "b@x.com", "1", &ended, 1001).await, PrepareOutcome::Send(_)));
+
+        // Overlap open: the budget spent under the old key still counts.
+        let open = OtpConfig { mailbox_key, previous_mailbox_key, mailbox_overlap_until: Some(5000), ..cfg() };
+        assert_eq!(prepare(&OtpStore::default(), &c, "a@x.com", "654321", &open, 1001).await, PrepareOutcome::Refused);
     }
 
     /// A code that matched before a lockout landed is still refused: the
@@ -1671,8 +1847,8 @@ mod tests {
     #[test]
     fn a_dropped_database_connection_is_a_503_and_a_real_failure_a_500() {
         let dropped = internal(anyhow::Error::new(libsql::Error::ConnectionFailed("reset".into())));
-        assert_eq!(dropped.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(dropped.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
         let real = internal(anyhow::anyhow!("no such column: x"));
-        assert_eq!(real.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(real.status(), axum::http::StatusCode::INTERNAL_SERVER_ERROR);
     }
 }

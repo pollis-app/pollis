@@ -605,8 +605,10 @@ one of the hosts the overlay exists to hide the address from.
     for free). Fail-closed is preserved end to end: a rejected/unreachable directory yields an empty
     pool → `prefer` direct, `strict` degrade, never a silent unverified send. The directory FETCH is
     deliberately direct (it bootstraps the pool it cannot yet route through; integrity comes from the
-    signature, not the transport). The directory-signing key stays **Ed25519** after #668: the
-    envelope is minted by a Node Lambda and `node:crypto` has no ML-DSA implementation, and a
+    signature, not the transport). Since #2308 the envelope also carries an ML-DSA-44 signature,
+    which builds pinning `POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY` require (`pollis-relay/src/envelope.rs`).
+    Before it, the key stayed **Ed25519** after #668: the
+    envelope is minted by a Node Lambda and `node:crypto` had no ML-DSA implementation, and a
     directory signature is only useful live (short TTL, re-signed each reconcile, every entry still
     pinned to its own QUIC cert) so there is no harvest-now/forge-later exposure — see
     `docs/relay-operations.md` §Step 3. The static `POLLIS_OVERLAY_RELAY` path (Slice 2a) remains the

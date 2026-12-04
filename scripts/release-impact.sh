@@ -79,7 +79,7 @@ CLI=(pollis-tui "${CORE[@]}")
 # can never ride an OTA. JS = what an OTA can carry.
 MOBILE_NATIVE=("${CORE[@]}" mobile/modules mobile/plugins mobile/patches
                mobile/app.config.js mobile/app.json mobile/package.json
-               mobile/pnpm-lock.yaml mobile/store/ota-code-signing.pem
+               mobile/pnpm-lock.yaml 'mobile/store/ota-code-signing*.pem'
                mobile/fingerprint.config.js)
 MOBILE_ALL=(mobile frontend/src/i18n/locales "${CORE[@]}")
 VERIFIER=(verifiable-log-serve verifiable-log-builder verifiable-log pollis-relay

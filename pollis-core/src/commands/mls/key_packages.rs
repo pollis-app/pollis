@@ -125,7 +125,7 @@ pub async fn forge_key_package_for(
 
     let guard = state.local_db.lock().await;
     let db = guard.as_ref().ok_or_else(|| {
-        crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+        crate::error::Error::User(crate::error::UserError::NotSignedIn)
     })?;
     let provider = PollisProvider::new(db.conn());
     let suite = current_suite();
@@ -174,7 +174,7 @@ async fn build_one(
     let guard = state.local_db.lock().await;
     super::cert_heal::HealScope::check_held(scope, state)?;
     let db = guard.as_ref().ok_or_else(|| {
-        crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+        crate::error::Error::User(crate::error::UserError::NotSignedIn)
     })?;
     let provider = PollisProvider::new(db.conn());
     build_key_package(&provider, user_id, device_id, suite, last_resort)

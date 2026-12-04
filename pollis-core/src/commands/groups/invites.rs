@@ -173,7 +173,7 @@ pub async fn list_group_invites(
 ) -> Result<Vec<GroupInvite>> {
     let resp = crate::commands::ds_reads::group_with_invites(state, &group_id, &user_id).await?;
     if !resp.authorized {
-        return Err(Error::Other(anyhow::anyhow!(authz::NOT_A_MEMBER)));
+        return Err(crate::error::Error::User(crate::error::UserError::NotGroupMember));
     }
     Ok(resp
         .invites
@@ -291,12 +291,10 @@ pub async fn list_group_invite_links(
     // The DS returns `invite_links` only to an admin, so guard and payload are one decision.
     let resp = crate::commands::ds_reads::group(state, &group_id, &user_id, false).await?;
     if !resp.authorized {
-        return Err(Error::Other(anyhow::anyhow!(authz::NOT_A_MEMBER)));
+        return Err(crate::error::Error::User(crate::error::UserError::NotGroupMember));
     }
     if resp.role.as_deref() != Some("admin") {
-        return Err(Error::Other(anyhow::anyhow!(
-            "only group admins can view invite links"
-        )));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::GroupAdminOnly, "only group admins can view invite links".into()));
     }
 
     Ok(resp

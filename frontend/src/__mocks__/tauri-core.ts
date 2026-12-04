@@ -1056,7 +1056,7 @@ function requireArrangeMock(groupId: string): void {
 
 function requireMemberMock(groupId: string): void {
   if (roleInGroup(groupId) === null) {
-    throw new Error('you are not a member of this group');
+    throw new Error('core_error:not_group_member: you are not a member of this group');
   }
 }
 
@@ -1447,7 +1447,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'claim_device_link': {
       const payload = args.payload as string;
       if (!payload.startsWith('pollis-link:v1:')) {
-        throw new Error("That isn't a Pollis sign-in code.");
+        throw new Error("core_error:link_code_not_pollis: That isn't a Pollis sign-in code.");
       }
       return { id: 'u_linked', email: 'me@pollis.test', username: 'mia', enrollment_required: true };
     }
@@ -1470,7 +1470,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       store.historyRequests.push({ sourceDeviceId, via });
       const source = store.historySources.find((s) => s.device_id === sourceDeviceId);
       if (!source) {
-        throw new Error('That device is not one of yours.');
+        throw new Error("core_error:history_device_unverified: That device can't be verified as one of yours.");
       }
       const transfer: MockHistoryTransfer = {
         transfer_id: `ht_${store.historyRequests.length}`,
@@ -1493,7 +1493,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       store.historyApprovals.push({ transferId, pin });
       const request = store.historyPending.find((r) => r.transfer_id === transferId);
       if (!request) {
-        throw new Error('This request is no longer open.');
+        throw new Error('core_error:history_not_waiting: This request is no longer waiting for approval.');
       }
       if (request.pin_required && pin !== store.historyPin) {
         throw new Error("That PIN isn't right.");
@@ -2019,11 +2019,11 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         currentCode?: string;
       };
       if (code !== MOCK_OTP_CODE) {
-        throw new Error('Invalid code. Please check and try again.');
+        throw new Error('core_error:otp_invalid: Invalid code. Please check and try again.');
       }
       if (currentCode !== MOCK_OTP_CODE) {
         throw new Error(
-          "The code sent to your current email address didn't match. Check it and try again.",
+          "core_error:email_current_code_mismatch: The code sent to your current email address didn't match. Check it and try again.",
         );
       }
       if (!store.profile) {
@@ -2399,7 +2399,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'retry_message': {
       const message = findMessage(args.messageId as string);
       if (!message) {
-        throw new Error('Message not found');
+        throw new Error('core_error:message_unavailable: Message not found');
       }
       if (message.send_state === undefined) {
         return message;
@@ -2624,7 +2624,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       }
       const message = findMessage(messageId);
       if (!message || message.content == null || message.deleted_at) {
-        throw new Error('message not available to pin');
+        throw new Error('core_error:pin_unavailable: message not available to pin');
       }
       const sender = Object.values(store.groupMembers)
         .flat()
@@ -2887,7 +2887,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'list_group_invites': {
       const { groupId } = args as { groupId: string };
       if (roleInGroup(groupId) === null) {
-        throw new Error('not a member of this group');
+        throw new Error('core_error:not_group_member: you are not a member of this group');
       }
       return store.groupInvites
         .filter((i) => i.group_id === groupId)
@@ -3090,10 +3090,10 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       const { email, code } = args as { email: string; code: string };
       // Real Tauri rejects with a string, not an Error (#1305).
       if (code === MOCK_WRONG_OTP_CODE) {
-        throw 'Invalid code. Please check and try again.';
+        throw 'core_error:otp_invalid: Invalid code. Please check and try again.';
       }
       if (code === MOCK_POST_VERIFY_FAILURE_CODE) {
-        throw 'ds_post_session /v1/auth/establish-identity 500 Internal Server Error: {"error":"internal error"}';
+        throw 'ds_post_session /v1/auth/establish-identity 500 Internal Server Error: {"error":"internal error","code":"internal"}';
       }
       const user: MockUser = {
         id: generateId(),

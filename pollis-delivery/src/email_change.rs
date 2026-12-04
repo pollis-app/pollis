@@ -12,19 +12,18 @@
 //!
 //! Step 2 requires the verifying `authed` to be step 1's requester; the email binds from the signature.
 
+use crate::error::Refusal;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use axum::{
     extract::State,
-    http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 
 use crate::error::{AppError, AuthRejection};
 use crate::otp::{
-    normalize_email, process_request_otp, process_request_otp_for, OtpConfig, OtpScope, OtpStore,
+    normalize_email, process_request_otp_for, OtpConfig, OtpScope, OtpStore,
     VerifyOutcome,
 };
 use crate::writes::{bad_request, gate, RawRequest};
@@ -57,7 +56,7 @@ impl Default for EmailChangeStore {
 }
 
 impl EmailChangeStore {
-    /// Record `requester` for `new_email` (latest wins), then send BOTH codes via [`process_request_otp`].
+    /// Record `requester` for `new_email` (latest wins), then send BOTH codes via [`process_request_otp_for`]: the new address gets its own email (#2351).
     ///
     /// `current_email` comes from the database, never the body; `None` sends only the new code.
     pub async fn request(
@@ -76,7 +75,15 @@ impl EmailChangeStore {
                 .expect("email-change requesters mutex poisoned");
             g.insert(normalize_email(new_email), requester.to_string());
         }
-        process_request_otp(conn, &self.otp, cfg, new_email, lang).await?;
+        process_request_otp_for(
+            conn,
+            &self.otp,
+            cfg,
+            new_email,
+            crate::otp::OtpPurpose::EmailChangeNew,
+            lang,
+        )
+        .await?;
         if let Some(current) = current_email {
             process_request_otp_for(
                 conn,
@@ -228,6 +235,7 @@ pub async fn verify_email_change(
 }
 
 /// Validate the OTP + requester binding, then swap `users.email`; shared with the harness.
+#[allow(clippy::too_many_arguments)]
 pub async fn apply_verify_email_change(
     conn: &libsql::Connection,
     store: &EmailChangeStore,
@@ -385,26 +393,10 @@ pub fn email_change_response(outcome: EmailChangeOutcome) -> Response {
         EmailChangeOutcome::Updated { username } => crate::writes::ok_response::<
             VerifyEmailChangeBody,
         >(pollis_api::email_change::EmailChanged::Ok { username }),
-        EmailChangeOutcome::InvalidCode => (
-            StatusCode::UNAUTHORIZED,
-            Json(serde_json::json!({ "error": "invalid code" })),
-        )
-            .into_response(),
-        EmailChangeOutcome::InvalidCurrentCode => (
-            StatusCode::UNAUTHORIZED,
-            Json(serde_json::json!({ "error": "invalid current-address code" })),
-        )
-            .into_response(),
-        EmailChangeOutcome::LockedOut => (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(serde_json::json!({ "error": "too many attempts" })),
-        )
-            .into_response(),
+        EmailChangeOutcome::InvalidCode => Refusal::InvalidCode.into_response(),
+        EmailChangeOutcome::InvalidCurrentCode => Refusal::InvalidCurrentCode.into_response(),
+        EmailChangeOutcome::LockedOut => Refusal::TooManyAttempts.into_response(),
         EmailChangeOutcome::Mismatch => AuthRejection::Forbidden.into_response(),
-        EmailChangeOutcome::EmailTaken => (
-            StatusCode::CONFLICT,
-            Json(serde_json::json!({ "error": "email already in use" })),
-        )
-            .into_response(),
+        EmailChangeOutcome::EmailTaken => Refusal::EmailTaken.into_response(),
     }
 }

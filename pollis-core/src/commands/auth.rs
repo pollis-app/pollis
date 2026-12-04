@@ -98,7 +98,12 @@ pub async fn request_otp(
     crate::diag!("[auth] request_otp: DS responded HTTP {status}");
     if !status.is_success() {
         let txt = resp.text().await.unwrap_or_default();
-        return Err(anyhow::anyhow!("request-otp failed ({status}): {txt}").into());
+        return Err(crate::commands::mls::ds_client::DsRefused::error(
+            "ds_post_plain",
+            <pollis_api::otp::RequestOtpBody as pollis_api::DsRequest>::PATH,
+            status,
+            txt,
+        ));
     }
     Ok(())
 }
@@ -149,17 +154,19 @@ async fn verify_otp_ds(
     let status = resp.status();
     crate::diag!("[auth] verify_otp: DS responded HTTP {status}");
     if status.as_u16() == 401 {
-        return Err(anyhow::anyhow!("Invalid code. Please check and try again.").into());
+        return Err(crate::error::Error::User(crate::error::UserError::OtpInvalid));
     }
     if status.as_u16() == 429 {
-        return Err(anyhow::anyhow!(
-            "Too many attempts. Please request a new code."
-        )
-        .into());
+        return Err(crate::error::Error::User(crate::error::UserError::OtpTooManyAttempts));
     }
     if !status.is_success() {
         let txt = resp.text().await.unwrap_or_default();
-        return Err(anyhow::anyhow!("verify-otp failed ({status}): {txt}").into());
+        return Err(crate::commands::mls::ds_client::DsRefused::error(
+            "ds_post_plain",
+            <pollis_api::otp::VerifyOtpBody as pollis_api::DsRequest>::PATH,
+            status,
+            txt,
+        ));
     }
     let v =
         crate::commands::mls::decode_response::<pollis_api::otp::VerifyOtpBody>(resp).await?;
@@ -575,7 +582,7 @@ pub async fn request_email_change_otp(
 ) -> Result<()> {
     let trimmed = new_email.trim().to_string();
     if trimmed.is_empty() {
-        return Err(anyhow::anyhow!("Email is required.").into());
+        return Err(crate::error::Error::User(crate::error::UserError::EmailRequired));
     }
 
     // `authed` (== this user) is derived from the signature by `ds_post`; the
@@ -627,30 +634,23 @@ pub async fn verify_email_change(
         401 => {
             // The DS says which code failed (#1161).
             let txt = resp.text().await.unwrap_or_default();
-            if txt.contains("current-address") {
-                return Err(anyhow::anyhow!(
-                    "The code sent to your current email address didn't match. Check it and try again."
-                )
-                .into());
+            if txt.contains("current-address") || txt.contains("invalid_current_code") {
+                return Err(crate::error::Error::User(crate::error::UserError::EmailCurrentCodeMismatch));
             }
-            return Err(anyhow::anyhow!("Invalid code. Please check and try again.").into());
+            return Err(crate::error::Error::User(crate::error::UserError::OtpInvalid));
         }
-        429 => {
-            return Err(anyhow::anyhow!("Too many attempts. Please request a new code.").into())
-        }
-        403 => {
-            return Err(anyhow::anyhow!(
-                "This change wasn't requested from this account. Request a new code."
-            )
-            .into())
-        }
-        409 => {
-            return Err(anyhow::anyhow!("That email was just claimed by another account.").into())
-        }
+        429 => return Err(crate::error::Error::User(crate::error::UserError::OtpTooManyAttempts)),
+        403 => return Err(crate::error::Error::User(crate::error::UserError::EmailChangeNotRequested)),
+        409 => return Err(crate::error::Error::User(crate::error::UserError::EmailTaken)),
         _ => {
             let s = resp.status();
             let txt = resp.text().await.unwrap_or_default();
-            return Err(anyhow::anyhow!("verify-email-change failed ({s}): {txt}").into());
+            return Err(crate::commands::mls::ds_client::DsRefused::error(
+                "ds_post",
+                <pollis_api::email_change::VerifyEmailChangeBody as pollis_api::DsRequest>::PATH,
+                s,
+                txt,
+            ));
         }
     };
 

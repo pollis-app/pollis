@@ -63,7 +63,7 @@ pub async fn create_dm_channel(
     // Require at least one other participant.
     let has_other = member_ids.iter().any(|id| id != &creator_id);
     if !has_other {
-        return Err(Error::Other(anyhow::anyhow!("cannot create a DM with only yourself")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::DmWithSelf, "cannot create a DM with only yourself".into()));
     }
 
     // Block check and 2-person dedupe run inside the DS write (#987), so concurrent creates can't split a pair.

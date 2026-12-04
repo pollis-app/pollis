@@ -11,8 +11,8 @@
 // signature over the EXACT bytes we base64-decode from payload_b64, THEN parse
 // those bytes. No canonicalization.
 
-import { createHash, verify } from "node:crypto";
-import { publicKeyFromRaw } from "./directory-verify.mjs";
+import { createHash } from "node:crypto";
+import { EnvelopeRejected, verifyEnvelopeSignatures } from "./envelope.mjs";
 
 // The `type` discriminator every revocation payload carries. The directory and
 // the revocation list are signed by the SAME Ed25519 key, so without a
@@ -46,16 +46,15 @@ export function verifyRevocations(
     throw new RevocationRejected("malformed envelope JSON");
   }
 
-  if (typeof envelope.payload_b64 !== "string" || typeof envelope.signature_b64 !== "string") {
-    throw new RevocationRejected("envelope missing payload_b64/signature_b64");
-  }
-
-  const payloadBytes = Buffer.from(envelope.payload_b64, "base64");
-  const signature = Buffer.from(envelope.signature_b64, "base64");
-  const publicKey = publicKeyFromRaw(Buffer.from(pinnedPublicKeyB64, "base64"));
-
-  if (!verify(null, payloadBytes, publicKey, signature)) {
-    throw new RevocationRejected("bad signature");
+  // Ed25519, plus ML-DSA-44 when the pinned spec names one (#2308, envelope.mjs).
+  let payloadBytes;
+  try {
+    payloadBytes = verifyEnvelopeSignatures(envelope, pinnedPublicKeyB64);
+  } catch (e) {
+    if (e instanceof EnvelopeRejected) {
+      throw new RevocationRejected(e.message);
+    }
+    throw e;
   }
 
   let payload;

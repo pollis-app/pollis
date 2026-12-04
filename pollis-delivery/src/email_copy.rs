@@ -27,8 +27,10 @@ const BASE: &str = "en";
 /// Which email is being written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EmailKind {
-    /// A sign-in code (also the code mailed to the address an account is moving TO).
+    /// A sign-in code.
     SignIn,
+    /// #2351: the code that proves the address an account is moving TO.
+    ChangeNew,
     /// #1161: the code that lets the CURRENT address approve moving the account off it.
     ChangeChallenge,
     /// After the change: tells the address that was left, naming the new one.
@@ -39,6 +41,7 @@ impl EmailKind {
     fn key(self) -> &'static str {
         match self {
             EmailKind::SignIn => "signIn",
+            EmailKind::ChangeNew => "changeNew",
             EmailKind::ChangeChallenge => "changeChallenge",
             EmailKind::ChangeNotice => "changeNotice",
         }
@@ -121,8 +124,9 @@ pub fn render(kind: EmailKind, lang: Option<&str>, params: &[(&str, &str)]) -> E
 mod tests {
     use super::*;
 
-    const KINDS: [EmailKind; 3] = [
+    const KINDS: [EmailKind; 4] = [
         EmailKind::SignIn,
+        EmailKind::ChangeNew,
         EmailKind::ChangeChallenge,
         EmailKind::ChangeNotice,
     ];
@@ -148,6 +152,10 @@ mod tests {
              of your devices — revoke that device from Settings on a device you \
              still control, and contact support@pollis.com."
         );
+        let new_address = render(EmailKind::ChangeNew, None, &[("code", "246810")]);
+        assert_eq!(new_address.subject, "Confirm your new email address for Pollis");
+        assert!(new_address.text.contains("246810"), "{}", new_address.text);
+        assert_ne!(new_address.subject, sign_in.subject);
         let notice = render(EmailKind::ChangeNotice, None, &[("newEmail", "new@x.com")]);
         assert_eq!(notice.subject, "Your Pollis email address was changed");
         assert_eq!(
@@ -174,7 +182,7 @@ mod tests {
                     EmailKind::ChangeNotice => assert!(email.text.contains("n@x.com"), "{code}"),
                     _ => assert!(email.text.contains("918273"), "{code} {kind:?}"),
                 }
-                if kind != EmailKind::SignIn {
+                if !matches!(kind, EmailKind::SignIn | EmailKind::ChangeNew) {
                     assert!(email.text.contains("support@pollis.com"), "{code} {kind:?}");
                 }
             }

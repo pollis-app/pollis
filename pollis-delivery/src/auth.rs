@@ -664,3 +664,43 @@ mod bench {
         }
     }
 }
+
+/// No Ed25519 signature is accepted where the DS requires ML-DSA-44 (#2308).
+///
+/// The device key lookup also refuses a stored key that is not 1312 bytes (`lookup_device_pubkey`).
+#[cfg(test)]
+mod pq_signatures_only {
+    use super::*;
+
+    fn headers(signature: &[u8], now: i64) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert(H_USER, "u".parse().unwrap());
+        h.insert(H_DEVICE, "d".parse().unwrap());
+        h.insert(H_TIMESTAMP, now.to_string().parse().unwrap());
+        h.insert(H_SIGNATURE, crate::util::b64(signature).parse().unwrap());
+        h
+    }
+
+    #[test]
+    fn an_ed25519_sized_request_signature_is_refused() {
+        let now = 1_700_000_000;
+        assert!(matches!(
+            parse_credentials(&headers(&[7u8; 64], now), now),
+            Err(AuthRejection::Unauthorized)
+        ));
+    }
+
+    #[test]
+    fn an_ml_dsa_44_signature_is_the_shape_that_parses_and_verifies() {
+        use ml_dsa::{Keypair as _, Signer as _};
+        let now = 1_700_000_000;
+        let key = ml_dsa::SigningKey::<MlDsa44>::from_seed(&[3u8; 32].into());
+        let msg = canonical_message("POST", "/v1/x", now, b"{}");
+        let sig = key.sign(&msg);
+        let creds = match parse_credentials(&headers(sig.encode().as_slice(), now), now) {
+            Ok(c) => c,
+            Err(_) => panic!("an ML-DSA-44 signature must parse"),
+        };
+        assert!(key.verifying_key().verify(&msg, &creds.signature).is_ok());
+    }
+}

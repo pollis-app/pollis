@@ -9,6 +9,7 @@
 //! **Read it:** `GET /v1/ops/errors` with the operator bearer token
 //! (`POLLIS_DS_METRICS_TOKEN`); 404 when no token is configured.
 
+use crate::error::Refusal;
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
@@ -265,11 +266,7 @@ pub async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response
             .into_response(),
         Err(e) => {
             tracing::error!("ds_error_log read failed: {e:#}");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({ "error": "internal error" })),
-            )
-                .into_response()
+            Refusal::Internal.into_response()
         }
     }
 }

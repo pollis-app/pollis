@@ -3,7 +3,8 @@
 // Byte-for-byte discipline: verify the Ed25519 signature over the EXACT bytes we
 // base64-decode from payload_b64, THEN parse those bytes. No canonicalization.
 
-import { createHash, createPublicKey, verify } from "node:crypto";
+import { createHash, createPublicKey } from "node:crypto";
+import { EnvelopeRejected, verifyEnvelopeSignatures } from "./envelope.mjs";
 
 // SPKI DER prefix for an Ed25519 public key (RFC 8410); the raw 32-byte key
 // follows. Lets us rebuild a KeyObject from the pinned raw public key.
@@ -42,16 +43,15 @@ export function verifyDirectory(envelopeText, pinnedPublicKeyB64, nowSeconds = M
     throw new DirectoryRejected("malformed envelope JSON");
   }
 
-  if (typeof envelope.payload_b64 !== "string" || typeof envelope.signature_b64 !== "string") {
-    throw new DirectoryRejected("envelope missing payload_b64/signature_b64");
-  }
-
-  const payloadBytes = Buffer.from(envelope.payload_b64, "base64");
-  const signature = Buffer.from(envelope.signature_b64, "base64");
-  const publicKey = publicKeyFromRaw(Buffer.from(pinnedPublicKeyB64, "base64"));
-
-  if (!verify(null, payloadBytes, publicKey, signature)) {
-    throw new DirectoryRejected("bad signature");
+  // Ed25519, plus ML-DSA-44 when the pinned spec names one (#2308, envelope.mjs).
+  let payloadBytes;
+  try {
+    payloadBytes = verifyEnvelopeSignatures(envelope, pinnedPublicKeyB64);
+  } catch (e) {
+    if (e instanceof EnvelopeRejected) {
+      throw new DirectoryRejected(e.message);
+    }
+    throw e;
   }
 
   let directory;

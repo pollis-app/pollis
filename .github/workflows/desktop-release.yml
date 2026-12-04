@@ -127,6 +127,9 @@ jobs:
           # pin this key). Absent → the app builds fine and the overlay is inert.
           echo "POLLIS_OVERLAY_DIRECTORY_URL=${{ secrets.POLLIS_OVERLAY_DIRECTORY_URL }}" >> $GITHUB_ENV
           echo "POLLIS_OVERLAY_DIRECTORY_KEY=${{ secrets.POLLIS_OVERLAY_DIRECTORY_KEY }}" >> $GITHUB_ENV
+          # #2308: the ML-DSA-44 key that also signs the directory and revocation list.
+          # Set, the client requires both signatures; unset, Ed25519 only as before.
+          echo "POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY=${{ secrets.POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY }}" >> $GITHUB_ENV
 
       # webrtc-audio-processing-sys (vendored): meson + ninja drive the C++
       # build, clang/cmake are already on macOS GitHub runners.
@@ -323,6 +326,9 @@ jobs:
           # pin this key). Absent → the app builds fine and the overlay is inert.
           echo "POLLIS_OVERLAY_DIRECTORY_URL=${{ secrets.POLLIS_OVERLAY_DIRECTORY_URL }}" >> $GITHUB_ENV
           echo "POLLIS_OVERLAY_DIRECTORY_KEY=${{ secrets.POLLIS_OVERLAY_DIRECTORY_KEY }}" >> $GITHUB_ENV
+          # #2308: the ML-DSA-44 key that also signs the directory and revocation list.
+          # Set, the client requires both signatures; unset, Ed25519 only as before.
+          echo "POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY=${{ secrets.POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY }}" >> $GITHUB_ENV
 
       - name: Install dependencies
         run: pnpm install
@@ -744,6 +750,9 @@ jobs:
           # pin this key). Absent → the app builds fine and the overlay is inert.
           echo "POLLIS_OVERLAY_DIRECTORY_URL=${{ secrets.POLLIS_OVERLAY_DIRECTORY_URL }}" >> $GITHUB_ENV
           echo "POLLIS_OVERLAY_DIRECTORY_KEY=${{ secrets.POLLIS_OVERLAY_DIRECTORY_KEY }}" >> $GITHUB_ENV
+          # #2308: the ML-DSA-44 key that also signs the directory and revocation list.
+          # Set, the client requires both signatures; unset, Ed25519 only as before.
+          echo "POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY=${{ secrets.POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY }}" >> $GITHUB_ENV
 
       # --frozen-lockfile: fail (don't silently re-resolve) if pnpm-lock.yaml
       # drifted — the Linux payload is the reproducible unit, so its JS inputs

@@ -19,7 +19,6 @@ use std::sync::{Arc, RwLock};
 
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
-use ed25519_dalek::{Signature, VerifyingKey};
 use serde::Deserialize;
 
 /// The `type` discriminator a directory payload carries, matching
@@ -60,13 +59,6 @@ pub enum DirectoryError {
     /// No pinned directory key was configured, so nothing can be verified.
     #[error("no pinned directory key configured — the directory cannot be evaluated")]
     NotConfigured,
-}
-
-/// The signed envelope, byte-identical in shape to the revocation list's.
-#[derive(Deserialize)]
-struct Envelope {
-    payload_b64: String,
-    signature_b64: String,
 }
 
 /// Only the fields a *relay* needs; `serde` ignores the rest.
@@ -240,22 +232,9 @@ pub fn verify_next_hops(
     pinned_pubkey_b64: &str,
     now_secs: i64,
 ) -> Result<NextHops, DirectoryError> {
-    let envelope: Envelope =
-        serde_json::from_slice(envelope_bytes).map_err(|_| DirectoryError::MalformedEnvelope)?;
-
-    let payload = B64
-        .decode(envelope.payload_b64.as_bytes())
-        .map_err(|_| DirectoryError::BadBase64("payload_b64"))?;
-    let signature_bytes = B64
-        .decode(envelope.signature_b64.as_bytes())
-        .map_err(|_| DirectoryError::BadBase64("signature_b64"))?;
-
-    let verifying_key = verifying_key_from_b64(pinned_pubkey_b64)?;
-    let signature =
-        Signature::from_slice(&signature_bytes).map_err(|_| DirectoryError::BadSignatureLen)?;
-    verifying_key
-        .verify_strict(&payload, &signature)
-        .map_err(|_| DirectoryError::BadSignature)?;
+    // Ed25519, plus ML-DSA-44 when the spec pins it (#2308, `crate::envelope`).
+    let payload = crate::envelope::verify_envelope(envelope_bytes, pinned_pubkey_b64)
+        .map_err(DirectoryError::from)?;
 
     let payload: DirectoryPayload =
         serde_json::from_slice(&payload).map_err(|_| DirectoryError::MalformedPayload)?;
@@ -311,12 +290,17 @@ pub fn verify_next_hops(
     })
 }
 
-fn verifying_key_from_b64(pinned_pubkey_b64: &str) -> Result<VerifyingKey, DirectoryError> {
-    let raw = B64
-        .decode(pinned_pubkey_b64.trim().as_bytes())
-        .map_err(|_| DirectoryError::BadBase64("pinned key"))?;
-    let raw: [u8; 32] = raw.try_into().map_err(|_| DirectoryError::BadPinnedKey)?;
-    VerifyingKey::from_bytes(&raw).map_err(|_| DirectoryError::BadPinnedKey)
+impl From<crate::envelope::EnvelopeError> for DirectoryError {
+    fn from(e: crate::envelope::EnvelopeError) -> DirectoryError {
+        use crate::envelope::EnvelopeError as E;
+        match e {
+            E::MalformedEnvelope => DirectoryError::MalformedEnvelope,
+            E::BadBase64(what) => DirectoryError::BadBase64(what),
+            E::BadPinnedKey | E::BadPinnedMlDsaKey => DirectoryError::BadPinnedKey,
+            E::BadSignatureLen => DirectoryError::BadSignatureLen,
+            E::BadSignature | E::MissingMlDsaSignature | E::BadMlDsaSignature => DirectoryError::BadSignature,
+        }
+    }
 }
 
 /// The live directory a relay checks `Extend` against.

@@ -119,8 +119,12 @@ async fn main() -> anyhow::Result<()> {
     }
 
     // No key ⇒ `unconfigured`: terminating circuits are served, no `Extend` is. Intended, so only a warning.
+    // #2308: with an ML-DSA-44 key as well, the directory and revocation list must carry both signatures.
+    let directory_mldsa_key = arg_or_env(&args, "directory-mldsa-key", "POLLIS_RELAY_DIRECTORY_MLDSA_KEY")
+        .or_else(|| file.directory_mldsa_key_b64.clone());
     let directory_key = arg_or_env(&args, "directory-key", "POLLIS_RELAY_DIRECTORY_KEY")
-        .or_else(|| file.directory_key_b64.clone());
+        .or_else(|| file.directory_key_b64.clone())
+        .map(|ed| pollis_relay::envelope::pinned_key_spec(&ed, directory_mldsa_key.as_deref()));
     let revocation_url = arg_or_env(&args, "revocation-url", "POLLIS_RELAY_REVOCATION_URL")
         .unwrap_or_else(|| file.revocation_url());
     let directory_url = arg_or_env(&args, "directory-url", "POLLIS_RELAY_DIRECTORY_URL")

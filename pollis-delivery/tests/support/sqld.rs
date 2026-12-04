@@ -17,7 +17,7 @@
 #![allow(dead_code)]
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -132,6 +132,9 @@ pub struct Proxy {
     cut: Arc<AtomicBool>,
     /// Client TCP connections accepted so far.
     sockets: Arc<AtomicUsize>,
+    /// Added before each request is forwarded, to emulate the DS-to-Turso
+    /// round-trip time in benchmarks ([`Self::set_rtt_ms`]).
+    delay_ms: Arc<AtomicU64>,
 }
 
 impl Proxy {
@@ -146,6 +149,7 @@ impl Proxy {
             cut_after: Arc::default(),
             cut: Arc::default(),
             sockets: Arc::default(),
+            delay_ms: Arc::default(),
         };
         let proxy = me.clone();
         tokio::spawn(async move {
@@ -176,6 +180,10 @@ impl Proxy {
                     }
                     let chunk = &cbuf[..n];
                     let cut = self.note(chunk);
+                    let delay = self.delay_ms.load(Ordering::SeqCst);
+                    if delay > 0 && (chunk.starts_with(b"POST ") || chunk.starts_with(b"GET ")) {
+                        tokio::time::sleep(Duration::from_millis(delay)).await;
+                    }
                     if uw.write_all(chunk).await.is_err() {
                         return;
                     }
@@ -260,6 +268,11 @@ impl Proxy {
     pub fn cut_after_request_containing(&self, needle: &str) {
         *self.cut_after.lock().unwrap() = Some(needle.to_string());
         self.cut.store(false, Ordering::SeqCst);
+    }
+
+    /// Delay every request by `ms` before forwarding it: an emulated round-trip time.
+    pub fn set_rtt_ms(&self, ms: u64) {
+        self.delay_ms.store(ms, Ordering::SeqCst);
     }
 
     /// Client TCP connections accepted so far.
