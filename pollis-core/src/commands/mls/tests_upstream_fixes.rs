@@ -11,6 +11,8 @@
 //!   applied with [`apply_one_commit`]).
 //! - GHSA-p276-g3f3-wwgh: a damaged envelope ahead of the intact one in a decrypt run
 //!   ([`MlsDecryptor`]).
+//! - Upstream 94bf73a5 (no advisory): an external commit whose new leaf repeats a member's
+//!   signature key, built from a Pollis-published GroupInfo with the device signer.
 //!
 //! Each fails (or aborts the test process) on the unpatched rev and passes on the copy.
 //!
@@ -246,6 +248,56 @@ fn an_external_rejoin_that_shrinks_the_tree_leaves_the_old_leaf_removed() {
 
     let ct = try_mls_encrypt(&alice_db, conv, b"after the rejoin").unwrap();
     assert_eq!(try_mls_decrypt(&dave_db, conv, &ct).expect("dave decrypts").0, b"after the rejoin");
+}
+
+/// Upstream 94bf73a5: the signature key a commit's path installs counts in the uniqueness
+/// check (RFC 9420 §7.3, valn0111), so a commit cannot put a second leaf with an existing
+/// member's signature key into the tree. Pollis's own rejoin removes the old leaf (see the
+/// test above); here the joiner keeps that removal out of the commit, and the commit must
+/// be refused.
+#[test]
+fn an_external_commit_may_not_duplicate_a_members_signature_key() {
+    let conv = "01JT2337DUPSIGNATUREKEY000";
+    let alice_db = make_db();
+    let dave_db = make_db();
+    create_group(&alice_db, conv, "alice");
+    let dave_kp = {
+        let provider = PollisProvider::new(&dave_db);
+        build_key_package_in_suite(&provider, "dave", &test_device_id("dave"), CS_PQ).unwrap().1
+    };
+    let (_commit, dave_welcome) = add_member_to_group(&alice_db, conv, &dave_kp);
+    join_via_welcome(&dave_db, &dave_welcome);
+
+    // Dave's device signer, the key his leaf already carries.
+    let provider = PollisProvider::new(&dave_db);
+    let (signer, credential_with_key) = super::super::device::device_signer_with_credential(
+        &provider,
+        "dave",
+        &test_device_id("dave"),
+        CS_PQ,
+    )
+    .unwrap();
+    let builder = MlsGroup::external_commit_builder()
+        .with_config(super::super::provider::join_config())
+        .build_group(&provider, published_group_info(&alice_db, conv, 0), credential_with_key)
+        .expect("the GroupInfo is valid")
+        .load_psks(provider.storage())
+        .unwrap();
+    // Leave out the Remove of the leaf that already carries this key.
+    let result = builder.build(provider.rand(), provider.crypto(), &signer, |proposal| {
+        !matches!(proposal.proposal(), Proposal::Remove(_))
+    });
+    let err = result.err().expect("a second leaf with a member's signature key must be refused");
+    assert_eq!(
+        err,
+        CreateCommitError::ProposalValidationError(ProposalValidationError::DuplicateSignatureKey),
+    );
+
+    // The group is untouched: alice's tree still holds one leaf per key.
+    let group = load_local_group(&alice_db, conv).expect("group");
+    let keys: Vec<Vec<u8>> = group.members().map(|m| m.signature_key).collect();
+    assert_eq!(keys.len(), 2);
+    assert_ne!(keys[0], keys[1]);
 }
 
 /// GHSA-p276-g3f3-wwgh: an envelope that fails to decrypt leaves the sender's ratchet as
