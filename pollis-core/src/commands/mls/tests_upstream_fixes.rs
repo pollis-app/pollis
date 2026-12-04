@@ -287,7 +287,9 @@ fn an_external_commit_may_not_duplicate_a_members_signature_key() {
     let result = builder.build(provider.rand(), provider.crypto(), &signer, |proposal| {
         !matches!(proposal.proposal(), Proposal::Remove(_))
     });
-    let err = result.err().expect("a second leaf with a member's signature key must be refused");
+    let err = result
+        .map(|_| ())
+        .expect_err("a second leaf with a member's signature key must be refused");
     assert_eq!(
         err,
         CreateCommitError::ProposalValidationError(ProposalValidationError::DuplicateSignatureKey),
