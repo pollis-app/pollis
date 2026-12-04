@@ -336,8 +336,10 @@ Motion is small and quiet, and it shows what changed; it never decorates (#2125)
   check the sheet and pill timings against the same ceiling.
 - **What moves.**
   - A message that arrives while the reader is at the bottom rises and fades in, and the log
-    follows it. Scrolled up, nothing moves: a "N new messages" button appears at the bottom of
-    the log, and a click, or reaching the bottom by hand, clears it. The first load, older
+    follows it: the row moves, the log jumps to its end at once and stays pinned there while
+    rows grow late (a reaction row, a preview, an image). "At the bottom" means within 10rem
+    (160pt on mobile) and only the reader's own scrolling changes it (#2263). Scrolled up,
+    nothing moves: a "N new messages" button appears at the bottom of the log, and a click, or reaching the bottom by hand, clears it. The first load, older
     pages, a switch of conversation and a sending message turning into a sent one never move.
     Sending while scrolled up takes you to your message, as in Slack. Typing never moves the
     log (#2082).

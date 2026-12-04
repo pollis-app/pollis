@@ -634,15 +634,30 @@ Things worth knowing before touching it:
   never from the rendered slice. Computing from the slice would put a spurious
   divider and a spurious sender header on the top row of every window.
 - **The initial "open at the newest message" anchor is an effect that re-runs**,
-  not a one-shot latched on a ref. `followOnAppend` only reacts to the message
-  count changing while a scroll container exists, so a conversation whose first
-  page arrives in one go has nothing for it to react to; and React's dev-mode
+  not a one-shot latched on a ref. A conversation whose first page arrives in
+  one go has no append for anything to react to; and React's dev-mode
   double mount re-attaches the scroll element, which rewinds the virtualizer to
   the offset it still believes in. A one-shot anchor loses that race silently.
-- `followOnAppend: "smooth"` follows new messages down **only from the bottom**.
-  Scrolled back through history, an arriving message no longer yanks the
-  viewport away — the Slack/Discord behaviour, and a deliberate change from the
-  unconditional scroll-to-bottom that came before.
+- **Following the newest message is a state, owned by `MessageList` (#2263)**,
+  not the virtualizer's `followOnAppend` (off). `followingRef` is true when the
+  log opens (or `windowEpoch` hands it back to the tail) and is moved only by
+  scroll events (`followingAfterScroll` in `liveAppend.ts`): within
+  `FOLLOW_THRESHOLD_REM` (10rem, `messageWindow.ts`) of the end it follows,
+  further it does not. Content growing below the reader fires no scroll event,
+  so a late reaction row, a link preview, an image or a tall message never ends
+  it; while following, a layout effect on the virtualizer's total size and the
+  timeline re-pins the log to its end, instantly (`scrollToEnd({ behavior:
+  "auto" })`; the new row slides in, the scroll does not glide). The old
+  `followOnAppend: "smooth"` judged "at the end" against one row estimate on
+  every append and glided to the new row's *estimated* height: a row that
+  measured taller left the reader short of the end, past that threshold, and
+  every later message went unfollowed. Arrow-key log navigation and a pending
+  jump hold following off (it is judged again from where the reader is when
+  they end); a reply-quote reveal and an anchored window (#1039) release it; the new-messages button
+  and the reader's own send set it and seek the end (`seekingEndRef`), and the
+  reader's wheel, touch, pointer or key input ends a seek still under way.
+  Scrolled back through history, an arriving message never moves the viewport
+  — the Slack/Discord behaviour. `e2e/message-follow.spec.ts`.
 - While a load-more is in flight the "loading" line sits in the scroll container
   above the window, so the virtualizer's offsets are out by that line's height
   for the duration. It is under one row and the overscan absorbs it; do not
@@ -742,12 +757,13 @@ state (`MessageWindow`) now has two modes:
   widens it; one that lands clear of it replaces it — the old pages are not
   contiguous with the new one, and keeping them would re-create the gap.
 
-Two things `MessageList` does for this mode: `followOnAppend` is **off** while
+Two things `MessageList` does for this mode: following is **off** while
 `hasNewer || isFetchingNewer` (a forward page appending below the window is
 unread history, not an arrival to follow — and the flag clears one commit after
-the last append, exactly as `loadingMore` does, so the rejoining page is not
-followed either), and the `windowEpoch` prop re-runs the open-at-newest effect
-when the parent hands the log back to the tail wholesale.
+the last append, exactly as `loadingMore` does; following then starts again
+only on a scroll near the end, so the rejoining page is not followed either),
+and the `windowEpoch` prop re-runs the open-at-newest effect when the parent
+hands the log back to the tail wholesale.
 
 A jump queued on `messageJumpStore` (a permalink, a saved message) with a
 target this log does not hold is also what triggers the around-read — before
@@ -776,12 +792,13 @@ whole seeded conversation in one page, which is what every other spec wants.
 render, against the last one, with `components/Message/liveAppend.ts`: keys
 appended after the last shared row, minus as many as vanished in the same
 update (a `pending-` stub swapped for its confirmed row is not a second
-arrival). The DOM still shows the previous commit at that point, so "at the
-bottom" is the reader's position before the rows landed. At the bottom those
-rows get `motion-rise` on the virtual row itself (a transform, so its measured
-height holds; `data-arrival="live"` for tests) and the virtualizer's own
-`followOnAppend` follows (`"auto"` under reduced motion). Scrolled up, nothing
-moves and `NewMessagesButton` counts them; reaching the bottom clears it. A
+arrival). It reads the follow state (#2263) as it stood before the rows landed.
+Following, those rows get `motion-rise` on the virtual row itself (a transform,
+so its measured height holds; `data-arrival="live"` for tests) and the follow
+pin takes the log to its end. Scrolled up, nothing moves and
+`NewMessagesButton` counts them (a zero-height sticky strip whose content is
+`items-start`, so `-translate-y-full` lifts the whole button clear of the
+composer); following again by any route clears it. A
 row the reader sent while scrolled up takes them to the end. The initial load,
 an older page, a conversation switch and an anchored window (#1039) never
 classify. Classification is once per timeline (StrictMode renders twice) and

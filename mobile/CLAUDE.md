@@ -2356,7 +2356,13 @@ numbers of its own). The one Reduce Motion source is `hooks/useReduceMotion.ts`
 (live as the setting changes); `theme/motion.ts`'s presets use
 `ReduceMotion.Never`, so every caller picks its reduced form from the hook. The
 chat and thread logs follow a new message only from the bottom or after the
-reader's own send (`lib/chatFollow.ts`, `tests/chat-follow.test.ts`). Scrolled
+reader's own send (`lib/chatFollow.ts`, `tests/chat-follow.test.ts`). "At the
+bottom" is a state the reader's scrolls move, within `NEAR_BOTTOM_PT` (160, as
+desktop's 10rem, #2263); content growth never ends it. The chat list is
+inverted, so its end is offset 0 and stays there as rows grow; the thread list
+is not, so while following it re-pins to its end on every content or viewport
+size change (`onContentSizeChange`, `onLayout`: a late preview, the keyboard
+opening) and follows a reply at once (the row rises in). Scrolled
 up, `maintainVisibleContentPosition` holds the rows and `NewMessagesButton`
 counts what landed. A live arrival rises 10 pt and fades in; the first load,
 older pages and a stub's swap for its stored row do not. Pills pop, roll and

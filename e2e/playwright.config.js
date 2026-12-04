@@ -32,10 +32,11 @@ module.exports = defineConfig({
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     // The shipping WebView is WebKit on macOS and Linux. Specs whose bug lives
     // in WebKit alone also run here (#2128: unprefixed `user-select` is
-    // ignored there, so a resize drag selected text Chromium never did).
+    // ignored there, so a resize drag selected text Chromium never did). Following the newest
+    // message runs here too (#2263: reported on Linux, whose WebView is WebKitGTK).
     {
       name: "webkit",
-      testMatch: /resize-no-select\.spec\.ts$/,
+      testMatch: /(resize-no-select|message-follow)\.spec\.ts$/,
       use: { ...devices["Desktop Safari"] },
     },
   ],

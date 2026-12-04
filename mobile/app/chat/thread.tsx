@@ -126,9 +126,9 @@ function ThreadScreen() {
   };
 
   // #2125: the same rule as the conversation: follow only from the bottom or after an own reply.
+  // Following is a state moved only by the reader's scrolls (#2263): a growing list fires no
+  // scroll, so a late preview, image or reaction never ends it.
   const reduceMotion = useReduceMotion();
-  const reduceMotionRef = useRef(reduceMotion);
-  reduceMotionRef.current = reduceMotion;
   const atBottomRef = useRef(true);
   const newestFirst = useMemo(() => replies.map((m) => m.id).reverse(), [replies]);
   const prevIds = useRef<readonly string[] | null>(null);
@@ -154,8 +154,13 @@ function ThreadScreen() {
       risen.current.add(id);
     }
     if ((first && newestFirst.length > 0) || arrivals.follow) {
+      if (arrivals.follow) {
+        atBottomRef.current = true;
+      }
+      // At once, as desktop (#2263): the reply rises in, and an animated scroll aimed before the
+      // row is laid out ends short of it.
       requestAnimationFrame(() => {
-        listRef.current?.scrollToEnd({ animated: !first && !reduceMotionRef.current });
+        listRef.current?.scrollToEnd({ animated: false });
       });
     }
   }, [arrivals, newestFirst]);
@@ -164,6 +169,15 @@ function ThreadScreen() {
     atBottomRef.current = isNearBottom(
       distanceFromBottom(contentOffset.y, false, contentSize.height, layoutMeasurement.height),
     );
+  }, []);
+  // Not inverted, so rows growing at the end (a reply laid out taller than first drawn, a link
+  // preview, an image, a reaction row) push the newest reply down out of view, and so does the
+  // list getting shorter (the keyboard opening): while following, keep the list pinned to its end
+  // on every content or viewport size change (#2263).
+  const pinWhileFollowing = useCallback(() => {
+    if (atBottomRef.current && (prevIds.current?.length ?? 0) > 0) {
+      listRef.current?.scrollToEnd({ animated: false });
+    }
   }, []);
   const riseIn = reduceMotion ? REDUCED_FADE_IN : RISE;
 
@@ -306,6 +320,8 @@ function ThreadScreen() {
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingTop: 4, paddingBottom: 12 }}
         onScroll={onScroll}
+        onContentSizeChange={pinWhileFollowing}
+        onLayout={pinWhileFollowing}
         scrollEventThrottle={32}
       />
       {/* A failed send is told on its own row (UnsentActions), never as a raw error here. */}

@@ -1,8 +1,12 @@
 // Following new messages in a chat log (#2125). Pure, so the rules are pinned by tests/chat-follow.test.ts.
 // Desktop follows the same rules in its own message list.
 
-/** Within this many points of the newest message, the reader is "at the bottom". */
-export const NEAR_BOTTOM_PT = 64;
+/**
+ * Within this many points of the newest message, the reader is following it (#2263): generous, as
+ * desktop's 10rem (`FOLLOW_THRESHOLD_REM`) and Element's 200px, so a row that lands or grows late
+ * never knocks a reader out of following. Only the reader's own scrolls move the state.
+ */
+export const NEAR_BOTTOM_PT = 160;
 
 /** More arrivals than this at once is a catch-up (a reconnect, a resume), not a live message: none rise. */
 export const MAX_RISING = 3;
