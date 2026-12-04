@@ -1,6 +1,9 @@
 //! The keys behind the LiveKit room names ([`crate::room_id`]) and participant
 //! identities ([`crate::participant_id`]).
 //!
+//! `POLLIS_PSEUDONYM_KEY` is the DS-only derivation root: it also keys the sign-in code
+//! limit table (`otp.rs` `MailboxKey`, #2338) under its own HKDF label ([`mailbox_key_bytes`]).
+//!
 //! Both were keyed from `LIVEKIT_API_SECRET`, which the LiveKit server's own config also
 //! holds (it verifies the JWTs with it). `POLLIS_PSEUDONYM_KEY` is a DS-only secret that
 //! never goes to the SFU host; the room and participant keys are HKDF-SHA256 expansions
@@ -36,6 +39,31 @@ const HKDF_SALT: &[u8] = b"pollis-livekit-pseudonym-key-v2";
 const ROOM_INFO: &[u8] = b"pollis-livekit-room-pseudonym";
 /// HKDF info for the participant-identity key.
 const PARTICIPANT_INFO: &[u8] = b"pollis-livekit-participant-pseudonym";
+/// HKDF info for the sign-in code mailbox key (`otp.rs`, #2338). Not a LiveKit use:
+/// `POLLIS_PSEUDONYM_KEY` is the DS-only derivation root, and each use has its own label.
+const MAILBOX_INFO: &[u8] = b"pollis-otp-mailbox-key";
+
+/// Why `key` cannot serve as `POLLIS_PSEUDONYM_KEY`, if it cannot: too short to be a
+/// real secret, or the LiveKit secret again (which the LiveKit server also holds).
+pub fn refusal(key: &str, api_secret: Option<&str>) -> Option<&'static str> {
+    if key.len() < MIN_KEY_LEN {
+        Some("shorter than 32 bytes")
+    } else if api_secret == Some(key) {
+        Some("equal to LIVEKIT_API_SECRET")
+    } else {
+        None
+    }
+}
+
+/// The sign-in code mailbox key under the DS-only root: its own HKDF expansion, so it
+/// shares nothing usable with the LiveKit pseudonym keys.
+pub fn mailbox_key_bytes(secret: &str) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    Hkdf::<Sha256>::new(Some(HKDF_SALT), secret.as_bytes())
+        .expand(MAILBOX_INFO, &mut out)
+        .expect("32 bytes is a valid HKDF-SHA256 output length");
+    out
+}
 
 /// One pseudonym keying: the room-name key and the participant-identity key.
 #[derive(Clone, PartialEq, Eq)]
@@ -114,15 +142,7 @@ impl PseudonymKeys {
         previous: Option<&str>,
         overlap_until: Option<u64>,
     ) -> Self {
-        let refused = |k: &str| -> Option<&'static str> {
-            if k.len() < MIN_KEY_LEN {
-                Some("shorter than 32 bytes")
-            } else if k == api_secret {
-                Some("equal to LIVEKIT_API_SECRET")
-            } else {
-                None
-            }
-        };
+        let refused = |k: &str| refusal(k, Some(api_secret));
         let Some(key) = key else {
             return Self::legacy_only(api_secret, KeySource::LegacyUnset);
         };
@@ -281,6 +301,17 @@ mod tests {
         // A previous equal to the current one is meaningless; fall back to legacy.
         let same = PseudonymKeys::resolve(API, Some(KEY), Some(KEY), None);
         assert_eq!(same.previous_at(0), Some(&PseudonymKey::legacy(API)));
+    }
+
+    /// The mailbox key is its own expansion: not the room or participant key.
+    #[test]
+    fn mailbox_key_is_domain_separated() {
+        let k = PseudonymKey::derive(KEY);
+        let m = mailbox_key_bytes(KEY);
+        assert_ne!(&m[..], k.room_key());
+        assert_ne!(&m[..], k.participant_key());
+        assert_eq!(m, mailbox_key_bytes(KEY));
+        assert_ne!(m, mailbox_key_bytes(KEY2));
     }
 
     /// The startup line never prints key material.
