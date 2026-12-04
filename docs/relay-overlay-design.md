@@ -525,8 +525,8 @@ this one went straight to `cdn.pollis.com` — on every window focus, and in
 `strict` too, which is exactly the silent-direct §10.1 forbids.
 
 It is not an exception any more. `pollis-core/src/commands/update.rs` exposes
-`get_update_check_plan`, which the renderer's `bridge/updater.ts` consults before
-every check:
+`get_update_check_plan`, which the shell's `check_for_update`
+(`src-tauri/src/commands/verified_update.rs`, #2315) consults before every check:
 
 | overlay state | plan |
 | --- | --- |
@@ -536,7 +536,9 @@ every check:
 | `strict`, no circuit | `blocked` — the check does not happen at all |
 
 The proxy reaches the artifact download too, not only the manifest fetch: the
-plugin stores it on the `Update` that `check` returns. Two mechanical details
+plugin stores it on the `Update` that `check` returns. The transparency-log check
+that runs before every install (#2315) goes through the overlay like the in-app
+build check (`overlay_proxy` in `pollis-core/src/commands/transparency.rs`). Two mechanical details
 keep this working — `src-tauri/Cargo.toml` declares `reqwest 0.13` with the
 `socks` feature purely so cargo unifies it into the plugin's copy (`pollis-core`
 is on 0.12, a different major, so its `socks` does not reach there), and

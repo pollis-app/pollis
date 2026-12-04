@@ -1967,14 +1967,6 @@ notes = "Same openmls-repo rev; no independent review performed. Defines the tra
 version = "0.2.1"
 criteria = "safe-to-deploy"
 
-[[exemptions.openssl-src]]
-version = "300.5.5+3.5.5"
-criteria = "safe-to-deploy"
-
-[[exemptions.openssl-sys]]
-version = "0.9.116"
-criteria = "safe-to-deploy"
-
 [[exemptions.ordered-stream]]
 version = "0.2.0"
 criteria = "safe-to-deploy"
@@ -2621,6 +2613,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.sha2]]
 version = "0.11.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.sha2-asm]]
+version = "0.6.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.sha3]]

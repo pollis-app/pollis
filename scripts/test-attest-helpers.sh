@@ -849,6 +849,41 @@ else
 fi
 
 echo
+echo "updater_bundle_sha — the macOS updater bundle leaf (#2315)"
+
+# The tarball is logged only when its Mach-O is the one the .dmg ships.
+if command -v sha256sum >/dev/null 2>&1; then
+  ub="$work/updater"
+  mkdir -p "$ub/pack/Pollis.app/Contents/MacOS" "$ub/dmg/Pollis.app/Contents/MacOS"
+  echo "mach-o v9.9.9" > "$ub/pack/Pollis.app/Contents/MacOS/pollis"
+  echo "helper" > "$ub/pack/Pollis.app/Contents/MacOS/pollis-capture-macos"
+  echo "mach-o v9.9.9" > "$ub/dmg/Pollis.app/Contents/MacOS/pollis"
+  tar -czf "$ub/Pollis.app.tar.gz" -C "$ub/pack" Pollis.app
+  got="$(updater_bundle_sha "$ub/Pollis.app.tar.gz" "$ub/dmg/Pollis.app/Contents/MacOS/pollis" 2>/dev/null)"
+  check "echoes the tarball's own sha256 when it wraps the dmg's executable" \
+    "$got" "$(sha_file "$ub/Pollis.app.tar.gz")"
+
+  echo "a different build" > "$ub/dmg/Pollis.app/Contents/MacOS/pollis"
+  out="$(updater_bundle_sha "$ub/Pollis.app.tar.gz" "$ub/dmg/Pollis.app/Contents/MacOS/pollis" 2>&1)"
+  check "refuses a tarball holding a different executable" "$?" "1"
+  case "$out" in
+    *"different builds"*) ok "the mismatch error says why" ;;
+    *) bad "mismatch error is unclear: $out" ;;
+  esac
+
+  rm "$ub/pack/Pollis.app/Contents/MacOS/pollis"
+  tar -czf "$ub/Pollis.app.tar.gz" -C "$ub/pack" Pollis.app
+  updater_bundle_sha "$ub/Pollis.app.tar.gz" "$ub/dmg/Pollis.app/Contents/MacOS/pollis" >/dev/null 2>&1
+  check "refuses a tarball with no main executable (the capture helper is not it)" "$?" "1"
+
+  echo "not a tarball" > "$ub/broken.app.tar.gz"
+  updater_bundle_sha "$ub/broken.app.tar.gz" "$ub/dmg/Pollis.app/Contents/MacOS/pollis" >/dev/null 2>&1
+  check "refuses an unreadable tarball" "$?" "1"
+else
+  echo "  skip — sha256sum not installed"
+fi
+
+echo
 echo "──────────────────────────────────────────"
 echo "passed: $pass   failed: $fail"
 [ "$fail" -eq 0 ] || exit 1

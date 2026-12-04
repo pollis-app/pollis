@@ -239,6 +239,12 @@ jobs:
       - name: Attest helper + payload-hash tests
         run: ./scripts/test-attest-helpers.sh
 
+      # #2315: the desktop update manifests wait for the release to be in the
+      # published binaries log, because the app refuses an unlogged update. Both
+      # directions: a logged release passes, every not-yet-logged shape holds.
+      - name: Update-manifest gate waits for the logged release (#2315)
+        run: ./scripts/test-wait-for-logged-release.sh
+
       # #944: the rebuilder's verdict logic. v1.9.3 was published as an
       # unexplained "did not reproduce" when the actual cause was that the
       # rebuild landed on a different runner image than the release, and the

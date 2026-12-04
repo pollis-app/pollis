@@ -42,6 +42,37 @@ find_installed_bin() {
   find "$1" -type f -path "*/usr/bin/${MAIN_BIN}" 2>/dev/null | head -1
 }
 
+# updater_bundle_sha <app.tar.gz> <dmg-executable> — echo the sha256 of the
+# macOS updater bundle, after proving it wraps the same executable the .dmg
+# ships, or print why not and return 1 (#2315).
+#
+# The tarball and the .dmg are two packings of one notarized `.app`, so the
+# Mach-O inside each must hash the same. If it does not, they are different
+# builds and the tarball must not be logged as this release's updater bundle.
+# Needs only tar and sha256sum (sha_file, from payload-hash.sh).
+updater_bundle_sha() {
+  local tgz="$1" dmg_exe="$2" dir exe rc=0
+  dir="$(mktemp -d)"
+  if ! tar -xzf "$tgz" -C "$dir" 2>/dev/null; then
+    echo "::error::attest: cannot unpack the updater bundle $(basename "$tgz")" >&2
+    rc=1
+  else
+    exe="$(find "$dir" -type f -path "*.app/Contents/MacOS/${MAIN_BIN}" 2>/dev/null | head -1)"
+    if [ -z "$exe" ]; then
+      echo "::error::attest: no ${MAIN_BIN} executable inside the updater bundle $(basename "$tgz")" >&2
+      rc=1
+    elif [ "$(sha_file "$exe")" != "$(sha_file "$dmg_exe")" ]; then
+      echo "::error::attest: the updater bundle $(basename "$tgz") does not contain the executable" >&2
+      echo "::error::  the .dmg ships: they are different builds, so it is not logged as this" >&2
+      echo "::error::  release's updater bundle. Check the macOS build job's bundle output." >&2
+      rc=1
+    fi
+  fi
+  rm -rf "$dir"
+  [ "$rc" -eq 0 ] || return 1
+  sha_file "$tgz"
+}
+
 # read_payload_sha256 <manifest-file> — echo the validated pre-signature
 # payload sha256 (64 lowercase hex) from a build-job manifest, or return 1.
 #
