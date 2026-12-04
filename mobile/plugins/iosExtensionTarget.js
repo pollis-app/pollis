@@ -113,8 +113,9 @@ function foldEmbedPhases(project) {
 
 /**
  * Add an app-extension target that statically links the core. `spec`:
- * `{ target, bundleId, swiftSources, bridgingHeader, infoPlist, entitlements, frameworks }`, where
- * `frameworks` are the system frameworks the Swift needs beyond the core's own.
+ * `{ target, bundleId, swiftSources, bridgingHeader, infoPlist, entitlements, frameworks, stringsdict }`,
+ * where `frameworks` are the system frameworks the Swift needs beyond the core's own and
+ * `stringsdict` adds a localized Localizable.stringsdict (plural forms) beside Localizable.strings.
  */
 function addExtensionTarget(config, project, spec) {
   const { target: TARGET, bundleId, swiftSources, bridgingHeader, infoPlist, entitlements } = spec;
@@ -155,32 +156,26 @@ function addExtensionTarget(config, project, spec) {
     sourceTree: "SOURCE_ROOT",
   });
 
-  const variantUuid = project.generateUuid();
-  const localeRefs = Object.values(LPROJ).map((lproj) => ({
-    value: fileRef(project, {
-      name: lproj,
-      path: `${lproj}.lproj/Localizable.strings`,
-      type: "text.plist.strings",
-    }),
-    comment: lproj,
-  }));
-  put(
-    project,
-    "PBXVariantGroup",
-    variantUuid,
-    {
-      isa: "PBXVariantGroup",
-      children: localeRefs,
-      name: "Localizable.strings",
-      sourceTree: '"<group>"',
-    },
-    "Localizable.strings",
-  );
+  // One variant group per localized file: Localizable.strings, and the plural table when asked for.
+  const localized = [
+    { name: "Localizable.strings", type: "text.plist.strings" },
+    ...(spec.stringsdict ? [{ name: "Localizable.stringsdict", type: "text.plist.stringsdict" }] : []),
+  ].map(({ name, type }) => {
+    const uuid = project.generateUuid();
+    const children = Object.values(LPROJ).map((lproj) => ({
+      value: fileRef(project, { name: lproj, path: `${lproj}.lproj/${name}`, type }),
+      comment: lproj,
+    }));
+    put(project, "PBXVariantGroup", uuid, { isa: "PBXVariantGroup", children, name, sourceTree: '"<group>"' }, name);
+    return { uuid, name };
+  });
 
   for (const { file, ref } of swiftRefs) {
     buildFile(project, ref, file, sources.uuid, "PBXSourcesBuildPhase", "Sources");
   }
-  buildFile(project, variantUuid, "Localizable.strings", resources.uuid, "PBXResourcesBuildPhase", "Resources");
+  for (const { uuid, name } of localized) {
+    buildFile(project, uuid, name, resources.uuid, "PBXResourcesBuildPhase", "Resources");
+  }
   buildFile(
     project,
     xcfRef,
@@ -202,7 +197,7 @@ function addExtensionTarget(config, project, spec) {
         { value: headerRef, comment: bridgingHeader },
         { value: plistRef, comment: infoPlist },
         { value: entRef, comment: entitlements },
-        { value: variantUuid, comment: "Localizable.strings" },
+        ...localized.map(({ uuid, name }) => ({ value: uuid, comment: name })),
         { value: xcfRef, comment: "PollisNativeFramework.xcframework" },
       ],
       path: TARGET,
@@ -264,9 +259,10 @@ function addExtensionTarget(config, project, spec) {
 
 /**
  * Write an extension's folder under ios/: its sources (`files`: name -> source path), Info.plist,
- * entitlements and one Localizable.strings per lproj (`strings`: lproj -> text).
+ * entitlements and one Localizable.strings per lproj (`strings`: lproj -> text), plus a
+ * Localizable.stringsdict per lproj when `stringsdict` (lproj -> plist text) is given.
  */
-function writeExtensionFolder(iosDir, target, { files, infoPlist, entitlements, strings }) {
+function writeExtensionFolder(iosDir, target, { files, infoPlist, entitlements, strings, stringsdict = {} }) {
   const dir = path.join(iosDir, target);
   fs.mkdirSync(dir, { recursive: true });
   for (const [name, from] of Object.entries(files)) {
@@ -277,6 +273,10 @@ function writeExtensionFolder(iosDir, target, { files, infoPlist, entitlements, 
   for (const [lproj, text] of Object.entries(strings)) {
     fs.mkdirSync(path.join(dir, `${lproj}.lproj`), { recursive: true });
     fs.writeFileSync(path.join(dir, `${lproj}.lproj`, "Localizable.strings"), text);
+  }
+  for (const [lproj, text] of Object.entries(stringsdict)) {
+    fs.mkdirSync(path.join(dir, `${lproj}.lproj`), { recursive: true });
+    fs.writeFileSync(path.join(dir, `${lproj}.lproj`, "Localizable.stringsdict"), text);
   }
 }
 

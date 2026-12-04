@@ -138,7 +138,7 @@ async fn bot_and_group(state: &Arc<AppState>, bot_user_id: &str) -> Result<(Stri
             return Ok((g.id, bot, cap));
         }
     }
-    Err(err("no bot with that id in a group you administer"))
+    Err(crate::error::Error::UserDetail(crate::error::UserError::BotGone, "no bot with that id in a group you administer".into()))
 }
 
 /// One bot with its hosts.
@@ -338,7 +338,7 @@ pub async fn revoke_bot_host(state: &Arc<AppState>, bot_user_id: String, device_
     let body = pollis_api::account::RevokeDeviceBody { device_id, user_id: Some(bot_user_id) };
     match crate::commands::mls::ds_post_json(state, &body).await? {
         pollis_api::account::DeviceRevoked::Ok { .. } => {}
-        pollis_api::account::DeviceRevoked::NotFound => return Err(err("no such host for this bot")),
+        pollis_api::account::DeviceRevoked::NotFound => return Err(crate::error::Error::UserDetail(crate::error::UserError::BotHostGone, "no such host for this bot".into())),
     }
     let me = actor(state).await?;
     reconcile_group(state, &group_id, &me).await?;

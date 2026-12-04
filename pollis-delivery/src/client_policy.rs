@@ -17,6 +17,7 @@
 //! the operator `/v1/ops/*`, `/v1/config`, `/v1/retention/metrics` and this mirror). The verifier
 //! never talks to the DS.
 
+use crate::error::Refusal;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
@@ -174,10 +175,6 @@ pub async fn get_policy(State(state): State<AppState>) -> Response {
     }
     match state.client_policy.current() {
         Some(policy) => ([(header::CACHE_CONTROL, "no-cache")], Json(policy)).into_response(),
-        None => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(serde_json::json!({ "error": "client policy not loaded yet" })),
-        )
-            .into_response(),
+        None => Refusal::UnavailableBecause("client policy not loaded yet".into()).into_response(),
     }
 }

@@ -1,3 +1,4 @@
+import type { CheckReason } from "../utils/checkReason";
 import type { ParticipantAudio, ParticipantVideo } from './voice-state';
 
 // Non-null when a package manager owns the binary, so the in-app updater must not run.
@@ -349,7 +350,8 @@ type AuditStatus = "ok" | "pending" | "alarm" | "unavailable";
 
 export interface SelfAuditReport {
   status: AuditStatus;
-  detail: string; // one-line, human-readable explanation
+  detail: string; // one-line, human-readable explanation (English)
+  reason?: CheckReason | null; // the same as a code (#2340); absent from older cores
   my_identity_version: number;
   my_account_id_pub: string; // lowercase hex
   report: AccountReport | null; // null when unavailable
@@ -358,6 +360,7 @@ export interface SelfAuditReport {
 export interface PeerAuditReport {
   status: AuditStatus;
   detail: string;
+  reason?: CheckReason | null;
   peer_user_id: string;
   pinned_identity_version: number | null; // null if no local TOFU pin
   key_rotated: boolean; // pinned key present AND a newer version published
@@ -408,7 +411,8 @@ interface ReleaseReport {
 
 export interface BuildVerifyReport {
   status: BuildVerifyStatus;
-  detail: string; // one-line, human-readable explanation
+  detail: string; // one-line, human-readable explanation (English)
+  reason?: CheckReason | null;
   version: string; // package version, e.g. "1.1.0"
   commit: string | null; // exact source commit, or null if not baked in
   my_payload_sha256: string; // the payload hash this device computed

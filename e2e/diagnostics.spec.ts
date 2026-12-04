@@ -65,11 +65,13 @@ test("a failure after the code was accepted is not reported as an invalid code",
   await expect(error).not.toContainText("establish-identity");
 });
 
-test("a wrong code still says so, in the core's own words", async ({ page }) => {
+test("a wrong code still says so, worded from the core's code (#2340)", async ({ page }) => {
   await boot(page, false);
   await enterCode(page, WRONG_CODE);
 
-  await expect(page.getByTestId("auth-error")).toHaveText("Invalid code. Please check and try again.");
+  // The mock fails as the core does, `core_error:otp_invalid: …`; the bridge words the code.
+  await expect(page.getByTestId("auth-error")).toHaveText("That code isn't right. Check it and try again.");
+  await expect(page.getByTestId("auth-error")).not.toContainText("core_error");
   await expect(page.getByTestId("otp-form-container")).toBeVisible();
 });
 

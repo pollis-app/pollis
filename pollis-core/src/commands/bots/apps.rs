@@ -123,7 +123,7 @@ pub async fn verify_installation_approval(
 /// The highest approval `seq` this host accepted for the installation (0: none).
 pub async fn accepted_seq(state: &Arc<AppState>, installation_id: &str) -> Result<i64> {
     let guard = state.local_db.lock().await;
-    let db = guard.as_ref().ok_or_else(|| err("bot installation is not active"))?;
+    let db = guard.as_ref().ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
     Ok(db
         .conn()
         .query_row(
@@ -136,7 +136,7 @@ pub async fn accepted_seq(state: &Arc<AppState>, installation_id: &str) -> Resul
 
 async fn accept_seq(state: &Arc<AppState>, installation_id: &str, seq: i64) -> Result<()> {
     let guard = state.local_db.lock().await;
-    let db = guard.as_ref().ok_or_else(|| err("bot installation is not active"))?;
+    let db = guard.as_ref().ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
     db.conn().execute(
         "INSERT INTO bot_app_accepted (installation_id, seq) VALUES (?1, ?2) \
          ON CONFLICT (installation_id) DO UPDATE SET seq = MAX(seq, excluded.seq)",
@@ -158,7 +158,7 @@ pub async fn accept_app_hash(
     hash: &str,
 ) -> Result<std::result::Result<(), AppApprovalRefusal>> {
     let guard = state.local_db.lock().await;
-    let db = guard.as_ref().ok_or_else(|| err("bot installation is not active"))?;
+    let db = guard.as_ref().ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
     let conn = db.conn();
     let mut stmt = conn.prepare(
         "SELECT app_hash FROM bot_app_accepted_hash WHERE installation_id = ?1 AND seq = ?2 ORDER BY ordinal",
@@ -242,7 +242,7 @@ pub async fn report_app(state: &Arc<AppState>, session: &BotSession, report: &Ap
     let text = serde_json::to_string(report).map_err(|e| err(format!("report: {e}")))?;
     {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| err("bot installation is not active"))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
         let last: Option<String> = db
             .conn()
             .query_row(
@@ -267,7 +267,7 @@ pub async fn report_app(state: &Arc<AppState>, session: &BotSession, report: &Ap
     };
     crate::commands::mls::ds_post_ok(state, &body).await?;
     let guard = state.local_db.lock().await;
-    let db = guard.as_ref().ok_or_else(|| err("bot installation is not active"))?;
+    let db = guard.as_ref().ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into()))?;
     db.conn().execute(
         "INSERT INTO bot_app_accepted (installation_id, seq, last_report) VALUES (?1, 0, ?2) \
          ON CONFLICT (installation_id) DO UPDATE SET last_report = excluded.last_report",
@@ -487,7 +487,7 @@ async fn load(state: &Arc<AppState>, group_id: &str, bot_user_id: &str, audit: &
     let me = crate::commands::mls::current_user_id(state).await?;
     let apps = read_apps(state, group_id, Some(bot_user_id), &me).await?;
     let Some(app) = apps.into_iter().find(|a| a.bot_user_id == bot_user_id) else {
-        return Err(err("no bot with that id in this group"));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::BotGone, "no bot with that id in this group".into()));
     };
     let channels = text_channels(state, group_id, &me).await?;
     let latest_seq = app.approval.as_ref().map_or(0, |a| a.seq);

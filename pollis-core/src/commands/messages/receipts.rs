@@ -487,7 +487,7 @@ async fn drain_once(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         if owed_table_exists(db.conn()) {
             (true, owed_batches_on(db.conn(), conversation_id)?)
         } else {
@@ -577,7 +577,7 @@ where
         let guard = local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         match settle {
             Settle::Frame => settle_owed_on(db.conn(), conversation_id, &rows)?,
             Settle::All => {
@@ -702,7 +702,7 @@ pub async fn mark_messages_read(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         let mut to_ack = Vec::new();
         for id in &message_ids {
             let author: Option<String> = db
@@ -746,7 +746,7 @@ pub async fn get_conversation_receipts(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     conversation_receipts(db.conn(), &conversation_id)
 }
 

@@ -1,0 +1,9 @@
+{
+  "name": "@bytecodealliance/weval",
+  "version": "0.0.0-pollis-stub",
+  "private": true,
+  "description": "Stand-in for @bytecodealliance/weval. `pollis app build` never enables AOT, so weval is never called; see ../../pnpm-workspace.yaml.",
+  "type": "module",
+  "main": "index.js",
+  "license": "MIT"
+}

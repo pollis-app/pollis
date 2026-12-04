@@ -9,6 +9,7 @@
 //!
 //! **The IP is never a key:** the map holds a per-process HMAC, via [`RateLimiter::client_key`] only.
 
+use crate::error::Refusal;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -19,10 +20,9 @@ use sha2::Sha256;
 
 use axum::{
     extract::{Request, State},
-    http::{HeaderMap, Method, StatusCode},
+    http::{HeaderMap, Method},
     middleware::Next,
     response::{IntoResponse, Response},
-    Json,
 };
 
 use crate::AppState;
@@ -349,11 +349,7 @@ fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 /// The 429 body for the per-IP throttle — distinct from the per-email lockout's
 /// "too many attempts" so the two limits are tellable apart in logs/clients.
 pub fn too_many_requests() -> Response {
-    (
-        StatusCode::TOO_MANY_REQUESTS,
-        Json(serde_json::json!({ "error": "too many requests" })),
-    )
-        .into_response()
+    Refusal::RateLimited.into_response()
 }
 
 /// Pick the rate-limit tier for a request, or `None` to exempt it; the one place policy lives.

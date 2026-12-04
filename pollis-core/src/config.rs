@@ -24,7 +24,10 @@ pub struct Config {
     pub overlay_relay_cert: Option<String>,
     /// Signed relay directory URL (#616); when set with the key, supersedes `POLLIS_OVERLAY_RELAY`.
     pub overlay_directory_url: Option<String>,
-    /// Pinned Ed25519 directory key (base64). Required alongside the URL, else not configured.
+    /// Pinned directory key spec (`pollis_relay::envelope`): the Ed25519 key (base64,
+    /// `POLLIS_OVERLAY_DIRECTORY_KEY`), plus the ML-DSA-44 key when the build sets
+    /// `POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY` (#2308), after which the directory and the revocation
+    /// list must carry a valid ML-DSA-44 signature too. Required alongside the URL, else not configured.
     pub overlay_directory_key: Option<String>,
     /// Dev DS gate key (`POLLIS_DEV_ACCESS_KEY`, #1242), sent as `X-Pollis-Dev-Key`.
     ///
@@ -119,7 +122,13 @@ impl Config {
             overlay_directory_key: option_env!("POLLIS_OVERLAY_DIRECTORY_KEY")
                 .map(|s| s.to_string())
                 .or_else(|| std::env::var("POLLIS_OVERLAY_DIRECTORY_KEY").ok())
-                .filter(|s| !s.is_empty()),
+                .filter(|s| !s.is_empty())
+                .map(|ed25519| {
+                    let mldsa = option_env!("POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY")
+                        .map(|s| s.to_string())
+                        .or_else(|| std::env::var("POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY").ok());
+                    pollis_relay::envelope::pinned_key_spec(&ed25519, mldsa.as_deref())
+                }),
             dev_access_key: std::env::var("POLLIS_DEV_ACCESS_KEY")
                 .ok()
                 .filter(|s| !s.trim().is_empty()),
