@@ -554,18 +554,25 @@ must not fight:
 |---|---|---|---|---|
 | OS code-signing (Developer ID / Authenticode) | installer bytes | Apple / Azure HSM | Gatekeeper / SmartScreen at install | install-time integrity + OS trust UX |
 | minisign updater `.sig` | updater bundle bytes | `TAURI_SIGNING_PRIVATE_KEY` | Tauri updater before applying | auto-update integrity |
-| **binary transparency STH** | *hash* of payload+artifact | Pollis ML-DSA-44 (rotated #732) | `pollis-verify`, in-app | equivocation / targeted-build / "what source is this" |
+| **binary transparency STH** | *hash* of payload+artifact | Pollis ML-DSA-44 (rotated #732) | `pollis-verify`, in-app, desktop updater before install (#2315) | equivocation / targeted-build / "what source is this"; post-quantum gate on updates |
 | **SLSA/cosign (new)** | artifact digest + build facts | keyless (Fulcio/Rekor) | `cosign`, SLSA verifier | build-provenance + a *non-Pollis* anchor |
 
 They **compose, don't conflict**, because each signs a different thing at a
 different stage and is verified by a different party. Crucially:
 
-- The **minisign updater flow is untouched** — the updater still fetches
-  `update-*.json`, checks the minisign `.sig`, installs. Transparency + provenance
-  are an *additional, optional* layer; they never gate the update path (that would
-  add user-visible failure modes and violate zero-burden). A future enhancement
-  (§4) can have the client *also* confirm the update's hash is in the binaries log
-  before applying, but v1 keeps update integrity exactly as today.
+- **The desktop updater checks both (#2315).** It fetches `update-*.json`,
+  downloads the artifact and checks the minisign `.sig` — which, with
+  `requireSignedVersion`, must also name the version the manifest announces — and
+  then requires the downloaded file's sha256 to be an included, non-`exe` leaf of
+  that release in the binaries tree (pinned ML-DSA-44 key, inclusion proof,
+  invariant replay: `pollis-core` `verify_update_artifact`). Fail-closed: an
+  unreachable log or a missing entry refuses the install, and the update screen
+  offers retry, the download page, or continuing on the current build. This is
+  what puts a post-quantum signature on the update path. It needs every updater
+  artifact logged — the macOS `.app.tar.gz` gets its own `app`/`signed` leaf for
+  that — and the manifests published only after the release is in the published
+  tree (`publish-update-manifests` in `desktop-release.yml`). Provenance (SLSA,
+  cosign) stays optional and is never checked by the client.
 - OS signing stays the *install-time* root of trust; transparency is the
   *what-did-I-actually-run* proof.
 

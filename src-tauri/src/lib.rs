@@ -402,6 +402,7 @@ pub fn run() {
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(commands::verified_update::PendingUpdate::default())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(move |app| {
             if let Some(guard) = instance {
@@ -747,7 +748,8 @@ pub fn run() {
             commands::r2::get_media_url,
             commands::update::mark_update_required,
             commands::update::clear_update_required,
-            commands::update::get_update_check_plan,
+            commands::verified_update::check_for_update,
+            commands::verified_update::install_verified_update,
             commands::release_notes::get_latest_release_notes,
             commands::client_policy::check_client_policy,
             commands::client_policy::get_client_policy_status,

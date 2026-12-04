@@ -120,8 +120,9 @@ builds carry the real `mobile/package.json` version.
   `client-policy-override.json`, driven by the `pollis://dev/client-policy?policy=…` / `?clear=1`
   link the Maestro flow opens.
 - Playwright: the Tauri mock answers `check_client_policy` from the `clientPolicy` preload or
-  `window.__tauriSetClientPolicy`, and `@tauri-apps/plugin-updater` / `-process` / `-shell` are
-  mocked (`__POLLIS_UPDATER__ = "none" | "succeed" | "fail"`, `__pollisRelaunched`, `__pollisOpened`).
+  `window.__tauriSetClientPolicy`, the updater commands (`check_for_update` /
+  `install_verified_update`, #2315) answer from `__POLLIS_UPDATER__ = "none" | "succeed" | "fail"`,
+  and `@tauri-apps/plugin-process` / `-shell` are mocked (`__pollisRelaunched`, `__pollisOpened`).
 
 ## What each product shows
 

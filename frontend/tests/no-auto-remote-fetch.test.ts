@@ -9,6 +9,10 @@ const UNFURL = fileURLToPath(
   new URL("../src/components/Message/MediaLinkUnfurl.tsx", import.meta.url),
 );
 const UPDATER = fileURLToPath(new URL("../src/bridge/updater.ts", import.meta.url));
+// #2315: the update check and download moved into Rust, which applies the overlay plan.
+const RUST_UPDATER = fileURLToPath(
+  new URL("../../src-tauri/src/commands/verified_update.rs", import.meta.url),
+);
 
 test("no host loads remote media without a click", () => {
   const source = readFileSync(UNFURL, "utf8");
@@ -40,20 +44,25 @@ test("no host loads remote media without a click", () => {
   );
 });
 
-test("the update check asks Rust whether it may go direct", () => {
-  const source = readFileSync(UPDATER, "utf8");
+test("the update check asks the overlay plan whether it may go direct", () => {
+  const bridge = readFileSync(UPDATER, "utf8");
   assert.ok(
-    source.includes('invoke<UpdateCheckPlan>("get_update_check_plan")'),
-    "bridge/updater.ts must consult pollis-core's overlay plan before checking",
+    !bridge.includes("plugin-updater"),
+    "bridge/updater.ts must not reach the updater plugin itself: Rust checks and installs",
+  );
+  const source = readFileSync(RUST_UPDATER, "utf8");
+  assert.ok(
+    source.includes("get_update_check_plan(&state)"),
+    "check_for_update must consult pollis-core's overlay plan before checking",
   );
   assert.ok(
-    /plan\.kind === "blocked"/.test(source) && /return null/.test(source),
+    /UpdateCheckPlan::Blocked \{ reason \} => \{[^]*?return Ok\(None\);/.test(source),
     "a blocked plan (strict overlay, no circuit) must skip the check entirely " +
       "rather than fall back to a direct fetch",
   );
   assert.ok(
-    /proxy: plan\.url/.test(source),
-    "a proxy plan must be handed to the plugin so both the manifest fetch and " +
+    /UpdateCheckPlan::Proxy \{ url \} => \{\s*builder = builder\.proxy\(/.test(source),
+    "a proxy plan must be handed to the updater so both the manifest fetch and " +
       "the artifact download ride the shim",
   );
 });
