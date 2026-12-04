@@ -17,6 +17,9 @@ const repo = join(mobile, "..");
 const appConfig = require("../app.config.js");
 const fingerprint = require("../fingerprint.config.js");
 const { updatesConfigFor, OTA } = appConfig;
+// The registry's last key is the one a new build embeds (#2306).
+const otaKeys = JSON.parse(readFileSync(join(mobile, "store", "ota-signing-keys.json"), "utf8")).keys;
+const currentKey = otaKeys[otaKeys.length - 1];
 
 function evaluate(env: Record<string, string | undefined>) {
   const saved = { ...process.env };
@@ -83,7 +86,7 @@ test("an unknown POLLIS_OTA value is an error, not a silent off", () => {
 });
 
 test("a prod build refuses to configure without the code-signing certificate", () => {
-  assert.throws(() => updatesConfigFor({ POLLIS_OTA: "production" }, false), /ota-code-signing\.pem is missing/);
+  assert.throws(() => updatesConfigFor({ POLLIS_OTA: "production" }, false), new RegExp(`${currentKey.certificate.replace(/\./g, "\\.")} is missing`));
 });
 
 test("a prod build refuses an api-dev Delivery Service", () => {
@@ -111,8 +114,8 @@ test("a prod build is code-signed, checks on load in the background, and names t
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
     enableBsdiffPatchSupport: false,
-    codeSigningCertificate: "./store/ota-code-signing.pem",
-    codeSigningMetadata: { keyid: "main", alg: "rsa-v1_5-sha256" },
+    codeSigningCertificate: `./store/${currentKey.certificate}`,
+    codeSigningMetadata: { keyid: currentKey.keyid, alg: "rsa-v1_5-sha256" },
     requestHeaders: {
       "expo-channel-name": "production",
       "EAS-Client-ID": "00000000-0000-0000-0000-000000000000",
@@ -208,7 +211,7 @@ test("prod builds switch OTA on; the signing job is behind the protected environ
   assert.match(apk, /POLLIS_OTA: production/);
   const ota = readFileSync(join(repo, ".github", "workflows", "mobile-ota-release.yml"), "utf8");
   const uses = ota.split("secrets.OTA_CODE_SIGNING_KEY").length - 1;
-  assert.equal(uses, 1);
+  assert.equal(uses, otaKeys.length);
   const signJob = /\n {2}sign:\n([\s\S]*?)(?=\n {2}[a-z-]+:\n)/.exec(ota)?.[1] ?? "";
   assert.match(signJob, /environment: ota-signing/);
   assert.match(signJob, /secrets\.OTA_CODE_SIGNING_KEY/);

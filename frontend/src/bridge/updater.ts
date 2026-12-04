@@ -1,8 +1,12 @@
-/** `check()` over `@tauri-apps/plugin-updater`, using Rust's `get_update_check_plan` so the overlay proxy covers manifest and download. */
+/**
+ * The desktop auto-update (#2315). Rust does all of it: `check_for_update` applies the overlay
+ * plan (direct, proxy or skipped) and `install_verified_update` downloads, checks the signature
+ * and the binaries transparency log, then installs. The renderer has no updater plugin access.
+ */
 
-import { invoke } from "./invoke";
+import { Channel, invoke } from "./invoke";
 
-// Mirrors the plugin's DownloadEvent.
+/** Mirrors `DownloadEvent` in `src-tauri/src/commands/verified_update.rs`. */
 export type DownloadEvent =
   | { event: "Started"; data: { contentLength?: number } }
   | {
@@ -11,41 +15,30 @@ export type DownloadEvent =
         chunkLength: number;
       };
     }
-  | { event: "Finished"; data: Record<string, never> };
+  | { event: "Finished" };
+
+/** Mirrors `UpdateInfo` in `src-tauri/src/commands/verified_update.rs`. */
+interface UpdateInfo {
+  version: string;
+  currentVersion: string;
+}
 
 export interface PollisUpdate {
   version: string;
   downloadAndInstall(progress?: (e: DownloadEvent) => void): Promise<void>;
 }
 
-/** Mirrors `pollis_core::commands::update::UpdateCheckPlan`. */
-export type UpdateCheckPlan =
-  | { kind: "direct" }
-  | { kind: "proxy"; url: string }
-  | { kind: "blocked"; reason: string };
-
 export async function check(): Promise<PollisUpdate | null> {
-  // No command or an error: direct, as before the overlay.
-  let plan: UpdateCheckPlan = { kind: "direct" };
-  try {
-    const answer = await invoke<UpdateCheckPlan>("get_update_check_plan");
-    if (answer && typeof answer.kind === "string") {
-      plan = answer;
-    }
-  } catch (err) {
-    console.warn("[updater] could not read the overlay plan:", err);
-  }
-  if (plan.kind === "blocked") {
-    console.info("[updater] update check skipped:", plan.reason);
+  const info = await invoke<UpdateInfo | null>("check_for_update");
+  if (!info) {
     return null;
   }
-
-  const mod = await import("@tauri-apps/plugin-updater");
-  const update = await mod.check(
-    plan.kind === "proxy" ? { proxy: plan.url } : undefined,
-  );
-  if (!update) {
-    return null;
-  }
-  return update as unknown as PollisUpdate;
+  return {
+    version: info.version,
+    async downloadAndInstall(progress?: (e: DownloadEvent) => void): Promise<void> {
+      const onEvent = new Channel<DownloadEvent>();
+      onEvent.onmessage = (e) => progress?.(e);
+      await invoke("install_verified_update", { onEvent });
+    },
+  };
 }

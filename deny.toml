@@ -516,9 +516,13 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # Cargo.toml. #668 moves MLS authentication to ML-DSA-44, which needs the PQ
 # signature ciphersuite `0x0052` (`MLS_128_MLKEM768X25519_CHACHA20POLY1305_
 # SHA384_MLDSA44`). That code point exists in NO published openmls release, so
-# the patch is the only way to get it; it covers openmls, openmls_traits and
+# the patch is the only way to get it; it covers openmls_traits and
 # openmls_memory_storage plus their internal helper crates, which is why the
 # whole repo is listed rather than a single crate.
+#
+# openmls itself is an in-tree copy of the crate at that rev plus upstream's
+# own security-fix commits (patches/openmls, #2337; a path source, and its
+# Cargo.toml lists every commit applied and how to verify the copy).
 #
 # The other two, openmls_rust_crypto and openmls_basic_credential, are in-tree
 # copies of the crates at that same rev (patches/openmls-rust-crypto,

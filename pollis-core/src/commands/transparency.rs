@@ -364,82 +364,202 @@ pub async fn verify_own_build(state: &Arc<AppState>) -> Result<BuildVerifyReport
     let my_hash = my_payload.sha256().to_string();
 
     let base = transparency_base_url();
-
-    // Pin the served key FIRST: `verify_release` trusts whatever key the host serves.
     let overlay = state.overlay_handle();
-    // Root-then-signers (#754, #1454) for the binaries tree.
-    let key_set = match fetch_key_set_trust(
-        overlay.as_deref(),
-        &base,
-        verifiable_log_serve::STH_CONTEXT_BINARIES,
-    )
-    .await
-    {
-        Ok(t) => t,
-        Err(detail) => return Ok(mk_unavailable(detail, CheckReason::LogUnreachable, my_hash)),
-    };
-    match fetch_served_binaries_public_key(overlay.as_deref(), &base).await {
-        Ok(served) => match check_pin(&served, PINNED_LOG_PUBLIC_KEYS, &key_set.signers) {
-            PinCheck::Match => {}
-            PinCheck::Mismatch => {
-                return Ok(BuildVerifyReport {
-                    status: BuildVerifyStatus::Mismatch,
-                    detail: pin_mismatch_detail(&served, PINNED_LOG_PUBLIC_KEYS),
-                    reason: Some(CheckReason::LogKeyUntrusted),
-                    version,
-                    commit,
-                    my_payload_sha256: my_hash,
-                    report: None,
-                });
-            }
-            PinCheck::RotationPending => {
-                return Ok(mk_unavailable(
-                    PIN_PENDING_DETAIL.to_string(),
-                    CheckReason::LogKeyUnpinned,
-                    my_hash,
-                ));
-            }
-        },
-        Err(detail) => return Ok(mk_unavailable(detail, CheckReason::LogUnreachable, my_hash)),
-    }
-    if let Some(why) = &key_set.alarm {
-        return Ok(BuildVerifyReport {
-            status: BuildVerifyStatus::Mismatch,
-            detail: key_set_alarm_detail(why),
-            reason: Some(CheckReason::LogKeySetUnattributed),
-            version,
-            commit,
-            my_payload_sha256: my_hash,
-            report: None,
-        });
-    }
-
-    // Blocking ureq on the blocking pool; a proxied connect failure is `Unavailable`, never
-    // a direct fetch.
-    let proxy = overlay_proxy(overlay.as_deref());
-    let base_owned = base.clone();
-    let tag_owned = release_tag.clone();
-    match tokio::task::spawn_blocking(move || {
-        verify_release_via_trusting(&base_owned, &tag_owned, proxy.as_deref(), &key_set)
-    })
-    .await
-    {
-        Ok(Ok(report)) => Ok(derive_build_verify(
+    match fetch_trusted_release(overlay.as_deref(), &base, &release_tag, PINNED_LOG_PUBLIC_KEYS).await {
+        Ok(report) => Ok(derive_build_verify(
             &report,
             &my_payload,
             &version,
             commit.as_deref(),
         )),
-        Ok(Err(e)) => Ok(mk_unavailable(
-            format!("verifying the binaries log failed: {e}"),
-            CheckReason::LogUnreachable,
-            my_hash,
-        )),
-        Err(e) => Ok(mk_unavailable(
-            format!("release verifier task failed: {e}"),
-            CheckReason::LogUnreachable,
-            my_hash,
-        )),
+        Err(ReleaseFetchError::Untrusted(detail, reason)) => Ok(BuildVerifyReport {
+            status: BuildVerifyStatus::Mismatch,
+            detail,
+            reason: Some(reason),
+            version,
+            commit,
+            my_payload_sha256: my_hash,
+            report: None,
+        }),
+        Err(ReleaseFetchError::Unavailable(detail, reason)) => {
+            Ok(mk_unavailable(detail, reason, my_hash))
+        }
+    }
+}
+
+/// Why [`fetch_trusted_release`] produced no report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ReleaseFetchError {
+    /// The host answered with a key this build cannot trust (pin mismatch, or a key set
+    /// the pinned root does not vouch for): a hostile or broken log, never "try later".
+    Untrusted(String, CheckReason),
+    /// "Couldn't check": unreachable host, unreadable answer, or no live pin.
+    Unavailable(String, CheckReason),
+}
+
+impl ReleaseFetchError {
+    fn detail(self) -> String {
+        match self {
+            ReleaseFetchError::Untrusted(d, _) | ReleaseFetchError::Unavailable(d, _) => d,
+        }
+    }
+}
+
+/// Fetch and verify one release tag's leaves from the binaries tree at `base`, trusting
+/// only `pins` plus the signers the pinned root vouches for (#754, #1454).
+///
+/// The served key is pinned FIRST: `verify_release` alone trusts whatever key the host
+/// serves. Shared by the in-app build check and the updater's log check (#2315), so the two
+/// can never disagree about what the log says.
+async fn fetch_trusted_release(
+    overlay: Option<&pollis_relay::OverlayHandle>,
+    base: &str,
+    release_tag: &str,
+    pins: &[PinnedKey],
+) -> std::result::Result<ReleaseReport, ReleaseFetchError> {
+    let unreachable = |d: String| ReleaseFetchError::Unavailable(d, CheckReason::LogUnreachable);
+    let key_set = fetch_key_set_trust(overlay, base, verifiable_log_serve::STH_CONTEXT_BINARIES)
+        .await
+        .map_err(unreachable)?;
+    let served = fetch_served_binaries_public_key(overlay, base)
+        .await
+        .map_err(unreachable)?;
+    match check_pin(&served, pins, &key_set.signers) {
+        PinCheck::Match => {}
+        PinCheck::Mismatch => {
+            return Err(ReleaseFetchError::Untrusted(
+                pin_mismatch_detail(&served, pins),
+                CheckReason::LogKeyUntrusted,
+            ));
+        }
+        PinCheck::RotationPending => {
+            return Err(ReleaseFetchError::Unavailable(
+                PIN_PENDING_DETAIL.to_string(),
+                CheckReason::LogKeyUnpinned,
+            ));
+        }
+    }
+    if let Some(why) = &key_set.alarm {
+        return Err(ReleaseFetchError::Untrusted(
+            key_set_alarm_detail(why),
+            CheckReason::LogKeySetUnattributed,
+        ));
+    }
+
+    // Blocking ureq on the blocking pool; a proxied connect failure is `Unavailable`, never
+    // a direct fetch.
+    let proxy = overlay_proxy(overlay);
+    let base_owned = base.to_string();
+    let tag_owned = release_tag.to_string();
+    match tokio::task::spawn_blocking(move || {
+        verify_release_via_trusting(&base_owned, &tag_owned, proxy.as_deref(), &key_set)
+    })
+    .await
+    {
+        Ok(Ok(report)) => Ok(report),
+        Ok(Err(e)) => Err(unreachable(format!("verifying the binaries log failed: {e}"))),
+        Err(e) => Err(unreachable(format!("release verifier task failed: {e}"))),
+    }
+}
+
+/// The binaries-log `platform` of the desktop build this code runs in.
+pub fn update_log_platform() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "darwin"
+    } else if cfg!(target_os = "windows") {
+        "windows"
+    } else {
+        "linux"
+    }
+}
+
+/// Check a downloaded desktop update against the binaries transparency log before it is
+/// installed (#2315). `Err` carries a one-line reason and means **do not install**.
+///
+/// Fail-closed by design: an unreachable log refuses the install exactly like a missing
+/// entry. The release pipeline publishes the update manifests only once the release is in
+/// the published tree (`desktop-release.yml`, `publish-update-manifests`), so a genuine
+/// update is always there to be found. This is the post-quantum gate on updates: the log's
+/// heads are ML-DSA-44-signed, while the updater's own signature is Ed25519.
+pub async fn verify_update_artifact(
+    overlay: Option<&pollis_relay::OverlayHandle>,
+    version: &str,
+    artifact_sha256: &str,
+) -> std::result::Result<(), String> {
+    verify_update_artifact_at(
+        overlay,
+        &transparency_base_url(),
+        PINNED_LOG_PUBLIC_KEYS,
+        update_log_platform(),
+        version,
+        artifact_sha256,
+    )
+    .await
+}
+
+/// [`verify_update_artifact`] against an explicit log, pin set and platform (tests run
+/// it against a local log signed by a test key).
+pub async fn verify_update_artifact_at(
+    overlay: Option<&pollis_relay::OverlayHandle>,
+    base: &str,
+    pins: &[PinnedKey],
+    platform: &str,
+    version: &str,
+    artifact_sha256: &str,
+) -> std::result::Result<(), String> {
+    // Leaves carry the release tag (`v1.19.24`); the manifest version has no `v`.
+    let release_tag = format!("v{}", version.trim_start_matches('v'));
+    let report = fetch_trusted_release(overlay, base, &release_tag, pins)
+        .await
+        .map_err(|e| {
+            format!(
+                "the update could not be checked against the transparency log, so it was not \
+                 installed: {}",
+                e.detail()
+            )
+        })?;
+    derive_update_verdict(&report, platform, artifact_sha256)
+}
+
+/// Decide whether a downloaded update is the file the log published for its release.
+/// Pure; the pin check happened in [`fetch_trusted_release`].
+///
+/// The download must equal the `artifact_sha256` of an included, non-`exe` leaf of the
+/// same release for this platform: the `signed` installer (Windows), the `payload` package
+/// (AppImage, deb, rpm) or the macOS updater bundle (`app`, logged since #2315).
+pub fn derive_update_verdict(
+    report: &ReleaseReport,
+    platform: &str,
+    artifact_sha256: &str,
+) -> std::result::Result<(), String> {
+    if !report.chain_valid {
+        return Err(format!(
+            "the transparency log failed verification, so the update was not installed: {}",
+            first_release_violation(report, "the published binaries tree failed verification")
+        ));
+    }
+    if !report.found {
+        return Err(format!(
+            "release {} is not in the binaries transparency log, so the update was not installed",
+            report.release_tag
+        ));
+    }
+    let logged = report.artifacts.iter().any(|a| {
+        a.included
+            && a.platform == platform
+            && a.layer != Layer::Exe
+            && a.release_document().is_none()
+            && a.artifact_sha256.eq_ignore_ascii_case(artifact_sha256)
+    });
+    if logged {
+        Ok(())
+    } else {
+        Err(format!(
+            "the downloaded update ({}) is not a file the transparency log lists for release {} \
+             on {platform}, so it was not installed",
+            short_hex(artifact_sha256),
+            report.release_tag
+        ))
     }
 }
 
@@ -1500,6 +1620,86 @@ mod tests {
 
     fn mine() -> MyPayload {
         MyPayload::Payload(HASH_MINE.to_string())
+    }
+
+    // #2315: a modern macOS release plus the updater bundle's `app` leaf.
+    fn release_report_with_updater(tag: &str, updater: &str, included: bool) -> ReleaseReport {
+        let r = release_report_with_exe(tag, true, HASH_MINE, &[HASH_OTHER]);
+        let mut value = serde_json::to_value(&r).unwrap();
+        value["artifacts"].as_array_mut().unwrap().push(serde_json::json!({
+            "platform": "darwin", "arch": "aarch64", "bundle": "app",
+            "layer": "signed", "artifact_name": "Pollis.app.tar.gz",
+            "payload_sha256": HASH_MINE, "artifact_sha256": updater,
+            "provenance_uri": "cdn.pollis.com/x.intoto.jsonl",
+            "toolchain": fixture_toolchain(), "included": included,
+        }));
+        serde_json::from_value(value).unwrap()
+    }
+
+    const HASH_UPDATER: &str = "abababababababababababababababababababababababababababababababab";
+
+    #[test]
+    fn update_accepted_when_the_download_is_the_logged_updater_bundle() {
+        let r = release_report_with_updater("v1.20.0", HASH_UPDATER, true);
+        assert_eq!(derive_update_verdict(&r, "darwin", HASH_UPDATER), Ok(()));
+        // Hex case does not matter.
+        assert_eq!(derive_update_verdict(&r, "darwin", &HASH_UPDATER.to_uppercase()), Ok(()));
+    }
+
+    #[test]
+    fn update_accepted_when_the_download_is_a_logged_package() {
+        // AppImage / deb / rpm: the shipped package is the `payload` leaf itself.
+        let r = release_report("v1.20.0", true, true, &[HASH_MINE]);
+        assert_eq!(derive_update_verdict(&r, "linux", HASH_MINE), Ok(()));
+        // Windows: the NSIS installer is the `signed` leaf.
+        let r = release_report_with_exe("v1.20.0", true, HASH_MINE, &[]);
+        assert_eq!(derive_update_verdict(&r, "darwin", HASH_SIGNED), Ok(()));
+    }
+
+    #[test]
+    fn update_refused_when_the_download_is_not_logged() {
+        let r = release_report_with_updater("v1.20.0", HASH_UPDATER, true);
+        let unlogged = "4".repeat(64);
+        let err = derive_update_verdict(&r, "darwin", &unlogged).unwrap_err();
+        assert!(err.contains("not a file the transparency log lists"), "{err}");
+    }
+
+    #[test]
+    fn update_refused_when_the_hash_only_matches_an_exe_leaf() {
+        // An `exe` leaf is the bare executable, never something the updater downloads.
+        let r = release_report_with_updater("v1.20.0", HASH_UPDATER, true);
+        assert!(derive_update_verdict(&r, "darwin", HASH_OTHER).is_err());
+    }
+
+    #[test]
+    fn update_refused_when_the_hash_is_logged_for_another_platform() {
+        let r = release_report("v1.20.0", true, true, &[HASH_MINE]);
+        assert!(derive_update_verdict(&r, "windows", HASH_MINE).is_err());
+    }
+
+    #[test]
+    fn update_refused_when_the_matching_leaf_is_not_included() {
+        let r = release_report_with_updater("v1.20.0", HASH_UPDATER, false);
+        assert!(derive_update_verdict(&r, "darwin", HASH_UPDATER).is_err());
+    }
+
+    #[test]
+    fn update_refused_when_the_release_is_not_in_the_log() {
+        let r = release_report("v1.20.0", false, true, &[]);
+        let err = derive_update_verdict(&r, "linux", HASH_MINE).unwrap_err();
+        assert!(err.contains("not in the binaries transparency log"), "{err}");
+    }
+
+    #[test]
+    fn update_refused_when_the_log_does_not_verify() {
+        let r = release_report("v1.20.0", true, false, &[HASH_MINE]);
+        let err = derive_update_verdict(&r, "linux", HASH_MINE).unwrap_err();
+        assert!(err.contains("failed verification"), "{err}");
+    }
+
+    #[test]
+    fn update_platforms_match_the_log_vocabulary() {
+        assert!(["darwin", "windows", "linux"].contains(&update_log_platform()));
     }
 
     fn my_exe() -> MyPayload {

@@ -3735,3 +3735,6 @@ fn a_last_resort_key_package_admits_the_device_to_more_than_one_group() {
 
 #[path = "tests_stored_group.rs"]
 mod stored_group;
+
+#[path = "tests_upstream_fixes.rs"]
+mod upstream_fixes;

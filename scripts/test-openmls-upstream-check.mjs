@@ -11,7 +11,9 @@ import {
   PQ_SUITE,
   PQ_SUITE_NAME,
   advisoriesAfterPin,
+  carriedFixes,
   copyDrift,
+  isCarried,
   isSecurityLooking,
   parseIanaSuites,
   pinnedRev,
@@ -27,9 +29,28 @@ test("reads the pinned rev from the workspace manifest, and the baseline matches
   assert.equal(baseline.rev, rev, "the pin moved without a reviewed baseline (--update-baseline)");
   for (const c of COPIES) {
     assert.ok(baseline.copies[c.local], `${c.local} has a reviewed baseline`);
-    assert.match(readFileSync(join(repo, c.local, "README.md"), "utf8"), new RegExp(rev), `${c.local}/README.md names the pin`);
+    const namedIn = c.backport ? "Cargo.toml" : "README.md";
+    assert.match(readFileSync(join(repo, c.local, namedIn), "utf8"), new RegExp(rev), `${c.local}/${namedIn} names the pin`);
   }
   assert.throws(() => pinnedRev("[patch.crates-io]\n"), /no `openmls/);
+  // `openmls` patched to the copy: the rev comes from its siblings.
+  const sibling = 'openmls = { path = "patches/openmls" }\nopenmls_traits = { git = "x", rev = "' + "a".repeat(40) + '" }\n';
+  assert.equal(pinnedRev(sibling), "a".repeat(40));
+});
+
+// #2337: the backport copy's manifest is what tells the checker which advisories and
+// upstream commits it already carries.
+test("the backport copy's carried advisories and commits are read from its manifest", () => {
+  const carried = carriedFixes(readFileSync(join(repo, "patches/openmls/Cargo.toml"), "utf8"));
+  for (const id of ["GHSA-gc79-23g3-8g52", "GHSA-94v4-rg25-x625", "GHSA-p276-g3f3-wwgh", "GHSA-w62v-gv48-63rh", "GHSA-rrmv-c79f-cf5r"]) {
+    assert.ok(carried.advisories.has(id), id);
+  }
+  for (const sha of ["1f97f9db4", "977ddb7a1", "60c7dbb0c", "3ad260d8d", "1f97f9db40331296b96048fef38d337e05247e14"]) {
+    assert.ok(isCarried(sha, carried), sha);
+  }
+  // Named in the prose but not applied.
+  assert.ok(!isCarried("8948a1481", carried));
+  assert.ok(!isCarried("157ce3ab8", carried));
 });
 
 test("a copy is clean when it equals upstream or matches the reviewed port, and drift otherwise", () => {
@@ -49,6 +70,10 @@ test("a copy is clean when it equals upstream or matches the reviewed port, and 
   // Files on one side only.
   assert.match(copyDrift({ ...upstream, "src/new.rs": "x" }, local, reviewed, sha256)[0], /upstream only/);
   assert.match(copyDrift(upstream, { ...local, "src/mine.rs": "x" }, reviewed, sha256)[0], /copy only/);
+  // A file a backported commit added, once reviewed; edited after review it is drift again.
+  const added = { ...reviewed, "src/added.rs": { upstream: null, local: sha256("x") } };
+  assert.deepEqual(copyDrift(upstream, { ...local, "src/added.rs": "x" }, added, sha256), []);
+  assert.equal(copyDrift(upstream, { ...local, "src/added.rs": "x2" }, added, sha256).length, 1);
 });
 
 test("security-looking upstream subjects are flagged, including private-fork merges", () => {

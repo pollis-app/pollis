@@ -346,6 +346,7 @@ jobs:
         working-directory: mobile
         env:
           OTA_CODE_SIGNING_KEY: ${{ secrets.OTA_CODE_SIGNING_KEY }}
+          OTA_CODE_SIGNING_KEY_OTA_2026: ${{ secrets.OTA_CODE_SIGNING_KEY_OTA_2026 }}
         run: node scripts/ota-publish.ts sign --in "$RUNNER_TEMP/ota"
 
       - name: Upload the signed plan
