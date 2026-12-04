@@ -43,7 +43,8 @@ tags:
     visible:
       id: "screen-group-bots"
     timeout: 15000
-- tapOn: "${BOT_NAME}"
+- tapOn:
+    id: "row-bot-${BOT_ID}"
 # The host reports the new App on its next job; re-open until it shows.
 - repeat:
     while:
@@ -51,8 +52,11 @@ tags:
         id: "section-bot-app-pending"
     times: 20
     commands:
-      - back
-      - tapOn: "${BOT_NAME}"
+      # The header back (Maestro's `back` is Android-only).
+      - tapOn:
+          id: "btn-back"
+      - tapOn:
+          id: "row-bot-${BOT_ID}"
       - waitForAnimationToEnd
 # The new trigger: Approve is held until it is switched on.
 - scrollUntilVisible:

@@ -35,7 +35,8 @@ tags:
             text: "${GROUP_NAME}, .*"
           timeout: 30000
       # As part 2 does: into #General, back to the group, then its members.
-      - tapOn: "General"
+      # The row reads "General, 1 unread" while something is unread.
+      - tapOn: "General(, .*)?"
       - tapOn:
           id: "btn-back"
       - tapOn:
@@ -46,24 +47,29 @@ tags:
     visible:
       id: "screen-bot"
     timeout: 15000
-# The App section sits above the hosts. The first tap arms the revoke (the button then reads
-# Confirm); the page can still be settling after opening, so arm until it holds.
+# The App section sits above the hosts and loads after the page opens, moving them down: let it
+# load first, then arm once (a re-tap of an armed chip confirms the revoke), wait for the armed
+# state and confirm. Armed, the chip reads Confirm; iOS reads its label, "Tap again to confirm".
+- extendedWaitUntil:
+    visible:
+      id: "section-bot-app"
+    timeout: 30000
 - waitForAnimationToEnd
-- repeat:
-    while:
-      notVisible: "Confirm"
-    times: 3
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: "btn-revoke-bot-host-.*"
-            index: 1
-          direction: DOWN
-      - tapOn:
-          id: "btn-revoke-bot-host-.*"
-          index: 1
-      - waitForAnimationToEnd
-- tapOn: "Confirm"
+- scrollUntilVisible:
+    element:
+      id: "btn-revoke-bot-host-.*"
+      index: 1
+    direction: DOWN
+- tapOn:
+    id: "btn-revoke-bot-host-.*"
+    index: 1
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Confirm|Tap again to confirm"
+    timeout: 10000
+- tapOn:
+    text: "Confirm|Tap again to confirm"
+    retryTapIfNoChange: false
 - extendedWaitUntil:
     notVisible:
       id: "row-bot-host-.*"
@@ -82,6 +88,7 @@ tags:
     direction: DOWN
 - tapOn:
     id: "btn-revoke-bot-host-.*"
+    retryTapIfNoChange: false
 - scrollUntilVisible:
     element:
       id: "text-bot-last-host"
@@ -106,7 +113,9 @@ tags:
     direction: DOWN
 - tapOn:
     id: "btn-delete-bot"
-- assertVisible: "Tap again to delete ${BOT_NAME}"
+    retryTapIfNoChange: false
+# iOS reads the row as one label: name, then the hint.
+- assertVisible: "Tap again to delete ${BOT_NAME}.*"
 - tapOn:
     id: "btn-delete-bot"
 - extendedWaitUntil:

@@ -22,6 +22,11 @@ tags:
     visible:
       id: "screen-bot"
     timeout: 15000
+# The App section (v1 waiting for approval) sits above the hosts.
+- scrollUntilVisible:
+    element:
+      id: "btn-add-bot-host"
+    direction: DOWN
 - tapOn:
     id: "btn-add-bot-host"
 - assertVisible:
@@ -37,9 +42,11 @@ tags:
     visible:
       id: "screen-bot"
     timeout: 120000
-- extendedWaitUntil:
-    visible:
+# The hosts sit below the App section; the second appears once host 1 has handed over the key.
+- scrollUntilVisible:
+    element:
       id: "row-bot-host-.*"
       index: 1
+    direction: DOWN
     timeout: 120000
 - takeScreenshot: bots-06-two-hosts

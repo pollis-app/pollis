@@ -27,7 +27,8 @@ tags:
       id: "btn-group-menu"
       text: "${GROUP_NAME}, .*"
     timeout: 30000
-- tapOn: "General"
+# The row reads "General, 1 unread" while something is unread.
+- tapOn: "General(, .*)?"
 - extendedWaitUntil:
     visible: ".*${ALERT_TEXT}.*"
     timeout: 120000
@@ -57,5 +58,6 @@ tags:
     commands:
       - assertVisible:
           id: "badge-bot-${BOT_ID}"
-- assertVisible: "Managed by the admins of ${GROUP_NAME}"
+# On iOS the member row is one element ("<name>, Bot, managed by the admins of <group>").
+- assertVisible: ".*[Mm]anaged by the admins of ${GROUP_NAME}.*"
 - takeScreenshot: bots-05-member-badge

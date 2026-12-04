@@ -30,7 +30,8 @@ tags:
       id: "btn-group-menu"
       text: "${GROUP_NAME}, .*"
     timeout: 30000
-- tapOn: "General"
+# The row reads "General, 1 unread" while something is unread.
+- tapOn: "General(, .*)?"
 
 # `/` lists the group's Apps' commands granted this channel.
 - tapOn:

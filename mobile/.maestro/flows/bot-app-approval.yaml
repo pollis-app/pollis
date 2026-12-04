@@ -61,7 +61,8 @@ tags:
     visible:
       id: "screen-group-bots"
     timeout: 15000
-- tapOn: "${BOT_NAME}"
+- tapOn:
+    id: "row-bot-${BOT_ID}"
 - extendedWaitUntil:
     visible:
       id: "screen-bot"
@@ -75,8 +76,11 @@ tags:
       notVisible:
         id: "section-bot-app-pending"
     commands:
-      - back
-      - tapOn: "${BOT_NAME}"
+      # The header back (Maestro's `back` is Android-only).
+      - tapOn:
+          id: "btn-back"
+      - tapOn:
+          id: "row-bot-${BOT_ID}"
       - extendedWaitUntil:
           visible:
             id: "screen-bot"
@@ -101,7 +105,9 @@ tags:
     id: "bot-app-pending-grants-history"
 - eraseText: 4
 - inputText: "7"
-- hideKeyboard
+# Close the number pad by tapping the field's label: iOS's has no return key, so `hideKeyboard`
+# cannot dismiss it.
+- tapOn: "Days of earlier messages it can read.*"
 # Drop the host: the plain-language line becomes the "can't send data outside" mark.
 - scrollUntilVisible:
     element:
@@ -121,13 +127,26 @@ tags:
     notVisible:
       id: "btn-approve-bot-app"
     timeout: 60000
+# The page re-renders as the approval lands (pending form → approved card), which can move it
+# after a scroll: go up to the approved App's name (top of its card), then down through what it
+# can do. The "can't send data outside" mark is a Tag, which iOS leaves out of the hierarchy
+# Maestro reads; the plain-language line says the same on both.
 - scrollUntilVisible:
     element:
-      id: "bot-app-approved"
+      id: "bot-app-approved-name"
     direction: UP
-- assertVisible:
-    id: "bot-app-approved-mark-noEgress"
-- assertVisible: "(?i).*Reads #general, the last 7 days.*"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "bot-app-approved-mark-noEgress"
+- scrollUntilVisible:
+    element: "(?i).*Reads #general, the last 7 days.*"
+    direction: DOWN
+- scrollUntilVisible:
+    element: "Can't send data outside this group"
+    direction: DOWN
 - takeScreenshot: bot-app-02-approved
 
 # --- 2. Narrow the approved App in place ----------------------------------------------------
@@ -165,8 +184,11 @@ tags:
     while:
       notVisible: "Update waiting"
     commands:
-      - back
-      - tapOn: "${BOT_NAME}"
+      # The header back (Maestro's `back` is Android-only).
+      - tapOn:
+          id: "btn-back"
+      - tapOn:
+          id: "row-bot-${BOT_ID}"
       - extendedWaitUntil:
           visible:
             id: "screen-bot"
@@ -233,8 +255,17 @@ tags:
 # The new host was not accepted, so the App still can't send data outside the group.
 - scrollUntilVisible:
     element:
-      id: "bot-app-approved-mark-noEgress"
+      id: "bot-app-approved-name"
     direction: UP
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "bot-app-approved-mark-noEgress"
+- scrollUntilVisible:
+    element: "Can't send data outside this group"
+    direction: DOWN
 - assertNotVisible: ".*${APP_NEW_HOST}.*"
 - takeScreenshot: bot-app-05-update-approved
 
@@ -245,8 +276,11 @@ tags:
       notVisible:
         id: "notice-bot-app-refused"
     commands:
-      - back
-      - tapOn: "${BOT_NAME}"
+      # The header back (Maestro's `back` is Android-only).
+      - tapOn:
+          id: "btn-back"
+      - tapOn:
+          id: "row-bot-${BOT_ID}"
       - extendedWaitUntil:
           visible:
             id: "screen-bot"
