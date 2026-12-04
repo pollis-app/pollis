@@ -218,11 +218,14 @@ struct Slot {
     started: Instant,
 }
 
+/// `(host, port)` → the UDP address QUIC dials instead of DNS.
+pub(crate) type QuicAddr = Arc<dyn Fn(&str, u16) -> Option<SocketAddr> + Send + Sync>;
+
 /// Test hooks: where QUIC dials, and which local address a request leaves from.
 #[derive(Clone, Default)]
 pub(crate) struct Overrides {
     /// `(host, port)` → the UDP address to dial instead of DNS (a blackhole, a proxy).
-    pub quic_addr: Option<Arc<dyn Fn(&str, u16) -> Option<SocketAddr> + Send + Sync>>,
+    pub quic_addr: Option<QuicAddr>,
     /// The local address a request appears to leave from, standing in for a network switch.
     pub local_ip: Option<Arc<StdMutex<IpAddr>>>,
 }

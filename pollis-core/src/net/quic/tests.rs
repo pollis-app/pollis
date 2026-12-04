@@ -532,7 +532,7 @@ async fn bench() {
 const LIVE_DS: &str = "https://api-dev.pollis.com";
 
 fn live_rig(quic_to: Option<SocketAddr>, enabled: bool) -> (Arc<Transport>, reqwest::Client) {
-    let overrides = Overrides { quic_addr: quic_to.map(|a| -> Arc<dyn Fn(&str, u16) -> Option<SocketAddr> + Send + Sync> { Arc::new(move |_: &str, _: u16| Some(a)) }), local_ip: None };
+    let overrides = Overrides { quic_addr: quic_to.map(|a| -> super::QuicAddr { Arc::new(move |_: &str, _: u16| Some(a)) }), local_ip: None };
     let opts = Options { enabled, overrides, ..Options::default() };
     let client = pollis_relay::http::http_client_builder(None).build().unwrap();
     (Arc::new(Transport::new(opts, PathMemory::ephemeral())), client)
