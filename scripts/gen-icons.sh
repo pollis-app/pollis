@@ -106,10 +106,10 @@ magick "$WORK/fg.png" -channel RGB -fill white -colorize 100 +channel \
 
 echo "▸ web + in-app favicons / logos"
 magick "$WORK/mark.png" -resize 512x512 frontend/public/favicon.png
-magick "$WORK/mark.png" -resize 256x256 frontend/public/windows-icon-default.png
+magick "$WORK/mark.png" -resize 256x256 frontend/public/taskbar-icon-default.png
 magick "$WORK/mark.png" -resize 256x256 -fill "$NOTIF_RED" \
-  -draw "circle 192,64 192,32" frontend/public/windows-icon-notification.png
-cp frontend/public/windows-icon-notification.png assets/windows-icon-notification.png
+  -draw "circle 192,64 192,32" frontend/public/taskbar-icon-notification.png
+cp frontend/public/taskbar-icon-notification.png assets/windows-icon-notification.png
 magick "$WORK/mark.png" -resize 862x862 frontend/src/assets/images/logo-universal.png
 magick "$WORK/mark.png" -resize 862x862 frontend/src/assets/images/LogoBigMono.png
 
