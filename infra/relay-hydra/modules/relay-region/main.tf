@@ -217,6 +217,8 @@ resource "aws_launch_template" "relay" {
     identity_key_param  = var.identity_key_param
     identity_cert_param = var.identity_cert_param
     directory_key_b64   = var.directory_key_b64
+    # #2308: empty = Ed25519 only. An older relay image ignores the variable.
+    directory_mldsa_key_b64 = var.directory_mldsa_key_b64
     revocation_url      = var.revocation_url
     directory_url       = var.directory_url
   }))

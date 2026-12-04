@@ -963,6 +963,7 @@
     "docs/pollis-tui-spec.md": "internal spec",
     "docs/qr-device-link-design.md": "internal design",
     "docs/secrets-broker.md": "internal design",
+    "docs/security/classical-signatures.md": "internal signature-algorithm inventory and contingency plan (#2308)",
     "docs/security/dependency-scan-2026-10.md": "dated internal audit record",
     "docs/state-derivation-audit-baseline-2026-09-13.md": "dated internal audit record",
     "docs/state-derivation-audit.md": "internal audit",
