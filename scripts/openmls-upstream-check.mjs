@@ -27,10 +27,16 @@ const UPSTREAM = "https://github.com/openmls/openmls";
 // file records, per file, the hashes of the upstream and the local bytes that review covered.
 // Any other difference (a local edit, or a file upstream changed at a new pin) is drift.
 // patches/openmls-sqlite-storage is a stand-in, not a copy, so it is not listed.
+// patches/openmls (#2337) is `openmls` at the pin plus upstream fix commits backported onto it:
+// its Cargo.toml lists them, so upstream's later changes to that crate are not, by themselves,
+// changes the copy missed (the security-looking ones are still reported unless it carries them).
 export const COPIES = [
   { local: "patches/openmls-rust-crypto", upstream: "openmls_rust_crypto" },
   { local: "patches/openmls-basic-credential", upstream: "basic_credential" },
+  { local: "patches/openmls", upstream: "openmls", backport: true },
 ];
+// The copy whose Cargo.toml names the upstream commits and advisories it carries.
+const BACKPORT_MANIFEST = "patches/openmls/Cargo.toml";
 const BASELINE = "patches/openmls-upstream-baseline.json";
 
 // The ciphersuite Pollis runs, under its provisional code point, and its name in the draft.
@@ -47,12 +53,33 @@ export const KNOWN_DRAFT_REV = "08";
 export const SECURITY_RE =
   /\b(merge commit from fork|recursion|unbounded|uniqueness|missing [a-z ]*check|secur\w*|vuln\w*|cve-\d|ghsa-|rustsec|advisor\w*|constant[- ]time|timing|side[- ]channel|overflow|out[- ]of[- ]bounds|panic|dos|denial|forg\w*|bypass|validat\w*|verif\w*|zeroiz\w*|leak\w*)\b/i;
 
+// The rev every openmls crate is pinned to. Since #2337 `openmls` itself is patched to the
+// in-tree copy, so the rev is read from its siblings (`openmls_traits`) when it has none.
 export function pinnedRev(cargoToml) {
-  const m = cargoToml.match(/^openmls\s*=\s*\{[^}]*rev\s*=\s*"([0-9a-f]{40})"/m);
+  const m =
+    cargoToml.match(/^openmls\s*=\s*\{[^}]*rev\s*=\s*"([0-9a-f]{40})"/m) ??
+    cargoToml.match(/^openmls_traits\s*=\s*\{[^}]*rev\s*=\s*"([0-9a-f]{40})"/m);
   if (!m) {
-    throw new Error("no `openmls = { git = …, rev = … }` pin in the workspace Cargo.toml");
+    throw new Error("no `openmls = { git = …, rev = … }` (or `openmls_traits`) pin in the workspace Cargo.toml");
   }
   return m[1];
+}
+
+// What the backport copy says it carries: the advisory IDs named in its manifest, and the
+// upstream commits its recipe cherry-picks (plus each pick's `same-as:` main counterpart).
+export function carriedFixes(manifest) {
+  const commits = [...manifest.matchAll(/cherry-pick (?:-m 1 )?([0-9a-f]{7,40})|same-as: ([0-9a-f]{7,40})/g)].map(
+    (m) => m[1] ?? m[2],
+  );
+  return {
+    advisories: new Set(manifest.match(/GHSA(?:-[0-9a-z]{4}){3}/g) ?? []),
+    commits: [...new Set(commits)],
+  };
+}
+
+// Whether upstream commit `sha` (any abbreviation) is one the copy carries.
+export function isCarried(sha, carried) {
+  return carried.commits.some((c) => c.startsWith(sha) || sha.startsWith(c));
 }
 
 // Compares one copy's files with upstream's at the pin against the reviewed baseline.
@@ -71,7 +98,11 @@ export function copyDrift(upstreamFiles, localFiles, reviewed, sha256) {
       continue;
     }
     if (theirs === undefined) {
-      drift.push(`\`${f}\` exists in the copy only`);
+      // A file a backported commit added is reviewed as `upstream: null`.
+      const r = reviewed[f];
+      if (!r || r.upstream !== null || r.local !== sha256(ours)) {
+        drift.push(`\`${f}\` exists in the copy only`);
+      }
       continue;
     }
     if (theirs === ours) {
@@ -148,6 +179,9 @@ async function main() {
   const action = [];
 
   const rev = pinnedRev(readFileSync(join(REPO, "Cargo.toml"), "utf8"));
+  const carried = existsSync(join(REPO, BACKPORT_MANIFEST))
+    ? carriedFixes(readFileSync(join(REPO, BACKPORT_MANIFEST), "utf8"))
+    : { advisories: new Set(), commits: [] };
   newBaseline.rev = rev;
   report.push(`# openmls upstream check`, "", `Pinned openmls rev: \`${rev}\``, "");
   if (baseline.rev !== rev && !updateBaseline) {
@@ -181,14 +215,17 @@ async function main() {
       }
       const reviewed = {};
       for (const f of Object.keys(localFiles)) {
-        if (upstreamFiles[f] !== undefined && upstreamFiles[f] !== localFiles[f]) {
+        if (upstreamFiles[f] === undefined) {
+          reviewed[f] = { upstream: null, local: sha256(localFiles[f]) };
+        } else if (upstreamFiles[f] !== localFiles[f]) {
           reviewed[f] = { upstream: sha256(upstreamFiles[f]), local: sha256(localFiles[f]) };
         }
       }
       newBaseline.copies[c.local] = reviewed;
-      const readme = localFiles["README.md"] ?? "";
-      if (!readme.includes(rev)) {
-        action.push(`${c.local}/README.md does not name the pinned rev ${rev}`);
+      // The backport copy keeps upstream's README byte for byte; its Cargo.toml names the rev.
+      const namedIn = c.backport ? "Cargo.toml" : "README.md";
+      if (!(localFiles[namedIn] ?? "").includes(rev)) {
+        action.push(`${c.local}/${namedIn} does not name the pinned rev ${rev}`);
       }
       const drift = updateBaseline ? [] : copyDrift(upstreamFiles, localFiles, baseline.copies?.[c.local] ?? {}, sha256);
       if (drift.length > 0) {
@@ -214,14 +251,22 @@ async function main() {
     }
     for (const line of log.slice(0, 200)) {
       const [sha, date, subject] = line.split("\t");
-      const flag = isSecurityLooking(subject) ? " **(security-looking)**" : "";
+      const flag = isCarried(sha, carried)
+        ? " (carried by patches/openmls)"
+        : isSecurityLooking(subject)
+          ? " **(security-looking)**"
+          : "";
       report.push(`- \`${sha}\` ${date} ${subject}${flag}`);
     }
-    const copiedTouched = git(["log", "--format=%h", `${rev}..${head}`, "--", ...COPIES.map((c) => c.upstream)], work).split("\n").filter(Boolean);
+    const copied = COPIES.filter((c) => !c.backport).map((c) => c.upstream);
+    const copiedTouched = git(["log", "--format=%h", `${rev}..${head}`, "--", ...copied], work).split("\n").filter(Boolean);
     if (copiedTouched.length > 0) {
       action.push(`${copiedTouched.length} upstream commit(s) changed a copied crate since the pin: review them for the copies`);
     }
-    const secCount = log.filter((l) => isSecurityLooking(l.split("\t")[2] ?? "")).length;
+    const secCount = log.filter((l) => {
+      const [sha, , subject] = l.split("\t");
+      return isSecurityLooking(subject ?? "") && !isCarried(sha, carried);
+    }).length;
     if (secCount > 0) {
       action.push(`${secCount} security-looking upstream commit(s) since the pin`);
     }
@@ -243,8 +288,13 @@ async function main() {
         }
         const late = new Set(advisoriesAfterPin(advisories, pinDate).map((a) => a.ghsa_id));
         for (const a of advisories) {
-          const after = late.has(a.ghsa_id);
-          report.push(`- ${a.ghsa_id} (${a.published_at.slice(0, 10)}, ${a.severity}): ${a.summary}${after ? " **(published after the pin)**" : ""}`);
+          const after = late.has(a.ghsa_id) && !carried.advisories.has(a.ghsa_id);
+          const note = carried.advisories.has(a.ghsa_id)
+            ? " (fix carried by patches/openmls)"
+            : after
+              ? " **(published after the pin)**"
+              : "";
+          report.push(`- ${a.ghsa_id} (${a.published_at.slice(0, 10)}, ${a.severity}): ${a.summary}${note}`);
           if (after) {
             action.push(`openmls advisory ${a.ghsa_id} was published after the pinned rev: check whether the pin includes the fix`);
           }

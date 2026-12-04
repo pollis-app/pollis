@@ -46,8 +46,8 @@
 #
 # Provenance: src/ and README.md are byte-identical to `openmls/src` and
 # `openmls/README.md` of the result of applying those commits (CHANGELOG
-# conflicts resolved as ours) plus the Pollis edit; LICENSE is the repo
-# root's. To verify:
+# conflicts resolved as ours) plus the Pollis edit.
+# To verify:
 #   git clone https://github.com/openmls/openmls && cd openmls
 #   git checkout -b check 34222ef632c87df58baaa7614c8a72ac235c5f07
 #   git cherry-pick 12a1b33b1
@@ -56,7 +56,7 @@
 #   git cherry-pick 28ebf46f5   # conflict in fuzz/Cargo.toml only: keep ours
 #   git cherry-pick 1f97f9db4   # conflict in CHANGELOG.md only: keep ours
 #   git cherry-pick -m 1 977ddb7a1  # CHANGELOG: ours; test file: see 6 above
-#   git cherry-pick -m 1 52f7fb328
+#   git cherry-pick -m 1 52f7fb328   # same-as: 60c7dbb0c (its main counterpart)
 #   diff -r openmls/src <pollis>/patches/openmls/src
 #   # the only difference is the POLLIS (#2337) edit in extensions/mod.rs
 # Upstream's own tests for these fixes (openmls/tests/*, and the unit tests in
