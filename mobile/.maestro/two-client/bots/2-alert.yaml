@@ -2,10 +2,11 @@ appId: ${MAESTRO_APP_ID}
 tags:
   - two-client
 ---
-# BOTS (#1182), part 2 of 4 — driven by scripts/maestro-bots.sh. The host
-# finished pairing and the script sent ${ALERT_TEXT} through the bot's webhook
-# (`pollis-bot post`). It shows in #General as the bot's message with the Bot
-# badge, and the member list badges the bot with who manages it.
+# BOTS (#1182), part 4 of 5 — driven by scripts/maestro-bots.sh. The admin
+# approved the alerts App (4c-approve-alerts.yaml) and the script sent
+# ${ALERT_TEXT} through the bot's webhook (`pollis-bot post`). It shows in
+# #General as the bot's message with the Bot badge, and the member list badges
+# the bot with who manages it.
 
 - stopApp
 - launchApp

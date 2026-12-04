@@ -583,28 +583,29 @@ script passes only when the peer has seen its alias gone.
 — builds `pollis-bot` from the checkout and starts a stateless host, which
 prints its pairing code. The device signs a fresh admin in, creates a group,
 opens Settings → Bots, is refused a wrong code and types the real one
-(`flows/bots.yaml`); the bot is created with its first host. Once the host
-reports `connected`, the script posts an alert through the bot's webhook
-(`pollis-bot post`); it shows in #General with the Bot badge and the member
-list badges the bot, "Managed by the admins of <group>"
-(`two-client/bots/2-alert.yaml`). A second host pairs for the same bot and the
-admin types its code (`3-add-host.yaml`); the admin revokes it, sees the
-last-host warning when arming the remaining one, and deletes the bot
-(`4-revoke-delete.yaml`). The script passes only when the first host has
-stopped after the delete. The `pollis-bot` command lines are variables at the
-top of the script. `5-commands.yaml` (#2018) types `/`, picks an installed
-App's command, sends it and waits for the App's reply with the Bot badge, then
-checks the bot in the mention picker; it needs an App installed on the host
-and approved by the admin (#2005), with `APP_COMMAND` and `APP_REPLY` passed
-to Maestro. Between parts 3 and 4 the script points both hosts at App v1
-(`pollis-bot app install`, the fixture component with its own manifest), runs
+(`flows/bots.yaml`); the bot is created with its first host. Every
+installation runs an App (#2007) and `pollis-bot run` refuses to start without
+one, so the script installs the fixture App (`pollis-bot app install`, the
+fixture component with its own manifest) on each host before its first `run`;
+unapproved, the host still reports `connected` and hands keys to new hosts. A
+second host asks to join and the admin types its code (`3-add-host.yaml`);
+running host 1 hands it the key. The script then runs
 `flows/bot-app-approval.yaml` in the background and swaps in v2 (a widening
-update) and then removes the files as the admin approves; it then installs a
-commands App, approves it (`4b-approve-app.yaml`) and runs `5-commands.yaml`.
-The fixture App's `on-command` runs its arguments as a script and has no way
-to reply to its own command without the channel's id, so `5-commands.yaml`'s
-reply step needs an App that echoes its command (the #2006 TypeScript
-template does) before it can pass.
+update) and then removes the files as the admin approves; it installs a
+commands App, approves it (`4b-approve-app.yaml`) and runs `5-commands.yaml`
+(#2018: types `/`, picks the App's command, sends it and waits for the App's
+reply with the Bot badge, then checks the bot in the mention picker, with
+`APP_COMMAND` and `APP_REPLY` passed to Maestro). Then both hosts get the
+alerts App (`pollis-bot/tests/fixtures/alerts-app`), the admin approves its
+new `webhook` trigger (`4c-approve-alerts.yaml`), the script posts an alert
+through host 1's webhook (`pollis-bot post`), and it shows in #General with the
+Bot badge while the member list badges the bot, "Managed by the admins of
+<group>" (`2-alert.yaml`). Last, the admin revokes host 2, sees the last-host
+warning when arming the remaining one, and deletes the bot
+(`4-revoke-delete.yaml`); both hosts then forget the deleted bot. The
+`pollis-bot` command lines are variables at the top of the script. The fixture
+App's `on-command` runs its arguments as a script, so `5-commands.yaml` sends
+`ack <reply>` and the App replies to the command.
 
 **Unread for messages that arrived while away (automated, #1422):** `mobile/scripts/maestro-unread.sh <device>`
 — the lost-message shape with `pollis-tui`'s `unread_peer` example, which sends

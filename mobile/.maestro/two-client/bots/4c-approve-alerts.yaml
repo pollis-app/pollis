@@ -1,0 +1,93 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# BOTS, part 4 (#1182, #2007): the admin approves the alerts App the bot's hosts now offer (the
+# driver, scripts/maestro-bots.sh, installed pollis-bot/tests/fixtures/alerts-app on both). It is
+# an update of part 3's commands App, so its new access (the `webhook` trigger, and anything else
+# the diff flags) starts OFF and is switched on here. Then the driver posts an alert through the
+# webhook and 2-alert.yaml checks it.
+
+- stopApp
+- launchApp
+- runFlow:
+    when:
+      visible:
+        id: "screen-auth-pin"
+    commands:
+      - runFlow: ../../subflows/enter-pin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tab-groups"
+    timeout: 30000
+- tapOn:
+    id: "tab-groups"
+- extendedWaitUntil:
+    visible:
+      id: "btn-group-menu"
+      text: "${GROUP_NAME}, .*"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "row-group-settings"
+    direction: DOWN
+- tapOn:
+    id: "row-group-settings"
+- scrollUntilVisible:
+    element:
+      id: "row-group-bots"
+    direction: DOWN
+- tapOn:
+    id: "row-group-bots"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-bots"
+    timeout: 15000
+- tapOn: "${BOT_NAME}"
+# The host reports the new App on its next job; re-open until it shows.
+- repeat:
+    while:
+      notVisible:
+        id: "section-bot-app-pending"
+    times: 20
+    commands:
+      - back
+      - tapOn: "${BOT_NAME}"
+      - waitForAnimationToEnd
+# The new trigger: Approve is held until it is switched on.
+- scrollUntilVisible:
+    element:
+      id: "row-bot-app-widening-trigger-webhook"
+    direction: DOWN
+- tapOn:
+    id: "row-bot-app-widening-trigger-webhook"
+- assertVisible:
+    id: "row-bot-app-widening-trigger-webhook"
+    checked: true
+# Any other new access the update asks for (widened rows are listed together, first).
+- repeat:
+    while:
+      visible:
+        id: "row-bot-app-widening-.*"
+        checked: false
+    times: 5
+    commands:
+      - tapOn:
+          id: "row-bot-app-widening-.*"
+          checked: false
+- scrollUntilVisible:
+    element:
+      id: "btn-approve-bot-app"
+    direction: DOWN
+- tapOn:
+    id: "btn-approve-bot-app"
+# The page stays where it was scrolled.
+- extendedWaitUntil:
+    notVisible:
+      id: "btn-approve-bot-app"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "bot-app-approved"
+    direction: UP
+- takeScreenshot: bots-07-alerts-app-approved

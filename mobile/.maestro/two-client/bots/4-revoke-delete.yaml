@@ -2,14 +2,14 @@ appId: ${MAESTRO_APP_ID}
 tags:
   - two-client
 ---
-# BOTS (#1182), part 4 of 4 — driven by scripts/maestro-bots.sh. Revoke the
+# BOTS (#1182), part 5 of 5 — driven by scripts/maestro-bots.sh. Revoke the
 # second host (two taps: the first arms it), leaving one; arm a revoke of the
 # last host and see the "can never run again" warning, then back out; delete
 # the bot (two taps). The Bots page is empty again and the bot is no longer a
 # member.
 
-# After the App parts (4a/4b/5) the app is elsewhere: open the bot from the member list again,
-# as part 3 left it.
+# After the alert (2-alert.yaml) the app is on the member list; from anywhere else, open the bot
+# from the member list again.
 - runFlow:
     when:
       notVisible:

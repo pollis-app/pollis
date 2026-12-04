@@ -3,23 +3,34 @@
 #
 #   mobile/scripts/maestro-bots.sh <device-id>
 #
+# Every installation runs an App (#2007): `pollis-bot run` refuses to start on
+# a host where none is installed, so each host gets the fixture App
+# (`pollis-bot app install`) before its first `run`. Until the admin approves
+# it, the host runs, reports `connected` and hands over keys to new hosts, but
+# runs no App.
+#
 # Host 1 starts `pollis-bot pair` with no state and prints its pairing code.
 # Part 1 (flows/bots.yaml) signs a fresh admin in, creates a group, is refused
 # a wrong code and types the real one: the bot is created and `pair` exits.
-# Host 1 then runs (`pollis-bot run --webhook`) and the script posts an alert
-# through the bot's webhook (`pollis-bot post`); part 2 sees it in #General
-# with the Bot badge, and the badge on the member list. Host 2 asks to join the
-# same bot (`pollis-bot add-host --bot <bot id>`); part 3 types its code, and
-# running host 1 verifies the approval and hands over the key. Part 4 revokes
-# host 2 and deletes the bot; the script then stops both hosts and removes
-# their installations (`pollis-bot forget`).
+# Host 1 gets App v1 and runs (`pollis-bot run --webhook`). Host 2 asks to join
+# the same bot (`pollis-bot add-host --bot <bot id>`); part 2 (3-add-host.yaml)
+# types its code, and running host 1 verifies the approval and hands over the
+# key; host 2 gets App v1 and runs.
 #
-# Between parts 3 and 4 the hosts run Apps (#2005, #2018): the driver points
-# them at App v1 (`pollis-bot app install`), runs flows/bot-app-approval.yaml in
-# the background and, as the admin approves, swaps in v2 (a widening update) and
-# then removes the files (the refusal notice); `pollis-bot post` nudges a job so
-# the host re-checks and reports. Then a commands App is installed, approved
-# (4b-approve-app.yaml) and used from the composer (5-commands.yaml).
+# Part 3, Apps (#2005, #2018): flows/bot-app-approval.yaml runs in the
+# background and, as the admin approves, the driver swaps in v2 (a widening
+# update) and then removes the files (the refusal notice); `pollis-bot post`
+# nudges a job so the host re-checks and reports. Then a commands App is
+# installed, approved (4b-approve-app.yaml) and used from the composer
+# (5-commands.yaml).
+#
+# Part 4, alerts: both hosts get the alerts App
+# (pollis-bot/tests/fixtures/alerts-app), the admin approves the update
+# (4c-approve-alerts.yaml), the script posts an alert through host 1's webhook
+# (`pollis-bot post`), and 2-alert.yaml sees it in #General with the Bot badge,
+# and the badge on the member list. Part 5 (4-revoke-delete.yaml) revokes host 2
+# and deletes the bot; the script then stops both hosts and removes their
+# installations (`pollis-bot forget`).
 #
 # Needs: a Release build against the dev DS on the device, .maestro/.env filled
 # in, and POLLIS_DEV_ACCESS_KEY for the dev gate (read from Doppler
@@ -118,11 +129,15 @@ await_paired() {
   grep -oE 'paired: bot [0-9A-Z]+' "$WORK/$name.err" | awk '{print $3}' | head -1
 }
 
-# Wait (up to $3 seconds) until `pollis-bot status` for data dir $1 shows installation $2 connected.
+# Wait (up to $3 seconds) until `pollis-bot status` for host $1 shows installation $2 connected.
+# Fails at once, with the host's log, if its `run` has exited (e.g. no App installed).
 await_connected() {
-  local dir="$1" id="$2" secs="$3"
+  local name="$1" id="$2" secs="$3" dir pid
+  dir="$WORK/$(echo "$name" | tr '[:upper:]' '[:lower:]')"
+  pid="$(eval echo "\${${name}_PID}")"
   for _ in $(seq 1 "$secs"); do
     "$BOT_BIN" --data-dir "$dir" status 2>/dev/null | grep -A1 "^$id " | grep -q 'connected' && return 0
+    kill -0 "$pid" 2>/dev/null || { echo "$name's runtime exited before installation $id connected" >&2; cat "$WORK/$name.err" >&2; exit 1; }
     sleep 1
   done
   echo "installation $id in $dir never reported connected" >&2
@@ -140,7 +155,7 @@ echo "    code: $BOT_CODE"
 
 G=(-e GROUP_NAME="$GROUP_NAME" -e BOT_NAME="$BOT_NAME" -e ALERT_TEXT="$ALERT_TEXT")
 
-echo "==> 1/4 admin creates \"$GROUP_NAME\" and pairs the bot"
+echo "==> 1/5 admin creates \"$GROUP_NAME\" and pairs the bot"
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" -e MAESTRO_EMAIL="$ADMIN_EMAIL" \
   -e BOT_CODE="$BOT_CODE" "$HERE/.maestro/flows/bots.yaml"
 
@@ -149,43 +164,18 @@ BOT_ID="$(await_paired HOST1 180)"
 [ -n "$BOT_ID" ] || { echo "host 1 printed no bot id" >&2; cat "$WORK/HOST1.err" >&2; exit 1; }
 echo "    bot: $BOT_ID"
 
-echo "==> host 1 runs with the webhook on $WEBHOOK"
-"$BOT_BIN" --data-dir "$WORK/host1" "${BOT_RUN_WEBHOOK[@]}" >"$WORK/HOST1.out" 2>"$WORK/HOST1.err" &
-HOST1_PID=$!
-await_connected "$WORK/host1" "$BOT_ID" 120
-
-echo "==> the bot posts an alert through its webhook"
-"$BOT_BIN" --data-dir "$WORK/host1" post --installation "$BOT_ID" --channel General "$ALERT_TEXT"
-
-echo "==> 2/4 the alert carries the Bot badge"
-maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" "$FLOWS/2-alert.yaml"
-
-echo "==> host 2 asks to join the same bot"
-"$BOT_BIN" --data-dir "$WORK/host2" add-host --bot "$BOT_ID" --name host-2 >"$WORK/HOST2.out" 2>"$WORK/HOST2.err" &
-HOST2_PID=$!
-await_host HOST2 'code' 60
-HOST_CODE="$(code_of HOST2)"
-[ -n "$HOST_CODE" ] || { echo "no pairing code from host 2" >&2; cat "$WORK/HOST2.out" >&2; exit 1; }
-echo "    code: $HOST_CODE"
-
-echo "==> 3/4 admin adds host 2"
-maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" -e HOST_CODE="$HOST_CODE" "$FLOWS/3-add-host.yaml"
-HOST2_BOT="$(await_paired HOST2 180)"
-[ "$HOST2_BOT" = "$BOT_ID" ] || { echo "host 2 joined '$HOST2_BOT', not $BOT_ID" >&2; exit 1; }
-"$BOT_BIN" --data-dir "$WORK/host2" "${BOT_RUN[@]}" >"$WORK/HOST2.out" 2>"$WORK/HOST2.err" &
-HOST2_PID=$!
-await_connected "$WORK/host2" "$BOT_ID" 120
-
 # ---------------------------------------------------------------- Apps (#2005, #2018)
 # The bot's hosts run an App from a directory on this machine. The fixture App
 # (pollis-app-host/fixtures/test-app.wasm) is the component; each version is
 # that component with a different pollis-app.json, so each has its own App hash.
+# The alerts App (part 4) is the published alerts build the desktop e2e uses.
 APP_HOST="api.example.com"
 APP_NEW_HOST="hooks.example.com"
 APP_COMMAND="echo"
 APP_REPLY="echo-$STAMP"
 APP_DIR="$WORK/app"
 FIXTURE="$REPO/pollis-app-host/fixtures/test-app.wasm"
+ALERTS_APP="$REPO/pollis-bot/tests/fixtures/alerts-app"
 
 # Write version $1 of the App into $APP_DIR (component + manifest).
 app_version() {
@@ -211,13 +201,22 @@ JSON
  "commands":[{"name":"$APP_COMMAND","description":"Echo for the e2e","arg_hint":"<text>"}]}
 JSON
     ;;
+    # The alerts App: a webhook call {"channel","text"} becomes one post. An update of 4b's App
+    # whose new access is the `webhook` trigger (4c-approve-alerts.yaml switches it on).
+    alerts)
+      rm -rf "$APP_DIR"
+      cp -R "$ALERTS_APP" "$APP_DIR"
+    ;;
   esac
 }
 
-# The App hash `app install` prints for host $1.
+# The App hash `app install` prints for host $1 (and fails the script if it prints none).
 install_app() {
-  "$BOT_BIN" --data-dir "$WORK/$1" app install --installation "$BOT_ID" --artifact "$APP_DIR" \
-    | sed -n 's/^ *App hash: *//p' | head -1
+  local hash
+  hash="$("$BOT_BIN" --data-dir "$WORK/$1" app install --installation "$BOT_ID" --artifact "$APP_DIR" \
+    | sed -n 's/^ *App hash: *//p' | head -1)"
+  [ -n "$hash" ] || { echo "app install on $1 printed no App hash" >&2; exit 1; }
+  echo "$hash"
 }
 
 # Restart both hosts' runtimes (a handler is built at start).
@@ -228,21 +227,26 @@ restart_hosts() {
   HOST1_PID=$!
   "$BOT_BIN" --data-dir "$WORK/host2" "${BOT_RUN[@]}" >"$WORK/HOST2.out" 2>"$WORK/HOST2.err" &
   HOST2_PID=$!
-  await_connected "$WORK/host1" "$BOT_ID" 120
-  await_connected "$WORK/host2" "$BOT_ID" 120
+  await_connected HOST1 "$BOT_ID" 120
+  await_connected HOST2 "$BOT_ID" 120
 }
 
 # Run one job on host 1 so it re-checks the App and reports (a webhook call is
-# a job; an App's webhook takes it raw, so nothing is posted).
+# a job). The channel does not exist, so the alerts App (part 4) posts nothing either;
+# the fixture App runs the raw body as a script and finds nothing to do.
 nudge() {
-  "$BOT_BIN" --data-dir "$WORK/host1" post --installation "$BOT_ID" --channel General "nudge" >/dev/null 2>&1 || true
+  "$BOT_BIN" --data-dir "$WORK/host1" post --installation "$BOT_ID" --channel no-such-channel "nudge" >/dev/null 2>&1 || true
 }
 
-# Wait (up to $2 seconds) until host 1 logs that it runs App hash $1.
+# Wait (up to $2 two-second rounds) until host 1 logs that it runs App hash $1, while the
+# background approval flow (if any) is still going.
 await_running() {
   for _ in $(seq 1 "$2"); do
     grep -q "running App $1" "$WORK/HOST1.err" 2>/dev/null && return 0
-    kill -0 "$MAESTRO_PID" 2>/dev/null || { echo "the approval flow ended before App $1 ran" >&2; return 1; }
+    if [ -n "${MAESTRO_PID:-}" ] && ! kill -0 "$MAESTRO_PID" 2>/dev/null; then
+      echo "the approval flow ended before App $1 ran" >&2
+      return 1
+    fi
     nudge
     sleep 2
   done
@@ -251,16 +255,33 @@ await_running() {
   exit 1
 }
 
-echo "==> both hosts are pointed at App v1"
+echo "==> host 1 gets App v1 (not yet approved) and runs with the webhook on $WEBHOOK"
 app_version v1
 V1_HASH="$(install_app host1)"
-install_app host2 >/dev/null
-[ -n "$V1_HASH" ] || { echo "app install printed no App hash" >&2; exit 1; }
 echo "    v1: $V1_HASH"
-restart_hosts
+"$BOT_BIN" --data-dir "$WORK/host1" "${BOT_RUN_WEBHOOK[@]}" >"$WORK/HOST1.out" 2>"$WORK/HOST1.err" &
+HOST1_PID=$!
+await_connected HOST1 "$BOT_ID" 120
+
+echo "==> host 2 asks to join the same bot"
+"$BOT_BIN" --data-dir "$WORK/host2" add-host --bot "$BOT_ID" --name host-2 >"$WORK/HOST2.out" 2>"$WORK/HOST2.err" &
+HOST2_PID=$!
+await_host HOST2 'code' 60
+HOST_CODE="$(code_of HOST2)"
+[ -n "$HOST_CODE" ] || { echo "no pairing code from host 2" >&2; cat "$WORK/HOST2.out" >&2; exit 1; }
+echo "    code: $HOST_CODE"
+
+echo "==> 2/5 admin adds host 2; running host 1 hands it the key"
+maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" -e HOST_CODE="$HOST_CODE" "$FLOWS/3-add-host.yaml"
+HOST2_BOT="$(await_paired HOST2 180)"
+[ "$HOST2_BOT" = "$BOT_ID" ] || { echo "host 2 joined '$HOST2_BOT', not $BOT_ID" >&2; exit 1; }
+install_app host2 >/dev/null
+"$BOT_BIN" --data-dir "$WORK/host2" "${BOT_RUN[@]}" >"$WORK/HOST2.out" 2>"$WORK/HOST2.err" &
+HOST2_PID=$!
+await_connected HOST2 "$BOT_ID" 120
 nudge
 
-echo "==> 4a admin approves, narrows and updates the App; the driver swaps versions on the host"
+echo "==> 3/5 (4a) admin approves, narrows and updates the App; the driver swaps versions on the host"
 A=(-e APP_HOST="$APP_HOST" -e APP_NEW_HOST="$APP_NEW_HOST")
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" "${A[@]}" -e MAESTRO_EMAIL="$ADMIN_EMAIL" \
   "$HERE/.maestro/flows/bot-app-approval.yaml" &
@@ -279,8 +300,9 @@ await_running "$V2_HASH" 300
 rm -rf "$APP_DIR"
 nudge
 wait "$MAESTRO_PID"
+MAESTRO_PID=""
 
-echo "==> 4b a commands App is approved, then a member picks its command (#2018)"
+echo "==> 3/5 (4b) a commands App is approved, then a member picks its command (#2018)"
 app_version commands
 CMD_HASH="$(install_app host1)"
 install_app host2 >/dev/null
@@ -292,7 +314,20 @@ for _ in $(seq 1 60); do grep -q "running App $CMD_HASH" "$WORK/HOST1.err" && br
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" -e APP_COMMAND="$APP_COMMAND" -e APP_REPLY="$APP_REPLY" \
   "$FLOWS/5-commands.yaml"
 
-echo "==> 4/4 admin revokes host 2 and deletes the bot"
+echo "==> 4/5 the alerts App is approved and the bot posts an alert through its webhook"
+app_version alerts
+ALERTS_HASH="$(install_app host1)"
+install_app host2 >/dev/null
+echo "    alerts: $ALERTS_HASH"
+restart_hosts
+nudge
+maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" -e MAESTRO_EMAIL="$ADMIN_EMAIL" \
+  "$FLOWS/4c-approve-alerts.yaml"
+await_running "$ALERTS_HASH" 60
+"$BOT_BIN" --data-dir "$WORK/host1" post --installation "$BOT_ID" --channel General "$ALERT_TEXT"
+maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" "$FLOWS/2-alert.yaml"
+
+echo "==> 5/5 admin revokes host 2 and deletes the bot"
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" "$FLOWS/4-revoke-delete.yaml"
 
 echo "==> both hosts stop and forget the deleted bot"
