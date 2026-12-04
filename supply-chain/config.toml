@@ -1924,9 +1924,9 @@ version = "5.3.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.openmls]]
-version = "0.8.1@git:34222ef632c87df58baaa7614c8a72ac235c5f07"
+version = "0.8.1"
 criteria = "safe-to-deploy"
-notes = "No independent review performed — see the LOUD NOTICE above [policy.openmls]. This is the RFC 9420 MLS engine and this app's entire E2EE guarantee sits on it; pinned by exact rev in the workspace Cargo.toml's [patch.crates-io] because the PQ ciphersuite point 0x0052 this app negotiates ships in no released version. Trust rationale absent a line-by-line review: openmls is maintained by the IETF MLS working group's reference-implementation team (Phoenix R&D / former Wire team), used by Wire and other production MLS deployments, developed in the open with a public issue tracker, and this pin tracks upstream `main` deliberately (not a stale fork). None of that substitutes for a real audit — it is why the risk is accepted, not evidence the risk is absent."
+notes = "No independent review performed — see the LOUD NOTICE above [policy.openmls]. This is the RFC 9420 MLS engine and this app's entire E2EE guarantee sits on it; pinned by exact rev in the workspace Cargo.toml's [patch.crates-io] because the PQ ciphersuite point 0x0052 this app negotiates ships in no released version. Trust rationale absent a line-by-line review: openmls is maintained by the IETF MLS working group's reference-implementation team (Phoenix R&D / former Wire team), used by Wire and other production MLS deployments, developed in the open with a public issue tracker, and this pin tracks upstream `main` deliberately (not a stale fork). Since #2337 it is built from patches/openmls: the crate at that rev plus upstream's own security-fix commits and one Pollis edit, all listed with a provenance check in its Cargo.toml. None of that substitutes for a real audit — it is why the risk is accepted, not evidence the risk is absent."
 
 [[exemptions.openmls_basic_credential]]
 version = "0.5.0"

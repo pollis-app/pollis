@@ -321,16 +321,23 @@ Note the asymmetry: **both** Doppler configs name the secrets `LIVEKIT_API_KEY`
 sees its own config); the `LIVEKIT_DEV_*` names exist only on the GitHub side,
 where one workflow needs both pairs at once to render them into a single file.
 
-The pairs must stay distinct — the DS derives room names and participant
-identities by HMAC over `LIVEKIT_API_SECRET`, so a shared secret would give dev
-and prod the same room pseudonym for the same conversation.
+The pairs must stay distinct. They are separate credentials for separate
+deployments, and until `POLLIS_PSEUDONYM_KEY` is set the DS still derives room
+names and participant identities from `LIVEKIT_API_SECRET`, so a shared secret
+would give dev and prod the same room pseudonym for the same conversation.
+
+**The pseudonym key never comes here.** Room names and participant identities
+are keyed by `POLLIS_PSEUDONYM_KEY` (#2311), a DS-only Doppler secret that this
+host, its compose files and the deploy workflow never see; the `keys:` block
+above only lets LiveKit verify JWTs. Switching or rotating it is a DS deploy, not
+a LiveKit one: `docs/deployments.md` → "LiveKit pseudonym key".
 
 ### Rotating
 
 Rotation is self-healing rather than a break: it invalidates outstanding tokens,
 and clients re-request one in a round trip they were already going to make. Only
-calls in progress at the moment of the switch drop. Rooms are re-keyed (see
-`room_id.rs`), which is expected.
+calls in progress at the moment of the switch drop. Once `POLLIS_PSEUDONYM_KEY`
+is set, rotating the API secret no longer changes any room name.
 
 ```bash
 # 1. Generate (canonical format, from the pinned image)

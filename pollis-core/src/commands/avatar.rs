@@ -104,7 +104,7 @@ pub fn rendition_file_name(user_id: &str, hash: &str, px: u32, ext: &str) -> Str
 fn decode_err(e: image::ImageError) -> Error {
     // The decoder's message can quote attacker bytes, so it is not surfaced.
     let _ = e;
-    Error::Other(anyhow::anyhow!("could not decode that image"))
+    crate::error::Error::UserDetail(crate::error::UserError::ImageUnreadable, "could not decode that image".into())
 }
 
 /// Decode untrusted bytes under limits and turn them upright.
@@ -129,7 +129,7 @@ pub(crate) fn decode_upright_limited(
     use image::{ImageDecoder as _, ImageFormat};
 
     let format = image::guess_format(input)
-        .map_err(|_| Error::Other(anyhow::anyhow!("unrecognised image format")))?;
+        .map_err(|_| crate::error::Error::UserDetail(crate::error::UserError::ImageUnreadable, "unrecognised image format".into()))?;
     if !matches!(
         format,
         ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::Gif | ImageFormat::WebP
@@ -149,7 +149,7 @@ pub(crate) fn decode_upright_limited(
     let mut img = image::DynamicImage::from_decoder(decoder).map_err(decode_err)?;
     img.apply_orientation(orientation);
     if img.width() == 0 || img.height() == 0 {
-        return Err(Error::Other(anyhow::anyhow!("image has a zero dimension")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::ImageUnreadable, "image has a zero dimension".into()));
     }
     Ok(img)
 }
@@ -207,16 +207,16 @@ pub fn render_renditions(input: &[u8]) -> Result<Vec<(u32, Vec<u8>, &'static str
 /// Returns `(bytes, content_type)`.
 pub fn prepare_upload(input: &[u8]) -> Result<(Vec<u8>, &'static str)> {
     if input.is_empty() {
-        return Err(Error::Other(anyhow::anyhow!("image file is empty")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::ImageEmpty, "image file is empty".into()));
     }
     if input.len() as u64 > AVATAR_MAX_SOURCE_BYTES {
-        return Err(Error::Other(anyhow::anyhow!("that image is too large")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::ImageTooLarge, "that image is too large".into()));
     }
     let sq = resize_square(&square(&decode_upright(input)?), AVATAR_UPLOAD_DIM);
     let (bytes, ext) = encode(&sq)?;
     let content_type = if ext == "png" { "image/png" } else { "image/jpeg" };
     if bytes.len() as u64 > pollis_api::broker::R2_PUBLIC_IMAGE_MAX_BYTES {
-        return Err(Error::Other(anyhow::anyhow!("that image is too large")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::ImageTooLarge, "that image is too large".into()));
     }
     Ok((bytes, content_type))
 }
@@ -301,7 +301,7 @@ pub async fn get_avatar_path(
     )
     .await?
     else {
-        return Err(Error::Other(anyhow::anyhow!("profile picture is over the size limit")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::ImageTooLarge, "profile picture is over the size limit".into()));
     };
     // Public objects are unencrypted, so the bytes must match their address.
     let actual = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes));
@@ -369,7 +369,7 @@ pub async fn upload_avatar_image(
         .await
         .map_err(|e| Error::Other(anyhow::anyhow!("read image: {e}")))?;
     if meta.len() > AVATAR_MAX_SOURCE_BYTES {
-        return Err(Error::Other(anyhow::anyhow!("that image is too large")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::ImageTooLarge, "that image is too large".into()));
     }
     let input = tokio::fs::read(&source)
         .await

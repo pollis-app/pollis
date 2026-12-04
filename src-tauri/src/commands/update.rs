@@ -17,9 +17,3 @@ pub async fn mark_update_required(state: State<'_, Arc<AppState>>) -> Result<()>
 pub async fn clear_update_required(state: State<'_, Arc<AppState>>) -> Result<()> {
     pollis_core::commands::update::clear_update_required(&state).await
 }
-
-/// See `pollis_core::commands::update::UpdateCheckPlan`.
-#[tauri::command]
-pub async fn get_update_check_plan(state: State<'_, Arc<AppState>>) -> Result<UpdateCheckPlan> {
-    pollis_core::commands::update::get_update_check_plan(&state).await
-}

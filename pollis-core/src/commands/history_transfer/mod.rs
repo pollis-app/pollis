@@ -360,10 +360,10 @@ pub async fn request_history_transfer(
     }
     let (user, device) = identity(state).await?;
     if source_device_id == device {
-        return Err(err("A device can't copy history from itself."));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::HistorySelfCopy, "A device can't copy history from itself.".into()));
     }
     let Some(sibling) = verified_sibling(state, &user, &source_device_id).await? else {
-        return Err(err("That device can't be verified as one of yours."));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::HistoryDeviceUnverified, "That device can't be verified as one of yours.".into()));
     };
     // An earlier receiving transfer: still open on the DS → refuse; gone → end it here.
     if let Some(open) = with_db(state, store::open_receiving).await? {
@@ -372,7 +372,7 @@ pub async fn request_history_transfer(
             Ds::Ok(s) if s.state.is_open()
         );
         if alive {
-            return Err(err("History is already being copied to this device."));
+            return Err(crate::error::Error::UserDetail(crate::error::UserError::HistoryAlreadyCopying, "History is already being copied to this device.".into()));
         }
         with_db(state, |c| store::end(c, &open, store::State::Expired, None)).await?;
     }
@@ -458,11 +458,11 @@ pub async fn request_history_transfer(
         Ok(Ds::Ok(_)) => snapshot(state, &transfer_id).await,
         Ok(Ds::NotFound) => {
             end_and_tell_ds(state, &transfer_id, store::State::Expired, "That device is no longer available.").await?;
-            Err(err("That device is no longer available."))
+            Err(crate::error::Error::UserDetail(crate::error::UserError::HistoryDeviceGone, "That device is no longer available.".into()))
         }
         Ok(Ds::Conflict(t)) => {
             end_and_tell_ds(state, &transfer_id, store::State::Failed, &format!("The request was refused: {t}")).await?;
-            Err(err("The request was refused."))
+            Err(crate::error::Error::UserDetail(crate::error::UserError::HistoryRefused, "The request was refused.".into()))
         }
         // The answer was lost: the request may or may not be on the DS. Keep
         // driving it in the background (its run reads the DS's status and either
@@ -625,12 +625,12 @@ pub async fn approve_history_transfer(
         .await?
         .into_iter()
         .find(|v| v.pending.transfer_id == transfer_id)
-        .ok_or_else(|| err("This request is no longer waiting for approval."))?;
+        .ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::HistoryNotWaiting, "This request is no longer waiting for approval.".into()))?;
     let shortcut = link_shortcut(state, &v.req.dst_device_id, &v.req.via).await;
     match (shortcut, pin) {
         (_, Some(pin)) => crate::commands::pin::verify_pin(state, &user, &pin).await?,
         (true, None) => {}
-        (false, None) => return Err(err("Enter your PIN to approve.")),
+        (false, None) => return Err(crate::error::Error::UserDetail(crate::error::UserError::HistoryPinRequired, "Enter your PIN to approve.".into())),
     }
     // The link-time shortcut is good for ONE approval.
     state.history_link_approvals.lock().await.remove(&v.req.dst_device_id);
@@ -678,7 +678,7 @@ pub async fn approve_history_transfer(
         Ok(Ds::Ok(_)) => {}
         Ok(Ds::NotFound) => {
             end_and_tell_ds(state, &transfer_id, store::State::Expired, "This request expired.").await?;
-            return Err(err("This request expired."));
+            return Err(crate::error::Error::UserDetail(crate::error::UserError::HistoryExpired, "This request expired.".into()));
         }
         Ok(Ds::Conflict(_)) => {
             let why = "The request can no longer be approved.";
@@ -710,7 +710,7 @@ pub async fn decline_history_transfer(state: &Arc<AppState>, transfer_id: String
     match ds(state, &pollis_api::history_transfer::DeclineTransferBody { transfer_id: transfer_id.clone() }).await? {
         Ds::Ok(_) | Ds::NotFound => {}
         Ds::Conflict(t) => return Err(err(&format!("Could not decline: {t}"))),
-        Ds::TooMany => return Err(err("Too many requests — try again.")),
+        Ds::TooMany => return Err(crate::error::Error::UserDetail(crate::error::UserError::HistoryTooMany, "Too many requests — try again.".into())),
     }
     if let Some(v) = found {
         with_db(state, |c| {
@@ -740,7 +740,7 @@ pub async fn decline_history_transfer(state: &Arc<AppState>, transfer_id: String
 pub async fn cancel_history_transfer(state: &Arc<AppState>, transfer_id: String) -> Result<()> {
     let exists = with_db(state, |c| store::load(c, &transfer_id)).await?.is_some();
     if !exists {
-        return Err(err("No such transfer."));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::HistoryNotFound, "No such transfer.".into()));
     }
     match ds(state, &pollis_api::history_transfer::CancelTransferBody { transfer_id: transfer_id.clone() }).await {
         Ok(_) => {}
@@ -760,7 +760,7 @@ pub async fn list_history_transfers(state: &Arc<AppState>) -> Result<Vec<History
 
 pub(crate) async fn snapshot(state: &Arc<AppState>, transfer_id: &str) -> Result<HistoryTransfer> {
     with_db(state, |c| {
-        store::load(c, transfer_id)?.map(|r| HistoryTransfer::from_row(&r)).ok_or_else(|| err("No such transfer."))
+        store::load(c, transfer_id)?.map(|r| HistoryTransfer::from_row(&r)).ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::HistoryNotFound, "No such transfer.".into()))
     })
     .await
 }

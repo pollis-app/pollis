@@ -1,8 +1,10 @@
-// pollis-core reports PIN and lock failures as English text (pollis-core/src/commands/pin.rs,
-// device_unlock.rs), and screens show a failure's message as-is. This maps those messages onto
-// `errors:core.*` (#1724), and so does a refusal from the Delivery Service, which the core reports
-// as `<label> <path> <status>: <body>` (`DsRefused` in pollis-core/src/commands/mls/ds_client.rs).
-// Anything it does not recognise is returned unchanged. Applied once, at
+// Screens show a failed command's message as-is, so this puts the core's failures in the user's
+// language at the bridge. Three shapes: a coded failure, `core_error:<code>: <English>` (`UserError`
+// in pollis-core/src/error.rs, #2340), mapped by code; the PIN and lock failures older cores word
+// in English (pollis-core/src/commands/pin.rs, device_unlock.rs; #1724), mapped by pattern; and a
+// refusal from the Delivery Service, which the core reports as `<label> <path> <status>: <body>`
+// (`DsRefused` in pollis-core/src/commands/mls/ds_client.rs), mapped by the body's `code` (#2331),
+// else by status. Anything it does not recognise is returned unchanged. Applied once, at
 // the bridge (frontend/src/bridge/invoke.ts, mobile/lib/native/bridge.ts), after the
 // device_revoked / upgrade_required checks have seen the raw text.
 // mobile/i18n/coreErrors.ts is a copy; mobile/tests/core-errors.test.ts keeps the two identical
@@ -11,6 +13,10 @@ import i18n from "i18next";
 
 /** The localized text for a core error message, or the message itself when it is not one we map. */
 export function localizeCoreError(message: string): string {
+  const coded = CORE_CODED.exec(message);
+  if (coded) {
+    return coreCodeText(coded[1]) ?? coded[2];
+  }
   const incorrect = /^pin incorrect; (\d+) attempts remaining$/.exec(message);
   if (incorrect) {
     const count = Number(incorrect[1]);
@@ -37,6 +43,108 @@ export function localizeCoreError(message: string): string {
     return localizeServerRefusal(Number(refused[1]), refused[2]);
   }
   return message;
+}
+
+// `core_error:<code>: <English>` — a coded core failure (`UserError` in pollis-core/src/error.rs, #2340).
+const CORE_CODED = /^core_error:([a-z_]+): ([\s\S]*)$/;
+
+// One literal key per code (scripts/i18n-check.mjs resolves literal call sites only); a code
+// this build does not know shows the English the core sent with it.
+function coreCodeText(code: string): string | null {
+  switch (code) {
+    case "otp_invalid":
+      return i18n.t("errors:server.invalidCode");
+    case "otp_too_many_attempts":
+      return i18n.t("errors:server.tooManyAttempts");
+    case "email_required":
+      return i18n.t("errors:core.emailRequired");
+    case "email_current_code_mismatch":
+      return i18n.t("errors:server.invalidCurrentCode");
+    case "email_change_not_requested":
+      return i18n.t("errors:core.emailChangeNotRequested");
+    case "email_taken":
+      return i18n.t("errors:server.emailTaken");
+    case "link_code_not_pollis":
+      return i18n.t("errors:core.linkCodeNotPollis");
+    case "link_code_incomplete":
+      return i18n.t("errors:core.linkCodeIncomplete");
+    case "link_code_damaged":
+      return i18n.t("errors:core.linkCodeDamaged");
+    case "link_code_is_offer":
+      return i18n.t("errors:core.linkCodeIsOffer");
+    case "link_code_is_link":
+      return i18n.t("errors:core.linkCodeIsLink");
+    case "link_offer_expired":
+      return i18n.t("errors:core.linkOfferExpired");
+    case "link_code_expired":
+      return i18n.t("errors:core.linkCodeExpired");
+    case "link_offer_limit":
+      return i18n.t("errors:server.linkBusy");
+    case "link_too_many_attempts":
+      return i18n.t("errors:core.linkTooManyAttempts");
+    case "history_self_copy":
+      return i18n.t("errors:core.historySelfCopy");
+    case "history_device_unverified":
+      return i18n.t("errors:core.historyDeviceUnverified");
+    case "history_already_copying":
+      return i18n.t("errors:core.historyAlreadyCopying");
+    case "history_device_gone":
+      return i18n.t("errors:core.historyDeviceGone");
+    case "history_refused":
+      return i18n.t("errors:core.historyRefused");
+    case "history_not_waiting":
+      return i18n.t("errors:core.historyNotWaiting");
+    case "history_pin_required":
+      return i18n.t("errors:core.historyPinRequired");
+    case "history_expired":
+      return i18n.t("errors:core.historyExpired");
+    case "history_too_many":
+      return i18n.t("errors:server.historyTransferLimit");
+    case "history_not_found":
+      return i18n.t("errors:core.historyNotFound");
+    case "not_group_member":
+      return i18n.t("errors:core.notGroupMember");
+    case "target_not_group_member":
+      return i18n.t("errors:core.targetNotGroupMember");
+    case "group_admin_only":
+      return i18n.t("errors:core.groupAdminOnly");
+    case "sender_only_delete":
+      return i18n.t("errors:core.senderOnlyDelete");
+    case "message_unavailable":
+      return i18n.t("errors:core.messageUnavailable");
+    case "dm_with_self":
+      return i18n.t("errors:core.dmWithSelf");
+    case "channel_gone":
+      return i18n.t("errors:core.channelGone");
+    case "group_gone":
+      return i18n.t("errors:core.groupGone");
+    case "nothing_to_change":
+      return i18n.t("errors:core.nothingToChange");
+    case "message_not_sent_yet":
+      return i18n.t("errors:core.messageNotSentYet");
+    case "pin_unavailable":
+      return i18n.t("errors:core.pinUnavailable");
+    case "vault_entry_empty":
+      return i18n.t("errors:core.vaultEntryEmpty");
+    case "vault_entry_gone":
+      return i18n.t("errors:core.vaultEntryGone");
+    case "bot_gone":
+      return i18n.t("errors:core.botGone");
+    case "bot_host_gone":
+      return i18n.t("errors:core.botHostGone");
+    case "bot_inactive":
+      return i18n.t("errors:core.botInactive");
+    case "image_empty":
+      return i18n.t("errors:core.imageEmpty");
+    case "image_too_large":
+      return i18n.t("errors:core.imageTooLarge");
+    case "image_unreadable":
+      return i18n.t("errors:core.imageUnreadable");
+    case "not_signed_in":
+      return i18n.t("errors:core.noActiveUser");
+    default:
+      return null;
+  }
 }
 
 // `ds_post /v1/groups/create 401 Unauthorized: {"error":"unauthorized"}`, possibly after a prefix.

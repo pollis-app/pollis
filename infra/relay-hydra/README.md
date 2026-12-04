@@ -74,6 +74,7 @@ client pins the cert, never the address.
 | `POLLIS_OVERLAY_DIRECTORY_URL` | `terraform output POLLIS_OVERLAY_DIRECTORY_URL` (default `https://relays.pollis.com/directory.json`) |
 | `POLLIS_OVERLAY_REVOCATION_URL` | `terraform output POLLIS_OVERLAY_REVOCATION_URL` (default `https://relays.pollis.com/revocations.json`) — #813; the client may also derive it from the directory's `revocation.path` |
 | `POLLIS_OVERLAY_DIRECTORY_KEY` | printed by `scripts/mint-signing-key.sh` (base64 of the 32-byte Ed25519 public key) — signs **both** artifacts, so there is no third constant |
+| `POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY` | #2308, optional: printed by `scripts/mint-mldsa-signing-key.sh` (base64 of the raw 1312-byte ML-DSA-44 public key). Also the terraform var `relay_directory_mldsa_key_b64`. Its private half (SSM `<prefix>/signing-key-mldsa44`) makes the reconciler add an ML-DSA-44 signature to both artifacts; builds and relays given the public half require it. Order: mint → reconciler publishes dual-signed artifacts (verify with `scripts/verify-directory.mjs <url> <ed25519> <ml-dsa>`) → set the terraform var and the GitHub secret + variable → next client release. |
 
 ---
 

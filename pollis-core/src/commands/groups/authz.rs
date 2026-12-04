@@ -35,12 +35,16 @@ pub const NOT_A_MEMBER: &str = "you are not a member of this group";
 /// Wording for "the target of this action is not in this group".
 pub const TARGET_NOT_A_MEMBER: &str = "user is not a member of this group";
 
-fn not_a_member() -> Error {
-    Error::Other(anyhow::anyhow!(NOT_A_MEMBER))
+/// [`NOT_A_MEMBER`], coded for the apps (#2353).
+pub fn not_a_member() -> Error {
+    Error::User(crate::error::UserError::NotGroupMember)
 }
 
 fn not_an_admin(action: &str) -> Error {
-    Error::Other(anyhow::anyhow!("only group admins can {action}"))
+    Error::UserDetail(
+        crate::error::UserError::GroupAdminOnly,
+        format!("only group admins can {action}"),
+    )
 }
 
 /// The caller's role in `group_id`, or `None` when they are not a member.
@@ -87,7 +91,7 @@ pub fn decide_admin(role: Option<GroupRole>, action: &str) -> Result<()> {
 
 /// The target of an action must be a member.
 pub fn decide_target_member(role: Option<GroupRole>) -> Result<GroupRole> {
-    role.ok_or_else(|| Error::Other(anyhow::anyhow!(TARGET_NOT_A_MEMBER)))
+    role.ok_or_else(|| Error::User(crate::error::UserError::TargetNotGroupMember))
 }
 
 /// Require membership; returns the role so admin-only branches need no second query.

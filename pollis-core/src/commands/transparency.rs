@@ -145,13 +145,51 @@ pub enum AuditStatus {
     Unavailable,
 }
 
+/// Why a check came out as it did, for the apps to word in the user's language (#2340).
+///
+/// Set wherever a renderer shows a reason (an audit alarm, a build mismatch, a build check that
+/// could not run); `None` elsewhere. `detail` keeps the English, for the TUI and for apps built
+/// before the reason existed. Serialized as `{"kind": "<snake_case>", …params}`; the apps map
+/// it in `checkReason.ts` and fall back to `detail` for a kind they do not know.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CheckReason {
+    /// The log is signed by a key that matches no pin.
+    LogKeyUntrusted,
+    /// The served key set cannot be attributed to the pinned root.
+    LogKeySetUnattributed,
+    /// The account-key chain failed verification.
+    HistoryInvalid,
+    /// The binaries tree failed verification.
+    ReleaseLogInvalid,
+    /// The log publishes a different key for this user at this device's version.
+    SelfDifferentKey { version: i64 },
+    /// The log publishes a newer version than this device holds.
+    SelfNewerKey { published: i64, local: i64 },
+    /// The key pinned for a peer is absent from the published history.
+    PeerKeyAbsent,
+    /// This build's fingerprint is not published for its release.
+    BuildNotAttested { release: String },
+    /// No live pin (rotation in flight): nothing to check the log against.
+    LogKeyUnpinned,
+    /// The log could not be fetched or read.
+    LogUnreachable,
+    /// The running binary could not be located or hashed.
+    BuildUnreadable,
+    /// The release predates in-app verification: nothing comparable is published.
+    BuildNoFingerprint { release: String },
+}
+
 /// Result of [`self_audit_account_key`]: the verified published report plus the
 /// derived verdict against this device's own current key.
 #[derive(Debug, Clone, Serialize)]
 pub struct SelfAuditReport {
     pub status: AuditStatus,
-    /// One-line, human-readable explanation of `status` (shown verbatim in UI).
+    /// One-line, human-readable explanation of `status` (English; the TUI shows it).
     pub detail: String,
+    /// The same, as a code the apps word (#2340).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<CheckReason>,
     /// This user's current key/version as this device sees it (`users` row).
     pub my_identity_version: i64,
     /// This user's current `account_id_pub`, lowercase hex.
@@ -166,6 +204,9 @@ pub struct SelfAuditReport {
 pub struct PeerAuditReport {
     pub status: AuditStatus,
     pub detail: String,
+    /// See [`SelfAuditReport::reason`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<CheckReason>,
     pub peer_user_id: String,
     /// The TOFU-pinned version we compared against (`None` if no local pin).
     pub pinned_identity_version: Option<i64>,
@@ -195,8 +236,11 @@ pub enum BuildVerifyStatus {
 #[derive(Debug, Clone, Serialize)]
 pub struct BuildVerifyReport {
     pub status: BuildVerifyStatus,
-    /// One-line, human-readable explanation of `status` (shown verbatim in UI).
+    /// One-line, human-readable explanation of `status` (English; the TUI shows it).
     pub detail: String,
+    /// See [`SelfAuditReport::reason`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<CheckReason>,
     /// This build's package version (`CARGO_PKG_VERSION`), e.g. `1.1.0`.
     pub version: String,
     /// The source commit baked at build time, if any. Never fabricated.
@@ -235,6 +279,7 @@ pub async fn self_audit_account_key(
         Err(detail) => Ok(SelfAuditReport {
             status: AuditStatus::Unavailable,
             detail,
+            reason: Some(CheckReason::LogUnreachable),
             my_identity_version: my_version,
             my_account_id_pub: my_pub_hex,
             report: None,
@@ -273,6 +318,7 @@ pub async fn audit_peer_account_key(
         Err(detail) => Ok(PeerAuditReport {
             status: AuditStatus::Unavailable,
             detail,
+            reason: Some(CheckReason::LogUnreachable),
             peer_user_id,
             pinned_identity_version: pinned_version,
             key_rotated: false,
@@ -292,9 +338,10 @@ pub async fn verify_own_build(state: &Arc<AppState>) -> Result<BuildVerifyReport
     // Leaves are tagged with the git tag (`v1.1.0`); the package version drops the `v`.
     let release_tag = format!("v{version}");
 
-    let mk_unavailable = |detail: String, my_hash: String| BuildVerifyReport {
+    let mk_unavailable = |detail: String, reason: CheckReason, my_hash: String| BuildVerifyReport {
         status: BuildVerifyStatus::Unavailable,
         detail,
+        reason: Some(reason),
         version: version.clone(),
         commit: commit.clone(),
         my_payload_sha256: my_hash,
@@ -303,10 +350,13 @@ pub async fn verify_own_build(state: &Arc<AppState>) -> Result<BuildVerifyReport
 
     let my_payload = match tokio::task::spawn_blocking(compute_my_payload).await {
         Ok(Ok(payload)) => payload,
-        Ok(Err(detail)) => return Ok(mk_unavailable(detail, String::new())),
+        Ok(Err(detail)) => {
+            return Ok(mk_unavailable(detail, CheckReason::BuildUnreadable, String::new()))
+        }
         Err(e) => {
             return Ok(mk_unavailable(
                 format!("hashing this build failed: {e}"),
+                CheckReason::BuildUnreadable,
                 String::new(),
             ))
         }
@@ -314,74 +364,202 @@ pub async fn verify_own_build(state: &Arc<AppState>) -> Result<BuildVerifyReport
     let my_hash = my_payload.sha256().to_string();
 
     let base = transparency_base_url();
-
-    // Pin the served key FIRST: `verify_release` trusts whatever key the host serves.
     let overlay = state.overlay_handle();
-    // Root-then-signers (#754, #1454) for the binaries tree.
-    let key_set = match fetch_key_set_trust(
-        overlay.as_deref(),
-        &base,
-        verifiable_log_serve::STH_CONTEXT_BINARIES,
-    )
-    .await
-    {
-        Ok(t) => t,
-        Err(detail) => return Ok(mk_unavailable(detail, my_hash)),
-    };
-    match fetch_served_binaries_public_key(overlay.as_deref(), &base).await {
-        Ok(served) => match check_pin(&served, PINNED_LOG_PUBLIC_KEYS, &key_set.signers) {
-            PinCheck::Match => {}
-            PinCheck::Mismatch => {
-                return Ok(BuildVerifyReport {
-                    status: BuildVerifyStatus::Mismatch,
-                    detail: pin_mismatch_detail(&served, PINNED_LOG_PUBLIC_KEYS),
-                    version,
-                    commit,
-                    my_payload_sha256: my_hash,
-                    report: None,
-                });
-            }
-            PinCheck::RotationPending => {
-                return Ok(mk_unavailable(PIN_PENDING_DETAIL.to_string(), my_hash));
-            }
-        },
-        Err(detail) => return Ok(mk_unavailable(detail, my_hash)),
-    }
-    if let Some(why) = &key_set.alarm {
-        return Ok(BuildVerifyReport {
-            status: BuildVerifyStatus::Mismatch,
-            detail: key_set_alarm_detail(why),
-            version,
-            commit,
-            my_payload_sha256: my_hash,
-            report: None,
-        });
-    }
-
-    // Blocking ureq on the blocking pool; a proxied connect failure is `Unavailable`, never
-    // a direct fetch.
-    let proxy = overlay_proxy(overlay.as_deref());
-    let base_owned = base.clone();
-    let tag_owned = release_tag.clone();
-    match tokio::task::spawn_blocking(move || {
-        verify_release_via_trusting(&base_owned, &tag_owned, proxy.as_deref(), &key_set)
-    })
-    .await
-    {
-        Ok(Ok(report)) => Ok(derive_build_verify(
+    match fetch_trusted_release(overlay.as_deref(), &base, &release_tag, PINNED_LOG_PUBLIC_KEYS).await {
+        Ok(report) => Ok(derive_build_verify(
             &report,
             &my_payload,
             &version,
             commit.as_deref(),
         )),
-        Ok(Err(e)) => Ok(mk_unavailable(
-            format!("verifying the binaries log failed: {e}"),
-            my_hash,
-        )),
-        Err(e) => Ok(mk_unavailable(
-            format!("release verifier task failed: {e}"),
-            my_hash,
-        )),
+        Err(ReleaseFetchError::Untrusted(detail, reason)) => Ok(BuildVerifyReport {
+            status: BuildVerifyStatus::Mismatch,
+            detail,
+            reason: Some(reason),
+            version,
+            commit,
+            my_payload_sha256: my_hash,
+            report: None,
+        }),
+        Err(ReleaseFetchError::Unavailable(detail, reason)) => {
+            Ok(mk_unavailable(detail, reason, my_hash))
+        }
+    }
+}
+
+/// Why [`fetch_trusted_release`] produced no report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ReleaseFetchError {
+    /// The host answered with a key this build cannot trust (pin mismatch, or a key set
+    /// the pinned root does not vouch for): a hostile or broken log, never "try later".
+    Untrusted(String, CheckReason),
+    /// "Couldn't check": unreachable host, unreadable answer, or no live pin.
+    Unavailable(String, CheckReason),
+}
+
+impl ReleaseFetchError {
+    fn detail(self) -> String {
+        match self {
+            ReleaseFetchError::Untrusted(d, _) | ReleaseFetchError::Unavailable(d, _) => d,
+        }
+    }
+}
+
+/// Fetch and verify one release tag's leaves from the binaries tree at `base`, trusting
+/// only `pins` plus the signers the pinned root vouches for (#754, #1454).
+///
+/// The served key is pinned FIRST: `verify_release` alone trusts whatever key the host
+/// serves. Shared by the in-app build check and the updater's log check (#2315), so the two
+/// can never disagree about what the log says.
+async fn fetch_trusted_release(
+    overlay: Option<&pollis_relay::OverlayHandle>,
+    base: &str,
+    release_tag: &str,
+    pins: &[PinnedKey],
+) -> std::result::Result<ReleaseReport, ReleaseFetchError> {
+    let unreachable = |d: String| ReleaseFetchError::Unavailable(d, CheckReason::LogUnreachable);
+    let key_set = fetch_key_set_trust(overlay, base, verifiable_log_serve::STH_CONTEXT_BINARIES)
+        .await
+        .map_err(unreachable)?;
+    let served = fetch_served_binaries_public_key(overlay, base)
+        .await
+        .map_err(unreachable)?;
+    match check_pin(&served, pins, &key_set.signers) {
+        PinCheck::Match => {}
+        PinCheck::Mismatch => {
+            return Err(ReleaseFetchError::Untrusted(
+                pin_mismatch_detail(&served, pins),
+                CheckReason::LogKeyUntrusted,
+            ));
+        }
+        PinCheck::RotationPending => {
+            return Err(ReleaseFetchError::Unavailable(
+                PIN_PENDING_DETAIL.to_string(),
+                CheckReason::LogKeyUnpinned,
+            ));
+        }
+    }
+    if let Some(why) = &key_set.alarm {
+        return Err(ReleaseFetchError::Untrusted(
+            key_set_alarm_detail(why),
+            CheckReason::LogKeySetUnattributed,
+        ));
+    }
+
+    // Blocking ureq on the blocking pool; a proxied connect failure is `Unavailable`, never
+    // a direct fetch.
+    let proxy = overlay_proxy(overlay);
+    let base_owned = base.to_string();
+    let tag_owned = release_tag.to_string();
+    match tokio::task::spawn_blocking(move || {
+        verify_release_via_trusting(&base_owned, &tag_owned, proxy.as_deref(), &key_set)
+    })
+    .await
+    {
+        Ok(Ok(report)) => Ok(report),
+        Ok(Err(e)) => Err(unreachable(format!("verifying the binaries log failed: {e}"))),
+        Err(e) => Err(unreachable(format!("release verifier task failed: {e}"))),
+    }
+}
+
+/// The binaries-log `platform` of the desktop build this code runs in.
+pub fn update_log_platform() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "darwin"
+    } else if cfg!(target_os = "windows") {
+        "windows"
+    } else {
+        "linux"
+    }
+}
+
+/// Check a downloaded desktop update against the binaries transparency log before it is
+/// installed (#2315). `Err` carries a one-line reason and means **do not install**.
+///
+/// Fail-closed by design: an unreachable log refuses the install exactly like a missing
+/// entry. The release pipeline publishes the update manifests only once the release is in
+/// the published tree (`desktop-release.yml`, `publish-update-manifests`), so a genuine
+/// update is always there to be found. This is the post-quantum gate on updates: the log's
+/// heads are ML-DSA-44-signed, while the updater's own signature is Ed25519.
+pub async fn verify_update_artifact(
+    overlay: Option<&pollis_relay::OverlayHandle>,
+    version: &str,
+    artifact_sha256: &str,
+) -> std::result::Result<(), String> {
+    verify_update_artifact_at(
+        overlay,
+        &transparency_base_url(),
+        PINNED_LOG_PUBLIC_KEYS,
+        update_log_platform(),
+        version,
+        artifact_sha256,
+    )
+    .await
+}
+
+/// [`verify_update_artifact`] against an explicit log, pin set and platform (tests run
+/// it against a local log signed by a test key).
+pub async fn verify_update_artifact_at(
+    overlay: Option<&pollis_relay::OverlayHandle>,
+    base: &str,
+    pins: &[PinnedKey],
+    platform: &str,
+    version: &str,
+    artifact_sha256: &str,
+) -> std::result::Result<(), String> {
+    // Leaves carry the release tag (`v1.19.24`); the manifest version has no `v`.
+    let release_tag = format!("v{}", version.trim_start_matches('v'));
+    let report = fetch_trusted_release(overlay, base, &release_tag, pins)
+        .await
+        .map_err(|e| {
+            format!(
+                "the update could not be checked against the transparency log, so it was not \
+                 installed: {}",
+                e.detail()
+            )
+        })?;
+    derive_update_verdict(&report, platform, artifact_sha256)
+}
+
+/// Decide whether a downloaded update is the file the log published for its release.
+/// Pure; the pin check happened in [`fetch_trusted_release`].
+///
+/// The download must equal the `artifact_sha256` of an included, non-`exe` leaf of the
+/// same release for this platform: the `signed` installer (Windows), the `payload` package
+/// (AppImage, deb, rpm) or the macOS updater bundle (`app`, logged since #2315).
+pub fn derive_update_verdict(
+    report: &ReleaseReport,
+    platform: &str,
+    artifact_sha256: &str,
+) -> std::result::Result<(), String> {
+    if !report.chain_valid {
+        return Err(format!(
+            "the transparency log failed verification, so the update was not installed: {}",
+            first_release_violation(report, "the published binaries tree failed verification")
+        ));
+    }
+    if !report.found {
+        return Err(format!(
+            "release {} is not in the binaries transparency log, so the update was not installed",
+            report.release_tag
+        ));
+    }
+    let logged = report.artifacts.iter().any(|a| {
+        a.included
+            && a.platform == platform
+            && a.layer != Layer::Exe
+            && a.release_document().is_none()
+            && a.artifact_sha256.eq_ignore_ascii_case(artifact_sha256)
+    });
+    if logged {
+        Ok(())
+    } else {
+        Err(format!(
+            "the downloaded update ({}) is not a file the transparency log lists for release {} \
+             on {platform}, so it was not installed",
+            short_hex(artifact_sha256),
+            report.release_tag
+        ))
     }
 }
 
@@ -546,7 +724,7 @@ async fn load_pinned_key(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     let pin = db
         .conn()
         .query_row(
@@ -571,9 +749,10 @@ pub fn derive_self_audit(
     my_account_id_pub: &str,
     my_identity_version: i64,
 ) -> SelfAuditReport {
-    let mk = |status, detail: String| SelfAuditReport {
+    let mk = |status, detail: String, reason: Option<CheckReason>| SelfAuditReport {
         status,
         detail,
+        reason,
         my_identity_version,
         my_account_id_pub: my_account_id_pub.to_string(),
         report: Some(report.clone()),
@@ -586,15 +765,24 @@ pub fn derive_self_audit(
             return mk(
                 AuditStatus::Alarm,
                 pin_mismatch_detail(served_public_key, log_pin),
+                Some(CheckReason::LogKeyUntrusted),
             );
         }
         PinCheck::RotationPending => {
-            return mk(AuditStatus::Unavailable, PIN_PENDING_DETAIL.to_string());
+            return mk(
+                AuditStatus::Unavailable,
+                PIN_PENDING_DETAIL.to_string(),
+                Some(CheckReason::LogKeyUnpinned),
+            );
         }
     }
     // A served key set we cannot attribute to the root: never a silent accept.
     if let Some(why) = &key_set.alarm {
-        return mk(AuditStatus::Alarm, key_set_alarm_detail(why));
+        return mk(
+            AuditStatus::Alarm,
+            key_set_alarm_detail(why),
+            Some(CheckReason::LogKeySetUnattributed),
+        );
     }
 
     // A head/proof we can't verify is worth nothing — alarm.
@@ -602,6 +790,7 @@ pub fn derive_self_audit(
         return mk(
             AuditStatus::Alarm,
             first_violation_detail(report, "the published account-key chain failed verification"),
+            Some(CheckReason::HistoryInvalid),
         );
     }
 
@@ -611,6 +800,7 @@ pub fn derive_self_audit(
             "your key history is not in the published log yet — the log publishes daily, so a \
              recent signup is invisible until the next publish"
                 .to_string(),
+            None,
         );
     };
 
@@ -623,6 +813,7 @@ pub fn derive_self_audit(
                  (newest published is version {}) — the log publishes daily",
                 latest.identity_version
             ),
+            None,
         ),
         // Same version: it must be the same key, or the server published a
         // different key for us at our version — selective targeting.
@@ -633,6 +824,7 @@ pub fn derive_self_audit(
                     format!(
                         "your account key is correctly published at version {my_identity_version}"
                     ),
+                    None,
                 )
             } else {
                 mk(
@@ -642,6 +834,7 @@ pub fn derive_self_audit(
                          {my_identity_version} than this device holds — possible selective \
                          targeting"
                     ),
+                    Some(CheckReason::SelfDifferentKey { version: my_identity_version }),
                 )
             }
         }
@@ -653,6 +846,10 @@ pub fn derive_self_audit(
                  ({my_identity_version}) — possible unauthorized key rotation",
                 latest.identity_version
             ),
+            Some(CheckReason::SelfNewerKey {
+                published: latest.identity_version as i64,
+                local: my_identity_version,
+            }),
         ),
     }
 }
@@ -668,9 +865,10 @@ pub fn derive_peer_audit(
     peer_user_id: &str,
     pinned: Option<(&str, i64)>,
 ) -> PeerAuditReport {
-    let mk = |status, detail: String, key_rotated| PeerAuditReport {
+    let mk = |status, detail: String, reason: Option<CheckReason>, key_rotated| PeerAuditReport {
         status,
         detail,
+        reason,
         peer_user_id: peer_user_id.to_string(),
         pinned_identity_version: pinned.map(|(_, v)| v),
         key_rotated,
@@ -683,20 +881,32 @@ pub fn derive_peer_audit(
             return mk(
                 AuditStatus::Alarm,
                 pin_mismatch_detail(served_public_key, log_pin),
+                Some(CheckReason::LogKeyUntrusted),
                 false,
             );
         }
         PinCheck::RotationPending => {
-            return mk(AuditStatus::Unavailable, PIN_PENDING_DETAIL.to_string(), false);
+            return mk(
+                AuditStatus::Unavailable,
+                PIN_PENDING_DETAIL.to_string(),
+                Some(CheckReason::LogKeyUnpinned),
+                false,
+            );
         }
     }
     if let Some(why) = &key_set.alarm {
-        return mk(AuditStatus::Alarm, key_set_alarm_detail(why), false);
+        return mk(
+            AuditStatus::Alarm,
+            key_set_alarm_detail(why),
+            Some(CheckReason::LogKeySetUnattributed),
+            false,
+        );
     }
     if !report.chain_valid {
         return mk(
             AuditStatus::Alarm,
             first_violation_detail(report, "the published account-key chain failed verification"),
+            Some(CheckReason::HistoryInvalid),
             false,
         );
     }
@@ -707,6 +917,7 @@ pub fn derive_peer_audit(
             AuditStatus::Pending,
             "you have not pinned this peer's key yet, so there is nothing to audit against"
                 .to_string(),
+            None,
             false,
         );
     };
@@ -716,6 +927,7 @@ pub fn derive_peer_audit(
         return mk(
             AuditStatus::Pending,
             "this peer has no published key history yet — the log publishes daily".to_string(),
+            None,
             false,
         );
     }
@@ -732,6 +944,7 @@ pub fn derive_peer_audit(
             "the key you pinned for this peer is ABSENT from the published log — the server \
              showed you a key it never published"
                 .to_string(),
+            Some(CheckReason::PeerKeyAbsent),
             false,
         );
     }
@@ -748,7 +961,7 @@ pub fn derive_peer_audit(
     } else {
         "the key you pinned for this peer is correctly published".to_string()
     };
-    mk(AuditStatus::Ok, detail, key_rotated)
+    mk(AuditStatus::Ok, detail, None, key_rotated)
 }
 
 /// Derive the build-verify verdict. Pure; the pin check happened in [`verify_own_build`].
@@ -758,9 +971,10 @@ pub fn derive_build_verify(
     version: &str,
     commit: Option<&str>,
 ) -> BuildVerifyReport {
-    let mk = |status, detail: String| BuildVerifyReport {
+    let mk = |status, detail: String, reason: Option<CheckReason>| BuildVerifyReport {
         status,
         detail,
+        reason,
         version: version.to_string(),
         commit: commit.map(str::to_string),
         my_payload_sha256: my_payload.sha256().to_string(),
@@ -772,6 +986,7 @@ pub fn derive_build_verify(
         return mk(
             BuildVerifyStatus::Mismatch,
             first_release_violation(report, "the published binaries tree failed verification"),
+            Some(CheckReason::ReleaseLogInvalid),
         );
     }
 
@@ -784,6 +999,7 @@ pub fn derive_build_verify(
                  republishes after each release",
                 report.release_tag
             ),
+            None,
         );
     }
 
@@ -811,6 +1027,7 @@ pub fn derive_build_verify(
                  preimage for). Verify this build independently instead.",
                 report.release_tag
             ),
+            Some(CheckReason::BuildNoFingerprint { release: report.release_tag.clone() }),
         );
     }
 
@@ -826,6 +1043,7 @@ pub fn derive_build_verify(
                  transparency log for {}",
                 report.release_tag
             ),
+            None,
         )
     } else {
         mk(
@@ -835,6 +1053,7 @@ pub fn derive_build_verify(
                  the running binary is not one Pollis publicly attested",
                 report.release_tag
             ),
+            Some(CheckReason::BuildNotAttested { release: report.release_tag.clone() }),
         )
     }
 }
@@ -1031,6 +1250,7 @@ mod tests {
         let r = report(vec![version(1, 0, KEY_A)], true);
         let out = derive_self_audit(&r, LOG_PIN, PIN_SET, &KeySetTrust::default(), KEY_B, 1);
         assert_eq!(out.status, AuditStatus::Alarm);
+        assert_eq!(out.reason, Some(CheckReason::SelfDifferentKey { version: 1 }));
     }
 
     #[test]
@@ -1039,6 +1259,11 @@ mod tests {
         let r = report(vec![version(1, 0, KEY_A), version(2, 1, KEY_B)], true);
         let out = derive_self_audit(&r, LOG_PIN, PIN_SET, &KeySetTrust::default(), KEY_A, 1);
         assert_eq!(out.status, AuditStatus::Alarm);
+        assert_eq!(out.reason, Some(CheckReason::SelfNewerKey { published: 2, local: 1 }));
+        // The apps read it as `{"kind": …, …params}` beside the English detail.
+        let wire = serde_json::to_value(&out).unwrap();
+        assert_eq!(wire["reason"], serde_json::json!({ "kind": "self_newer_key", "published": 2, "local": 1 }));
+        assert!(wire["detail"].as_str().unwrap().contains("newer key version"));
     }
 
     #[test]
@@ -1046,6 +1271,7 @@ mod tests {
         let r = report(vec![version(1, 0, KEY_A)], true);
         let out = derive_self_audit(&r, KEY_B, PIN_SET, &KeySetTrust::default(), KEY_A, 1);
         assert_eq!(out.status, AuditStatus::Alarm);
+        assert_eq!(out.reason, Some(CheckReason::LogKeyUntrusted));
     }
 
     #[test]
@@ -1053,6 +1279,7 @@ mod tests {
         let r = report(vec![version(1, 0, KEY_A)], false);
         let out = derive_self_audit(&r, LOG_PIN, PIN_SET, &KeySetTrust::default(), KEY_A, 1);
         assert_eq!(out.status, AuditStatus::Alarm);
+        assert_eq!(out.reason, Some(CheckReason::HistoryInvalid));
     }
 
     /// A build with no pin must WITHHOLD trust: `Unavailable`, never `Ok` or `Alarm`.
@@ -1254,6 +1481,7 @@ mod tests {
         let r = report(vec![version(1, 0, KEY_A)], true);
         let out = derive_peer_audit(&r, LOG_PIN, PIN_SET, &KeySetTrust::default(), "peer", Some((KEY_Z, 1)));
         assert_eq!(out.status, AuditStatus::Alarm);
+        assert_eq!(out.reason, Some(CheckReason::PeerKeyAbsent));
     }
 
     #[test]
@@ -1261,6 +1489,9 @@ mod tests {
         let r = report(vec![version(1, 0, KEY_A)], true);
         let out = derive_peer_audit(&r, LOG_PIN, PIN_SET, &KeySetTrust::default(), "peer", None);
         assert_eq!(out.status, AuditStatus::Pending);
+        // Nothing a renderer shows, so no reason; the wire leaves the field out.
+        assert_eq!(out.reason, None);
+        assert!(serde_json::to_value(&out).unwrap().get("reason").is_none());
     }
 
     #[test]
@@ -1391,6 +1622,86 @@ mod tests {
         MyPayload::Payload(HASH_MINE.to_string())
     }
 
+    // #2315: a modern macOS release plus the updater bundle's `app` leaf.
+    fn release_report_with_updater(tag: &str, updater: &str, included: bool) -> ReleaseReport {
+        let r = release_report_with_exe(tag, true, HASH_MINE, &[HASH_OTHER]);
+        let mut value = serde_json::to_value(&r).unwrap();
+        value["artifacts"].as_array_mut().unwrap().push(serde_json::json!({
+            "platform": "darwin", "arch": "aarch64", "bundle": "app",
+            "layer": "signed", "artifact_name": "Pollis.app.tar.gz",
+            "payload_sha256": HASH_MINE, "artifact_sha256": updater,
+            "provenance_uri": "cdn.pollis.com/x.intoto.jsonl",
+            "toolchain": fixture_toolchain(), "included": included,
+        }));
+        serde_json::from_value(value).unwrap()
+    }
+
+    const HASH_UPDATER: &str = "abababababababababababababababababababababababababababababababab";
+
+    #[test]
+    fn update_accepted_when_the_download_is_the_logged_updater_bundle() {
+        let r = release_report_with_updater("v1.20.0", HASH_UPDATER, true);
+        assert_eq!(derive_update_verdict(&r, "darwin", HASH_UPDATER), Ok(()));
+        // Hex case does not matter.
+        assert_eq!(derive_update_verdict(&r, "darwin", &HASH_UPDATER.to_uppercase()), Ok(()));
+    }
+
+    #[test]
+    fn update_accepted_when_the_download_is_a_logged_package() {
+        // AppImage / deb / rpm: the shipped package is the `payload` leaf itself.
+        let r = release_report("v1.20.0", true, true, &[HASH_MINE]);
+        assert_eq!(derive_update_verdict(&r, "linux", HASH_MINE), Ok(()));
+        // Windows: the NSIS installer is the `signed` leaf.
+        let r = release_report_with_exe("v1.20.0", true, HASH_MINE, &[]);
+        assert_eq!(derive_update_verdict(&r, "darwin", HASH_SIGNED), Ok(()));
+    }
+
+    #[test]
+    fn update_refused_when_the_download_is_not_logged() {
+        let r = release_report_with_updater("v1.20.0", HASH_UPDATER, true);
+        let unlogged = "4".repeat(64);
+        let err = derive_update_verdict(&r, "darwin", &unlogged).unwrap_err();
+        assert!(err.contains("not a file the transparency log lists"), "{err}");
+    }
+
+    #[test]
+    fn update_refused_when_the_hash_only_matches_an_exe_leaf() {
+        // An `exe` leaf is the bare executable, never something the updater downloads.
+        let r = release_report_with_updater("v1.20.0", HASH_UPDATER, true);
+        assert!(derive_update_verdict(&r, "darwin", HASH_OTHER).is_err());
+    }
+
+    #[test]
+    fn update_refused_when_the_hash_is_logged_for_another_platform() {
+        let r = release_report("v1.20.0", true, true, &[HASH_MINE]);
+        assert!(derive_update_verdict(&r, "windows", HASH_MINE).is_err());
+    }
+
+    #[test]
+    fn update_refused_when_the_matching_leaf_is_not_included() {
+        let r = release_report_with_updater("v1.20.0", HASH_UPDATER, false);
+        assert!(derive_update_verdict(&r, "darwin", HASH_UPDATER).is_err());
+    }
+
+    #[test]
+    fn update_refused_when_the_release_is_not_in_the_log() {
+        let r = release_report("v1.20.0", false, true, &[]);
+        let err = derive_update_verdict(&r, "linux", HASH_MINE).unwrap_err();
+        assert!(err.contains("not in the binaries transparency log"), "{err}");
+    }
+
+    #[test]
+    fn update_refused_when_the_log_does_not_verify() {
+        let r = release_report("v1.20.0", true, false, &[HASH_MINE]);
+        let err = derive_update_verdict(&r, "linux", HASH_MINE).unwrap_err();
+        assert!(err.contains("failed verification"), "{err}");
+    }
+
+    #[test]
+    fn update_platforms_match_the_log_vocabulary() {
+        assert!(["darwin", "windows", "linux"].contains(&update_log_platform()));
+    }
+
     fn my_exe() -> MyPayload {
         MyPayload::Exe(HASH_MINE.to_string())
     }
@@ -1422,6 +1733,11 @@ mod tests {
         let r = release_report("v1.1.0", true, true, &[HASH_OTHER]);
         let out = derive_build_verify(&r, &mine(), "1.1.0", Some("abc1234"));
         assert_eq!(out.status, BuildVerifyStatus::Mismatch);
+        assert_eq!(out.reason, Some(CheckReason::BuildNotAttested { release: "v1.1.0".into() }));
+        assert_eq!(
+            serde_json::to_value(&out).unwrap()["reason"],
+            serde_json::json!({ "kind": "build_not_attested", "release": "v1.1.0" })
+        );
     }
 
     #[test]

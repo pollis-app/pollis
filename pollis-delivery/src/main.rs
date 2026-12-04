@@ -136,7 +136,7 @@ fn spawn_envelope_gc_sweep(db: Arc<Db>, metrics: RetentionMetricsHandle, state: 
             match db.conn().await {
                 Ok(conn) => match pollis_delivery::messages::sweep_envelope_gc(&conn, &stale).await {
                     Ok(report) => {
-                        emit_retention_metrics(report.visited, &report.metrics);
+                        emit_retention_metrics(report.visited, report.collected, &report.metrics);
                         *metrics.lock().unwrap() = Some(report.metrics);
                         // #1881: retry any file an explicit delete released whose R2
                         // delete has not succeeded yet. Kicked, not awaited, so a slow
@@ -220,9 +220,10 @@ fn spawn_envelope_gc_sweep(db: Arc<Db>, metrics: RetentionMetricsHandle, state: 
 }
 
 /// Log the identity-free growth snapshot (#720): counts only, no conversation or user id.
-fn emit_retention_metrics(visited: usize, m: &RetentionSnapshot) {
+fn emit_retention_metrics(visited: usize, collected: usize, m: &RetentionSnapshot) {
     tracing::info!(
         visited,
+        collected,
         total_envelopes = m.total_envelopes,
         conversations_with_envelopes = m.conversations_with_envelopes,
         oldest_sent_at = m.oldest_sent_at.as_deref().unwrap_or("-"),

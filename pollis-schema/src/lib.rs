@@ -349,6 +349,11 @@ pub const POST_BASELINE_MIGRATIONS: &[(u32, &str, &str)] = &[
         "push_token_install_secret",
         include_str!("../migrations/000059_push_token_install_secret.sql"),
     ),
+    (
+        60,
+        "avatar_url_indexes",
+        include_str!("../migrations/000060_avatar_url_indexes.sql"),
+    ),
 ];
 
 /// Every main-DB script in apply order, one per file: trigger bodies break a `;` split.

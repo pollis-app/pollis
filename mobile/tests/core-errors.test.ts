@@ -163,6 +163,63 @@ test("every code the DS can send is mapped here or deliberately left to the stat
   }
 });
 
+test("a coded core failure is worded by its code (#2340)", async () => {
+  await i18n.changeLanguage("en");
+  assert.equal(
+    localizeCoreError("core_error:otp_invalid: Invalid code. Please check and try again."),
+    "That code isn't right. Check it and try again.",
+  );
+  assert.equal(
+    localizeCoreError("core_error:link_code_damaged: That sign-in code is damaged."),
+    "That sign-in code is damaged.",
+  );
+  await i18n.changeLanguage("ru");
+  assert.equal(
+    localizeCoreError("core_error:link_code_not_pollis: That isn't a Pollis sign-in code."),
+    "Это не код для входа в Pollis.",
+  );
+  assert.equal(
+    localizeCoreError("core_error:not_signed_in: Not signed in"),
+    i18n.t("errors:core.noActiveUser"),
+  );
+  await i18n.changeLanguage("en");
+  // A code from a newer core than this bundle knows: its English, never the prefix.
+  assert.equal(localizeCoreError("core_error:some_future_code: Something new happened."), "Something new happened.");
+  const mapped = localizeCoreFailure(new Error("core_error:email_taken: That email was just claimed by another account."));
+  assert.ok(mapped instanceof Error);
+  assert.equal((mapped as Error).message, "That email address is already used by another account.");
+});
+
+test("a coded failure whose English names the case is worded by its code alone (#2353)", async () => {
+  await i18n.changeLanguage("en");
+  assert.equal(
+    localizeCoreError("core_error:group_admin_only: only group admins can delete channels"),
+    "Only group admins can do that.",
+  );
+  assert.equal(
+    localizeCoreError("core_error:history_too_many: Too many requests — try again."),
+    "Too many requests to copy message history. Try again later.",
+  );
+  await i18n.changeLanguage("ru");
+  assert.equal(
+    localizeCoreError("core_error:image_too_large: profile picture is over the size limit"),
+    "Изображение слишком большое.",
+  );
+  await i18n.changeLanguage("en");
+});
+
+test("every core code is mapped here", () => {
+  const rust = readFileSync(join(here, "../../pollis-core/src/error.rs"), "utf8");
+  const codeFn = rust.slice(rust.indexOf("impl UserError"), rust.indexOf("pub fn english(self)"));
+  const codes = [...codeFn.matchAll(/=> "([a-z_]+)"/g)].map((m) => m[1]);
+  assert.ok(codes.length >= 45, `parsed ${codes.length} codes`);
+  assert.ok(rust.includes('pub const USER_ERROR_PREFIX: &str = "core_error:";'));
+  const mapped = readFileSync(join(here, "../i18n/coreErrors.ts"), "utf8");
+  for (const code of codes) {
+    assert.ok(mapped.includes(`case "${code}":`), `core code ${code} has no mapping`);
+  }
+});
+
 test("a DS failure that is not a refusal passes through", () => {
   const sendFailed = "ds_post /v1/vault/save: error sending request for url (https://api.pollis.test/v1/vault/save): connection closed";
   assert.equal(localizeCoreError(sendFailed), sendFailed);

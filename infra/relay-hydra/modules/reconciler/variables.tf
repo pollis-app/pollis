@@ -61,6 +61,12 @@ variable "signing_key_param" {
   type = string
 }
 
+variable "mldsa_signing_key_param" {
+  description = "SSM SecureString name of the ML-DSA-44 signing key (#2308). The reconciler adds the ML-DSA-44 signature once the parameter exists."
+  type        = string
+  default     = ""
+}
+
 variable "identity_cert_param" {
   type = string
 }

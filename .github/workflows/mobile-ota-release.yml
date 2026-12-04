@@ -15,8 +15,11 @@ name: Mobile OTA Release (signed JS updates)
 #     `sign` job is the only job that can read it, it runs no npm tree (bare
 #     node + mobile/scripts/ota/lib.ts, node: built-ins only), and it re-derives
 #     every hash and the prod-DS check from the bytes before it signs. The app
-#     refuses anything the matching certificate (mobile/store/ota-code-signing.pem)
-#     does not verify. The update server never sees the key.
+#     refuses anything the certificate compiled into it does not verify. Keys
+#     roll over (#2306): mobile/store/ota-signing-keys.json lists them, a store
+#     build embeds the newest, and `sign` signs each runtime version with the key
+#     its recorded binaries embed, so older builds keep their old key until they
+#     are retired. The update server never sees any key.
 #   * Every published update (and every rollback directive) is appended to the
 #     binary-transparency log BEFORE it goes live, the way desktop releases are
 #     logged: three leaves per update (manifest, launch bundle, asset list),
@@ -309,8 +312,9 @@ jobs:
             ${{ runner.temp }}/ota/files/
           if-no-files-found: error
 
-  # The only job that can read the key. `ota-signing` is a GitHub environment
-  # holding OTA_CODE_SIGNING_KEY, open only to `main` and `mobile-ota-*` tag
+  # The only job that can read the keys. `ota-signing` is a GitHub environment
+  # holding OTA_CODE_SIGNING_KEY (and one OTA_CODE_SIGNING_KEY_<ID> per later key
+  # in mobile/store/ota-signing-keys.json), open only to `main` and `mobile-ota-*` tag
   # refs. It has no required reviewer, so a tag push signs and publishes
   # unattended; the build or prepare job's summary (platforms, runtime
   # versions, update ids, bundle hashes) is the record of what went out.
@@ -335,11 +339,14 @@ jobs:
           path: ${{ runner.temp }}/ota
 
       # No `pnpm install`: the signer runs only node: built-ins, from this
-      # commit's checkout, against the certificate committed in it.
+      # commit's checkout, against the certificates committed in it. One env
+      # line per key in mobile/store/ota-signing-keys.json (tests/ota-keys
+      # checks they agree); the signer reads only the keys the plan needs.
       - name: Re-check and sign
         working-directory: mobile
         env:
           OTA_CODE_SIGNING_KEY: ${{ secrets.OTA_CODE_SIGNING_KEY }}
+          OTA_CODE_SIGNING_KEY_OTA_2026: ${{ secrets.OTA_CODE_SIGNING_KEY_OTA_2026 }}
         run: node scripts/ota-publish.ts sign --in "$RUNNER_TEMP/ota"
 
       - name: Upload the signed plan

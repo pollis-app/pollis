@@ -87,12 +87,14 @@ jobs:
           # so while this block carried a single pair, every token the dev DS
           # minted was rejected by the server and dev voice simply did not work.
           #
-          # They are DISTINCT pairs rather than one shared pair on purpose. The DS
-          # derives room names and participant identities by HMAC over
-          # LIVEKIT_API_SECRET (pollis-delivery/src/{room_id,participant_id}.rs),
-          # so a shared secret would make dev and prod derive the SAME room
-          # pseudonym for the same conversation — a dev-minted token would join a
-          # production room. Separate secrets keep the two namespaces disjoint.
+          # They are DISTINCT pairs rather than one shared pair on purpose. Until
+          # the DS-only POLLIS_PSEUDONYM_KEY is set, the DS derives room names and
+          # participant identities from LIVEKIT_API_SECRET
+          # (pollis-delivery/src/pseudonym_key.rs), so a shared secret would make
+          # dev and prod derive the SAME room pseudonym for the same conversation —
+          # a dev-minted token would join a production room. Separate secrets keep
+          # the two namespaces disjoint. POLLIS_PSEUDONYM_KEY is never rendered
+          # onto this host (#2311).
           if [ "${LIVEKIT_API_KEY}" = "${LIVEKIT_DEV_API_KEY}" ]; then
             echo "::error::LIVEKIT_API_KEY and LIVEKIT_DEV_API_KEY are identical — LiveKit would keep only one, and the dev/prod pseudonym namespaces would collide."
             exit 1

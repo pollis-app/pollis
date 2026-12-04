@@ -1,0 +1,17 @@
+{
+  "about": "Every OTA code-signing key, oldest first (#2306). A store build embeds the LAST key's certificate (app.config.js); each recorded binary in runtime-versions.json is served by the key whose firstVersion is the highest not above that binary's version, so updates and rollbacks for older binaries keep their old key until those binaries are retired. Adding a key: mobile/CLAUDE.md -> OTA updates -> Keys.",
+  "keys": [
+    {
+      "keyid": "main",
+      "certificate": "ota-code-signing.pem",
+      "secret": "OTA_CODE_SIGNING_KEY",
+      "firstVersion": "1.0.0"
+    },
+    {
+      "keyid": "ota-2026",
+      "certificate": "ota-code-signing-ota-2026.pem",
+      "secret": "OTA_CODE_SIGNING_KEY_OTA_2026",
+      "firstVersion": "1.0.46"
+    }
+  ]
+}

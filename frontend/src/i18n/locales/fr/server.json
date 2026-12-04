@@ -4,6 +4,10 @@
       "subject": "Votre code de connexion Pollis",
       "body": "Votre code de vérification : {{code}}\n\nCe code expire dans 10 minutes."
     },
+    "changeNew": {
+      "subject": "Confirmez votre nouvelle adresse e-mail pour Pollis",
+      "body": "Quelqu'un a demandé à transférer un compte Pollis vers cette adresse e-mail.\n\nPour confirmer, saisissez ce code dans Pollis : {{code}}\n\nIl expire dans 10 minutes.\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail : aucun compte ne passe à cette adresse sans ce code."
+    },
     "changeChallenge": {
       "subject": "Confirmez le changement d'adresse e-mail de votre compte Pollis",
       "body": "Quelqu'un a demandé à remplacer cette adresse e-mail par une autre sur votre compte Pollis.\n\nPour approuver ce changement, saisissez ce code dans Pollis : {{code}}\n\nIl expire dans 10 minutes.\n\nSi vous n'êtes pas à l'origine de cette demande, ne saisissez PAS ce code. Quelqu'un a accès à l'un de vos appareils : révoquez cet appareil dans les Paramètres d'un appareil que vous contrôlez encore, et écrivez à support@pollis.com."

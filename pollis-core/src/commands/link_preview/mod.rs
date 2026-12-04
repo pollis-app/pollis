@@ -149,7 +149,7 @@ fn enabled_on(conn: &rusqlite::Connection) -> Result<bool> {
 }
 
 fn not_signed_in() -> Error {
-    Error::Other(anyhow::anyhow!("Not signed in"))
+    Error::User(crate::error::UserError::NotSignedIn)
 }
 
 /// What [`build`] produced.
