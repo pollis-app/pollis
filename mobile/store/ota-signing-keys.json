@@ -6,6 +6,12 @@
       "certificate": "ota-code-signing.pem",
       "secret": "OTA_CODE_SIGNING_KEY",
       "firstVersion": "1.0.0"
+    },
+    {
+      "keyid": "ota-2026",
+      "certificate": "ota-code-signing-ota-2026.pem",
+      "secret": "OTA_CODE_SIGNING_KEY_OTA_2026",
+      "firstVersion": "1.0.46"
     }
   ]
 }
