@@ -233,3 +233,8 @@ fork-resolution = []
 
 # Enable unchecked conversions for types that need to be verified or validated.
 unchecked-conversions = []
+
+# POLLIS (#2337): upstream's `js` / `js-test` features enable these for wasm builds
+# only, and no source line names them, so cargo-machete reads them as unused.
+[package.metadata.cargo-machete]
+ignored = ["getrandom", "getrandom_old"]

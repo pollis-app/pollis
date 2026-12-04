@@ -37,7 +37,7 @@
     "patches/openmls": {
       "Cargo.toml": {
         "upstream": "c680c33449c79fa175fc7911984a554a987b1b5df066b6b310ce3af64d82f9c6",
-        "local": "bb2202823f62d9ecba1283c4ffff91d21f335c60e11a9180e908b1a123ab19d3"
+        "local": "3bba2218a49aeff9d621cf0c1ef66c440807e30e147db3db012bb2b39c46c224"
       },
       "README.md": {
         "upstream": "dbcc210d7f4962499db6d4cfa18658e26d05ee700c962a811cac911f095e22fd",
