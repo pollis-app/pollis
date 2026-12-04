@@ -23,7 +23,8 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const UPSTREAM = "https://github.com/openmls/openmls";
 
 // Each in-tree copy and the upstream directory it was taken from (#1846). The copies differ
-// from upstream only by reviewed dependency ports (each Cargo.toml says which); the baseline
+// from upstream only by reviewed changes (dependency ports, the ML-DSA verifying-key cache,
+// hedged ML-DSA signing #2321; each Cargo.toml says which); the baseline
 // file records, per file, the hashes of the upstream and the local bytes that review covered.
 // Any other difference (a local edit, or a file upstream changed at a new pin) is drift.
 // patches/openmls-sqlite-storage is a stand-in, not a copy, so it is not listed.

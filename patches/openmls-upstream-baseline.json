@@ -5,7 +5,7 @@
     "patches/openmls-rust-crypto": {
       "Cargo.toml": {
         "upstream": "c456d6a76a2a5fd71759dbe7ba1fd450e7f9c77bdc5c05b5587b8239165338a0",
-        "local": "9ff48ff7a3d384ac18421e218ecbeba787c3416384bef2b43947e6f93de79576"
+        "local": "1daf5bcf8f437194551664d27221c3220dc5464427e313d96bbceb1fe749ad35"
       },
       "README.md": {
         "upstream": "40c8a2082df8683a14fcb7861f1be983a85ff99d73e866a5ce2bc7319720e92b",
@@ -17,13 +17,13 @@
       },
       "src/provider.rs": {
         "upstream": "f67a506a7d72a6d71d5703cf9a793167c3d63f4440aad89ba3dc2d849db84ceb",
-        "local": "7d22ed0c5a11e112663713abcde19ee5dbd7628fe2604493bf1df5d87d4f90e1"
+        "local": "6a3fba0fa49d43e23f96c8052524e8e53e9d2b19bc14fad77f003ed8c934b2b1"
       }
     },
     "patches/openmls-basic-credential": {
       "Cargo.toml": {
         "upstream": "7b74ffec352c9bb8a9ac48c5f1797ab136f985da7a647845ed227972447887d8",
-        "local": "ae211f3f0d4c2374f84b46f4e18d96f2f9cce082fdf47d9801d25578222a9835"
+        "local": "70d967a509500fe08280f6fed8327cbad9d47b97d44d8a9ce53846088fecd6df"
       },
       "README.md": {
         "upstream": "965f3a6f43290d2461caef53c7c09f29002321930a0ead55cfc7fddc6b1525df",
@@ -31,7 +31,7 @@
       },
       "src/lib.rs": {
         "upstream": "7e2185c9dc4b03956ef850dca2a5d6ec457c5037f2b73c41065474e1880b32a7",
-        "local": "78299635400ef88716af5d243ab0708ab998501f9034050806bafc736b1f1252"
+        "local": "e8d22216d10c8f4f688740a71d58d8a66c967ae26de2cf186c9c0a1196be5cae"
       }
     },
     "patches/openmls": {
