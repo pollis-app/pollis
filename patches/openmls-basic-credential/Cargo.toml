@@ -2,17 +2,21 @@
 # (34222ef632c87df58baaa7614c8a72ac235c5f07), swapped in by the
 # `[patch.crates-io]` entry in the workspace Cargo.toml (#1846).
 #
-# The ONLY change from upstream is the p256/p384 0.13 -> 0.14 move (and the
-# getrandom/rand_core 0.10 RNG that p256 0.14's key generation takes), ported
-# from upstream openmls#2249 (055a2b4b). It takes elliptic-curve 0.13 and
-# crypto-bigint 0.5 out of the graph. Key and signature encodings are
-# unchanged (SEC1 uncompressed public keys, DER signatures, raw scalars), and
-# Pollis signs with ML-DSA-44 anyway. Ed25519, ML-DSA and the serialized
-# `SignatureKeyPair` layout are untouched.
+# Two changes from upstream:
+#   - The p256/p384 0.13 -> 0.14 move (and the getrandom/rand_core 0.10 RNG
+#     that p256 0.14's key generation takes), ported from upstream
+#     openmls#2249 (055a2b4b). It takes elliptic-curve 0.13 and crypto-bigint
+#     0.5 out of the graph. Key and signature encodings are unchanged (SEC1
+#     uncompressed public keys, DER signatures, raw scalars), and Pollis signs
+#     with ML-DSA-44 anyway. Ed25519 and the serialized `SignatureKeyPair`
+#     layout are untouched.
+#   - ML-DSA signs hedged (`sign_ml_dsa` in src/lib.rs), as pollis-core does,
+#     instead of upstream's deterministic signing. Signatures verify the same.
 #
 # Name and version must match the upstream crate, or the patch stops applying.
 # Delete this directory and its patch entry when the openmls rev moves to one
-# whose basic_credential is on p256 0.14 (upstream main after 055a2b4b).
+# whose basic_credential is on p256 0.14 (upstream main after 055a2b4b) AND
+# signs ML-DSA hedged; until upstream does, keep the second change here.
 [package]
 name = "openmls_basic_credential"
 version = "0.5.0"

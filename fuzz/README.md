@@ -31,6 +31,17 @@ which wraps the production functions without copying them:
 | `outbox` | the outbox's row transitions on a real local schema | never duplicated, never dropped from the drain, never demoted | unguarded failure mark |
 | `seed_handover` | `commands::seed_handover` (#2314): the id advertisement, `resolve_target`, `unwrap_seed` on mutated genuine v1/v2 wraps and raw bytes | no panic; a tagged id resolves only with its own ML-KEM key served (no silent downgrade); a mutated wrap opens to the genuine seed or not at all | trusts any served ML-KEM key |
 
+Two **differential** targets check the post-quantum primitives against an
+independent implementation, Cryspen's `libcrux-ml-dsa` / `libcrux-ml-kem`
+(linked here only). The RustCrypto crates are pinned with `=` to the root
+`Cargo.lock` versions, and `scripts/fuzz-check.sh` refuses to run if they drift.
+The known-answer side lives in `pollis-pq-kat/`.
+
+| Target | Drives | Property asserted | Mutant |
+|---|---|---|---|
+| `pq_mldsa_diff` | `ml-dsa` (ML-DSA-44) keygen from a seed, deterministic and hedged signing under a fuzzed context, verification of fuzz-edited signatures under fuzz-edited keys | same keys, byte-identical signatures, same accept/reject as libcrux | verifier that checks only the challenge |
+| `pq_mlkem_diff` | `ml-kem` (ML-KEM-768) keygen from a seed, encapsulation, decapsulation of fuzz-edited ciphertexts, fuzz-edited encapsulation keys | same keys, ciphertexts and shared secrets (implicit rejection included), same key-check verdict as libcrux | decapsulation that ignores the ciphertext tail |
+
 The renderer half of the outbox (`pendingMessages.ts`) is TypeScript and out
 of reach here; `frontend/tests/` and `mobile/tests/pending-messages.test.ts` pin it.
 

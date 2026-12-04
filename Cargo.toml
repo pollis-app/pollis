@@ -14,6 +14,7 @@ members = [
     "pollis-delivery",
     "pollis-relay",
     "pollis-device-cert",
+    "pollis-pq-kat",
     "pollis-api",
     "pollis-schema",
     "pollis-sqlcipher",

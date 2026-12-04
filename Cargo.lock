@@ -7224,6 +7224,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "pollis-pq-kat"
+version = "1.1.0"
+dependencies = [
+ "hex",
+ "hpke-rs-crypto 0.8.0",
+ "hpke-rs-rust-crypto 0.8.0",
+ "ml-dsa",
+ "ml-kem",
+ "openmls_basic_credential",
+ "openmls_rust_crypto",
+ "openmls_traits",
+ "rand_core 0.10.1",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "x-wing",
+ "x25519-dalek 2.0.1",
+ "x25519-dalek 3.0.0",
+]
+
+[[package]]
 name = "pollis-relay"
 version = "1.1.0"
 dependencies = [
