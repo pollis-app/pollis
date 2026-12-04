@@ -242,13 +242,11 @@ Pure decisions (`shouldTakeOver`, `takeoverExit`) live in
 
 ## Caller ringback (#1901)
 
-While a 1:1 DM call rings the other side, the caller hears a looping ringback
-("ring-ring": two 0.4 s bursts of 400 + 450 Hz, then 2 s of silence, built into
-`assets/sfx/ringback.wav`). The clip is original and synthesized by
-`scripts/gen-ringback-wav.py`, which reproduces it byte for byte.
+While a 1:1 DM call rings the other side, the caller hears the same looping
+ringtone the callee hears (`assets/sfx/call.wav`).
 
 - **Playback** is Rust's, beside the incoming ringtone: `start_ringback` /
-  `stop_ringback` in `pollis-core/src/commands/sfx.rs` loop the clip on the same
+  `stop_ringback` in `pollis-core/src/commands/sfx.rs` loop that clip, in a slot of its own, on the same
   rodio output handle as every other sound effect. Each looping tone
   (`LoopingTone`) has its own slot, so ringing and ringback never stop each other.
 - **When:** `ringbackWanted` (`frontend/src/voice/ringback.ts`) is true while

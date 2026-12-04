@@ -144,9 +144,24 @@ test.describe("caller ringback", () => {
     await callBob(page);
     await expectRinging(page);
 
+    await expect(page.getByTestId("call-status")).toHaveText("Ringing…");
+    // Record every DOM change through the hang-up: "Ringing…" must never share the stage with another call message.
+    await page.evaluate(() => {
+      const w = window as unknown as { __overlap: boolean };
+      w.__overlap = false;
+      const check = () => {
+        const text = document.body.innerText;
+        if (text.includes("Ringing…") && (text.includes("Calling…") || text.includes("Connecting…"))) {
+          w.__overlap = true;
+        }
+      };
+      new MutationObserver(check).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
     await page.getByTestId("call-hang-up").click();
     await expectStopped(page);
     await expect.poll(() => count(page, "cancel_call")).toBe(1);
+    await expect(page.getByTestId("call-status")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __overlap: boolean }).__overlap)).toBe(false);
   });
 
   test("stops when nobody answers within the ring timeout", async ({ page }) => {

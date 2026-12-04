@@ -44,7 +44,6 @@
     "reconnecting": "正在重新连接…",
     "reconnectingAttempt": "正在重新连接…（第 {{attempt}} 次尝试）",
     "ringing": "响铃中…",
-    "calling": "呼叫中…",
     "settingsLink": "语音设置",
     "speakerUnavailable": "没有扬声器 — 在有可用的输出设备之前，你听不到任何人。",
     "layoutGrid": "显示所有人（网格）",

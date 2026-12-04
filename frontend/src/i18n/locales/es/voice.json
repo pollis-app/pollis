@@ -46,7 +46,6 @@
     "reconnecting": "Reconectando…",
     "reconnectingAttempt": "Reconectando… (intento {{attempt}})",
     "ringing": "Sonando…",
-    "calling": "Llamando…",
     "settingsLink": "Ajustes de voz",
     "speakerUnavailable": "No hay altavoz: no oirás a nadie hasta que haya un dispositivo de salida disponible.",
     "layoutGrid": "Mostrar a todos (cuadrícula)",

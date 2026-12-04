@@ -44,7 +44,6 @@
     "reconnecting": "再接続中…",
     "reconnectingAttempt": "再接続中…（{{attempt}}回目）",
     "ringing": "呼び出し中…",
-    "calling": "発信中…",
     "settingsLink": "ボイスの設定",
     "speakerUnavailable": "スピーカーがありません — 出力デバイスが使えるようになるまで、誰の声も聞こえません。",
     "layoutGrid": "全員を表示（グリッド）",

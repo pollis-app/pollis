@@ -46,7 +46,6 @@
     "reconnecting": "Reconnecting…",
     "reconnectingAttempt": "Reconnecting… (attempt {{attempt}})",
     "ringing": "Ringing…",
-    "calling": "Calling…",
     "settingsLink": "Voice Settings",
     "speakerUnavailable": "No speaker — you won't hear anyone until an output device is available.",
     "layoutGrid": "Show everyone (grid)",
