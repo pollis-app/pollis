@@ -92,7 +92,7 @@
       "title": "pollis-core error text shown verbatim",
       "decision": "localize",
       "status": "partial",
-      "reason": "Screens show a failed command's message. A UserError crosses as `core_error:<code>: <English>` (#2340) and is mapped by code at the bridge on both apps: the sign-in and email-change failures, the device-link code failures and not signed in. The PIN and lock messages of older cores are mapped by pattern. The core's DS failures in those flows go through the DS refusal mapping (ds-errors).",
+      "reason": "Screens show a failed command's message. A UserError crosses as `core_error:<code>: <English>` (#2340, #2353) and is mapped by code at the bridge on both apps: sign-in and email change, device link, not signed in, copying message history, groups and conversations (membership, admin-only actions, deleted channels, groups and messages, DMs, pins, edits, the Vault), bots and images. The PIN and lock messages of older cores are mapped by pattern; DS failures go through the DS refusal mapping (ds-errors).",
       "debt": "The core's other messages (groups, messages, media, bots, vault, history transfer, …) still reach the UI in English. Each needs a UserError variant and a key; never more pattern matching.",
       "paths": ["frontend/src/i18n/coreErrors.ts", "mobile/i18n/coreErrors.ts", "pollis-core/src/error.rs", "pollis-core/src/commands/auth.rs", "pollis-core/src/commands/device_link.rs", "pollis-core/src/commands/pin.rs", "pollis-core/src/commands/device_unlock.rs"],
       "checked_by": "mobile/tests/core-errors.test.ts (every UserError code mapped), cargo test -p pollis-core error::user_error_tests"

@@ -454,7 +454,7 @@ pub async fn pin_message(
             )
             .optional()
             .map_err(|e| Error::Other(anyhow::anyhow!("pin snapshot lookup: {e}")))?
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("message not available to pin")))?
+            .ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::PinUnavailable, "message not available to pin".into()))?
     };
 
     let kpin = ensure_kpin(state, &mls_id, &user_id, true)

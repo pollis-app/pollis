@@ -190,11 +190,29 @@ test("a coded core failure is worded by its code (#2340)", async () => {
   assert.equal((mapped as Error).message, "That email address is already used by another account.");
 });
 
+test("a coded failure whose English names the case is worded by its code alone (#2353)", async () => {
+  await i18n.changeLanguage("en");
+  assert.equal(
+    localizeCoreError("core_error:group_admin_only: only group admins can delete channels"),
+    "Only group admins can do that.",
+  );
+  assert.equal(
+    localizeCoreError("core_error:history_too_many: Too many requests — try again."),
+    "Too many requests to copy message history. Try again later.",
+  );
+  await i18n.changeLanguage("ru");
+  assert.equal(
+    localizeCoreError("core_error:image_too_large: profile picture is over the size limit"),
+    "Изображение слишком большое.",
+  );
+  await i18n.changeLanguage("en");
+});
+
 test("every core code is mapped here", () => {
   const rust = readFileSync(join(here, "../../pollis-core/src/error.rs"), "utf8");
   const codeFn = rust.slice(rust.indexOf("impl UserError"), rust.indexOf("pub fn english(self)"));
   const codes = [...codeFn.matchAll(/=> "([a-z_]+)"/g)].map((m) => m[1]);
-  assert.ok(codes.length >= 16, `parsed ${codes.length} codes`);
+  assert.ok(codes.length >= 45, `parsed ${codes.length} codes`);
   assert.ok(rust.includes('pub const USER_ERROR_PREFIX: &str = "core_error:";'));
   const mapped = readFileSync(join(here, "../i18n/coreErrors.ts"), "utf8");
   for (const code of codes) {

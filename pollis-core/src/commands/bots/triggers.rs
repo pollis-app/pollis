@@ -96,7 +96,7 @@ pub async fn set_schedule_cursor(state: &Arc<AppState>, name: &str, slot: u64) -
 pub use pollis_app_manifest::mentions_username;
 
 fn not_active() -> Error {
-    Error::Other(anyhow::anyhow!("bot installation is not active"))
+    crate::error::Error::UserDetail(crate::error::UserError::BotInactive, "bot installation is not active".into())
 }
 
 #[cfg(test)]
