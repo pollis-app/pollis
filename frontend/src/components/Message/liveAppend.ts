@@ -102,7 +102,8 @@ export function distanceFromEnd(el: ScrollBox): number {
  * re-pinned to its end on every size change, so growth never releases it. A scroll ends it when it
  * leaves the reader more than the threshold from the end, and starts it again when they come back.
  * An anchored window on older history (#1039) never follows: rows appended below it are unread
- * history, not arrivals. While the log seeks its end for the reader (the new-messages button, their
+ * history, not arrivals. Nor does a reader held somewhere on purpose (walking the log by keyboard,
+ * a jump on its way). While the log seeks its end for the reader (the new-messages button, their
  * own send), the scroll frames on the way there do not release it.
  */
 export function followingAfterScroll(args: {
@@ -110,8 +111,9 @@ export function followingAfterScroll(args: {
   thresholdPx: number;
   liveTail: boolean;
   seekingEnd: boolean;
+  held: boolean;
 }): boolean {
-  if (!args.liveTail) {
+  if (!args.liveTail || args.held) {
     return false;
   }
   return args.seekingEnd || args.distancePx <= args.thresholdPx;

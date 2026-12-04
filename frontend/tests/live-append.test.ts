@@ -99,7 +99,7 @@ test("distance from the end never goes negative (overscroll)", () => {
 });
 
 test("a scroll within the threshold follows; one past it releases", () => {
-  const base = { thresholdPx: 160, liveTail: true, seekingEnd: false };
+  const base = { thresholdPx: 160, liveTail: true, seekingEnd: false, held: false };
   assert.equal(followingAfterScroll({ ...base, distancePx: 0 }), true);
   // Just past one row estimate: the case a late reaction row or preview used to cause.
   assert.equal(followingAfterScroll({ ...base, distancePx: 70 }), true);
@@ -109,7 +109,7 @@ test("a scroll within the threshold follows; one past it releases", () => {
 
 test("an anchored window never follows, even at its end (#1039)", () => {
   assert.equal(
-    followingAfterScroll({ distancePx: 0, thresholdPx: 160, liveTail: false, seekingEnd: false }),
+    followingAfterScroll({ distancePx: 0, thresholdPx: 160, liveTail: false, seekingEnd: false, held: false }),
     false,
   );
   assert.equal(shouldPinToEnd({ following: true, liveTail: false, distancePx: 400 }), false);
@@ -117,8 +117,15 @@ test("an anchored window never follows, even at its end (#1039)", () => {
 
 test("the frames of a seek to the end do not release following", () => {
   assert.equal(
-    followingAfterScroll({ distancePx: 4000, thresholdPx: 160, liveTail: true, seekingEnd: true }),
+    followingAfterScroll({ distancePx: 4000, thresholdPx: 160, liveTail: true, seekingEnd: true, held: false }),
     true,
+  );
+});
+
+test("walking the log by keyboard or a jump on its way holds following off, even at the end", () => {
+  assert.equal(
+    followingAfterScroll({ distancePx: 0, thresholdPx: 160, liveTail: true, seekingEnd: false, held: true }),
+    false,
   );
 });
 

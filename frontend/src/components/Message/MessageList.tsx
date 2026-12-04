@@ -335,6 +335,8 @@ export const MessageList: React.FC<MessageListProps> = observer(({
   const followingRef = useRef(true);
   // The log is on its way to the end for the reader (the new-messages button, their own send).
   const seekingEndRef = useRef(false);
+  // The reader is somewhere on purpose: walking the log by keyboard, or a jump on its way.
+  const heldRef = useRef(false);
   const followKey = `${logKey}#${windowEpoch}`;
   const followKeyRef = useRef(followKey);
   if (followKeyRef.current !== followKey) {
@@ -422,6 +424,7 @@ export const MessageList: React.FC<MessageListProps> = observer(({
         thresholdPx: followThresholdPx(),
         liveTail: liveTailRef.current,
         seekingEnd: seekingEndRef.current,
+        held: heldRef.current,
       });
       followingRef.current = following;
       if (following) {
@@ -558,7 +561,7 @@ export const MessageList: React.FC<MessageListProps> = observer(({
     }
     const threshold = loadMoreThresholdPx();
     const scrollable = container.scrollHeight - container.clientHeight > threshold;
-    const fromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+    const fromBottom = distanceFromEnd(container);
     if (!scrollable || fromBottom < threshold) {
       onLoadNewer?.();
     }
@@ -704,12 +707,31 @@ export const MessageList: React.FC<MessageListProps> = observer(({
 
   // Read during render so this observer subscribes to the jump store.
   const requestedJumpMessageId = messageJumpStore.messageId;
-  // A jump (a permalink, a saved message) is not the reader following the newest message: a row
-  // measuring on the way must not pin them back to the end before the jump lands (#2263).
-  if (requestedJumpMessageId) {
+  // Walking the log by keyboard, or a jump (a permalink, a saved message) on its way, is not the
+  // reader following the newest message: a row measuring meanwhile must not pin them back to the
+  // end (#2263). When it ends, where they are decides again.
+  const held = messageNavStore.active || !!requestedJumpMessageId;
+  heldRef.current = held;
+  if (held) {
     followingRef.current = false;
     seekingEndRef.current = false;
   }
+  const wasHeldRef = useRef(held);
+  useEffect(() => {
+    const wasHeld = wasHeldRef.current;
+    wasHeldRef.current = held;
+    const container = containerRef.current;
+    if (held || !wasHeld || !container) {
+      return;
+    }
+    followingRef.current = followingAfterScroll({
+      distancePx: distanceFromEnd(container),
+      thresholdPx: followThresholdPx(),
+      liveTail: liveTailRef.current,
+      seekingEnd: false,
+      held: false,
+    });
+  }, [held]);
   const jumpTargetMessageId =
     requestedJumpMessageId &&
     sortedMessages.some((m) => m.id === requestedJumpMessageId)
