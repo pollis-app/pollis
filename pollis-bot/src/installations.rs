@@ -57,6 +57,16 @@ pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
+/// A host's device id, which names its store directory: a ULID, or (since #2334) the
+/// `<ULID>-PQ1-<commitment>` id a new host proposes to advertise its post-quantum key. Letters,
+/// digits and `-` only, never a leading `-`, so it can never name another path or read as an option.
+pub fn valid_device_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && !id.starts_with('-')
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
 pub struct Registry {
     root: PathBuf,
 }
@@ -178,6 +188,19 @@ mod tests {
         for id in ["../x", "a/b", "", "a.b"] {
             assert!(reg.dir_for(id).is_err(), "{id}");
         }
+    }
+
+    #[test]
+    fn a_post_quantum_tagged_device_id_is_a_device_id() {
+        // What `add-host` proposes since #2334 (55 characters).
+        let tagged = "01M9089XXJC2QZGGE26K5P7X98-PQ1-8T3M71HY5T3RXAFMZ5ZCM12Y";
+        assert!(valid_device_id(tagged));
+        assert!(valid_device_id("01M9089XXJC2QZGGE26K5P7X98"));
+        for id in ["", "../x", "a/b", "a.b", "-PQ1-x", "a b", &"A".repeat(65)] {
+            assert!(!valid_device_id(id), "{id}");
+        }
+        // Installation ids stay plain ULIDs.
+        assert!(!valid_id(tagged));
     }
 
     #[test]
