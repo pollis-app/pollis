@@ -5,7 +5,9 @@ tags:
 # NEW MESSAGES (#2125), part 2 of 3 — driven by scripts/maestro-new-messages.sh. The DM with
 # the peer is open (two-client/live-message/1-open-dm.yaml) and the reader is at the bottom.
 # The peer fills more than a screen, then sends once more: the log follows it, and no
-# "N new messages" button shows.
+# "N new messages" button shows. Then (#2263) a tall message, many lines and a link, then a short
+# one with no reader action between: a row laid out taller than first drawn must not leave the
+# reader behind, so the short one is on screen too.
 
 # The first message after the peer accepts lands at the epoch its join opened (as live-message).
 - runScript:
@@ -40,3 +42,20 @@ tags:
 - assertNotVisible:
     id: "new-messages-button"
 - takeScreenshot: new-messages-01-at-bottom-follows
+- runScript:
+    file: ../../scripts/peer-send.js
+    env:
+      PEER_PORT: ${PEER_PORT}
+      TEXT: "a tall one\nline two\nline three\nline four\nline five\nline six, then a link https://example.com/article"
+# Its label spans lines, so the wait is on the short one sent right after it.
+- runScript:
+    file: ../../scripts/peer-send.js
+    env:
+      PEER_PORT: ${PEER_PORT}
+      TEXT: "after the tall one"
+- extendedWaitUntil:
+    visible: ".*: after the tall one, .*"
+    timeout: 20000
+- assertNotVisible:
+    id: "new-messages-button"
+- takeScreenshot: new-messages-01b-after-tall-follows

@@ -138,6 +138,10 @@ async function wheelForwardTo(page: Page, untilId: string): Promise<Set<number>>
       seen.add(index);
     }
     if ((await page.getByTestId(`message-${untilId}`).count()) > 0) {
+      // Rows that rendered between the sample above and this check count as seen too.
+      for (const index of await renderedIndices(page)) {
+        seen.add(index);
+      }
       return seen;
     }
     await page.mouse.wheel(0, 400);

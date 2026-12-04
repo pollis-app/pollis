@@ -91,3 +91,18 @@ test("the chat no longer scrolls to the bottom on every new message", () => {
 test("the thread follows by the same rule", () => {
   assert.match(thread, /classifyArrivals\(/);
 });
+
+// #2263: following is generous and sticky, and the thread (not inverted) stays pinned as rows grow.
+test("near the bottom is as generous as desktop's ten rem", () => {
+  assert.equal(NEAR_BOTTOM_PT, 160);
+  // A row and a bit above the newest message still follows.
+  assert.ok(isNearBottom(70));
+  assert.ok(isNearBottom(160));
+  assert.ok(!isNearBottom(161));
+});
+
+test("the thread re-pins to its end on every content or viewport size change while following", () => {
+  assert.match(thread, /onContentSizeChange=\{pinWhileFollowing\}/);
+  assert.match(thread, /onLayout=\{pinWhileFollowing\}/);
+  assert.match(thread, /if \(atBottomRef\.current && \(prevIds\.current\?\.length \?\? 0\) > 0\) \{\s*listRef\.current\?\.scrollToEnd\(\{ animated: false \}\)/);
+});
