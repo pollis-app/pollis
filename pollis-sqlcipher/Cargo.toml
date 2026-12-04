@@ -23,6 +23,13 @@ pbkdf2 = { version = "0.11", default-features = false }
 # operating system rather than from a userspace PRNG we would have to seed.
 rand = "0.8"
 
+# 64-bit Android (#2305): `asm` makes sha2 0.10 use the ARMv8.2 SHA-512 instructions when the
+# CPU has them (detected at run time, software otherwise). SQLCipher HMAC-SHA512s every page,
+# and without it a full scan on an ARMv8 phone ran ~35% slower than the OpenSSL it replaces;
+# with it the two are level. Only this target: elsewhere `asm` means sha2-asm's C/assembly.
+[target.'cfg(all(target_os = "android", target_arch = "aarch64"))'.dependencies]
+sha2 = { version = "0.10", features = ["asm"] }
+
 [build-dependencies]
 cc = "1"
 # The SQLCipher amalgamation build.rs compiles: the same crate, and so the same
