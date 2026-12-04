@@ -76,7 +76,13 @@ tags:
 - tapOn:
     id: "btn-send"
 - runFlow: ../subflows/message-settled.yaml
-- hideKeyboard
+# Close the keyboard by tapping a filler row (a row's tap dismisses it). iOS's hideKeyboard taps
+# the screen, and with the thread pinned to its end (#2263) that tap can land on the new link.
+- tapOn:
+    text: ".*[Ff]iller reply.*"
+    index: 0
+- waitForAnimationToEnd:
+    timeout: 3000
 # The reply's body (`text-message-*`; the root's says "thread links root"):
 # the markers are gone, it reads "here https://github.com/" (the link wrapped
 # in bidi isolates, hence the pattern).
