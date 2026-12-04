@@ -6,32 +6,43 @@ import { useObserver } from 'mobx-react-lite';
 import { useTauriReady } from './useTauriReady';
 import { isMac, isWindows } from '../utils/platform';
 import { logIgnored } from '../utils/log';
+import { applyUnreadBadge, badgePlatform } from '../utils/unreadBadge';
 
-// Windows taskbar icons, fetched once.
-let windowsDefaultIcon: PollisImage | null = null;
-let windowsNotifIcon: PollisImage | null = null;
+// The taskbar icons (Windows, Linux), fetched once per URL.
+const taskbarIcons = new Map<string, Promise<PollisImage>>();
 
-async function loadWindowsIcon(url: string): Promise<PollisImage> {
-  const res = await fetch(url);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  return Image.fromBytes(bytes);
-}
-
-async function getWindowsDefaultIcon(): Promise<PollisImage> {
-  if (!windowsDefaultIcon) {
-    windowsDefaultIcon = await loadWindowsIcon('/windows-icon-default.png');
+function loadTaskbarIcon(url: string): Promise<PollisImage> {
+  let icon = taskbarIcons.get(url);
+  if (!icon) {
+    icon = fetch(url)
+      .then((res) => res.arrayBuffer())
+      .then((buf) => Image.fromBytes(new Uint8Array(buf)));
+    // A failed load is retried on the next change rather than cached.
+    icon.catch(() => taskbarIcons.delete(url));
+    taskbarIcons.set(url, icon);
   }
-  return windowsDefaultIcon;
+  return icon;
 }
 
-async function getWindowsNotifIcon(): Promise<PollisImage> {
-  if (!windowsNotifIcon) {
-    windowsNotifIcon = await loadWindowsIcon('/windows-icon-notification.png');
-  }
-  return windowsNotifIcon;
+// One sync at a time: an icon fetch still in flight must not let an older count land last.
+let badgeQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Shows `total` unread on this window's app icon, the way this platform shows it (#2262).
+ * @public Also imported by the real-app check `e2e/taskbar-icon-linux.js`, through the Vite dev server.
+ */
+export function syncUnreadBadge(total: number): Promise<void> {
+  badgeQueue = badgeQueue.then(() =>
+    applyUnreadBadge(total, {
+      win: getCurrentWindow(),
+      loadIcon: loadTaskbarIcon,
+      platform: badgePlatform({ isMac, isWindows }),
+    }),
+  );
+  return badgeQueue;
 }
 
-/** Sync unread to the dock/taskbar badge (Windows swaps in a red-dot icon). Call once from AppShell. */
+/** Sync unread to the Dock badge / taskbar icon (`utils/unreadBadge.ts`) and the tray. Call once from AppShell. */
 export function useBadge() {
   const { isReady } = useTauriReady();
   const total = useObserver(() => appStore.totalUnread);
@@ -43,18 +54,7 @@ export function useBadge() {
       return;
     }
 
-    const win = getCurrentWindow();
-
-    if (isWindows) {
-      const iconPromise = total > 0 ? getWindowsNotifIcon() : getWindowsDefaultIcon();
-      iconPromise
-        .then((img) => win.setIcon(img))
-        .catch((err) => { console.warn('[badge] setIcon failed:', err); });
-    } else {
-      win.setBadgeCount(total > 0 ? total : undefined).catch((err) => {
-        console.warn('[badge] setBadgeCount failed:', err);
-      });
-    }
+    void syncUnreadBadge(total);
 
     if (!isMac) {
       void setTrayUnread(total, t('tray.unread', { count: total })).catch((err) => {
@@ -96,14 +96,7 @@ export function useBadge() {
       return;
     }
     return () => {
-      const win = getCurrentWindow();
-      if (isWindows) {
-        getWindowsDefaultIcon()
-          .then((img) => win.setIcon(img))
-          .catch(logIgnored);
-      } else {
-        win.setBadgeCount(undefined).catch(logIgnored);
-      }
+      syncUnreadBadge(0).catch(logIgnored);
     };
   }, [isReady]);
 }

@@ -19,7 +19,7 @@ const INVITE: &str = "inv-1";
 async fn fresh() -> common::TempDb {
     let db = common::TempDb::open("db.db").await;
     let conn = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     // The inviter, since demoted, may still withdraw their own invite.
     conn.execute_batch(
         "INSERT INTO users (id, email, username) VALUES \

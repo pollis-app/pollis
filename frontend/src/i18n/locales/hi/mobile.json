@@ -106,6 +106,7 @@
     "loadFailed": "बातचीत लोड नहीं हो सकीं।",
     "loading": "बातचीत लोड हो रही हैं…",
     "wantsToMessage": "आपको मैसेज भेजना चाहते हैं",
+    "wantsToMessageA11y": "{{name}} आपको मैसेज भेजना चाहते हैं",
     "newMessage": "नया मैसेज",
     "searchLabel": "बातचीत खोजें",
     "requests": "मैसेज अनुरोध",
@@ -191,9 +192,12 @@
       "joined": "{{date}} को शामिल हुए",
       "makeAdmin": "एडमिन बनाएं",
       "removeAdmin": "एडमिन से हटाएं",
+      "makeAdminA11y": "{{handle}} को एडमिन बनाएं",
+      "removeAdminA11y": "{{handle}} को एडमिन से हटाएं",
       "roleOwner": "मालिक",
       "roleAdmin": "एडमिन",
-      "removeLabel": "{{name}} को ग्रुप से हटाएं"
+      "removeLabel": "{{name}} को ग्रुप से हटाएं",
+      "resetAliasA11y": "{{handle}} का उपनाम रीसेट करें"
     },
     "new": {
       "blurb": "ग्रुप की जानकारी सिर्फ़ सदस्य देख सकते हैं।",
@@ -204,8 +208,8 @@
       "submit": "ग्रुप बनाएं"
     },
     "requests": {
-      "approveLabel": "अनुरोध को मंज़ूरी दें",
-      "declineLabel": "अनुरोध अस्वीकार करें",
+      "approveA11y": "{{handle}} के अनुरोध को मंज़ूरी दें",
+      "declineA11y": "{{handle}} का अनुरोध अस्वीकार करें",
       "pendingSection": "बाकी अनुरोध",
       "processFailed": "अनुरोध पर कार्रवाई नहीं हो सकी।",
       "requested": "{{date}} को अनुरोध किया",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "आमंत्रण स्वीकार करें",
-    "declineInviteLabel": "आमंत्रण अस्वीकार करें",
+    "acceptInviteA11y": "{{group}} का आमंत्रण स्वीकार करें",
+    "declineInviteA11y": "{{group}} का आमंत्रण अस्वीकार करें",
     "loading": "ग्रुप लोड हो रहे हैं…",
     "pendingInvites": "बाकी आमंत्रण",
     "title": "ग्रुप",
@@ -355,6 +359,7 @@
       "blockedOn": "{{date}} को ब्लॉक किया",
       "title": "ब्लॉक किए गए",
       "unblock": "अनब्लॉक करें",
+      "unblockLabel": "@{{handle}} को अनब्लॉक करें",
       "unblockFailed": "अनब्लॉक नहीं हो सका।"
     },
     "changeEmail": {
@@ -469,6 +474,8 @@
       "pairIntro": "एक नया डिवाइस आपके खाते से जुड़ना चाहता है।",
       "reject": "अस्वीकार करें",
       "rejectA11y": "डिवाइस जोड़ने का अनुरोध अस्वीकार करें",
+      "revokeA11y": "{{name}} का ऐक्सेस वापस लें",
+      "revokeArmedA11y": "पुष्टि करें: {{name}} का ऐक्सेस वापस लें",
       "safetyHeading": "सुरक्षा",
       "thisDevice": "{{name}} · यह डिवाइस",
       "blockedUsers": "ब्लॉक किए गए यूज़र",
@@ -713,10 +720,10 @@
     "noHosts": "इस बॉट का कोई होस्ट नहीं बचा, इसलिए यह फिर नहीं चल सकता। इसे मिटाएं और नया बनाएं।",
     "lastSeen": "आखिरी बार {{when}} देखा गया",
     "neverSeen": "अभी तक नहीं देखा गया",
-    "revoke": "हटाएं",
-    "revokeLabel": "होस्ट {{name}} हटाएं",
-    "revokeFailed": "होस्ट नहीं हटाया जा सका।",
-    "lastHostWarning": "यह बॉट का आखिरी होस्ट है। इसे हटाने पर बॉट फिर कभी नहीं चल पाएगा; आपको इसे मिटाकर नया बनाना होगा।",
+    "revoke": "ऐक्सेस वापस लें",
+    "revokeLabel": "होस्ट {{name}} का ऐक्सेस वापस लें",
+    "revokeFailed": "होस्ट का ऐक्सेस वापस नहीं लिया जा सका।",
+    "lastHostWarning": "यह बॉट का आखिरी होस्ट है। इसका ऐक्सेस वापस लेने पर बॉट फिर कभी नहीं चल पाएगा; आपको इसे मिटाकर नया बनाना होगा।",
     "deleteBot": "बॉट मिटाएं",
     "deleteConfirm": "{{name}} को मिटाने के लिए फिर से टैप करें",
     "deleteHint": "बॉट को {{group}} से हटाता है और उसके सभी होस्ट रोक देता है। इसे पहले जैसा नहीं किया जा सकता।",
@@ -787,7 +794,7 @@
         "react": "प्रतिक्रिया देना",
         "edit_own": "अपने मैसेज बदलना",
         "delete_own": "अपने मैसेज मिटाना",
-        "transfer_history": "मैसेज इतिहास साझा करना"
+        "transfer_history": "मैसेज हिस्ट्री साझा करना"
       },
       "events": {
         "created": "नए मैसेज",
@@ -839,7 +846,7 @@
         "label": "डेवलपमेंट इंस्टॉलेशन",
         "hint": "इस डेवलपर कुंजी से हस्ताक्षरित हर वह बिल्ड चलाता है जो आपकी मंज़ूरी से ज़्यादा न माँगे।",
         "key": "कुंजी {{key}}",
-        "noKey": "डेवलपर कुंजी देने के लिए `pollis-bot app sign` शुरू करें।"
+        "noKey": "डेवलपर कुंजी देने के लिए बॉट के होस्ट पर `pollis-bot app sign` से बिल्ड को साइन करें।"
       },
       "errors": {
         "stale": "किसी दूसरे एडमिन ने अभी-अभी इस बॉट को मंज़ूर किया। मंज़ूर करने से पहले फिर से देखें।",
@@ -849,5 +856,58 @@
       "runningAuto": "वर्शन {{version}} चल रहा है, मंज़ूर स्रोत से अपने-आप अपडेट हुआ",
       "runningHashLabel": "चल रहे ऐप का हैश"
     }
+  },
+  "share": {
+    "title": "किसे भेजें",
+    "cancel": "रद्द करें",
+    "send": "भेजें",
+    "sending": "भेजा जा रहा है…",
+    "done": "हो गया",
+    "search": "चैट खोजें",
+    "messagePlaceholder": "मैसेज जोड़ें",
+    "noChats": "अभी कोई चैट नहीं",
+    "noMatches": "कोई चैट मेल नहीं खाती",
+    "loading": "आपकी चैट लोड हो रही हैं…",
+    "loadFailed": "आपकी चैट लोड नहीं हो सकीं।",
+    "retry": "फिर से कोशिश करें",
+    "maxTargets": "आप एक बार में ज़्यादा से ज़्यादा 5 चैट में भेज सकते हैं।",
+    "selected_one": "{{count}} चैट चुनी गई",
+    "selected_other": "{{count}} चैट चुनी गईं",
+    "channelIn": "{{group}} में",
+    "preparing": "तैयार हो रहा है…",
+    "itemPhoto": "फ़ोटो",
+    "itemVideo": "वीडियो",
+    "itemFile": "फ़ाइल",
+    "itemLink": "लिंक",
+    "itemText": "टेक्स्ट",
+    "items_one": "{{count}} आइटम",
+    "items_other": "{{count}} आइटम",
+    "tooLarge": "{{name}} 100 MB से बड़ी है, इसलिए इसे भेजा नहीं जा सकता।",
+    "tooMany": "आप एक बार में ज़्यादा से ज़्यादा 10 आइटम भेज सकते हैं।",
+    "nothingToSend": "यहां ऐसा कुछ नहीं है जिसे Pollis भेज सके।",
+    "sent": "भेजा गया",
+    "queued": "Pollis इसे भेजना पूरा कर देगा।",
+    "rejected": "नहीं भेजा गया",
+    "sendFailed": "भेजा नहीं जा सका। अपना कनेक्शन जांचें और फिर से कोशिश करें।",
+    "signedOutTitle": "पहले Pollis में साइन इन करें",
+    "signedOutBody": "Pollis खोलें और साइन इन करें, फिर दोबारा शेयर करें।",
+    "lockedOutTitle": "जारी रखने के लिए Pollis खोलें",
+    "lockedOutBody": "बहुत बार गलत PIN डाला गया। Pollis में अपनी गुप्त कुंजी से अपना खाता वापस पाएं।",
+    "openAppTitle": "पहले Pollis खोलें",
+    "openAppBody": "Pollis को एक अपडेट पूरा करना है। इसे एक बार खोलें, फिर दोबारा शेयर करें।",
+    "pinHeadline": "PIN डालें",
+    "pinSubline": "चैट चुनने के लिए Pollis अनलॉक करें।",
+    "unlocking": "अनलॉक हो रहा है…",
+    "pinIncorrect_one": "गलत PIN। {{count}} कोशिश बाकी है।",
+    "pinIncorrect_other": "गलत PIN। {{count}} कोशिशें बाकी हैं।",
+    "useBiometric": "Face ID या Touch ID इस्तेमाल करें",
+    "biometricReason": "Pollis अनलॉक करें",
+    "biometricChanged": "आपकी Face ID या Touch ID सेटिंग बदल गई है। अपना PIN डालें।",
+    "vault": "वॉल्ट",
+    "vaultSub": "सिर्फ़ आप",
+    "unreadable": "कुछ आइटम खोले नहीं जा सके, इसलिए उन्हें छोड़ दिया गया।"
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

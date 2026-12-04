@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "Izilungiselelo Zengxoxo",
     "leave": "Shiya ingxoxo",
+    "leaveQuestion": "Shiya ingxoxo yakho no-<strong>{{name}}</strong>?",
+    "leaveQuestionUnnamed": "Shiya le ngxoxo?",
+    "leaveConsequence": "Ngeke usayithola imilayezo yayo emisha.",
     "submitting": "Iyashiya…",
     "leaveFailed": "Yehlulekile ukushiya ingxoxo",
     "cancel": "Khansela (Esc)"

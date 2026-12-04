@@ -54,6 +54,10 @@
     "replyCount_other": "{{count}} جوابات"
   },
   "receipts": {
+    "delivered": "پہنچ گیا",
+    "read": "پڑھ لیا گیا",
+    "readAt": "{{time}} پر پڑھا گیا",
+    "readUpTo": "{{name}} نے یہاں تک پڑھ لیا ہے",
     "readByEveryone": "سب نے پڑھ لیا",
     "readByCount_one": "{{total}} میں سے {{count}} نے پڑھا",
     "readByCount_other": "{{total}} میں سے {{count}} نے پڑھا",
@@ -65,7 +69,12 @@
     "unknownAuthor": "نامعلوم",
     "blockedAuthor": "بلاک کردہ صارف",
     "blockedBody": "بلاک کردہ",
-    "blockedBodyTerminal": "[بلاک کردہ]"
+    "blockedBodyTerminal": "[بلاک کردہ]",
+    "newMessages_one": "{{count}} نیا پیغام",
+    "newMessages_other": "{{count}} نئے پیغامات",
+    "newMessagesTerminal_one": "[{{count}} نیا پیغام]",
+    "newMessagesTerminal_other": "[{{count}} نئے پیغامات]",
+    "newMessagesHint": "تازہ ترین پیغام پر جائیں"
   },
   "replyBar": {
     "replyingTo": "<name>{{name}}</name> کو جواب",

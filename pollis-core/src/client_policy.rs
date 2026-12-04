@@ -219,6 +219,8 @@ pub async fn fetch(url: &str, plan: &FetchPlan, timeout: Duration) -> Result<Cli
     if let Some(json) = url.strip_prefix("inline:") {
         return parse_body(json);
     }
+    // May run before AppState exists; reqwest reads the process-default provider (#2310).
+    pollis_relay::tls::ensure_crypto_provider();
     let mut builder = reqwest::Client::builder().timeout(timeout).connect_timeout(timeout);
     match plan {
         FetchPlan::Direct => {}
@@ -405,7 +407,9 @@ pub async fn check(config: &Config, data_dir: &Path, plan: &FetchPlan, timeout: 
 pub(crate) fn data_dir() -> PathBuf {
     #[cfg(test)]
     {
-        std::env::temp_dir().join(format!("pollis-client-policy-test-{}", std::process::id()))
+        static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        DIR.get_or_init(|| crate::util::process_temp_dir("pollis-client-policy-test"))
+            .clone()
     }
     #[cfg(not(test))]
     {

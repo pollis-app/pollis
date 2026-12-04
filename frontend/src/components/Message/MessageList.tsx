@@ -6,8 +6,10 @@ import { MessageItem } from "./MessageItem";
 import { useMessageRenderContext } from "./useMessageRenderContext";
 import "./messageHighlight.css";
 import {
+  centreRow,
   estimateRowPx,
   findRow,
+  followThresholdPx,
   loadMoreThresholdPx,
   revealRow,
   ROW_OVERSCAN,
@@ -45,9 +47,14 @@ import { placeKeyChangeNotices } from "../../utils/keyChangeTimeline";
 import { receiptTargetId } from "../../utils/receiptTarget";
 import { useMarkConversationRead } from "../../hooks/queries/useUnread";
 import { useReadWhileViewing } from "../../hooks/useReadWhileViewing";
-import { useReducedMotion } from "../../hooks/useReducedMotion";
 import { scrollBehavior } from "../../utils/motion";
-import { classifyAppend, isAtBottom, type AppendResult } from "./liveAppend";
+import {
+  classifyAppend,
+  distanceFromEnd,
+  followingAfterScroll,
+  shouldPinToEnd,
+  type AppendResult,
+} from "./liveAppend";
 import { NewMessagesButton } from "./NewMessagesButton";
 
 // How long the permalink jump highlight stays on the target row.
@@ -314,9 +321,34 @@ export const MessageList: React.FC<MessageListProps> = observer(({
   const rowEstimateRef = useRef(rowEstimatePx);
   rowEstimateRef.current = rowEstimatePx;
   const estimateSize = useCallback(() => rowEstimateRef.current, []);
-  const reduceMotion = useReducedMotion();
   const logKey = `${selectedChannelId ?? ""}|${selectedConversationId ?? ""}`;
   const liveTail = !hasNewer && !isFetchingNewer;
+  const liveTailRef = useRef(liveTail);
+  liveTailRef.current = liveTail;
+
+  // Following the newest message is a state (#2263), owned here and nowhere else: true on opening
+  // the log (it opens at the newest row), then moved only by scrolls (`followingAfterScroll`).
+  // The virtualizer's `followOnAppend` re-judged "at the end" against one row's estimate on every
+  // append, and followed with a smooth scroll aimed at the new row's estimated height: a row that
+  // measured taller (several lines, a link preview) left the reader short of the end, past the
+  // threshold, and every later message then went unfollowed.
+  const followingRef = useRef(true);
+  // The log is on its way to the end for the reader (the new-messages button, their own send).
+  const seekingEndRef = useRef(false);
+  // The reader is somewhere on purpose: walking the log by keyboard, or a jump on its way.
+  const heldRef = useRef(false);
+  const followKey = `${logKey}#${windowEpoch}`;
+  const followKeyRef = useRef(followKey);
+  if (followKeyRef.current !== followKey) {
+    followKeyRef.current = followKey;
+    followingRef.current = true;
+    seekingEndRef.current = false;
+  }
+  // An anchored window (#1039) never follows; only a scroll back to the end starts it again.
+  if (!liveTail) {
+    followingRef.current = false;
+    seekingEndRef.current = false;
+  }
 
   const virtualizer = useVirtualizer({
     count: timeline.length,
@@ -326,8 +358,8 @@ export const MessageList: React.FC<MessageListProps> = observer(({
     overscan: ROW_OVERSCAN,
     // Re-pins the visible row across any count change (older page prepended, etc.).
     anchorTo: "end",
-    // Follow new messages only from the bottom; never while an anchored window (#1039).
-    followOnAppend: liveTail ? (reduceMotion ? "auto" : "smooth") : false,
+    // Following is ours (#2263): one owner, `followingRef`.
+    followOnAppend: false,
     scrollEndThreshold: rowEstimatePx,
   });
 
@@ -355,7 +387,7 @@ export const MessageList: React.FC<MessageListProps> = observer(({
       prev ? { logKey: prev.logKey, keys: prev.timeline.map((x) => x.key) } : null,
       { logKey, keys: timeline.map((x) => x.key) },
       {
-        atBottom: container ? isAtBottom(container, rowEstimatePx) : true,
+        following: container ? followingRef.current : true,
         liveTail,
         isOwn: (key) => ownKeys.has(key),
       },
@@ -369,24 +401,52 @@ export const MessageList: React.FC<MessageListProps> = observer(({
     appendRef.current = { logKey, timeline, result, consumed: false };
   }
 
-  // "N new messages" while scrolled up; reaching the bottom by any route clears it.
+  // "N new messages" while scrolled up; following again by any route clears it.
   const [unseen, setUnseen] = useState(0);
   useEffect(() => {
     setUnseen(0);
   }, [logKey, windowEpoch]);
+
+  // Scrolls move "following" (#2263). Content growing below the reader fires no scroll event.
+  const listMounted = timeline.length > 0;
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || unseen === 0) {
+    if (!container) {
       return;
     }
     const onScroll = () => {
-      if (isAtBottom(container, rowEstimateRef.current)) {
+      const distancePx = distanceFromEnd(container);
+      if (distancePx <= 1) {
+        seekingEndRef.current = false;
+      }
+      const following = followingAfterScroll({
+        distancePx,
+        thresholdPx: followThresholdPx(),
+        liveTail: liveTailRef.current,
+        seekingEnd: seekingEndRef.current,
+        held: heldRef.current,
+      });
+      followingRef.current = following;
+      if (following) {
         setUnseen(0);
       }
     };
+    // The reader taking over (wheel, touch, scrollbar, keys) ends a seek still under way.
+    const onInput = () => {
+      seekingEndRef.current = false;
+    };
+    const inputs = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
     container.addEventListener("scroll", onScroll, { passive: true });
-    return () => container.removeEventListener("scroll", onScroll);
-  }, [unseen]);
+    for (const type of inputs) {
+      container.addEventListener(type, onInput, { passive: true });
+    }
+    return () => {
+      container.removeEventListener("scroll", onScroll);
+      for (const type of inputs) {
+        container.removeEventListener(type, onInput);
+      }
+    };
+  }, [listMounted]);
 
   const indexByMessageId = useMemo(() => {
     const map = new Map<string, number>();
@@ -423,6 +483,8 @@ export const MessageList: React.FC<MessageListProps> = observer(({
 
   const goToNewest = useCallback(() => {
     setUnseen(0);
+    followingRef.current = liveTailRef.current;
+    seekingEndRef.current = liveTailRef.current;
     virtualizer.scrollToEnd({ behavior: scrollBehavior() });
   }, [virtualizer]);
 
@@ -442,6 +504,26 @@ export const MessageList: React.FC<MessageListProps> = observer(({
       goToNewest();
     }
   }, [timeline, goToNewest]);
+
+  // While following, keep the log pinned to its end after every commit that changes its size: a
+  // new row, a row measuring taller than its estimate, a reaction row, a preview or an image
+  // landing late (#2263). Instant, as the new row already slides in (#2125): a glide aimed at an
+  // estimate ends short when the row measures. A seek the reader asked for keeps gliding, re-aimed.
+  const totalSize = virtualizer.getTotalSize();
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container || timeline.length === 0) {
+      return;
+    }
+    const pin = shouldPinToEnd({
+      following: followingRef.current,
+      liveTail,
+      distancePx: distanceFromEnd(container),
+    });
+    if (pin) {
+      virtualizer.scrollToEnd({ behavior: seekingEndRef.current ? scrollBehavior() : "auto" });
+    }
+  }, [totalSize, timeline, liveTail, virtualizer]);
 
   const maybeLoadMore = useCallback(() => {
     const container = containerRef.current;
@@ -479,7 +561,7 @@ export const MessageList: React.FC<MessageListProps> = observer(({
     }
     const threshold = loadMoreThresholdPx();
     const scrollable = container.scrollHeight - container.clientHeight > threshold;
-    const fromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+    const fromBottom = distanceFromEnd(container);
     if (!scrollable || fromBottom < threshold) {
       onLoadNewer?.();
     }
@@ -515,6 +597,9 @@ export const MessageList: React.FC<MessageListProps> = observer(({
   const replyRevealRef = useRef(0);
   const scrollToMessage = useCallback((messageId: string) => {
     const token = ++replyRevealRef.current;
+    // Taken back to a quoted message: not following until a scroll brings them back to the end.
+    followingRef.current = false;
+    seekingEndRef.current = false;
     void revealRow(
       rowWindowRef.current,
       messageId,
@@ -522,7 +607,7 @@ export const MessageList: React.FC<MessageListProps> = observer(({
       () => replyRevealRef.current !== token,
     ).then((el) => {
       if (el && replyRevealRef.current === token) {
-        el.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
+        centreRow(rowWindowRef.current, messageId);
       }
     });
     onScrollToMessageRef.current?.(messageId);
@@ -622,45 +707,87 @@ export const MessageList: React.FC<MessageListProps> = observer(({
 
   // Read during render so this observer subscribes to the jump store.
   const requestedJumpMessageId = messageJumpStore.messageId;
+  // Walking the log by keyboard, or a jump (a permalink, a saved message) on its way, is not the
+  // reader following the newest message: a row measuring meanwhile must not pin them back to the
+  // end (#2263). When it ends, where they are decides again.
+  const held = messageNavStore.active || !!requestedJumpMessageId;
+  heldRef.current = held;
+  if (held) {
+    followingRef.current = false;
+    seekingEndRef.current = false;
+  }
+  const wasHeldRef = useRef(held);
+  useEffect(() => {
+    const wasHeld = wasHeldRef.current;
+    wasHeldRef.current = held;
+    const container = containerRef.current;
+    if (held || !wasHeld || !container) {
+      return;
+    }
+    followingRef.current = followingAfterScroll({
+      distancePx: distanceFromEnd(container),
+      thresholdPx: followThresholdPx(),
+      liveTail: liveTailRef.current,
+      seekingEnd: false,
+      held: false,
+    });
+  }, [held]);
   const jumpTargetMessageId =
     requestedJumpMessageId &&
     sortedMessages.some((m) => m.id === requestedJumpMessageId)
       ? requestedJumpMessageId
       : null;
 
-  // Consume a pending jump once its row exists; reveal it first if off-window (#874).
-  useEffect(() => {
+  // The flash outlives the effect: claiming the jump clears `jumpTargetMessageId`, which re-runs
+  // it, and a cleanup that cancelled the timer left the class (a held tint under reduced motion).
+  const flashRef = useRef<{ el: HTMLElement; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const endFlash = useCallback(() => {
+    const flash = flashRef.current;
+    if (!flash) {
+      return;
+    }
+    flashRef.current = null;
+    clearTimeout(flash.timer);
+    flash.el.classList.remove("pollis-message-flash");
+    messageJumpStore.clearHighlight();
+  }, []);
+  useEffect(() => endFlash, [endFlash]);
+
+  // Consume a pending jump once its row exists; reveal it first if off-window (#874). A layout
+  // effect, so a row already rendered is centred before paint, never shown on the log's edge (#2226).
+  useLayoutEffect(() => {
     if (!jumpTargetMessageId) {
       return;
     }
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    const land = (el: HTMLElement) => {
+      if (!messageJumpStore.claimMessage(jumpTargetMessageId)) {
+        return;
+      }
+      centreRow(rowWindowRef.current, jumpTargetMessageId);
+      endFlash();
+      el.classList.add("pollis-message-flash");
+      flashRef.current = { el, timer: setTimeout(endFlash, HIGHLIGHT_MS) };
+    };
+    const rendered = findRow(rowWindowRef.current, jumpTargetMessageId);
+    if (rendered) {
+      land(rendered);
+      return;
+    }
     void revealRow(
       rowWindowRef.current,
       jumpTargetMessageId,
       "center",
       () => cancelled,
     ).then((el) => {
-      if (!el || cancelled) {
-        return;
+      if (el && !cancelled) {
+        land(el);
       }
-      if (!messageJumpStore.claimMessage(jumpTargetMessageId)) {
-        return;
-      }
-      el.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
-      el.classList.add("pollis-message-flash");
-      timer = setTimeout(() => {
-        el.classList.remove("pollis-message-flash");
-        messageJumpStore.clearHighlight();
-      }, HIGHLIGHT_MS);
     });
     return () => {
       cancelled = true;
-      if (timer) {
-        clearTimeout(timer);
-      }
     };
-  }, [jumpTargetMessageId, timeline.length]);
+  }, [jumpTargetMessageId, timeline.length, endFlash]);
 
   // Arrow-key log navigation; machine in utils/messageNav.ts.
 

@@ -21,7 +21,7 @@ fn rfc3339(at: chrono::DateTime<chrono::Utc>) -> String {
 
 async fn fresh_db() -> common::TempDb {
     let db = common::TempDb::open("delivery.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.expect("checkout"))
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.expect("checkout"))
         .await
         .expect("schema");
     db
@@ -123,6 +123,10 @@ async fn a_freshly_registered_device_stops_pinning_the_backlog() {
     pollis_delivery::bootstrap::seed_conversation_watermarks(&conn, "alice", "dev-new")
         .await
         .expect("seed watermarks");
+    // The rest of the first publish: the device is certified from here on (#2212).
+    conn.execute("UPDATE user_device SET mls_signature_pub = x'01' WHERE device_id = 'dev-new'", ())
+        .await
+        .expect("publish");
 
     pollis_delivery::messages::sweep_envelope_gc(&conn, "-12 months")
         .await

@@ -281,6 +281,7 @@
     "mediaScreenShare": "স্ক্রিন শেয়ার",
     "revokeMediaOnExitLabel": "Pollis বন্ধ হলে সিস্টেমের অনুমতি প্রত্যাহার করুন",
     "revokeMediaOnExitDescription": "চালু থাকলে, Pollis বন্ধ হওয়ার সময় ক্যামেরা / মাইক্রোফোন / স্ক্রিনের সেভ করা অনুমতি মুছে দেয়, তাই পরের বার OS আবার অনুমতি চাইবে।",
+    "revokeNowQuestion": "ক্যামেরা, মাইক্রোফোন আর স্ক্রিনের অ্যাক্সেস এখনই প্রত্যাহার করবেন?",
     "revokeNowNote": "এতে Pollis-এর সেভ করা অনুমতি মুছে যায়।",
     "revokeNowConfirm": "নিশ্চিত করুন",
     "revokeNowButton": "এখনই প্রত্যাহার করুন",

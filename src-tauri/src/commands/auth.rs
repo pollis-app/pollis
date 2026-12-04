@@ -14,8 +14,8 @@ pub async fn initialize_identity(state: State<'_, Arc<AppState>>, user_id: Strin
 }
 
 #[tauri::command]
-pub async fn request_otp(state: State<'_, Arc<AppState>>, email: String) -> Result<()> {
-    pollis_core::commands::auth::request_otp(&state, email).await
+pub async fn request_otp(state: State<'_, Arc<AppState>>, email: String, lang: Option<String>) -> Result<()> {
+    pollis_core::commands::auth::request_otp(&state, email, lang).await
 }
 
 #[tauri::command]
@@ -24,13 +24,13 @@ pub async fn verify_otp(state: State<'_, Arc<AppState>>, email: String, code: St
 }
 
 #[tauri::command]
-pub async fn request_email_change_otp(state: State<'_, Arc<AppState>>, user_id: String, new_email: String) -> Result<()> {
-    pollis_core::commands::auth::request_email_change_otp(&state, user_id, new_email).await
+pub async fn request_email_change_otp(state: State<'_, Arc<AppState>>, user_id: String, new_email: String, lang: Option<String>) -> Result<()> {
+    pollis_core::commands::auth::request_email_change_otp(&state, user_id, new_email, lang).await
 }
 
 #[tauri::command]
-pub async fn verify_email_change(state: State<'_, Arc<AppState>>, user_id: String, new_email: String, code: String, current_code: String) -> Result<()> {
-    pollis_core::commands::auth::verify_email_change(&state, user_id, new_email, code, current_code).await
+pub async fn verify_email_change(state: State<'_, Arc<AppState>>, user_id: String, new_email: String, code: String, current_code: String, lang: Option<String>) -> Result<()> {
+    pollis_core::commands::auth::verify_email_change(&state, user_id, new_email, code, current_code, lang).await
 }
 
 #[tauri::command]

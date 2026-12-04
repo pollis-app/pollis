@@ -109,7 +109,7 @@ everything else.
 ## Usage
 
 ```bash
-cargo build -p verifiable-log-serve
+cargo build -p verifiable-log-serve --features live
 
 # 1. Generate the static tree from a signed bundle. Add --account-bundle and
 #    --binaries-bundle to include the other two trees.
@@ -177,7 +177,7 @@ database at most once per `--ttl-secs`.
 ## Tests
 
 ```bash
-cargo test -p verifiable-log-serve
+cargo test -p verifiable-log-serve --features live
 ```
 
 The suite checks that `generate` writes every documented file for a fixture bundle;

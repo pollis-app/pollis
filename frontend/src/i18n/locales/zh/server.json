@@ -1,0 +1,20 @@
+{
+  "email": {
+    "signIn": {
+      "subject": "你的 Pollis 登录验证码",
+      "body": "你的验证码是：{{code}}\n\n此验证码将在 10 分钟后过期。"
+    },
+    "changeNew": {
+      "subject": "确认你在 Pollis 使用的新邮箱",
+      "body": "有人请求将一个 Pollis 账户迁移到此邮箱。\n\n如需确认，请在 Pollis 中输入此验证码：{{code}}\n\n验证码将在 10 分钟后过期。\n\n如果这不是你本人的操作，请忽略此邮件：没有此验证码，任何账户都不会迁移到此邮箱。"
+    },
+    "changeChallenge": {
+      "subject": "确认更改你的 Pollis 账户邮箱",
+      "body": "有人请求将你的 Pollis 账户邮箱从此地址更改为其他地址。\n\n如需批准，请在 Pollis 中输入此验证码：{{code}}\n\n验证码将在 10 分钟后过期。\n\n如果这不是你本人的操作，请不要输入此验证码。有人可以访问你的某台设备——请在你仍能控制的设备上，从“设置”中撤销该设备，并联系 support@pollis.com。"
+    },
+    "changeNotice": {
+      "subject": "你的 Pollis 账户邮箱已更改",
+      "body": "你的 Pollis 账户邮箱已更改为 {{newEmail}}。\n\n如果是你本人操作的，无需进一步处理。\n\n如果不是，说明有人可以访问你的某台设备。请在你仍能控制的设备上，从“设置”中撤销该设备，并联系 support@pollis.com。"
+    }
+  }
+}

@@ -11,9 +11,9 @@ set -euo pipefail
 #
 # Mirrors website/install.sh (the desktop installer) in style and
 # robustness, but installs a single self-contained CLI binary to
-# ~/.local/bin/pollis. The binary links only glibc — SQLCipher's crypto and
-# openssl are statically bundled — so there is no libcrypto/libssl runtime
-# check here. Windows users grab pollis-windows.exe directly (see below).
+# ~/.local/bin/pollis. On Linux the binary uses the system libcrypto
+# (OpenSSL 3) and libdbus, both present on every desktop distro this targets.
+# Windows users grab pollis-windows.exe directly (see below).
 
 LATEST_URL="https://cdn.pollis.com/releases/cli/latest.json"
 CDN_BASE="https://cdn.pollis.com/releases/cli"

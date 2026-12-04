@@ -8,19 +8,19 @@
 //! goes to a temporary file in the data dir, and the PUT streams that file. Peak memory is a
 //! couple of chunks whatever the file size.
 //!
-//! The temporary file holds only ciphertext under a fresh per-file key, and is deleted when the
+//! The temporary file holds only ciphertext (under a fresh per-object key for a key-ring upload, or
+//! the convergent key derived from the plaintext digest for a shared, deduplicated object), and is
+//! deleted when the
 //! upload ends, succeeds or not ([`TempFile`]); a killed process's leftovers are swept by the
 //! next upload ([`sweep_stale`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use aes_gcm::aead::{Aead, KeyInit};
-use aes_gcm::{Aes256Gcm, Key, Nonce};
-use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
-use super::{MediaUploadResult, UploadScope, CHUNK_SIZE};
+use super::media_crypto::{Aes256Gcm, Sha256Stream};
+use super::{MediaUploadResult, UploadScope, CHUNK_SIZE, TAG_SIZE};
 use crate::error::{Error, Result};
 use crate::state::AppState;
 
@@ -114,12 +114,12 @@ pub(crate) struct StreamUpload {
     /// `Some(h)` for a shared object: the digest its key came from, checked again at the end.
     shared: Option<[u8; 32]>,
     /// The ciphertext's SHA-256, a shared object's name.
-    cipher_hasher: Sha256,
+    cipher_hasher: Sha256Stream,
     key_version: i64,
     /// v1: the object's random id, R2 key and URL; a shared object's are known at the end.
     v1_object: Option<(String, String, String)>,
     content_type: String,
-    hasher: Sha256,
+    hasher: Sha256Stream,
     /// The plaintext of a small image, for its blurhash; `None` for anything else.
     image: Option<zeroize::Zeroizing<Vec<u8>>>,
     /// Held while `image` is: one image's bytes in memory at a time.
@@ -158,12 +158,12 @@ impl StreamUpload {
                 let (key_version, ring_key) = super::upload_ring_key(state, &scope).await?;
                 let super::NewObject { content_hash, r2_key, r2_url, enc_key, enc_nonce } =
                     super::new_object(state, ring_key);
-                let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&*enc_key));
+                let cipher = Aes256Gcm::new(&enc_key);
                 (cipher, enc_nonce, None, key_version, Some((content_hash, r2_key, r2_url)))
             }
             Sealing::Shared(h) => {
                 let (enc_key, enc_nonce) = crate::commands::shared_files::content_key(&h);
-                let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&*enc_key));
+                let cipher = Aes256Gcm::new(&enc_key);
                 (cipher, enc_nonce, Some(h), 0, None)
             }
         };
@@ -187,11 +187,11 @@ impl StreamUpload {
             cipher,
             base_nonce,
             shared,
-            cipher_hasher: Sha256::new(),
+            cipher_hasher: Sha256Stream::new(),
             key_version,
             v1_object,
             content_type: content_type.to_string(),
-            hasher: Sha256::new(),
+            hasher: Sha256Stream::new(),
             image,
             _image_permit: image_permit,
             plain_len: 0,
@@ -225,9 +225,10 @@ impl StreamUpload {
             buf.extend_from_slice(chunk);
         }
         let nonce = chunk_nonce(&self.base_nonce, self.chunks);
-        let ct = self
-            .cipher
-            .encrypt(Nonce::from_slice(&nonce), chunk)
+        let mut ct = Vec::with_capacity(chunk.len() + TAG_SIZE);
+        ct.extend_from_slice(chunk);
+        self.cipher
+            .seal_tail(nonce, &mut ct, 0)
             .map_err(|_| Error::Other(anyhow::anyhow!("attachment encryption failed")))?;
         self.chunks += 1;
         self.cipher_len += ct.len() as u64;
@@ -260,7 +261,7 @@ impl StreamUpload {
             .sync_all()
             .await
             .map_err(|e| Error::Other(anyhow::anyhow!("sync upload file: {e}")))?;
-        let digest: [u8; 32] = self.hasher.finalize_reset().into();
+        let digest: [u8; 32] = self.hasher.finish();
         if self.shared.is_some_and(|h| h != digest) {
             return Err(Error::Other(anyhow::anyhow!("attachment changed while it was read")));
         }
@@ -314,7 +315,7 @@ impl StreamUpload {
                 let id = format!(
                     "{}{}",
                     pollis_api::messages::SHARED_OBJECT_PREFIX,
-                    hex::encode(self.cipher_hasher.finalize_reset())
+                    hex::encode(self.cipher_hasher.finish())
                 );
                 let source = super::PutSource::File(self.tmp.0.clone(), self.cipher_len);
                 super::store_shared_object_from(state, &id, &source).await?;
@@ -370,11 +371,12 @@ mod tests {
         let base = [9u8; 12];
         let data: Vec<u8> = (0..(CHUNK_SIZE * 2 + 1234)).map(|i| (i % 251) as u8).collect();
         let whole = super::super::encrypt_chunked(&data, &key, &base);
-        let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&key));
+        let cipher = Aes256Gcm::new(&key);
         let mut streamed = Vec::new();
         for (i, chunk) in data.chunks(CHUNK_SIZE).enumerate() {
-            let nonce = chunk_nonce(&base, i as u32);
-            streamed.extend(cipher.encrypt(Nonce::from_slice(&nonce), chunk).unwrap());
+            let start = streamed.len();
+            streamed.extend_from_slice(chunk);
+            cipher.seal_tail(chunk_nonce(&base, i as u32), &mut streamed, start).unwrap();
         }
         assert_eq!(whole, streamed);
         assert_eq!(super::super::decrypt_chunked(&streamed, &key, &base).unwrap(), data);

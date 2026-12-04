@@ -406,9 +406,9 @@ fn admin_group<'a>(groups: &'a [GroupWithChannels], id: &str) -> Result<&'a Grou
     let g = groups
         .iter()
         .find(|g| g.id == id)
-        .ok_or_else(|| Error::Other(anyhow::anyhow!(groups::authz::NOT_A_MEMBER)))?;
+        .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotGroupMember))?;
     if g.current_user_role != "admin" {
-        return Err(Error::Other(anyhow::anyhow!("only group admins can import into a group")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::GroupAdminOnly, "only group admins can import into a group".into()));
     }
     Ok(g)
 }
@@ -419,7 +419,7 @@ async fn group_state(user_id: &str, group_id: &str, state: &Arc<AppState>) -> Re
         .await?
         .into_iter()
         .find(|g| g.id == group_id)
-        .ok_or_else(|| Error::Other(anyhow::anyhow!(groups::authz::NOT_A_MEMBER)))
+        .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotGroupMember))
 }
 
 /// `(lower-cased category name, lower-cased channel name)` for every channel.

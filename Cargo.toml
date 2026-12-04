@@ -14,10 +14,12 @@ members = [
     "pollis-delivery",
     "pollis-relay",
     "pollis-device-cert",
+    "pollis-pq-kat",
     "pollis-api",
     "pollis-schema",
     "pollis-sqlcipher",
     "pollis-libsql-connector",
+    "pollis-tls",
     "pollis-app-manifest",
     "pollis-app-host",
     "pollis-app-dev",
@@ -32,11 +34,13 @@ exclude = [
     "fuzz",
     # Stand-ins swapped in by the [patch] tables below. Excluded so a
     # `--workspace` build does not compile them as members: the openmls one is a
-    # deliberate `compile_error!`, and libsql is vendored upstream code with its
-    # own lints and tests.
+    # deliberate `compile_error!`, and libsql and openmls are vendored upstream
+    # code with their own lints and tests.
     "patches/openmls-sqlite-storage",
+    "patches/openmls",
     "patches/libsql",
     "patches/cpal",
+    "patches/h3-quinn",
     # The fixture App's guest source (#2004): a wasm32-wasip2 component with its
     # own [workspace] and lockfile, built by pollis-app-host/fixtures/build.sh.
     "pollis-app-host/fixtures/test-app",
@@ -110,6 +114,19 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.zune-core]
 opt-level = 3
+# Image meta (blurhash and size) for photo sends, video posters and link previews (#2165):
+# the decode's resize and colour conversion and the 64 px thumbnail run in these crates, which
+# are much faster at 3 for about 1.5% of size. Bulk SHA-256 is on ring (#2163), so sha2 stays at "s".
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.image-webp]
+opt-level = 3
+[profile.release.package.blurhash]
+opt-level = 3
 
 # OpenMLS is pinned to an upstream commit, not a crates.io release (#668).
 #
@@ -135,8 +152,15 @@ opt-level = 3
 # `draft-connolly-cfrg-hpke-mlkem`, which changes the X-Wing DeriveKeyPair
 # (another wire break); see patches/openmls-rust-crypto/Cargo.toml and the
 # `hpke_derive_keypair_matches_hpke_rs_0_7` test.
+#
+# `openmls` itself is a Pollis copy of the crate at that rev plus upstream's
+# security fixes (#2337); patches/openmls/Cargo.toml lists every commit applied,
+# the Pollis edits, and how to verify the copy. The other openmls crates stay
+# on the rev.
 [patch.crates-io]
-openmls = { git = "https://github.com/openmls/openmls", rev = "34222ef632c87df58baaa7614c8a72ac235c5f07" }
+# h3-quinn 0.0.10 with a panic removed (#2357); see patches/h3-quinn/Cargo.toml.
+h3-quinn = { path = "patches/h3-quinn" }
+openmls = { path = "patches/openmls" }
 openmls_traits = { git = "https://github.com/openmls/openmls", rev = "34222ef632c87df58baaa7614c8a72ac235c5f07" }
 # These two are Pollis copies of the crates at that same rev, differing only
 # in dependency versions (p256/p384 0.14, hpke-rs 0.8) so elliptic-curve 0.13
@@ -173,6 +197,9 @@ cpal = { path = "patches/cpal" }
 # to one whose `openmls_sqlite_storage` takes our rusqlite.
 [patch."https://github.com/openmls/openmls"]
 openmls_sqlite_storage = { path = "patches/openmls-sqlite-storage" }
+# Anything naming openmls by git (its own test-utils crates) gets the same
+# patched copy, so no build can link the unpatched one (#2337).
+openmls = { path = "patches/openmls" }
 # openmls's own crates name these two by git path (its optional test-utils
 # provider), so they are redirected here as well: no build can link the
 # upstream copies, which still carry elliptic-curve 0.13 (#1846).

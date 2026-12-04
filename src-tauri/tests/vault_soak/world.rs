@@ -38,6 +38,8 @@ pub async fn setup(cfg: &SoakConfig, scanner: Arc<Scanner>) -> World {
     let cache_root = app_dir.join("media-cache");
     std::fs::create_dir_all(&cache_root).expect("create app dir");
     pollis_core::db::local::set_data_dir(&app_dir);
+    // The DS's libsql sqlite3 serves this process, so the client DB is unencrypted (#2233).
+    pollis_core::db::local::allow_unencrypted_local_db_for_test_harness(true);
     pollis_core::commands::r2::set_media_cache_dir(cache_root.clone());
 
     let http = soak_reqwest::Client::builder()
@@ -68,7 +70,9 @@ pub async fn setup(cfg: &SoakConfig, scanner: Arc<Scanner>) -> World {
                 r2_secret_access_key: Some(cfg.s3.secret_key.clone()),
                 ..Default::default()
             };
+            // #2112: the local DS has the shared-upload switch on, as prod will.
             let state = pollis_delivery::AppState::new_with_log_db(main.clone(), log.clone(), true)
+                .with_shared_attachments(true)
                 .with_otp_config(pollis_delivery::otp::OtpConfig {
                     resend_api_key: None,
                     dev_otp: Some(LOCAL_OTP.to_string()),

@@ -19,7 +19,11 @@
     "pin": "Lẹ̀ mọ́ òkè",
     "unpin": "Yọ ìlẹ̀mọ́ kúrò",
     "edit": "Ṣàtúnṣe àkọsílẹ̀",
-    "delete": "Pa àkọsílẹ̀ rẹ́"
+    "delete": "Pa àkọsílẹ̀ rẹ́",
+    "queued": "Ó ń fi pamọ́…",
+    "notSaved": "A kò fi pamọ́",
+    "retry": "Tún gbìyànjú",
+    "discard": "Jù ú nù"
   },
   "edit": {
     "heading": "Ṣàtúnṣe àkọsílẹ̀",

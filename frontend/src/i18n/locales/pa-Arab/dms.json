@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "گل بات دیاں سیٹنگز",
     "leave": "گل بات چھڈو",
+    "leaveQuestion": "<strong>{{name}}</strong> نال اپنی گل بات چھڈنی اے؟",
+    "leaveQuestionUnnamed": "ایہہ گل بات چھڈنی اے؟",
+    "leaveConsequence": "تہانوں ایہدے نویں سنیہے ملنے بند ہو جان گے۔",
     "submitting": "چھڈ رہے آں…",
     "leaveFailed": "گل بات نہیں چھڈی جا سکی",
     "cancel": "کینسل (Esc)"

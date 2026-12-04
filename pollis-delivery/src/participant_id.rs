@@ -7,14 +7,18 @@
 //!
 //! Encrypted, not a MAC: identities must resolve back to users with no candidate list.
 //!
-//! Only the DS holds the key; clients resolve via `POST /v1/livekit/identities`.
+//! Only the DS holds the key ([`PseudonymKey`]: the DS-only `POLLIS_PSEUDONYM_KEY`, #2311,
+//! or the legacy keying from `LIVEKIT_API_SECRET` until it is set); clients resolve via
+//! `POST /v1/livekit/identities`.
 //!
 //! ## Construction
 //!
 //! Deterministic SIV-shaped AEAD from HMAC-SHA256 only:
 //!
 //! ```text
-//! root  = HMAC(api_secret, LABEL ‖ len(room) ‖ room)      # per logical room
+//! root  = HMAC(K_p, LABEL ‖ len(room) ‖ room)             # per logical room
+//!         K_p = HKDF-SHA256(POLLIS_PSEUDONYM_KEY, info="…participant-pseudonym")
+//!               (legacy keying: K_p = LIVEKIT_API_SECRET)
 //! k_siv = HMAC(root, "siv")   k_enc = HMAC(root, "enc")   k_tag = HMAC(root, "tag")
 //!
 //! siv   = HMAC(k_siv, kind ‖ lp(user_id) ‖ lp(device_id))[..8]
@@ -34,10 +38,13 @@ use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 
+use crate::pseudonym_key::PseudonymKey;
+
 type HmacSha256 = Hmac<Sha256>;
 
-/// Domain separation from [`crate::room_id`], which derives from the same
-/// secret. Distinct labels keep the two derivations from ever colliding.
+/// Domain separation from [`crate::room_id`]. Under the legacy keying both derive from
+/// the same secret and the distinct labels keep them apart; under `POLLIS_PSEUDONYM_KEY`
+/// each already has its own HKDF expansion and the label is kept unchanged.
 const PARTICIPANT_LABEL: &[u8] = b"pollis-livekit-participant-pseudonym-v1";
 
 /// Synthetic-IV width in bytes; a 2^-64 collision would only make two devices evict each other.
@@ -115,11 +122,11 @@ fn lp(out: &mut Vec<u8>, field: &[u8]) {
 }
 
 /// Per-logical-room keys: what makes identities unlinkable ACROSS rooms.
-fn room_keys(api_secret: &str, logical_room: &str) -> ([u8; 32], [u8; 32], [u8; 32]) {
+fn room_keys(key: &PseudonymKey, logical_room: &str) -> ([u8; 32], [u8; 32], [u8; 32]) {
     let mut input = Vec::with_capacity(PARTICIPANT_LABEL.len() + 8 + logical_room.len());
     input.extend_from_slice(PARTICIPANT_LABEL);
     lp(&mut input, logical_room.as_bytes());
-    let root = mac(api_secret.as_bytes(), &[&input]);
+    let root = mac(key.participant_key(), &[&input]);
     (
         mac(&root, &[b"siv"]),
         mac(&root, &[b"enc"]),
@@ -145,13 +152,13 @@ fn keystream(k_enc: &[u8; 32], siv: &[u8], len: usize) -> Vec<u8> {
 ///
 /// `device_id` may be empty (legacy); the identity then just doesn't tell devices apart.
 pub fn participant_pseudonym(
-    api_secret: &str,
+    key: &PseudonymKey,
     logical_room: &str,
     user_id: &str,
     device_id: &str,
     kind: ParticipantKind,
 ) -> String {
-    let (k_siv, k_enc, k_tag) = room_keys(api_secret, logical_room);
+    let (k_siv, k_enc, k_tag) = room_keys(key, logical_room);
 
     let mut siv_input = vec![kind.label()];
     lp(&mut siv_input, user_id.as_bytes());
@@ -179,7 +186,7 @@ pub fn participant_pseudonym(
 ///
 /// `None` for anything this key did not produce; callers leave it unattributed.
 pub fn resolve_participant(
-    api_secret: &str,
+    key: &PseudonymKey,
     logical_room: &str,
     identity: &str,
 ) -> Option<(String, ParticipantKind)> {
@@ -198,7 +205,7 @@ pub fn resolve_participant(
     let (siv, rest) = body.split_at(SIV_LEN);
     let (ct, tag) = rest.split_at(rest.len() - TAG_LEN);
 
-    let (_, k_enc, k_tag) = room_keys(api_secret, logical_room);
+    let (_, k_enc, k_tag) = room_keys(key, logical_room);
 
     let expected = &mac(&k_tag, &[&[kind.label()], siv, ct])[..TAG_LEN];
     if expected.ct_eq(tag).unwrap_u8() != 1 {
@@ -215,13 +222,18 @@ pub fn resolve_participant(
 mod tests {
     use super::*;
 
-    const K: &str = "test-api-secret";
+    /// Voice identity of (USER, DEV) in ROOM under the legacy keying, from Python.
+    const LEGACY_VECTOR: &str = "v-laXkiIYs7_qqvuzflE0aY3JMFTa2rnkSCk25AuiG0cu8ran9iBI";
+
+    fn k() -> PseudonymKey {
+        PseudonymKey::legacy("test-api-secret")
+    }
     const ROOM: &str = "01KZVDFR5Z9DKJ27YN91S3KS6N";
     const USER: &str = "01KZT7RW4RXQGT943Q05C7NW8A";
     const DEV: &str = "01KZT7RW4RXQGT943Q05C7NW8B";
 
     fn v(room: &str, user: &str, device: &str) -> String {
-        participant_pseudonym(K, room, user, device, ParticipantKind::Voice)
+        participant_pseudonym(&k(), room, user, device, ParticipantKind::Voice)
     }
 
     /// The acceptance criterion from #836: no raw user id and no raw device id
@@ -233,7 +245,7 @@ mod tests {
             ParticipantKind::Voice,
             ParticipantKind::View,
         ] {
-            let id = participant_pseudonym(K, ROOM, USER, DEV, kind);
+            let id = participant_pseudonym(&k(), ROOM, USER, DEV, kind);
             assert!(!id.contains(USER), "identity must not embed the user id: {id}");
             assert!(!id.contains(DEV), "identity must not embed the device id: {id}");
             assert!(!id.contains(ROOM), "identity must not embed the room: {id}");
@@ -251,9 +263,9 @@ mod tests {
             ParticipantKind::Voice,
             ParticipantKind::View,
         ] {
-            let id = participant_pseudonym(K, ROOM, USER, DEV, kind);
+            let id = participant_pseudonym(&k(), ROOM, USER, DEV, kind);
             assert_eq!(
-                resolve_participant(K, ROOM, &id),
+                resolve_participant(&k(), ROOM, &id),
                 Some((USER.to_string(), kind))
             );
         }
@@ -274,7 +286,7 @@ mod tests {
         let b = v("room-b", USER, DEV);
         assert_ne!(a, b);
         // And room A's key must not resolve room B's identity.
-        assert_eq!(resolve_participant(K, "room-a", &b), None);
+        assert_eq!(resolve_participant(&k(), "room-a", &b), None);
     }
 
     /// #140: a user's two devices must remain distinct participants, or the
@@ -285,17 +297,17 @@ mod tests {
         let b = v(ROOM, USER, "dev-b");
         assert_ne!(a, b);
         // …while still resolving to the same person.
-        assert_eq!(resolve_participant(K, ROOM, &a).unwrap().0, USER);
-        assert_eq!(resolve_participant(K, ROOM, &b).unwrap().0, USER);
+        assert_eq!(resolve_participant(&k(), ROOM, &a).unwrap().0, USER);
+        assert_eq!(resolve_participant(&k(), ROOM, &b).unwrap().0, USER);
     }
 
     /// The three kinds must not be re-prefixings of one another, or the SFU can
     /// link a user's voice and data connections by comparing the tail.
     #[test]
     fn kinds_are_independent_strings() {
-        let voice = participant_pseudonym(K, ROOM, USER, DEV, ParticipantKind::Voice);
-        let realtime = participant_pseudonym(K, ROOM, USER, DEV, ParticipantKind::Realtime);
-        let view = participant_pseudonym(K, ROOM, USER, DEV, ParticipantKind::View);
+        let voice = participant_pseudonym(&k(), ROOM, USER, DEV, ParticipantKind::Voice);
+        let realtime = participant_pseudonym(&k(), ROOM, USER, DEV, ParticipantKind::Realtime);
+        let view = participant_pseudonym(&k(), ROOM, USER, DEV, ParticipantKind::View);
         assert_ne!(voice[2..], realtime[2..]);
         assert_ne!(voice[2..], view[2..]);
         assert_ne!(realtime[2..], view[2..]);
@@ -314,8 +326,8 @@ mod tests {
     #[test]
     fn rekeys_with_the_secret() {
         assert_ne!(
-            participant_pseudonym(K, ROOM, USER, DEV, ParticipantKind::Voice),
-            participant_pseudonym("other-secret", ROOM, USER, DEV, ParticipantKind::Voice)
+            participant_pseudonym(&k(), ROOM, USER, DEV, ParticipantKind::Voice),
+            participant_pseudonym(&PseudonymKey::legacy("other-secret"), ROOM, USER, DEV, ParticipantKind::Voice)
         );
     }
 
@@ -329,7 +341,7 @@ mod tests {
         let last = bytes.len() - 1;
         bytes[last] = if bytes[last] == b'A' { b'B' } else { b'A' };
         let tampered = String::from_utf8(bytes).unwrap();
-        assert_eq!(resolve_participant(K, ROOM, &tampered), None);
+        assert_eq!(resolve_participant(&k(), ROOM, &tampered), None);
 
         for bad in [
             "",
@@ -341,8 +353,30 @@ mod tests {
             USER,
             &format!("voice-{USER}:{DEV}"),
         ] {
-            assert_eq!(resolve_participant(K, ROOM, bad), None, "accepted {bad:?}");
+            assert_eq!(resolve_participant(&k(), ROOM, bad), None, "accepted {bad:?}");
         }
+    }
+
+    /// The legacy keying is byte-for-byte what shipped before #2311 (vector computed
+    /// independently in Python from the documented construction), so identities minted
+    /// then still resolve during the overlap.
+    #[test]
+    fn legacy_keying_is_unchanged() {
+        assert_eq!(v(ROOM, USER, DEV), LEGACY_VECTOR);
+        assert_eq!(resolve_participant(&k(), ROOM, LEGACY_VECTOR).unwrap().0, USER);
+    }
+
+    /// Under the DS-only key an identity is a different string, and the two keyings
+    /// never resolve each other's identities.
+    #[test]
+    fn keyings_do_not_cross_resolve() {
+        let v2 = PseudonymKey::derive("a-ds-only-pseudonym-key-of-32-bytes!");
+        let new = participant_pseudonym(&v2, ROOM, USER, DEV, ParticipantKind::Voice);
+        let old = v(ROOM, USER, DEV);
+        assert_ne!(new, old);
+        assert_eq!(resolve_participant(&v2, ROOM, &new).unwrap().0, USER);
+        assert_eq!(resolve_participant(&v2, ROOM, &old), None);
+        assert_eq!(resolve_participant(&k(), ROOM, &new), None);
     }
 
     /// The legacy no-device path still round-trips, and does not collide with
@@ -350,7 +384,7 @@ mod tests {
     #[test]
     fn empty_device_is_supported_and_distinct() {
         let none = v(ROOM, USER, "");
-        assert_eq!(resolve_participant(K, ROOM, &none).unwrap().0, USER);
+        assert_eq!(resolve_participant(&k(), ROOM, &none).unwrap().0, USER);
         assert_ne!(none, v(ROOM, USER, DEV));
     }
 }

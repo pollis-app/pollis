@@ -19,7 +19,7 @@ export const NewMessagesButton: React.FC<NewMessagesButtonProps> = ({ count, ski
   const { t } = useTranslation("chat");
   const label = t(skin === "terminal" ? "list.newMessagesTerminal" : "list.newMessages", { count });
   return (
-    <div className="pointer-events-none sticky bottom-0 z-10 flex h-0 justify-center">
+    <div className="pointer-events-none sticky bottom-0 z-10 flex h-0 items-start justify-center">
       <div className="pointer-events-auto -translate-y-full pb-2">
         <div className="motion-popover-up">
           <Button

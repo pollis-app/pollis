@@ -44,6 +44,11 @@
     "leaveGroup": "Bar Rukuni",
     "members": "Mambobi",
     "removeMember": "Cire Mamba",
+    "bots": "Bot",
+    "addBot": "Ƙara bot",
+    "bot": "Bot",
+    "addBotHost": "Ƙara kwamfuta",
+    "deleteBot": "Goge bot",
     "newMessage": "Sabon Saƙo",
     "requests": "Buƙatu",
     "blockedUsers": "Masu amfani da aka toshe",
@@ -90,9 +95,11 @@
   "panel": {
     "thread": "Zare",
     "details": "Cikakkun bayanai",
+    "chat": "Hira",
     "ariaLabel": "Cikakkun bayanan tattaunawa",
     "closeThread": "Rufe allon zare ({{shortcut}})",
     "closeDetails": "Rufe allon cikakkun bayanai ({{shortcut}})",
+    "closeChat": "Rufe allon hira ({{shortcut}})",
     "resize": "Canja girman allon cikakkun bayanai (ja; danna sau biyu don maidowa)"
   },
   "members": {
@@ -143,7 +150,8 @@
     "moderateBody": "Za a cire wannan saƙo da abubuwan da aka haɗa da shi ga kowa a cikin tashar.",
     "cancel": "Soke gogewa",
     "deleting": "Ana gogewa…",
-    "remove": "Cire"
+    "remove": "Cire",
+    "failed": "Ba a iya goge wannan saƙon ba. Sake gwadawa."
   },
   "update": {
     "preparing": "Ana shirin sabuntawa…",

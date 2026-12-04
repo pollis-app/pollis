@@ -48,7 +48,7 @@ name = "verifiable-log-serve"
 # is untouched (a new subtree is additive); older binaries keep failing on the
 # retired tree as they do today, so auditors should upgrade. Cut
 # `pollis-verify-v0.10.0`.
-version = "0.10.3"
+version = "0.10.5"
 edition.workspace = true
 rust-version.workspace = true
 description = "Serve layer for the verifiable log (Key Transparency #330): turns a signed monitor bundle into an immutable static artifact tree, a dev HTTP server, and a fetch-over-HTTP remote verifier. Slice 3."
@@ -78,8 +78,13 @@ path = "src/bin/pollis-verify.rs"
 # removing the client's own dependency. `pollis-core` therefore takes this crate
 # with `default-features = false`, and `no_client_side_remote_reads.rs` asserts
 # no `libsql` reaches the client's graph by ANY path.
+#
+# Off by default (#2233): a default feature is switched on for pollis-core's copy
+# too whenever this crate is built in the same cargo command as a client, which
+# linked libsql's sqlite3 into the client in place of SQLCipher. Build the
+# operator binary with `cargo build -p verifiable-log-serve --features live`.
 [features]
-default = ["live"]
+default = []
 live = ["verifiable-log-builder/db-source"]
 
 [dependencies]
@@ -104,6 +109,8 @@ tiny_http = "0.12"
 # agent dial through the closed-overlay SOCKS5 shim so the transparency VERIFY
 # path hides the client IP from the first-party host (design §14.4).
 ureq = { version = "2", default-features = false, features = ["tls", "socks-proxy"] }
+# The one rustls provider: ring + hybrid X25519MLKEM768 (#2310).
+pollis-tls = { path = "../pollis-tls" }
 # Live mode: hold the ML-DSA-44 STH signing key and drive the async libSQL read.
 ml-dsa = { version = "0.1", default-features = false, features = ["alloc"] }
 tokio = { version = "1", features = ["rt-multi-thread"] }

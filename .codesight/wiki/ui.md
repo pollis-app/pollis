@@ -239,9 +239,11 @@ are `frontend/src/utils/linkPreview.ts`, a byte copy at
   `useMessageBodyContext` (alias mention labels included) and drops the card in a
   request, as `chat/[id]` does. `e2e/thread-links.spec.ts`,
   `mobile/.maestro/flows/thread-links.yaml`.
-- **Message formatting (#2142).** Five styles and nothing else: `**bold**`,
-  `*italic*` / `_italic_`, `__underline__` (Discord's meaning), `~~strike~~` and
-  fenced code blocks (a line of three backticks, an optional language word, no
+- **Message formatting (#2142).** Six styles and nothing else: `**bold**`,
+  `*italic*` / `_italic_`, `__underline__` (Discord's meaning), `~~strike~~`,
+  inline code (a run of one or two backticks closed by a run of the same length,
+  unparsed inside, binding before every other style; three or more in a line stay
+  literal) and fenced code blocks (a line of three backticks, an optional language word, no
   highlighting; an unclosed fence is text). One parser per language over one case
   table: `design/messageFormat.ts` (desktop and mobile; `parseFormatting` returns a
   token tree, `stripFormatting` serves previews, `scanText` mention and link
@@ -253,9 +255,11 @@ are `frontend/src/utils/linkPreview.ts`, a byte copy at
   (`2*3*4` stays); URLs, mentions and emoji tokens are atoms. The renderers build
   elements from the tree, never HTML: desktop `MessageBody` (`strong` semibold,
   Terminal's bold the bright ink since DM Mono has no bold face; `em`, `u`, `s`; a
-  code block is a `pre` on `bg-surface`, `font-machine`, wrapping), mobile
-  `MessageBodyInline` (nested `Text`, Geist italic faces) and `MessageBodyText` (a
-  code block as its own raised box, `message-code-block`). Text runs keep mentions,
+  code block is a `pre` on `bg-surface`, `font-machine`, wrapping; inline code a
+  `code` on the same surface, `message-inline-code`), mobile
+  `MessageBodyInline` (nested `Text`, Geist italic faces; inline code a mono run on
+  `raised`) and `MessageBodyText` (a code block as its own raised box,
+  `message-code-block`). Text runs keep mentions,
   links, emoji and custom emoji inside any style; inside code nothing applies, and a
   link only in code gets no card, tile or composer preview, a mention there wakes
   no one. The stored text keeps its markers (no wire change); copying a whole
@@ -630,15 +634,30 @@ Things worth knowing before touching it:
   never from the rendered slice. Computing from the slice would put a spurious
   divider and a spurious sender header on the top row of every window.
 - **The initial "open at the newest message" anchor is an effect that re-runs**,
-  not a one-shot latched on a ref. `followOnAppend` only reacts to the message
-  count changing while a scroll container exists, so a conversation whose first
-  page arrives in one go has nothing for it to react to; and React's dev-mode
+  not a one-shot latched on a ref. A conversation whose first page arrives in
+  one go has no append for anything to react to; and React's dev-mode
   double mount re-attaches the scroll element, which rewinds the virtualizer to
   the offset it still believes in. A one-shot anchor loses that race silently.
-- `followOnAppend: "smooth"` follows new messages down **only from the bottom**.
-  Scrolled back through history, an arriving message no longer yanks the
-  viewport away — the Slack/Discord behaviour, and a deliberate change from the
-  unconditional scroll-to-bottom that came before.
+- **Following the newest message is a state, owned by `MessageList` (#2263)**,
+  not the virtualizer's `followOnAppend` (off). `followingRef` is true when the
+  log opens (or `windowEpoch` hands it back to the tail) and is moved only by
+  scroll events (`followingAfterScroll` in `liveAppend.ts`): within
+  `FOLLOW_THRESHOLD_REM` (10rem, `messageWindow.ts`) of the end it follows,
+  further it does not. Content growing below the reader fires no scroll event,
+  so a late reaction row, a link preview, an image or a tall message never ends
+  it; while following, a layout effect on the virtualizer's total size and the
+  timeline re-pins the log to its end, instantly (`scrollToEnd({ behavior:
+  "auto" })`; the new row slides in, the scroll does not glide). The old
+  `followOnAppend: "smooth"` judged "at the end" against one row estimate on
+  every append and glided to the new row's *estimated* height: a row that
+  measured taller left the reader short of the end, past that threshold, and
+  every later message went unfollowed. Arrow-key log navigation and a pending
+  jump hold following off (it is judged again from where the reader is when
+  they end); a reply-quote reveal and an anchored window (#1039) release it; the new-messages button
+  and the reader's own send set it and seek the end (`seekingEndRef`), and the
+  reader's wheel, touch, pointer or key input ends a seek still under way.
+  Scrolled back through history, an arriving message never moves the viewport
+  — the Slack/Discord behaviour. `e2e/message-follow.spec.ts`.
 - While a load-more is in flight the "loading" line sits in the scroll container
   above the window, so the virtualizer's offsets are out by that line's height
   for the duration. It is under one row and the overscan absorbs it; do not
@@ -654,6 +673,20 @@ ordinary one-step move finds its target already rendered) and `revealRow` to
 move the window to a target's index and await the commit, with a cancellation
 hook so an effect that re-runs abandons an in-flight reveal. Nothing else in the
 list may reach into the DOM for a row.
+
+**A jump lands at once, through the virtualizer (#2226).** Permalinks, search
+hits, saved messages and reply quotes all centre their row with `centreRow`
+(`virtualizer.scrollToIndex(i, { align: "center" })`), with the flash showing
+where it landed, as in Slack and Discord. The jump effect is a layout effect, so a
+row already in the overscan is centred before paint. It used to be a native smooth
+`scrollIntoView` from a passive effect, which the virtualizer knew nothing about:
+when a jump opened an anchored window, the target first rendered on the log's
+bottom edge (the old live-tail offset), and the glide started whenever the main
+thread was free, sometimes after the reader looked settled, so it read as the log
+moving on its own. In Modern the virtualizer's size compensation could also cut
+the glide short and leave the target off screen. The flash timer sits in a ref, not
+the effect: claiming the jump re-runs the effect, and a cleanup that cancelled the
+timer left the class on the row (a held tint under reduced motion).
 
 **`olderMessages` is deliberately still uncapped.** Truncating it would be the
 wrong trade — "history is bounded, not flaky" bounds what the *server* retains,
@@ -724,12 +757,13 @@ state (`MessageWindow`) now has two modes:
   widens it; one that lands clear of it replaces it — the old pages are not
   contiguous with the new one, and keeping them would re-create the gap.
 
-Two things `MessageList` does for this mode: `followOnAppend` is **off** while
+Two things `MessageList` does for this mode: following is **off** while
 `hasNewer || isFetchingNewer` (a forward page appending below the window is
 unread history, not an arrival to follow — and the flag clears one commit after
-the last append, exactly as `loadingMore` does, so the rejoining page is not
-followed either), and the `windowEpoch` prop re-runs the open-at-newest effect
-when the parent hands the log back to the tail wholesale.
+the last append, exactly as `loadingMore` does; following then starts again
+only on a scroll near the end, so the rejoining page is not followed either),
+and the `windowEpoch` prop re-runs the open-at-newest effect when the parent
+hands the log back to the tail wholesale.
 
 A jump queued on `messageJumpStore` (a permalink, a saved message) with a
 target this log does not hold is also what triggers the around-read — before
@@ -758,12 +792,13 @@ whole seeded conversation in one page, which is what every other spec wants.
 render, against the last one, with `components/Message/liveAppend.ts`: keys
 appended after the last shared row, minus as many as vanished in the same
 update (a `pending-` stub swapped for its confirmed row is not a second
-arrival). The DOM still shows the previous commit at that point, so "at the
-bottom" is the reader's position before the rows landed. At the bottom those
-rows get `motion-rise` on the virtual row itself (a transform, so its measured
-height holds; `data-arrival="live"` for tests) and the virtualizer's own
-`followOnAppend` follows (`"auto"` under reduced motion). Scrolled up, nothing
-moves and `NewMessagesButton` counts them; reaching the bottom clears it. A
+arrival). It reads the follow state (#2263) as it stood before the rows landed.
+Following, those rows get `motion-rise` on the virtual row itself (a transform,
+so its measured height holds; `data-arrival="live"` for tests) and the follow
+pin takes the log to its end. Scrolled up, nothing moves and
+`NewMessagesButton` counts them (a zero-height sticky strip whose content is
+`items-start`, so `-translate-y-full` lifts the whole button clear of the
+composer); following again by any route clears it. A
 row the reader sent while scrolled up takes them to the end. The initial load,
 an older page, a conversation switch and an anchored window (#1039) never
 classify. Classification is once per timeline (StrictMode renders twice) and

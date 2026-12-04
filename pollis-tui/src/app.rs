@@ -16,7 +16,7 @@ use crate::enroll_flow::{poll_outcome, ApprovalState, EnrollChoice, PinFlow, Pol
 use crate::content;
 use crate::home::{
     is_blank, should_load_older, ComposeTarget, ConvKind, ConvRef, Focus, HomeMode, HomeState,
-    OpenConversation, PromptKind, RowTarget, ThreadView, PREFETCH_MARGIN,
+    InviteRef, OpenConversation, PromptKind, RowTarget, ThreadView, PREFETCH_MARGIN,
 };
 use crate::timeline;
 
@@ -75,6 +75,8 @@ pub enum Action {
     SendMessage,
     /// Accept the given pending DM request (§8 "Accept DM request").
     AcceptDm(String),
+    /// Accept a pending group invite and land in the group (#2218).
+    AcceptInvite(InviteRef),
     /// Submit the active create/invite prompt.
     SubmitPrompt,
     /// Delete one of the user's own messages (after the `y` confirmation).
@@ -147,6 +149,10 @@ pub struct App {
     sync_loop: Option<sync::SyncLoop>,
     /// The last consumed sync round; a refresh tick never issues remote queries itself.
     last_sync_round: u64,
+    /// The sidebar tree was read after a change this app made ([`Self::refresh_tree_after_change`]):
+    /// a sync round that started before then read the tree from before the change, so it does not
+    /// replace it.
+    tree_read_after: Option<std::time::Instant>,
     /// Message pane height in rows, for page scrolling ([`Self::set_msg_viewport`]).
     msg_height: usize,
     /// Message pane width, for keeping the selection on screen.
@@ -182,6 +188,7 @@ impl App {
             approvals: ApprovalState::default(),
             sync_loop: None,
             last_sync_round: 0,
+            tree_read_after: None,
             msg_height: 0,
             msg_width: 80,
             sync_cadence,
@@ -191,6 +198,15 @@ impl App {
     /// The signed-in user's display name, if any (used by the header bar).
     pub fn identity(&self) -> Option<&str> {
         self.profile.as_ref().map(|p| p.username.as_str())
+    }
+
+    /// Whether the sync loop has finished a round the refresh tick has not consumed yet (used by
+    /// the e2e driver).
+    pub fn sync_round_waiting(&self) -> bool {
+        self.sync_loop
+            .as_ref()
+            .and_then(|l| l.snapshot.borrow().as_ref().map(|s| s.round))
+            .is_some_and(|round| round > self.last_sync_round)
     }
 
     /// The signed-in user's id, once verify-otp has run (used by the e2e driver).
@@ -572,7 +588,7 @@ impl App {
             KeyCode::PageUp => self.on_page(true),
             KeyCode::PageDown => self.on_page(false),
             KeyCode::Char('i') => self.begin_compose(),
-            KeyCode::Char('a') => self.begin_accept_dm(),
+            KeyCode::Char('a') => self.begin_accept(),
             KeyCode::Char('g') => self.begin_prompt(PromptKind::NewGroup),
             KeyCode::Char('c') => self.begin_new_channel_prompt(),
             KeyCode::Char('d') => self.begin_prompt(PromptKind::StartDm),
@@ -878,16 +894,22 @@ impl App {
         Some(Action::OpenThread(id))
     }
 
-    /// Accept the selected pending DM request, if the highlighted row is one.
-    fn begin_accept_dm(&mut self) -> Option<Action> {
+    /// Accept the highlighted pending DM request or group invite, if the row is one.
+    fn begin_accept(&mut self) -> Option<Action> {
+        if let Some(invite) = self.home.selected_invite() {
+            self.status = Some(format!("Joining {}…", invite.group_name));
+            return Some(Action::AcceptInvite(invite));
+        }
         match self.home.selected_dm_request() {
             Some(id) => {
                 self.status = Some("Accepting…".to_string());
                 Some(Action::AcceptDm(id))
             }
             None => {
-                self.status =
-                    Some("Highlight a pending request (in Requests) to accept.".to_string());
+                self.status = Some(
+                    "Highlight a pending request (in Requests) or invite (in Invites) to accept."
+                        .to_string(),
+                );
                 None
             }
         }
@@ -1041,6 +1063,10 @@ impl App {
                 None
             }
             RowTarget::Open(conv) => Some(self.begin_open(conv)),
+            RowTarget::Invite(invite) => {
+                self.status = Some(format!("Invited to {} — press a to join.", invite.group_name));
+                None
+            }
             RowTarget::Header => None,
         }
     }
@@ -1172,7 +1198,11 @@ impl App {
                     if snap.round > self.last_sync_round {
                         self.last_sync_round = snap.round;
                         let user_id = self.user_id();
-                        self.home.set_tree(snap.tree.clone(), &user_id);
+                        // #2269: a round already running at an accept would put its older tree
+                        // back until the next round.
+                        if self.tree_read_after.is_none_or(|after| snap.started >= after) {
+                            self.home.set_tree(snap.tree.clone(), &user_id);
+                        }
                         self.refresh_open().await;
                         self.home.refreshes = self.home.refreshes.wrapping_add(1);
                     }
@@ -1182,6 +1212,7 @@ impl App {
             Action::LoadOlder => self.load_open_older().await,
             Action::SendMessage => self.do_send().await,
             Action::AcceptDm(id) => self.do_accept_dm(&id).await,
+            Action::AcceptInvite(invite) => return self.do_accept_invite(invite).await,
             Action::SubmitPrompt => return self.do_submit_prompt().await,
             Action::DeleteMessage(id) => self.do_delete(&id).await,
             Action::OpenThread(id) => self.do_open_thread(&id).await,
@@ -1464,9 +1495,25 @@ impl App {
         match send::accept_dm(&self.state, &user_id, dm_id).await {
             Ok(()) => {
                 self.status = Some("Request accepted.".to_string());
-                self.refresh_tree().await;
+                self.refresh_tree_after_change().await;
             }
             Err(e) => self.status = Some(format!("Couldn't accept request: {e}")),
+        }
+    }
+
+    /// Accept a pending group invite, then refresh the tree and land on the group's first channel.
+    async fn do_accept_invite(&mut self, invite: InviteRef) -> Option<Action> {
+        let user_id = self.user_id();
+        match send::accept_invite(&self.state, &user_id, &invite.id).await {
+            Ok(()) => {
+                self.status = Some(format!("Joined {}.", invite.group_name));
+                self.refresh_tree_after_change().await;
+                self.land_on(&invite.group_id)
+            }
+            Err(e) => {
+                self.status = Some(format!("Couldn't accept invite: {e}"));
+                None
+            }
         }
     }
 
@@ -1508,7 +1555,7 @@ impl App {
             Ok((done, land_on)) => {
                 self.leave_input_mode();
                 self.status = Some(done.to_string());
-                self.refresh_tree().await;
+                self.refresh_tree_after_change().await;
                 if let Some(id) = land_on {
                     return self.land_on(&id);
                 }
@@ -1585,6 +1632,15 @@ impl App {
     }
 
     /// Re-read the tree from the local DB; a failed read keeps the last-good tree.
+    /// [`Self::refresh_tree`] after a change this app just made to it (an accept, a new group,
+    /// channel or DM). A sync round already running read the tree from before the change, and
+    /// consuming it must not put that tree back (#2269, #2279). Not for entering Home: nothing
+    /// changed there, and the first round may bring groups joined by Welcome.
+    async fn refresh_tree_after_change(&mut self) {
+        self.tree_read_after = Some(std::time::Instant::now());
+        self.refresh_tree().await;
+    }
+
     async fn refresh_tree(&mut self) {
         let user_id = self.user_id();
         match data::load_conversations(&self.state, &user_id).await {

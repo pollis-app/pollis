@@ -29,6 +29,18 @@ which wraps the production functions without copying them:
 | `ds_bodies` | the message-path `pollis-api` bodies, `pollis_delivery::messages::check_cursor_stamp` | no panic; an accepted body round-trips unchanged; admitted stamps sort by instant | lenient stamp check |
 | `sealing_order` | `ingest::partition_envelopes` + `into_sealing_order`, on a modelled DS numbering and on raw `CatchUpResponse` JSON | each conversation gets exactly its envelopes in `seq` order; the run is the senders' order; no arrival (older DS) changes nothing | conversation-by-conversation order |
 | `outbox` | the outbox's row transitions on a real local schema | never duplicated, never dropped from the drain, never demoted | unguarded failure mark |
+| `seed_handover` | `commands::seed_handover` (#2314): the id advertisement, `resolve_target`, `unwrap_seed` on mutated genuine v1/v2 wraps and raw bytes | no panic; a tagged id resolves only with its own ML-KEM key served (no silent downgrade); a mutated wrap opens to the genuine seed or not at all | trusts any served ML-KEM key |
+
+Two **differential** targets check the post-quantum primitives against an
+independent implementation, Cryspen's `libcrux-ml-dsa` / `libcrux-ml-kem`
+(linked here only). The RustCrypto crates are pinned with `=` to the root
+`Cargo.lock` versions, and `scripts/fuzz-check.sh` refuses to run if they drift.
+The known-answer side lives in `pollis-pq-kat/`.
+
+| Target | Drives | Property asserted | Mutant |
+|---|---|---|---|
+| `pq_mldsa_diff` | `ml-dsa` (ML-DSA-44) keygen from a seed, deterministic and hedged signing under a fuzzed context, verification of fuzz-edited signatures under fuzz-edited keys | same keys, byte-identical signatures, same accept/reject as libcrux | verifier that checks only the challenge |
+| `pq_mlkem_diff` | `ml-kem` (ML-KEM-768) keygen from a seed, encapsulation, decapsulation of fuzz-edited ciphertexts, fuzz-edited encapsulation keys | same keys, ciphertexts and shared secrets (implicit rejection included), same key-check verdict as libcrux | decapsulation that ignores the ciphertext tail |
 
 The renderer half of the outbox (`pendingMessages.ts`) is TypeScript and out
 of reach here; `frontend/tests/` and `mobile/tests/pending-messages.test.ts` pin it.
@@ -65,7 +77,9 @@ instead of `&&`) and the fuzzer trips the property fast. The committed default i
 **clean** (mutant off) — it calls the real production fn.
 
 ```bash
-# confirm every target's mutant crashes quickly (fails if any is toothless)
+# confirm every target's mutant crashes quickly (fails if any is toothless);
+# each runs until its first crash or its time floor (60 s; 120 s for the
+# stateful targets; FUZZ_TEETH_FLOOR overrides), with no run cap
 FUZZ_MUTANT=1 ./scripts/fuzz-check.sh
 
 # a single mutant, by hand

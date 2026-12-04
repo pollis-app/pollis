@@ -85,6 +85,9 @@
     // Mobile OTA (#1250): a worker var both configs carry (ds-config-manifest.json).
     // Inert here: dev binds no `UPDATES` bucket, so /updates/ answers 404.
     "OTA_CHANNEL": "production",
+    // #2112: new uploads are shared objects (v2, deduplicated). Every client the
+    // policy minimum admits reads v2 references (#2109).
+    "POLLIS_DS_SHARED_ATTACHMENTS": "on",
     // request-otp is OFF on dev (ratelimit.rs `RateLimitConfig::from_env`, `off`
     // = never limits): the mobile e2e suites run iPhone, iPad and Android in
     // parallel from ONE machine and every flow signs up a fresh account, and dev
@@ -126,6 +129,8 @@
     { "binding": "LIVEKIT_API_SECRET", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DS_DEV_LIVEKIT_API_SECRET" },
     { "binding": "LIVEKIT_URL", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DS_DEV_LIVEKIT_URL" },
     { "binding": "LIVEKIT_API_URL", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DS_DEV_LIVEKIT_API_URL" },
+    { "binding": "POLLIS_PSEUDONYM_KEY", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DS_DEV_POLLIS_PSEUDONYM_KEY" },
+    { "binding": "POLLIS_PSEUDONYM_OVERLAP_UNTIL", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DS_DEV_POLLIS_PSEUDONYM_OVERLAP_UNTIL" },
     { "binding": "R2_S3_ENDPOINT", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DS_DEV_R2_S3_ENDPOINT" },
     { "binding": "R2_ACCESS_KEY_ID", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DS_DEV_R2_ACCESS_KEY_ID" },
     { "binding": "R2_SECRET_KEY", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DS_DEV_R2_SECRET_KEY" },

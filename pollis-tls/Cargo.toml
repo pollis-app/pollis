@@ -1,0 +1,42 @@
+[package]
+name = "pollis-tls"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "The one rustls CryptoProvider every Pollis TLS connection uses: rustls's ring provider with the hybrid post-quantum X25519MLKEM768 key-exchange group added in front (#2310). A leaf crate so pollis-core, pollis-relay, pollis-delivery, pollis-libsql-connector and the verifiable-log tools share one source of truth."
+
+[lib]
+name = "pollis_tls"
+path = "src/lib.rs"
+
+# Every dependency is already in the workspace lockfile (#2310 adds no crate):
+# rustls 0.23 on the ring provider, as everywhere else in the tree; ring itself
+# for the system RNG; ml-kem 0.3 is the RustCrypto ML-KEM pollis-core's history
+# transfer and openmls's HPKE already use.
+#
+# Why not the `aws-lc-rs` provider, which ships X25519MLKEM768 itself: it adds a
+# C/assembly build (cmake, NASM on some targets) to every desktop and mobile
+# target, ~2 MB per binary, a second copy of BoringSSL-derived symbols next to
+# libwebrtc's, and two large crates to the cargo-vet exemptions. The hybrid is a
+# concatenation of two primitives already linked (ring's X25519, RustCrypto's
+# ML-KEM-768), so it is built here instead.
+[dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+ring = "0.17"
+# `zeroize`: an in-flight handshake's decapsulation key is wiped when dropped.
+ml-kem = { version = "0.3", default-features = false, features = ["alloc", "zeroize"] }
+zeroize = "1"
+# Mozilla's roots for `webpki_client_config` (ureq callers), the same 1.x line
+# reqwest's `rustls-tls` and pollis-libsql-connector compile in.
+webpki-roots = "1"
+
+[dev-dependencies]
+# `tls12` so the tests can show a 1.2 peer still gets a classical group.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
+
+[lints]
+workspace = true

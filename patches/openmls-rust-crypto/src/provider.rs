@@ -91,6 +91,21 @@ fn aead_mode(aead: HpkeAeadType) -> hpke_types::AeadAlgorithm {
     }
 }
 
+/// Pollis change: ML-DSA signs **hedged** (FIPS 204's default variant), not
+/// deterministically: fresh OS randomness goes into each signature's nonce, so
+/// a fault during signing cannot be compared against a clean signature of the
+/// same message. Verification is unaffected (a hedged signature verifies
+/// exactly like a deterministic one). Falls back to the deterministic variant
+/// only if the OS RNG fails. Mirrors `pollis-core/src/mldsa.rs`.
+#[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+fn sign_ml_dsa<P: ml_dsa::MlDsaParams>(seed: &ml_dsa::Seed, msg: &[u8]) -> ml_dsa::Signature<P> {
+    let key = ml_dsa::SigningKey::<P>::from_seed(seed);
+    let expanded = key.expanded_key();
+    expanded
+        .sign_randomized(msg, &[], &mut ml_dsa::common::getrandom::SysRng)
+        .unwrap_or_else(|_| expanded.sign_deterministic(msg, &[]).expect("the empty context is valid"))
+}
+
 impl OpenMlsCrypto for RustCrypto {
     fn supports(&self, ciphersuite: Ciphersuite) -> Result<(), CryptoError> {
         match ciphersuite {
@@ -412,7 +427,9 @@ impl OpenMlsCrypto for RustCrypto {
                 let encoded_signature: &ml_dsa::EncodedSignature<ml_dsa::MlDsa44> = signature
                     .try_into()
                     .map_err(|_| CryptoError::InvalidLength)?;
-                let key = ml_dsa::VerifyingKey::<ml_dsa::MlDsa44>::decode(encoded_key);
+                let key = verifying_key_cache::get_or_decode(&verifying_key_cache::ML_DSA_44, pk, || {
+                    ml_dsa::VerifyingKey::<ml_dsa::MlDsa44>::decode(encoded_key)
+                });
                 let signature = ml_dsa::Signature::<ml_dsa::MlDsa44>::decode(encoded_signature)
                     .ok_or(CryptoError::InvalidSignature)?;
                 key.verify(data, &signature)
@@ -426,7 +443,9 @@ impl OpenMlsCrypto for RustCrypto {
                 let encoded_signature: &ml_dsa::EncodedSignature<ml_dsa::MlDsa65> = signature
                     .try_into()
                     .map_err(|_| CryptoError::InvalidLength)?;
-                let key = ml_dsa::VerifyingKey::<ml_dsa::MlDsa65>::decode(encoded_key);
+                let key = verifying_key_cache::get_or_decode(&verifying_key_cache::ML_DSA_65, pk, || {
+                    ml_dsa::VerifyingKey::<ml_dsa::MlDsa65>::decode(encoded_key)
+                });
                 let signature = ml_dsa::Signature::<ml_dsa::MlDsa65>::decode(encoded_signature)
                     .ok_or(CryptoError::InvalidSignature)?;
                 key.verify(data, &signature)
@@ -440,7 +459,9 @@ impl OpenMlsCrypto for RustCrypto {
                 let encoded_signature: &ml_dsa::EncodedSignature<ml_dsa::MlDsa87> = signature
                     .try_into()
                     .map_err(|_| CryptoError::InvalidLength)?;
-                let key = ml_dsa::VerifyingKey::<ml_dsa::MlDsa87>::decode(encoded_key);
+                let key = verifying_key_cache::get_or_decode(&verifying_key_cache::ML_DSA_87, pk, || {
+                    ml_dsa::VerifyingKey::<ml_dsa::MlDsa87>::decode(encoded_key)
+                });
                 let signature = ml_dsa::Signature::<ml_dsa::MlDsa87>::decode(encoded_signature)
                     .ok_or(CryptoError::InvalidSignature)?;
                 key.verify(data, &signature)
@@ -478,27 +499,18 @@ impl OpenMlsCrypto for RustCrypto {
             }
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             SignatureScheme::MLDSA44 => {
-                use ml_dsa::Signer;
                 let seed: &ml_dsa::Seed = key.try_into().map_err(|_| CryptoError::InvalidLength)?;
-                let k = ml_dsa::SigningKey::<ml_dsa::MlDsa44>::from_seed(seed);
-                let signature = k.sign(data);
-                Ok(signature.encode().to_vec())
+                Ok(sign_ml_dsa::<ml_dsa::MlDsa44>(seed, data).encode().to_vec())
             }
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             SignatureScheme::MLDSA65 => {
-                use ml_dsa::Signer;
                 let seed: &ml_dsa::Seed = key.try_into().map_err(|_| CryptoError::InvalidLength)?;
-                let k = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(seed);
-                let signature = k.sign(data);
-                Ok(signature.encode().to_vec())
+                Ok(sign_ml_dsa::<ml_dsa::MlDsa65>(seed, data).encode().to_vec())
             }
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             SignatureScheme::MLDSA87 => {
-                use ml_dsa::Signer;
                 let seed: &ml_dsa::Seed = key.try_into().map_err(|_| CryptoError::InvalidLength)?;
-                let k = ml_dsa::SigningKey::<ml_dsa::MlDsa87>::from_seed(seed);
-                let signature = k.sign(data);
-                Ok(signature.encode().to_vec())
+                Ok(sign_ml_dsa::<ml_dsa::MlDsa87>(seed, data).encode().to_vec())
             }
             _ => Err(CryptoError::UnsupportedSignatureScheme),
         }
@@ -716,6 +728,60 @@ pub enum RandError {
     #[error("Unable to collect enough randomness.")]
     NotEnoughRandomness,
 }
+
+/// Decoded ML-DSA verifying keys, keyed by their full encoding (pollis #2159).
+///
+/// `VerifyingKey::decode` re-derives the expanded matrix from ρ, about half the cost of a verify,
+/// and a catch-up verifies the same few senders' keys over and over. A key is a deterministic
+/// function of its encoding, and the whole encoding is the map key, so a lookup can only ever
+/// return the key those exact bytes decode to. Public keys only. The lock is held for the
+/// lookup and the insert, never across a decode or a verify.
+#[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+mod verifying_key_cache {
+    use std::collections::HashMap;
+    use std::sync::{Arc, LazyLock, Mutex};
+
+    /// Entries per scheme before the map is cleared; ~20 KB each (the expanded matrix).
+    pub(crate) const CAP: usize = 64;
+
+    pub(crate) type Cache<K> = LazyLock<Mutex<HashMap<Vec<u8>, Arc<K>>>>;
+
+    pub(crate) static ML_DSA_44: Cache<ml_dsa::VerifyingKey<ml_dsa::MlDsa44>> =
+        LazyLock::new(Default::default);
+    pub(crate) static ML_DSA_65: Cache<ml_dsa::VerifyingKey<ml_dsa::MlDsa65>> =
+        LazyLock::new(Default::default);
+    pub(crate) static ML_DSA_87: Cache<ml_dsa::VerifyingKey<ml_dsa::MlDsa87>> =
+        LazyLock::new(Default::default);
+
+    pub(crate) fn get_or_decode<K>(cache: &Cache<K>, encoded: &[u8], decode: impl FnOnce() -> K) -> Arc<K> {
+        if let Some(key) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(encoded) {
+            return Arc::clone(key);
+        }
+        let key = Arc::new(decode());
+        let mut map = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if map.len() >= CAP {
+            map.clear();
+        }
+        map.insert(encoded.to_vec(), Arc::clone(&key));
+        key
+    }
+
+    pub(crate) fn len<K>(cache: &Cache<K>) -> usize {
+        cache.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+}
+
+/// ML-DSA-44 verifying keys currently cached; for pollis tests (#2159).
+#[doc(hidden)]
+#[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+pub fn ml_dsa_44_verifying_key_cache_len() -> usize {
+    verifying_key_cache::len(&verifying_key_cache::ML_DSA_44)
+}
+
+/// The cap on cached verifying keys per scheme; for pollis tests (#2159).
+#[doc(hidden)]
+#[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+pub const ML_DSA_VERIFYING_KEY_CACHE_CAP: usize = verifying_key_cache::CAP;
 
 #[cfg(test)]
 mod tests {

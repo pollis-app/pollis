@@ -54,6 +54,10 @@
     "replyCount_other": "{{count}} ځوابونه"
   },
   "receipts": {
+    "delivered": "ورسېده",
+    "read": "ولوستل شو",
+    "readAt": "{{time}} ولوستل شو",
+    "readUpTo": "{{name}} تر دې ځایه لوستي دي",
     "readByEveryone": "ټولو لوستی",
     "readByCount_one": "له {{total}} څخه {{count}} لوستی",
     "readByCount_other": "له {{total}} څخه {{count}} لوستی",
@@ -65,7 +69,12 @@
     "unknownAuthor": "نامعلوم",
     "blockedAuthor": "بلاک شوی کارن",
     "blockedBody": "بلاک شوی",
-    "blockedBodyTerminal": "[بلاک شوی]"
+    "blockedBodyTerminal": "[بلاک شوی]",
+    "newMessages_one": "{{count}} نوی پیغام",
+    "newMessages_other": "{{count}} نوي پیغامونه",
+    "newMessagesTerminal_one": "[{{count}} نوی پیغام]",
+    "newMessagesTerminal_other": "[{{count}} نوي پیغامونه]",
+    "newMessagesHint": "تر ټولو نوي پیغام ته لاړ شئ"
   },
   "replyBar": {
     "replyingTo": "<name>{{name}}</name> ته ځواب",

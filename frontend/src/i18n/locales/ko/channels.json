@@ -9,7 +9,7 @@
     "find": "그룹 찾기",
     "loadFailed": "불러오지 못했습니다",
     "loadError": "오류: {{message}}",
-    "joinRequestsPending_other": "대기 중인 가입 요청 {{count}}개"
+    "joinRequestsPending_other": "대기 중인 참여 요청 {{count}}개"
   },
   "group": {
     "notFound": "그룹을 찾을 수 없습니다",
@@ -19,6 +19,7 @@
     "newChannel": "새 채널",
     "inviteMember": "사람 초대",
     "joinRequests": "참여 요청",
+    "bots": "봇",
     "leave": "그룹 나가기",
     "joinVoiceChat": "음성 채팅 참여",
     "inCall_other": "통화 중 {{count}}명"
@@ -152,11 +153,11 @@
     "sendFailed": "초대를 보내지 못했습니다"
   },
   "joinRequests": {
-    "pageTitle": "가입 요청 — {{group}}",
-    "allPageTitle": "가입 요청",
-    "pendingFor": "<accent>{{name}}</accent>에 대한 대기 중인 가입 요청",
+    "pageTitle": "참여 요청 — {{group}}",
+    "allPageTitle": "참여 요청",
+    "pendingFor": "<accent>{{name}}</accent>에 대한 대기 중인 참여 요청",
     "empty": "대기 중인 요청이 없습니다.",
-    "allEmpty": "대기 중인 가입 요청이 없습니다.",
+    "allEmpty": "대기 중인 참여 요청이 없습니다.",
     "approve": "승인",
     "reject": "거부"
   },
@@ -224,15 +225,84 @@
     "failed": "별칭을 초기화하지 못했습니다"
   },
   "bots": {
+    "pageTitle": "봇 — {{group}}",
+    "intro": "봇은 Pollis 서버가 아니라 관리자가 관리하는 머신에서 실행되는 이 그룹의 멤버입니다. 이 그룹에서 받는 모든 메시지를 읽고 채널에 게시할 수 있습니다.",
+    "empty": "아직 봇이 없습니다.",
+    "add": "봇 추가",
+    "capReached": "이 그룹에는 봇이 {{count}}개 있어 한도에 도달했습니다. 다른 봇을 추가하려면 하나를 삭제하세요.",
+    "hostCount_other": "호스트 {{count}}개",
+    "manage": "봇 관리",
+    "adminOnly": "이 그룹의 관리자만 봇을 관리할 수 있습니다.",
+    "notFound": "이 봇은 더 이상 존재하지 않습니다.",
+    "loadFailed": "봇을 불러오지 못했습니다.",
+    "badge": {
+      "label": "봇",
+      "labelTerminal": "[봇]",
+      "managedBy": "{{group}} 관리자가 관리"
+    },
+    "pairing": {
+      "commandLabel": "봇의 머신에서 다음을 실행하세요",
+      "machineNotice": "봇은 해당 머신에서 실행되며 키도 그곳에 보관합니다. 받는 모든 내용을 읽을 수 있으므로 내가 관리하는 머신을 사용하세요.",
+      "codeLabel": "pollis-bot이 표시한 코드"
+    },
+    "create": {
+      "pageTitle": "봇 추가 — {{group}}",
+      "leadTitle": "봇 페어링",
+      "lead": "봇을 실행할 머신에 pollis-bot을 설치한 다음, 그 머신에서 아래 명령을 실행하세요. 출력된 코드를 여기에 입력하세요.",
+      "nameLabel": "봇 이름",
+      "submit": "봇 추가",
+      "submitting": "추가 중…",
+      "failed": "봇을 추가하지 못했습니다."
+    },
+    "addHost": {
+      "pageTitle": "호스트 추가 — {{bot}}",
+      "leadTitle": "호스트 추가",
+      "lead": "두 번째 머신이 있으면 한 대가 중단되어도 {{bot}}이(가) 계속 실행됩니다. 그 머신에 pollis-bot을 설치하고 아래 명령을 실행하면 여기에 입력할 코드가 출력됩니다. 봇의 키는 현재 호스트 중 하나가 전달합니다.",
+      "submit": "호스트 추가",
+      "submitting": "추가 중…",
+      "failed": "호스트를 추가하지 못했습니다."
+    },
+    "detail": {
+      "hostsHeading": "호스트",
+      "hostsDescription": "이 봇이 실행되는 머신입니다. 각 머신은 봇의 키를 보관하며 봇이 받는 내용을 읽을 수 있습니다.",
+      "hostsEmpty": "이 봇에는 호스트가 없습니다.",
+      "lastSeen": "마지막 접속 {{time}}",
+      "neverSeen": "아직 접속 기록 없음",
+      "addHost": "호스트 추가",
+      "recoveryNote": "모든 호스트를 잃으면 봇을 복구할 수 없습니다. 삭제하고 새로 만드세요.",
+      "revoke": "해지",
+      "revokeConfirm": "<name>{{host}}</name>을(를) 해지하시겠습니까?",
+      "revokeConsequence": "해당 머신에서 봇 실행이 중지됩니다. 다른 호스트에서는 계속 실행됩니다.",
+      "revokeLastConsequence": "이 봇의 유일한 호스트입니다. 해지하면 봇을 복구할 수 없으니, 삭제하고 새로 만드세요.",
+      "revokeSubmit": "호스트 해지",
+      "revoking": "해지 중…",
+      "revokeFailed": "호스트를 해지하지 못했습니다.",
+      "deleteHeading": "이 봇 삭제",
+      "deleteDescription": "봇이 그룹에서 나가고 모든 호스트에서 실행이 중지됩니다.",
+      "delete": "봇 삭제"
+    },
+    "delete": {
+      "pageTitle": "봇 삭제",
+      "confirm": "<strong>{{name}}</strong>을(를) 삭제하시겠습니까?",
+      "consequence": "봇이 그룹에서 나가고 모든 호스트에서 실행이 중지됩니다. 이 작업은 되돌릴 수 없습니다.",
+      "submit": "봇 삭제",
+      "submitting": "삭제 중…",
+      "failed": "봇을 삭제하지 못했습니다."
+    },
+    "errors": {
+      "codeMismatch": "코드가 일치하지 않습니다. 봇의 머신에서 다시 확인하고 입력하세요.",
+      "capReached": "이 그룹에는 이미 허용된 최대 수의 봇이 있습니다. 다른 봇을 추가하려면 하나를 삭제하세요.",
+      "requestExpired": "코드가 만료되었습니다. 명령을 다시 실행해 새 코드를 받으세요."
+    },
     "app": {
-      "loadFailed": "이 봇의 App을 불러오지 못했습니다.",
-      "noApp": "호스트가 아직 App을 제공하지 않았습니다. 봇을 App과 함께 시작하면 여기에 표시됩니다.",
+      "loadFailed": "이 봇의 앱을 불러오지 못했습니다.",
+      "noApp": "호스트가 아직 앱을 제공하지 않았습니다. 봇을 앱과 함께 시작하면 여기에 표시됩니다.",
       "notice": {
         "title": "이 봇은 실행 중이 아닙니다",
         "waiting": "관리자님의 승인을 기다리고 있습니다."
       },
       "reasons": {
-        "not_approved": "아직 승인된 App이 없습니다.",
+        "not_approved": "아직 승인된 앱이 없습니다.",
         "hash_mismatch": "호스트가 승인하지 않은 빌드를 실행하고 있습니다.",
         "developer_key_mismatch": "빌드가 승인하지 않은 개발자 키로 서명되었습니다.",
         "build_widens": "새 빌드가 승인한 것보다 더 많은 권한을 요청합니다.",
@@ -244,16 +314,16 @@
         "bad_signature": "승인의 서명이 맞지 않습니다.",
         "transparency_alarm": "승인한 관리자의 키가 공개 키 로그와 일치하지 않습니다.",
         "not_admin": "이 그룹의 관리자가 아닌 사람이 승인했습니다.",
-        "manifest_mismatch": "App이 승인된 것과 일치하지 않습니다.",
-        "widened_grants": "승인이 App이 요청한 것보다 더 많은 권한을 줍니다.",
+        "manifest_mismatch": "앱이 승인된 것과 일치하지 않습니다.",
+        "widened_grants": "승인이 앱이 요청한 것보다 더 많은 권한을 줍니다.",
         "rolled_back": "더 최신 승인 대신 이전 승인이 다시 적용되었습니다.",
         "bad_build_signature": "빌드의 개발자 서명이 맞지 않습니다.",
-        "artifact_unavailable": "호스트가 App을 불러오지 못했습니다.",
+        "artifact_unavailable": "호스트가 앱을 불러오지 못했습니다.",
         "artifact_rolled_back": "머신이 봇이 이미 실행한 것보다 오래된 버전을 제공해서 봇이 계속 거부합니다."
       },
-      "approvedHeading": "승인된 App",
+      "approvedHeading": "승인된 앱",
       "version": "버전 {{version}}",
-      "appHash": "App 해시",
+      "appHash": "앱 해시",
       "developerKey": "개발자 키",
       "source": "출처",
       "approvedBy": "{{name}} 님이 {{date}}에 승인",
@@ -298,7 +368,7 @@
       "anyChannel": "관리자님이 고르는 아무 채널",
       "grants": {
         "heading": "접근 권한",
-        "description": "필요 없는 권한은 빼세요. App이 요청한 것보다 더 많이 받는 일은 없습니다.",
+        "description": "필요 없는 권한은 빼세요. 앱이 요청한 것보다 더 많이 받는 일은 없습니다.",
         "channels": "읽는 채널",
         "noChannels": "이 그룹에는 요청한 채널이 없습니다.",
         "history": "읽을 수 있는 기록 일수 (0~{{max}})",
@@ -332,8 +402,8 @@
         "schedule_decreased": "일정 {{value}}이(가) 덜 자주 실행됨: {{next}}마다, 이전에는 {{previous}}마다"
       },
       "pending": {
-        "firstHeading": "이 App 승인",
-        "firstLead": "봇의 호스트가 이 App을 제공합니다. 관리자가 승인하기 전에는 아무것도 실행되지 않습니다.",
+        "firstHeading": "이 앱 승인",
+        "firstLead": "봇의 호스트가 이 앱을 제공합니다. 관리자가 승인하기 전에는 아무것도 실행되지 않습니다.",
         "updateHeading": "업데이트가 대기 중입니다",
         "updateLead": "호스트가 새 빌드를 제공합니다. 승인하기 전에 변경 사항을 확인하세요.",
         "nothingNew": "새로 요청하는 것이 없습니다.",
@@ -353,7 +423,7 @@
       },
       "errors": {
         "stale": "다른 관리자가 방금 이 봇을 승인했습니다. 승인하기 전에 다시 확인하세요.",
-        "changed": "이 페이지를 연 뒤 App이 바뀌었습니다. 승인하기 전에 다시 확인하세요.",
+        "changed": "이 페이지를 연 뒤 앱이 바뀌었습니다. 승인하기 전에 다시 확인하세요.",
         "failed": "승인을 저장하지 못했습니다."
       },
       "commandKinds": {
@@ -362,5 +432,40 @@
       },
       "runningAutoUpdated": "버전 {{version}} 실행 중, 승인된 출처에서 자동으로 업데이트됨"
     }
+  },
+  "categories": {
+    "newCategory": "새 카테고리",
+    "newChannel": "새 채널",
+    "nameLabel": "카테고리 이름",
+    "namePlaceholder": "카테고리 이름",
+    "create": "만들기",
+    "creating": "만드는 중…",
+    "rename": "이름 변경",
+    "renaming": "저장 중…",
+    "renameCategory": "카테고리 이름 변경",
+    "deleteCategory": "카테고리 삭제",
+    "deleteQuestion": "{{name}}을(를) 삭제하시겠습니까?",
+    "deleteConsequence_other": "채널 {{count}}개가 그룹 맨 위로 이동합니다.",
+    "deleteConsequenceEmpty": "이 카테고리에는 채널이 없습니다.",
+    "delete": "삭제",
+    "deleting": "삭제 중…",
+    "expand": "{{name}} 펼치기",
+    "collapse": "{{name}} 접기",
+    "options": "{{name}} 옵션",
+    "newChannelIn": "{{name}}에 새 채널",
+    "createIn": "{{name}}의 맨 아래에 추가됩니다.",
+    "addToGroup": "{{name}}에 추가",
+    "unread_other": "{{name}}, 읽지 않은 메시지 {{count}}개",
+    "move": "{{name}} 이동",
+    "moveUp": "위로 이동",
+    "moveDown": "아래로 이동",
+    "edit": "편집",
+    "editChannels": "채널 편집",
+    "done": "완료",
+    "editHint": "핸들을 끌어 순서를 바꾸세요. 채널은 어느 카테고리에나 넣을 수 있습니다.",
+    "createFailed": "카테고리를 만들지 못했습니다.",
+    "renameFailed": "카테고리 이름을 변경하지 못했습니다.",
+    "deleteFailed": "카테고리를 삭제하지 못했습니다.",
+    "moveFailed": "이동하지 못했습니다. 목록이 원래대로 돌아갔습니다."
   }
 }

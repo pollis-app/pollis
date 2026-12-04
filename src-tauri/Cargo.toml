@@ -223,6 +223,19 @@ sha2 = "0.10"
 rand = "0.8"
 chrono = "0.4"
 soak-reqwest = { package = "reqwest", version = "0.12", default-features = false, features = ["rustls-tls"] }
+# The verified-update e2e (#2315, tests/verified_update.rs): signs local update
+# artifacts the way `tauri signer sign` does (minisign = Ed25519 over a BLAKE2b-512
+# prehash), packs a macOS `.app.tar.gz` for the updater to install, and builds and
+# serves a local binaries transparency log with the real builder and server. All
+# already in the graph at these versions.
+ed25519-dalek = "2.1"
+blake2 = "0.10"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+tar = "0.4"
+ml-dsa = { version = "0.1", default-features = false, features = ["alloc"] }
+verifiable-log = { path = "../verifiable-log" }
+verifiable-log-builder = { path = "../verifiable-log-builder", default-features = false }
+verifiable-log-serve = { path = "../verifiable-log-serve" }
 
 [target.'cfg(unix)'.dependencies]
 # setrlimit(RLIMIT_NOFILE, ...) at startup so we don't hit the macOS default
@@ -247,6 +260,12 @@ arboard = { version = "3", features = ["wayland-data-control"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 cocoa = "0.26"
 objc = "0.2.7"
+
+# objc 0.2's `msg_send!` (used with `cocoa` above) expands to a
+# `cfg(feature = "cargo-clippy")` that this crate has no feature for; declare it
+# so the macOS build stays clean under `-D warnings`.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("cargo-clippy"))'] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Registry", "Win32_Storage_FileSystem", "Win32_System_IO"] }

@@ -22,16 +22,16 @@ const STALE: &str = pollis_delivery::messages::DEFAULT_WATERMARK_STALE_MODIFIER;
 async fn fresh() -> common::TempDb {
     let db = common::TempDb::open("db.db").await;
     let conn = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     // Channel `c1` of group `g1`: alice (a1) and bob (b1); mallory is not a member.
     conn.execute_batch(
         "INSERT INTO conversation (id, kind) VALUES ('c1', 'channel');
          INSERT INTO channels (id, group_id, name) VALUES ('c1', 'g1', 'chan');
          INSERT INTO group_member (group_id, user_id, role) VALUES ('g1', 'alice', 'admin');
          INSERT INTO group_member (group_id, user_id) VALUES ('g1', 'bob');
-         INSERT INTO user_device (user_id, device_id) VALUES ('alice', 'a1');
-         INSERT INTO user_device (user_id, device_id) VALUES ('bob', 'b1');
-         INSERT INTO user_device (user_id, device_id) VALUES ('mallory', 'm1');",
+         INSERT INTO user_device (user_id, device_id, mls_signature_pub) VALUES ('alice', 'a1', x'01');
+         INSERT INTO user_device (user_id, device_id, mls_signature_pub) VALUES ('bob', 'b1', x'01');
+         INSERT INTO user_device (user_id, device_id, mls_signature_pub) VALUES ('mallory', 'm1', x'01');",
     )
     .await
     .unwrap();

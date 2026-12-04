@@ -5,6 +5,10 @@ use std::sync::Arc;
 use crate::error::Result;
 use crate::state::AppState;
 
+/// The one batched store both the per-epoch hook and the pre-merge sweep use (#2174).
+pub(in crate::commands::messages) mod epoch_store;
+use epoch_store::{store_epoch_run, EpochStore, RunEnvelope, RunSite};
+
 /// One row from `message_envelope`:
 /// `(id, sender_id, ciphertext, reply_to_id, target_message_id, sent_at, type, seq)`.
 ///
@@ -46,7 +50,7 @@ struct ConvIngest {
     newly_delivered: Vec<String>,
 }
 
-/// What one [`decrypt_and_persist_one`] attempt came to (#1312).
+/// What one [`open_and_persist`] attempt came to (#1312).
 #[derive(Debug, PartialEq, Eq)]
 enum Ingested {
     /// Opened — or already held, or nothing to open. Carries the message id
@@ -164,29 +168,13 @@ pub async fn ingest_channel_envelopes_inner(
     user_id: &str,
     channel_id: &str,
 ) -> Result<()> {
-    let device_id = state.device_id.lock().await.clone();
-    // Drain welcomes first so a just-joined member has a local group. It runs alongside the
-    // group lookup, which it does not depend on (#1610).
-    let welcomes = async {
-        if let Some(ref did) = device_id {
-            if let Err(e) = crate::commands::mls::poll_mls_welcomes_inner(state, user_id, did).await {
-                crate::diag!("[ingest] poll_mls_welcomes for channel {channel_id}: {e}");
-            }
-        }
-    };
+    // Welcomes are drained by the catch-up itself when its read says one is pending (#2160).
     let mls_group_id = match cached_channel_group(channel_id) {
         // Known: the catch-up below checks membership itself, so no lookup is needed.
-        Some(group) => {
-            welcomes.await;
-            group
-        }
+        Some(group) => group,
         None => {
             // One round trip resolves the group and membership; unauthorized falls back to local.
-            let (resolved, ()) = tokio::join!(
-                crate::commands::ds_reads::catch_up(state, channel_id, false, false),
-                welcomes,
-            );
-            let resolved = resolved?;
+            let resolved = crate::commands::ds_reads::catch_up(state, channel_id, false, false).await?;
             if !resolved.authorized {
                 return Ok(());
             }
@@ -215,6 +203,22 @@ pub(crate) fn cached_channel_group(channel_id: &str) -> Option<String> {
         .cloned()
 }
 
+/// Test-only: what this process remembers as `channel_id`'s group, or set it to `group`, so
+/// flows can poison the cache and prove a reader recovers (#2166).
+#[cfg(feature = "test-harness")]
+pub fn test_channel_group(channel_id: &str, group: Option<&str>) -> Option<String> {
+    if let Some(g) = group {
+        remember_channel_group(channel_id, g);
+    }
+    cached_channel_group(channel_id)
+}
+
+/// Drop `channel_id`'s remembered group, after it led a reader to a key that did not fit
+/// (#2166): the next lookup asks the DS again.
+pub(crate) fn forget_channel_group(channel_id: &str) {
+    CHANNEL_GROUPS.lock().unwrap_or_else(|p| p.into_inner()).remove(channel_id);
+}
+
 pub(crate) fn remember_channel_group(channel_id: &str, mls_group_id: &str) {
     // An empty id is the DS not resolving it; never cache that.
     if mls_group_id.is_empty() {
@@ -241,55 +245,86 @@ pub(crate) fn remember_channel_group(channel_id: &str, mls_group_id: &str) {
 ///       decrypt (any conversation) envelopes whose MLS epoch == the new epoch
 /// ```
 /// Each envelope's epoch is parsed, not inferred; the replay runs even with zero envelopes (#371).
-// Not `async`: it returns the shared body's future itself, so this entry point adds no layer to
-// the futures of its many callers (a whole send's future is near the compiler's depth limit
-// for proving it `Send` in hosts such as pollis-bot).
+// Not `async`: it returns the shared body's future (mapped) itself, so this entry point adds no
+// async layer to the futures of its many callers (a whole send's future is near the compiler's
+// depth limit for proving it `Send` in hosts such as pollis-bot).
 pub fn catch_up_mls_group_interleaved<'a>(
     state: &'a Arc<AppState>,
     mls_group_id: &'a str,
     user_id: &'a str,
 ) -> impl std::future::Future<Output = Result<()>> + 'a {
-    catch_up_interleaved(state, mls_group_id, user_id, None)
+    use futures_util::FutureExt as _;
+    catch_up_interleaved(state, mls_group_id, user_id).map(|r| r.map(|_| ()))
 }
 
-/// A catch-up read made before a seal (#2141), with the [`PassClock`] reading and the
-/// [`ReadMark`] taken before it.
-///
-/// [`PassClock`]: super::ingest_guard::PassClock
-/// [`ReadMark`]: super::ingest_guard::ReadMark
-pub struct PrefetchedCatchUp {
-    pub response: pollis_api::directory::CatchUpResponse,
-    pub clock: Option<u64>,
-    /// The catch-up requests this read answers for: those made before it was sent.
-    pub mark: super::ingest_guard::ReadMark,
+/// What a catch-up pass's own read said about its conversation (#2160), for a caller that seals
+/// next: the same request as the envelopes, read after this caller asked and after any Welcome
+/// drain it needed, so fresh for this seal.
+#[derive(Debug, Clone)]
+pub struct ConversationMeta {
+    pub authorized: bool,
+    pub kind: pollis_api::directory::ConversationKind,
+    /// The membership version the pre-seal check compares (#1874).
+    pub membership_version: Option<i64>,
+    pub dm: Option<pollis_api::directory::DmChannelWire>,
+    /// A DM's block state (`None` from a DS that predates it: the caller asks separately).
+    pub blocked: Option<bool>,
 }
 
-/// [`catch_up_mls_group_interleaved`] applying `fetched` instead of reading again (#2141): one
-/// read per send, edit or delete instead of two. Applied exactly as a fresh read would be, in
-/// the same place in the sequence (after the Welcome poll, before the seal), under the same
-/// single-flight. Used only if no catch-up pass and no Welcome changed this device's MLS state
-/// since it was read; otherwise the pass reads afresh, as it always did. Its best-effort tail
-/// (watermarks, delivery receipts) goes on in the background, off the seal's path.
+impl ConversationMeta {
+    pub(crate) fn of(resp: &pollis_api::directory::CatchUpResponse) -> Self {
+        Self {
+            authorized: resp.authorized,
+            kind: resp.kind,
+            membership_version: resp.membership_version,
+            dm: resp.dm.clone(),
+            blocked: resp.blocked,
+        }
+    }
+}
+
+/// [`catch_up_mls_group_interleaved`] for a caller that seals next (send, edit, delete; #2160):
+/// the same catch-up, handing back what its pass read about the conversation. `None` when this
+/// caller's request was answered by a pass another caller ran (or one that applied a push
+/// prefetch, which asks none of it): the caller then reads the metadata itself
+/// ([`catch_up_for_seal`](crate::commands::ds_reads::catch_up_for_seal)), as it always did.
 ///
 /// Returned type-erased: it sits inside every send, edit and delete, and hosts that await a
 /// whole send (pollis-bot) otherwise hit the compiler's depth limit proving that future `Send`.
-pub fn catch_up_mls_group_interleaved_from<'a>(
+pub fn catch_up_mls_group_before_seal<'a>(
     state: &'a Arc<AppState>,
     mls_group_id: &'a str,
     user_id: &'a str,
-    fetched: PrefetchedCatchUp,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
-    Box::pin(catch_up_interleaved(state, mls_group_id, user_id, Some(fetched)))
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Option<ConversationMeta>>> + Send + 'a>> {
+    Box::pin(catch_up_interleaved(state, mls_group_id, user_id))
 }
 
+/// What one catch-up pass came to.
+enum PassOutcome {
+    /// Its read says something is pending for this device (a Welcome, a KeyPackage refill, or
+    /// a DS that cannot say): nothing was applied, and the caller drains, then runs a pass that
+    /// reads again (#2160).
+    DrainFirst,
+    /// Replayed and stored; with the metadata its own read carried, if it read for itself.
+    Done(Option<ConversationMeta>),
+}
+
+/// THE catch-up rule every caller follows (#2160): send, edit, delete, channel and DM ingest,
+/// the sweep, the realtime wake and the push fetch all reach a group's replay through here.
+///
+/// 1. A pass reads once (envelopes, head, metadata, what is pending for this device, carrying
+///    the owed cursors).
+/// 2. If that read says a Welcome or a KeyPackage refill is pending (or cannot say), the pass
+///    applies nothing; the drain runs here, holding nothing, and a second pass reads again.
+///    The drain thus always finishes before the replay and before any seal that follows, as
+///    when every caller drained first; when nothing is pending it costs no round trip.
+/// 3. A pass that started without the group joins only; one more pass shows what it holds
+///    (#1571).
 async fn catch_up_interleaved(
     state: &Arc<AppState>,
     mls_group_id: &str,
     user_id: &str,
-    fetched: Option<PrefetchedCatchUp>,
-) -> Result<()> {
-    // Taken by the first pass this call runs, if it is still current then.
-    let fetched = std::sync::Mutex::new(fetched);
+) -> Result<Option<ConversationMeta>> {
     let held = |state: &Arc<AppState>| {
         let state = state.clone();
         let id = mls_group_id.to_string();
@@ -300,20 +335,38 @@ async fn catch_up_interleaved(
                 .is_some_and(|db| crate::commands::mls::has_local_group(db.conn(), &id))
         }
     };
-    let held_before = held(state).await;
+    // Where a drain may not run (inside a pass or a drain), a pass never asks for one: that
+    // caller's enclosing catch-up or drain does it, as it always did.
+    let may_drain = crate::commands::mls::welcome_drain_may_run_here();
+    let mut held_before = held(state).await;
     // Boxed: the largest future on the receive path (#1571 overflowed a test stack).
     // Single-flight per group (#1629): an overlapping pass would open the same envelopes again.
     let flights = &state.catch_up_flights;
-    let once = |mark| {
-        let prefetched = fetched.lock().unwrap_or_else(|e| e.into_inner()).take();
-        Box::pin(catch_up_once(state, mls_group_id, user_id, prefetched, mark))
-    };
-    super::ingest_guard::coalesced(flights, mls_group_id, once).await?;
+    let once = |mark, ask_drain| Box::pin(catch_up_once(state, mls_group_id, user_id, mark, ask_drain));
+    let mut meta = None;
+    match super::ingest_guard::coalesced(flights, mls_group_id, |m| once(m, may_drain)).await? {
+        Some(PassOutcome::DrainFirst) => {
+            drain_welcomes_now(state, user_id).await;
+            // The drain may have brought the group: the pass below starts with it.
+            held_before = held(state).await;
+            if let Some(PassOutcome::Done(m)) =
+                super::ingest_guard::coalesced(flights, mls_group_id, |m| once(m, false)).await?
+            {
+                meta = m;
+            }
+        }
+        Some(PassOutcome::Done(m)) => meta = m,
+        None => {}
+    }
     // A Welcome poll the pass owed (no group, no GroupInfo, #832) runs now that it holds nothing.
     Box::pin(crate::commands::mls::drain_owed_welcomes(state, user_id)).await;
     // A pass that started with no group could only join; run one more pass now (#1571) to show what it holds.
     if !held_before && held(state).await {
-        super::ingest_guard::coalesced(flights, mls_group_id, once).await?;
+        if let Some(PassOutcome::Done(Some(m))) =
+            super::ingest_guard::coalesced(flights, mls_group_id, |m| once(m, false)).await?
+        {
+            meta = Some(m);
+        }
         // A just-joined device runs the re-add backstop once (#1571). Boxed: reconcile can re-enter this catch-up.
         if let Err(e) = Box::pin(crate::commands::mls::reconcile_backstop_one(
             state,
@@ -325,37 +378,51 @@ async fn catch_up_interleaved(
             crate::diag!("[mls-backstop] after joining {mls_group_id}: {e}");
         }
     }
-    Ok(())
+    Ok(meta)
+}
+
+/// The drain a pass asked for ([`PassOutcome::DrainFirst`]): the poll is owed, and the one
+/// owed-poll drain runs it (`mls::drain_owed_welcomes`, single-flight per process), so passes
+/// that ask at once (the sweep's concurrent catch-ups) share one drain whose fetch was made
+/// after each of them asked, instead of each draining. Failures are logged there; the catch-up
+/// goes ahead, as it always did after a failed drain.
+///
+/// Type-erased: a drain replays the groups its Welcomes replace through this same catch-up.
+fn drain_welcomes_now<'a>(
+    state: &'a Arc<AppState>,
+    user_id: &'a str,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+    Box::pin(async move {
+        state
+            .welcome_poll_owed
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::commands::mls::drain_owed_welcomes(state, user_id).await;
+    })
 }
 
 /// One catch-up pass. `mark` is what a read this pass sends itself answers for; the pass returns
-/// the mark of the read it applied, which is older when it applied one made before it began.
+/// the mark of the read it applied, which is older when it applied one made before it began,
+/// and [`ReadMark::NONE`](super::ingest_guard::ReadMark::NONE) when it applied none.
 async fn catch_up_once(
     state: &Arc<AppState>,
     mls_group_id: &str,
     user_id: &str,
-    prefetched: Option<PrefetchedCatchUp>,
     mark: super::ingest_guard::ReadMark,
-) -> Result<super::ingest_guard::ReadMark> {
-    // A read made before the seal is this pass's read when nothing moved since (#2141).
-    let current = prefetched.filter(|p| {
-        state.catch_up_clock.unchanged_since(p.clock)
-            && p.response.authorized
-            && p.response.head.is_some()
-            && p.response.mls_group_id == mls_group_id
-    });
-    let _pass = state.catch_up_clock.pass();
-    let detach_tail = current.is_some();
-    // One request lists the bound conversations and their envelopes past each watermark (#875, #987).
-    // A read made before the pass (a seal's, or a push fetch's) answers only for what was asked
-    // before it was sent; its own mark says so.
-    let (resolved, read) = match current {
-        Some(p) => (p.response, p.mark),
-        None => crate::commands::ds_reads::catch_up_envelopes(state, mls_group_id, mark).await?,
-    };
+    ask_drain: bool,
+) -> Result<(super::ingest_guard::ReadMark, PassOutcome)> {
+    // One request lists the bound conversations and their envelopes past each watermark (#875,
+    // #987), with everything else the pass and a seal after it need (#2160). A push fetch's
+    // prefetch answers only for what was asked before it was sent; its own mark says so.
+    let crate::commands::ds_reads::PassRead { response: resolved, mark: read, fresh } =
+        crate::commands::ds_reads::catch_up_envelopes(state, mls_group_id, mark).await?;
+    let meta = fresh.then(|| ConversationMeta::of(&resolved));
     if !resolved.authorized {
         // Not a member (any more): nothing to do.
-        return Ok(read);
+        return Ok((read, PassOutcome::Done(meta)));
+    }
+    // Something pending for this device (#2160): drain first, then read again.
+    if ask_drain && crate::commands::mls::welcome_drain_wanted(resolved.pending.as_ref()) {
+        return Ok((super::ingest_guard::ReadMark::NONE, PassOutcome::DrainFirst));
     }
     let is_dm = resolved.kind == pollis_api::directory::ConversationKind::Dm;
     // The log head the DS read BEFORE it scanned the envelopes (#1041): the
@@ -366,6 +433,12 @@ async fn catch_up_once(
             generation: h.generation,
             epoch: h.epoch.max(0) as u64,
         });
+    // The GroupInfo's position, read with the head (#2160).
+    let group_info_head = resolved
+        .group_info_head
+        .map(|h| (h.generation, h.epoch.max(0) as u64));
+    // A DS that predates carried cursors (#2160): this pass posts what is owed itself, as before.
+    let post_cursors = resolved.advanced.is_none();
 
     let device_id = state.device_id.lock().await.clone();
 
@@ -380,6 +453,7 @@ async fn catch_up_once(
         &arrival,
         is_dm,
         bound,
+        group_info_head,
     )
     .await?;
 
@@ -391,25 +465,25 @@ async fn catch_up_once(
         results.iter().map(|r| (r.conversation_id.as_str(), r.newly_delivered.as_slice())),
     );
 
-    // Advance each watermark via the DS (best-effort). Envelope GC runs server-side (#689).
-    // Independent posts, so they and the receipts go out together (#1610).
-    let watermark_bodies: Vec<pollis_api::messages::WatermarkBody> = results
+    // Each cursor is owed to the DS (#2160), in the database the rows it covers went into; the
+    // next request carries it (`owed_cursor`). Envelope GC runs server-side (#689).
+    let cursors: Vec<(String, i64, String)> = results
         .iter()
         .filter_map(|res| {
-            let (Some((seq, sent_at)), Some(did)) = (res.watermark.as_ref(), device_id.as_ref()) else {
-                return None;
-            };
-            Some(pollis_api::messages::WatermarkBody {
-                conversation_id: res.conversation_id.clone(),
-                user_id: Some(user_id.to_string()),
-                device_id: did.clone(),
-                // The cursor (#1087). `last_fetched_at` rides along for the
-                // legacy column only; delivery and retention read `last_seq`.
-                last_seq: Some(*seq),
-                last_fetched_at: sent_at.clone(),
-            })
+            let (seq, sent_at) = res.watermark.as_ref()?;
+            // `last_fetched_at` rides along for the legacy column only; delivery and retention
+            // read `last_seq` (#1087).
+            Some((res.conversation_id.clone(), *seq, sent_at.clone()))
         })
         .collect();
+    if let (Some(did), false) = (device_id.as_ref(), cursors.is_empty()) {
+        let guard = state.local_db.lock().await;
+        if let Some(db) = guard.as_ref() {
+            if let Err(e) = super::owed_cursor::owe(db.conn(), did, &cursors) {
+                crate::diag!("[watermark] catch_up_group: cursors for {mls_group_id} not owed (refetched, then owed): {e}");
+            }
+        }
+    }
     // Delivery receipts (#857): what each conversation owes, this pass's and any earlier, through
     // the one receipt drain, which re-checks the gates.
     let delivered: Vec<(String, Vec<String>)> = if is_dm {
@@ -420,30 +494,26 @@ async fn catch_up_once(
     } else {
         Vec::new()
     };
+    if delivered.is_empty() && (!post_cursors || cursors.is_empty()) {
+        return Ok((read, PassOutcome::Done(meta)));
+    }
     let tail_state = Arc::clone(state);
     let tail_user = user_id.to_string();
     let tail = async move {
         let state = &tail_state;
-        let watermarks = futures_util::future::join_all(watermark_bodies.iter().map(|body| async move {
-            if let Err(e) = crate::commands::mls::ds_post_ok(state, body).await {
-                crate::diag!(
-                    "[watermark] catch_up_group: DS advance failed for {}: {e}",
-                    body.conversation_id
-                );
+        let cursors = async {
+            if post_cursors {
+                super::owed_cursor::post_unacknowledged(state, &tail_user).await;
             }
-        }));
+        };
         let receipts = super::receipts::send_owed(state, &tail_user, &delivered);
-        tokio::join!(watermarks, receipts);
+        tokio::join!(cursors, receipts);
     };
     // Everything above is stored; a push fetch posts its notification without waiting for
-    // this (#1804), and neither does a seal (#2141). Anywhere else it runs inline, as before.
-    if detach_tail {
-        state.spawn_background(tail);
-    } else {
-        crate::notify::scope::defer_or_run(tail).await;
-    }
+    // this (#1804). Anywhere else it runs inline, as before.
+    crate::notify::scope::defer_or_run(tail).await;
 
-    Ok(read)
+    Ok((read, PassOutcome::Done(meta)))
 }
 
 /// Bucket one catch-up's envelopes per bound conversation, in the order the
@@ -499,6 +569,25 @@ pub(super) fn into_sealing_order(run: &mut [(usize, usize)], arrival: &[Vec<Opti
     run.sort_by_key(|&(ci, ei)| arrival.get(ci).and_then(|a| a.get(ei)).copied().flatten());
 }
 
+/// An epoch's run, in its order, as [`store_epoch_run`] takes it. An index without decoded bytes
+/// (none by construction) is left out.
+fn run_envelopes<'a>(
+    run: &[(usize, usize)],
+    per_conv: &'a [(String, Vec<EnvelopeRow>)],
+    decoded: &'a HashMap<(usize, usize), Vec<u8>>,
+) -> Vec<RunEnvelope<'a>> {
+    run.iter()
+        .filter_map(|&(ci, ei)| {
+            decoded.get(&(ci, ei)).map(|bytes| RunEnvelope {
+                at: (ci, ei),
+                conversation_id: per_conv[ci].0.as_str(),
+                env: &per_conv[ci].1[ei],
+                bytes,
+            })
+        })
+        .collect()
+}
+
 /// What the committer's sweep ([`sweep_current_epoch`]) persisted, handed back
 /// so the receipts it owes are sent only once the won commit is merged.
 pub(crate) struct SweptEnvelopes {
@@ -551,12 +640,13 @@ pub(crate) async fn sweep_current_epoch(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
     let conn = db.conn();
-    let Ok(mut decryptor) = crate::commands::mls::MlsDecryptor::open(conn, mls_group_id) else {
+    // The epoch the staged commit leaves. The run's own load (inside its transaction) decrypts.
+    let Ok(at) = crate::commands::mls::MlsDecryptor::open(conn, mls_group_id).map(|d| d.lineage())
+    else {
         return Ok(swept);
     };
-    let at = decryptor.lineage();
     // Every conversation's envelopes sealed at `at`, decrypted as ONE run in the
     // order they were sealed — the catch-up hook's rule (`into_sealing_order`).
     let mut run: Vec<(usize, usize)> = Vec::new();
@@ -581,17 +671,25 @@ pub(crate) async fn sweep_current_epoch(
         }
     }
     into_sealing_order(&mut run, &arrival);
-    let mut delivered_per_conv: Vec<Vec<String>> = vec![Vec::new(); per_conv.len()];
-    for (ci, ei) in run {
-        let Some(bytes) = decoded.get(&(ci, ei)) else {
-            continue;
-        };
-        let (cid, envs) = &per_conv[ci];
-        if let Ingested::Opened(Some(id)) =
-            decrypt_and_persist_one(conn, &mut decryptor, cid, &envs[ei], bytes, user_id, is_dm)
-        {
-            delivered_per_conv[ci].push(id);
+    let items = run_envelopes(&run, &per_conv, &decoded);
+    let stored = match store_epoch_run(conn, mls_group_id, &items, user_id, is_dm, RunSite::PreMergeSweep)
+    {
+        EpochStore::Stored(stored) => stored,
+        // As before #2174: nothing to sweep with.
+        EpochStore::Unreadable | EpochStore::NoGroup => return Ok(swept),
+        // The commit stays staged (`sweep_before_merge`), so its epoch's keys stay until a pass
+        // has stored every envelope sealed at it.
+        EpochStore::Held(_) => {
+            return Err(crate::error::Error::Other(anyhow::anyhow!(
+                "pre-merge sweep of {mls_group_id}: envelopes sealed at ({}, {}) could not be stored",
+                at.0,
+                at.1
+            )))
         }
+    };
+    let mut delivered_per_conv: Vec<Vec<String>> = vec![Vec::new(); per_conv.len()];
+    for ((ci, _), id) in stored.into_parts().0 {
+        delivered_per_conv[ci].push(id);
     }
     for ((cid, _), delivered) in per_conv.iter().zip(delivered_per_conv) {
         if !delivered.is_empty() {
@@ -614,6 +712,8 @@ pub(crate) async fn sweep_current_epoch(
 /// watermark each conversation may independently advance to.
 ///
 /// Each watermark stops strictly before the first envelope needing a retry (epoch beyond `max_fired_epoch`).
+// The pass's read and the replay's two bounds, each its own input.
+#[allow(clippy::too_many_arguments)]
 async fn ingest_group_envelopes_interleaved(
     state: &Arc<AppState>,
     user_id: &str,
@@ -627,6 +727,8 @@ async fn ingest_group_envelopes_interleaved(
     // The log head read before the envelope fetch (#1041); the replay stops
     // short of it. `None` replays to head.
     bound: Option<crate::commands::mls::ReplayBound>,
+    // The published GroupInfo's position, read with `bound` (#2160).
+    group_info_head: Option<(i64, u64)>,
 ) -> Result<Vec<ConvIngest>> {
     // Index message/edit envelopes by `(generation, epoch)` (not epoch alone, #454 P4) for the per-epoch hook.
     let mut by_epoch: HashMap<(i64, u64), Vec<(usize, usize)>> = HashMap::new();
@@ -677,61 +779,59 @@ async fn ingest_group_envelopes_interleaved(
     let mut newly_delivered: Vec<Vec<String>> = vec![Vec::new(); per_conv.len()];
     {
         let mut on_epoch = |conn: &rusqlite::Connection, generation: i64, epoch: u64| {
+            use crate::commands::mls::EpochFlow;
             // Lexicographic on `(generation, epoch)`: a successor lineage restarts
             // at epoch 0, numerically BELOW the retired lineage's last epoch, so a
             // scalar max would run backwards across a migration.
             let key = (generation, epoch);
-            // One group load per epoch run (#875), valid because every envelope here shares the epoch's key schedule.
-            let opened = by_epoch
-                .get(&key)
-                .map(|indices| (indices, crate::commands::mls::MlsDecryptor::open(conn, mls_group_id)));
-            // Rows that cannot be read (#2158): the epoch is not reached, so no cursor passes
-            // these envelopes and no placeholder is written for them.
-            if let Some((_, Err(crate::commands::mls::NoDecryptor::Unreadable))) = &opened {
-                crate::diag!(
-                    "[ingest] {mls_group_id}: the group at ({generation}, {epoch}) cannot be read \
-                     — holding its envelopes"
-                );
-                return;
-            }
-            max_fired_epoch = Some(max_fired_epoch.map_or(key, |m| m.max(key)));
-            first_fired_epoch.get_or_insert(key);
-            fired.insert(key);
-            if let Some((indices, opened)) = opened {
-                let mut decryptor = match opened {
-                    Ok(decryptor) => decryptor,
-                    // No local group: the epoch counts as reached and these record as failed (#1312).
-                    Err(_) => {
-                        let why = crate::commands::mls::DecryptFailure::no_local_group();
-                        failed.extend(indices.iter().map(|&at| (at, why)));
-                        return;
-                    }
-                };
-                for &(ci, ei) in indices {
-                    // Present for every index in `by_epoch` by construction.
-                    let Some(bytes) = decoded.get(&(ci, ei)) else {
-                        continue;
-                    };
-                    match decrypt_and_persist_one(
-                        conn,
-                        &mut decryptor,
-                        &per_conv[ci].0,
-                        &per_conv[ci].1[ei],
-                        bytes,
-                        user_id,
-                        is_dm,
-                    ) {
-                        Ingested::Opened(Some(delivered_id)) => {
-                            newly_delivered[ci].push(delivered_id);
-                        }
-                        Ingested::Opened(None) => {}
-                        Ingested::Failed(why) => {
-                            failed.insert((ci, ei), why);
-                        }
-                    }
+            let mut reached = |key: (i64, u64)| {
+                max_fired_epoch = Some(max_fired_epoch.map_or(key, |m| m.max(key)));
+                first_fired_epoch.get_or_insert(key);
+                fired.insert(key);
+            };
+            let Some(indices) = by_epoch.get(&key) else {
+                reached(key);
+                return EpochFlow::Continue;
+            };
+            // One group load per chunk of the epoch's run (#875, #2174), valid because every
+            // envelope here shares the epoch's key schedule.
+            let items = run_envelopes(indices, per_conv, &decoded);
+            match store_epoch_run(conn, mls_group_id, &items, user_id, is_dm, RunSite::Replay) {
+                // Rows that cannot be read (#2158): the epoch is not reached, so no cursor passes
+                // these envelopes and no placeholder is written for them.
+                EpochStore::Unreadable => {
+                    crate::diag!(
+                        "[ingest] {mls_group_id}: the group at ({generation}, {epoch}) cannot be read \
+                         — holding its envelopes"
+                    );
+                    EpochFlow::Continue
                 }
-                // Stored: tell a waiting host now, not after the rest of the pass (#1610).
-                super::persisted::note(indices.iter().map(|&(ci, _)| per_conv[ci].0.clone()));
+                // No local group: the epoch counts as reached and these record as failed (#1312).
+                EpochStore::NoGroup => {
+                    reached(key);
+                    let why = crate::commands::mls::DecryptFailure::no_local_group();
+                    failed.extend(indices.iter().map(|&at| (at, why)));
+                    EpochFlow::Continue
+                }
+                EpochStore::Stored(stored) => {
+                    reached(key);
+                    let (delivered, failures) = stored.into_parts();
+                    for ((ci, _), id) in delivered {
+                        newly_delivered[ci].push(id);
+                    }
+                    failed.extend(failures);
+                    EpochFlow::Continue
+                }
+                // #2174: some envelope is neither stored nor recorded. The epoch is NOT reached,
+                // so no cursor passes any envelope sealed at it, and the replay stays here.
+                EpochStore::Held(stored) => {
+                    let (delivered, failures) = stored.into_parts();
+                    for ((ci, _), id) in delivered {
+                        newly_delivered[ci].push(id);
+                    }
+                    failed.extend(failures);
+                    EpochFlow::Hold
+                }
             }
         };
         if let Err(e) = crate::commands::mls::process_pending_commits_inner_with_hook(
@@ -740,6 +840,7 @@ async fn ingest_group_envelopes_interleaved(
             user_id,
             &mut on_epoch,
             bound,
+            group_info_head,
         )
         .await
         {
@@ -753,7 +854,7 @@ async fn ingest_group_envelopes_interleaved(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         for (ci, (cid, envs)) in per_conv.iter().enumerate() {
             for (ei, (env_id, _, _, _, target_id, _, env_type, env_seq)) in envs.iter().enumerate() {
                 if env_type != "delete" {
@@ -844,7 +945,7 @@ async fn ingest_group_envelopes_interleaved(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         record_losses(
             db.conn(),
             mls_group_id,
@@ -1013,39 +1114,10 @@ fn record_losses(
     }
 }
 
-/// Decrypt one `message` or `edit` envelope at the group's CURRENT epoch and
-/// persist it. Invoked by [`ingest_group_envelopes_interleaved`]'s per-epoch
-/// hook, so the caller has already positioned the local group at this envelope's
-/// epoch.
-/// Infallible: a failure leaves nothing persisted, for a later retry.
-///
-/// Returns the id of a new inbound message (a DM's receipt batch #857, wake news #1628); `None` otherwise.
-/// The ratchet step and the row insert share one savepoint (#1524), so a death can't spend a key without a row.
-fn decrypt_and_persist_one(
-    conn: &rusqlite::Connection,
-    decryptor: &mut crate::commands::mls::MlsDecryptor<'_>,
-    conversation_id: &str,
-    env: &EnvelopeRow,
-    bytes: &[u8],
-    user_id: &str,
-    is_dm: bool,
-) -> Ingested {
-    // #1629: one this device sealed or already opened cannot open again, so it is never tried.
-    if super::ingest_guard::already_held(conn, &env.0) {
-        return Ingested::Opened(None);
-    }
-    #[cfg(feature = "test-harness")]
-    super::ingest_guard::note_attempt(&env.0);
-    let one = OneEnvelope::begin(conn);
-    let out = open_and_persist(conn, decryptor, conversation_id, env, bytes, user_id, is_dm);
-    one.release();
-    out
-}
-
-/// The savepoint [`decrypt_and_persist_one`] holds across one envelope. Rolled
-/// back unless released — on an unwind, and, the case it exists for, never
-/// released at all when the process dies, which SQLite rolls back on the next
-/// open.
+/// The savepoint one envelope runs in (#1524): the ratchet step and the row commit together.
+/// Rolled back unless released — on an unwind, on a failed release, and, the case it exists
+/// for, never released at all when the process dies, which SQLite rolls back on the next open.
+/// Nested inside the chunk's transaction on the batched path ([`epoch_store`]).
 struct OneEnvelope<'c> {
     conn: Option<&'c rusqlite::Connection>,
 }
@@ -1053,24 +1125,19 @@ struct OneEnvelope<'c> {
 impl<'c> OneEnvelope<'c> {
     const SAVEPOINT: &'static str = "SAVEPOINT ingest_envelope";
 
-    fn begin(conn: &'c rusqlite::Connection) -> Self {
-        match conn.execute_batch(Self::SAVEPOINT) {
-            Ok(()) => Self { conn: Some(conn) },
-            // Not fatal: the envelope is still opened, only without the
-            // guarantee — what every pass did before #1524.
-            Err(e) => {
-                crate::diag!("[ingest] could not open the per-envelope savepoint: {e}");
-                Self { conn: None }
-            }
-        }
+    fn begin(conn: &'c rusqlite::Connection) -> rusqlite::Result<Self> {
+        conn.execute_batch(Self::SAVEPOINT)?;
+        Ok(Self { conn: Some(conn) })
     }
 
-    fn release(mut self) {
-        if let Some(conn) = self.conn.take() {
-            if let Err(e) = conn.execute_batch("RELEASE ingest_envelope") {
-                crate::diag!("[ingest] could not release the per-envelope savepoint: {e}");
-            }
+    /// Release the savepoint. A failure leaves it to the drop to roll back, so the caller never
+    /// counts an envelope it did not keep (#2174: this used to report it opened).
+    fn release(&mut self) -> rusqlite::Result<()> {
+        if let Some(conn) = self.conn {
+            conn.execute_batch("RELEASE ingest_envelope")?;
+            self.conn = None;
         }
+        Ok(())
     }
 }
 
@@ -1082,7 +1149,12 @@ impl Drop for OneEnvelope<'_> {
     }
 }
 
-/// The body of [`decrypt_and_persist_one`], inside its savepoint.
+/// Decrypt one `message` or `edit` envelope at the group's CURRENT epoch and persist it, inside
+/// its savepoint ([`OneEnvelope`]). Run by [`epoch_store`] for the per-epoch hook and the
+/// pre-merge sweep, so the caller has already positioned the local group at this envelope's
+/// epoch. A failure leaves nothing persisted, for a later retry.
+///
+/// Returns the id of a new inbound message (a DM's receipt batch #857, wake news #1628); `None` otherwise.
 fn open_and_persist(
     conn: &rusqlite::Connection,
     // The epoch's already-loaded group (#875).
@@ -1172,7 +1244,7 @@ fn open_and_persist(
                         // a real row.
                         // A placeholder's tombstone (an admin delete that reached it) is
                         // kept: the healed row stays deleted (#1735).
-                        let inserted = conn.execute(
+                        let inserted = conn.prepare_cached(
                             "INSERT INTO message
                              (id, conversation_id, sender_id, ciphertext, content, reply_to_id, thread_id, sent_at, link_preview)
                              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
@@ -1184,8 +1256,10 @@ fn open_and_persist(
                                undecryptable = NULL,
                                link_preview = CASE WHEN message.deleted_at IS NULL THEN excluded.link_preview ELSE NULL END
                              WHERE message.undecryptable IS NOT NULL",
-                            rusqlite::params![id, conversation_id, cred_sender, bytes, text, reply_to_id, thread_id, sent_at, link_preview],
-                        );
+                        )
+                        .and_then(|mut stmt| {
+                            stmt.execute(rusqlite::params![id, conversation_id, cred_sender, bytes, text, reply_to_id, thread_id, sent_at, link_preview])
+                        });
                         // The key is spent either way; a row that won't store is a loss to record (#1524).
                         let inserted = match inserted {
                             Ok(n) => n,
@@ -1325,13 +1399,12 @@ pub async fn ingest_dm_envelopes_inner(
     user_id: &str,
     dm_channel_id: &str,
 ) -> Result<()> {
-    let device_id = state.device_id.lock().await.clone();
-
     // Two independent chains, run side by side (#1610), so the envelopes are fetched and stored
     // without first waiting on the membership lookup and the key check:
     // - membership and peers in one request, then each peer's `account_id_pub` re-verified
     //   against the TOFU pin (a change emits `KeyChanged`);
-    // - this device's welcomes, then the catch-up, which checks membership itself.
+    // - the catch-up, which checks membership itself and drains this device's Welcomes first
+    //   when its read says one is pending (#2160).
     let keys = async {
         let resolved =
             crate::commands::ds_reads::catch_up(state, dm_channel_id, false, true).await?;
@@ -1356,15 +1429,8 @@ pub async fn ingest_dm_envelopes_inner(
         }
         Ok(())
     };
-    let fetch = async {
-        if let Some(ref did) = device_id {
-            if let Err(e) = crate::commands::mls::poll_mls_welcomes_inner(state, user_id, did).await {
-                crate::diag!("[ingest] poll_mls_welcomes for DM {dm_channel_id}: {e}");
-            }
-        }
-        // A DM's MLS group backs exactly one conversation.
-        Box::pin(catch_up_mls_group_interleaved(state, dm_channel_id, user_id)).await
-    };
+    // A DM's MLS group backs exactly one conversation.
+    let fetch = Box::pin(catch_up_mls_group_interleaved(state, dm_channel_id, user_id));
     let (keys, fetched) = tokio::join!(keys, fetch);
     // A non-member's catch-up is a no-op, so only the lookup's own failure is reported.
     keys?;

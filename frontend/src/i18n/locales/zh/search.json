@@ -9,7 +9,8 @@
     "noMatches": "没有找到匹配项",
     "emptyHint": "跳转到频道、语音频道、私信、用户或设置页面",
     "live": "直播中",
-    "liveTerminal": "[直播中]"
+    "liveTerminal": "[直播中]",
+    "searchMessagesFor": "搜索包含“{{query}}”的消息"
   },
   "pages": {
     "userName": "个人资料",
@@ -48,14 +49,20 @@
     "groupsNewKeywords": "新建 创建 群组 new create",
     "groupsSearchName": "查找群组",
     "groupsSearchKeywords": "发现 搜索 公开 群组 discover search public",
-    "savedName": "已保存的消息",
-    "savedKeywords": "收藏 书签 标记 稍后 链接 saved bookmark bookmarks starred pinned later permalink link",
+    "savedName": "收藏的消息",
+    "savedKeywords": "收藏 书签 标记 置顶 稍后 链接 saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "街机",
     "arcadeKeywords": "街机 游戏 小行星 飞船 射击 彩蛋 arcade game asteroids ship shoot easter egg play",
+    "searchName": "搜索消息",
+    "searchKeywords": "搜索 消息 查找 全文 历史 筛选 发送者 频道 之前 之后 附件 链接 search messages find full text history filter from in before after has attachment link",
     "vaultName": "保险库",
     "vaultKeywords": "保险库 vault 笔记 个人 存储 私密 加密 文件 收藏",
+    "diagnosticsName": "诊断",
+    "diagnosticsKeywords": "诊断 日志 调试 支持 故障排除 报告 问题 错误 diagnostics log logs debug support troubleshoot report problem error",
     "openSourceName": "开源许可",
-    "openSourceKeywords": "开源 许可 许可证 第三方 署名 声明 致谢 库 软件包 依赖 法律 版权 open source licenses"
+    "openSourceKeywords": "开源 许可 许可证 第三方 署名 声明 致谢 库 软件包 依赖 法律 版权 open source licenses",
+    "copyHistoryName": "复制消息历史",
+    "copyHistoryKeywords": "复制 消息 历史 传输 补全 旧消息 设备 同步 迁移 手机 电脑 copy message history transfer backfill old messages devices sync move phone computer"
   },
   "page": {
     "title": "搜索"
@@ -63,9 +70,30 @@
   "view": {
     "placeholder": "搜索消息…",
     "minLength": "请至少输入 2 个字符进行搜索",
+    "filterHint": "筛选：from:@user  in:#channel  before:YYYY-MM-DD  after:  on:  has:attachment  has:link",
     "emptyHint": "搜索你的消息历史",
     "searching": "搜索中…",
-    "noResults": "没有结果"
+    "loadMore": "加载更多结果",
+    "aboutResults": "约 {{count}} 条结果",
+    "aboutResults_other": "约 {{count}} 条结果",
+    "sortRecent": "最新",
+    "sortRelevant": "最相关",
+    "inThread": "在话题中",
+    "hasAttachment": "附件",
+    "noResults": "此设备上没有匹配的消息。",
+    "noResultsWhy": "搜索只覆盖此设备已解密的内容 — 服务器只保存密文，无法替你搜索。消息可能缺失，原因可能是：",
+    "reasonNotIngested": "它所在的对话你还没有在此设备上打开过",
+    "reasonBeforeJoin": "它是在你加入该对话之前发送的",
+    "reasonNewDevice": "它是在此设备添加到你的账户之前发送的",
+    "reasonRetention": "它超出了你的本地消息历史保留范围",
+    "reasonDeleted": "它已被删除，文字已永久移除",
+    "corpus": "正在搜索此设备上存储的 {{count}} 条消息。",
+    "corpus_other": "正在搜索此设备上存储的 {{count}} 条消息。",
+    "corpusWithDate": "正在搜索此设备上存储的 {{count}} 条消息，最早可追溯到 {{date}}。",
+    "corpusWithDate_other": "正在搜索此设备上存储的 {{count}} 条消息，最早可追溯到 {{date}}。",
+    "indexing": "仍在为较早的消息建立索引…",
+    "retentionLink": "历史保留 {{days}} 天 — 更改",
+    "whyOnDevice": "为什么搜索在设备上进行"
   },
   "group": {
     "title": "查找群组",

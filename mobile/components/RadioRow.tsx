@@ -1,4 +1,5 @@
-import { Pressable, View } from "react-native";
+import { joinList } from "../i18n/list";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import { Text } from "./Text";
 import { Icon } from "./icons";
 import { semantic, type as ty, fonts, space, typeSize } from "../theme/tokens";
@@ -6,7 +7,8 @@ import { semantic, type as ty, fonts, space, typeSize } from "../theme/tokens";
 /**
  * One full-width single-select row, for a radio list inside a `Group` (wrap the list in an
  * `accessibilityRole="radiogroup"` view). The selected row is tinted, bold and carries a check:
- * selection is never colour alone.
+ * selection is never colour alone. `busy` replaces the check with a spinner while a pick that
+ * takes time lands; `disabled` refuses presses meanwhile.
  */
 export function RadioRow({
   label,
@@ -14,20 +16,25 @@ export function RadioRow({
   selected,
   onPress,
   testID,
+  busy = false,
+  disabled = false,
 }: {
   label: string;
   sub?: string;
   selected: boolean;
   onPress: () => void;
   testID?: string;
+  busy?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <Pressable
       testID={testID}
       onPress={onPress}
+      disabled={disabled || busy}
       accessibilityRole="radio"
-      accessibilityLabel={sub ? `${label}, ${sub}` : label}
-      accessibilityState={{ checked: selected, selected }}
+      accessibilityLabel={joinList(label, sub)}
+      accessibilityState={{ checked: selected, selected, busy, disabled: disabled || busy }}
       style={({ pressed }) => ({
         flexDirection: "row",
         alignItems: "center",
@@ -56,7 +63,15 @@ export function RadioRow({
         {sub ? <Text style={ty.secondary}>{sub}</Text> : null}
       </View>
       <View style={{ width: 20, alignItems: "center" }}>
-        {selected ? <Icon.check size={20} color={semantic.accent} /> : null}
+        {busy ? (
+          <ActivityIndicator
+            testID={testID ? `${testID}-busy` : undefined}
+            size="small"
+            color={semantic.accent}
+          />
+        ) : selected ? (
+          <Icon.check size={20} color={semantic.accent} />
+        ) : null}
       </View>
     </Pressable>
   );

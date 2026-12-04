@@ -272,12 +272,13 @@ body 16 against desktop 15 is platform-normal). Desktop sizes are rem at a 15px 
   reason and Retry / Discard go under the whole message, after its attachments. In every look and
   client, attachments start on their own line below the text, with or without text (Slack,
   Discord).
-- **Message formatting** (#2142): bold, italic, underline, strikethrough and code blocks, nothing
-  else, in every look and client. Bold is the semibold face (Terminal: the bright ink, since DM
+- **Message formatting** (#2142): bold, italic, underline, strikethrough, inline code and code
+  blocks, nothing else, in every look and client. Bold is the semibold face (Terminal: the bright ink, since DM
   Mono has no bold; `pollis-tui`: ANSI bold); italic the real italic face (Geist italic on mobile,
   DM Mono italic in Terminal). A code block is machine text on the next surface step (`surface`
   on desktop, `raised` on mobile; `pollis-tui` a dim gutter on a solid background), the control
-  radius, never a border, and it wraps. Previews and notifications show the words without markers.
+  radius, never a border, and it wraps; inline code is the same machine text and surface as a run
+  inside the line. Previews and notifications show the words without markers.
 - **Terminal message line** (desktop Terminal, `pollis-tui`): a shell line, not two columns (#2130).
   The time sits in its own gutter; the name, `:` and the text flow as one line, and wrapped text
   continues under the name, never in a hanging block after it. Pictures, files and reactions start
@@ -335,8 +336,10 @@ Motion is small and quiet, and it shows what changed; it never decorates (#2125)
   check the sheet and pill timings against the same ceiling.
 - **What moves.**
   - A message that arrives while the reader is at the bottom rises and fades in, and the log
-    follows it. Scrolled up, nothing moves: a "N new messages" button appears at the bottom of
-    the log, and a click, or reaching the bottom by hand, clears it. The first load, older
+    follows it: the row moves, the log jumps to its end at once and stays pinned there while
+    rows grow late (a reaction row, a preview, an image). "At the bottom" means within 10rem
+    (160pt on mobile) and only the reader's own scrolling changes it (#2263). Scrolled up,
+    nothing moves: a "N new messages" button appears at the bottom of the log, and a click, or reaching the bottom by hand, clears it. The first load, older
     pages, a switch of conversation and a sending message turning into a sent one never move.
     Sending while scrolled up takes you to your message, as in Slack. Typing never moves the
     log (#2082).

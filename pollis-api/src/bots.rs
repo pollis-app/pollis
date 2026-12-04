@@ -25,8 +25,8 @@ pub enum PairingTarget {
 }
 
 /// `POST /v1/bots/pairing/request` — UNAUTHENTICATED (the host has no
-/// credential yet) and rate-limited per IP. The DS assigns the id and the
-/// expiry.
+/// credential yet) and rate-limited per IP. The DS assigns the expiry, and the
+/// id unless the host proposes one (#2314).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BotPairingRequestBody {
     /// The hash the admin's client derives from the code the host printed,
@@ -45,6 +45,16 @@ pub struct BotPairingRequestBody {
     #[serde(default)]
     pub device_name: Option<String>,
     pub target: PairingTarget,
+    /// Add-host only (#2314): the host's ML-KEM-768 key, base64 (STANDARD), 1184
+    /// bytes. The host's `device_id` and `request_id` both commit to it, so the
+    /// admin's code check and the signed host approval authenticate it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kem_pub: Option<String>,
+    /// The id the host proposes for the request (#2314), so the admin-signed
+    /// approval carries its commitment. The DS keeps it (at most 64 characters)
+    /// or answers 400; absent, the DS assigns one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +95,9 @@ pub struct BotPairingRequestWire {
     pub target: PairingTarget,
     /// Unix seconds.
     pub expires_at: i64,
+    /// base64 (STANDARD), the host's ML-KEM-768 key (#2314); absent for an older host.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kem_pub: Option<String>,
 }
 
 /// `POST /v1/bots/pairing/status` — UNAUTHENTICATED; the poll secret is the
@@ -239,6 +252,10 @@ pub struct PendingBotHostWire {
     pub approver_device_id: String,
     /// Unix seconds.
     pub expires_at: i64,
+    /// base64 (STANDARD), the new host's ML-KEM-768 key (#2314); absent for an
+    /// older host. Checked against the commitment in the approval's request id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kem_pub: Option<String>,
 }
 
 /// `POST /v1/bots/hosts/wrap` — device-signed by one of the bot's hosts: the

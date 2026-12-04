@@ -7,7 +7,15 @@
     "edited": "(editado)",
     "editUnsent": "(edición no enviada)",
     "newMember": "nuevo",
-    "newMemberTitle": "Se unió en los últimos 7 días"
+    "newMemberTitle": "Se unió en los últimos 7 días",
+    "undecryptable": {
+      "tag": "no descifrable",
+      "title": "No se pudo descifrar",
+      "body_one": "Este mensaje no se pudo descifrar en este dispositivo.",
+      "body_other": "{{count}} mensajes no se pudieron descifrar en este dispositivo.",
+      "detail": "Se envió algo aquí, pero este dispositivo no pudo leerlo. Puede que tus otros dispositivos sí lo tengan.",
+      "diagnostics": "Ver diagnóstico"
+    }
   },
   "status": {
     "pending": "pendiente",
@@ -46,6 +54,10 @@
     "replyCount_other": "{{count}} respuestas"
   },
   "receipts": {
+    "delivered": "Entregado",
+    "read": "Leído",
+    "readAt": "Leído {{time}}",
+    "readUpTo": "{{name}} ha leído hasta aquí",
     "readByEveryone": "Leído por todos",
     "readByCount_one": "Leído por {{count}} de {{total}}",
     "readByCount_other": "Leído por {{count}} de {{total}}",
@@ -57,7 +69,12 @@
     "unknownAuthor": "Desconocido",
     "blockedAuthor": "usuario bloqueado",
     "blockedBody": "Bloqueado",
-    "blockedBodyTerminal": "[bloqueado]"
+    "blockedBodyTerminal": "[bloqueado]",
+    "newMessages_one": "{{count}} mensaje nuevo",
+    "newMessages_other": "{{count}} mensajes nuevos",
+    "newMessagesTerminal_one": "[{{count}} mensaje nuevo]",
+    "newMessagesTerminal_other": "[{{count}} mensajes nuevos]",
+    "newMessagesHint": "Ir al mensaje más reciente"
   },
   "replyBar": {
     "replyingTo": "respondiendo a <name>{{name}}</name>",
@@ -76,12 +93,12 @@
   "reactions": {
     "add": "Añadir reacción",
     "all": "Todas",
-    "allTabLabel_many": "Todas, {{count}} reacciones",
     "allTabLabel_one": "Todas, {{count}} reacción",
+    "allTabLabel_many": "Todas, {{count}} reacciones",
     "allTabLabel_other": "Todas, {{count}} reacciones",
     "contextHint": "Haz clic derecho para ver quién reaccionó",
-    "hoverMore_many": "{{names}} y {{count}} más reaccionaron con {{emoji}}",
     "hoverMore_one": "{{names}} y {{count}} más reaccionaron con {{emoji}}",
+    "hoverMore_many": "{{names}} y {{count}} más reaccionaron con {{emoji}}",
     "hoverMore_other": "{{names}} y {{count}} más reaccionaron con {{emoji}}",
     "hoverNames": "{{names}} reaccionó con {{emoji}}",
     "pillLabel_one": "{{emoji}} {{count}} reacción",
@@ -89,8 +106,8 @@
     "rowLabel": "{{name}}, reaccionó con {{emojis}}",
     "selfName": "{{name}} (tú)",
     "sheetTitle": "Reacciones",
-    "tabLabel_many": "{{emoji}}, {{count}} reacciones",
     "tabLabel_one": "{{emoji}}, {{count}} reacción",
+    "tabLabel_many": "{{emoji}}, {{count}} reacciones",
     "tabLabel_other": "{{emoji}}, {{count}} reacciones",
     "unknownUser": "Usuario desconocido",
     "viewWho": "Ver reacciones",
@@ -102,7 +119,8 @@
     "attachments_one": "Adjunto",
     "attachments_other": "{{count}} adjuntos",
     "attachmentsTerminal_one": "[adjunto]",
-    "attachmentsTerminal_other": "[{{count}} adjuntos]"
+    "attachmentsTerminal_other": "[{{count}} adjuntos]",
+    "undecryptable": "No se pudo descifrar un mensaje en este dispositivo"
   },
   "attachment": {
     "viewLabel": "Ver {{filename}}",
@@ -171,5 +189,11 @@
     "notice": "Tu número de seguridad con {{name}} ha cambiado.",
     "verify": "Verifícalo",
     "defaultName": "este contacto"
+  },
+  "typing": {
+    "one": "{{name}} está escribiendo…",
+    "two": "{{first}} y {{second}} están escribiendo…",
+    "several_one": "{{count}} persona está escribiendo…",
+    "several_other": "{{count}} personas están escribiendo…"
   }
 }

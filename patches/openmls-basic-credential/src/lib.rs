@@ -68,6 +68,21 @@ impl Debug for SignatureKeyPair {
     }
 }
 
+/// Pollis change: ML-DSA signs **hedged** (FIPS 204's default variant), not
+/// deterministically: fresh OS randomness goes into each signature's nonce, so
+/// a fault during signing cannot be compared against a clean signature of the
+/// same message. Verification is unaffected (a hedged signature verifies
+/// exactly like a deterministic one). Falls back to the deterministic variant
+/// only if the OS RNG fails. Mirrors `pollis-core/src/mldsa.rs`.
+#[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
+fn sign_ml_dsa<P: ml_dsa::MlDsaParams>(seed: &ml_dsa::Seed, msg: &[u8]) -> ml_dsa::Signature<P> {
+    let key = ml_dsa::SigningKey::<P>::from_seed(seed);
+    let expanded = key.expanded_key();
+    expanded
+        .sign_randomized(msg, &[], &mut ml_dsa::common::getrandom::SysRng)
+        .unwrap_or_else(|_| expanded.sign_deterministic(msg, &[]).expect("the empty context is valid"))
+}
+
 impl Signer for SignatureKeyPair {
     fn sign(&self, payload: &[u8]) -> Result<Vec<u8>, SignerError> {
         match self.signature_scheme {
@@ -100,39 +115,30 @@ impl Signer for SignatureKeyPair {
             }
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             SignatureScheme::MLDSA44 => {
-                use ml_dsa::Signer;
                 let seed: &ml_dsa::Seed = self
                     .private
                     .as_slice()
                     .try_into()
                     .map_err(|_| SignerError::SigningError)?;
-                let k = ml_dsa::SigningKey::<ml_dsa::MlDsa44>::from_seed(seed);
-                let signature = k.sign(payload);
-                Ok(signature.encode().to_vec())
+                Ok(sign_ml_dsa::<ml_dsa::MlDsa44>(seed, payload).encode().to_vec())
             }
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             SignatureScheme::MLDSA65 => {
-                use ml_dsa::Signer;
                 let seed: &ml_dsa::Seed = self
                     .private
                     .as_slice()
                     .try_into()
                     .map_err(|_| SignerError::SigningError)?;
-                let k = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(seed);
-                let signature = k.sign(payload);
-                Ok(signature.encode().to_vec())
+                Ok(sign_ml_dsa::<ml_dsa::MlDsa65>(seed, payload).encode().to_vec())
             }
             #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]
             SignatureScheme::MLDSA87 => {
-                use ml_dsa::Signer;
                 let seed: &ml_dsa::Seed = self
                     .private
                     .as_slice()
                     .try_into()
                     .map_err(|_| SignerError::SigningError)?;
-                let k = ml_dsa::SigningKey::<ml_dsa::MlDsa87>::from_seed(seed);
-                let signature = k.sign(payload);
-                Ok(signature.encode().to_vec())
+                Ok(sign_ml_dsa::<ml_dsa::MlDsa87>(seed, payload).encode().to_vec())
             }
             _ => Err(SignerError::SigningError),
         }

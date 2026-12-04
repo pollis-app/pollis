@@ -54,7 +54,7 @@ fn no_delivery_source_declares_a_table() {
     assert!(
         offenders.is_empty(),
         "pollis-delivery must not declare tables — use \
-         `pollis_schema::apply::{{main_db, log_db, single_db}}` so tests run against \
+         `pollis_delivery::db::apply_schema::{{main_db, log_db, single_db}}` so tests run against \
          the schema that ships. Offending lines:\n  {}",
         offenders.join("\n  ")
     );
@@ -77,8 +77,8 @@ async fn the_two_halves_are_not_interchangeable() {
         (db, c)
     }
 
-    let (_main_db, main) = conn_with(|c| Box::pin(pollis_schema::apply::main_db(c))).await;
-    let (_log_db, log) = conn_with(|c| Box::pin(pollis_schema::apply::log_db(c))).await;
+    let (_main_db, main) = conn_with(|c| Box::pin(pollis_delivery::db::apply_schema::main_db(c))).await;
+    let (_log_db, log) = conn_with(|c| Box::pin(pollis_delivery::db::apply_schema::log_db(c))).await;
 
     // The log DB has no membership tables — a misrouted authz read must fail.
     assert!(

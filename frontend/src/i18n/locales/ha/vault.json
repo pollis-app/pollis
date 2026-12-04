@@ -19,7 +19,11 @@
     "pin": "Maƙala shigarwa",
     "unpin": "Cire maƙalawar shigarwa",
     "edit": "Gyara shigarwa",
-    "delete": "Goge shigarwa"
+    "delete": "Goge shigarwa",
+    "queued": "Ana adanawa…",
+    "notSaved": "Ba a adana ba",
+    "retry": "Sake gwadawa",
+    "discard": "Watsar"
   },
   "edit": {
     "heading": "Gyara shigarwa",

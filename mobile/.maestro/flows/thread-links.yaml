@@ -49,6 +49,19 @@ tags:
 - assertVisible:
     id: "screen-thread"
 
+# More than a screen of replies first (#2263): the thread is not inverted, so the card below must
+# land in view with the list pinned to its end, not under the composer.
+- repeat:
+    times: 10
+    commands:
+      - tapOn:
+          id: "input-composer"
+      - inputText: "filler reply"
+      - tapOn:
+          id: "btn-send"
+- runFlow: ../subflows/message-settled.yaml
+- hideKeyboard
+
 # The reply: bold, then the link, sent with its card.
 - tapOn:
     id: "input-composer"
@@ -63,7 +76,13 @@ tags:
 - tapOn:
     id: "btn-send"
 - runFlow: ../subflows/message-settled.yaml
-- hideKeyboard
+# Close the keyboard by tapping a filler row (a row's tap dismisses it). iOS's hideKeyboard taps
+# the screen, and with the thread pinned to its end (#2263) that tap can land on the new link.
+- tapOn:
+    text: ".*[Ff]iller reply.*"
+    index: 0
+- waitForAnimationToEnd:
+    timeout: 3000
 # The reply's body (`text-message-*`; the root's says "thread links root"):
 # the markers are gone, it reads "here https://github.com/" (the link wrapped
 # in bidi isolates, hence the pattern).

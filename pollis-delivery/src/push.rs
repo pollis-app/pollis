@@ -978,6 +978,15 @@ impl PushCaps {
     }
 }
 
+/// The tokens a send to `user_ids` would wake, as `(token, user_id)`: the fan-out's own read.
+pub async fn push_targets(conn: &Connection, user_ids: &[String]) -> anyhow::Result<Vec<(String, String)>> {
+    Ok(push_tokens(conn, user_ids)
+        .await?
+        .into_iter()
+        .map(|t| (t.token, t.user_id))
+        .collect())
+}
+
 /// One registered device a send may wake.
 struct PushTarget {
     token: String,
@@ -986,7 +995,9 @@ struct PushTarget {
     caps: PushCaps,
 }
 
-/// Every registered device of `user_ids`.
+/// Every registered device of `user_ids`, minus a token bound to a revoked device (#2259).
+///
+/// A LEFT JOIN, so a row with no device binding (pre-#1090) still counts.
 ///
 /// The handle is minted per RECIPIENT USER (#1122), so it names no conversation.
 async fn push_tokens(conn: &Connection, user_ids: &[String]) -> anyhow::Result<Vec<PushTarget>> {
@@ -994,8 +1005,9 @@ async fn push_tokens(conn: &Connection, user_ids: &[String]) -> anyhow::Result<V
     for chunk in user_ids.chunks(BIND_CHUNK) {
         let placeholders = placeholders(chunk.len(), 1);
         let sql = format!(
-            "SELECT token, platform, user_id, caps FROM push_token \
-             WHERE user_id IN ({placeholders})"
+            "SELECT t.token, t.platform, t.user_id, t.caps FROM push_token t \
+             LEFT JOIN user_device d ON d.device_id = t.device_id AND d.user_id = t.user_id \
+             WHERE t.user_id IN ({placeholders}) AND d.revoked_at IS NULL"
         );
         let params: Vec<libsql::Value> = chunk.iter().map(|u| u.clone().into()).collect();
         let mut rows = conn.query(&sql, params).await?;
@@ -1022,7 +1034,9 @@ async fn push_tokens(conn: &Connection, user_ids: &[String]) -> anyhow::Result<V
 /// A `rich` token (#1599) with a handle gets the same `{h}` in another envelope:
 ///
 /// * **iOS:** today's message plus `mutableContent`, so the Notification Service
-///   Extension may rewrite it. The generic title and body stay as what shows if it can't.
+///   Extension may rewrite it. It replaces the English title and body even when its fetch
+///   fails, with the same generic text in the iOS language, so this English reaches a
+///   screen only for tokens without `rich` (builds from before #1599).
 /// * **Android:** data-only, high priority: no title, body, channel or tag, so no
 ///   system notification exists and the app posts its own (tagged `h`, on its own channel).
 ///
@@ -1234,8 +1248,10 @@ pub async fn resolve_push_handle(
 /// catch-up and DM peer keys in ONE round trip (#1804).
 ///
 /// Answers exactly what the separate endpoints would, for the verified signing
-/// device: the same scoping, the same "not yours reads as unknown". Nothing is
-/// written; the client acks Welcomes and advances watermarks as it always has.
+/// device: the same scoping, the same "not yours reads as unknown". The one write is the
+/// delivery cursors the body carries (`advance`, #2160), applied by the catch-up exactly as
+/// `/v1/watermarks/advance` applies them, for the signing device only; the client still acks
+/// Welcomes itself.
 pub async fn push_fetch(
     State(state): State<AppState>,
     req: RawRequest,
@@ -1302,14 +1318,19 @@ async fn push_fetch_answer(
         want_dm,
         want_roster: false,
         want_membership_version: false,
+        // The same pending answer and owed cursors a catch-up carries (#2160).
+        pending_in_suite: parsed.count_key_packages_in_suite.filter(|_| want_envelopes),
+        want_blocked: false,
+        advance: parsed.advance.clone(),
         user_id: None,
         device_id: None,
     };
+    // The pool is counted once (#2160): the catch-up counts it for its `pending`, and the Welcome
+    // read reports that same count. Only when the catch-up did not (not a member, so it answered
+    // nothing) is it counted here.
     let welcomes = async {
         if want_welcomes {
-            crate::reads::welcomes_answer(state, who, parsed.count_key_packages_in_suite)
-                .await
-                .map(Some)
+            crate::reads::welcomes_answer(state, who, None).await.map(Some)
         } else {
             Ok(None)
         }
@@ -1317,6 +1338,15 @@ async fn push_fetch_answer(
     let catch_up = crate::directory::catch_up_answer(state, &who.user_id, &who.device_id, &catch_up_body);
     let (welcomes, catch_up) = tokio::join!(welcomes, catch_up);
     let catch_up = catch_up?;
+    let mut welcomes = welcomes;
+    if let (Ok(Some(w)), Some(suite)) = (welcomes.as_mut(), parsed.count_key_packages_in_suite) {
+        let (unclaimed, last_resort) = match catch_up.pending {
+            Some(p) => (p.unclaimed_key_packages, p.has_last_resort_key_package),
+            None => crate::account_reads::key_package_pool(state, &who.user_id, &who.device_id, suite).await,
+        };
+        w.unclaimed_key_packages = unclaimed;
+        w.has_last_resort_key_package = last_resort;
+    }
     // The peers whose keys the DM ingest re-verifies (TOFU), read here so it needs no
     // second round trip. Only for a DM this user is in.
     if kind == "dm" && catch_up.authorized {
@@ -2094,7 +2124,7 @@ mod tests {
         let db = libsql::Builder::new_local(":memory:").build().await.unwrap();
         let conn = db.connect().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn
     }
 
@@ -2765,7 +2795,7 @@ mod tests {
         );
         {
             let c = db.conn().await.unwrap();
-            pollis_schema::apply::single_db(&c).await.unwrap();
+            crate::db::apply_schema::single_db(&c).await.unwrap();
             add_token(&c, "ExponentPushToken[carol]", "carol-1508").await;
         }
         let (url, seen) = fake_expo(200, serde_json::json!({ "data": [] })).await;
@@ -2997,7 +3027,7 @@ mod tests {
             crate::db::Db::connect_local(path.to_str().unwrap()).await.unwrap(),
         );
         let c = db.conn().await.unwrap();
-        pollis_schema::apply::single_db(&c).await.unwrap();
+        crate::db::apply_schema::single_db(&c).await.unwrap();
         for sql in [
             "INSERT INTO conversation (id, kind) VALUES ('d1', 'dm')",
             "INSERT INTO dm_channel (id, created_by) VALUES ('d1', 'alice-1734')",
@@ -3269,7 +3299,7 @@ mod tests {
                 .unwrap(),
         );
         let c = db.conn().await.unwrap();
-        pollis_schema::apply::single_db(&c).await.unwrap();
+        crate::db::apply_schema::single_db(&c).await.unwrap();
         let mut sql = String::from(
             "INSERT INTO conversation (id, kind) VALUES ('g-2182', 'group');
              INSERT INTO groups (id, name, owner_id) VALUES ('g-2182', 'G', 'u0');

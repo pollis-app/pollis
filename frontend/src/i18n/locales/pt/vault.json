@@ -19,7 +19,11 @@
     "pin": "Afixar entrada",
     "unpin": "Desafixar entrada",
     "edit": "Editar entrada",
-    "delete": "Eliminar entrada"
+    "delete": "Eliminar entrada",
+    "queued": "A guardar…",
+    "notSaved": "Não guardado",
+    "retry": "Tentar novamente",
+    "discard": "Descartar"
   },
   "edit": {
     "heading": "Editar entrada",

@@ -1,6 +1,7 @@
-// Which rows of a log update arrived live at its end (#2125): those slide in when the reader is at
-// the bottom, and count toward "N new messages" when they have scrolled up. Pure, so
-// `tests/live-append.test.ts` pins it; mobile's twin is `mobile/lib/followNewest.ts`.
+// Which rows of a log update arrived live at its end (#2125): those slide in when the reader is
+// following the newest message, and count toward "N new messages" when they have scrolled up. And
+// whether the reader is following at all (#2263). Pure, so `tests/live-append.test.ts` pins it;
+// mobile's twin is `mobile/lib/chatFollow.ts`.
 
 export interface LogSnapshot {
   /** Which conversation the rows belong to. */
@@ -10,8 +11,8 @@ export interface LogSnapshot {
 }
 
 export interface AppendContext {
-  /** The reader was at the bottom just before this update. */
-  atBottom: boolean;
+  /** The reader was following the newest message just before this update (#2263). */
+  following: boolean;
   /** The log holds the live tail, not an anchored window on older history (#1039). */
   liveTail: boolean;
   /** Rows the reader wrote themselves never count as unseen. */
@@ -75,7 +76,7 @@ export function classifyAppend(
   if (fresh.length === 0) {
     return NONE;
   }
-  if (ctx.atBottom) {
+  if (ctx.following) {
     return { animate: fresh, unseen: 0, jumpToEnd: false };
   }
   if (fresh.some(ctx.isOwn)) {
@@ -84,10 +85,41 @@ export function classifyAppend(
   return { animate: [], unseen: fresh.length, jumpToEnd: false };
 }
 
-/** At the bottom: within `thresholdPx` of the end. */
-export function isAtBottom(
-  el: { scrollHeight: number; scrollTop: number; clientHeight: number },
-  thresholdPx: number,
-): boolean {
-  return el.scrollHeight - el.scrollTop - el.clientHeight <= thresholdPx;
+interface ScrollBox {
+  scrollHeight: number;
+  scrollTop: number;
+  clientHeight: number;
+}
+
+/** How far the log's viewport sits above its end, in px. */
+export function distanceFromEnd(el: ScrollBox): number {
+  return Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight);
+}
+
+/**
+ * Following is a state, not a measurement taken when a message lands (#2263). Only a scroll moves
+ * it: content growing below the reader fires no scroll event, and while following, the log is
+ * re-pinned to its end on every size change, so growth never releases it. A scroll ends it when it
+ * leaves the reader more than the threshold from the end, and starts it again when they come back.
+ * An anchored window on older history (#1039) never follows: rows appended below it are unread
+ * history, not arrivals. Nor does a reader held somewhere on purpose (walking the log by keyboard,
+ * a jump on its way). While the log seeks its end for the reader (the new-messages button, their
+ * own send), the scroll frames on the way there do not release it.
+ */
+export function followingAfterScroll(args: {
+  distancePx: number;
+  thresholdPx: number;
+  liveTail: boolean;
+  seekingEnd: boolean;
+  held: boolean;
+}): boolean {
+  if (!args.liveTail || args.held) {
+    return false;
+  }
+  return args.seekingEnd || args.distancePx <= args.thresholdPx;
+}
+
+/** Re-pin to the end after a commit: following, at the live tail, and not already there. */
+export function shouldPinToEnd(args: { following: boolean; liveTail: boolean; distancePx: number }): boolean {
+  return args.following && args.liveTail && args.distancePx > 1;
 }

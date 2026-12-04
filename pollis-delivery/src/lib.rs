@@ -23,10 +23,12 @@ pub mod channel_order;
 pub mod cert;
 pub mod client_policy;
 pub mod commit;
+pub mod config_hash;
 pub mod db;
 pub mod devices;
 pub mod directory;
 pub mod email_change;
+pub mod email_copy;
 pub mod emoji;
 pub mod error;
 pub mod error_log;
@@ -44,6 +46,7 @@ pub mod otp;
 pub mod participant_id;
 pub mod file_keys;
 pub mod pins;
+pub mod pseudonym_key;
 pub mod profile;
 pub mod push;
 pub mod push_hold;
@@ -58,6 +61,7 @@ pub mod util;
 pub mod vault;
 pub mod writes;
 
+use crate::error::Refusal;
 use std::sync::Arc;
 
 use axum::{
@@ -288,14 +292,34 @@ pub fn build_app_state(db: Arc<Db>, log_db: Arc<Db>) -> AppState {
             "DISABLED (POLLIS_CLIENT_POLICY_URL unset) — no minimum version is enforced"
         }
     );
+    let broker_config = broker::BrokerConfig::from_env();
+    log_pseudonym_keys(&broker_config);
     AppState::new_with_log_db(db, log_db, require_auth)
         .with_client_policy(client_policy)
         .with_otp_config(otp::OtpConfig::from_env())
-        .with_broker_config(broker::BrokerConfig::from_env())
+        .with_broker_config(broker_config)
         .with_ratelimit_config(ratelimit::RateLimitConfig::from_env())
         .with_metrics_token(metrics_token)
         .with_ops_log(ops_log)
         .with_shared_attachments(shared_attachments_from_env())
+}
+
+/// Startup check for the LiveKit pseudonym keys (#2311): says which keying is in force,
+/// never the key. A refused `POLLIS_PSEUDONYM_KEY` is an error (someone meant to set it);
+/// an unset one is a warning (the legacy keying is the documented pre-rollout state).
+fn log_pseudonym_keys(broker: &broker::BrokerConfig) {
+    use pseudonym_key::KeySource;
+    let Some(keys) = broker.pseudonyms() else {
+        return;
+    };
+    let line = keys.describe();
+    match keys.source() {
+        KeySource::PseudonymKey => tracing::info!("pollis-delivery LiveKit pseudonyms: {line}"),
+        KeySource::LegacyUnset => tracing::warn!("pollis-delivery LiveKit pseudonyms: {line}"),
+        KeySource::LegacyRefused(_) => {
+            tracing::error!("pollis-delivery LiveKit pseudonyms: {line}")
+        }
+    }
 }
 
 /// Read `POLLIS_DS_SHARED_ATTACHMENTS` (#2109): on only for `on`, `true` or `1`.
@@ -428,6 +452,8 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(<devices::ReplenishKeyPackagesBody as DsRequest>::PATH, post(devices::replenish_key_packages))
         .route(<devices::ResignDeviceCertsBody as DsRequest>::PATH, post(devices::resign_device_certs))
         .route(<devices::PushTokenBody as DsRequest>::PATH, post(devices::register_push_token))
+        // #2259: sign-out releases the caller's own token.
+        .route(<devices::ReleasePushTokenBody as DsRequest>::PATH, post(devices::release_push_token))
         .route(<devices::ResolvePushHandleBody as DsRequest>::PATH, post(push::resolve_push_handle))
         // #1804: a push's resolve, Welcome read and catch-up in one request.
         .route(<devices::PushFetchBody as DsRequest>::PATH, post(push::push_fetch))
@@ -559,11 +585,16 @@ pub const GIT_SHA: &str = match option_env!("GIT_SHA") {
     None => "unknown",
 };
 
-/// GET /version — the running build's git SHA. Open (no auth), like `/health`.
+/// GET /version — the running build's git SHA and the hash of the non-secret config it started
+/// with (`config_hash`, #2253), so a deploy can confirm both. Open (no auth), like `/health`.
 async fn version() -> impl IntoResponse {
     (
         StatusCode::OK,
-        Json(serde_json::json!({ "service": "pollis-delivery", "sha": GIT_SHA })),
+        Json(serde_json::json!({
+            "service": "pollis-delivery",
+            "sha": GIT_SHA,
+            "config_hash": config_hash::running(),
+        })),
     )
 }
 
@@ -676,11 +707,7 @@ async fn submit(State(state): State<AppState>, req: RawRequest) -> Result<Respon
         Ok(b) => b,
         // Malformed JSON is a client error, not a server error.
         Err(_) => {
-            return Ok((
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": "invalid body" })),
-            )
-                .into_response())
+            return Ok(Refusal::InvalidRequest("invalid body".into()).into_response())
         }
     };
 
@@ -757,11 +784,7 @@ async fn report_commit_since(
     let parsed: CommitSinceReport = match serde_json::from_slice(&req.body) {
         Ok(b) => b,
         Err(_) => {
-            return Ok((
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({ "error": "invalid body" })),
-            )
-                .into_response())
+            return Ok(Refusal::InvalidRequest("invalid body".into()).into_response())
         }
     };
 

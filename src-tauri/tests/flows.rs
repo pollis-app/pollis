@@ -15,6 +15,8 @@ mod adversarial;
 mod attachment_dedup;
 #[path = "flows/auth.rs"]
 mod auth;
+#[path = "flows/batched_ingest.rs"]
+mod batched_ingest;
 #[path = "flows/bots.rs"]
 mod bots;
 #[path = "flows/bot_apps.rs"]
@@ -62,6 +64,8 @@ mod link_preview;
 mod lost_messages;
 #[path = "flows/messages.rs"]
 mod messages;
+#[path = "flows/message_retention.rs"]
+mod message_retention;
 #[path = "flows/model.rs"]
 mod model;
 #[path = "flows/outbox.rs"]
@@ -74,6 +78,8 @@ mod file_keys;
 mod profile_change;
 #[path = "flows/pinning.rs"]
 mod pinning;
+#[path = "flows/pq_enrollment.rs"]
+mod pq_enrollment;
 #[path = "flows/pq_key_packages.rs"]
 mod pq_key_packages;
 #[path = "flows/pq_migration.rs"]
@@ -82,10 +88,16 @@ mod pq_migration;
 mod push_dismiss;
 #[path = "flows/push_hold.rs"]
 mod push_hold;
+#[path = "flows/push_token_switch.rs"]
+mod push_token_switch;
+#[path = "flows/push_token_release.rs"]
+mod push_token_release;
 #[path = "flows/read_sync.rs"]
 mod read_sync;
 #[path = "flows/rejoin.rs"]
 mod rejoin;
+#[path = "flows/round_trips.rs"]
+mod round_trips;
 #[path = "flows/rich_push.rs"]
 mod rich_push;
 #[path = "flows/share.rs"]
@@ -96,14 +108,22 @@ mod group_aliases;
 mod reports;
 #[path = "flows/sealed_sender.rs"]
 mod sealed_sender;
+#[path = "flows/screen_lock.rs"]
+mod screen_lock;
 #[path = "flows/security.rs"]
 mod security;
 #[path = "flows/stored_group.rs"]
 mod stored_group;
 #[path = "flows/slack_import.rs"]
 mod slack_import;
+#[path = "flows/unlock_heal.rs"]
+mod unlock_heal;
 #[path = "flows/vault.rs"]
 mod vault;
+#[path = "flows/sweep_bench.rs"]
+mod sweep_bench;
+#[path = "flows/concurrent_sweep.rs"]
+mod concurrent_sweep;
 #[path = "flows/zero_loss.rs"]
 mod zero_loss;
 // Needs the media command surface.

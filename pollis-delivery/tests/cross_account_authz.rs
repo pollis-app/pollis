@@ -33,7 +33,7 @@ fn pq_pub(vk: &VerifyingKey<MlDsa44>) -> Vec<u8> {
 
 async fn fresh_db() -> common::TempDb {
     let db = common::TempDb::open("delivery.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap())
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap())
         .await
         .expect("schema");
     db

@@ -158,13 +158,17 @@ jobs:
 
       - name: cargo-udeps
         continue-on-error: true
+        # A nightly x86_64 build of pollis-device-cert's dependents must pin
+        # curve25519-dalek 4's backend, or its build script refuses (#2242).
+        env:
+          RUSTFLAGS: --cfg curve25519_dalek_backend="serial"
         run: |
           {
             echo '### cargo-udeps'
             echo '```'
             cargo +nightly udeps --all-targets --no-default-features \
               -p pollis-core -p pollis-api -p pollis-delivery -p pollis-relay \
-              -p pollis-schema -p pollis-device-cert -p pollis-libsql-connector 2>&1 \
+              -p pollis-schema -p pollis-device-cert -p pollis-libsql-connector -p pollis-tls 2>&1 \
               | sed -n '/^unused dependencies:/,$p' || true
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"

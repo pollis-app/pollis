@@ -12,12 +12,12 @@ use crate::shim::OverlayHandle;
 /// How long to wait for a connection to be established.
 ///
 /// `reqwest` defaults to **no timeout**, and a stall on the shared pool spreads.
-const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+pub const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// How long a single read may stall before the transfer is abandoned.
 ///
 /// An inactivity deadline, not a total one: the same client fetches 100 MiB attachments.
-const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+pub const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 static DIRECT_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 // Keyed by socks_addr, which survives a Prefer/Strict flip.
@@ -27,6 +27,8 @@ static OVERLAY_CLIENT: Mutex<Option<(SocketAddr, reqwest::Client)>> = Mutex::new
 /// over building the client directly when you need to customize TLS roots etc.;
 /// [`http_client`] is the zero-config entry point.
 pub fn http_client_builder(overlay: Option<&OverlayHandle>) -> reqwest::ClientBuilder {
+    // reqwest builds its rustls config from the process-default provider (#2310).
+    crate::tls::ensure_crypto_provider();
     let mut builder = reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .read_timeout(READ_TIMEOUT);
@@ -116,6 +118,128 @@ mod deadline_tests {
             "gave up after {elapsed:?}, before the configured deadline — a slow but \
              working peer would be cut off too"
         );
+    }
+}
+
+/// #2162: the client offers HTTP/2 in ALPN, so a server that speaks it (the DS front door)
+/// multiplexes every request on one connection, and still falls back to HTTP/1.1 where that is
+/// all the server offers.
+#[cfg(test)]
+mod alpn_tests {
+    use super::*;
+    use std::sync::Arc;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    const NAME: &str = "ds.pollis.test";
+
+    fn server_config(chain: &crate::tls::IssuedChain) -> rustls::ServerConfig {
+        pollis_tls::server_config_builder()
+            .with_no_client_auth()
+            .with_single_cert(vec![chain.leaf_cert_der.clone()], chain.leaf_key_der.clone_key())
+            .expect("server cert")
+    }
+
+    /// The shared client offers hybrid X25519MLKEM768 (#2310): a server that
+    /// accepts nothing else still completes the handshake with it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_shared_client_offers_the_hybrid_group() {
+        let chain = crate::tls::generate_issued_chain(NAME).expect("test chain");
+        let mut hybrid_only = pollis_tls::provider();
+        hybrid_only.kx_groups = vec![pollis_tls::X25519MLKEM768];
+        let config = rustls::ServerConfig::builder_with_provider(Arc::new(hybrid_only))
+            .with_safe_default_protocol_versions()
+            .expect("versions")
+            .with_no_client_auth()
+            .with_single_cert(vec![chain.leaf_cert_der.clone()], chain.leaf_key_der.clone_key())
+            .expect("server cert");
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        tokio::spawn(async move {
+            let (sock, _) = listener.accept().await.expect("accept");
+            let tls = acceptor.accept(sock).await;
+            let group = tls.as_ref().ok().and_then(|t| t.get_ref().1.negotiated_key_exchange_group()).map(|g| g.name());
+            let _ = tx.send(group);
+        });
+        let ca = reqwest::Certificate::from_der(&chain.ca_der).expect("ca");
+        let _ = client(addr, ca).get(format!("https://{NAME}:{}/", addr.port())).send().await;
+        assert_eq!(rx.await.expect("server saw the handshake"), Some(rustls::NamedGroup::X25519MLKEM768));
+        assert!(pollis_tls::default_offers_hybrid());
+    }
+
+    /// One TLS connection on a local port, offering `alpn`; reports what was negotiated and
+    /// answers an HTTP/1.1 request when that is what it is.
+    async fn serve_once(
+        alpn: &[&[u8]],
+    ) -> (std::net::SocketAddr, reqwest::Certificate, tokio::sync::oneshot::Receiver<Option<Vec<u8>>>) {
+        let chain = crate::tls::generate_issued_chain(NAME).expect("test chain");
+        let mut config = server_config(&chain);
+        config.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        tokio::spawn(async move {
+            let (sock, _) = listener.accept().await.expect("accept");
+            let mut tls = acceptor.accept(sock).await.expect("handshake");
+            let negotiated = tls.get_ref().1.alpn_protocol().map(<[u8]>::to_vec);
+            let h1 = negotiated.as_deref() == Some(&b"http/1.1"[..]) || negotiated.is_none();
+            let _ = tx.send(negotiated);
+            if h1 {
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 1024];
+                while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = tls.read(&mut chunk).await.expect("read request");
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                }
+                let _ = tls
+                    .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok")
+                    .await;
+                let _ = tls.shutdown().await;
+            }
+        });
+        let ca = reqwest::Certificate::from_der(&chain.ca_der).expect("ca");
+        (addr, ca, rx)
+    }
+
+    fn client(addr: std::net::SocketAddr, ca: reqwest::Certificate) -> reqwest::Client {
+        http_client_builder(None)
+            .add_root_certificate(ca)
+            .resolve(NAME, addr)
+            .build()
+            .expect("client")
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_server_that_speaks_h2_gets_h2() {
+        let (addr, ca, negotiated) = serve_once(&[b"h2", b"http/1.1"]).await;
+        let _ = client(addr, ca)
+            .get(format!("https://{NAME}:{}/", addr.port()))
+            .send()
+            .await;
+        assert_eq!(
+            negotiated.await.expect("server saw the handshake").as_deref(),
+            Some(&b"h2"[..]),
+            "the client did not offer HTTP/2"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_server_that_speaks_only_http1_still_answers() {
+        let (addr, ca, negotiated) = serve_once(&[b"http/1.1"]).await;
+        let resp = client(addr, ca)
+            .get(format!("https://{NAME}:{}/", addr.port()))
+            .send()
+            .await
+            .expect("an HTTP/1.1-only server must still be reachable");
+        assert_eq!(resp.version(), reqwest::Version::HTTP_11);
+        assert_eq!(resp.status(), 200);
+        assert_eq!(resp.text().await.expect("body"), "ok");
+        assert_eq!(negotiated.await.expect("server saw the handshake").as_deref(), Some(&b"http/1.1"[..]));
     }
 }
 

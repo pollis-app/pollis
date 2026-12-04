@@ -9,9 +9,12 @@ token-gated routes (same secret, 403 on anything else):
 
 - **`GET /{token}/{hash}`** (`serve_media`) — the decrypted bytes of a cached
   media file (`{hash}` is the attachment's object id — `v2-` + the ciphertext's SHA-256 since #2109, a random file id for older files; for public
-  objects and emoji it is still a content digest), honouring single-range `Range` requests. The
-  decrypted plaintext is handed out as a `Bytes` (`Bytes::from(Vec)`), so a range
-  slice is a zero-copy view into it.
+  objects and emoji it is still a content digest), honouring single-range `Range` requests.
+  Since #2164 it reads only the chunks a response covers (cache format v2, below), off the
+  async workers, and streams them; no byte of a chunk is sent before its tag checks. The
+  first chunk is checked before the status line, so a damaged file is a 500; a later bad chunk
+  ends the body early. Either way the file is evicted, and a file that is not valid v2 (a v1
+  file, say) is a 404 and evicted, so the next `get_media_url` fetches and checks it again.
 - **`GET /ws/screenshare/{token}`** (`ws_screenshare`) — a WebSocket that streams
   **decoded video frames** — remote screen shares and cameras, and the sharer's
   own previews — as binary messages (packed I420, the `pack_frame_bytes` wire
@@ -130,6 +133,28 @@ body would leave every scrubbed video in the engine's cache.
 HTTP responses from a real spawned server, and
 `serve_media_never_builds_a_response_body_itself` keeps the funnel from growing
 a second exit.
+
+## Cache file format v2 (#2164)
+
+`commands/r2/media_cache.rs`. A 28-byte header, `"PMC2" ‖ nonce (12) ‖ chunk size (u32 LE,
+256 KiB) ‖ plaintext length (u64 LE)`, then each 256 KiB chunk as `ciphertext ‖ tag`
+(AES-256-GCM on ring). Chunk `i`'s nonce is the header nonce with `i` XORed into its first four
+bytes, and the whole header is every chunk's associated data, so a truncated, extended,
+reordered or spliced file, or an edited header, fails. An empty file has one empty chunk, so
+its header is authenticated too. Key: HKDF-SHA256(salt `pollis-media-cache-v2`, DB key,
+info = content hash). The readers also require the file's size to match the header.
+
+v1 (one AEAD message per file, `[nonce][ciphertext][tag]`) has no reader any more. Every
+unlock empties the cache, so v1 files do not outlive an upgrade; any left over are misses:
+`get_media_url` / `get_public_file_url` / `get_emoji_url` check a hit's shape
+(`r2::cached_and_valid`) and evict and refetch one that is not v2, and `serve_media` does the
+same. Every writer goes through `r2::write_cache_file`: sealed a chunk at a time into
+`<file>.tmp` in the blocking pool, then renamed.
+
+The first view opens the downloaded object in the buffer it arrived in
+(`r2::decrypt_chunked_in_place`; `r2_get_url` reserves the clamped `Content-Length`), so it
+holds one full-size buffer, not two, and does all its crypto in the blocking pool; the name,
+every chunk tag and the plaintext digest are checked before anything is returned or cached.
 
 ## The per-user cache directory is a validated id, never a path
 
@@ -269,10 +294,15 @@ backing store no larger than 2× its CSS box, and repacks padded strides.
 
 A sandboxed React Native app cannot serve or fetch `http://127.0.0.1`
 (App Transport Security, Android cleartext rules), so mobile takes the
-file-path route instead: the uniffi bridge's `get_media_path(r2Key, contentHash, sha256, keyScope, destDir)`
+file-path route instead: the uniffi bridge's `get_media_path(r2Key, contentHash, sha256, keyScope, contentType, destDir)`
 decrypts the R2 object to `<cacheDirectory>/pollis-media/<content_hash>` (the file
 id) and returns a
-`file://` path; `mobile/lib/media/cache.ts` ref-counts it (`useMediaUri`).
+`file://` path. Since #2166 it goes through `r2::media_to_file`, which keeps the
+same encrypted cache desktop does (format v2 above, per user, under the PIN-sealed
+DB key, in `<data dir>/media-cache/`, set at `init_pollis`, 500 MB cap): a view of
+a cached file decrypts it chunk by chunk into the sandbox file with no request, a
+copy that does not open is evicted and refetched, and the same unlock, `set_pin`,
+logout and account-deletion wipes empty it; `mobile/lib/media/cache.ts` ref-counts it (`useMediaUri`).
 The last release does not unlink at once: the file joins the
 `MEDIA_RETAIN_MAX` (32) most recently released, so a tile that remounts — a
 Vault Chat ↔ Media switch, a message row scrolled back into view — reads its

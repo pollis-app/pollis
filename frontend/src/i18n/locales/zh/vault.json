@@ -8,13 +8,22 @@
   "viewToggle": "保险库视图",
   "viewChat": "聊天",
   "viewMedia": "媒体",
+  "saving": "正在保存…",
+  "saveFailed": "无法保存到你的保险库。草稿已放回输入框。",
+  "saveFailedOffline": "无法连接 Pollis 来保存。草稿已放回输入框 — 请检查网络连接后重试。",
+  "saveFailedTooLarge": "有文件太大，无法存入你的保险库。草稿已放回输入框 — 请移除该文件后重新发送。",
+  "saveRetry": "重试",
   "entry": {
     "pinned": "已置顶",
     "edited": "（已编辑）",
     "pin": "置顶条目",
     "unpin": "取消置顶",
     "edit": "编辑条目",
-    "delete": "删除条目"
+    "delete": "删除条目",
+    "queued": "保存中…",
+    "notSaved": "未保存",
+    "retry": "重试",
+    "discard": "舍弃"
   },
   "edit": {
     "heading": "编辑条目",

@@ -46,6 +46,8 @@ pub mod staging;
 pub mod terminal;
 pub mod transparency;
 pub mod update;
+// The desktop auto-update, with the transparency-log check before install (#2315).
+pub mod verified_update;
 pub mod client_policy;
 pub mod user;
 pub mod vault;

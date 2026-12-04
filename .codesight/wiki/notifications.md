@@ -746,8 +746,10 @@ Android FCM handler both call one plain C function in `pollis-core`
   `/v1/push/resolve`, `/v1/welcomes/fetch`, `/v1/conversations/catch-up` (envelopes, plus a DM's
   members) and `/v1/read/account-keys` (the DM's peers) would, from the same shared handler
   bodies (`reads::welcomes_answer`, `directory::catch_up_answer`,
-  `account_reads::account_key_rows`). It writes nothing: the client still acks Welcomes and
-  advances watermarks. The fetch runs the app's ingest unchanged inside a `notify::scope::Scope`;
+  `account_reads::account_key_rows`). It writes nothing but the delivery cursors the device owes
+  (`PushFetchBody::advance`, applied by the catch-up handler body as on any catch-up read and
+  acknowledged on its `advanced`, #2160): the client still acks Welcomes, and the cursors this
+  fetch's own ingest owes go out with the next request. The fetch runs the app's ingest unchanged inside a `notify::scope::Scope`;
   `ds_reads::catch_up`, `mls::ds_reads::fetch_welcomes` and `ds_reads::account_keys` answer from
   it instead of the network (the catch-up for the handle's conversation or its MLS group,
   envelopes handed out once, then the network; never with a roster or membership version).
@@ -890,8 +892,9 @@ stores the pending envelopes, then rewrites the title (sender, or
 "sender · conversation"), body and `threadIdentifier` (conversation id). It
 also attaches an `INSendMessageIntent` carrying no message text, for the
 Messages-style look. Setting "Nothing", an all-muted fetch or an empty fetch
-gives the localised generic text. Any failure or `serviceExtensionTimeWillExpire`
-delivers the push untouched. `userInfo` is never modified, so taps and #1508
+gives the localised generic text, and so does any failure, a missing App Group or
+`serviceExtensionTimeWillExpire`: the push arrives with the DS's English text, which
+knows no language, so it is never shown as it arrived. `userInfo` is never modified, so taps and #1508
 dismissal still work by `data.h`. Build, signing and portal details:
 `mobile/CLAUDE.md` → "Notification Service Extension".
 
@@ -921,6 +924,7 @@ dismissal still work by `data.h`. Build, signing and portal details:
 | `frontend/src/voice/voiceBridge.ts` | Calls `notify('voice_self_join'/'voice_self_leave')` for local actions (was `hooks/useVoiceChannel.ts`, deleted) |
 | `frontend/src/hooks/useIncomingCallTakeover.ts` · `frontend/src/pages/IncomingCallPage.tsx` · `frontend/src/voice/incomingCall.ts` | Incoming-call takeover route, its trigger, and the shared accept / decline (#1639) |
 | `frontend/src/hooks/useBadge.ts` | Reads `unreadCounts` from the MobX store, applies dock/taskbar badge |
+| `frontend/src/utils/unreadBadge.ts` | The app-icon indicator per platform (#2262): macOS the Dock badge (`setBadgeCount`); Windows swaps the window icon to `/taskbar-icon-notification.png`; Linux does both — the count for docks on the Unity launcher API (Ubuntu Dock, Plank, KDE), the icon for panels that draw the window icon (Cinnamon, MATE, Xfce; on Wayland the compositor uses the `.desktop` icon, so the swap is a no-op). Syncs run one at a time so an older count never lands last. Tests: `frontend/tests/unread-badge.test.ts`, `e2e/taskbar-unread.spec.ts`, real app `e2e/taskbar-icon-linux.js` |
 | `pollis-core/src/realtime.rs` | `RealtimeEvent` enum (Rust → JS wire format) |
 | `pollis-core/src/commands/livekit/` | `dispatch_data()` parses payloads, sends typed events to JS |
 | `pollis-core/src/commands/sfx.rs` | `play_sfx` rodio implementation; the looping `start_ring` / `start_ringback` tones (`LoopingTone`, one slot each) |

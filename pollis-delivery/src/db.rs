@@ -310,7 +310,7 @@ mod tests {
             .await
             .unwrap();
         let a = db.conn().await.unwrap();
-        pollis_schema::apply::single_db(&a).await.unwrap();
+        crate::db::apply_schema::single_db(&a).await.unwrap();
         a.execute(
             "INSERT INTO conversation_membership_version (conversation_id, version) VALUES ('c', 0)",
             (),
@@ -362,5 +362,127 @@ mod tests {
         tx.commit().await.unwrap();
         b.execute(BUMP, ()).await.expect("the lock is free again");
         assert_eq!(read_n(&b).await, 2);
+    }
+}
+
+/// Stamp a real connection with the real remote schema (`pollis_schema`'s scripts), for tests.
+///
+/// Here rather than in `pollis-schema` (#2213): pollis-core depends on that crate too, and a
+/// libsql-using helper there reached pollis-core's test binary through feature unification.
+pub mod apply_schema {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use libsql::{Connection, Error};
+
+    /// Set by the DS tests' sqld mode (#2216): apply the schema without its `REFERENCES`
+    /// clauses. Every deployment runs `foreign_keys=OFF`, which local files get from
+    /// [`super::LOCAL_PRAGMAS`]. sqld enforces foreign keys and hrana cannot turn that off for
+    /// good: an autocommit statement gets a fresh stream, so a per-connection PRAGMA is lost.
+    static WITHOUT_FOREIGN_KEYS: AtomicBool = AtomicBool::new(false);
+
+    /// Apply every later schema in this process without foreign keys. Tests only.
+    #[doc(hidden)]
+    pub fn without_foreign_keys() {
+        WITHOUT_FOREIGN_KEYS.store(true, Ordering::SeqCst);
+    }
+
+    async fn run(conn: &Connection, scripts: Vec<&'static str>) -> Result<(), Error> {
+        let strip = WITHOUT_FOREIGN_KEYS.load(Ordering::SeqCst);
+        for sql in scripts {
+            // Native batch: parses trigger bodies correctly, unlike a `;` split.
+            if strip {
+                conn.execute_batch(&strip_references(sql)).await?;
+            } else {
+                conn.execute_batch(sql).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `sql` with every column `REFERENCES t(c) [ON DELETE|UPDATE action]…` clause removed.
+    /// Only the upper-case keyword followed by a table name and `(` counts, so comments that
+    /// mention references are left alone; the schema declares no table-level `FOREIGN KEY`.
+    pub(crate) fn strip_references(sql: &str) -> String {
+        const ACTIONS: [&str; 5] = ["CASCADE", "SET NULL", "SET DEFAULT", "RESTRICT", "NO ACTION"];
+        let mut out = String::with_capacity(sql.len());
+        let mut rest = sql;
+        while let Some(at) = rest.find("REFERENCES ") {
+            let after = &rest[at + "REFERENCES ".len()..];
+            let name_len = after
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(after.len());
+            let Some(cols) = after[name_len..].strip_prefix('(') else {
+                out.push_str(&rest[..at + "REFERENCES ".len()]);
+                rest = after;
+                continue;
+            };
+            let Some(close) = cols.find(')') else {
+                out.push_str(rest);
+                return out;
+            };
+            out.push_str(rest[..at].trim_end_matches(' '));
+            let mut tail = &cols[close + 1..];
+            loop {
+                let t = tail.trim_start_matches(' ');
+                let Some(on) = t.strip_prefix("ON DELETE ").or_else(|| t.strip_prefix("ON UPDATE ")) else {
+                    break;
+                };
+                let Some(action) = ACTIONS.iter().find(|a| on.starts_with(**a)) else {
+                    break;
+                };
+                tail = &on[action.len()..];
+            }
+            rest = tail;
+        }
+        out.push_str(rest);
+        out
+    }
+
+    /// The main Turso DB as production has it.
+    pub async fn main_db(conn: &Connection) -> Result<(), Error> {
+        run(conn, pollis_schema::main_scripts()).await
+    }
+
+    /// The separate commit-log DB as production has it.
+    pub async fn log_db(conn: &Connection) -> Result<(), Error> {
+        run(conn, pollis_schema::log_scripts()).await
+    }
+
+    /// Both, on one connection — the single-DB deploy shape.
+    pub async fn single_db(conn: &Connection) -> Result<(), Error> {
+        run(conn, pollis_schema::single_db_scripts()).await
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::strip_references;
+
+        #[test]
+        fn strips_column_references_and_their_actions_only() {
+            assert_eq!(
+                strip_references("a TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"),
+                "a TEXT NOT NULL,\n"
+            );
+            assert_eq!(
+                strip_references("ALTER TABLE c ADD COLUMN k TEXT REFERENCES cat(id) ON DELETE SET NULL;"),
+                "ALTER TABLE c ADD COLUMN k TEXT;"
+            );
+            assert_eq!(strip_references("r TEXT REFERENCES users(id),"), "r TEXT,");
+            assert_eq!(strip_references("u TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE ON UPDATE NO ACTION)"), "u TEXT PRIMARY KEY)");
+            let comment = "-- other accounts' references were excluded\n";
+            assert_eq!(strip_references(comment), comment);
+        }
+
+        /// Every shipped script, stripped, mentions no foreign key at all.
+        #[test]
+        fn the_stripped_schema_declares_no_foreign_key() {
+            for sql in pollis_schema::single_db_scripts() {
+                let stripped = strip_references(sql);
+                for line in stripped.lines().filter(|l| !l.trim_start().starts_with("--")) {
+                    assert!(!line.contains("REFERENCES "), "left a foreign key: {line}");
+                    assert!(!line.contains("FOREIGN KEY"), "left a foreign key: {line}");
+                }
+            }
+        }
     }
 }

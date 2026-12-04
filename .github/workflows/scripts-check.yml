@@ -158,6 +158,11 @@ jobs:
       - name: changelog-section unit tests
         run: node --test scripts/test-changelog-section.mjs
 
+      # #2307: the monthly openmls upstream check's pure pieces (no network), and
+      # that the reviewed copy baseline still matches the pin.
+      - name: openmls-upstream-check unit tests
+        run: node --test scripts/test-openmls-upstream-check.mjs
+
       # And that the same checker refuses a credential in a release build job's
       # environment. The account-wide R2 write key and the LiveKit API secret sat
       # in every build job's $GITHUB_ENV — readable by every build.rs, proc-macro,
@@ -203,6 +208,11 @@ jobs:
       - name: verify-client-policy.sh rides out a restart and fails on a persistent 404
         run: ./scripts/test-verify-client-policy.sh
 
+      # #2253: the deploy workflows' config-hash check. Offline, with a stub `curl`: it must ride
+      # out the Worker's env restart and still fail on a mismatch that never clears.
+      - name: verify-ds-config-hash.sh rides out a restart and fails on a persistent mismatch
+        run: ./scripts/test-verify-ds-config-hash.sh
+
       # The e2e commit-log migration applier. Two silent failures shipped in it:
       # a stale migrations path that made it apply ZERO statements and exit 0,
       # and a naive `;` split that shredded every `CREATE TRIGGER` body. Both
@@ -228,6 +238,12 @@ jobs:
 
       - name: Attest helper + payload-hash tests
         run: ./scripts/test-attest-helpers.sh
+
+      # #2315: the desktop update manifests wait for the release to be in the
+      # published binaries log, because the app refuses an unlogged update. Both
+      # directions: a logged release passes, every not-yet-logged shape holds.
+      - name: Update-manifest gate waits for the logged release (#2315)
+        run: ./scripts/test-wait-for-logged-release.sh
 
       # #944: the rebuilder's verdict logic. v1.9.3 was published as an
       # unexplained "did not reproduce" when the actual cause was that the

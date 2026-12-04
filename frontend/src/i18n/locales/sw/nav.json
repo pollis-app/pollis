@@ -44,6 +44,11 @@
     "leaveGroup": "Ondoka kwenye kikundi",
     "members": "Wanachama",
     "removeMember": "Ondoa mwanachama",
+    "bots": "Boti",
+    "addBot": "Ongeza boti",
+    "bot": "Boti",
+    "addBotHost": "Ongeza mashine",
+    "deleteBot": "Futa boti",
     "newMessage": "Ujumbe mpya",
     "requests": "Maombi",
     "blockedUsers": "Watumiaji waliozuiwa",
@@ -90,9 +95,11 @@
   "panel": {
     "thread": "Uzi",
     "details": "Maelezo",
+    "chat": "Gumzo",
     "ariaLabel": "Maelezo ya mazungumzo",
     "closeThread": "Funga paneli ya uzi ({{shortcut}})",
     "closeDetails": "Funga paneli ya maelezo ({{shortcut}})",
+    "closeChat": "Funga paneli ya gumzo ({{shortcut}})",
     "resize": "Badilisha ukubwa wa paneli ya maelezo (buruta; bofya mara mbili ili kurejesha)"
   },
   "members": {
@@ -143,7 +150,8 @@
     "moderateBody": "Ujumbe huu na viambatisho vyake vitaondolewa kwa kila mtu kwenye chaneli.",
     "cancel": "Ghairi ufutaji",
     "deleting": "Inafuta…",
-    "remove": "Ondoa"
+    "remove": "Ondoa",
+    "failed": "Imeshindwa kufuta ujumbe huo. Jaribu tena."
   },
   "update": {
     "preparing": "Inajiandaa kusasisha…",

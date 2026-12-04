@@ -4,8 +4,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 use tauri::{AppHandle, State};
-#[cfg(target_os = "macos")]
-use tauri::Manager;
 
 use crate::state::AppState;
 use std::sync::Arc;
@@ -227,7 +225,9 @@ pub fn revoke_on_exit_if_enabled(app: &AppHandle, state: &MediaPermissionsState)
     }
 }
 
+// `cocoa` is deprecated in favour of objc2.
 #[cfg(target_os = "macos")]
+#[allow(deprecated)]
 mod macos {
     use super::PermissionState;
     use cocoa::base::id;

@@ -24,6 +24,7 @@ use sha2::{Digest, Sha256};
 use pollis_api::{ClientRequest, DsRequest};
 
 use crate::error::{Error, Result};
+use crate::net::quic::{Class, Route, SendError, Transport};
 use crate::state::AppState;
 
 use super::device::load_or_create_device_signer;
@@ -72,7 +73,7 @@ pub async fn ds_post<B: ClientRequest>(
     // Generic shim, non-generic core: saves mobile binary size.
     let body_bytes = serde_json::to_vec(body)
         .map_err(|e| Error::Other(anyhow::anyhow!("ds_post serialize: {e}")))?;
-    ds_post_bytes(state, B::PATH, B::IDEMPOTENT, body_bytes).await
+    ds_post_bytes(state, B::PATH, Class::of(B::READ, B::IDEMPOTENT), body_bytes).await
 }
 
 /// The signing + sending half of [`ds_post`], with the body already serialized.
@@ -80,7 +81,7 @@ pub async fn ds_post<B: ClientRequest>(
 async fn ds_post_bytes(
     state: &Arc<AppState>,
     path: &str,
-    idempotent: bool,
+    class: Class,
     body_bytes: Vec<u8>,
 ) -> Result<reqwest::Response> {
     // Resolved before the identity lookups below so a missing URL still reports
@@ -107,23 +108,32 @@ async fn ds_post_bytes(
     let timestamp = crate::util::now_unix() as i64;
     let message = canonical_message("POST", path, timestamp, &body_bytes);
 
-    // The provider wraps a !Send connection, so signing stays in this scope, before any await.
+    // Request auth uses the device's ML-DSA-44 key (#668), expanded once while the DB is open
+    // (#2159): a hit signs without the local-DB lock, so ingest and UI reads don't wait on it.
+    let sig = match super::signer_cache::device_key(&user_id, &device_id) {
+        Some(key) => super::signer_cache::sign_with(&key, &message),
+        None => {
+            // The provider wraps a !Send connection, so signing stays in this scope, before any await.
+            let guard = state.local_db.lock().await;
+            let db = guard.as_ref().ok_or_else(|| {
+                Error::Other(anyhow::anyhow!("not signed in for DS request signing"))
+            })?;
+            let provider = PollisProvider::new(db.conn());
+            let (signer, _pub_bytes) = load_or_create_device_signer(
+                &provider,
+                &user_id,
+                &device_id,
+                openmls::prelude::SignatureScheme::MLDSA44,
+            )?;
+            match super::signer_cache::remember_device_key(&user_id, &device_id, &signer) {
+                Some(key) => super::signer_cache::sign_with(&key, &message),
+                None => signer
+                    .sign(&message)
+                    .map_err(|e| Error::Other(anyhow::anyhow!("ds_post sign: {e:?}")))?,
+            }
+        }
+    };
     let signature_b64 = {
-        let guard = state.local_db.lock().await;
-        let db = guard
-            .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("not signed in for DS request signing")))?;
-        // Request auth uses the device's ML-DSA-44 key (#668).
-        let provider = PollisProvider::new(db.conn());
-        let (signer, _pub_bytes) = load_or_create_device_signer(
-            &provider,
-            &user_id,
-            &device_id,
-            openmls::prelude::SignatureScheme::MLDSA44,
-        )?;
-        let sig = signer
-            .sign(&message)
-            .map_err(|e| Error::Other(anyhow::anyhow!("ds_post sign: {e:?}")))?;
         use base64::Engine as _;
         base64::engine::general_purpose::STANDARD.encode(sig)
     };
@@ -138,7 +148,7 @@ async fn ds_post_bytes(
         .header("X-Pollis-Signature", signature_b64)
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .body(body_bytes);
-    let resp = send_ds_resending(path, request, idempotent)
+    let resp = send_ds_resending(path, request, class, overlay.is_some())
         .await
         .map_err(|e| Error::Other(anyhow::anyhow!("ds_post {path}: {}", error_chain(&e))))?;
     let resp = screen_upgrade_required(state, path, resp).await?;
@@ -426,7 +436,7 @@ pub struct DsRefused {
 }
 
 impl DsRefused {
-    fn error(label: &str, path: &str, status: reqwest::StatusCode, body: String) -> Error {
+    pub(crate) fn error(label: &str, path: &str, status: reqwest::StatusCode, body: String) -> Error {
         Error::Other(anyhow::Error::new(DsRefused {
             label: label.to_string(),
             path: path.to_string(),
@@ -576,10 +586,10 @@ pub async fn ds_report_commit_since(
     user_id: &str,
     generation: i64,
     since: i64,
-) {
+) -> bool {
     let device_id = match state.device_id.lock().await.clone() {
         Some(d) => d,
-        None => return,
+        None => return false,
     };
     let body = pollis_api::commit::CommitSinceReport {
         conversation_id: conversation_id.to_string(),
@@ -590,8 +600,12 @@ pub async fn ds_report_commit_since(
         user_id: Some(user_id.to_string()),
         device_id: Some(device_id),
     };
-    // Bound the round-trip; a timeout is swallowed like any failure.
-    let _ = tokio::time::timeout(REPORT_TIMEOUT, ds_post(state, &body)).await;
+    // Bound the round-trip; a timeout is swallowed like any failure. Whether the DS took it
+    // (a 2xx), for the caller's report cache (#2160).
+    matches!(
+        tokio::time::timeout(REPORT_TIMEOUT, ds_post(state, &body)).await,
+        Ok(Ok(resp)) if resp.status().is_success()
+    )
 }
 
 /// Upper bound on one best-effort report round-trip.
@@ -659,21 +673,18 @@ async fn screen_upgrade_required(state: &AppState, path: &str, resp: reqwest::Re
 async fn send_ds_resending(
     path: &str,
     request: reqwest::RequestBuilder,
-    idempotent: bool,
-) -> reqwest::Result<reqwest::Response> {
-    let resend = if idempotent { request.try_clone() } else { None };
-    match (send_ds(path, request).await, resend) {
-        (Err(e), Some(again)) if is_connection_failure(&e) => {
+    class: Class,
+    via_overlay: bool,
+) -> std::result::Result<reqwest::Response, SendError> {
+    let resend = if class == Class::Write { None } else { request.try_clone() };
+    match (send_ds(path, request, class, via_overlay).await, resend) {
+        (Err(e), Some(again)) if e.is_connection_failure() => {
             crate::diag!("[ds] {path}: resending once after a connection failure");
-            send_ds(path, again).await
+            Transport::global().note_resend();
+            send_ds(path, again, class, via_overlay).await
         }
         (result, _) => result,
     }
-}
-
-/// A failure on the CONNECTION (could not open, or died before answering); not a timeout, which may still be running on the DS.
-pub(crate) fn is_connection_failure(e: &reqwest::Error) -> bool {
-    !e.is_timeout() && (e.is_connect() || e.is_request())
 }
 
 /// A failure the next attempt might not repeat: the link or a DS 5xx, not the request.
@@ -719,10 +730,23 @@ fn new_request_id() -> String {
 }
 
 /// Send a DS request stamped with a fresh request id (#1305); non-2xx and transport failures are logged with it.
-async fn send_ds(path: &str, request: reqwest::RequestBuilder) -> reqwest::Result<reqwest::Response> {
+///
+/// HTTP/3 when the DS is reachable over QUIC here, TCP otherwise (#2357, [`Transport`]); only a
+/// [`Class::Read`] may ride 0-RTT early data.
+async fn send_ds(
+    path: &str,
+    request: reqwest::RequestBuilder,
+    class: Class,
+    via_overlay: bool,
+) -> std::result::Result<reqwest::Response, SendError> {
     let request_id = new_request_id();
     crate::perf::note_ds_request();
-    let result = request.header(pollis_api::redact::REQUEST_ID_HEADER, &request_id).send().await;
+    let (client, request) = request.header(pollis_api::redact::REQUEST_ID_HEADER, &request_id).build_split();
+    let route = Route { label: path, via_overlay, prior_knowledge: true };
+    let result = match request {
+        Ok(request) => Transport::global().execute(&client, request, class, route).await,
+        Err(e) => Err(SendError::Tcp(e)),
+    };
     match &result {
         Ok(resp) if !resp.status().is_success() => {
             crate::diag!("[ds] {path} → {} req={request_id}", resp.status());
@@ -755,15 +779,29 @@ async fn ds_post_plain_bytes(
     path: &str,
     body_bytes: Vec<u8>,
 ) -> Result<reqwest::Response> {
+    ds_post_unsigned_bytes(state, path, None, body_bytes, "ds_post_plain").await
+}
+
+/// The unsigned sender behind [`ds_post_plain`] and [`ds_post_session`]: an optional
+/// `X-Pollis-Session` bearer, never resent, never 0-RTT.
+async fn ds_post_unsigned_bytes(
+    state: &Arc<AppState>,
+    path: &str,
+    session_token: Option<&str>,
+    body_bytes: Vec<u8>,
+    label: &str,
+) -> Result<reqwest::Response> {
     let url = format!("{}{}", delivery_base(state)?, path);
     refuse_if_outdated(state)?;
     let overlay = state.overlay_handle();
-    let request = ds_headers(state, crate::net::overlay::http_client(overlay.as_deref()).post(&url))
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(body_bytes);
-    let resp = send_ds(path, request)
+    let mut request = ds_headers(state, crate::net::overlay::http_client(overlay.as_deref()).post(&url));
+    if let Some(token) = session_token {
+        request = request.header("X-Pollis-Session", token);
+    }
+    let request = request.header(reqwest::header::CONTENT_TYPE, "application/json").body(body_bytes);
+    let resp = send_ds(path, request, Class::Write, overlay.is_some())
         .await
-        .map_err(|e| Error::Other(anyhow::anyhow!("ds_post_plain {path}: {e}")))?;
+        .map_err(|e| Error::Other(anyhow::anyhow!("{label} {path}: {e}")))?;
     screen_upgrade_required(state, path, resp).await
 }
 
@@ -785,17 +823,7 @@ async fn ds_post_session_bytes(
     session_token: &str,
     body_bytes: Vec<u8>,
 ) -> Result<reqwest::Response> {
-    let url = format!("{}{}", delivery_base(state)?, path);
-    refuse_if_outdated(state)?;
-    let overlay = state.overlay_handle();
-    let request = ds_headers(state, crate::net::overlay::http_client(overlay.as_deref()).post(&url))
-        .header("X-Pollis-Session", session_token)
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(body_bytes);
-    let resp = send_ds(path, request)
-        .await
-        .map_err(|e| Error::Other(anyhow::anyhow!("ds_post_session {path}: {e}")))?;
-    screen_upgrade_required(state, path, resp).await
+    ds_post_unsigned_bytes(state, path, Some(session_token), body_bytes, "ds_post_session").await
 }
 
 /// [`ds_post_session`] for bootstrap writes that must NOT silently fail: any
@@ -862,7 +890,7 @@ mod dev_key_tests {
     #[tokio::test]
     async fn the_ds_builders_send_the_dev_key_only_when_configured() {
         let (ds, seen) = recording_ds().await;
-        let body = pollis_api::otp::RequestOtpBody { email: "a@example.com".into() };
+        let body = pollis_api::otp::RequestOtpBody { email: "a@example.com".into(), lang: None };
 
         let keyed = state(ds.clone(), Some("dev-key"));
         ds_post_plain(&keyed, &body).await.unwrap();
@@ -890,10 +918,10 @@ mod dev_key_tests {
             .matches(concat!("ds_headers(state, crate::net::overlay::http_client", "(overlay"))
             .count();
         assert_eq!(calls, wrapped, "a DS request builder skips ds_headers");
-        assert_eq!(wrapped, 3);
+        assert_eq!(wrapped, 2);
         // ...and every one of them sends through `send_ds`, which stamps the
         // request id (#1305).
-        assert_eq!(src.matches(concat!("send_ds", "(path, request)")).count(), 3);
+        assert_eq!(src.matches(concat!("send_ds", "(path, request, ")).count(), 2);
     }
 }
 
@@ -1018,7 +1046,7 @@ mod tests {
     async fn an_idempotent_request_is_resent_once_after_a_dropped_connection() {
         let (url, accepted) = drops_the_first_connection().await;
         let client = crate::net::overlay::http_client(None);
-        let resp = send_ds_resending("/v1/r2/presign", client.post(&url).body("{}"), true)
+        let resp = send_ds_resending("/v1/r2/presign", client.post(&url).body("{}"), Class::Idempotent, false)
             .await
             .expect("the resend must succeed");
         assert!(resp.status().is_success());
@@ -1031,10 +1059,10 @@ mod tests {
     async fn a_non_idempotent_request_is_never_resent() {
         let (url, accepted) = drops_the_first_connection().await;
         let client = crate::net::overlay::http_client(None);
-        let err = send_ds_resending("/v1/messages/send", client.post(&url).body("{}"), false)
+        let err = send_ds_resending("/v1/messages/send", client.post(&url).body("{}"), Class::Write, false)
             .await
             .expect_err("no resend, so the dropped connection is the answer");
-        assert!(is_connection_failure(&err), "unexpected error kind: {err:?}");
+        assert!(err.is_connection_failure(), "unexpected error kind: {err:?}");
         assert_eq!(accepted.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
@@ -1095,7 +1123,7 @@ mod client_policy_tests {
     }
 
     fn body() -> pollis_api::otp::RequestOtpBody {
-        pollis_api::otp::RequestOtpBody { email: "a@example.com".into() }
+        pollis_api::otp::RequestOtpBody { email: "a@example.com".into(), lang: None }
     }
 
     #[tokio::test]

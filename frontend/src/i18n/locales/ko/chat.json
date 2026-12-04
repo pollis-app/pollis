@@ -52,6 +52,10 @@
     "replyCount_other": "답장 {{count}}개"
   },
   "receipts": {
+    "delivered": "전달됨",
+    "read": "읽음",
+    "readAt": "{{time}}에 읽음",
+    "readUpTo": "{{name}}님이 여기까지 읽었습니다",
     "readByEveryone": "모두 읽음",
     "readByCount_other": "{{total}}명 중 {{count}}명 읽음",
     "deliveredCount_other": "{{total}}명 중 {{count}}명에게 전달됨"
@@ -61,7 +65,10 @@
     "unknownAuthor": "알 수 없음",
     "blockedAuthor": "차단한 사용자",
     "blockedBody": "차단됨",
-    "blockedBodyTerminal": "[차단됨]"
+    "blockedBodyTerminal": "[차단됨]",
+    "newMessages_other": "새 메시지 {{count}}개",
+    "newMessagesTerminal_other": "[새 메시지 {{count}}개]",
+    "newMessagesHint": "최신 메시지로 이동"
   },
   "replyBar": {
     "replyingTo": "<name>{{name}}</name> 님에게 답장",

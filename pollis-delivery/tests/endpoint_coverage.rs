@@ -10,7 +10,7 @@ mod common;
 /// The caller holds the fixture: dropping it deletes the DB's directory (#942).
 async fn router() -> (axum::Router, common::TempDb) {
     let db = common::TempDb::open("db.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap())
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap())
         .await
         .expect("schema");
     // Auth off: with auth on every probe stops at the 401 gate, hiding missing routes.
@@ -67,7 +67,7 @@ async fn an_unrouted_path_is_observably_404() {
 fn the_endpoint_table_covers_the_whole_write_surface() {
     assert_eq!(
         pollis_api::ENDPOINTS.len(),
-        161,
+        162,
         "the DS write surface changed — update this count deliberately, and make \
          sure the new endpoint is routed in BOTH pollis-delivery and the flows harness"
     );

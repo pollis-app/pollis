@@ -31,7 +31,7 @@ pub async fn apply_welcome(
 ) -> Result<(String, i64)> {
     let guard = state.local_db.lock().await;
     let db = guard.as_ref().ok_or_else(|| {
-        crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+        crate::error::Error::User(crate::error::UserError::NotSignedIn)
     })?;
 
     let mut reader: &[u8] = welcome_bytes;
@@ -271,6 +271,22 @@ async fn welcome_admits_never_certified_leaf(
     welcome_bytes: &[u8],
     user_id: &str,
 ) -> Option<(String, String, String)> {
+    // #2185: taken BEFORE the cross-signing material is read. If the unlock's cert heal was
+    // running then, a refusal is decided again after it, on material read after it.
+    let heal = super::cert_heal::pending(state);
+    let refusal = never_certified_leaf_in(state, welcome_bytes, user_id).await?;
+    if let Some(heal) = heal {
+        heal.await;
+        return never_certified_leaf_in(state, welcome_bytes, user_id).await;
+    }
+    Some(refusal)
+}
+
+async fn never_certified_leaf_in(
+    state: &Arc<AppState>,
+    welcome_bytes: &[u8],
+    user_id: &str,
+) -> Option<(String, String, String)> {
     let leaves = {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref()?;
@@ -289,6 +305,9 @@ async fn welcome_admits_never_certified_leaf(
             return None;
         }
     };
+    #[cfg(feature = "test-harness")]
+    super::group_state::rendezvous::park(super::group_state::rendezvous::Point::LeafDirectoryLoaded)
+        .await;
     leaves.iter().find_map(|(user, device, key, scheme)| {
         directory
             .never_certified(user, device, key, *scheme)
@@ -321,13 +340,51 @@ fn may_drain_now(state: &AppState) -> bool {
     !nested
 }
 
+/// Whether a Welcome drain could run in this task now, without owing one (#2160): a catch-up
+/// pass asks for a drain only where one can run, and elsewhere reads as before.
+pub(crate) fn welcome_drain_may_run_here() -> bool {
+    !crate::commands::messages::ingest_guard::in_catch_up_pass() && DRAINING.try_with(|_| ()).is_err()
+}
+
+/// Whether a catch-up pass must drain this device's Welcomes before it replays (#2160), from what
+/// its own read says is pending ([`invariants::may_skip_welcome_drain`]): a Welcome addressed to
+/// this device, a KeyPackage pool the drain would refill (the last-resort package included), or
+/// a DS that does not say.
+///
+/// [`invariants::may_skip_welcome_drain`]: super::invariants::may_skip_welcome_drain
+pub(crate) fn welcome_drain_wanted(pending: Option<&pollis_api::directory::DevicePending>) -> bool {
+    let Some(p) = pending else {
+        return true;
+    };
+    !super::invariants::may_skip_welcome_drain(
+        Some(p.welcome_pending),
+        p.unclaimed_key_packages,
+        p.has_last_resort_key_package,
+        super::key_packages::POOL_TARGET,
+    )
+}
+
 /// Run a Welcome poll [`may_drain_now`] owed, if this task now may: what the outermost
 /// catch-up does once its pass is done and its locks are released.
+///
+/// One at a time (`AppState::owed_welcome_drain`): a caller that finds one running waits for
+/// it, then drains only if a poll is still owed. The running drain cleared the flag before its
+/// fetch and drains once more for a poll owed while it ran, so a cleared flag means a fetch
+/// made after this caller's poll was owed has answered it. Waiting is safe: a caller here holds
+/// nothing (no pass, no drain, no MLS lock), so the drain it waits for never waits on it.
 pub(crate) async fn drain_owed_welcomes(state: &Arc<AppState>, user_id: &str) {
+    let owed = || state.welcome_poll_owed.load(std::sync::atomic::Ordering::SeqCst);
     if crate::commands::messages::ingest_guard::in_catch_up_pass()
         || DRAINING.try_with(|_| ()).is_ok()
-        || !state.welcome_poll_owed.load(std::sync::atomic::Ordering::SeqCst)
+        || !owed()
     {
+        return;
+    }
+    // Test-harness only: park callers that found the poll owed, so a test lets several through.
+    #[cfg(feature = "test-harness")]
+    super::rendezvous::park(super::rendezvous::Point::OwedDrainChecked).await;
+    let _one = state.owed_welcome_drain.lock().await;
+    if !owed() {
         return;
     }
     let device_id = state.device_id.lock().await.clone();
@@ -392,26 +449,74 @@ pub async fn drain_welcomes_without_follow_up(state: &Arc<AppState>, user_id: &s
 /// acknowledged and its keys adopted, and runs the follow-ups (the post-join self-update, the
 /// KeyPackage top-up, re-joins) in the background. The screen after the unlock needs the groups,
 /// not those, and on a phone they took most of 25 s.
+///
+/// `rotation` (#2185) is the login's full KeyPackage rotation when the caller deferred it: it is
+/// scheduled on EVERY call, whatever the drain found or whether it ran at all, and it replaces
+/// the count-driven top-up.
 pub async fn poll_mls_welcomes_deferring(
     state: &Arc<AppState>,
     user_id: &str,
     device_id: &str,
+    rotation: KeyPackageRotation,
 ) -> Result<()> {
+    // Scoped to the DB open this login runs against (#2185): never rotated from a later one.
+    let rotate = (rotation == KeyPackageRotation::Deferred)
+        .then(|| super::cert_heal::HealScope::current(state));
+    let only_rotation = || WelcomeFollowUp { refill: false, rotate, joined: Vec::new(), failed: Vec::new() };
     if !may_drain_now(state) {
         crate::diag!("[mls] poll_mls_welcomes: inside a catch-up pass; owed until it ends");
+        spawn_follow_up(state, user_id, device_id, only_rotation());
         return Ok(());
     }
     state
         .welcome_poll_owed
         .store(false, std::sync::atomic::Ordering::SeqCst);
-    let follow_up = DRAINING
+    let drained = DRAINING
         .scope((), async {
             let _cross_process = state.cross_process_lock().await?;
             drain_welcomes(state, user_id, device_id).await
         })
-        .await?;
+        .await;
+    match drained {
+        Ok(mut follow_up) => {
+            follow_up.rotate = rotate;
+            spawn_follow_up(state, user_id, device_id, follow_up);
+            Ok(())
+        }
+        Err(e) => {
+            spawn_follow_up(state, user_id, device_id, only_rotation());
+            Err(e)
+        }
+    }
+}
+
+/// Where the login's full KeyPackage rotation runs (#2185).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyPackageRotation {
+    /// Already done, before the Welcome drain.
+    Inline,
+    /// After the drain, in its background follow-up.
+    Deferred,
+}
+
+impl KeyPackageRotation {
+    /// Deferred only for an account whose local DB is open, held MLS state at every open in
+    /// this process, and owes no rotation from an earlier fresh open (a persistent flag, so a
+    /// relaunch before it succeeded still rotates inline): a fresh or wiped DB lost the private
+    /// keys behind the published pool, so it is replaced before anything can claim from it. Pure.
+    pub fn for_login(db_open_for_user: bool, fresh_this_session: bool, rotation_owed: bool) -> Self {
+        if db_open_for_user && !fresh_this_session && !rotation_owed {
+            Self::Deferred
+        } else {
+            Self::Inline
+        }
+    }
+}
+
+/// Run `follow_up` behind the caller, kept for `settle_background`. Nothing to do, no task.
+fn spawn_follow_up(state: &Arc<AppState>, user_id: &str, device_id: &str, follow_up: WelcomeFollowUp) {
     if follow_up.is_empty() {
-        return Ok(());
+        return;
     }
     let task_state = Arc::clone(state);
     let (user_id, device_id) = (user_id.to_string(), device_id.to_string());
@@ -426,30 +531,42 @@ pub async fn poll_mls_welcomes_deferring(
         };
         follow_up.run(&task_state, &user_id, &device_id).await;
     });
-    Ok(())
 }
 
 /// What a drain leaves to do once its Welcomes are applied and acknowledged.
 struct WelcomeFollowUp {
     refill: bool,
+    /// The login's full KeyPackage rotation (#2185), in place of the top-up, scoped to the DB
+    /// open it was scheduled for.
+    rotate: Option<super::cert_heal::HealScope>,
     joined: Vec<(String, i64)>,
     failed: Vec<String>,
 }
 
 impl WelcomeFollowUp {
     fn is_empty(&self) -> bool {
-        !self.refill && self.joined.is_empty() && self.failed.is_empty()
+        !self.refill && self.rotate.is_none() && self.joined.is_empty() && self.failed.is_empty()
     }
 
     async fn run(self, state: &Arc<AppState>, user_id: &str, device_id: &str) {
-        // Top the pool up when low (#1412); the drain carries the pool size.
-        if self.refill {
+        // Top the pool up when low (#1412); the drain carries the pool size. A login's full
+        // rotation replaces it, and runs last.
+        if self.refill && self.rotate.is_none() {
             if let Err(e) = replenish_key_packages(state, user_id, device_id).await {
                 crate::diag!("[mls] KP replenishment failed (non-fatal): {e}");
             }
         }
         self_update_joined_groups(state, user_id, &self.joined).await;
         rejoin_after_failed_welcomes(state, user_id, &self.failed, &self.joined).await;
+        // After the self-updates and re-joins (#2185), so a device is never kept out of a group
+        // it could not join while the whole pool is rebuilt and posted.
+        if let Some(scope) = self.rotate {
+            if let Err(e) =
+                super::key_packages::rotate_key_packages(state, user_id, device_id, scope).await
+            {
+                crate::diag!("[mls] KeyPackage rotation failed (non-fatal): {e}");
+            }
+        }
     }
 }
 
@@ -468,10 +585,6 @@ async fn drain_welcomes(
     } = super::ds_reads::fetch_welcomes(state, user_id, device_id).await?;
 
     let had_welcomes = !items.is_empty();
-    if had_welcomes {
-        // A catch-up read made before these is stale for the groups they join (#2141).
-        state.catch_up_clock.touch();
-    }
 
     // A re-add Welcome replaces the group this device still holds for that
     // lineage. Replay that group first, as far as the log goes (#1772): what
@@ -639,7 +752,7 @@ async fn drain_welcomes(
         crate::commands::file_keys::try_adopt_file_keys(state, conversation_id).await;
     }
 
-    Ok(WelcomeFollowUp { refill, joined, failed })
+    Ok(WelcomeFollowUp { refill, rotate: None, joined, failed })
 }
 
 /// Re-join each conversation whose Welcome this pass could not apply (#1571).
@@ -904,4 +1017,23 @@ pub async fn poll_mls_welcomes(
     let device_id = state.device_id.lock().await.clone()
         .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("device_id not set")))?;
     poll_mls_welcomes_inner(state, &user_id, &device_id).await
+}
+
+#[cfg(test)]
+mod rotation_tests {
+    use super::KeyPackageRotation;
+
+    /// #2185: the rotation leaves the login path only for a DB that held MLS state at every open.
+    #[test]
+    fn the_rotation_stays_inline_unless_the_db_is_established() {
+        assert_eq!(KeyPackageRotation::for_login(true, false, false), KeyPackageRotation::Deferred);
+        for (open, fresh, owed) in [
+            (true, true, false),
+            (true, false, true),
+            (false, false, false),
+            (false, true, true),
+        ] {
+            assert_eq!(KeyPackageRotation::for_login(open, fresh, owed), KeyPackageRotation::Inline);
+        }
+    }
 }

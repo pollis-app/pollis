@@ -27,6 +27,7 @@
     "version": "uniffi build/version probe used by the mobile diagnostics screen; desktop reads its version from Tauri.",
     "register_push_token": "Push notifications are mobile-only (APNs/FCM); desktop is notified over its live connection.",
     "resolve_push_handle": "Mobile push only.",
+    "new_push_install_secret": "Mobile push only: the install secret sent with the push token (#2219).",
     "dismissed_push_handles": "Mobile push only: a phone asks which of its tray notifications were read elsewhere (#1508). Every client's reads already report through mark_conversation_read.",
     "get_media_path": "Mobile counterpart of desktop's get_media_url.",
     "get_emoji_path": "Mobile counterpart of desktop's get_emoji_url.",
@@ -104,7 +105,7 @@
       "reason": "Real-time media (voice, video, screenshare) is desktop-only by product decision; mobile is LiveKit data-only (CLAUDE.md)."
     },
     {
-      "match": "^tray_|^hide_window$|^terminal_|_terminal_enabled$|^detect_managed_install$|^detect_read_only_location$|^get_update_check_plan$|^get_latest_release_notes$|^mark_update_required$|^pick_(open|save)_path|^save_media_to_path$|clipboard|^app_handles_paste$|^play_sfx$",
+      "match": "^tray_|^hide_window$|^terminal_|_terminal_enabled$|^detect_managed_install$|^detect_read_only_location$|^check_for_update$|^install_verified_update$|^get_latest_release_notes$|^mark_update_required$|^pick_(open|save)_path|^save_media_to_path$|clipboard|^app_handles_paste$|^play_sfx$",
       "scopes": [
         "desktop_only"
       ],
@@ -114,7 +115,6 @@
   "known_debt": {
     "desktop_only": [
       "catch_up_all_mls_groups",
-      "get_message_retention",
       "get_overlay_mode",
       "get_public_file_url",
       "get_relay_serving_status",
@@ -128,7 +128,6 @@
       "reset_identity_and_recover",
       "self_audit_account_key",
       "set_auto_lock_timeout",
-      "set_message_retention",
       "set_overlay_mode",
       "set_relay_serving",
       "subscribe_realtime",
@@ -140,7 +139,6 @@
       "get_dm_channel"
     ],
     "missing_from_cli": [
-      "accept_group_invite",
       "approve_join_request",
       "await_enrollment_approval",
       "block_user",
@@ -158,8 +156,8 @@
       "get_conversation_receipts",
       "get_diagnostics",
       "get_group_join_requests",
+      "get_message_retention",
       "get_my_join_request",
-      "get_pending_invites",
       "get_preferences",
       "get_safety_number",
       "get_unlock_state",
@@ -208,6 +206,7 @@
       "send_vault_message",
       "set_contact_verified",
       "set_member_role",
+      "set_message_retention",
       "set_vault_message_pinned",
       "toggle_saved_message",
       "unblock_user",

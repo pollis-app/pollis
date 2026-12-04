@@ -44,6 +44,11 @@
     "leaveGroup": "Sair do grupo",
     "members": "Membros",
     "removeMember": "Remover membro",
+    "bots": "Bots",
+    "addBot": "Adicionar um bot",
+    "bot": "Bot",
+    "addBotHost": "Adicionar um anfitrião",
+    "deleteBot": "Eliminar bot",
     "newMessage": "Nova mensagem",
     "requests": "Pedidos",
     "blockedUsers": "Utilizadores bloqueados",
@@ -90,9 +95,11 @@
   "panel": {
     "thread": "Tópico",
     "details": "Detalhes",
+    "chat": "Conversa",
     "ariaLabel": "Detalhes da conversa",
     "closeThread": "Fechar painel do tópico ({{shortcut}})",
     "closeDetails": "Fechar painel de detalhes ({{shortcut}})",
+    "closeChat": "Fechar painel da conversa ({{shortcut}})",
     "resize": "Redimensionar painel de detalhes (arraste; duplo clique para repor)"
   },
   "members": {
@@ -143,7 +150,8 @@
     "moderateBody": "Esta mensagem e os respetivos anexos serão removidos para todos no canal.",
     "cancel": "Cancelar eliminação",
     "deleting": "A eliminar…",
-    "remove": "Remover"
+    "remove": "Remover",
+    "failed": "Não foi possível eliminar essa mensagem. Tente novamente."
   },
   "update": {
     "preparing": "A preparar a atualização…",

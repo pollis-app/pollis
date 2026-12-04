@@ -11,11 +11,16 @@ use crate::state::AppState;
 ///
 /// `caps` (#1599): what this build can do with a push, e.g. `["rich"]`. Sent on every
 /// register, since the DS replaces the stored set; empty = today's payload.
+///
+/// `install_secret` (#2219): the install's secret from [`new_push_install_secret`], kept by the
+/// app beside the token. It is what lets the next account signed in on this install take the
+/// token over; without it the DS refuses the token to any account but the one holding it.
 pub async fn register_push_token(
     user_id: String,
     token: String,
     platform: String,
     caps: Vec<String>,
+    install_secret: Option<String>,
     state: &Arc<AppState>,
 ) -> Result<()> {
     let now = chrono::Utc::now().to_rfc3339();
@@ -24,11 +29,100 @@ pub async fn register_push_token(
         token,
         platform,
         updated_at: now,
-        user_id: Some(user_id),
+        user_id: Some(user_id.clone()),
         caps,
+        install_secret,
     };
-    crate::commands::mls::ds_post_ok(state, &body).await?;
+    if let Err(e) = crate::commands::mls::ds_post_ok(state, &body).await {
+        if refused_as_held_elsewhere(&e) {
+            // #2219: never silent. The account gets no pushes on this device until it is fixed.
+            crate::diag!(
+                "[push] register refused: the DS holds this push token for another account and this \
+                 install did not prove it holds it (sent install secret: {}); no pushes for this \
+                 account on this device",
+                body.install_secret.is_some()
+            );
+        }
+        return Err(e);
+    }
+    // #2259: what sign-out releases. Per account, so it survives a relaunch.
+    if let Err(e) = state
+        .keystore
+        .store_for_user(PUSH_TOKEN_SLOT, &user_id, body.token.as_bytes())
+        .await
+    {
+        crate::diag!("[push] registered token not kept for sign-out to release: {e}");
+    }
+    crate::diag!(
+        "[push] token registered (install secret: {})",
+        if body.install_secret.is_some() { "yes" } else { "no" }
+    );
     Ok(())
+}
+
+/// #2259: the per-account keystore slot holding the push token the DS last accepted for that
+/// account on this install. `auth::WIPED_USER_SLOTS` holds it too.
+pub(crate) const PUSH_TOKEN_SLOT: &str = "push_token";
+
+/// The longest sign-out waits for the DS to release the token. Offline, it gives up and the
+/// sign-out goes on.
+const RELEASE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Release `user_id`'s push token on this install (#2259), so its pushes stop reaching the
+/// phone once it signs out. Called while the session can still sign.
+///
+/// Never fails the caller: a release that cannot be made (offline, timed out, refused) is
+/// written to the diagnostics log, and the install secret (#2219) still moves the token to the
+/// next account that registers it here. The kept token is forgotten either way.
+pub(crate) async fn release_push_token(state: &Arc<AppState>, user_id: &str) {
+    let token = match state.keystore.load_for_user(PUSH_TOKEN_SLOT, user_id).await {
+        Ok(Some(bytes)) => match String::from_utf8(bytes) {
+            Ok(t) => t,
+            Err(_) => return,
+        },
+        // Nothing registered from this install for this account.
+        Ok(None) => return,
+        Err(e) => {
+            crate::diag!("[push] sign-out: kept push token unreadable, not released: {e}");
+            return;
+        }
+    };
+    let body = pollis_api::devices::ReleasePushTokenBody {
+        token,
+        user_id: Some(user_id.to_string()),
+    };
+    match tokio::time::timeout(RELEASE_TIMEOUT, crate::commands::mls::ds_post_ok(state, &body)).await {
+        Ok(Ok(())) => crate::diag!("[push] sign-out: push token released"),
+        Ok(Err(e)) => crate::diag!(
+            "[push] sign-out: push token not released ({e}); the next account to register it \
+             here takes it over"
+        ),
+        Err(_) => crate::diag!(
+            "[push] sign-out: push token release timed out; the next account to register it \
+             here takes it over"
+        ),
+    }
+    let _ = state.keystore.delete_for_user(PUSH_TOKEN_SLOT, user_id).await;
+}
+
+/// A fresh install secret (#2219): 32 bytes from the OS CSPRNG, base64url. The app mints one
+/// once per install and keeps it beside its push token, outside every account's data.
+pub fn new_push_install_secret() -> String {
+    use base64::Engine as _;
+    use rand::RngCore as _;
+    let mut bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// The DS's 403 on `/v1/push-tokens`: the token is held for another account (#1090, #2219).
+fn refused_as_held_elsewhere(e: &crate::error::Error) -> bool {
+    match e {
+        crate::error::Error::Other(inner) => inner
+            .downcast_ref::<crate::commands::mls::ds_client::DsRefused>()
+            .is_some_and(|r| r.status == reqwest::StatusCode::FORBIDDEN),
+        _ => false,
+    }
 }
 
 /// Trade an opaque push handle for the conversation it was minted for (#1122).

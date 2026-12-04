@@ -23,7 +23,7 @@
 //! derivable from what the server stores.
 
 use hkdf::Hkdf;
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 use zeroize::Zeroizing;
 
 use crate::error::{Error, Result};
@@ -37,9 +37,9 @@ const SALT: &[u8] = b"pollis-shared-file-v2";
 const KEY_INFO: &[u8] = b"pollis-file-key-v2";
 const NONCE_INFO: &[u8] = b"pollis-file-nonce-v2";
 
-/// SHA-256 of `data`.
-pub(crate) fn sha256(data: &[u8]) -> [u8; 32] {
-    Sha256::digest(data).into()
+/// SHA-256 of `data` (ring, #2163).
+pub fn sha256(data: &[u8]) -> [u8; 32] {
+    crate::commands::r2::media_crypto::sha256(data)
 }
 
 /// The key and base nonce a file with plaintext digest `h` is sealed under.
@@ -68,7 +68,7 @@ pub(crate) fn object_id(ciphertext: &[u8]) -> String {
 }
 
 /// Seal `plaintext` (whose digest is `h`): the object id and the bytes to store.
-pub(crate) fn seal(plaintext: &[u8], h: &[u8; 32]) -> (String, Vec<u8>) {
+pub fn seal(plaintext: &[u8], h: &[u8; 32]) -> (String, Vec<u8>) {
     let (key, nonce) = content_key(h);
     let ciphertext = crate::commands::r2::encrypt_chunked(plaintext, &key, &nonce);
     (object_id(&ciphertext), ciphertext)
@@ -77,15 +77,17 @@ pub(crate) fn seal(plaintext: &[u8], h: &[u8; 32]) -> (String, Vec<u8>) {
 /// Open the stored bytes of shared object `id`, given the plaintext digest `h`
 /// from the end-to-end encrypted reference. Refuses bytes that are not the
 /// object named, bytes that do not open under `h`'s key, and a plaintext whose
-/// digest is not `h`.
-pub(crate) fn open(id: &str, ciphertext: &[u8], h: &[u8; 32]) -> Result<Vec<u8>> {
-    if object_id(ciphertext) != id {
+/// digest is not `h`; all three checks pass before anything is returned.
+///
+/// Opens in the buffer the bytes arrived in (#2164): one full-size buffer, not two.
+pub fn open(id: &str, ciphertext: Vec<u8>, h: &[u8; 32]) -> Result<Vec<u8>> {
+    if object_id(&ciphertext) != id {
         return Err(Error::Other(anyhow::anyhow!(
             "attachment {id}: the stored bytes are not the object named"
         )));
     }
     let (key, nonce) = content_key(h);
-    let plaintext = crate::commands::r2::decrypt_chunked(ciphertext, &key, &nonce)?;
+    let plaintext = crate::commands::r2::decrypt_chunked_in_place(ciphertext, &key, &nonce)?;
     if sha256(&plaintext) != *h {
         return Err(Error::Other(anyhow::anyhow!(
             "attachment {id} does not match the digest in its reference"
@@ -111,7 +113,7 @@ mod tests {
         assert_eq!(id_a, id_b, "same file, same object");
         assert_eq!(ct_a, ct_b, "deterministic, so it is stored once");
         assert!(pollis_api::messages::is_shared_object_id(&id_a));
-        assert_eq!(open(&id_a, &ct_a, &sha256(&a)).unwrap(), a);
+        assert_eq!(open(&id_a, ct_a.clone(), &sha256(&a)).unwrap(), a);
     }
 
     #[test]
@@ -172,7 +174,7 @@ mod tests {
             );
         }
         // Only `h`, which lives inside the end-to-end encrypted reference, does.
-        assert_eq!(open(&id, &ciphertext, &h).unwrap(), plaintext);
+        assert_eq!(open(&id, ciphertext.clone(), &h).unwrap(), plaintext);
     }
 
     #[test]
@@ -181,9 +183,9 @@ mod tests {
         let h = sha256(&a);
         let (id, mut ct) = seal(&a, &h);
         ct[10] ^= 1;
-        assert!(open(&id, &ct, &h).is_err(), "bytes that are not the object named");
+        assert!(open(&id, ct.clone(), &h).is_err(), "bytes that are not the object named");
         let other = file(5000, 8);
         let (other_id, other_ct) = seal(&other, &sha256(&other));
-        assert!(open(&other_id, &other_ct, &h).is_err(), "another file under this reference");
+        assert!(open(&other_id, other_ct.clone(), &h).is_err(), "another file under this reference");
     }
 }

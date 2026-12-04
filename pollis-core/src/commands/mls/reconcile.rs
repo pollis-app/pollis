@@ -3,7 +3,6 @@
 //! Diffs the desired roster against the MLS tree and issues one combined add/remove commit + Welcome.
 
 use openmls::prelude::*;
-use openmls_basic_credential::SignatureKeyPair;
 use openmls_traits::OpenMlsProvider;
 
 use std::sync::Arc;
@@ -375,7 +374,7 @@ pub(super) fn desired_set<'a>(
 #[allow(clippy::too_many_arguments)]
 pub fn reconcile_group_mls_core_staged<C>(
     provider: &MlsProvider<'_, C>,
-    signer: &SignatureKeyPair,
+    signer: &impl openmls_traits::signatures::Signer,
     group: &mut MlsGroup,
     roster_user_ids: &std::collections::HashSet<String>,
     available_kps: &[(String, String, KeyPackage)],
@@ -601,7 +600,7 @@ where
 #[allow(clippy::too_many_arguments)]
 pub fn reconcile_group_mls_core<C>(
     provider: &MlsProvider<'_, C>,
-    signer: &SignatureKeyPair,
+    signer: &impl openmls_traits::signatures::Signer,
     group: &mut MlsGroup,
     roster_user_ids: &std::collections::HashSet<String>,
     available_kps: &[(String, String, KeyPackage)],
@@ -796,7 +795,7 @@ pub(super) async fn pin_identities(
     let pins: Vec<(String, Vec<u8>)> = {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref().ok_or_else(|| {
-            crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+            crate::error::Error::User(crate::error::UserError::NotSignedIn)
         })?;
         let mut stmt = db
             .conn()
@@ -934,6 +933,8 @@ pub async fn reconcile_group_mls_impl(
     conversation_id: &str,
     actor_user_id: &str,
 ) -> crate::error::Result<ReconcileOutcome> {
+    // #2185: never evict or add against the certs the unlock's heal is still fixing.
+    super::cert_heal::settled(state).await;
     for attempt in 1..=RECONCILE_ATTEMPTS {
         // Boxed: one pass is a large future; the retry loop must not hold it
         // inline in every caller's state machine.

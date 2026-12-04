@@ -3,6 +3,8 @@
 import { AppState, Platform, Linking } from "react-native";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
+import * as Application from "expo-application";
+import * as SecureStore from "expo-secure-store";
 import { invoke } from "../native";
 import i18n from "../../i18n";
 import { readPayloadRouting } from "./routing";
@@ -11,6 +13,7 @@ import { createPushRegistrar, createTokenEchoFilter, type EnsureOptions } from "
 import { handleOfPresented, trayHandles, type Presented } from "./dismiss";
 import { dismissHandles } from "./dismissTask";
 import { pushCapsFor } from "./caps";
+import { createInstallSecret } from "./installSecret";
 import { embeddedExtra } from "../buildInfo";
 import { isTitleless, nativeOpenConversation, presentInForeground } from "./presentation";
 import { appStore } from "../../stores/appStore";
@@ -64,6 +67,41 @@ async function ensureAndroidChannel(): Promise<void> {
   });
 }
 
+/**
+ * The iOS simulator's APNs token is a sandbox one, but a simulator build carries no provisioning
+ * profile for Expo to read `aps-environment` from, so Expo would register it as production and the
+ * push would never reach the simulator (#2231). Compile-time on the native side: a device build
+ * never answers SIMULATOR, so devices keep Expo's own detection.
+ */
+async function isIosSimulator(): Promise<boolean> {
+  if (Platform.OS !== "ios") {
+    return false;
+  }
+  try {
+    return (
+      (await Application.getIosApplicationReleaseTypeAsync()) ===
+      Application.ApplicationReleaseType.SIMULATOR
+    );
+  } catch {
+    return false;
+  }
+}
+
+// #2219: kept where Expo keeps the installation id its token follows (keychain, after first
+// unlock, this device only), so the secret outlives exactly what the token outlives.
+const INSTALL_SECRET_KEY = "pollis.push.installSecret";
+const INSTALL_SECRET_OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+};
+const installSecret = createInstallSecret({
+  read: () => SecureStore.getItemAsync(INSTALL_SECRET_KEY, INSTALL_SECRET_OPTIONS),
+  write: (secret) => SecureStore.setItemAsync(INSTALL_SECRET_KEY, secret, INSTALL_SECRET_OPTIONS),
+  mint: () => invoke<string>("new_push_install_secret"),
+  warn: (message, error) => {
+    console.warn(message, error);
+  },
+});
+
 // Our own token requests, so their echo on the token event is not taken for a rotation (#1610).
 const tokenEcho = createTokenEchoFilter();
 
@@ -82,7 +120,9 @@ const registrar = createPushRegistrar({
     }
     const devicePushToken = await Notifications.getDevicePushTokenAsync();
     tokenEcho.noteOwn(String(devicePushToken.data));
-    return (await Notifications.getExpoPushTokenAsync({ projectId, devicePushToken })).data;
+    // `development: false` leaves Expo's own detection in place.
+    const development = await isIosSimulator();
+    return (await Notifications.getExpoPushTokenAsync({ projectId, devicePushToken, development })).data;
   },
   register: async (userId, token) => {
     await invoke("register_push_token", {
@@ -91,6 +131,7 @@ const registrar = createPushRegistrar({
       platform: Platform.OS,
       // #1599: sent on every register, since the DS replaces the stored caps each time.
       caps: pushCapsFor(embeddedExtra(), Platform.OS),
+      installSecret: await installSecret(),
     });
     tokenEcho.confirmOwn();
   },
@@ -98,6 +139,11 @@ const registrar = createPushRegistrar({
     console.warn(message, error);
   },
 });
+
+/** Sign-out released this device's token on the DS (#2259), so whoever signs in next registers. */
+export function forgetPushRegistrations(): void {
+  registrar.forgetAll();
+}
 
 /** Permission + registration; never throws. `prompt` may fire the one-shot OS prompt (never at login). */
 export function ensurePushRegistration(

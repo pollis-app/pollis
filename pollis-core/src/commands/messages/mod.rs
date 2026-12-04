@@ -10,6 +10,7 @@ mod ingest;
 pub(crate) mod ingest_guard;
 pub mod news;
 pub(crate) mod loss;
+pub(crate) mod owed_cursor;
 mod outbox;
 pub(crate) mod pending_change;
 pub mod persisted;
@@ -43,7 +44,7 @@ pub(super) async fn with_local_conn<T>(
 ) -> crate::error::Result<T> {
     let guard = state.local_db.lock().await;
     let Some(db) = guard.as_ref() else {
-        return Err(crate::error::Error::Other(anyhow::anyhow!("Not signed in")));
+        return Err(crate::error::Error::User(crate::error::UserError::NotSignedIn));
     };
     f(db.conn())
 }
@@ -139,7 +140,7 @@ pub use types::{
 
 pub use send::{send_message, send_message_with_id, send_message_with_preview};
 pub use send::test_hooks;
-pub(crate) use send::direct_mentions;
+pub(crate) use send::{direct_mentions, Mentions};
 pub(crate) use send::{enqueue_message, EnqueueOutcome};
 
 pub use outbox::{
@@ -175,18 +176,18 @@ pub use read::{
 };
 
 pub use search::{
-    cache_conversations, invalidate_corpus_cache, rebuild_search_index, search_messages,
+    cache_conversations, rebuild_search_index, search_messages,
     CachedConversation,
 };
 
 pub use ingest::{
-    catch_up_mls_group_interleaved, catch_up_mls_group_interleaved_from, PrefetchedCatchUp,
+    catch_up_mls_group_before_seal, catch_up_mls_group_interleaved, ConversationMeta,
     ingest_channel_envelopes, ingest_channel_envelopes_inner,
     ingest_dm_envelopes, ingest_dm_envelopes_inner,
 };
-// The channel → MLS group memo (#1610), shared with the voice join so it skips the resolve POST.
-#[cfg(feature = "media")]
-pub(crate) use ingest::{cached_channel_group, remember_channel_group};
+// The channel → MLS group memo (#1610), shared with the voice join so it skips the resolve POST,
+// and with v1 attachment downloads so they skip the group lookup (#2166).
+pub(crate) use ingest::{cached_channel_group, forget_channel_group, remember_channel_group};
 // History transfer (#1735) runs the same convergence and receipt gate after an import.
 pub(crate) use read_state::converge_read_cursors;
 pub(crate) use receipts::record_transferred_receipt;
@@ -203,6 +204,8 @@ pub use edit_delete::{delete_message, edit_message, edit_message_with_preview};
 pub(crate) use edit_delete::{parse_attachment_refs, spawn_attachment_ref_backfill, AttachmentRef};
 #[cfg(feature = "test-harness")]
 pub use edit_delete::{delete_message_body, edit_message_as, send_redaction_as};
+#[cfg(feature = "test-harness")]
+pub use ingest::test_channel_group;
 
 pub use read_state::{
     get_unread_counts, mark_conversation_read, pull_read_cursors, refresh_read_cursors, ReadCursor,

@@ -32,8 +32,11 @@ use super::types::{OpenedDevice, VoiceEvent};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Signal {
     /// A device appeared or went, or the server's default changed.
+    // Only the Linux sound-server watch sends this one and `ServerLost`.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     DevicesChanged,
     /// The server connection the watch held died: the server restarted.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     ServerLost,
     /// A voice stream reported its device gone.
     StreamLost { input: bool, generation: u64 },

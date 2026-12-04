@@ -72,7 +72,7 @@ async fn device(c: &Connection, user_id: &str, device_id: &str) -> Dev {
 async fn world() -> World {
     let db = common::TempDb::open("delivery.db").await;
     let c = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&c).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&c).await.expect("schema");
     for sql in [
         "INSERT INTO users (id, email, username) VALUES ('alice', 'a@x.com', 'alice')",
         "INSERT INTO users (id, email, username) VALUES ('bob', 'b@x.com', 'bob')",
@@ -114,6 +114,8 @@ fn pairing_body(target: PairingTarget) -> (BotPairingRequestBody, [u8; 32]) {
         device_id: format!("host-{}", ulid::Ulid::new()),
         device_name: Some("rack-1".into()),
         target,
+        kem_pub: None,
+        request_id: None,
     };
     (body, secret)
 }
@@ -615,7 +617,7 @@ async fn refusal_no_otp_for_a_bot_address() {
     let otp = pollis_delivery::otp::OtpStore::default();
     let sessions = pollis_delivery::session::SessionStore::default();
     for email in [bots::bot_email(&bot), "someone@bot.invalid".to_string()] {
-        pollis_delivery::otp::process_request_otp(&w.c, &otp, &cfg, &email).await.unwrap();
+        pollis_delivery::otp::process_request_otp(&w.c, &otp, &cfg, &email, None).await.unwrap();
         let verified = pollis_delivery::otp::apply_verify_otp(&w.c, &otp, &sessions, &cfg, &email, "000000", "dev-x").await.unwrap();
         assert!(matches!(verified, pollis_delivery::otp::VerifyOtpResult::InvalidCode), "{email}");
     }
@@ -633,7 +635,7 @@ async fn refusal_no_email_change_for_a_bot_or_to_a_bot_address() {
     let store = pollis_delivery::email_change::EmailChangeStore::default();
     let cfg = pollis_delivery::otp::OtpConfig { dev_otp: Some("000000".into()), ..Default::default() };
     for (who, to) in [(bot.as_str(), "x@y.com"), ("alice", "alice@bot.invalid")] {
-        let outcome = pollis_delivery::email_change::apply_verify_email_change(&w.c, &store, &cfg, who, to, "000000", Some("000000")).await.unwrap();
+        let outcome = pollis_delivery::email_change::apply_verify_email_change(&w.c, &store, &cfg, who, to, "000000", Some("000000"), None).await.unwrap();
         assert_eq!(outcome, pollis_delivery::email_change::EmailChangeOutcome::Mismatch, "{who} -> {to}");
     }
 }
@@ -766,6 +768,7 @@ async fn refusal_no_push_token_for_a_bot() {
         updated_at: "now".into(),
         user_id: None,
         caps: Vec::new(),
+        install_secret: None,
     };
     let outcome = pollis_delivery::devices::apply_register_push_token(&w.c, Some(&bot), Some(&host), &body).await.unwrap();
     assert!(matches!(outcome, WriteOutcome::Forbidden));

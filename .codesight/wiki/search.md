@@ -100,12 +100,25 @@ connections were doing exactly that before the pairing existed.
 | `finish_search_backfill` | `'optimize'`, then sets the flag |
 | `search_index_is_healthy` | `'integrity-check'` |
 | `rebuild_search_index` | `'delete-all'`, clear the flag, re-backfill |
+| `search_index_upkeep` | The unlock-time decision (#2175), below |
 
-`spawn_search_index_maintenance` (`state.rs`) runs both off the sign-in path:
-integrity-check first (rebuild silently if it fails — the user did nothing wrong
-and has nothing to decide), then the chunked backfill with a `yield_now().await`
-between chunks so the local-DB mutex is never held long enough to sit in front of
-a send. Measured backfill: **265 ms for 100k messages**, which is 265 ms nobody
+`spawn_search_index_maintenance` (`state.rs`) runs both off the sign-in path.
+First `search_index_upkeep` (#2175), which reads two `kv` keys:
+
+- `search_text_version` ≠ `SEARCH_TEXT_VERSION` (in `search_text.rs`, or absent):
+  empty the index and re-arm the backfill, unconditionally. A changed
+  `pollis_search_text` drifts the index through the contentless delete trigger,
+  and that drift happens after the first launch, so no check could catch it.
+  `search_text::tests::the_output_is_pinned_to_the_version` pins the transform's
+  output to a hash, so changing it without bumping the version fails CI.
+- `search_checked_build` ≠ this build (`CARGO_PKG_VERSION+commit`):
+  `integrity-check` (reads the whole index; ~60 ms at 100k messages), rebuild
+  silently if it fails (the user did nothing wrong and has nothing to decide).
+  The key is written only after a pass or a finished rebuild.
+- Otherwise nothing: every later unlock of the same build skips the check.
+
+Then the chunked backfill, with a `yield_now().await` between chunks so the
+local-DB mutex is never held long enough to sit in front of a send. Measured backfill: **265 ms for 100k messages**, which is 265 ms nobody
 should wait to sign in for.
 
 The manual escape hatch is **Preferences → "Rebuild search index"**
@@ -165,7 +178,12 @@ ranked**. `count(*) … MATCH` is **1.4 ms** even for that pathological term, so
 `SearchPage { results, total, next_cursor, sort, corpus }`. `SearchCursor` is an
 **offset**, because relevance ordering is decided after the rows leave SQLite and
 a keyset cursor cannot describe a position in an order the database never
-produced. `corpus` is populated on the first page only. In relevance mode the
+produced. `corpus` is populated on the first page only, read fresh each time (no
+cache, so it counts the message just sent). It never scans `message` (#2173): the count is `message_fts_docsize`'s row count,
+which the triggers keep equal to the indexable rows (it lags only while
+`indexing` is true), and the earliest `sent_at` is a loose scan over the
+conversation index taking each conversation's first indexable row (~1.5 ms at
+100k messages, against ~135 ms for the scan). In relevance mode the
 cursor stops at the 500-candidate rescore ceiling — `total` still reports the
 full match count, but paging past the ceiling would serve rows bm25 never
 ranked, so `next_cursor` goes `None` there; switching to Most recent pages the

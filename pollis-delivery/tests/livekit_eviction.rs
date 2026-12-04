@@ -1,5 +1,6 @@
 //! Losing access ends the LiveKit session you already hold.
 
+use pollis_delivery::pseudonym_key::PseudonymKey;
 use std::sync::{Arc, Mutex};
 
 use axum::body::Body;
@@ -37,7 +38,7 @@ fn b64(b: &[u8]) -> String {
 
 async fn fresh_db() -> common::TempDb {
     let db = common::TempDb::open("delivery.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap())
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap())
         .await
         .expect("schema");
     db
@@ -244,8 +245,8 @@ fn kicked(
     device: &str,
     kind: ParticipantKind,
 ) -> bool {
-    let wire_room = pollis_delivery::room_id::room_pseudonym(LK_SECRET, room);
-    let identity = participant_pseudonym(LK_SECRET, room, user, device, kind);
+    let wire_room = pollis_delivery::room_id::room_pseudonym(&PseudonymKey::legacy(LK_SECRET), room);
+    let identity = participant_pseudonym(&PseudonymKey::legacy(LK_SECRET), room, user, device, kind);
     seen.lock().unwrap().iter().any(|r| {
         r["room"] == serde_json::json!(wire_room) && r["identity"] == serde_json::json!(identity)
     })
@@ -297,6 +298,52 @@ async fn removing_a_member_kicks_all_their_identities_from_every_room_of_the_gro
         ),
         "a remaining member must keep their session"
     );
+}
+
+/// #2311 overlap: after `POLLIS_PSEUDONYM_KEY` is set, a removed member may still sit
+/// in the legacy-named room under a legacy identity. Eviction covers both keyings.
+#[tokio::test(flavor = "multi_thread")]
+async fn removal_evicts_under_both_keys_during_an_overlap() {
+    const NEW_KEY: &str = "a-ds-only-pseudonym-key-of-32-bytes!";
+    let db = fresh_db().await;
+    let admin = seed_actor(&db, "alice").await;
+    let bob = seed_actor(&db, "bob").await;
+    seed_group(&db, "grp-1", "chan-1", &["alice", "bob"]).await;
+    let (url, seen) = fake_livekit().await;
+    let broker = BrokerConfig { pseudonym_key: Some(NEW_KEY.into()), ..livekit_broker(&url) };
+    let state = AppState::new(db.arc(), true).with_broker_config(broker);
+    let h = Harness { _db: db, router: build_router_with_state(state), seen };
+
+    let status = send(
+        &h,
+        signed(
+            &admin,
+            "/v1/members/remove",
+            serde_json::json!({ "group_id": "grp-1", "user_id": "bob" }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    for key in [PseudonymKey::legacy(LK_SECRET), PseudonymKey::derive(NEW_KEY)] {
+        for room in ["grp-1", "chan-1"] {
+            let wire_room = pollis_delivery::room_id::room_pseudonym(&key, room);
+            let identity = participant_pseudonym(
+                &key,
+                room,
+                "bob",
+                &bob.device_id,
+                ParticipantKind::Realtime,
+            );
+            assert!(
+                h.seen.lock().unwrap().iter().any(|r| {
+                    r["room"] == serde_json::json!(wire_room)
+                        && r["identity"] == serde_json::json!(identity)
+                }),
+                "{key:?} identity in {room} must be evicted"
+            );
+        }
+    }
 }
 
 /// A refused removal must not evict either.

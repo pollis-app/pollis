@@ -3,7 +3,7 @@
     "groups": "群组",
     "dms": "私信",
     "account": "账户",
-    "saved": "已保存的消息",
+    "saved": "收藏的消息",
     "preferences": "偏好设置",
     "language": "语言",
     "profile": "个人资料",
@@ -18,8 +18,10 @@
     "dmAvatarAlt": "{{name}} 的头像",
     "close": "关闭侧边栏（{{shortcut}}）",
     "resize": "调整侧边栏宽度（拖动；双击重置）",
+    "searchMessages": "搜索消息",
     "vault": "保险库",
-    "securityEvents": "安全事件"
+    "securityEvents": "安全事件",
+    "copyHistory": "复制历史"
   },
   "profile": {
     "you": "你",
@@ -42,6 +44,11 @@
     "leaveGroup": "退出群组",
     "members": "成员",
     "removeMember": "移除成员",
+    "bots": "机器人",
+    "addBot": "添加机器人",
+    "bot": "机器人",
+    "addBotHost": "添加主机",
+    "deleteBot": "删除机器人",
     "newMessage": "新消息",
     "requests": "申请",
     "blockedUsers": "已屏蔽用户",
@@ -57,7 +64,9 @@
     "search": "搜索",
     "searchButton": "搜索（{{shortcut}}）",
     "settings": "设置",
-    "securityEvents": "安全事件"
+    "securityEvents": "安全事件",
+    "copyHistory": "复制消息历史",
+    "historyRequest": "历史请求"
   },
   "statusBar": {
     "groupsUnread_other": "未读群组消息：{{count}}",
@@ -68,9 +77,10 @@
     "updateAvailable": "有可用更新",
     "updateAvailableTitle": "有可用更新：{{version}}",
     "answerCall": "接听 @{{username}} 的来电",
-    "declineCall": "拒接来电",
+    "declineCall": "拒绝来电",
     "dismissVoiceError": "忽略语音错误",
     "dismissScreenShareError": "忽略屏幕共享错误",
+    "dismissCameraError": "忽略摄像头错误",
     "syncing": "同步中…"
   },
   "shell": {
@@ -81,9 +91,11 @@
   "panel": {
     "thread": "话题",
     "details": "详情",
+    "chat": "聊天",
     "ariaLabel": "对话详情",
     "closeThread": "关闭话题面板（{{shortcut}}）",
     "closeDetails": "关闭详情面板（{{shortcut}}）",
+    "closeChat": "关闭聊天面板（{{shortcut}}）",
     "resize": "调整详情面板宽度（拖动；双击重置）"
   },
   "members": {
@@ -107,7 +119,7 @@
     "noSelection": "选择一个频道以开始聊天"
   },
   "dmRequest": {
-    "heading": "私信请求",
+    "heading": "消息请求",
     "body": "<name>{{name}}</name> 想给你发消息。",
     "accept": "接受",
     "accepting": "接受中…",
@@ -132,7 +144,8 @@
     "moderateBody": "这条消息及其附件将对频道中的所有人移除。",
     "cancel": "取消删除",
     "deleting": "删除中…",
-    "remove": "移除"
+    "remove": "移除",
+    "failed": "无法删除该消息。请重试。"
   },
   "update": {
     "preparing": "正在准备更新…",

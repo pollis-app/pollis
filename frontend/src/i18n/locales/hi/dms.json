@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "बातचीत की सेटिंग",
     "leave": "बातचीत छोड़ें",
+    "leaveQuestion": "<strong>{{name}}</strong> के साथ अपनी बातचीत छोड़ें?",
+    "leaveQuestionUnnamed": "यह बातचीत छोड़ें?",
+    "leaveConsequence": "आपको इसके नए मैसेज मिलने बंद हो जाएंगे।",
     "submitting": "छोड़ा जा रहा है…",
     "leaveFailed": "बातचीत नहीं छोड़ी जा सकी",
     "cancel": "रद्द करें (Esc)"

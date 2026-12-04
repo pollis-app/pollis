@@ -8,13 +8,22 @@
   "viewToggle": "Vue du coffre",
   "viewChat": "Discussion",
   "viewMedia": "Médias",
+  "saving": "Enregistrement…",
+  "saveFailed": "Impossible d’enregistrer dans votre coffre. Votre brouillon a été remis dans la zone de saisie.",
+  "saveFailedOffline": "Impossible de joindre Pollis pour l’enregistrer. Votre brouillon a été remis dans la zone de saisie — vérifiez votre connexion et réessayez.",
+  "saveFailedTooLarge": "Un fichier est trop volumineux pour votre coffre. Votre brouillon a été remis dans la zone de saisie — retirez-le et renvoyez.",
+  "saveRetry": "Réessayer",
   "entry": {
     "pinned": "Épinglé",
     "edited": "(modifié)",
     "pin": "Épingler l’entrée",
     "unpin": "Désépingler l’entrée",
     "edit": "Modifier l’entrée",
-    "delete": "Supprimer l’entrée"
+    "delete": "Supprimer l’entrée",
+    "queued": "Enregistrement…",
+    "notSaved": "Non enregistré",
+    "retry": "Réessayer",
+    "discard": "Supprimer"
   },
   "edit": {
     "heading": "Modifier l’entrée",

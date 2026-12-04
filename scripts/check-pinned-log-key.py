@@ -104,8 +104,13 @@ COPIES: list[tuple[str, str, str]] = [
 ]
 
 # Files that may contain a 2624-hex literal without being a pinned-key copy.
-# Nothing qualifies today; kept explicit so an exemption is a visible decision.
-SWEEP_EXEMPT: set[str] = set()
+# Kept explicit so an exemption is a visible decision.
+SWEEP_EXEMPT: set[str] = {
+    # Wycheproof ML-DSA-44 test vectors (#2321): third-party test keys, vendored
+    # byte-checked against pollis-pq-kat/vectors/sources.json. Not Pollis keys.
+    "pollis-pq-kat/vectors/wycheproof/mldsa_44_sign_seed_test.json",
+    "pollis-pq-kat/vectors/wycheproof/mldsa_44_verify_test.json",
+}
 
 # Directories the unregistered-copy sweep does not descend into.
 SWEEP_SKIP_DIRS = {
@@ -228,6 +233,8 @@ def sweep_for_unregistered(keys: dict[str, str]) -> list[str]:
             continue
         rel = path.relative_to(ROOT).as_posix()
         if any(part in SWEEP_SKIP_DIRS for part in path.relative_to(ROOT).parts):
+            continue
+        if rel in SWEEP_EXEMPT:
             continue
         try:
             body = path.read_text(encoding="utf-8")

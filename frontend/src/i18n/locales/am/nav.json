@@ -44,6 +44,11 @@
     "leaveGroup": "ቡድኑን ልቀቅ",
     "members": "አባላት",
     "removeMember": "አባል አስወግድ",
+    "bots": "ቦቶች",
+    "addBot": "ቦት ያክሉ",
+    "bot": "ቦት",
+    "addBotHost": "አስተናጋጅ ያክሉ",
+    "deleteBot": "ቦቱን ሰርዝ",
     "newMessage": "አዲስ መልዕክት",
     "requests": "ጥያቄዎች",
     "blockedUsers": "የታገዱ ተጠቃሚዎች",
@@ -90,9 +95,11 @@
   "panel": {
     "thread": "ክር",
     "details": "ዝርዝሮች",
+    "chat": "ውይይት",
     "ariaLabel": "የውይይት ዝርዝሮች",
     "closeThread": "የክር ፓነሉን ዝጋ ({{shortcut}})",
     "closeDetails": "የዝርዝሮች ፓነሉን ዝጋ ({{shortcut}})",
+    "closeChat": "የውይይት ፓነሉን ዝጋ ({{shortcut}})",
     "resize": "የዝርዝሮች ፓነሉን መጠን ቀይር (ይጎትቱ፤ ዳግም ለማስጀመር ሁለቴ ጠቅ ያድርጉ)"
   },
   "members": {
@@ -143,7 +150,8 @@
     "moderateBody": "ይህ መልዕክት እና አባሪዎቹ በቻናሉ ውስጥ ላሉ ሁሉ ይወገዳሉ።",
     "cancel": "መሰረዙን ተው",
     "deleting": "በመሰረዝ ላይ…",
-    "remove": "አስወግድ"
+    "remove": "አስወግድ",
+    "failed": "ያንን መልዕክት መሰረዝ አልተቻለም። እንደገና ይሞክሩ።"
   },
   "update": {
     "preparing": "ለማዘመን በመዘጋጀት ላይ…",

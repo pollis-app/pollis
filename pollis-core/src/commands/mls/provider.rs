@@ -275,7 +275,8 @@ pub(crate) fn load_stored_group_at(
 /// exists or can be loaded: rows can be present while the tree is missing or cannot
 /// be decoded. So it is used only where a mismatch is harmless because the full
 /// load that follows decides: the GroupInfo backstop, the dangling-commit clear and
-/// the pin/file re-wrap comparison. Existence, recovery and replay use
+/// the pin/file re-wrap comparison; and the history-request join position, only after a
+/// full load found the lineage held but unreadable (#2224). Existence, recovery and replay use
 /// [`load_stored_group_at`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct GroupHead {
@@ -405,4 +406,83 @@ pub fn parse_credential_user_id(cred: &Credential) -> String {
 pub fn parse_credential_device_id(cred: &Credential) -> Option<String> {
     let s = String::from_utf8_lossy(cred.serialized_content());
     s.split_once(':').map(|(_, d)| d.to_string())
+}
+
+/// #2159: the provider's cache of decoded ML-DSA verifying keys (in the patched
+/// `openmls_rust_crypto`) never changes what a verify answers.
+#[cfg(test)]
+mod verifying_key_cache_tests {
+    use openmls_basic_credential::SignatureKeyPair;
+    use openmls_rust_crypto::RustCrypto;
+    use openmls_traits::crypto::OpenMlsCrypto;
+    use openmls_traits::signatures::Signer;
+    use openmls_traits::types::SignatureScheme;
+
+    fn verify(pk: &[u8], data: &[u8], sig: &[u8]) -> bool {
+        RustCrypto::default()
+            .verify_signature(SignatureScheme::MLDSA44, data, pk, sig)
+            .is_ok()
+    }
+
+    #[test]
+    fn a_hit_and_a_miss_answer_the_same() {
+        let kp = SignatureKeyPair::new(SignatureScheme::MLDSA44).expect("key");
+        let pk = kp.public();
+        let sig = kp.sign(b"payload").expect("sign");
+        // First call decodes (miss), the rest are hits; every answer must match.
+        for _ in 0..3 {
+            assert!(verify(pk, b"payload", &sig), "a good signature must verify");
+            assert!(!verify(pk, b"payload!", &sig), "a different payload must not");
+            let mut bad = sig.clone();
+            bad[10] ^= 1;
+            assert!(!verify(pk, b"payload", &bad), "a tampered signature must not");
+        }
+    }
+
+    /// The full encoding is the cache key: a key differing in its last byte is its own entry and
+    /// never verifies the other's signature.
+    #[test]
+    fn keys_that_differ_in_one_byte_never_share_an_entry() {
+        let kp = SignatureKeyPair::new(SignatureScheme::MLDSA44).expect("key");
+        let pk = kp.public().to_vec();
+        let sig = kp.sign(b"m").expect("sign");
+        assert!(verify(&pk, b"m", &sig));
+        let mut other = pk.clone();
+        let last = other.len() - 1;
+        other[last] ^= 0x01;
+        assert!(!verify(&other, b"m", &sig), "a neighbouring key verified a signature it never made");
+        assert!(verify(&pk, b"m", &sig), "and the real key still does");
+    }
+
+    #[test]
+    fn the_cache_is_bounded() {
+        let cap = openmls_rust_crypto::ML_DSA_VERIFYING_KEY_CACHE_CAP;
+        for _ in 0..(cap + 5) {
+            let kp = SignatureKeyPair::new(SignatureScheme::MLDSA44).expect("key");
+            let sig = kp.sign(b"x").expect("sign");
+            assert!(verify(kp.public(), b"x", &sig));
+            assert!(openmls_rust_crypto::ml_dsa_44_verifying_key_cache_len() <= cap);
+        }
+    }
+
+    /// Different keys verify in parallel: the lock covers the lookup, never the verify.
+    #[test]
+    fn concurrent_verifies_of_different_keys_all_succeed() {
+        let keys: Vec<_> = (0..8)
+            .map(|_| {
+                let kp = SignatureKeyPair::new(SignatureScheme::MLDSA44).expect("key");
+                let sig = kp.sign(b"c").expect("sign");
+                (kp.public().to_vec(), sig)
+            })
+            .collect();
+        std::thread::scope(|s| {
+            for (pk, sig) in &keys {
+                s.spawn(move || {
+                    for _ in 0..50 {
+                        assert!(verify(pk, b"c", sig));
+                    }
+                });
+            }
+        });
+    }
 }

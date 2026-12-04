@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { useMemo } from "react";
 import { Pressable, View } from "react-native";
 import { Text } from "../Text";
@@ -53,16 +54,14 @@ export function VaultEntryRow({
 
   const notSaved = sendState === "failed" || sendState === "rejected";
   const queued = sendState !== undefined;
-  const status = [
+  const status = joinList(
     notSaved ? t("entry.notSaved") : sendState === "pending" ? t("entry.queued") : time,
     pinned ? t("entry.pinned") : null,
     edited ? t("entry.edited") : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
+  );
   const label = text
-    ? `${stripFormatting(text)}, ${status}`
-    : `${attachments.map((a) => a.filename).join(", ")}, ${status}`;
+    ? joinList(stripFormatting(text), status)
+    : joinList(...attachments.map((a) => a.filename), status);
 
   const linkActions = useMemo(
     () => linkA11yActions(scanText(text), (host) => t("mobile:link.openLabel", { host })),

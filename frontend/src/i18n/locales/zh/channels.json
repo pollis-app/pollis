@@ -19,6 +19,7 @@
     "newChannel": "新建频道",
     "inviteMember": "邀请成员",
     "joinRequests": "加入申请",
+    "bots": "机器人",
     "leave": "退出群组",
     "joinVoiceChat": "加入语音聊天",
     "inCall_other": "{{count}} 人在通话中"
@@ -106,6 +107,10 @@
     "pageTitle": "成员",
     "empty": "暂无成员。",
     "self": "（你）",
+    "role": {
+      "admin": "管理员",
+      "member": "成员"
+    },
     "adminToggle": "管理员",
     "kick": "移除",
     "verified": "已验证的联系人",
@@ -190,6 +195,9 @@
     "copyLabel": "复制邀请链接",
     "copy": "复制",
     "copied": "已复制",
+    "copyFailed": "无法复制",
+    "copiedLabel": "邀请链接已复制",
+    "copyFailedLabel": "无法复制邀请链接",
     "unbounded": "永不过期 · 不限次数",
     "maxUses_other": "{{count}} 次",
     "expiresOn": "{{date}} 过期",
@@ -217,15 +225,84 @@
     "failed": "无法重置别名"
   },
   "bots": {
+    "pageTitle": "机器人 — {{group}}",
+    "intro": "机器人是此群组的成员，运行在管理员控制的机器上，而不是 Pollis 的服务器上。它能读取在此群组中收到的每条消息，并在群组的频道中发帖。",
+    "empty": "还没有机器人。",
+    "add": "添加机器人",
+    "capReached": "此群组已有 {{count}} 个机器人，达到上限。删除一个才能添加新的。",
+    "hostCount_other": "{{count}} 台主机",
+    "manage": "管理机器人",
+    "adminOnly": "只有此群组的管理员可以管理机器人。",
+    "notFound": "此机器人已不存在。",
+    "loadFailed": "无法加载机器人。",
+    "badge": {
+      "label": "机器人",
+      "labelTerminal": "[机器人]",
+      "managedBy": "由 {{group}} 的管理员管理"
+    },
+    "pairing": {
+      "commandLabel": "在机器人所在的机器上运行此命令",
+      "machineNotice": "机器人运行在那台机器上，并把密钥保存在那里。它能读取收到的一切，因此请使用你控制的机器。",
+      "codeLabel": "pollis-bot 显示的配对码"
+    },
+    "create": {
+      "pageTitle": "添加机器人 — {{group}}",
+      "leadTitle": "配对机器人",
+      "lead": "在将运行机器人的机器上安装 pollis-bot，然后在那里运行下面的命令。它会打印一个配对码；在这里输入该配对码。",
+      "nameLabel": "机器人名称",
+      "submit": "添加机器人",
+      "submitting": "正在添加…",
+      "failed": "无法添加机器人。"
+    },
+    "addHost": {
+      "pageTitle": "添加主机 — {{bot}}",
+      "leadTitle": "添加主机",
+      "lead": "第二台机器可以在一台宕机时让 {{bot}} 继续运行。在那里安装 pollis-bot 并运行下面的命令；它会打印一个配对码，在这里输入。机器人现有的一台主机会把机器人的密钥交给它。",
+      "submit": "添加主机",
+      "submitting": "正在添加…",
+      "failed": "无法添加主机。"
+    },
+    "detail": {
+      "hostsHeading": "主机",
+      "hostsDescription": "运行此机器人的机器。每台都持有机器人的密钥，并能读取它收到的内容。",
+      "hostsEmpty": "此机器人没有主机。",
+      "lastSeen": "最后活跃于 {{time}}",
+      "neverSeen": "尚未上线",
+      "addHost": "添加主机",
+      "recoveryNote": "如果所有主机都丢失，机器人将无法恢复：请删除它并新建一个。",
+      "revoke": "撤销",
+      "revokeConfirm": "撤销 <name>{{host}}</name>？",
+      "revokeConsequence": "那台机器将停止运行此机器人。其他主机会让它继续运行。",
+      "revokeLastConsequence": "这是机器人唯一的主机。撤销后机器人将无法恢复：请删除它并新建一个。",
+      "revokeSubmit": "撤销主机",
+      "revoking": "正在撤销…",
+      "revokeFailed": "无法撤销主机。",
+      "deleteHeading": "删除此机器人",
+      "deleteDescription": "它会退出群组，并在所有主机上停止运行。",
+      "delete": "删除机器人"
+    },
+    "delete": {
+      "pageTitle": "删除机器人",
+      "confirm": "删除 <strong>{{name}}</strong>？",
+      "consequence": "它会退出群组，并在所有主机上停止运行。此操作无法撤销。",
+      "submit": "删除机器人",
+      "submitting": "正在删除…",
+      "failed": "无法删除机器人。"
+    },
+    "errors": {
+      "codeMismatch": "配对码不匹配。请在机器人所在的机器上重新读取后输入。",
+      "capReached": "此群组的机器人数量已达上限。删除一个才能添加新的。",
+      "requestExpired": "配对码已过期。请重新运行命令以获取新的配对码。"
+    },
     "app": {
-      "loadFailed": "无法加载此机器人的 App。",
-      "noApp": "它的主机还没有提供 App。用 App 启动机器人后，它会显示在这里。",
+      "loadFailed": "无法加载此机器人的应用。",
+      "noApp": "它的主机还没有提供应用。用应用启动机器人后，它会显示在这里。",
       "notice": {
         "title": "此机器人未在运行",
         "waiting": "等待你的批准。"
       },
       "reasons": {
-        "not_approved": "尚未为它批准任何 App。",
+        "not_approved": "尚未为它批准任何应用。",
         "hash_mismatch": "它的主机运行着一个你未批准的版本。",
         "developer_key_mismatch": "它的版本由你未批准的开发者密钥签名。",
         "build_widens": "它的新版本要求的权限超出了你的批准范围。",
@@ -235,18 +312,18 @@
         "approver_not_in_group": "批准它的管理员已不在此群组中。",
         "uncertified_approver": "无法确认批准它的设备属于管理员。",
         "bad_signature": "它的批准签名校验未通过。",
-        "transparency_alarm": "批准者的密钥与公开密钥日志不符。",
+        "transparency_alarm": "批准的管理员的密钥与公开密钥日志不符。",
         "not_admin": "批准它的人不是此群组的管理员。",
-        "manifest_mismatch": "它的 App 与已批准的不一致。",
-        "widened_grants": "它的批准授予的权限超出了 App 的请求。",
+        "manifest_mismatch": "它的应用与已批准的不一致。",
+        "widened_grants": "它的批准授予的权限超出了应用的请求。",
         "rolled_back": "一个较旧的批准取代了较新的批准。",
         "bad_build_signature": "它的版本的开发者签名校验未通过。",
-        "artifact_unavailable": "它的主机无法加载 App。",
+        "artifact_unavailable": "它的主机无法加载应用。",
         "artifact_rolled_back": "它的机器提供了比机器人已运行过的版本更旧的版本，因此机器人会一直拒绝它。"
       },
-      "approvedHeading": "已批准的 App",
+      "approvedHeading": "已批准的应用",
       "version": "版本 {{version}}",
-      "appHash": "App 哈希",
+      "appHash": "应用哈希",
       "developerKey": "开发者密钥",
       "source": "来源",
       "approvedBy": "由 {{name}} 于 {{date}} 批准",
@@ -291,7 +368,7 @@
       "anyChannel": "你选择的任意频道",
       "grants": {
         "heading": "访问权限",
-        "description": "拿掉它不需要的权限。它得到的永远不会超过其 App 的请求。",
+        "description": "拿掉它不需要的权限。它得到的永远不会超过其应用的请求。",
         "channels": "它读取的频道",
         "noChannels": "此群组没有它请求的频道。",
         "history": "它可以读取的历史天数（0 到 {{max}}）",
@@ -325,8 +402,8 @@
         "schedule_decreased": "计划 {{value}} 运行更少：每 {{next}} 一次，之前每 {{previous}} 一次"
       },
       "pending": {
-        "firstHeading": "批准此 App",
-        "firstLead": "机器人的主机提供了此 App。在管理员批准之前，什么都不会运行。",
+        "firstHeading": "批准此应用",
+        "firstLead": "机器人的主机提供了此应用。在管理员批准之前，什么都不会运行。",
         "updateHeading": "有一个更新在等待",
         "updateLead": "它的主机提供了新版本。批准前请先查看变更内容。",
         "nothingNew": "它没有请求任何新权限。",
@@ -346,7 +423,7 @@
       },
       "errors": {
         "stale": "另一位管理员刚刚批准了此机器人。请重新查看后再批准。",
-        "changed": "自此页面打开以来，App 已发生变化。请重新查看后再批准。",
+        "changed": "自此页面打开以来，应用已发生变化。请重新查看后再批准。",
         "failed": "无法保存批准。"
       },
       "commandKinds": {
@@ -355,5 +432,40 @@
       },
       "runningAutoUpdated": "正在运行版本 {{version}}，已从批准的来源自动更新"
     }
+  },
+  "categories": {
+    "newCategory": "新建分类",
+    "newChannel": "新建频道",
+    "nameLabel": "分类名称",
+    "namePlaceholder": "分类名称",
+    "create": "创建",
+    "creating": "正在创建…",
+    "rename": "重命名",
+    "renaming": "正在保存…",
+    "renameCategory": "重命名分类",
+    "deleteCategory": "删除分类",
+    "deleteQuestion": "删除 {{name}}？",
+    "deleteConsequence_other": "其中的 {{count}} 个频道会移到群组顶部。",
+    "deleteConsequenceEmpty": "它没有频道。",
+    "delete": "删除",
+    "deleting": "正在删除…",
+    "expand": "展开 {{name}}",
+    "collapse": "收起 {{name}}",
+    "options": "{{name}} 的选项",
+    "newChannelIn": "在 {{name}} 中新建频道",
+    "createIn": "它会放在 {{name}} 的底部。",
+    "addToGroup": "添加到 {{name}}",
+    "unread_other": "{{name}}，{{count}} 条未读消息",
+    "move": "移动 {{name}}",
+    "moveUp": "上移",
+    "moveDown": "下移",
+    "edit": "编辑",
+    "editChannels": "编辑频道",
+    "done": "完成",
+    "editHint": "拖动手柄来调整顺序。频道可以放在任何分类中。",
+    "createFailed": "无法创建分类。",
+    "renameFailed": "无法重命名分类。",
+    "deleteFailed": "无法删除分类。",
+    "moveFailed": "无法移动。列表已恢复原样。"
   }
 }

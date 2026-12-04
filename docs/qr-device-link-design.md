@@ -92,7 +92,9 @@ The DS stores only `H(claim)`. It never sees `t`, so it can never derive
 - The phone then runs the normal re-login bootstrap with that session
   (`register-device`) and `start_device_enrollment`, adding
   `link_tag = HMAC-SHA256(mac_key, link_id ‖ request_id ‖ new_device_id ‖ ephemeral_pub)`
-  to the enrollment request.
+  to the enrollment request. The `request_id` commits to the phone's ML-KEM-768 key
+  (#2314, `<ULID>-PQ1-<hash>`), so the tag authenticates that key too and the
+  approval seals with X25519 + ML-KEM-768.
 
 ### 3. Desktop approves (`approve_linked_enrollment`)
 
@@ -194,8 +196,15 @@ Everything above still holds. v2 also has to keep these true:
 
 ### Protocol
 
-`E = (e, E_pub)` is a fresh X25519 keypair. `p` is a fresh 32-byte **poll
-secret**. Neither the private key nor the poll secret is ever in the QR.
+`E = (e, E_pub)` is a fresh X25519 keypair, with a fresh ML-KEM-768 keypair
+beside it (#2314). `p` is a fresh 32-byte **poll secret**. Neither private key
+nor the poll secret is ever in the QR. The ML-KEM key (1184 bytes) is too large
+for the QR, so the link id carries a commitment to it instead:
+`link_id = <ULID>-PQ1-<120-bit hash of both public keys>` (55 characters, within
+the 64 the DS and older scanners accept). A current scanner requires the
+enrollment request's ML-KEM key to match that commitment and seals the account
+key with X25519 + ML-KEM-768 (`seed_handover.rs`); an older scanner treats the
+id as opaque and seals with X25519 alone, which the new device still opens.
 
 1. **New device offers** (`create_device_offer`). It generates `E`, `p`, a link
    id and a device id, and sends `POST /v1/link/offer` (pre-credential, rate-limited in the

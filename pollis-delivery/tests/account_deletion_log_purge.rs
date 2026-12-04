@@ -23,9 +23,9 @@ async fn open(log: bool) -> Connection {
     let c = db.connect().unwrap();
     c.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
     if log {
-        pollis_schema::apply::log_db(&c).await.unwrap();
+        pollis_delivery::db::apply_schema::log_db(&c).await.unwrap();
     } else {
-        pollis_schema::apply::main_db(&c).await.unwrap();
+        pollis_delivery::db::apply_schema::main_db(&c).await.unwrap();
     }
     c
 }
@@ -171,9 +171,9 @@ async fn an_unreadable_record_still_runs_and_goes() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_deletion_request_succeeds_when_the_commit_log_half_fails() {
     let main = common::TempDb::open("main.db").await;
-    pollis_schema::apply::main_db(&main.conn().await.unwrap()).await.unwrap();
+    pollis_delivery::db::apply_schema::main_db(&main.conn().await.unwrap()).await.unwrap();
     let log = common::TempDb::open("log.db").await;
-    pollis_schema::apply::log_db(&log.conn().await.unwrap()).await.unwrap();
+    pollis_delivery::db::apply_schema::log_db(&log.conn().await.unwrap()).await.unwrap();
     let state = AppState::new_with_log_db(main.arc(), log.arc(), true);
 
     let sk = common::gen_signing_key();

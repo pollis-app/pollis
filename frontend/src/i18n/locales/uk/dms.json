@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "Налаштування розмови",
     "leave": "Залишити розмову",
+    "leaveQuestion": "Залишити розмову з <strong>{{name}}</strong>?",
+    "leaveQuestionUnnamed": "Залишити цю розмову?",
+    "leaveConsequence": "Ви більше не отримуватимете нових повідомлень із неї.",
     "submitting": "Виходимо…",
     "leaveFailed": "Не вдалося залишити розмову",
     "cancel": "Скасувати (Esc)"

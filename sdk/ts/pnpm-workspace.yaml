@@ -16,3 +16,15 @@ minimumReleaseAge: 20160
 # dependency, so its postinstall (a self-check) is not needed.
 ignoredBuiltDependencies:
   - esbuild
+
+# Security floor for a transitive dep. minimatch arrives only through
+# @bytecodealliance/jco-std (ComponentizeJS → jco), which pins 10.x and calls
+# only `new Minimatch(pattern, options).match(path)`, unchanged in 11.
+#
+# weval is replaced by a local stand-in (stubs/weval). ComponentizeJS imports
+# it when it loads but calls it only for AOT builds (`enableAot`), which
+# `pollis app build` never requests. The real package downloads a binary at
+# run time and brings in `tar` 7, which nothing here uses.
+overrides:
+  minimatch@>=10.0.0 <11.0.8: ^11.0.8
+  "@bytecodealliance/weval": link:./stubs/weval

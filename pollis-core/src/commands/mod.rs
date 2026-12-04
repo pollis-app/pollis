@@ -14,6 +14,8 @@ pub mod client_policy;
 pub mod bookmarks;
 pub mod device_enrollment;
 pub mod device_link;
+// Sealing the account seed to a new device or bot host, hybrid post-quantum (#2314).
+pub mod seed_handover;
 pub mod diagnostics;
 pub mod export;
 // Separate module so `export.rs` can be scanned as local.
@@ -54,7 +56,7 @@ pub mod pinned_messages;
 pub mod poster;
 pub mod push;
 pub mod r2;
-pub(crate) mod shared_files;
+pub mod shared_files;
 pub mod vault;
 // Serving relays for others (#813); independent of `overlay`.
 pub mod relay_serving;

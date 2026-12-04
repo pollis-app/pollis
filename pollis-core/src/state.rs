@@ -90,6 +90,11 @@ pub struct AppState {
     pub enrollment_approver: Arc<Mutex<Option<String>>>,
     /// PIN unlock state. `Some` once a valid PIN was entered or set; dropped by `lock`.
     pub unlock: Arc<Mutex<Option<UnlockState>>>,
+    /// Held across the `unlock` write and the local DB open or close (#2225) by lock, unlock,
+    /// `set_pin`, logout and the resume reopen, so the two always change together: never
+    /// unlock state with the DB closed, or an open DB with no unlock state. Taken before
+    /// `unlock` and `local_db`, never while holding either.
+    pub unlock_session: Arc<Mutex<()>>,
     /// #1685: who last typed the right PIN to unlock or set it, and when. Spent by turning on
     /// biometric unlock without typing it again; a biometric unlock never sets it. Cleared on lock.
     pub pin_proof: Arc<Mutex<Option<(String, std::time::Instant)>>>,
@@ -112,9 +117,6 @@ pub struct AppState {
     pub mls_group_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     /// Per-group single-flight for the ingesting catch-up (#1629), so overlapping triggers never fetch and open the same envelopes twice.
     pub catch_up_flights: crate::commands::messages::ingest_guard::CatchUpFlights,
-    /// Moves whenever a catch-up pass or a Welcome changes this device's MLS state (#2141), so
-    /// a catch-up read made before a seal is used only if nothing changed since it was read.
-    pub catch_up_clock: Arc<crate::commands::messages::ingest_guard::PassClock>,
     /// Which MLS group backs each conversation (#2141): a channel's group, a DM's own id. It
     /// never changes for a conversation; refreshed by every catch-up read, and dropped when
     /// one says this account is not a member (a `membership_changed` wake runs one).
@@ -123,6 +125,12 @@ pub struct AppState {
     /// current (#2141), so the per-pass GroupInfo backstop reads the DS only after the group
     /// moved (or once per process).
     pub group_info_confirmed: Arc<std::sync::Mutex<HashMap<String, (i64, u64)>>>,
+    /// The retention high-water the DS last took from each `(device_id, mls_group_id)`, and
+    /// when (#2160), so an unmoved one is not posted again until a day later. Cleared with
+    /// the user database (lock, logout, re-enrolment).
+    #[allow(clippy::type_complexity)]
+    pub retention_reported:
+        Arc<std::sync::Mutex<HashMap<(String, String), ((i64, u64), std::time::Instant)>>>,
     /// Message ids the user discarded before their send had stored them (#2141): the
     /// delivery that follows removes the row instead of sending it.
     pub discarded_before_stored: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
@@ -140,6 +148,20 @@ pub struct AppState {
     /// (#1960), the unlock's post-join self-update (#1959). [`AppState::settle_background`]
     /// waits for it.
     pub background_work: Arc<std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>>,
+    /// The unlock's device-cert heal when it runs in the background (#2185,
+    /// `mls::cert_heal`): every step that can evict or graft a leaf waits for it, and so does
+    /// [`AppState::settle_background`]. Its own slot, not [`spawn_background`](Self::spawn_background):
+    /// those handles can be awaited only once and are taken by whoever settles first, while this
+    /// one is a shared future that any number of MLS steps await, before or after it finished.
+    pub unlock_heal: Arc<std::sync::Mutex<Option<crate::commands::mls::HealHandle>>>,
+    /// Accounts whose local DB opened with no MLS state in this process (#2185): their
+    /// KeyPackage rotation stays on the login path, since the pool's private keys may be gone.
+    pub fresh_local_dbs: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
+    /// Moves every time the local DB is opened or closed, always under the `local_db` lock
+    /// (#2185). Work started for one open (the unlock's cert heal, the login's deferred
+    /// KeyPackage rotation) is scoped to its value, so it never acts on a later open's DB or
+    /// account.
+    pub local_db_epoch: Arc<std::sync::atomic::AtomicU64>,
     /// Whether this app's debounced read-cursor push is queued (#1628). Per state, not per
     /// process, so one device's queued push can never swallow another's.
     pub read_cursor_push_queued: Arc<std::sync::atomic::AtomicBool>,
@@ -158,6 +180,9 @@ pub struct AppState {
     /// a drain already running), so the outermost catch-up runs it once it holds nothing
     /// (`mls::welcomes::drain_owed_welcomes`).
     pub welcome_poll_owed: Arc<AtomicBool>,
+    /// One owed Welcome poll at a time (`mls::welcomes::drain_owed_welcomes`): catch-ups that end
+    /// together (the launch sweep's, #2161) would otherwise each fetch and apply the same Welcome.
+    pub owed_welcome_drain: Arc<Mutex<()>>,
     /// Decoded video frames to the media server's WebSocket route: one latest-frame slot per
     /// track per socket (`media_server::FrameFanout`).
     pub screenshare_frame_tx: Arc<crate::media_server::FrameFanout>,
@@ -181,6 +206,9 @@ impl AppState {
 
     /// Build AppState from parts; tests inject an [`InMemoryKeystore`].
     pub fn new_with_parts(config: Config, keystore: Arc<dyn Keystore>) -> Self {
+        // Before any client exists: reqwest and LiveKit's websocket build their rustls
+        // config from the process-default provider, which must carry the hybrid group (#2310).
+        pollis_relay::tls::ensure_crypto_provider();
         Self {
             config,
             local_db: Arc::new(Mutex::new(None)),
@@ -219,9 +247,9 @@ impl AppState {
             shutdown_signal: Arc::new(Notify::new()),
             mls_group_locks: Arc::new(Mutex::new(HashMap::new())),
             catch_up_flights: Arc::default(),
-            catch_up_clock: Arc::default(),
             mls_group_memo: Arc::default(),
             group_info_confirmed: Arc::default(),
+            retention_reported: Arc::default(),
             discarded_before_stored: Arc::default(),
             inbound_news: Arc::default(),
             outbox_locks: Arc::new(Mutex::new(HashMap::new())),
@@ -229,6 +257,10 @@ impl AppState {
             outbox_awaiting_key: Arc::default(),
             outbox_retrying: Arc::default(),
             background_work: Arc::default(),
+            unlock_heal: Arc::default(),
+            fresh_local_dbs: Arc::default(),
+            local_db_epoch: Arc::default(),
+            unlock_session: Arc::default(),
             read_cursor_push_queued: Arc::default(),
             key_package_refill: Arc::new(Mutex::new(())),
             pre_seal_checked: Arc::new(Mutex::new(HashMap::new())),
@@ -236,6 +268,7 @@ impl AppState {
             outbox_rerun: Arc::new(AtomicBool::new(false)),
             receipt_drains: Arc::default(),
             welcome_poll_owed: Arc::new(AtomicBool::new(false)),
+            owed_welcome_drain: Arc::new(Mutex::new(())),
             screenshare_frame_tx: Arc::new(crate::media_server::FrameFanout::new()),
             overlay: std::sync::Mutex::new(None),
             state_lock: crate::notify::lock::SharedStateLock::new(
@@ -312,6 +345,7 @@ impl AppState {
     /// Wait for every [`spawn_background`](Self::spawn_background) task, including any they
     /// start. For tests and shutdown; the UI never waits on it.
     pub async fn settle_background(&self) {
+        crate::commands::mls::cert_heal::settled(self).await;
         loop {
             let pending: Vec<_> = {
                 let mut tasks = self.background_work.lock().unwrap_or_else(|e| e.into_inner());
@@ -401,6 +435,12 @@ impl AppState {
             .query_row("SELECT COUNT(*) FROM mls_kv", [], |r| r.get::<_, i64>(0))
             .map(|c| c == 0)
             .unwrap_or(true);
+        if mls_empty {
+            self.fresh_local_dbs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(user_id.to_string());
+        }
 
         // Best-effort: a failed sweep must never block login.
         if let Err(e) = crate::db::local::evict_old_messages(db.conn()) {
@@ -411,9 +451,20 @@ impl AppState {
         // #2084: names read in an earlier session are re-checked on first use.
         crate::commands::user_cache::mark_all_stale(db.conn());
 
-        *self.local_db.lock().await = Some(db);
+        if mls_empty {
+            // #2185: the published KeyPackage pool may point at private keys this DB lacks; the
+            // next login rotates it inline, whatever process it runs in, until one succeeds.
+            crate::commands::mls::mark_key_package_rotation_owed(db.conn());
+        }
+        {
+            let mut slot = self.local_db.lock().await;
+            *slot = Some(db);
+            self.local_db_epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
         // Spawned (#850): indexing scales with the corpus and must not delay sign-in.
         spawn_search_index_maintenance(self.local_db.clone());
+        // Spawned (#2176): the pages retention freed go back to the disk off the unlock path.
+        spawn_free_page_reclaim(self.local_db.clone());
         // Per-user media cache: each client's db_key only decrypts its own entries.
         crate::commands::r2::set_cache_user(Some(user_id));
         Ok(mls_empty)
@@ -421,10 +472,14 @@ impl AppState {
 
     /// Close the current user's database (called on logout).
     pub async fn unload_user_db(&self) {
-        *self.local_db.lock().await = None;
+        {
+            let mut slot = self.local_db.lock().await;
+            *slot = None;
+            self.local_db_epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        // Reported again after the next unlock or sign-in (#2160).
+        self.retention_reported.lock().unwrap_or_else(|e| e.into_inner()).clear();
         crate::commands::r2::set_cache_user(None);
-        // The corpus count is per-account.
-        crate::commands::messages::invalidate_corpus_cache();
     }
 
     /// Whether `(user_id, device_id)` is the device the DS called revoked.
@@ -509,23 +564,39 @@ pub struct MlsGroupGuard {
 
 /// Bring the local full-text search index up to date, off the sign-in path (#850).
 ///
-/// 1. **Auto-repair**: rebuild if FTS `integrity-check` fails (contentless delete needs stable output).
+/// 1. **Upkeep** ([`crate::db::local::search_index_upkeep`], #2175): a changed transform version
+///    resets the index; otherwise FTS `integrity-check` runs once per build and a failure rebuilds.
 /// 2. **Backfill** in chunks, yielding so the local-DB mutex never blocks a send.
 fn spawn_search_index_maintenance(local_db: Arc<Mutex<Option<LocalDb>>>) {
     tokio::spawn(async move {
-        {
+        let build = crate::db::local::search_build_id();
+        let reset = {
             let guard = local_db.lock().await;
             let Some(db) = guard.as_ref() else {
                 return;
             };
-            if !crate::db::local::search_index_is_healthy(db.conn()) {
-                crate::diag!("[search] FTS index failed integrity-check; rebuilding");
-                if let Err(e) = crate::db::local::rebuild_search_index(db.conn()) {
-                    crate::diag!("[search] index rebuild failed (non-fatal): {e}");
-                }
-                return;
+            let started = std::time::Instant::now();
+            let upkeep = crate::db::local::search_index_upkeep(db.conn(), &build);
+            if let Ok(done) = &upkeep {
+                crate::diag!("[search] index upkeep: {done:?} in {}us", started.elapsed().as_micros());
             }
-        }
+            match upkeep {
+                Ok(crate::db::local::SearchUpkeep::Skipped)
+                | Ok(crate::db::local::SearchUpkeep::Checked) => false,
+                Ok(crate::db::local::SearchUpkeep::Repaired) => {
+                    crate::diag!("[search] FTS index failed integrity-check; rebuilt");
+                    return;
+                }
+                Ok(crate::db::local::SearchUpkeep::Reset) => {
+                    crate::diag!("[search] search text version changed; reindexing");
+                    true
+                }
+                Err(e) => {
+                    crate::diag!("[search] index upkeep failed (non-fatal): {e}");
+                    return;
+                }
+            }
+        };
 
         loop {
             let indexed = {
@@ -545,6 +616,10 @@ fn spawn_search_index_maintenance(local_db: Arc<Mutex<Option<LocalDb>>>) {
                     Ok(0) => {
                         if let Err(e) = crate::db::local::finish_search_backfill(db.conn()) {
                             crate::diag!("[search] backfill finalisation failed (non-fatal): {e}");
+                        } else if reset {
+                            if let Err(e) = crate::db::local::record_search_checked(db.conn(), &build) {
+                                crate::diag!("[search] recording the reindex failed (non-fatal): {e}");
+                            }
                         }
                         return;
                     }
@@ -556,6 +631,54 @@ fn spawn_search_index_maintenance(local_db: Arc<Mutex<Option<LocalDb>>>) {
                 }
             };
             debug_assert!(indexed > 0);
+            tokio::task::yield_now().await;
+        }
+    });
+}
+
+/// Give the local DB's free pages back to the file system in short steps, so the file shrinks
+/// after retention deletes messages without delaying unlock or blocking a send (#2176).
+///
+/// Each step holds the local-DB mutex for one [`crate::db::local::RECLAIM_CHUNK`]; the WAL is
+/// truncated once at the end, which is when the file on disk actually gets smaller.
+pub(crate) fn spawn_free_page_reclaim(local_db: Arc<Mutex<Option<LocalDb>>>) {
+    tokio::spawn(async move {
+        let started = std::time::Instant::now();
+        let mut freed = 0u64;
+        loop {
+            let guard = local_db.lock().await;
+            let Some(db) = guard.as_ref() else {
+                return;
+            };
+            let pending = match crate::db::local::free_page_count(db.conn()) {
+                Ok(n) => n,
+                Err(e) => {
+                    crate::diag!("[db] free-page count unreadable (non-fatal): {e}");
+                    return;
+                }
+            };
+            if pending == 0 {
+                if freed > 0 {
+                    if let Err(e) = crate::db::local::checkpoint_truncate(db.conn()) {
+                        crate::diag!("[db] checkpoint after reclaim failed (non-fatal): {e}");
+                    }
+                    crate::diag!(
+                        "[db] returned {freed} free page(s) to the disk in {}ms",
+                        started.elapsed().as_millis()
+                    );
+                }
+                return;
+            }
+            match crate::db::local::reclaim_free_pages(db.conn(), Some(crate::db::local::RECLAIM_CHUNK)) {
+                // Not INCREMENTAL (a conversion that failed): nothing to step.
+                Ok(0) => return,
+                Ok(n) => freed += n,
+                Err(e) => {
+                    crate::diag!("[db] free-page reclaim failed (non-fatal): {e}");
+                    return;
+                }
+            }
+            drop(guard);
             tokio::task::yield_now().await;
         }
     });
@@ -682,4 +805,43 @@ mod guard_lifetime_tests {
 pub struct RevokedDevice {
     pub user_id: String,
     pub device_id: String,
+}
+
+#[cfg(test)]
+mod free_page_reclaim_tests {
+    use super::*;
+
+    /// #2176: the background drain hands every free page back, in chunks, and leaves the
+    /// local-DB mutex free between them.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_background_drain_empties_the_freelist() {
+        let db = LocalDb::open_in_memory().expect("db");
+        for i in 0..800 {
+            db.conn()
+                .execute(
+                    "INSERT INTO message (id, conversation_id, sender_id, ciphertext, sent_at)
+                     VALUES (?1, 'c', 's', zeroblob(3000), '2024-01-01T00:00:00Z')",
+                    rusqlite::params![format!("m{i}")],
+                )
+                .expect("insert");
+        }
+        db.conn().execute("DELETE FROM message", []).expect("delete");
+        let free = crate::db::local::free_page_count(db.conn()).expect("count");
+        assert!(free > crate::db::local::RECLAIM_CHUNK as i64, "premise: more than one chunk ({free})");
+
+        let local_db = Arc::new(Mutex::new(Some(db)));
+        spawn_free_page_reclaim(local_db.clone());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let left = {
+                let guard = local_db.lock().await;
+                crate::db::local::free_page_count(guard.as_ref().expect("db").conn()).expect("count")
+            };
+            if left == 0 {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "drain stalled with {left} free pages");
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    }
 }

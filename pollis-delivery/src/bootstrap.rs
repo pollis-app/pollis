@@ -11,6 +11,7 @@
 //!
 //! `user_id` is ALWAYS bound from the session record, never the body.
 
+use crate::error::Refusal;
 use axum::{
     body::Bytes,
     extract::State,
@@ -40,7 +41,11 @@ where
 fn conflict(msg: &str) -> Response {
     (
         StatusCode::CONFLICT,
-        Json(serde_json::json!({ "status": "conflict", "error": msg })),
+        Json({
+            let mut body = Refusal::Conflict(msg.to_string()).body();
+            body["status"] = serde_json::json!("conflict");
+            body
+        }),
     )
         .into_response()
 }
@@ -451,6 +456,9 @@ pub async fn apply_publish_device_cert(
     Ok(PublishCertOutcome::Applied)
 }
 
+/// An ML-KEM-768 encapsulation key (#2314).
+pub const ENROLLMENT_KEM_PUB_LEN: usize = 1184;
+
 /// POST /v1/auth/enrollment-request — SESSION-gated (pre-credential); ids bound from the session.
 pub async fn enrollment_request(
     State(state): State<AppState>,
@@ -469,6 +477,12 @@ pub async fn enrollment_request(
     let ephemeral_pub = match b64_decode(&parsed.new_device_ephemeral_pub) {
         Ok(b) => b,
         Err(_) => return bad_request("invalid new_device_ephemeral_pub"),
+    };
+    // #2314: the ML-KEM-768 key the request id advertises; stored opaque, checked by the approver.
+    let kem_pub = match parsed.new_device_kem_pub.as_deref().map(b64_decode) {
+        None => None,
+        Some(Ok(b)) if b.len() == ENROLLMENT_KEM_PUB_LEN => Some(b),
+        Some(_) => return bad_request("invalid new_device_kem_pub"),
     };
 
     // QR device link (#1207): a device-link session carries its link's tag; an OTP session never does.
@@ -499,6 +513,7 @@ pub async fn enrollment_request(
         &claims.device_id,
         &parsed.request_id,
         &ephemeral_pub,
+        kem_pub.as_deref(),
         &parsed.verification_code,
         &parsed.created_at,
         &parsed.expires_at,
@@ -554,6 +569,7 @@ pub async fn apply_enrollment_request(
     new_device_id: &str,
     request_id: &str,
     ephemeral_pub: &[u8],
+    kem_pub: Option<&[u8]>,
     verification_code: &str,
     created_at: &str,
     expires_at: &str,
@@ -563,8 +579,8 @@ pub async fn apply_enrollment_request(
         .execute(
             "INSERT OR IGNORE INTO device_enrollment_request \
              (id, user_id, new_device_id, new_device_ephemeral_pub, verification_code, \
-              status, created_at, expires_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, 'pending', ?6, ?7)",
+              status, created_at, expires_at, new_device_kem_pub) \
+             VALUES (?1, ?2, ?3, ?4, ?5, 'pending', ?6, ?7, ?8)",
             libsql::params![
                 request_id.to_string(),
                 user_id.to_string(),
@@ -573,6 +589,7 @@ pub async fn apply_enrollment_request(
                 verification_code.to_string(),
                 created_at.to_string(),
                 expires_at.to_string(),
+                kem_pub.map(<[u8]>::to_vec),
             ],
         )
         .await?;

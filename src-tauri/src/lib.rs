@@ -69,7 +69,9 @@ pub(crate) fn note_window_hidden(app: &tauri::AppHandle, hidden: bool) {
 }
 
 /// Rounded corners via public AppKit APIs; re-adds the titled masks so the traffic lights exist despite `decorations: false`.
+// `cocoa` is deprecated in favour of objc2.
 #[cfg(all(feature = "native-shell", target_os = "macos"))]
+#[allow(deprecated)]
 fn apply_macos_rounded_corners(window: &tauri::WebviewWindow, radius: f64) {
     use cocoa::appkit::{NSWindow, NSWindowStyleMask, NSWindowTitleVisibility};
     use cocoa::base::{id, NO, YES};
@@ -356,6 +358,12 @@ pub fn run() {
         single_instance::Claim::Unavailable => None,
     };
 
+    // #2233: a build whose sqlite3 is not SQLCipher would keep an unencrypted database; refuse it.
+    if let Err(e) = pollis_core::db::local::require_sqlcipher() {
+        eprintln!("pollis: {e}");
+        std::process::exit(1);
+    }
+
     // macOS GUI apps get a soft RLIMIT_NOFILE of 256; EMFILE breaks CoreAudio, DNS and websockets.
     #[cfg(unix)]
     unsafe {
@@ -394,6 +402,7 @@ pub fn run() {
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(commands::verified_update::PendingUpdate::default())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(move |app| {
             if let Some(guard) = instance {
@@ -739,7 +748,8 @@ pub fn run() {
             commands::r2::get_media_url,
             commands::update::mark_update_required,
             commands::update::clear_update_required,
-            commands::update::get_update_check_plan,
+            commands::verified_update::check_for_update,
+            commands::verified_update::install_verified_update,
             commands::release_notes::get_latest_release_notes,
             commands::client_policy::check_client_policy,
             commands::client_policy::get_client_policy_status,

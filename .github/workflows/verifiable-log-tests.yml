@@ -54,4 +54,5 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: cargo test (verifiable-log crates)
-        run: cargo test -p verifiable-log -p verifiable-log-builder -p verifiable-log-serve
+        # The database-reader features are off by default (#2233); the suites need them.
+        run: cargo test -p verifiable-log -p verifiable-log-builder -p verifiable-log-serve --features verifiable-log-builder/db-source,verifiable-log-serve/live

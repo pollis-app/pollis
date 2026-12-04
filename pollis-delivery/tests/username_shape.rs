@@ -18,7 +18,7 @@ const VICTIM_EMAIL: &str = "victim@corp.com";
 async fn fresh() -> common::TempDb {
     let db = common::TempDb::open("db.db").await;
     let conn = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     conn.execute_batch(
         "INSERT INTO users (id, email, username) VALUES \
            ('admin-1','admin@x','admin'),\

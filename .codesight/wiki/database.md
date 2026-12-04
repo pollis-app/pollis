@@ -18,8 +18,10 @@ split, that independence was paid for with ~22 hand-rolled `const SCHEMA` blocks
 across the DS's tests, which had drifted into eleven different `user_device`
 definitions and several `group_member` tables with no primary key — so those
 tests could create duplicate membership rows production rejects. DS tests now
-call `pollis_schema::apply::{main_db, log_db, single_db}` (the `libsql` feature,
-a dev-dependency) and run against exactly what ships. `pollis-device-cert` is
+call `pollis_delivery::db::apply_schema::{main_db, log_db, single_db}` and run
+against exactly what ships. The runner lives in the DS, not in `pollis-schema`
+(#2213): pollis-core depends on `pollis-schema` too, and a libsql-using feature
+there was unified into pollis-core's test binary by `cargo test --workspace`. `pollis-device-cert` is
 the same pattern for the device-cert wire format.
 
 Adding a migration: drop the numbered file in `pollis-schema/migrations/` (or
@@ -192,7 +194,7 @@ Blast radius of a change here: the DS, `verifiable-log-builder` (`db-source`),
   `users_username_no_at_insert` / `users_username_no_at_update` triggers of
   migration `000021` (see below)
 - `phone` TEXT
-- `avatar_url` TEXT
+- `avatar_url` TEXT _(partial index `idx_users_avatar_url`, migration `000060`, for the avatar reclaim's lookup)_
 - `created_at` TEXT NOT NULL DEFAULT now
 - `account_id_pub` BLOB _(ML-DSA-44 pub key, 1312 bytes since #668 — was 32-byte Ed25519. Folded into the baseline)_
 - `identity_version` INTEGER NOT NULL DEFAULT 1 _(increments on identity reset. Folded into the baseline)_
@@ -905,7 +907,7 @@ under the account's Vault file root (HKDF over the account identity key, info
 - `conversation_id` TEXT _(migration `000039`, #1433 — the conversation the add was membership-gated against; NULL only for rows written before it whose envelope was already collected)_
 - UNIQUE: (`message_id`, `user_id`, `emoji`)
 
-Read gate (`directory::visible_reactions`, behind `/v1/messages/lookup`'s `reactions_for`) is **per row**: a row is shown to members of its `conversation_id`, and a NULL row to members of the envelope's conversation while the envelope survives. Before #1433 the read asked only the envelope, so envelope GC (#689) hid every reaction on a message once everyone had read it — a tapped pill appeared optimistically and vanished on the refetch. A row declared against another conversation after GC (the add gate trusts the declaration then, #1161) stays visible only inside that conversation. A repeat add stamps a legacy NULL row (it is the actor's own row).
+Read gate (`directory::visible_reactions`, behind `/v1/messages/lookup`'s `reactions_for`) is **per row**: a row is shown to members of its `conversation_id`, and a NULL row to members of the envelope's conversation while the envelope survives. Before #1433 the read asked only the envelope, so envelope GC (#689) hid every reaction on a message once everyone had read it — a tapped pill appeared optimistically and vanished on the refetch. A row declared against another conversation after GC (the add gate trusts the declaration then, #1161) stays visible only inside that conversation. A repeat add stamps a legacy NULL row (it is the actor's own row). The read is batched (#2232): one statement per `BIND_CHUNK` ids joins each row to its envelope and evaluates `writes::member_predicate` on `COALESCE(row.conversation_id, envelope.conversation_id)`, seeking `idx_reaction_message`; `tests/reaction_lookup_batch.rs` pins it to the old per-id read over a 960-message DM.
 
 ### attachment_object
 - `content_hash` TEXT PK _(the object id. Since #2109 `v2-` + the hex SHA-256 of the stored **ciphertext**: one row per distinct file across all accounts. #1382–#2109: a random 32-byte file id, hex. Before #1382: SHA-256 of the plaintext, the convergent key. Never key material now.)_
@@ -1057,7 +1059,28 @@ the old sequence of reads for every shape (`directory::catch_up_fold_tests`,
 which keeps the old code verbatim to compare against). A group catch-up went
 from 6 + 1 to 2 + 1 Turso round trips.
 
-Used by the envelope cleanup sweep — the `CLEANUP_CHANNEL_ENVELOPES` / `CLEANUP_DM_ENVELOPES` DELETEs in `pollis-delivery/src/messages.rs` — to decide when it is safe to drop a row from `message_envelope`. The **trigger** is server-side (#689): the DS runs `sweep_envelope_gc` on a fixed cadence (`POLLIS_DS_GC_SWEEP_SECS`, default 3600s) over every conversation with envelopes, so GC no longer rides a member's ingest path and a conversation whose members all go quiet is still collected. The per-conversation `apply_envelope_gc` (the `/v1/envelopes/gc` endpoint) runs the same watermark-gated cleanup on demand; both share the one cleanup chokepoint. That endpoint has **no client caller and is not meant to have one** — it is operator tooling, classified `Audience::Operator` in `pollis-api`'s endpoint table (so `ds_post` will not accept it) and documented in `docs/ds-operator-endpoints.md` (#925). A row is deleted **only** when every **non-revoked, live** device of every current member has watermarked past `sent_at`. Retention is bounded by the slowest member device **and by device liveness** — invariant **I3** in `docs/backend-core-invariants.md`.
+**What else a catch-up answers (#2160).** All additive (`serde(default)`; an old client asks none
+of it and gets the same bytes plus `advanced: 0`, which it ignores):
+- `advance` (owed cursors, at most `MAX_ADVANCES`) is applied FIRST, each through
+  `messages::apply_advance_watermark` (the watermark endpoint's own write: identity, membership,
+  `MAX` upsert, `reported_at`), keyed on the VERIFIED signing device; a refusal counts as
+  processed, a database error stops the list. `advanced` says how many were processed.
+- `pending_in_suite` turns on `pending` (`welcome_pending` for this device across all
+  conversations, by `reads::PENDING_WELCOME_WHERE`, the drain's own selection; the KeyPackage pool
+  and last-resort package by the drain's own two reads) and `group_info_head`. The head, the
+  Welcome flag and the GroupInfo position are ONE log-DB statement (`commit::HEAD_COLUMNS` /
+  `HEAD_FROM`, `head_and_pending`), so a commit that added this device and its Welcome are seen
+  together; the pool read runs beside it on the main DB.
+- `want_blocked` (with `want_dm`) answers `blocked` for a DM by `directory::blocked_among`, the
+  one block predicate `/v1/directory/users` also answers by.
+- The catch-up handler now takes the device half from the verified signature (`reads::reader`),
+  as the watermark and Welcome endpoints do; a body naming another user is still a 403.
+- `/v1/push/fetch` passes its `advance` and its suite into the same handler body.
+Pinned by the `catch_up_fold_tests` added with it (`welcome_pending_is_exactly_what_the_drain_would_fetch`,
+`the_log_read_answers_the_head_and_group_info_by_their_own_definitions`,
+`carried_cursors_apply_first_and_exactly_as_the_endpoint_does`, …).
+
+Used by the envelope cleanup sweep — the `CLEANUP_CHANNEL_ENVELOPES` / `CLEANUP_DM_ENVELOPES` DELETEs in `pollis-delivery/src/messages.rs` — to decide when it is safe to drop a row from `message_envelope`. The **trigger** is server-side (#689): the DS runs `sweep_envelope_gc` on a fixed cadence (`POLLIS_DS_GC_SWEEP_SECS`, default 3600s) over every conversation with envelopes, so GC no longer rides a member's ingest path and a conversation whose members all go quiet is still collected. The sweep is set-based (#2184): one statement (`GC_CANDIDATES_SQL`) computes every conversation's floor from the same floor text the DELETEs use (`channel_envelope_floor!` / `dm_envelope_floor!`), the canonical DELETE then runs only for conversations holding an envelope at or below their floor (it re-checks the full predicate itself; the screen can only skip, never delete), and one grouped `COUNT(*), MIN(sent_at)` gives the retention snapshot. So a sweep costs a fixed few Turso round trips plus one per conversation with something to collect, not three per conversation. `gc_sweep_set_tests` pins floor parity on every fail-closed edge, the screen covering every conversation the DELETE would collect from, and an end state identical to the old per-conversation walk; `tests/gc_sweep_remote.rs` (`#[ignore]`, needs `sqld`) bounds the round trips. The per-conversation `apply_envelope_gc` (the `/v1/envelopes/gc` endpoint) runs the same watermark-gated cleanup on demand; both share the one cleanup chokepoint. That endpoint has **no client caller and is not meant to have one** — it is operator tooling, classified `Audience::Operator` in `pollis-api`'s endpoint table (so `ds_post` will not accept it) and documented in `docs/ds-operator-endpoints.md` (#925). A row is deleted **only** when every **non-revoked, live** device of every current member has watermarked past `sent_at`. Retention is bounded by the slowest member device **and by device liveness** — invariant **I3** in `docs/backend-core-invariants.md`.
 
 **Device-liveness bound (#720).** A member device that has not **reported** a watermark within `POLLIS_DS_WATERMARK_STALE_MONTHS` (**12 months** — the code default since #1486, also set explicitly in both wrangler configs; `0` disables) stops pinning: the `CLEANUP_*` `?2` arm excludes it from the roster (`cw.reported_at IS NULL OR cw.reported_at >= datetime('now', ?2)`), mirroring the revoked-device exclusion. The bound is keyed on `reported_at` (the device's last report), **never** on `last_fetched_at` or the envelope's `sent_at`, so a device that reported recently pins every envelope below its cursor however old — this is **not** a TTL. The predicate lives OUTSIDE the shared roster macro (which stays byte-for-byte identical to `commit::current_member_devices` for the I5 parity test); it is an envelope-only bound. Both GC paths pass the same window through the one chokepoint, so they cannot diverge. A NULL `reported_at` (pre-migration row, or a device with no watermark row) is treated as live and keeps pinning (fail-closed). Reporting refreshes `reported_at` to now, so the bound is reversible: a returning device pins again immediately, without being revoked or removed from any roster. The trade is the **third accepted message loss** (a device dormant past the window may return to gaps). N was set to **12 months** on 2026-08-04 — rationale in `docs/metadata-retention-policy.md` §1, disclosed publicly on the Learn page and in `CLAUDE.md`.
 
@@ -1066,6 +1089,8 @@ There is **no TTL, and no time-based gate on the MESSAGE may be added here.** An
 Every branch of the remaining gate fails closed: a member device that has never reported a watermark breaks the `COUNT(devices) = COUNT(watermarks)` check (the LEFT JOIN yields NULL, which `COUNT` skips), so the CASE returns NULL and `sent_at < NULL` deletes nothing; an empty member-device roster — including one emptied because every device is revoked OR stale — aggregates to `COUNT 0 = COUNT 0` with `MIN(...) = NULL` over zero rows and likewise deletes nothing. An unresolvable or fully-vacated roster is never read as "everybody has collected".
 
 **Revoked devices are excluded from the roster the watermark gate is measured against** (`AND ud.revoked_at IS NULL` in the `user_device` join, #685). A revoked device can never rejoin the tree (invariant I5), so it must not count: otherwise its stale watermark pins `MIN(cw)` down, or — with no watermark row at all — it breaks the `COUNT(devices) = COUNT(watermarks)` "every device reported" check and disables pruning **entirely**, leaving envelopes every live device has long since read on the server forever. This mirrors `commit::current_member_devices`, which excludes revoked devices from the commit-log retention floor for the same reason.
+
+**So are devices that never published their cert** (`AND ud.mls_signature_pub IS NOT NULL`, #2212). Registration (`apply_register_device`) writes no watermark rows (#1092), so such a device had no row in a channel created or joined later and broke the `COUNT` check forever: the #720 bound keys on a report it never makes. It cannot authenticate a fetch (every read and write is signed with the key the publish installs) or publish KeyPackages, so it holds no leaf, and its first publish seeds it at the head (`seed_conversation_watermarks`): nothing stored before then is owed to it. All three rosters exclude it, and the parity fixture carries one.
 
 That mirroring is **enforced, not merely documented** (#722). "Which member devices count toward retention" has three implementations that had to agree by hand — the two `CLEANUP_*` DELETEs and `commit::current_member_devices` — and a divergence is an I5 violation surfacing as dropped mail (roster too narrow) or retention that never clears (roster too wide). The roster half of each DELETE now lives in the `channel_member_device_rows!` / `dm_member_device_rows!` macros in `messages.rs`, `concat!`-ed back into the statement (the executed SQL is byte-identical, pinned by a test). `messages::roster_parity_tests` SELECTs the *same* join chain the DELETE aggregates over and asserts it resolves the identical device list as the Rust function, over a fixture covering plain members, mixed live/revoked devices, all-revoked members, non-members, member devices with no watermark row, and both conversation shapes.
 
@@ -1328,6 +1353,7 @@ independently.
 - `created_at` TEXT NOT NULL DEFAULT now
 - `expires_at` TEXT NOT NULL
 - `approved_by_device_id` TEXT
+- `new_device_kem_pub` BLOB _(migration `000061`, #2314; NULL or exactly 1184 bytes: the new device's ML-KEM-768 key. Served only with the approval columns. Opaque to the DS: the approver checks it against the commitment in a `<ULID>-PQ1-<hash>` request id, and an untagged id from an older app gets the X25519-only wrap)_
 - `id` is the CLIENT's `request_id`, so a duplicate submit is an ordinary retry rather than a fault. `POST /v1/auth/enrollment-request` inserts `OR IGNORE` and then resolves the conflict by READING the winning row: the same session's own id is idempotent (200), anybody else's is a typed 409 `request_id_taken`. It is never an overwrite — the row carries the `verification_code` the approving device compares against, so letting a second caller replace it in place is how an approval gets steered onto the wrong device. (A bare INSERT here surfaced the UNIQUE violation as a 500.)
 
 ### security_event _(migration 13)_
@@ -1364,10 +1390,15 @@ global ordering + a UNIQUE index enforcing the per-subject invariant).
 - Mobile only — desktop never registers, so the fanout is a no-op for desktop-only users.
 - **Content bound:** the notification this routes carries only an opaque handle (`{ "h": … }`, #1122) — never the conversation, plaintext, sender, or any content. Fan-out is the DS's (`pollis_delivery::push::notify_new_message`).
 - `device_id` TEXT _(#1090 — the **server-verified** `X-Pollis-Device` of the registering request, never a body field)_
+- `install_secret_hash` TEXT _(#2219 — SHA-256 of the install secret; nullable)_
 - `token` is the PK so a re-register from the same device upserts rather than duplicating.
 - Retention: rows unrefreshed for `POLLIS_DS_PUSH_TOKEN_RETENTION_DAYS` are swept by the DS.
 
 **Ownership (#1090).** The conflict branch used to reassign `user_id` unconditionally, so anyone holding a victim's token string could point it at their own account: the victim's phone then received the attacker's notifications and none of its own. Refusing every reassignment would have broken what the PK comment above describes — switching accounts on one phone re-registers the same token under a new user — so the row records the registering device and a takeover is honoured only from that same device. A pre-#1090 row has no binding and is adopted by the first device to re-register it. Migration `000024` adds the column.
+
+**Install secret (#2219, migration `000059`).** A device id is per account (each sign-in enrols its own), so the next account signed in on the same phone never asks from the registering device: after a sign-out, a wipe or a reinstall that kept the token, #1090's rule alone refused it with a 403 and that account got no pushes. The app now mints a random secret once per install (`new_push_install_secret`, 32 bytes base64url), keeps it beside Expo's installation id (iOS keychain, after first unlock, this device only; app data on Android), and sends it as `install_secret` with every register. The DS stores only `install_secret_hash` (SHA-256, hex) and, once a row has one, moves the token to another account only for a register presenting the matching secret, compared in constant time. The token string alone, a wrong secret or none moves nothing, so #1090's guarantee is unchanged; a failed attempt leaves the hash as it was. A row with no hash (an older client, or written before `000059`) keeps the device rule and takes its owner's hash on the owner's next register; a register without a secret keeps a stored hash. A malformed secret is a 400 (`devices::is_push_install_secret`).
+
+**Release (#2259).** Signing out deletes this install's row before the session is dropped: the core keeps the token the DS last accepted for the account in its per-account keystore slot `push_token` (`commands::push::PUSH_TOKEN_SLOT`, also in `auth::WIPED_USER_SLOTS`) and `logout` / `wipe_local_data` post `POST /v1/push-tokens/release` `{ token }` (signed or OTP session), which runs `DELETE FROM push_token WHERE token = ? AND user_id = actor` (`devices::apply_release_push_token`). Both columns must match, so a caller can only drop a token its own account holds; the answer is `200` whether or not a row went. The release is bounded to 5 s and never fails the sign-out: offline or refused, it is written to the diagnostics log, and the #2219 install secret still moves the token to the next account. Account deletion drops every token of the account in its teardown. Revoking or logging out a device (`account::purge_device_state`, behind `/v1/devices/revoke` and `/v1/auth/logout`) deletes the tokens bound to that `device_id` in the same transaction, and the fan-out read (`push::push_tokens`) LEFT JOINs `user_device` and skips a token whose bound device is revoked; a row with no binding still counts.
 
 **Two further bounds (#1090).** The token must be shaped like an Expo token (`devices::is_expo_push_token`), so the table cannot be padded with junk that inflates every fan-out; and a user keeps at most `PUSH_TOKENS_PER_USER` (10), oldest evicted first, so a reinstall loop cannot grow one message into an unbounded number of Expo calls.
 
@@ -1431,6 +1462,7 @@ The payload is now `data: { h }` and nothing else, and `mobile/lib/push/routing.
 - `display_name` TEXT NULL (1–100 characters), `avatar_url` TEXT NULL — CHECK at least one is set
 - `updated_at` TEXT NOT NULL DEFAULT `datetime('now')`
 - index `idx_group_alias_user(user_id)` — the owner's list and account deletion
+- index `idx_group_alias_avatar_url(avatar_url) WHERE avatar_url IS NOT NULL` _(migration 000060, #2184)_ — the avatar reclaim's "still referenced?" lookup
 
 **What it is.** The name and picture a member shows in one group instead of their main profile. A `NULL` field, or no row, means "use the main profile" for that field; a row with neither is refused by the CHECK, so clearing the last field deletes the row. No backfill. Stored in the clear: every member of the group renders it, as they render `users.preferred_name`.
 
@@ -1441,12 +1473,12 @@ The payload is now `data: { h }` and nothing else, and `mobile/lib/push/routing.
 ### avatar_release _(migration 000051, #2003)_
 - `r2_key` TEXT PRIMARY KEY, `released_at` TEXT NOT NULL DEFAULT `datetime('now')`
 
-Avatar objects (`avatars/<user>/<sha>.<ext>`) a write or a teardown stopped referencing: a replaced or cleared `users.avatar_url`, an alias picture replaced or reset, a group or account torn down. `aliases::reclaim_released_avatars`, kicked on every GC tick and single-flight (`AppState::avatar_reclaim`), takes rows older than `AVATAR_RELEASE_GRACE_SECS` (10 min, so re-choosing a just-dropped picture between upload and save keeps its bytes): a key still named by `users.avatar_url` or `group_alias.avatar_url` just loses its row; otherwise the DS deletes the R2 object, then the row. A failed delete keeps the row for the next pass. Only content-addressed avatar keys are ever deleted.
+Avatar objects (`avatars/<user>/<sha>.<ext>`) a write or a teardown stopped referencing: a replaced or cleared `users.avatar_url`, an alias picture replaced or reset, a group or account torn down. `aliases::reclaim_released_avatars`, kicked on every GC tick and single-flight (`AppState::avatar_reclaim`), takes rows older than `AVATAR_RELEASE_GRACE_SECS` (10 min, so re-choosing a just-dropped picture between upload and save keeps its bytes): a key still named by `users.avatar_url` or `group_alias.avatar_url` (an index lookup on each: partial indexes `idx_users_avatar_url` / `idx_group_alias_avatar_url`, migration `000060`, #2184; plan pinned by `tests/avatar_query_plan.rs`) just loses its row; otherwise the DS deletes the R2 object, then the row. A failed delete keeps the row for the next pass. Only content-addressed avatar keys are ever deleted.
 
 ### bot / bot_pairing_request / bot_trigger_claim, `users.kind` _(migration 000052, #1182)_
 A bot is a user (`users.kind = 'bot'`, default `'human'`, CHECK, immutable) scoped to one group; its hosts are its `user_device` rows. Full flow: `.codesight/wiki/bots.md`.
 - `bot(user_id PK, group_id, created_by NULL-able audit pointer, description ≤ 500, created_at)`; index by group and creator.
-- `bot_pairing_request`: a host asking to be a bot's device — `kind` `create` (carries the bot's ML-DSA-44 `account_id_pub`) or `add_host` (names `user_id`/`group_id` from the start); 32-byte `code_lookup` (UNIQUE), `poll_verifier`, `ephemeral_pub`; `status` `pending`→`approved`; `reviewed_by`/`approver_device_id`; `host_approval` and `wrapped_account_key`/`wrapped_by_device_id` for `add_host`; unix `expires_at`. Table CHECKs make each kind's and status's shape the only one storable.
+- `bot_pairing_request`: a host asking to be a bot's device — `kind` `create` (carries the bot's ML-DSA-44 `account_id_pub`) or `add_host` (names `user_id`/`group_id` from the start); 32-byte `code_lookup` (UNIQUE), `poll_verifier`, `ephemeral_pub`; `status` `pending`→`approved`; `reviewed_by`/`approver_device_id`; `host_approval` and `wrapped_account_key`/`wrapped_by_device_id` for `add_host`; unix `expires_at`; `kem_pub` (migration `000061`, #2314: NULL or 1184 bytes, the add-host's ML-KEM-768 key; the host proposes its own `<ULID>-PQ1-<hash>` request id, which the admin-signed approval then carries). Table CHECKs make each kind's and status's shape the only one storable.
 - `bot_trigger_claim(installation_id, trigger_key) PK`, `device_id`, unix `claimed_at`: the first host to claim a trigger wins. Pruned after 7 days.
 
 **Invalid states (triggers, tested in `pollis-delivery/tests/bot_schema.rs`).** A bot user needs its `bot` row, a non-admin membership in `bot.group_id` and exactly `bot-<id lowercased>@bot.invalid`; a human never has a bot row or a `bot.invalid` address; a bot is never in another group, an admin, a group owner, in a DM, invited, a join requester, or a push-token holder; a group with bots cannot be deleted; a bot's group never changes. **Insert order** `bot` → `group_member` → `users`; **delete order** `users` → `bot` → the rest (`bots::delete_bot_in_tx`), since the `bot` row cannot go while its user exists and its membership cannot go while the `bot` row does. Lapsed requests and old claims go in the GC tick (`bots::sweep_expired`); account deletion and group teardown purge all three.
@@ -1461,7 +1493,7 @@ A bot installation's App key-value state, sealed by its hosts (keys derived from
 The DS's relay for copying message history between two of one account's devices (`docs/history-transfer-design.md`). `history_transfer`: one row per transfer — `user_id`, `src_device_id`, `dst_device_id` (CHECK different), `via` (`link`/`sibling`), `state` (`requested` → `accepted` → `completed`; or `declined`/`cancelled`), the opaque signed `req`/`req_sig` and `acc`/`acc_sig` (CHECK: an acceptance exists exactly from `accepted` on), `acked_through` (trigger: only moves forward), unix-second `created_at`/`updated_at`/`expires_at`. A partial UNIQUE index allows one OPEN transfer per receiving device. `history_transfer_chunk(transfer_id, idx, sealed ≤ 1 MiB)`: triggers refuse a chunk for a transfer that is not accepted, outside the 8-chunk window above the ack, or not contiguous, and refuse any UPDATE (a stored chunk is immutable). Ended rows are kept an hour (chunks deleted at once); the GC tick (`history_transfer::sweep_expired`) deletes everything past `expires_at` (requests 15 min, accepted 24 h after last activity). `history_transfer_budget(user_id, window_start, used)`: the durable per-account request budget (12/hour). All three are purged by account deletion; revocation and logout purge the device's transfers; identity reset purges the account's.
 
 ### otp_mailbox _(migration 000048, #1879)_
-The per-mailbox sign-in code limits (`pollis-delivery/src/otp.rs`), one row per mailbox that asked for or guessed a code recently. `mailbox` TEXT PK: HMAC-SHA256 (hex) of `scope ‖ 0 ‖ normalize_email(address)` under `MailboxKey`, derived from `LIVEKIT_API_SECRET` with a domain label, so every process of a deployment computes the same row and the table never holds an address (a CHECK admits exactly 64 lowercase hex characters). `scope` keeps sign-in, email-change-new and email-change-current apart. Columns: `failed`, `locked_until`, `last_sent_at`, `sends`, `window_start`, `updated_at`, `expires_at` (unix seconds). The codes are not here: their salted hashes stay in DS memory, so a restart only means the user asks for a new code.
+The per-mailbox sign-in code limits (`pollis-delivery/src/otp.rs`), one row per mailbox that asked for or guessed a code recently. `mailbox` TEXT PK: HMAC-SHA256 (hex) of `scope ‖ 0 ‖ normalize_email(address)` under `MailboxKey`: an HKDF-SHA256 expansion (label `pollis-otp-mailbox-key`) of the DS-only derivation root `POLLIS_PSEUDONYM_KEY` (#2338), or, until that is set, derived from `LIVEKIT_API_SECRET` with a domain label as before. Either way every process of a deployment computes the same row. On a key switch, while `POLLIS_PSEUDONYM_OVERLAP_UNTIL` has not passed, the first request or check for an address moves its live row from the previous key to the current one (`adopt_previous_row`), so a throttle, send budget or lockout in progress carries over and the table never holds an address (a CHECK admits exactly 64 lowercase hex characters). `scope` keeps sign-in, email-change-new and email-change-current apart. Columns: `failed`, `locked_until`, `last_sent_at`, `sends`, `window_start`, `updated_at`, `expires_at` (unix seconds). The codes are not here: their salted hashes stay in DS memory, so a restart only means the user asks for a new code.
 
 **One statement per decision.** `PREPARE_SQL` (may a code go out), `WRONG_GUESS_SQL` (count it, lock at the limit) and `accept_sql!` (a correct code: refused while locked, else the row resets) are each a single `INSERT … ON CONFLICT DO UPDATE … WHERE … RETURNING`, so concurrent requests are serialized by the database. Every statement treats a row past `expires_at` as absent. Sign-in folds its `users` lookup into the accept statement's RETURNING, so a successful `verify-otp` costs the same round trips as a plain account lookup; `request-otp` costs one.
 
@@ -1881,6 +1913,11 @@ so message history on a device does not grow without limit.
   values are `0` / `30` / `90` / `365`, validated by the Rust core
   (`set_message_retention`). This is **device-local** — it lives in the local
   SQLite DB and is **never synced** to remote/Turso or to the user's other devices.
+  Desktop sets it in Preferences; mobile in Account → Preferences → Local message
+  history (#2292, bridge arms `get_message_retention` / `set_message_retention`,
+  `mobile/hooks/queries/useMessageRetention.ts`). Neither touches the synced
+  preferences blob; `src-tauri/tests/flows/message_retention.rs` pins that two devices of
+  one account keep their own values across a relaunch.
 - **Eviction:** the sweep (`run_message_eviction`, also fired immediately when the
   setting changes) deletes `message` rows whose `received_at` is older than the
   window — except unsent ones (`send_state` set, #1335), which are the only copy of
@@ -1889,9 +1926,15 @@ so message history on a device does not grow without limit.
 - **mls_kv is never evicted.** Only the `message` table is bounded; MLS group state
   (`mls_kv`) is retained so the device stays a valid group member and can keep
   decrypting and receiving *new* messages. Bounded history never breaks delivery.
-- **Reclaiming disk:** the DB runs with `auto_vacuum=INCREMENTAL`; after a sweep
-  deletes rows, `incremental_vacuum` returns the freed pages to the filesystem
-  rather than leaving the file pre-grown.
+- **Reclaiming disk (#2176):** the DB runs with `auto_vacuum=INCREMENTAL`, and freed
+  pages go back to the filesystem, so the file shrinks. `incremental_vacuum` frees one
+  page per step, so `reclaim_free_pages` steps it to the end (`execute_batch` stepped it
+  once: one page per sweep, and the file never shrank). The unlock sweep and the
+  window-focus sweep only delete; `spawn_free_page_reclaim` then drains the freelist in
+  `RECLAIM_CHUNK` (250-page, ~10 ms) steps under short local-DB mutex holds and truncates
+  the WAL at the end. A retention change (`set_message_retention`) drains at once and returns
+  only then; Preferences shows the choice busy meanwhile. 100k messages, 55% evicted: the
+  file goes from 154 MB to 78 MB.
 
 This is purely a local storage cap. It does not affect other devices, other
 members, or delivery of new messages — see the "History is bounded, not flaky"

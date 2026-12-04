@@ -18,8 +18,10 @@
     "dmAvatarAlt": "Avatar de {{name}}",
     "close": "Cerrar la barra lateral ({{shortcut}})",
     "resize": "Redimensionar la barra lateral (arrastra; doble clic para restablecer)",
+    "searchMessages": "Buscar mensajes",
     "vault": "Baúl",
-    "securityEvents": "Eventos de seguridad"
+    "securityEvents": "Eventos de seguridad",
+    "copyHistory": "Copiar historial"
   },
   "profile": {
     "you": "Tú",
@@ -42,6 +44,11 @@
     "leaveGroup": "Salir del grupo",
     "members": "Miembros",
     "removeMember": "Expulsar miembro",
+    "bots": "Bots",
+    "addBot": "Añadir un bot",
+    "bot": "Bot",
+    "addBotHost": "Añadir un equipo",
+    "deleteBot": "Eliminar bot",
     "newMessage": "Mensaje nuevo",
     "requests": "Solicitudes",
     "blockedUsers": "Usuarios bloqueados",
@@ -57,7 +64,9 @@
     "search": "Buscar",
     "searchButton": "Buscar ({{shortcut}})",
     "settings": "Ajustes",
-    "securityEvents": "Eventos de seguridad"
+    "securityEvents": "Eventos de seguridad",
+    "copyHistory": "Copiar historial de mensajes",
+    "historyRequest": "Solicitud de historial"
   },
   "statusBar": {
     "groupsUnread_one": "Mensajes de grupo sin leer: {{count}}",
@@ -75,6 +84,7 @@
     "declineCall": "Rechazar la llamada",
     "dismissVoiceError": "Descartar el error de voz",
     "dismissScreenShareError": "Descartar el error al compartir pantalla",
+    "dismissCameraError": "Descartar el error de la cámara",
     "syncing": "sincronizando…"
   },
   "shell": {
@@ -85,9 +95,11 @@
   "panel": {
     "thread": "Hilo",
     "details": "Detalles",
+    "chat": "Chat",
     "ariaLabel": "Detalles de la conversación",
     "closeThread": "Cerrar el panel de hilo ({{shortcut}})",
     "closeDetails": "Cerrar el panel de detalles ({{shortcut}})",
+    "closeChat": "Cerrar el panel de chat ({{shortcut}})",
     "resize": "Redimensionar el panel de detalles (arrastra; doble clic para restablecer)"
   },
   "members": {
@@ -138,7 +150,8 @@
     "moderateBody": "Este mensaje y sus adjuntos se quitarán para todo el mundo en el canal.",
     "cancel": "Cancelar la eliminación",
     "deleting": "Eliminando…",
-    "remove": "Quitar"
+    "remove": "Quitar",
+    "failed": "No se pudo eliminar ese mensaje. Inténtalo de nuevo."
   },
   "update": {
     "preparing": "Preparando la actualización…",

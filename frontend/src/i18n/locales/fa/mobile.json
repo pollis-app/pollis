@@ -106,6 +106,7 @@
     "loadFailed": "بارگذاری گفتگوها ممکن نشد.",
     "loading": "در حال بارگذاری گفتگوها…",
     "wantsToMessage": "می‌خواهد به شما پیام بدهد",
+    "wantsToMessageA11y": "{{name}} می‌خواهد به شما پیام بدهد",
     "newMessage": "پیام جدید",
     "searchLabel": "جستجوی گفتگوها",
     "requests": "درخواست‌های پیام",
@@ -191,9 +192,12 @@
       "joined": "عضو شده در {{date}}",
       "makeAdmin": "تبدیل به مدیر",
       "removeAdmin": "لغو مدیریت",
+      "makeAdminA11y": "تبدیل {{handle}} به مدیر",
+      "removeAdminA11y": "لغو مدیریت {{handle}}",
       "roleOwner": "مالک",
       "roleAdmin": "مدیر",
-      "removeLabel": "حذف {{name}} از گروه"
+      "removeLabel": "حذف {{name}} از گروه",
+      "resetAliasA11y": "بازنشانی نام مستعار {{handle}}"
     },
     "new": {
       "blurb": "فقط اعضا می‌توانند جزئیات گروه را ببینند.",
@@ -204,8 +208,8 @@
       "submit": "ساخت گروه"
     },
     "requests": {
-      "approveLabel": "تأیید درخواست",
-      "declineLabel": "رد درخواست",
+      "approveA11y": "تأیید درخواست ‎{{handle}}",
+      "declineA11y": "رد درخواست ‎{{handle}}",
       "pendingSection": "درخواست‌های در انتظار",
       "processFailed": "رسیدگی به درخواست ممکن نشد.",
       "requested": "درخواست در {{date}}",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "پذیرفتن دعوت",
-    "declineInviteLabel": "رد دعوت",
+    "acceptInviteA11y": "پذیرفتن دعوت به {{group}}",
+    "declineInviteA11y": "رد دعوت به {{group}}",
     "loading": "در حال بارگذاری گروه‌ها…",
     "pendingInvites": "دعوت‌های در انتظار",
     "title": "گروه‌ها",
@@ -355,6 +359,7 @@
       "blockedOn": "مسدودشده در {{date}}",
       "title": "مسدودشده‌ها",
       "unblock": "رفع مسدودیت",
+      "unblockLabel": "رفع مسدودیت @{{handle}}",
       "unblockFailed": "رفع مسدودیت ممکن نشد."
     },
     "changeEmail": {
@@ -469,6 +474,8 @@
       "pairIntro": "یک دستگاه جدید می‌خواهد به حساب شما پیوند داده شود.",
       "reject": "رد",
       "rejectA11y": "رد افزودن دستگاه",
+      "revokeA11y": "لغو دسترسی {{name}}",
+      "revokeArmedA11y": "تأیید: لغو دسترسی {{name}}",
       "safetyHeading": "ایمنی",
       "thisDevice": "{{name}} · این دستگاه",
       "blockedUsers": "کاربران مسدودشده",
@@ -899,5 +906,8 @@
     "vault": "گاوصندوق",
     "vaultSub": "فقط شما",
     "unreadable": "برخی موارد باز نشدند، بنابراین کنار گذاشته شدند."
+  },
+  "a11y": {
+    "listSeparator": "، "
   }
 }

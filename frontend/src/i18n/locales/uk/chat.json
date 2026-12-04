@@ -7,7 +7,17 @@
     "edited": "(змінено)",
     "editUnsent": "(зміну не надіслано)",
     "newMember": "новий",
-    "newMemberTitle": "У групі менше 7 днів"
+    "newMemberTitle": "У групі менше 7 днів",
+    "undecryptable": {
+      "tag": "не розшифровано",
+      "title": "Не вдалося розшифрувати",
+      "body_one": "{{count}} повідомлення не вдалося розшифрувати на цьому пристрої.",
+      "body_few": "Не вдалося розшифрувати {{count}} повідомлення на цьому пристрої.",
+      "body_many": "Не вдалося розшифрувати {{count}} повідомлень на цьому пристрої.",
+      "body_other": "Не вдалося розшифрувати {{count}} повідомлення на цьому пристрої.",
+      "detail": "Сюди щось надіслали, але цей пристрій не зміг це прочитати. Можливо, воно є на інших ваших пристроях.",
+      "diagnostics": "Переглянути діагностику"
+    }
   },
   "status": {
     "pending": "очікує",
@@ -48,6 +58,10 @@
     "replyCount_other": "{{count}} відповіді"
   },
   "receipts": {
+    "delivered": "Доставлено",
+    "read": "Прочитано",
+    "readAt": "Прочитано {{time}}",
+    "readUpTo": "{{name}}: прочитано до цього місця",
     "readByEveryone": "Прочитали всі",
     "readByCount_one": "Прочитали {{count}} з {{total}}",
     "readByCount_few": "Прочитали {{count}} з {{total}}",
@@ -63,7 +77,16 @@
     "unknownAuthor": "Невідомо",
     "blockedAuthor": "заблокований користувач",
     "blockedBody": "Заблоковано",
-    "blockedBodyTerminal": "[заблоковано]"
+    "blockedBodyTerminal": "[заблоковано]",
+    "newMessages_one": "{{count}} нове повідомлення",
+    "newMessages_few": "{{count}} нові повідомлення",
+    "newMessages_many": "{{count}} нових повідомлень",
+    "newMessages_other": "{{count}} нового повідомлення",
+    "newMessagesTerminal_one": "[{{count}} нове повідомлення]",
+    "newMessagesTerminal_few": "[{{count}} нові повідомлення]",
+    "newMessagesTerminal_many": "[{{count}} нових повідомлень]",
+    "newMessagesTerminal_other": "[{{count}} нового повідомлення]",
+    "newMessagesHint": "Перейти до найновішого повідомлення"
   },
   "replyBar": {
     "replyingTo": "відповідь для <name>{{name}}</name>",
@@ -84,26 +107,26 @@
   "reactions": {
     "add": "Додати реакцію",
     "all": "Усі",
+    "allTabLabel_one": "Усі, {{count}} реакція",
     "allTabLabel_few": "Усі, {{count}} реакції",
     "allTabLabel_many": "Усі, {{count}} реакцій",
-    "allTabLabel_one": "Усі, {{count}} реакція",
     "allTabLabel_other": "Усі, {{count}} реакції",
     "contextHint": "Клацніть правою кнопкою, щоб побачити, хто відреагував",
+    "hoverMore_one": "{{names}} і ще {{count}}: реакція {{emoji}}",
     "hoverMore_few": "{{names}} і ще {{count}}: реакція {{emoji}}",
     "hoverMore_many": "{{names}} і ще {{count}}: реакція {{emoji}}",
-    "hoverMore_one": "{{names}} і ще {{count}}: реакція {{emoji}}",
     "hoverMore_other": "{{names}} і ще {{count}}: реакція {{emoji}}",
     "hoverNames": "{{names}}: реакція {{emoji}}",
+    "pillLabel_one": "{{emoji}} {{count}} реакція",
     "pillLabel_few": "{{emoji}} {{count}} реакції",
     "pillLabel_many": "{{emoji}} {{count}} реакцій",
-    "pillLabel_one": "{{emoji}} {{count}} реакція",
     "pillLabel_other": "{{emoji}} {{count}} реакції",
     "rowLabel": "{{name}}, реакція: {{emojis}}",
     "selfName": "{{name}} (ви)",
     "sheetTitle": "Реакції",
+    "tabLabel_one": "{{emoji}}, {{count}} реакція",
     "tabLabel_few": "{{emoji}}, {{count}} реакції",
     "tabLabel_many": "{{emoji}}, {{count}} реакцій",
-    "tabLabel_one": "{{emoji}}, {{count}} реакція",
     "tabLabel_other": "{{emoji}}, {{count}} реакції",
     "unknownUser": "Невідомий користувач",
     "viewWho": "Переглянути реакції",
@@ -119,7 +142,8 @@
     "attachmentsTerminal_one": "[{{count}} вкладення]",
     "attachmentsTerminal_few": "[{{count}} вкладення]",
     "attachmentsTerminal_many": "[{{count}} вкладень]",
-    "attachmentsTerminal_other": "[{{count}} вкладення]"
+    "attachmentsTerminal_other": "[{{count}} вкладення]",
+    "undecryptable": "Не вдалося розшифрувати повідомлення на цьому пристрої"
   },
   "attachment": {
     "viewLabel": "Переглянути {{filename}}",
@@ -188,5 +212,13 @@
     "notice": "Ваш номер безпеки з {{name}} змінився.",
     "verify": "Перевірити",
     "defaultName": "цим контактом"
+  },
+  "typing": {
+    "one": "{{name}} друкує…",
+    "two": "{{first}} і {{second}} друкують…",
+    "several_one": "{{count}} людина друкує…",
+    "several_few": "{{count}} людини друкують…",
+    "several_many": "{{count}} людей друкують…",
+    "several_other": "{{count}} людини друкують…"
   }
 }

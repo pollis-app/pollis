@@ -1,0 +1,228 @@
+{
+  "about": "Reviewed differences between patches/openmls-* and upstream at the pinned rev (#2307). Regenerate with `node scripts/openmls-upstream-check.mjs --update-baseline` after reviewing them. `reviewedCommits` (hand-written, kept by --update-baseline) lists security-looking upstream commits reviewed and deliberately not carried by patches/openmls, each with its reason.",
+  "rev": "34222ef632c87df58baaa7614c8a72ac235c5f07",
+  "copies": {
+    "patches/openmls-rust-crypto": {
+      "Cargo.toml": {
+        "upstream": "c456d6a76a2a5fd71759dbe7ba1fd450e7f9c77bdc5c05b5587b8239165338a0",
+        "local": "1daf5bcf8f437194551664d27221c3220dc5464427e313d96bbceb1fe749ad35"
+      },
+      "README.md": {
+        "upstream": "40c8a2082df8683a14fcb7861f1be983a85ff99d73e866a5ce2bc7319720e92b",
+        "local": "d24c9be5ac833f586300bbedc4e7da5f173ac020bd75ab06cc8095d5e6bfcaff"
+      },
+      "src/lib.rs": {
+        "upstream": "f58817ff70694be69b6912c2058dd9213e388274a7791c8bc8b1b299ea2797c8",
+        "local": "2e95e29aa8536a85931515ace1b9cfcc7601d5f881406c71682413d6afff98cc"
+      },
+      "src/provider.rs": {
+        "upstream": "f67a506a7d72a6d71d5703cf9a793167c3d63f4440aad89ba3dc2d849db84ceb",
+        "local": "6a3fba0fa49d43e23f96c8052524e8e53e9d2b19bc14fad77f003ed8c934b2b1"
+      }
+    },
+    "patches/openmls-basic-credential": {
+      "Cargo.toml": {
+        "upstream": "7b74ffec352c9bb8a9ac48c5f1797ab136f985da7a647845ed227972447887d8",
+        "local": "70d967a509500fe08280f6fed8327cbad9d47b97d44d8a9ce53846088fecd6df"
+      },
+      "README.md": {
+        "upstream": "965f3a6f43290d2461caef53c7c09f29002321930a0ead55cfc7fddc6b1525df",
+        "local": "9d2aa24acb2babf29daa4c3fb65f48810e92e2c1472a0a423afa12f0ff86f51f"
+      },
+      "src/lib.rs": {
+        "upstream": "7e2185c9dc4b03956ef850dca2a5d6ec457c5037f2b73c41065474e1880b32a7",
+        "local": "e8d22216d10c8f4f688740a71d58d8a66c967ae26de2cf186c9c0a1196be5cae"
+      }
+    },
+    "patches/openmls": {
+      "Cargo.toml": {
+        "upstream": "c680c33449c79fa175fc7911984a554a987b1b5df066b6b310ce3af64d82f9c6",
+        "local": "034e522782dce276c3fdc1b88de833fb415cbde3c23bf1de0ba1205e6f166c4b"
+      },
+      "README.md": {
+        "upstream": "dbcc210d7f4962499db6d4cfa18658e26d05ee700c962a811cac911f095e22fd",
+        "local": "a01dc85b3765a8eb182a1e6c72e13c54c800ba00f92257fdf735de2c66d510cd"
+      },
+      "src/binary_tree/array_representation/diff.rs": {
+        "upstream": "a02c8ef454d463ccbd0a5608deb014ee1f780eb348ee6fc841fb0882c6bdc5b2",
+        "local": "888dbbe1ef2b1798b97edc938173d3847a2b807c6b7e405222960ecafd12e975"
+      },
+      "src/binary_tree/tests.rs": {
+        "upstream": "e6b31af20492ef58637522f40a7f60ccd141e30f1e35c00d962d95053bedf18d",
+        "local": "050df63c0dea13c191064e5bc360a0467f825c690cb4cf389e070ca34327b59b"
+      },
+      "src/ciphersuite/aead.rs": {
+        "upstream": "d24d99592e7e6ad3ad0602581ca886264367ac6ff881e448bacab1aa9c92fa51",
+        "local": "8136bafbfa7ca250c7df5a5e31915a45b5bf5d4ad10748bbbeddf1c91773706c"
+      },
+      "src/ciphersuite/codec.rs": {
+        "upstream": "1121a9468e7cd43c010c5671bcdcf23e5625b62bce2b693b3b27787486deaee8",
+        "local": "b639a1334891d3a583b2b0ed6c02b2d64ee187c2b5e016a396e9609c3d9f0119"
+      },
+      "src/credentials/mod.rs": {
+        "upstream": "480ca3a4016b91797eb8eeb6be12f87ef2b800232cfd4e68fbfb3f9f06016cd8",
+        "local": "4ed0aced3f866c729ffd0e0cbaa2169a6c7eef1facd885e62bd33f4aae15314a"
+      },
+      "src/extensions/app_data_dict_extension.rs": {
+        "upstream": "33ed3d226c078259e8a227bf55e9ce8fc7e41e6d872bd83066d0671787ec645d",
+        "local": "e2e24e021fe020d81fe8798b31463e5e230f0dfb45df90fd3edbc00dfb485c1a"
+      },
+      "src/extensions/codec.rs": {
+        "upstream": "307ffff3c8717b4fa7112ac231d3c0106b6db49c87a5ae00df054ab899dc9391",
+        "local": "128075779e4ef38ee766b56f09d16b713e3842dfc2a01aee4330c9cce67ae7e5"
+      },
+      "src/extensions/extension_in.rs": {
+        "upstream": null,
+        "local": "f040f06aaf1892319759308c16b13ae0186f8d1aeecfa33aa98acdff2b28fc4a"
+      },
+      "src/extensions/mod.rs": {
+        "upstream": "d67f8863aef69305b962a6145b80c038803064a0a2d4272f53e13dcfd0bd9b4f",
+        "local": "8ecd6342cdffec75b351f6e2cfc9a17225d8f0b36c1aaf02432e644aca49a957"
+      },
+      "src/extensions/tests.rs": {
+        "upstream": "5b7e55e38d0780c333c9b52165a4f2b75909fdea85c50703d8aa7ec1dbee81e6",
+        "local": "dba7083c4db562cfc453efc44b14b628d4bb125a97c985904ee682c5f5f086b0"
+      },
+      "src/framing/codec.rs": {
+        "upstream": "4fbef7bac8e167e8995a88c0780ca4f5ff0d237c1440c4a8892ff57d10293310",
+        "local": "3173eaba8e6a20f36abcbd9e7259eb10602966631f528623da23a6ff748b9e02"
+      },
+      "src/framing/private_message_in.rs": {
+        "upstream": "54971b1f75204d786dce7d45560fb143e95a5b86cb380ff3cdb1d2765d7dd354",
+        "local": "5cb32385966484d7b986144c6b06f2ac7631c6c84725b752ab3ac0170647c2d7"
+      },
+      "src/framing/public_message_in.rs": {
+        "upstream": "4ebdb54cbd968fa028500117b3714ae65e5739da8ecc0eb2a9ab81cc4cafdbad",
+        "local": "b623b3e96d46c3358e2e97d0572afb4d2186431591f78462f4705377b0cc72ae"
+      },
+      "src/framing/tests.rs": {
+        "upstream": "44398455302b34b72bc357e818e88d177f2d359ba21c7dea37144df8b54c76af",
+        "local": "7cb57287d4f4043c7c3f2bd0fe4aa53a11cfac4709b5c225c834a465fa017708"
+      },
+      "src/framing/validation.rs": {
+        "upstream": "7262bc5bacda3255c6bd07d962a5128905127aa6a5528610bd5378774c27b6c1",
+        "local": "2ffd9d86db858be37a9ce98edcbb46a8a8f2a603db7991fb97c5b34ec25ea9dc"
+      },
+      "src/group/mls_group/commit_builder.rs": {
+        "upstream": "294d7a29507c258664c71a127384efcf41d95e07b8adfafcee94906635776776",
+        "local": "0491b41e004a75ad05fadeab8eea4644abace966b447035490474a34e735e193"
+      },
+      "src/group/mls_group/creation.rs": {
+        "upstream": "fa0aff2c19607e26619d5276d9ae421a32502bb9f638b6ef59d5ebca84f8b47b",
+        "local": "67ff236caa7fa6c7aa95a712aabf7e693fdf75bd8d2a2f191ebef493adda463a"
+      },
+      "src/group/mls_group/processing.rs": {
+        "upstream": "dd2d278d3e61490a3fbd35b311ac9ca62ea5394e0ac1eea7a1cf6e51c67ad448",
+        "local": "10b67b81939101136d8e2da561941e40fb6b199da4bd8c0325b88bbbf2b38491"
+      },
+      "src/group/mls_group/tests_and_kats/tests/decryption_ratchet_updates.rs": {
+        "upstream": null,
+        "local": "ae4caf5a256b37c099edb3c0ef475a22a5a450cb9c98a5f6bdb5ab456e545334"
+      },
+      "src/group/mls_group/tests_and_kats/tests/mls_group.rs": {
+        "upstream": "5b9ee6a7878ba6c33867da285c8a7f2d16945d2e5db481d4a7a94a5d9838ab78",
+        "local": "e78d4ca15b9e80cc1e1a0b413b1a1624f2eb8cd70aea395ec48a71c57f1a1d24"
+      },
+      "src/group/mls_group/tests_and_kats/tests/mod.rs": {
+        "upstream": "7f487b1629099da4174a76e16fc54179055b7ce5da8250635e2d4ae836f6cd4a",
+        "local": "1e24ba3eff4b910c5800c071b6f636b0cda2e4b817c7c623a1ec5fc11b7af165"
+      },
+      "src/group/public_group/mod.rs": {
+        "upstream": "cb306efea3eabb21ec08c984cb2c1f740a7cc2307295b4e2d140547ffeb7a0af",
+        "local": "fc02c36d668705079e461b67407f5124145287355a310a745f21077303ca5dda"
+      },
+      "src/group/public_group/staged_commit.rs": {
+        "upstream": "f149d40db8c6fbc0634725f14aaf4ed3aa441640095c74dad46a2cf1bb90002b",
+        "local": "536abfdd2af29be15ad1b30334e7178b822e275c7d6064e19caf21f87d35b40f"
+      },
+      "src/group/public_group/tests.rs": {
+        "upstream": "60102a2a04dc43f37e23d734dcbea56f027827500015bd5cc3c86c03f55f1686",
+        "local": "ff57907e5e66215414043db511a4b33bab06665cb2c14efb89a06a7fe07c63c7"
+      },
+      "src/group/public_group/validation.rs": {
+        "upstream": "d3aa7f5c845e218aeba2649484bed087c07b2b277925f6ba7d98ede90a5e0df8",
+        "local": "3b1f41e615e388b2b997b3955c31ca40f3d155ec1f8e02953757e4f1cb30476f"
+      },
+      "src/group/tests_and_kats/tests/external_commit_builder.rs": {
+        "upstream": "ffed12ed9430adf833106b5b0255cb6cc12dab83bf7fad98c8d4be8601eda8f1",
+        "local": "276603183efeab50c01152e721be880fb8e0dd0bbfb597197037978e1099fd6d"
+      },
+      "src/group/tests_and_kats/tests/external_commit_remove_prior.rs": {
+        "upstream": null,
+        "local": "88e6efa258ebf96ab34813ad11938a0528eca072ee9d5aa2b00bf395ad818603"
+      },
+      "src/group/tests_and_kats/tests/external_commit_validation.rs": {
+        "upstream": "f8c803bd82ab0ceb6a6128096b338888ea4ce6261934c46f4be66fd3410c3797",
+        "local": "6925678f0000dfea9b9166dfe279bb18d02caa9a00ae4e5a9058f093742b86c0"
+      },
+      "src/group/tests_and_kats/tests/framing_validation.rs": {
+        "upstream": "edb9891cc076c2222a03a6374628093ed5b27da7701ce668f440db73e805d044",
+        "local": "ec29b2ca091d98c8c80b3909c3651a64635b938731494eae72a1f8d29857f912"
+      },
+      "src/group/tests_and_kats/tests/mod.rs": {
+        "upstream": "f19820fe2287847d9702e7da34fbf6102926ea1069d030224a451c77a22bfe72",
+        "local": "b43136fcc07e5bf6274392633b94c503ac489cd7a4cee3beac85c4efb318200f"
+      },
+      "src/key_packages/key_package_in.rs": {
+        "upstream": "e3a655ca84748d8897c95d1b85c4fb0945ec8c45445fdece2c703ad86c423c09",
+        "local": "1db379e1121b12f30fb8e995b687e5936fbe16a3ee61b23643c6368bdad2ea8d"
+      },
+      "src/key_packages/tests.rs": {
+        "upstream": "1d9dd43605ed96b8398155552a864b4d1af5f039c07070fd5b41a8a7c969131a",
+        "local": "8baaf80e265f8bc6e98c5eb78ba32b39a0a2465d8f34cc19723bee8354dd2a71"
+      },
+      "src/messages/codec.rs": {
+        "upstream": "c4b6e61e85348524a5130cb73a61ab94b9b1f60125bf697d5d189e16536a2cee",
+        "local": "bf81adc97a5368250592efff41ecfd30c38292cdf194384cb25cd3ae20ee74d5"
+      },
+      "src/messages/proposals.rs": {
+        "upstream": "980ee6927ae3796c6375d18cb69372a060d46127fbbf89b2b9d10d0564ac0ac3",
+        "local": "036d1915cffc35de897172cd69dfc1ed51b7a270ac5e28c56511759bde8d24ee"
+      },
+      "src/test_utils/frankenstein/codec.rs": {
+        "upstream": "803c0e5da9ad7a909a9bfe57f6fe8eec16b1cea8698a047059737cd4afdab0a3",
+        "local": "1276c130b6ebf3bd184cfeb29bd696010ca922bd1091a208ab7d04e2929635ad"
+      },
+      "src/tree/dual_use_ratchet.rs": {
+        "upstream": "d3444362746703921c2ba3cb5aa40a519542c4d0e320a7a14e2a6fc1717ab36e",
+        "local": "0037f2ebadcf0e1182edd99cbdb587ca1e4ebe047c8c19eeec7ed3f454747db0"
+      },
+      "src/tree/secret_tree.rs": {
+        "upstream": "f9461fe56cf98b76a6bf09fedd3014a50c65cc05aa5ae06a00831d2be27c9263",
+        "local": "13bfabef2b6f315d5f1b516c2fd6b813423e404f5737d5a85e1b5d08ed903885"
+      },
+      "src/tree/sender_ratchet.rs": {
+        "upstream": "70dba80895f92dc6ba4456df8681f142f1c58f481d9ad1e619ecbc902c5ce4f0",
+        "local": "fb77659803b560cb6544d095725e076b7ae7987909a46dc753dd4f3a5c65bc15"
+      },
+      "src/tree/tests_and_kats/unit_tests/test_secret_tree.rs": {
+        "upstream": "0afbd9bf4ddfb6e23d76790828ac15bd9caee3edacaf89d2d3a6104cf2af3b7a",
+        "local": "77410d0e223db3ba0a4a5e0cd1c1ce1f3f30963d101bf26a7757c0dc13bbb24b"
+      },
+      "src/tree/tests_and_kats/unit_tests/test_sender_ratchet.rs": {
+        "upstream": "1179b0093da0d50611e17f9f8ad6631ebec3c25e8eb2224f103546b038071505",
+        "local": "cba865c746025c3342179accd4985e038659aace29b5bb2c51edde80fc47b993"
+      },
+      "src/treesync/node/codec.rs": {
+        "upstream": "47b881b176e6effab631c864d04fd7ba322729a906bf7f99cbdc4c00bdbef925",
+        "local": "5570457b9c587f353b7d966983f86899a05df8dd37265c33aad2a92f9bcbab43"
+      },
+      "src/treesync/node/leaf_node.rs": {
+        "upstream": "78a497eee71f2067979ef10219a2a9608fcfdf38aa8119ef64610740601e85cd",
+        "local": "85b5bcad6fc82066c491f069e8d839bfb8f9dda31e87342e3097a67101778c6a"
+      },
+      "src/treesync/node/leaf_node/capabilities.rs": {
+        "upstream": "f7b4625b8cba7b19e88841fe24fd7d797a6c052fb889cb302cf6a04b4e52393b",
+        "local": "90340014675ac34f01456d71e969d3b498630fada93590cf481f78ec15f7e366"
+      }
+    }
+  },
+  "reviewedCommits": {
+    "c10873bebcec51a26b8e796594c0b7b5e0cbabff": "eviction order in the resumption-PSK store; Pollis never uses resumption PSKs (no PSK proposals, branches or reinits), so nothing reads the store",
+    "99800a918be6eaddf75769baaf8680f759ab4e87": "API feature (external-commit builder split into verify and build stages); no behaviour change",
+    "7c94cc351ea771771100edca47695055da379a34": "API feature (accessor for a GroupInfo's signer leaf index); no behaviour change",
+    "fe0567eb29a0060fa2fb443e65f08ddfee996e02": "changes only the error a KeyPackage in a ciphersuite the provider lacks is refused with; it is refused either way",
+    "ce54fc100ab29180ebdac808183f117f92e0f6d4": "tests only; the Welcome check they cover (valn1405) is already in the pinned code",
+    "84a3e80c1922dbea765c893cbad8dd99e96690b2": "hardening with an API change (exported secrets returned in a zeroize-on-drop wrapper); Pollis wraps the exported keys it keeps in Zeroizing itself"
+  }
+}

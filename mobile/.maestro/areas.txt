@@ -18,6 +18,8 @@ mobile/scripts/maestro-run.sh                  gate
 mobile/scripts/maestro-app-id.sh               gate
 mobile/scripts/maestro-media.sh                gate media-viewer media-recovery message-media-grid composer-attachments sensitive-media
 mobile/scripts/maestro-locale-smoke.sh         locale-smoke
+mobile/scripts/slow-proxy.py                   rapid-send
+mobile/.maestro/scripts/slow-network.js        rapid-send
 mobile/.maestro/setup/*                        gate
 mobile/.maestro/areas.txt                      gate
 mobile/.maestro/fixtures/*                     media-viewer media-recovery message-media-grid composer-attachments sensitive-media vault-swipe custom-emoji profile-photo
@@ -41,7 +43,7 @@ mobile/app/index.tsx                           gate
 mobile/stores/*                                gate
 mobile/hooks/queries/*                         gate
 mobile/lib/native/*                            gate
-mobile/lib/session/*                           gate auth
+mobile/lib/session/*                           gate auth push-sign-out-release
 design/theme.ts                                theme-startup theme-live-switch profile-prefs tour
 design/messageFormat*                          message-formatting messaging pins
 mobile/theme/*                                 theme-startup theme-live-switch profile-prefs tour
@@ -146,7 +148,10 @@ mobile/scripts/maestro-share.sh                vault
 # --- Self, settings, search ---
 mobile/app/(tabs)/self.tsx                     search app-update security open-source theme-live-switch
 mobile/components/search/*                     search copy-state
-mobile/app/self/preferences.tsx                profile-prefs notification-content i18n theme-startup
+mobile/app/self/preferences.tsx                profile-prefs notification-content i18n theme-startup message-retention
+mobile/hooks/queries/useMessageRetention.ts    message-retention
+mobile/lib/messageRetention.ts                 message-retention
+mobile/components/RadioRow.tsx                 message-retention notification-content i18n
 mobile/app/self/language.tsx                   i18n locale-smoke
 mobile/components/LanguagePicker.tsx           i18n locale-smoke
 mobile/i18n/*                                  i18n locale-smoke
@@ -171,6 +176,6 @@ mobile/app/self/saved.tsx                      empty-states
 mobile/app/approve-device.tsx                  copy-state
 mobile/app/invite/*                            copy-state deep-link
 mobile/app/m/*                                 deep-link
-mobile/lib/push/*                              notification-content
+mobile/lib/push/*                              notification-content push-account-switch push-sign-out-release
 mobile/lib/outbox*                             outbox rapid-send
 mobile/hooks/queries/pendingMessages.ts        outbox rapid-send messaging

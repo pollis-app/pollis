@@ -58,17 +58,21 @@ pub use pollis_api::messages::*;
 //     `MIN(...) = NULL` over zero rows, so the CASE again returns NULL. A roster
 //     that resolves to nobody is not evidence that everybody collected.
 //
-// Revoked devices are excluded (#685, I5), matching `commit::current_member_devices`.
+// Revoked devices are excluded (#685, I5), matching `commit::current_member_devices`. So is a
+// device that has never published its cert (#2212): it cannot authenticate a fetch or hold a
+// leaf, and its first publish seeds it at the head (`bootstrap::seed_conversation_watermarks`),
+// so no envelope stored before then is ever owed to it.
 //
 // The roster lives in a macro (#722) so `roster_parity_tests` SELECTs exactly what the DELETEs aggregate.
 
-/// The channel roster: every non-revoked device of every member of the group
-/// that owns channel `?1`, LEFT JOINed to that device's watermark for `?1`.
+/// The channel roster: every non-revoked, certified device of every member of
+/// the group that owns channel `?1`, LEFT JOINed to that device's watermark for `?1`.
 macro_rules! channel_member_device_rows {
     () => {
         "FROM group_member gm
        JOIN channels c ON c.id = ?1 AND c.group_id = gm.group_id
        JOIN user_device ud ON ud.user_id = gm.user_id AND ud.revoked_at IS NULL
+                         AND ud.mls_signature_pub IS NOT NULL
        LEFT JOIN conversation_watermark cw
               ON cw.conversation_id = ?1
              AND cw.user_id = ud.user_id
@@ -76,12 +80,13 @@ macro_rules! channel_member_device_rows {
     };
 }
 
-/// The DM roster: every non-revoked device of every member of DM channel `?1`,
-/// LEFT JOINed to that device's watermark for `?1`.
+/// The DM roster: every non-revoked, certified device of every member of DM
+/// channel `?1`, LEFT JOINed to that device's watermark for `?1`.
 macro_rules! dm_member_device_rows {
     () => {
         "FROM dm_channel_member dcm
        JOIN user_device ud ON ud.user_id = dcm.user_id AND ud.revoked_at IS NULL
+                         AND ud.mls_signature_pub IS NOT NULL
        LEFT JOIN conversation_watermark cw
               ON cw.conversation_id = ?1
              AND cw.user_id = ud.user_id
@@ -94,20 +99,51 @@ macro_rules! dm_member_device_rows {
 //
 // `?2` is a SQLite datetime modifier, bound only via `cleanup_conversation_envelopes` (#720).
 
-const CLEANUP_CHANNEL_ENVELOPES: &str = concat!(
-    "\
-DELETE FROM message_envelope
- WHERE conversation_id = ?1
-   AND seq <= (
-       SELECT CASE
+/// The channel floor: the highest `seq` every live member device of channel
+/// `?1` has collected, or NULL whenever any edge above fails closed. The DELETE
+/// collects up to it; the sweep's screen ([`GC_CANDIDATES_SQL`]) evaluates the
+/// same text per conversation (#2184).
+macro_rules! channel_envelope_floor {
+    () => {
+        concat!(
+            "SELECT CASE
                 WHEN COUNT(ud.device_id) = COUNT(cw.last_seq)
                 THEN MIN(cw.last_seq)
                 ELSE NULL
               END
        ",
-    channel_member_device_rows!(),
+            channel_member_device_rows!(),
+            "
+       WHERE cw.reported_at IS NULL OR cw.reported_at >= datetime('now', ?2)"
+        )
+    };
+}
+
+/// The DM floor, as [`channel_envelope_floor`] for DM channel `?1`.
+macro_rules! dm_envelope_floor {
+    () => {
+        concat!(
+            "SELECT CASE
+                WHEN COUNT(ud.device_id) = COUNT(cw.last_seq)
+                THEN MIN(cw.last_seq)
+                ELSE NULL
+              END
+       ",
+            dm_member_device_rows!(),
+            "
+         AND (cw.reported_at IS NULL OR cw.reported_at >= datetime('now', ?2))"
+        )
+    };
+}
+
+const CLEANUP_CHANNEL_ENVELOPES: &str = concat!(
+    "\
+DELETE FROM message_envelope
+ WHERE conversation_id = ?1
+   AND seq <= (
+       ",
+    channel_envelope_floor!(),
     "
-       WHERE cw.reported_at IS NULL OR cw.reported_at >= datetime('now', ?2)
      )"
 );
 
@@ -116,17 +152,54 @@ const CLEANUP_DM_ENVELOPES: &str = concat!(
 DELETE FROM message_envelope
  WHERE conversation_id = ?1
    AND seq <= (
-       SELECT CASE
-                WHEN COUNT(ud.device_id) = COUNT(cw.last_seq)
-                THEN MIN(cw.last_seq)
-                ELSE NULL
-              END
        ",
-    dm_member_device_rows!(),
+    dm_envelope_floor!(),
     "
-         AND (cw.reported_at IS NULL OR cw.reported_at >= datetime('now', ?2))
      )"
 );
+
+/// A floor subquery re-aimed at the screen's row (#2184): the conversation is
+/// `cand.cid` instead of the `?1` bind, and the staleness modifier moves from
+/// `?2` to `?1`. Nothing else in the text changes, so the floor the sweep
+/// screens with is the floor the DELETE collects up to.
+fn floor_for_candidate(floor: &str) -> String {
+    floor.replace("?1", "cand.cid").replace("?2", "?1")
+}
+
+/// Every conversation holding envelopes, in one statement (#2184): its id,
+/// whether it is a DM (the probe the sweep always used: an id in
+/// `dm_channel_member`), its lowest retained `seq`, and its floor. `?1` is the
+/// staleness modifier.
+///
+/// `seq IS NOT NULL` lets SQLite read `message_envelope` through the partial
+/// `idx_envelope_conv_seq` alone. It drops nothing: every envelope has a seq
+/// (migration 000058), and `seq <= floor` never matches a NULL one.
+///
+/// Only a SCREEN. The sweep runs the canonical `CLEANUP_*` DELETE for each
+/// conversation with `min_seq <= floor`, and that DELETE re-checks the whole
+/// fail-closed predicate itself; the floor is never moved into a DELETE. A
+/// screen that wrongly skipped a conversation would only defer its collection,
+/// and `gc_sweep_set_tests` pins that it skips none.
+static GC_CANDIDATES_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    format!(
+        "\
+WITH k AS MATERIALIZED (
+  SELECT conversation_id AS cid, MIN(seq) AS min_seq
+    FROM message_envelope
+   WHERE seq IS NOT NULL
+   GROUP BY conversation_id
+), cand AS MATERIALIZED (
+  SELECT k.cid AS cid, k.min_seq AS min_seq,
+         EXISTS (SELECT 1 FROM dm_channel_member WHERE dm_channel_id = k.cid) AS is_dm
+    FROM k
+)
+SELECT cand.cid, cand.is_dm, cand.min_seq,
+       CASE WHEN cand.is_dm THEN ({dm}) ELSE ({channel}) END
+  FROM cand",
+        dm = floor_for_candidate(dm_envelope_floor!()),
+        channel = floor_for_candidate(channel_envelope_floor!()),
+    )
+});
 
 /// The staleness window when `POLLIS_DS_WATERMARK_STALE_MONTHS` is unset, as a
 /// SQLite `datetime()` modifier: a member device that has not reported a
@@ -171,7 +244,7 @@ pub fn gc_sweep_secs() -> u64 {
 /// served on `GET /v1/retention/metrics`. Deliberately holds NO conversation id
 /// or user id (see `docs/metadata-retention-policy.md` §3) — only counts and the
 /// shape of the worst offender.
-#[derive(Clone, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct RetentionSnapshot {
     /// Total surviving `message_envelope` rows across all conversations.
     pub total_envelopes: i64,
@@ -184,6 +257,23 @@ pub struct RetentionSnapshot {
     pub largest_conversation_envelopes: i64,
     /// That worst offender's oldest retained `sent_at`.
     pub largest_conversation_oldest_sent_at: Option<String>,
+}
+
+impl RetentionSnapshot {
+    /// Fold in one conversation holding `count` envelopes, the oldest sent at
+    /// `oldest`. Ties keep the first largest seen.
+    fn add_conversation(&mut self, count: i64, oldest: Option<String>) {
+        if count <= 0 {
+            return;
+        }
+        self.total_envelopes += count;
+        self.conversations_with_envelopes += 1;
+        self.oldest_sent_at = min_opt(self.oldest_sent_at.take(), oldest.clone());
+        if count > self.largest_conversation_envelopes {
+            self.largest_conversation_envelopes = count;
+            self.largest_conversation_oldest_sent_at = oldest;
+        }
+    }
 }
 
 /// Shared, in-memory home for the latest [`RetentionSnapshot`]. The sweep writes
@@ -1294,6 +1384,23 @@ pub async fn advance_watermark(
     outcome_response::<WatermarkBody>(apply_advance_watermark(&conn, identity, &parsed).await?)
 }
 
+/// The `/v1/watermarks/advance` body a cursor carried on a catch-up stands for (#2160), so the
+/// catch-up applies it through [`apply_advance_watermark`] exactly as the endpoint would. The
+/// device is the one the cursor names, never the signer's: the endpoint's own check refuses a
+/// cursor for another device (403) just as it refuses such a body.
+pub(crate) fn carried_watermark_body(
+    advance: &pollis_api::directory::WatermarkAdvance,
+    user_id: &str,
+) -> WatermarkBody {
+    WatermarkBody {
+        conversation_id: advance.conversation_id.clone(),
+        user_id: Some(user_id.to_string()),
+        device_id: advance.device_id.clone(),
+        last_seq: Some(advance.last_seq),
+        last_fetched_at: advance.last_fetched_at.clone(),
+    }
+}
+
 /// Monotone UPSERT of the signer's own `(conversation, user, device)` watermark, as a member, via [`check_cursor_stamp`].
 ///
 /// `reported_at` is stamped on EVERY report (#720 liveness), apart from the cursor so a quiet live device still pins.
@@ -1417,7 +1524,10 @@ async fn cleanup_conversation_envelopes(
 /// identity-free growth snapshot it gathered on the same walk.
 #[derive(Clone, Debug, Default)]
 pub struct SweepReport {
+    /// Conversations holding envelopes when the sweep began.
     pub visited: usize,
+    /// Of those, how many had something to collect and got the cleanup DELETE.
+    pub collected: usize,
     pub metrics: RetentionSnapshot,
 }
 
@@ -1488,58 +1598,25 @@ pub async fn sweep_aged_records(
 }
 
 /// The server-side envelope-GC trigger (#689): sweep every conversation that
-/// still has envelopes and run the watermark-gated cleanup for each. `stale` is
-/// the device-liveness window (`?2`, #720). Returns a [`SweepReport`] — the count
-/// visited plus the identity-free growth metrics gathered on the SAME walk (#720
-/// checkbox 1), so no second full scan is needed to emit them.
+/// still has envelopes and run the watermark-gated cleanup where there is
+/// something to collect. `stale` is the device-liveness window (`?2`, #720).
+///
+/// Set-based (#2184): one statement ([`GC_CANDIDATES_SQL`]) finds each
+/// conversation's floor, the canonical DELETE runs only for conversations with
+/// an envelope at or below it, and one grouped COUNT gives the identity-free
+/// growth metrics (#720 checkbox 1). The round trips grow with conversations
+/// that have something to collect, not with all of them.
 ///
 /// DM iff the id is in `dm_channel_member`; a misclassified id matches no roster and deletes nothing.
 pub async fn sweep_envelope_gc(conn: &Connection, stale: &str) -> anyhow::Result<SweepReport> {
-    let mut conversations: Vec<String> = Vec::new();
-    {
-        let mut rows = conn
-            .query("SELECT DISTINCT conversation_id FROM message_envelope", ())
-            .await?;
-        while let Some(row) = rows.next().await? {
-            conversations.push(row.get::<String>(0)?);
-        }
+    let conversations = gc_candidates(conn, stale).await?;
+    let mut collected = 0;
+    for c in conversations.iter().filter(|c| c.is_due()) {
+        cleanup_conversation_envelopes(conn, &c.id, c.is_dm, stale).await?;
+        collected += 1;
     }
-    // Identity-free metrics on the same walk, post-cleanup (#720).
-    let mut metrics = RetentionSnapshot::default();
-    for conversation_id in &conversations {
-        let is_dm = {
-            let mut rows = conn
-                .query(
-                    "SELECT 1 FROM dm_channel_member WHERE dm_channel_id = ?1 LIMIT 1",
-                    libsql::params![conversation_id.clone()],
-                )
-                .await?;
-            rows.next().await?.is_some()
-        };
-        cleanup_conversation_envelopes(conn, conversation_id, is_dm, stale).await?;
-
-        let (count, oldest) = {
-            let mut rows = conn
-                .query(
-                    "SELECT COUNT(*), MIN(sent_at) FROM message_envelope WHERE conversation_id = ?1",
-                    libsql::params![conversation_id.clone()],
-                )
-                .await?;
-            match rows.next().await? {
-                Some(row) => (row.get::<i64>(0)?, row.get::<Option<String>>(1)?),
-                None => (0, None),
-            }
-        };
-        if count > 0 {
-            metrics.total_envelopes += count;
-            metrics.conversations_with_envelopes += 1;
-            metrics.oldest_sent_at = min_opt(metrics.oldest_sent_at.take(), oldest.clone());
-            if count > metrics.largest_conversation_envelopes {
-                metrics.largest_conversation_envelopes = count;
-                metrics.largest_conversation_oldest_sent_at = oldest;
-            }
-        }
-    }
+    // Identity-free metrics, post-cleanup (#720).
+    let metrics = retention_snapshot(conn).await?;
     // Envelope GC removes delivered mail, never history (#1881), so it releases
     // no message reference. Orphaned VAULT references are another matter: the
     // entry they named is gone, so what they held is released. Marked first, as
@@ -1553,8 +1630,62 @@ pub async fn sweep_envelope_gc(conn: &Connection, stale: &str) -> anyhow::Result
     expire_attachment_leases(conn).await?;
     Ok(SweepReport {
         visited: conversations.len(),
+        collected,
         metrics,
     })
+}
+
+/// One row of [`GC_CANDIDATES_SQL`].
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct GcCandidate {
+    pub id: String,
+    pub is_dm: bool,
+    /// The lowest `seq` the conversation still holds.
+    pub min_seq: i64,
+    /// What the canonical DELETE would collect up to; `None` fails closed.
+    pub floor: Option<i64>,
+}
+
+impl GcCandidate {
+    /// Whether the canonical DELETE has anything to collect here.
+    pub fn is_due(&self) -> bool {
+        self.floor.is_some_and(|floor| self.min_seq <= floor)
+    }
+}
+
+/// Every conversation holding envelopes, with its floor, in one round trip.
+pub(crate) async fn gc_candidates(
+    conn: &Connection,
+    stale: &str,
+) -> anyhow::Result<Vec<GcCandidate>> {
+    let mut rows = conn
+        .query(GC_CANDIDATES_SQL.as_str(), libsql::params![stale.to_string()])
+        .await?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().await? {
+        out.push(GcCandidate {
+            id: row.get::<String>(0)?,
+            is_dm: row.get::<i64>(1)? != 0,
+            min_seq: row.get::<i64>(2)?,
+            floor: row.get::<Option<i64>>(3)?,
+        });
+    }
+    Ok(out)
+}
+
+/// The growth snapshot over every conversation, in one round trip.
+async fn retention_snapshot(conn: &Connection) -> anyhow::Result<RetentionSnapshot> {
+    let mut metrics = RetentionSnapshot::default();
+    let mut rows = conn
+        .query(
+            "SELECT COUNT(*), MIN(sent_at) FROM message_envelope GROUP BY conversation_id",
+            (),
+        )
+        .await?;
+    while let Some(row) = rows.next().await? {
+        metrics.add_conversation(row.get::<i64>(0)?, row.get::<Option<String>>(1)?);
+    }
+    Ok(metrics)
 }
 
 /// Lexical min of two optional timestamps, skipping `None` (mirrors SQLite's
@@ -2606,7 +2737,7 @@ mod gc_sql_tests {
         let conn = db.connect().unwrap();
         // Production Turso has FKs off; libsql's local backend turns them on.
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn
     }
 
@@ -2619,8 +2750,8 @@ mod gc_sql_tests {
 
     async fn add_device(conn: &Connection, user: &str, device: &str, revoked: bool) {
         conn.execute(
-            "INSERT INTO user_device (user_id, device_id, revoked_at) \
-             VALUES (?1, ?2, CASE WHEN ?3 THEN datetime('now') ELSE NULL END)",
+            "INSERT INTO user_device (user_id, device_id, mls_signature_pub, revoked_at) \
+             VALUES (?1, ?2, x'01', CASE WHEN ?3 THEN datetime('now') ELSE NULL END)",
             libsql::params![user.to_string(), device.to_string(), revoked as i64],
         )
         .await
@@ -2755,6 +2886,53 @@ mod gc_sql_tests {
             0,
             "with the revoked device excluded, COUNT(ud) == COUNT(cw) and the \
              watermark gate prunes; its absent row must not disable GC (#685)"
+        );
+    }
+
+    /// A registered device that never published its cert (#2212): no key,
+    /// so it cannot fetch, and no watermark row. It must not pin the channel.
+    async fn add_unpublished_device(conn: &Connection, user: &str, device: &str) {
+        conn.execute(
+            "INSERT INTO user_device (user_id, device_id) VALUES (?1, ?2)",
+            libsql::params![user.to_string(), device.to_string()],
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn channel_unpublished_device_does_not_pin_gc() {
+        let conn = conn().await;
+        channel_fixture(&conn).await;
+        add_device(&conn, "alice", "a-live", false).await;
+        add_unpublished_device(&conn, "alice", "a-unpublished").await;
+        seed_watermark(&conn, "c1", "alice", "a-live", 10).await;
+        add_envelope(&conn, "e1", "c1", 7).await;
+
+        run_cleanup(&conn, CLEANUP_CHANNEL_ENVELOPES, "c1").await;
+
+        assert_eq!(
+            envelope_count(&conn, "c1").await,
+            0,
+            "a device with no published cert must not hold the floor (#2212)"
+        );
+    }
+
+    #[tokio::test]
+    async fn dm_unpublished_device_does_not_pin_gc() {
+        let conn = conn().await;
+        dm_fixture(&conn).await;
+        add_device(&conn, "alice", "a-live", false).await;
+        add_unpublished_device(&conn, "alice", "a-unpublished").await;
+        seed_watermark(&conn, "d1", "alice", "a-live", 10).await;
+        add_envelope(&conn, "e1", "d1", 7).await;
+
+        run_cleanup(&conn, CLEANUP_DM_ENVELOPES, "d1").await;
+
+        assert_eq!(
+            envelope_count(&conn, "d1").await,
+            0,
+            "a device with no published cert must not hold the floor (#2212)"
         );
     }
 
@@ -3320,7 +3498,7 @@ mod roster_parity_tests {
         let conn = db.connect().unwrap();
         // Production Turso has FKs off; libsql's local backend turns them on.
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn
     }
 
@@ -3330,8 +3508,8 @@ mod roster_parity_tests {
 
     async fn device(conn: &Connection, user: &str, device: &str, revoked: bool) {
         conn.execute(
-            "INSERT INTO user_device (device_id, user_id, revoked_at) \
-             VALUES (?1, ?2, CASE WHEN ?3 THEN datetime('now') ELSE NULL END)",
+            "INSERT INTO user_device (device_id, user_id, mls_signature_pub, revoked_at) \
+             VALUES (?1, ?2, x'01', CASE WHEN ?3 THEN datetime('now') ELSE NULL END)",
             libsql::params![device.to_string(), user.to_string(), revoked as i64],
         )
         .await
@@ -3407,8 +3585,9 @@ mod roster_parity_tests {
     /// (`c-main`, owned by group `g-main`) and a DM (`dm-main`):
     ///
     ///   * `alice` — a plain member with a single active device.
-    ///   * `bob` — several devices, one of them revoked, and one active device
-    ///     that has never reported a watermark.
+    ///   * `bob` — several devices, one of them revoked, one active device
+    ///     that has never reported a watermark, and one registered device that
+    ///     never published its cert (#2212), which no roster counts.
     ///   * `carol` — a member whose devices are ALL revoked.
     ///   * `dave` — a member whose one active device has no watermark row.
     ///   * `mallory` — not a member of anything, with an active device (and a
@@ -3447,6 +3626,8 @@ mod roster_parity_tests {
         device(conn, "bob", "bob-live", false).await;
         device(conn, "bob", "bob-revoked", true).await;
         device(conn, "bob", "bob-silent", false).await;
+        // Registered, never published its cert (#2212): no key, no watermark row.
+        exec(conn, "INSERT INTO user_device (device_id, user_id) VALUES ('bob-unpublished', 'bob')").await;
         device(conn, "carol", "carol-old-1", true).await;
         device(conn, "carol", "carol-old-2", true).await;
         device(conn, "dave", "dave-1", false).await;
@@ -3603,6 +3784,7 @@ DELETE FROM message_envelope
        FROM group_member gm
        JOIN channels c ON c.id = ?1 AND c.group_id = gm.group_id
        JOIN user_device ud ON ud.user_id = gm.user_id AND ud.revoked_at IS NULL
+                         AND ud.mls_signature_pub IS NOT NULL
        LEFT JOIN conversation_watermark cw
               ON cw.conversation_id = ?1
              AND cw.user_id = ud.user_id
@@ -3623,6 +3805,7 @@ DELETE FROM message_envelope
               END
        FROM dm_channel_member dcm
        JOIN user_device ud ON ud.user_id = dcm.user_id AND ud.revoked_at IS NULL
+                         AND ud.mls_signature_pub IS NOT NULL
        LEFT JOIN conversation_watermark cw
               ON cw.conversation_id = ?1
              AND cw.user_id = ud.user_id
@@ -3728,7 +3911,7 @@ mod admin_delete_visibility_tests {
             conn.query("PRAGMA journal_mode=WAL", ()).await.expect("wal");
             // Production Turso has FKs off; libsql's local backend turns them on.
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         }
         (dir, db)
     }
@@ -4108,7 +4291,7 @@ mod admin_delete_visibility_tests {
             c.query("PRAGMA journal_mode=WAL", ()).await.expect("wal");
             // Production Turso has FKs off; libsql's local backend turns them on.
         c.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&c).await.expect("schema");
+        crate::db::apply_schema::single_db(&c).await.expect("schema");
         }
 
         let writer = db.connect().expect("writer");
@@ -4163,7 +4346,7 @@ mod delete_scope_tests {
         let c = db.connect().unwrap();
         // Production Turso has FKs off; libsql's local backend turns them on.
         c.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&c).await.expect("schema");
+        crate::db::apply_schema::single_db(&c).await.expect("schema");
         c
     }
 
@@ -4313,7 +4496,7 @@ mod epoch_gate_tests {
         let db = libsql::Builder::new_local(":memory:").build().await.unwrap();
         let conn = db.connect().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn
     }
 
@@ -4853,7 +5036,7 @@ mod delete_capability_tests_support {
         let conn = db.connect().unwrap();
         // Production Turso has FKs off; libsql's local backend turns them on.
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn.execute_batch(
             "INSERT INTO conversation (id, kind) VALUES ('c1', 'channel');
              INSERT INTO channels (id, group_id, name) VALUES ('c1', 'g1', 'chan');
@@ -5363,12 +5546,12 @@ mod delivery_sequence_tests {
         let db = libsql::Builder::new_local(":memory:").build().await.unwrap();
         let conn = db.connect().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn.execute_batch(
             "INSERT INTO conversation (id, kind) VALUES ('c1', 'channel');
              INSERT INTO channels (id, group_id, name) VALUES ('c1', 'g1', 'chan');
              INSERT INTO group_member (group_id, user_id) VALUES ('g1', 'alice');
-             INSERT INTO user_device (user_id, device_id) VALUES ('alice', 'a1');",
+             INSERT INTO user_device (user_id, device_id, mls_signature_pub) VALUES ('alice', 'a1', x'01');",
         )
         .await
         .unwrap();
@@ -5426,13 +5609,13 @@ mod delivery_sequence_tests {
         let writer = libsql::Builder::new_local(&path).build().await.unwrap();
         let writer = writer.connect().unwrap();
         writer.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&writer).await.expect("schema");
+        crate::db::apply_schema::single_db(&writer).await.expect("schema");
         writer
             .execute_batch(
                 "INSERT INTO conversation (id, kind) VALUES ('c1', 'channel');
                  INSERT INTO channels (id, group_id, name) VALUES ('c1', 'g1', 'chan');
                  INSERT INTO group_member (group_id, user_id) VALUES ('g1', 'alice');
-                 INSERT INTO user_device (user_id, device_id) VALUES ('alice', 'a1');",
+                 INSERT INTO user_device (user_id, device_id, mls_signature_pub) VALUES ('alice', 'a1', x'01');",
             )
             .await
             .unwrap();
@@ -5919,7 +6102,7 @@ mod reaction_membership_tests {
         let db = libsql::Builder::new_local(":memory:").build().await.unwrap();
         let c = db.connect().unwrap();
         c.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&c).await.expect("schema");
+        crate::db::apply_schema::single_db(&c).await.expect("schema");
         // `alice` is in g1. `mallory` is in a group of her own, so she is a real
         // authenticated account with a real membership — just not this one.
         c.execute_batch(
@@ -6083,11 +6266,11 @@ mod reaction_membership_tests {
     }
 
     async fn seen_by(c: &Connection, who: &str, message_id: &str) -> Vec<(String, Vec<String>)> {
-        let mut membership = std::collections::HashMap::new();
-        crate::directory::visible_reactions(c, message_id, who, &mut membership)
+        crate::directory::visible_reactions(c, &[message_id.to_string()], who)
             .await
             .unwrap()
             .into_iter()
+            .flat_map(|m| m.reactions)
             .map(|r| (r.emoji, r.user_ids))
             .collect()
     }
@@ -6239,5 +6422,457 @@ mod stale_window_tests {
         assert_eq!(stale_modifier_from(Some("12")), "-12 months");
         assert_eq!(stale_modifier_from(Some(" 6 ")), "-6 months");
         assert_eq!(stale_modifier_from(Some("0")), "-1000 years");
+    }
+}
+
+#[cfg(test)]
+mod gc_sweep_set_tests {
+    //! **The set-based sweep (#2184) collects exactly what the per-conversation
+    //! sweep did.**
+    //!
+    //! The sweep screens conversations with one statement ([`GC_CANDIDATES_SQL`])
+    //! and runs the canonical `CLEANUP_*` DELETE only where the screen says there
+    //! is something to collect. Three things must hold:
+    //!
+    //!   * **parity**: the screen's floor for each conversation equals the floor
+    //!     the canonical DELETE computes, on every fail-closed edge;
+    //!   * **superset**: every conversation the DELETE would collect from is
+    //!     screened in (a miss only defers collection, but it is still a bug);
+    //!   * **end state**: the old walk and the new sweep leave the same envelopes
+    //!     and report the same snapshot.
+
+    use super::*;
+    use rand::rngs::StdRng;
+    use rand::{Rng, SeedableRng};
+
+    const STALE: &str = DEFAULT_WATERMARK_STALE_MODIFIER;
+
+    /// The DELETE's own floor subqueries, as SELECTs bound like the DELETE.
+    const CHANNEL_FLOOR_SELECT: &str = concat!("SELECT (", channel_envelope_floor!(), ")");
+    const DM_FLOOR_SELECT: &str = concat!("SELECT (", dm_envelope_floor!(), ")");
+
+    async fn conn() -> Connection {
+        let db = libsql::Builder::new_local(":memory:").build().await.unwrap();
+        let conn = db.connect().unwrap();
+        // Production Turso has FKs off; libsql's local backend turns them on.
+        conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
+        conn
+    }
+
+    async fn canonical_floor(conn: &Connection, conv: &str, is_dm: bool) -> Option<i64> {
+        let sql = if is_dm { DM_FLOOR_SELECT } else { CHANNEL_FLOOR_SELECT };
+        let mut rows = conn
+            .query(sql, libsql::params![conv.to_string(), STALE.to_string()])
+            .await
+            .unwrap();
+        rows.next().await.unwrap().unwrap().get::<Option<i64>>(0).unwrap()
+    }
+
+    async fn probe_is_dm(conn: &Connection, conv: &str) -> bool {
+        let mut rows = conn
+            .query(
+                "SELECT 1 FROM dm_channel_member WHERE dm_channel_id = ?1 LIMIT 1",
+                libsql::params![conv.to_string()],
+            )
+            .await
+            .unwrap();
+        rows.next().await.unwrap().is_some()
+    }
+
+    async fn strings(conn: &Connection, sql: &str) -> Vec<String> {
+        crate::util::query_strings(conn, sql, ()).await.unwrap()
+    }
+
+    /// The sweep as it was before #2184: every conversation, three statements
+    /// each. The reference the new sweep must match.
+    async fn per_conversation_sweep(conn: &Connection) -> RetentionSnapshot {
+        let conversations =
+            strings(conn, "SELECT DISTINCT conversation_id FROM message_envelope").await;
+        let mut metrics = RetentionSnapshot::default();
+        for conv in &conversations {
+            let is_dm = probe_is_dm(conn, conv).await;
+            cleanup_conversation_envelopes(conn, conv, is_dm, STALE).await.unwrap();
+            let mut rows = conn
+                .query(
+                    "SELECT COUNT(*), MIN(sent_at) FROM message_envelope WHERE conversation_id = ?1",
+                    libsql::params![conv.clone()],
+                )
+                .await
+                .unwrap();
+            let row = rows.next().await.unwrap().unwrap();
+            metrics.add_conversation(row.get(0).unwrap(), row.get(1).unwrap());
+        }
+        metrics
+    }
+
+    /// Exec helpers for the hand-written fixture.
+    async fn exec(conn: &Connection, sql: &str) {
+        conn.execute_batch(sql).await.unwrap();
+    }
+
+    /// `state`: "ok", "revoked" or "uncertified".
+    fn device_sql(user: &str, device: &str, state: &str) -> String {
+        let (cert, revoked) = match state {
+            "revoked" => ("x'01'", "datetime('now')"),
+            "uncertified" => ("NULL", "NULL"),
+            _ => ("x'01'", "NULL"),
+        };
+        format!(
+            "INSERT INTO user_device (device_id, user_id, mls_signature_pub, revoked_at) \
+             VALUES ('{device}', '{user}', {cert}, {revoked});"
+        )
+    }
+
+    /// `reported`: an SQL expression for `reported_at`.
+    fn watermark_sql(conv: &str, user: &str, device: &str, seq: i64, reported: &str) -> String {
+        format!(
+            "INSERT INTO conversation_watermark \
+                 (conversation_id, user_id, device_id, last_fetched_at, last_seq, reported_at) \
+             VALUES ('{conv}', '{user}', '{device}', datetime('now'), {seq}, {reported});"
+        )
+    }
+
+    /// `n` envelopes; the schema's trigger numbers them 1..=n (migration 000058).
+    fn envelopes_sql(conv: &str, n: usize, day: impl Fn(usize) -> u32) -> String {
+        (1..=n)
+            .map(|i| {
+                format!(
+                    "INSERT INTO message_envelope (id, conversation_id, sender_id, ciphertext, sent_at) \
+                     VALUES ('{conv}-e{i}', '{conv}', 'sender', 'ct', '2026-10-{:02}T00:00:00.000Z');",
+                    day(i)
+                )
+            })
+            .collect()
+    }
+
+    /// A membership row: a channel's group member, or a DM member.
+    fn member_sql(conv: &str, user: &str, is_dm: bool) -> String {
+        if is_dm {
+            format!(
+                "INSERT INTO dm_channel_member (dm_channel_id, user_id, added_by) \
+                 VALUES ('{conv}', '{user}', '{user}');"
+            )
+        } else {
+            format!("INSERT INTO group_member (group_id, user_id) VALUES ('g-{conv}', '{user}');")
+        }
+    }
+
+    fn conversation_sql(conv: &str, is_dm: bool) -> String {
+        if is_dm {
+            format!(
+                "INSERT INTO conversation (id, kind) VALUES ('{conv}', 'dm');\
+                 INSERT INTO dm_channel (id, created_by) VALUES ('{conv}', 'creator');"
+            )
+        } else {
+            format!(
+                "INSERT INTO conversation (id, kind) VALUES ('g-{conv}', 'group');\
+                 INSERT INTO groups (id, name, owner_id) VALUES ('g-{conv}', 'G', 'owner');\
+                 INSERT INTO conversation (id, kind) VALUES ('{conv}', 'channel');\
+                 INSERT INTO channels (id, group_id, name) VALUES ('{conv}', 'g-{conv}', 'x');"
+            )
+        }
+    }
+
+    /// Every fail-closed edge, once as a channel and once as a DM. Each case
+    /// is its own conversation (5 envelopes) with its own users, so one case
+    /// cannot leak into another's roster. The expected floor is spelled out.
+    async fn edge_fixture(conn: &Connection) -> Vec<(String, bool, Option<i64>)> {
+        const FRESH: &str = "datetime('now')";
+        const OLD: &str = "datetime('now', '-2 years')";
+        let mut expected = Vec::new();
+        for is_dm in [false, true] {
+            let k = if is_dm { "dm" } else { "ch" };
+            let mut sql = String::new();
+            let mut case = |name: &str, floor: Option<i64>, body: &dyn Fn(&str) -> String| {
+                let conv = format!("{k}-{name}");
+                sql.push_str(&conversation_sql(&conv, is_dm));
+                sql.push_str(&envelopes_sql(&conv, 5, |i| i as u32));
+                sql.push_str(&body(&conv));
+                expected.push((conv, is_dm, floor));
+            };
+            // Both devices caught up to different points: the slower one wins.
+            case("caught-up", Some(3), &|c| {
+                format!(
+                    "{}{}{}{}{}{}",
+                    member_sql(c, &format!("{c}-a"), is_dm),
+                    device_sql(&format!("{c}-a"), &format!("{c}-a1"), "ok"),
+                    watermark_sql(c, &format!("{c}-a"), &format!("{c}-a1"), 5, FRESH),
+                    member_sql(c, &format!("{c}-b"), is_dm),
+                    device_sql(&format!("{c}-b"), &format!("{c}-b1"), "ok"),
+                    watermark_sql(c, &format!("{c}-b"), &format!("{c}-b1"), 3, FRESH),
+                )
+            });
+            // A watermark reported before #720's column existed counts.
+            case("legacy-null-report", Some(4), &|c| {
+                format!(
+                    "{}{}{}",
+                    member_sql(c, &format!("{c}-a"), is_dm),
+                    device_sql(&format!("{c}-a"), &format!("{c}-a1"), "ok"),
+                    watermark_sql(c, &format!("{c}-a"), &format!("{c}-a1"), 4, "NULL"),
+                )
+            });
+            // A live device that never reported holds everything.
+            case("never-reported", None, &|c| {
+                format!(
+                    "{}{}{}{}",
+                    member_sql(c, &format!("{c}-a"), is_dm),
+                    device_sql(&format!("{c}-a"), &format!("{c}-a1"), "ok"),
+                    watermark_sql(c, &format!("{c}-a"), &format!("{c}-a1"), 5, FRESH),
+                    device_sql(&format!("{c}-a"), &format!("{c}-a2"), "ok"),
+                )
+            });
+            // Members, but no device: a roster of nobody is not evidence.
+            case("no-devices", None, &|c| member_sql(c, &format!("{c}-a"), is_dm));
+            // No members at all (a channel row with an empty group, or no DM row).
+            case("empty-roster", None, &|_| String::new());
+            // A device silent past the window stops pinning (#720).
+            case("stale-device", Some(5), &|c| {
+                format!(
+                    "{}{}{}{}{}",
+                    member_sql(c, &format!("{c}-a"), is_dm),
+                    device_sql(&format!("{c}-a"), &format!("{c}-a1"), "ok"),
+                    watermark_sql(c, &format!("{c}-a"), &format!("{c}-a1"), 5, FRESH),
+                    device_sql(&format!("{c}-a"), &format!("{c}-a2"), "ok"),
+                    watermark_sql(c, &format!("{c}-a"), &format!("{c}-a2"), 0, OLD),
+                )
+            });
+            // Only a stale device: nobody live has reported, so nothing goes.
+            case("only-stale", None, &|c| {
+                format!(
+                    "{}{}{}",
+                    member_sql(c, &format!("{c}-a"), is_dm),
+                    device_sql(&format!("{c}-a"), &format!("{c}-a1"), "ok"),
+                    watermark_sql(c, &format!("{c}-a"), &format!("{c}-a1"), 5, OLD),
+                )
+            });
+            // A revoked device behind, with or without a watermark, pins nothing (#685).
+            case("revoked", Some(5), &|c| {
+                format!(
+                    "{}{}{}{}{}{}",
+                    member_sql(c, &format!("{c}-a"), is_dm),
+                    device_sql(&format!("{c}-a"), &format!("{c}-a1"), "ok"),
+                    watermark_sql(c, &format!("{c}-a"), &format!("{c}-a1"), 5, FRESH),
+                    device_sql(&format!("{c}-a"), &format!("{c}-a2"), "revoked"),
+                    watermark_sql(c, &format!("{c}-a"), &format!("{c}-a2"), 0, FRESH),
+                    device_sql(&format!("{c}-a"), &format!("{c}-a3"), "revoked"),
+                )
+            });
+            // A device that never published its cert pins nothing (#2212).
+            case("uncertified", Some(2), &|c| {
+                format!(
+                    "{}{}{}{}",
+                    member_sql(c, &format!("{c}-a"), is_dm),
+                    device_sql(&format!("{c}-a"), &format!("{c}-a1"), "ok"),
+                    watermark_sql(c, &format!("{c}-a"), &format!("{c}-a1"), 2, FRESH),
+                    device_sql(&format!("{c}-a"), &format!("{c}-a2"), "uncertified"),
+                )
+            });
+            // Everyone is behind the oldest envelope: a floor, but nothing due.
+            case("behind", Some(0), &|c| {
+                format!(
+                    "{}{}{}",
+                    member_sql(c, &format!("{c}-a"), is_dm),
+                    device_sql(&format!("{c}-a"), &format!("{c}-a1"), "ok"),
+                    watermark_sql(c, &format!("{c}-a"), &format!("{c}-a1"), 0, FRESH),
+                )
+            });
+            exec(conn, &sql).await;
+        }
+        expected
+    }
+
+    /// The screen's floor is the canonical floor on every fail-closed edge,
+    /// and both are the floor the rules say.
+    #[tokio::test]
+    async fn the_screen_floor_matches_the_delete_floor_on_every_edge() {
+        let conn = conn().await;
+        let expected = edge_fixture(&conn).await;
+        let screened = gc_candidates(&conn, STALE).await.unwrap();
+        assert_eq!(screened.len(), expected.len(), "{screened:#?}");
+        for (conv, is_dm, floor) in expected {
+            let row = screened.iter().find(|c| c.id == conv).expect(&conv);
+            // A DM with no members is not in `dm_channel_member`, so it is
+            // swept as a channel, exactly as before #2184; its floor is NULL
+            // either way.
+            let probed = probe_is_dm(&conn, &conv).await;
+            assert_eq!(probed, is_dm && !conv.ends_with("empty-roster"), "{conv}: kind");
+            assert_eq!(row.is_dm, probed, "{conv}: kind");
+            let canonical = canonical_floor(&conn, &conv, probed).await;
+            assert_eq!(canonical, floor, "{conv}: the canonical floor is not what the rules say");
+            assert_eq!(row.floor, canonical, "{conv}: the screen's floor drifted from the DELETE's");
+            assert_eq!(row.min_seq, 1, "{conv}");
+        }
+    }
+
+    /// A conversation with envelopes but neither a channel nor a DM row is
+    /// screened as a channel with no roster: no floor, nothing collected.
+    #[tokio::test]
+    async fn an_unknown_conversation_is_never_due() {
+        let conn = conn().await;
+        exec(&conn, &envelopes_sql("ghost", 3, |_| 1)).await;
+        let screened = gc_candidates(&conn, STALE).await.unwrap();
+        assert_eq!(
+            screened,
+            vec![GcCandidate {
+                id: "ghost".into(),
+                is_dm: false,
+                min_seq: 1,
+                floor: None
+            }]
+        );
+    }
+
+    /// A random roster: users with several devices in assorted states, in
+    /// channels, DMs and unknown conversations, watermarks at assorted seqs and
+    /// report ages. Deterministic in `seed`.
+    async fn random_fixture(conn: &Connection, seed: u64) {
+        let mut rng = StdRng::seed_from_u64(seed);
+        let mut sql = String::new();
+        let users = 6;
+        let mut devices: Vec<(String, String)> = Vec::new();
+        for u in 0..users {
+            for d in 0..rng.gen_range(0..=3) {
+                let state = match rng.gen_range(0..10) {
+                    0 => "revoked",
+                    1 => "uncertified",
+                    _ => "ok",
+                };
+                let (user, device) = (format!("u{u}"), format!("u{u}-d{d}"));
+                sql.push_str(&device_sql(&user, &device, state));
+                devices.push((user, device));
+            }
+        }
+        for c in 0..30 {
+            let kind = rng.gen_range(0..20);
+            let (conv, is_dm) = match kind {
+                0 => (format!("x{c}"), false),
+                1..=9 => (format!("dm{c}"), true),
+                _ => (format!("ch{c}"), false),
+            };
+            let n = rng.gen_range(1..=6);
+            if kind != 0 {
+                sql.push_str(&conversation_sql(&conv, is_dm));
+                for u in 0..users {
+                    if rng.gen_bool(0.5) {
+                        sql.push_str(&member_sql(&conv, &format!("u{u}"), is_dm));
+                    }
+                }
+            }
+            let days: Vec<u32> = (0..n).map(|_| rng.gen_range(1..=28)).collect();
+            sql.push_str(&envelopes_sql(&conv, n, |i| days[i - 1]));
+            // Watermarks for any device, member or not.
+            for (user, device) in &devices {
+                if rng.gen_bool(0.75) {
+                    let seq = rng.gen_range(0..=(n as i64 + 1));
+                    let reported = match rng.gen_range(0..10) {
+                        0 => "NULL",
+                        1 => "datetime('now', '-2 years')",
+                        _ => "datetime('now')",
+                    };
+                    sql.push_str(&watermark_sql(&conv, user, device, seq, reported));
+                }
+            }
+        }
+        exec(conn, &sql).await;
+    }
+
+    /// On generated rosters: the screen covers every conversation holding
+    /// envelopes, with the probe's kind and the canonical floor, and the
+    /// canonical DELETE removes something exactly where the screen says it is due.
+    #[tokio::test]
+    async fn the_screen_lets_through_every_conversation_the_delete_would_collect() {
+        let mut due_seen = 0;
+        let mut held_seen = 0;
+        for seed in 0..60 {
+            let conn = conn().await;
+            random_fixture(&conn, seed).await;
+            let mut all = strings(&conn, "SELECT DISTINCT conversation_id FROM message_envelope").await;
+            all.sort();
+            let screened = gc_candidates(&conn, STALE).await.unwrap();
+            let mut ids: Vec<String> = screened.iter().map(|c| c.id.clone()).collect();
+            ids.sort();
+            assert_eq!(ids, all, "seed {seed}: the screen must cover every conversation");
+            for c in &screened {
+                assert_eq!(c.is_dm, probe_is_dm(&conn, &c.id).await, "seed {seed} {}", c.id);
+                assert_eq!(
+                    c.floor,
+                    canonical_floor(&conn, &c.id, c.is_dm).await,
+                    "seed {seed} {}: the screen's floor drifted from the DELETE's",
+                    c.id
+                );
+                cleanup_conversation_envelopes(&conn, &c.id, c.is_dm, STALE)
+                    .await
+                    .unwrap();
+                let removed = conn.changes() > 0;
+                assert!(
+                    !removed || c.is_due(),
+                    "seed {seed} {}: the DELETE collected from a conversation the screen skipped: {c:?}",
+                    c.id
+                );
+                assert!(
+                    removed || !c.is_due(),
+                    "seed {seed} {}: screened in, but the DELETE collected nothing: {c:?}",
+                    c.id
+                );
+                if removed {
+                    due_seen += 1;
+                } else {
+                    held_seen += 1;
+                }
+            }
+        }
+        // The generator must exercise both outcomes, or the test proves little.
+        assert!(due_seen > 50 && held_seen > 50, "due {due_seen}, held {held_seen}");
+    }
+
+    /// The old walk and the new sweep, each on its own copy of the same
+    /// generated database, leave the same envelopes and the same snapshot.
+    #[tokio::test]
+    async fn the_set_based_sweep_ends_where_the_per_conversation_sweep_did() {
+        for seed in 100..140 {
+            let (old, new) = (conn().await, conn().await);
+            random_fixture(&old, seed).await;
+            random_fixture(&new, seed).await;
+            let old_metrics = per_conversation_sweep(&old).await;
+            let report = sweep_envelope_gc(&new, STALE).await.unwrap();
+            let left = "SELECT id FROM message_envelope ORDER BY id";
+            assert_eq!(strings(&old, left).await, strings(&new, left).await, "seed {seed}");
+            assert_eq!(old_metrics, report.metrics, "seed {seed}");
+            assert!(report.collected <= report.visited);
+        }
+    }
+
+    /// The screen reads `message_envelope` once, through an index, and reaches
+    /// every roster table by index lookups: no full read of a roster table.
+    #[tokio::test]
+    async fn the_screen_reads_rosters_by_index() {
+        let conn = conn().await;
+        let mut rows = conn
+            .query(
+                &format!("EXPLAIN QUERY PLAN {}", GC_CANDIDATES_SQL.as_str()),
+                libsql::params![STALE.to_string()],
+            )
+            .await
+            .unwrap();
+        let mut details = Vec::new();
+        while let Some(row) = rows.next().await.unwrap() {
+            details.push(row.get::<String>(3).unwrap());
+        }
+        let plan = details.join(" | ");
+        let scans: Vec<&String> = details
+            .iter()
+            .filter(|d| d.starts_with("SCAN ") && !d.starts_with("SCAN k") && !d.starts_with("SCAN cand"))
+            .collect();
+        assert_eq!(
+            scans.len(),
+            1,
+            "only message_envelope may be scanned, once. Plan:\n  {plan}"
+        );
+        assert!(
+            scans[0].starts_with("SCAN message_envelope USING COVERING INDEX idx_envelope_conv_seq"),
+            "message_envelope must be read through its (conversation_id, seq) index alone, \
+             never row by row. Plan:\n  {plan}"
+        );
     }
 }

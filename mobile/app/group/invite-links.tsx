@@ -1,3 +1,4 @@
+import { joinList } from "../../i18n/list";
 import { useState } from "react";
 import { View } from "react-native";
 import { Text } from "../../components/Text";
@@ -99,7 +100,7 @@ export default function GroupInviteLinks() {
                 >
                   <View
                     accessible
-                    accessibilityLabel={`${status}, ${detail}`}
+                    accessibilityLabel={joinList(status, detail)}
                     style={{ flex: 1, minWidth: 0, gap: 2 }}
                   >
                     <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>

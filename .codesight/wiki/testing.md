@@ -117,13 +117,31 @@ real data directory and inspects the resulting file. It is its own test binary
 because pointing the process at a directory is a whole-process act (see [the
 data-dir section](#the-process-wide-data-dir--never-set_var)).
 
+### `cargo test --workspace` (#2213)
+
+A workspace test build compiles every member's dev-dependencies into one feature
+resolution, so a feature one member turns on for a shared crate reaches every
+other member's copy of it. Two such paths used to link libsql's sqlite3 into
+pollis-core's own test binary beside SQLCipher. The first was
+`verifiable-log-serve`'s default `live` feature, now off by default (#2233). The
+second was `pollis-schema`'s `libsql` feature, which `pollis-delivery`'s tests
+enabled; the runner it gated is now `pollis_delivery::db::apply_schema` (#2213).
+With two sqlite3s in one binary, rust-lld failed the link on duplicate symbols,
+and ld64 linked a mix of the two in which every `db::local` at-rest test failed.
+`cargo test --workspace` now links and runs, the same as the per-package
+commands CI uses. If a new dev-dependency feature brings libsql back,
+`db::local::tests::sqlcipher_is_the_sqlite_we_actually_linked` fails in that
+build and names the cause. The flows binary is not part of it: it needs
+`--features test-harness`, and it links libsql on purpose (see below).
+
 ### What `mls-tests.yml` runs, in order
 
 1. `cargo test -p pollis-schema` — the remote schema itself (#924). Seconds-cheap, no system deps, and it is the definition every other job stamps its databases from: it is the only automatic check that every migration file on disk is *listed*, that versions are unique and ascending, and that `single_db_scripts()` keeps main-then-log order (what a single-DB deploy depends on).
 2. `cargo test -p pollis-api` — the client/server wire contract (#875, #922), whose `compile_fail` doctests are the guarantee that a mistyped request **or response** body cannot compile.
-3. `cargo test -p pollis-delivery` — DS serializer + route coverage.
-4. `cargo test -p pollis-core` — MLS unit tests, and the local-database at-rest tests (#992): `the_local_database_file_is_encrypted_at_rest` writes a message through `LocalDb::open_for_user` and then reads the file's raw bytes back, and `the_crypto_provider_is_the_one_this_platform_documents` (#998) asks `PRAGMA cipher_provider` whether the build got the provider `docs/security-whitepaper.md` §7.0 documents for this platform.
-5. `cargo test -p pollis-sqlcipher` — the SQLCipher crypto provider the **Windows** build links (#992): known-answer vectors (RFC 6070, RFC 4231/2202, NIST SP 800-38A) plus a real encrypted database driven straight through the vendored amalgamation. It only ships on Windows, but its C is compiled on every target precisely so this runs here — a provider mistake fails in seconds on Linux rather than 25 minutes later in `windows-link.yml`.
+3. `cargo test -p pollis-pq-kat` — known-answer vectors for the post-quantum primitives (#2321): NIST ACVP (ML-DSA-44 keyGen / sigGen deterministic and hedged / sigVer; ML-KEM-768 keyGen / encaps / decaps / key checks), Wycheproof (ML-DSA-44 verify + sign-from-seed, ML-KEM-768 decaps + encaps incl. modulus-overflow keys, X25519 edge cases through both x25519-dalek versions) and the X-Wing draft-06 vectors, through the MLS provider, credential and HPKE backend the apps use. The vectors are a pinned subset in `pollis-pq-kat/vectors/` whose `sources.json` records upstream commit, sha256 and licence; `refresh.mjs` rebuilds them and `tests/integrity.rs` refuses a hand edit or a second locked version of `ml-dsa` / `ml-kem` / `x-wing`. pollis-core's history-transfer tests run the same ML-KEM / ML-DSA files through its own wrapper.
+4. `cargo test -p pollis-delivery` — DS serializer + route coverage.
+5. `cargo test -p pollis-core` — MLS unit tests, and the local-database at-rest tests (#992): `the_local_database_file_is_encrypted_at_rest` writes a message through `LocalDb::open_for_user` and then reads the file's raw bytes back, and `the_crypto_provider_is_the_one_this_platform_documents` (#998) asks `PRAGMA cipher_provider` whether the build got the provider `docs/security-whitepaper.md` §7.0 documents for this platform.
+6. `cargo test -p pollis-sqlcipher` — the SQLCipher crypto provider the **Windows** build links (#992): known-answer vectors (RFC 6070, RFC 4231/2202, NIST SP 800-38A) plus a real encrypted database driven straight through the vendored amalgamation. It only ships on Windows, but its C is compiled on every target precisely so this runs here — a provider mistake fails in seconds on Linux rather than 25 minutes later in `windows-link.yml`.
 
    **What a round trip cannot check (#1002).** Writing with this provider and reading it back does not distinguish correct SQLCipher from self-consistent nonsense: a provider that derives the wrong key derives the *same* wrong key on both sides, so the data comes back and the file still is not SQLCipher 4. Three separately-built broken providers — a counter PRNG, a PRNG filling half the buffer it reports, and a PBKDF2 mishandling `dkLen` ≠ `hLen` — passed all 14 tests this crate had, `a_multi_page_database_round_trips` included. Two things close that, and both are worth preserving if you touch `src/abi.rs`:
 
@@ -131,10 +149,10 @@ data-dir section](#the-process-wide-data-dir--never-set_var)).
    - **Cross-provider fixtures.** `tests/fixtures/*.db` are SQLCipher databases written by `pollis-core`'s OpenSSL/CommonCrypto-backed SQLCipher and read back here by the RustCrypto provider. This is the only check in the crate whose writer and reader are different implementations. Regenerate only deliberately, and never on Windows — see `tests/fixtures/README.md`, since a fixture this crate generated would silently be a round trip again.
 
    PRNG assertions get the same treatment: `fortuna_writes_every_byte_it_reports` pre-fills a sentinel and proves every reported byte was written (a partial fill leaves a non-zero prefix that carries the older, weaker assertions), and `fortuna_does_not_merely_count` scores each byte *position* across 64 reads, because a counter varies only in its low-order bytes.
-6. `cargo test -p pollis-tui` — see below.
+7. `cargo test -p pollis-tui` — see below.
    - `cd mobile && pnpm test` — Node's own runner over the pure modules in the Expo app (`mobile/tests/`). Mobile is a standalone project, not a workspace member, so it is its own command; it runs in CI inside `mobile-core-check.yml`'s cheap `expo-doctor` job rather than behind the 3-ABI `android-build`, on any PR touching `mobile/**`, the native closure, or a file outside `mobile/` the tests read (`tests/ci-paths.test.ts` fails when a test starts reading one the workflow's `changes` filters miss). Today it covers `applyReactionToggle`, the optimistic reaction reducer — whose whole job is to predict what `useConversationReactions` will report, so the cases that matter are the ones where the two could disagree (pill ordering, a message dropping out of the map, `count` tracking `user_ids`, an already-true toggle).
-7. `cargo test --features test-harness --test flows` — the integration harness. **Not in this workflow:** it is on demand in `mls-flows.yml` (#2022), sharded four ways across runners (shard 0 = the `model::` module, shards 1-3 = every other test round-robin, each taken from the built binary's own `--list` and run with `--exact`, so the union is the whole suite by construction). Sharding is sound because the harness's shared world is per process. `tests` still builds (does not run) the flows binary on `main`, as the single writer of the cache those dispatched jobs restore. Run it locally before merging a change it covers.
-8. `cargo clippy --workspace --all-targets -- -D warnings` — the Rust lint gate (#912). Runs last so the test signal lands first, and inside this job because the toolchain, apt deps and cargo cache are already there. `rust-toolchain.toml` lists `components = ["clippy"]`, so `cargo clippy` works on a dev box with no extra step; the job pins `dtolnay/rust-toolchain@1.96.0` (the action exports `RUSTUP_TOOLCHAIN` and would otherwise override the pin) so a new stable's new lints cannot turn an untouched PR red.
+8. `cargo test --features test-harness --test flows` — the integration harness. **Not in this workflow:** it is on demand in `mls-flows.yml` (#2022), sharded four ways across runners (shard 0 = the `model::` module, shards 1-3 = every other test round-robin, each taken from the built binary's own `--list` and run with `--exact`, so the union is the whole suite by construction). Sharding is sound because the harness's shared world is per process. `tests` still builds (does not run) the flows binary on `main`, as the single writer of the cache those dispatched jobs restore. Run it locally before merging a change it covers.
+9. `cargo clippy --workspace --all-targets --features pollis/import,pollis-tui/import-peer,pollis/vault-soak -- -D warnings` — the Rust lint gate (#912). `pollis/vault-soak` (which implies `test-harness`) is there so the flows harness and the vault soak, both behind `required-features`, are linted as well (#2214). Runs last so the test signal lands first, and inside this job because the toolchain, apt deps and cargo cache are already there. `rust-toolchain.toml` lists `components = ["clippy"]`, so `cargo clippy` works on a dev box with no extra step; the job pins `dtolnay/rust-toolchain@1.96.0` (the action exports `RUSTUP_TOOLCHAIN` and would otherwise override the pin) so a new stable's new lints cannot turn an untouched PR red.
 
 Every step after the first carries `if: ${{ !cancelled() }}`, so one failure still lets the rest report.
 
@@ -231,6 +249,26 @@ binary it would loop forever — zeroing, on every open, the one
 `pollis_{user_id}.db` that two simulated devices of the same user share, out
 from under whichever of them still has it open.
 
+Outside these harnesses an unencrypted local database is refused outright
+(#2233). `db::local::require_sqlcipher()` runs at the top of every local open
+and at desktop, CLI and mobile startup, and it fails when the linked sqlite3
+answers no `PRAGMA cipher_version`. As a result, a mislinked client exits with
+an error before it creates any file. The in-process-DS harnesses (`flows`,
+`vault_soak`, `pollis-tui/tests`) opt out with
+`allow_unencrypted_local_db_for_test_harness(true)`, which exists only under
+pollis-core's `test-harness` feature, and
+`linked_sqlite::a_binary_without_sqlcipher_refuses_to_create_a_local_database`
+proves the refusal by switching the opt-out off in this mislinked process.
+
+The same mislink once reached a real client binary through feature
+unification. If `verifiable-log-serve` or `verifiable-log-builder` was built in
+the same cargo command as `pollis-tui`, their default database-reader features
+switched on for pollis-core's copy too. Those features (`live`, `db-source`)
+are now off by default, and pollis-core fails to compile if they are on
+(`verifiable_log_serve::READS_A_DATABASE`). Build the operator binaries with
+`--features verifiable-log-serve/live,verifiable-log-builder/db-source`, in a
+command of their own.
+
 ### pollis-tui in CI (#487)
 
 `.github/workflows/mls-tests.yml` also runs `cargo test -p pollis-tui` — the
@@ -274,7 +312,7 @@ Lazy, process-wide singleton (`tokio::sync::OnceCell`) that owns:
 - `Config` — built by `Config::for_test`, which reads NOTHING from the
   environment since #987 (it used to require `TURSO_URL`/`TURSO_TOKEN` out of a
   CI-provisioned `.env.test`; there is no such field to fill any more).
-- A tempdir used for per-user SQLCipher files, installed with `db::local::set_data_dir`.
+- A data dir for the per-user database files and both libsql files, installed with `db::local::set_data_dir` (`harness::data_dir()`, `$TMPDIR/pollis-flows-<pid>-*`; a full run puts ~2.6 GB in it). It is removed when the process exits, failed and panicked tests included (an `atexit` handler); a run killed outside libtest's control (SIGKILL, Ctrl-C) leaves its dir, and the next run deletes every such dir whose pid is gone (#2215). The TUI harness's `World` removes its dir on drop.
 
 ### `TestClient`
 
@@ -388,7 +426,7 @@ mod common;
 
 async fn fresh() -> common::TempDb {
     let db = common::TempDb::open("db.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap()).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap()).await.expect("schema");
     db
 }
 ```
@@ -432,6 +470,22 @@ against Turso (`patches/libsql`'s `hrana/`). Two kinds of test cover that path:
 
   (`POLLIS_SQLD` defaults to `~/.turso/sqld`; any sqld 0.24.) Unlike Turso, sqld
   enforces foreign keys, so a fixture there must insert parents first.
+- **The whole DS suite over sqld** (#2216, by hand, not in CI):
+
+  ```bash
+  POLLIS_DS_TESTS_OVER_SQLD=1 POLLIS_SQLD=$(command -v sqld) cargo test -p pollis-delivery -- --test-threads=4
+  ```
+
+  Every `common::TempDb` becomes a fresh sqld reached over hrana instead of a
+  local file. Two things differ from the local path, both test-only. First, hrana
+  refuses `PRAGMA busy_timeout`, so the tests that set one skip it when
+  `TempDb::is_remote()` (the server serializes writers itself). Second, sqld
+  enforces the foreign keys every deployment leaves off, and a per-connection
+  `PRAGMA foreign_keys=OFF` does not survive over hrana (each autocommit
+  statement gets a fresh stream). So this mode applies the schema without its
+  `REFERENCES` clauses (`db::apply_schema::without_foreign_keys`). The production
+  DS never applies the schema, and nothing outside this mode changes. Keep the
+  thread count modest: every test starts its own sqld.
 
 ## Contract tests that fail at COMPILE time
 
@@ -455,7 +509,9 @@ rather than by an assertion, which makes them cheap and impossible to skip.
 ## Measuring memory, not guessing (#915)
 
 `pollis-core/tests/attachment_memory.rs` installs a counting `#[global_allocator]`
-and asserts how much `cache_encrypt` allocates for a 16 MiB payload. It needs its
+and asserts what caching costs: sealing a cache file allocates one chunk, reading a 1 MiB
+range of a 64 MiB file allocates the range plus a chunk, and a first-view open allocates no
+second copy of the object (#2164). It needs its
 own process — which an integration test binary already is — so the allocator does
 not perturb anything else.
 
@@ -492,6 +548,19 @@ figures behind the wiki's MLS numbers:
 ```bash
 cargo test -p pollis-core --no-default-features --features test-harness \
   --lib measure_decrypt -- --nocapture
+```
+
+## HTTP/3 transport tests, benchmark and live checks (#2357)
+
+The flows suite's in-process DS is plain `http://`, which never tries QUIC, so the HTTP/3 path is covered in `pollis-core/src/net/quic/tests.rs` against local servers from `net/quic/testing.rs`: an h3 server (quinn, 0-RTT on, logs whether each request arrived as early data and which key-exchange group each handshake used), an HTTPS server speaking HTTP/2 like the Cloudflare front door, a UDP proxy that delays (in order), drops or blackholes datagrams and counts QUIC 0-RTT packets on the wire, and a TCP proxy that charges the handshake, slow start and loss recovery TCP would (`tc netem` needs root; the model is in the module doc). They cover: the hybrid group offered first and negotiated (classical fallback too), reads riding 0-RTT and writes never (alone, and racing a read on one 0-RTT connection), `425 Too Early`, UDP blocked → TCP with the network remembered (and retried on another network), an in-flight request surviving a network switch with one handshake total (the reconnect budget), the relay overlay keeping everything on TCP, `Alt-Svc` on/off, and h3 bodies reading like TCP ones, including that dropping an unread body panics nothing (`body::PUMP_PANICS`; upstream h3-quinn 0.0.10 panicked there, which aborts a release build, hence `patches/h3-quinn`), and `Transport::execute`.s future staying a small box (inline it was 3 KB in every DS call.s future and overflowed a TUI test.s stack).
+
+Two traps the suite hit: every test UDP socket binds the wildcard (a loopback-bound socket can share a port number with the client's wildcard-bound one on BSD and steal its packets), and the test h3 server waits for the ClientHello before building its h3 connection (a 0.5-RTT stream open before quinn applies the client's transport parameters waits forever).
+
+By hand (`TMPDIR` on the external drive as usual):
+
+```bash
+cargo test -p pollis-core --release --lib net::quic::tests::bench -- --ignored --nocapture   # session replay, TCP vs HTTP/3, 5 network profiles (BENCH_RUNS=7)
+cargo test -p pollis-core --release --lib net::quic::tests::live -- --ignored --nocapture    # dev DS: h3 + X25519MLKEM768 via /cdn-cgi/trace, UDP-blocked fallback, migration, latency
 ```
 
 ## Extending the harness
@@ -589,6 +658,28 @@ A placeholder proves a loss is *visible*; the suites also prove there is none.
   `tokio::spawn` and expect a panic. It found a real loss: the spent key was
   persisted while the row was not, and the next pass hit `SecretReuse`. Each
   envelope's decrypt and row now share one savepoint (`ingest::OneEnvelope`).
+- **`flows/batched_ingest.rs`** (#2174): the chunked store's failure path.
+  `test_hooks::end_ingest_transaction(user, RunSite, TxnEnd, skip, times)` ends a
+  chunk's transaction under it (inside an envelope, between two, or at `COMMIT`)
+  the way SQLite does on a full disk (`end_ingest_transaction_at` arms several
+  sites at once); `set_ingest_chunk` shrinks the chunk so a
+  short test crosses boundaries. The tests cover a re-run mid-chunk, a failed DM
+  commit (one delivered receipt each), an epoch that cannot store (it holds: no
+  merge, no cursor move), a failure at epoch N with the commit to N+1 waiting, a
+  real `SQLITE_FULL` (`PRAGMA max_page_count`), a kill mid-chunk (autocommit
+  afterwards, the next write survives a relaunch), and a failing pre-merge sweep
+  (the won commit stays staged), then a rotation, a reconcile and a migration; and
+  a fault lasting through the sweep and the next replay (the held pass keeps the
+  won commit staged: adopted afterwards, no external join); and a hold on a pass
+  that skips its commit fetch (#2160), whose carried cursor never passes the held
+  envelopes.
+- **`flows/round_trips.rs`** (#2160): a steady receive and open read once (no Welcome drain,
+  no commit read, no cursor post) and owe their cursor, which the next read carries and which
+  survives a lock; a Welcome pending for a just-added device is drained before its first seal;
+  removed, re-added, then send; a blocked DM is never sealed or posted, either side; only a
+  text that names someone reads the roster; an older DS (`harness::DsPredates2160`, which strips
+  the new answer fields) gets the full path; the retention report goes out only when it moves
+  and again after an unlock.
 - **`flows/zero_loss.rs`**: each fault and kill point, then
   `zero_loss_soak_multi_device_multi_channel` — two users, three devices (one
   account on a desktop and a phone that is away for long stretches and catches up
@@ -661,8 +752,11 @@ relaunched while slowed, delivery. The shared burst subflow asserts message 1
 is still "sending" (the row's spoken label) before Send is tapped for message
 2, so the run fails instead of passing when the race was not reproduced. It
 failed at that second send on the pre-#1636 build and passed on the fix.
-`.maestro/flows/rapid-send.yaml` is the iOS path (a fresh group's slow first
-send, same guard); its timing on iOS is not proven.
+`.maestro/flows/rapid-send.yaml` is the iOS path, the same steps on the same
+proxy (#2220): `maestro-run.sh` routes the simulator through it with
+`HTTPS_PROXY` in the simulator's launchd environment (the `slow-network` tag),
+and the flow slows and restores it itself (`.maestro/scripts/slow-network.js`).
+A fresh group's first send is no longer slow enough to hold the race.
 One draft, one send (#2099): the core half is
 `one_message_id_handed_over_concurrently_is_delivered_once` in `flows/outbox.rs`
 (one id handed to two sends, a Retry and a drain at once: one envelope, one
@@ -738,6 +832,10 @@ convergence assertions.
 **Production `pollis-delivery` semantics are never modified** by any of this — the
 faults are pure harness-layer perturbations (`delivery_submit` consumes them; the
 gap helper writes directly to the shared LOG handle).
+
+## The concurrent launch sweep (`flows/concurrent_sweep.rs`, #2161)
+
+The sweep catches up to 8 conversations up at once. The tests pin what the serial loop gave for free: with ten conversations exactly eight replays are in flight together (parked at `Point::ReplayStarted`) and the command does not return while one is still parked (fails on the serial sweep); the migration (2) and self-update (3) budgets are spent exactly across two sweeps; only the trees whose roster rows were dropped are reconciled; a re-add Welcome that lands while the sweep is replaying its group waits behind that replay and loses nothing; a Welcome for a group the sweep is joining by external commit (branch stored, unconfirmed, so it replays nothing) waits on the group's MLS lock and nothing else (fails with that lock removed from the drain's apply); catch-ups that end together each owe a Welcome poll but fetch once (fails without `AppState::owed_welcome_drain`); and two groups re-joined while the sweep and two membership wakes run together finish under a timeout (no lock cycle). `flows/sweep_bench.rs` is the bench (`--ignored`): `DsLatency::set(ms)` in the harness delays every DS request and reports the serial depth, and a probe measures the longest `local_db` wait during the sweep.
 
 ## The adversarial recovery suite (`flows/adversarial.rs`)
 
@@ -1024,8 +1122,8 @@ them.
 sealed and fetched whole in memory (4 MiB AEAD chunks, but no streaming), so
 anything larger cannot be stored. Sizes above the cap stay in the corpus on
 purpose: the soak proves each is refused in milliseconds with no request on
-either tap. Files over the 100 MiB per-file cache cap are viewed through the
-in-memory byte path and must leave nothing in the cache.
+either tap. The per-file cache cap equals the upload cap since #2166, so every
+file a Vault upload can make is viewed through the cache.
 
 **What the first run found** (fixed in the same PR): deleting a Vault entry
 released its DS references but nothing ever collected the files — the object
@@ -1121,12 +1219,19 @@ unreported-disables-Tier-1) — a violation is a fuzzer crash.
 
 Since #1537 six stateful and untrusted-input targets sit beside them
 (`mls_delivery`, `decrypt_untrusted`, `framing`, `ds_bodies`, `sealing_order`,
-`outbox`; table in `fuzz/README.md`). They reach pollis-core through the
+`outbox`; table in `fuzz/README.md`; later `history_transfer_chunk`, and
+`seed_handover` for the hybrid account-seed handover, #2314). They reach pollis-core through the
 `fuzzing` feature's `commands::{messages,mls}::fuzz_surface`, which wraps the
 production functions without copying them. `mls_delivery` is the model-based one: real openmls
 groups on pollis-core's provider and decryptor, a model DS with the epoch gate,
 fuzzed sends / commits / adds / removes / absences / kills, and #1524's
 zero-loss invariant as the property.
+
+Two differential targets (#2321), `pq_mldsa_diff` and `pq_mlkem_diff`, run
+RustCrypto `ml-dsa` / `ml-kem` (pinned to the root lockfile's versions; the
+script checks) against libcrux on the same inputs: keys, signatures,
+encapsulations and the accept/reject verdict on fuzz-edited signatures, keys
+and ciphertexts must all match.
 
 **Detached on purpose.** `cargo-fuzz` needs nightly, but this repo pins Rust
 1.96.0 stable for reproducible release builds, so `fuzz/` has its own
@@ -1135,13 +1240,20 @@ affects `cargo build` or the release path, and runs out of band (OSS-Fuzz-style)
 `scripts/fuzz-check.sh` builds + short-runs every target on nightly;
 `FUZZ_MUTANT=1 scripts/fuzz-check.sh` builds each target's `--cfg fuzz_mutant`
 variant and asserts the fuzzer trips it fast (teeth — a mutant that doesn't crash
-is itself a failure).
+is itself a failure). Each mutant runs, with no run cap, until its first crash or
+its time floor (`teeth_floor` in the script: 60 s, 120 s for the stateful
+`outbox`, `mls_delivery` and `history_transfer_chunk`; `FUZZ_TEETH_FLOOR`
+overrides it), so a slow target cannot pass the step by running out of time
+(#2229). The stateful targets keep their per-input setup cheap too: `outbox`
+builds one `fuzz_surface::Outbox` per thread and `reset()`s it per input, which
+`fuzz_surface::tests::a_reset_outbox_is_a_fresh_one` pins equal to a fresh build.
 
 **Being detached has a cost the pin-drift check now pays for** (#1042): the fuzz
 workspace does not inherit the root's `[patch.crates-io]` openmls git pin, so it
 carries its own copy in `fuzz/Cargo.toml` — without it, resolution falls back to
 registry openmls, which lacks the PQ-ciphersuites feature and the crate does not
-build. `fuzz-check.sh` refuses to run if the two revs differ; bump both together.
+build. `fuzz-check.sh` refuses to run if the two revs differ, or if either stops patching
+`openmls` to the in-tree copy `patches/openmls` (#2337); bump both together.
 
 **Scheduled since #1042** (`fuzz.yml`): weekly Monday soak — unlimited runs,
 10 min per target, then the `FUZZ_MUTANT=1` teeth pass — on a pinned nightly, with
@@ -1156,10 +1268,10 @@ Honest scope + roadmap: `docs/machine-checked-correctness-design.md`.
 - **`envelope_cleanup_is_watermark_gated_and_never_ttl_gated`** proves the `message_envelope` cleanup gate in `get_channel_messages` is the all-member-devices-caught-up watermark and *only* that. Its third leg is the **F3 regression test**: an envelope backdated 400 days while a member device has not collected it must SURVIVE (the deleted 30-day TTL arm destroyed such rows outright — see [database.md](./database.md#conversation_watermark)), and is reclaimed only once that device catches up. It uses two free functions in the tests file (`backdate_envelopes`, `clear_watermarks`) that poke the shared remote DB directly via `harness::writable_remote()` — the DS's OWN handle, since #987 removed the client's (`TestClient.state.remote_db` no longer exists). That is the cleanest way to construct states (old envelopes, missing watermark rows) that can't be produced by production commands alone, and it stands in for server-side effects (envelope GC), never for a client write. Do not add Tauri commands just to enable these manipulations.
 - Server-side, the same invariant is pinned twice in `pollis-delivery` without needing Turso: the `messages::gc_sql_tests` unit module drives the raw `CLEANUP_*` SQL, and `tests/envelope_retention.rs` (Part E) drives `apply_envelope_gc`. Both encode "an envelope a member device has not collected survives regardless of age", plus the conservative empty-roster / never-reported edges and the positive leg proving GC still deletes once everyone has collected.
 - **`messages::roster_parity_tests`** (`pollis-delivery`, #722) guards the *other* half of that invariant: the member-device roster is implemented three times — inside `CLEANUP_CHANNEL_ENVELOPES`, inside `CLEANUP_DM_ENVELOPES`, and in `commit::current_member_devices` — and they must resolve the same set (I5). Because a DELETE's roster cannot be read back, the join chain is factored into a macro that the DELETE `concat!`s in and the test SELECTs from, so there is exactly one copy of the roster SQL in the crate rather than a hand-written "equivalent" that could drift unnoticed; `the_extraction_did_not_change_the_cleanup_sql` pins the executed statements byte-for-byte, and `the_roster_is_what_the_delete_actually_gates_on` shows the DELETE's outcome pivots on exactly the devices the fragment reports. The fixture covers a plain single-device member, a member with a revoked device alongside live ones, an all-revoked member, a member device with no watermark row, a non-member (with a stray watermark row), a sibling conversation, and both the channel and DM shapes. Expected rosters are also spelled out literally, so a change applied symmetrically to both implementations still fails instead of silently redefining the rule.
-- **DS tests run against the SHIPPED schema** (#875). `pollis-delivery` does not depend on `pollis-core`, and until #875 it paid for that with 22 hand-rolled `const SCHEMA` blocks (111 `CREATE TABLE` statements, 27 tables, 60 distinct definitions of them — 7 different `message_envelope`s, 6 different `group_member`s, 4 different `user_device`s). They had drifted past cosmetics: `tests/retention.rs` and `tests/envelope_retention.rs` declared `group_member` with **no primary key**, so the fixture could hold the same member twice and the Tier-1 floor's "MIN over member devices" was proved over a roster production forbids; `tests/key_packages.rs` keyed `user_device` on `(user_id, device_id)` where the baseline keys it on `device_id` alone; `tests/auth.rs` gave `mls_key_package` a `claimed_at` column that does not exist (the shipped column is `claimed INTEGER`); `tests/reset_session.rs` gave `mls_key_package` and `mls_welcome` INTEGER `id` primary keys where both ship as TEXT, and `dm_channel_member` an `accepted` column (the shipped one is `accepted_at`). Every fixture now calls `pollis_schema::apply::{main_db, log_db, single_db}`, and `tests/schema_is_not_reinvented.rs` fails the build if any DS source grows a `CREATE TABLE` again. Two things this immediately caught: `serialize.rs::welcome_failure_rolls_back_commit_and_group_info` was rolling back because its hand-rolled replacement `mls_welcome` had no `generation` column, not because of the poison CHECK it claims to inject (it now installs a trigger instead of replacing the table); and `attachment_refs.rs` seeded envelopes with `INSERT OR IGNORE INTO message_envelope (id)`, which against the real NOT NULL columns inserts nothing at all. `retention.rs`'s `a_duplicate_membership_row_is_rejected` / `a_device_id_cannot_belong_to_two_users` / `a_device_cannot_report_two_high_waters_for_one_conversation` pin the constraints the old fixtures lacked.
+- **DS tests run against the SHIPPED schema** (#875). `pollis-delivery` does not depend on `pollis-core`, and until #875 it paid for that with 22 hand-rolled `const SCHEMA` blocks (111 `CREATE TABLE` statements, 27 tables, 60 distinct definitions of them — 7 different `message_envelope`s, 6 different `group_member`s, 4 different `user_device`s). They had drifted past cosmetics: `tests/retention.rs` and `tests/envelope_retention.rs` declared `group_member` with **no primary key**, so the fixture could hold the same member twice and the Tier-1 floor's "MIN over member devices" was proved over a roster production forbids; `tests/key_packages.rs` keyed `user_device` on `(user_id, device_id)` where the baseline keys it on `device_id` alone; `tests/auth.rs` gave `mls_key_package` a `claimed_at` column that does not exist (the shipped column is `claimed INTEGER`); `tests/reset_session.rs` gave `mls_key_package` and `mls_welcome` INTEGER `id` primary keys where both ship as TEXT, and `dm_channel_member` an `accepted` column (the shipped one is `accepted_at`). Every fixture now calls `pollis_delivery::db::apply_schema::{main_db, log_db, single_db}`, and `tests/schema_is_not_reinvented.rs` fails the build if any DS source grows a `CREATE TABLE` again. Two things this immediately caught: `serialize.rs::welcome_failure_rolls_back_commit_and_group_info` was rolling back because its hand-rolled replacement `mls_welcome` had no `generation` column, not because of the poison CHECK it claims to inject (it now installs a trigger instead of replacing the table); and `attachment_refs.rs` seeded envelopes with `INSERT OR IGNORE INTO message_envelope (id)`, which against the real NOT NULL columns inserts nothing at all. `retention.rs`'s `a_duplicate_membership_row_is_rejected` / `a_device_id_cannot_belong_to_two_users` / `a_device_cannot_report_two_high_waters_for_one_conversation` pin the constraints the old fixtures lacked.
   - Note for fixture authors: libsql's LOCAL backend enables `PRAGMA foreign_keys` by default, while production (Turso) does not. Every `Db` now stamps its per-connection PRAGMAs on *every* checkout (#919, `db.rs` `PerConnPragmas`), and as of the teardown work the local pragma set (`LOCAL_PRAGMAS`) says `foreign_keys=OFF` — as did `SHARED_LOCAL_PRAGMAS` and `RemoteDb::conn`, both deleted in #987 when the client stopped having a database handle at all. So a fixture inherits production semantics by default and must **seed the parent rows**; it can no longer lean on a cascade that no deploy has. `flows` used to be the exception (FKs ON), which is precisely why it never caught account/group deletion leaving rows behind — see `pollis-delivery/src/teardown.rs`.
   - `tests/teardown.rs` is the enumerated deletion suite: it reads the live schema and fails if any table naming a user or a conversation is neither purged nor carried in a documented exemption list, so a new migration cannot silently add a table that account deletion forgets.
-- **`tests/envelope_query_plan.rs`** (`pollis-delivery`, #1049) is the repo's first **cost** test, and it exists because cost is invisible to every other kind. `fetch_envelopes` was correct before and after the regression it guards: #875 batched N per-channel fetches into one and turned a bound `?1` watermark into a subquery correlated on `message_envelope.conversation_id`. Correlating strips the planner's ability to bound `sent_at`, so "is there anything new?" began reading every retained envelope in the conversation and discarding it — 36 ms and ~200k billed Turso rows for a caught-up device returning nothing, growing with history, on the path every client takes on every channel open and every realtime hint. **Rows returned were identical and every test passed.** The assertion is therefore on `EXPLAIN QUERY PLAN`, the only artefact that separates the two forms: the fixed query must contain `sent_at>?` and must not contain `CORRELATED`. A second test keeps the *old* query as a negative control — if SQLite ever learns to bound `sent_at` through a correlation, the first test has stopped discriminating and must be rewritten rather than passing for the wrong reason. Both run against the real schema via `pollis_schema::apply::single_db`, because the plan is a property of the indexes and a fixture missing one would prove nothing.
+- **`tests/envelope_query_plan.rs`** (`pollis-delivery`, #1049) is the repo's first **cost** test, and it exists because cost is invisible to every other kind. `fetch_envelopes` was correct before and after the regression it guards: #875 batched N per-channel fetches into one and turned a bound `?1` watermark into a subquery correlated on `message_envelope.conversation_id`. Correlating strips the planner's ability to bound `sent_at`, so "is there anything new?" began reading every retained envelope in the conversation and discarding it — 36 ms and ~200k billed Turso rows for a caught-up device returning nothing, growing with history, on the path every client takes on every channel open and every realtime hint. **Rows returned were identical and every test passed.** The assertion is therefore on `EXPLAIN QUERY PLAN`, the only artefact that separates the two forms: the fixed query must contain `sent_at>?` and must not contain `CORRELATED`. A second test keeps the *old* query as a negative control — if SQLite ever learns to bound `sent_at` through a correlation, the first test has stopped discriminating and must be rewritten rather than passing for the wrong reason. Both run against the real schema via `pollis_delivery::db::apply_schema::single_db`, because the plan is a property of the indexes and a fixture missing one would prove nothing.
 - **`tests/conversation_namespace.rs`** (`pollis-delivery`, #880) pins "one id names exactly one kind of conversation" and is deliberately split into two classes of test, because the two are proved by different things. **Guard tests** assert the clean `Forbidden` that `conversation_id_taken` produces — remove the guard and exactly these fail. **Registry tests** assert only that *no row was written*, which holds whether the guard refused the write or the `conversation` primary key did; they are what makes the invariant a property of the schema rather than of anyone's memory, and they still pass with the guard deleted. Two of them can only be proved this way: an id whose conversation no longer exists (the registry is append-only, so the three-table guard query cannot see it) and one request naming the same id twice (nothing exists yet, so no lookup can catch it). The backfill half stamps a database at the PREVIOUS schema version, seeds the row shapes production actually has (a group with channels, a group with none, a DM), runs the real migration SQL out of `POST_BASELINE_MIGRATIONS` rather than a paraphrase, and asserts exactly one registry row per conversation — including the pre-existing-collision case, where the migration must not fail and the id must go to whichever conversation had it first.
 - **`tests/conn_pool.rs`** (`pollis-delivery`, #777) is the only DS test that runs the **remote** (hrana/HTTP) path — every other one uses `Db::connect_local` and never speaks hrana at all, which is why the per-request-`hyper::Client` defect went unnoticed and why a connection-reuse change could not be landed on faith. It stands up a hrana-speaking test double (an axum `/v3/pipeline` route built on the `libsql-hrana` wire types, tracking batons → streams and per-stream autocommit so `transaction()` behaves) and points `Db::connect_remote` at it. Because each libsql `Connection` owns its own `hyper::Client` and therefore its own TCP pool, *distinct client socket addresses* is an exact count of connections built — i.e. of TLS handshakes in prod. Asserted: 20 sequential requests use ONE connection (was 20); 8 concurrent holders get 8 distinct connections and 8 distinct hrana streams, then release them for reuse (exclusive checkout — the pool can never hand one connection to two callers); a connection parked past the idle window is discarded rather than reused (so a server-expired stream can't surface as a failed request later); and 6 concurrent transactions each own a stream carrying exactly their `BEGIN`/`INSERT`/`COMMIT` and nothing else. The first three fail against the old per-request-connect code; the last one guards the property reuse must not break.
 - **`messages::admin_delete_visibility_tests`** (`pollis-delivery`, #693/#661 WS1) isolates the flaky `sealed_admin_delete_of_other_member_works` and RULES OUT candidate 1 (a read-after-write visibility gap between the DS write and the recipient read). Driving the real DS `apply_send_message` / `apply_advance_watermark` / `apply_delete_message` across TWO connections of one shared libsql `Database` (the faithful model of the flows harness, whose clients read through the in-process DS over one shared handle), it proves the admin tombstone is ALWAYS written and ALWAYS returned by the recipient's next `seq > last_seq` fetch. Since #1087 it keeps the adversarial `sent_at` shapes — a whole-second stamp, a clock-ahead stamp, and a message stamped years BELOW the tombstone — and asserts delivery anyway: ordering is a sequence now, so those stamps are decoration and the test says so by construction. Its fetch helper calls the PRODUCTION query (`directory::envelopes_for_device`) rather than a copy of the predicate, which is what let it silently stop testing delivery when the cursor changed. `read_your_writes_holds_across_connections_of_one_shared_database` pins the underlying primitive. Conclusion: #661's residual flake is NOT delivery — it lives in the client's *application* of the fetched tombstone (candidate 2). The flows test itself now carries a read-only `diagnose_admin_delete_failure` that, on a live failure, classifies it as tombstone-never-written / never-fetched / fetched-but-not-applied.
@@ -1252,7 +1364,9 @@ pnpm --filter @pollis/e2e e2e invalid-otp
 `smoke.js` is the fast, backend-free one: the logged-out path
 (`checkStoredSession()` in `frontend/src/App.tsx`) resolves entirely from
 local Tauri commands, so it never calls out to the delivery service or
-Turso. `.github/workflows/e2e-smoke.yml` runs it on `workflow_dispatch`. Every
+Turso. `.github/workflows/e2e-smoke.yml` runs it on `workflow_dispatch`, followed by
+`taskbar-icon-linux.js` (#2262: the unread red dot on the Linux window icon under X11,
+and the same calls under a headless Weston). Every
 other scenario needs a writable test Turso with the schema applied plus a running
 delivery service — all stood up automatically by
 `e2e/scripts/start-backend.sh` (a libsql server + `scripts/db-apply.sh` +

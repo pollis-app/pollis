@@ -227,7 +227,7 @@ pub(crate) async fn sync_vault(state: &Arc<AppState>, user_id: &str) -> Result<u
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     let conn = db.conn();
     // Chunked IN-list, mirroring the codebase's BIND_CHUNK habit.
     if keep_ids.is_empty() {
@@ -259,7 +259,7 @@ pub async fn get_vault_messages(user_id: String, state: &Arc<AppState>) -> Resul
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     let mut entries = list_local(db.conn())?;
     // Saves still in the queue (#2100), each with its state, where they will land.
     entries.extend(crate::commands::messages::vault_queue::queued_on(db.conn())?);
@@ -315,7 +315,7 @@ pub async fn send_vault_message_with(
     state: &Arc<AppState>,
 ) -> Result<VaultMessage> {
     if text.trim().is_empty() && attachments.is_empty() {
-        return Err(Error::Other(anyhow::anyhow!("vault entry is empty")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::VaultEntryEmpty, "vault entry is empty".into()));
     }
     match crate::commands::messages::vault_queue::enqueue(state, message_id, text, attachments).await? {
         crate::commands::messages::vault_queue::Enqueued::Saved(entry) => Ok(entry),
@@ -333,16 +333,16 @@ pub async fn edit_vault_message(
     state: &Arc<AppState>,
 ) -> Result<VaultMessage> {
     if new_content.trim().is_empty() {
-        return Err(Error::Other(anyhow::anyhow!("vault entry is empty")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::VaultEntryEmpty, "vault entry is empty".into()));
     }
     let existing = {
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         get_local(db.conn(), &id)?
     }
-    .ok_or_else(|| Error::Other(anyhow::anyhow!("vault entry not found")))?;
+    .ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::VaultEntryGone, "vault entry not found".into()))?;
     // An edit that drops a file releases it, exactly like a delete does.
     let released = released_files(state, &id, Some(&new_content)).await?;
 
@@ -360,7 +360,7 @@ pub async fn edit_vault_message(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     upsert_local(
         db.conn(),
         &id,
@@ -390,10 +390,10 @@ pub async fn set_vault_message_pinned(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         get_local(db.conn(), &id)?
     }
-    .ok_or_else(|| Error::Other(anyhow::anyhow!("vault entry not found")))?;
+    .ok_or_else(|| crate::error::Error::UserDetail(crate::error::UserError::VaultEntryGone, "vault entry not found".into()))?;
 
     let entry = VaultEntryPlain {
         v: 1,
@@ -406,7 +406,7 @@ pub async fn set_vault_message_pinned(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     upsert_local(
         db.conn(),
         &id,
@@ -444,7 +444,7 @@ pub async fn delete_vault_message(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         db.conn()
             .execute(
                 "DELETE FROM vault_entry_cache WHERE id = ?1",
@@ -470,7 +470,7 @@ async fn released_files(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     let mut held_elsewhere = std::collections::HashSet::new();
     let mut mine = Vec::new();
     for entry in list_local(db.conn())? {
@@ -524,6 +524,17 @@ pub mod test_hooks {
         /// This file's AES-256-GCM key and base nonce.
         pub file_key: [u8; 32],
         pub file_nonce: [u8; 12],
+    }
+
+    /// A shared object's AES-256-GCM key and base nonce (#2109), from the
+    /// plaintext SHA-256 the reference carries.
+    pub fn shared_file_key(sha256_hex: &str) -> Result<([u8; 32], [u8; 12])> {
+        let h: [u8; 32] = hex::decode(sha256_hex)
+            .ok()
+            .and_then(|b| b.try_into().ok())
+            .ok_or_else(|| Error::Other(anyhow::anyhow!("sha256 must be 32 hex bytes")))?;
+        let (key, nonce) = crate::commands::shared_files::content_key(&h);
+        Ok((*key, nonce))
     }
 
     pub async fn vault_file_secrets(

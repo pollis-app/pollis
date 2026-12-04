@@ -281,6 +281,7 @@
     "mediaScreenShare": "Partilha de ecrã",
     "revokeMediaOnExitLabel": "Revogar as permissões do sistema quando o Pollis fecha",
     "revokeMediaOnExitDescription": "Quando ativado, o Pollis apaga as permissões guardadas de câmara / microfone / ecrã ao fechar, para que o sistema operativo volte a pedir na próxima vez.",
+    "revokeNowQuestion": "Revogar agora o acesso à câmara, ao microfone e ao ecrã?",
     "revokeNowNote": "Isto apaga as permissões guardadas do Pollis.",
     "revokeNowConfirm": "Confirmar",
     "revokeNowButton": "Revogar agora",

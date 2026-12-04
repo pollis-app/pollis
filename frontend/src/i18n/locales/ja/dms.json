@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "会話の設定",
     "leave": "会話から退出",
+    "leaveQuestion": "<strong>{{name}}</strong> との会話から退出しますか？",
+    "leaveQuestionUnnamed": "この会話から退出しますか？",
+    "leaveConsequence": "この会話の新しいメッセージは届かなくなります。",
     "submitting": "退出中…",
     "leaveFailed": "会話から退出できませんでした",
     "cancel": "キャンセル（Esc）"

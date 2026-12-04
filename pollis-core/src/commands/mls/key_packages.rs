@@ -125,7 +125,7 @@ pub async fn forge_key_package_for(
 
     let guard = state.local_db.lock().await;
     let db = guard.as_ref().ok_or_else(|| {
-        crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+        crate::error::Error::User(crate::error::UserError::NotSignedIn)
     })?;
     let provider = PollisProvider::new(db.conn());
     let suite = current_suite();
@@ -158,20 +158,23 @@ async fn build_one_key_package_in_suite(
     device_id: &str,
     suite: Ciphersuite,
 ) -> Result<(String, Vec<u8>)> {
-    build_one(state, user_id, device_id, suite, false).await
+    build_one(state, user_id, device_id, suite, false, None).await
 }
 
-/// [`build_one_key_package_in_suite`], optionally as the last-resort package.
+/// [`build_one_key_package_in_suite`], optionally as the last-resort package, and only in the
+/// DB open `scope` names when one is given (#2185).
 async fn build_one(
     state: &Arc<AppState>,
     user_id: &str,
     device_id: &str,
     suite: Ciphersuite,
     last_resort: bool,
+    scope: Option<&super::cert_heal::HealScope>,
 ) -> Result<(String, Vec<u8>)> {
     let guard = state.local_db.lock().await;
+    super::cert_heal::HealScope::check_held(scope, state)?;
     let db = guard.as_ref().ok_or_else(|| {
-        crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+        crate::error::Error::User(crate::error::UserError::NotSignedIn)
     })?;
     let provider = PollisProvider::new(db.conn());
     build_key_package(&provider, user_id, device_id, suite, last_resort)
@@ -189,15 +192,51 @@ pub async fn ensure_mls_key_package(
     user_id: &str,
     device_id: &str,
 ) -> Result<()> {
+    ensure_mls_key_package_scoped(state, user_id, device_id, None).await
+}
+
+/// The local `kv` key recording that this DB opened with no MLS state and has not rotated the
+/// published pool since (#2185): the pool may point at private keys it does not hold.
+const ROTATION_OWED_KEY: &str = "key_package_rotation_owed";
+
+/// Record that the published pool must be replaced before anything else; called on an open
+/// that found no MLS state. Persistent, so a relaunch before the rotation succeeds still owes it.
+pub(crate) fn mark_key_package_rotation_owed(conn: &rusqlite::Connection) {
+    if let Err(e) = conn.execute(
+        "INSERT INTO kv (key, value) VALUES (?1, '1') ON CONFLICT(key) DO NOTHING",
+        [ROTATION_OWED_KEY],
+    ) {
+        crate::diag!("[mls] could not record a KeyPackage rotation as owed: {e}");
+    }
+}
+
+/// Whether the open DB still owes the rotation (no DB: owed, the safe answer).
+pub(crate) fn key_package_rotation_owed(conn: Option<&rusqlite::Connection>) -> bool {
+    let Some(conn) = conn else {
+        return true;
+    };
+    conn.query_row("SELECT 1 FROM kv WHERE key = ?1", [ROTATION_OWED_KEY], |_| Ok(()))
+        .is_ok()
+}
+
+/// [`ensure_mls_key_package`] built from, and recorded in, ONE DB open: `scope`'s when given,
+/// else the one in force when it starts. Only a rotation that landed clears the owed flag.
+pub(crate) async fn ensure_mls_key_package_scoped(
+    state: &Arc<AppState>,
+    user_id: &str,
+    device_id: &str,
+    scope: Option<super::cert_heal::HealScope>,
+) -> Result<()> {
     const TARGET: i64 = POOL_TARGET;
+    let scope = scope.unwrap_or_else(|| super::cert_heal::HealScope::current(state));
 
     // Build locally first so the DS replenish is one batched call.
     let mut pairs: Vec<(String, Vec<u8>)> = Vec::with_capacity(TARGET as usize);
     for _ in 0..TARGET {
-        pairs.push(build_one_key_package_in_suite(state, user_id, device_id, current_suite()).await?);
+        pairs.push(build_one(state, user_id, device_id, current_suite(), false, Some(&scope)).await?);
     }
     let mut all_packages = kp_packages_json(&pairs, current_suite());
-    let last_resort = build_one(state, user_id, device_id, current_suite(), true).await?;
+    let last_resort = build_one(state, user_id, device_id, current_suite(), true, Some(&scope)).await?;
     all_packages.push(last_resort_json(&last_resort, current_suite()));
 
     // Replenish clears stale unclaimed packages and inserts the pool in one owner-scoped transaction.
@@ -206,9 +245,32 @@ pub async fn ensure_mls_key_package(
         packages: all_packages,
         user_id: Some(user_id.to_string()),
     };
+    super::cert_heal::HealScope::check_opt(Some(&scope), state).await?;
     crate::commands::mls::ds_post_ok(state, &body).await?;
 
+    // The pool is now backed by this DB's keys.
+    let guard = state.local_db.lock().await;
+    if super::cert_heal::HealScope::check_held(Some(&scope), state).is_ok() {
+        if let Some(db) = guard.as_ref() {
+            let _ = db.conn().execute("DELETE FROM kv WHERE key = ?1", [ROTATION_OWED_KEY]);
+        }
+    }
     Ok(())
+}
+
+/// The login's full rotation ([`ensure_mls_key_package`]) when it runs behind the unlock
+/// (#2185): it WAITS for the refill lock (a running top-up finishes first, and no top-up runs
+/// during it), takes the cross-process lock, and stands down once the DB open it was scheduled
+/// for has ended (a lock, re-unlock or account switch).
+pub(super) async fn rotate_key_packages(
+    state: &Arc<AppState>,
+    user_id: &str,
+    device_id: &str,
+    scope: super::cert_heal::HealScope,
+) -> Result<()> {
+    let _refilling = state.key_package_refill.lock().await;
+    let _cross_process = state.cross_process_lock().await?;
+    ensure_mls_key_package_scoped(state, user_id, device_id, Some(scope)).await
 }
 
 /// Should a Welcome drain top this device's pool up (#1412)?
@@ -275,7 +337,7 @@ pub(super) async fn replenish_key_packages(
     }
     let mut all_packages = kp_packages_json(&pairs, current_suite());
     if wants_last_resort {
-        let last_resort = build_one(state, user_id, device_id, current_suite(), true).await?;
+        let last_resort = build_one(state, user_id, device_id, current_suite(), true, None).await?;
         all_packages.push(last_resort_json(&last_resort, current_suite()));
     }
 

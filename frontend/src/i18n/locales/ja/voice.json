@@ -30,7 +30,7 @@
     "settings": "ボイスの設定",
     "reconnecting": "再接続中…",
     "sharing": "{{name}}さんが画面を共有しています",
-    "sharingMany": "{{count}}人が画面を共有しています"
+    "sharingMany_other": "{{count}}人が画面を共有しています"
   },
   "stage": {
     "emptyRoster": "このチャンネルには誰もいません",

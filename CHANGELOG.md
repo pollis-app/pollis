@@ -23,6 +23,28 @@ tag date, UTC.
 
 ---
 
+## v1.19.25 — 2026-12-04
+
+- **New messages stay in view.** When you are reading the newest message, an
+  incoming one now always scrolls fully into view, including tall messages and
+  link previews. The "new messages" button is fully clickable again.
+- **Unread dot on Linux.** On Linux desktops whose panel shows window icons
+  (Cinnamon, MATE, Xfce and others), the Pollis icon gets a red dot when you
+  have unread messages. Docks that show a count still show it. On macOS the
+  Dock badge now appears straight after launch.
+- **Faster connections.** Requests to the Pollis server use HTTP/3 where the
+  network allows it, with automatic fallback, which helps most on slow or
+  lossy connections.
+- **Post-quantum protection in more places.** Every connection the app makes
+  now offers a hybrid post-quantum key exchange, and adding a new device hands
+  over the account key under a hybrid post-quantum wrap. Signatures now mix in
+  fresh randomness.
+- **Safer updates.** The app installs an update only if it is signed for the
+  version it claims to be and appears in the public binaries transparency log.
+- **Your language.** Sign-in and email-change emails, and error messages from
+  the server and the app's core, now appear in the app's language. More of the
+  app is translated.
+
 ## v1.19.23 — 2026-11-27
 
 - **Fix.** In the sidebar, a group name pushed off the top while you scroll now

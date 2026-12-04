@@ -658,38 +658,10 @@ pub(crate) async fn welcomes_answer(
 
     // #1412: this device's pool size, best-effort (the drain must never fail on it).
     // #1571: plus whether it holds a last-resort package.
-    let (unclaimed_key_packages, has_last_resort_key_package) =
-        match count_key_packages_in_suite {
-            Some(suite) => {
-                let counted = async {
-                    let main = state.db.conn().await?;
-                    let n = crate::account_reads::unclaimed_key_package_count(
-                        &main,
-                        &who.user_id,
-                        &who.device_id,
-                        suite,
-                    )
-                    .await?;
-                    let lr = crate::account_reads::has_last_resort_key_package(
-                        &main,
-                        &who.user_id,
-                        &who.device_id,
-                        suite,
-                    )
-                    .await?;
-                    anyhow::Ok((n, lr))
-                }
-                .await;
-                match counted {
-                    Ok((n, lr)) => (Some(n), Some(lr)),
-                    Err(e) => {
-                        tracing::warn!("fetch_welcomes: key-package count failed: {e}");
-                        (None, None)
-                    }
-                }
-            }
-            None => (None, None),
-        };
+    let (unclaimed_key_packages, has_last_resort_key_package) = match count_key_packages_in_suite {
+        Some(suite) => crate::account_reads::key_package_pool(state, &who.user_id, &who.device_id, suite).await,
+        None => (None, None),
+    };
 
     Ok(FetchWelcomesResponse {
         welcomes,
@@ -698,6 +670,13 @@ pub(crate) async fn welcomes_answer(
     })
 }
 
+/// Which `mls_welcome` rows [`pending_welcomes`] returns for the device bound as
+/// `:welcome_user` / `:welcome_device`: undelivered, addressed to it or (legacy) to no device.
+/// The one definition, shared with the catch-up's `welcome_pending` (#2160), so that flag is
+/// true exactly when a drain would find something.
+pub(crate) const PENDING_WELCOME_WHERE: &str = "recipient_id = :welcome_user AND delivered = 0 \
+     AND (recipient_device_id = :welcome_device OR recipient_device_id IS NULL)";
+
 /// The undelivered Welcomes for one `(user, device)`, oldest first, legacy rows included.
 pub async fn pending_welcomes(
     log: &Connection,
@@ -705,13 +684,17 @@ pub async fn pending_welcomes(
     device_id: &str,
 ) -> anyhow::Result<Vec<PendingWelcome>> {
     // `conversation_id` lets the client bind the blob to its row (C1).
+    let sql = format!(
+        "SELECT id, welcome_data, conversation_id FROM mls_welcome \
+         WHERE {PENDING_WELCOME_WHERE} ORDER BY created_at ASC"
+    );
     let mut rows = log
         .query(
-            "SELECT id, welcome_data, conversation_id FROM mls_welcome \
-             WHERE recipient_id = ?1 AND delivered = 0 \
-             AND (recipient_device_id = ?2 OR recipient_device_id IS NULL) \
-             ORDER BY created_at ASC",
-            libsql::params![user_id.to_string(), device_id.to_string()],
+            &sql,
+            libsql::named_params! {
+                ":welcome_user": user_id.to_string(),
+                ":welcome_device": device_id.to_string(),
+            },
         )
         .await?;
     let mut out = Vec::new();
@@ -736,7 +719,7 @@ mod added_identities_tests {
         let conn = db.connect().unwrap();
         // Turso has FK enforcement off; match it.
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
-        pollis_schema::apply::single_db(&conn).await.expect("schema");
+        crate::db::apply_schema::single_db(&conn).await.expect("schema");
         conn.execute_batch(
             "INSERT INTO users (id, email, username, account_id_pub)
                  VALUES ('alice', 'a@x.com', 'alice', x'0102');

@@ -2,19 +2,31 @@ appId: ${MAESTRO_APP_ID}
 tags:
   - two-client
 ---
-# BOTS (#1182), part 3 of 4 — driven by scripts/maestro-bots.sh. A second
-# `pollis-bot pair` for the existing bot printed ${HOST_CODE}. The admin opens
-# the bot from the member list, adds a host by TYPING that code, and the page
-# lists two hosts once the first host has verified the approval and wrapped the
-# bot's key to the new one.
+# BOTS (#1182), part 2 of 5 — driven by scripts/maestro-bots.sh. A second
+# `pollis-bot add-host` for the existing bot printed ${HOST_CODE}. The admin, on
+# the bot's page where part 1 (flows/bots.yaml) left it, adds a host by TYPING
+# that code, and the page lists two hosts once the first host (running, its App
+# not yet approved) has verified the approval and wrapped the bot's key to the
+# new one.
 
-# The badge sits inside the bot's member row, so tapping it opens the row (the bot's page, for an admin).
-- tapOn:
-    id: "badge-bot-.*"
+# Part 1 ends on the bot's page; from anywhere else, open it from the member list.
+- runFlow:
+    when:
+      notVisible:
+        id: "screen-bot"
+    commands:
+      # The bot's member row opens its page, for an admin.
+      - tapOn:
+          id: "row-member-${BOT_ID}"
 - extendedWaitUntil:
     visible:
       id: "screen-bot"
     timeout: 15000
+# The App section (v1 waiting for approval) sits above the hosts.
+- scrollUntilVisible:
+    element:
+      id: "btn-add-bot-host"
+    direction: DOWN
 - tapOn:
     id: "btn-add-bot-host"
 - assertVisible:
@@ -30,9 +42,11 @@ tags:
     visible:
       id: "screen-bot"
     timeout: 120000
-- extendedWaitUntil:
-    visible:
+# The hosts sit below the App section; the second appears once host 1 has handed over the key.
+- scrollUntilVisible:
+    element:
       id: "row-bot-host-.*"
       index: 1
+    direction: DOWN
     timeout: 120000
 - takeScreenshot: bots-06-two-hosts

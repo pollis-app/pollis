@@ -129,19 +129,30 @@ fn regenerate_tree_fixtures() {
 
 /// The fixtures were written by the openmls rev this build locks. A bump makes this fail, so
 /// whoever bumps openmls re-checks the compact layout ([`compact_tree_layout_is_unchanged`]).
+///
+/// Since #2337 `openmls` itself is the in-tree copy at `patches/openmls` (that rev plus
+/// upstream's security fixes, which leave every serde shape alone), so the rev is read
+/// from the copy's own Cargo.toml and from the sibling crates still locked to it.
 #[test]
 fn tree_fixture_is_pinned_to_the_locked_openmls_rev() {
     let lock = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../Cargo.lock"));
     let source = format!("git+https://github.com/openmls/openmls?rev={TREE_FIXTURE_OPENMLS_REV}#");
-    let openmls = lock
-        .split("[[package]]")
-        .find(|pkg| pkg.contains("\nname = \"openmls\"\n"))
-        .expect("openmls in Cargo.lock");
-    assert!(
-        openmls.contains(&source),
+    let package = |name: &str| {
+        lock.split("[[package]]")
+            .find(|pkg| pkg.contains(&format!("\nname = \"{name}\"\n")))
+            .unwrap_or_else(|| panic!("{name} in Cargo.lock"))
+    };
+    let moved = format!(
         "openmls moved off {TREE_FIXTURE_OPENMLS_REV}: re-run the compact-layout fixture tests \
          against the new rev, and give any layout change a new layout byte (#2158)"
     );
+    assert!(package("openmls_traits").contains(&source), "{moved}");
+    assert!(
+        !package("openmls").contains("\nsource = "),
+        "openmls no longer resolves to patches/openmls: {moved}"
+    );
+    let copy = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../patches/openmls/Cargo.toml"));
+    assert!(copy.contains(&format!("({TREE_FIXTURE_OPENMLS_REV})")), "{moved}");
 }
 
 /// Golden: the compact layout of a tree written today is byte-for-byte the checked-in one,
@@ -276,7 +287,30 @@ fn the_head_carries_no_existence_meaning() {
     assert!(is_unreadable(&load_stored_group(&db, conv)), "…yet no loadable group");
 }
 
-// --- the three head sites: "head present, load fails" is a no-op ---------------------
+/// #2224: a history request takes a held lineage's join position without needing it to load.
+/// The full load still decides "held": an absent group has none. An unreadable one takes the
+/// recorded join, else the head's current epoch (the bar a load would give).
+#[test]
+fn an_unreadable_group_still_has_a_join_position() {
+    let conv = "01JJOINPOSITIONUNREADABLE0";
+    let db = make_db();
+    create_group(&db, conv, "alice");
+    super::join_branch::record_added(&db, conv, 0, 5);
+    assert_eq!(join_position(&db, conv), Some((0, 5)));
+    break_the_tree(&db, conv, "unreadable");
+    assert_eq!(join_position(&db, conv), Some((0, 5)), "the recorded join, without a load");
+    db.execute("DELETE FROM mls_kv WHERE scope = 'pollis_first_join'", []).unwrap();
+    assert_eq!(join_position(&db, conv), Some((0, 0)), "no recorded join: the head's epoch");
+    delete_row(&db, LABEL_CONTEXT, conv);
+    assert_eq!(join_position(&db, conv), None, "no head either: nothing to ask from");
+
+    let db = make_db();
+    create_group(&db, conv, "alice");
+    break_the_tree(&db, conv, "absent");
+    assert_eq!(join_position(&db, conv), None, "an absent group is not held");
+}
+
+// --- the head sites: "head present, load fails" is a no-op ---------------------------
 
 /// Dangling-commit clear: nothing staged costs no load; a staged commit is cleared; a staged
 /// commit on an unreadable group is left exactly as it is.
@@ -453,11 +487,11 @@ fn every_stored_group_load_goes_through_stored_group_read() {
     assert!(offenders.is_empty(), "load through StoredGroup::read instead: {offenders:?}");
 }
 
-/// The head read is used at exactly its three sites (the GroupInfo backstop, the
-/// dangling-commit clear, the pin/file re-wrap gate); anywhere else it could be mistaken for
-/// "the group exists".
+/// The head read is used at exactly its sites (the GroupInfo backstop, the dangling-commit
+/// clear, the pin/file re-wrap gate, and the history-request join position once a full load
+/// has found the group held); anywhere else it could be mistaken for "the group exists".
 #[test]
-fn the_head_read_is_used_only_at_its_three_sites() {
+fn the_head_read_is_used_only_at_its_sites() {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/commands");
     let uses = |file: &str| {
         let text = std::fs::read_to_string(src.join(file)).unwrap();
@@ -466,6 +500,7 @@ fn the_head_read_is_used_only_at_its_three_sites() {
     assert_eq!(uses("mls/group_state.rs"), 2, "ensure_group_info_published + clear_dangling_commit");
     assert_eq!(uses("pinned_messages.rs"), 1, "rewrap_kek_if_behind");
     assert_eq!(uses("file_keys.rs"), 1, "rewrap_kek_if_behind");
+    assert_eq!(uses("mls/mod.rs"), 1, "join_position, after the full load found the group held (#2224)");
     let mut elsewhere = Vec::new();
     let mut stack = vec![src.clone()];
     while let Some(dir) = stack.pop() {
@@ -476,7 +511,7 @@ fn the_head_read_is_used_only_at_its_three_sites() {
                 continue;
             }
             let rel = path.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");
-            let allowed = ["mls/group_state.rs", "pinned_messages.rs", "file_keys.rs", "mls/provider.rs"];
+            let allowed = ["mls/group_state.rs", "pinned_messages.rs", "file_keys.rs", "mls/provider.rs", "mls/mod.rs"];
             let name = path.file_name().unwrap().to_string_lossy();
             if allowed.contains(&rel.as_str()) || name.starts_with("tests") {
                 continue;

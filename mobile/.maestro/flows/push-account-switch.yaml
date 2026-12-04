@@ -1,0 +1,29 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - fresh-account
+---
+# PUSH ACCOUNT SWITCH (#2219) — a phone wiped without signing out, then signed
+# into another account, still gets that account's pushes.
+#
+# `clearState` wipes the app's data but not the iOS keychain, where Expo keeps the
+# installation id its push token follows and the app keeps its install secret: the
+# same thing a reinstall, a crashed sign-out or a data reset leaves on a real phone.
+# Account B then enrols a new device id, so before #2219 the DS refused B's
+# register (403, the token still held for A) and B got no pushes. Diagnostics
+# shows the core's line for each accepted register.
+
+# --- A signs in; its token registers with the install secret ---
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      FRESH: "push-switch-a"
+- runFlow: ../subflows/push-registered.yaml
+- takeScreenshot: push-account-switch-01-a-registered
+
+# --- Wiped without signing out (sign-in.yaml's clearState), B signs in ---
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      FRESH: "push-switch-b"
+- runFlow: ../subflows/push-registered.yaml
+- takeScreenshot: push-account-switch-02-b-registered

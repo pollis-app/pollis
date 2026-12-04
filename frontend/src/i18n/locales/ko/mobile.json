@@ -104,6 +104,7 @@
     "loadFailed": "대화를 불러오지 못했습니다.",
     "loading": "대화를 불러오는 중…",
     "wantsToMessage": "님이 메시지를 보내려고 합니다",
+    "wantsToMessageA11y": "{{name}}님이 메시지를 보내려고 합니다",
     "newMessage": "새 메시지",
     "searchLabel": "대화 검색",
     "requests": "메시지 요청",
@@ -184,9 +185,12 @@
       "joined": "{{date}} 참여",
       "makeAdmin": "관리자로 지정",
       "removeAdmin": "관리자 해제",
+      "makeAdminA11y": "{{handle}}을(를) 관리자로 지정",
+      "removeAdminA11y": "{{handle}}의 관리자 해제",
       "roleOwner": "소유자",
       "roleAdmin": "관리자",
-      "removeLabel": "그룹에서 {{name}} 제거"
+      "removeLabel": "그룹에서 {{name}} 제거",
+      "resetAliasA11y": "{{handle}}의 별칭 초기화"
     },
     "new": {
       "blurb": "그룹 정보는 멤버만 볼 수 있습니다.",
@@ -197,8 +201,8 @@
       "submit": "그룹 만들기"
     },
     "requests": {
-      "approveLabel": "요청 승인",
-      "declineLabel": "요청 거절",
+      "approveA11y": "{{handle}}의 요청 승인",
+      "declineA11y": "{{handle}}의 요청 거절",
       "pendingSection": "대기 중인 요청",
       "processFailed": "요청을 처리하지 못했습니다.",
       "requested": "{{date}} 요청",
@@ -237,8 +241,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "초대 수락",
-    "declineInviteLabel": "초대 거절",
+    "acceptInviteA11y": "{{group}} 초대 수락",
+    "declineInviteA11y": "{{group}} 초대 거절",
     "loading": "그룹을 불러오는 중…",
     "pendingInvites": "대기 중인 초대",
     "title": "그룹",
@@ -346,6 +350,7 @@
       "blockedOn": "{{date}} 차단함",
       "title": "차단됨",
       "unblock": "차단 해제",
+      "unblockLabel": "@{{handle}} 차단 해제",
       "unblockFailed": "차단을 해제하지 못했습니다."
     },
     "changeEmail": {
@@ -456,6 +461,8 @@
       "pairIntro": "새 기기가 내 계정과 페어링하려고 합니다.",
       "reject": "거부",
       "rejectA11y": "기기 등록 거부",
+      "revokeA11y": "{{name}} 해지",
+      "revokeArmedA11y": "확인: {{name}} 해지",
       "safetyHeading": "안전",
       "thisDevice": "{{name}} · 이 기기",
       "blockedUsers": "차단한 사용자",
@@ -817,7 +824,7 @@
         "label": "개발용 설치",
         "hint": "이 개발자 키로 서명되고 승인한 범위를 넘지 않는 빌드는 모두 실행합니다.",
         "key": "키 {{key}}",
-        "noKey": "개발자 키를 제공하려면 `pollis-bot app sign`를 시작하세요."
+        "noKey": "개발자 키를 제공하려면 봇의 호스트에서 `pollis-bot app sign`으로 빌드에 서명하세요."
       },
       "errors": {
         "stale": "다른 관리자가 방금 이 봇을 승인했습니다. 승인하기 전에 다시 확인하세요.",
@@ -827,5 +834,55 @@
       "runningAuto": "버전 {{version}} 실행 중, 승인된 출처에서 자동으로 업데이트됨",
       "runningHashLabel": "실행 중인 앱 해시"
     }
+  },
+  "share": {
+    "title": "보낼 대상",
+    "cancel": "취소",
+    "send": "보내기",
+    "sending": "보내는 중…",
+    "done": "완료",
+    "search": "채팅 검색",
+    "messagePlaceholder": "메시지 추가",
+    "noChats": "아직 채팅이 없습니다",
+    "noMatches": "일치하는 채팅이 없습니다",
+    "loading": "채팅을 불러오는 중…",
+    "loadFailed": "채팅을 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "maxTargets": "한 번에 최대 5개의 채팅으로 보낼 수 있습니다.",
+    "selected_other": "채팅 {{count}}개 선택됨",
+    "channelIn": "{{group}} 내",
+    "preparing": "준비 중…",
+    "itemPhoto": "사진",
+    "itemVideo": "동영상",
+    "itemFile": "파일",
+    "itemLink": "링크",
+    "itemText": "텍스트",
+    "items_other": "항목 {{count}}개",
+    "tooLarge": "{{name}}의 크기가 100MB를 넘어 보낼 수 없습니다.",
+    "tooMany": "한 번에 최대 10개 항목을 보낼 수 있습니다.",
+    "nothingToSend": "Pollis로 보낼 수 있는 항목이 없습니다.",
+    "sent": "보냄",
+    "queued": "Pollis가 전송을 마무리합니다.",
+    "rejected": "전송 안 됨",
+    "sendFailed": "보내지 못했습니다. 연결을 확인하고 다시 시도하세요.",
+    "signedOutTitle": "먼저 Pollis에 로그인하세요",
+    "signedOutBody": "Pollis를 열어 로그인한 다음 다시 공유하세요.",
+    "lockedOutTitle": "계속하려면 Pollis를 여세요",
+    "lockedOutBody": "PIN을 너무 많이 틀렸습니다. Pollis에서 비밀 키로 계정을 복구하세요.",
+    "openAppTitle": "먼저 Pollis를 여세요",
+    "openAppBody": "Pollis가 업데이트를 마쳐야 합니다. 한 번 연 다음 다시 공유하세요.",
+    "pinHeadline": "PIN 입력",
+    "pinSubline": "채팅을 선택하려면 Pollis 잠금 해제가 필요합니다.",
+    "unlocking": "잠금 해제 중…",
+    "pinIncorrect_other": "PIN이 틀렸습니다. {{count}}번 더 시도할 수 있습니다.",
+    "useBiometric": "Face ID 또는 Touch ID 사용",
+    "biometricReason": "Pollis 잠금 해제",
+    "biometricChanged": "Face ID 또는 Touch ID 설정이 변경되었습니다. PIN을 입력하세요.",
+    "vault": "보관함",
+    "vaultSub": "나만 보기",
+    "unreadable": "일부 항목을 열 수 없어 제외했습니다."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

@@ -20,6 +20,21 @@
     "today": "今天",
     "yesterday": "昨天"
   },
+  "keys": {
+    "ctrl": "Ctrl",
+    "alt": "Alt",
+    "shift": "Shift",
+    "escape": "Esc",
+    "space": "空格",
+    "enter": "Enter",
+    "tab": "Tab",
+    "backspace": "Backspace",
+    "delete": "Delete",
+    "home": "Home",
+    "end": "End",
+    "pageUp": "Page Up",
+    "pageDown": "Page Down"
+  },
   "presence": {
     "label": "状态：{{status}}",
     "away": "离开",
@@ -88,9 +103,9 @@
   },
   "tray": {
     "open": "打开 Pollis",
-    "muteMic": "关闭麦克风",
-    "unmuteMic": "打开麦克风",
-    "muteMicIdle": "关闭麦克风（未在通话中）",
+    "muteMic": "将麦克风静音",
+    "unmuteMic": "取消麦克风静音",
+    "muteMicIdle": "将麦克风静音（未在通话中）",
     "version": "版本 {{version}}",
     "quit": "退出 Pollis",
     "unread_other": "Pollis — {{count}} 条未读"

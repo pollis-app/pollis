@@ -19,7 +19,11 @@
     "pin": "항목 고정",
     "unpin": "항목 고정 해제",
     "edit": "항목 편집",
-    "delete": "항목 삭제"
+    "delete": "항목 삭제",
+    "queued": "저장 중…",
+    "notSaved": "저장 안 됨",
+    "retry": "다시 시도",
+    "discard": "삭제"
   },
   "edit": {
     "heading": "항목 편집",

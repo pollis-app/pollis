@@ -106,6 +106,7 @@
     "loadFailed": "Não foi possível carregar as conversas.",
     "loading": "A carregar conversas…",
     "wantsToMessage": "quer enviar-lhe mensagens",
+    "wantsToMessageA11y": "{{name}} quer enviar-lhe mensagens",
     "newMessage": "Nova mensagem",
     "searchLabel": "Pesquisar conversas",
     "requests": "Pedidos de mensagem",
@@ -191,9 +192,12 @@
       "joined": "aderiu a {{date}}",
       "makeAdmin": "Tornar administrador",
       "removeAdmin": "Remover administrador",
+      "makeAdminA11y": "Tornar {{handle}} administrador",
+      "removeAdminA11y": "Remover {{handle}} de administrador",
       "roleOwner": "Proprietário",
       "roleAdmin": "Administrador",
-      "removeLabel": "Remover {{name}} do grupo"
+      "removeLabel": "Remover {{name}} do grupo",
+      "resetAliasA11y": "Redefinir o apelido de {{handle}}"
     },
     "new": {
       "blurb": "Só os membros podem ver os detalhes do grupo.",
@@ -204,8 +208,8 @@
       "submit": "Criar grupo"
     },
     "requests": {
-      "approveLabel": "Aprovar pedido",
-      "declineLabel": "Recusar pedido",
+      "approveA11y": "Aprovar o pedido de {{handle}}",
+      "declineA11y": "Recusar o pedido de {{handle}}",
       "pendingSection": "Pedidos pendentes",
       "processFailed": "Não foi possível processar o pedido.",
       "requested": "pedido a {{date}}",
@@ -245,8 +249,8 @@
     }
   },
   "groups": {
-    "acceptInviteLabel": "Aceitar convite",
-    "declineInviteLabel": "Recusar convite",
+    "acceptInviteA11y": "Aceitar o convite para {{group}}",
+    "declineInviteA11y": "Recusar o convite para {{group}}",
     "loading": "A carregar grupos…",
     "pendingInvites": "Convites pendentes",
     "title": "Grupos",
@@ -355,6 +359,7 @@
       "blockedOn": "bloqueado a {{date}}",
       "title": "Bloqueados",
       "unblock": "Desbloquear",
+      "unblockLabel": "Desbloquear @{{handle}}",
       "unblockFailed": "Não foi possível desbloquear."
     },
     "changeEmail": {
@@ -469,6 +474,8 @@
       "pairIntro": "Um novo dispositivo quer emparelhar-se com a sua conta.",
       "reject": "Rejeitar",
       "rejectA11y": "Rejeitar registo",
+      "revokeA11y": "Revogar {{name}}",
+      "revokeArmedA11y": "Confirmar: revogar {{name}}",
       "safetyHeading": "Segurança",
       "thisDevice": "{{name}} · este dispositivo",
       "blockedUsers": "Utilizadores bloqueados",
@@ -724,12 +731,12 @@
     "deleteFailed": "Não foi possível eliminar o bot.",
     "app": {
       "loadFailed": "Não foi possível carregar a App deste bot.",
-      "none": "Ainda não há App para aprovar. Quando o host do bot iniciar uma App, ela aparecerá aqui.",
+      "none": "Ainda não há App para aprovar. Quando o anfitrião do bot iniciar uma App, ela aparecerá aqui.",
       "waiting": "Aguardando sua aprovação",
       "notRunning": "Este bot não está em execução: {{reason}}",
       "reasons": {
         "malformed": "o registro de aprovação não pode ser lido",
-        "wrong_kind": "a aprovação é para outro tipo de build",
+        "wrong_kind": "a aprovação é para outro tipo de versão",
         "wrong_installation": "a aprovação pertence a outro bot ou grupo",
         "approver_not_in_group": "o administrador que a aprovou não está mais neste grupo",
         "uncertified_approver": "o dispositivo que a aprovou não é certificado",
@@ -739,7 +746,7 @@
         "manifest_mismatch": "o manifesto da App não corresponde à aprovação",
         "widened_grants": "a aprovação permite mais do que a App pede",
         "rolled_back": "uma aprovação antiga foi reaproveitada",
-        "bad_build_signature": "o build não está assinado pela chave de desenvolvedor aprovada",
+        "bad_build_signature": "a versão não está assinada pela chave de desenvolvedor aprovada",
         "artifact_unavailable": "não foi possível ler os arquivos da App",
         "artifact_rolled_back": "a máquina ofereceu uma versão mais antiga do que uma que o bot já executou, e o bot continua a recusá-la"
       },
@@ -749,7 +756,7 @@
       "developerKeyLabel": "Chave de desenvolvedor",
       "sourceLabel": "Origem",
       "approvedBy": "Aprovada por {{name}} em {{date}} · registro {{seq}}",
-      "devMark": "Build de desenvolvimento",
+      "devMark": "Versão de desenvolvimento",
       "noEgressMark": "Não pode enviar dados para fora deste grupo",
       "autoUpdateMark": "As atualizações se aprovam sozinhas",
       "canDoHeading": "O que ela pode fazer",
@@ -837,9 +844,9 @@
       "approving": "Aprovando…",
       "dev": {
         "label": "Instalação de desenvolvimento",
-        "hint": "Executa qualquer build assinado por esta chave de desenvolvedor que não peça mais do que você aprovou.",
+        "hint": "Executa qualquer versão assinada por esta chave de desenvolvedor que não peça mais do que você aprovou.",
         "key": "Chave {{key}}",
-        "noKey": "Inicie `pollis-bot app sign` para oferecer uma chave de desenvolvedor."
+        "noKey": "Assine a versão com `pollis-bot app sign` no anfitrião do bot para oferecer uma chave de desenvolvedor."
       },
       "errors": {
         "stale": "Outro administrador acabou de aprovar este bot. Confira de novo antes de aprovar.",
@@ -849,5 +856,58 @@
       "runningAuto": "Executa a versão {{version}}, atualizada automaticamente a partir da origem aprovada",
       "runningHashLabel": "Hash da App em execução"
     }
+  },
+  "share": {
+    "title": "Enviar para",
+    "cancel": "Cancelar",
+    "send": "Enviar",
+    "sending": "A enviar…",
+    "done": "Concluído",
+    "search": "Pesquisar conversas",
+    "messagePlaceholder": "Adicionar uma mensagem",
+    "noChats": "Ainda não há conversas",
+    "noMatches": "Nenhuma conversa corresponde",
+    "loading": "A carregar as suas conversas…",
+    "loadFailed": "Não foi possível carregar as suas conversas.",
+    "retry": "Tentar novamente",
+    "maxTargets": "Pode enviar para até 5 conversas de cada vez.",
+    "selected_one": "{{count}} conversa selecionada",
+    "selected_other": "{{count}} conversas selecionadas",
+    "channelIn": "em {{group}}",
+    "preparing": "A preparar…",
+    "itemPhoto": "Fotografia",
+    "itemVideo": "Vídeo",
+    "itemFile": "Ficheiro",
+    "itemLink": "Ligação",
+    "itemText": "Texto",
+    "items_one": "{{count}} item",
+    "items_other": "{{count}} itens",
+    "tooLarge": "{{name}} tem mais de 100 MB, por isso não pode ser enviado.",
+    "tooMany": "Pode enviar até 10 itens de cada vez.",
+    "nothingToSend": "Não há aqui nada que o Pollis possa enviar.",
+    "sent": "Enviado",
+    "queued": "O Pollis vai terminar de enviar isto.",
+    "rejected": "Não enviado",
+    "sendFailed": "Não foi possível enviar. Verifique a ligação e tente novamente.",
+    "signedOutTitle": "Inicie sessão no Pollis primeiro",
+    "signedOutBody": "Abra o Pollis e inicie sessão; depois partilhe novamente.",
+    "lockedOutTitle": "Abra o Pollis para continuar",
+    "lockedOutBody": "Demasiados PINs errados. Recupere a sua conta com a sua Chave Secreta no Pollis.",
+    "openAppTitle": "Abra o Pollis primeiro",
+    "openAppBody": "O Pollis tem de concluir uma atualização. Abra-o uma vez e depois partilhe novamente.",
+    "pinHeadline": "Introduza o PIN",
+    "pinSubline": "Desbloqueie o Pollis para escolher uma conversa.",
+    "unlocking": "A desbloquear…",
+    "pinIncorrect_one": "PIN errado. Resta {{count}} tentativa.",
+    "pinIncorrect_other": "PIN errado. Restam {{count}} tentativas.",
+    "useBiometric": "Usar Face ID ou Touch ID",
+    "biometricReason": "Desbloquear o Pollis",
+    "biometricChanged": "As definições de Face ID ou Touch ID mudaram. Introduza o seu PIN.",
+    "vault": "Cofre",
+    "vaultSub": "Só você",
+    "unreadable": "Não foi possível abrir alguns itens, por isso ficaram de fora."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

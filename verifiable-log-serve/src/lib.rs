@@ -50,3 +50,7 @@ pub use layout::{
 pub use live::LiveServer;
 pub use remote::{verify_remote, Report};
 pub use server::DevServer;
+
+/// Whether this build links a database reader (`live`, or the builder's `db-source`), and with it
+/// libsql's sqlite3. pollis-core refuses to compile when it is true (#2233).
+pub const READS_A_DATABASE: bool = verifiable_log_builder::READS_A_DATABASE;

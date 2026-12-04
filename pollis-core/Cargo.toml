@@ -105,10 +105,13 @@ async-trait = "0.1"
 #   macOS    `bundled-sqlcipher`, and libsqlite3-sys compiles SQLCipher against
 #            CommonCrypto (`-DSQLCIPHER_CRYPTO_CC`) — no OpenSSL in the picture
 #            at all, so nothing to collide.
-#   mobile   `bundled-sqlcipher-vendored-openssl`. NDK/iOS builds have no system
-#            libcrypto to link, and no libwebrtc either (mobile drops `media`
-#            and uses the native LiveKit SDK), so vendoring is both necessary
-#            and safe.
+#   iOS      `bundled-sqlcipher`: CommonCrypto exactly as on macOS (an Apple
+#            target built on an Apple host). No OpenSSL (#2305).
+#   Android  the same linked `sqlcipher` + `pollis-sqlcipher` arrangement as
+#            Windows, below. The NDK has no system libcrypto, and the vendored
+#            OpenSSL mobile linked before #2305 tied the at-rest encryption to
+#            `openssl-src` releases, which stopped following the 3.5 LTS line.
+#            No mobile platform links OpenSSL.
 #   Windows  the plain `sqlcipher` (linked, NOT bundled) feature, resolving to
 #            the `pollis-sqlcipher` crate — which builds the same SQLCipher
 #            amalgamation with `-DSQLCIPHER_CRYPTO_LIBTOMCRYPT` and backs that
@@ -150,7 +153,10 @@ ed25519-dalek = { version = "2.1", features = ["rand_core"] }
 # The account identity key and every Pollis-owned signature moved to ML-DSA-44
 # in #668. `ed25519-dalek` stays for the classic MLS suite's leaf keys and the
 # DS request-auth device key, both of which remain Ed25519 until #669.
-ml-dsa = { version = "0.1", default-features = false, features = ["alloc"] }
+# `zeroize`: a cached expanded signing key (#2159) is wiped when dropped.
+# `getrandom`: hedged signing draws its per-signature randomness from the OS
+# (`src/mldsa.rs`); the MLS crates already enable it through ml-dsa's defaults.
+ml-dsa = { version = "0.1", default-features = false, features = ["alloc", "zeroize", "getrandom"] }
 hkdf = "0.12"
 # History transfer's hybrid key agreement (#1735): ML-KEM-768 + X25519 combined
 # through HKDF. Already in the lock (openmls's HPKE backend); no RNG needed from
@@ -159,6 +165,10 @@ ml-kem = { version = "0.3", default-features = false, features = ["alloc"] }
 sha2 = "0.10"
 hmac = "0.12"
 aes-gcm = "0.10"
+# Attachment and media-cache bulk crypto (#2163): AES-256-GCM and SHA-256 with hardware
+# instructions picked at runtime on x86_64 and ARMv8. Already linked on every target through
+# quinn and rustls below, so no new crate; the version is the one they pin.
+ring = "0.17"
 argon2 = "0.5"
 chacha20poly1305 = "0.10"
 rand = "0.8"
@@ -181,7 +191,7 @@ chrono = { version = "0.4", features = ["serde"] }
 # can point control-plane HTTP at the loopback overlay shim (proxy-side DNS). OFF
 # by default at runtime — an unset `POLLIS_OVERLAY` builds a proxy-less client, so
 # enabling the feature changes nothing until the overlay is turned on.
-reqwest = { version = "0.12", features = ["json", "rustls-tls", "socks", "stream"], default-features = false }
+reqwest = { version = "0.12", features = ["json", "rustls-tls", "socks", "stream", "http2"], default-features = false }
 # Parses and resolves link-preview URLs (#1987); already in the graph through reqwest.
 url = "2"
 anyhow = "1"
@@ -196,7 +206,16 @@ pollis-relay = { path = "../pollis-relay" }
 # endpoint. Same versions/features pollis-relay already pins (ring, no aws-lc-rs)
 # and both are already in the workspace lockfile: no new supply-chain surface.
 quinn = { version = "0.11", default-features = false, features = ["ring", "runtime-tokio", "rustls"] }
+# HTTP/3 for DS requests and media fetches (#2357, `src/net/quic/`): hyperium's h3 over the
+# quinn above, the pair reqwest's own (cfg-gated, unstable) `http3` feature is built from.
+# `http` is already in the tree through reqwest/hyper.
+h3 = "0.0.8"
+h3-quinn = "0.0.10"
+http = "1"
+http-body = "1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+# The one rustls provider: ring + hybrid X25519MLKEM768 (#2310).
+pollis-tls = { path = "../pollis-tls" }
 # The offline device-certificate primitive (payload format + verification),
 # shared verbatim with pollis-relay so the relay's handshake and pollis-core's
 # MLS accept path can never drift. pollis-core mints certs; pollis-relay verifies
@@ -293,6 +312,9 @@ openmls_basic_credential = { version = "0.5", features = [
 # Turso reader pulls `libsql` back into the CLIENT through the side door, and
 # #987's whole claim ("the client holds no database credential") stops being
 # true at the dependency level even though no client code calls it.
+# That feature is also off by default there (#2233), because a default feature is
+# unified into this copy whenever the crate is built in the same cargo command;
+# `db::local` refuses to compile if it is on.
 verifiable-log-serve = { path = "../verifiable-log-serve", default-features = false }
 
 # Desktop real-time media stack — optional, pulled in by the `media` feature
@@ -341,10 +363,10 @@ webrtc-audio-processing = { version = "2", features = ["bundled"], optional = tr
 [target.'cfg(target_os = "linux")'.dependencies]
 pulseaudio = { version = "0.3", optional = true }
 
-# See the note above the [dependencies] table — mobile vendors OpenSSL,
-# desktop links the system one.
+# See the note above the [dependencies] table: no mobile platform links OpenSSL
+# (#2305). iOS uses CommonCrypto, Android the `pollis-sqlcipher` provider; each
+# declares its rusqlite in its own table below.
 [target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
-rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "functions", "blob"] }
 # `db::local`'s disposal path needs `O_NOFOLLOW`, whose value is per-platform,
 # so libc has to be present on EVERY unix target rather than only the desktop
 # ones the table further down covers.
@@ -355,6 +377,8 @@ libc = "0.2"
 # backups), mirroring the Android Keystore path below (issue #185 Section A).
 # Version 3.x is already in the workspace lock via desktop transitives.
 [target.'cfg(target_os = "ios")'.dependencies]
+# CommonCrypto, as on macOS (see the note above [dependencies]).
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher", "functions", "blob"] }
 security-framework = "3"
 # Marks the data directory excluded from backup (#1306, `ios_storage`). Both
 # are already in the lock via security-framework 3.
@@ -365,6 +389,11 @@ core-foundation-sys = { version = "0.8", features = ["mac_os_10_8_features"] }
 # are encrypted at rest under a hardware-backed AES key (issue #185 Section A).
 # Only reaches the JVM (no app classes) so it needs no Context / classloader.
 [target.'cfg(target_os = "android")'.dependencies]
+# Linked `sqlcipher` from `pollis-sqlcipher`, as on Windows (see the Windows
+# table and the note above [dependencies]). Nothing in an Android build may
+# enable `libsqlite3-sys/bundled*` either.
+rusqlite = { version = "0.43", features = ["sqlcipher", "modern_sqlite", "functions", "blob"] }
+pollis-sqlcipher = { path = "../pollis-sqlcipher" }
 jni = "0.21"
 
 # macOS screen capture (ScreenCaptureKit) no longer lives in this
@@ -476,6 +505,9 @@ required-features = ["cli"]
 # same proof shape as `pollis-relay/tests/proof.rs` T2. rustls 0.23 / tokio-rustls
 # 0.26 are already in the lockfile (reqwest + quinn); no new supply-chain crates.
 [dev-dependencies]
+# The HTTP/3 tests' HTTPS server speaks HTTP/2 like the Cloudflare front door (#2357); already in
+# the lockfile through reqwest.
+h2 = "0.4"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 # Scratch data directory for the `db::local` at-rest tests, which have to open a
 # database through `open_for_user` and then read the bytes it left on disk.

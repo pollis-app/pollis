@@ -40,14 +40,33 @@ pub async fn initialize_identity(
     let device_id = state.device_id.lock().await.clone()
         .ok_or_else(|| anyhow::anyhow!("device_id not set — login incomplete"))?;
 
-    match crate::commands::mls::ensure_mls_key_package(state, &user_id, &device_id).await {
-        Ok(()) => crate::diag!("[identity] MLS key package ensured for {user_id} device {device_id}"),
-        Err(e) => crate::diag!("[identity] MLS key package error (non-fatal): {e}"),
+    // The full KeyPackage rotation runs on every login (#2185). Before the Welcome drain when
+    // the local DB is fresh this session or still owes one (the pool's private keys may be gone); otherwise
+    // right after it, in its background follow-up, under the refill lock.
+    let (db_open, rotation_owed) = {
+        let guard = state.local_db.lock().await;
+        let conn = guard.as_ref().map(|db| db.conn());
+        (conn.is_some(), crate::commands::mls::key_package_rotation_owed(conn))
+    };
+    let unlocked_as_user = state.unlock.lock().await.as_ref().is_some_and(|u| u.user_id == user_id);
+    let db_open_for_user = db_open && unlocked_as_user;
+    let fresh = state
+        .fresh_local_dbs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(&user_id);
+    let rotation = crate::commands::mls::KeyPackageRotation::for_login(db_open_for_user, fresh, rotation_owed);
+    if rotation == crate::commands::mls::KeyPackageRotation::Inline {
+        match crate::commands::mls::ensure_mls_key_package(state, &user_id, &device_id).await {
+            Ok(()) => crate::diag!("[identity] MLS key package ensured for {user_id} device {device_id}"),
+            Err(e) => crate::diag!("[identity] MLS key package error (non-fatal): {e}"),
+        }
     }
 
     // Re-process pending Welcomes: recovers membership after a local DB wipe. The unlock waits
-    // for the joins only; their self-updates and the KeyPackage top-up run on behind it (#1959).
-    match crate::commands::mls::poll_mls_welcomes_deferring(state, &user_id, &device_id).await {
+    // for the joins only; their self-updates, re-joins and the KeyPackage rotation or top-up run
+    // on behind it (#1959).
+    match crate::commands::mls::poll_mls_welcomes_deferring(state, &user_id, &device_id, rotation).await {
         Ok(()) => {}
         Err(e) => crate::diag!("[identity] poll_mls_welcomes (non-fatal): {e}"),
     }
@@ -56,10 +75,11 @@ pub async fn initialize_identity(
 }
 
 /// Request an OTP to be sent to the given email address.
-/// Generated, stored and emailed server-side by the DS.
+/// Generated, stored and emailed server-side by the DS, in `lang` (the app's language) when given.
 pub async fn request_otp(
     state: &Arc<AppState>,
     email: String,
+    lang: Option<String>,
 ) -> Result<()> {
     crate::diag!(
         "[auth] request_otp: email={} → delivery_url={:?}",
@@ -70,6 +90,7 @@ pub async fn request_otp(
         state,
         &pollis_api::otp::RequestOtpBody {
             email,
+            lang,
         },
     )
     .await?;
@@ -77,7 +98,12 @@ pub async fn request_otp(
     crate::diag!("[auth] request_otp: DS responded HTTP {status}");
     if !status.is_success() {
         let txt = resp.text().await.unwrap_or_default();
-        return Err(anyhow::anyhow!("request-otp failed ({status}): {txt}").into());
+        return Err(crate::commands::mls::ds_client::DsRefused::error(
+            "ds_post_plain",
+            <pollis_api::otp::RequestOtpBody as pollis_api::DsRequest>::PATH,
+            status,
+            txt,
+        ));
     }
     Ok(())
 }
@@ -128,17 +154,19 @@ async fn verify_otp_ds(
     let status = resp.status();
     crate::diag!("[auth] verify_otp: DS responded HTTP {status}");
     if status.as_u16() == 401 {
-        return Err(anyhow::anyhow!("Invalid code. Please check and try again.").into());
+        return Err(crate::error::Error::User(crate::error::UserError::OtpInvalid));
     }
     if status.as_u16() == 429 {
-        return Err(anyhow::anyhow!(
-            "Too many attempts. Please request a new code."
-        )
-        .into());
+        return Err(crate::error::Error::User(crate::error::UserError::OtpTooManyAttempts));
     }
     if !status.is_success() {
         let txt = resp.text().await.unwrap_or_default();
-        return Err(anyhow::anyhow!("verify-otp failed ({status}): {txt}").into());
+        return Err(crate::commands::mls::ds_client::DsRefused::error(
+            "ds_post_plain",
+            <pollis_api::otp::VerifyOtpBody as pollis_api::DsRequest>::PATH,
+            status,
+            txt,
+        ));
     }
     let v =
         crate::commands::mls::decode_response::<pollis_api::otp::VerifyOtpBody>(resp).await?;
@@ -550,10 +578,11 @@ pub async fn request_email_change_otp(
     state: &Arc<AppState>,
     user_id: String,
     new_email: String,
+    lang: Option<String>,
 ) -> Result<()> {
     let trimmed = new_email.trim().to_string();
     if trimmed.is_empty() {
-        return Err(anyhow::anyhow!("Email is required.").into());
+        return Err(crate::error::Error::User(crate::error::UserError::EmailRequired));
     }
 
     // `authed` (== this user) is derived from the signature by `ds_post`; the
@@ -563,6 +592,7 @@ pub async fn request_email_change_otp(
         state,
         &pollis_api::email_change::RequestEmailChangeBody {
             new_email: trimmed,
+            lang,
         },
     )
     .await?;
@@ -577,6 +607,7 @@ pub async fn verify_email_change(
     new_email: String,
     code: String,
     current_code: String,
+    lang: Option<String>,
 ) -> Result<()> {
     let trimmed = new_email.trim().to_string();
 
@@ -586,6 +617,7 @@ pub async fn verify_email_change(
             new_email: trimmed.clone(),
             code,
             current_code: Some(current_code),
+            lang,
         },
     )
     .await?;
@@ -602,30 +634,23 @@ pub async fn verify_email_change(
         401 => {
             // The DS says which code failed (#1161).
             let txt = resp.text().await.unwrap_or_default();
-            if txt.contains("current-address") {
-                return Err(anyhow::anyhow!(
-                    "The code sent to your current email address didn't match. Check it and try again."
-                )
-                .into());
+            if txt.contains("current-address") || txt.contains("invalid_current_code") {
+                return Err(crate::error::Error::User(crate::error::UserError::EmailCurrentCodeMismatch));
             }
-            return Err(anyhow::anyhow!("Invalid code. Please check and try again.").into());
+            return Err(crate::error::Error::User(crate::error::UserError::OtpInvalid));
         }
-        429 => {
-            return Err(anyhow::anyhow!("Too many attempts. Please request a new code.").into())
-        }
-        403 => {
-            return Err(anyhow::anyhow!(
-                "This change wasn't requested from this account. Request a new code."
-            )
-            .into())
-        }
-        409 => {
-            return Err(anyhow::anyhow!("That email was just claimed by another account.").into())
-        }
+        429 => return Err(crate::error::Error::User(crate::error::UserError::OtpTooManyAttempts)),
+        403 => return Err(crate::error::Error::User(crate::error::UserError::EmailChangeNotRequested)),
+        409 => return Err(crate::error::Error::User(crate::error::UserError::EmailTaken)),
         _ => {
             let s = resp.status();
             let txt = resp.text().await.unwrap_or_default();
-            return Err(anyhow::anyhow!("verify-email-change failed ({s}): {txt}").into());
+            return Err(crate::commands::mls::ds_client::DsRefused::error(
+                "ds_post",
+                <pollis_api::email_change::VerifyEmailChangeBody as pollis_api::DsRequest>::PATH,
+                s,
+                txt,
+            ));
         }
     };
 
@@ -762,7 +787,7 @@ async fn dev_login_ds(state: &Arc<AppState>, email: String) -> Result<UserProfil
                 "[auth] DEV_EMAIL: no local account for {}; first-device DS bootstrap",
                 crate::util::mask_email(&email)
             );
-            request_otp(state, email.clone()).await?;
+            request_otp(state, email.clone(), None).await?;
             return verify_otp(state, email, dev_otp_code()).await;
         }
     };
@@ -774,7 +799,7 @@ async fn dev_login_ds(state: &Arc<AppState>, email: String) -> Result<UserProfil
         None => Ulid::new().to_string(),
     };
 
-    request_otp(state, email.clone()).await?;
+    request_otp(state, email.clone(), None).await?;
 
     let resp = crate::commands::mls::ds_post_plain(
         state,
@@ -867,6 +892,12 @@ pub async fn logout(state: &Arc<AppState>, delete_data: bool) -> Result<()> {
     // Snapshot, not clear: the device-signed removal below needs it set.
     let device_id = state.device_id.lock().await.clone();
 
+    // #2259: release this install's push token while the session can still sign, before the
+    // device removal below and before the session is dropped. Best-effort.
+    if let (Some(uid), Some(_)) = (user_id.as_ref(), device_id.as_ref()) {
+        crate::commands::push::release_push_token(state, uid).await;
+    }
+
     // Device-signed removal FIRST, while the signer is still live. Best-effort.
     if delete_data {
         if let (Some(uid), Some(did)) = (user_id.as_ref(), device_id.as_ref()) {
@@ -881,9 +912,13 @@ pub async fn logout(state: &Arc<AppState>, delete_data: bool) -> Result<()> {
     }
 
     *state.device_id.lock().await = None;
-    state.unload_user_db().await;
-    *state.unlock.lock().await = None;
-    *state.pin_proof.lock().await = None;
+    {
+        // #2225: the DB close and the unlock drop change together.
+        let _session = state.unlock_session.lock().await;
+        state.unload_user_db().await;
+        *state.unlock.lock().await = None;
+        *state.pin_proof.lock().await = None;
+    }
 
     // Every logout drops the notification key escrow (#1599); the next unlock re-creates it.
     if let Some(ref uid) = user_id {
@@ -956,7 +991,8 @@ pub async fn delete_account(
         }
     }
 
-    // Phase 2: one DS transaction; a half-deleted account is a corrupt state.
+    // Phase 2: one DS transaction; a half-deleted account is a corrupt state. It deletes every
+    // push token of the account too (#2259), so nothing is released separately.
     // It also withdraws the envelopes this account sent that may still be
     // waiting for someone (#1866): sealed, they name no sender for the DS to
     // match, so each is listed with its deletion capability.
@@ -968,7 +1004,8 @@ pub async fn delete_account(
     };
     crate::commands::mls::ds_post_ok(state, &body).await?;
 
-    // Phase 3: local cleanup.
+    // Phase 3: local cleanup. #2225: the DB close and the unlock drop change together.
+    let session = state.unlock_session.lock().await;
     state.unload_user_db().await;
     crate::db::local::remove_user_database(&state.local_data_dir(), &user_id);
 
@@ -977,6 +1014,7 @@ pub async fn delete_account(
     }
     *state.device_id.lock().await = None;
     *state.unlock.lock().await = None;
+    drop(session);
 
     // Everything `logout` drops, deletion drops too (#1256).
     crate::commands::r2::clear_media_cache(crate::commands::r2::CacheScope::User(&user_id));
@@ -1028,16 +1066,38 @@ pub(crate) const WIPED_USER_SLOTS: &[&str] = &[
     LOGIN_EMAIL_KEY,
     // The notification key escrow (#1599).
     crate::notify::escrow::ESCROW_SLOT,
+    // The push token sign-out releases (#2259).
+    crate::commands::push::PUSH_TOKEN_SLOT,
     // Biometric unlock (#1685): `device_unlock::SLOTS`, which a test holds this list to.
     "duk_meta",
     "db_key_duk",
     "account_id_key_duk",
 ];
 
+/// #2259: the first step of [`wipe_local_data`]. A live session releases its push token, as
+/// sign-out does. After `delete_account` there is no session left, and the DS already dropped
+/// the account's tokens.
+pub async fn release_active_push_token(state: &Arc<AppState>) {
+    if state.device_id.lock().await.is_none() {
+        return;
+    }
+    if let Some(uid) = crate::accounts::read_accounts_index()
+        .ok()
+        .and_then(|i| i.last_active_user)
+    {
+        crate::commands::push::release_push_token(state, &uid).await;
+    }
+}
+
 pub async fn wipe_local_data(state: &Arc<AppState>) -> Result<()> {
-    state.unload_user_db().await;
-    *state.device_id.lock().await = None;
-    *state.unlock.lock().await = None;
+    release_active_push_token(state).await;
+    {
+        // #2225: the DB close and the unlock drop change together.
+        let _session = state.unlock_session.lock().await;
+        state.unload_user_db().await;
+        *state.device_id.lock().await = None;
+        *state.unlock.lock().await = None;
+    }
 
     // A corrupt index is survivable; everything goes anyway.
     let index = crate::accounts::read_accounts_index().unwrap_or_default();

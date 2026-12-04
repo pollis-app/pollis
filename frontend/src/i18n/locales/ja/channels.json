@@ -19,6 +19,7 @@
     "newChannel": "新しいチャンネル",
     "inviteMember": "メンバーを招待",
     "joinRequests": "参加リクエスト",
+    "bots": "ボット",
     "leave": "グループを退出",
     "joinVoiceChat": "ボイスチャットに参加",
     "inCall_other": "{{count}}人が通話中"
@@ -224,15 +225,84 @@
     "failed": "名前をリセットできませんでした"
   },
   "bots": {
+    "pageTitle": "ボット — {{group}}",
+    "intro": "ボットは、Pollis のサーバーではなく、管理者が管理するマシンで動作するこのグループのメンバーです。このグループで受信したすべてのメッセージを読み、チャンネルに投稿できます。",
+    "empty": "ボットはまだありません。",
+    "add": "ボットを追加",
+    "capReached": "このグループにはボットが {{count}} 個あり、上限に達しています。追加するには 1 つ削除してください。",
+    "hostCount_other": "ホスト {{count}} 台",
+    "manage": "ボットを管理",
+    "adminOnly": "ボットを管理できるのはこのグループの管理者だけです。",
+    "notFound": "このボットはもう存在しません。",
+    "loadFailed": "ボットを読み込めませんでした。",
+    "badge": {
+      "label": "ボット",
+      "labelTerminal": "[ボット]",
+      "managedBy": "{{group}} の管理者が管理"
+    },
+    "pairing": {
+      "commandLabel": "ボットのマシンで次を実行します",
+      "machineNotice": "ボットはそのマシンで動作し、鍵もそこに保存します。受信したものはすべて読めるため、自分が管理するマシンを使ってください。",
+      "codeLabel": "pollis-bot が表示したコード"
+    },
+    "create": {
+      "pageTitle": "ボットを追加 — {{group}}",
+      "leadTitle": "ボットをペアリング",
+      "lead": "ボットを動かすマシンに pollis-bot をインストールし、そのマシンで次のコマンドを実行してください。表示されたコードをここに入力します。",
+      "nameLabel": "ボット名",
+      "submit": "ボットを追加",
+      "submitting": "追加中…",
+      "failed": "ボットを追加できませんでした。"
+    },
+    "addHost": {
+      "pageTitle": "ホストを追加 — {{bot}}",
+      "leadTitle": "ホストを追加",
+      "lead": "2 台目のマシンがあれば、1 台が停止しても {{bot}} は動き続けます。そのマシンに pollis-bot をインストールして次のコマンドを実行すると、ここに入力するコードが表示されます。ボットの鍵は、現在のホストのいずれかから引き渡されます。",
+      "submit": "ホストを追加",
+      "submitting": "追加中…",
+      "failed": "ホストを追加できませんでした。"
+    },
+    "detail": {
+      "hostsHeading": "ホスト",
+      "hostsDescription": "このボットが動作するマシンです。各マシンがボットの鍵を保持し、ボットが受信したものを読めます。",
+      "hostsEmpty": "このボットにはホストがありません。",
+      "lastSeen": "最終確認：{{time}}",
+      "neverSeen": "まだ確認されていません",
+      "addHost": "ホストを追加",
+      "recoveryNote": "すべてのホストを失うと、ボットは復旧できません。削除して新しく作成してください。",
+      "revoke": "取り消し",
+      "revokeConfirm": "<name>{{host}}</name> を取り消しますか？",
+      "revokeConsequence": "そのマシンではボットが動作しなくなります。ほかのホストでは引き続き動作します。",
+      "revokeLastConsequence": "これはこのボットの唯一のホストです。取り消すとボットは復旧できません。削除して新しく作成してください。",
+      "revokeSubmit": "ホストを取り消す",
+      "revoking": "取り消し中…",
+      "revokeFailed": "ホストを取り消せませんでした。",
+      "deleteHeading": "このボットを削除",
+      "deleteDescription": "ボットはグループから外れ、すべてのホストで停止します。",
+      "delete": "ボットを削除"
+    },
+    "delete": {
+      "pageTitle": "ボットを削除",
+      "confirm": "<strong>{{name}}</strong> を削除しますか？",
+      "consequence": "ボットはグループから外れ、すべてのホストで停止します。この操作は元に戻せません。",
+      "submit": "ボットを削除",
+      "submitting": "削除中…",
+      "failed": "ボットを削除できませんでした。"
+    },
+    "errors": {
+      "codeMismatch": "コードが一致しません。ボットのマシンでもう一度確認して入力してください。",
+      "capReached": "このグループのボットは上限に達しています。追加するには 1 つ削除してください。",
+      "requestExpired": "コードの有効期限が切れました。コマンドを再実行して新しいコードを取得してください。"
+    },
     "app": {
-      "loadFailed": "このボットのAppを読み込めませんでした。",
-      "noApp": "ホストがまだAppを提示していません。ボットをAppと一緒に起動すると、ここに表示されます。",
+      "loadFailed": "このボットのアプリを読み込めませんでした。",
+      "noApp": "ホストがまだアプリを提示していません。ボットをアプリと一緒に起動すると、ここに表示されます。",
       "notice": {
         "title": "このボットは動作していません",
         "waiting": "あなたの承認を待っています。"
       },
       "reasons": {
-        "not_approved": "まだAppが承認されていません。",
+        "not_approved": "まだアプリが承認されていません。",
         "hash_mismatch": "ホストが承認されていないビルドを実行しています。",
         "developer_key_mismatch": "ビルドが承認されていない開発者キーで署名されています。",
         "build_widens": "新しいビルドが承認した範囲を超える権限を求めています。",
@@ -244,16 +314,16 @@
         "bad_signature": "承認の署名を検証できません。",
         "transparency_alarm": "承認した管理者の鍵が公開鍵ログと一致しません。",
         "not_admin": "このグループの管理者ではない人が承認しました。",
-        "manifest_mismatch": "Appが承認されたものと一致しません。",
-        "widened_grants": "承認がAppの求める以上の権限を与えています。",
+        "manifest_mismatch": "アプリが承認されたものと一致しません。",
+        "widened_grants": "承認がアプリの求める以上の権限を与えています。",
         "rolled_back": "新しい承認の代わりに古い承認が戻されました。",
         "bad_build_signature": "ビルドの開発者署名を検証できません。",
-        "artifact_unavailable": "ホストがAppを読み込めませんでした。",
+        "artifact_unavailable": "ホストがアプリを読み込めませんでした。",
         "artifact_rolled_back": "そのマシンが、ボットがすでに実行したものより古いバージョンを提示したため、ボットは拒否し続けます。"
       },
-      "approvedHeading": "承認済みのApp",
+      "approvedHeading": "承認済みのアプリ",
       "version": "バージョン {{version}}",
-      "appHash": "Appハッシュ",
+      "appHash": "アプリのハッシュ",
       "developerKey": "開発者キー",
       "source": "入手元",
       "approvedBy": "{{name}} が {{date}} に承認",
@@ -298,7 +368,7 @@
       "anyChannel": "あなたが選ぶ任意のチャンネル",
       "grants": {
         "heading": "アクセス",
-        "description": "不要な権限は外してください。Appが求める以上の権限を得ることはありません。",
+        "description": "不要な権限は外してください。アプリが求める以上の権限を得ることはありません。",
         "channels": "読み取るチャンネル",
         "noChannels": "このグループには求められているチャンネルがありません。",
         "history": "読み取れる履歴の日数（0〜{{max}}）",
@@ -332,8 +402,8 @@
         "schedule_decreased": "スケジュール {{value}} の実行が減ります：{{next}}ごと（以前は{{previous}}ごと）"
       },
       "pending": {
-        "firstHeading": "このAppを承認",
-        "firstLead": "ボットのホストがこのAppを提示しています。管理者が承認するまで何も動作しません。",
+        "firstHeading": "このアプリを承認",
+        "firstLead": "ボットのホストがこのアプリを提示しています。管理者が承認するまで何も動作しません。",
         "updateHeading": "更新が待機中です",
         "updateLead": "ホストが新しいビルドを提示しています。承認する前に変更点を確認してください。",
         "nothingNew": "新しく求めるものはありません。",
@@ -353,7 +423,7 @@
       },
       "errors": {
         "stale": "別の管理者がたった今このボットを承認しました。もう一度確認してから承認してください。",
-        "changed": "このページを開いてからAppが変わりました。もう一度確認してから承認してください。",
+        "changed": "このページを開いてからアプリが変わりました。もう一度確認してから承認してください。",
         "failed": "承認を保存できませんでした。"
       },
       "commandKinds": {
@@ -362,5 +432,40 @@
       },
       "runningAutoUpdated": "バージョン {{version}} を実行中（承認済みの入手元から自動更新）"
     }
+  },
+  "categories": {
+    "newCategory": "新規カテゴリ",
+    "newChannel": "新規チャンネル",
+    "nameLabel": "カテゴリ名",
+    "namePlaceholder": "カテゴリ名",
+    "create": "作成",
+    "creating": "作成中…",
+    "rename": "名前を変更",
+    "renaming": "保存中…",
+    "renameCategory": "カテゴリ名を変更",
+    "deleteCategory": "カテゴリを削除",
+    "deleteQuestion": "{{name}} を削除しますか？",
+    "deleteConsequence_other": "{{count}} 個のチャンネルはグループの一番上に移動します。",
+    "deleteConsequenceEmpty": "このカテゴリにチャンネルはありません。",
+    "delete": "削除",
+    "deleting": "削除中…",
+    "expand": "{{name}} を展開",
+    "collapse": "{{name}} を折りたたむ",
+    "options": "{{name}} のオプション",
+    "newChannelIn": "{{name}} に新規チャンネル",
+    "createIn": "{{name}} の一番下に追加されます。",
+    "addToGroup": "{{name}} に追加",
+    "unread_other": "{{name}}、未読 {{count}} 件",
+    "move": "{{name}} を移動",
+    "moveUp": "上へ移動",
+    "moveDown": "下へ移動",
+    "edit": "編集",
+    "editChannels": "チャンネルを編集",
+    "done": "完了",
+    "editHint": "ハンドルをドラッグして並べ替えます。チャンネルはどのカテゴリにも入れられます。",
+    "createFailed": "カテゴリを作成できませんでした。",
+    "renameFailed": "カテゴリ名を変更できませんでした。",
+    "deleteFailed": "カテゴリを削除できませんでした。",
+    "moveFailed": "移動できませんでした。リストは元に戻りました。"
   }
 }

@@ -21,7 +21,7 @@ const FLOOR: &str = r#"{"v":1,"minimum":{"macos":"1.17.0","android-play":"1.0.21
 /// A database with the schema: `request-otp` writes the mailbox's limits.
 async fn schema_db(file: &str) -> common::TempDb {
     let db = common::TempDb::open(file).await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap())
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap())
         .await
         .expect("schema");
     db
@@ -129,6 +129,10 @@ async fn gets_are_exempt_and_the_mirror_is_served() {
     for path in ["/health", "/version"] {
         assert_eq!(call(&st, get(path, old)).await.0, StatusCode::OK, "{path}");
     }
+    // #2253: /version reports the hash of the non-secret config this process started with.
+    let (_, version) = call(&st, get("/version", old)).await;
+    let version: serde_json::Value = serde_json::from_slice(&version).unwrap();
+    assert_eq!(version["config_hash"], pollis_delivery::config_hash::running());
     // The operator routes answer as they always do (404: no token configured), never 426.
     for path in ["/v1/ops/errors", "/v1/config", "/v1/retention/metrics"] {
         assert_ne!(call(&st, get(path, old)).await.0, StatusCode::UPGRADE_REQUIRED, "{path}");

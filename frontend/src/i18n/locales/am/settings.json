@@ -281,6 +281,7 @@
     "mediaScreenShare": "ስክሪን ማጋራት",
     "revokeMediaOnExitLabel": "Pollis ሲዘጋ የሲስተም ፈቃዶችን ሻር",
     "revokeMediaOnExitDescription": "ሲበራ Pollis ሲዘጋ የተቀመጡትን የካሜራ / ማይክሮፎን / ስክሪን ፈቃዶቹን ያጸዳል፣ ስለዚህ ስርዓተ ክወናው በሚቀጥለው ጊዜ እንደገና ይጠይቃል።",
+    "revokeNowQuestion": "የካሜራ፣ የማይክሮፎን እና የስክሪን መዳረሻን አሁን ይሻሩ?",
     "revokeNowNote": "ይህ የPollisን የተቀመጡ ፈቃዶች ያጸዳል።",
     "revokeNowConfirm": "አረጋግጥ",
     "revokeNowButton": "አሁን ሻር",

@@ -6,11 +6,11 @@
       "title": "Se connecter"
     },
     "emergencyKit": {
-      "ackLabel": "J'ai enregistré ma clé secrète",
-      "ackText": "J'ai enregistré ma clé secrète en lieu sûr.",
+      "ackLabel": "J'ai enregistré ma Clé secrète",
+      "ackText": "J'ai enregistré ma Clé secrète en lieu sûr.",
       "copyFailed": "Échec de la copie",
       "intro": "Si vous perdez cet appareil, cette clé vous permet de vous connecter sur un nouveau. Nous ne pouvons pas la récupérer pour vous : notez-la ou gardez-la dans un gestionnaire de mots de passe.",
-      "title": "Enregistrez votre clé secrète",
+      "title": "Enregistrez votre Clé secrète",
       "warning": "Toute personne qui a cette clé peut se connecter à votre place."
     },
     "enrollment": {
@@ -21,12 +21,12 @@
       "pollingIntro": "Sur un appareil déjà connecté, ouvrez Moi → Sécurité et approuvez la demande avec le code ci-dessous.",
       "pollingTitle": "Approuvez sur votre autre appareil",
       "recover": "Récupérer",
-      "recoveryIntro": "Collez la clé secrète que vous avez enregistrée lors de votre inscription. Elle ressemble à une longue suite de lettres et de chiffres.",
+      "recoveryIntro": "Collez la Clé secrète que vous avez enregistrée lors de votre inscription. Elle ressemble à une longue suite de lettres et de chiffres.",
       "recoveryKeyLabel": "Clé secrète",
-      "recoveryTitle": "Saisir la clé secrète",
+      "recoveryTitle": "Saisir la Clé secrète",
       "rejected": "L'autre appareil a refusé cette demande.",
       "starting": "Démarrage…",
-      "useRecoveryKey": "Utiliser la clé secrète",
+      "useRecoveryKey": "Utiliser la Clé secrète",
       "verificationCode": "Code de vérification",
       "waitFailed": "Impossible de vérifier l'approbation. Vérifiez votre connexion, puis réessayez.",
       "waiting": "En attente d'approbation…"
@@ -55,7 +55,7 @@
     },
     "pin": {
       "createIntro": "Ce code PIN déverrouille Pollis sur cet appareil. Il ne quitte jamais l'appareil.",
-      "createTitle": "Nouveau code PIN",
+      "createTitle": "Code PIN du nouvel appareil",
       "invalidPin": "Code PIN invalide.",
       "noActiveUser": "Aucun utilisateur actif. Reconnectez-vous.",
       "progress": "{{entered}} chiffres saisis sur {{total}}",
@@ -106,6 +106,7 @@
     "loadFailed": "Impossible de charger les conversations.",
     "loading": "Chargement des conversations…",
     "wantsToMessage": "souhaite vous écrire",
+    "wantsToMessageA11y": "{{name}} souhaite vous écrire",
     "newMessage": "Nouveau message",
     "searchLabel": "Rechercher des conversations",
     "requests": "Demandes de message",
@@ -191,9 +192,12 @@
       "joined": "a rejoint le {{date}}",
       "makeAdmin": "Nommer admin",
       "removeAdmin": "Retirer le rôle admin",
+      "makeAdminA11y": "Nommer {{handle}} admin",
+      "removeAdminA11y": "Retirer le rôle admin à {{handle}}",
       "roleOwner": "Propriétaire",
       "roleAdmin": "Admin",
-      "removeLabel": "Retirer {{name}} du groupe"
+      "removeLabel": "Retirer {{name}} du groupe",
+      "resetAliasA11y": "Réinitialiser l'alias de {{handle}}"
     },
     "new": {
       "blurb": "Seuls les membres voient les détails du groupe.",
@@ -204,8 +208,8 @@
       "submit": "Créer le groupe"
     },
     "requests": {
-      "approveLabel": "Approuver la demande",
-      "declineLabel": "Refuser la demande",
+      "approveA11y": "Approuver la demande de {{handle}}",
+      "declineA11y": "Refuser la demande de {{handle}}",
       "pendingSection": "Demandes en attente",
       "processFailed": "Impossible de traiter la demande.",
       "requested": "demandé le {{date}}",
@@ -239,14 +243,14 @@
       "channelUnread_other": "{{name}}, {{count}} non lus"
     },
     "newChannel": {
-      "title": "Nouveau salon",
-      "nameLabel": "Nom du salon",
-      "submit": "Créer le salon"
+      "title": "Nouveau canal",
+      "nameLabel": "Nom du canal",
+      "submit": "Créer le canal"
     }
   },
   "groups": {
-    "acceptInviteLabel": "Accepter l'invitation",
-    "declineInviteLabel": "Refuser l'invitation",
+    "acceptInviteA11y": "Accepter l'invitation à {{group}}",
+    "declineInviteA11y": "Refuser l'invitation à {{group}}",
     "loading": "Chargement des groupes…",
     "pendingInvites": "Invitations en attente",
     "title": "Groupes",
@@ -267,14 +271,17 @@
   "invite": {
     "backToPollis": "Retour à Pollis",
     "checking": "Vérification de votre invitation…",
+    "confirm": "En rejoignant ce groupe, vous partagez votre nom d'utilisateur et l'identité de votre appareil avec tous ses membres. Ne rejoignez que via un lien de confiance.",
+    "confirmTitle": "Rejoindre ce groupe ?",
+    "confirmTitleNamed": "Rejoindre {{name}} ?",
+    "join": "Rejoindre le groupe",
+    "joining": "Adhésion…",
     "failed": "Ce lien d'invitation ne fonctionne plus. Demandez-en un nouveau.",
     "groupInvite": "Invitation de groupe",
     "locked": "Déverrouillez d'abord Pollis, puis rouvrez le lien d'invitation.",
     "openPollis": "Ouvrir Pollis",
     "signedOut": "Connectez-vous d'abord à Pollis, puis rouvrez le lien d'invitation.",
-    "title": "Invitation",
-    "confirmTitle": "Rejoindre ce groupe ?",
-    "confirmTitleNamed": "Rejoindre {{name}} ?"
+    "title": "Invitation"
   },
   "language": {
     "restartRequired": "Redémarrez Pollis pour changer le sens de la mise en page."
@@ -290,7 +297,7 @@
   "media": {
     "audioPosition": "{{current}} sur {{total}}",
     "audioProgress": "Position de lecture",
-    "fileHint": "Utilisez Partager pour ouvrir ce fichier dans une autre app.",
+    "fileHint": "Utilisez Partager pour ouvrir ce fichier dans une autre application.",
     "openSettings": "Ouvrir les réglages",
     "pause": "Pause",
     "play": "Lire",
@@ -311,6 +318,11 @@
   "permalink": {
     "opening": "Ouverture du message…",
     "title": "Lien vers le message"
+  },
+  "pins": {
+    "openA11y": "Affiche le message dans la conversation",
+    "rowLabel": "{{author}}, {{when}} : {{text}}",
+    "unpinA11y": "Désépingler le message de {{author}}"
   },
   "push": {
     "channelMessages": "Messages",
@@ -347,12 +359,15 @@
       "blockedOn": "bloqué le {{date}}",
       "title": "Bloqués",
       "unblock": "Débloquer",
+      "unblockLabel": "Débloquer @{{handle}}",
       "unblockFailed": "Impossible de débloquer."
     },
     "changeEmail": {
       "confirm": "Confirmer",
-      "enterCodeIntro": "Saisissez le code que nous avons envoyé à {{email}}.",
-      "enterEmailIntro": "Saisissez le nouvel e-mail. Nous vous enverrons un code à 6 chiffres pour confirmer qu'il vous appartient.",
+      "currentCodeLabel": "Code envoyé à {{email}}",
+      "enterCodeIntro": "Saisissez le code que nous avons envoyé à {{email}}, ainsi que celui envoyé à l'adresse que vous quittez. Le changement doit être approuvé depuis l'adresse à laquelle appartient le compte.",
+      "enterEmailIntro": "Saisissez le nouvel e-mail. Nous y enverrons un code à 6 chiffres, et un autre à votre adresse actuelle pour approuver le changement.",
+      "newCodeLabel": "Code envoyé à {{email}}",
       "title": "Changer d'e-mail",
       "useDifferentEmail": "Utiliser un autre e-mail",
       "sendCode": "Envoyer le code"
@@ -459,6 +474,8 @@
       "pairIntro": "Un nouvel appareil souhaite s'associer à votre compte.",
       "reject": "Refuser",
       "rejectA11y": "Refuser l'enrôlement",
+      "revokeA11y": "Révoquer {{name}}",
+      "revokeArmedA11y": "Confirmer : révoquer {{name}}",
       "safetyHeading": "Sécurité",
       "thisDevice": "{{name}} · cet appareil",
       "blockedUsers": "Utilisateurs bloqués",
@@ -531,8 +548,111 @@
     "unblockUser": "Débloquer l'utilisateur",
     "verified": "◆ Vérifié"
   },
+  "vault": {
+    "rowSub": "Notes et fichiers privés, rien que pour vous",
+    "sheetTitle": "Entrée du coffre",
+    "loadFailed": "Impossible de charger votre coffre.",
+    "saveFailed": "Impossible d'enregistrer dans votre coffre. Votre brouillon a été remis dans la zone de saisie.",
+    "saveFailedOffline": "Impossible de joindre Pollis pour l'enregistrer. Votre brouillon a été remis dans la zone de saisie — vérifiez votre connexion et réessayez.",
+    "saveFailedTooLarge": "Un fichier est trop volumineux pour votre coffre. Votre brouillon a été remis dans la zone de saisie — retirez-le et renvoyez.",
+    "retry": "Réessayer"
+  },
   "reactions": {
     "pillHint": "Appui long pour voir qui a réagi"
+  },
+  "historyTransfer": {
+    "offer": {
+      "title": "Copier votre historique de messages",
+      "body": "Copier votre historique de messages depuis {{device}} ? Vos anciens messages apparaîtront aussi sur cet appareil.",
+      "pickBody": "Copier votre historique de messages depuis l'un de vos autres appareils ? Vos anciens messages apparaîtront aussi sur cet appareil.",
+      "pickHeading": "Copier depuis",
+      "copy": "Copier l'historique",
+      "notNow": "Pas maintenant",
+      "continue": "Continuer vers Pollis",
+      "continueHint": "La copie se poursuit tant que Pollis est ouvert. Vous pouvez la suivre dans Paramètres → Sécurité.",
+      "loading": "Recherche de vos autres appareils…"
+    },
+    "picker": {
+      "title": "Copier l'historique des messages",
+      "intro": "Choisissez l'un de vos autres appareils depuis lequel copier votre historique de messages. Vous l'approuverez sur cet appareil.",
+      "heading": "Vos appareils",
+      "online": "En ligne",
+      "lastActive": "Actif {{when}}",
+      "neverActive": "Pas vu récemment",
+      "unsupported": "Mettez à jour Pollis sur cet appareil",
+      "loadFailed": "Impossible de charger vos appareils.",
+      "requestFailed": "Impossible d'envoyer la demande. Réessayez.",
+      "requesting": "Demande à {{device}}…",
+      "copyAgain": "Copier depuis un autre appareil"
+    },
+    "status": {
+      "waitingTitle": "Approuvez sur {{device}}",
+      "waitingBody": "Ouvrez Pollis sur {{device}} et approuvez la demande.",
+      "waitingSourceTitle": "En attente de {{device}}",
+      "waitingSourceBody": "{{device}} va commencer à recevoir votre historique de messages dans un instant.",
+      "receivingTitle": "Copie de l'historique des messages",
+      "receivingBody": "Depuis {{device}}. Gardez Pollis ouvert sur les deux appareils.",
+      "sendingTitle": "Envoi de l'historique des messages",
+      "sendingBody": "Vers {{device}}. Gardez Pollis ouvert sur les deux appareils.",
+      "rows_one": "{{count}} message copié",
+      "rows_other": "{{count}} messages copiés",
+      "chunks_one": "{{count}} lot",
+      "chunks_other": "{{count}} lots",
+      "pausedTitle": "En pause",
+      "pausedBody": "En attente de {{device}} — gardez Pollis ouvert sur les deux.",
+      "doneTitle": "Historique des messages copié",
+      "doneBody_one": "{{count}} message copié.",
+      "doneBody_other": "{{count}} messages copiés.",
+      "sentTitle": "Historique des messages envoyé",
+      "sentBody_one": "{{count}} message envoyé à {{device}}.",
+      "sentBody_other": "{{count}} messages envoyés à {{device}}.",
+      "deferred_one": "{{count}} conversation n'était pas encore prête — réessayez plus tard.",
+      "deferred_other": "{{count}} conversations n'étaient pas encore prêtes — réessayez plus tard.",
+      "declinedTitle": "Refusé sur {{device}}",
+      "declinedBody": "Rien n'a été copié.",
+      "cancelledTitle": "Copie annulée",
+      "cancelledBody": "Les messages déjà copiés restent sur cet appareil.",
+      "expiredTitle": "Demande expirée",
+      "expiredBody": "{{device}} ne l'a pas approuvée à temps.",
+      "failedTitle": "Échec de la copie",
+      "failedBody": "Une erreur s'est produite. Les messages déjà copiés restent sur cet appareil.",
+      "cancel": "Annuler",
+      "cancelling": "Annulation…",
+      "resume": "Reprendre",
+      "retry": "Réessayer",
+      "done": "Terminé",
+      "actionFailed": "Ça n'a pas fonctionné. Réessayez."
+    },
+    "approve": {
+      "title": "Copier l'historique des messages",
+      "body": "{{device}} (ajouté le {{date}}) souhaite copier votre historique de messages. Il pourra lire tous vos anciens messages.",
+      "bodyNoDate": "{{device}} souhaite copier votre historique de messages. Il pourra lire tous vos anciens messages.",
+      "pinPrompt": "Saisissez votre PIN pour approuver.",
+      "approve": "Approuver",
+      "approving": "Approbation…",
+      "decline": "Refuser",
+      "declining": "Refus…",
+      "gone": "Cette demande n'est plus en attente.",
+      "loading": "Chargement de la demande…",
+      "unknownDevice": "Votre autre appareil"
+    },
+    "security": {
+      "row": "Copier l'historique des messages",
+      "rowSub": "Depuis un autre de vos appareils",
+      "rowActive": "Copie depuis {{device}}…",
+      "rowSending": "Envoi vers {{device}}…",
+      "rowPaused": "En pause — ouvrez Pollis sur {{device}}",
+      "pendingRow": "{{device}} demande votre historique de messages",
+      "pendingRowSub": "Examiner la demande"
+    },
+    "events": {
+      "approvedHeading": "Historique des messages partagé",
+      "approvedDetail": "Vous avez autorisé {{device}} à copier votre historique de messages",
+      "approvedDetailUnknown": "Vous avez autorisé un autre appareil à copier votre historique de messages",
+      "completedHeading": "Historique des messages copié",
+      "completedDetail": "Copié entre ce compte et {{device}}",
+      "completedDetailUnknown": "Copié entre deux de vos appareils"
+    }
   },
   "biometric": {
     "methodIos": "Face ID ou Touch ID",
@@ -557,7 +677,7 @@
     "camera": "Pollis a besoin de l'appareil photo pour scanner les codes QR de connexion de vos autres appareils et prendre votre photo de profil.",
     "photoLibrary": "Pollis a besoin d'accéder à vos photos pour que vous puissiez joindre des images à vos messages, choisir votre photo de profil et ajouter des emoji personnalisés à un groupe.",
     "photoLibraryAdd": "Pollis enregistre dans vos photos les photos et vidéos que vous choisissez.",
-    "faceId": "Pollis utilise Face ID pour déverrouiller l'app à la place de votre code PIN, uniquement si vous l'activez."
+    "faceId": "Pollis utilise Face ID pour déverrouiller l'application à la place de votre code PIN, uniquement si vous l'activez."
   },
   "bots": {
     "title": "Bots",
@@ -616,7 +736,7 @@
       "notRunning": "Ce bot ne fonctionne pas : {{reason}}",
       "reasons": {
         "malformed": "son enregistrement d'approbation est illisible",
-        "wrong_kind": "son approbation concerne un autre type de build",
+        "wrong_kind": "son approbation concerne un autre type de version",
         "wrong_installation": "son approbation appartient à un autre bot ou groupe",
         "approver_not_in_group": "l'admin qui l'a approuvée n'est plus dans ce groupe",
         "uncertified_approver": "l'appareil qui l'a approuvée n'est pas certifié",
@@ -626,7 +746,7 @@
         "manifest_mismatch": "le manifeste de l'App ne correspond pas à son approbation",
         "widened_grants": "son approbation autorise plus que ce que l'App demande",
         "rolled_back": "une ancienne approbation a été rejouée",
-        "bad_build_signature": "le build n'est pas signé par la clé de développeur approuvée",
+        "bad_build_signature": "la version n'est pas signée par la clé de développeur approuvée",
         "artifact_unavailable": "les fichiers de l'App n'ont pas pu être lus",
         "artifact_rolled_back": "la machine a proposé une version plus ancienne qu'une que le bot a déjà exécutée, et le bot continue de la refuser"
       },
@@ -636,15 +756,15 @@
       "developerKeyLabel": "Clé de développeur",
       "sourceLabel": "Source",
       "approvedBy": "Approuvée par {{name}} le {{date}} · enregistrement {{seq}}",
-      "devMark": "Build de développement",
+      "devMark": "Version de développement",
       "noEgressMark": "Ne peut pas envoyer de données hors de ce groupe",
       "autoUpdateMark": "Les mises à jour s'approuvent seules",
       "canDoHeading": "Ce qu'elle peut faire",
       "listSeparator": ", ",
       "plain": {
         "reads": "Lit {{channels}}, {{history}}",
-        "readsNothing": "Ne lit aucun salon",
-        "everyChannel": "tous les salons",
+        "readsNothing": "Ne lit aucun canal",
+        "everyChannel": "tous les canaux",
         "history_one": "le dernier jour ({{count}})",
         "history_other": "les {{count}} derniers jours",
         "historyNone": "aucun message antérieur",
@@ -682,8 +802,8 @@
       },
       "grantsHeading": "Ce que vous autorisez",
       "grantsHint": "Vous pouvez autoriser moins que ce que l'App demande, jamais plus.",
-      "noChannels": "Elle ne demande aucun salon de ce groupe.",
-      "channelsLabel": "Salons",
+      "noChannels": "Elle ne demande aucun canal de ce groupe.",
+      "channelsLabel": "Canaux",
       "historyLabel": "Jours de messages antérieurs qu'elle peut lire (0 à {{max}})",
       "egressLabel": "Peut envoyer des données à",
       "save": "Enregistrer",
@@ -713,7 +833,7 @@
         "commandAdded": "Ajoute la commande {{value}}",
         "commandRemoved": "Ne propose plus {{value}}",
         "commandToRequest": "{{value}} devient une requête privée",
-        "commandToPosted": "{{value}} publie désormais dans le salon",
+        "commandToPosted": "{{value}} publie désormais dans le canal",
         "scheduleAdded": "S'exécute selon un nouvel horaire : {{value}}",
         "scheduleRemoved": "Ne s'exécute plus selon l'horaire {{value}}",
         "scheduleChanged": "Exécute {{value}} toutes les {{every}} (avant : toutes les {{was}})",
@@ -724,9 +844,9 @@
       "approving": "Approbation…",
       "dev": {
         "label": "Installation de développement",
-        "hint": "Exécute tout build signé par cette clé de développeur qui ne demande pas plus que ce que vous avez approuvé.",
+        "hint": "Exécute toute version signée par cette clé de développeur qui ne demande pas plus que ce que vous avez approuvé.",
         "key": "Clé {{key}}",
-        "noKey": "Lancez `pollis-bot app sign` pour proposer une clé de développeur."
+        "noKey": "Signez la version avec `pollis-bot app sign` sur l'hôte du bot pour proposer une clé de développeur."
       },
       "errors": {
         "stale": "Un autre admin vient d'approuver ce bot. Vérifiez à nouveau avant d'approuver.",
@@ -736,5 +856,58 @@
       "runningAuto": "Exécute la version {{version}}, mise à jour automatiquement depuis la source approuvée",
       "runningHashLabel": "Empreinte de l'App en cours"
     }
+  },
+  "share": {
+    "title": "Envoyer à",
+    "cancel": "Annuler",
+    "send": "Envoyer",
+    "sending": "Envoi…",
+    "done": "Terminé",
+    "search": "Rechercher des discussions",
+    "messagePlaceholder": "Ajouter un message",
+    "noChats": "Aucune discussion pour l'instant",
+    "noMatches": "Aucune discussion ne correspond",
+    "loading": "Chargement de vos discussions…",
+    "loadFailed": "Impossible de charger vos discussions.",
+    "retry": "Réessayer",
+    "maxTargets": "Vous pouvez envoyer à 5 discussions maximum à la fois.",
+    "selected_one": "{{count}} discussion sélectionnée",
+    "selected_other": "{{count}} discussions sélectionnées",
+    "channelIn": "dans {{group}}",
+    "preparing": "Préparation…",
+    "itemPhoto": "Photo",
+    "itemVideo": "Vidéo",
+    "itemFile": "Fichier",
+    "itemLink": "Lien",
+    "itemText": "Texte",
+    "items_one": "{{count}} élément",
+    "items_other": "{{count}} éléments",
+    "tooLarge": "{{name}} dépasse 100 Mo et ne peut donc pas être envoyé.",
+    "tooMany": "Vous pouvez envoyer 10 éléments maximum à la fois.",
+    "nothingToSend": "Il n'y a rien ici que Pollis puisse envoyer.",
+    "sent": "Envoyé",
+    "queued": "Pollis terminera l'envoi.",
+    "rejected": "Non envoyé",
+    "sendFailed": "Échec de l'envoi. Vérifiez votre connexion et réessayez.",
+    "signedOutTitle": "Connectez-vous d'abord à Pollis",
+    "signedOutBody": "Ouvrez Pollis et connectez-vous, puis partagez à nouveau.",
+    "lockedOutTitle": "Ouvrez Pollis pour continuer",
+    "lockedOutBody": "Trop de codes PIN incorrects. Récupérez votre compte avec votre Clé secrète dans Pollis.",
+    "openAppTitle": "Ouvrez d'abord Pollis",
+    "openAppBody": "Pollis doit terminer une mise à jour. Ouvrez-le une fois, puis partagez à nouveau.",
+    "pinHeadline": "Saisissez le code PIN",
+    "pinSubline": "Déverrouillez Pollis pour choisir une discussion.",
+    "unlocking": "Déverrouillage…",
+    "pinIncorrect_one": "Code PIN incorrect. Il vous reste {{count}} tentative.",
+    "pinIncorrect_other": "Code PIN incorrect. Il vous reste {{count}} tentatives.",
+    "useBiometric": "Utiliser Face ID ou Touch ID",
+    "biometricReason": "Déverrouiller Pollis",
+    "biometricChanged": "Les réglages de Face ID ou Touch ID ont changé. Saisissez votre code PIN.",
+    "vault": "Coffre",
+    "vaultSub": "Vous seul",
+    "unreadable": "Certains éléments n'ont pas pu être ouverts et ont été ignorés."
+  },
+  "a11y": {
+    "listSeparator": ", "
   }
 }

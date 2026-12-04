@@ -20,6 +20,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-uti
 # client's own TLS to the real service, which the relay never terminates.
 quinn = { version = "0.11", default-features = false, features = ["ring", "runtime-tokio", "rustls"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging"] }
+# The one rustls provider: ring + hybrid X25519MLKEM768 (#2310).
+pollis-tls = { path = "../pollis-tls" }
 # Self-signed relay QUIC identity (v0). Test certs are also generated in-test.
 # ring backend to avoid dragging in aws-lc-rs' C toolchain requirement.
 rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
@@ -61,7 +63,7 @@ serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 # Shared HTTP client helper: socks5h:// (proxy-side DNS) points every caller at
 # the loopback shim; rustls-tls so the inner TLS terminates at the real host.
-reqwest = { version = "0.12", default-features = false, features = ["socks", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["socks", "rustls-tls", "http2"] }
 # The ONION layer (v1, #813): one TLS 1.3 session per hop, nested, running over
 # the byte pipe the previous hop spliced. Reuses the same rustls stack and the
 # same pinned-leaf verifier as the outer QUIC hop, so a layer's authentication

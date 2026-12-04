@@ -16,7 +16,7 @@ The `mobile/` directory is **NOT** a pnpm workspace member. It is a standalone E
 - `mobile/pnpm-lock.yaml` is independent of the root lock.
 - **Use pnpm 10.25.0 here, the version CI uses.** The root `packageManager: pnpm@10.25.0` does not apply under `--ignore-workspace`, so a bare `pnpm` in `mobile/` runs whatever is on `PATH` — Homebrew's is 12.x, which rewrites the lockfile differently from CI and makes `--frozen-lockfile` fail there. Install with `npx -y pnpm@10.25.0 install --ignore-workspace` (or a corepack-pinned pnpm).
 - If Expo complains about missing packages, first check that `node_modules` is inside `mobile/` and not at the repo root.
-- `patches/` holds pnpm patches, registered in `package.json` → `pnpm.patchedDependencies` (not a `mobile/pnpm-workspace.yaml`, which would make `mobile/` look like a workspace root). Today there are two: `decode-uri-component@0.2.2`, which backports 0.5.1's linear decoder (GHSA-vcc3-ghjq-m6fr, GHSA-qr28-fpjm-wq7f) because every `pollis://` link runs through it and 0.5.x is ESM-only (#1296; `tests/deep-link-decode.test.ts`, which also diffs it against 0.5.1 itself, installed as the `decode-uri-component-upstream` devDependency). Drop both once expo-router stops pulling query-string 7. And `react-native-keyboard-controller@1.21.9`, which replays a keyboard hide the library never reported to JS — on Android one applied without an animation, on iOS one after the app returns to the foreground or a stray KVO "interactive" move (#1641, see "Keyboard" below; `tests/keyboard.test.ts`). It is native, so it reaches phones only with a store build, and a keyboard-controller bump must carry it forward or drop it once upstream does the same. `pnpm.overrides` raises vulnerable transitive build-time deps to a patched floor inside the parent's major (today `node-forge`, via the Expo CLI); drop an entry once the parent's own range excludes the bad versions. Make or change a patch with `pnpm patch <pkg>@<ver> --ignore-workspace`, then `pnpm patch-commit <dir> --ignore-workspace` and `pnpm install --ignore-workspace` (which writes the lockfile's `patchedDependencies` hash).
+- `patches/` holds pnpm patches, registered in `package.json` → `pnpm.patchedDependencies` (not a `mobile/pnpm-workspace.yaml`, which would make `mobile/` look like a workspace root). Today there are two: `decode-uri-component@0.2.2`, which backports 0.5.1's linear decoder (GHSA-vcc3-ghjq-m6fr, GHSA-qr28-fpjm-wq7f) because every `pollis://` link runs through it and 0.5.x is ESM-only (#1296; `tests/deep-link-decode.test.ts`, which also diffs it against 0.5.1 itself, installed as the `decode-uri-component-upstream` devDependency). Drop both once expo-router stops pulling query-string 7. And `react-native-keyboard-controller@1.21.9`, which replays a keyboard hide the library never reported to JS — on Android one applied without an animation, on iOS one after the app returns to the foreground or a stray KVO "interactive" move (#1641, see "Keyboard" below; `tests/keyboard.test.ts`). It is native, so it reaches phones only with a store build, and a keyboard-controller bump must carry it forward or drop it once upstream does the same. `pnpm.overrides` raises vulnerable transitive build-time deps to a patched floor inside the parent's major (today `node-forge`, `glob`, `minimatch`, `cross-spawn` and `ws` via the Expo CLI, Metro and RN's dev middleware, and `terser` via Metro's minifier — all Node-side tooling; none is in the app's JS bundle); drop an entry once the parent's own range excludes the bad versions. Make or change a patch with `pnpm patch <pkg>@<ver> --ignore-workspace`, then `pnpm patch-commit <dir> --ignore-workspace` and `pnpm install --ignore-workspace` (which writes the lockfile's `patchedDependencies` hash).
 - Mobile imports **no frontend TypeScript**. Generated data is copied across by its generator (`emojiData.ts`, `emoji/annotations/`). Two shared directories are reached through `watchFolders` in `metro.config.js`: the translation catalogues, `frontend/src/i18n/locales/` (see [Localization](#localization-i18n-1074)), and the repo-root `design/`: the colour source (see [Design tokens](#design-tokens)) and the message-formatting parser, `design/messageFormat.ts` (#2142); `.codesight/wiki/code-boundaries.md`. Do not widen that list.
 
 ## Stack
@@ -99,6 +99,13 @@ Rules that are easy to get wrong here:
   redesign. Where an uppercase string is genuinely needed (an acronym), use
   `upper(t(...))`, never `.toUpperCase()` on translated text
   (locale-invariant casing is wrong in Turkish and a no-op in Arabic).
+- **Never glue translated parts with English punctuation** (`` `${a}, ${b}` ``,
+  `.join(", ")`) in a spoken label or a visible list. An action on a target is
+  one translated template with a placeholder (`mobile:group.requests.approveA11y`,
+  "Approve request from {{handle}}"); descriptive parts go through `joinList`
+  (`i18n/list.ts`), which uses `mobile:a11y.listSeparator` ("، " in Arabic
+  script, "、" in Japanese). Hermes has no `Intl.ListFormat`, so the separator
+  is copy. `tests/list-join.test.ts` fails on a new glued literal.
 - **`Text` comes from `components/Text.tsx`, never from `react-native`**
   (#1941). It sets `lineBreakStrategyIOS="hangul-word"`, without which iOS
   breaks Korean lines between syllables inside a word; it only changes how
@@ -116,6 +123,12 @@ Rules that are easy to get wrong here:
   Yoga mirrors flex layout and `left/right` positioning on its own; what it
   cannot mirror is a glyph, so `components/icons.tsx` flips only the icons
   that encode direction (`back`, `fwd`, the arrows).
+- **Hermes has no `Intl.PluralRules` or `Intl.ListFormat`** (only Collator,
+  DateTimeFormat, NumberFormat). `i18n/pluralRules.ts` supplies `PluralRules`
+  from the CLDR rules of every catalogue language, installed in `i18n/index.ts`
+  before i18next initialises; without it i18next knows only `one`/`other`
+  (`tests/plural-rules.test.ts` checks each rule against Node's ICU). Never
+  call `Intl.ListFormat` or another missing `Intl` API.
 - **Emoji search is localized** through the CLDR annotations the generator
   emits under `components/emoji/annotations/` (#901); `useEmojiAnnotations`
   loads the active locale's table and English's. Only English is a module; every
@@ -137,7 +150,7 @@ iOS permission prompts come from `mobile:permissions.*`, written as
 helpers in `plugins/iosLocales.js`, also used by the push extension), and
 `tests/permission-strings.test.ts` keeps app.json's English plugin options
 equal to the `en` catalogue — change the copy in the catalogue and app.json
-together. Android's permission dialogs are the OS's own. Core PIN/lock errors
+together. Android's permission dialogs are the OS's own. Core errors (coded `core_error:` failures, PIN/lock text, DS refusal codes)
 are localized at the bridge (`i18n/coreErrors.ts`, a byte copy of desktop's;
 `tests/core-errors.test.ts`). Hardcoded JSX copy fails `scripts/i18n-check.mjs`
 (see `.codesight/wiki/i18n.md` → "Coverage").
@@ -626,7 +639,7 @@ puts `data`. What it shows:
 | ok, mode `full` | title = sender (group: "sender · conversation"), body = preview or a localised placeholder for `body_key`, `threadIdentifier` = conversation id, and a Messages-style communication notification with the app's letter avatar (a circle for the sender, a rounded square for a group) |
 | ok, mode `name` | the same title, body "Sent a message" |
 | ok, mode `none`, nothing new, or every item muted | localised "New message / You have a new message" |
-| `ok:false` (not logged in, lock busy, timeout, …), no App Group, `serviceExtensionTimeWillExpire` | the push exactly as it arrived |
+| `ok:false` (not logged in, lock busy, timeout, …), no App Group, `serviceExtensionTimeWillExpire` | the same localised "New message" (never the DS's English text as it arrived) |
 
 A muted item still gets the generic text, not silence: dropping a push needs
 Apple's `com.apple.developer.usernotifications.filtering` entitlement, which we
@@ -637,7 +650,7 @@ any. `userInfo` is never touched, so a tap routes by `h` exactly as before and
 #1508 still finds the notification by `data.h`. Rich content starts only
 after the first PIN unlock on a build that has the extension, because that
 unlock escrows the DB key for the extension (pollis-core). Until then the fetch
-fails and the push shows as it arrived. Strings come from
+fails and the localised generic text shows. Strings come from
 `mobile:push.*` in the shared catalogues (the same keys as the Android handler); the plugin writes
 `<lproj>/Localizable.strings` at prebuild, so the extension follows the iOS
 language, not the in-app choice.
@@ -745,8 +758,11 @@ work both extensions share is `plugins/iosExtensionTarget.js` (one embed phase h
   extension calls `pollis_share_suspend(20000)` inside `performExpiringActivity` (sends finish or
   park, `state.lock` released, database closed) and `pollis_share_resume` when it returns;
   `pollis_share_close` always runs before the request completes or is cancelled.
-- **Copy** is `mobile:share.*`, written per `.lproj` as Localizable.strings at prebuild
-  (plurals as `_one` / `_other`, picked in `ShareStrings.swift`).
+- **Copy** is `mobile:share.*`, written per `.lproj` as Localizable.strings at prebuild. Plural
+  families go to a Localizable.stringsdict beside it, keyed by the family name, carrying exactly
+  the language's CLDR categories (Arabic six, Russian four, Japanese `other`); `ShareStrings.plural`
+  formats with the strings language's locale, so iOS picks the form. A share plural may
+  interpolate only `{{count}}` (the plugin refuses anything else).
 - **Logs** are outcomes only, subsystem `com.pollis.ios.Share`.
 
 **Developer portal, once, before a store build carries it** (team `8JT3WH45NZ`):
@@ -781,8 +797,8 @@ generated `ios/Podfile` (`platform :ios`). The Rust side is
 `modules/pollis-native/ubrn.config.yaml`, which pins
 `IPHONEOS_DEPLOYMENT_TARGET="16.4"` via its ios `cargoExtras`
 (`cargo --config env.…`); the two must stay in lockstep. Without the Rust pin,
-rustc targets iOS 10.0 while cc-rs builds the
-vendored OpenSSL 3.5 + SQLCipher against the current SDK, and the
+rustc targets iOS 10.0 while cc-rs builds
+SQLCipher against the current SDK, and the
 `libpollis_core.dylib` link dies on `___chkstk_darwin` (a libSystem stub that
 only exists from iOS 12). It bites **only in release** — a debug link at 10.0
 succeeds — which is why it can sit latent until someone cuts a store build.
@@ -999,9 +1015,10 @@ afterwards targets only the binaries built afterwards.
 - **App** (`app.config.js`): `updates` is on only when the build sets
   `POLLIS_OTA=production` (store builds, the sideload APK workflow). Then it
   has the URL, `ON_LOAD`/`0`, the channel header `expo-channel-name:
-  production`, and `codeSigningCertificate: ./store/ota-code-signing.pem` +
-  `codeSigningMetadata {keyid: main, alg: rsa-v1_5-sha256}` — the app refuses
-  any unsigned or wrongly signed manifest or directive. **No per-install
+  production`, and the newest key in `store/ota-signing-keys.json` as
+  `codeSigningCertificate` + `codeSigningMetadata {keyid, alg: rsa-v1_5-sha256}`
+  (today `./store/ota-code-signing.pem`, keyid `main`; see "Keys") — the app
+  refuses any unsigned or wrongly signed manifest or directive. **No per-install
   identifier on update requests:** expo-updates puts a random per-install UUID
   in `EAS-Client-ID` on every manifest and asset request (and the last fatal
   JS error in `Expo-Fatal-Error`); `requestHeaders` overrides them with a
@@ -1136,20 +1153,54 @@ afterwards targets only the binaries built afterwards.
 
 ### Keys
 
-- **Private key**: generated once by the owner with
-  `scripts/generate-ota-signing-key.sh` (writes `~/.pollis/ota-signing/`,
-  refuses to overwrite, proves the pair, prints the next steps). It goes to
-  Doppler as `OTA_CODE_SIGNING_KEY`, synced **only** to the `ota-signing`
+- **Registry** (`store/ota-signing-keys.json`, #2306): every key, oldest first,
+  each with its `keyid`, certificate file, secret name and `firstVersion` (the
+  first app version built with it). A store build embeds the **last** key
+  (`app.config.js`); `ota-publish.ts` signs each runtime version with the key
+  the registry gives its recorded binaries' version (`signingKeyForRuntimeVersion`),
+  so `republish` and `rollback-to-embedded` for an old build keep using the old
+  key, and the new key never signs for a binary that does not trust it. `sign`
+  needs only the secrets of the keys its plan uses and proves each against its
+  certificate first. Ledger entries may carry `otaKeyId` (store-build.sh prints
+  `ota_key=`); it must match the registry. `tests/ota-keys.test.ts` pins all of it,
+  including that the signing job is handed exactly the registry's secrets.
+  The registry itself is outside the fingerprint (`fingerprint.config.js`
+  `ignorePaths`): the embedded certificate is hashed, and a key id never changes
+  without its certificate.
+- **Keys today**: `main`, RSA-2048, `store/ota-code-signing.pem`, secret
+  `OTA_CODE_SIGNING_KEY`, certificate valid to 2046 — every build up to 1.0.45;
+  `ota-2026`, RSA-4096, `store/ota-code-signing-ota-2026.pem`, secret
+  `OTA_CODE_SIGNING_KEY_OTA_2026`, certificate valid to 2036 — every build from 1.0.46.
+- **Private keys**: generated by the owner with
+  `scripts/generate-ota-signing-key.sh <keyid> <firstVersion>` (RSA-4096, 10-year
+  certificate made by expo's own certificate library; writes the key to
+  `~/.pollis/ota-signing/<keyid>/` and the certificate to
+  `store/ota-code-signing-<keyid>.pem`, refuses to overwrite, proves the pair,
+  prints the next steps). Each goes to Doppler project `pollis-ota`, config `prd`, as
+  `OTA_CODE_SIGNING_KEY_<KEYID>`, synced **only** to the `ota-signing`
   environment secret, plus an offline copy; then it is deleted locally. Never
   in the repo, never a repository-level secret, never on the DS or its Worker.
-- **Certificate**: `store/ota-code-signing.pem` (the one `*.pem` that
-  `.gitignore` lets through), compiled into every prod build. 20-year
-  validity — expo-updates checks it, and an expired certificate silently ends
-  OTA for every build carrying it. Rotation = new key + new certificate + a
-  store build; the certificate is part of the fingerprint, so the new build has
-  a new runtime version, and builds carrying the old certificate keep taking
-  only old-key-signed updates (or none, once the old key is retired). If the
-  key leaked: `docs/signing-key-compromise-runbook.md` → "OTA code-signing key".
+- **Certificates** are compiled into every prod build. expo-updates checks the
+  validity window, and an expired certificate silently ends OTA for every build
+  carrying it, so a certificate must outlive the builds that carry it (10 years
+  is far past any supported build).
+- **Rolling to a new key** (planned: RSA-4096 before 2030, when 112-bit keys
+  such as RSA-2048 are deprecated):
+  1. Owner: `scripts/generate-ota-signing-key.sh ota-2026 <next version>`; store
+     the key in Doppler as printed (`OTA_CODE_SIGNING_KEY_OTA_2026`).
+  2. One PR: the certificate (`git add -f`, `*.pem` is ignored), the registry
+     entry the script prints, the matching
+     `OTA_CODE_SIGNING_KEY_OTA_2026: ${{ secrets.OTA_CODE_SIGNING_KEY_OTA_2026 }}`
+     line in the `sign` step of `mobile-ota-release.yml`, and `package.json`
+     `version` raised to `firstVersion` if lower. The certificate changes the
+     fingerprint, so the next store builds have new runtime versions.
+  3. Every OTA after that reaches only builds with the new certificate, signed
+     with the new key; installed older builds keep receiving rollbacks (and any
+     republish) under `main`.
+  4. Retire `main` once no build older than `firstVersion` is in use: delete its
+     secret from Doppler and the environment (the signer then refuses to sign for
+     those builds). Keep its registry entry, so the ledger still resolves.
+- If a key leaked: `docs/signing-key-compromise-runbook.md` → "OTA code-signing key".
 
 ### Runbook
 
@@ -1694,7 +1745,9 @@ Current state:
   envelope, and mobile's format is unchanged.
   - **Android** — `android_kek` in `pollis-core/src/keystore.rs`: non-exportable
     key in the **AndroidKeyStore** (JNI-from-Rust: `JNI_OnLoad` captures the
-    `JavaVM`; system `KeyStore`/`KeyGenerator`/`Cipher`, alias `pollis_keystore_kek`).
+    `JavaVM`; system `KeyStore`/`KeyGenerator`/`Cipher`, alias `pollis_keystore_kek`). The key's handle is looked up once per
+    process and reused (#2177); only the handle is held, the key never leaves the
+    Keystore.
     Runtime-verified on an emulator (full sign-in, cold-relaunch unlock).
   - **iOS** — `ios_kek` in the same file: 32-byte master key as a Keychain
     generic-password item (service `pollis`, account `pollis_keystore_kek`,
@@ -1828,7 +1881,8 @@ Current state:
   on a slowed network, and the burst subflow fails unless message 1 is still
   sending when Send is tapped for message 2. It failed exactly there on the
   pre-#1636 build and passed all five parts after. `flows/rapid-send.yaml` is
-  the iOS path, timed by a fresh group's slow first send, with the same guard.
+  the iOS path, the same steps on the same proxy (#2220; `maestro-run.sh`
+  routes the simulator through it, the flow slows it around the bursts).
   `tests/rapid-send.test.ts` pins the hook and the guard. Never gate the chat
   composer on `isPending` again. **One tap, one send (#2099):** `Composer`
   owns the Send tap through `lib/composerSubmit.ts`. It hands `onSend(text)`
@@ -1865,7 +1919,13 @@ Current state:
   registering is DS-signed, and on a cold start `appStore.isLocked` reads false
   until the PIN screen mounts, so the hook waits for `isInSignedInApp`, not the
   lock flag alone. A rotation on the PIN screen is kept for the unlock, and a
-  failed attempt is retried only by the next trigger, never by itself. Push covers backgrounded/closed delivery;
+  failed attempt is retried only by the next trigger, never by itself. Every register
+  also sends the install secret (#2219, `lib/push/installSecret.ts`): minted once per
+  install by the core (`new_push_install_secret`) and kept in SecureStore beside Expo's
+  installation id (keychain, after first unlock, this device only), never in an
+  account's data, so the next account signed in on the phone (after a sign-out, a wipe
+  or a reinstall that kept the token) can take the token over; a 403 is logged as a
+  token held for another account. Signing out (and `wipe_local_data`) releases the token on the DS first (#2259, core `logout`; best-effort, logged to diagnostics when it fails), and `endSession()` calls `forgetPushRegistrations()` so whoever signs in next registers again (Maestro `flows/push-sign-out-release.yaml`). Push covers backgrounded/closed delivery;
   foreground delivery is the realtime path above. A tap is held
   (`lib/push/tapGate.ts`) until the device is past the PIN, and the tap that
   cold-started the app is picked up with `getLastNotificationResponse` (#1422):
@@ -1972,7 +2032,8 @@ Current state:
     `CREATE TABLE`/`CREATE INDEX`; ships to prod via the release pipeline's
     `db-apply.sh`).
   - `register_push_token` — `bridge.rs` arm → `commands::push::register_push_token`
-    (upsert keyed on the token, so a re-register reassigns ownership).
+    (upsert keyed on the token; a re-register by another account reassigns it only
+    with the install secret, #2219).
   - Content-free fan-out — **`pollis_delivery::push::notify_new_message`, in the
     DS, not the client** (#987 moved it off every client so nobody needs a
     credential that can read other people's `push_token` rows). Driven by the
@@ -2295,7 +2356,13 @@ numbers of its own). The one Reduce Motion source is `hooks/useReduceMotion.ts`
 (live as the setting changes); `theme/motion.ts`'s presets use
 `ReduceMotion.Never`, so every caller picks its reduced form from the hook. The
 chat and thread logs follow a new message only from the bottom or after the
-reader's own send (`lib/chatFollow.ts`, `tests/chat-follow.test.ts`). Scrolled
+reader's own send (`lib/chatFollow.ts`, `tests/chat-follow.test.ts`). "At the
+bottom" is a state the reader's scrolls move, within `NEAR_BOTTOM_PT` (160, as
+desktop's 10rem, #2263); content growth never ends it. The chat list is
+inverted, so its end is offset 0 and stays there as rows grow; the thread list
+is not, so while following it re-pins to its end on every content or viewport
+size change (`onContentSizeChange`, `onLayout`: a late preview, the keyboard
+opening) and follows a reply at once (the row rises in). Scrolled
 up, `maintainVisibleContentPosition` holds the rows and `NewMessagesButton`
 counts what landed. A live arrival rises 10 pt and fades in; the first load,
 older pages and a stub's swap for its stored row do not. Pills pop, roll and

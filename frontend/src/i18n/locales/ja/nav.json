@@ -44,6 +44,11 @@
     "leaveGroup": "グループから退出",
     "members": "メンバー",
     "removeMember": "メンバーを削除",
+    "bots": "ボット",
+    "addBot": "ボットを追加",
+    "bot": "ボット",
+    "addBotHost": "ホストを追加",
+    "deleteBot": "ボットを削除",
     "newMessage": "新規メッセージ",
     "requests": "リクエスト",
     "blockedUsers": "ブロック中のユーザー",
@@ -86,9 +91,11 @@
   "panel": {
     "thread": "スレッド",
     "details": "詳細",
+    "chat": "チャット",
     "ariaLabel": "会話の詳細",
     "closeThread": "スレッドパネルを閉じる（{{shortcut}}）",
     "closeDetails": "詳細パネルを閉じる（{{shortcut}}）",
+    "closeChat": "チャットパネルを閉じる（{{shortcut}}）",
     "resize": "詳細パネルのサイズを変更（ドラッグ、ダブルクリックでリセット）"
   },
   "members": {
@@ -137,7 +144,8 @@
     "moderateBody": "このメッセージとその添付ファイルは、チャンネルの全員の画面から削除されます。",
     "cancel": "削除をキャンセル",
     "deleting": "削除中…",
-    "remove": "削除"
+    "remove": "削除",
+    "failed": "メッセージを削除できませんでした。もう一度お試しください。"
   },
   "update": {
     "preparing": "アップデートを準備中…",

@@ -57,6 +57,7 @@ impl Default for TrayState {
 }
 
 const DEFAULT_ICON: Image<'static> = include_image!("icons/tray-default.png");
+#[cfg(not(target_os = "macos"))]
 const NOTIFICATION_ICON: Image<'static> = include_image!("icons/tray-notification.png");
 const MAC_ICON: Image<'static> = include_image!("icons/tray-mac.png");
 

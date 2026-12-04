@@ -205,6 +205,32 @@ pub async fn unclaimed_key_package_count(
     }
 }
 
+/// `(user_id, device_id)`'s pool in `suite`: [`unclaimed_key_package_count`] and
+/// [`has_last_resort_key_package`], best-effort — `(None, None)` when the count fails, which
+/// the client reads as "drain". What `/v1/welcomes/fetch` reports (#1412, #1571) and what a
+/// catch-up's `pending` carries (#2160), so the two cannot differ.
+pub(crate) async fn key_package_pool(
+    state: &crate::AppState,
+    user_id: &str,
+    device_id: &str,
+    suite: i64,
+) -> (Option<i64>, Option<bool>) {
+    let counted = async {
+        let main = state.db.conn().await?;
+        let n = unclaimed_key_package_count(&main, user_id, device_id, suite).await?;
+        let lr = has_last_resort_key_package(&main, user_id, device_id, suite).await?;
+        anyhow::Ok((n, lr))
+    }
+    .await;
+    match counted {
+        Ok((n, lr)) => (Some(n), Some(lr)),
+        Err(e) => {
+            tracing::warn!("key-package count failed: {e}");
+            (None, None)
+        }
+    }
+}
+
 /// Does `(user_id, device_id)` hold a last-resort KeyPackage in `suite` (#1571)?
 pub async fn has_last_resort_key_package(
     conn: &Connection,
@@ -387,7 +413,7 @@ pub async fn enrollment(
         .query(
             "SELECT id, user_id, new_device_id, status, expires_at, created_at, \
                     wrapped_account_key, new_device_ephemeral_pub, verification_code, \
-                    approved_by_device_id \
+                    approved_by_device_id, new_device_kem_pub \
              FROM device_enrollment_request WHERE id = ?1",
             libsql::params![parsed.request_id.clone()],
         )
@@ -407,6 +433,7 @@ pub async fn enrollment(
         created_at: row.get(5)?,
         wrapped_account_key: row.get::<Option<Vec<u8>>>(6)?.as_deref().map(b64),
         new_device_ephemeral_pub: None,
+        new_device_kem_pub: None,
         verification_code: None,
         approved_by_device_id: None,
     };
@@ -416,6 +443,7 @@ pub async fn enrollment(
     }
     let ephemeral: Option<Vec<u8>> = row.get(7)?;
     let code: Option<String> = row.get(8)?;
+    let kem: Option<Vec<u8>> = row.get(10)?;
     drop(rows);
 
     if parsed.want_approval_fields {
@@ -428,6 +456,7 @@ pub async fn enrollment(
             return Ok(AuthRejection::Forbidden.into_response());
         }
         request.new_device_ephemeral_pub = ephemeral.as_deref().map(b64);
+        request.new_device_kem_pub = kem.as_deref().map(b64);
         request.verification_code = code;
     }
 
@@ -481,6 +510,7 @@ pub async fn pending_enrollments(
             created_at: row.get(5)?,
             wrapped_account_key: None,
             new_device_ephemeral_pub: None,
+            new_device_kem_pub: None,
             // Served here because this endpoint IS the approving device's list
             // and the code is what it displays for the human to compare.
             verification_code: row.get(6)?,

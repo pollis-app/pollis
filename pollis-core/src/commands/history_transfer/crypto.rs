@@ -17,7 +17,7 @@
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use hkdf::Hkdf;
-use ml_dsa::{EncodedSignature, EncodedVerifyingKey, MlDsa44, Signature, Signer as _, SigningKey, Verifier as _, VerifyingKey};
+use ml_dsa::{EncodedSignature, EncodedVerifyingKey, MlDsa44, Signature, SigningKey, Verifier as _, VerifyingKey};
 use ml_kem::{Decapsulate as _, KeyExport as _, TryKeyInit as _};
 use rand_core::{OsRng, RngCore as _};
 use sha2::{Digest, Sha256};
@@ -70,7 +70,7 @@ pub(crate) fn receiver_keys() -> ReceiverKeys {
     ReceiverKeys { secret, x25519_pub, mlkem_pub }
 }
 
-fn receiver_publics(secret: &[u8]) -> Result<([u8; X25519_LEN], Vec<u8>), CryptoError> {
+pub(crate) fn receiver_publics(secret: &[u8]) -> Result<([u8; X25519_LEN], Vec<u8>), CryptoError> {
     if secret.len() != KEM_SECRET_LEN {
         return Err(CryptoError::Length);
     }
@@ -171,7 +171,7 @@ fn domain_message(domain: &[u8], bytes: &[u8]) -> Vec<u8> {
 
 /// Sign `bytes` under `domain` with this device's ML-DSA-44 key.
 pub(crate) fn sign(key: &SigningKey<MlDsa44>, domain: &[u8], bytes: &[u8]) -> Vec<u8> {
-    key.sign(&domain_message(domain, bytes)).encode().to_vec()
+    crate::mldsa::sign(key, &domain_message(domain, bytes)).encode().to_vec()
 }
 
 /// Verify a peer's signature over `domain ‖ bytes` with its certified ML-DSA-44 key.
@@ -253,6 +253,61 @@ mod tests {
         // The all-zero (low-order) point is refused outright.
         assert_eq!(encapsulate(&[0u8; 32], &r.mlkem_pub).err(), Some(CryptoError::NonContributory));
         assert_eq!(decapsulate(&r.secret, &[0u8; 32], &e.mlkem_ct).err(), Some(CryptoError::NonContributory));
+    }
+
+    /// A vendored vector file of `pollis-pq-kat` (sources and licences in its `vectors/sources.json`).
+    fn vectors(rel: &str) -> serde_json::Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../pollis-pq-kat/vectors").join(rel);
+        serde_json::from_slice(&std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))).unwrap()
+    }
+
+    fn hex_field(v: &serde_json::Value, k: &str) -> Vec<u8> {
+        hex::decode(v[k].as_str().unwrap_or_else(|| panic!("no {k}"))).unwrap()
+    }
+
+    /// The ML-KEM half of this module's own key agreement, against Wycheproof
+    /// (FIPS 203 values plus the implicit-rejection edge cases): the public key
+    /// derived from a stored seed, and the shared secret [`decapsulate`] feeds the KDF.
+    #[test]
+    fn mlkem_half_matches_wycheproof() {
+        let doc = vectors("wycheproof/mlkem_768_test.json");
+        let x_secret = [9u8; X25519_LEN];
+        let peer = x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from([4u8; 32])).to_bytes();
+        let want_x = x25519_dalek::StaticSecret::from(x_secret).diffie_hellman(&x25519_dalek::PublicKey::from(peer));
+        let mut n = 0;
+        for t in doc["testGroups"].as_array().unwrap().iter().flat_map(|g| g["tests"].as_array().unwrap()) {
+            let mut secret = x_secret.to_vec();
+            secret.extend(hex_field(t, "seed"));
+            let (_, ek) = receiver_publics(&secret).unwrap();
+            assert_eq!(ek, hex_field(t, "ek"), "tc {}: ek", t["tcId"]);
+            let shared = decapsulate(&secret, &peer, &hex_field(t, "c")).unwrap();
+            assert_eq!(shared[..32], hex_field(t, "K")[..], "tc {}: K", t["tcId"]);
+            assert_eq!(shared[32..], want_x.as_bytes()[..], "tc {}: X25519 half", t["tcId"]);
+            n += 1;
+        }
+        assert!(n >= 29, "only {n} vectors ran");
+    }
+
+    /// [`verify`] with an empty domain is plain ML-DSA-44 verification: it must
+    /// give Wycheproof's verdict on every empty-context case, malformed
+    /// signatures and wrong-length keys included.
+    #[test]
+    fn verify_matches_wycheproof() {
+        let doc = vectors("wycheproof/mldsa_44_verify_test.json");
+        let mut n = 0;
+        for g in doc["testGroups"].as_array().unwrap() {
+            let pk = hex_field(g, "publicKey");
+            for t in g["tests"].as_array().unwrap() {
+                if t.get("ctx").and_then(|c| c.as_str()).is_some_and(|c| !c.is_empty()) {
+                    continue;
+                }
+                let want = t["result"] == "valid";
+                let got = verify(&pk, b"", &hex_field(t, "msg"), &hex_field(t, "sig")).is_ok();
+                assert_eq!(got, want, "tc {} ({})", t["tcId"], t["comment"]);
+                n += 1;
+            }
+        }
+        assert!(n >= 150, "only {n} vectors ran");
     }
 
     #[test]

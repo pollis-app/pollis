@@ -28,7 +28,7 @@ fn b64(b: &[u8]) -> String {
 async fn fresh_state() -> (common::TempDb, AppState) {
     let db = common::TempDb::open("links.db").await;
     let conn = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     conn.execute(
         "INSERT INTO users (id, email, username, account_id_pub) VALUES (?1, 'alice@x.com', 'alice', ?2)",
         libsql::params![USER, vec![7u8; 1312]],

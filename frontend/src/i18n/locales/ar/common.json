@@ -20,6 +20,21 @@
     "today": "اليوم",
     "yesterday": "أمس"
   },
+  "keys": {
+    "ctrl": "Ctrl",
+    "alt": "Alt",
+    "shift": "Shift",
+    "escape": "Esc",
+    "space": "مسافة",
+    "enter": "Enter",
+    "tab": "Tab",
+    "backspace": "Backspace",
+    "delete": "Delete",
+    "home": "Home",
+    "end": "End",
+    "pageUp": "Page Up",
+    "pageDown": "Page Down"
+  },
   "presence": {
     "label": "الحالة: {{status}}",
     "away": "بعيد",
@@ -50,7 +65,7 @@
   },
   "composer": {
     "addAttachment": "إضافة مرفق",
-    "allMentionHint": "يُنبِّه كل من في هذه القناة",
+    "allMentionHint": "يُرسل إشعارًا إلى كل من في هذه القناة",
     "filePickerTitle": "إضافة ملفات",
     "inputLabel": "حقل كتابة الرسالة",
     "placeholder": "اكتب رسالة…",

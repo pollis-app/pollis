@@ -44,6 +44,11 @@
     "leaveGroup": "그룹 나가기",
     "members": "멤버",
     "removeMember": "멤버 제거",
+    "bots": "봇",
+    "addBot": "봇 추가",
+    "bot": "봇",
+    "addBotHost": "호스트 추가",
+    "deleteBot": "봇 삭제",
     "newMessage": "새 메시지",
     "requests": "요청",
     "blockedUsers": "차단한 사용자",
@@ -71,8 +76,8 @@
     "someone": "누군가",
     "updateAvailable": "업데이트 가능",
     "updateAvailableTitle": "업데이트 가능: {{version}}",
-    "answerCall": "@{{username}}님의 전화 받기",
-    "declineCall": "전화 거절",
+    "answerCall": "@{{username}}님의 통화 받기",
+    "declineCall": "통화 거절",
     "dismissVoiceError": "음성 오류 닫기",
     "dismissScreenShareError": "화면 공유 오류 닫기",
     "dismissCameraError": "카메라 오류 닫기",
@@ -86,9 +91,11 @@
   "panel": {
     "thread": "스레드",
     "details": "세부 정보",
+    "chat": "채팅",
     "ariaLabel": "대화 세부 정보",
     "closeThread": "스레드 패널 닫기 ({{shortcut}})",
     "closeDetails": "세부 정보 패널 닫기 ({{shortcut}})",
+    "closeChat": "채팅 패널 닫기 ({{shortcut}})",
     "resize": "세부 정보 패널 크기 조절 (드래그, 더블 클릭하면 초기화)"
   },
   "members": {
@@ -137,7 +144,8 @@
     "moderateBody": "채널의 모든 사람에게서 이 메시지와 첨부 파일이 제거됩니다.",
     "cancel": "삭제 취소",
     "deleting": "삭제 중…",
-    "remove": "제거"
+    "remove": "제거",
+    "failed": "메시지를 삭제하지 못했습니다. 다시 시도하세요."
   },
   "update": {
     "preparing": "업데이트 준비 중…",

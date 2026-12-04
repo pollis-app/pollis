@@ -64,7 +64,7 @@
     "fontSizeNote": "글꼴 크기는 기기별로 설정됩니다 — 다른 기기에는 동기화되지 않습니다.",
     "fontSizeSample": "다람쥐 헌 쳇바퀴에 타고파.",
     "callRingtoneLabel": "수신 통화 벨소리",
-    "callRingtoneDescription": "누군가 전화를 걸면 이 기기에서 벨소리가 반복 재생됩니다. 여기서 끄더라도 알림 배지나 다른 기기는 음소거되지 않습니다."
+    "callRingtoneDescription": "누군가 통화를 걸면 이 기기에서 벨소리가 반복 재생됩니다. 여기서 끄더라도 알림 배지나 다른 기기는 음소거되지 않습니다."
   },
   "layout": {
     "heading": "레이아웃",
@@ -82,7 +82,7 @@
     "desktopLabel": "데스크톱 알림",
     "soundEffectsLabel": "효과음",
     "callTakeoverLabel": "전체 화면 수신 통화",
-    "callTakeoverDescription": "누군가 DM에서 전화를 걸면 수락과 거절 버튼이 있는 통화 화면이 전체 화면으로 표시되고, 끝나면 원래 있던 곳으로 돌아갑니다. 끄면 상태 표시줄 알림, 벨소리, 알림은 평소대로 전달됩니다."
+    "callTakeoverDescription": "누군가 DM에서 통화를 걸면 수락과 거절 버튼이 있는 통화 화면이 전체 화면으로 표시되고, 끝나면 원래 있던 곳으로 돌아갑니다. 끄면 상태 표시줄 알림, 벨소리, 알림은 평소대로 전달됩니다."
   },
   "readReceipts": {
     "heading": "읽음 확인",
@@ -276,6 +276,7 @@
     "mediaScreenShare": "화면 공유",
     "revokeMediaOnExitLabel": "Pollis 종료 시 시스템 권한 해지",
     "revokeMediaOnExitDescription": "켜면 Pollis가 종료될 때 저장된 카메라 / 마이크 / 화면 권한을 지우므로, 다음에 OS가 다시 묻습니다.",
+    "revokeNowQuestion": "카메라, 마이크, 화면 접근 권한을 지금 해지하시겠습니까?",
     "revokeNowNote": "Pollis에 저장된 권한을 지웁니다.",
     "revokeNowConfirm": "확인",
     "revokeNowButton": "지금 해지",

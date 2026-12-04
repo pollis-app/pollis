@@ -11,8 +11,8 @@ export interface TestSigner {
   certPem: string;
 }
 
-export function makeTestSigner(commonName = "Pollis OTA TEST ONLY"): TestSigner {
-  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+export function makeTestSigner(commonName = "Pollis OTA TEST ONLY", modulusLength = 2048): TestSigner {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength });
   const privateKeyPem = privateKey.export({ type: "pkcs1", format: "pem" }).toString();
   const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }).toString();
   const keyPair = certs.convertKeyPairPEMToKeyPair({ privateKeyPEM: privateKeyPem, publicKeyPEM: publicKeyPem });

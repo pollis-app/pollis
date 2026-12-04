@@ -18,8 +18,10 @@
     "dmAvatarAlt": "الصورة الرمزية لـ {{name}}",
     "close": "إغلاق الشريط الجانبي ({{shortcut}})",
     "resize": "تغيير عرض الشريط الجانبي (اسحب؛ نقر مزدوج لإعادة الضبط)",
+    "searchMessages": "البحث في الرسائل",
     "vault": "الخزنة",
-    "securityEvents": "أحداث الأمان"
+    "securityEvents": "أحداث الأمان",
+    "copyHistory": "نسخ السجل"
   },
   "profile": {
     "you": "أنت",
@@ -42,6 +44,11 @@
     "leaveGroup": "مغادرة المجموعة",
     "members": "الأعضاء",
     "removeMember": "إزالة عضو",
+    "bots": "البوتات",
+    "addBot": "إضافة بوت",
+    "bot": "بوت",
+    "addBotHost": "إضافة مضيف",
+    "deleteBot": "حذف البوت",
     "newMessage": "رسالة جديدة",
     "requests": "الطلبات",
     "blockedUsers": "المستخدمون المحظورون",
@@ -57,7 +64,9 @@
     "search": "بحث",
     "searchButton": "بحث ({{shortcut}})",
     "settings": "الإعدادات",
-    "securityEvents": "أحداث الأمان"
+    "securityEvents": "أحداث الأمان",
+    "copyHistory": "نسخ سجل الرسائل",
+    "historyRequest": "طلب السجل"
   },
   "statusBar": {
     "groupsUnread_zero": "رسائل المجموعات غير المقروءة: {{count}}",
@@ -91,6 +100,7 @@
     "declineCall": "رفض المكالمة",
     "dismissVoiceError": "إخفاء خطأ الصوت",
     "dismissScreenShareError": "إخفاء خطأ مشاركة الشاشة",
+    "dismissCameraError": "إخفاء خطأ الكاميرا",
     "syncing": "جارٍ المزامنة…"
   },
   "shell": {
@@ -101,9 +111,11 @@
   "panel": {
     "thread": "السلسلة",
     "details": "التفاصيل",
+    "chat": "الدردشة",
     "ariaLabel": "تفاصيل المحادثة",
     "closeThread": "إغلاق لوحة السلسلة ({{shortcut}})",
     "closeDetails": "إغلاق لوحة التفاصيل ({{shortcut}})",
+    "closeChat": "إغلاق لوحة الدردشة ({{shortcut}})",
     "resize": "تغيير عرض لوحة التفاصيل (اسحب؛ نقر مزدوج لإعادة الضبط)"
   },
   "members": {
@@ -162,7 +174,8 @@
     "moderateBody": "ستُزال هذه الرسالة ومرفقاتها لدى كل من في القناة.",
     "cancel": "إلغاء الحذف",
     "deleting": "جارٍ الحذف…",
-    "remove": "إزالة"
+    "remove": "إزالة",
+    "failed": "تعذّر حذف تلك الرسالة. حاول مرة أخرى."
   },
   "update": {
     "preparing": "جارٍ التحضير للتحديث…",
@@ -200,7 +213,7 @@
   "home": {
     "groups": "المجموعات",
     "groupsDescription": "مجتمعات ومؤسسات وفرق ومحادثات جماعية طموحة أكثر من اللازم",
-    "dmsDescription": "محادثات خاصة ومشفَّرة طرفًا إلى طرف مع الأفراد",
+    "dmsDescription": "محادثات خاصة ومشفَّرة من طرف إلى طرف مع الأفراد",
     "invites": "الدعوات",
     "noPendingInvites": "لا توجد دعوات قيد الانتظار",
     "pending_zero": "{{count}} دعوة قيد الانتظار",

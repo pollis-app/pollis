@@ -10,10 +10,14 @@ Source: `pollis-core/src/commands/mls/`
 - **Commit**: an MLS operation that changes the group tree (add/remove members). Serialized to `mls_commit_log`.
 - **Welcome**: an MLS message that lets a new member join at a specific epoch. Serialized to `mls_welcome`.
 - **GroupInfo**: a snapshot of the group tree at a specific epoch. Stored in `mls_group_info`. Used for external-join.
-- **KeyPackage**: a one-time-use cryptographic token published by each device. Consumed when the device is added to a group — and consumption is now BOUNDED: claiming is cross-account by construction (it is how you add someone), so the DS gates it on the product's reachability rule (not blocked either way, the same rule `/v1/dm/create` applies) and on a durable per-(claimer, target) and per-target-device budget recorded in `mls_key_package_claim`. Without one, any authenticated account could loop until a target's pool was empty and hold that user out of every group they were invited to. Each device publishes ONE pool, in `CS_PQ`. #454 P2 published TWO disjoint pools — classic and post-quantum hybrid — so that a peer on either suite could always claim one; #669 retired the classic pool with the classic suite. `ensure_mls_key_package` rotates the pool on login and `replenish_key_packages` tops it up, both through the one `PollisProvider`, signing each leaf with the suite's scheme (ML-DSA-44). The pool is `POOL_TARGET` (5). Since #1412 the top-up is driven by the Welcome drain (`POST /v1/welcomes/fetch` with `count_key_packages_in_suite`), which reports the signing device's unclaimed count in the same response, so every wake-up / foreground / unlock sweep / conversation open refills a low pool at no extra round trip (`key_packages::drain_wants_refill`). Before, the only refill trigger was "processed a Welcome", and packages also leave the pool with no Welcome (a claim whose commit lost its epoch race, a refused leaf), so a backgrounded device could drain to zero unseen and be skipped by every later add. Against a DS without the field the client falls back to the old rule. The top-up is single-flight per process (`AppState::key_package_refill`, `try_lock`) so a burst of concurrent drains publishes once. A device skipped for want of a package recovers two ways: it external-joins on its next catch-up of that conversation (`process_one_generation`'s no-local-group path), and a current member's sweep re-adds it once it has a package again (see the reconcile backstop below).
+- **KeyPackage**: a one-time-use cryptographic token published by each device. Consumed when the device is added to a group — and consumption is now BOUNDED: claiming is cross-account by construction (it is how you add someone), so the DS gates it on the product's reachability rule (not blocked either way, the same rule `/v1/dm/create` applies) and on a durable per-(claimer, target) and per-target-device budget recorded in `mls_key_package_claim`. Without one, any authenticated account could loop until a target's pool was empty and hold that user out of every group they were invited to. Each device publishes ONE pool, in `CS_PQ`. #454 P2 published TWO disjoint pools — classic and post-quantum hybrid — so that a peer on either suite could always claim one; #669 retired the classic pool with the classic suite. `ensure_mls_key_package` rotates the pool on every login (after the unlock's Welcome drain unless the local DB is fresh, #2185) and `replenish_key_packages` tops it up, both through the one `PollisProvider`, signing each leaf with the suite's scheme (ML-DSA-44). The pool is `POOL_TARGET` (5). Since #1412 the top-up is driven by the Welcome drain (`POST /v1/welcomes/fetch` with `count_key_packages_in_suite`), which reports the signing device's unclaimed count in the same response, so every wake-up / foreground / unlock sweep / conversation open refills a low pool at no extra round trip (`key_packages::drain_wants_refill`). Before, the only refill trigger was "processed a Welcome", and packages also leave the pool with no Welcome (a claim whose commit lost its epoch race, a refused leaf), so a backgrounded device could drain to zero unseen and be skipped by every later add. Against a DS without the field the client falls back to the old rule. The top-up is single-flight per process (`AppState::key_package_refill`, `try_lock`) so a burst of concurrent drains publishes once. A device skipped for want of a package recovers two ways: it external-joins on its next catch-up of that conversation (`process_one_generation`'s no-local-group path), and a current member's sweep re-adds it once it has a package again (see the reconcile backstop below).
 - **Last-resort KeyPackage (#1571).** Beside the pool, each device publishes ONE last-resort package per suite (`KeyPackage::builder().mark_as_last_resort()`, RFC 9420 §16.8; the leaf's capabilities list `LastResort`, which `KeyPackageIn::validate` requires of every extension a package carries). Remote schema: `mls_key_package.last_resort` (migration `000042_key_package_last_resort.sql`), a partial UNIQUE index allowing one per `(user_id, device_id, ciphersuite)`, and a trigger that resets `claimed` to 0 on any last-resort row, so "a claimed last-resort package" cannot be stored (a reset, not an abort, so a DS that predates it — a rollback — still gets the bytes from its claim and the row stays usable). The DS claim (`devices::apply_claim_key_package`) spends the oldest regular package first (`claim_regular`, `last_resort = 0`) and only when the device's pool in that suite is empty serves the last-resort one with a plain SELECT (`last_resort_package`), device-scoped claims only; the audit row and both claim budgets still apply. The unclaimed count a refill tops up excludes it; the same reads report its presence (`KeyPackagesResponse::has_last_resort`, `FetchWelcomesResponse::has_last_resort_key_package`). Because it is never claimed, the claimable-devices read (`claimed = 0`) keeps listing a device with a spent pool, so reconcile and the sweep's `has_addable_device` add it. openmls keeps a last-resort package's private key after a Welcome uses it (`keys_for_welcome` skips the delete) and `signal::mls_storage` never deletes key packages itself, so one package admits the device to any number of groups (`mls::tests::a_last_resort_key_package_admits_the_device_to_more_than_one_group`). Lifecycle: `ensure_mls_key_package` (login rotation) sends a fresh one in the same replenish request; the DS's rotation deletes the old one with the rest of the unclaimed pool in that suite, so a rotation from a client that predates last-resort packages leaves a regular pool only, exactly as before. `replenish_key_packages` publishes one when the DS answers `has_last_resort == Some(false)`, and `drain_wants_refill` treats that answer as a refill trigger, so an upgraded device gets one on its next wake-up. Wire: `KeyPackageEntry::last_resort` (default false, omitted when false); a DS that predates it stores the package as a sixth regular one. Tests: `pollis-delivery/tests/key_package_last_resort.rs`, `src-tauri/tests/flows/device_outside_tree.rs`.
 - **External Join**: a device adds itself to a group using published GroupInfo, without needing a Welcome from an existing member.
 - **Ciphersuite**: fixed per group at creation — RFC 9420 does not permit changing it in place (see **Suite generations** below for how a group moves anyway). Pollis runs exactly one: `CS_PQ` (`MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`, code point `0x0052`, KEM = X-Wing = X25519 + ML-KEM-768, signature = ML-DSA-44). #454 introduced it as a *second* suite beside the classic `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519` (`0x0001`) so a fleet mid-upgrade could still add each other; #668 moved it in place from `0x004D`, which was post-quantum in *confidentiality* only (same KEM, Ed25519 leaves); #669 deleted the classic suite — and with it the code that chose between the two — so `CS_HYBRID` was renamed `CS_PQ` and is now the sole suite. The point is provisional (`draft-ietf-mls-pq-ciphersuites` has renumbered once already) and moving it again is a wire break for every group on the suite — treat it as a migration, see `docs/pq-hybrid-mls-design.md` §7. Every new group is born on `CS_PQ` (`init_mls_group`); there is no selection step. The suite is still an explicit argument to the only two functions that mint suite-bound material — `create_mls_group_in_suite` and `build_key_package_in_suite` (#454 P1b) — so a code-point change stays a one-constant edit; one backend (`PollisProvider`, RustCrypto) serves it, so there is no suite→provider routing. Signing is still a function of the suite (`provider::signature_scheme`) rather than a constant, because a stored group persisted under an older code point must be read under *its* scheme; `CS_PQ` leaves sign ML-DSA-44. A device holds ONE signing key **per scheme** (`load_or_create_device_signer`, scheme-scoped) — published as `user_device.mls_signature_pub` (Ed25519) and `mls_signature_pub_pq` (ML-DSA-44), and both bound by the single v2 `device_cert` so no leaf is ever uncertified. A key package's suite is still stored in `mls_key_package.ciphersuite` and claims still narrow on it: the DS cannot read the suite out of the opaque blob, and the column is what keeps a package published under a retired code point from ever being served for a current group. `user_device.pq_capable` is **dead** since #669 — nothing reads or writes it (see [database.md](./database.md#user_device-migration-11--13--post-baseline-000011)).
+
+- **ML-DSA key caches (#2159)**: both halves of an ML-DSA operation used to rebuild a large key every time. A verify re-derived the expanded matrix from the public key (`VerifyingKey::decode`, half a verify); a sign re-expanded the seed (`SigningKey::from_seed`, a third of a sign). Two caches remove that, and neither changes a signature or a verify answer:
+  - The patched provider (`patches/openmls-rust-crypto/src/provider.rs`, `verifying_key_cache`) keeps decoded verifying keys per scheme, keyed by the full encoded public key: at most 64, cleared when full. The lock covers only the lookup and the insert, never the decode or the verify.
+  - `commands/mls/signer_cache.rs` keeps this device's expanded ML-DSA-44 signing key. MLS signing uses it through `DeviceSigner` (what `own_signer` / `load_group_with_signer` return). `ds_post_bytes` signs from it without taking `local_db`; on a miss it loads the key under the lock and fills the cache. It lives only while a `LocalDb` is open: `impl Drop for LocalDb` clears it, so lock, sign-out, account switch, suspension and the end of a headless fetch all drop it. A regenerated device key clears it too. ml-dsa's `zeroize` feature wipes a dropped key. Each process has its own cache; nothing is shared with the extensions.
 
 ## Key Functions
 
@@ -86,7 +90,7 @@ When device A commits a membership change:
      The decision is the pure `invariants::lineage_adoption`, and its **bias is deliberate**: it refuses only on a positive `Uncertified` or a signer demonstrably off the roster. `Unverifiable`, and a read that simply failed, both **adopt** — a device recovering with no local state must not be locked out of recovery by a cert row that has not propagated yet. A 3×3 truth-table test exists so that widening refusal into the `Unverifiable` column fails there rather than in production.
      **Not covered:** a lineage founded by *Welcome* rather than external commit. `join_from_welcome` cannot read the conversation id until the KeyPackage has opened the blob, so the identity read cannot precede the join; that path is guarded instead by the epoch guard, the filed-under check and `welcome_is_corroborated` (#1161 C1). Predecessor chaining was considered and rejected: the chain is only verifiable by a device that still holds predecessor state, which is exactly what this gate's callers do not have.
    - Publishes updated GroupInfo after processing
-   - Reports this device's now-current applied epoch to the DS (`ds_report_commit_since` → **device-signed** `POST /v1/commits/since`) so the server can compute the commit-log **retention floor** (#539, below). The report is authenticated (#681): it raises the floor, so it must be bound to the reporting device. The open `GET /v1/commits/:id` it replaced is retired outright — catch-up reads go through the signed, membership-gated `POST /v1/mls/conversation-state`, so no control-plane read is unauthenticated any more. The report is fully best-effort and bounded by a short (5s) timeout inside `ds_report_commit_since`, so a black-holed DS can never stall catch-up — nor the suite-migration path (`migrate.rs`), which awaits it inline
+   - Reports this device's now-current applied epoch to the DS (`ds_report_commit_since` → **device-signed** `POST /v1/commits/since`) so the server can compute the commit-log **retention floor** (#539, below), when it moved or a day after the last report the DS took (#2160). The report is authenticated (#681): it raises the floor, so it must be bound to the reporting device. The open `GET /v1/commits/:id` it replaced is retired outright — catch-up reads go through the signed, membership-gated `POST /v1/mls/conversation-state`, so no control-plane read is unauthenticated any more. The report is fully best-effort and bounded by a short (5s) timeout inside `ds_report_commit_since`, so a black-holed DS can never stall catch-up — nor the suite-migration path (`migrate.rs`), which awaits it inline
 
 ### A new group has no room yet
 
@@ -390,7 +394,8 @@ Three enforcement points, lowest layer first:
    `finalize_won_commit`: it decrypts every envelope of the closing epoch at the
    still-live keys (without moving watermarks) and only then merges. Once the
    commit is in the log the DS admits nothing more at that epoch, so this sweep
-   is complete. If the sweep fails twice the won commit stays STAGED (the next
+   is complete. It stores through the same chunked helper as the replay (#2174);
+   an envelope it cannot store fails the sweep. If the sweep fails twice the won commit stays STAGED (the next
    ingesting catch-up drains the epoch and adopts it from the log); a migration
    merges anyway with a loud log, because abandoning an opened successor
    lineage strands every member. Receipts for swept envelopes are owed with
@@ -471,8 +476,7 @@ from a push were never acknowledged. Now:
   stored inbound DM message always has its receipt sent or owed; a read one by
   `mark_messages_read`. Nothing is owed while the opt-out is on.
 - `receipts::drain_owed` is the one way out, for every caller: the catch-up
-  pass's tail (inline, in a push fetch's deferred tail, or detached after a
-  seal, #1804, #2141), the committer after its merge (`SweptEnvelopes::
+  pass's tail (inline, or in a push fetch's deferred tail, #1804), the committer after its merge (`SweptEnvelopes::
   send_receipts`, in its own task, since the committer still holds the lock the
   seal needs), `mark_messages_read`, and the outbox drain (`flush_outbox`:
   unlock, reconnect, resume). It seals each frame (at most
@@ -599,6 +603,42 @@ no row — the next pass hit `secret reuse` and wrote a placeholder for a messag
 the device had fully received. A row that will not store is now a `failed`
 (storage) loss rather than a silent one.
 
+**Stored in chunks, never past an unstored row (#2174).** Both the per-epoch hook
+and the committer's pre-merge sweep store through one helper,
+`ingest::epoch_store::store_epoch_run`, so every path (receive, open, send
+catch-up, the cold sweep, the notification fetch, the committer) stores the same
+way. An epoch's run is written in chunks of up to `CHUNK` (200) envelopes, each
+one `BEGIN IMMEDIATE … COMMIT` (one sync at `synchronous=FULL` instead of one per
+envelope), with every envelope still in its own nested `OneEnvelope` savepoint and
+the run still in sealing order. The failure path is in the types:
+
+- `EpochTxn` borrows the `local_db` guard's connection for one chunk inside one
+  hook call and rolls back on drop (a panic included), so the shared connection is
+  in autocommit again before the hook returns; nothing is open across a commit
+  apply, a merge or an `.await`. The group is loaded inside the transaction.
+- A chunk's outcomes reach `newly_delivered` / `failed` only as a
+  `CommittedChunk`, which only a successful `COMMIT` returns.
+- After every envelope and before `COMMIT` the transaction must still be open
+  (SQLite rolls one back by itself on a full disk or an I/O error); a savepoint
+  that will not release, and an envelope that hits a storage error, fail the chunk
+  too, with the envelope rolled back rather than recorded as a loss. A failed
+  chunk is rolled back whole (ratchet included) and re-run one envelope per
+  transaction on a freshly loaded group, inside the same hook call.
+- An envelope even that cannot store makes the run `Held`: the hook returns
+  `EpochFlow::Hold`, the replay applies no further commit and makes no generation
+  hop, the epoch does not count as reached (so no cursor passes any envelope sealed
+  at it), and the next pass retries. The sweep returns `Err`, so
+  `sweep_before_merge` keeps the won commit staged.
+- A run entered on a connection already inside a transaction (never expected; a
+  `debug_assert`) stores one envelope at a time on that transaction, as before
+  #2174, and logs it. `OneEnvelope::release` reports a failed release, so that path
+  counts such an envelope as a `failed` (storage), never as opened.
+
+The per-envelope statements are `prepare_cached`, and each connection caches 64
+statements (`db::local::STATEMENT_CACHE`) so they do not evict `mls_storage`'s.
+Bench (the #2174 issue's harness, 500 envelopes into a 100k-message DB,
+`synchronous=FULL`, Apple M-series APFS, medians): 155 ms per-envelope → 22 ms.
+
 A lineage this device held before #1312 has no recorded join; its floor becomes
 one above the epoch the first catch-up after the upgrade started at
 (`loss::fallback_floor`), so control frames it posted before `known_envelope`
@@ -646,13 +686,14 @@ read is marked (`ReadMark`) with the counter as it stood just before the read
 went out, and a pass records as covered the mark of the read it applied, not
 the count when the pass began. A pass reading for itself covers everyone who
 asked before it started, as before. A pass applying a read made before it began
-(the pre-seal read, #2141, or a push fetch's prefetch, #1804) covers only the
+(a push fetch's prefetch, #1804) covers only the
 requests made before that read, so a wake that asked after it, for a message
 that read cannot hold, runs its own pass instead of returning with nothing
 fetched. No polling or timers. Test:
 `rich_push::a_wake_after_the_push_read_is_not_covered_by_the_push_pass` (fails
 when a pass covers by its start instead of its read), and
-`ingest_guard::tests::a_pass_covers_only_what_its_read_answers_for`.
+`ingest_guard::tests::a_pass_covers_only_what_its_read_answers_for` and
+`a_wake_asked_after_a_prefetch_read_gets_a_fresh_pass` (#2160).
 A pass that re-enters its own group's catch-up runs in place (a task-local
 records the groups the task is running), so it cannot wait on itself. What
 still logs is a real fault. `secret reuse` on an id this device never opened
@@ -781,6 +822,7 @@ races, and duplicate deliveries. All are additive to the flows above.
   KeyPackage read runs only when some roster device lacks a leaf. The leave wake
   keeps the stale-leaf-only check, so a wake every member answers at once does not
   burn a claim per member from a pool that just ran dry.
+- **Concurrent launch sweep (#2161).** `catch_up_all_mls_groups` and `reconcile_backstop_all` are one function, `sweep::sweep`, in one order: the directory read, then per conversation and up to `SWEEP_CONCURRENCY` (8) at once the catch-up (launch only) followed by the reconcile backstop, then serially, groups before DMs, the migration (launch only) and self-update backstops. The concurrent part is `for_each_concurrent` on the command's own future, not spawned tasks, so the command still returns after the last catch-up and the renderer's `isSyncing` and outbox flush stay ordered behind it. It relies on what already serializes one group: the single-flight catch-up (`catch_up_flights`), the group's MLS lock over its replay and reconcile, and `apply_welcome` requiring that lock's `MlsLockHeld` witness (#2200), so a re-add Welcome for a group the sweep is replaying waits for the replay. A drain started inside a catch-up pass is owed and runs once the pass holds nothing (`welcomes::may_drain_now`), which is what keeps two groups re-joined at once from locking each other. Owed drains run one at a time (`AppState::owed_welcome_drain`): catch-ups that end together find the first drain's fetch has answered them instead of fetching and applying the same Welcome again. There is no separate Welcome drain (#2160): each catch-up drains first when its own read says one is pending, and a pass's drain is the owed-poll drain, so concurrent catch-ups that all see a pending Welcome share one drain. Each catch-up is `catch_up_mls_group_interleaved` unchanged, so the sweep owes and carries its cursors and sends its receipts exactly as every other caller of that path does. Tests: `flows/concurrent_sweep.rs`. Bench: `flows/sweep_bench.rs` (ignored; a fixed delay per DS request via the harness's `DsLatency`).
 - **Mobile, join-time and pre-seal backstop (#1571).** The sweep is desktop's, and runs once per sign-in/cold launch (`AppShell` mount) — a desktop left open for hours never runs it again. Mobile never ran it at all. In the incident a user's new desktop external-joined a DM seconds after creation while the creator's add of the user's older desktop (full pool) lost its race, and the new desktop stayed a member for thirteen hours without re-adding its sibling: no rule excludes a user's own devices (`desired_set` is user-agnostic), there was simply no trigger. Four more callers now reach the same `reconcile_if_tree_drifted`: `catch_up_mls_group_interleaved`, once, when a catch-up begins with no group and ends holding one (the joining device adds whoever is still missing — its own other devices included); the bridged `reconcile_backstop_all` (every conversation, no catch-up — mobile runs it after its landing and resume ingest pass, `mobile/lib/mlsBackstop.ts` from `useInboxRealtime`); `backstop_before_seal`, which `send::deliver_queued` runs after its catch-up and before sealing, at most once per conversation per `PRE_SEAL_CHECK_INTERVAL` (10 min, `AppState::pre_seal_checked`) so the next message into a conversation with a missing device adds it first; and `accept_dm_request`, which now catches the DM up and runs it, so the accepter's other devices are added by whichever device accepted. With last-resort packages `has_addable_device` wakes for a current build whose pool is empty; a device with nothing published (an old build's spent pool) still does not wake it.
 - **Departures skip the pre-seal interval (#1874).** The DS bumps `conversation_membership_version` for an MLS group whenever an account or device leaves its roster: account deletion, identity reset, leaving or being removed from a group or DM, device revocation, and logout with data deletion. `send::deliver_queued` reads it on the catch-up it already makes (`CatchUpBody.want_membership_version`), and `backstop_before_seal` runs the check at once when it differs from the version `AppState::pre_seal_checked` recorded at the last check, interval or not. So the first message any remaining member sends after a departure is sealed only after the departed devices' leaves are removed. Edits and redactions (`edit_message`, `send_redaction_message`) run `backstop_on_membership_change`, which checks only on such a change, so they add no reads in steady state. Receipts are left out: they acknowledge what is already stored and carry no message content. Account deletion also has the DS send the `membership_changed` leave wake-up to every group and DM the account was in (`account::spawn_leave_wakes`), in addition to the deleting client's own. A DS without the field returns `None`, and the client keeps the interval alone. Older clients don't ask for the field and are unchanged.
 - **Welcome dedupe + idempotent resubmit (P2).** A `UNIQUE (conversation_id,
@@ -928,7 +970,8 @@ join, then whenever its leaf in a conversation is older than `SELF_UPDATE_INTERV
 (7 days) plus a deterministic per-conversation jitter of up to `SELF_UPDATE_JITTER`
 (2 days), capped at `MAX_SELF_UPDATES_PER_SWEEP` (3) per sweep. Desktop runs it from
 `catch_up_all_mls_groups`; mobile from `reconcile_backstop_all` after its landing and
-resume ingest pass (#1880), single-flight in `mobile/lib/mlsBackstop.ts`. Launch-driven, not a
+resume ingest pass (#1880); both are the one `sweep::sweep`, which runs the budgeted backstops
+serially after its concurrent catch-ups (#2161), so the cap is exact, single-flight in `mobile/lib/mlsBackstop.ts`. Launch-driven, not a
 timer — consistent with the no-periodic-polling rule; a group whose members are all
 offline does not heal until one of them opens the app.
 
@@ -1060,7 +1103,7 @@ is a wait, not a failure: the outbox keeps the send `pending`
 (`file_keys::FileKeyUnavailable`) and the next drain sends it.
 
 ## History transfer between own devices (#1735)
-A new or lagging device can copy decrypted history from a sibling (`docs/history-transfer-design.md`). MLS-relevant rules: no MLS state moves; the receiver's request lists, per conversation it holds a group for, its join position (`mls::join_position`: the lineage's `first_join`, else the current epoch). The source sends a conversation only after a successful catch-up of that group leaves its local group (`mls::local_position`) at or past that position — otherwise the conversation is deferred, since edits/deletes sealed before the receiver joined are visible only to the source. Changes the receiver decrypts after joining but before it holds their target are kept in `pending_message_change` and applied on arrival.
+A new or lagging device can copy decrypted history from a sibling (`docs/history-transfer-design.md`). MLS-relevant rules: no MLS state moves; the receiver's request lists, per conversation it holds a group for, its join position (`mls::join_position`: the lineage's `first_join`, else the current epoch). A lineage held but unreadable when the request is made is included too (#2224): its position is the recorded join, else the head's epoch, so no load is needed and its copied rows land. The source sends a conversation only after a successful catch-up of that group leaves its local group (`mls::local_position`) at or past that position — otherwise the conversation is deferred, since edits/deletes sealed before the receiver joined are visible only to the source. Changes the receiver decrypts after joining but before it holds their target are kept in `pending_message_change` and applied on arrival.
 
 ## Multi-Device Enrollment
 
@@ -1075,7 +1118,7 @@ When a new device (deviceC) enrolls for an existing user:
 
 The approver does NOT reconcile during approval (deviceC has no KPs yet at that point). DeviceC handles its own group joining via external-join.
 
-**Cert re-signing on identity rotation.** When the account identity key rotates (`account_identity::reset_identity`, and opportunistically on `pin::unlock`), every `user_device` row certed under the old key is stale and re-signed by `resign_stale_device_certs` (`mls/device.rs`). The candidate query (`stale_cert_candidates`) skips **revoked** rows (`revoked_at IS NULL`, #685): a revoked device can never rejoin the tree, so re-signing its cert is wasted work and would resurrect a valid-looking cert for a deliberately-retired device. (It also skips rows with a NULL leaf pub, which get their cert when that device next runs `ensure_device_cert`.)
+**Cert re-signing on identity rotation.** When the account identity key rotates (`account_identity::reset_identity`, and opportunistically on every `pin::unlock`, behind the unlock in steady state with every leaf-changing step waiting for it, #2185; see `commands.md` → auth), every `user_device` row certed under the old key is stale and re-signed by `resign_stale_device_certs` (`mls/device.rs`). The candidate query (`stale_cert_candidates`) skips **revoked** rows (`revoked_at IS NULL`, #685): a revoked device can never rejoin the tree, so re-signing its cert is wasted work and would resurrect a valid-looking cert for a deliberately-retired device. (It also skips rows with a NULL leaf pub, which get their cert when that device next runs `ensure_device_cert`.)
 
 ## Voice Key Export
 
@@ -1157,31 +1200,69 @@ every later attempt posts that one unchanged — a re-seal does not move it — 
 after a crash-after-post, whose retry the DS answers as a replay of the first
 post, the sender's copy sits where every recipient's does.
 
-**The critical path of a send, an edit and a delete (#2141).** In the steady state (a warm
-group) each makes ONE catch-up read before it seals: `ds_reads::catch_up_before_seal` asks for
-the group, the membership version (#1874), the DM's members and the envelopes with their log head
-in a single `/v1/conversations/catch-up`, and hands that response to
-`catch_up_mls_group_interleaved_from`, which applies it exactly where the interleaved catch-up's
-own read used to be applied: after the Welcome poll, before the seal, under the per-group
-single-flight, and covers only the catch-up requests made before it was sent (its `ReadMark`,
-see #1629 above). It is used only if nothing changed this device's MLS state since it was read:
-`AppState::catch_up_clock` (`ingest_guard::PassClock`) moves at the start and end of every catch-up
-pass and when a drain applies Welcomes, and a read taken while a pass ran or followed by one is
-dropped for a fresh read, as before. A pass that used it posts its watermarks and delivery
-receipts in the background (`spawn_background`), off the seal's path. On top of that a send makes
-its DM block check and its Welcome poll concurrently (applied in the old order: a blocked DM sends
-nothing, Welcomes before the catch-up), reads the channel roster only when the text has an `@`
-where clients draw mentions, and returns once `settle` has run: the room wake-up and the inbox
-pings go on in a background task holding a `suspend::send_started` guard (attachment and preview
-reference registration stays inline). A self-delete resolves its conversation once (the
-redaction's read), and `pin_message` / `list_pinned_messages` take the MLS group id from
-`AppState::mls_group_memo`, which every catch-up read fills (and empties on "not a member"); the DS
-gates both pin endpoints on membership itself. What still serialises is unchanged: enqueue before
-any network, settle only after the DS confirms (#1335), Welcomes and catch-up applied before the
-seal (#440, #371), the sealing lock (#1079), the conversation's line order (#1636), an edit
-written to the row only after its post (#1555), the redaction before the envelope removal, and the
-pre-seal backstop (#1874). The DS requests each command makes are counted and asserted in
-`src-tauri/tests/flows/chat_latency.rs`.
+**One catch-up rule, and the critical path of a send, an edit and a delete (#2141, #2160).**
+Every caller reaches a group's replay through `catch_up_interleaved` (`messages/ingest.rs`): send,
+edit and delete (`send::catch_up_before_seal`), channel and DM ingest, the sweep, the realtime
+membership wake and the push fetch. Its pass makes ONE `/v1/conversations/catch-up` read, inside
+the per-group single-flight and after the caller's ticket (`ds_reads::catch_up_envelopes`): the
+envelopes with their log head, the membership version (#1874), a DM's members and block state,
+what is pending for this device (`pending`: an undelivered Welcome anywhere, the KeyPackage pool
+and last-resort package), the published GroupInfo's position, and the delivery cursors this device
+owes (below). Then:
+
+- **Welcomes.** No caller drains up front any more. If the read says a Welcome or a refill is
+  pending, or the DS cannot say (`invariants::may_skip_welcome_drain`, Kani-proved; the
+  last-resort case always drains), the pass applies nothing and returns `DrainFirst`; the drain
+  runs right there holding nothing, and a second pass reads again. So the drain still finishes
+  before the replay and before any seal, and in the steady state costs no request. Where a drain
+  may not run (inside a pass or a drain, `welcome_drain_may_run_here`) a pass never asks for one.
+  A pass that returned `DrainFirst` covers nobody (`ReadMark::NONE`).
+- **Commits.** The pass skips the `conversation-state` read only when it can change nothing:
+  `invariants::may_skip_commit_fetch` (no commit at or past the local position is below the
+  bound, no newer lineage, a bound present, no staged commit and no unconfirmed join branch, both
+  read under the `local_db` guard that loads the group; Kani-proved). It then goes on with an
+  empty batch, so the dangling-commit clear, the initial-epoch hook, the GroupInfo backstop, the
+  re-wraps, the recover check and the report all run unchanged.
+- **GroupInfo backstop.** It reuses the head this pass read (the batch's, or the catch-up's when
+  the batch went unread; never an earlier pass's) when that head is at or past the local position
+  (`invariants::group_info_backstop_may_skip`); otherwise it reads as before.
+- **Metadata for a seal.** The pass hands back what its own read said (`ConversationMeta`). A
+  caller answered by someone else's pass (`coalesced` returns `None`), or by a pass that applied a
+  push prefetch, reads the metadata itself (`ds_reads::catch_up_for_seal`), as before. So the
+  membership version a seal compares is always read after its request.
+
+A send then gates a DM on the block state in one place, before anything is sealed (`dm_blocked`:
+the read's own `blocked`, or one `/v1/directory/users` check against a DS that predates it), reads
+the channel roster only when the text names someone (`send::Mentions`, parsed once and used for the
+roster gate, the audience, the direct mentions and the `@all` ping), and returns once `settle` has
+run: the room wake-up and the inbox pings go on in a background task holding a
+`suspend::send_started` guard. A self-delete resolves its conversation once, and `pin_message` /
+`list_pinned_messages` take the MLS group id from `AppState::mls_group_memo`, which every catch-up
+read fills (and empties on "not a member"). What still serialises is unchanged: enqueue before any
+network, settle only after the DS confirms (#1335), Welcomes and catch-up applied before the seal
+(#440, #371), the sealing lock (#1079), the conversation's line order (#1636), an edit written to
+the row only after its post (#1555), the redaction before the envelope removal, and the pre-seal
+backstop (#1874). The DS requests each command makes are counted and asserted in
+`src-tauri/tests/flows/chat_latency.rs`; receive, open, the drain-first rule, the block gate, an
+older DS and the report rule in `round_trips.rs`.
+
+**Owed delivery cursors (#2160).** A pass no longer posts `/v1/watermarks/advance` before it
+returns. It records each conversation's new cursor in the local `kv` table
+(`messages::owed_cursor`, per device, only ever forward), in the same database as the rows it
+covers, and the next request that reaches the DS carries them: every catch-up read
+(`CatchUpBody::advance`) and every push fetch. The DS applies each one with the watermark
+endpoint's own `apply_advance_watermark` (membership check, `MAX` upsert, `reported_at`), before it
+reads the envelopes, and answers how many it processed (`advanced`); only those are cleared. No
+task outlives its pass, a lock or a kill loses nothing (the next request after the unlock carries
+them), and a fetch never re-reads what was stored. A DS that predates the field answers no
+`advanced`: the pass then posts what is owed itself, inline, as before. Delivery receipts keep
+their own durable path (`receipt_owed`, below).
+
+**Retention report (#2160).** `report_applied_epoch` posts `/v1/commits/since` only when the
+`(generation, epoch)` moved past what the DS last took from this device for this group, or a day
+after it did (`group_state::retention_report_due`). The cache (`AppState::retention_reported`,
+keyed `(device_id, mls_group_id)`, kept as a max) is set only on a 2xx and cleared with the user
+database (lock, logout), so the first pass after a launch or an unlock reports.
 
 **Acting on a message still being sent (#2141).** A send's stub carries the core's id from its
 first frame (the renderers keep a few `new_message_id`s ready, `utils/messageIds.ts` /
@@ -1409,8 +1490,9 @@ left. That per-message write is forward secrecy and must never be optimised
 away; `a_run_of_envelopes_loads_the_group_once` asserts it is still there.
 
 **A decryptor must never outlive its epoch.** A commit changes the group out from
-under a held copy. `ingest_group_envelopes_interleaved` opens one per `on_epoch`
-firing and drops it before the replay applies the next commit — the only correct
+under a held copy. `epoch_store::store_epoch_run` opens one per chunk of an
+`on_epoch` firing, inside the chunk's transaction, and drops it before the hook
+returns, so before the replay applies the next commit — the only correct
 lifetime. Anything longer decrypts against a superseded key schedule.
 
 ### Reading a stored group: `StoredGroup`, `GroupHead`, the compact tree (#2158)
@@ -1445,8 +1527,8 @@ the transfer is never stalled by it; before #2158 they were dropped as "no group
 
 **The head read.** `GroupHead::read` decodes only the `GroupContext` and `GroupState` rows (µs,
 flat in group size) and answers "what epoch, is a commit staged". It has **no existence meaning**:
-rows can be present while the tree is gone or unreadable. It is used at exactly three sites, each
-followed by the full load that decides, so "head present, load fails" is a no-op:
+rows can be present while the tree is gone or unreadable. It is used at exactly four sites, each
+after or followed by the full load that decides, so "head present, load fails" is a no-op:
 
 - `ensure_group_info_published`: the head positions the backstop (a staged commit skips it), and a
   position already confirmed costs no load; otherwise the group is loaded before any DS read (a group
@@ -1455,6 +1537,9 @@ followed by the full load that decides, so "head present, load fails" is a no-op
 - the pin and file re-wraps (`rewrap_kek_if_behind` in `pinned_messages` / `file_keys`): compare the
   head with the cached wrap position first; only a stale wrap loads, exports and labels, all inside
   one `local_db` guard and with the LOADED group's position.
+- the history-request join position (`mls::join_position`, #2224): only after the full load found the
+  lineage `Unreadable` (held), and only when no join is recorded for it; it gives the current epoch,
+  the bar a load would give. `Absent` still has no join position.
 
 Everything that chooses between replaying and recovering keeps a full load: the replay start, the
 held-before check in `catch_up_interleaved`, the recovery gate, and the applied-epoch report. So an

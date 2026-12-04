@@ -382,7 +382,7 @@ async fn a_nested_checkout_gets_the_same_pragmas_as_the_first() {
 #[tokio::test]
 async fn a_nested_checkout_enforces_the_same_constraints_as_the_first() {
     let (_dir, db) = local_db().await;
-    pollis_schema::apply::single_db(&db.conn().await.expect("checkout"))
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.expect("checkout"))
         .await
         .expect("schema");
 

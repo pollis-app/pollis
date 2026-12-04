@@ -20,6 +20,7 @@
     "newChannel": "Isiteshi Esisha",
     "inviteMember": "Mema abantu",
     "joinRequests": "Izicelo zokujoyina",
+    "bots": "Ama-bot",
     "leave": "Shiya iqembu",
     "joinVoiceChat": "Joyina ingxoxo yezwi",
     "inCall_one": "{{count}} kukholi",
@@ -232,21 +233,91 @@
     "failed": "Ayikwazanga ukusetha kabusha igama lokuzisholo"
   },
   "bots": {
+    "pageTitle": "Ama-bot — {{group}}",
+    "intro": "I-bot yilungu laleli qembu elisebenza kumshini olawulwa ngumphathi, hhayi kumaseva e-Pollis. Ingafunda yonke imilayezo eyamukelayo kuleli qembu futhi ithumele eziteshini zalo.",
+    "empty": "Awekho ama-bot okwamanje.",
+    "add": "Engeza i-bot",
+    "capReached": "Leli qembu linama-bot angu-{{count}}, okuyinani eliphezulu elingaba nalo. Susa elilodwa ukuze ungeze elinye.",
+    "hostCount_one": "umshini ongu-{{count}}",
+    "hostCount_other": "imishini engu-{{count}}",
+    "manage": "Phatha i-bot",
+    "adminOnly": "Abaphathi baleli qembu kuphela abaphatha ama-bot alo.",
+    "notFound": "Le bot ayisekho.",
+    "loadFailed": "Ayikwazanga ukulayisha ama-bot.",
+    "badge": {
+      "label": "Bot",
+      "labelTerminal": "[bot]",
+      "managedBy": "Iphethwe abaphathi be-{{group}}"
+    },
+    "pairing": {
+      "commandLabel": "Qhuba lokhu emshinini we-bot",
+      "machineNotice": "I-bot isebenza kulowo mshini futhi igcina okhiye bayo lapho. Ingafunda konke ekwamukelayo, ngakho sebenzisa umshini owulawulayo.",
+      "codeLabel": "Ikhodi ekhonjiswe yi-pollis-bot"
+    },
+    "create": {
+      "pageTitle": "Engeza i-bot — {{group}}",
+      "leadTitle": "Bhangqa i-bot",
+      "lead": "Faka i-pollis-bot emshinini ozoqhuba i-bot, bese uqhuba umyalo ongezansi lapho. Iphrinta ikhodi; thayipha leyo khodi lapha.",
+      "nameLabel": "Igama le-bot",
+      "submit": "Engeza i-bot",
+      "submitting": "Iyengeza…",
+      "failed": "Ayikwazanga ukwengeza i-bot."
+    },
+    "addHost": {
+      "pageTitle": "Engeza umshini — {{bot}}",
+      "leadTitle": "Engeza umshini",
+      "lead": "Umshini wesibili ugcina i-{{bot}} isebenza uma omunye wehluleka. Faka i-pollis-bot lapho bese uqhuba umyalo ongezansi; uphrinta ikhodi ozoyithayipha lapha. Omunye wemishini yamanje ye-bot uyinika okhiye be-bot.",
+      "submit": "Engeza umshini",
+      "submitting": "Iyengeza…",
+      "failed": "Ayikwazanga ukwengeza umshini."
+    },
+    "detail": {
+      "hostsHeading": "Imishini",
+      "hostsDescription": "Imishini le bot esebenza kuyo. Ngamunye ugcina okhiye be-bot futhi ungafunda lokho ekwamukelayo.",
+      "hostsEmpty": "Le bot ayinamshini.",
+      "lastSeen": "Igcine ukubonwa {{time}}",
+      "neverSeen": "Ayikabonwa",
+      "addHost": "Engeza umshini",
+      "recoveryNote": "Uma yonke imishini ilahleka, i-bot ayikwazi ukubuyiswa: yisuse bese wenza entsha.",
+      "revoke": "Hoxisa",
+      "revokeConfirm": "Hoxisa i-<name>{{host}}</name>?",
+      "revokeConsequence": "Lowo mshini uyayeka ukuqhuba i-bot. Eminye imishini yayo iqhubeka iyiqhuba.",
+      "revokeLastConsequence": "Lona ukuphela komshini we-bot. Uma usuhoxisiwe, i-bot ayikwazi ukubuyiswa: yisuse bese wenza entsha.",
+      "revokeSubmit": "Hoxisa umshini",
+      "revoking": "Iyahoxisa…",
+      "revokeFailed": "Ayikwazanga ukuhoxisa umshini.",
+      "deleteHeading": "Susa le bot",
+      "deleteDescription": "Iyaphuma eqenjini futhi iyeke ukusebenza kuyo yonke imishini.",
+      "delete": "Susa i-bot"
+    },
+    "delete": {
+      "pageTitle": "Susa i-bot",
+      "confirm": "Susa i-<strong>{{name}}</strong>?",
+      "consequence": "Iyaphuma eqenjini futhi iyeke ukusebenza kuyo yonke imishini. Lokhu akukwazi ukuhlehliswa.",
+      "submit": "Susa i-bot",
+      "submitting": "Iyasusa…",
+      "failed": "Ayikwazanga ukususa i-bot."
+    },
+    "errors": {
+      "codeMismatch": "Leyo khodi ayifani. Phinda uyifunde emshinini we-bot bese uyithayipha.",
+      "capReached": "Leli qembu selinama-bot amaningi ngangokusemandleni alo. Susa elilodwa ukuze ungeze elinye.",
+      "requestExpired": "Leyo khodi iphelelwe yisikhathi. Qhuba umyalo futhi ukuze uthole entsha."
+    },
     "app": {
-      "loadFailed": "Asikwazanga ukulayisha i-App yale bhothi.",
-      "noApp": "Umsingathi wayo akakanikezi i-App. Qala ibhothi nge-App futhi izovela lapha.",
+      "loadFailed": "Asikwazanga ukulayisha i-App yale bot.",
+      "noApp": "Umshini wayo awukakanikezi i-App. Qala i-bot nge-App futhi izovela lapha.",
       "notice": {
-        "title": "Le bhothi ayisebenzi",
+        "title": "Le bot ayisebenzi",
         "waiting": "Ilinde imvume yakho."
       },
       "reasons": {
         "not_approved": "Ayikanikezwa imvume i-App yayo.",
-        "hash_mismatch": "Umsingathi wayo usebenzisa ukwakhiwa ongakuvumanga.",
+        "hash_mismatch": "Umshini wayo usebenzisa ukwakhiwa ongakuvumanga.",
         "developer_key_mismatch": "Ukwakhiwa kwayo kusayinwe ngokhiye kanjiniyela ongamvumanga.",
         "build_widens": "Ukwakhiwa kwayo okusha kucela okungaphezu kwalokho okuvumile.",
         "malformed": "Imvume yayo ayikwazanga ukufundwa.",
         "wrong_kind": "Imvume yayo ingeyohlobo olungalungile.",
-        "wrong_installation": "Imvume yayo yenzelwe enye ibhothi.",
+        "wrong_installation": "Imvume yayo yenzelwe enye i-bot.",
         "approver_not_in_group": "Umphathi oyivumile akaseko kuleli qembu.",
         "uncertified_approver": "Asikwazanga ukuqinisekisa ukuthi idivayisi eyivumile ingeyomphathi.",
         "bad_signature": "Isiginesha yemvume yayo ayilungile.",
@@ -256,8 +327,8 @@
         "widened_grants": "Imvume yayo inika okungaphezu kwalokho i-App ekucelayo.",
         "rolled_back": "Imvume endala ibuyiselwe esikhundleni sentsha.",
         "bad_build_signature": "Isiginesha kanjiniyela yokwakhiwa kwayo ayilungile.",
-        "artifact_unavailable": "Umsingathi wayo akakwazanga ukulayisha i-App.",
-        "artifact_rolled_back": "Umshini wayo unikeze inguqulo endala kuneyodwa ibhothi esivele iyisebenzisile, ngakho ibhothi iqhubeka iyenqaba."
+        "artifact_unavailable": "Umshini wayo awukwazanga ukulayisha i-App.",
+        "artifact_rolled_back": "Umshini wayo unikeze inguqulo endala kuneyodwa i-bot esivele iyisebenzisile, ngakho i-bot iqhubeka iyenqaba."
       },
       "approvedHeading": "I-App evunyiwe",
       "version": "Inguqulo {{version}}",
@@ -341,9 +412,9 @@
       },
       "pending": {
         "firstHeading": "Vuma le App",
-        "firstLead": "Umsingathi webhothi unikeza le App. Akukho okusebenzayo kuze kube umphathi uyayivuma.",
+        "firstLead": "Umshini we-bot unikeza le App. Akukho okusebenzayo kuze kube umphathi uyayivuma.",
         "updateHeading": "Kunesibuyekezo esilindile",
-        "updateLead": "Umsingathi wayo unikeza ukwakhiwa okusha. Bheka okushintshile ngaphambi kokuthi uvume.",
+        "updateLead": "Umshini wayo unikeza ukwakhiwa okusha. Bheka okushintshile ngaphambi kokuthi uvume.",
         "nothingNew": "Ayiceli lutho olusha.",
         "neededHint": "Vumela konke ukufinyelela okusha okumakwe ngokuthi kuyadingeka ukuze uvume lesi sibuyekezo.",
         "approve": "Vuma",
@@ -353,14 +424,14 @@
         "developmentHint": "Isebenzisa noma yikuphi ukwakhiwa okusayinwe ngalo khiye kanjiniyela okungaceli okungaphezu kwalokho okuvumile.",
         "developmentUnavailable": "Qala i-pollis app dev ukuze unikeze ukhiye kanjiniyela.",
         "autoUpdate": "Vuma ngokuzenzakalelayo ngokuzayo",
-        "autoUpdateHint": "Ibhothi isebenzisa ngokwayo inguqulo entsha evela emthonjeni ofanayo uma ingaceli lutho olwengeziwe, ngaphandle komphathi. Noma yini ecela okwengeziwe isalinde imvume."
+        "autoUpdateHint": "I-bot isebenzisa ngokwayo inguqulo entsha evela emthonjeni ofanayo uma ingaceli lutho olwengeziwe, ngaphandle komphathi. Noma yini ecela okwengeziwe isalinde imvume."
       },
       "edit": {
         "save": "Londoloza ukufinyelela",
         "saving": "Iyalondoloza…"
       },
       "errors": {
-        "stale": "Omunye umphathi usanda kuvuma le bhothi. Phinda ubheke ngaphambi kokuthi uvume.",
+        "stale": "Omunye umphathi usanda kuvuma le bot. Phinda ubheke ngaphambi kokuthi uvume.",
         "changed": "I-App ishintshile selokhu leli khasi lavulwa. Phinda ubheke ngaphambi kokuthi uvume.",
         "failed": "Asikwazanga ukulondoloza imvume."
       },
@@ -370,5 +441,42 @@
       },
       "runningAutoUpdated": "Isebenzisa inguqulo {{version}}, ebuyekezwe ngokuzenzakalelayo emthonjeni ovunyiwe"
     }
+  },
+  "categories": {
+    "newCategory": "Isigaba esisha",
+    "newChannel": "Isiteshi esisha",
+    "nameLabel": "Igama lesigaba",
+    "namePlaceholder": "Igama lesigaba",
+    "create": "Dala",
+    "creating": "Iyadala…",
+    "rename": "Qamba kabusha",
+    "renaming": "Iyalondoloza…",
+    "renameCategory": "Qamba kabusha isigaba",
+    "deleteCategory": "Susa isigaba",
+    "deleteQuestion": "Susa {{name}}?",
+    "deleteConsequence_one": "Isiteshi saso esingu-{{count}} siya phezulu eqenjini.",
+    "deleteConsequence_other": "Iziteshi zaso ezingu-{{count}} ziya phezulu eqenjini.",
+    "deleteConsequenceEmpty": "Asinaziteshi.",
+    "delete": "Susa",
+    "deleting": "Iyasusa…",
+    "expand": "Nweba {{name}}",
+    "collapse": "Goqa {{name}}",
+    "options": "Izinketho ze-{{name}}",
+    "newChannelIn": "Isiteshi esisha ku-{{name}}",
+    "createIn": "Sizofakwa ezansi ku-{{name}}.",
+    "addToGroup": "Engeza ku-{{name}}",
+    "unread_one": "{{name}}, umlayezo ongu-{{count}} ongafundiwe",
+    "unread_other": "{{name}}, imilayezo engu-{{count}} engafundiwe",
+    "move": "Hambisa {{name}}",
+    "moveUp": "Hambisa phezulu",
+    "moveDown": "Hambisa phansi",
+    "edit": "Hlela",
+    "editChannels": "Hlela iziteshi",
+    "done": "Kwenziwe",
+    "editHint": "Hudula izibambo ukuze uhlele kabusha. Iziteshi zingaba kunoma yisiphi isigaba.",
+    "createFailed": "Ayikwazanga ukudala isigaba.",
+    "renameFailed": "Ayikwazanga ukuqamba kabusha isigaba.",
+    "deleteFailed": "Ayikwazanga ukususa isigaba.",
+    "moveFailed": "Ayikwazanga ukuyihambisa. Uhlu lubuyele njengoba belunjalo."
   }
 }

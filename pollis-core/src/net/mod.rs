@@ -9,6 +9,8 @@
 pub mod directory;
 pub mod overlay;
 pub mod path;
+// HTTP/3 for DS requests and media fetches, TCP as the fallback (#2357).
+pub(crate) mod quic;
 // Peer-hosted relays (#813 D1): off by default, never a circuit's exit.
 pub mod peer;
 pub mod revocation;

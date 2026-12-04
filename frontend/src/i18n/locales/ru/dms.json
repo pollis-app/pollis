@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "Настройки переписки",
     "leave": "Покинуть переписку",
+    "leaveQuestion": "Покинуть переписку с <strong>{{name}}</strong>?",
+    "leaveQuestionUnnamed": "Покинуть эту переписку?",
+    "leaveConsequence": "Вы перестанете получать новые сообщения из неё.",
     "submitting": "Выход…",
     "leaveFailed": "Не удалось покинуть переписку",
     "cancel": "Отмена (Esc)"

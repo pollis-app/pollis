@@ -39,17 +39,33 @@ pub async fn catch_up(
         Ok(b) => b,
         Err(_) => return Ok(bad_request("invalid body")),
     };
-    let who = match authed_user(&state, &req, parsed.user_id.as_deref()).await? {
-        Ok(u) => u,
+    // The device half comes from the verified signature (#2160): the owed cursors and the
+    // pending Welcomes are keyed on it, as on their own endpoints.
+    let who = match crate::reads::reader(
+        &state,
+        &req,
+        parsed.user_id.as_deref(),
+        Some(parsed.device_id.as_deref().unwrap_or_default()),
+    )
+    .await?
+    {
+        Ok(r) => r,
         Err(resp) => return Ok(resp),
     };
-    let device_id = parsed.device_id.clone().unwrap_or_default();
-    let answer = catch_up_answer(&state, &who, &device_id, &parsed).await?;
+    // With auth on, a body naming a DIFFERENT user is a 403, as `authed_user` refuses it.
+    if let Some(claimed) = parsed.user_id.as_deref() {
+        if state.require_auth && !claimed.is_empty() && claimed != who.user_id {
+            return Ok(axum::response::IntoResponse::into_response(crate::error::AuthRejection::Forbidden));
+        }
+    }
+    let answer = catch_up_answer(&state, &who.user_id, &who.device_id, &parsed).await?;
     Ok(ok_response::<CatchUpBody>(answer))
 }
 
 /// The `/v1/conversations/catch-up` answer for one authenticated user; shared
 /// with `/v1/push/fetch` (#1804).
+///
+/// `device_id` is the verified signing device when the DS enforces auth.
 pub(crate) async fn catch_up_answer(
     state: &AppState,
     who: &str,
@@ -59,39 +75,37 @@ pub(crate) async fn catch_up_answer(
     let who = who.to_string();
     let device_id = device_id.to_string();
 
+    let conn = state.db.conn().await?;
+    // The owed cursors first (#2160), so the envelope read below starts past them.
+    let advanced = Some(apply_advances(&conn, state.require_auth, &who, &device_id, &parsed.advance).await);
+
     // Three round trips, in this order (#2181): (1) everything the main DB
     // decides first, in one read; (2) the log head; (3) the envelopes.
-    let conn = state.db.conn().await?;
     let first = catch_up_probe(&conn, &parsed.conversation_id, &who).await?;
+    let unauthorized = |mls_group_id: String, kind: ConversationKind| CatchUpResponse {
+        authorized: false,
+        mls_group_id,
+        kind,
+        conversation_ids: Vec::new(),
+        envelopes: Vec::new(),
+        dm: None,
+        roster: Vec::new(),
+        head: None,
+        membership_version: None,
+        pending: None,
+        group_info_head: None,
+        blocked: None,
+        advanced,
+    };
     let Some((mls_group_id, kind)) = first.resolved else {
         // Unknown id: unauthorized, never invented.
-        return Ok(CatchUpResponse {
-            authorized: false,
-            mls_group_id: parsed.conversation_id.clone(),
-            kind: ConversationKind::Group,
-            conversation_ids: Vec::new(),
-            envelopes: Vec::new(),
-            dm: None,
-            roster: Vec::new(),
-            head: None,
-            membership_version: None,
-        });
+        return Ok(unauthorized(parsed.conversation_id.clone(), ConversationKind::Group));
     };
 
     // Authorization decides before any envelope query is sent; nothing else
     // the first read found leaves this function for a non-member.
     if !first.member {
-        return Ok(CatchUpResponse {
-            authorized: false,
-            mls_group_id,
-            kind,
-            conversation_ids: Vec::new(),
-            envelopes: Vec::new(),
-            dm: None,
-            roster: Vec::new(),
-            head: None,
-            membership_version: None,
-        });
+        return Ok(unauthorized(mls_group_id, kind));
     }
 
     let conversation_ids = match kind {
@@ -100,12 +114,39 @@ pub(crate) async fn catch_up_answer(
     };
 
     // The log head is read BEFORE the envelopes (#1041), so the client bounds its replay to `head`.
+    let mut pending = None;
+    let mut group_info_head = None;
     let (head, envelopes) = if parsed.want_envelopes {
-        let log = state.log_db.conn().await?;
-        let (generation, epoch) = crate::commit::head(&log, &mls_group_id).await?;
-        let head = LogHead { generation, epoch };
+        let log_read = async {
+            let log = state.log_db.conn().await?;
+            match parsed.pending_in_suite {
+                Some(_) => head_and_pending(&log, &mls_group_id, &who, &device_id).await,
+                None => {
+                    let (generation, epoch) = crate::commit::head(&log, &mls_group_id).await?;
+                    Ok(LogRead { head: LogHead { generation, epoch }, welcome_pending: false, group_info_head: None })
+                }
+            }
+        };
+        // The pool size rides alongside, best-effort, as the Welcome drain reports it (#1412).
+        let pool = async {
+            match parsed.pending_in_suite {
+                Some(suite) => crate::account_reads::key_package_pool(state, &who, &device_id, suite).await,
+                None => (None, None),
+            }
+        };
+        let (log_read, (unclaimed_key_packages, has_last_resort_key_package)) =
+            tokio::join!(log_read, pool);
+        let log_read = log_read?;
+        if parsed.pending_in_suite.is_some() {
+            pending = Some(DevicePending {
+                welcome_pending: log_read.welcome_pending,
+                unclaimed_key_packages,
+                has_last_resort_key_package,
+            });
+            group_info_head = log_read.group_info_head;
+        }
         let envelopes = fetch_envelopes(&conn, &conversation_ids, &who, &device_id).await?;
-        (Some(head), envelopes)
+        (Some(log_read.head), envelopes)
     } else {
         (None, Vec::new())
     };
@@ -114,6 +155,20 @@ pub(crate) async fn catch_up_answer(
         dm_channel(&conn, &mls_group_id).await?
     } else {
         None
+    };
+
+    // The send's block gate (#2160), over the members just read, by the one block predicate.
+    let blocked = match (&dm, parsed.want_blocked) {
+        (Some(dm), true) => {
+            let others: Vec<String> = dm
+                .members
+                .iter()
+                .map(|m| m.user_id.clone())
+                .filter(|id| id != &who)
+                .collect();
+            Some(!blocked_among(&conn, &who, &others).await?.is_empty())
+        }
+        _ => None,
     };
 
     let roster = if parsed.want_roster {
@@ -138,6 +193,89 @@ pub(crate) async fn catch_up_answer(
         roster,
         head,
         membership_version,
+        pending,
+        group_info_head,
+        blocked,
+        advanced,
+    })
+}
+
+/// Apply the owed cursors a catch-up carries (#2160), each through
+/// [`crate::messages::apply_advance_watermark`], the watermark endpoint's own write: the same
+/// identity rule, membership check and `MAX` upsert, so one carried here and one posted there
+/// cannot differ. A refusal (not a member any more, a bad value) counts as processed, as the
+/// endpoint's answer would end it; a database error stops the list, so what follows stays owed.
+/// Returns how many were processed, from the front.
+async fn apply_advances(
+    conn: &Connection,
+    require_auth: bool,
+    who: &str,
+    device_id: &str,
+    advances: &[WatermarkAdvance],
+) -> u32 {
+    let authed = require_auth.then_some((who, device_id));
+    let mut processed = 0u32;
+    for advance in advances.iter().take(MAX_ADVANCES) {
+        let body = crate::messages::carried_watermark_body(advance, who);
+        if let Err(e) = crate::messages::apply_advance_watermark(conn, authed, &body).await {
+            tracing::warn!("catch-up: an owed watermark was not applied: {e}");
+            break;
+        }
+        processed += 1;
+    }
+    processed
+}
+
+/// What the catch-up's one log read answers (#2160).
+struct LogRead {
+    head: LogHead,
+    welcome_pending: bool,
+    group_info_head: Option<GroupInfoHead>,
+}
+
+/// The head ([`crate::commit::HEAD_COLUMNS`]), whether a Welcome is pending for this device
+/// anywhere ([`crate::reads::PENDING_WELCOME_WHERE`], the drain's own selection) and the
+/// GroupInfo's position, in ONE statement, so all three are one snapshot of the log: a commit
+/// that added this device and the Welcome it wrote are seen together or not at all.
+async fn head_and_pending(
+    log: &Connection,
+    mls_group_id: &str,
+    user_id: &str,
+    device_id: &str,
+) -> anyhow::Result<LogRead> {
+    let sql = format!(
+        "SELECT {head}, \
+                EXISTS (SELECT 1 FROM mls_welcome WHERE {welcome}), \
+                (SELECT generation FROM mls_group_info WHERE conversation_id = :head_cid), \
+                (SELECT epoch FROM mls_group_info WHERE conversation_id = :head_cid) \
+         FROM {from}",
+        head = crate::commit::HEAD_COLUMNS,
+        welcome = crate::reads::PENDING_WELCOME_WHERE,
+        from = crate::commit::HEAD_FROM,
+    );
+    let mut rows = log
+        .query(
+            &sql,
+            libsql::named_params! {
+                ":head_cid": mls_group_id.to_string(),
+                ":welcome_user": user_id.to_string(),
+                ":welcome_device": device_id.to_string(),
+            },
+        )
+        .await?;
+    let row = rows
+        .next()
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("catch-up log read returned no row"))?;
+    let (generation, epoch) = crate::commit::head_from_row(&row, 0)?;
+    let group_info_head = match (row.get::<Option<i64>>(3)?, row.get::<Option<i64>>(4)?) {
+        (Some(generation), Some(epoch)) => Some(GroupInfoHead { generation, epoch }),
+        _ => None,
+    };
+    Ok(LogRead {
+        head: LogHead { generation, epoch },
+        welcome_pending: row.get::<i64>(2)? != 0,
+        group_info_head,
     })
 }
 
@@ -509,17 +647,7 @@ pub async fn message_lookup(
     };
 
     // Reactions are gated per row on the same membership.
-    let mut reactions = Vec::new();
-    let mut membership = HashMap::new();
-    for message_id in &parsed.reactions_for {
-        let grouped = visible_reactions(&conn, message_id, &who, &mut membership).await?;
-        if !grouped.is_empty() {
-            reactions.push(MessageReactions {
-                message_id: message_id.clone(),
-                reactions: grouped,
-            });
-        }
-    }
+    let reactions = visible_reactions(&conn, &parsed.reactions_for, &who).await?;
 
     Ok(ok_response::<MessageLookupBody>(MessageLookupResponse {
         conversation_id,
@@ -552,59 +680,91 @@ async fn envelope_conversation(
     }
 }
 
-/// The reactions on one message that `user_id` may see, grouped by emoji in
-/// insertion order.
+/// The reactions on each of `message_ids` that `user_id` may see, grouped by
+/// emoji in insertion order: one entry per requested id that has any, in
+/// request order.
 ///
 /// Visible to members of the conversation it was gated against (#1433), or the envelope's.
 ///
 /// Per row: one declared against another conversation shows only to that one's members.
+///
+/// One statement per [`BIND_CHUNK`] ids, the gate folded in (#2232): a
+/// 200-id page was ~600 serial reads, one envelope, membership and reaction
+/// read per id.
 pub async fn visible_reactions(
     conn: &Connection,
-    message_id: &str,
+    message_ids: &[String],
     user_id: &str,
-    membership: &mut HashMap<String, bool>,
-) -> anyhow::Result<Vec<ReactionWire>> {
-    let envelope = envelope_conversation(conn, message_id, user_id).await?;
-    let mut rows = conn
-        .query(
-            "SELECT emoji, user_id, conversation_id FROM message_reaction \
-             WHERE message_id = ?1 ORDER BY created_at ASC",
-            libsql::params![message_id.to_string()],
-        )
-        .await?;
-    let mut fetched: Vec<(String, String, Option<String>)> = Vec::new();
-    while let Some(row) = rows.next().await? {
-        fetched.push((row.get(0)?, row.get(1)?, row.get(2)?));
+) -> anyhow::Result<Vec<MessageReactions>> {
+    // Each id read once, so a repeat in another chunk cannot double its rows.
+    let mut unique: Vec<&String> = Vec::with_capacity(message_ids.len());
+    let mut seen = std::collections::HashSet::with_capacity(message_ids.len());
+    for id in message_ids {
+        if seen.insert(id.as_str()) {
+            unique.push(id);
+        }
     }
-    drop(rows);
+    let mut by_id: HashMap<String, Vec<ReactionWire>> = HashMap::new();
+    for chunk in unique.chunks(BIND_CHUNK) {
+        let mut params: Vec<(String, libsql::Value)> = Vec::with_capacity(chunk.len() + 1);
+        params.push((":user_id".to_string(), user_id.to_string().into()));
+        let mut names = Vec::with_capacity(chunk.len());
+        for (i, id) in chunk.iter().enumerate() {
+            let name = format!(":m{i}");
+            params.push((name.clone(), (*id).clone().into()));
+            names.push(name);
+        }
+        let mut rows = conn
+            .query(
+                &visible_reactions_sql(&names.join(",")),
+                libsql::params::Params::Named(params),
+            )
+            .await?;
+        while let Some(row) = rows.next().await? {
+            let (message_id, emoji, reactor): (String, String, String) =
+                (row.get(0)?, row.get(1)?, row.get(2)?);
+            let out = by_id.entry(message_id).or_default();
+            match out.iter_mut().find(|r| r.emoji == emoji) {
+                Some(existing) => existing.user_ids.push(reactor),
+                None => out.push(ReactionWire {
+                    emoji,
+                    user_ids: vec![reactor],
+                }),
+            }
+        }
+    }
+    Ok(message_ids
+        .iter()
+        .filter_map(|id| {
+            by_id.get(id).map(|reactions| MessageReactions {
+                message_id: id.clone(),
+                reactions: reactions.clone(),
+            })
+        })
+        .collect())
+}
 
-    let mut out: Vec<ReactionWire> = Vec::new();
-    for (emoji, reactor, conversation) in fetched {
-        let visible = match conversation {
-            None => envelope.is_some(),
-            Some(c) if envelope.as_deref() == Some(c.as_str()) => true,
-            Some(c) => match membership.get(&c) {
-                Some(known) => *known,
-                None => {
-                    let member = crate::writes::is_member(conn, &c, user_id).await?;
-                    membership.insert(c, member);
-                    member
-                }
-            },
-        };
-        if !visible {
-            continue;
-        }
-        let user_id = reactor;
-        match out.iter_mut().find(|r| r.emoji == emoji) {
-            Some(existing) => existing.user_ids.push(user_id),
-            None => out.push(ReactionWire {
-                emoji,
-                user_ids: vec![user_id],
-            }),
-        }
-    }
-    Ok(out)
+/// The visible reaction rows on the messages named by `ids` (named
+/// parameters), per message in `created_at` order.
+///
+/// The gate: a row declared against a conversation shows to that
+/// conversation's members; an undeclared (legacy) row to the members of its
+/// envelope's conversation, and to no one once the envelope is gone. The same
+/// predicate as [`crate::writes::is_member`].
+///
+/// Public so `tests/reaction_lookup_batch.rs` EXPLAINs the real SQL.
+#[doc(hidden)]
+pub fn visible_reactions_sql(ids: &str) -> String {
+    format!(
+        "SELECT r.message_id, r.emoji, r.user_id FROM message_reaction r \
+         LEFT JOIN message_envelope e ON e.id = r.message_id AND e.type = 'message' \
+         WHERE r.message_id IN ({ids}) AND {member} \
+         ORDER BY r.message_id, r.created_at ASC",
+        member = crate::writes::member_predicate(
+            "COALESCE(r.conversation_id, e.conversation_id)",
+            ":user_id"
+        ),
+    )
 }
 
 /// POST `/v1/directory/bootstrap` — the whole sidebar, actor-scoped, in one
@@ -751,9 +911,15 @@ pub async fn dm_channels(
     }
     drop(rows);
 
+    // Every listed DM's members in one read per BIND_CHUNK shells (#2183), not
+    // one per DM. Only shells that passed the filters above are named, so the
+    // caller's membership and the block filter carry over unchanged.
+    let ids: Vec<&String> = shells.iter().map(|(id, _, _)| id).collect();
+    let mut by_dm = dm_members_of(conn, &ids).await?;
+
     let mut out = Vec::with_capacity(shells.len());
     for (id, created_by, created_at) in shells {
-        let members = dm_members(conn, &id).await?;
+        let members = by_dm.remove(&id).unwrap_or_default();
         out.push(DmChannelWire {
             id,
             created_by,
@@ -815,15 +981,46 @@ pub async fn dm_members(conn: &Connection, dm_id: &str) -> anyhow::Result<Vec<Dm
         .await?;
     let mut out = Vec::new();
     while let Some(row) = rows.next().await? {
-        out.push(DmMemberWire {
-            user_id: row.get(0)?,
-            username: row.get(1)?,
-            avatar_url: row.get(2)?,
-            added_by: row.get(3)?,
-            added_at: row.get(4)?,
-            accepted_at: row.get(5)?,
-            preferred_name: row.get(6)?,
-        });
+        out.push(dm_member_wire(&row, 0)?);
+    }
+    Ok(out)
+}
+
+/// One member row, its seven columns starting at `at`, in [`dm_members`]' order.
+fn dm_member_wire(row: &libsql::Row, at: i32) -> anyhow::Result<DmMemberWire> {
+    Ok(DmMemberWire {
+        user_id: row.get(at)?,
+        username: row.get(at + 1)?,
+        avatar_url: row.get(at + 2)?,
+        added_by: row.get(at + 3)?,
+        added_at: row.get(at + 4)?,
+        accepted_at: row.get(at + 5)?,
+        preferred_name: row.get(at + 6)?,
+    })
+}
+
+/// [`dm_members`] for many DMs at once, keyed by DM id. The explicit
+/// `ORDER BY` is the primary key's order, the order [`dm_members`] returns.
+async fn dm_members_of(
+    conn: &Connection,
+    dm_ids: &[&String],
+) -> anyhow::Result<HashMap<String, Vec<DmMemberWire>>> {
+    let mut out: HashMap<String, Vec<DmMemberWire>> = HashMap::new();
+    for chunk in dm_ids.chunks(BIND_CHUNK) {
+        let sql = format!(
+            "SELECT dcm.dm_channel_id, dcm.user_id, u.username, u.avatar_url, dcm.added_by, \
+                    dcm.added_at, dcm.accepted_at, u.preferred_name \
+             FROM dm_channel_member dcm \
+             LEFT JOIN users u ON u.id = dcm.user_id \
+             WHERE dcm.dm_channel_id IN ({}) \
+             ORDER BY dcm.dm_channel_id, dcm.user_id",
+            placeholders(chunk.len(), 1)
+        );
+        let params: Vec<libsql::Value> = chunk.iter().map(|id| (*id).clone().into()).collect();
+        let mut rows = conn.query(&sql, params).await?;
+        while let Some(row) = rows.next().await? {
+            out.entry(row.get(0)?).or_default().push(dm_member_wire(&row, 1)?);
+        }
     }
     Ok(out)
 }
@@ -1340,6 +1537,39 @@ pub async fn charge_identifier_lookup(conn: &Connection, user: &str) -> anyhow::
     Ok(used <= IDENTIFIER_LOOKUPS_PER_DAY)
 }
 
+/// Which of `candidates` are in a block relationship with `who`, in either direction, and
+/// direction-blind. The one block predicate: `/v1/directory/users`' `block_check` and the
+/// catch-up's DM `blocked` (#2160) both answer by it.
+pub(crate) async fn blocked_among(
+    conn: &Connection,
+    who: &str,
+    candidates: &[String],
+) -> anyhow::Result<Vec<String>> {
+    let mut blocked = Vec::new();
+    for chunk in candidates.chunks(BIND_CHUNK) {
+        let sql = format!(
+            "SELECT CASE WHEN blocker_id = ?1 THEN blocked_id ELSE blocker_id END \
+             FROM user_block \
+             WHERE (blocker_id = ?1 AND blocked_id IN ({0})) \
+                OR (blocked_id = ?1 AND blocker_id IN ({0}))",
+            placeholders(chunk.len(), 2)
+        );
+        let mut params: Vec<libsql::Value> = Vec::with_capacity(chunk.len() + 1);
+        params.push(who.to_string().into());
+        for id in chunk {
+            params.push(id.clone().into());
+        }
+        let mut rows = conn.query(&sql, params).await?;
+        while let Some(row) = rows.next().await? {
+            let other: String = row.get(0)?;
+            if !blocked.contains(&other) {
+                blocked.push(other);
+            }
+        }
+    }
+    Ok(blocked)
+}
+
 /// POST `/v1/directory/users` — profile hydration and username/email lookup.
 ///
 /// Omits `phone`: nothing renders it, and it is the most re-identifying column.
@@ -1387,28 +1617,7 @@ pub async fn users(State(state): State<AppState>, req: RawRequest) -> Result<Res
         }
     }
 
-    let mut blocked = Vec::new();
-    for chunk in parsed.block_check.chunks(BIND_CHUNK) {
-        let sql = format!(
-            "SELECT CASE WHEN blocker_id = ?1 THEN blocked_id ELSE blocker_id END \
-             FROM user_block \
-             WHERE (blocker_id = ?1 AND blocked_id IN ({0})) \
-                OR (blocked_id = ?1 AND blocker_id IN ({0}))",
-            placeholders(chunk.len(), 2)
-        );
-        let mut params: Vec<libsql::Value> = Vec::with_capacity(chunk.len() + 1);
-        params.push(who.clone().into());
-        for id in chunk {
-            params.push(id.clone().into());
-        }
-        let mut rows = conn.query(&sql, params).await?;
-        while let Some(row) = rows.next().await? {
-            let other: String = row.get(0)?;
-            if !blocked.contains(&other) {
-                blocked.push(other);
-            }
-        }
-    }
+    let blocked = blocked_among(&conn, &who, &parsed.block_check).await?;
 
     Ok(ok_response::<DirectoryUsersBody>(DirectoryUsersResponse {
         users: out,
@@ -1557,3 +1766,7 @@ pub async fn usable_emoji(
 #[cfg(test)]
 #[path = "directory_catch_up_tests.rs"]
 mod catch_up_fold_tests;
+
+#[cfg(test)]
+#[path = "directory_bootstrap_tests.rs"]
+mod bootstrap_member_batch_tests;

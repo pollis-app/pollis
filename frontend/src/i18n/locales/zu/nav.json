@@ -44,6 +44,11 @@
     "leaveGroup": "Shiya Iqembu",
     "members": "Amalungu",
     "removeMember": "Susa Ilungu",
+    "bots": "Ama-bot",
+    "addBot": "Engeza i-bot",
+    "bot": "I-bot",
+    "addBotHost": "Engeza umshini",
+    "deleteBot": "Susa i-bot",
     "newMessage": "Umlayezo Omusha",
     "requests": "Izicelo",
     "blockedUsers": "Abasebenzisi Abavinjiwe",
@@ -90,9 +95,11 @@
   "panel": {
     "thread": "Uchungechunge",
     "details": "Imininingwane",
+    "chat": "Ingxoxo",
     "ariaLabel": "Imininingwane yengxoxo",
     "closeThread": "Vala iphaneli yochungechunge ({{shortcut}})",
     "closeDetails": "Vala iphaneli yemininingwane ({{shortcut}})",
+    "closeChat": "Vala iphaneli yengxoxo ({{shortcut}})",
     "resize": "Shintsha usayizi wephaneli yemininingwane (hudula; chofoza kabili ukuze usethe kabusha)"
   },
   "members": {
@@ -143,7 +150,8 @@
     "moderateBody": "Lo mlayezo nokunamathiselwe kwawo kuzosuswa kubo bonke abasesiteshini.",
     "cancel": "Khansela ukususa",
     "deleting": "Iyasusa…",
-    "remove": "Susa"
+    "remove": "Susa",
+    "failed": "Ayikwazanga ukususa lowo mlayezo. Zama futhi."
   },
   "update": {
     "preparing": "Ilungiselela ukubuyekeza…",

@@ -20,7 +20,7 @@ async fn fresh() -> common::TempDb {
     conn.execute_batch("PRAGMA foreign_keys=OFF;")
         .await
         .expect("pragma");
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     conn.execute_batch(
         "INSERT INTO users (id, email, username) VALUES \
            ('owner-1','owner@x','owner'),('mallory-1','mallory@x','mallory');",

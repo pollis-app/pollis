@@ -118,7 +118,7 @@ impl Keystore for ScopedKeystore {
 }
 
 fn store_dir(data_dir: &Path, device_id: &str) -> Result<PathBuf> {
-    if !crate::installations::valid_id(device_id) {
+    if !crate::installations::valid_device_id(device_id) {
         return Err(anyhow!("`{device_id}` is not a device id"));
     }
     Ok(data_dir.join(STORES_DIR).join(device_id))
@@ -692,5 +692,19 @@ mod realtime {
         let rooms = vec![session.group_id.clone(), format!("inbox-{}", session.bot_user_id)];
         connect_rooms(rooms, session.bot_user_id.clone(), session.bot_user_id.clone(), state).await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // #2365: an added host's store is named by its `<ULID>-PQ1-<commitment>` device id (#2334).
+    #[test]
+    fn an_added_hosts_tagged_device_id_names_its_store() {
+        let data = Path::new("/data");
+        let tagged = "01M9089XXJC2QZGGE26K5P7X98-PQ1-8T3M71HY5T3RXAFMZ5ZCM12Y";
+        assert_eq!(store_dir(data, tagged).unwrap(), data.join(STORES_DIR).join(tagged));
+        assert!(store_dir(data, "../elsewhere").is_err());
     }
 }

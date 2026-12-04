@@ -17,17 +17,15 @@ pub const RELAY_SERVER_NAME: &str = "pollis-relay";
 
 static PROVIDER_INIT: Once = Once::new();
 
-/// Install the ring `CryptoProvider` as the process default exactly once. Safe
-/// to call from every entry point; the `Once` makes repeat calls no-ops.
+/// Install `pollis_tls`'s provider (ring + hybrid X25519MLKEM768, #2310) as the
+/// process default exactly once, for the clients that read it (reqwest,
+/// tokio-tungstenite). Safe to call from every entry point.
 pub fn ensure_crypto_provider() {
     PROVIDER_INIT.call_once(|| {
-        // Ignore the error: another crate may have already installed a default.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        if !pollis_tls::install_default() {
+            tracing::warn!("another rustls provider was installed first; default-provider clients lack the hybrid group");
+        }
     });
-}
-
-fn ring_provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
 }
 
 /// A self-signed cert + its private key, DER-encoded.
@@ -179,7 +177,7 @@ impl PinnedServerCertVerifier {
         ensure_crypto_provider();
         Arc::new(Self {
             pinned,
-            provider: ring_provider(),
+            provider: pollis_tls::provider_arc(),
         })
     }
 }
@@ -198,7 +196,7 @@ impl FingerprintPinnedVerifier {
         ensure_crypto_provider();
         Arc::new(Self {
             fingerprint,
-            provider: ring_provider(),
+            provider: pollis_tls::provider_arc(),
         })
     }
 }

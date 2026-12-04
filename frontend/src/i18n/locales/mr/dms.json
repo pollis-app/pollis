@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "संभाषण सेटिंग्ज",
     "leave": "संभाषण सोडा",
+    "leaveQuestion": "<strong>{{name}}</strong> सोबतचे तुमचे संभाषण सोडायचे?",
+    "leaveQuestionUnnamed": "हे संभाषण सोडायचे?",
+    "leaveConsequence": "तुम्हाला त्याचे नवीन मेसेज मिळणे बंद होईल.",
     "submitting": "सोडत आहे…",
     "leaveFailed": "संभाषण सोडता आले नाही",
     "cancel": "रद्द करा (Esc)"

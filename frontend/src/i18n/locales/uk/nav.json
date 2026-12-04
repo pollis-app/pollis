@@ -18,8 +18,10 @@
     "dmAvatarAlt": "Аватар {{name}}",
     "close": "Закрити бічну панель ({{shortcut}})",
     "resize": "Змінити ширину бічної панелі (потягніть; подвійний клік — скидання)",
+    "searchMessages": "Пошук повідомлень",
     "vault": "Сейф",
-    "securityEvents": "Події безпеки"
+    "securityEvents": "Події безпеки",
+    "copyHistory": "Скопіювати історію"
   },
   "profile": {
     "you": "Ви",
@@ -42,6 +44,11 @@
     "leaveGroup": "Залишити групу",
     "members": "Учасники",
     "removeMember": "Вилучити учасника",
+    "bots": "Боти",
+    "addBot": "Додати бота",
+    "bot": "Бот",
+    "addBotHost": "Додати хост",
+    "deleteBot": "Видалити бота",
     "newMessage": "Нове повідомлення",
     "requests": "Запити",
     "blockedUsers": "Заблоковані користувачі",
@@ -57,7 +64,9 @@
     "search": "Пошук",
     "searchButton": "Пошук ({{shortcut}})",
     "settings": "Налаштування",
-    "securityEvents": "Події безпеки"
+    "securityEvents": "Події безпеки",
+    "copyHistory": "Копіювання історії повідомлень",
+    "historyRequest": "Запит на історію"
   },
   "statusBar": {
     "groupsUnread_one": "Непрочитані повідомлення в групах: {{count}}",
@@ -83,6 +92,7 @@
     "declineCall": "Відхилити дзвінок",
     "dismissVoiceError": "Сховати помилку голосу",
     "dismissScreenShareError": "Сховати помилку демонстрації екрана",
+    "dismissCameraError": "Сховати помилку камери",
     "syncing": "синхронізація…"
   },
   "shell": {
@@ -93,9 +103,11 @@
   "panel": {
     "thread": "Гілка",
     "details": "Подробиці",
+    "chat": "Чат",
     "ariaLabel": "Подробиці розмови",
     "closeThread": "Закрити панель гілки ({{shortcut}})",
     "closeDetails": "Закрити панель подробиць ({{shortcut}})",
+    "closeChat": "Закрити панель чату ({{shortcut}})",
     "resize": "Змінити ширину панелі відомостей (потягніть; подвійний клік — скидання)"
   },
   "members": {
@@ -150,7 +162,8 @@
     "moderateBody": "Це повідомлення та його вкладення буде вилучено для всіх у каналі.",
     "cancel": "Скасувати видалення",
     "deleting": "Видалення…",
-    "remove": "Вилучити"
+    "remove": "Вилучити",
+    "failed": "Не вдалося видалити повідомлення. Спробуйте ще раз."
   },
   "update": {
     "preparing": "Готуємося до оновлення…",

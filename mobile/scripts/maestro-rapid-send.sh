@@ -36,8 +36,8 @@
 # under a second). The network is always restored on exit.
 #
 # Needs a Release build against the dev DS on the emulator and .maestro/.env
-# filled in. iOS has no network control from here: run
-# `maestro-run.sh rapid-send ios` (flows/rapid-send.yaml, fresh-group timing).
+# filled in. On iOS, `maestro-run.sh rapid-send ios` runs the same steps
+# (flows/rapid-send.yaml) with the simulator routed through the same proxy (#2220).
 set -euo pipefail
 # shellcheck source=maestro-app-id.sh
 source "$(dirname "$0")/maestro-app-id.sh"

@@ -78,7 +78,7 @@ async fn device(c: &Connection, user_id: &str, device_id: &str) -> Dev {
 async fn world() -> World {
     let db = common::TempDb::open("delivery.db").await;
     let c = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&c).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&c).await.expect("schema");
     for sql in [
         "INSERT INTO users (id, email, username) VALUES ('alice', 'a@x.com', 'alice')",
         "INSERT INTO users (id, email, username) VALUES ('bob', 'b@x.com', 'bob')",
@@ -105,6 +105,8 @@ async fn world() -> World {
         device_id: format!("host-{}", ulid::Ulid::new()),
         device_name: Some("rack-1".into()),
         target: PairingTarget::NewBot { account_id_pub: b64(&[7u8; 1312]) },
+        kem_pub: None,
+        request_id: None,
     };
     let PairingRequestOutcome::Created { request_id, .. } = bots::apply_pairing_request(&c, &request, NOW).await.unwrap()
     else {

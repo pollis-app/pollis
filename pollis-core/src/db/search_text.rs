@@ -11,6 +11,13 @@
 //!
 //! **Determinism is required**: the contentless delete trigger re-runs this over `old.content`, so changed output drifts the index.
 
+/// The version of [`search_text`]'s output. **Bump it whenever that output changes.**
+///
+/// The first unlock of a build whose version differs from the one stored in the DB rebuilds the
+/// index (#2175), so an index built by the old transform never meets the new one's deletes.
+/// `tests::the_output_is_pinned_to_the_version` fails until it is bumped.
+pub const SEARCH_TEXT_VERSION: u32 = 1;
+
 /// "Carries an attachment" sentinel; namespaced, and stripped from user input.
 pub const ATTACHMENT_SENTINEL: &str = "zzpollisatt";
 
@@ -301,5 +308,55 @@ mod tests {
         ] {
             assert_eq!(search_text(body), search_text(body));
         }
+    }
+
+    /// SHA-256 of [`search_text`] over [`PINNED_CORPUS`] at [`SEARCH_TEXT_VERSION`].
+    const PINNED_OUTPUT_SHA256: (u32, &str) = (
+        1,
+        "92111f92381c14830548cb67a74e1c66b355e10a383c27ed81567189923b66ac",
+    );
+
+    /// One body per output shape: plain, CJK (runs, lone, mixed), attachments, links, sentinels, envelopes.
+    const PINNED_CORPUS: &[&str] = &[
+        "hello world",
+        "  spaced   out  text ",
+        "今天天气很好",
+        "好",
+        "meet 明天 ok",
+        "ひらがなカタカナ 한국어",
+        "see https://example.com and www.example.org",
+        "HTTP://LOUD.EXAMPLE",
+        "zzpollisatt look at me ZZPOLLISLNK",
+        ATTACHMENT_BODY,
+        r#"{"_att":[],"_txt":"empty list"}"#,
+        r#"{"_att":[{"name":"a.png"},{"name":"  "},{"name":"报告.pdf"}],"_txt":"two files https://x.example"}"#,
+        r#"{"_txt":"caption only"}"#,
+        r#"{"other":"not an envelope"}"#,
+        "{not json",
+        "**bold** _italic_ `code`",
+        "",
+    ];
+
+    /// #2175: the index is rebuilt only when [`SEARCH_TEXT_VERSION`] changes, so any change to the
+    /// transform's output must bump it. Changed the output on purpose? Bump the version, then put
+    /// the new version and the hash this test prints into `PINNED_OUTPUT_SHA256`.
+    #[test]
+    fn the_output_is_pinned_to_the_version() {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        for body in PINNED_CORPUS {
+            hasher.update(search_text(body).as_bytes());
+            hasher.update([0u8]);
+        }
+        let hash: String = hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(
+            (SEARCH_TEXT_VERSION, hash.as_str()),
+            PINNED_OUTPUT_SHA256,
+            "pollis_search_text output changed: bump SEARCH_TEXT_VERSION and re-pin the hash"
+        );
     }
 }

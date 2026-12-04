@@ -398,6 +398,28 @@
       ]
     },
 
+    "media-cache-chunk-kib": {
+      "value_from": { "file": "pollis-core/src/commands/r2/media_cache.rs", "pattern": "pub const CHUNK: usize = ([\\d *]+);", "divide": 1024 },
+      "unit": "KiB",
+      "words": false,
+      "asserted_in": [
+        { "file": "docs/security-whitepaper.md", "pattern": "sealed in {value} KiB chunks" }
+      ]
+    },
+
+    "attachment-lease-days": {
+      "value_from": [
+        { "file": "pollis-delivery/src/messages.rs", "pattern": "pub const ATTACHMENT_LEASE_DAYS: i64 = (\\d+);" },
+        { "file": "pollis-delivery/src/messages.rs", "pattern": "AND al.updated_at > datetime\\('now', '-(\\d+) days'\\)" },
+        { "file": "pollis-delivery/src/messages.rs", "pattern": "WHERE updated_at <= datetime\\('now', '-(\\d+) days'\\)" }
+      ],
+      "unit": "days",
+      "asserted_in": [
+        { "file": "docs/metadata-retention-policy.md", "pattern": "lapses after {value} days" },
+        { "file": "docs/security-whitepaper.md", "pattern": "or for {value} days if it never does" }
+      ]
+    },
+
     "local-retention-options-days": {
       "value_from": { "file": "pollis-core/src/db/local.rs", "pattern": "ALLOWED_RETENTION_DAYS: \\[i64; \\d+\\] = \\[0, ([\\d, ]+)\\];", "map": {"30, 90, 365": "30, 90 or 365"} },
       "unit": "days",

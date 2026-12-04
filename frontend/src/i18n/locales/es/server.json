@@ -1,0 +1,20 @@
+{
+  "email": {
+    "signIn": {
+      "subject": "Tu código de inicio de sesión de Pollis",
+      "body": "Tu código de verificación es: {{code}}\n\nEste código caduca en 10 minutos."
+    },
+    "changeNew": {
+      "subject": "Confirma tu nueva dirección de correo para Pollis",
+      "body": "Alguien ha pedido trasladar una cuenta de Pollis a esta dirección de correo.\n\nPara confirmarlo, introduce este código en Pollis: {{code}}\n\nCaduca en 10 minutos.\n\nSi no has sido tú, ignora este correo: ninguna cuenta pasa a esta dirección sin el código."
+    },
+    "changeChallenge": {
+      "subject": "Confirma el cambio de correo de tu cuenta de Pollis",
+      "body": "Alguien ha pedido cambiar la dirección de correo de tu cuenta de Pollis de esta a otra.\n\nPara aprobarlo, introduce este código en Pollis: {{code}}\n\nCaduca en 10 minutos.\n\nSi no has sido tú, NO introduzcas el código. Alguien tiene acceso a uno de tus dispositivos: revoca ese dispositivo desde Ajustes en un dispositivo que aún controles y escribe a support@pollis.com."
+    },
+    "changeNotice": {
+      "subject": "Se ha cambiado la dirección de correo de tu cuenta de Pollis",
+      "body": "La dirección de correo de tu cuenta de Pollis se ha cambiado a {{newEmail}}.\n\nSi has sido tú, no tienes que hacer nada más.\n\nSi no, alguien tiene acceso a uno de tus dispositivos. Revoca ese dispositivo desde Ajustes en un dispositivo que aún controles y escribe a support@pollis.com."
+    }
+  }
+}

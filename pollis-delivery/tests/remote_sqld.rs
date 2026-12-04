@@ -23,9 +23,7 @@ use pollis_delivery::leaf_cert::LeafCheck;
 mod common;
 #[path = "support/seq_invariants.rs"]
 mod seq_invariants;
-#[path = "support/sqld.rs"]
-mod sqld;
-use sqld::RemoteDb;
+use common::sqld::RemoteDb;
 
 const CAP: &str = "MB8lyVjsEQamFuSzLTRZBVKGFQQ8nXoBjHFF7kvNuAo=";
 

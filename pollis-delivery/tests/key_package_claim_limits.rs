@@ -11,7 +11,7 @@ use pollis_delivery::devices::CIPHERSUITE_PQ;
 /// `alice`, `bob` and `mallory` in one group: a claim needs a shared conversation.
 async fn fresh() -> common::TempDb {
     let db = common::TempDb::open("kp-limits.db").await;
-    pollis_schema::apply::single_db(&db.conn().await.unwrap())
+    pollis_delivery::db::apply_schema::single_db(&db.conn().await.unwrap())
         .await
         .expect("schema");
     co_members(&db, "shared-grp", &["alice", "bob", "mallory"]).await;

@@ -7,7 +7,14 @@
     "edited": "（已编辑）",
     "editUnsent": "（编辑未发送）",
     "newMember": "新",
-    "newMemberTitle": "加入不到 7 天"
+    "newMemberTitle": "加入不到 7 天",
+    "undecryptable": {
+      "tag": "无法解密",
+      "title": "无法解密",
+      "body_other": "{{count}} 条消息无法在此设备上解密。",
+      "detail": "有内容发送到了这里，但此设备无法读取。你的其他设备可能仍然有它。",
+      "diagnostics": "查看诊断信息"
+    }
   },
   "status": {
     "pending": "待发送",
@@ -45,6 +52,10 @@
     "replyCount_other": "{{count}} 条回复"
   },
   "receipts": {
+    "delivered": "已送达",
+    "read": "已读",
+    "readAt": "{{time}} 已读",
+    "readUpTo": "{{name}} 已读到这里",
     "readByEveryone": "所有人均已读",
     "readByCount_other": "{{total}} 人中 {{count}} 人已读",
     "deliveredCount_other": "{{total}} 人中已送达 {{count}} 人"
@@ -54,7 +65,10 @@
     "unknownAuthor": "未知",
     "blockedAuthor": "已屏蔽的用户",
     "blockedBody": "已屏蔽",
-    "blockedBodyTerminal": "[已屏蔽]"
+    "blockedBodyTerminal": "[已屏蔽]",
+    "newMessages_other": "{{count}} 条新消息",
+    "newMessagesTerminal_other": "[{{count}} 条新消息]",
+    "newMessagesHint": "跳到最新消息"
   },
   "replyBar": {
     "replyingTo": "正在回复 <name>{{name}}</name>",
@@ -89,7 +103,8 @@
     "noMessages": "还没有消息",
     "withSender": "{{name}}：{{text}}",
     "attachments_other": "{{count}} 个附件",
-    "attachmentsTerminal_other": "[{{count}} 个附件]"
+    "attachmentsTerminal_other": "[{{count}} 个附件]",
+    "undecryptable": "有一条消息无法在此设备上解密"
   },
   "attachment": {
     "viewLabel": "查看 {{filename}}",
@@ -158,5 +173,10 @@
     "notice": "你与 {{name}} 的安全号码已更改。",
     "verify": "去验证",
     "defaultName": "此联系人"
+  },
+  "typing": {
+    "one": "{{name}} 正在输入…",
+    "two": "{{first}} 和 {{second}} 正在输入…",
+    "several_other": "{{count}} 人正在输入…"
   }
 }

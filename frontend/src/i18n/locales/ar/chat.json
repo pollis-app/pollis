@@ -7,7 +7,19 @@
     "edited": "(مُعدَّلة)",
     "editUnsent": "(لم يُرسَل التعديل)",
     "newMember": "جديد",
-    "newMemberTitle": "انضم خلال آخر 7 أيام"
+    "newMemberTitle": "انضم خلال آخر 7 أيام",
+    "undecryptable": {
+      "tag": "تعذّر فك تشفيرها",
+      "title": "تعذّر فك التشفير",
+      "body_zero": "تعذّر فك تشفير {{count}} رسالة على هذا الجهاز.",
+      "body_one": "تعذّر فك تشفير هذه الرسالة على هذا الجهاز.",
+      "body_two": "تعذّر فك تشفير {{count}} رسالتين على هذا الجهاز.",
+      "body_few": "تعذّر فك تشفير {{count}} رسائل على هذا الجهاز.",
+      "body_many": "تعذّر فك تشفير {{count}} رسالةً على هذا الجهاز.",
+      "body_other": "تعذّر فك تشفير {{count}} رسالة على هذا الجهاز.",
+      "detail": "أُرسل شيء هنا، لكن هذا الجهاز تعذّرت عليه قراءته. قد يكون لا يزال متوفرًا على أجهزتك الأخرى.",
+      "diagnostics": "عرض التشخيص"
+    }
   },
   "status": {
     "pending": "قيد الانتظار",
@@ -50,6 +62,10 @@
     "replyCount_other": "{{count}} رد"
   },
   "receipts": {
+    "delivered": "تم التسليم",
+    "read": "مقروءة",
+    "readAt": "قُرئت {{time}}",
+    "readUpTo": "قرأ {{name}} حتى هنا",
     "readByEveryone": "قرأها الجميع",
     "readByCount_zero": "قرأها {{count}} من أصل {{total}}",
     "readByCount_one": "قرأها {{count}} شخص من أصل {{total}}",
@@ -69,7 +85,20 @@
     "unknownAuthor": "غير معروف",
     "blockedAuthor": "مستخدم محظور",
     "blockedBody": "محظورة",
-    "blockedBodyTerminal": "[محظورة]"
+    "blockedBodyTerminal": "[محظورة]",
+    "newMessages_zero": "لا رسائل جديدة",
+    "newMessages_one": "رسالة جديدة واحدة",
+    "newMessages_two": "رسالتان جديدتان",
+    "newMessages_few": "{{count}} رسائل جديدة",
+    "newMessages_many": "{{count}} رسالة جديدة",
+    "newMessages_other": "{{count}} رسالة جديدة",
+    "newMessagesTerminal_zero": "[لا رسائل جديدة]",
+    "newMessagesTerminal_one": "[رسالة جديدة واحدة]",
+    "newMessagesTerminal_two": "[رسالتان جديدتان]",
+    "newMessagesTerminal_few": "[{{count}} رسائل جديدة]",
+    "newMessagesTerminal_many": "[{{count}} رسالة جديدة]",
+    "newMessagesTerminal_other": "[{{count}} رسالة جديدة]",
+    "newMessagesHint": "الانتقال إلى أحدث رسالة"
   },
   "replyBar": {
     "replyingTo": "رد على <name>{{name}}</name>",
@@ -92,35 +121,35 @@
   "reactions": {
     "add": "إضافة تفاعل",
     "all": "الكل",
+    "allTabLabel_zero": "الكل، {{count}} تفاعل",
+    "allTabLabel_one": "الكل، {{count}} تفاعل",
+    "allTabLabel_two": "الكل، {{count}} تفاعلان",
     "allTabLabel_few": "الكل، {{count}} تفاعلات",
     "allTabLabel_many": "الكل، {{count}} تفاعلًا",
-    "allTabLabel_one": "الكل، {{count}} تفاعل",
     "allTabLabel_other": "الكل، {{count}} تفاعل",
-    "allTabLabel_two": "الكل، {{count}} تفاعلان",
-    "allTabLabel_zero": "الكل، {{count}} تفاعل",
     "contextHint": "انقر بزر الماوس الأيمن لترى من تفاعل",
+    "hoverMore_zero": "{{names}} و{{count}} آخرون تفاعلوا بـ {{emoji}}",
+    "hoverMore_one": "{{names}} و{{count}} آخر تفاعلوا بـ {{emoji}}",
+    "hoverMore_two": "{{names}} و{{count}} آخران تفاعلوا بـ {{emoji}}",
     "hoverMore_few": "{{names}} و{{count}} آخرون تفاعلوا بـ {{emoji}}",
     "hoverMore_many": "{{names}} و{{count}} آخرين تفاعلوا بـ {{emoji}}",
-    "hoverMore_one": "{{names}} و{{count}} آخر تفاعلوا بـ {{emoji}}",
     "hoverMore_other": "{{names}} و{{count}} آخرين تفاعلوا بـ {{emoji}}",
-    "hoverMore_two": "{{names}} و{{count}} آخران تفاعلوا بـ {{emoji}}",
-    "hoverMore_zero": "{{names}} و{{count}} آخرون تفاعلوا بـ {{emoji}}",
     "hoverNames": "{{names}} تفاعل بـ {{emoji}}",
+    "pillLabel_zero": "{{emoji}} {{count}} تفاعل",
+    "pillLabel_one": "{{emoji}} {{count}} تفاعل",
+    "pillLabel_two": "{{emoji}} {{count}} تفاعلان",
     "pillLabel_few": "{{emoji}} {{count}} تفاعلات",
     "pillLabel_many": "{{emoji}} {{count}} تفاعلًا",
-    "pillLabel_one": "{{emoji}} {{count}} تفاعل",
     "pillLabel_other": "{{emoji}} {{count}} تفاعل",
-    "pillLabel_two": "{{emoji}} {{count}} تفاعلان",
-    "pillLabel_zero": "{{emoji}} {{count}} تفاعل",
     "rowLabel": "{{name}}، تفاعل بـ {{emojis}}",
     "selfName": "{{name}} (أنت)",
     "sheetTitle": "التفاعلات",
+    "tabLabel_zero": "{{emoji}}، {{count}} تفاعل",
+    "tabLabel_one": "{{emoji}}، {{count}} تفاعل",
+    "tabLabel_two": "{{emoji}}، {{count}} تفاعلان",
     "tabLabel_few": "{{emoji}}، {{count}} تفاعلات",
     "tabLabel_many": "{{emoji}}، {{count}} تفاعلًا",
-    "tabLabel_one": "{{emoji}}، {{count}} تفاعل",
     "tabLabel_other": "{{emoji}}، {{count}} تفاعل",
-    "tabLabel_two": "{{emoji}}، {{count}} تفاعلان",
-    "tabLabel_zero": "{{emoji}}، {{count}} تفاعل",
     "unknownUser": "مستخدم غير معروف",
     "viewWho": "عرض التفاعلات",
     "you": "أنت"
@@ -139,7 +168,8 @@
     "attachmentsTerminal_two": "[مرفقان]",
     "attachmentsTerminal_few": "[{{count}} مرفقات]",
     "attachmentsTerminal_many": "[{{count}} مرفقًا]",
-    "attachmentsTerminal_other": "[{{count}} مرفق]"
+    "attachmentsTerminal_other": "[{{count}} مرفق]",
+    "undecryptable": "تعذّر فك تشفير رسالة على هذا الجهاز"
   },
   "attachment": {
     "viewLabel": "عرض {{filename}}",
@@ -208,5 +238,15 @@
     "notice": "تغيّر رقم الأمان بينك وبين {{name}}.",
     "verify": "تحقّق منه",
     "defaultName": "جهة الاتصال هذه"
+  },
+  "typing": {
+    "one": "{{name}} يكتب…",
+    "two": "{{first}} و{{second}} يكتبان…",
+    "several_zero": "{{count}} شخص يكتب…",
+    "several_one": "{{count}} شخص يكتب…",
+    "several_two": "{{count}} شخصان يكتبان…",
+    "several_few": "{{count}} أشخاص يكتبون…",
+    "several_many": "{{count}} شخصًا يكتبون…",
+    "several_other": "{{count}} شخص يكتبون…"
   }
 }

@@ -72,7 +72,7 @@ pub async fn delete_message(
     // Authorship comes from the LOCAL row; the envelope's `sender_id` is always the sealed sentinel (#607).
     let local_row: Option<(String, String)> = {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         db.conn()
             .query_row(
                 "SELECT sender_id, conversation_id FROM message WHERE id = ?1",
@@ -89,9 +89,7 @@ pub async fn delete_message(
             match crate::commands::ds_reads::message_conversation(state, &message_id).await? {
                 Some(cid) => (String::new(), cid),
                 None => {
-                    return Err(crate::error::Error::Other(anyhow::anyhow!(
-                        "Message not found"
-                    )));
+                    return Err(crate::error::Error::UserDetail(crate::error::UserError::MessageUnavailable, "Message not found".into()));
                 }
             }
         }
@@ -104,19 +102,13 @@ pub async fn delete_message(
         let role =
             crate::commands::ds_reads::group_role(state, &conversation_id, &user_id).await?;
         if !role.exists {
-            return Err(crate::error::Error::Other(anyhow::anyhow!(
-                "only the sender can delete this message"
-            )));
+            return Err(crate::error::Error::UserDetail(crate::error::UserError::SenderOnlyDelete, "only the sender can delete this message".into()));
         }
         if !role.authorized {
-            return Err(crate::error::Error::Other(anyhow::anyhow!(
-                crate::commands::groups::authz::NOT_A_MEMBER
-            )));
+            return Err(crate::error::Error::User(crate::error::UserError::NotGroupMember));
         }
         if role.role.as_deref() != Some("admin") {
-            return Err(crate::error::Error::Other(anyhow::anyhow!(
-                "only group admins can delete other members' messages"
-            )));
+            return Err(crate::error::Error::UserDetail(crate::error::UserError::GroupAdminOnly, "only group admins can delete other members' messages".into()));
         }
         // The resolved group id, so the nudge addresses the group the check ran against.
         let group_id = role.group_id.clone();
@@ -132,7 +124,7 @@ pub async fn delete_message(
         // Soft-delete locally; the admin may hold no row, and the tombstone propagates anyway.
         let attachments: Vec<AttachmentRef> = {
             let guard = state.local_db.lock().await;
-            let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
 
             let content: Option<String> = db.conn()
                 .query_row(
@@ -173,7 +165,7 @@ pub async fn delete_message(
     // Soft-delete the local row (the `[deleted]` placeholder recipients see) under one lock.
     let attachments: Vec<AttachmentRef> = {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
 
         let (content, link_preview): (Option<String>, Option<String>) = db.conn()
             .query_row(
@@ -193,9 +185,7 @@ pub async fn delete_message(
         )?;
 
         if rows_affected == 0 {
-            return Err(crate::error::Error::Other(anyhow::anyhow!(
-                "Message not found or you are not the sender"
-            )));
+            return Err(crate::error::Error::UserDetail(crate::error::UserError::MessageUnavailable, "Message not found or you are not the sender".into()));
         }
 
         let mut refs = parse_attachment_refs(&content.unwrap_or_default());
@@ -245,8 +235,7 @@ async fn resolve_mls_group(
     state: &Arc<AppState>,
     conversation_id: &str,
 ) -> Result<(String, bool, Option<i64>)> {
-    let resolved =
-        crate::commands::ds_reads::catch_up_with_membership(state, conversation_id, false).await?;
+    let resolved = crate::commands::ds_reads::catch_up_for_seal(state, conversation_id).await?;
     Ok((
         resolved.mls_group_id,
         resolved.kind == pollis_api::directory::ConversationKind::Channel,
@@ -278,8 +267,7 @@ pub async fn edit_message_as(
     let envelope_id = Ulid::new().to_string();
     let (mls_group_id, _is_channel, _) = resolve_mls_group(state, conversation_id).await?;
 
-    // Catch up so the edit is sealed at the current epoch.
-    super::send::poll_welcomes_before_seal(state, user_id, "edit_message_as").await;
+    // Catch up so the edit is sealed at the current epoch (Welcomes drained first when pending).
     if let Err(e) =
         super::catch_up_mls_group_interleaved(state, &mls_group_id, user_id).await
     {
@@ -289,7 +277,7 @@ pub async fn edit_message_as(
     // Ask "is there a group?": a failed encrypt can mean a staged commit (#1079), which must not rejoin.
     let needs_repair = {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         !crate::commands::mls::has_local_group(db.conn(), &mls_group_id)
     };
     if needs_repair {
@@ -343,29 +331,17 @@ async fn send_redaction_message(
     user_id: &str,
 ) -> Result<Resolved> {
     let envelope_id = Ulid::new().to_string();
-    // One read (#2141): the group, the membership version (#1874) and the envelopes the
-    // catch-up below applies.
-    // The Welcome poll goes out with it (#2141), applied first as before (#440).
-    let (fetched, ()) = tokio::join!(
-        crate::commands::ds_reads::catch_up_before_seal(state, conversation_id, false),
-        super::send::poll_welcomes_before_seal(state, user_id, "send_redaction"),
-    );
-    let fetched = fetched?;
-    let mls_group_id = fetched.response.mls_group_id.clone();
-    let is_channel = fetched.response.kind == pollis_api::directory::ConversationKind::Channel;
-    let membership_version = fetched.response.membership_version;
-
-    // Catch up before encrypting (#440), as send and edit do: Welcomes were polled above.
-    if let Err(e) =
-        super::catch_up_mls_group_interleaved_from(state, &mls_group_id, user_id, fetched).await
-    {
-        crate::diag!("[messages] send_redaction: catch_up_mls_group for {mls_group_id}: {e}");
-    }
+    // Catch up before encrypting (#440), as send and edit do: the one pre-seal catch-up
+    // (#2160), Welcomes drained first when pending, with the membership version (#1874).
+    let super::send::SealContext { mls_group_id, meta } =
+        super::send::catch_up_before_seal(state, conversation_id, user_id, "send_redaction").await?;
+    let is_channel = meta.kind != pollis_api::directory::ConversationKind::Dm;
+    let membership_version = meta.membership_version;
 
     // Repair a missing local group via external join, as `edit_message` does.
     let needs_repair = {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         !crate::commands::mls::has_local_group(db.conn(), &mls_group_id)
     };
     if needs_repair {
@@ -642,7 +618,7 @@ async fn upload_edit_preview(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         let tx = db.conn().unchecked_transaction()?;
         tx.execute(
             "UPDATE outbox_edit SET link_preview = ?1 WHERE target_message_id = ?2 AND envelope_id = ?3",
@@ -739,7 +715,7 @@ pub async fn edit_message_with_preview(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         super::edit_outbox::enqueue_edit_with_preview_on(
             db.conn(),
             &conversation_id,
@@ -778,7 +754,7 @@ async fn edit_unsent(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")));
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn));
         db.and_then(|db| {
             super::edit_outbox::edit_unsent_on(
                 db.conn(),
@@ -809,20 +785,6 @@ pub(super) async fn post_edit(
         ..
     } = edit;
 
-    // Not (or no longer) a member: the outbox records `rejected`. One read (#2141): the group,
-    // the membership version (#1874) and the envelopes the catch-up below applies.
-    // The Welcome poll goes out with it (#2141), applied first as before (#371).
-    let (fetched, ()) = tokio::join!(
-        crate::commands::ds_reads::catch_up_before_seal(state, conversation_id, false),
-        super::send::poll_welcomes_before_seal(state, user_id, "edit_message"),
-    );
-    let fetched = fetched?;
-    if !fetched.response.authorized {
-        return Err(super::outbox::not_a_member());
-    }
-    let mls_group_id = fetched.response.mls_group_id.clone();
-    let membership_version = fetched.response.membership_version;
-
     // The custom-emoji use rule (#848, #1808); text it changes is posted as a new edit.
     let ruled = super::edit_outbox::apply_emoji_rule(state, edit).await?;
     // The edit's preview thumbnail (#1987), uploaded like a send's: a failure
@@ -832,19 +794,17 @@ pub(super) async fn post_edit(
     let new_content = &edit.content;
     let envelope_id = &edit.envelope_id;
 
-    // Catch up before encrypting, or the edit seals at a stale epoch (#371): Welcomes were
-    // polled with the read above.
-    // Interleaved catch-up (#440), so no inbound message is stranded; no lock held here.
-    // It applies the read above (#2141) unless a pass or a Welcome moved the state since.
-    if let Err(e) =
-        super::catch_up_mls_group_interleaved_from(state, &mls_group_id, user_id, fetched).await
-    {
-        crate::diag!("[messages] edit_message: catch_up_mls_group for {mls_group_id}: {e}");
-    }
+    // Catch up before encrypting, or the edit seals at a stale epoch (#371): the one pre-seal
+    // catch-up (#2160), Welcomes drained first when pending, interleaved (#440) so no inbound
+    // message is stranded; no lock held here. Not (or no longer) a member: the outbox records
+    // `rejected`.
+    let super::send::SealContext { mls_group_id, meta } =
+        super::send::catch_up_before_seal(state, conversation_id, user_id, "edit_message").await?;
+    let membership_version = meta.membership_version;
 
     let needs_repair = {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         !crate::commands::mls::has_local_group(db.conn(), &mls_group_id)
     };
     if needs_repair {
@@ -912,7 +872,7 @@ pub(super) async fn post_edit(
     // Delivered: the row takes the new text now, and only now.
     let replaced = {
         let guard = state.local_db.lock().await;
-        let db = guard.as_ref().ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         super::edit_outbox::confirm_edit_on(db.conn(), edit, &sealed.sent_at)?
     };
     // #1987: the new thumbnail is held by the message; the one it replaced is not. Best-effort.

@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "Saitunan Tattaunawa",
     "leave": "Bar tattaunawa",
+    "leaveQuestion": "A bar tattaunawa da <strong>{{name}}</strong>?",
+    "leaveQuestionUnnamed": "A bar wannan tattaunawa?",
+    "leaveConsequence": "Ba za ku ƙara karɓar sababbin saƙonninta ba.",
     "submitting": "Ana barin…",
     "leaveFailed": "Ba a iya barin tattaunawa ba",
     "cancel": "Soke (Esc)"

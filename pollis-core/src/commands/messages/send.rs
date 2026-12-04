@@ -213,46 +213,19 @@ pub(super) async fn deliver_queued(
     } = queued.clone();
     state.check_not_outdated()?;
 
-    // Group channels share the group's MLS group; a DM's is keyed by conversation_id.
-    // ONE read (#2141): the group, the membership version the pre-seal check compares (#1874),
-    // the DM's members, and the envelopes the catch-up below applies.
-    // The Welcome poll goes out with it (#2141): independent reads, applied in the old order
-    // (Welcomes before the catch-up is applied, both before the seal; #440, #371). A Welcome
-    // applied meanwhile makes the catch-up below read afresh (`PassClock`).
-    let (fetched, ()) = tokio::join!(
-        crate::commands::ds_reads::catch_up_before_seal(state, &conversation_id, true),
-        poll_welcomes_before_seal(state, &sender_id, "send_message"),
-    );
-    let fetched = fetched?;
-    let resolved = &fetched.response;
-    // Not (or no longer) a member: no attempt will ever get further, so say so
-    // in a way the outbox records as `rejected` rather than retrying (#1335).
-    if !resolved.authorized {
-        return Err(super::outbox::not_a_member());
-    }
-    let is_channel = resolved.kind == pollis_api::directory::ConversationKind::Channel;
-    let mls_group_id = resolved.mls_group_id.clone();
-    let membership_version = resolved.membership_version;
-    let peers: Vec<String> = resolved
-        .dm
-        .as_ref()
-        .map(|dm| {
-            dm.members
-                .iter()
-                .map(|m| m.user_id.clone())
-                .filter(|id| id != &sender_id)
-                .collect()
-        })
-        .unwrap_or_default();
+    // Ingest-before-advance (#440): the interleaved catch-up, with the Welcome drain first when
+    // one is pending, both before the seal; its one read also carries the membership version
+    // the pre-seal check compares (#1874), the DM's members and their block state (#2160).
+    // Not (or no longer) a member: no attempt will ever get further, so say so in a way the
+    // outbox records as `rejected` rather than retrying (#1335).
+    let sealing = catch_up_before_seal(state, &conversation_id, &sender_id, "send_message").await?;
+    let SealContext { mls_group_id, meta } = sealing;
+    let is_channel = meta.kind != pollis_api::directory::ConversationKind::Dm;
+    let membership_version = meta.membership_version;
 
-    // DM blocks silently drop the message: stored locally, never sent, so no signal reveals the block.
-    let suppress_delivery = if is_channel {
-        false
-    } else {
-        crate::commands::blocks::any_blocked_either_way(state, &sender_id, &peers).await?
-    };
-
-    if suppress_delivery {
+    // DM blocks silently drop the message: stored locally, never sent, so no signal reveals the
+    // block. The one gate, before anything is sealed: the ratchet does not move and nothing posts.
+    if !is_channel && dm_blocked(state, &sender_id, &meta).await? {
         // The outbox row stays as the local-only copy; settling it is the whole "delivery".
         let sent_at = super::outbox::settle(state, &id).await?;
         return Ok(Message {
@@ -264,14 +237,6 @@ pub(super) async fn deliver_queued(
             thread_id,
             sent_at,
         });
-    }
-
-    // Ingest-before-advance (#440): interleaved catch-up so no inbound keys are discarded; no lock held here.
-    // It applies the read above (#2141) unless a pass or a Welcome moved the state since.
-    if let Err(e) =
-        super::catch_up_mls_group_interleaved_from(state, &mls_group_id, &sender_id, fetched).await
-    {
-        crate::diag!("[messages] send_message: catch_up_mls_group for {mls_group_id}: {e}");
     }
 
     // #1571: re-add a leafless device before sealing so it can read this. Best-effort.
@@ -319,9 +284,10 @@ pub(super) async fn deliver_queued(
     .await?;
 
     // Mentions (#843) resolve against this channel's roster only, before the post carries the push audience.
-    // Text that names nobody (no `@` where clients draw mentions) needs no roster (#2141).
-    let may_mention = crate::message_format::scan_text(&content).contains('@');
-    let members: Vec<(String, String)> = if is_channel && may_mention {
+    // Parsed once (#2160): text that names nobody needs no roster, and the same parse decides
+    // the audience and the direct mentions.
+    let mentions = Mentions::parse(&content);
+    let members: Vec<(String, String)> = if is_channel && mentions.names_anyone() {
         crate::commands::ds_reads::group(state, &mls_group_id, &sender_id, false)
             .await?
             .members
@@ -334,14 +300,14 @@ pub(super) async fn deliver_queued(
         Vec::new()
     };
     let audience = if is_channel {
-        mention_audience(is_channel, &content, &members)
+        mention_audience(is_channel, &mentions, &members)
     } else {
         MentionAudience::Everyone
     };
 
     // Push fan-out is on the DS (#987, #1431); `direct` names who gets through a mute.
     let direct: Vec<String> = if is_channel {
-        direct_mentions(&content, &members)
+        direct_mentions(&mentions, &members)
     } else {
         Vec::new()
     };
@@ -416,9 +382,11 @@ pub(super) async fn deliver_queued(
     // suspends the app (the guard is the one a send holds).
     let sending = crate::notify::lock::suspend::send_started(None);
     let signal_state = Arc::clone(state);
+    // The one parse decides the `@all` ping too (#2160).
+    let says_all = mentions.all;
     let signal = {
-        let (mls_group_id, conversation_id, sender_id, content) =
-            (mls_group_id.clone(), conversation_id.clone(), sender_id.clone(), content.clone());
+        let (mls_group_id, conversation_id, sender_id) =
+            (mls_group_id.clone(), conversation_id.clone(), sender_id.clone());
         async move {
             let _sending = sending;
             let state = &signal_state;
@@ -448,7 +416,7 @@ pub(super) async fn deliver_queued(
             // Inbox pings; fire-and-forget.
             if is_channel {
                 // A member also named directly gets `user_mention`, which gets through a mute (#1431).
-                if mentions_all(&content) {
+                if says_all {
                     let payload = serde_json::json!({
                         "type": "all_mention",
                         "group_id": mls_group_id,
@@ -505,15 +473,84 @@ pub(super) async fn deliver_queued(
     })
 }
 
-/// Poll MLS Welcomes before a seal: this device may have been added to the group but not have
-/// applied the Welcome yet. Failures are logged; the seal goes ahead, as it always has.
-pub(super) async fn poll_welcomes_before_seal(state: &Arc<AppState>, user_id: &str, what: &str) {
-    let device_id = state.device_id.lock().await.clone();
-    if let Some(ref did) = device_id {
-        if let Err(e) = crate::commands::mls::poll_mls_welcomes_inner(state, user_id, did).await {
-            crate::diag!("[messages] {what}: poll_mls_welcomes: {e}");
+/// Where a seal stands once its catch-up is done (#2160).
+pub(super) struct SealContext {
+    /// The MLS group the seal goes to: a channel's group, a DM's own id.
+    pub mls_group_id: String,
+    /// The conversation as a read made for this seal saw it: authorized, its kind, the
+    /// membership version (#1874), a DM's members and block state.
+    pub meta: super::ConversationMeta,
+}
+
+/// The one catch-up a send, an edit or a delete makes before it seals (#2160), the same for all
+/// three: the group from the memo every catch-up read fills (or one read that resolves it), then
+/// the group's interleaved catch-up, which drains Welcomes first when one is pending (#440,
+/// #371) and hands back what its own read said about the conversation. When this caller's
+/// request was answered by a pass someone else ran, it reads the metadata itself, as every seal
+/// did before. Not a member: [`outbox::not_a_member`](super::outbox::not_a_member).
+pub(super) async fn catch_up_before_seal(
+    state: &Arc<AppState>,
+    conversation_id: &str,
+    user_id: &str,
+    what: &str,
+) -> Result<SealContext> {
+    let known = state
+        .mls_group_memo
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(conversation_id)
+        .cloned();
+    let (mls_group_id, resolved) = match known {
+        Some(group) => (group, None),
+        None => {
+            let resp = crate::commands::ds_reads::catch_up_for_seal(state, conversation_id).await?;
+            if !resp.authorized {
+                return Err(super::outbox::not_a_member());
+            }
+            (resp.mls_group_id.clone(), Some(super::ConversationMeta::of(&resp)))
         }
+    };
+    let from_pass = match super::catch_up_mls_group_before_seal(state, &mls_group_id, user_id).await {
+        Ok(meta) => meta,
+        Err(e) => {
+            crate::diag!("[messages] {what}: catch_up_mls_group for {mls_group_id}: {e}");
+            None
+        }
+    };
+    let meta = match from_pass.or(resolved) {
+        Some(meta) => meta,
+        None => super::ConversationMeta::of(
+            &crate::commands::ds_reads::catch_up_for_seal(state, conversation_id).await?,
+        ),
+    };
+    if !meta.authorized {
+        return Err(super::outbox::not_a_member());
     }
+    Ok(SealContext { mls_group_id, meta })
+}
+
+/// Whether `sender_id` and another member of this DM block each other, either way: the read's
+/// own answer, or (a DS that predates it) one block check over the members it listed.
+async fn dm_blocked(
+    state: &Arc<AppState>,
+    sender_id: &str,
+    meta: &super::ConversationMeta,
+) -> Result<bool> {
+    if let Some(blocked) = meta.blocked {
+        return Ok(blocked);
+    }
+    let peers: Vec<String> = meta
+        .dm
+        .as_ref()
+        .map(|dm| {
+            dm.members
+                .iter()
+                .map(|m| m.user_id.clone())
+                .filter(|id| id != sender_id)
+                .collect()
+        })
+        .unwrap_or_default();
+    crate::commands::blocks::any_blocked_either_way(state, sender_id, &peers).await
 }
 
 /// Whether the stored row has never been sealed — until then nothing of it can have
@@ -541,7 +578,7 @@ async fn apply_emoji_rule(state: &Arc<AppState>, id: &str, content: String) -> R
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         never_sealed_on(db.conn(), id)?
     };
     if !never_sealed {
@@ -552,7 +589,7 @@ async fn apply_emoji_rule(state: &Arc<AppState>, id: &str, content: String) -> R
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         db.conn().execute(
             "UPDATE message SET content = ?1 WHERE id = ?2 AND length(ciphertext) = 0",
             rusqlite::params![ruled, id],
@@ -576,6 +613,31 @@ fn mentions_all(content: &str) -> bool {
 /// bot runtime's `on-mention` routing.
 use pollis_app_manifest::mention_tokens;
 
+/// What a message's text says about mentions (#843, #2160), parsed once: whether it says
+/// `@all`, and the `@username` tokens, as clients draw them (inside formatting yes, inside a
+/// code block no, #2142). It decides whether the roster is read at all, the wake-up audience
+/// and the direct mentions, so the three can never disagree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Mentions {
+    all: bool,
+    tokens: Vec<String>,
+}
+
+impl Mentions {
+    pub(crate) fn parse(content: &str) -> Self {
+        Self {
+            all: mentions_all(content),
+            tokens: mention_tokens(&crate::message_format::scan_text(content)),
+        }
+    }
+
+    /// Whether it names anyone, so the roster is needed: exactly when the audience can be
+    /// other than [`MentionAudience::Nobody`] or a direct mention can exist.
+    pub(crate) fn names_anyone(&self) -> bool {
+        self.all || !self.tokens.is_empty()
+    }
+}
+
 /// Who should be woken for a message — i.e. who gets an inbox ping and a
 /// background push, over and above the unread badge every recipient gets.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -595,17 +657,17 @@ pub(crate) enum MentionAudience {
 /// `members` is every other member of the conversation, so an `@name` never reaches outside the room.
 pub(crate) fn mention_audience(
     is_channel: bool,
-    content: &str,
+    mentions: &Mentions,
     members: &[(String, String)],
 ) -> MentionAudience {
     // A DM is personal by construction — every message notifies.
     if !is_channel {
         return MentionAudience::Everyone;
     }
-    if mentions_all(content) {
+    if mentions.all {
         return MentionAudience::Everyone;
     }
-    let ids = direct_mentions(content, members);
+    let ids = direct_mentions(mentions, members);
     if ids.is_empty() {
         MentionAudience::Nobody
     } else {
@@ -615,9 +677,8 @@ pub(crate) fn mention_audience(
 
 /// The members `content` names directly by `@username`, whether or not it also
 /// says `@all` — the ones a channel mute does not silence (#1431).
-pub(crate) fn direct_mentions(content: &str, members: &[(String, String)]) -> Vec<String> {
-    // As clients draw mentions (#2142): inside formatting yes, inside a code block no.
-    let tokens = mention_tokens(&crate::message_format::scan_text(content));
+pub(crate) fn direct_mentions(mentions: &Mentions, members: &[(String, String)]) -> Vec<String> {
+    let tokens = &mentions.tokens;
     let mut ids: Vec<String> = Vec::new();
     if tokens.is_empty() {
         return ids;
@@ -648,7 +709,7 @@ mod tests {
     #[test]
     fn per_user_mention_in_channel_targets_only_the_named_member() {
         assert_eq!(
-            mention_audience(true, "can you look at this @dana", &members()),
+            mention_audience(true, &Mentions::parse("can you look at this @dana"), &members()),
             MentionAudience::Only(vec!["u_dana".to_string()])
         );
     }
@@ -658,7 +719,7 @@ mod tests {
     #[test]
     fn plain_channel_message_wakes_nobody() {
         assert_eq!(
-            mention_audience(true, "shipping the build now", &members()),
+            mention_audience(true, &Mentions::parse("shipping the build now"), &members()),
             MentionAudience::Nobody
         );
     }
@@ -666,7 +727,7 @@ mod tests {
     #[test]
     fn mention_matching_is_case_insensitive_and_dedupes() {
         assert_eq!(
-            mention_audience(true, "@BOB @bob ping", &members()),
+            mention_audience(true, &Mentions::parse("@BOB @bob ping"), &members()),
             MentionAudience::Only(vec!["u_bob".to_string()])
         );
     }
@@ -674,7 +735,7 @@ mod tests {
     #[test]
     fn multiple_mentions_preserve_member_order() {
         assert_eq!(
-            mention_audience(true, "@bob and @dana", &members()),
+            mention_audience(true, &Mentions::parse("@bob and @dana"), &members()),
             MentionAudience::Only(vec!["u_dana".to_string(), "u_bob".to_string()])
         );
     }
@@ -683,25 +744,25 @@ mod tests {
     #[test]
     fn mentions_follow_the_formatting_parser() {
         assert_eq!(
-            mention_audience(true, "hi**@dana**!", &members()),
+            mention_audience(true, &Mentions::parse("hi**@dana**!"), &members()),
             MentionAudience::Only(vec!["u_dana".to_string()])
         );
         assert_eq!(
-            mention_audience(true, "```\n@dana @all\n```", &members()),
+            mention_audience(true, &Mentions::parse("```\n@dana @all\n```"), &members()),
             MentionAudience::Nobody
         );
-        assert_eq!(mention_audience(true, "~~@all~~ ok", &members()), MentionAudience::Everyone);
+        assert_eq!(mention_audience(true, &Mentions::parse("~~@all~~ ok"), &members()), MentionAudience::Everyone);
     }
 
     // Trailing sentence punctuation must not swallow the mention.
     #[test]
     fn trailing_punctuation_is_trimmed() {
         assert_eq!(
-            mention_audience(true, "thanks @dana.", &members()),
+            mention_audience(true, &Mentions::parse("thanks @dana."), &members()),
             MentionAudience::Only(vec!["u_dana".to_string()])
         );
         assert_eq!(
-            mention_audience(true, "hey @ann_marie, look", &members()),
+            mention_audience(true, &Mentions::parse("hey @ann_marie, look"), &members()),
             MentionAudience::Only(vec!["u_ann".to_string()])
         );
     }
@@ -711,11 +772,11 @@ mod tests {
     #[test]
     fn unknown_and_embedded_mentions_resolve_to_nobody() {
         assert_eq!(
-            mention_audience(true, "@carol are you there", &members()),
+            mention_audience(true, &Mentions::parse("@carol are you there"), &members()),
             MentionAudience::Nobody
         );
         assert_eq!(
-            mention_audience(true, "mail me at bob@dana.com", &members()),
+            mention_audience(true, &Mentions::parse("mail me at bob@dana.com"), &members()),
             MentionAudience::Nobody
         );
     }
@@ -724,7 +785,7 @@ mod tests {
     #[test]
     fn all_mention_still_means_everyone() {
         assert_eq!(
-            mention_audience(true, "@all standup in 5", &members()),
+            mention_audience(true, &Mentions::parse("@all standup in 5"), &members()),
             MentionAudience::Everyone
         );
         assert_eq!(mention_tokens("@all standup"), Vec::<String>::new());
@@ -734,11 +795,11 @@ mod tests {
     #[test]
     fn dm_always_notifies_everyone() {
         assert_eq!(
-            mention_audience(false, "hey", &members()),
+            mention_audience(false, &Mentions::parse("hey"), &members()),
             MentionAudience::Everyone
         );
         assert_eq!(
-            mention_audience(false, "hey @dana", &members()),
+            mention_audience(false, &Mentions::parse("hey @dana"), &members()),
             MentionAudience::Everyone
         );
     }
@@ -750,22 +811,52 @@ mod tests {
         assert_eq!(mention_tokens("hi @dana"), vec!["dana".to_string()]);
     }
 
+    /// #2160: the one parse reads the roster exactly when the roster can change the answer: text
+    /// that names nobody gets `Nobody` and no direct mentions whatever the roster is.
+    #[test]
+    fn the_roster_is_read_exactly_when_it_can_matter() {
+        let texts = [
+            "plain chatter", "@all standup", "hey @dana", "mail bob@dana.com", "```\n@dana\n```",
+            "@ hello", "~~@all~~", "thanks @carol", "@ALL", "a@b c@d",
+        ];
+        for text in texts {
+            let mentions = Mentions::parse(text);
+            if !mentions.names_anyone() {
+                assert_eq!(mention_audience(true, &mentions, &members()), MentionAudience::Nobody, "{text}");
+                assert!(direct_mentions(&mentions, &members()).is_empty(), "{text}");
+                assert_eq!(mention_audience(true, &mentions, &[]), MentionAudience::Nobody, "{text}");
+            }
+        }
+        assert!(Mentions::parse("@all").names_anyone());
+        assert!(Mentions::parse("hey @carol").names_anyone(), "a name not on the roster still needs the roster to say so");
+        assert!(!Mentions::parse("mail bob@dana.com").names_anyone());
+    }
+
     // #1431: the list that gets through a mute. A name inside an `@all` still
     // counts — being named is what matters — and `@all` itself names nobody.
     #[test]
     fn direct_mentions_survive_an_all_mention() {
         assert_eq!(
-            direct_mentions("@all and especially @Dana", &members()),
+            direct_mentions(&Mentions::parse("@all and especially @Dana"), &members()),
             vec!["u_dana".to_string()]
         );
-        assert_eq!(direct_mentions("@all standup", &members()), Vec::<String>::new());
-        assert_eq!(direct_mentions("plain chatter", &members()), Vec::<String>::new());
-        assert_eq!(direct_mentions("@carol not here", &members()), Vec::<String>::new());
+        assert_eq!(direct_mentions(&Mentions::parse("@all standup"), &members()), Vec::<String>::new());
+        assert_eq!(direct_mentions(&Mentions::parse("plain chatter"), &members()), Vec::<String>::new());
+        assert_eq!(direct_mentions(&Mentions::parse("@carol not here"), &members()), Vec::<String>::new());
     }
 }
 
 /// Test-only hooks (crashes, corruption); compiled out without `test-harness`.
 pub mod test_hooks {
+    /// The batched ingest's faults (#2174).
+    #[cfg(feature = "test-harness")]
+    pub use super::super::ingest::epoch_store::faults::{
+        clear_ingest_faults, end_ingest_transaction, end_ingest_transaction_at, ingest_faults_left,
+        set_ingest_chunk, TxnEnd,
+    };
+    #[cfg(feature = "test-harness")]
+    pub use super::super::ingest::epoch_store::RunSite;
+
     /// Where a simulated process death cuts a send short (#1335).
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Crash {

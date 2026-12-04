@@ -1,7 +1,7 @@
 //! Message formatting (#2142): the Rust twin of `design/messageFormat.ts`. Pure.
 //!
-//! Exactly five styles: `**bold**`, `*italic*` / `_italic_`, `__underline__` (Discord's meaning),
-//! `~~strikethrough~~`, and ``` fenced code blocks. Used for the previews the core builds
+//! Exactly six styles: `**bold**`, `*italic*` / `_italic_`, `__underline__` (Discord's meaning),
+//! `~~strikethrough~~`, `` `inline code` ``, and ``` fenced code blocks. Used for the previews the core builds
 //! (notifications, search snippets) and by the terminal client's renderer. Both parsers run the
 //! case table in `design/messageFormat.cases.json`; change them together. The rules are written
 //! out at the top of the TypeScript file.
@@ -15,6 +15,7 @@ pub enum Node {
     Underline(Vec<Node>),
     Strike(Vec<Node>),
     Code { lang: Option<String>, text: String },
+    InlineCode(String),
 }
 
 /// Nesting deeper than this stays literal.
@@ -92,7 +93,7 @@ pub fn plain_text(nodes: &[Node]) -> String {
             after_code = false;
         }
         match node {
-            Node::Text(t) => out.push_str(t),
+            Node::Text(t) | Node::InlineCode(t) => out.push_str(t),
             Node::Bold(c) | Node::Italic(c) | Node::Underline(c) | Node::Strike(c) => {
                 out.push_str(&plain_text(c))
             }
@@ -118,7 +119,7 @@ fn collect_runs<'a>(nodes: &'a [Node], runs: &mut Vec<&'a str>) {
             Node::Bold(c) | Node::Italic(c) | Node::Underline(c) | Node::Strike(c) => {
                 collect_runs(c, runs)
             }
-            Node::Code { .. } => {}
+            Node::Code { .. } | Node::InlineCode(_) => {}
         }
     }
 }
@@ -152,6 +153,24 @@ fn parse_inline(cs: &[char], lo: usize, hi: usize, depth: usize) -> Vec<Node> {
         if c == '\\' && i + 1 < hi && escapable(cs[i + 1]) {
             buf.push(cs[i + 1]);
             i += 2;
+            continue;
+        }
+        if c == '`' {
+            match code_span(cs, i, hi) {
+                Some((text, next)) => {
+                    if !buf.is_empty() {
+                        out.push(Node::Text(std::mem::take(&mut buf)));
+                    }
+                    out.push(Node::InlineCode(text));
+                    i = next;
+                }
+                None => {
+                    // The whole run is literal, so its second backtick cannot open a shorter span.
+                    let end = i + tick_run(cs, i, hi);
+                    buf.extend(&cs[i..end]);
+                    i = end;
+                }
+            }
             continue;
         }
         let atom_end = atom(cs, i, lo, hi);
@@ -232,6 +251,10 @@ fn find_closer(cs: &[char], c: char, len: usize, from: usize, lo: usize, hi: usi
             k += 2;
             continue;
         }
+        if ch == '`' {
+            k = code_span(cs, k, hi).map_or_else(|| k + tick_run(cs, k, hi), |(_, next)| next);
+            continue;
+        }
         let atom_end = atom(cs, k, lo, hi);
         if atom_end > k {
             k = atom_end;
@@ -276,6 +299,39 @@ fn close_flank(c: char, cs: &[char], after: usize, hi: usize) -> bool {
         '_' => !next.is_alphanumeric(),
         _ => true,
     }
+}
+
+/// The number of backticks in the run starting at `k`.
+fn tick_run(cs: &[char], k: usize, hi: usize) -> usize {
+    cs[k..hi].iter().take_while(|&&c| c == '`').count()
+}
+
+/// The inline code span whose opening run starts at `k` (its text and the index after it), or
+/// `None` when none does.
+fn code_span(cs: &[char], k: usize, hi: usize) -> Option<(String, usize)> {
+    let open = tick_run(cs, k, hi);
+    if open > 2 {
+        return None;
+    }
+    let mut j = k + open;
+    while j < hi {
+        if cs[j] != '`' {
+            j += 1;
+            continue;
+        }
+        let run = tick_run(cs, j, hi);
+        if run == open {
+            let mut inner = &cs[k + open..j];
+            // CommonMark's padding rule: it lets a span start or end with a backtick (`` `x` ``).
+            let padded = inner.len() >= 2 && inner[0] == ' ' && inner[inner.len() - 1] == ' ';
+            if padded && inner.iter().any(|&c| c != ' ') {
+                inner = &inner[1..inner.len() - 1];
+            }
+            return Some((inner.iter().collect(), j + run));
+        }
+        j += run;
+    }
+    None
 }
 
 /// The end of a URL, mention or emoji token starting at `k`, or `k` when none starts there.
@@ -368,6 +424,7 @@ mod tests {
                     Node::Underline(c) => json!({ "u": compact(c) }),
                     Node::Strike(c) => json!({ "s": compact(c) }),
                     Node::Code { lang, text } => json!({ "code": text, "lang": lang }),
+                    Node::InlineCode(text) => json!({ "ic": text }),
                 })
                 .collect(),
         )

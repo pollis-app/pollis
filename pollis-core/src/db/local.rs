@@ -1,8 +1,9 @@
 use rusqlite::{Connection, OptionalExtension};
+use crate::db::search_text::SEARCH_TEXT_VERSION;
 use crate::error::{Error, Result};
 
-// Windows links `sqlcipher` from `pollis-sqlcipher` (#992); naming the crate is what puts its rlib on the link line.
-#[cfg(target_os = "windows")]
+// Windows (#992) and Android (#2305) link `sqlcipher` from `pollis-sqlcipher`; naming the crate is what puts its rlib on the link line.
+#[cfg(any(target_os = "windows", target_os = "android"))]
 use pollis_sqlcipher as _;
 
 // Bump on an incompatible shape or encryption change. A mismatch DELETES the DB (MLS state + history): last resort.
@@ -13,6 +14,11 @@ const SCHEMA: &str = include_str!("local_schema.sql");
 
 /// How long a connection waits on another connection's write lock before `SQLITE_BUSY` (#1599).
 const BUSY_TIMEOUT_MS: u64 = 5_000;
+
+/// Cached prepared statements per connection (#2174). rusqlite's default is 16; the ingest's
+/// per-envelope statements and openmls storage's (`mls_storage`) together need more, and an
+/// eviction re-prepares on every envelope.
+const STATEMENT_CACHE: usize = 64;
 
 /// The local schema, for unit tests that need real tables.
 ///
@@ -215,6 +221,14 @@ pub struct LocalDb {
     conn: Connection,
 }
 
+/// #2159: the expanded signing key lives only while a database is open; any close (lock,
+/// sign-out, account switch, suspension, a headless fetch finishing) drops and zeroizes it.
+impl Drop for LocalDb {
+    fn drop(&mut self) {
+        crate::commands::mls::signer_cache::clear();
+    }
+}
+
 impl LocalDb {
     /// Open the per-user database at `pollis_{user_id}.db`.
     pub fn open_for_user(user_id: &str, key: &[u8]) -> Result<Self> {
@@ -249,6 +263,8 @@ impl LocalDb {
         key: &[u8],
         lock: &std::sync::Arc<crate::notify::lock::SharedStateLock>,
     ) -> Result<Self> {
+        // #2233: before anything touches the path, so a codec-less build creates no file at all.
+        require_sqlcipher()?;
         let key_pragma = format!("PRAGMA key = \"x'{}'\"", hex::encode(key));
 
         // #992: a plaintext DB from a build whose `PRAGMA key` did nothing. Destroy it explicitly so its pages don't linger.
@@ -302,13 +318,14 @@ impl LocalDb {
 
         let conn = Connection::open(db_path)?;
         conn.execute_batch(&key_pragma)?;
-        // Incremental auto_vacuum lets `reclaim()` shrink the file; a fresh DB sets it before any pages exist.
+        // Incremental auto_vacuum lets `reclaim_free_pages()` shrink the file; a fresh DB sets it before any pages exist.
         if is_fresh {
             conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL;")?;
         }
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
         // A notification extension may hold a write on this file (#1599): wait, don't fail with SQLITE_BUSY.
         conn.busy_timeout(std::time::Duration::from_millis(BUSY_TIMEOUT_MS))?;
+        conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE);
         if !is_fresh {
             ensure_incremental_auto_vacuum(&conn)?;
         }
@@ -350,6 +367,7 @@ impl LocalDb {
         key: &[u8],
         lock: &std::sync::Arc<crate::notify::lock::SharedStateLock>,
     ) -> Result<Self> {
+        require_sqlcipher()?;
         let db_path = user_db_path(data_dir, user_id)?;
         if !db_path.is_file() {
             return Err(Error::Other(anyhow::anyhow!("no local database for this user")));
@@ -360,6 +378,7 @@ impl LocalDb {
         )?;
         conn.execute_batch(&format!("PRAGMA key = \"x'{}'\"", hex::encode(key)))?;
         conn.busy_timeout(std::time::Duration::from_millis(BUSY_TIMEOUT_MS))?;
+        conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE);
         let version: String = conn.query_row(
             "SELECT value FROM kv WHERE key = 'schema_version'",
             [],
@@ -428,6 +447,72 @@ fn sqlcipher_is_linked(conn: &Connection) -> bool {
             false
         }
     }
+}
+
+// #2233, at build time: the transparency verifier's database reader brings libsql's sqlite3,
+// which takes the link from SQLCipher. Its features are off by default; this stops a cargo
+// command that also builds them (`--features verifiable-log-serve/live`) from producing a client.
+const _: () = assert!(
+    !verifiable_log_serve::READS_A_DATABASE,
+    "pollis-core is being built with verifiable-log-serve's `live` or verifiable-log-builder's \
+     `db-source` feature on, which links libsql's SQLite in place of SQLCipher (#2233). Build the \
+     client and those operator binaries in separate cargo commands."
+);
+
+/// Set only by the test harnesses that run the DS in-process, whose libsql sqlite3 wins the symbols (#2233).
+#[cfg(feature = "test-harness")]
+static UNENCRYPTED_ALLOWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Let this process open a local database without SQLCipher. Only the in-process-DS harnesses
+/// call it (`src-tauri/tests/flows`, `vault_soak`, `pollis-tui/tests`): they link libsql beside
+/// SQLCipher, and `linked_sqlite.rs` pins that their files are unencrypted. Off by default, so a
+/// `test-harness` build that never asks still refuses.
+#[cfg(feature = "test-harness")]
+pub fn allow_unencrypted_local_db_for_test_harness(allowed: bool) {
+    UNENCRYPTED_ALLOWED.store(allowed, std::sync::atomic::Ordering::SeqCst);
+}
+
+fn unencrypted_allowed() -> bool {
+    #[cfg(feature = "test-harness")]
+    {
+        UNENCRYPTED_ALLOWED.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    #[cfg(not(feature = "test-harness"))]
+    {
+        false
+    }
+}
+
+/// Refuse to run when the linked `sqlite3` is not SQLCipher (#2233).
+///
+/// Every local open calls it first, so a mislinked build creates and opens no unencrypted
+/// database; the desktop, CLI and mobile entry points call it at startup so such a build fails
+/// loudly before anything else. The answer is a property of the binary, asked once on an
+/// in-memory connection (the harnesses that link libsql are exempted before that could matter).
+pub fn require_sqlcipher() -> Result<()> {
+    static LINKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if unencrypted_allowed() {
+        return Ok(());
+    }
+    let linked = *LINKED.get_or_init(|| match Connection::open_in_memory() {
+        Ok(conn) => sqlcipher_is_linked(&conn),
+        Err(e) => {
+            crate::diag!("[db] could not open an in-memory database to ask for SQLCipher: {e}");
+            false
+        }
+    });
+    if linked {
+        return Ok(());
+    }
+    crate::diag!(
+        "[db] this binary's sqlite3 is not SQLCipher, so it refuses to create or open a local \
+         database (it would be unencrypted). A second sqlite3 won the link; see #2233."
+    );
+    Err(Error::Other(anyhow::anyhow!(
+        "this build links a SQLite without SQLCipher, so its local database would be unencrypted; \
+         refusing to create or open it. Rebuild the client on its own (`cargo build -p pollis-tui`, \
+         `-p pollis`), not in one cargo command with a crate that links libsql"
+    )))
 }
 
 /// Destroy `db_path` if — and only if — it is an unencrypted SQLite database.
@@ -810,11 +895,48 @@ fn ensure_incremental_auto_vacuum(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Reclaim free pages and truncate the WAL so the file actually shrinks.
+/// Free every free page and truncate the WAL so the file actually shrinks.
+///
+/// For a user's own action (a retention change); unlock drains in chunks instead
+/// ([`reclaim_free_pages`] from the spawned maintenance task, #2176).
 pub fn reclaim(conn: &Connection) -> Result<()> {
-    conn.execute_batch("PRAGMA incremental_vacuum;")?;
+    reclaim_free_pages(conn, None)?;
+    checkpoint_truncate(conn)
+}
+
+/// Free pages per step of the background drain (#2176): ~10 ms a step on desktop and ~5 ms on
+/// the arm64 emulator, so a local-DB mutex hold stays short on a slower phone too.
+pub const RECLAIM_CHUNK: u32 = 250;
+
+/// Hand up to `max_pages` free pages (all of them for `None`) back to the file system, under
+/// `auto_vacuum=INCREMENTAL`. Returns how many were freed.
+///
+/// `incremental_vacuum` frees ONE page per step and reports each as a row, so the statement is
+/// stepped to the end; `execute_batch` steps it once, which is why the file never shrank (#2176).
+/// In WAL mode the file itself only shrinks at the next [`checkpoint_truncate`].
+pub fn reclaim_free_pages(conn: &Connection, max_pages: Option<u32>) -> Result<u64> {
+    let sql = match max_pages {
+        Some(n) => format!("PRAGMA incremental_vacuum({n})"),
+        None => "PRAGMA incremental_vacuum".to_string(),
+    };
+    let mut stmt = conn.prepare(&sql)?;
+    let mut rows = stmt.query([])?;
+    let mut freed = 0u64;
+    while rows.next()?.is_some() {
+        freed += 1;
+    }
+    Ok(freed)
+}
+
+/// Move the WAL into the main file and truncate both, so freed pages leave the disk.
+pub fn checkpoint_truncate(conn: &Connection) -> Result<()> {
     conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
     Ok(())
+}
+
+/// Pages on the freelist: what [`reclaim_free_pages`] can still give back.
+pub fn free_page_count(conn: &Connection) -> Result<i64> {
+    Ok(conn.query_row("PRAGMA freelist_count", [], |row| row.get(0))?)
 }
 
 /// Read the device-local retention window in days. Absent or `"0"` => `0`
@@ -843,10 +965,14 @@ pub fn set_message_retention_days(conn: &Connection, days: i64) -> Result<()> {
         rusqlite::params![RETENTION_KEY, days.to_string()],
     )?;
     evict_old_messages(conn)?;
-    Ok(())
+    // The user asked for the space back; Settings shows a busy state until it is.
+    reclaim(conn)
 }
 
-/// Delete messages past the window and reclaim; `0` is a no-op. Never touches `mls_kv`.
+/// Delete messages past the window; `0` is a no-op. Never touches `mls_kv`.
+///
+/// Leaves the freed pages on the freelist: unlock's spawned maintenance task hands them back in
+/// [`RECLAIM_CHUNK`]s, and a retention change drains them at once ([`reclaim`]).
 pub fn evict_old_messages(conn: &Connection) -> Result<usize> {
     let days = get_message_retention_days(conn)?;
     if days <= 0 {
@@ -868,7 +994,6 @@ pub fn evict_old_messages(conn: &Connection) -> Result<usize> {
     if deleted > 0 {
         crate::diag!("[db] retention ({days} days) removed {deleted} message(s) from this device");
     }
-    reclaim(conn)?;
     Ok(deleted)
 }
 
@@ -882,14 +1007,7 @@ const BACKFILL_CHUNK: i64 = 2_000;
 
 /// Whether the backfill still has work to do.
 pub fn search_backfill_pending(conn: &Connection) -> Result<bool> {
-    let done: Option<String> = conn
-        .query_row(
-            "SELECT value FROM kv WHERE key = ?1",
-            rusqlite::params![SEARCH_BACKFILL_KEY],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(done.as_deref() != Some("1"))
+    Ok(kv_get(conn, SEARCH_BACKFILL_KEY)?.as_deref() != Some("1"))
 }
 
 /// Index one chunk of messages the FTS table does not hold yet.
@@ -931,15 +1049,101 @@ pub fn search_index_is_healthy(conn: &Connection) -> bool {
 
 /// Throw the index away and rebuild it from `message`.
 ///
-/// From Settings' "Rebuild search index" and the open-path auto-repair; the only fix if `pollis_search_text` ever changes.
+/// From Settings' "Rebuild search index" and the open-path auto-repair.
 pub fn rebuild_search_index(conn: &Connection) -> Result<()> {
-    conn.execute_batch("INSERT INTO message_fts(message_fts) VALUES('delete-all');")?;
-    conn.execute(
+    reset_search_index(conn)?;
+    while backfill_search_index_chunk(conn)? > 0 {}
+    finish_search_backfill(conn)?;
+    Ok(())
+}
+
+/// Empty the index and re-arm the backfill, recording that what gets indexed from here on is
+/// [`SEARCH_TEXT_VERSION`]'s output. The backfill then refills it in chunks.
+fn reset_search_index(conn: &Connection) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch("INSERT INTO message_fts(message_fts) VALUES('delete-all');")?;
+    tx.execute(
         "DELETE FROM kv WHERE key = ?1",
         rusqlite::params![SEARCH_BACKFILL_KEY],
     )?;
-    while backfill_search_index_chunk(conn)? > 0 {}
-    finish_search_backfill(conn)?;
+    tx.execute(
+        "INSERT OR REPLACE INTO kv (key, value) VALUES (?1, ?2)",
+        rusqlite::params![SEARCH_TEXT_VERSION_KEY, SEARCH_TEXT_VERSION.to_string()],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// `kv`: the [`SEARCH_TEXT_VERSION`] the index was built with. Absent = unknown, so rebuilt.
+const SEARCH_TEXT_VERSION_KEY: &str = "search_text_version";
+
+/// `kv`: the build that last found the index sound, by a passing check or a finished rebuild.
+const SEARCH_CHECKED_BUILD_KEY: &str = "search_checked_build";
+
+/// This binary's identity for [`SEARCH_CHECKED_BUILD_KEY`]: the crate version does not move
+/// between releases, so the commit is part of it.
+pub fn search_build_id() -> String {
+    format!(
+        "{}+{}",
+        env!("CARGO_PKG_VERSION"),
+        option_env!("POLLIS_GIT_COMMIT").unwrap_or("unknown")
+    )
+}
+
+/// What the unlock-time upkeep did to the search index (#2175).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchUpkeep {
+    /// Nothing: this build has already found the index sound. Only `kv` was read.
+    Skipped,
+    /// First open of this build: `integrity-check` passed.
+    Checked,
+    /// `integrity-check` failed, so the index was rebuilt.
+    Repaired,
+    /// The stored transform version differs from [`SEARCH_TEXT_VERSION`]: the index was emptied
+    /// and the backfill re-armed. Call [`record_search_checked`] once the backfill finishes.
+    Reset,
+}
+
+fn kv_get(conn: &Connection, key: &str) -> Result<Option<String>> {
+    Ok(conn
+        .query_row("SELECT value FROM kv WHERE key = ?1", rusqlite::params![key], |row| {
+            row.get(0)
+        })
+        .optional()?)
+}
+
+/// The unlock-time search-index upkeep, run under the local-DB mutex.
+///
+/// - A changed transform version always resets: deletes the old transform indexed would no
+///   longer match, and a check at this launch could not see drift that happens after it.
+/// - Otherwise `integrity-check` (which reads the whole index) runs once per build, and a
+///   failure rebuilds. Every later unlock of the same build is a `kv` read.
+pub fn search_index_upkeep(conn: &Connection, build: &str) -> Result<SearchUpkeep> {
+    let version = kv_get(conn, SEARCH_TEXT_VERSION_KEY)?;
+    if version.as_deref() != Some(SEARCH_TEXT_VERSION.to_string().as_str()) {
+        reset_search_index(conn)?;
+        return Ok(SearchUpkeep::Reset);
+    }
+    if kv_get(conn, SEARCH_CHECKED_BUILD_KEY)?.as_deref() == Some(build) {
+        return Ok(SearchUpkeep::Skipped);
+    }
+    let upkeep = if search_index_is_healthy(conn) {
+        SearchUpkeep::Checked
+    } else {
+        rebuild_search_index(conn)?;
+        SearchUpkeep::Repaired
+    };
+    record_search_checked(conn, build)?;
+    Ok(upkeep)
+}
+
+/// Record that `build` found the index sound; only after a passing check or a finished rebuild,
+/// so a crash part-way re-checks on the next open.
+pub fn record_search_checked(conn: &Connection, build: &str) -> Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO kv (key, value) VALUES (?1, ?2)",
+        rusqlite::params![SEARCH_CHECKED_BUILD_KEY, build],
+    )?;
     Ok(())
 }
 
@@ -1143,10 +1347,10 @@ mod tests {
     /// It answers only once the connection is keyed.
     #[test]
     fn the_crypto_provider_is_the_one_this_platform_documents() {
-        let expected = if cfg!(target_os = "windows") {
+        let expected = if cfg!(any(target_os = "windows", target_os = "android")) {
             // `pollis-sqlcipher` (LibTomCrypt build over RustCrypto) reports upstream's name.
             "libtomcrypt"
-        } else if cfg!(target_os = "macos") {
+        } else if cfg!(any(target_os = "macos", target_os = "ios")) {
             "commoncrypto"
         } else {
             "openssl"
@@ -1181,17 +1385,22 @@ mod tests {
         );
     }
 
+    /// #2233: pollis-core's own test binary links only SQLCipher, so the startup gate is open.
+    #[test]
+    fn require_sqlcipher_passes_where_sqlcipher_is_linked() {
+        require_sqlcipher().expect("SQLCipher is the linked sqlite3 here");
+    }
+
     /// Through [`LocalDb::open_for_user`], the real app path.
     ///
     /// `set_data_dir` is process-global: one shared dir, separated by user id.
     fn scratch_data_dir() -> &'static std::path::Path {
-        static DIR: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
-        let dir = DIR.get_or_init(|| {
-            let dir = tempfile::Builder::new().prefix("pollis-local-db").tempdir().expect("tempdir");
-            set_data_dir(dir.path());
+        static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+        DIR.get_or_init(|| {
+            let dir = crate::util::process_temp_dir("pollis-local-db");
+            set_data_dir(&dir);
             dir
-        });
-        dir.path()
+        })
     }
 
     fn db_file(user_id: &str) -> std::path::PathBuf {
@@ -2000,6 +2209,124 @@ mod tests {
         assert_eq!(edited, 1, "the pre-backfill edit must be indexed exactly once");
     }
 
+    /// Damage the FTS5 structure so `integrity-check` fails, as a torn write would.
+    fn corrupt_search_index(conn: &Connection) {
+        conn.execute(
+            "UPDATE message_fts_data SET block = X'00112233445566778899' WHERE id > 10",
+            [],
+        )
+        .expect("corrupt fts data");
+        assert!(!search_index_is_healthy(conn), "premise: the index is damaged");
+    }
+
+    fn kv_value(conn: &Connection, key: &str) -> Option<String> {
+        super::kv_get(conn, key).expect("kv read")
+    }
+
+    /// #2175: a transform version other than this build's (or none recorded) always resets the
+    /// index, whatever `integrity-check` would say, and the backfill refills it.
+    #[test]
+    fn a_changed_search_text_version_reindexes() {
+        for stored in [None, Some("0")] {
+            let db = db();
+            let conn = db.conn();
+            insert_indexable(conn, "m-1", "findable words");
+            insert_indexable(conn, "m-2", "more findable words");
+            finish_search_backfill(conn).expect("finish");
+            match stored {
+                Some(v) => {
+                    conn.execute(
+                        "INSERT OR REPLACE INTO kv (key, value) VALUES (?1, ?2)",
+                        rusqlite::params![super::SEARCH_TEXT_VERSION_KEY, v],
+                    )
+                    .expect("store old version");
+                }
+                None => {
+                    conn.execute(
+                        "DELETE FROM kv WHERE key = ?1",
+                        rusqlite::params![super::SEARCH_TEXT_VERSION_KEY],
+                    )
+                    .expect("forget version");
+                }
+            }
+            record_search_checked(conn, "build-a").expect("record");
+            assert!(search_index_is_healthy(conn), "premise: a check would pass");
+
+            let upkeep = search_index_upkeep(conn, "build-a").expect("upkeep");
+            assert_eq!(upkeep, SearchUpkeep::Reset, "stored version {stored:?}");
+            assert_eq!(
+                kv_value(conn, super::SEARCH_TEXT_VERSION_KEY),
+                Some(SEARCH_TEXT_VERSION.to_string())
+            );
+            assert_eq!(fts_row_count(conn), 0, "the old index is dropped");
+            assert!(search_backfill_pending(conn).expect("pending"));
+
+            while backfill_search_index_chunk(conn).expect("backfill chunk") > 0 {}
+            finish_search_backfill(conn).expect("finish");
+            assert_index_matches(conn, "a version reset and backfill");
+            assert_eq!(
+                search_index_upkeep(conn, "build-a").expect("upkeep"),
+                SearchUpkeep::Skipped,
+                "the reset is one-off"
+            );
+        }
+    }
+
+    /// #2175: `integrity-check` runs on the first open of each build only; a later open of the
+    /// same build does not run it (a damaged index goes unseen), and the next build's does.
+    #[test]
+    fn the_integrity_check_runs_once_per_build() {
+        let db = db();
+        let conn = db.conn();
+        insert_indexable(conn, "m-1", "findable");
+        assert_eq!(search_index_upkeep(conn, "build-a").expect("upkeep"), SearchUpkeep::Reset);
+        while backfill_search_index_chunk(conn).expect("backfill chunk") > 0 {}
+        finish_search_backfill(conn).expect("finish");
+
+        assert_eq!(search_index_upkeep(conn, "build-a").expect("upkeep"), SearchUpkeep::Checked);
+        assert_eq!(kv_value(conn, super::SEARCH_CHECKED_BUILD_KEY).as_deref(), Some("build-a"));
+        assert_eq!(search_index_upkeep(conn, "build-a").expect("upkeep"), SearchUpkeep::Skipped);
+
+        // Damage the index: the same build doesn't look, which is what proves no check ran.
+        corrupt_search_index(conn);
+        assert_eq!(search_index_upkeep(conn, "build-a").expect("upkeep"), SearchUpkeep::Skipped);
+
+        // A new build checks, finds the damage and repairs it.
+        assert_eq!(search_index_upkeep(conn, "build-b").expect("upkeep"), SearchUpkeep::Repaired);
+        assert_index_matches(conn, "auto-repair");
+        assert_eq!(kv_value(conn, super::SEARCH_CHECKED_BUILD_KEY).as_deref(), Some("build-b"));
+        assert_eq!(search_index_upkeep(conn, "build-b").expect("upkeep"), SearchUpkeep::Skipped);
+    }
+
+    /// #2175: the build is recorded only after a pass or a rebuild; a failed check that could
+    /// not be repaired leaves it unrecorded, so the next open checks again.
+    #[test]
+    fn a_failed_check_is_never_recorded_as_passed() {
+        let db = db();
+        let conn = db.conn();
+        insert_indexable(conn, "m-1", "findable");
+        search_index_upkeep(conn, "build-a").expect("reset");
+        while backfill_search_index_chunk(conn).expect("backfill chunk") > 0 {}
+        finish_search_backfill(conn).expect("finish");
+        corrupt_search_index(conn);
+
+        // The rebuild cannot run: the table its backfill reads is gone.
+        conn.execute_batch("DROP TABLE message_fts_docsize")
+            .expect("break the rebuild");
+        assert!(search_index_upkeep(conn, "build-a").is_err());
+        assert_eq!(kv_value(conn, super::SEARCH_CHECKED_BUILD_KEY), None);
+    }
+
+    /// The build id changes with the commit, not only the crate version (which releases don't bump).
+    #[test]
+    fn the_build_id_names_the_commit() {
+        let id = search_build_id();
+        assert!(id.starts_with(concat!(env!("CARGO_PKG_VERSION"), "+")), "{id}");
+        if let Some(commit) = option_env!("POLLIS_GIT_COMMIT") {
+            assert!(id.ends_with(commit), "{id}");
+        }
+    }
+
     /// Rebuild must be safe at any time, even on a healthy index.
     #[test]
     fn rebuilding_the_index_is_idempotent() {
@@ -2074,6 +2401,113 @@ mod tests {
         insert_message(conn, "m1", "datetime('now','-100 days')");
         conn.execute("DELETE FROM message", []).unwrap();
         reclaim(conn).expect("reclaim should succeed after a delete");
+    }
+
+    /// Rows big enough to span many pages, received `age_days` ago.
+    fn insert_bulky_messages(conn: &Connection, prefix: &str, n: usize, age_days: i64) {
+        for i in 0..n {
+            conn.execute(
+                "INSERT INTO message (id, conversation_id, sender_id, ciphertext, content, sent_at, received_at)
+                 VALUES (?1, 'conv-a', 'sender1', zeroblob(3000), ?2, '2024-01-01T00:00:00Z', datetime('now', ?3))",
+                rusqlite::params![format!("{prefix}-{i}"), "x".repeat(500), format!("-{age_days} days")],
+            )
+            .unwrap();
+        }
+    }
+
+    fn pages(conn: &Connection) -> (i64, i64) {
+        (
+            conn.query_row("PRAGMA page_count", [], |r| r.get(0)).unwrap(),
+            free_page_count(conn).unwrap(),
+        )
+    }
+
+    /// #2176: `reclaim` used `execute_batch`, which steps `incremental_vacuum` once and so freed
+    /// ONE page. Every free page must go, and the database must get that much smaller.
+    #[test]
+    fn reclaim_frees_every_free_page() {
+        let db = db();
+        let conn = db.conn();
+        insert_bulky_messages(conn, "old", 400, 100);
+        conn.execute("DELETE FROM message", []).unwrap();
+        let (before_pages, before_free) = pages(conn);
+        assert!(before_free > 100, "premise: the delete left many free pages ({before_free})");
+
+        reclaim(conn).unwrap();
+        let (after_pages, after_free) = pages(conn);
+        assert_eq!(after_free, 0, "free pages left behind");
+        assert_eq!(after_pages, before_pages - before_free, "the database did not shrink");
+    }
+
+    /// #2176: the bounded form frees exactly its chunk, so unlock's drain has a known cost per step.
+    #[test]
+    fn a_bounded_reclaim_frees_exactly_its_chunk() {
+        let db = db();
+        let conn = db.conn();
+        insert_bulky_messages(conn, "old", 400, 100);
+        conn.execute("DELETE FROM message", []).unwrap();
+        let (_, free) = pages(conn);
+        assert!(free > 30, "premise: more free pages than one chunk");
+
+        assert_eq!(reclaim_free_pages(conn, Some(25)).unwrap(), 25);
+        assert_eq!(pages(conn).1, free - 25);
+        let rest = reclaim_free_pages(conn, None).unwrap();
+        assert_eq!(rest as i64, free - 25);
+        assert_eq!(pages(conn).1, 0);
+        assert_eq!(reclaim_free_pages(conn, Some(25)).unwrap(), 0, "nothing left to free");
+    }
+
+    /// #2176: unlock's sweep only deletes (the drain runs later, in chunks, off the unlock path);
+    /// a retention change drains at once. Neither touches `mls_kv`.
+    #[test]
+    fn eviction_defers_the_drain_and_a_retention_change_does_not() {
+        let db = db();
+        let conn = db.conn();
+        for k in 0..20 {
+            conn.execute(
+                "INSERT INTO mls_kv (scope, key, value) VALUES ('s', ?1, zeroblob(2000))",
+                rusqlite::params![format!("k{k}").into_bytes()],
+            )
+            .unwrap();
+        }
+        let mls_rows = |c: &Connection| -> i64 { c.query_row("SELECT count(*) FROM mls_kv", [], |r| r.get(0)).unwrap() };
+        insert_bulky_messages(conn, "old", 300, 100);
+        insert_bulky_messages(conn, "new", 20, 1);
+        conn.execute(
+            "INSERT INTO ui_state (key, value, updated_at) VALUES (?1, '30', datetime('now'))",
+            rusqlite::params![RETENTION_KEY],
+        )
+        .unwrap();
+
+        assert_eq!(evict_old_messages(conn).unwrap(), 300);
+        assert!(pages(conn).1 > 100, "the unlock sweep must leave the drain to the background");
+        assert_eq!(message_ids(conn).len(), 20);
+        assert_eq!(mls_rows(conn), 20);
+
+        insert_bulky_messages(conn, "old2", 300, 100);
+        set_message_retention_days(conn, 30).unwrap();
+        assert_eq!(pages(conn).1, 0, "a retention change hands the space back before returning");
+        assert_eq!(message_ids(conn).len(), 20);
+        assert_eq!(mls_rows(conn), 20);
+    }
+
+    /// #2176: on a real file, the drain plus the WAL truncate makes the file on disk smaller.
+    #[test]
+    fn the_database_file_shrinks_after_retention() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        const USER: &str = "shrink";
+        let db = LocalDb::open_for_user_in(dir.path(), USER, TEST_KEY).expect("create");
+        let conn = db.conn();
+        insert_bulky_messages(conn, "old", 600, 100);
+        insert_bulky_messages(conn, "new", 50, 1);
+        checkpoint_truncate(conn).unwrap();
+        let path = dir.path().join(format!("pollis_{USER}.db"));
+        let full = std::fs::metadata(&path).unwrap().len();
+
+        set_message_retention_days(conn, 30).unwrap();
+        let after = std::fs::metadata(&path).unwrap().len();
+        assert!(after * 3 < full, "file {full} B -> {after} B: retention did not shrink it");
+        assert_eq!(message_ids(conn).len(), 50);
     }
 
     /// Test-only path-based mirror; production resolves a path once.
@@ -2511,7 +2945,8 @@ mod message_index_tests {
 mod receipt_owed_open_tests {
     use super::*;
     use crate::commands::messages::owed_table_exists;
-    use crate::notify::lock::{tests::GATE_TESTS, LockPolicy, SharedStateLock, StateLock};
+    use crate::notify::lock::tests::{ProcessHold, GATE_TESTS};
+    use crate::notify::lock::{LockPolicy, SharedStateLock};
 
     const USER: &str = "owed-user";
     const KEY: &[u8; 32] = b"pollis-owed-receipt-test-key-32b";
@@ -2536,8 +2971,17 @@ mod receipt_owed_open_tests {
         for policy in [LockPolicy::HeldByCaller, LockPolicy::PerSection] {
             let dir = tempfile::tempdir().unwrap();
             pre_upgrade_db(dir.path());
-            let held = (policy == LockPolicy::HeldByCaller)
-                .then(|| StateLock::try_acquire_in(dir.path()).unwrap().expect("the fetch holds it"));
+            // The fetch's hold is a real second process. Before the open that takes the lock, one
+            // takes it and lets go: its `flock` waits out `pre_upgrade_db`'s in-process hold, which
+            // can outlive its drop while a concurrently running test forks (see `ProcessHold`).
+            let held = ProcessHold::take(dir.path());
+            let held = match policy {
+                LockPolicy::HeldByCaller => Some(held),
+                LockPolicy::PerSection => {
+                    drop(held);
+                    None
+                }
+            };
             let db = LocalDb::open_existing_for_user_in(dir.path(), USER, KEY, &SharedStateLock::new(policy))
                 .unwrap();
             assert!(owed_table_exists(db.conn()), "{policy:?}");
@@ -2555,12 +2999,15 @@ mod receipt_owed_open_tests {
 
     /// Another process holds the state lock: the open goes on without the table (the store
     /// creates it), and the next open creates it.
+    ///
+    /// The app is a real second process: an in-process hold's lock can outlive its drop while a
+    /// concurrently running test forks, which made the open after it miss the lock now and then.
     #[test]
     fn a_headless_open_never_waits_for_the_state_lock() {
         let _serial = GATE_TESTS.blocking_lock();
         let dir = tempfile::tempdir().unwrap();
         pre_upgrade_db(dir.path());
-        let app = StateLock::try_acquire_in(dir.path()).unwrap().expect("the app holds it");
+        let app = ProcessHold::take(dir.path());
         let db = LocalDb::open_existing_for_user_in(dir.path(), USER, KEY, &per_section_lock())
             .expect("the open is never refused");
         assert!(!owed_table_exists(db.conn()));

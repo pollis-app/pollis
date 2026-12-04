@@ -17,7 +17,13 @@ import {
   type GateInputs,
   type GateMode,
 } from "./dev-gate";
-import { ENV_FINGERPRINT_KEY, envFingerprint, envVerdict } from "./container-env";
+import {
+  ENV_FINGERPRINT_KEY,
+  envFingerprint,
+  envVerdict,
+  reportedVerdict,
+  type EnvVerdict,
+} from "./container-env";
 
 // WHERE the DS container physically runs (#658).
 // A DO is placed near whoever first created it, permanently; `enam` matches the Turso primary.
@@ -41,6 +47,12 @@ const SECRET_KEYS = [
   "LIVEKIT_URL",
   // #1751: optional server-only base for the DS's own LiveKit calls; unset uses LIVEKIT_URL.
   "LIVEKIT_API_URL",
+  // #2311: DS-only key for the LiveKit room/participant pseudonyms (never on the
+  // LiveKit host) and the overlap's end. POLLIS_PSEUDONYM_KEY_PREVIOUS is wired
+  // only for a rotation (docs/deployments.md): a Secrets Store binding to a secret
+  // that does not exist fails the whole deploy.
+  "POLLIS_PSEUDONYM_KEY",
+  "POLLIS_PSEUDONYM_OVERLAP_UNTIL",
   "R2_S3_ENDPOINT",
   "R2_ACCESS_KEY_ID",
   "R2_SECRET_KEY",
@@ -207,6 +219,7 @@ export class PollisDelivery extends Container<Env> {
   // the current environment: a container a rollout restarted with the previous start's environment
   // is restarted with the current one (container-env.ts). Concurrent requests share one check.
   private envSettled = false;
+  private restartedOnReport = false;
   private envCheck?: Promise<boolean>;
 
   // True once settled. A check that found nothing running, restarted the container or failed
@@ -220,7 +233,15 @@ export class PollisDelivery extends Container<Env> {
       }
       const current = await envFingerprint({ ...this.envVars, ...(await this.resolveSecretEnv()) });
       const recorded = await this.ctx.storage.get<string>(ENV_FINGERPRINT_KEY);
-      const verdict = envVerdict(running, recorded, current);
+      let verdict: EnvVerdict = envVerdict(running, recorded, current);
+      // #2253: the record can match while the process runs an older environment; its own report
+      // of the non-secret vars decides those. At most one restart per object on the report: a
+      // mismatch that survives a fresh start is not stale state, and restarting on every request
+      // would take the DS down. The deploy's config-hash check reports it instead.
+      if (verdict === "settled" && !this.restartedOnReport) {
+        verdict = reportedVerdict(await this.runningConfigHash(), await envFingerprint(this.envVars));
+        this.restartedOnReport = verdict === "restart";
+      }
       if (verdict === "restart") {
         await this.destroy();
       }
@@ -229,6 +250,17 @@ export class PollisDelivery extends Container<Env> {
       // The Worker logs nothing (no_client_ip_exposure); a failed check skips the restart this time.
       return false;
     }
+  }
+
+  // The `config_hash` the running DS reports on /version (#2253); undefined from a build that
+  // reports none. A failed read throws, so the check is repeated on the next request.
+  private async runningConfigHash(): Promise<string | undefined> {
+    const res = await this.containerFetch(new Request("http://container/version"));
+    if (!res.ok) {
+      throw new Error(`/version answered ${res.status}`);
+    }
+    const body = (await res.json()) as { config_hash?: unknown };
+    return typeof body.config_hash === "string" ? body.config_hash : undefined;
   }
 
   private async ensureEnvReconciled(): Promise<void> {
@@ -332,6 +364,10 @@ export class PollisDelivery extends Container<Env> {
       resolvedStart = startOptions;
     }
 
+    // Only a start made here passes `envVars`. The base adopts a container that is already running
+    // (one the rollout started with the previous environment) without restarting it, and recording
+    // the fingerprint then would mark that stale container as current (#2253).
+    const startsHere = !(this.ctx.container?.running ?? false);
     const secretEnv = await this.resolveSecretEnv();
     const envVars: Record<string, string> = {
       ...this.envVars,
@@ -344,7 +380,9 @@ export class PollisDelivery extends Container<Env> {
       envVars,
     });
     // What this start passed, so the next deploy can tell a stale container (container-env.ts).
-    await this.ctx.storage.put(ENV_FINGERPRINT_KEY, await envFingerprint(envVars));
+    if (startsHere) {
+      await this.ctx.storage.put(ENV_FINGERPRINT_KEY, await envFingerprint(envVars));
+    }
   }
 }
 

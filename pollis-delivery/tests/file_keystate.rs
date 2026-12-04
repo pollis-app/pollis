@@ -17,7 +17,7 @@ fn b64(bytes: &[u8]) -> String {
 async fn fresh() -> common::TempDb {
     let db = common::TempDb::open("file-keystate.db").await;
     let conn = db.conn().await.unwrap();
-    pollis_schema::apply::single_db(&conn).await.expect("schema");
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
     conn.execute_batch(
         "INSERT INTO group_member (group_id, user_id, role) VALUES ('g1', 'alice', 'admin');
          INSERT INTO group_member (group_id, user_id) VALUES ('g1', 'bob');",

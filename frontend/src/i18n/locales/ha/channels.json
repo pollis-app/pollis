@@ -20,6 +20,7 @@
     "newChannel": "Sabuwar Tasha",
     "inviteMember": "Gayyaci mutane",
     "joinRequests": "Buƙatun shiga",
+    "bots": "Bot",
     "leave": "Bar rukuni",
     "joinVoiceChat": "Shiga hirar murya",
     "inCall_one": "{{count}} a cikin kira",
@@ -232,16 +233,86 @@
     "failed": "Ba a iya sake saita laƙabin ba"
   },
   "bots": {
+    "pageTitle": "Bot — {{group}}",
+    "intro": "Bot mamba ne na wannan rukuni da ke aiki a kan kwamfutar da mai gudanarwa ke sarrafawa, ba a kan sabar Pollis ba. Yana iya karanta duk saƙon da ya karɓa a wannan rukuni kuma ya wallafa a tashoshinsa.",
+    "empty": "Babu bot tukuna.",
+    "add": "Ƙara bot",
+    "capReached": "Wannan rukuni yana da bot {{count}}, iyakar da zai iya samu. Goge ɗaya don ƙara wani.",
+    "hostCount_one": "kwamfuta {{count}}",
+    "hostCount_other": "kwamfutoci {{count}}",
+    "manage": "Sarrafa bot",
+    "adminOnly": "Masu gudanarwa na wannan rukuni ne kaɗai ke sarrafa bot ɗinsa.",
+    "notFound": "Wannan bot ɗin ba ya nan kuma.",
+    "loadFailed": "Ba a iya loda bot ba.",
+    "badge": {
+      "label": "Bot",
+      "labelTerminal": "[bot]",
+      "managedBy": "Masu gudanarwa na {{group}} ne ke sarrafa shi"
+    },
+    "pairing": {
+      "commandLabel": "Gudanar da wannan a kwamfutar bot ɗin",
+      "machineNotice": "Bot ɗin yana aiki a kan wannan kwamfutar kuma yana ajiye makullansa a can. Yana iya karanta duk abin da ya karɓa, don haka a yi amfani da kwamfutar da kuke sarrafawa.",
+      "codeLabel": "Lambar da pollis-bot ya nuna"
+    },
+    "create": {
+      "pageTitle": "Ƙara bot — {{group}}",
+      "leadTitle": "Haɗa bot",
+      "lead": "Shigar da pollis-bot a kwamfutar da za ta gudanar da bot ɗin, sannan a gudanar da umarnin da ke ƙasa a can. Zai buga lamba; rubuta wannan lambar a nan.",
+      "nameLabel": "Sunan bot",
+      "submit": "Ƙara bot",
+      "submitting": "Ana ƙarawa…",
+      "failed": "Ba a iya ƙara bot ɗin ba."
+    },
+    "addHost": {
+      "pageTitle": "Ƙara kwamfuta — {{bot}}",
+      "leadTitle": "Ƙara kwamfuta",
+      "lead": "Kwamfuta ta biyu tana sa {{bot}} ya ci gaba da aiki idan ɗaya ta tsaya. Shigar da pollis-bot a can sannan a gudanar da umarnin da ke ƙasa; zai buga lambar da za a rubuta a nan. Ɗaya daga cikin kwamfutocin bot ɗin na yanzu za ta miƙa mata makullan bot ɗin.",
+      "submit": "Ƙara kwamfuta",
+      "submitting": "Ana ƙarawa…",
+      "failed": "Ba a iya ƙara kwamfutar ba."
+    },
+    "detail": {
+      "hostsHeading": "Kwamfutoci",
+      "hostsDescription": "Kwamfutocin da wannan bot ke aiki a kansu. Kowacce tana riƙe da makullan bot ɗin kuma tana iya karanta abin da ya karɓa.",
+      "hostsEmpty": "Wannan bot ɗin ba shi da kwamfuta.",
+      "lastSeen": "An gani na ƙarshe {{time}}",
+      "neverSeen": "Ba a gani ba tukuna",
+      "addHost": "Ƙara kwamfuta",
+      "recoveryNote": "Idan duk kwamfutocin sun ɓace, ba za a iya dawo da bot ɗin ba: goge shi kuma a ƙirƙiri sabo.",
+      "revoke": "Janye izini",
+      "revokeConfirm": "A janye izinin <name>{{host}}</name>?",
+      "revokeConsequence": "Wannan kwamfutar za ta daina gudanar da bot ɗin. Sauran kwamfutocinsa za su ci gaba da gudanar da shi.",
+      "revokeLastConsequence": "Wannan ita ce kwamfuta ɗaya tilo ta bot ɗin. Da zarar an janye izininta, ba za a iya dawo da bot ɗin ba: goge shi kuma a ƙirƙiri sabo.",
+      "revokeSubmit": "Janye izinin kwamfuta",
+      "revoking": "Ana janyewa…",
+      "revokeFailed": "Ba a iya janye izinin kwamfutar ba.",
+      "deleteHeading": "Goge wannan bot",
+      "deleteDescription": "Zai bar rukunin kuma ya daina aiki a kan kowace kwamfuta.",
+      "delete": "Goge bot"
+    },
+    "delete": {
+      "pageTitle": "Goge bot",
+      "confirm": "A goge <strong>{{name}}</strong>?",
+      "consequence": "Zai bar rukunin kuma ya daina aiki a kan kowace kwamfuta. Ba za a iya mayar da wannan ba.",
+      "submit": "Goge bot",
+      "submitting": "Ana gogewa…",
+      "failed": "Ba a iya goge bot ɗin ba."
+    },
+    "errors": {
+      "codeMismatch": "Wannan lambar ba ta dace ba. Sake karanta ta daga kwamfutar bot ɗin sannan a rubuta ta.",
+      "capReached": "Wannan rukuni ya riga ya kai iyakar bot da zai iya samu. Goge ɗaya don ƙara wani.",
+      "requestExpired": "Wannan lambar ta ƙare. Sake gudanar da umarnin don samun sabuwa."
+    },
     "app": {
       "loadFailed": "An kasa loda App ɗin wannan bot.",
-      "noApp": "Mai masaukinsa bai bayar da App ba tukuna. Fara bot ɗin da App kuma za ta bayyana a nan.",
+      "noApp": "Kwamfutarsa ba ta bayar da App ba tukuna. Fara bot ɗin da App kuma za ta bayyana a nan.",
       "notice": {
         "title": "Wannan bot ba ya aiki",
         "waiting": "Yana jiran amincewarka."
       },
       "reasons": {
         "not_approved": "Ba a amince da wata App ɗinsa ba tukuna.",
-        "hash_mismatch": "Mai masaukinsa yana gudanar da ginin da ba ka amince da shi ba.",
+        "hash_mismatch": "Kwamfutarsa tana gudanar da ginin da ba ka amince da shi ba.",
         "developer_key_mismatch": "An sa hannu kan ginin sa da maɓallin mai haɓakawa da ba ka amince da shi ba.",
         "build_widens": "Sabon ginin sa yana neman fiye da abin da ka amince.",
         "malformed": "Ba a iya karanta amincewarsa ba.",
@@ -256,7 +327,7 @@
         "widened_grants": "Amincewarsa tana bayar da fiye da abin da App ke nema.",
         "rolled_back": "An mayar da tsohuwar amincewa a madadin sabuwa.",
         "bad_build_signature": "Sa hannun mai haɓakawa a kan ginin sa bai inganta ba.",
-        "artifact_unavailable": "Mai masaukinsa ya kasa loda App ɗin.",
+        "artifact_unavailable": "Kwamfutarsa ta kasa loda App ɗin.",
         "artifact_rolled_back": "Na'urarsa ta bayar da sigar da ta girmi wadda bot ɗin ya riga ya gudanar, don haka bot ɗin yana ci gaba da ƙin ta."
       },
       "approvedHeading": "App da aka amince",
@@ -341,9 +412,9 @@
       },
       "pending": {
         "firstHeading": "Amince da wannan App",
-        "firstLead": "Mai masaukin bot ɗin yana bayar da wannan App. Babu abin da zai yi aiki har sai mai gudanarwa ya amince.",
+        "firstLead": "Kwamfutar bot ɗin tana bayar da wannan App. Babu abin da zai yi aiki har sai mai gudanarwa ya amince.",
         "updateHeading": "Akwai sabuntawa da ke jira",
-        "updateLead": "Mai masaukinsa yana bayar da sabon gini. Duba abin da ya canza kafin ka amince.",
+        "updateLead": "Kwamfutarsa tana bayar da sabon gini. Duba abin da ya canza kafin ka amince.",
         "nothingNew": "Ba ya neman wani sabon abu.",
         "neededHint": "Ba da izini ga kowace sabuwar damar shiga da aka yi wa alama ana buƙata don amincewa da wannan sabuntawa.",
         "approve": "Amince",
@@ -370,5 +441,42 @@
       },
       "runningAutoUpdated": "Yana gudanar da siga {{version}}, an sabunta ta kai tsaye daga tushen da aka amince"
     }
+  },
+  "categories": {
+    "newCategory": "Sabon sashe",
+    "newChannel": "Sabuwar tasha",
+    "nameLabel": "Sunan sashe",
+    "namePlaceholder": "Sunan sashe",
+    "create": "Ƙirƙira",
+    "creating": "Ana ƙirƙira…",
+    "rename": "Sake suna",
+    "renaming": "Ana adanawa…",
+    "renameCategory": "Sake sunan sashe",
+    "deleteCategory": "Goge sashe",
+    "deleteQuestion": "A goge {{name}}?",
+    "deleteConsequence_one": "Tasharsa {{count}} za ta koma saman rukunin.",
+    "deleteConsequence_other": "Tashoshinsa {{count}} za su koma saman rukunin.",
+    "deleteConsequenceEmpty": "Ba shi da tasha ko ɗaya.",
+    "delete": "Goge",
+    "deleting": "Ana gogewa…",
+    "expand": "Faɗaɗa {{name}}",
+    "collapse": "Naɗe {{name}}",
+    "options": "Zaɓuɓɓukan {{name}}",
+    "newChannelIn": "Sabuwar tasha a {{name}}",
+    "createIn": "Za ta kasance a ƙasan {{name}}.",
+    "addToGroup": "Ƙara zuwa {{name}}",
+    "unread_one": "{{name}}, saƙo {{count}} da ba a karanta ba",
+    "unread_other": "{{name}}, saƙonni {{count}} da ba a karanta ba",
+    "move": "Matsar da {{name}}",
+    "moveUp": "Matsar sama",
+    "moveDown": "Matsar ƙasa",
+    "edit": "Gyara",
+    "editChannels": "Gyara tashoshi",
+    "done": "An gama",
+    "editHint": "Ja abin riƙewa don sake tsara su. Tashoshi za su iya shiga kowane sashe.",
+    "createFailed": "Ba a iya ƙirƙirar sashen ba.",
+    "renameFailed": "Ba a iya sake sunan sashen ba.",
+    "deleteFailed": "Ba a iya goge sashen ba.",
+    "moveFailed": "Ba a iya matsar da shi ba. Jerin ya koma yadda yake a da."
   }
 }

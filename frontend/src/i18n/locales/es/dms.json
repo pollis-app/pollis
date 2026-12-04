@@ -18,6 +18,9 @@
   "settings": {
     "pageTitle": "Ajustes de la conversación",
     "leave": "Salir de la conversación",
+    "leaveQuestion": "¿Salir de tu conversación con <strong>{{name}}</strong>?",
+    "leaveQuestionUnnamed": "¿Salir de esta conversación?",
+    "leaveConsequence": "Dejarás de recibir sus mensajes nuevos.",
     "submitting": "Saliendo…",
     "leaveFailed": "No se pudo salir de la conversación",
     "cancel": "Cancelar (Esc)"

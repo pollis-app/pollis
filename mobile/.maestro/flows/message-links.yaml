@@ -64,15 +64,21 @@ tags:
 - assertVisible:
     id: "btn-link-copy"
 - takeScreenshot: message-links-02-link-sheet
-# "Copied" shows for 2 s only. On Android a tap returns after its settle wait,
-# 3 to 4 s, so the label had gone before a plain assert ran (#1813): tap
-# without the settle wait, then poll for the label.
+# "Copied" shows for 2 s only: tap without the settle wait, then poll for the
+# label (#1813). On Android 13+ the system's own clipboard preview is drawn
+# over the bottom of the sheet, the copy row included, so Maestro cannot see
+# the label there (#2227); the system preview is Android's confirmation, and
+# the paste below checks the copied value on both platforms.
 - tapOn:
     id: "btn-link-copy"
     waitToSettleTimeoutMs: 0
-- extendedWaitUntil:
-    visible: "Copied"
-    timeout: 1500
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "Copied"
+          timeout: 1500
 - tapOn:
     id: "btn-link-close"
 - extendedWaitUntil:

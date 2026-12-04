@@ -27,7 +27,10 @@
     "returnToCall": "返回通话",
     "goToChannel": "前往 {{name}} 语音频道",
     "participants_other": "{{count}} 人参与",
-    "settings": "语音设置"
+    "settings": "语音设置",
+    "reconnecting": "正在重新连接…",
+    "sharing": "{{name}} 正在共享屏幕",
+    "sharingMany_other": "{{count}} 人正在共享屏幕"
   },
   "stage": {
     "emptyRoster": "此频道中还没有人",
@@ -38,19 +41,41 @@
     "hangUp": "挂断",
     "noActiveStream": "没有进行中的画面",
     "connecting": "连接中…",
+    "reconnecting": "正在重新连接…",
+    "reconnectingAttempt": "正在重新连接…（第 {{attempt}} 次尝试）",
     "ringing": "响铃中…",
     "calling": "呼叫中…",
-    "settingsLink": "语音设置"
+    "settingsLink": "语音设置",
+    "speakerUnavailable": "没有扬声器 — 在有可用的输出设备之前，你听不到任何人。",
+    "layoutGrid": "显示所有人（网格）",
+    "layoutSpotlight": "聚焦画面",
+    "resolution": "分辨率",
+    "resolutionShow": "更改你发送的分辨率",
+    "resolutionHide": "隐藏分辨率",
+    "resolutionPanel": "你发送内容的分辨率",
+    "startedSpeaking": "{{name}} 开始讲话"
   },
   "tile": {
     "connectingTitle": "连接中…",
     "connectingLabel": "连接中",
+    "reconnectingTitle": "正在重新连接…",
+    "reconnectingLabel": "正在重新连接",
     "quality": "连接质量：{{quality}}",
+    "qualityUnknown": "尚未测量",
+    "qualityExcellent": "极佳",
+    "qualityGood": "良好",
+    "qualityPoor": "较差",
+    "qualityLost": "已断开",
     "liveBadge": "直播中",
     "fullscreenTitle": "全屏",
     "fullscreenLabel": "打开全屏",
     "spotlightTitle": "聚焦",
     "spotlightLabel": "聚焦此画面",
+    "spotlightNamed": "{{name}} — 聚焦此画面",
+    "micMuted": "已静音",
+    "micSpeaking": "正在讲话",
+    "micOpen": "麦克风已开启",
+    "mutedHint": "你已静音 — 取消静音后别人才能听到你",
     "volumeFor": "{{name}} 的输出音量"
   },
   "share": {
@@ -67,7 +92,7 @@
     "audioExcludesCall": "通话本身绝不会被包含在内。",
     "audioLive": "声音已开启",
     "audioPending": "正在开启声音…",
-    "audioOffLabel": "Sharing without sound"
+    "audioOffLabel": "无声共享"
   },
   "camera": {
     "pickerHeading": "选择摄像头",
@@ -78,6 +103,11 @@
     "you": "你",
     "closeLabel": "关闭画面",
     "closeTitle": "关闭画面（Esc）"
+  },
+  "sidebar": {
+    "membersLabel": "在此语音频道中",
+    "memberMuted": "已静音",
+    "memberLive": "正在共享屏幕"
   },
   "inputMode": {
     "heading": "输入模式",
@@ -163,6 +193,9 @@
     "captureResolution": "共享分辨率",
     "resolutionOption": "{{height}}p",
     "resolutionSource": "原始",
+    "shareResolutionHint": "限制共享屏幕发送时的最大尺寸。1080p 适合大多数通话；“原始”会发送显示器的完整尺寸，在 4K 或 Retina 屏幕上会占用更多 CPU 和带宽。更改会立即生效，也适用于正在进行的共享。",
+    "cameraResolution": "摄像头分辨率",
+    "cameraResolutionHint": "限制摄像头画面发送时的最大尺寸。“原始”会发送摄像头拍摄的原始画面；在较慢的机器或网络上，较低的设置可以节省 CPU 和带宽。更改会立即生效，也适用于已开启的摄像头。",
     "behaviorHeading": "行为",
     "autoJoinVoice": "自动加入语音",
     "autoJoinVoiceDescription": "打开语音频道时自动加入语音。关闭后可以先查看频道中有谁，再决定是否加入。",
@@ -179,6 +212,9 @@
     "deadline": "加入耗时过长，已放弃。请重试。",
     "busy": "已有语音会话正在进行。",
     "generic": "无法加入语音。请重试。"
+  },
+  "disconnected": {
+    "lost": "语音连接已断开 — 请重新加入频道以继续。"
   },
   "shareError": {
     "cancelled": "屏幕共享已取消 — 未选择窗口或屏幕。",

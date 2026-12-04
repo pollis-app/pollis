@@ -47,7 +47,9 @@ a delivery watermark, not a TTL.**
 An encrypted envelope is deleted when *every current, LIVE member device of its conversation has reported
 a fetch watermark past it* (`pollis-delivery/src/messages.rs`, the `CLEANUP_*` fragments). There is
 **no TTL**: invariant I3 in `docs/backend-core-invariants.md` requires retention bounded by the slowest
-member device, so message age never deletes (#688).
+member device, so message age never deletes (#688). A member device is a certified one: a device
+that registered but never published its cert cannot fetch, and starts at the head when it does, so it
+does not hold the floor (#2212).
 
 **Removed members do not pin (#1778).** "Current" is literal: a device whose user has been removed from
 the conversation stops counting toward the floor the moment the membership row goes. Mail sealed to it
@@ -146,7 +148,7 @@ DB, split out in #420 Goal A).
 | Abuse reports and suspensions (#1213) | `user_report` (reporter, reported account, reason, optional conversation/message ids — never content), `account_suspension` | Until the reporter or reported account is deleted (reports, both directions) / until the operator lifts it or the account is deleted (suspension) | `teardown.rs` `purge_user_rows`; operator: `scripts/suspend-account.sh` |
 | Membership and social graph | `group_member`, `dm_channel_member`, `groups`, `channels`, `dm_channel`, `user_block`, `group_invite`, `group_join_request`, `group_invite_link`, `group_invite_link_redemption`, `group_emoji`, `account_recovery`, `user_preferences`, `device_enrollment_request` | Life of the account / conversation; **explicitly deleted** on account deletion and on group/DM teardown, table by table | `teardown.rs` `purge_user_rows` / `purge_group` / `purge_dm_channel`, enumerated in `USER_PURGED_TABLES` |
 | Security events | `security_event` (`id`, `user_id`, `kind`, `device_id`, `created_at`, `metadata`) | **90 days** (#762, `POLLIS_DS_SECURITY_EVENT_RETENTION_DAYS`, §9); also **explicitly deleted** on account deletion | `messages.rs` `sweep_aged_records`; `teardown.rs` `purge_user_rows` |
-| Attachment object index | `attachment_object` (`content_hash` → `r2_key`; `content_hash` holds the object's **random per-upload file id**, not a hash of the content) | **Reference-counted (#690):** kept while any message or Vault entry still references the file id — the same predicate for every caller, with no uploader identity in it. Once the last reference is released, the DS deletes the R2 object and then the row; the row stays (`reclaim_state`) until the R2 delete succeeds, and a failed delete is retried on the next envelope-GC pass (#1881). The DS holds no "which account stored this object" linkage (the `uploaded_by` / `registered_by` columns are unused and empty). | `messages.rs` `release_message_references`, `reclaim_released_attachments`, `apply_delete_attachment`; `000032_attachment_ownership_retired.sql`, `000050_attachment_reclaim.sql` |
+| Attachment object index | `attachment_object` (`content_hash` → `r2_key`; `content_hash` holds the object's file id: `v2-` plus the SHA-256 of its ciphertext for files stored since #2109, one row per distinct file, or a random per-upload id for older files) | **Reference-counted (#690):** kept while any message or Vault entry still references the file id — the same predicate for every caller, with no uploader identity in it. Once the last reference is released, the DS deletes the R2 object and then the row; the row stays (`reclaim_state`) until the R2 delete succeeds, and a failed delete is retried on the next envelope-GC pass (#1881). The DS holds no "which account stored this object" linkage (the `uploaded_by` / `registered_by` columns are unused and empty). | `messages.rs` `release_message_references`, `reclaim_released_attachments`, `apply_delete_attachment`; `000032_attachment_ownership_retired.sql`, `000050_attachment_reclaim.sql` |
 | Pending sends of a shared object (#2109) | `attachment_lease` (object name, the sending account, a count of that account's sends in flight, `updated_at`) | Used only once shared attachment uploads are switched on (off today). Deleted as soon as the sender's message or Vault reference lands; one whose reference never comes lapses after **30 days** | `000057_attachment_dedup.sql`; `messages.rs` `expire_attachment_leases` |
 | Operator-removed files (#2109) | `attachment_removed` (object name, `removed_at`) | Kept, so a removed object's name is refused from then on; holds no account, message or conversation | `000057_attachment_dedup.sql`; `messages.rs` `remove_stored_object` |
 | Wrapped file key rings (#1382) | `file_keystate` (`conversation_id`, wrapped ring, `key_version`, `(generation, epoch)`, `updated_by_device_id`) | One mutable row per MLS conversation, overwritten on every re-wrap/rotation; the ring is ciphertext under an MLS exporter key the DS never holds. **Explicitly deleted** on group/DM teardown | `000036_file_keystate.sql`; `teardown.rs` `purge_group` / `purge_dm_channel` |
@@ -158,6 +160,13 @@ DB, split out in #420 Goal A).
 | Released avatar objects (#2003) | `avatar_release` (an avatar object key, when released) — a profile or alias picture nothing may reference any more | Until the next GC pass at least 10 minutes later: the object is deleted from R2 if nothing references it, then the row | `000051_group_alias.sql`; `aliases.rs` `reclaim_released_avatars` |
 | Sign-in code limits (#1879) | `otp_mailbox` (an HMAC-SHA256 of the normalized address under a key only the DS holds, never the address; send count, last send, wrong-guess count, lockout end, as unix times) — **no user, device, email or IP column**. The codes themselves are held in DS memory only, as salted hashes | While the row bears on a decision: until the mailbox's last code expires (10 minutes) or its lockout ends (15 minutes), whichever is later. Every insert or update deletes the rows past that | The table's own `AFTER INSERT` / `AFTER UPDATE` triggers (`000048_otp_mailbox.sql`) — no sweep; a `CHECK` admits only a 64-character hex hash in `mailbox`; `pollis-delivery/tests/otp_state_durability.rs` |
 | Push tickets awaiting a receipt (#1423) | `push_ticket` (Expo ticket id, the push token it was sent to, a unix time) — **no user, conversation, device or IP column** | Until the GC sweep has fetched the ticket's receipt from Expo, and **24 hours at most** (Expo keeps receipts no longer); also deleted with the token and on account deletion | `000037_push_ticket.sql` (an `AFTER INSERT` trigger drops day-old rows); `push.rs` `check_push_receipts`; `teardown.rs` `purge_user_rows` |
+
+**Not retained: the app's language.** The sign-in and email-change requests carry the app's
+language (`lang`, a catalogue code such as `fr`) so the DS can write that one email in it
+(`pollis-delivery/src/email_copy.rs`). It is used for that email and dropped: no column holds a
+user's language, no log line records it, and the request-otp ops ring (§3) does not read it. The
+email provider receives the email in that language, as it receives its text. Push registration
+carries no language: the phone writes its notification text itself (#2312).
 
 ### 2.1 Deletion is explicit
 
@@ -335,12 +344,16 @@ client IPs from the first-party services, and is opt-in and off by default. This
 
 ## 5. Media (Cloudflare R2)
 
-- Object keys are `media/{random file id}.enc` (`pollis-core/src/commands/r2.rs`). The key contains
-  no user, device, group, or conversation identifier, and **no filename**, because a distinctive name
-  would itself be metadata visible to the storage operator (#762).
-- Objects are client-side encrypted (AES-256-GCM) before upload under a key derived from the conversation's
-  MLS-wrapped file key ring (or, for Vault files, the account key); R2 and the DS hold ciphertext and no key
-  material.
+- Object keys are `media/v2-{digest}.enc` (#2109), where the digest is the SHA-256 of the object's
+  ciphertext (`pollis-core/src/commands/shared_files.rs`). Each distinct file is stored once, so the same name recurs wherever the same file is sent, in any conversation or account. The key contains no user, device,
+  group, or conversation identifier, and **no filename**, because a distinctive name would itself be
+  metadata visible to the storage operator (#762). Files uploaded before #2109 keep their
+  `media/{random file id}.enc` names.
+- Objects are client-side encrypted (AES-256-GCM) before upload under a key derived from the file's own
+  content; the key travels only inside the end-to-end encrypted message (or Vault entry) that names the
+  file, and the object name comes from a separate derivation, so R2 and the DS hold ciphertext and no key
+  material. Older files stay under the conversation's MLS-wrapped file key ring (or, for Vault files, the
+  account key).
 - Deletion is **reference-counted** (#690): a file stays while any message or Vault entry still refers to
   it. A message's reference is released only when the message is deleted for everyone (the author's delete,
   or a group admin's) or the Vault entry is deleted (#1881). Envelope GC (#689), the retention window
@@ -437,7 +450,9 @@ LiveKit sees connection metadata inherent to routing — a participant, a room, 
 (#828/#835/#836) it sees **pseudonyms, not identities**. Room names are HMAC-derived
 (`pollis-delivery/src/room_id.rs::room_pseudonym`) and participant identities are SIV-encrypted per room
 (`pollis-delivery/src/participant_id.rs::participant_pseudonym`), both applied at token-mint and roster
-time, so the SFU cannot map a participant back to a user, a device, or a logical room. Tests pin both
+time, so the SFU cannot map a participant back to a user, a device, or a logical room. Both are keyed by
+`POLLIS_PSEUDONYM_KEY` (`pollis-delivery/src/pseudonym_key.rs`), a DS-only secret the LiveKit server never
+holds. Tests pin both
 directions (`never_leaks_the_user_or_device_id`, `never_leaks_the_logical_name`). Realtime signalling JSON
 does not carry the sender (`docs/metadata-minimization-design.md` v2).
 

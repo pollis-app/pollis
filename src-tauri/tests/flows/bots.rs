@@ -440,3 +440,71 @@ async fn the_admin_side_refuses_a_wrong_code() {
         .unwrap_err();
     assert!(!err.is_empty());
 }
+
+/// Server-side: set an add-host request's ML-KEM key (#2314; `None` strips it).
+async fn set_pairing_kem(request_id: &str, kem: Option<Vec<u8>>) {
+    let conn = writable_remote().await.conn().await.expect("remote conn");
+    conn.execute(
+        "UPDATE bot_pairing_request SET kem_pub = ?1 WHERE id = ?2",
+        libsql::params![kem, request_id.to_string()],
+    )
+    .await
+    .expect("set kem pub");
+}
+
+async fn pairing_kem(request_id: &str) -> Option<Vec<u8>> {
+    let conn = writable_remote().await.conn().await.expect("remote conn");
+    let mut rows = conn
+        .query("SELECT kem_pub FROM bot_pairing_request WHERE id = ?1", libsql::params![request_id.to_string()])
+        .await
+        .expect("query kem");
+    rows.next().await.expect("row").expect("request exists").get(0).unwrap()
+}
+
+/// #2314: an added host gets the account key under X25519 + ML-KEM-768, and a
+/// DS that strips or swaps the ML-KEM key is refused by the admin and the host.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn an_added_host_gets_the_account_key_post_quantum_and_a_stripped_key_is_refused() {
+    let f = fixture().await;
+    let request_id = f.handle2.request_id.clone();
+    assert!(request_id.contains("-PQ1-") && f.handle2.device_id.contains("-PQ1-"), "{request_id}");
+    let honest = pairing_kem(&request_id).await;
+    assert_eq!(honest.as_ref().map(Vec::len), Some(1184));
+
+    // The admin's client refuses a stripped or swapped key before signing.
+    let bot = f.host1.bot_user_id().to_string();
+    for altered in [None, Some(vec![7u8; 1184])] {
+        set_pairing_kem(&request_id, altered).await;
+        let err = f
+            .alice
+            .invoke_try("add_bot_host", json!({ "botUserId": bot, "code": f.handle2.code }))
+            .await
+            .unwrap_err();
+        assert!(err.contains("altered in transit"), "{err}");
+    }
+
+    // A host refuses to wrap when the key is stripped after the admin signed.
+    set_pairing_kem(&request_id, honest.clone()).await;
+    let (signed, a) = f.approval_by(&f.alice, |_| {}).await;
+    set_pairing_kem(&request_id, None).await;
+    assert_eq!(refused(&f.host1_on(&signed, &a).await), &ApprovalRefusal::Tampered);
+    f.assert_nothing_wrapped().await;
+
+    // Honest: wrapped in the hybrid format, and the new host opens it.
+    set_pairing_kem(&request_id, honest).await;
+    assert!(matches!(f.host1_on(&signed, &a).await, HostApprovalOutcome::Wrapped { .. }));
+    let conn = writable_remote().await.conn().await.expect("remote conn");
+    let mut rows = conn
+        .query(
+            "SELECT wrapped_account_key FROM bot_pairing_request WHERE id = ?1",
+            libsql::params![request_id.clone()],
+        )
+        .await
+        .unwrap();
+    let wrapped: Vec<u8> = rows.next().await.unwrap().unwrap().get(0).unwrap();
+    assert_eq!(wrapped.len(), pollis_core::commands::seed_handover::test_surface::WRAPPED_V2_LEN);
+    assert_eq!(wrapped[0], 2);
+    let outcome = bots::await_pairing(&f.host2.state, &f.handle2).await.expect("await_pairing");
+    assert!(matches!(outcome, bots::PairingOutcome::Paired(_)), "{outcome:?}");
+}

@@ -32,7 +32,15 @@
     "participants_few": "{{count}} مشاركين",
     "participants_many": "{{count}} مشاركًا",
     "participants_other": "{{count}} مشارك",
-    "settings": "إعدادات الصوت"
+    "settings": "إعدادات الصوت",
+    "reconnecting": "جارٍ إعادة الاتصال…",
+    "sharing": "{{name}} يشارك شاشته",
+    "sharingMany_zero": "لا أحد يشارك شاشته",
+    "sharingMany_one": "شخص واحد يشارك شاشته",
+    "sharingMany_two": "شخصان يشاركان شاشتيهما",
+    "sharingMany_few": "{{count}} أشخاص يشاركون شاشاتهم",
+    "sharingMany_many": "{{count}} شخصًا يشاركون شاشاتهم",
+    "sharingMany_other": "{{count}} شخص يشاركون شاشاتهم"
   },
   "stage": {
     "emptyRoster": "لا أحد في هذه القناة",
@@ -43,19 +51,41 @@
     "hangUp": "إنهاء المكالمة",
     "noActiveStream": "لا يوجد بث نشط",
     "connecting": "جارٍ الاتصال…",
+    "reconnecting": "جارٍ إعادة الاتصال…",
+    "reconnectingAttempt": "جارٍ إعادة الاتصال… (المحاولة {{attempt}})",
     "ringing": "جارٍ الرنين…",
     "calling": "جارٍ الاتصال…",
-    "settingsLink": "إعدادات الصوت"
+    "settingsLink": "إعدادات الصوت",
+    "speakerUnavailable": "لا توجد سماعة — لن تسمع أحدًا حتى يتوفر جهاز إخراج.",
+    "layoutGrid": "عرض الجميع (شبكة)",
+    "layoutSpotlight": "تسليط الضوء على البث",
+    "resolution": "الدقة",
+    "resolutionShow": "تغيير دقة ما ترسله",
+    "resolutionHide": "إخفاء الدقة",
+    "resolutionPanel": "دقة ما ترسله",
+    "startedSpeaking": "بدأ {{name}} التحدث"
   },
   "tile": {
     "connectingTitle": "جارٍ الاتصال…",
     "connectingLabel": "جارٍ الاتصال",
+    "reconnectingTitle": "جارٍ إعادة الاتصال…",
+    "reconnectingLabel": "جارٍ إعادة الاتصال",
     "quality": "جودة الاتصال: {{quality}}",
+    "qualityUnknown": "لم تُقَس بعد",
+    "qualityExcellent": "ممتازة",
+    "qualityGood": "جيدة",
+    "qualityPoor": "ضعيفة",
+    "qualityLost": "مفقودة",
     "liveBadge": "مباشر",
     "fullscreenTitle": "ملء الشاشة",
     "fullscreenLabel": "فتح بملء الشاشة",
     "spotlightTitle": "تسليط الضوء",
     "spotlightLabel": "تسليط الضوء على هذا الفيديو",
+    "spotlightNamed": "{{name}} — تسليط الضوء على هذا الفيديو",
+    "micMuted": "مكتوم",
+    "micSpeaking": "يتحدث",
+    "micOpen": "الميكروفون يعمل",
+    "mutedHint": "ميكروفونك مكتوم — ألغِ الكتم ليسمعك الآخرون",
     "volumeFor": "مستوى صوت الإخراج لـ {{name}}"
   },
   "share": {
@@ -72,7 +102,7 @@
     "audioExcludesCall": "المكالمة نفسها لا تُضمَّن أبدًا.",
     "audioLive": "الصوت مفعّل",
     "audioPending": "جارٍ تشغيل الصوت…",
-    "audioOffLabel": "Sharing without sound"
+    "audioOffLabel": "مشاركة بدون صوت"
   },
   "camera": {
     "pickerHeading": "اختر كاميرا",
@@ -83,6 +113,11 @@
     "you": "أنت",
     "closeLabel": "إغلاق البث",
     "closeTitle": "إغلاق البث (Esc)"
+  },
+  "sidebar": {
+    "membersLabel": "في هذه القناة الصوتية",
+    "memberMuted": "مكتوم",
+    "memberLive": "يشارك شاشته"
   },
   "inputMode": {
     "heading": "وضع الإدخال",
@@ -168,6 +203,9 @@
     "captureResolution": "دقة المشاركة",
     "resolutionOption": "{{height}}p",
     "resolutionSource": "المصدر",
+    "shareResolutionHint": "يحدّ من حجم شاشتك المشتركة عند إرسالها. تناسب دقة 1080p معظم المكالمات؛ أما «المصدر» فيرسل الحجم الكامل لشاشتك، ما يستهلك مزيدًا من المعالج وعرض النطاق على شاشة 4K أو Retina. يُطبَّق التغيير فورًا، حتى على مشاركة جارية.",
+    "cameraResolution": "دقة الكاميرا",
+    "cameraResolutionHint": "يحدّ من حجم صورة الكاميرا عند إرسالها. يرسل «المصدر» ما تلتقطه كاميرتك؛ والإعداد الأقل يوفّر المعالج وعرض النطاق على جهاز أو شبكة بطيئة. يُطبَّق التغيير فورًا، حتى على كاميرا قيد التشغيل.",
     "behaviorHeading": "السلوك",
     "autoJoinVoice": "الانضمام التلقائي إلى الصوت",
     "autoJoinVoiceDescription": "الانضمام تلقائيًا إلى الصوت عند فتح قناة صوتية. عطّله لمعاينة من في القناة قبل الانضمام.",
@@ -184,6 +222,9 @@
     "deadline": "استغرق الانضمام وقتًا طويلًا وتم التخلي عنه. حاول مجددًا.",
     "busy": "هناك جلسة صوتية جارية بالفعل.",
     "generic": "تعذّر الانضمام إلى الصوت. حاول مجددًا."
+  },
+  "disconnected": {
+    "lost": "انقطع الاتصال الصوتي — انضم إلى القناة مجددًا للمتابعة."
   },
   "shareError": {
     "cancelled": "أُلغيت مشاركة الشاشة — لم يتم اختيار أي نافذة أو شاشة.",

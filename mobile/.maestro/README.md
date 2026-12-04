@@ -123,11 +123,20 @@ The order:
    (`subflows/open-create-group.yaml`): the pill strip's "+" ends up past the
    screen edge once the account holds a few groups, and `groups`, which runs
    first, still drives the "+" sheet itself;
-5. **retries:** every failed flow runs once more, all in one more invocation,
+5. on iOS, the `slow-network` flows (`rapid-send`), in an invocation of their
+   own on the same account (#2220). The runner starts `scripts/slow-proxy.py`
+   per simulator (`SLOW_PORT_IOS` 8901, `SLOW_PORT_IPAD` 8902, `SLOW_DELAY_MS`
+   3000 per chunk while slowed) and routes the simulator's apps through it with
+   `HTTPS_PROXY` in its launchd environment, read by the core's HTTP client at
+   the app's next launch; the flow slows and restores the network itself
+   (`scripts/slow-network.js`), and the route is removed afterwards. On Android
+   they are skipped: the emulator can only be slowed when booted through the
+   proxy, which `scripts/maestro-rapid-send.sh` does;
+6. **retries:** every failed flow runs once more, all in one more invocation,
    on a new shared account (and setup again). A flow that passes then is a
    **flake**; one that fails twice **fails** the run (`RETRIES=0` turns it
    off);
-6. `locale-smoke`, when selected, through `scripts/maestro-locale-smoke.sh`
+7. `locale-smoke`, when selected, through `scripts/maestro-locale-smoke.sh`
    with `LOCALES` (default `ar zh hi`: right-to-left, CJK, an Indic script;
    `LOCALES=all` runs every catalogue). It sets the device language per
    locale, so it cannot share the session.
@@ -180,6 +189,7 @@ A flow file still runs alone with a bare `maestro test`: `home.yaml` signs
 | `keyboard-recovery` | #1641/#1642 the layout comes back after every keyboard hide: navigating away with it up, backgrounding with it up (Android hides it with no animation), and the scan-to-sign-in PIN step that unmounts the focused field. After each, the `keyboard-closed` probe and a point tap at 50%,92% that must land on the bottom `btn-scan-toggle-manual` (tune the point from shot 01 if a device's inset moves it). The PIN step, which opts out of keyboard avoidance (`<Screen avoidKeyboard={false}>`), must take a point tap at 50%,90% on its bottom-row `0` key. Then (#1662, #1687) a focused chat composer across Home, the link sheet's Open in browser, the browser opened with the keyboard up, and Home then the browser: each time Send is tapped by id and the message must land, so a composer left under the keyboard fails. Proves the native keyboard-controller patch, so it needs a fresh binary | no |
 | `keyboard-back` | #2098 going back with the keyboard up leaves the screen gone back to at full height: thread → chat by the header back, by the iPhone edge swipe (completed, completed then Home and back, and let go early) and by Android Back; chat → group and back; the group search (a tab switch with the keyboard up), Cancel, Groups. After each, the `keyboard-closed` probe and a point tap at `COMPOSER_POINT`, the composer's bounds with nothing padding the screen, must focus the composer | no |
 | `message-links` | #1682 a long press on a URL in a message opens the link sheet (not the message sheet) with its host, Copy link copies (checked by pasting the system clipboard back into the composer, not only by the 2 s "Copied" label, #1813), Open in browser leaves the app for the system browser; a tap on an `xn--` host opens the confirm sheet showing the ASCII host; a `javascript:` URL stays plain text. Each message is one long wrapping link, because a nested `<Text>` span has no id and a text selector taps the row's centre | no |
+| `message-retention` | #2292 Account → Preferences → Local message history: Forever selected by default; picking 30 days shows the row busy until the sweep lands, re-entering and a relaunch read it back from the core, and it ends on Forever. Per device: it never syncs to another device (pinned by the flows test `message_retention`) | no |
 | `link-previews` | #1987 sender-generated link previews: Account → Preferences' Link previews switch is on by default and turns off and on, a link in the draft shows `composer-link-preview` (a real fetch of github.com from the device), × removes it and it stays off for that draft (the message goes out with no card), a fresh draft previews again and the sent message carries `message-link-preview`, a long press on the card opens the row's sheet, an edit that drops the link drops the card, and a tap on a card leaves for the browser | no |
 | `pinned-links` | #2127 links in the pinned list draw as in the timeline: a sent `https://github.com/` message with its card is pinned from the message sheet, the pin's body (`text-pin-*`) is a link whose long press opens the link sheet with the real host (not the row's jump), the pin carries the same `message-link-preview` card, and a tap on it leaves for the browser, not back to the conversation | no |
 | `thread-links` | #2143 a thread reply draws as the conversation does: a `**here** https://github.com/` reply sent from the thread screen (with its `composer-link-preview`) shows the bold word with its markers gone, the link (a long press opens the link sheet with the real host, not the message sheet) and the same `message-link-preview` card, whose tap leaves for the browser | no |
@@ -573,28 +583,34 @@ script passes only when the peer has seen its alias gone.
 — builds `pollis-bot` from the checkout and starts a stateless host, which
 prints its pairing code. The device signs a fresh admin in, creates a group,
 opens Settings → Bots, is refused a wrong code and types the real one
-(`flows/bots.yaml`); the bot is created with its first host. Once the host
-reports `connected`, the script posts an alert through the bot's webhook
-(`pollis-bot post`); it shows in #General with the Bot badge and the member
-list badges the bot, "Managed by the admins of <group>"
-(`two-client/bots/2-alert.yaml`). A second host pairs for the same bot and the
-admin types its code (`3-add-host.yaml`); the admin revokes it, sees the
-last-host warning when arming the remaining one, and deletes the bot
-(`4-revoke-delete.yaml`). The script passes only when the first host has
-stopped after the delete. The `pollis-bot` command lines are variables at the
-top of the script. `5-commands.yaml` (#2018) types `/`, picks an installed
-App's command, sends it and waits for the App's reply with the Bot badge, then
-checks the bot in the mention picker; it needs an App installed on the host
-and approved by the admin (#2005), with `APP_COMMAND` and `APP_REPLY` passed
-to Maestro. Between parts 3 and 4 the script points both hosts at App v1
-(`pollis-bot app install`, the fixture component with its own manifest), runs
+(`flows/bots.yaml`); the bot is created with its first host. Every
+installation runs an App (#2007) and `pollis-bot run` refuses to start without
+one, so the script installs the fixture App (`pollis-bot app install`, the
+fixture component with its own manifest) on each host before its first `run`;
+unapproved, the host still reports `connected` and hands keys to new hosts. A
+second host asks to join and the admin types its code (`3-add-host.yaml`);
+running host 1 hands it the key. The script then runs
 `flows/bot-app-approval.yaml` in the background and swaps in v2 (a widening
-update) and then removes the files as the admin approves; it then installs a
-commands App, approves it (`4b-approve-app.yaml`) and runs `5-commands.yaml`.
-The fixture App's `on-command` runs its arguments as a script and has no way
-to reply to its own command without the channel's id, so `5-commands.yaml`'s
-reply step needs an App that echoes its command (the #2006 TypeScript
-template does) before it can pass.
+update) and then removes the files as the admin approves; it installs a
+commands App, approves it (`4b-approve-app.yaml`) and runs `5-commands.yaml`
+(#2018: types `/`, picks the App's command, sends it and waits for the App's
+reply with the Bot badge, then checks the bot in the mention picker, with
+`APP_COMMAND` and `APP_REPLY` passed to Maestro). Then both hosts get the
+alerts App (`pollis-bot/tests/fixtures/alerts-app`), the admin approves its
+new `webhook` trigger (`4c-approve-alerts.yaml`), the script posts an alert
+through host 1's webhook (`pollis-bot post`), and it shows in #General with the
+Bot badge while the member list badges the bot, "Managed by the admins of
+<group>" (`2-alert.yaml`). Last, the admin revokes host 2, sees the last-host
+warning when arming the remaining one, and deletes the bot
+(`4-revoke-delete.yaml`); both hosts then forget the deleted bot. The
+`pollis-bot` command lines are variables at the top of the script. The fixture
+App's `on-command` runs its arguments as a script, so `5-commands.yaml` sends
+`ack <reply>` and the App replies to the command. It runs on the Android
+emulator and the iOS simulator (pass a simulator UDID): the flows open the bot
+by its ids (`row-bot-<id>`, `row-member-<id>`; the script passes `BOT_ID`), go
+back with the header's `btn-back`, and check the Bot badge and App marks on
+Android only, because a `Tag` is hidden from screen readers and iOS leaves it
+out of the hierarchy Maestro reads.
 
 **Unread for messages that arrived while away (automated, #1422):** `mobile/scripts/maestro-unread.sh <device>`
 — the lost-message shape with `pollis-tui`'s `unread_peer` example, which sends

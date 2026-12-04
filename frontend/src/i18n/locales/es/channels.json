@@ -20,6 +20,7 @@
     "newChannel": "Canal nuevo",
     "inviteMember": "Invitar a gente",
     "joinRequests": "Solicitudes de acceso",
+    "bots": "Bots",
     "leave": "Salir del grupo",
     "joinVoiceChat": "Unirse al chat de voz",
     "inCall_one": "{{count}} en llamada",
@@ -108,6 +109,10 @@
     "pageTitle": "Miembros",
     "empty": "No hay miembros.",
     "self": "(tú)",
+    "role": {
+      "admin": "admin",
+      "member": "miembro"
+    },
     "adminToggle": "admin",
     "kick": "Expulsar",
     "verified": "Contacto verificado",
@@ -195,6 +200,9 @@
     "copyLabel": "Copiar enlace de invitación",
     "copy": "Copiar",
     "copied": "Copiado",
+    "copyFailed": "No se pudo copiar",
+    "copiedLabel": "Enlace de invitación copiado",
+    "copyFailedLabel": "No se pudo copiar el enlace de invitación",
     "unbounded": "Sin caducidad · usos ilimitados",
     "maxUses_one": "{{count}} uso",
     "maxUses_other": "{{count}} usos",
@@ -225,16 +233,86 @@
     "failed": "No se pudo restablecer el alias"
   },
   "bots": {
+    "pageTitle": "Bots — {{group}}",
+    "intro": "Un bot es un miembro de este grupo que funciona en una máquina controlada por un administrador, no en los servidores de Pollis. Puede leer todos los mensajes que recibe en este grupo y publicar en sus canales.",
+    "empty": "Aún no hay bots.",
+    "add": "Añadir un bot",
+    "capReached": "Este grupo tiene {{count}} bots, el máximo que admite. Elimina uno para añadir otro.",
+    "hostCount_one": "{{count}} equipo",
+    "hostCount_other": "{{count}} equipos",
+    "manage": "Gestionar bot",
+    "adminOnly": "Solo los administradores de este grupo gestionan sus bots.",
+    "notFound": "Este bot ya no existe.",
+    "loadFailed": "No se pudieron cargar los bots.",
+    "badge": {
+      "label": "Bot",
+      "labelTerminal": "[bot]",
+      "managedBy": "Gestionado por los administradores de {{group}}"
+    },
+    "pairing": {
+      "commandLabel": "Ejecuta esto en la máquina del bot",
+      "machineNotice": "El bot funciona en esa máquina y guarda allí sus claves. Puede leer todo lo que recibe, así que usa una máquina que controles.",
+      "codeLabel": "Código que muestra pollis-bot"
+    },
+    "create": {
+      "pageTitle": "Añadir un bot — {{group}}",
+      "leadTitle": "Vincular un bot",
+      "lead": "Instala pollis-bot en la máquina que ejecutará el bot y ejecuta allí el comando de abajo. Mostrará un código; escríbelo aquí.",
+      "nameLabel": "Nombre del bot",
+      "submit": "Añadir bot",
+      "submitting": "Añadiendo…",
+      "failed": "No se pudo añadir el bot."
+    },
+    "addHost": {
+      "pageTitle": "Añadir un equipo — {{bot}}",
+      "leadTitle": "Añadir un equipo",
+      "lead": "Una segunda máquina mantiene {{bot}} en marcha cuando otra se cae. Instala pollis-bot allí y ejecuta el comando de abajo; mostrará un código que debes escribir aquí. Uno de los equipos actuales del bot le entrega sus claves.",
+      "submit": "Añadir equipo",
+      "submitting": "Añadiendo…",
+      "failed": "No se pudo añadir el equipo."
+    },
+    "detail": {
+      "hostsHeading": "Equipos",
+      "hostsDescription": "Las máquinas en las que funciona este bot. Cada una guarda las claves del bot y puede leer lo que recibe.",
+      "hostsEmpty": "Este bot no tiene equipos.",
+      "lastSeen": "Visto por última vez {{time}}",
+      "neverSeen": "Aún no visto",
+      "addHost": "Añadir un equipo",
+      "recoveryNote": "Si se pierden todos los equipos, el bot no se puede recuperar: elimínalo y crea uno nuevo.",
+      "revoke": "Revocar",
+      "revokeConfirm": "¿Revocar <name>{{host}}</name>?",
+      "revokeConsequence": "Esa máquina deja de ejecutar el bot. Sus otros equipos lo mantienen en marcha.",
+      "revokeLastConsequence": "Este es el único equipo del bot. Una vez revocado, el bot no se podrá recuperar: elimínalo y crea uno nuevo.",
+      "revokeSubmit": "Revocar equipo",
+      "revoking": "Revocando…",
+      "revokeFailed": "No se pudo revocar el equipo.",
+      "deleteHeading": "Eliminar este bot",
+      "deleteDescription": "Sale del grupo y deja de ejecutarse en todos sus equipos.",
+      "delete": "Eliminar bot"
+    },
+    "delete": {
+      "pageTitle": "Eliminar bot",
+      "confirm": "¿Eliminar <strong>{{name}}</strong>?",
+      "consequence": "Sale del grupo y deja de ejecutarse en todos sus equipos. No se puede deshacer.",
+      "submit": "Eliminar bot",
+      "submitting": "Eliminando…",
+      "failed": "No se pudo eliminar el bot."
+    },
+    "errors": {
+      "codeMismatch": "Ese código no coincide. Vuelve a leerlo en la máquina del bot y escríbelo.",
+      "capReached": "Este grupo ya tiene tantos bots como admite. Elimina uno para añadir otro.",
+      "requestExpired": "Ese código ha caducado. Vuelve a ejecutar el comando para obtener uno nuevo."
+    },
     "app": {
       "loadFailed": "No se pudo cargar la App de este bot.",
-      "noApp": "Su host aún no ha ofrecido una App. Inicia el bot con una App y aparecerá aquí.",
+      "noApp": "Su equipo aún no ha ofrecido una App. Inicia el bot con una App y aparecerá aquí.",
       "notice": {
         "title": "Este bot no se está ejecutando",
         "waiting": "Esperando tu aprobación."
       },
       "reasons": {
         "not_approved": "Todavía no se ha aprobado ninguna App para él.",
-        "hash_mismatch": "Su host ejecuta una compilación que no has aprobado.",
+        "hash_mismatch": "Su equipo ejecuta una compilación que no has aprobado.",
         "developer_key_mismatch": "Su compilación está firmada por una clave de desarrollador que no has aprobado.",
         "build_widens": "Su nueva compilación pide más de lo que aprobaste.",
         "malformed": "No se pudo leer su aprobación.",
@@ -249,7 +327,7 @@
         "widened_grants": "Su aprobación concede más de lo que pide la App.",
         "rolled_back": "Se volvió a poner una aprobación anterior en lugar de una más reciente.",
         "bad_build_signature": "La firma de desarrollador de su compilación no es válida.",
-        "artifact_unavailable": "Su host no pudo cargar la App.",
+        "artifact_unavailable": "Su equipo no pudo cargar la App.",
         "artifact_rolled_back": "Su máquina ofreció una versión más antigua que una que el bot ya ejecutó, así que el bot la sigue rechazando."
       },
       "approvedHeading": "App aprobada",
@@ -334,9 +412,9 @@
       },
       "pending": {
         "firstHeading": "Aprobar esta App",
-        "firstLead": "El host del bot ofrece esta App. No se ejecuta nada hasta que un administrador la apruebe.",
+        "firstLead": "El equipo del bot ofrece esta App. No se ejecuta nada hasta que un administrador la apruebe.",
         "updateHeading": "Hay una actualización esperando",
-        "updateLead": "Su host ofrece una nueva compilación. Revisa qué cambió antes de aprobarla.",
+        "updateLead": "Su equipo ofrece una nueva compilación. Revisa qué cambió antes de aprobarla.",
         "nothingNew": "No pide nada nuevo.",
         "neededHint": "Permite cada acceso nuevo marcado como necesario para aprobar esta actualización.",
         "approve": "Aprobar",
@@ -363,5 +441,42 @@
       },
       "runningAutoUpdated": "Ejecuta la versión {{version}}, actualizada automáticamente desde el origen aprobado"
     }
+  },
+  "categories": {
+    "newCategory": "Categoría nueva",
+    "newChannel": "Canal nuevo",
+    "nameLabel": "Nombre de la categoría",
+    "namePlaceholder": "Nombre de la categoría",
+    "create": "Crear",
+    "creating": "Creando…",
+    "rename": "Renombrar",
+    "renaming": "Guardando…",
+    "renameCategory": "Renombrar categoría",
+    "deleteCategory": "Eliminar categoría",
+    "deleteQuestion": "¿Eliminar {{name}}?",
+    "deleteConsequence_one": "Su {{count}} canal pasa a la parte superior del grupo.",
+    "deleteConsequence_other": "Sus {{count}} canales pasan a la parte superior del grupo.",
+    "deleteConsequenceEmpty": "No tiene canales.",
+    "delete": "Eliminar",
+    "deleting": "Eliminando…",
+    "expand": "Expandir {{name}}",
+    "collapse": "Contraer {{name}}",
+    "options": "Opciones de {{name}}",
+    "newChannelIn": "Canal nuevo en {{name}}",
+    "createIn": "Se añade al final de {{name}}.",
+    "addToGroup": "Añadir a {{name}}",
+    "unread_one": "{{name}}, {{count}} mensaje sin leer",
+    "unread_other": "{{name}}, {{count}} mensajes sin leer",
+    "move": "Mover {{name}}",
+    "moveUp": "Subir",
+    "moveDown": "Bajar",
+    "edit": "Editar",
+    "editChannels": "Editar canales",
+    "done": "Listo",
+    "editHint": "Arrastra los controles para reordenar. Los canales pueden ir en cualquier categoría.",
+    "createFailed": "No se pudo crear la categoría.",
+    "renameFailed": "No se pudo renombrar la categoría.",
+    "deleteFailed": "No se pudo eliminar la categoría.",
+    "moveFailed": "No se pudo mover. La lista ha vuelto a como estaba."
   }
 }

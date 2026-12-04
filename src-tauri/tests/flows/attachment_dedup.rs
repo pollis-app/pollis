@@ -390,3 +390,126 @@ async fn two_senders_racing_the_same_file_store_one_object() {
     assert_eq!(open(&bob, &a_att).await.expect("opens"), PHOTO);
     drop((alice, bob));
 }
+
+/// A v1 attachment in a conversation this device has opened finds its key ring through the
+/// group ingest remembered: the download asks the DS only for the presigned URL, not for a
+/// catch-up as well (#2166). A remembered group that is wrong costs one fresh lookup, never a
+/// failed or unverified download.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_v1_download_in_an_opened_conversation_skips_the_group_lookup() {
+    let (alice, bob, channel_id, _) = world_switch_off().await;
+    let (_, a_att) = send_photo(&alice, &channel_id, PHOTO).await;
+    let other: &[u8] = b"another photo entirely";
+    let (_, b_att) = send_photo(&alice, &channel_id, other).await;
+    alice.process_commits_for(&channel_id).await;
+    bob.poll().await;
+    bob.activate();
+    let device = bob.state.device_id.lock().await.clone().expect("device");
+    let group = pollis_core::commands::messages::test_channel_group(&channel_id, None)
+        .expect("opening the channel remembered its group");
+
+    for (label, att, bytes) in [("first", &a_att, PHOTO), ("second", &b_att, other)] {
+        let mark = crate::harness::ds_request_mark();
+        let t = std::time::Instant::now();
+        assert_eq!(open_as_v1_reader(&bob, &channel_id, att).await, bytes);
+        let paths = crate::harness::ds_requests_since(mark, &device);
+        println!("[probe] v1 download ({label}): {} DS requests in {:.1} ms: {paths:?}", paths.len(), t.elapsed().as_secs_f64() * 1e3);
+        assert_eq!(paths, vec!["/v1/r2/presign".to_string()], "{label}: only the presign");
+    }
+
+    // A wrong group remembered: the download still opens, after one fresh lookup, and the
+    // right group is remembered again.
+    pollis_core::commands::messages::test_channel_group(&channel_id, Some("not-the-group"));
+    let mark = crate::harness::ds_request_mark();
+    assert_eq!(open_as_v1_reader(&bob, &channel_id, &a_att).await, PHOTO);
+    let paths = crate::harness::ds_requests_since(mark, &device);
+    assert_eq!(paths.iter().filter(|p| p.contains("catch-up")).count(), 1, "one fresh lookup: {paths:?}");
+    assert_eq!(pollis_core::commands::messages::test_channel_group(&channel_id, None), Some(group));
+    drop((alice, bob));
+}
+
+/// Mobile's media path (#2166): the first view fetches and checks the file and keeps an
+/// encrypted copy; a second view comes from that copy with no request at all; a copy that no
+/// longer opens is evicted and fetched again; and an unlock empties the cache, as on desktop.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn the_mobile_media_path_serves_a_second_view_from_the_encrypted_cache() {
+    use pollis_core::commands::r2::media_to_file;
+    // `set_media_cache_dir` is first-call-wins, so this is the process's root.
+    let root = crate::harness::data_dir().join("media-cache");
+    pollis_core::commands::r2::set_media_cache_dir(root.clone());
+    let (alice, bob, channel_id, _) = world_switch_off().await;
+    let (_, att) = send_photo(&alice, &channel_id, PHOTO).await;
+    alice.process_commits_for(&channel_id).await;
+    bob.poll().await;
+    bob.activate();
+    pollis_core::commands::r2::set_cache_user(Some(bob.user_id()));
+    let device = bob.state.device_id.lock().await.clone().expect("device");
+    let hash = att["hash"].as_str().unwrap().to_string();
+    let dest = tempfile::tempdir().expect("dest dir");
+    let cached = root.join(bob.user_id()).join(format!("{hash}.png.enc"));
+
+    let view = |n: u32| {
+        let path = dest.path().join(format!("view-{n}"));
+        let att = att.clone();
+        let state = std::sync::Arc::clone(&bob.state);
+        let channel_id = channel_id.clone();
+        async move {
+            let mark = crate::harness::ds_request_mark();
+            let t = std::time::Instant::now();
+            let from_cache = media_to_file(
+                att["key"].as_str().unwrap().to_string(),
+                att["hash"].as_str().unwrap().to_string(),
+                "image/png",
+                att["sha"].as_str().unwrap().to_string(),
+                AttachmentKeyScope::Conversation {
+                    conversation_id: channel_id,
+                    key_version: att["kv"].as_i64().unwrap(),
+                },
+                &path,
+                &state,
+            )
+            .await
+            .expect("the view opens");
+            let ms = t.elapsed().as_secs_f64() * 1e3;
+            (from_cache, std::fs::read(&path).expect("the file"), mark, ms)
+        }
+    };
+    let since = |mark| crate::harness::ds_requests_since(mark, &device);
+
+    let (from_cache, bytes, mark, ms) = view(1).await;
+    let paths = since(mark);
+    println!("[probe] mobile first view: {ms:.1} ms, DS {paths:?}");
+    assert!(!from_cache);
+    assert_eq!(bytes, PHOTO);
+    assert!(!paths.is_empty(), "the first view fetches");
+    let at_rest = std::fs::read(&cached).expect("an encrypted copy is kept");
+    assert!(!at_rest.windows(PHOTO.len()).any(|w| w == PHOTO), "the copy is not plaintext");
+
+    let (from_cache, bytes, mark, ms) = view(2).await;
+    let paths = since(mark);
+    println!("[probe] mobile second view: {ms:.1} ms, DS {paths:?}");
+    assert!(from_cache, "the second view comes from the cache");
+    assert_eq!(bytes, PHOTO);
+    assert!(paths.is_empty(), "no request for a cached file: {paths:?}");
+
+    // A copy that no longer opens is evicted and the file fetched and checked again.
+    let mut damaged = at_rest.clone();
+    let last = damaged.len() - 1;
+    damaged[last] ^= 1;
+    std::fs::write(&cached, &damaged).unwrap();
+    let (from_cache, bytes, _, _) = view(3).await;
+    assert!(!from_cache);
+    assert_eq!(bytes, PHOTO);
+    assert_ne!(std::fs::read(&cached).unwrap(), damaged, "replaced by a good copy");
+
+    // An unlock empties the cache, as on desktop.
+    bob.relaunch().await;
+    pollis_core::commands::r2::set_cache_user(Some(bob.user_id()));
+    assert!(!cached.exists(), "the unlock emptied the cache");
+    let (from_cache, bytes, _, _) = view(4).await;
+    assert!(!from_cache);
+    assert_eq!(bytes, PHOTO);
+    drop((alice, bob));
+}

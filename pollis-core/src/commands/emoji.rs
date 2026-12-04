@@ -162,7 +162,7 @@ pub fn encode_emoji(input: &[u8]) -> Result<EncodedEmoji> {
     use image::ImageFormat;
 
     if input.is_empty() {
-        return Err(Error::Other(anyhow::anyhow!("emoji file is empty")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::ImageEmpty, "emoji file is empty".into()));
     }
     if input.len() > EMOJI_MAX_INPUT_BYTES {
         return Err(Error::Other(anyhow::anyhow!(
@@ -173,7 +173,7 @@ pub fn encode_emoji(input: &[u8]) -> Result<EncodedEmoji> {
 
     // Sniff the format from magic bytes; no MIME type is ever consulted.
     let format = image::guess_format(input)
-        .map_err(|_| Error::Other(anyhow::anyhow!("unrecognised image format")))?;
+        .map_err(|_| crate::error::Error::UserDetail(crate::error::UserError::ImageUnreadable, "unrecognised image format".into()))?;
     if !matches!(
         format,
         ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::Gif | ImageFormat::WebP
@@ -185,7 +185,7 @@ pub fn encode_emoji(input: &[u8]) -> Result<EncodedEmoji> {
 
     let (src_w, src_h) = probe_dimensions(input, format)?;
     if src_w == 0 || src_h == 0 {
-        return Err(Error::Other(anyhow::anyhow!("image has a zero dimension")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::ImageUnreadable, "image has a zero dimension".into()));
     }
     if src_w > EMOJI_MAX_SOURCE_DIM || src_h > EMOJI_MAX_SOURCE_DIM {
         return Err(Error::Other(anyhow::anyhow!(
@@ -196,7 +196,7 @@ pub fn encode_emoji(input: &[u8]) -> Result<EncodedEmoji> {
 
     let frames = decode_frames(input, format)?;
     if frames.is_empty() {
-        return Err(Error::Other(anyhow::anyhow!("image contains no frames")));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::ImageUnreadable, "image contains no frames".into()));
     }
 
     if frames.len() > 1 {
@@ -233,7 +233,7 @@ fn probe_dimensions(input: &[u8], format: image::ImageFormat) -> Result<(u32, u3
         image::ImageFormat::WebP => image::codecs::webp::WebPDecoder::new(cursor)
             .map_err(decode_err)?
             .dimensions(),
-        _ => return Err(Error::Other(anyhow::anyhow!("unsupported emoji format"))),
+        _ => return Err(crate::error::Error::UserDetail(crate::error::UserError::ImageUnreadable, "unsupported emoji format".into())),
     };
     Ok(dims)
 }
@@ -241,7 +241,7 @@ fn probe_dimensions(input: &[u8], format: image::ImageFormat) -> Result<(u32, u3
 fn decode_err(e: image::ImageError) -> Error {
     // The decoder's message can quote attacker bytes, so it is not surfaced.
     let _ = e;
-    Error::Other(anyhow::anyhow!("could not decode that image"))
+    crate::error::Error::UserDetail(crate::error::UserError::ImageUnreadable, "could not decode that image".into())
 }
 
 fn decode_limits() -> image::Limits {
@@ -455,9 +455,7 @@ pub async fn list_group_emoji(
     // Membership and the emoji set in ONE request; the DS applies the members-only rule.
     let resp = crate::commands::ds_reads::group(state, &group_id, &requester_id, true).await?;
     if !resp.authorized {
-        return Err(Error::Other(anyhow::anyhow!(
-            crate::commands::groups::authz::NOT_A_MEMBER
-        )));
+        return Err(crate::error::Error::User(crate::error::UserError::NotGroupMember));
     }
     Ok(resp.emoji.into_iter().map(emoji_from_wire).collect())
 }
@@ -626,7 +624,7 @@ pub async fn get_emoji_url(content_hash: String, state: &Arc<AppState>) -> Resul
     let url = crate::media_server::loopback_url(state, &content_hash).await?;
 
     // A cache hit is served by its file extension; no content type needed.
-    if r2::find_cached_file(&content_hash).is_some() {
+    if r2::is_cached(&content_hash).await {
         return Ok(url);
     }
 
@@ -644,19 +642,7 @@ pub async fn get_emoji_url(content_hash: String, state: &Arc<AppState>) -> Resul
             }
         }
     };
-    let encrypted = r2::cache_encrypt(bytes, &db_key, content_hash.as_bytes())?;
-
-    // Atomic write: a half-written cache file would be served as corrupt.
-    let mut tmp = target.clone();
-    let final_ext = target.extension().and_then(|s| s.to_str()).unwrap_or("enc");
-    tmp.set_extension(format!("{final_ext}.tmp"));
-    crate::private_fs::write_async(&tmp, encrypted)
-        .await
-        .map_err(|e| Error::Other(anyhow::anyhow!("write emoji cache: {e}")))?;
-    if let Err(e) = tokio::fs::rename(&tmp, &target).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(Error::Other(anyhow::anyhow!("rename emoji cache: {e}")));
-    }
+    r2::write_cache_file(&target, bytes, db_key, &content_hash).await?;
     Ok(url)
 }
 
@@ -711,7 +697,7 @@ pub async fn download_verified_emoji(
         )));
     }
     // `Vec::from` moves the `Bytes` allocation when uniquely owned (#915).
-    Ok((Vec::from(bytes), content_type))
+    Ok((bytes, content_type))
 }
 
 /// Apply the #848 use rule to outgoing message text: keep a `<:shortcode:hash>` token

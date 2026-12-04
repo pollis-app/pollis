@@ -156,7 +156,9 @@ where
         );
     }
 
-    // Slow path: create, store, stash.
+    // Slow path: create, store, stash. A cached expanded key for the old one must never sign
+    // again (#2159).
+    super::signer_cache::clear();
     let sig_keys = SignatureKeyPair::new(scheme)
         .map_err(|e| crate::error::Error::Other(anyhow::anyhow!("sig key gen: {e}")))?;
     sig_keys
@@ -222,6 +224,20 @@ pub async fn ensure_device_cert(
     user_id: &str,
     device_id: &str,
 ) -> crate::error::Result<bool> {
+    ensure_device_cert_scoped(state, user_id, device_id, None).await
+}
+
+/// [`ensure_device_cert`], standing down before each DS step once `scope`'s unlock is gone
+/// (#2185: the unlock's background heal). On success it records the publish marker
+/// ([`super::cert_heal`]), whichever path ran it.
+pub(crate) async fn ensure_device_cert_scoped(
+    state: &Arc<AppState>,
+    user_id: &str,
+    device_id: &str,
+    scope: Option<&super::cert_heal::HealScope>,
+) -> crate::error::Result<bool> {
+    // Before anything local too: another account's DB may be open now.
+    super::cert_heal::HealScope::check_opt(scope, state).await?;
     // 0. Bail early if we don't have the account identity locally. This
     //    happens on a new device before step-5 enrollment has run.
     if !crate::commands::account_identity::has_local_account_identity(
@@ -234,8 +250,11 @@ pub async fn ensure_device_cert(
     // 1. Load or create BOTH signing keypairs; cert v2 (#668) binds both.
     let (sig_pub_bytes, pq_sig_pub_bytes) = {
         let guard = state.local_db.lock().await;
+        // Under the DB lock (#2185): the open this heal belongs to may have ended during the
+        // keystore read above, and loading creates signers in whatever DB is open.
+        super::cert_heal::HealScope::check_held(scope, state)?;
         let db = guard.as_ref().ok_or_else(|| {
-            crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+            crate::error::Error::User(crate::error::UserError::NotSignedIn)
         })?;
         let provider = PollisProvider::new(db.conn());
         load_device_cert_pubs(&provider, user_id, device_id)?
@@ -243,6 +262,7 @@ pub async fn ensure_device_cert(
 
     // 2. Read the current identity_version to stamp into the cert.
     //   Via the UNAUTHENTICATED probe: `mls_signature_pub` is still NULL here, so a signed read would 401.
+    super::cert_heal::HealScope::check_opt(scope, state).await?;
     let identity_version: u32 = crate::commands::ds_reads::account_probe(state, user_id)
         .await?
         .identity_version
@@ -275,6 +295,7 @@ pub async fn ensure_device_cert(
     //   * Later device: cert-validity ALONE, which proves the account key and outlives the session TTL.
     //
     // See `docs/otp-server-bootstrap-design.md` §5.
+    super::cert_heal::HealScope::check_opt(scope, state).await?;
     let bootstrap_session = state.bootstrap_session.lock().await.clone();
     use base64::Engine as _;
     let b64 = base64::engine::general_purpose::STANDARD;
@@ -321,6 +342,10 @@ pub async fn ensure_device_cert(
     crate::diag!(
         "[mls] device cert published for {user_id}:{device_id} (identity_version={identity_version})"
     );
+
+    // #2185: what this publish bound, so the next unlock can tell whether anything changed.
+    super::cert_heal::record_published(state, user_id, device_id, &sig_pub_bytes, &pq_sig_pub_bytes, scope)
+        .await;
 
     Ok(true)
 }
@@ -393,6 +418,17 @@ pub async fn resign_stale_device_certs(
     state: &Arc<AppState>,
     user_id: &str,
 ) -> crate::error::Result<usize> {
+    resign_stale_device_certs_scoped(state, user_id, None).await
+}
+
+/// [`resign_stale_device_certs`], standing down before each DS step once `scope`'s unlock is
+/// gone (#2185).
+pub(crate) async fn resign_stale_device_certs_scoped(
+    state: &Arc<AppState>,
+    user_id: &str,
+    scope: Option<&super::cert_heal::HealScope>,
+) -> crate::error::Result<usize> {
+    super::cert_heal::HealScope::check_opt(scope, state).await?;
     let identity_version: u32 = crate::commands::ds_reads::account_status(state, user_id)
         .await?
         .map(|a| a.identity_version as u32)
@@ -403,6 +439,7 @@ pub async fn resign_stale_device_certs(
         })?;
 
     // The caller's own non-revoked devices, with cert columns.
+    super::cert_heal::HealScope::check_opt(scope, state).await?;
     let rows = crate::commands::ds_reads::devices(state, Some(user_id), Vec::new(), false).await?;
     let devices = stale_cert_candidates(&rows, identity_version as i64)?;
 
@@ -432,6 +469,7 @@ pub async fn resign_stale_device_certs(
 
     // User-scoped DS write: only the actor's own devices.
     if !signed.is_empty() {
+        super::cert_heal::HealScope::check_opt(scope, state).await?;
         use base64::Engine as _;
         let certs: Vec<pollis_api::devices::ResignedCert> = signed
             .iter()

@@ -18,7 +18,8 @@
     "rename": "Yí Orúkọ Ẹgbẹ́ Padà",
     "newChannel": "Ìkànnì Tuntun",
     "inviteMember": "Ké sí àwọn ènìyàn",
-    "joinRequests": "Àwọn ìbéèrè láti darapọ̀",
+    "joinRequests": "Àwọn ìbéèrè ìdarapọ̀",
+    "bots": "Àwọn bọ́ọ̀tì",
     "leave": "Kúrò nínú ẹgbẹ́",
     "joinVoiceChat": "Darapọ̀ mọ́ ìjíròrò ohùn",
     "inCall_other": "{{count}} wà lórí ìpè"
@@ -224,6 +225,75 @@
     "failed": "A kò lè tún orúkọ àpèjẹ náà ṣe"
   },
   "bots": {
+    "pageTitle": "Àwọn bọ́ọ̀tì — {{group}}",
+    "intro": "Bọ́ọ̀tì jẹ́ ọmọ ẹgbẹ́ yìí tí ń ṣiṣẹ́ lórí ẹ̀rọ tí alábòójútó kan ń darí, kì í ṣe lórí olupin Pollis. Ó lè ka gbogbo ìfiránṣẹ́ tí ó bá gbà nínú ẹgbẹ́ yìí, ó sì lè fi ìfiránṣẹ́ síta nínú àwọn ìkànnì rẹ̀.",
+    "empty": "Kò sí bọ́ọ̀tì kankan síbẹ̀.",
+    "add": "Fi bọ́ọ̀tì kún",
+    "capReached": "Ẹgbẹ́ yìí ní bọ́ọ̀tì {{count}}, iye tí ó pọ̀ jù tí ó lè ní. Pa ọ̀kan rẹ́ kí o tó lè fi òmíràn kún.",
+    "hostCount_other": "ẹ̀rọ agbàlejò {{count}}",
+    "manage": "Ṣàkóso bọ́ọ̀tì",
+    "adminOnly": "Àwọn alábòójútó ẹgbẹ́ yìí nìkan ló ń ṣàkóso àwọn bọ́ọ̀tì rẹ̀.",
+    "notFound": "Bọ́ọ̀tì yìí kò sí mọ́.",
+    "loadFailed": "A kò lè gbé àwọn bọ́ọ̀tì wọlé.",
+    "badge": {
+      "label": "Bọ́ọ̀tì",
+      "labelTerminal": "[bọ́ọ̀tì]",
+      "managedBy": "Àwọn alábòójútó {{group}} ló ń ṣàkóso rẹ̀"
+    },
+    "pairing": {
+      "commandLabel": "Ṣiṣẹ́ èyí lórí ẹ̀rọ bọ́ọ̀tì náà",
+      "machineNotice": "Bọ́ọ̀tì náà ń ṣiṣẹ́ lórí ẹ̀rọ yẹn, ó sì ń tọ́jú àwọn kọ́kọ́rọ́ rẹ̀ síbẹ̀. Ó lè ka gbogbo ohun tí ó bá gbà, nítorí náà lo ẹ̀rọ tí o ń darí.",
+      "codeLabel": "Kóòdù tí pollis-bot fi hàn"
+    },
+    "create": {
+      "pageTitle": "Fi bọ́ọ̀tì kún — {{group}}",
+      "leadTitle": "So bọ́ọ̀tì pọ̀",
+      "lead": "Fi pollis-bot sórí ẹ̀rọ tí yóò ṣiṣẹ́ bọ́ọ̀tì náà, lẹ́yìn náà ṣiṣẹ́ àṣẹ tó wà nísàlẹ̀ lórí ẹ̀rọ yẹn. Yóò tẹ kóòdù kan jáde; tẹ kóòdù yẹn síbí.",
+      "nameLabel": "Orúkọ bọ́ọ̀tì",
+      "submit": "Fi bọ́ọ̀tì kún",
+      "submitting": "Ó ń fi kún…",
+      "failed": "A kò lè fi bọ́ọ̀tì náà kún."
+    },
+    "addHost": {
+      "pageTitle": "Fi ẹ̀rọ agbàlejò kún — {{bot}}",
+      "leadTitle": "Fi ẹ̀rọ agbàlejò kún",
+      "lead": "Ẹ̀rọ kejì máa jẹ́ kí {{bot}} máa ṣiṣẹ́ lọ nígbà tí ọ̀kan bá dákẹ́. Fi pollis-bot sórí rẹ̀ kí o sì ṣiṣẹ́ àṣẹ tó wà nísàlẹ̀; yóò tẹ kóòdù tí o máa tẹ síbí jáde. Ọ̀kan nínú àwọn ẹ̀rọ agbàlejò bọ́ọ̀tì náà lọ́wọ́lọ́wọ́ yóò fi àwọn kọ́kọ́rọ́ bọ́ọ̀tì náà lé e lọ́wọ́.",
+      "submit": "Fi ẹ̀rọ agbàlejò kún",
+      "submitting": "Ó ń fi kún…",
+      "failed": "A kò lè fi ẹ̀rọ agbàlejò náà kún."
+    },
+    "detail": {
+      "hostsHeading": "Àwọn ẹ̀rọ agbàlejò",
+      "hostsDescription": "Àwọn ẹ̀rọ tí bọ́ọ̀tì yìí ń ṣiṣẹ́ lé lórí. Ọ̀kọ̀ọ̀kan wọn ló ní àwọn kọ́kọ́rọ́ bọ́ọ̀tì náà, ó sì lè ka ohun tí ó bá gbà.",
+      "hostsEmpty": "Bọ́ọ̀tì yìí kò ní ẹ̀rọ agbàlejò kankan.",
+      "lastSeen": "A rí i kẹ́yìn {{time}}",
+      "neverSeen": "A kò tíì rí i",
+      "addHost": "Fi ẹ̀rọ agbàlejò kún",
+      "recoveryNote": "Tí gbogbo ẹ̀rọ agbàlejò bá sọnù, a kò lè gba bọ́ọ̀tì náà padà: pa á rẹ́ kí o sì ṣẹ̀dá tuntun.",
+      "revoke": "Fagilé",
+      "revokeConfirm": "Ṣé o fẹ́ fagilé <name>{{host}}</name>?",
+      "revokeConsequence": "Ẹ̀rọ yẹn yóò dáwọ́ ṣíṣiṣẹ́ bọ́ọ̀tì náà dúró. Àwọn ẹ̀rọ agbàlejò rẹ̀ yòókù yóò máa ṣiṣẹ́ rẹ̀ lọ.",
+      "revokeLastConsequence": "Èyí nìkan ni ẹ̀rọ agbàlejò bọ́ọ̀tì náà. Lẹ́yìn tí a bá fagilé e, a kò lè gba bọ́ọ̀tì náà padà: pa á rẹ́ kí o sì ṣẹ̀dá tuntun.",
+      "revokeSubmit": "Fagilé ẹ̀rọ agbàlejò",
+      "revoking": "Ó ń fagilé e…",
+      "revokeFailed": "A kò lè fagilé ẹ̀rọ agbàlejò náà.",
+      "deleteHeading": "Pa bọ́ọ̀tì yìí rẹ́",
+      "deleteDescription": "Yóò kúrò nínú ẹgbẹ́ náà, yóò sì dáwọ́ iṣẹ́ dúró lórí gbogbo ẹ̀rọ agbàlejò.",
+      "delete": "Pa bọ́ọ̀tì rẹ́"
+    },
+    "delete": {
+      "pageTitle": "Pa bọ́ọ̀tì rẹ́",
+      "confirm": "Ṣé o fẹ́ pa <strong>{{name}}</strong> rẹ́?",
+      "consequence": "Yóò kúrò nínú ẹgbẹ́ náà, yóò sì dáwọ́ iṣẹ́ dúró lórí gbogbo ẹ̀rọ agbàlejò. A kò lè dá èyí padà.",
+      "submit": "Pa bọ́ọ̀tì rẹ́",
+      "submitting": "Ó ń pa á rẹ́…",
+      "failed": "A kò lè pa bọ́ọ̀tì náà rẹ́."
+    },
+    "errors": {
+      "codeMismatch": "Kóòdù yẹn kò bá a mu. Tún un kà lórí ẹ̀rọ bọ́ọ̀tì náà kí o sì tẹ̀ ẹ́.",
+      "capReached": "Ẹgbẹ́ yìí ti ní iye bọ́ọ̀tì tí ó pọ̀ jù tí ó lè ní. Pa ọ̀kan rẹ́ kí o tó lè fi òmíràn kún.",
+      "requestExpired": "Kóòdù yẹn ti parí àkókò. Tún àṣẹ náà ṣiṣẹ́ láti gba tuntun."
+    },
     "app": {
       "loadFailed": "A kò lè gbé App bọ́ọ̀tì yìí wọlé.",
       "noApp": "Agbàlejò rẹ̀ kò tíì pèsè App kankan. Bẹ̀rẹ̀ bọ́ọ̀tì náà pẹ̀lú App, yóò sì hàn níbí.",
@@ -362,5 +432,40 @@
       },
       "runningAutoUpdated": "Ó ń ṣiṣẹ́ ẹ̀dà {{version}}, tí a ṣàtúnṣe fúnra rẹ̀ láti orísun tí a fọwọ́ sí"
     }
+  },
+  "categories": {
+    "newCategory": "Ẹ̀ka tuntun",
+    "newChannel": "Ìkànnì tuntun",
+    "nameLabel": "Orúkọ ẹ̀ka",
+    "namePlaceholder": "Orúkọ ẹ̀ka",
+    "create": "Ṣẹ̀dá",
+    "creating": "Ó ń ṣẹ̀dá…",
+    "rename": "Yí orúkọ padà",
+    "renaming": "Ó ń fi pamọ́…",
+    "renameCategory": "Yí orúkọ ẹ̀ka padà",
+    "deleteCategory": "Pa ẹ̀ka rẹ́",
+    "deleteQuestion": "Ṣé o fẹ́ pa {{name}} rẹ́?",
+    "deleteConsequence_other": "Àwọn ìkànnì {{count}} inú rẹ̀ yóò lọ sí òkè ẹgbẹ́ náà.",
+    "deleteConsequenceEmpty": "Kò ní ìkànnì kankan.",
+    "delete": "Pa á rẹ́",
+    "deleting": "Ó ń pa á rẹ́…",
+    "expand": "Ṣí {{name}} sílẹ̀ kí ó gbòòrò",
+    "collapse": "Ká {{name}} kò",
+    "options": "Àwọn àṣàyàn fún {{name}}",
+    "newChannelIn": "Ìkànnì tuntun nínú {{name}}",
+    "createIn": "Yóò wà ní ìsàlẹ̀ {{name}}.",
+    "addToGroup": "Fi kún {{name}}",
+    "unread_other": "{{name}}, ìfiránṣẹ́ {{count}} tí a kò tíì kà",
+    "move": "Sún {{name}}",
+    "moveUp": "Sún sókè",
+    "moveDown": "Sún sísàlẹ̀",
+    "edit": "Ṣàtúnṣe",
+    "editChannels": "Ṣàtúnṣe àwọn ìkànnì",
+    "done": "Parí",
+    "editHint": "Fa àwọn ìdìmú láti tò wọ́n lẹ́sẹẹsẹ. Ìkànnì lè wà nínú ẹ̀ka èyíkéyìí.",
+    "createFailed": "A kò lè ṣẹ̀dá ẹ̀ka náà.",
+    "renameFailed": "A kò lè yí orúkọ ẹ̀ka náà padà.",
+    "deleteFailed": "A kò lè pa ẹ̀ka náà rẹ́.",
+    "moveFailed": "A kò lè sún un. Àtòjọ náà ti padà sí bí ó ṣe wà tẹ́lẹ̀."
   }
 }

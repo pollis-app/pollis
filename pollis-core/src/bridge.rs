@@ -85,7 +85,8 @@ pub enum BridgeError {
 
 impl From<crate::error::Error> for BridgeError {
     fn from(e: crate::error::Error) -> Self {
-        BridgeError::Bridge(e.to_string())
+        // `wire`, not `to_string`: a coded failure keeps its code for the app (#2340).
+        BridgeError::Bridge(e.wire())
     }
 }
 impl From<serde_json::Error> for BridgeError {
@@ -169,6 +170,11 @@ async fn init_pollis_inner(config_json: String) -> Result<(), BridgeError> {
             if let Err(e) = crate::diag::init(&log_dir) {
                 crate::diag!("[diag] could not open the diagnostics log: {e}");
             }
+            // The encrypted media cache (#2166), as desktop keeps it: per user, sealed under the
+            // PIN-sealed DB key, inside the data dir (excluded from backup on iOS).
+            crate::commands::r2::set_media_cache_dir(crate::db::local::dirs_path().join("media-cache"));
+            // #2233: a build whose sqlite3 is not SQLCipher would keep an unencrypted database.
+            crate::db::local::require_sqlcipher()?;
             // Without both R2 origins every attachment is unavailable; refuse by name.
             if let Some(problem) =
                 crate::commands::r2::r2_config_problem(&parsed.r2_endpoint, &parsed.r2_public_url)
@@ -377,6 +383,12 @@ pub(crate) fn reopen_parked_db() {
     let Some(user) = parked.take() else {
         return;
     };
+    // #2225: held to the end, so a lock can't close the session between the key read and
+    // the open and leave this open DB behind it. Busy: retried on the next command.
+    let Ok(_session) = state.unlock_session.try_lock() else {
+        *parked = Some(user);
+        return;
+    };
     let key = match state.unlock.try_lock() {
         Ok(unlock) => match unlock.as_ref() {
             Some(u) if u.user_id == user => u.db_key.clone(),
@@ -575,7 +587,8 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
         }
         "request_otp" => {
             let email: String = arg(&args, "email")?;
-            auth::request_otp(&state()?, email).await?;
+            let lang: Option<String> = arg_opt(&args, "lang")?;
+            auth::request_otp(&state()?, email, lang).await?;
             ok(())
         }
         "verify_otp" => {
@@ -606,7 +619,8 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
         "request_email_change_otp" => {
             let user_id: String = arg(&args, "userId")?;
             let new_email: String = arg(&args, "newEmail")?;
-            auth::request_email_change_otp(&state()?, user_id, new_email).await?;
+            let lang: Option<String> = arg_opt(&args, "lang")?;
+            auth::request_email_change_otp(&state()?, user_id, new_email, lang).await?;
             ok(())
         }
         "verify_email_change" => {
@@ -614,7 +628,8 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let new_email: String = arg(&args, "newEmail")?;
             let code: String = arg(&args, "code")?;
             let current_code: String = arg(&args, "currentCode")?;
-            auth::verify_email_change(&state()?, user_id, new_email, code, current_code).await?;
+            let lang: Option<String> = arg_opt(&args, "lang")?;
+            auth::verify_email_change(&state()?, user_id, new_email, code, current_code, lang).await?;
             ok(())
         }
         "start_device_enrollment" => {
@@ -1406,6 +1421,15 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let url: String = arg(&args, "url")?;
             ok(crate::commands::link_preview::fetch_link_preview(url, &state()?).await?)
         }
+        // Device-local message retention (#2292): stored in this device's DB only, never synced.
+        "get_message_retention" => {
+            ok(crate::commands::messages::get_message_retention(&state()?).await?)
+        }
+        "set_message_retention" => {
+            let days: i64 = arg(&args, "days")?;
+            crate::commands::messages::set_message_retention(days, &state()?).await?;
+            ok(())
+        }
         "get_link_previews_enabled" => {
             ok(crate::commands::link_preview::get_link_previews_enabled(&state()?).await?)
         }
@@ -1663,10 +1687,22 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let platform: String = arg(&args, "platform")?;
             // #1599: optional, so an older JS bundle (OTA) keeps registering with none.
             let caps: Vec<String> = arg_opt(&args, "caps")?.unwrap_or_default();
-            crate::commands::push::register_push_token(user_id, token, platform, caps, &state()?)
-                .await?;
+            // #2219: optional for the same reason; without it the DS keeps #1090's device rule.
+            let install_secret: Option<String> = arg_opt(&args, "installSecret")?;
+            crate::commands::push::register_push_token(
+                user_id,
+                token,
+                platform,
+                caps,
+                install_secret,
+                &state()?,
+            )
+            .await?;
             ok(())
         }
+
+        // #2219: a fresh install secret; the app keeps it beside its push token.
+        "new_push_install_secret" => ok(crate::commands::push::new_push_install_secret()),
 
         // #1122: resolve the opaque push handle. Null when unknown, expired or not ours.
         "resolve_push_handle" => {
@@ -1766,38 +1802,40 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             ok(format!("file://{}", path.display()))
         }
 
-        // No loopback server on mobile: decrypt to a sandbox file; the JS side unlinks it on last release.
+        // No loopback server on mobile: decrypt to a sandbox file; the JS side unlinks it on last
+        // release. From the encrypted on-disk cache when it holds the file (#2166).
         "get_media_path" => {
             let r2_key: String = arg(&args, "r2Key")?;
             let content_hash: String = arg(&args, "contentHash")?;
             let sha256: String = arg(&args, "sha256")?;
             let key_scope: crate::commands::r2::AttachmentKeyScope = arg(&args, "keyScope")?;
+            let content_type: String = arg(&args, "contentType").unwrap_or_default();
             let dest_dir: String = arg(&args, "destDir")?;
             let dir = dest_dir.strip_prefix("file://").unwrap_or(&dest_dir);
-            // This failure renders as "Image unavailable", so log the reason to diagnostics.
-            let bytes =
-                match crate::commands::r2::download_media(
-                    r2_key,
-                    content_hash.clone(),
-                    sha256,
-                    key_scope,
-                    &state()?,
-                )
-                .await
-                {
-                    Ok(bytes) => bytes,
-                    Err(e) => {
-                        crate::diag!("[media] get_media_path {content_hash} failed: {e}");
-                        return Err(e.into());
-                    }
-                };
             crate::private_fs::create_dir_all(std::path::Path::new(dir))
                 .map_err(|e| BridgeError::Bridge(format!("create media dir: {e}")))?;
             let path = std::path::Path::new(dir).join(&content_hash);
-            crate::private_fs::write_async(&path, bytes)
-                .await
-                .map_err(|e| BridgeError::Bridge(format!("write media file: {e}")))?;
-            ok(format!("file://{}", path.display()))
+            // This failure renders as "Image unavailable", so log the reason to diagnostics.
+            match crate::commands::r2::media_to_file(
+                r2_key,
+                content_hash.clone(),
+                &content_type,
+                sha256,
+                key_scope,
+                &path,
+                &state()?,
+            )
+            .await
+            {
+                Ok(from_cache) => {
+                    crate::diag!("[media] get_media_path: {}", if from_cache { "from the cache" } else { "downloaded" });
+                    ok(format!("file://{}", path.display()))
+                }
+                Err(e) => {
+                    crate::diag!("[media] get_media_path {content_hash} failed: {e}");
+                    Err(e.into())
+                }
+            }
         }
 
         _ => Err(BridgeError::Bridge(format!(

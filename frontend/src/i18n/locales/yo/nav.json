@@ -44,6 +44,11 @@
     "leaveGroup": "Kúrò nínú Ẹgbẹ́",
     "members": "Ọmọ ẹgbẹ́",
     "removeMember": "Yọ Ọmọ ẹgbẹ́ Kúrò",
+    "bots": "Àwọn bọ́ọ̀tì",
+    "addBot": "Fi bọ́ọ̀tì kún",
+    "bot": "Bọ́ọ̀tì",
+    "addBotHost": "Fi ẹ̀rọ agbàlejò kún",
+    "deleteBot": "Pa bọ́ọ̀tì rẹ́",
     "newMessage": "Ìfiránṣẹ́ Tuntun",
     "requests": "Ìbéèrè",
     "blockedUsers": "Àwọn Olùmúlò Tí A Dènà",
@@ -86,9 +91,11 @@
   "panel": {
     "thread": "Okùn ìjíròrò",
     "details": "Àlàyé",
+    "chat": "Ìjíròrò",
     "ariaLabel": "Àlàyé ìjíròrò",
     "closeThread": "Pa pánẹ́ẹ̀lì okùn ìjíròrò dé ({{shortcut}})",
     "closeDetails": "Pa pánẹ́ẹ̀lì àlàyé dé ({{shortcut}})",
+    "closeChat": "Pa pánẹ́ẹ̀lì ìjíròrò dé ({{shortcut}})",
     "resize": "Yí ìtóbi pánẹ́ẹ̀lì àlàyé padà (fà á; tẹ̀ ẹ́ lẹ́ẹ̀mejì láti dá a padà)"
   },
   "members": {
@@ -137,7 +144,8 @@
     "moderateBody": "A máa yọ ìfiránṣẹ́ yìí àti àwọn àsomọ́ rẹ̀ kúrò fún gbogbo ènìyàn nínú ìkànnì náà.",
     "cancel": "Fagilé ìparẹ́",
     "deleting": "Ó ń pa á rẹ́…",
-    "remove": "Yọ kúrò"
+    "remove": "Yọ kúrò",
+    "failed": "A kò lè pa ìfiránṣẹ́ yẹn rẹ́. Tún gbìyànjú."
   },
   "update": {
     "preparing": "Ó ń múra láti ṣe ìmúdójúìwọ̀n…",

@@ -17,7 +17,7 @@
 #![allow(dead_code)]
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -54,6 +54,9 @@ fn free_port() -> u16 {
 }
 
 impl Sqld {
+    /// A fresh server. A few attempts, each on new ports: `free_port` releases its port
+    /// before sqld binds it, so with many servers starting at once (the whole suite over
+    /// sqld, #2216) another may take it first, and that sqld exits.
     pub async fn spawn() -> Sqld {
         let bin = sqld_binary();
         assert!(
@@ -61,10 +64,19 @@ impl Sqld {
             "no sqld at {} — set POLLIS_SQLD to a sqld 0.24 binary",
             bin.display()
         );
+        for _ in 0..3 {
+            if let Some(me) = Self::try_spawn(&bin).await {
+                return me;
+            }
+        }
+        panic!("sqld did not come up in 3 attempts");
+    }
+
+    async fn try_spawn(bin: &std::path::Path) -> Option<Sqld> {
         let dir = tempfile::tempdir().expect("tempdir");
         let port = free_port();
         let grpc = free_port();
-        let child = std::process::Command::new(&bin)
+        let child = std::process::Command::new(bin)
             .arg("-d")
             .arg(dir.path().join("data.sqld"))
             .arg("--http-listen-addr")
@@ -76,7 +88,7 @@ impl Sqld {
             .stderr(std::process::Stdio::null())
             .spawn()
             .expect("spawn sqld");
-        let me = Sqld {
+        let mut me = Sqld {
             child,
             _dir: dir,
             port,
@@ -85,12 +97,16 @@ impl Sqld {
         for _ in 0..400 {
             if let Ok(resp) = reqwest::get(&health).await {
                 if resp.status().is_success() {
-                    return me;
+                    return Some(me);
                 }
+            }
+            // Exited (its port was taken): try again on new ports rather than wait it out.
+            if matches!(me.child.try_wait(), Ok(Some(_))) {
+                return None;
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
-        panic!("sqld did not come up on {port}");
+        None
     }
 }
 
@@ -116,6 +132,9 @@ pub struct Proxy {
     cut: Arc<AtomicBool>,
     /// Client TCP connections accepted so far.
     sockets: Arc<AtomicUsize>,
+    /// Added before each request is forwarded, to emulate the DS-to-Turso
+    /// round-trip time in benchmarks ([`Self::set_rtt_ms`]).
+    delay_ms: Arc<AtomicU64>,
 }
 
 impl Proxy {
@@ -130,6 +149,7 @@ impl Proxy {
             cut_after: Arc::default(),
             cut: Arc::default(),
             sockets: Arc::default(),
+            delay_ms: Arc::default(),
         };
         let proxy = me.clone();
         tokio::spawn(async move {
@@ -160,6 +180,10 @@ impl Proxy {
                     }
                     let chunk = &cbuf[..n];
                     let cut = self.note(chunk);
+                    let delay = self.delay_ms.load(Ordering::SeqCst);
+                    if delay > 0 && (chunk.starts_with(b"POST ") || chunk.starts_with(b"GET ")) {
+                        tokio::time::sleep(Duration::from_millis(delay)).await;
+                    }
                     if uw.write_all(chunk).await.is_err() {
                         return;
                     }
@@ -246,6 +270,11 @@ impl Proxy {
         self.cut.store(false, Ordering::SeqCst);
     }
 
+    /// Delay every request by `ms` before forwarding it: an emulated round-trip time.
+    pub fn set_rtt_ms(&self, ms: u64) {
+        self.delay_ms.store(ms, Ordering::SeqCst);
+    }
+
     /// Client TCP connections accepted so far.
     pub fn sockets(&self) -> usize {
         self.sockets.load(Ordering::SeqCst)
@@ -311,14 +340,14 @@ impl RemoteDb {
 
     /// The single-DB deploy shape: main and log schema on one server.
     pub async fn single_db() -> RemoteDb {
-        Self::with_schema(|c| Box::pin(pollis_schema::apply::single_db(c))).await
+        Self::with_schema(|c| Box::pin(pollis_delivery::db::apply_schema::single_db(c))).await
     }
 
     pub async fn main_db() -> RemoteDb {
-        Self::with_schema(|c| Box::pin(pollis_schema::apply::main_db(c))).await
+        Self::with_schema(|c| Box::pin(pollis_delivery::db::apply_schema::main_db(c))).await
     }
 
     pub async fn log_db() -> RemoteDb {
-        Self::with_schema(|c| Box::pin(pollis_schema::apply::log_db(c))).await
+        Self::with_schema(|c| Box::pin(pollis_delivery::db::apply_schema::log_db(c))).await
     }
 }

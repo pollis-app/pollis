@@ -20,6 +20,21 @@
     "today": "Hoy",
     "yesterday": "Ayer"
   },
+  "keys": {
+    "ctrl": "Ctrl",
+    "alt": "Alt",
+    "shift": "Mayús",
+    "escape": "Esc",
+    "space": "Espacio",
+    "enter": "Intro",
+    "tab": "Tab",
+    "backspace": "Retroceso",
+    "delete": "Supr",
+    "home": "Inicio",
+    "end": "Fin",
+    "pageUp": "RePág",
+    "pageDown": "AvPág"
+  },
   "presence": {
     "label": "Presencia: {{status}}",
     "away": "ausente",
