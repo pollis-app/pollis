@@ -5,7 +5,8 @@
 // the red dot while anything is unread and loses it at zero. Read with xprop off the Xvfb display.
 // TASKBAR_ICON_BACKEND=wayland: the same calls under a headless Weston, where the compositor takes
 // the icon from the .desktop file, must be harmless: they settle, nothing throws, the page lives.
-// No DS or Turso needed: it runs on the login screen.
+// No DS or Turso needed: it runs on the first screen the renderer shows (the login screen, or the
+// update-required screen when the baked-in version is below the live client policy).
 
 const fs = require("fs");
 const os = require("os");
@@ -20,6 +21,7 @@ const shot = h.makeShot(ARTIFACTS);
 const BACKEND = process.env.TASKBAR_ICON_BACKEND === "wayland" ? "wayland" : "x11";
 const TAG = `[taskbar-icon-${BACKEND}]`;
 const WAYLAND_SOCKET = "pollis-e2e-wayland";
+const FIRST_SCREENS = ["auth-screen", "client-blocked-screen"];
 
 const REQUIRED_PLACEHOLDERS = {
   R2_S3_ENDPOINT: "https://placeholder.invalid",
@@ -168,6 +170,20 @@ async function waitIcons(predicate, label) {
   throw new Error(`${label}: timed out; last ${last instanceof Error ? last.message : describe(last)}`);
 }
 
+// Either first screen proves the renderer (and with it the badge sync) is live.
+async function waitFirstScreen(browser) {
+  const deadline = Date.now() + 30000;
+  while (Date.now() < deadline) {
+    for (const id of FIRST_SCREENS) {
+      if (await h.present(browser, id)) {
+        return id;
+      }
+    }
+    await h.sleep(500);
+  }
+  throw new Error(`none of ${FIRST_SCREENS.join(", ")} appeared`);
+}
+
 function startWeston() {
   let runtime = process.env.XDG_RUNTIME_DIR;
   if (!runtime || !fs.existsSync(runtime)) {
@@ -241,7 +257,8 @@ async function main() {
       connectionRetryCount: 1,
     });
     await h.sleep(6000);
-    await h.waitTestId(browser, "auth-screen", 30000);
+    const screen = await waitFirstScreen(browser);
+    console.log(`${TAG} renderer up on ${screen}`);
 
     const env = await browser.execute(() => [navigator.platform, navigator.userAgent]);
     console.log(`${TAG} webview platform: ${env[0]} | ${env[1]}`);
@@ -271,8 +288,8 @@ async function main() {
     await syncBadge(browser, 5);
     await syncBadge(browser, 0);
 
-    // The page is still alive and still on the login screen.
-    await h.waitTestId(browser, "auth-screen", 5000);
+    // The page is still alive and still on the same screen.
+    await h.waitTestId(browser, screen, 5000);
     await shot(browser, `taskbar-icon-${BACKEND}.png`);
     console.log(`${TAG} SUCCESS`);
     code = 0;
