@@ -136,7 +136,8 @@ await_connected() {
   dir="$WORK/$(echo "$name" | tr '[:upper:]' '[:lower:]')"
   pid="$(eval echo "\${${name}_PID}")"
   for _ in $(seq 1 "$secs"); do
-    "$BOT_BIN" --data-dir "$dir" status 2>/dev/null | grep -A1 "^$id " | grep -q 'connected' && return 0
+    # The installation's block runs from its id line to the next blank line (`app:`, then the state).
+    "$BOT_BIN" --data-dir "$dir" status 2>/dev/null | sed -n "/^$id /,/^\$/p" | grep -q '^ *connected' && return 0
     kill -0 "$pid" 2>/dev/null || { echo "$name's runtime exited before installation $id connected" >&2; cat "$WORK/$name.err" >&2; exit 1; }
     sleep 1
   done
@@ -163,6 +164,8 @@ echo "==> host 1 picks up the approval and joins the group"
 BOT_ID="$(await_paired HOST1 180)"
 [ -n "$BOT_ID" ] || { echo "host 1 printed no bot id" >&2; cat "$WORK/HOST1.err" >&2; exit 1; }
 echo "    bot: $BOT_ID"
+# The bot's user id: the flows open its page from its member row (`row-member-<id>`).
+G+=(-e BOT_ID="$BOT_ID")
 
 # ---------------------------------------------------------------- Apps (#2005, #2018)
 # The bot's hosts run an App from a directory on this machine. The fixture App

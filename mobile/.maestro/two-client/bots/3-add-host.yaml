@@ -15,9 +15,9 @@ tags:
       notVisible:
         id: "screen-bot"
     commands:
-      # The badge sits inside the bot's member row, so tapping it opens the row (the bot's page, for an admin).
+      # The bot's member row opens its page, for an admin.
       - tapOn:
-          id: "badge-bot-.*"
+          id: "row-member-${BOT_ID}"
 - extendedWaitUntil:
     visible:
       id: "screen-bot"

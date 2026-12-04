@@ -62,8 +62,13 @@ tags:
     # Exactly the reply: the command message itself reads "/${APP_COMMAND} ack ${APP_REPLY}".
     visible: "${APP_REPLY}"
     timeout: 120000
-- assertVisible:
-    id: "message-bot-badge"
+# The badge is decorative to screen readers (Tag); iOS leaves it out of the hierarchy Maestro reads.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "message-bot-badge"
 - takeScreenshot: bots-07-command-reply
 
 # The mention picker lists the bot with its badge.
@@ -74,6 +79,11 @@ tags:
     visible:
       id: "list-mention-suggestions"
     timeout: 30000
-- assertVisible:
-    id: "badge-mention-bot-.*"
+# The badge is decorative to screen readers (Tag); iOS leaves it out of the hierarchy Maestro reads.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "badge-mention-bot-.*"
 - takeScreenshot: bots-08-mention-bot

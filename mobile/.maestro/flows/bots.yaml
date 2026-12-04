@@ -90,7 +90,10 @@ tags:
 - tapOn:
     id: "input-bot-name"
 - inputText: "${BOT_NAME}"
-# On a small screen the keyboard covers the code field below the name.
+# The keyboard covers the code field below the name. iOS still reports the covered field as
+# visible, so a tap on it lands on the keyboard and the code goes into the name: close the
+# keyboard first.
+- hideKeyboard
 - scrollUntilVisible:
     element:
       id: "input-bot-code"
@@ -117,9 +120,18 @@ tags:
     visible:
       id: "screen-bot"
     timeout: 120000
-- assertVisible: "${BOT_NAME}"
-- assertVisible:
-    id: "badge-bot-page"
+# The page opens before the new bot's profile has loaded; its name fills in after.
+- extendedWaitUntil:
+    visible: "${BOT_NAME}"
+    timeout: 30000
+# The badge is decorative to screen readers (Tag), and iOS leaves views hidden from them out of
+# the hierarchy Maestro reads; Android lists it.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "badge-bot-page"
 - assertVisible: "Managed by the admins of ${GROUP_NAME}"
 - extendedWaitUntil:
     visible:

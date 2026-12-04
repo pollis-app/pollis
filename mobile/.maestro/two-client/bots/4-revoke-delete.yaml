@@ -41,7 +41,7 @@ tags:
       - tapOn:
           id: "row-group-members"
       - tapOn:
-          id: "badge-bot-.*"
+          id: "row-member-${BOT_ID}"
 - extendedWaitUntil:
     visible:
       id: "screen-bot"
@@ -89,9 +89,9 @@ tags:
 - takeScreenshot: bots-08-last-host-warning
 - tapOn:
     id: "btn-back"
-# The badge sits inside the bot's member row, so tapping it opens the row (the bot's page, for an admin).
+# The bot's member row opens its page, for an admin.
 - tapOn:
-    id: "badge-bot-.*"
+    id: "row-member-${BOT_ID}"
 - extendedWaitUntil:
     visible:
       id: "screen-bot"
@@ -116,7 +116,7 @@ tags:
 # Back on the member list: the bot is gone from the roster.
 - extendedWaitUntil:
     notVisible:
-      id: "badge-bot-.*"
+      id: "row-member-${BOT_ID}"
     timeout: 60000
 - takeScreenshot: bots-09-deleted
 
