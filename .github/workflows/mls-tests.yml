@@ -293,6 +293,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo test -p pollis-api
 
+      # Known-answer vectors for the post-quantum primitives every signature and
+      # MLS key exchange rests on (NIST ACVP, Wycheproof, the X-Wing draft), run
+      # against the locked ml-dsa / ml-kem / x-wing through the MLS provider and
+      # HPKE backend Pollis uses. Media-free and a few seconds.
+      - name: PQ known-answer vectors (pollis-pq-kat)
+        if: ${{ !cancelled() }}
+        run: cargo test -p pollis-pq-kat
+
       # Cheap and media-free — fast signal that the DS serializer holds. Includes
       # the route-coverage test: every endpoint declared in `pollis-api` must be
       # served by the real router (#918).

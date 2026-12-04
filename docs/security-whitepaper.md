@@ -367,7 +367,9 @@ Cross-signing protects the tree against rogue devices under an unchanged account
   - a device cert is a standing claim, re-checked by every client that admits the device and by the DS at publish time, and its verification is pure (no clock), so it stays checkable as long as it is on file;
   - the transparency log (§6.9) exists so its signed history stays re-checkable indefinitely. An auditor in 2040 replaying it is checking signatures made today; a forgeable scheme would let a future operator rewrite the past.
 
-  ML-DSA-44 now signs account identity keys, device certs, DS request auth, transparency-log tree heads and MLS leaves.
+  ML-DSA-44 now signs account identity keys, device certs, DS request auth, transparency-log tree heads and MLS leaves. Devices sign with the hedged variant FIPS 204 recommends, which adds fresh randomness to every signature; verification is the same for either variant (`pollis-core/src/mldsa.rs`).
+
+- **Known-answer and differential testing.** The ML-DSA, ML-KEM and X-Wing implementations (RustCrypto `ml-dsa`, `ml-kem`, `x-wing`) are checked in CI against NIST ACVP vectors, Project Wycheproof vectors (including malformed signatures, invalid encapsulation keys and X25519 edge cases) and the X-Wing draft's vectors, through the same MLS provider, credential and HPKE backend the apps use (`pollis-pq-kat`). Two fuzz targets compare them byte for byte against an independent implementation, libcrux (`fuzz/fuzz_targets/pq_*_diff.rs`).
 
 - **The cost is size.** An ML-DSA-44 public key is 1312 bytes (Ed25519: 32) and a signature 2420 bytes (Ed25519: 64). They sit on every leaf node, every KeyPackage, every device cert and every DS request: roughly 8× more authentication material, on top of the PQ encapsulations (§6.7). The `X-Pollis-Signature` header grows from 88 to ~3228 characters, within default limits on the path (hyper 16 KiB per header, Cloudflare 16 KiB total); no proxy in front of the DS may be configured below an 8 KiB header budget.
 

@@ -6,7 +6,7 @@
 #
 # Three triggers, three budgets:
 #   * weekly schedule — the real soak: unlimited runs, 8 min per target
-#     (11 targets ≈ 90 min), then the mutant "teeth" pass proving each
+#     (15 targets ≈ 2 h), then the mutant "teeth" pass proving each
 #     property check still catches a deliberately broken implementation.
 #   * pull_request touching the fuzz surface — a short smoke (the script's
 #     defaults: 200k runs / 20s per target), so a change to fuzz/, the

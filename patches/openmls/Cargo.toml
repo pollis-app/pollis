@@ -32,8 +32,18 @@
 #                 main's 60c7dbb0c), applied as `-m 1` (GHSA-p276-g3f3-wwgh).
 #                 main's own commit conflicts with virtual-clients code that
 #                 postdates our rev; the 0.9 backport applies cleanly.
+#   8. 94bf73a5e  fix: add missing signature key uniqueness check (#2207)
+#                 (no advisory). Its src/ hunks apply cleanly; in its two
+#                 test files, which changed after our rev, only the tests it
+#                 adds are taken (the rest of those conflicts belong to later
+#                 commits). One line adapted: Pollis edit 2 below.
 #
-# One Pollis edit on top, marked `POLLIS (#2337)` in src/extensions/mod.rs:
+# Upstream commits the checker flags that this copy deliberately does NOT
+# carry are listed, each with its reason, under `reviewedCommits` in
+# patches/openmls-upstream-baseline.json.
+#
+# Two Pollis edits on top.
+# 1. Marked `POLLIS (#2337)` in src/extensions/mod.rs:
 #   The four `is_valid_in_*` extension-context validators tolerate GREASE
 #   extension types exactly as they tolerate unknown ones.
 #   Why: 5 checks an extension's type against its context while DECODING,
@@ -43,10 +53,18 @@
 #   5 alone would start rejecting GREASE extensions that the shipped clients
 #   accept (they reached the validators as `Unknown` before). Without this,
 #   upstream's own tree-operations KAT fails.
+# 2. Marked `POLLIS (#2337 follow-up)` in
+#   src/group/mls_group/commit_builder.rs: 8's builder-side check reads a new
+#   signer's key from `new_signer` itself.
+#   Why: upstream folds a new signer's credential into the leaf node
+#   parameters before that check (a refactor after our rev); here that
+#   happens only once the path is computed, after it. Without this, 8's own
+#   `commit_with_new_signer_duplicate_signature_key` test fails. Pollis never
+#   rotates a leaf's signer; the receiving side needs no adaptation.
 #
 # Provenance: src/ and README.md are byte-identical to `openmls/src` and
 # `openmls/README.md` of the result of applying those commits (CHANGELOG
-# conflicts resolved as ours) plus the Pollis edit.
+# conflicts resolved as ours) plus the Pollis edits.
 # To verify:
 #   git clone https://github.com/openmls/openmls && cd openmls
 #   git checkout -b check 34222ef632c87df58baaa7614c8a72ac235c5f07
@@ -57,8 +75,9 @@
 #   git cherry-pick 1f97f9db4   # conflict in CHANGELOG.md only: keep ours
 #   git cherry-pick -m 1 977ddb7a1  # CHANGELOG: ours; test file: see 6 above
 #   git cherry-pick -m 1 52f7fb328   # same-as: 60c7dbb0c (its main counterpart)
+#   git cherry-pick 94bf73a5e   # test-file conflicts: ours + the tests it adds
 #   diff -r openmls/src <pollis>/patches/openmls/src
-#   # the only difference is the POLLIS (#2337) edit in extensions/mod.rs
+#   # the only differences are the two POLLIS edits
 # Upstream's own tests for these fixes (openmls/tests/*, and the unit tests in
 # src/) pass on that tree; Pollis's regression tests are in
 # pollis-core/src/commands/mls/tests_upstream_fixes.rs.

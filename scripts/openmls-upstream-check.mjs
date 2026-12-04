@@ -23,7 +23,8 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const UPSTREAM = "https://github.com/openmls/openmls";
 
 // Each in-tree copy and the upstream directory it was taken from (#1846). The copies differ
-// from upstream only by reviewed dependency ports (each Cargo.toml says which); the baseline
+// from upstream only by reviewed changes (dependency ports, the ML-DSA verifying-key cache,
+// hedged ML-DSA signing #2321; each Cargo.toml says which); the baseline
 // file records, per file, the hashes of the upstream and the local bytes that review covered.
 // Any other difference (a local edit, or a file upstream changed at a new pin) is drift.
 // patches/openmls-sqlite-storage is a stand-in, not a copy, so it is not listed.
@@ -80,6 +81,13 @@ export function carriedFixes(manifest) {
 // Whether upstream commit `sha` (any abbreviation) is one the copy carries.
 export function isCarried(sha, carried) {
   return carried.commits.some((c) => c.startsWith(sha) || sha.startsWith(c));
+}
+
+// The reason recorded for a security-looking upstream commit reviewed and deliberately not
+// carried (the baseline's `reviewedCommits`, full sha -> one line), or undefined.
+export function reviewedReason(sha, reviewedCommits) {
+  const hit = Object.keys(reviewedCommits ?? {}).find((c) => c.startsWith(sha) || sha.startsWith(c));
+  return hit === undefined ? undefined : reviewedCommits[hit];
 }
 
 // Compares one copy's files with upstream's at the pin against the reviewed baseline.
@@ -172,7 +180,14 @@ async function main() {
   const sha256 = (t) => createHash("sha256").update(t).digest("hex");
   const baselinePath = join(REPO, BASELINE);
   const baseline = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, "utf8")) : { rev: "", copies: {} };
-  const newBaseline = { about: "Reviewed differences between patches/openmls-* and upstream at the pinned rev (#2307). Regenerate with `node scripts/openmls-upstream-check.mjs --update-baseline` after reviewing them.", rev: "", copies: {} };
+  const newBaseline = {
+    about:
+      "Reviewed differences between patches/openmls-* and upstream at the pinned rev (#2307). Regenerate with `node scripts/openmls-upstream-check.mjs --update-baseline` after reviewing them. `reviewedCommits` (hand-written, kept by --update-baseline) lists security-looking upstream commits reviewed and deliberately not carried by patches/openmls, each with its reason.",
+    rev: "",
+    copies: {},
+    reviewedCommits: baseline.reviewedCommits ?? {},
+  };
+  const reviewedCommits = newBaseline.reviewedCommits;
   const jsonOut = args.includes("--json") ? args[args.indexOf("--json") + 1] : undefined;
   const report = [];
   const warnings = [];
@@ -251,11 +266,14 @@ async function main() {
     }
     for (const line of log.slice(0, 200)) {
       const [sha, date, subject] = line.split("\t");
+      const reason = reviewedReason(sha, reviewedCommits);
       const flag = isCarried(sha, carried)
         ? " (carried by patches/openmls)"
-        : isSecurityLooking(subject)
-          ? " **(security-looking)**"
-          : "";
+        : reason !== undefined
+          ? ` (reviewed, not carried: ${reason})`
+          : isSecurityLooking(subject)
+            ? " **(security-looking)**"
+            : "";
       report.push(`- \`${sha}\` ${date} ${subject}${flag}`);
     }
     const copied = COPIES.filter((c) => !c.backport).map((c) => c.upstream);
@@ -265,7 +283,9 @@ async function main() {
     }
     const secCount = log.filter((l) => {
       const [sha, , subject] = l.split("\t");
-      return isSecurityLooking(subject ?? "") && !isCarried(sha, carried);
+      return (
+        isSecurityLooking(subject ?? "") && !isCarried(sha, carried) && reviewedReason(sha, reviewedCommits) === undefined
+      );
     }).length;
     if (secCount > 0) {
       action.push(`${secCount} security-looking upstream commit(s) since the pin`);

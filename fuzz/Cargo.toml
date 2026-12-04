@@ -61,6 +61,18 @@ serde = "1"
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
+# The differential PQ targets (pq_mldsa_diff, pq_mlkem_diff). The RustCrypto
+# crates are pinned to the versions in the ROOT Cargo.lock (this crate has no
+# committed lockfile), and scripts/fuzz-check.sh refuses to run if the pins
+# drift from it. libcrux-ml-dsa / libcrux-ml-kem are the independent second
+# implementation: Cryspen's, written separately (formally verified in part),
+# pure Rust, and linked here only, never into a product.
+ml-dsa = { version = "=0.1.1", default-features = false, features = ["alloc", "rand_core"] }
+ml-kem = { version = "=0.3.2", default-features = false, features = ["alloc"] }
+rand_core = "0.10"
+libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["std", "mldsa44"] }
+libcrux-ml-kem = { version = "=0.0.12", default-features = false, features = ["std", "mlkem768"] }
+
 # Depend on pollis-core with default features OFF so the fuzz crate does not drag
 # in the Tauri/native/media stack — pollis-core builds headless without them, and
 # the pure fns we fuzz have no native dependencies.
@@ -181,6 +193,20 @@ bench = false
 [[bin]]
 name = "seed_handover"
 path = "fuzz_targets/seed_handover.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pq_mldsa_diff"
+path = "fuzz_targets/pq_mldsa_diff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pq_mlkem_diff"
+path = "fuzz_targets/pq_mlkem_diff.rs"
 test = false
 doc = false
 bench = false

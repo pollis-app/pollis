@@ -9,7 +9,7 @@
 //! then refuses any payload that is not canonical.
 
 use base64::Engine as _;
-use ml_dsa::{EncodedSignature, EncodedVerifyingKey, MlDsa44, Signature, Signer as _, SigningKey, Verifier as _, VerifyingKey};
+use ml_dsa::{EncodedSignature, EncodedVerifyingKey, MlDsa44, Signature, SigningKey, Verifier as _, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
 /// Domain separation for the approval signature.
@@ -88,7 +88,7 @@ pub(crate) fn signed_message_in(domain: &[u8], payload: &[u8]) -> Vec<u8> {
 /// Sign `payload` under `domain` and encode it as a [`SignedHostApproval`]-shaped
 /// wire record (`{payload, signature}`, base64 inside and out).
 pub(crate) fn sign_payload(domain: &[u8], payload: &[u8], device_key: &SigningKey<MlDsa44>) -> String {
-    let sig = device_key.sign(&signed_message_in(domain, payload)).encode().to_vec();
+    let sig = crate::mldsa::sign(device_key, &signed_message_in(domain, payload)).encode().to_vec();
     let wire = SignedHostApproval {
         payload: b64().encode(payload),
         signature: b64().encode(sig),
@@ -147,7 +147,7 @@ pub fn verify_signature_in(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ml_dsa::Keypair as _;
+    use ml_dsa::{Keypair as _, Signer as _};
 
     fn approval() -> HostApproval {
         HostApproval {

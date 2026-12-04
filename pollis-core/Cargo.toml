@@ -154,7 +154,9 @@ ed25519-dalek = { version = "2.1", features = ["rand_core"] }
 # in #668. `ed25519-dalek` stays for the classic MLS suite's leaf keys and the
 # DS request-auth device key, both of which remain Ed25519 until #669.
 # `zeroize`: a cached expanded signing key (#2159) is wiped when dropped.
-ml-dsa = { version = "0.1", default-features = false, features = ["alloc", "zeroize"] }
+# `getrandom`: hedged signing draws its per-signature randomness from the OS
+# (`src/mldsa.rs`); the MLS crates already enable it through ml-dsa's defaults.
+ml-dsa = { version = "0.1", default-features = false, features = ["alloc", "zeroize", "getrandom"] }
 hkdf = "0.12"
 # History transfer's hybrid key agreement (#1735): ML-KEM-768 + X25519 combined
 # through HKDF. Already in the lock (openmls's HPKE backend); no RNG needed from

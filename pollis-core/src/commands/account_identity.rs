@@ -10,7 +10,7 @@ use aes_gcm::aead::generic_array::GenericArray;
 use aes_gcm::aead::Aead;
 use aes_gcm::{Aes256Gcm, KeyInit};
 use hkdf::Hkdf;
-use ml_dsa::{Keypair, MlDsa44, Signer, SigningKey};
+use ml_dsa::{Keypair, MlDsa44, SigningKey};
 use rand::rngs::OsRng;
 use rand::RngCore;
 use sha2::Sha256;
@@ -613,12 +613,13 @@ pub async fn sign_device_cert(
         identity_version,
         issued_at,
     )?;
-    Ok(signing_key.sign(&payload).encode().to_vec())
+    Ok(crate::mldsa::sign(&signing_key, &payload).encode().to_vec())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ml_dsa::Signer as _;
 
     #[test]
     fn secret_key_roundtrip_format() {
