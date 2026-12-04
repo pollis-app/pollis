@@ -28,6 +28,16 @@ db-urls = ["https://github.com/rustsec/advisory-db"]
 # unsoundness). Everything below has NO patched release reachable from our
 # pinned graph; each entry states why it is non-exploitable or unavoidable.
 # Every ignore is a specific RUSTSEC id — never a blanket suppression.
+#
+# `cargo audit` (which reads Cargo.lock, not the resolved graph) also reports
+# `crypto-bigint` 0.5.5, `libcrux-kem` 0.0.9 and `libcrux-hmac-drbg` 0.0.1.
+# None of them is compiled into anything: the lockfile records every optional
+# dependency of the pinned openmls workspace (`openmls_test` ->
+# `openmls_libcrux_crypto` -> `hpke-rs-libcrux` 0.7; `k256` -> `elliptic-curve`
+# 0.13), whether or not a feature enables it, and Pollis enables none of them.
+# `cargo update` cannot drop them while the openmls pin stays; they go when the
+# pin moves. This gate resolves the graph with all features and does not see
+# them, which is correct (#2305).
 ignore = [
     # --- Vulnerabilities with no reachable fix (transitive, upstream-pinned) ---
 

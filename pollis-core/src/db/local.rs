@@ -2,8 +2,8 @@ use rusqlite::{Connection, OptionalExtension};
 use crate::db::search_text::SEARCH_TEXT_VERSION;
 use crate::error::{Error, Result};
 
-// Windows links `sqlcipher` from `pollis-sqlcipher` (#992); naming the crate is what puts its rlib on the link line.
-#[cfg(target_os = "windows")]
+// Windows (#992) and Android (#2305) link `sqlcipher` from `pollis-sqlcipher`; naming the crate is what puts its rlib on the link line.
+#[cfg(any(target_os = "windows", target_os = "android"))]
 use pollis_sqlcipher as _;
 
 // Bump on an incompatible shape or encryption change. A mismatch DELETES the DB (MLS state + history): last resort.
@@ -1347,10 +1347,10 @@ mod tests {
     /// It answers only once the connection is keyed.
     #[test]
     fn the_crypto_provider_is_the_one_this_platform_documents() {
-        let expected = if cfg!(target_os = "windows") {
+        let expected = if cfg!(any(target_os = "windows", target_os = "android")) {
             // `pollis-sqlcipher` (LibTomCrypt build over RustCrypto) reports upstream's name.
             "libtomcrypt"
-        } else if cfg!(target_os = "macos") {
+        } else if cfg!(any(target_os = "macos", target_os = "ios")) {
             "commoncrypto"
         } else {
             "openssl"
