@@ -7,7 +7,12 @@ const pkg = require("./package.json");
 // OTA updates (#1250): on only with POLLIS_OTA=production, and then only with the code-signing certificate.
 const OTA_CHANNEL = "production";
 const OTA_UPDATE_URL = "https://api.pollis.com/updates/api/manifest";
-const OTA_CERT_PATH = "./store/ota-code-signing.pem";
+// #2306: the build embeds the newest key in store/ota-signing-keys.json (its certificate and key id);
+// binaries built earlier keep the key they embedded, which the OTA pipeline picks per runtime version.
+const OTA_KEYS = require("./store/ota-signing-keys.json").keys;
+const OTA_KEY = OTA_KEYS[OTA_KEYS.length - 1];
+const OTA_CERT_PATH = `./store/${OTA_KEY.certificate}`;
+const OTA_KEY_ID = OTA_KEY.keyid;
 const OTA_PROD_DS = "https://api.pollis.com";
 // Every install sends the same value: nothing in a request identifies one.
 const OTA_NEUTRAL_CLIENT_ID = "00000000-0000-0000-0000-000000000000";
@@ -50,7 +55,7 @@ function updatesConfigFor(env, certExists) {
     fallbackToCacheTimeout: 0,
     enableBsdiffPatchSupport: false,
     codeSigningCertificate: OTA_CERT_PATH,
-    codeSigningMetadata: { keyid: "main", alg: "rsa-v1_5-sha256" },
+    codeSigningMetadata: { keyid: OTA_KEY_ID, alg: "rsa-v1_5-sha256" },
     requestHeaders: {
       "expo-channel-name": OTA_CHANNEL,
       // Overwrites expo-updates' per-install UUID (requestHeaders apply last on both platforms).
@@ -145,4 +150,4 @@ module.exports.updatesConfigFor = updatesConfigFor;
 module.exports.assertMediaEnv = assertMediaEnv;
 module.exports.installChannelFor = installChannelFor;
 module.exports.INSTALL_CHANNELS = INSTALL_CHANNELS;
-module.exports.OTA = { OTA_CHANNEL, OTA_UPDATE_URL, OTA_CERT_PATH, OTA_PROD_DS, OTA_NEUTRAL_CLIENT_ID };
+module.exports.OTA = { OTA_CHANNEL, OTA_UPDATE_URL, OTA_CERT_PATH, OTA_KEY_ID, OTA_PROD_DS, OTA_NEUTRAL_CLIENT_ID };

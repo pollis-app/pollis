@@ -11,6 +11,7 @@ pub mod backoff;
 pub mod circuit;
 pub mod client;
 pub mod config;
+pub mod envelope;
 pub mod health;
 pub mod http;
 pub mod nexthop;

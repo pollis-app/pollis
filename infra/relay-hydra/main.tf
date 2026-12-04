@@ -72,6 +72,7 @@ module "relay_region_us_east_1" {
   health_port         = var.health_port
   relay_allowlist     = var.relay_allowlist
   directory_key_b64   = var.relay_directory_key_b64
+  directory_mldsa_key_b64 = var.relay_directory_mldsa_key_b64
   revocation_url      = module.directory.revocation_url
   directory_url       = module.directory.directory_url
   identity_key_param  = local.identity_key_param
@@ -97,6 +98,7 @@ module "relay_region_us_east_2" {
   health_port         = var.health_port
   relay_allowlist     = var.relay_allowlist
   directory_key_b64   = var.relay_directory_key_b64
+  directory_mldsa_key_b64 = var.relay_directory_mldsa_key_b64
   revocation_url      = module.directory.revocation_url
   directory_url       = module.directory.directory_url
   identity_key_param  = local.identity_key_param
@@ -125,6 +127,7 @@ module "relay_region_us_west_1" {
   health_port         = var.health_port
   relay_allowlist     = var.relay_allowlist
   directory_key_b64   = var.relay_directory_key_b64
+  directory_mldsa_key_b64 = var.relay_directory_mldsa_key_b64
   revocation_url      = module.directory.revocation_url
   directory_url       = module.directory.directory_url
   identity_key_param  = local.identity_key_param
@@ -150,6 +153,7 @@ module "relay_region_us_west_2" {
   health_port         = var.health_port
   relay_allowlist     = var.relay_allowlist
   directory_key_b64   = var.relay_directory_key_b64
+  directory_mldsa_key_b64 = var.relay_directory_mldsa_key_b64
   revocation_url      = module.directory.revocation_url
   directory_url       = module.directory.directory_url
   identity_key_param  = local.identity_key_param
@@ -215,6 +219,7 @@ module "reconciler" {
   revocations_param        = local.revocations_param
   revocations_param_arn    = local.revocations_param_arn
   signing_key_param        = local.signing_key_param
+  mldsa_signing_key_param  = local.mldsa_signing_key_param
   identity_cert_param      = local.identity_cert_param
   secret_param_arns        = local.secret_param_arns
 

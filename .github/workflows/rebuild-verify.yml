@@ -29,7 +29,8 @@ name: Rebuild & Verify (independent reproducer)
 # THE RECIPE — the client bakes its build inputs via `option_env!` at compile
 # time (pollis-core/src/config.rs). Since #987 that recipe is: R2_S3_ENDPOINT,
 # R2_PUBLIC_URL, LIVEKIT_URL, POLLIS_DELIVERY_URL,
-# POLLIS_OVERLAY_DIRECTORY_URL, POLLIS_OVERLAY_DIRECTORY_KEY — and every one of
+# POLLIS_OVERLAY_DIRECTORY_URL, POLLIS_OVERLAY_DIRECTORY_KEY,
+# POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY (#2308) — and every one of
 # them is PUBLISHABLE. The #506 secrets-broker cutover had already taken the R2
 # and LiveKit credentials out; #987 took the last secret-shaped entries, the
 # database URLs and tokens, by removing the client's database access entirely.
@@ -531,11 +532,13 @@ jobs:
           # was live; scripts/check-build-recipe.py now fails CI on that drift.
           POLLIS_OVERLAY_DIRECTORY_URL: ${{ vars.POLLIS_OVERLAY_DIRECTORY_URL }}
           POLLIS_OVERLAY_DIRECTORY_KEY: ${{ vars.POLLIS_OVERLAY_DIRECTORY_KEY }}
+          POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY: ${{ vars.POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY }}
         run: |
           set -euo pipefail
           for key in R2_S3_ENDPOINT R2_PUBLIC_URL LIVEKIT_URL \
                      POLLIS_DELIVERY_URL \
-                     POLLIS_OVERLAY_DIRECTORY_URL POLLIS_OVERLAY_DIRECTORY_KEY; do
+                     POLLIS_OVERLAY_DIRECTORY_URL POLLIS_OVERLAY_DIRECTORY_KEY \
+                     POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY; do
             if [ -n "${!key}" ]; then
               echo "${key}=${!key}" >> "$GITHUB_ENV"
             fi

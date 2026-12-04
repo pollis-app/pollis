@@ -4,6 +4,10 @@
       "subject": "O seu código de início de sessão no Pollis",
       "body": "O seu código de verificação é: {{code}}\n\nEste código expira dentro de 10 minutos."
     },
+    "changeNew": {
+      "subject": "Confirme o seu novo endereço de email para o Pollis",
+      "body": "Alguém pediu para mudar uma conta Pollis para este endereço de email.\n\nPara confirmar, introduza este código no Pollis: {{code}}\n\nExpira dentro de 10 minutos.\n\nSe não fez este pedido, ignore este email: nenhuma conta passa para este endereço sem o código."
+    },
     "changeChallenge": {
       "subject": "Confirme a alteração do email da sua conta Pollis",
       "body": "Alguém pediu para mudar o endereço de email da sua conta Pollis deste para outro.\n\nPara aprovar a alteração, introduza este código no Pollis: {{code}}\n\nExpira dentro de 10 minutos.\n\nSe não fez este pedido, NÃO introduza o código. Alguém tem acesso a um dos seus dispositivos: revogue esse dispositivo nas Definições de um dispositivo que ainda controle e contacte support@pollis.com."
