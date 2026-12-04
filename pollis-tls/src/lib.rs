@@ -228,11 +228,14 @@ pub fn server_config_builder_with_versions(
 pub fn webpki_client_config() -> Arc<ClientConfig> {
     static CONFIG: OnceLock<Arc<ClientConfig>> = OnceLock::new();
     CONFIG
-        .get_or_init(|| {
-            let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-            Arc::new(client_config_builder().with_root_certificates(roots).with_no_client_auth())
-        })
+        .get_or_init(|| Arc::new(client_config_builder().with_root_certificates(webpki_roots()).with_no_client_auth()))
         .clone()
+}
+
+/// Mozilla's root set (`webpki-roots`): the trust anchors reqwest's `rustls-tls` compiles in,
+/// for a client that builds its own config, e.g. the HTTP/3 transport (#2357).
+pub fn webpki_roots() -> rustls::RootCertStore {
+    rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned())
 }
 
 /// Install [`provider`] as the process-default rustls provider. Idempotent and

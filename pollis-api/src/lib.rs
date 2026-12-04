@@ -77,6 +77,12 @@ pub trait DsRequest: serde::Serialize {
 
     /// Whether resending is safe (RFC 9110 §9.2.2), allowing a retry after an ambiguous connection failure (#1497).
     const IDEMPOTENT: bool = false;
+
+    /// Whether this is a pure read (RFC 9110 §9.2.1 "safe"): it changes nothing on the DS, not
+    /// even a counter or an audit row. Only these may ride QUIC 0-RTT early data, which an on-path
+    /// attacker can replay (#2357); every write waits for the full handshake. Implies
+    /// [`Self::IDEMPOTENT`].
+    const READ: bool = false;
 }
 
 /// Who is expected to call an endpoint (#925).
@@ -119,6 +125,8 @@ pub struct Endpoint {
     pub path: &'static str,
     pub type_name: &'static str,
     pub audience: Audience,
+    /// [`DsRequest::READ`] for this row (#2357).
+    pub read: bool,
 }
 
 /// Declare the endpoint table once: the `DsRequest` impls, the [`ClientRequest`]
@@ -131,6 +139,7 @@ macro_rules! endpoints {
                 const PATH: &'static str = $path;
                 type Response = $resp;
                 $(const IDEMPOTENT: bool = endpoints!(@idempotent $idem);)?
+                $(const READ: bool = endpoints!(@read $idem);)?
             }
 
             endpoints!(@client_impl $aud $ty);
@@ -142,12 +151,19 @@ macro_rules! endpoints {
                 path: $path,
                 type_name: stringify!($ty),
                 audience: $crate::Audience::$aud,
+                read: endpoints!(@is_read $($idem)?),
             }),*
         ];
     };
 
-    // The only flag a row may carry; any other word is a compile error.
+    // The only flags a row may carry; any other word is a compile error. `read` (#2357) is a
+    // pure read, so it is idempotent too.
     (@idempotent idempotent) => { true };
+    (@idempotent read) => { true };
+    (@read idempotent) => { false };
+    (@read read) => { true };
+    (@is_read) => { false };
+    (@is_read $flag:ident) => { endpoints!(@read $flag) };
 
     // `Client` rows — and only those — get the marker trait `ds_post` requires.
     (@client_impl Client $ty:ty) => { impl $crate::ClientRequest for $ty {} };
@@ -162,8 +178,8 @@ endpoints! {
     Client   writes::AckBody                    => "/v1/welcomes/ack",                   writes::WelcomesUpdated;
     Client   writes::ResetBody                  => "/v1/welcomes/reset",                 writes::WelcomesUpdated;
     Client   writes::PurgeBody                  => "/v1/welcomes/purge",                 writes::WelcomesPurged;
-    Client   reads::FetchWelcomesBody           => "/v1/welcomes/fetch",                 reads::FetchWelcomesResponse;
-    Client   reads::ConversationStateBody       => "/v1/mls/conversation-state",         reads::ConversationStateResponse;
+    Client   reads::FetchWelcomesBody           => "/v1/welcomes/fetch",                 reads::FetchWelcomesResponse, read;
+    Client   reads::ConversationStateBody       => "/v1/mls/conversation-state",         reads::ConversationStateResponse, read;
     Operator writes::ResubmitBody               => "/v1/welcomes/resubmit",              StatusOk;
 
     Client   messages::SendMessageBody          => "/v1/messages/send",                  StatusOk;
@@ -208,15 +224,15 @@ endpoints! {
     Client   pins::UpsertPinKeystateBody        => "/v1/pins/keystate",                  pins::PinKeystateUpserted;
     Client   pins::PinMessageBody               => "/v1/pins/pin",                       StatusOk;
     Client   pins::UnpinMessageBody             => "/v1/pins/unpin",                     StatusOk;
-    Client   pins::PinKeystateBody              => "/v1/read/pin-keystate",              pins::PinKeystateResponse;
-    Client   pins::ListPinsBody                 => "/v1/read/pins",                      pins::ListPinsResponse;
+    Client   pins::PinKeystateBody              => "/v1/read/pin-keystate",              pins::PinKeystateResponse, read;
+    Client   pins::ListPinsBody                 => "/v1/read/pins",                      pins::ListPinsResponse, read;
 
     Client   file_keys::UpsertFileKeystateBody  => "/v1/file-keys/keystate",             file_keys::FileKeystateUpserted;
-    Client   file_keys::FileKeystateBody        => "/v1/read/file-keystate",             file_keys::FileKeystateResponse;
+    Client   file_keys::FileKeystateBody        => "/v1/read/file-keystate",             file_keys::FileKeystateResponse, read;
 
     Client   vault::SaveVaultMessageBody        => "/v1/vault/save",                     StatusOk, idempotent;
     Client   vault::DeleteVaultMessageBody      => "/v1/vault/delete",                   StatusOk, idempotent;
-    Client   vault::VaultMessagesBody           => "/v1/read/vault",                     vault::VaultMessagesResponse;
+    Client   vault::VaultMessagesBody           => "/v1/read/vault",                     vault::VaultMessagesResponse, read;
 
     Client   emoji::CreateEmojiBody             => "/v1/emoji/create",                   StatusOk;
     Client   emoji::RemoveEmojiBody             => "/v1/emoji/remove",                   StatusOk;
@@ -237,12 +253,12 @@ endpoints! {
     Client   profile::SaveReadCursorsBody       => "/v1/read-cursors/save",              StatusOk;
 
     Client   profile::SetChannelMuteBody        => "/v1/channel-mutes/set",              StatusOk;
-    Client   profile::ChannelMutesBody          => "/v1/read/channel-mutes",             profile::ChannelMutesResponse;
+    Client   profile::ChannelMutesBody          => "/v1/read/channel-mutes",             profile::ChannelMutesResponse, read;
 
     Client   profile::SetGroupAliasBody         => "/v1/group-aliases/set",              StatusOk;
     Client   profile::ResetGroupAliasBody       => "/v1/group-aliases/reset",            StatusOk;
-    Client   profile::GroupAliasesBody          => "/v1/read/group-aliases",             profile::GroupAliasesResponse;
-    Client   profile::MyAliasesBody             => "/v1/read/my-aliases",                profile::MyAliasesResponse;
+    Client   profile::GroupAliasesBody          => "/v1/read/group-aliases",             profile::GroupAliasesResponse, read;
+    Client   profile::MyAliasesBody             => "/v1/read/my-aliases",                profile::MyAliasesResponse, read;
 
     Client   devices::PublishKeyPackagesBody    => "/v1/key-packages",                   StatusOk;
     Client   devices::ClaimKeyPackageBody       => "/v1/key-packages/claim",             devices::ClaimKeyPackageResponse;
@@ -300,28 +316,28 @@ endpoints! {
 
     // All POST: the signature does not cover a query string (#681).
     Client   directory::CatchUpBody              => "/v1/conversations/catch-up",         directory::CatchUpResponse;
-    Client   directory::MessageLookupBody        => "/v1/messages/lookup",                directory::MessageLookupResponse;
-    Client   directory::DirectoryBootstrapBody   => "/v1/directory/bootstrap",            directory::DirectoryBootstrapResponse;
-    Client   directory::DirectoryGroupBody       => "/v1/directory/group",                directory::DirectoryGroupResponse;
-    Client   directory::DirectoryMembersBody     => "/v1/directory/members",              directory::DirectoryMembersResponse;
+    Client   directory::MessageLookupBody        => "/v1/messages/lookup",                directory::MessageLookupResponse, read;
+    Client   directory::DirectoryBootstrapBody   => "/v1/directory/bootstrap",            directory::DirectoryBootstrapResponse, read;
+    Client   directory::DirectoryGroupBody       => "/v1/directory/group",                directory::DirectoryGroupResponse, read;
+    Client   directory::DirectoryMembersBody     => "/v1/directory/members",              directory::DirectoryMembersResponse, read;
     Client   directory::DirectoryUsersBody       => "/v1/directory/users",                directory::DirectoryUsersResponse;
-    Client   directory::GroupBySlugBody          => "/v1/directory/group-by-slug",        directory::GroupBySlugResponse;
-    Client   directory::DirectoryConversationsBody => "/v1/directory/conversations",      directory::DirectoryConversationsResponse;
+    Client   directory::GroupBySlugBody          => "/v1/directory/group-by-slug",        directory::GroupBySlugResponse, read;
+    Client   directory::DirectoryConversationsBody => "/v1/directory/conversations",      directory::DirectoryConversationsResponse, read;
 
-    Client   account_reads::AccountKeysBody      => "/v1/read/account-keys",              account_reads::AccountKeysResponse;
-    Client   account_reads::DevicesBody          => "/v1/read/devices",                   account_reads::DevicesResponse;
-    Client   account_reads::KeyPackagesBody      => "/v1/read/key-packages",              account_reads::KeyPackagesResponse;
-    Client   account_reads::RegisteredDevicesBody => "/v1/read/registered-devices",       account_reads::RegisteredDevicesResponse;
-    Client   account_reads::RosterIdentitiesBody => "/v1/read/roster-identities",        account_reads::RosterIdentitiesResponse;
-    Client   account_reads::EnrollmentRequestBody => "/v1/read/enrollment",               account_reads::EnrollmentRequestResponse;
-    Client   account_reads::PendingEnrollmentsBody => "/v1/read/pending-enrollments",     account_reads::PendingEnrollmentsResponse;
+    Client   account_reads::AccountKeysBody      => "/v1/read/account-keys",              account_reads::AccountKeysResponse, read;
+    Client   account_reads::DevicesBody          => "/v1/read/devices",                   account_reads::DevicesResponse, read;
+    Client   account_reads::KeyPackagesBody      => "/v1/read/key-packages",              account_reads::KeyPackagesResponse, read;
+    Client   account_reads::RegisteredDevicesBody => "/v1/read/registered-devices",       account_reads::RegisteredDevicesResponse, read;
+    Client   account_reads::RosterIdentitiesBody => "/v1/read/roster-identities",        account_reads::RosterIdentitiesResponse, read;
+    Client   account_reads::EnrollmentRequestBody => "/v1/read/enrollment",               account_reads::EnrollmentRequestResponse, read;
+    Client   account_reads::PendingEnrollmentsBody => "/v1/read/pending-enrollments",     account_reads::PendingEnrollmentsResponse, read;
     Client   account_reads::RecoveryBlobBody     => "/v1/read/recovery-blob",             account_reads::RecoveryBlobResponse;
-    Client   account_reads::AccountStatusBody    => "/v1/read/account-status",            account_reads::AccountStatusResponse;
+    Client   account_reads::AccountStatusBody    => "/v1/read/account-status",            account_reads::AccountStatusResponse, read;
     Client   account_reads::AccountProbeBody     => "/v1/auth/account-probe",             account_reads::AccountProbeResponse;
-    Client   account_reads::SecurityEventsBody   => "/v1/read/security-events",           account_reads::SecurityEventsResponse;
-    Client   account_reads::EmojiReadBody        => "/v1/read/emoji",                     account_reads::EmojiReadResponse;
-    Client   account_reads::ObjectExistsBody     => "/v1/read/objects",                   account_reads::ObjectExistsResponse;
-    Client   account_reads::ReadCursorsBody      => "/v1/read/read-cursors",             account_reads::ReadCursorsResponse;
+    Client   account_reads::SecurityEventsBody   => "/v1/read/security-events",           account_reads::SecurityEventsResponse, read;
+    Client   account_reads::EmojiReadBody        => "/v1/read/emoji",                     account_reads::EmojiReadResponse, read;
+    Client   account_reads::ObjectExistsBody     => "/v1/read/objects",                   account_reads::ObjectExistsResponse, read;
+    Client   account_reads::ReadCursorsBody      => "/v1/read/read-cursors",             account_reads::ReadCursorsResponse, read;
 
     // #1182: bots — pairing, creation, host approval, deletion, trigger claims.
     Client   bots::BotPairingRequestBody        => "/v1/bots/pairing/request",           bots::BotPairingRequestResponse;
@@ -329,7 +345,7 @@ endpoints! {
     Client   bots::BotPairingStatusBody         => "/v1/bots/pairing/status",            bots::BotPairingStatus;
     Client   bots::CreateBotBody                => "/v1/bots/create",                    bots::BotCreated;
     Client   bots::DeleteBotBody                => "/v1/bots/delete",                    StatusOk;
-    Client   bots::ListBotsBody                 => "/v1/read/bots",                      bots::ListBotsResponse;
+    Client   bots::ListBotsBody                 => "/v1/read/bots",                      bots::ListBotsResponse, read;
     Client   bots::ApproveBotHostBody           => "/v1/bots/hosts/approve",             StatusOk;
     Client   bots::PendingBotHostsBody          => "/v1/bots/hosts/pending",             bots::PendingBotHostsResponse;
     Client   bots::WrapBotHostBody              => "/v1/bots/hosts/wrap",                StatusOk;
@@ -339,7 +355,7 @@ endpoints! {
     Client   bots::AppStateCommitBody           => "/v1/bots/app-state/commit",          bots::AppStateCommitResponse, idempotent;
     // #2005: App approvals and the runtime's report.
     Client   bot_apps::ApproveBotAppBody        => "/v1/bots/app/approve",               bot_apps::ApproveBotAppResponse;
-    Client   bot_apps::BotAppsReadBody          => "/v1/read/bot-apps",                  bot_apps::BotAppsReadResponse;
+    Client   bot_apps::BotAppsReadBody          => "/v1/read/bot-apps",                  bot_apps::BotAppsReadResponse, read;
     Client   bot_apps::BotAppReportBody         => "/v1/bots/app/report",                StatusOk, idempotent;
 }
 
@@ -678,6 +694,37 @@ mod tests {
             },
             r#"{"user_id":"u","username":"alice","is_new_account":false,"has_identity":true,"session_token":"s","session_expires_at":42,"account_id_pub":"AQID"}"#,
         );
+    }
+
+    /// Only pure reads may ride QUIC 0-RTT (#2357): every `read` row is idempotent and is one
+    /// of the DS's read paths, and the writes hiding among the reads stay off the list.
+    #[test]
+    fn only_pure_reads_are_marked_read() {
+        let reads: Vec<&str> = ENDPOINTS.iter().filter(|e| e.read).map(|e| e.path).collect();
+        assert!(reads.len() > 20, "{reads:?}");
+        for path in &reads {
+            assert!(
+                path.starts_with("/v1/read/")
+                    || path.starts_with("/v1/directory/")
+                    || ["/v1/welcomes/fetch", "/v1/mls/conversation-state", "/v1/messages/lookup"].contains(path),
+                "{path} is marked read but is not a DS read path"
+            );
+        }
+        // Each of these writes something: an audit row, a lookup budget, the delivery cursors.
+        for write in [
+            "/v1/read/recovery-blob",
+            "/v1/directory/users",
+            "/v1/conversations/catch-up",
+            "/v1/push/fetch",
+            "/v1/messages/send",
+        ] {
+            assert!(!reads.contains(&write), "{write} must not be sent as 0-RTT early data");
+        }
+        const {
+            assert!(directory::DirectoryBootstrapBody::READ && directory::DirectoryBootstrapBody::IDEMPOTENT);
+            assert!(!broker::R2PresignBody::READ && broker::R2PresignBody::IDEMPOTENT);
+            assert!(!messages::SendMessageBody::READ && !messages::SendMessageBody::IDEMPOTENT);
+        }
     }
 
     /// `{"status":"ok"}` is a fixed literal, not a free-form string.

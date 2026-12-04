@@ -1640,10 +1640,15 @@ pub(crate) async fn r2_get_url(
     url: &PresignedUrl,
     max_bytes: u64,
 ) -> Result<Option<Vec<u8>>> {
-    let mut resp = crate::net::overlay::http_client(overlay)
-        .get(url.as_str())
-        .send()
-        .await?;
+    // HTTP/3 when the media host advertises it (#2357); a GET is a read, so it may ride 0-RTT.
+    let client = crate::net::overlay::http_client(overlay);
+    let request = client.get(url.as_str()).build()?;
+    let route = crate::net::quic::Route { label: "r2 GET", via_overlay: overlay.is_some(), prior_knowledge: false };
+    let mut resp = crate::net::quic::Transport::global()
+        .execute(&client, request, crate::net::quic::Class::Read, route)
+        .await
+        // `without_url`: the presigned URL is a read credential; keep it out of logs.
+        .map_err(crate::net::quic::SendError::without_url)?;
     if !resp.status().is_success() {
         let status = resp.status();
         let body = error_snippet(resp).await;

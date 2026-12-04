@@ -12,12 +12,12 @@ use crate::shim::OverlayHandle;
 /// How long to wait for a connection to be established.
 ///
 /// `reqwest` defaults to **no timeout**, and a stall on the shared pool spreads.
-const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+pub const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// How long a single read may stall before the transfer is abandoned.
 ///
 /// An inactivity deadline, not a total one: the same client fetches 100 MiB attachments.
-const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+pub const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 static DIRECT_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 // Keyed by socks_addr, which survives a Prefer/Strict flip.

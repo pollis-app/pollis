@@ -36,6 +36,11 @@ pub fn enable() {
     ENABLED.store(true, Ordering::Relaxed);
 }
 
+/// Whether the host turned the `[perf]` lines on; the HTTP/3 transport's `[net]` lines follow it (#2357).
+pub(crate) fn enabled() -> bool {
+    ENABLED.load(Ordering::Relaxed)
+}
+
 /// One DS request made by the current command, if it is being measured.
 pub(crate) fn note_ds_request() {
     let _ = DS_REQUESTS.try_with(|n| n.fetch_add(1, Ordering::Relaxed));
