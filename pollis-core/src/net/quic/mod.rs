@@ -326,7 +326,21 @@ impl Transport {
     }
 
     /// Send `request`: HTTP/3 when the origin speaks it and QUIC gets through here, else `client`.
+    ///
+    /// Boxed: the HTTP/3 path's state machine is large, and every DS call's future (and every
+    /// command future above it) would otherwise carry it inline, overflowing small stacks
+    /// (tests, the mobile bridge's workers). reqwest boxes its own `Pending` for the same reason.
     pub(crate) async fn execute(
+        self: &Arc<Self>,
+        client: &reqwest::Client,
+        request: reqwest::Request,
+        class: Class,
+        route: Route<'_>,
+    ) -> Result<reqwest::Response, SendError> {
+        Box::pin(self.execute_inline(client, request, class, route)).await
+    }
+
+    async fn execute_inline(
         self: &Arc<Self>,
         client: &reqwest::Client,
         request: reqwest::Request,

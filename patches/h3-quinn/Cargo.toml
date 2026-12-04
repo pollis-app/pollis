@@ -71,3 +71,7 @@ version = "0.7.9"
 [dependencies.tracing]
 version = "0.1.40"
 optional = true
+
+# Pollis: upstream declares tokio (io-util) and its lib never names it; kept as upstream ships it.
+[package.metadata.cargo-machete]
+ignored = ["tokio"]

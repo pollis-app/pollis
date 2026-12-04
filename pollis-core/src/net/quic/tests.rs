@@ -316,6 +316,18 @@ async fn an_h3_response_reads_like_a_tcp_one() {
     assert_eq!(super::body::PUMP_PANICS.load(Ordering::SeqCst), 0, "a body pump panicked");
 }
 
+/// Every DS call's future, and every command future above it, embeds this one: it must stay a
+/// pointer-sized box, not the HTTP/3 state machine (which overflowed a TUI test's stack).
+#[test]
+fn the_transport_future_stays_small() {
+    let pki = Pki::new();
+    let r = rig(&pki, None, Duration::from_secs(1));
+    let request = r.client.get("https://localhost/").build().unwrap();
+    let fut = r.transport.execute(&r.client, request, Class::Read, DS);
+    let size = std::mem::size_of_val(&fut);
+    assert!(size <= 512, "Transport::execute's future is {size} bytes");
+}
+
 /// Plain `http://` (the flows suite's in-process DS, a self-hosted dev DS) never tries QUIC.
 #[tokio::test]
 async fn plain_http_stays_on_tcp() {
