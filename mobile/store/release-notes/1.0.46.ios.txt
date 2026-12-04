@@ -1,0 +1,15 @@
+New
+• Choose how long messages stay on this phone, from Forever down to 30 days, in Account → Preferences. Shorter history frees up storage.
+• Text between backticks shows as inline code.
+• Sign-in emails and error messages now appear in your language.
+
+Fixes
+• Requests are faster on slow or patchy connections, and keep going when you switch between Wi-Fi and mobile data.
+• A new reply in a thread always scrolls into view when you are reading the latest one.
+• Unlocking, opening conversations and sending are faster, especially with many chats.
+• The chat list scrolls more smoothly and the app starts faster.
+• Photos and files you have already opened show again without downloading.
+• Signing out stops that account's notifications on this phone.
+• The next account signed in on the same phone gets its notifications.
+• Notifications that cannot load their preview show a translated message.
+• More of the app is translated.
