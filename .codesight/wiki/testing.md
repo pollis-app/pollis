@@ -1205,7 +1205,8 @@ unreported-disables-Tier-1) — a violation is a fuzzer crash.
 
 Since #1537 six stateful and untrusted-input targets sit beside them
 (`mls_delivery`, `decrypt_untrusted`, `framing`, `ds_bodies`, `sealing_order`,
-`outbox`; table in `fuzz/README.md`). They reach pollis-core through the
+`outbox`; table in `fuzz/README.md`; later `history_transfer_chunk`, and
+`seed_handover` for the hybrid account-seed handover, #2314). They reach pollis-core through the
 `fuzzing` feature's `commands::{messages,mls}::fuzz_surface`, which wraps the
 production functions without copying them. `mls_delivery` is the model-based one: real openmls
 groups on pollis-core's provider and decryptor, a model DS with the epoch gate,

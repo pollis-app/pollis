@@ -105,6 +105,8 @@ async fn world() -> World {
         device_id: format!("host-{}", ulid::Ulid::new()),
         device_name: Some("rack-1".into()),
         target: PairingTarget::NewBot { account_id_pub: b64(&[7u8; 1312]) },
+        kem_pub: None,
+        request_id: None,
     };
     let PairingRequestOutcome::Created { request_id, .. } = bots::apply_pairing_request(&c, &request, NOW).await.unwrap()
     else {
