@@ -686,9 +686,20 @@ impl<'a, G: BorrowMut<MlsGroup>> CommitBuilder<'a, LoadedPsks, G> {
         // ValSem102
         // ValSem103
         // ValSem104
-        group
-            .public_group
-            .validate_key_uniqueness(&proposal_queue, None)?;
+        // POLLIS (#2337 follow-up): at our rev a new signer's credential is
+        // folded into `leaf_node_parameters` only when the path is computed,
+        // after this check, so it is read from `new_signer` directly.
+        let path_leaf_signature_key = new_signer
+            .as_ref()
+            .map(|new_signer| &new_signer.credential_with_key)
+            .or(cur_stage.leaf_node_parameters.credential_with_key())
+            .map(|credential_with_key| &credential_with_key.signature_key);
+        group.public_group.validate_key_uniqueness(
+            &proposal_queue,
+            None,
+            &sender,
+            path_leaf_signature_key,
+        )?;
         // ValSem105
         group.public_group.validate_add_proposals(&proposal_queue)?;
         // ValSem106

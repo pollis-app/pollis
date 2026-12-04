@@ -1050,9 +1050,11 @@ code-point churn: that test fails until it is handled as a migration.
 
 **Amended by #2337:** `openmls` itself is now an in-tree copy too (`patches/openmls`): the
 crate at the same rev with upstream's later security-fix commits applied, rather than a move
-to upstream `main` (0.10, with API changes). The fixes change only decoding and tree/ratchet
-bookkeeping, not any encoding or stored-state shape; `patches/openmls/Cargo.toml` lists each
-commit and how to verify the copy, and
+to upstream `main` (0.10, with API changes). The fixes change only decoding, commit
+validation and tree/ratchet bookkeeping, not any encoding or stored-state shape;
+`patches/openmls/Cargo.toml` lists each commit and how to verify the copy (upstream commits
+reviewed and deliberately left out are under `reviewedCommits` in
+`patches/openmls-upstream-baseline.json`), and
 `pollis-core/src/commands/mls/tests_upstream_fixes.rs` holds a regression test per fix plus
 the two-build interop check. The other openmls crates stay on the rev.
 

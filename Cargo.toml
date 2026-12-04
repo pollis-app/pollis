@@ -154,7 +154,7 @@ opt-level = 3
 #
 # `openmls` itself is a Pollis copy of the crate at that rev plus upstream's
 # security fixes (#2337); patches/openmls/Cargo.toml lists every commit applied,
-# the one Pollis edit, and how to verify the copy. The other openmls crates stay
+# the Pollis edits, and how to verify the copy. The other openmls crates stay
 # on the rev.
 [patch.crates-io]
 openmls = { path = "patches/openmls" }
