@@ -27,7 +27,9 @@ cargo-fuzz = true
 # fails. scripts/fuzz-check.sh asserts the revs match before fuzzing so the two
 # pins cannot drift apart silently.
 [patch.crates-io]
-openmls = { git = "https://github.com/openmls/openmls", rev = "34222ef632c87df58baaa7614c8a72ac235c5f07" }
+# The same patched copy the root links (#2337): the fuzzed openmls must be the
+# one that ships.
+openmls = { path = "../patches/openmls" }
 openmls_traits = { git = "https://github.com/openmls/openmls", rev = "34222ef632c87df58baaa7614c8a72ac235c5f07" }
 # These two are Pollis copies of the crates at that same rev, differing only
 # in dependency versions (p256/p384 0.14, hpke-rs 0.8) so elliptic-curve 0.13
@@ -45,6 +47,7 @@ libsql = { path = "../patches/libsql" }
 # pins rusqlite 0.37 and cannot resolve beside pollis-core's 0.43 (#1797).
 [patch."https://github.com/openmls/openmls"]
 openmls_sqlite_storage = { path = "../patches/openmls-sqlite-storage" }
+openmls = { path = "../patches/openmls" }
 # openmls's own crates name these two by git path (its optional test-utils
 # provider), so they are redirected here as well: no build can link the
 # upstream copies, which still carry elliptic-curve 0.13 (#1846).
