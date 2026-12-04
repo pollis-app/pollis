@@ -2,10 +2,11 @@ appId: ${MAESTRO_APP_ID}
 tags:
   - two-client
 ---
-# BOTS (#1182), part 2 of 4 — driven by scripts/maestro-bots.sh. The host
-# finished pairing and the script sent ${ALERT_TEXT} through the bot's webhook
-# (`pollis-bot post`). It shows in #General as the bot's message with the Bot
-# badge, and the member list badges the bot with who manages it.
+# BOTS (#1182), part 4 of 5 — driven by scripts/maestro-bots.sh. The admin
+# approved the alerts App (4c-approve-alerts.yaml) and the script sent
+# ${ALERT_TEXT} through the bot's webhook (`pollis-bot post`). It shows in
+# #General as the bot's message with the Bot badge, and the member list badges
+# the bot with who manages it.
 
 - stopApp
 - launchApp
@@ -26,12 +27,18 @@ tags:
       id: "btn-group-menu"
       text: "${GROUP_NAME}, .*"
     timeout: 30000
-- tapOn: "General"
+# The row reads "General, 1 unread" while something is unread.
+- tapOn: "General(, .*)?"
 - extendedWaitUntil:
     visible: ".*${ALERT_TEXT}.*"
     timeout: 120000
-- assertVisible:
-    id: "message-bot-badge"
+# The badge is decorative to screen readers (Tag); iOS leaves it out of the hierarchy Maestro reads.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "message-bot-badge"
 # The row is one element: its spoken name says who manages the bot.
 - assertVisible: ".*Bot, managed by the admins of ${GROUP_NAME}.*"
 - takeScreenshot: bots-04-alert
@@ -42,7 +49,15 @@ tags:
     id: "row-group-members"
 - extendedWaitUntil:
     visible:
-      id: "badge-bot-.*"
+      id: "row-member-${BOT_ID}"
     timeout: 30000
-- assertVisible: "Managed by the admins of ${GROUP_NAME}"
+# The badge is decorative to screen readers (Tag); iOS leaves it out of the hierarchy Maestro reads.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "badge-bot-${BOT_ID}"
+# On iOS the member row is one element ("<name>, Bot, managed by the admins of <group>").
+- assertVisible: ".*[Mm]anaged by the admins of ${GROUP_NAME}.*"
 - takeScreenshot: bots-05-member-badge

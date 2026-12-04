@@ -2,14 +2,14 @@ appId: ${MAESTRO_APP_ID}
 tags:
   - two-client
 ---
-# BOTS (#1182), part 4 of 4 — driven by scripts/maestro-bots.sh. Revoke the
+# BOTS (#1182), part 5 of 5 — driven by scripts/maestro-bots.sh. Revoke the
 # second host (two taps: the first arms it), leaving one; arm a revoke of the
 # last host and see the "can never run again" warning, then back out; delete
 # the bot (two taps). The Bots page is empty again and the bot is no longer a
 # member.
 
-# After the App parts (4a/4b/5) the app is elsewhere: open the bot from the member list again,
-# as part 3 left it.
+# After the alert (2-alert.yaml) the app is on the member list; from anywhere else, open the bot
+# from the member list again.
 - runFlow:
     when:
       notVisible:
@@ -35,35 +35,41 @@ tags:
             text: "${GROUP_NAME}, .*"
           timeout: 30000
       # As part 2 does: into #General, back to the group, then its members.
-      - tapOn: "General"
+      # The row reads "General, 1 unread" while something is unread.
+      - tapOn: "General(, .*)?"
       - tapOn:
           id: "btn-back"
       - tapOn:
           id: "row-group-members"
       - tapOn:
-          id: "badge-bot-.*"
+          id: "row-member-${BOT_ID}"
 - extendedWaitUntil:
     visible:
       id: "screen-bot"
     timeout: 15000
-# The App section sits above the hosts. The first tap arms the revoke (the button then reads
-# Confirm); the page can still be settling after opening, so arm until it holds.
+# The App section sits above the hosts and loads after the page opens, moving them down: let it
+# load first, then arm once (a re-tap of an armed chip confirms the revoke), wait for the armed
+# state and confirm. Armed, the chip reads Confirm; iOS reads its label, "Tap again to confirm".
+- extendedWaitUntil:
+    visible:
+      id: "section-bot-app"
+    timeout: 30000
 - waitForAnimationToEnd
-- repeat:
-    while:
-      notVisible: "Confirm"
-    times: 3
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: "btn-revoke-bot-host-.*"
-            index: 1
-          direction: DOWN
-      - tapOn:
-          id: "btn-revoke-bot-host-.*"
-          index: 1
-      - waitForAnimationToEnd
-- tapOn: "Confirm"
+- scrollUntilVisible:
+    element:
+      id: "btn-revoke-bot-host-.*"
+      index: 1
+    direction: DOWN
+- tapOn:
+    id: "btn-revoke-bot-host-.*"
+    index: 1
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Confirm|Tap again to confirm"
+    timeout: 10000
+- tapOn:
+    text: "Confirm|Tap again to confirm"
+    retryTapIfNoChange: false
 - extendedWaitUntil:
     notVisible:
       id: "row-bot-host-.*"
@@ -82,6 +88,7 @@ tags:
     direction: DOWN
 - tapOn:
     id: "btn-revoke-bot-host-.*"
+    retryTapIfNoChange: false
 - scrollUntilVisible:
     element:
       id: "text-bot-last-host"
@@ -89,9 +96,9 @@ tags:
 - takeScreenshot: bots-08-last-host-warning
 - tapOn:
     id: "btn-back"
-# The badge sits inside the bot's member row, so tapping it opens the row (the bot's page, for an admin).
+# The bot's member row opens its page, for an admin.
 - tapOn:
-    id: "badge-bot-.*"
+    id: "row-member-${BOT_ID}"
 - extendedWaitUntil:
     visible:
       id: "screen-bot"
@@ -106,7 +113,9 @@ tags:
     direction: DOWN
 - tapOn:
     id: "btn-delete-bot"
-- assertVisible: "Tap again to delete ${BOT_NAME}"
+    retryTapIfNoChange: false
+# iOS reads the row as one label: name, then the hint.
+- assertVisible: "Tap again to delete ${BOT_NAME}.*"
 - tapOn:
     id: "btn-delete-bot"
 - extendedWaitUntil:
@@ -116,7 +125,7 @@ tags:
 # Back on the member list: the bot is gone from the roster.
 - extendedWaitUntil:
     notVisible:
-      id: "badge-bot-.*"
+      id: "row-member-${BOT_ID}"
     timeout: 60000
 - takeScreenshot: bots-09-deleted
 
