@@ -16,7 +16,17 @@
     "serverUnverified": "Seva haikuweza kuthibitisha kifaa hiki. Hakikisha tarehe na saa zimewekwa kiotomatiki, kisha ujaribu tena.",
     "serverRateLimited": "Maombi ni mengi mno. Subiri kidogo, kisha ujaribu tena.",
     "serverUnavailable": "Seva ya Pollis haipatikani kwa sasa. Jaribu tena baada ya muda mfupi.",
-    "serverRefused": "Seva haikukubali ombi hilo. Jaribu tena."
+    "serverRefused": "Seva haikukubali ombi hilo. Jaribu tena.",
+    "emailRequired": "Weka anwani ya barua pepe.",
+    "emailChangeNotRequested": "Mabadiliko haya hayakuombwa kutoka kwenye akaunti hii. Omba msimbo mpya.",
+    "linkCodeNotPollis": "Huo si msimbo wa kuingia wa Pollis.",
+    "linkCodeIncomplete": "Msimbo huo wa kuingia haujakamilika.",
+    "linkCodeDamaged": "Msimbo huo wa kuingia umeharibika.",
+    "linkCodeIsOffer": "Msimbo huo unaonyeshwa na kifaa kinachotaka kuingia. Badala yake uchanganue kwa Pollis kwenye simu yako ambayo tayari umeingia.",
+    "linkCodeIsLink": "Msimbo huo ni wa kuingia kwenye kifaa kipya. Badala yake uweke kwenye kifaa unachoingia.",
+    "linkOfferExpired": "Msimbo huo umeisha muda au tayari umetumiwa. Omba kifaa kingine kionyeshe mpya.",
+    "linkCodeExpired": "Msimbo huo umeisha muda au tayari umetumiwa. Onyesha mpya kwenye kifaa chako kingine.",
+    "linkTooManyAttempts": "Majaribio mengi mno. Subiri dakika moja kisha ujaribu tena."
   },
   "server": {
     "invalidCode": "Msimbo huo si sahihi. Uangalie kisha ujaribu tena.",
@@ -32,5 +42,19 @@
     "emojiShortcodeTaken": "Emoji nyingine katika kikundi hiki tayari inatumia jina hilo.",
     "historyTransferLimit": "Maombi mengi mno ya kunakili historia ya ujumbe. Jaribu tena baadaye.",
     "inviteInvalid": "Mwaliko huu si halali tena. Omba mpya."
+  },
+  "transparency": {
+    "logKeyUntrusted": "Kumbukumbu ya uwazi imetiwa sahihi kwa ufunguo ambao toleo hili haliuamini, kwa hivyo jibu lake haliwezi kutegemewa.",
+    "logKeySetUnattributed": "Kumbukumbu ya uwazi inatumia funguo za sahihi ambazo toleo hili haliwezi kuzihusisha na mzizi wake unaoaminika, kwa hivyo jibu lake haliwezi kutegemewa.",
+    "historyInvalid": "Historia ya funguo iliyochapishwa imeshindwa uthibitisho.",
+    "releaseLogInvalid": "Historia ya matoleo iliyochapishwa imeshindwa uthibitisho.",
+    "selfDifferentKey": "Kumbukumbu inachapisha kwa ajili yako, katika toleo {{version}}, ufunguo tofauti na ulio kwenye kifaa hiki. Huenda mtu analenga akaunti yako.",
+    "selfNewerKey": "Kumbukumbu inachapisha toleo jipya zaidi la ufunguo ({{published}}) kuliko lililo kwenye kifaa hiki ({{local}}). Huenda ufunguo wako ulibadilishwa bila wewe kujua.",
+    "peerKeyAbsent": "Ufunguo ulio nao wa mtu huyu haupo kwenye kumbukumbu iliyochapishwa: seva ilikuonyesha ufunguo ambao haijawahi kuuchapisha.",
+    "buildNotAttested": "Alama ya kidole ya toleo hili haipo kwenye kumbukumbu iliyochapishwa ya {{release}}, kwa hivyo si toleo ambalo Pollis ilitoa hadharani.",
+    "logKeyUnpinned": "Toleo hili haliamini ufunguo wowote wa kumbukumbu ya uwazi, kwa hivyo kumbukumbu haiwezi kukaguliwa.",
+    "logUnreachable": "Imeshindwa kufikia kumbukumbu ya uwazi. Jaribu tena baadaye.",
+    "buildUnreadable": "Imeshindwa kusoma faili za programu ili kuzikagua.",
+    "buildNoFingerprint": "{{release}} imechapishwa, lakini haina alama ya kidole ambayo usakinishaji huu unaweza kujilinganisha nayo. Thibitisha toleo hili kwa njia huru."
   }
 }

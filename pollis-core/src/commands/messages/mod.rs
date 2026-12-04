@@ -44,7 +44,7 @@ pub(super) async fn with_local_conn<T>(
 ) -> crate::error::Result<T> {
     let guard = state.local_db.lock().await;
     let Some(db) = guard.as_ref() else {
-        return Err(crate::error::Error::Other(anyhow::anyhow!("Not signed in")));
+        return Err(crate::error::Error::User(crate::error::UserError::NotSignedIn));
     };
     f(db.conn())
 }

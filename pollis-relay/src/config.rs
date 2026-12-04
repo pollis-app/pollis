@@ -39,6 +39,8 @@
 //!
 //! # Base64 Ed25519 key signing the directory and revocation list. Required to extend.
 //! directory_key_b64 = "…"
+//! # Optional (#2308): base64 ML-DSA-44 key that also signs both; once set, both signatures are required.
+//! directory_mldsa_key_b64 = "…"
 //!
 //! # Where the signed revocation list is published. Only used when
 //! # `directory_key_b64` is set.
@@ -112,6 +114,10 @@ pub struct RelayFileConfig {
     /// Base64 of the pinned Ed25519 directory/revocation signing key. `None` ⇒
     /// this node cannot evaluate revocation and therefore cannot extend circuits.
     pub directory_key_b64: Option<String>,
+    /// Base64 of the raw 1312-byte ML-DSA-44 key that also signs the directory and revocation
+    /// list (#2308). When set, both artifacts must carry a valid ML-DSA-44 signature as well as
+    /// the Ed25519 one (`crate::envelope`). `None` ⇒ Ed25519 only, as before.
+    pub directory_mldsa_key_b64: Option<String>,
     /// Where the signed revocation list lives. `None` ⇒ [`DEFAULT_REVOCATION_URL`].
     pub revocation_url: Option<String>,
     /// Where the signed relay directory lives. `None` ⇒ [`DEFAULT_DIRECTORY_URL`].

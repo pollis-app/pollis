@@ -435,7 +435,7 @@ pub struct DsRefused {
 }
 
 impl DsRefused {
-    fn error(label: &str, path: &str, status: reqwest::StatusCode, body: String) -> Error {
+    pub(crate) fn error(label: &str, path: &str, status: reqwest::StatusCode, body: String) -> Error {
         Error::Other(anyhow::Error::new(DsRefused {
             label: label.to_string(),
             path: path.to_string(),

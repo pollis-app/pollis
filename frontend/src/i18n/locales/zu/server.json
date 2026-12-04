@@ -4,6 +4,10 @@
       "subject": "Ikhodi yakho yokungena ku-Pollis",
       "body": "Ikhodi yakho yokuqinisekisa ithi: {{code}}\n\nLe khodi iphelelwa yisikhathi emizuzwini eyi-10."
     },
+    "changeNew": {
+      "subject": "Qinisekisa ikheli lakho elisha le-imeyili le-Pollis",
+      "body": "Othile ucele ukudlulisela i-akhawunti ye-Pollis kuleli kheli le-imeyili.\n\nUkuze uqinisekise, faka le khodi ku-Pollis: {{code}}\n\nIphelelwa yisikhathi emizuzwini eyi-10.\n\nUma kungewona wena, ziba le imeyili: ayikho i-akhawunti edlulela kuleli kheli ngaphandle kwekhodi."
+    },
     "changeChallenge": {
       "subject": "Qinisekisa ushintsho lwe-imeyili ku-akhawunti yakho ye-Pollis",
       "body": "Othile ucele ukushintsha ikheli le-imeyili le-akhawunti yakho ye-Pollis lisuke kuleli liye kwelinye.\n\nUkuze ukuvumele, faka le khodi ku-Pollis: {{code}}\n\nIphelelwa yisikhathi emizuzwini eyi-10.\n\nUma kungewona wena, UNGAYIFAKI ikhodi. Othile angafinyelela kwenye yamadivayisi akho — hoxisa leyo divayisi kuZilungiselelo kudivayisi osayilawula, bese uxhumana ne-support@pollis.com."

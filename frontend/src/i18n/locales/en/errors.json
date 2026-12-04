@@ -16,7 +16,17 @@
     "serverUnverified": "The server couldn't verify this device. Make sure your date and time are set automatically, then try again.",
     "serverRateLimited": "Too many requests. Wait a moment, then try again.",
     "serverUnavailable": "The Pollis server isn't available right now. Try again in a moment.",
-    "serverRefused": "The server didn't accept that request. Try again."
+    "serverRefused": "The server didn't accept that request. Try again.",
+    "emailRequired": "Enter an email address.",
+    "emailChangeNotRequested": "This change wasn't requested from this account. Request a new code.",
+    "linkCodeNotPollis": "That isn't a Pollis sign-in code.",
+    "linkCodeIncomplete": "That sign-in code is incomplete.",
+    "linkCodeDamaged": "That sign-in code is damaged.",
+    "linkCodeIsOffer": "That code is shown by a device that wants to sign in. Scan it with Pollis on your signed-in phone instead.",
+    "linkCodeIsLink": "That code signs in a new device. Enter it on the device you're signing in instead.",
+    "linkOfferExpired": "That code has expired or was already used. Ask the other device to show a new one.",
+    "linkCodeExpired": "That code has expired or was already used. Show a new one on your other device.",
+    "linkTooManyAttempts": "Too many attempts. Wait a minute and try again."
   },
   "server": {
     "invalidCode": "That code isn't right. Check it and try again.",
@@ -32,5 +42,19 @@
     "emojiShortcodeTaken": "Another emoji in this group already uses that name.",
     "historyTransferLimit": "Too many requests to copy message history. Try again later.",
     "inviteInvalid": "This invite is no longer valid. Ask for a new one."
+  },
+  "transparency": {
+    "logKeyUntrusted": "The transparency log is signed with a key this build doesn't trust, so its answer can't be relied on.",
+    "logKeySetUnattributed": "The transparency log uses signing keys this build can't trace to its trusted root, so its answer can't be relied on.",
+    "historyInvalid": "The published key history failed verification.",
+    "releaseLogInvalid": "The published release history failed verification.",
+    "selfDifferentKey": "The log publishes a different key for you at version {{version}} than this device holds. Someone may be targeting your account.",
+    "selfNewerKey": "The log publishes a newer key version ({{published}}) than this device holds ({{local}}). Your key may have been changed without your knowledge.",
+    "peerKeyAbsent": "The key you have for this person is missing from the published log: the server showed you a key it never published.",
+    "buildNotAttested": "This build's fingerprint isn't in the published log for {{release}}, so it isn't a build Pollis released publicly.",
+    "logKeyUnpinned": "This build trusts no transparency log key, so the log can't be checked.",
+    "logUnreachable": "Couldn't reach the transparency log. Try again later.",
+    "buildUnreadable": "Couldn't read this app's files to check them.",
+    "buildNoFingerprint": "{{release}} is published, but it carries no fingerprint this install can compare itself against. Verify this build independently instead."
   }
 }

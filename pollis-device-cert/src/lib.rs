@@ -223,6 +223,27 @@ mod tests {
         .expect("must verify with matching inputs");
     }
 
+    /// No Ed25519 account key or signature can certify a device where ML-DSA-44 is required (#2308).
+    #[test]
+    fn pq_signatures_only_an_ed25519_account_key_or_cert_is_refused() {
+        let acct = account_key(3);
+        let device_id = "01HXABCDEFGHJKMNPQRSTVWXYZ";
+        let (ed_pub, pq_pub) = device_pubs(9);
+        let payload =
+            device_cert_signed_payload(device_id, &ed_pub, &pq_pub, 1, 1_700_000_000).unwrap();
+        let good_sig = acct.sign(&payload);
+        // A 32-byte (Ed25519-sized) account key.
+        assert_eq!(
+            verify_device_cert(&[5u8; 32], device_id, &ed_pub, &pq_pub, 1, 1_700_000_000, &good_sig.encode()),
+            Err(DeviceCertError::BadAccountKeyLen(32))
+        );
+        // A 64-byte (Ed25519-sized) certificate under the real account key.
+        assert_eq!(
+            verify_device_cert(&acct.verifying_key().encode(), device_id, &ed_pub, &pq_pub, 1, 1_700_000_000, &[5u8; 64]),
+            Err(DeviceCertError::BadCertLen(64))
+        );
+    }
+
     #[test]
     fn wrong_account_key_rejected() {
         let acct = account_key(3);

@@ -706,6 +706,9 @@ pub enum OtpPurpose {
     /// #1161: re-proving the CURRENT address before the account's email is
     /// changed away from it.
     EmailChangeChallenge,
+    /// Proving the NEW address an account is moving to (#2351): says so, rather than
+    /// reading as a sign-in code the recipient never asked for.
+    EmailChangeNew,
 }
 
 /// [`process_request_otp`], with the mail template chosen explicitly.
@@ -729,7 +732,9 @@ pub async fn process_request_otp_for(
     let review = cfg
         .review_login
         .as_ref()
-        .filter(|r| purpose == OtpPurpose::SignIn && r.matches(email));
+        .filter(|r| {
+            matches!(purpose, OtpPurpose::SignIn | OtpPurpose::EmailChangeNew) && r.matches(email)
+        });
     let code = match (&cfg.dev_otp, review) {
         (Some(dev), _) => dev.clone(),
         (None, Some(r)) => r.code.clone(),
@@ -761,6 +766,9 @@ pub async fn process_request_otp_for(
             if let Some(key) = &cfg.resend_api_key {
                 let sent = match purpose {
                     OtpPurpose::SignIn => send_otp_email(key, email, &code, lang).await,
+                    OtpPurpose::EmailChangeNew => {
+                        send_email_change_new_address(key, email, &code, lang).await
+                    }
                     OtpPurpose::EmailChangeChallenge => {
                         send_email_change_challenge(key, email, &code, lang).await
                     }
@@ -817,6 +825,17 @@ async fn send_otp_email(
 ) -> anyhow::Result<()> {
     let mail = email_copy::render(EmailKind::SignIn, lang, &[("code", code)]);
     send_email(api_key, email, &mail.subject, &mail.text).await
+}
+
+/// Ask the NEW address to confirm the account may move to it (#2351).
+async fn send_email_change_new_address(
+    api_key: &str,
+    new_email: &str,
+    code: &str,
+    lang: Option<&str>,
+) -> anyhow::Result<()> {
+    let mail = email_copy::render(EmailKind::ChangeNew, lang, &[("code", code)]);
+    send_email(api_key, new_email, &mail.subject, &mail.text).await
 }
 
 /// Ask the CURRENT address to authorize moving the account off it (#1161).

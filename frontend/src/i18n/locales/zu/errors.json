@@ -16,7 +16,17 @@
     "serverUnverified": "Iseva ayikwazanga ukuqinisekisa le divayisi. Qinisekisa ukuthi idethi nesikhathi kusethwa ngokuzenzakalelayo, bese uzama futhi.",
     "serverRateLimited": "Izicelo ziningi kakhulu. Linda kancane, bese uzama futhi.",
     "serverUnavailable": "Iseva ye-Pollis ayitholakali njengamanje. Zama futhi emva kwesikhashana.",
-    "serverRefused": "Iseva ayisamukelanga leso sicelo. Zama futhi."
+    "serverRefused": "Iseva ayisamukelanga leso sicelo. Zama futhi.",
+    "emailRequired": "Faka ikheli le-imeyili.",
+    "emailChangeNotRequested": "Lolu shintsho aluceliwanga kule akhawunti. Cela ikhodi entsha.",
+    "linkCodeNotPollis": "Lena akuyona ikhodi yokungena ye-Pollis.",
+    "linkCodeIncomplete": "Le khodi yokungena ayiphelele.",
+    "linkCodeDamaged": "Le khodi yokungena yonakele.",
+    "linkCodeIsOffer": "Le khodi iboniswa idivayisi efuna ukungena. Esikhundleni salokho, yiskene nge-Pollis efonini yakho osungene kuyo.",
+    "linkCodeIsLink": "Le khodi ingenisa idivayisi entsha. Esikhundleni salokho, yifake kudivayisi ongena kuyo.",
+    "linkOfferExpired": "Le khodi iphelelwe yisikhathi noma isisetshenzisiwe. Cela enye idivayisi ibonise entsha.",
+    "linkCodeExpired": "Le khodi iphelelwe yisikhathi noma isisetshenzisiwe. Bonisa entsha kwenye idivayisi yakho.",
+    "linkTooManyAttempts": "Imizamo iningi kakhulu. Linda umzuzu bese uzama futhi."
   },
   "server": {
     "invalidCode": "Leyo khodi ayilungile. Yihlole bese uzama futhi.",
@@ -32,5 +42,19 @@
     "emojiShortcodeTaken": "Enye i-emoji kuleli qembu isivele isebenzisa lelo gama.",
     "historyTransferLimit": "Izicelo eziningi kakhulu zokukopisha umlando wemilayezo. Zama futhi kamuva.",
     "inviteInvalid": "Lesi simemo asisavumelekile. Cela esisha."
+  },
+  "transparency": {
+    "logKeyUntrusted": "Irekhodi lokusobala lisayinwe ngokhiye lesi sakhiwo esingamethembi, ngakho impendulo yalo ayinakuthenjwa.",
+    "logKeySetUnattributed": "Irekhodi lokusobala lisebenzisa okhiye bokusayina lesi sakhiwo esingakwazi ukubaxhumanisa nempande yaso ethembekile, ngakho impendulo yalo ayinakuthenjwa.",
+    "historyInvalid": "Umlando wokhiye oshicilelwe wehlulekile ukuqinisekiswa.",
+    "releaseLogInvalid": "Umlando wezinguqulo ezishicilelwe wehlulekile ukuqinisekiswa.",
+    "selfDifferentKey": "Irekhodi lishicilela, enguqulweni {{version}}, ukhiye ohlukile kunowale divayisi. Kungenzeka othile uqondise i-akhawunti yakho.",
+    "selfNewerKey": "Irekhodi lishicilela inguqulo yokhiye entsha ({{published}}) kunaleyo yale divayisi ({{local}}). Kungenzeka ukhiye wakho ushintshwe ungazi.",
+    "peerKeyAbsent": "Ukhiye onawo walo muntu awukho erekhodini elishicilelwe: iseva ikubonise ukhiye engakaze iwushicilele.",
+    "buildNotAttested": "Isigxivizo salesi sakhiwo asikho erekhodini elishicilelwe le-{{release}}, ngakho akusona isakhiwo i-Pollis esikhiphe obala.",
+    "logKeyUnpinned": "Lesi sakhiwo asithembi noma yimuphi ukhiye werekhodi lokusobala, ngakho irekhodi alikwazi ukuhlolwa.",
+    "logUnreachable": "Asikwazanga ukufinyelela irekhodi lokusobala. Zama futhi kamuva.",
+    "buildUnreadable": "Asikwazanga ukufunda amafayela ohlelo ukuze siwahlole.",
+    "buildNoFingerprint": "I-{{release}} ishicilelwe, kodwa ayinaso isigxivizo lokhu kufaka okungazifanisa naso. Qinisekisa lesi sakhiwo ngokwakho."
   }
 }

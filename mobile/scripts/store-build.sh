@@ -9,7 +9,8 @@
 # Doppler prd_prod, never from a .env file, and are never printed.
 #
 # On success the last lines are `artifact=<path>`, `version=`, `build_number=`,
-# `commit=` and `runtime_version=` (the baked fingerprint for the ledger).
+# `commit=`, `runtime_version=` (the baked fingerprint for the ledger) and `ota_key=` (the
+# OTA key id it embeds, #2306; the ledger entry's `otaKeyId`).
 set -uo pipefail
 
 PLATFORM="${1:?usage: store-build.sh ios|android [ref]}"
@@ -152,8 +153,20 @@ else
   RV="$(cat "$T/base/assets/fingerprint")"
 fi
 
+# #2306: the OTA key this binary embeds (the newest in the registry) must be the one the
+# registry assigns to its version, or the pipeline would sign its updates with another key.
+OTA_KEY="$(jq -r '.keys[-1].keyid' store/ota-signing-keys.json)"
+OTA_KEY_FOR_VERSION="$(V="$VERSION" node --input-type=module -e '
+  import { readFileSync } from "node:fs";
+  import { parseSigningKeys, signingKeyForVersion } from "./scripts/ota/lib.ts";
+  const keys = parseSigningKeys(readFileSync("store/ota-signing-keys.json", "utf8"));
+  console.log(signingKeyForVersion(keys, process.env.V).keyid);
+' 2>/dev/null)"
+check "OTA key for $VERSION" "$OTA_KEY" "$OTA_KEY_FOR_VERSION"
+
 echo "artifact=$ART"
 echo "version=$VERSION"
 echo "build_number=$CODE"
 echo "commit=$COMMIT"
 echo "runtime_version=$RV"
+echo "ota_key=$OTA_KEY"

@@ -254,7 +254,7 @@ pub(crate) async fn ensure_device_cert_scoped(
         // keystore read above, and loading creates signers in whatever DB is open.
         super::cert_heal::HealScope::check_held(scope, state)?;
         let db = guard.as_ref().ok_or_else(|| {
-            crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+            crate::error::Error::User(crate::error::UserError::NotSignedIn)
         })?;
         let provider = PollisProvider::new(db.conn());
         load_device_cert_pubs(&provider, user_id, device_id)?

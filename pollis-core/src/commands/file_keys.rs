@@ -355,7 +355,7 @@ async fn adopt_from_server(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     let kek = match current_kek(db.conn(), mls_conversation_id) {
         Some(k) if (k.generation, k.epoch) == (ks.generation, ks.epoch) => k.kek,
         _ => match kept_kek(db.conn(), mls_conversation_id, ks.generation, ks.epoch) {
@@ -378,7 +378,7 @@ async fn cached_ring(state: &Arc<AppState>, mls_conversation_id: &str) -> Result
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     read_cache(db.conn(), mls_conversation_id)
 }
 
@@ -409,7 +409,7 @@ async fn ensure_ring(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         match current_kek(db.conn(), mls_conversation_id) {
             Some(k) => k,
             None => return Ok(None),
@@ -420,7 +420,7 @@ async fn ensure_ring(
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         write_cache(db.conn(), mls_conversation_id, &ring, kek.generation, kek.epoch)?;
         return Ok(Some(ring));
     }
@@ -448,7 +448,7 @@ async fn settle_owed_rotation(state: &Arc<AppState>, mls_conversation_id: &str, 
             let guard = state.local_db.lock().await;
             let db = guard
                 .as_ref()
-                .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+                .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
             match current_kek(db.conn(), mls_conversation_id) {
                 Some(k) => k,
                 None => return Ok(()),
@@ -459,7 +459,7 @@ async fn settle_owed_rotation(state: &Arc<AppState>, mls_conversation_id: &str, 
             let guard = state.local_db.lock().await;
             let db = guard
                 .as_ref()
-                .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+                .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
             write_cache(db.conn(), mls_conversation_id, &rotated, kek.generation, kek.epoch)?;
             set_rotation_owed(db.conn(), mls_conversation_id, None)?;
             return Ok(());

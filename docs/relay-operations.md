@@ -490,6 +490,11 @@ first_frame_timeout_secs = 10
 # forwarded traffic).
 allow_extend = true
 
+# Optional (#2308): base64 of the raw 1312-byte ML-DSA-44 key that also signs both
+# artifacts. Set, this node requires both signatures. Leave unset until the
+# reconciler is signing with it.
+# directory_mldsa_key_b64 = "<POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY>"
+
 # Base64 (STANDARD) of the 32-byte Ed25519 key that signs the relay directory AND
 # the revocation list — the same POLLIS_OVERLAY_DIRECTORY_KEY clients pin.
 # REQUIRED to actually be a middle hop: without it this node cannot evaluate
@@ -552,6 +557,10 @@ re-ship the client when nodes rotate:
   `https://relays.pollis.com/directory.json`.
 - `POLLIS_OVERLAY_DIRECTORY_KEY` = the base64 (STANDARD) of the 32-byte Ed25519
   directory-signing **public** key (printed by `infra/relay-hydra/scripts/mint-signing-key.sh`).
+- `POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY` (#2308, optional) = the base64 of the raw 1312-byte
+  ML-DSA-44 directory-signing **public** key (printed by
+  `infra/relay-hydra/scripts/mint-mldsa-signing-key.sh`). Set, the client requires the
+  ML-DSA-44 signature as well as the Ed25519 one.
 
 The client (`crate::net::directory` → `SwappableFactory` in `net/overlay.rs`)
 fetches the envelope, verifies the Ed25519 signature over the exact payload bytes
@@ -563,7 +572,18 @@ exhausted), swapping the live pool with **no shim restart**. Each directory entr
 carries its own pinned cert, so per-node identities work automatically. When BOTH
 vars are set, this path supersedes `POLLIS_OVERLAY_RELAY` below.
 
-> **The directory-signing key stays Ed25519 — deliberately out of scope for the
+> **Since #2308 the directory and revocation list are also signed with ML-DSA-44.**
+> The reconciler adds `mldsa_signature_b64` (ML-DSA-44 over
+> `pollis-relay-envelope-mldsa44-v1\0` ‖ the payload) once the SSM parameter
+> `<prefix>/signing-key-mldsa44` exists (`infra/relay-hydra/scripts/mint-mldsa-signing-key.sh`).
+> A client built with `POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY`, and a relay started with
+> `POLLIS_RELAY_DIRECTORY_MLDSA_KEY` (`directory_mldsa_key_b64`), requires both signatures;
+> one without it checks Ed25519 alone, as every earlier build does. Pin the ML-DSA key only
+> after the reconciler publishes dual-signed artifacts (`node scripts/verify-directory.mjs <url>
+> <ed25519 key> <ml-dsa key>`), or pinned verifiers refuse every directory. The history
+> below explains why this waited:
+>
+> **Before #2308 the directory-signing key stayed Ed25519 — out of scope for the
 > post-quantum authentication migration (#668).** #668 moved every *identity*
 > signature (account key, device cert, relay handshake, DS request auth) to
 > ML-DSA-44, but the directory envelope is minted by a Node Lambda and
