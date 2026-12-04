@@ -1,6 +1,7 @@
 //! `POST /v1/livekit/room-counts`: one signed call counts many voice rooms; rooms the
 //! signer may not read, empty rooms and `view` receivers all count 0.
 
+use pollis_delivery::pseudonym_key::PseudonymKey;
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -199,7 +200,7 @@ async fn one_call_counts_every_room_and_hides_what_the_signer_may_not_read() {
 
     let voice = |room: &str, user: &str| {
         participant_pseudonym(
-            API_SECRET,
+            &PseudonymKey::legacy(API_SECRET),
             room,
             user,
             &format!("dev-{user}"),
@@ -208,7 +209,7 @@ async fn one_call_counts_every_room_and_hides_what_the_signer_may_not_read() {
     };
     let view = |room: &str, user: &str| {
         participant_pseudonym(
-            API_SECRET,
+            &PseudonymKey::legacy(API_SECRET),
             room,
             user,
             &format!("dev-{user}"),
@@ -218,7 +219,7 @@ async fn one_call_counts_every_room_and_hides_what_the_signer_may_not_read() {
     let table = vec![
         // g-1: two voice participants, one screenshare receiver, one forgery.
         (
-            room_pseudonym(API_SECRET, "g-1"),
+            room_pseudonym(&PseudonymKey::legacy(API_SECRET), "g-1"),
             vec![
                 voice("g-1", "bob"),
                 voice("g-1", "carol"),
@@ -229,7 +230,7 @@ async fn one_call_counts_every_room_and_hides_what_the_signer_may_not_read() {
         // g-2: nobody (LiveKit has no such room → 404).
         // g-3: busy, but alice is not a member.
         (
-            room_pseudonym(API_SECRET, "g-3"),
+            room_pseudonym(&PseudonymKey::legacy(API_SECRET), "g-3"),
             vec![voice("g-3", "bob"), voice("g-3", "carol")],
         ),
     ];
@@ -249,6 +250,52 @@ async fn one_call_counts_every_room_and_hides_what_the_signer_may_not_read() {
         ]),
         "voice-only count for a member's room, 0 for an empty room, 0 for a room the signer is not in, duplicates collapsed"
     );
+    drop(db);
+}
+
+/// #2311 overlap: after `POLLIS_PSEUDONYM_KEY` is set, a member who has not reconnected
+/// still sits in the legacy-named room. The badge counts both names of the room, each
+/// resolved under its own key; once the overlap ends only the new name counts.
+#[tokio::test]
+async fn counts_span_both_room_names_during_a_key_overlap() {
+    const NEW_KEY: &str = "a-ds-only-pseudonym-key-of-32-bytes!";
+    let db = fresh_db().await;
+    let alice = seed_actor(&db, "alice").await;
+    seed_group(&db, "g-1", &["alice", "bob", "carol"]).await;
+
+    let legacy = PseudonymKey::legacy(API_SECRET);
+    let new = PseudonymKey::derive(NEW_KEY);
+    let voice = |key: &PseudonymKey, user: &str| {
+        participant_pseudonym(key, "g-1", user, &format!("dev-{user}"), ParticipantKind::Voice)
+    };
+    let table = vec![
+        // bob reconnected after the switch: new name, new identity.
+        (room_pseudonym(&new, "g-1"), vec![voice(&new, "bob")]),
+        // carol did not: legacy name, legacy identity. A new-key identity planted in
+        // the legacy room must not count (it does not resolve under that room's key).
+        (
+            room_pseudonym(&legacy, "g-1"),
+            vec![voice(&legacy, "carol"), voice(&new, "dave")],
+        ),
+    ];
+    let url = fake_livekit(table).await;
+
+    for (until, expected) in [(None, 2), (Some(1), 1)] {
+        let broker = BrokerConfig {
+            pseudonym_key: Some(NEW_KEY.into()),
+            pseudonym_overlap_until: until,
+            ..livekit_broker(&url)
+        };
+        let state = AppState::new(db.arc(), true).with_broker_config(broker);
+        let router = build_router_with_state(state);
+        let (status, body) = counts_of(router, signed_counts(&alice, &["g-1"])).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["counts"],
+            serde_json::json!([{ "room": "g-1", "count": expected }]),
+            "overlap until {until:?}"
+        );
+    }
     drop(db);
 }
 

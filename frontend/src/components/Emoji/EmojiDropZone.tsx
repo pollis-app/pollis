@@ -6,6 +6,8 @@ import { dropTargetStore } from "../../stores/dropTargetStore";
 import { EMOJI_IMAGE_EXTENSIONS, isSupportedEmojiFile } from "./emojiShortcode";
 import { PressButton } from "../ui/PressButton";
 import { FOCUS_RING } from "../ui/focusRing";
+import { activeLocale } from "../../utils/format";
+import { formatList } from "../../utils/listFormat";
 
 interface EmojiDropZoneProps {
   onPick: (path: string) => void;
@@ -106,7 +108,7 @@ export const EmojiDropZone: React.FC<EmojiDropZoneProps> = ({
           </span>
           <span className="text-secondary font-mono text-muted">
             {t("manage.dropHint", {
-              formats: EMOJI_IMAGE_EXTENSIONS.join(", "),
+              formats: formatList(EMOJI_IMAGE_EXTENSIONS, activeLocale(), "unit"),
             })}
           </span>
         </>

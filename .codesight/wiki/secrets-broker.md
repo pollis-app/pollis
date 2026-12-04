@@ -23,7 +23,7 @@ answers, like OTP with no Resend key).
 
 | Endpoint | Does | Env (all required, else `503`) |
 |----------|------|--------------------------------|
-| `POST /v1/livekit/token` | HS256 participant JWT; identity = an opaque **per-room participant pseudonym** derived from the **verified signer** + its device + `kind` (#836); no `name` claim; room authz (own `inbox-*` and `call-*` always ok, else membership **and no block from a DM peer**) on the **logical** room, then the grant carries the **room pseudonym** (#828); 15-min TTL | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_URL` |
+| `POST /v1/livekit/token` | HS256 participant JWT; identity = an opaque **per-room participant pseudonym** derived from the **verified signer** + its device + `kind` (#836); no `name` claim; room authz (own `inbox-*` and `call-*` always ok, else membership **and no block from a DM peer**) on the **logical** room, then the grant carries the **room pseudonym** (#828); 15-min TTL | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_URL`; pseudonyms keyed by `POLLIS_PSEUDONYM_KEY` |
 | `POST /v1/livekit/send-data` | Server-side `RoomService/SendData` — signs an admin JWT + Twirp POSTs a content-free control payload to a room. **Target authz + sender stamping** (below): own inbox always; a peer's inbox only with a shared DM / group / pending invite and no block; a conversation room only as a member; `type` must be client-publishable (`enrollment_requested` is DS-only); identity keys stripped and the verified signer stamped in | same LiveKit env |
 | `POST /v1/livekit/participants` | Server-side `RoomService/ListParticipants` (voice roster); each identity **resolved back to its user + username** server-side (#836), internal and `view` participants filtered; membership-gated | same LiveKit env |
 | `POST /v1/livekit/identities` | Resolve opaque participant pseudonyms → `{user_id, name, kind}` for a room the caller may join (#836). The per-room key never leaves the DS | same LiveKit env |
@@ -123,8 +123,8 @@ Rooms used to be named with the raw `group.id` / `dm_channel.id`, and inboxes wi
 that handed LiveKit a second, independent copy of the social graph — which users belong
 to which conversations — living outside Turso.
 
-Every room name is now `r-<32 hex>` = HMAC-SHA256 over the logical name, keyed by a
-label-separated derivation of `LIVEKIT_API_SECRET` (`pollis-delivery/src/room_id.rs`).
+Every room name is now `r-<32 hex>` = HMAC-SHA256 over the logical name
+(`pollis-delivery/src/room_id.rs`), keyed as described in "The pseudonym key" below.
 
 The split that matters: **authorization happens on the logical name, the pseudonym is
 what crosses to LiveKit.** Membership checks are unchanged.
@@ -137,18 +137,43 @@ room reaches LiveKit all map at the chokepoint (`sign_livekit_token`, the partic
 handler, and inside `room_send_data`, so server-side emitters like
 `bootstrap::enrollment_request` cannot forget).
 
-Rotating `LIVEKIT_API_SECRET` re-keys every room name. That is self-healing rather than a
-break: rotation already invalidates outstanding LiveKit tokens, so clients re-request one
-and get the new name in the same round trip.
-
 These are stable pseudonyms, not unlinkable ones — one name per conversation for the life
 of the secret.
 
+### The pseudonym key (#2311)
+
+Room names and participant identities are keyed by `POLLIS_PSEUDONYM_KEY`, a DS-only
+secret (Doppler → Secrets Store → the DS container; never rendered onto the LiveKit host).
+`pollis-delivery/src/pseudonym_key.rs` expands it with HKDF-SHA256 (salt
+`pollis-livekit-pseudonym-key-v2`) into a room key and a participant key under distinct
+`info` labels; `LIVEKIT_API_SECRET` no longer keys any pseudonym. Every caller goes through
+`BrokerConfig::pseudonyms()`.
+
+- **Fail safe.** Unset, shorter than 32 bytes or equal to `LIVEKIT_API_SECRET`, the DS
+  keeps the legacy keying (both derivations keyed straight from `LIVEKIT_API_SECRET`,
+  byte-for-byte; test vectors in `room_id.rs` / `participant_id.rs` were computed
+  independently). The startup log names the keying in force, never the key.
+- **Overlap.** A connected device stays in the room its token named until it reconnects,
+  so a key switch would split a room. Tokens are minted under the current key only; for
+  the overlap the DS also addresses the previous key's names server-side: `room_send_data`
+  (current first; the previous room decides only when the current one is empty or
+  failing), evictions (both keys' identities in both names), the participants roster and
+  room counts (each name listed, each resolved under its own key), and
+  `/v1/livekit/identities` (current key, then previous). The previous key is the legacy
+  keying on the first switch, `POLLIS_PSEUDONYM_KEY_PREVIOUS` on a later rotation;
+  `POLLIS_PSEUDONYM_OVERLAP_UNTIL` (unix seconds) ends it, unset = open. Runbook:
+  `docs/deployments.md` → "LiveKit pseudonym key". Tests:
+  `pseudonym_key.rs`, `tests/livekit_send_data.rs`
+  (`wakes_reach_both_room_names_only_during_a_key_overlap`), `tests/livekit_eviction.rs`
+  (`removal_evicts_under_both_keys_during_an_overlap`), `tests/livekit_room_counts.rs`
+  (`counts_span_both_room_names_during_a_key_overlap`).
+- Rotating `LIVEKIT_API_SECRET` no longer changes any pseudonym once the key is set.
+
 **Dev and prod hold different secrets, and must.** Both DS deployments point at the one
 `wss://rtc.pollis.com`, whose `keys:` block carries two pairs (see
-[`livekit/DEPLOY.md`](../../livekit/DEPLOY.md) → "LiveKit API keys"). Because the room and
-participant pseudonyms are HMACs keyed off `LIVEKIT_API_SECRET`, a secret shared across
-the two environments would derive the *same* room name for the same conversation in both
+[`livekit/DEPLOY.md`](../../livekit/DEPLOY.md) → "LiveKit API keys"). Both the LiveKit pairs
+and the two `POLLIS_PSEUDONYM_KEY` values must differ between environments: a key shared
+across the two would derive the *same* room name for the same conversation in both
 — a dev-minted token would then join the production room. The deploy workflow refuses to
 render two identical keys. Rotation procedure — including the ordering (LiveKit first,
 then both DS deploys, since the DS reads its key from the Cloudflare Secrets Store that

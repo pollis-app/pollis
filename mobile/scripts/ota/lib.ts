@@ -11,6 +11,7 @@ export const MANIFEST_URL = `${UPDATES_BASE_URL}/api/manifest`;
 export const OTA_BUCKET = "pollis";
 export const OTA_KEY_PREFIX = "ota/";
 export const CHANNEL = "production";
+// The first key's id (#1250); later keys are listed in store/ota-signing-keys.json (#2306).
 export const KEY_ID = "main";
 export const ALG = "rsa-v1_5-sha256";
 // id-kp-codeSigning: expo-updates refuses a certificate without it.
@@ -273,13 +274,13 @@ export function signatureHeader(signatureBase64: string, keyid: string = KEY_ID)
   return `sig="${signatureBase64}", keyid="${keyid}", alg="${ALG}"`;
 }
 
-export function signBody(body: string, privateKeyPem: string): string {
+export function signBody(body: string, privateKeyPem: string, keyid: string = KEY_ID): string {
   const key = createPrivateKey(privateKeyPem);
   if (key.asymmetricKeyType !== "rsa") {
     throw new Error(`code-signing key must be RSA, got ${key.asymmetricKeyType}`);
   }
   const sig = sign("sha256", Buffer.from(body, "utf8"), key);
-  return signatureHeader(sig.toString("base64"));
+  return signatureHeader(sig.toString("base64"), keyid);
 }
 
 // The sf-dictionary of string items the app parses (expo-structured-headers).
@@ -319,12 +320,18 @@ export function assertCodeSigningCertificate(certPem: string, now: Date = new Da
 }
 
 // Verify exactly as the app does: the certificate compiled into the binary,
-// key id "main", RSA-SHA256 over the body bytes as served.
-export function verifyBody(body: string | Buffer, header: string, certPem: string, now: Date = new Date()): void {
+// the key id the binary was built with, RSA-SHA256 over the body bytes as served.
+export function verifyBody(
+  body: string | Buffer,
+  header: string,
+  certPem: string,
+  now: Date = new Date(),
+  keyid: string = KEY_ID,
+): void {
   const cert = assertCodeSigningCertificate(certPem, now);
   const parsed = parseSignatureHeader(header);
-  if (parsed.keyid !== KEY_ID) {
-    throw new Error(`signature keyid ${parsed.keyid} != ${KEY_ID}`);
+  if (parsed.keyid !== keyid) {
+    throw new Error(`signature keyid ${parsed.keyid} != ${keyid}`);
   }
   if (parsed.alg !== ALG) {
     throw new Error(`signature alg ${parsed.alg} != ${ALG}`);
@@ -337,9 +344,9 @@ export function verifyBody(body: string | Buffer, header: string, certPem: strin
 
 // The key handed to the signer must be the one the app trusts; a wrong key
 // would produce updates every phone silently refuses.
-export function assertKeyMatchesCertificate(privateKeyPem: string, certPem: string): void {
+export function assertKeyMatchesCertificate(privateKeyPem: string, certPem: string, keyid: string = KEY_ID): void {
   const probe = "pollis-ota-key-check";
-  verifyBody(probe, signBody(probe, privateKeyPem), certPem);
+  verifyBody(probe, signBody(probe, privateKeyPem, keyid), certPem, new Date(), keyid);
 }
 
 export interface Part {
@@ -542,6 +549,9 @@ export interface StoreBuild {
   runtimeVersion: string;
   // #1446: a stray baked value, native-identical to the same platform+commit build carrying THIS one.
   nativeIdenticalTo?: string;
+  // #2306: the OTA key id this binary embeds, as store-build.sh printed it (`ota_key=`). Optional
+  // (builds before #2306 all embed "main"); when present it must match ota-signing-keys.json.
+  otaKeyId?: string;
 }
 
 export interface Reach {
@@ -713,4 +723,135 @@ export function assertAliasEntries(entries: PlanEntry[], builds: StoreBuild[]): 
       throw new Error(`${slot}: the alias directive differs from ${e.aliasOf}'s`);
     }
   }
+}
+
+// ---- Code-signing keys and their rollover (#2306) ----
+//
+// expo-updates compiles ONE certificate into each binary and refuses a signature under any
+// other key id, so a new key reaches phones only through a store build. The registry
+// (store/ota-signing-keys.json) lists every key in order; a store build embeds the LAST key's
+// certificate, and each recorded binary is served by the key whose `firstVersion` is the
+// highest not above that binary's version. OTAs for old runtime versions (republish,
+// rollback-to-embedded) therefore keep the old key until those builds are retired, and the
+// new key never signs anything an old binary would be asked to trust.
+
+export interface OtaSigningKey {
+  keyid: string;
+  // A file name in mobile/store/.
+  certificate: string;
+  // The environment variable (GitHub environment secret, from Doppler) holding the private key.
+  secret: string;
+  // The first app version (package.json `version`) built with this key's certificate.
+  firstVersion: string;
+}
+
+const KEYID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const CERT_FILE_RE = /^ota-code-signing(-[a-z0-9-]+)?\.pem$/;
+const SECRET_RE = /^OTA_CODE_SIGNING_KEY(_[A-Z0-9][A-Z0-9_]*)?$/;
+const VERSION_RE = /^\d+\.\d+\.\d+$/;
+
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) {
+      return pa[i] < pb[i] ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+export function parseSigningKeys(text: string): OtaSigningKey[] {
+  const doc = JSON.parse(text) as { keys?: unknown };
+  if (!Array.isArray(doc.keys) || doc.keys.length === 0) {
+    throw new Error("ota-signing-keys.json: `keys` must be a non-empty array");
+  }
+  const seen = new Set<string>();
+  const keys = doc.keys.map((k, i) => {
+    const e = k as Partial<OtaSigningKey>;
+    if (!KEYID_RE.test(e.keyid ?? "")) {
+      throw new Error(`ota-signing-keys.json keys[${i}]: bad keyid ${JSON.stringify(e.keyid)}`);
+    }
+    if (!CERT_FILE_RE.test(e.certificate ?? "")) {
+      throw new Error(`ota-signing-keys.json keys[${i}]: certificate must be a store/ota-code-signing*.pem file name`);
+    }
+    if (!SECRET_RE.test(e.secret ?? "")) {
+      throw new Error(`ota-signing-keys.json keys[${i}]: secret must be OTA_CODE_SIGNING_KEY or OTA_CODE_SIGNING_KEY_<SUFFIX>`);
+    }
+    if (!VERSION_RE.test(e.firstVersion ?? "")) {
+      throw new Error(`ota-signing-keys.json keys[${i}]: firstVersion must be x.y.z`);
+    }
+    for (const field of ["keyid", "certificate", "secret"] as const) {
+      const v = `${field}:${e[field]}`;
+      if (seen.has(v)) {
+        throw new Error(`ota-signing-keys.json keys[${i}]: duplicate ${field} ${e[field]}`);
+      }
+      seen.add(v);
+    }
+    return e as OtaSigningKey;
+  });
+  for (let i = 1; i < keys.length; i++) {
+    if (compareVersions(keys[i - 1].firstVersion, keys[i].firstVersion) >= 0) {
+      throw new Error("ota-signing-keys.json: firstVersion must strictly increase from one key to the next");
+    }
+  }
+  return keys;
+}
+
+// The key whose certificate new store builds embed.
+export function currentSigningKey(keys: OtaSigningKey[]): OtaSigningKey {
+  return keys[keys.length - 1];
+}
+
+export function signingKeyForVersion(keys: OtaSigningKey[], version: string): OtaSigningKey {
+  let found: OtaSigningKey | undefined;
+  for (const k of keys) {
+    if (compareVersions(k.firstVersion, version) <= 0) {
+      found = k;
+    }
+  }
+  if (!found) {
+    throw new Error(`no OTA signing key covers version ${version} (the first key starts at ${keys[0].firstVersion})`);
+  }
+  return found;
+}
+
+// The key every recorded binary with this runtime version trusts. Binaries with one runtime
+// version share their native code, certificate included, so they must agree; a runtime
+// version no binary carries (a dry run) gets the current key.
+export function signingKeyForRuntimeVersion(
+  platform: Platform,
+  runtimeVersion: string,
+  builds: StoreBuild[],
+  keys: OtaSigningKey[],
+): OtaSigningKey {
+  const matches = builds.filter((b) => b.platform === platform && b.runtimeVersion === runtimeVersion);
+  if (matches.length === 0) {
+    return currentSigningKey(keys);
+  }
+  const ids = new Set(matches.map((b) => signingKeyForVersion(keys, b.version).keyid));
+  if (ids.size > 1) {
+    throw new Error(
+      `${platform} runtime version ${runtimeVersion} is recorded for builds that embed different OTA certificates ` +
+        `(${[...ids].join(", ")}); a certificate change is a new runtime version, so the ledger or the key registry is wrong`,
+    );
+  }
+  return keys.find((k) => k.keyid === [...ids][0])!;
+}
+
+// A ledger entry that names its OTA key must name the one the registry assigns to its version:
+// otherwise the registry's firstVersion is wrong and that binary would be sent updates it refuses.
+export function assertLedgerKeys(builds: StoreBuild[], keys: OtaSigningKey[]): void {
+  builds.forEach((b, i) => {
+    if (b.otaKeyId === undefined) {
+      return;
+    }
+    const expected = signingKeyForVersion(keys, b.version).keyid;
+    if (b.otaKeyId !== expected) {
+      throw new Error(
+        `runtime-versions.json builds[${i}] (${b.platform} ${b.channel} ${b.version}) embeds OTA key ${b.otaKeyId}, ` +
+          `but ota-signing-keys.json assigns version ${b.version} to ${expected}`,
+      );
+    }
+  });
 }

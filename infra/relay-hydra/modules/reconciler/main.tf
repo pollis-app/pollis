@@ -177,6 +177,7 @@ resource "aws_lambda_function" "reconciler" {
       EXPECTED_PROTOCOL       = var.expected_relay_protocol
       MAX_CYCLE_PER_RUN       = tostring(var.max_cycle_per_run)
       SIGNING_KEY_PARAM       = var.signing_key_param
+      MLDSA_SIGNING_KEY_PARAM = var.mldsa_signing_key_param
       IDENTITY_CERT_PARAM     = var.identity_cert_param
       DIRECTORY_BUCKET        = var.directory_bucket
       DIRECTORY_KEY           = var.directory_object_key

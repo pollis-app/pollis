@@ -578,7 +578,7 @@ async fn apply_emoji_rule(state: &Arc<AppState>, id: &str, content: String) -> R
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         never_sealed_on(db.conn(), id)?
     };
     if !never_sealed {
@@ -589,7 +589,7 @@ async fn apply_emoji_rule(state: &Arc<AppState>, id: &str, content: String) -> R
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
-            .ok_or_else(|| crate::error::Error::Other(anyhow::anyhow!("Not signed in")))?;
+            .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
         db.conn().execute(
             "UPDATE message SET content = ?1 WHERE id = ?2 AND length(ciphertext) = 0",
             rusqlite::params![ruled, id],

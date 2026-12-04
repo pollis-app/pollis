@@ -795,7 +795,7 @@ pub(super) async fn pin_identities(
     let pins: Vec<(String, Vec<u8>)> = {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref().ok_or_else(|| {
-            crate::error::Error::Other(anyhow::anyhow!("Not signed in"))
+            crate::error::Error::User(crate::error::UserError::NotSignedIn)
         })?;
         let mut stmt = db
             .conn()

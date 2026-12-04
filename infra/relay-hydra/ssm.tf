@@ -18,6 +18,9 @@ locals {
   param_prefix = local.is_prod ? "/pollis/relay-hydra" : "/pollis/relay-hydra-${var.env}"
 
   signing_key_param    = "${local.param_prefix}/signing-key"    # SecureString: Ed25519 private PKCS8 PEM
+  # #2308: SecureString, ML-DSA-44 private PKCS8 PEM (scripts/mint-mldsa-signing-key.sh). Optional:
+  # while it does not exist the reconciler signs with Ed25519 alone.
+  mldsa_signing_key_param = "${local.param_prefix}/signing-key-mldsa44"
   identity_key_param   = "${local.param_prefix}/identity-key"   # SecureString: base64(raw) QUIC identity key
   identity_cert_param  = "${local.param_prefix}/identity-cert"  # SecureString: base64(DER) QUIC leaf cert
   desired_state_param  = "${local.param_prefix}/desired-state"  # String: {"total": N}
@@ -30,6 +33,7 @@ locals {
   param_arn_prefix = "arn:aws:ssm:${var.primary_region}:${data.aws_caller_identity.current.account_id}:parameter"
   secret_param_arns = [
     "${local.param_arn_prefix}${local.signing_key_param}",
+    "${local.param_arn_prefix}${local.mldsa_signing_key_param}",
     "${local.param_arn_prefix}${local.identity_key_param}",
     "${local.param_arn_prefix}${local.identity_cert_param}",
   ]

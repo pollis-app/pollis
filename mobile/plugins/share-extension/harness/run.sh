@@ -12,8 +12,22 @@ xcrun swiftc -O -target arm64-apple-macos13 -Xcc -mmacosx-version-min=13 \
   -import-objc-header "$here/stub.h" -I "$core_include" \
   "$src/ShareCore.swift" "$src/ShareItems.swift" "$src/ShareModel.swift" "$src/ShareStrings.swift" \
   "$src/BiometricKey.swift" "$src/ShareIntake.swift" "$here/main.swift" "$out/stub.o" -o "$out/harness"
-# The English strings the plugin generates, where Bundle.main of a command-line tool looks.
-mkdir -p "$out/en.lproj"
-node -e 'process.stdout.write(require(process.argv[1]).localizableStrings().en)' \
-  "$src/../withShareExtension.js" > "$out/en.lproj/Localizable.strings"
-"$out/harness"
+# The tables the plugin generates: English where Bundle.main of a command-line tool looks, and
+# every language as its own one-language bundle under langs/<lproj>.bundle (the plural checks).
+node -e '
+  const fs = require("fs");
+  const plugin = require(process.argv[1]);
+  const out = process.argv[2];
+  const strings = plugin.localizableStrings();
+  const dicts = plugin.localizableStringsdict();
+  const write = (dir, lproj) => {
+    fs.mkdirSync(`${dir}/${lproj}.lproj`, { recursive: true });
+    fs.writeFileSync(`${dir}/${lproj}.lproj/Localizable.strings`, strings[lproj]);
+    fs.writeFileSync(`${dir}/${lproj}.lproj/Localizable.stringsdict`, dicts[lproj]);
+  };
+  write(out, "en");
+  for (const lproj of Object.keys(strings)) {
+    write(`${out}/langs/${lproj}.bundle`, lproj);
+  }
+' "$src/../withShareExtension.js" "$out"
+SHARE_LANGS="$out/langs" "$out/harness"

@@ -15,7 +15,7 @@ pub async fn get_group_members(
 ) -> Result<Vec<GroupMember>> {
     let resp = crate::commands::ds_reads::group(state, &group_id, &requester_id, false).await?;
     if !resp.authorized {
-        return Err(Error::Other(anyhow::anyhow!(authz::NOT_A_MEMBER)));
+        return Err(crate::error::Error::User(crate::error::UserError::NotGroupMember));
     }
     Ok(resp
         .members
@@ -42,9 +42,7 @@ pub async fn remove_member_from_group(
     // Admins can remove others; anyone can remove themselves (leave).
     let requester_role = authz::require_member(state, &group_id, &requester_id).await?;
     if requester_id != user_id && !requester_role.is_admin() {
-        return Err(Error::Other(anyhow::anyhow!(
-            "only group admins can remove other members"
-        )));
+        return Err(crate::error::Error::UserDetail(crate::error::UserError::GroupAdminOnly, "only group admins can remove other members".into()));
     }
 
     let body = pollis_api::groups::RemoveMemberBody {

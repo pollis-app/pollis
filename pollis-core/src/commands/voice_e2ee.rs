@@ -203,7 +203,7 @@ pub(crate) async fn derive_voice_key_for_group(
     let guard = state.local_db.lock().await;
     let db = guard
         .as_ref()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("Not signed in")))?;
+        .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
     // The voice key is exported from the group this device currently reads and
     // writes, which after a suite migration is the successor lineage (#454 P4).
     let generation =

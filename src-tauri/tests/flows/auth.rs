@@ -804,10 +804,11 @@ async fn email_change_through_ds_happy_and_security() {
 
     let new_email = "alice-new@test.local";
 
+    // The app's language rides along for the emails' language (#1724); DEV_OTP sends none here.
     alice
         .invoke_json(
             "request_email_change_otp",
-            json!({ "userId": alice_id, "newEmail": new_email }),
+            json!({ "userId": alice_id, "newEmail": new_email, "lang": "fr" }),
         )
         .await;
 
@@ -852,7 +853,7 @@ async fn email_change_through_ds_happy_and_security() {
     alice
         .invoke_json(
             "verify_email_change",
-            json!({ "userId": alice_id, "newEmail": new_email, "code": crate::harness::DEV_OTP, "currentCode": crate::harness::DEV_OTP }),
+            json!({ "userId": alice_id, "newEmail": new_email, "code": crate::harness::DEV_OTP, "currentCode": crate::harness::DEV_OTP, "lang": "pa-Arab" }),
         )
         .await;
 
@@ -1171,7 +1172,7 @@ async fn a_stale_local_address_index_does_not_strand_an_unenrolled_device() {
 
     // Registered but not enrolled: the state the bug needs.
     let second = TestClient::new().await;
-    invoke::<()>(&second.webview, "request_otp", json!({ "email": email }))
+    invoke::<()>(&second.webview, "request_otp", json!({ "email": email, "lang": "ja" }))
         .await
         .expect("request_otp on the second device");
     let first_profile: pollis_lib::commands::auth::UserProfile = invoke(

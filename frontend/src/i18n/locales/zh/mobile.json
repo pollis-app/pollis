@@ -356,8 +356,8 @@
     "changeEmail": {
       "confirm": "确认",
       "currentCodeLabel": "发送到 {{email}} 的验证码",
-      "enterCodeIntro": "输入我们发送到 {{email}} 的验证码。",
-      "enterEmailIntro": "输入新邮箱。我们会发送 6 位验证码以确认它属于你。",
+      "enterCodeIntro": "输入我们发送到 {{email}} 的验证码，以及发送到你要更换的旧地址的验证码。更改必须由拥有该账户的地址批准。",
+      "enterEmailIntro": "输入新邮箱。我们会向新邮箱发送一个 6 位验证码，并向你当前的地址再发送一个，用于批准此更改。",
       "newCodeLabel": "发送到 {{email}} 的验证码",
       "title": "更改邮箱",
       "useDifferentEmail": "使用其他邮箱",

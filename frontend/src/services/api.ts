@@ -1,8 +1,10 @@
 import { invoke, type Channel as ChannelOf } from '../bridge';
+import { activeLocale } from '../utils/format';
 import type { User, Group, Channel, ChannelCategory, AccountsIndex } from '../types';
 
 export async function requestOTP(email: string): Promise<void> {
-  await invoke('request_otp', { email });
+  // The app's language, so the Delivery Service writes the code's email in it (#1724).
+  await invoke('request_otp', { email, lang: activeLocale() });
 }
 
 interface RawUserProfile {

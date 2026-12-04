@@ -1,0 +1,37 @@
+name: openmls upstream check
+
+# Monthly, report-only (#2307): compares the in-tree OpenMLS copies
+# (patches/openmls-*) and the pinned openmls rev with upstream, lists upstream
+# commits since the pin (flagging security-looking ones), the published openmls
+# advisories, and the status of the post-quantum MLS ciphersuite code points
+# (Pollis runs the provisional 0x0052). The repo and its logs are public, so the
+# job prints only a count (--summary-only); the run goes red when something needs
+# a person, which notifies through the usual Actions failure mail, and the
+# maintainer runs the script locally for the full report. It never runs on a PR
+# or a push and gates nothing.
+# Script: scripts/openmls-upstream-check.mjs (node built-ins, git, gh).
+on:
+  schedule:
+    - cron: '41 7 3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openmls-upstream
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare with upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/openmls-upstream-check.mjs --summary-only

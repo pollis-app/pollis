@@ -8,6 +8,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize)]
 pub struct RequestOtpBody {
     pub email: String,
+    /// The app's language (a registered catalogue code such as `fr` or `pa-Arab`), so the
+    /// code's email is written in it. Used for that email only, never stored; absent from
+    /// older clients, and unknown tags, which both get English.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]

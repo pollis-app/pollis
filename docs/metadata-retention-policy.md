@@ -161,6 +161,13 @@ DB, split out in #420 Goal A).
 | Sign-in code limits (#1879) | `otp_mailbox` (an HMAC-SHA256 of the normalized address under a key only the DS holds, never the address; send count, last send, wrong-guess count, lockout end, as unix times) — **no user, device, email or IP column**. The codes themselves are held in DS memory only, as salted hashes | While the row bears on a decision: until the mailbox's last code expires (10 minutes) or its lockout ends (15 minutes), whichever is later. Every insert or update deletes the rows past that | The table's own `AFTER INSERT` / `AFTER UPDATE` triggers (`000048_otp_mailbox.sql`) — no sweep; a `CHECK` admits only a 64-character hex hash in `mailbox`; `pollis-delivery/tests/otp_state_durability.rs` |
 | Push tickets awaiting a receipt (#1423) | `push_ticket` (Expo ticket id, the push token it was sent to, a unix time) — **no user, conversation, device or IP column** | Until the GC sweep has fetched the ticket's receipt from Expo, and **24 hours at most** (Expo keeps receipts no longer); also deleted with the token and on account deletion | `000037_push_ticket.sql` (an `AFTER INSERT` trigger drops day-old rows); `push.rs` `check_push_receipts`; `teardown.rs` `purge_user_rows` |
 
+**Not retained: the app's language.** The sign-in and email-change requests carry the app's
+language (`lang`, a catalogue code such as `fr`) so the DS can write that one email in it
+(`pollis-delivery/src/email_copy.rs`). It is used for that email and dropped: no column holds a
+user's language, no log line records it, and the request-otp ops ring (§3) does not read it. The
+email provider receives the email in that language, as it receives its text. Push registration
+carries no language: the phone writes its notification text itself (#2312).
+
 ### 2.1 Deletion is explicit
 
 Deletion is **enumerated**, in `pollis-delivery/src/teardown.rs`:
@@ -443,7 +450,9 @@ LiveKit sees connection metadata inherent to routing — a participant, a room, 
 (#828/#835/#836) it sees **pseudonyms, not identities**. Room names are HMAC-derived
 (`pollis-delivery/src/room_id.rs::room_pseudonym`) and participant identities are SIV-encrypted per room
 (`pollis-delivery/src/participant_id.rs::participant_pseudonym`), both applied at token-mint and roster
-time, so the SFU cannot map a participant back to a user, a device, or a logical room. Tests pin both
+time, so the SFU cannot map a participant back to a user, a device, or a logical room. Both are keyed by
+`POLLIS_PSEUDONYM_KEY` (`pollis-delivery/src/pseudonym_key.rs`), a DS-only secret the LiveKit server never
+holds. Tests pin both
 directions (`never_leaks_the_user_or_device_id`, `never_leaks_the_logical_name`). Realtime signalling JSON
 does not carry the sender (`docs/metadata-minimization-design.md` v2).
 

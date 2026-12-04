@@ -10,6 +10,7 @@ import { SettingsField, ErrorText } from "../../components/self/SettingsField";
 import { Icon } from "../../components/icons";
 import { semantic, type as ty, space } from "../../theme/tokens";
 import { invoke } from "../../lib/native";
+import { activeLocale } from "../../i18n";
 import { appStore } from "../../stores/appStore";
 import { useThemeRerender } from "../../components/theme";
 
@@ -41,6 +42,7 @@ function ChangeEmail() {
       await invoke("request_email_change_otp", {
         userId: currentUser.id,
         newEmail: email,
+        lang: activeLocale(),
       });
     },
     onSuccess: () => setStage("enter-code"),
@@ -58,6 +60,7 @@ function ChangeEmail() {
         newEmail: newEmail.trim(),
         code: code.trim(),
         currentCode: currentCode.trim(),
+        lang: activeLocale(),
       });
     },
     onSuccess: () => {

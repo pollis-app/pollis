@@ -142,9 +142,12 @@ update in `ota/current/` of the release bucket — or a phone — that no
    `mobile-ota-*` tag in the binaries tree (`pollis-verify release`), logged before
    it went live. Anything served that is not there was signed outside the pipeline.
 3. **Rotate.** Delete the environment secret, run
-   `mobile/scripts/generate-ota-signing-key.sh` (move the old files aside first),
-   commit the new certificate. The certificate is part of the native fingerprint,
+   `mobile/scripts/generate-ota-signing-key.sh <keyid> <next version>` and add the
+   key to `mobile/store/ota-signing-keys.json` as `mobile/CLAUDE.md` → "OTA updates"
+   → "Keys" describes (#2306). The certificate is part of the native fingerprint,
    so the next store build has a new runtime version and trusts only the new key.
+   Unlike a planned rollover, delete the leaked key's secret at once: the pipeline
+   then refuses to sign anything more for the builds that embed it.
 4. **The hard part, stated plainly:** builds already in the field pin the leaked
    certificate and cannot be told to stop trusting it — expo-updates has no
    revocation. Until those builds age out, whoever holds the leaked key can sign
