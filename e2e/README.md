@@ -88,6 +88,7 @@ entry point (see below):
 |---|---|---|---|
 | `smoke.js` | app launches, login screen renders | no | no |
 | `clipboard-x11.js` | #1794: real app under `GDK_BACKEND=x11` on a private Xvfb, fake clipboard owner that never answers targets it doesn't offer (Steam); Ctrl+V leaves the page live, pastes text, and pastes 300 KB over INCR. Needs `Xvfb` | no | no |
+| `taskbar-icon-linux.js` | #2262: the renderer's unread badge sync swaps the window icon on Linux: under `GDK_BACKEND=x11` the window's `_NET_WM_ICON` (what Cinnamon/MATE/Xfce panels draw) gains the red dot at unread and loses it at zero (read with `xprop`); `TASKBAR_ICON_BACKEND=wayland` runs the same calls under a headless Weston and checks they are harmless. Needs `xvfb-run`, `x11-utils`, `weston` | no | no |
 | `e2e.js` | full signup: email → OTP → secret key → PIN → app-ready | yes | yes (writable) |
 | `invalid-otp.js` | a wrong OTP code is rejected with an inline error, doesn't advance | yes | yes (writable) |
 | `restart-persistence.js` | single client; account survives a full app restart on the same data dir (no blank re-signup) | yes | yes (writable) |

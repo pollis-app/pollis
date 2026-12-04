@@ -64,16 +64,24 @@ export interface WindowProxy {
   startResizeDragging: (direction: ResizeDirection) => Promise<void>;
 }
 
-// Lazy, so a browser-only build never loads the Tauri window module.
-let tauriWindowProxy: WindowProxy | null = null;
-async function tauriWindow(): Promise<WindowProxy> {
-  if (tauriWindowProxy) {
-    return tauriWindowProxy;
+// Lazy, so a browser-only build never loads the Tauri window module. The load itself is shared,
+// so calls made before it finishes still reach the window in the order they were made (#2262).
+let tauriWindowProxy: Promise<WindowProxy> | null = null;
+function tauriWindow(): Promise<WindowProxy> {
+  if (!tauriWindowProxy) {
+    tauriWindowProxy = loadTauriWindow();
+    tauriWindowProxy.catch(() => {
+      tauriWindowProxy = null;
+    });
   }
+  return tauriWindowProxy;
+}
+
+async function loadTauriWindow(): Promise<WindowProxy> {
   const w = await import("@tauri-apps/api/window");
   const dpi = await import("@tauri-apps/api/dpi");
   const real = w.getCurrentWindow();
-  tauriWindowProxy = {
+  return {
     setSize: (s) =>
       real.setSize(s instanceof LogicalSize ? new dpi.LogicalSize(s.width, s.height) : new dpi.LogicalSize(s.width, s.height)),
     setPosition: (p) =>
@@ -103,7 +111,6 @@ async function tauriWindow(): Promise<WindowProxy> {
     startResizeDragging: (direction) =>
       real.startResizeDragging(direction as unknown as Parameters<typeof real.startResizeDragging>[0]),
   };
-  return tauriWindowProxy;
 }
 
 // Sync like Tauri's; methods load lazily on first call.
