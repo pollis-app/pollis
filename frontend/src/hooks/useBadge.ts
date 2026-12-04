@@ -27,7 +27,10 @@ function loadTaskbarIcon(url: string): Promise<PollisImage> {
 // One sync at a time: an icon fetch still in flight must not let an older count land last.
 let badgeQueue: Promise<void> = Promise.resolve();
 
-/** Shows `total` unread on this window's app icon, the way this platform shows it (#2262). */
+/**
+ * Shows `total` unread on this window's app icon, the way this platform shows it (#2262).
+ * @public Also imported by the real-app check `e2e/taskbar-icon-linux.js`, through the Vite dev server.
+ */
 export function syncUnreadBadge(total: number): Promise<void> {
   badgeQueue = badgeQueue.then(() =>
     applyUnreadBadge(total, {
