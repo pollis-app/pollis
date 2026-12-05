@@ -251,13 +251,10 @@
     },
     "pairing": {
       "commandLabel": "Lancez ceci sur la machine du bot",
-      "machineNotice": "Le bot fonctionne sur cette machine et y conserve ses clés. Il peut lire tout ce qu'il reçoit : utilisez une machine que vous contrôlez.",
-      "codeLabel": "Code affiché par pollis-bot"
+      "machineNotice": "Le bot fonctionne sur cette machine et y conserve ses clés. Il peut lire tout ce qu'il reçoit : utilisez une machine que vous contrôlez."
     },
     "create": {
       "pageTitle": "Ajouter un bot — {{group}}",
-      "leadTitle": "Appairer un bot",
-      "lead": "Installez pollis-bot sur la machine qui exécutera le bot, puis lancez-y la commande ci-dessous. Elle affiche un code ; saisissez-le ici.",
       "nameLabel": "Nom du bot",
       "submit": "Ajouter le bot",
       "submitting": "Ajout…",
@@ -266,7 +263,6 @@
     "addHost": {
       "pageTitle": "Ajouter un hôte — {{bot}}",
       "leadTitle": "Ajouter un hôte",
-      "lead": "Une deuxième machine permet à {{bot}} de continuer à fonctionner si l'une tombe en panne. Installez-y pollis-bot et lancez la commande ci-dessous ; elle affiche un code à saisir ici. L'un des hôtes actuels du bot lui transmet les clés du bot.",
       "submit": "Ajouter l'hôte",
       "submitting": "Ajout…",
       "failed": "Impossible d'ajouter l'hôte."

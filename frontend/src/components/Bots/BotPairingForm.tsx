@@ -12,8 +12,8 @@ import { botErrorText } from "./botErrorText";
 interface BotPairingFormProps {
   leadTitle: string;
   lead: string;
-  /** The command the admin runs on the bot's machine; it prints the code. */
-  command: string;
+  /** The command the admin runs on the bot's machine; it prints the code. None: the lead says what to run. */
+  command?: string;
   /** Fields before the code (the new bot's name). */
   children?: React.ReactNode;
   /** False while those fields are incomplete. */
@@ -71,10 +71,12 @@ export const BotPairingForm: React.FC<BotPairingFormProps> = ({
   return (
     <PageColumn as="form" onSubmit={submit} data-testid={testId}>
       <FormLead title={leadTitle}>{lead}</FormLead>
-      <div className="flex flex-col gap-1.5">
-        <p className="text-secondary font-medium text-fg">{t("bots.pairing.commandLabel")}</p>
-        <CodeSnippet value={command} data-testid="bot-pair-command" copyTestId="bot-pair-command-copy" />
-      </div>
+      {command && (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-secondary font-medium text-fg">{t("bots.pairing.commandLabel")}</p>
+          <CodeSnippet value={command} data-testid="bot-pair-command" copyTestId="bot-pair-command-copy" />
+        </div>
+      )}
       <p data-testid="bot-machine-notice" className="text-secondary text-dim">
         {t("bots.pairing.machineNotice")}
       </p>

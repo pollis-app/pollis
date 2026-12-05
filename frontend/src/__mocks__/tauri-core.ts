@@ -861,6 +861,47 @@ function approveBotAppMock(input: Record<string, any>) {
     : { appHash: input.appHash, version: manifest.version, autoUpdated: false };
 }
 
+/** #2383: a code from a runtime too old to name its App. */
+const MOCK_BOT_OLD_RUNTIME_CODE = 'N3EDAPP2';
+
+/** The App the mock host files with a new bot's pairing request (#2383): the neat example App. */
+function pairingAppMock(groupId: string) {
+  const manifest = {
+    name: 'neat',
+    version: '0.1.0',
+    description: 'Says it is neat whenever someone else does.',
+    triggers: ['messages'],
+    read: { channels: ['*'], history: 0, events: ['created'] },
+    actions: ['post'],
+    state: { quota: 0 },
+    egress: [],
+    commands: [],
+    schedules: [],
+  };
+  const channels = (store.channels[groupId] ?? []).map((c) => ({ id: c.id, name: c.name }));
+  return {
+    deviceName: 'studio-mac',
+    app: {
+      appHash: 'f16504bc0dd146980c0e7566b8c2a1b85bc663e948962616aae6e8a445b4ddc4',
+      manifestHash: '3b1f0c2d4e5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0',
+      manifest,
+      source: 'embedded:app.wasm',
+      developerKey: null,
+      changes: [],
+      widens: false,
+      suggestedGrants: { channels: channels.map((c) => ({ id: c.id, name: c.name.toLowerCase() })), history: 0, events: ['created'], actions: ['post'], egress: [] },
+    },
+    channels,
+  };
+}
+
+function checkNewBotCodeMock(code: string): void {
+  checkBotCodeMock(code === MOCK_BOT_OLD_RUNTIME_CODE ? MOCK_BOT_PAIR_CODE : code);
+  if (code === MOCK_BOT_OLD_RUNTIME_CODE) {
+    throw 'pairing_needs_app: this bot program is too old to say which App it runs; update it and pair again';
+  }
+}
+
 function checkBotCodeMock(code: string): void {
   if (code === MOCK_BOT_EXPIRED_CODE) {
     throw 'pairing_request_expired: the pairing request has expired';
@@ -1730,10 +1771,20 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       };
     }
 
-    case 'create_bot': {
-      const { groupId, code, displayName } = args as { groupId: string; code: string; displayName: string };
+    case 'preview_bot_pairing': {
+      const { groupId, code } = args as { groupId: string; code: string };
       requireAdminMock(groupId);
-      checkBotCodeMock(code);
+      checkNewBotCodeMock(code);
+      return pairingAppMock(groupId);
+    }
+
+    // #2383: adding the bot approves the App its host filed, with what the admin left on.
+    case 'create_bot': {
+      const { input } = args as { input: Record<string, any> };
+      const { groupId, code, displayName } = input as { groupId: string; code: string; displayName: string };
+      requireAdminMock(groupId);
+      checkNewBotCodeMock(code);
+      const filed = pairingAppMock(groupId).app;
       if (store.bots.filter((b) => b.groupId === groupId).length >= MOCK_GROUP_BOT_CAP) {
         throw `bot_cap_reached: the group already has ${MOCK_GROUP_BOT_CAP} bots`;
       }
@@ -1750,6 +1801,8 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         hosts: [{ deviceId: `dev_${generateId()}`, name: 'bot-host-1', lastSeenAt: at, createdAt: at }],
       };
       store.bots.push(bot);
+      store.botApps[userId] = { approved: null, approvalRefusal: null, report: null, pending: { ...filed }, latestSeq: 0 };
+      approveBotAppMock({ ...input, botUserId: userId, development: false, autoUpdate: false });
       (store.groupMembers[groupId] ??= []).push({
         user_id: userId,
         username,

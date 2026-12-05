@@ -105,6 +105,29 @@ export interface PendingAppView {
   suggestedGrants: AdminGrants;
 }
 
+/**
+ * The App a new bot's host filed with its pairing request (#2383), as the Add a bot page shows
+ * it before the bot exists. Mirrors `PairingAppView` in `pollis-core/src/commands/bots/apps.rs`.
+ */
+export interface PairingAppView {
+  /** What the host calls itself; untrusted display text. */
+  deviceName: string | null;
+  /** A first approval: no changes, everything it asks for suggested. */
+  app: PendingAppView;
+  /** The group's text channels the manifest asks for. */
+  channels: ChannelGrant[];
+}
+
+/** What the admin chose on the Add a bot page. Mirrors `CreateBotInput`. */
+export interface CreateBotInput {
+  groupId: string;
+  code: string;
+  displayName: string;
+  appHash: string;
+  manifestHash: string;
+  grants: AdminGrants;
+}
+
 export interface BotAppView {
   botUserId: string;
   groupId: string;

@@ -252,21 +252,27 @@
     "pairing": {
       "commandLabel": "Run this on the bot's machine",
       "machineNotice": "The bot runs on that machine and keeps its keys there. It can read everything it receives, so use a machine you control.",
-      "codeLabel": "Code shown by pollis-bot"
+      "codeLabel": "Code the App printed"
     },
     "create": {
       "pageTitle": "Add a bot — {{group}}",
-      "leadTitle": "Pair a bot",
-      "lead": "Install pollis-bot on the machine that will run the bot, then run the command below there. It prints a code; type that code here.",
+      "leadTitle": "Add a bot",
+      "lead": "Run the bot's App on the machine that will host it: double-click it, or start it in a terminal. The first time it runs it prints a code; type that code here.",
       "nameLabel": "Bot name",
       "submit": "Add bot",
       "submitting": "Adding…",
-      "failed": "Couldn't add the bot."
+      "failed": "Couldn't add the bot.",
+      "continue": "Continue",
+      "checking": "Checking…",
+      "reviewTitle": "Check the App",
+      "reviewLead": "This is the App the bot will run. Adding the bot approves it with what you leave on below; you can only take things away, and anything it asks for later needs your approval again.",
+      "fromMachine": "Running on {{machine}}",
+      "back": "Use another code"
     },
     "addHost": {
       "pageTitle": "Add a host — {{bot}}",
       "leadTitle": "Add a host",
-      "lead": "A second machine keeps {{bot}} running when one goes down. Install pollis-bot there and run the command below; it prints a code to type here. One of the bot's current hosts hands it the bot's keys.",
+      "lead": "A second machine keeps {{bot}} running when one goes down. Run the bot's App there with the command below; it prints a code to type here. One of the bot's current hosts hands it the bot's keys.",
       "submit": "Add host",
       "submitting": "Adding…",
       "failed": "Couldn't add the host."
@@ -301,7 +307,9 @@
     "errors": {
       "codeMismatch": "That code doesn't match. Read it again off the bot's machine and type it in.",
       "capReached": "This group already has the most bots it can have. Delete one to add another.",
-      "requestExpired": "That code has expired. Run the command again for a new one."
+      "requestExpired": "That code has expired. Run the command again for a new one.",
+      "needsApp": "That bot program is too old to say which App it runs. Update it, then run it again for a new code.",
+      "appNotApproved": "The bot was added, but approving its App didn't finish. Approve it on the bot's page."
     },
     "app": {
       "loadFailed": "Couldn't load this bot's App.",

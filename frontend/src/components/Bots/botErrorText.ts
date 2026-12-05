@@ -11,6 +11,10 @@ export function botErrorText(err: unknown, t: TFunction<"channels">, fallback: s
       return t("channels:bots.errors.capReached");
     case "requestExpired":
       return t("channels:bots.errors.requestExpired");
+    case "needsApp":
+      return t("channels:bots.errors.needsApp");
+    case "appNotApproved":
+      return t("channels:bots.errors.appNotApproved");
     default:
       return errorMessage(err, fallback);
   }

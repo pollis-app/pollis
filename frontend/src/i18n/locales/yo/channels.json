@@ -242,13 +242,10 @@
     },
     "pairing": {
       "commandLabel": "Ṣiṣẹ́ èyí lórí ẹ̀rọ bọ́ọ̀tì náà",
-      "machineNotice": "Bọ́ọ̀tì náà ń ṣiṣẹ́ lórí ẹ̀rọ yẹn, ó sì ń tọ́jú àwọn kọ́kọ́rọ́ rẹ̀ síbẹ̀. Ó lè ka gbogbo ohun tí ó bá gbà, nítorí náà lo ẹ̀rọ tí o ń darí.",
-      "codeLabel": "Kóòdù tí pollis-bot fi hàn"
+      "machineNotice": "Bọ́ọ̀tì náà ń ṣiṣẹ́ lórí ẹ̀rọ yẹn, ó sì ń tọ́jú àwọn kọ́kọ́rọ́ rẹ̀ síbẹ̀. Ó lè ka gbogbo ohun tí ó bá gbà, nítorí náà lo ẹ̀rọ tí o ń darí."
     },
     "create": {
       "pageTitle": "Fi bọ́ọ̀tì kún — {{group}}",
-      "leadTitle": "So bọ́ọ̀tì pọ̀",
-      "lead": "Fi pollis-bot sórí ẹ̀rọ tí yóò ṣiṣẹ́ bọ́ọ̀tì náà, lẹ́yìn náà ṣiṣẹ́ àṣẹ tó wà nísàlẹ̀ lórí ẹ̀rọ yẹn. Yóò tẹ kóòdù kan jáde; tẹ kóòdù yẹn síbí.",
       "nameLabel": "Orúkọ bọ́ọ̀tì",
       "submit": "Fi bọ́ọ̀tì kún",
       "submitting": "Ó ń fi kún…",
@@ -257,7 +254,6 @@
     "addHost": {
       "pageTitle": "Fi ẹ̀rọ agbàlejò kún — {{bot}}",
       "leadTitle": "Fi ẹ̀rọ agbàlejò kún",
-      "lead": "Ẹ̀rọ kejì máa jẹ́ kí {{bot}} máa ṣiṣẹ́ lọ nígbà tí ọ̀kan bá dákẹ́. Fi pollis-bot sórí rẹ̀ kí o sì ṣiṣẹ́ àṣẹ tó wà nísàlẹ̀; yóò tẹ kóòdù tí o máa tẹ síbí jáde. Ọ̀kan nínú àwọn ẹ̀rọ agbàlejò bọ́ọ̀tì náà lọ́wọ́lọ́wọ́ yóò fi àwọn kọ́kọ́rọ́ bọ́ọ̀tì náà lé e lọ́wọ́.",
       "submit": "Fi ẹ̀rọ agbàlejò kún",
       "submitting": "Ó ń fi kún…",
       "failed": "A kò lè fi ẹ̀rọ agbàlejò náà kún."

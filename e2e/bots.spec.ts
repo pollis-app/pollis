@@ -11,9 +11,11 @@ const ME = { id: "u_me", email: "me@pollis.test", username: "mia" };
 const WORK = "g_work";
 const GENERAL = "c_general";
 
-// The mock's pollis-bot printed this; `EXP1RED0` is an expired request (`__mocks__/tauri-core.ts`).
+// The mock's bot App printed this; `EXP1RED0` is an expired request and `N3EDAPP2` one from a
+// runtime too old to name its App (`__mocks__/tauri-core.ts`).
 const CODE = "K7M2Q9XA";
 const EXPIRED = "EXP1RED0";
+const OLD_RUNTIME = "N3EDAPP2";
 const WRONG = "ABCD2345";
 
 const BOT = "u_bot_alerts";
@@ -137,7 +139,7 @@ for (const skin of SKINS) {
   const agnosticTest = skinAgnosticTest(skin);
 
   test.describe(`bots — ${skin} skin`, () => {
-    test("an admin creates a bot by typing its host's code; wrong and expired codes are refused", async ({ page }) => {
+    test("an admin adds a bot by typing its App's code, sees the App and approves it in the same step", async ({ page }) => {
       await boot(page, skin);
       await openBots(page);
       await expect(page.getByTestId("bots-list-empty")).toHaveText("No bots yet.");
@@ -145,13 +147,14 @@ for (const skin of SKINS) {
 
       const form = page.getByTestId("add-bot-page");
       await expect(form).toBeVisible();
-      await expect(form.getByTestId("bot-pair-command")).toHaveText("pollis-bot pair");
+      // #2383: no command to install anything; the App itself prints the code when run.
+      await expect(form.getByTestId("bot-pair-command")).toHaveCount(0);
+      await expect(form).toContainText("double-click it");
       await expect(form.getByTestId("bot-machine-notice")).toContainText("can read everything it receives");
       // The code is typed, never pre-filled.
       await expect(form.getByTestId("bot-pair-code")).toHaveValue("");
       await page.screenshot({ path: `${SHOTS}/${skin}-add-bot.png` });
 
-      await page.getByTestId("bot-name").fill("Alerts");
       const code = form.getByTestId("bot-pair-code");
       const submit = form.getByTestId("bot-pair-submit");
       // Incomplete: no submit.
@@ -167,13 +170,37 @@ for (const skin of SKINS) {
       await submit.click();
       await expect(form.getByTestId("bot-pair-error")).toContainText("expired");
 
+      // A runtime too old to name its App: there is no bot without one.
+      await code.fill(OLD_RUNTIME);
+      await submit.click();
+      await expect(form.getByTestId("bot-pair-error")).toContainText("too old to say which App it runs");
+
       // Lowercase and separators normalize to the code the host printed.
       await code.fill("k7m2-q9xa");
       await expect(code).toHaveValue(CODE);
       await submit.click();
 
+      // The App the host filed, before anything exists: name, hash, what it can do.
+      const review = page.getByTestId("add-bot-review");
+      await expect(review).toBeVisible();
+      await expect(review.getByTestId("add-bot-app-summary")).toContainText("neat");
+      await expect(review.getByTestId("add-bot-app-summary")).toContainText("f16504bc");
+      await expect(review.getByTestId("add-bot-app-can")).toBeVisible();
+      await expect(page.getByTestId("bot-name")).toHaveValue("neat");
+      await page.screenshot({ path: `${SHOTS}/${skin}-add-bot-review.png` });
+      // Back to the code, and forward again.
+      await page.getByTestId("add-bot-back").click();
+      await expect(form.getByTestId("bot-pair-code")).toBeVisible();
+      await form.getByTestId("bot-pair-code").fill(CODE);
+      await form.getByTestId("bot-pair-submit").click();
+      await page.getByTestId("bot-name").fill("Alerts");
+      await review.getByTestId("bot-pair-submit").click();
+
       await expect(page.getByTestId("bot-page")).toBeVisible();
       await expect(page.getByTestId("page-title")).toHaveText("Alerts");
+      // One step: the App is approved already, nothing waits.
+      await expect(page.getByTestId("bot-app-approved")).toBeVisible();
+      await expect(page.getByTestId("bot-app-pending")).toHaveCount(0);
       await expect(page.getByTestId("bot-hosts-list").locator('[data-testid^="bot-host-dev_"]')).toHaveCount(1);
       await expect(page.getByTestId("bot-recovery-note")).toContainText("can't be recovered");
       await page.screenshot({ path: `${SHOTS}/${skin}-bot-page.png` });
@@ -212,7 +239,7 @@ for (const skin of SKINS) {
       // Add a host: the command names the bot; the code is typed.
       await page.getByTestId("bot-add-host").click();
       const form = page.getByTestId("add-bot-host-page");
-      await expect(form.getByTestId("bot-pair-command")).toHaveText(`pollis-bot add-host --bot ${BOT}`);
+      await expect(form.getByTestId("bot-pair-command")).toHaveText(`pollis-bot add-host --bot ${BOT} --artifact <App>`);
       await expect(form.getByTestId("bot-pair-code")).toHaveValue("");
       await form.getByTestId("bot-pair-code").fill(CODE);
       await form.getByTestId("bot-pair-submit").click();
