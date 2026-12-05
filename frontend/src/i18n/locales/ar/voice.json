@@ -54,7 +54,6 @@
     "reconnecting": "جارٍ إعادة الاتصال…",
     "reconnectingAttempt": "جارٍ إعادة الاتصال… (المحاولة {{attempt}})",
     "ringing": "جارٍ الرنين…",
-    "calling": "جارٍ الاتصال…",
     "settingsLink": "إعدادات الصوت",
     "speakerUnavailable": "لا توجد سماعة — لن تسمع أحدًا حتى يتوفر جهاز إخراج.",
     "layoutGrid": "عرض الجميع (شبكة)",

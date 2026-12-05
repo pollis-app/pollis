@@ -39,6 +39,7 @@ import "./voice-stage.css";
 import { EmptyState } from "../../ui/EmptyState";
 import { useSelectedGroupAliases } from "../../../hooks/queries/useGroupAliases";
 import { aliasAvatar, aliasName, EMPTY_ALIASES } from "../../../utils/groupAlias";
+import { callStageStatus } from "../../../voice/callStatus";
 
 /** True when two models would draw identically, so the previous reference can be reused (`React.memo`). */
 function sameTileModel(a: StageTileModel, b: StageTileModel): boolean {
@@ -283,12 +284,14 @@ export const VoiceStage: React.FC<VoiceStageProps> = observer(
       : null;
 
     const hasRemoteParticipant = mergedParticipants.some((p) => !p.isLocal);
+    const callStatus = callStageStatus({
+      callMode,
+      voiceKind: voiceState.kind,
+      spotlight,
+      hasRemoteParticipant,
+    });
     const ringStatus =
-      callMode && !spotlight && !hasRemoteParticipant
-        ? isJoining
-          ? t("stage.connecting")
-          : t("stage.ringing")
-        : null;
+      callStatus === "connecting" ? t("stage.connecting") : callStatus === "ringing" ? t("stage.ringing") : null;
 
     const previewPeople: StageTileModel[] = observerParticipants.map((p) => ({
       tileKey: p.identity,
@@ -453,7 +456,7 @@ export const VoiceStage: React.FC<VoiceStageProps> = observer(
                 items={people}
                 getKey={tileKeyOf}
                 testId="voice-channel-view"
-                emptyLabel={callMode ? t("stage.calling") : t("stage.connecting")}
+                emptyLabel={callMode ? "" : t("stage.connecting")}
                 autoFocus={false}
                 minCellWidth={180}
                 maxCellWidth={240}

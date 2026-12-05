@@ -11,8 +11,6 @@ static PING: &[u8] = include_bytes!("../../../assets/sfx/ping_fx.wav");
 static JOIN: &[u8] = include_bytes!("../../../assets/sfx/join_fx.wav");
 static LEAVE: &[u8] = include_bytes!("../../../assets/sfx/leave-fx.wav");
 static CALL: &[u8] = include_bytes!("../../../assets/sfx/call.wav");
-// Original, synthesized by scripts/gen-ringback-wav.py (#1901).
-static RINGBACK_CLIP: &[u8] = include_bytes!("../../../assets/sfx/ringback.wav");
 static MUTE: &[u8] = include_bytes!("../../../assets/sfx/mute_fx.wav");
 static UNMUTE: &[u8] = include_bytes!("../../../assets/sfx/unmute_fx.wav");
 static DEAFEN: &[u8] = include_bytes!("../../../assets/sfx/deafen_fx.wav");
@@ -189,7 +187,8 @@ impl LoopingTone {
 /// The callee's incoming-call ringtone.
 static RING: LoopingTone = LoopingTone::new("ring", CALL);
 /// The caller's ringback while a 1:1 DM call rings the other side (#1901).
-static RINGBACK: LoopingTone = LoopingTone::new("ringback", RINGBACK_CLIP);
+/// Same clip as the incoming ringtone, in its own slot.
+static RINGBACK: LoopingTone = LoopingTone::new("ringback", CALL);
 
 /// Start the incoming-call ringtone on a loop. Idempotent.
 pub fn start_ring() {
@@ -218,7 +217,7 @@ mod tests {
 
     #[test]
     fn a_tone_arms_once_until_stopped() {
-        let tone = LoopingTone::new("test", RINGBACK_CLIP);
+        let tone = LoopingTone::new("test", CALL);
         let first = tone.arm().expect("an idle tone arms");
         assert!(tone.arm().is_none(), "a playing tone must not start a second loop");
         tone.stop();
@@ -228,7 +227,7 @@ mod tests {
 
     #[test]
     fn stopping_an_idle_tone_is_a_no_op() {
-        let tone = LoopingTone::new("test", RINGBACK_CLIP);
+        let tone = LoopingTone::new("test", CALL);
         tone.stop();
         assert!(tone.arm().is_some());
     }
@@ -236,7 +235,7 @@ mod tests {
     #[test]
     fn ring_and_ringback_have_separate_slots() {
         let ring = LoopingTone::new("ring", CALL);
-        let ringback = LoopingTone::new("ringback", RINGBACK_CLIP);
+        let ringback = LoopingTone::new("ringback", CALL);
         let _ring = ring.arm().expect("ring arms");
         assert!(ringback.arm().is_some(), "ringing must not block the ringback");
         ringback.stop();
@@ -244,8 +243,7 @@ mod tests {
     }
 
     #[test]
-    fn the_ringback_clip_decodes() {
-        let source = rodio::Decoder::new(Cursor::new(RINGBACK_CLIP)).expect("ringback.wav decodes");
-        assert_eq!(rodio::Source::channels(&source).get(), 1);
+    fn the_ring_clip_decodes() {
+        rodio::Decoder::new(Cursor::new(CALL)).expect("call.wav decodes");
     }
 }

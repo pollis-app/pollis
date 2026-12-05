@@ -46,7 +46,6 @@
     "reconnecting": "A restabelecer a ligação…",
     "reconnectingAttempt": "A restabelecer a ligação… (tentativa {{attempt}})",
     "ringing": "A tocar…",
-    "calling": "A chamar…",
     "settingsLink": "Definições de voz",
     "speakerUnavailable": "Sem altifalante — não vai ouvir ninguém até haver um dispositivo de saída disponível.",
     "layoutGrid": "Mostrar todos (grelha)",

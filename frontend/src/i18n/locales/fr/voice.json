@@ -46,7 +46,6 @@
     "reconnecting": "Reconnexion…",
     "reconnectingAttempt": "Reconnexion… (tentative {{attempt}})",
     "ringing": "Sonnerie…",
-    "calling": "Appel…",
     "settingsLink": "Paramètres vocaux",
     "speakerUnavailable": "Aucun haut-parleur — vous n'entendrez personne tant qu'aucun périphérique de sortie n'est disponible.",
     "layoutGrid": "Afficher tout le monde (grille)",

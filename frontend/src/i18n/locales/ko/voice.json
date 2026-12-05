@@ -44,7 +44,6 @@
     "reconnecting": "다시 연결하는 중…",
     "reconnectingAttempt": "다시 연결하는 중… ({{attempt}}번째 시도)",
     "ringing": "벨 울리는 중…",
-    "calling": "통화 거는 중…",
     "settingsLink": "음성 설정",
     "speakerUnavailable": "스피커 없음 — 출력 기기를 사용할 수 있을 때까지 아무 소리도 들리지 않습니다.",
     "layoutGrid": "모두 보기 (그리드)",
