@@ -86,29 +86,21 @@ describe("pollis app new --lang rust", () => {
     assert.equal(existsSync(join(dir, "vendor")), false);
   });
 
-  test("run installs the build in pollis-bot, then runs it", () => {
+  test("run builds, then starts the App in pollis-bot (it pairs the first time)", () => {
     const dir = template("run");
     const { bin, calls } = fakeBot("run");
-    const run = cli(["run", "--dir", dir, "--installation", "01I", "--data-dir", "/d"], { POLLIS_BOT_BIN: bin });
+    const run = cli(["run", "--dir", dir, "--data-dir", "/d"], { POLLIS_BOT_BIN: bin });
     assert.equal(run.status, 0, run.stdout + run.stderr);
-    assert.deepEqual(calls(), [
-      `--data-dir /d app install --installation 01I --artifact ${join(dir, "dist")}`,
-      "--data-dir /d run",
-    ]);
+    assert.deepEqual(calls(), [`--data-dir /d start --artifact ${join(dir, "dist")}`]);
     assert.match(run.stdout, /App hash [0-9a-f]{64}/);
   });
 
-  test("dev prints the developer key, signs each build and runs the development installation", () => {
+  test("dev prints the developer key, signs each build and starts the development build", () => {
     const dir = template("dev");
     const { bin, calls } = fakeBot("dev");
-    const run = cli(["dev", "--dir", dir, "--installation", "01I"], { POLLIS_BOT_BIN: bin });
+    const run = cli(["dev", "--dir", dir], { POLLIS_BOT_BIN: bin });
     assert.equal(run.status, 0, run.stdout + run.stderr);
-    assert.deepEqual(calls(), [
-      "app dev-key",
-      `app sign --artifact ${join(dir, "dist")}`,
-      `app install --installation 01I --artifact ${join(dir, "dist")}`,
-      "run",
-    ]);
+    assert.deepEqual(calls(), ["app dev-key", `app sign --artifact ${join(dir, "dist")}`, `start --artifact ${join(dir, "dist")}`]);
     assert.match(run.stdout, /built and signed hello-bot/);
   });
 });

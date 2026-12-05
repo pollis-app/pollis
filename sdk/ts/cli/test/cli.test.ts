@@ -74,47 +74,53 @@ describe("pollis app new + test", () => {
     assert.throws(() => newApp({ name: "x", lang: "go", parent: scratch }), /not available/);
   });
 
-  test("run installs the build in pollis-bot, then runs it", () => {
+  test("run builds, then starts the App in pollis-bot (it pairs the first time)", () => {
     const dir = template("run");
     const { bin, calls } = fakeBot("run");
-    const run = spawnSync(process.execPath, [main, "app", "run", "--dir", dir, "--installation", "01I", "--data-dir", "/d"], {
+    const run = spawnSync(process.execPath, [main, "app", "run", "--dir", dir, "--data-dir", "/d", "--webhook"], {
       encoding: "utf8",
       env: { ...process.env, POLLIS_APP_DEV_BIN: findDevTool(), POLLIS_BOT_BIN: bin },
     });
     assert.equal(run.status, 0, run.stdout + run.stderr);
-    assert.deepEqual(calls(), [
-      `--data-dir /d app install --installation 01I --artifact ${join(dir, "dist")}`,
-      "--data-dir /d run",
-    ]);
+    assert.deepEqual(calls(), [`--data-dir /d start --artifact ${join(dir, "dist")} --webhook`]);
     assert.match(run.stdout, /App hash [0-9a-f]{64}/);
   });
 
-  test("dev prints the developer key, signs each build and runs the development installation", () => {
+  test("dev prints the developer key, signs each build and starts the development build", () => {
     const dir = template("dev");
     const { bin, calls } = fakeBot("dev");
-    const run = spawnSync(process.execPath, [main, "app", "dev", "--dir", dir, "--installation", "01I"], {
+    const run = spawnSync(process.execPath, [main, "app", "dev", "--dir", dir], {
       encoding: "utf8",
       env: { ...process.env, POLLIS_APP_DEV_BIN: findDevTool(), POLLIS_BOT_BIN: bin },
     });
     assert.equal(run.status, 0, run.stdout + run.stderr);
-    assert.deepEqual(calls(), [
-      "app dev-key",
-      `app sign --artifact ${join(dir, "dist")}`,
-      `app install --installation 01I --artifact ${join(dir, "dist")}`,
-      "run",
-    ]);
+    assert.deepEqual(calls(), ["app dev-key", `app sign --artifact ${join(dir, "dist")}`, `start --artifact ${join(dir, "dist")}`]);
     assert.match(run.stdout, /built and signed hello-bot/);
   });
 
-  test("run and dev need an installation", () => {
-    for (const cmd of ["dev", "run"]) {
-      const run = spawnSync(process.execPath, [main, "app", cmd, "--dir", scratch], {
-        encoding: "utf8",
-        env: { ...process.env, POLLIS_BOT_BIN: fakeBot(`need-${cmd}`).bin },
-      });
-      assert.equal(run.status, 1);
-      assert.match(run.stderr, /--installation/);
-    }
+  test("package builds, then has pollis-bot write dist/<name>-<platform> with the runtime it was given", () => {
+    const dir = template("package");
+    const { bin, calls } = fakeBot("package");
+    const runtime = join(scratch, "bots", "package", "runtime-linux");
+    writeFileSync(runtime, "");
+    const run = spawnSync(
+      process.execPath,
+      [main, "app", "package", "--dir", dir, "--target", "linux", "--runtime", runtime],
+      { encoding: "utf8", env: { ...process.env, POLLIS_APP_DEV_BIN: findDevTool(), POLLIS_BOT_BIN: bin } },
+    );
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.deepEqual(calls(), [
+      `package --artifact ${join(dir, "dist")} --out ${join(dir, "dist", "hello-bot-linux")} --runtime ${runtime}`,
+    ]);
+  });
+
+  test("package refuses an unknown platform", () => {
+    const run = spawnSync(process.execPath, [main, "app", "package", "--dir", scratch, "--target", "plan9"], {
+      encoding: "utf8",
+      env: { ...process.env, POLLIS_BOT_BIN: fakeBot("plan9").bin },
+    });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /--target/);
   });
 });
 
