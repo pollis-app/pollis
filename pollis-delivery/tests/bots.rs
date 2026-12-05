@@ -333,9 +333,9 @@ async fn a_pairing_request_carries_its_app_to_the_admin() {
     assert_eq!(bots::apply_pairing_lookup(&w.c, Some("alice"), &lookup, NOW).await.unwrap().unwrap().unwrap().app, None);
 
     for bad in [
-        PairingApp { app_hash: "AB".repeat(32), ..app.clone() },
+        PairingApp { app_hash: "zz".repeat(32), ..app.clone() },
         PairingApp { app_hash: "ab".into(), ..app.clone() },
-        PairingApp { manifest: "[]".into(), ..app.clone() },
+        PairingApp { manifest: "{not json".into(), ..app.clone() },
         PairingApp { manifest: format!("{{\"x\":\"{}\"}}", "y".repeat(pollis_api::bot_apps::APP_MANIFEST_MAX_LEN)), ..app.clone() },
         PairingApp { source: Some(String::new()), ..app.clone() },
         PairingApp { developer_key: Some("k".repeat(5000)), ..app.clone() },

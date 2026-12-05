@@ -433,17 +433,15 @@ pub async fn apply_pairing_lookup(
 }
 
 /// The stored form of a pairing request's App (#2383), or `None` when a field
-/// is out of bounds. The same limits as an App report (`bot_apps.rs`).
+/// is out of bounds: the limits of an App report.
 fn pairing_app_json(app: &pollis_api::bots::PairingApp) -> Option<String> {
-    use pollis_api::bot_apps::APP_MANIFEST_MAX_LEN;
-    let hash_ok =
-        app.app_hash.len() == 64 && app.app_hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-    let manifest_ok = app.manifest.len() >= 2
-        && app.manifest.len() <= APP_MANIFEST_MAX_LEN
-        && serde_json::from_str::<serde_json::Value>(&app.manifest).is_ok_and(|v| v.is_object());
-    let source_ok = app.source.as_ref().is_none_or(|s| !s.is_empty() && s.len() <= 2048);
-    let key_ok = app.developer_key.as_ref().is_none_or(|k| !k.is_empty() && k.len() <= 4096);
-    if !(hash_ok && manifest_ok && source_ok && key_ok) {
+    let invalid = crate::bot_apps::invalid_app_facts(
+        Some(&app.app_hash),
+        Some(&app.manifest),
+        app.source.as_deref(),
+        app.developer_key.as_deref(),
+    );
+    if invalid.is_some() {
         return None;
     }
     serde_json::to_string(app).ok()
