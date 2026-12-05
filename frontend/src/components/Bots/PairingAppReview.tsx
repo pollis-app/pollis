@@ -64,7 +64,7 @@ export const PairingAppReview: React.FC<PairingAppReviewProps> = ({ preview, onA
         manifest={app.manifest}
         appHash={app.developerKey ? null : app.appHash}
         developerKey={app.developerKey}
-        source={preview.deviceName ? t("bots.create.fromMachine", { machine: preview.deviceName }) : null}
+        source={app.source}
         marks={
           app.developerKey ? (
             <AppMark label={t("bots.app.marks.development")} data-testid="add-bot-development-mark" />

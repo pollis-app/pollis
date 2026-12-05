@@ -185,6 +185,7 @@ for (const skin of SKINS) {
       await expect(review).toBeVisible();
       await expect(review.getByTestId("add-bot-app-summary")).toContainText("neat");
       await expect(review.getByTestId("add-bot-app-summary")).toContainText("f16504bc");
+      await expect(review.getByTestId("add-bot-app-summary-source")).toHaveText("Inside the App file it runs from");
       await expect(review.getByTestId("add-bot-app-can")).toBeVisible();
       await expect(page.getByTestId("bot-name")).toHaveValue("neat");
       await page.screenshot({ path: `${SHOTS}/${skin}-add-bot-review.png` });

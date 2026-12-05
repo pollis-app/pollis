@@ -266,7 +266,6 @@
       "checking": "Checking…",
       "reviewTitle": "Check the App",
       "reviewLead": "This is the App the bot will run. Adding the bot approves it with what you leave on below; you can only take things away, and anything it asks for later needs your approval again.",
-      "fromMachine": "Running on {{machine}}",
       "back": "Use another code"
     },
     "addHost": {
@@ -447,7 +446,8 @@
         "command": "a command posted in the channel",
         "request": "a private request"
       },
-      "runningAutoUpdated": "Running version {{version}}, updated automatically from the approved source"
+      "runningAutoUpdated": "Running version {{version}}, updated automatically from the approved source",
+      "sourcePackaged": "Inside the App file it runs from"
     }
   },
   "categories": {

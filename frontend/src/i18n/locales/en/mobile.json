@@ -855,7 +855,8 @@
         "failed": "Couldn't approve the App."
       },
       "runningAuto": "Running version {{version}}, updated automatically from the approved source",
-      "runningHashLabel": "Running App hash"
+      "runningHashLabel": "Running App hash",
+      "sourcePackaged": "Inside the App file it runs from"
     },
     "stepRunApp": "Run the bot's App on the machine that will host it",
     "stepRunAppHint": "Double-click it, or run it in a terminal. The first time it runs, it prints a pairing code.",
