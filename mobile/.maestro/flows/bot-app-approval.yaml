@@ -99,10 +99,7 @@ tags:
 - takeScreenshot: bot-app-02-approved
 
 # --- 2. Narrow the approved App in place ----------------------------------------------------
-- scrollUntilVisible:
-    element:
-      id: "section-bot-app-grants"
-    direction: DOWN
+# The grants section is taller than a phone screen, so scroll to its controls, not to it.
 - scrollUntilVisible:
     element:
       id: "btn-save-bot-app-grants"
@@ -111,8 +108,18 @@ tags:
 - assertVisible:
     id: "btn-save-bot-app-grants"
     enabled: false
+- scrollUntilVisible:
+    element:
+      id: "bot-app-grants-toggle-channel-General"
+    direction: UP
+    # Mid-screen, never under the header's edge, where an iOS tap misses the switch.
+    centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: "bot-app-grants-toggle-channel-General"
+- assertVisible:
+    id: "bot-app-grants-toggle-channel-General"
+    checked: false
 - scrollUntilVisible:
     element:
       id: "btn-save-bot-app-grants"
@@ -152,7 +159,8 @@ tags:
     id: "row-bot-app-widening-egress-${APP_NEW_HOST}"
 - assertVisible:
     id: "row-bot-app-widening-trigger-schedule"
-- assertVisible: "New access"
+# The words are a Tag, hidden from iOS's accessibility tree; the row's label starts with them.
+- assertVisible: "New access.*"
 - assertVisible:
     id: "row-bot-app-widening-egress-${APP_NEW_HOST}"
     checked: false

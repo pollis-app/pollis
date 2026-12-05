@@ -125,7 +125,9 @@ tags:
     id: "input-bot-name"
 - eraseText: 40
 - inputText: "${BOT_NAME}"
-- hideKeyboard
+# Close the keyboard by tapping static text: iOS's `hideKeyboard` cannot dismiss this field's.
+- tapOn:
+    id: "bot-app-preview-name"
 # Everything the App asks for starts on (a group made on mobile has only #General); the admin
 # narrows it before adding: history shortened to 7 days, the host it may send data to dropped.
 # Adding the bot approves exactly that (flows/bot-app-approval.yaml stage 1 checks the result).
