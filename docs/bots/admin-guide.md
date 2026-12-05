@@ -1,6 +1,6 @@
 # Bots: admin guide
 
-For group admins. No technical background needed, except for one command that whoever runs the bot's machine types (see [Self-hosting](./self-hosting.md)).
+For group admins. No technical background needed: whoever runs the bot's machine downloads the bot's App and runs it (see [Self-hosting](./self-hosting.md)).
 
 Everything here works the same in the desktop app and the mobile app. Only the way to the **Bots** page differs:
 
@@ -40,42 +40,36 @@ A bot is a full member of its group, so:
 - It cannot read messages sent before it joined, your direct messages, or other groups.
 - Whoever controls a host machine can read what the bot reads. Run a bot only on a machine you trust with that.
 
-A bot runs an **App** an admin approved, and does nothing until it has one. The [alerts App](../../apps/alerts/README.md), for example, posts the alerts it receives on its webhook ([Alerts webhook](./alerts-webhook.md)). An App can read and do only what its approval allows, and runs only the exact version that was approved: see [Approving an App](./app-approval.md).
+A bot is always an instance of an **App**, approved by the admin who added it. The [alerts App](../../apps/alerts/README.md), for example, posts the alerts it receives on its webhook ([Alerts webhook](./alerts-webhook.md)). An App can read and do only what its approval allows, and runs only the exact version that was approved: see [Approving an App](./app-approval.md).
 
 ## Add a bot
 
 You need someone at the machine that will run the bot. That can be you.
 
-1. On the **Bots** page, choose **Add a bot**. The page shows the command to run on the machine.
-2. On the machine, install `pollis-bot` ([Self-hosting → Install](./self-hosting.md#install)) and run:
+1. On the machine, download the bot's **App** from its developer and run it: double-click it, or run it in a terminal ([Self-hosting](./self-hosting.md#first-run-pair)). The first time, it prints an eight-character **pairing code** and the time it expires (ten minutes later).
+2. On the **Bots** page, choose **Add a bot**. Type the code and choose **Continue**. Type it yourself; it is never filled in for you, because typing it is how you confirm you are adding the machine in front of you.
+3. The page shows the App the machine runs: its name, version and description, its **App hash** (compare it with the one the developer published), and what it can do in plain language. Switch off any channel, history or internet address it should not have. You can only take things away.
+4. Check the **bot name** (members see it on the bot's messages; it starts as the App's name) and choose **Add bot**.
 
-   ```bash
-   pollis-bot pair
-   ```
+Adding the bot approves its App: there is no second step. The bot joins the group and starts running the App on the machine. If you are not sure about the App, choose **Use another code** or leave the page; nothing is created until you choose **Add bot**.
 
-   It prints an eight-character **pairing code** and the time it expires (ten minutes later).
-3. Back on the **Add a bot** page, type a **bot name** (members see it on the bot's messages) and the code. Type the code yourself; it is never filled in for you, because typing it is how you confirm you are adding the machine in front of you.
-4. Choose **Add bot**.
-
-The bot joins the group, and `pollis-bot pair` on the machine finishes. Whoever runs the machine then starts it with `pollis-bot run` ([Self-hosting → Run](./self-hosting.md#run)).
-
-If the page says the code doesn't match, read it again from the machine and retype it. If it says the code has expired, run `pollis-bot pair` again for a new one.
+If the page says the code doesn't match, read it again from the machine and retype it. If it says the code has expired, run the App again for a new one. If it says the bot program is too old to say which App it runs, the machine runs an old version: get the App again from its developer.
 
 ## Add a host
 
 A second host keeps the bot running when one machine is down. Each host holds the bot's keys.
 
-1. Open the bot from the **Bots** page and choose **Add a host**. The page shows the command for the new machine, with the bot's id filled in.
-2. On the new machine, install `pollis-bot` and run that command:
+1. Open the bot from the **Bots** page and choose **Add a host**. The page shows the command for the new machine: the bot's App, with the bot's id filled in.
+2. On the new machine, get the same App and run that command:
 
    ```bash
-   pollis-bot add-host --bot <bot id>
+   ./neat add-host --bot <bot id>
    ```
 
    It prints a pairing code.
 3. Type the code on the **Add a host** page and choose **Add host**.
 
-One of the bot's running hosts checks your approval and hands the new machine the bot's keys. At least one existing host must be running for this to finish. Then start the new host with `pollis-bot run`.
+One of the bot's running hosts checks your approval and hands the new machine the bot's keys. At least one existing host must be running for this to finish. Then run the App on the new host as usual.
 
 When a bot has several hosts, all of them see every message, and for each alert exactly one of them posts.
 

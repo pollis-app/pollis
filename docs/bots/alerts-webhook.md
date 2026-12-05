@@ -17,23 +17,23 @@ Post alerts from your monitoring, CI or scripts into a channel of your group. Ea
 
 ## Before you start
 
-1. A bot is paired and running the [alerts App](../../apps/alerts/README.md#set-up-an-alert-bot), and an admin has approved it and picked the channels it may post in.
-2. The webhook is on: either `pollis-bot run --webhook`, or in `config.json` in the data directory:
+1. A bot is running the [alerts App](../../apps/alerts/README.md#set-up-an-alert-bot), and the admin who added it picked the channels it may post in.
+2. The webhook is on: either run the App with `--webhook` (`./alerts --webhook`), or in `config.json` in its data directory:
 
    ```json
    { "webhook": { "bind": "127.0.0.1:8787" } }
    ```
 
    The webhook is off until you do one of these.
-3. You have the installation's **secret**. `pollis-bot run` prints it once, the first time it starts with the webhook on:
+3. You have the installation's **secret**. The App prints it once, the first time it starts with the webhook on:
 
    ```text
    Webhook secret for installation 01JD… (shown once; give it to your alert sender):
        pbw_…
    ```
 
-   Lost it? `pollis-bot rotate-secret --installation <id>` prints a new one once. Restart `pollis-bot run` for the new secret to take effect; the old one then stops working.
-4. You have the **installation id**: the first column of `pollis-bot status`.
+   Lost it? `./alerts rotate-secret --installation <id>` prints a new one once. Restart the App for the new secret to take effect; the old one then stops working.
+4. You have the **installation id**: the first column of `./alerts status`.
 
 ## The endpoint
 
@@ -65,8 +65,8 @@ Use the bearer header unless your sender signs requests. If a request carries `X
 Set these once:
 
 ```bash
-SECRET='pbw_…'                 # from `pollis-bot run`
-INSTALLATION='01JD…'           # from `pollis-bot status`
+SECRET='pbw_…'                 # printed by the App the first time
+INSTALLATION='01JD…'           # from `./alerts status`
 URL="http://127.0.0.1:8787/hooks/$INSTALLATION"
 ```
 
@@ -126,7 +126,7 @@ On the bot's machine, `pollis-bot post` sends through the running runtime's own 
 pollis-bot post --installation 01JD… --channel alerts "backup finished"
 ```
 
-It needs `pollis-bot run` to be running with the webhook on. It takes exactly the same path as any other sender: secret check, rate limit, job loop, grants.
+It needs the App to be running with the webhook on. A packaged App has the same command: `./alerts post …`. It takes exactly the same path as any other sender: secret check, rate limit, job loop, grants.
 
 ## Several hosts: send once, post once
 
@@ -167,7 +167,7 @@ Every answer is JSON with a `status` field. Checks run in this order: installati
 | 202 | `accepted` | The job took over 30 seconds; it still finishes. | Nothing; check the bot's log if it never appears. |
 | 400 | `bad_request` | `X-Pollis-Delivery` is malformed. | Read `fix` in the answer. |
 | 401 | `unauthorized` | Wrong or missing secret or signature. | Use the current secret. |
-| 404 | `unknown_installation` | No such installation on this machine, or it has no App yet. | Use an id from `pollis-bot status`, and give it the App. |
+| 404 | `unknown_installation` | No such installation on this machine. | Use an id from `./alerts status`. |
 | 413 | | The body is over 64 KiB. | Send less. |
 | 422 | `refused` | The text is empty, or it is over 4,000 characters. `refused` says which. | Fix the text. |
 | 429 | `rate_limited` | Over the rate limit. | Wait `Retry-After` seconds. |

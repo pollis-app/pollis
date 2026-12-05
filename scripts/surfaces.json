@@ -633,6 +633,12 @@
       "source": "apps/alerts/README.md",
       "checked_by": []
     },
+    "readme/apps-neat": {
+      "kind": "readme",
+      "about": "The neat example App README: what it does, its manifest, how to build, package and run it",
+      "source": "apps/neat/README.md",
+      "checked_by": []
+    },
     "readme/pollis-app-wit": {
       "kind": "readme",
       "about": "pollis:app WIT interface and manifest schema README (the App capability contract SDKs generate from)",

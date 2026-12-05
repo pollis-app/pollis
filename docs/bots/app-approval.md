@@ -1,6 +1,6 @@
 # Bots: approving an App
 
-For group admins, and for developers who want to know what an admin sees. A bot that runs an **App** runs exactly the App an admin approved, with exactly the permissions the admin chose, and nothing else. This page explains how that works and how to do it.
+For group admins, and for developers who want to know what an admin sees. Every bot is an instance of an **App**, and runs exactly the App an admin approved, with exactly the permissions the admin chose, and nothing else. This page explains how that works and how to do it.
 
 Everything here works the same in the desktop app and the mobile app: open the group's **Bots** page, then the bot.
 
@@ -20,22 +20,24 @@ Everything here works the same in the desktop app and the mobile app: open the g
 ## The short version
 
 - Every App has an **App hash**: a fingerprint of its code and its manifest together. Change one byte of either and the hash changes.
-- An admin approves one App hash, with the permissions (grants) they chose. The approval is signed by the admin's own device.
+- An admin approves one App hash, with the permissions (grants) they chose, when they add the bot: the App's first run prints a pairing code, and the **Add a bot** page shows that App before anything is created. Adding the bot is the approval. The approval is signed by the admin's own device.
 - The bot's runtime checks that signature, that the signer is still an admin, and that the App it is about to run has exactly the approved hash, **before every job**. If anything does not match, the App does not run and the group's admins see why on the bot's page.
 - A new version needs a new approval, unless you let updates that ask for nothing more run by themselves. If it asks for more than before, the extra access is highlighted and is never switched on for you.
 
 ## Approve an App
 
-Whoever runs the bot's machine points the bot at an App, from a file on that machine or an `https://` address ([Self-hosting](./self-hosting.md)). The bot cannot run it yet. On the bot's page you see:
+You approve an App when you add its bot. Whoever runs the bot's machine runs the App; the first time, it prints a code, filed together with the App it runs. On **Bots** → **Add a bot**, after you type the code, you see:
 
-- **Waiting for your approval**, with the App's name, version and description;
+- the App's name, version and description;
 - its **App hash** (compare it with the hash the developer published, or with what `pollis app build` printed if you built it yourself);
-- where it comes from, exactly as it was given on the machine;
-- what it can do, in plain language (next section), with switches to narrow it.
+- what it can do, in plain language (next section), with switches to narrow it;
+- the bot's name, which starts as the App's.
 
-Check it, narrow anything you do not want, and choose **Approve**. The bot starts the App at its next message or webhook call.
+Check it, narrow anything you do not want, and choose **Add bot**. The bot joins the group and runs the App from its next message or webhook call. Nothing exists until you choose **Add bot**.
 
-Only admins approve. Every admin sees the same page and can change the approval later.
+Later, when the machine has a new version, the bot's page shows **Waiting for your approval** with what changed ([Updates](#updates)).
+
+Only admins approve. Every admin sees the same bot page and can change the approval later.
 
 ## What the App can do, in plain language
 
@@ -50,7 +52,7 @@ The page lists what the App asked for in its manifest, one line each, for exampl
 
 ## Narrow what it can do
 
-On the approve page, and at any time afterwards:
+On the **Add a bot** page, on the bot's page when an update waits, and at any time afterwards:
 
 - switch off channels it should not read;
 - shorten how far back it may read;
@@ -60,7 +62,7 @@ You can only take things away. Nothing can be added beyond what the App's manife
 
 ## Updates
 
-When the machine has a new version of the App (a new file, or new content at the same address), the bot stops running the old approval and waits. The bot's page shows **Waiting for your approval** with a list of what changed:
+When the machine has a new version of the App (a new App file from its developer, or new content at the same address), the bot stops running the old approval and waits. The bot's page shows **Waiting for your approval** with a list of what changed:
 
 - **New access** is highlighted at the top: a new channel, a longer history, a new kind of message it reads, a new action, a new internet address, a larger data allowance, a new way to wake it, a new slash command, or a new or more frequent schedule. Each one has its own switch, **off** until you switch it on. Approving without switching it on approves the update without that access. A new way to wake it, a new command, a new schedule and a larger data allowance come with the version itself, so the update can only be approved once you switch them on.
 - Everything else (things it no longer asks for) is listed below.
@@ -79,7 +81,7 @@ The bot's page shows which version is running and that it updated itself. Every 
 
 ## Development installations
 
-A developer working on an App rebuilds it many times an hour; approving each build would be unusable. For a test group, switch on **Development installation** on the bot's page. Instead of one App hash, you approve the developer's **signing key** (shown as a short fingerprint):
+A developer working on an App rebuilds it many times an hour; approving each build would be unusable. `pollis app dev` runs a **development build**, signed with the developer's key. When you add such a bot, the **Add a bot** page marks it **Development build** and shows the developer's **signing key** (a short fingerprint) instead of one App hash, and adding it approves that key. An existing bot can also be switched to one: **Development installation** on its page, when its host offers a signed build. Either way:
 
 - the bot runs any build signed by that key, as long as the build asks for **no more** than what you approved;
 - a build that asks for more is refused until you approve it;
@@ -93,7 +95,7 @@ If the bot cannot check its approval, it does not run the App, and its page show
 
 | What you see | What happened | What to do |
 |---|---|---|
-| Waiting for your approval | No approval yet, or the machine has a different version | Check it and approve |
+| Waiting for your approval | The machine has a different version than the approved one (or, for a bot added by an older app, no approval yet) | Check it and approve |
 | The approving admin is no longer an admin | The admin who approved was removed or is no longer an admin | Any admin approves again |
 | The approval's signature does not check out | The approval was changed after it was signed | Approve again; if it repeats, tell whoever runs your Pollis server |
 | An older approval was served | The server sent an approval older than one the bot already accepted | The bot keeps refusing it; approve again |
@@ -106,7 +108,8 @@ Messages that arrive while the App is waiting for an approval are not handed to 
 - **Ask for the least you need** in `pollis-app.json` ([App reference → the manifest](./app-reference.md#the-manifest-pollis-appjson)). Admins see every field in plain language, can take any of it away, and see every widening highlighted when you ship an update.
 - **The App hash** is `SHA-256("pollis-app-v1" ‖ len(component) ‖ component ‖ JCS(manifest))`, with `len` an unsigned 64-bit big-endian integer and JCS the JSON Canonicalization Scheme (RFC 8785). Reformatting the manifest does not change it; any other change does. `pollis app build` prints it; publish it beside your release so admins can compare.
 - **Your App never sees its grants change mid-job.** The runtime checks the approval at the start of each job and runs that job with the approved permissions; anything outside them is refused, as described in the [App reference](./app-reference.md#effective-grants).
-- **Development builds.** `pollis-bot app dev-key` creates your developer key and prints its public half; `pollis-bot app sign --artifact <dir>` signs a build (it writes `<component>.sig.json` beside the component). An admin approves the key once, as a development installation; after that every signed build that asks for no more runs without a new approval.
+- **Development builds.** `pollis app dev` creates your developer key (`pollis-bot app dev-key`), signs every build with it (`pollis-bot app sign`, which writes `<component>.sig.json` beside the component) and pairs: the admin who adds the bot approves the key once. After that every signed build that asks for no more runs without a new approval.
+- **A bot is an App.** The pairing request carries the App's hash and manifest, so the admin approves it while adding the bot. A host running an older `pollis-bot`, which files no App, cannot be added: the page asks for a newer App.
 
 ## How it is checked
 

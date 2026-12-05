@@ -1,6 +1,6 @@
 # Writing a Pollis App
 
-An **App** is the code that decides what a bot does. You write it in TypeScript or Rust, test it on your own machine, and build it into a single file that a group's admin approves. Your App never sees the bot's keys: the runtime (`pollis-bot`, on a machine the group's admin chooses) holds them and runs your App inside a sandbox, where it can do only what its manifest asks for and the admin allowed.
+An **App** is the code that decides what a bot does; every bot is an instance of one. You write it in TypeScript or Rust, test it on your own machine, and package it into one executable per platform that people download from your site and run. The first time it runs, it prints a pairing code; the admin who types it in Pollis sees your App and approves it in the same step. Your App never sees the bot's keys: the runtime (`pollis-bot`, packaged with your App) holds them and runs your App inside a sandbox, where it can do only what its manifest asks for and the admin allowed.
 
 You do not need to know anything about WebAssembly. You write ordinary TypeScript or Rust; the `pollis app` tool does the rest. This guide walks through TypeScript. Everything about manifests, handlers, limits and approval is the same in Rust, and [Writing your App in Rust](#writing-your-app-in-rust) shows what differs.
 
@@ -17,7 +17,8 @@ If the words App, Installation, Bot and Runtime are new, read [the four terms](.
 - [Testing](#testing)
 - [Building and the App hash](#building-and-the-app-hash)
 - [Limits, stated plainly](#limits-stated-plainly)
-- [Running it in a group: dev, build, run, approve](#running-it-in-a-group-dev-build-run-approve)
+- [Running it in a group: dev and run](#running-it-in-a-group-dev-and-run)
+- [Publishing it](#publishing-it)
 - [Updates, from the admin's side](#updates-from-the-admins-side)
 - [Writing your App in Rust](#writing-your-app-in-rust)
 - [Troubleshooting](#troubleshooting)
@@ -29,10 +30,11 @@ If the words App, Installation, Bot and Runtime are new, read [the four terms](.
 | `pollis app new <name> --lang ts` (or `--lang rust`) | A new App: one handler, a test and a README |
 | `pollis app test` | Builds the App, then runs your tests against it, offline, in the same sandbox the runtime uses |
 | `pollis app build` | Writes `dist/app.wasm` and `dist/pollis-app.json`, prints the App hash |
-| `pollis app dev --installation <id>` | Runs the App in your bot against a test group as a **development installation**, rebuilding and signing on every save |
-| `pollis app run --installation <id>` | Hands the build to your bot and runs it for a real group, once an admin approves its App hash |
+| `pollis app dev` | Runs the App for a test group as a **development build**: pairs the first time (the admin approves your developer key), then rebuilds and signs on every save |
+| `pollis app run` | Runs this exact build for a group: pairs the first time (the admin approves its App hash), then just runs |
+| `pollis app package` | Writes `dist/<name>-<platform>`: one executable, the bot runtime with your App inside, defaulting to Pollis cloud. This is what you publish |
 
-`new`, `test` and `build` need nothing but your machine. `dev` and `run` need a bot: `pollis-bot`, paired with a group ([Self-hosting](./self-hosting.md)).
+`new`, `test` and `build` need nothing but your machine. `dev` and `run` need the `pollis-bot` runtime on your machine; `package` downloads the released one for the platform you name (or takes `--runtime`).
 
 ## Quick start: zero to a tested App
 
@@ -41,7 +43,7 @@ You need:
 - **Node.js 22.18 or newer** (`node --version`). Your tests are TypeScript, which Node runs directly from 22.18.
 - **pnpm** (`npm install -g pnpm`), or npm if you prefer.
 - A checkout of the Pollis repository, and **Rust** ([rustup.rs](https://rustup.rs)), to build `pollis-app-dev`: the small program that runs your App in the real sandbox.
-- Later, to run the App in a group: `pollis-bot`, paired with that group ([Self-hosting](./self-hosting.md)).
+- Later, to run the App in a group while you develop: `pollis-bot` on your `PATH` (or `POLLIS_BOT_BIN`), and a test group where you are an admin.
 
 **1. Build the tools** (once):
 
@@ -92,6 +94,30 @@ App hash: 71ba9fee0fbc0dc42d2894bb000f984c00b3776c8a4456d0fdcba1de66f473d7
 ```
 
 That hash names exactly this build. It is what an admin approves.
+
+**5. Run it in a test group** (once you have `pollis-bot`):
+
+```sh
+pnpm pollis app dev
+```
+
+It prints a pairing code. In Pollis, open the test group, then **Bots** → **Add a bot**, type the code and add the bot. Say something in the group: the bot answers. Save a file under `src/` and the next message runs the new build.
+
+**6. Package it** for the people who will run it:
+
+```sh
+pnpm pollis app package                 # this machine's platform
+pnpm pollis app package --target linux
+```
+
+```
+built hello-bot 0.1.0 (App hash 71ba9fee…)
+Packaged dist/hello-bot-macos
+    App hash:  71ba9fee0fbc0dc42d2894bb000f984c00b3776c8a4456d0fdcba1de66f473d7
+  dist/hello-bot-macos.zip
+```
+
+Publish those files ([Publishing it](#publishing-it)). Whoever downloads one runs it, and the first run pairs.
 
 ## Your App, line by line
 
@@ -348,33 +374,62 @@ The entry is `src/app.ts`. To use another file, set it in `package.json`:
 - **No moderation.** No App can delete other people's messages, remove members or change roles.
 - **The sandbox engine is trusted.** The runtime's WebAssembly engine (Wasmtime) enforces all of the above; a flaw in it would be a flaw in the sandbox.
 
-## Running it in a group: dev, build, run, approve
-
-You need a bot paired with the group, on your machine ([Self-hosting](./self-hosting.md): `pollis-bot pair`, then an admin adds it on the group's **Bots** page). `pollis-bot status` shows its **installation id**.
+## Running it in a group: dev and run
 
 **While you develop: a test group and `pollis app dev`.**
 
 ```sh
-pnpm pollis app dev --installation <installation id>
+pnpm pollis app dev
 ```
 
-1. It prints your **developer key**, created the first time and kept in the bot's data directory.
-2. In the test group, an admin opens the bot's page, turns on **Development installation** and approves that key. This happens once.
-3. `pollis app dev` builds the App, signs the build with your key, hands it to the bot and runs the bot. Send `/hello` in the test group: the bot answers.
+1. It prints your **developer key**, created the first time and kept on your machine.
+2. It builds the App, signs the build with your key and starts it. The first time it prints a pairing code: in the test group, an admin opens **Bots** → **Add a bot**, types it, and adds the bot. The page marks it **Development build** and shows your key; adding it approves that key. This happens once.
+3. Send a message in the test group: the bot answers.
 4. Save a file under `src/`: it rebuilds and signs again, and the bot's next job runs the new build. A build that fails to compile leaves the last good one running.
 
-A development installation runs any build signed by your key, as long as the build asks for **no more** than what the admin approved; a build that asks for more (a new channel, action, host or command) waits for the admin. Every member sees a **Development build** mark on the bot while it is on. Use it in test groups only.
+A development installation runs any build signed by your key, as long as the build asks for **no more** than what the admin approved; a build that asks for more (a new channel, action, host or command) waits for the admin. Every member sees a **Development build** mark on the bot. Use it in test groups only. Its data directory is `apps/<name>.dev`, apart from the released App's, so the two never share a bot.
 
-**For real: `pollis app build`, `pollis app run`, approve.**
+**This exact build: `pollis app run`.**
 
 ```sh
-pnpm pollis app build
-pnpm pollis app run --installation <installation id>
+pnpm pollis app run
 ```
 
-`run` builds the App (or takes `--artifact <dir or https:// URL>`, e.g. a release you published), hands it to the bot with `pollis-bot app install`, which prints the **App hash**, and runs the bot. An admin of the group opens the bot's page, checks the hash and the permissions in plain language, narrows them if they like, and approves. The bot runs that exact build and nothing else; until the approval arrives, it waits.
+It builds the App (or takes `--artifact <dir or https:// URL>`, e.g. a release you published) and starts it with `pollis-bot start`: the first time it pairs, and the admin approves this exact App hash while adding the bot; later runs just run. `--webhook` also serves the App's webhook; `--data-dir` picks the bot's data directory if not the App's own.
 
-To keep it running after you close the terminal, run `pollis-bot` as a service ([Self-hosting → Run as a service](./self-hosting.md#run-as-a-service)); `pollis app run` is the same as `pollis-bot app install` followed by `pollis-bot run`. `--data-dir` passes the bot's data directory through if it is not the default.
+## Publishing it
+
+`pollis app package` writes one executable per platform: the released `pollis-bot` runtime, with Pollis cloud compiled in, and your App (its component and manifest) inside. Nobody who runs it needs to set anything.
+
+```sh
+pnpm pollis app package                     # this machine's platform
+pnpm pollis app package --target linux      # downloads the released Linux runtime
+pnpm pollis app package --runtime ./pollis-bot-linux --target linux   # a runtime you have
+```
+
+The runtime is the released one for the target (downloaded once into `~/.cache/pollis/runtime/`), unless you pass `--runtime`; for your own platform, a `pollis-bot` on your `PATH` is used if there is one. A runtime you built from source has no server compiled in, so the App it carries would need settings: package with a released runtime.
+
+What to publish:
+
+- **One file per platform**, and **the App hash** beside it, so admins can compare it with what the **Add a bot** page shows. `package` prints the hash.
+- **macOS: the `.zip`** `package` writes beside the file. Browsers drop the executable bit of a bare file; an archive keeps it, and it is what Apple notarizes.
+- **Linux:** the file itself. People run `chmod +x` on it once.
+
+**Sign it on macOS.** `package` signs the file ad hoc, which runs on your Mac but not on someone else's after a download: Gatekeeper blocks it on double-click with "cannot be opened because Apple cannot check it for malicious software", and the user has to go to **System Settings → Privacy & Security** and choose **Open Anyway**. To avoid that, sign it with your Developer ID and notarize it:
+
+```sh
+codesign --force --options runtime --timestamp \
+  --sign "Developer ID Application: Your Name (TEAMID)" dist/hello-bot-macos
+ditto -c -k --keepParent dist/hello-bot-macos dist/hello-bot-macos.zip
+xcrun notarytool submit dist/hello-bot-macos.zip --wait \
+  --apple-id you@example.com --team-id TEAMID --password <app-specific password>
+```
+
+A bare executable cannot be stapled, so Gatekeeper checks the notarization ticket online the first time it opens. The runtime's sandbox works under the hardened runtime with no extra entitlements. Sign after packaging: packaging changes the file, and the signature covers your App too.
+
+**What the person who downloads it sees.** They open the zip (macOS) or `chmod +x` the file (Linux), and double-click it or run `./hello-bot`. A terminal shows a pairing code; their group admin types it on **Bots** → **Add a bot**, sees your App's name, version, description, App hash and what it can do, and adds the bot. From then on the file just runs. Each App keeps its bots in its own data directory, so several Apps on one machine never collide ([Self-hosting](./self-hosting.md)).
+
+**A new version** is a new file with a new App hash. People replace the old file with it; the bot keeps running the approved version until an admin approves the new one on the bot's page.
 
 ## Updates, from the admin's side
 
@@ -516,7 +571,7 @@ fn files_a_ticket() {
 
 **Building.** `pollis app build` runs `cargo build --release --target wasm32-wasip2`, reads the manifest from your code, loads the result in the real sandbox and prints the App hash. The same source, `Cargo.lock` and `rust-toolchain.toml` give the same bytes and the same App hash on any machine, in any directory. Commit all three. The first build writes `Cargo.lock`; after that a `Cargo.toml` change that needs a new lockfile stops the build until you run `cargo update --workspace`, so a dependency can never change without you seeing it.
 
-`dev` and `run` work exactly as [above](#running-it-in-a-group-dev-build-run-approve), with `npx pollis app dev` and `npx pollis app run`.
+`dev`, `run` and `package` work exactly as [above](#running-it-in-a-group-dev-and-run), with `npx pollis app dev`, `npx pollis app run` and `npx pollis app package`. A Rust App's component is far smaller, so its packaged file is mostly the runtime.
 
 **A complete example.** The [alerts App](../../apps/alerts/README.md) is a whole Rust App in about 30 lines, with its tests.
 
@@ -530,7 +585,11 @@ fn files_a_ticket() {
 
 **A test result says `not_delivered`.** The trigger was outside what the App was granted: a channel not in `read.channels`, an edited message without `"edited"` in `read.events`, a handler whose trigger is not in `triggers`, an undeclared command (it became an ordinary message, and the App has no `onMessage`) or an undeclared schedule.
 
-**`pollis-bot` was not found.** `dev` and `run` need the bot runtime: install it ([Self-hosting](./self-hosting.md)), put it on your `PATH`, or set `POLLIS_BOT_BIN`.
+**`pollis-bot` was not found.** `dev` and `run` need the bot runtime: put it on your `PATH`, or set `POLLIS_BOT_BIN` ([Self-hosting → The plain runtime](./self-hosting.md#the-plain-runtime)).
+
+**`no released pollis-bot for <platform> yet`.** `package` could not download a runtime for that platform. Pass one with `--runtime <file>`.
+
+**The Add a bot page says the bot program is too old to say which App it runs.** The machine ran an old `pollis-bot`. Package (or run) with a current one.
 
 **The bot does not answer.** Check the bot's page in the group: it says whether it is waiting for an approval and why. `pollis-bot status` and the bot's log say the same on your machine.
 

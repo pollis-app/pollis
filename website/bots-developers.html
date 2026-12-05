@@ -62,16 +62,16 @@
         <p>
           Alerts are posted by the <strong>alerts App</strong>, which a bot runs like any other App: build it from
           <a href="https://github.com/pollis-app/pollis/tree/main/apps/alerts" target="_blank"
-            rel="noopener noreferrer"><code>apps/alerts</code></a>, check its hash, give it to the bot with
-          <code>pollis-bot app install</code>, and have a group admin approve it and pick its channels.
+            rel="noopener noreferrer"><code>apps/alerts</code></a>, package it (<code>pollis app package</code>) and
+          run it; the admin who adds the bot checks its hash and picks its channels.
         </p>
-        <p>Turn the webhook on with <code>pollis-bot run --webhook</code>, or in <code>config.json</code>:</p>
+        <p>Turn the webhook on by running the App with <code>--webhook</code>, or in <code>config.json</code>:</p>
         <code class="doc-cmd">{ "webhook": { "bind": "127.0.0.1:8787" } }</code>
         <p>
           The first start with the webhook on prints each installation's <strong>secret</strong> once
-          (<code>pbw_…</code>). Lost it? <code>pollis-bot rotate-secret --installation &lt;id&gt;</code> prints a
-          new one; restart <code>pollis-bot run</code> to use it. The installation id is the first column of
-          <code>pollis-bot status</code>.
+          (<code>pbw_…</code>). Lost it? <code>./alerts rotate-secret --installation &lt;id&gt;</code> prints a
+          new one; restart the App to use it. The installation id is the first column of
+          <code>./alerts status</code>.
         </p>
         <code class="doc-cmd">POST http://&lt;bind address&gt;/hooks/&lt;installation id&gt;
 Content-Type: application/json
@@ -219,9 +219,12 @@ curl -sS -X POST "$URL" \
       <section class="doc-section" id="apps">
         <h2 class="doc-section-title">Write an App in TypeScript or Rust</h2>
         <p>
-          An App is the code that decides what a bot does. You write it in TypeScript with
-          <code>@pollis-inc/app</code> or in Rust with the <code>pollis-app</code> crate; the group's own runtime runs it in a sandbox, where it can do only what its
-          manifest asks for and an admin allows. You never run the bot or hold its keys.
+          An App is the code that decides what a bot does; every bot is an instance of one. You write it in
+          TypeScript with <code>@pollis-inc/app</code> or in Rust with the <code>pollis-app</code> crate, and
+          publish one file per platform: the bot runtime with your App inside. Whoever downloads it runs it; the
+          first run prints a pairing code, and the admin who types it sees your App and approves it in the same
+          step. The runtime runs it in a sandbox, where it can do only what its manifest asks for and the admin
+          allows. You never hold the bot's keys.
         </p>
         <code class="doc-cmd">import { app } from "@pollis-inc/app";
 
@@ -244,11 +247,15 @@ export default app({
           <li><code>pollis app build</code> writes the component and <code>pollis-app.json</code> and prints the
             <strong>App hash</strong>. The same source and lockfile give the same hash on any machine, in either
             language.</li>
-          <li><code>pollis app run --installation &lt;id&gt;</code> hands the build to your bot and runs it once a
-            group admin approves that App hash on the bot's page.</li>
-          <li><code>pollis app dev --installation &lt;id&gt;</code> runs it in a test group as a development
-            installation: an admin approves your developer key once, and every build you save is signed and
-            picked up, as long as it asks for no more than was approved.</li>
+          <li><code>pollis app dev</code> runs it for a test group as a development build: the first time it
+            prints a pairing code, and the admin who adds the bot approves your developer key; every build you
+            save is then signed and picked up, as long as it asks for no more than was approved.</li>
+          <li><code>pollis app run</code> runs this exact build: it pairs the first time, and the admin approves
+            its App hash while adding the bot.</li>
+          <li><code>pollis app package</code> writes <code>dist/&lt;name&gt;-&lt;platform&gt;</code>, one
+            executable with Pollis cloud as its default, and a <code>.zip</code> on macOS. Publish it with its App
+            hash. On macOS, sign it with your Developer ID and notarize it: an unsigned download is blocked by
+            Gatekeeper on double-click until the user chooses <strong>Open Anyway</strong> in System Settings.</li>
         </ul>
         <p>
           <strong>The manifest is the contract.</strong> It lives in your code and is written out at build, so it

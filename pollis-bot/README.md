@@ -1,32 +1,52 @@
 # pollis-bot
 
-The Pollis bot runtime. It runs on a machine you control, hosts one or more bots, and posts into their group when told to. Design and internals: `.codesight/wiki/bots.md` ("Runtime").
+The Pollis bot runtime. It runs on a machine you control, hosts one or more bots, and runs each bot's App. Design and internals: `.codesight/wiki/bots.md` ("Runtime").
 
 A bot can read every message in its group, because it is a member. Run it only on a machine you trust with that.
 
-## Install
+## A bot is an App
+
+Every bot is an instance of one App, and there is no bot without one. Most people never see `pollis-bot` by that name: an App's developer packages it with the App (`pollis app package`) into one file per platform, and that file is what people download and run. A packaged App runs `start` when given no command, keeps its bots in its own data directory, and talks to Pollis cloud with no settings.
+
+```bash
+./neat                 # the first time: print a pairing code, wait for the admin, then run
+./neat                 # later: just run
+./neat --webhook       # also serve the App's webhook on 127.0.0.1:8787
+./neat status
+./neat add-host --bot <bot id>   # run the same bot on another machine too
+```
+
+A group admin types the code in Pollis (open the group, then **Bots** → **Add a bot**), sees the App (its name, App hash and what it asks for) and adds the bot. That is the only approval: pairing and approving the App are one step.
+
+## Install the runtime itself
+
+Released runtimes (`pollis-bot-linux`, `pollis-bot-macos`) are published beside the `pollis` CLI and have Pollis cloud compiled in. From source:
 
 ```bash
 cargo build --release -p pollis-bot
 install -m 755 target/release/pollis-bot ~/.local/bin/
 ```
 
-The runtime talks to the Delivery Service set in the environment (`POLLIS_DELIVERY_URL`, as for the `pollis` CLI) and needs no PIN: each bot's keys sit in the OS keychain, or where there is none, an encrypted file bound to the machine.
+A runtime built from source talks to the Delivery Service set in the environment (`POLLIS_DELIVERY_URL`, as for the `pollis` CLI; `R2_S3_ENDPOINT` and `R2_PUBLIC_URL` must be set, and can be empty) unless they were set when it was built. It needs no PIN: each bot's keys sit in the OS keychain, or where there is none, an encrypted file bound to the machine.
 
 ## Pair a new bot
 
+The plain runtime names the App with `--artifact`: a directory with `pollis-app.json` and one `.wasm`, or an `https://` URL.
+
 ```bash
-pollis-bot pair --name "monitoring box"
+pollis-bot start --artifact ./dist          # pair the first time, then run (data dir: the App's own)
+pollis-bot pair --artifact ./dist --name "monitoring box"   # only pair
 ```
 
-It prints an eight-character code and waits. A group admin opens the group in Pollis, then **Bots** → **Add a bot**, and types the code. When the admin confirms, the bot joins the group and `pair` exits.
+It prints an eight-character code and waits. The pairing request carries the App's hash and manifest; the admin who types the code sees them on **Add a bot** and approves the App by adding the bot. When the admin confirms, the bot joins the group. A development build (signed with `app sign`) is approved by its developer key instead.
 
 ## Add another host to a bot
 
-On the new machine:
+On the new machine, with the same App:
 
 ```bash
-pollis-bot add-host --bot <bot user id> --name "backup box"
+./neat add-host --bot <bot user id> --name "backup box"
+pollis-bot add-host --bot <bot user id> --artifact ./dist      # the plain runtime
 ```
 
 An admin opens the group, then **Bots** → the bot → **Add a host**, and types the printed code. One of the bot's running hosts checks the approval and hands over the bot's key. Both hosts then see every message, and for each trigger exactly one of them acts.
@@ -34,26 +54,33 @@ An admin opens the group, then **Bots** → the bot → **Add a host**, and type
 ## Run
 
 ```bash
-pollis-bot run                 # every installation on this host, until stopped
+pollis-bot run                 # every installation in the data dir, until stopped
 pollis-bot run --webhook       # also the webhook on 127.0.0.1:8787
 pollis-bot run --once          # catch up, handle what is pending, exit (scheduled or woken hosts)
 pollis-bot status              # installations and what each is doing
 pollis-bot forget --installation <id>   # remove a revoked host's or deleted bot's installation
 ```
 
-Run it under your service manager (systemd, launchd) so it starts on boot. It needs no network listener of its own except the optional webhook; everything else is outbound to the Delivery Service.
+Run it (or the packaged App) under your service manager (systemd, launchd) so it starts on boot. It needs no network listener of its own except the optional webhook; everything else is outbound to the Delivery Service.
+
+## Package an App
+
+```bash
+pollis-bot package --artifact ./dist --out ./neat                          # this runtime + the App
+pollis-bot package --artifact ./dist --out ./neat-linux --runtime ./pollis-bot-linux   # another platform's runtime
+```
+
+`pollis app package` does this for you. The App goes inside the runtime's file (on macOS inside `__LINKEDIT`, before the code signature, so the file stays signable; it is re-signed ad hoc). Sign the macOS file with your Developer ID before publishing it ([developer guide → Publishing it](../docs/bots/developer-guide.md#publishing-it)). A macOS runtime has to be packaged on a Mac.
 
 ## Alerts
 
-Alerts are posted by the [alerts App](../apps/alerts/README.md), which a bot runs like any other App: `app install` it (below) and have an admin approve it. An installation with no App does not run.
-
-Turn the webhook on in `<data dir>/config.json` (or with `run --webhook`):
+Alerts are posted by the [alerts App](../apps/alerts/README.md), which a bot runs like any other App. Turn the webhook on in `<data dir>/config.json` (or with `--webhook`):
 
 ```json
 { "webhook": { "bind": "127.0.0.1:8787" } }
 ```
 
-On the first start with the webhook on, the runtime prints each installation's secret **once**. `pollis-bot rotate-secret --installation <id>` issues a new one.
+On the first start with the webhook on, the runtime prints each installation's secret **once**. `rotate-secret --installation <id>` issues a new one.
 
 ```bash
 curl -X POST http://127.0.0.1:8787/hooks/<installation id> \
@@ -73,28 +100,30 @@ pollis-bot post --installation <id> --channel alerts "deploy finished"
 ## Apps
 
 ```bash
-pollis-bot app install --installation <id> --artifact <dir or https URL>   # prints the App hash
-pollis-bot app dev-key                                                     # development installations: your signing key
+pollis-bot app install --installation <id> --artifact <dir or https URL>   # switch an installation to another build; prints the App hash
+pollis-bot app dev-key                                                     # development builds: your signing key
 pollis-bot app sign --artifact <dir>                                       # sign a build with it
 ```
 
-An App runs only once a group admin approves its exact App hash (or, for a development installation, your key) on the bot's page, and the runtime re-checks that approval and the artifact before every job. See [`docs/bots/app-approval.md`](../docs/bots/app-approval.md).
+An App runs only under a group admin's approval of its exact App hash (or, for a development installation, your key), given when the bot is added and on the bot's page for every update, and the runtime re-checks that approval and the artifact before every job. See [`docs/bots/app-approval.md`](../docs/bots/app-approval.md).
 
 ## Limits
 
-- Installations per runtime: `max_installations` in `config.json`, default **8**. The runtime refuses to start more, and `pair`/`add-host` refuse to add more.
+- Installations per data directory: `max_installations` in `config.json`, default **8**. The runtime refuses to start more, and `pair`/`add-host` refuse to add more.
 - Bots per group: 25, enforced by the Delivery Service.
 
 ## Files
 
-`<data dir>` is `--data-dir`, else `POLLIS_BOT_DATA_DIR`, else `~/.local/share/pollis-bot` (Linux), `~/Library/Application Support/com.pollis.bot` (macOS), `%APPDATA%\pollis-bot` (Windows).
+`<data dir>` is `--data-dir`, else `POLLIS_BOT_DATA_DIR`, else the platform directory: `~/.local/share/pollis-bot` (Linux), `~/Library/Application Support/com.pollis.bot` (macOS), `%APPDATA%\pollis-bot` (Windows). A packaged App, and `start`, use `apps/<App name>` inside it (`apps/<App name>.dev` for a development build), so several Apps on one machine never share installations.
 
 | Path | What |
 |---|---|
 | `config.json` | `max_installations`, `webhook {bind, per_minute, burst}` |
-| `installations/<id>/` | one installation's record |
+| `installations/<id>/` | one installation's record, including where its App is |
 | `stores/<device id>/` | that installation's encrypted store, including how far it has read each channel |
 | `status.json` | written by `run` on every state change, read by `status` |
+| `app-cache/` | compiled App code; safe to delete |
+| `developer-key` | your developer signing key (`app dev-key`); keep it secret |
 | `keystore.pks` | where the machine has no OS keychain: the bots' keys, encrypted and bound to this machine |
 
 ## If something fails
@@ -103,9 +132,11 @@ Every failure in the log ends with `Fix:` and one thing to do. The common ones:
 
 | Log says | Do |
 |---|---|
-| `the code expired before an admin typed it` | Run `pair` / `add-host` again and type the new code before it expires |
-| `no installations on this host` | `pollis-bot pair` |
+| `the code expired before an admin typed it` | Run the App (or `pair` / `add-host`) again and type the new code before it expires |
+| `a bot always runs an App, and this names none` | Add `--artifact <dir or https:// URL>`, or run a packaged App |
+| `no installations on this host` | Run the App, or `pollis-bot start --artifact …` |
 | `configured for at most N installations` | Raise `max_installations`, or run the extra bot on another host |
-| `opening installation …` | If an admin revoked this host or deleted the bot, `pollis-bot forget --installation <id>` (then `pair`/`add-host` again if the bot should stay) |
+| `opening installation …` | If an admin revoked this host or deleted the bot, `forget --installation <id>` (then pair or `add-host` again if the bot should stay) |
+| `not running the App: …` | An admin approves this App (or this version) on the bot's page |
 | `job failed while catching up` | Check the machine reaches the Delivery Service; the next message or restart retries |
 | `webhook call with a wrong secret or signature` | Give the sender the current secret (`rotate-secret` if lost) |
