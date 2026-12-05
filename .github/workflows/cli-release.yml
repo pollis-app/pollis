@@ -136,15 +136,19 @@ jobs:
           VERSION: ${{ needs.resolve-version.outputs.version }}
         run: ./scripts/bump-version.sh "$VERSION"
 
-      - name: Build CLI (Linux)
-        run: cargo build -p pollis-tui --release
+      # #2383: the bot runtime ships beside the CLI, with the same recipe, so
+      # `pollis app package` embeds Apps in a runtime that defaults to Pollis cloud.
+      - name: Build CLI and bot runtime (Linux)
+        run: cargo build -p pollis-tui -p pollis-bot --release
 
       - name: Upload Linux CLI artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pollis-cli-linux
           if-no-files-found: error
-          path: target/release/pollis
+          path: |
+            target/release/pollis
+            target/release/pollis-bot
 
   build-cli-macos:
     needs: resolve-version
@@ -218,8 +222,8 @@ jobs:
             APPLE_SIGNING_IDENTITY APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD \
             APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
 
-      - name: Build CLI (macOS aarch64)
-        run: cargo build -p pollis-tui --release --target aarch64-apple-darwin
+      - name: Build CLI and bot runtime (macOS aarch64)
+        run: cargo build -p pollis-tui -p pollis-bot --release --target aarch64-apple-darwin
 
       # Developer ID sign (hardened runtime, secure timestamp) and notarize,
       # BEFORE the upload, so provenance-cli attests and cosign-signs the bytes
@@ -235,14 +239,18 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: scripts/sign-macos-cli.sh target/aarch64-apple-darwin/release/pollis
+        run: |
+          scripts/sign-macos-cli.sh target/aarch64-apple-darwin/release/pollis
+          scripts/sign-macos-cli.sh target/aarch64-apple-darwin/release/pollis-bot
 
       - name: Upload macOS CLI artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pollis-cli-macos
           if-no-files-found: error
-          path: target/aarch64-apple-darwin/release/pollis
+          path: |
+            target/aarch64-apple-darwin/release/pollis
+            target/aarch64-apple-darwin/release/pollis-bot
 
   build-cli-windows:
     needs: resolve-version
@@ -350,6 +358,8 @@ jobs:
           aws s3 cp artifacts/pollis-cli-linux/pollis   "s3://pollis/releases/cli/${VERSION}/pollis-linux"       --endpoint-url "${ENDPOINT}"
           aws s3 cp artifacts/pollis-cli-macos/pollis   "s3://pollis/releases/cli/${VERSION}/pollis-macos"       --endpoint-url "${ENDPOINT}"
           aws s3 cp artifacts/pollis-cli-windows/pollis.exe "s3://pollis/releases/cli/${VERSION}/pollis-windows.exe" --endpoint-url "${ENDPOINT}"
+          aws s3 cp artifacts/pollis-cli-linux/pollis-bot "s3://pollis/releases/cli/${VERSION}/pollis-bot-linux" --endpoint-url "${ENDPOINT}"
+          aws s3 cp artifacts/pollis-cli-macos/pollis-bot "s3://pollis/releases/cli/${VERSION}/pollis-bot-macos" --endpoint-url "${ENDPOINT}"
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_KEY }}
@@ -408,6 +418,8 @@ jobs:
           cp artifacts/pollis-cli-linux/pollis       prov/pollis-linux
           cp artifacts/pollis-cli-macos/pollis       prov/pollis-macos
           cp artifacts/pollis-cli-windows/pollis.exe prov/pollis-windows.exe
+          cp artifacts/pollis-cli-linux/pollis-bot   prov/pollis-bot-linux
+          cp artifacts/pollis-cli-macos/pollis-bot   prov/pollis-bot-macos
           ls -1 prov
 
       - name: Generate SLSA build provenance (keyless, Fulcio/Rekor)
@@ -473,7 +485,7 @@ jobs:
         run: |
           ENDPOINT="https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"
           BASE="https://cdn.pollis.com/releases/cli/${VERSION}"
-          echo "{\"version\":\"${VERSION}\",\"linux\":\"${BASE}/pollis-linux\",\"macos\":\"${BASE}/pollis-macos\",\"windows\":\"${BASE}/pollis-windows.exe\"}" > latest.json
+          echo "{\"version\":\"${VERSION}\",\"linux\":\"${BASE}/pollis-linux\",\"macos\":\"${BASE}/pollis-macos\",\"windows\":\"${BASE}/pollis-windows.exe\",\"bot_linux\":\"${BASE}/pollis-bot-linux\",\"bot_macos\":\"${BASE}/pollis-bot-macos\"}" > latest.json
           aws s3 cp latest.json "s3://pollis/releases/cli/latest.json" \
             --endpoint-url "${ENDPOINT}" \
             --content-type "application/json" \

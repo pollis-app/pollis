@@ -1,0 +1,21 @@
+{
+  "name": "neat",
+  "version": "0.1.0",
+  "description": "Says it is neat whenever someone else does.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pollis app build",
+    "test": "pollis app test",
+    "package": "pollis app package",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@pollis-inc/app": "link:../../sdk/ts/app"
+  },
+  "devDependencies": {
+    "@pollis-inc/cli": "link:../../sdk/ts/cli",
+    "@types/node": "^22.19.0",
+    "typescript": "5.9.3"
+  }
+}

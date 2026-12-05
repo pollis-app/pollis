@@ -8,7 +8,7 @@ import { AppMark, type AppMarkKind } from "./AppMark";
 import { fonts, semantic, type as ty, space } from "../../theme/tokens";
 import { haptic } from "../../lib/haptics";
 import { openInBrowser } from "../../lib/openLink";
-import { isLinkSource, keyFingerprint, type AppManifest } from "../../lib/botApps";
+import { PACKAGED_SOURCE_PREFIX, isLinkSource, keyFingerprint, type AppManifest } from "../../lib/botApps";
 
 /**
  * Which App this is (#2005): name, version, description, the App hash (or, for a development build,
@@ -100,6 +100,10 @@ export function AppIdentity({
               style={[ty.secondary, { color: semantic.accent, fontFamily: fonts.medium }]}
             >
               {source}
+            </Text>
+          ) : source.startsWith(PACKAGED_SOURCE_PREFIX) ? (
+            <Text testID={`${testID}-source`} style={[ty.secondary, { color: semantic.text }]}>
+              {t("bots.app.sourcePackaged")}
             </Text>
           ) : (
             <Text testID={`${testID}-source`} selectable style={[ty.secondary, { color: semantic.text }]}>

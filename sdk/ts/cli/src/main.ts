@@ -5,8 +5,9 @@
  *   pollis app new <name> --lang ts|rust   a new App: one handler, a test, a README
  *   pollis app build                  compile to dist/app.wasm + dist/pollis-app.json, print the App hash
  *   pollis app test                   build, then run the tests offline in the real sandbox
- *   pollis app dev --installation ID  development installation: rebuild and sign on save, in pollis-bot
- *   pollis app run --installation ID  install the build in pollis-bot (prints the App hash) and run it
+ *   pollis app dev                    run it in a test group as a development build: pairs once, rebuilds and signs on save
+ *   pollis app run                    run this build in a group: pairs once (the admin approves its App hash), then runs
+ *   pollis app package                one executable to publish: the bot runtime with this App inside
  */
 
 import { parseArgs } from "node:util";
@@ -14,7 +15,7 @@ import { parseArgs } from "node:util";
 import { BuildError, buildApp } from "./build.js";
 import { DevToolMissing } from "./devtool.js";
 import { NewError, newApp } from "./new.js";
-import { devApp, runApp } from "./runtime.js";
+import { devApp, packageApp, runApp } from "./runtime.js";
 import { testApp } from "./test.js";
 
 const HELP = `pollis app <command>
@@ -24,18 +25,27 @@ const HELP = `pollis app <command>
   build                  Compile the App to dist/app.wasm and write dist/pollis-app.json.
                          Prints the App hash an admin approves.
   test [files...]        Build, then run the App's tests offline in the real sandbox.
-  dev --installation ID  Run the App in this machine's bot as a development installation:
-                         prints your developer key (an admin approves it once), then
-                         rebuilds and signs on every save. Needs pollis-bot.
-  run --installation ID  Hand the App to this machine's bot and run it. Prints the App hash
-                         an admin approves on the bot's page. Needs pollis-bot.
+  dev                    Run the App for a test group while you work on it. The first time
+                         it prints a pairing code: a group admin types it in Pollis
+                         (Bots → Add a bot) and approves your developer key and what the
+                         App asks for. Then it rebuilds and signs on every save, and each
+                         build that asks for no more runs at once. Needs pollis-bot.
+  run                    Build and run this exact build for a group: pairs the first time
+                         (the admin approves its App hash), then just runs. Needs pollis-bot.
+  package                Build, then write dist/<name>-<platform>: one executable that is the
+                         bot runtime with this App inside, defaulting to Pollis cloud. That
+                         file is what you publish; running it pairs and runs the App.
 
 Options:
   --dir <path>           The App's directory (default: the current directory).
   --no-build             test: use the existing dist/ instead of building first.
   --sdk <path>           new: use the SDK from a Pollis checkout (its sdk/ts directory).
   --artifact <dir|url>   run: a built App (a directory or an https:// URL) instead of building this one.
-  --data-dir <path>      dev, run: pollis-bot's data directory, if not its default.
+  --webhook              dev, run: also serve the App's webhook on 127.0.0.1:8787.
+  --data-dir <path>      dev, run: pollis-bot's data directory, if not the App's own.
+  --target <platform>    package: macos, linux or windows (default: this machine's).
+  --runtime <file>       package: the pollis-bot to embed the App in (default: the released one).
+  --out <file>           package: where to write it.
 
 Guide: https://github.com/pollis-app/pollis/blob/main/docs/bots/developer-guide.md`;
 
@@ -48,8 +58,11 @@ async function main(argv: string[]): Promise<number> {
       lang: { type: "string" },
       sdk: { type: "string" },
       "no-build": { type: "boolean" },
-      installation: { type: "string" },
       artifact: { type: "string" },
+      webhook: { type: "boolean" },
+      target: { type: "string" },
+      runtime: { type: "string" },
+      out: { type: "string" },
       "data-dir": { type: "string" },
       help: { type: "boolean", short: "h" },
     },
@@ -89,9 +102,11 @@ async function main(argv: string[]): Promise<number> {
     case "test":
       return testApp({ dir, build: !values["no-build"], patterns: rest });
     case "dev":
-      return devApp({ dir, installation: values.installation, dataDir: values["data-dir"] });
+      return devApp({ dir, dataDir: values["data-dir"], webhook: values.webhook });
     case "run":
-      return runApp({ dir, installation: values.installation, dataDir: values["data-dir"], artifact: values.artifact });
+      return runApp({ dir, dataDir: values["data-dir"], artifact: values.artifact, webhook: values.webhook });
+    case "package":
+      return packageApp({ dir, target: values.target, runtime: values.runtime, out: values.out });
     default:
       console.error(`unknown command \`pollis app ${command}\`\n\n${HELP}`);
       return 2;

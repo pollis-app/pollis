@@ -31,24 +31,26 @@ node sdk/ts/cli/dist/main.js app test --dir apps/alerts
 
 ## Set up an alert bot
 
-1. Pair a bot with your group ([Self-hosting](../../docs/bots/self-hosting.md)). `pollis-bot status` shows its installation id.
-2. On the bot's machine, give it this App. `app install` prints the App hash; check it against `APP_HASH`:
+1. Make it one file for the machine that will run the bot (it prints the App hash; check it against `APP_HASH`):
 
    ```sh
-   pollis-bot app install --installation <installation id> --artifact apps/alerts/dist
+   node sdk/ts/cli/dist/main.js app package --dir apps/alerts
+   # writes apps/alerts/dist/alerts-<platform>
    ```
 
-3. Start the bot with its webhook on, and keep the secret it prints once:
+   Or, with the runtime on that machine, run the build directly: `pollis-bot start --artifact apps/alerts/dist --webhook`.
+2. On the bot's machine, start it with its webhook on:
 
    ```sh
-   pollis-bot run --webhook
+   ./alerts-linux --webhook
    ```
 
-4. A group admin opens **Bots**, then the bot, checks the App hash, picks the channels it may post in, and approves ([Approving an App](../../docs/bots/app-approval.md)).
-5. Send an alert ([Alerts webhook](../../docs/bots/alerts-webhook.md)):
+   The first time, it prints a pairing code. A group admin opens the group in Pollis, then **Bots** → **Add a bot**, types the code, checks the App hash, keeps the channels it may post in and adds the bot. That is the only approval ([Approving an App](../../docs/bots/app-approval.md)).
+3. Keep the webhook secret it prints once, and the installation id `status` shows.
+4. Send an alert ([Alerts webhook](../../docs/bots/alerts-webhook.md)):
 
    ```sh
-   pollis-bot post --installation <installation id> --channel alerts "backup finished"
+   ./alerts-linux post --installation <installation id> --channel alerts "backup finished"
    ```
 
 A channel created after the approval is not included until an admin adds it on the bot's page.

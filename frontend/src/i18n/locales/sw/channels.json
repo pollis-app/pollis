@@ -251,13 +251,10 @@
     },
     "pairing": {
       "commandLabel": "Endesha hii kwenye mashine ya boti",
-      "machineNotice": "Boti huendeshwa kwenye mashine hiyo na huhifadhi funguo zake huko. Inaweza kusoma kila kitu inachopokea, kwa hivyo tumia mashine unayoidhibiti.",
-      "codeLabel": "Msimbo ulioonyeshwa na pollis-bot"
+      "machineNotice": "Boti huendeshwa kwenye mashine hiyo na huhifadhi funguo zake huko. Inaweza kusoma kila kitu inachopokea, kwa hivyo tumia mashine unayoidhibiti."
     },
     "create": {
       "pageTitle": "Ongeza boti — {{group}}",
-      "leadTitle": "Oanisha boti",
-      "lead": "Sakinisha pollis-bot kwenye mashine itakayoendesha boti, kisha uendeshe amri iliyo hapa chini huko. Itachapisha msimbo; uandike msimbo huo hapa.",
       "nameLabel": "Jina la boti",
       "submit": "Ongeza boti",
       "submitting": "Inaongeza…",
@@ -266,7 +263,6 @@
     "addHost": {
       "pageTitle": "Ongeza mashine — {{bot}}",
       "leadTitle": "Ongeza mashine",
-      "lead": "Mashine ya pili huiweka {{bot}} ikiendelea kufanya kazi mojawapo ikizimika. Sakinisha pollis-bot huko na uendeshe amri iliyo hapa chini; itachapisha msimbo wa kuandika hapa. Mojawapo ya mashine za sasa za boti huikabidhi funguo za boti.",
       "submit": "Ongeza mashine",
       "submitting": "Inaongeza…",
       "failed": "Imeshindwa kuongeza mashine."

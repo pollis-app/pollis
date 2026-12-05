@@ -146,7 +146,7 @@ impl BotHost for CoreHost {
         let staging = AppState::new_with_parts(self.config.clone(), self.keystore.clone());
         let staging = Arc::new(staging);
         let handle = match &target {
-            PairTarget::NewBot => bots::start_new_bot_pairing(&staging, device_name).await?,
+            PairTarget::NewBot { app } => bots::start_new_bot_pairing(&staging, device_name, app.clone()).await?,
             PairTarget::ExistingBot { bot_user_id } => {
                 bots::start_add_host_pairing(&staging, bot_user_id, device_name).await?
             }
@@ -170,7 +170,7 @@ impl BotHost for CoreHost {
         // Another host of an existing bot joins the way a person's new device does: an external
         // join right away (nobody sends it a Welcome).
         let wait = match target {
-            PairTarget::NewBot => JOIN_WAIT,
+            PairTarget::NewBot { .. } => JOIN_WAIT,
             PairTarget::ExistingBot { .. } => Duration::ZERO,
         };
         bots::join_bot_group(&staging, &session, wait).await?;

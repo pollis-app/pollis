@@ -3,24 +3,21 @@
 #
 #   mobile/scripts/maestro-bots.sh <device-id>
 #
-# Every installation runs an App (#2007): `pollis-bot run` refuses to start on
-# a host where none is installed, so each host gets the fixture App
-# (`pollis-bot app install`) before its first `run`. Until the admin approves
-# it, the host runs, reports `connected` and hands over keys to new hosts, but
-# runs no App.
-#
-# Host 1 starts `pollis-bot pair` with no state and prints its pairing code.
-# Part 1 (flows/bots.yaml) signs a fresh admin in, creates a group, is refused
-# a wrong code and types the real one: the bot is created and `pair` exits.
-# Host 1 gets App v1 and runs (`pollis-bot run --webhook`). Host 2 asks to join
-# the same bot (`pollis-bot add-host --bot <bot id>`); part 2 (3-add-host.yaml)
-# types its code, and running host 1 verifies the approval and hands over the
-# key; host 2 gets App v1 and runs.
+# There is no bot without an App (#2383): host 1 pairs with App v1
+# (`pollis-bot pair --artifact <v1>`) and prints its pairing code. Part 1
+# (flows/bots.yaml) signs a fresh admin in, creates a group, is refused a
+# wrong code, types the real one, sees v1 (the App the host filed), narrows
+# it and adds the bot, which approves v1 in the same step; `pair` exits.
+# Host 1 runs (`pollis-bot run --webhook`). Host 2 asks to join the same bot
+# (`pollis-bot add-host --bot <bot id> --artifact <v1>`); part 2
+# (3-add-host.yaml) types its code, and running host 1 verifies the approval
+# and hands over the key; host 2 runs.
 #
 # Part 3, Apps (#2005, #2018): flows/bot-app-approval.yaml runs in the
-# background and, as the admin approves, the driver swaps in v2 (a widening
-# update) and then removes the files (the refusal notice); `pollis-bot post`
-# nudges a job so the host re-checks and reports. Then a commands App is
+# background, checks the approval part 1 made and narrows it in place; the
+# driver then swaps in v2 (a widening update) with `pollis-bot app install`
+# and later removes the files (the refusal notice); `pollis-bot post` nudges
+# a job so the host re-checks and reports. Then a commands App is
 # installed, approved (4b-approve-app.yaml) and used from the composer
 # (5-commands.yaml).
 #
@@ -37,8 +34,8 @@
 # `dev_personal` when unset). Builds `pollis-bot` from this checkout.
 #
 # The `pollis-bot` command lines are the ones below (BOT_* variables); keep
-# them in step with the runtime's CLI and with the command the Bots page shows
-# (mobile/lib/bots.ts BOT_PAIR_COMMAND).
+# them in step with the runtime's CLI and with the add-host command the Bots
+# page shows (mobile/lib/bots.ts botAddHostCommand).
 set -euo pipefail
 # shellcheck source=maestro-app-id.sh
 source "$(dirname "$0")/maestro-app-id.sh"
@@ -88,7 +85,8 @@ trap cleanup EXIT
 
 # Each host is its own data directory (and keystore namespace): nothing is shared.
 WEBHOOK="127.0.0.1:$((20000 + RANDOM % 20000))"
-BOT_PAIR=(pair --name host-1)
+APP_DIR="$WORK/app"
+BOT_PAIR=(pair --name host-1 --artifact "$APP_DIR")
 BOT_RUN_WEBHOOK=(run --webhook "$WEBHOOK")
 BOT_RUN=(run)
 
@@ -146,27 +144,6 @@ await_connected() {
   exit 1
 }
 
-echo "==> host 1 starts with no state and prints its pairing code"
-"$BOT_BIN" --data-dir "$WORK/host1" "${BOT_PAIR[@]}" >"$WORK/HOST1.out" 2>"$WORK/HOST1.err" &
-HOST1_PID=$!
-await_host HOST1 'code' 60
-BOT_CODE="$(code_of HOST1)"
-[ -n "$BOT_CODE" ] || { echo "no pairing code from host 1" >&2; cat "$WORK/HOST1.out" >&2; exit 1; }
-echo "    code: $BOT_CODE"
-
-G=(-e GROUP_NAME="$GROUP_NAME" -e BOT_NAME="$BOT_NAME" -e ALERT_TEXT="$ALERT_TEXT")
-
-echo "==> 1/5 admin creates \"$GROUP_NAME\" and pairs the bot"
-maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" -e MAESTRO_EMAIL="$ADMIN_EMAIL" \
-  -e BOT_CODE="$BOT_CODE" "$HERE/.maestro/flows/bots.yaml"
-
-echo "==> host 1 picks up the approval and joins the group"
-BOT_ID="$(await_paired HOST1 180)"
-[ -n "$BOT_ID" ] || { echo "host 1 printed no bot id" >&2; cat "$WORK/HOST1.err" >&2; exit 1; }
-echo "    bot: $BOT_ID"
-# The bot's user id: the flows open its page from its member row (`row-member-<id>`).
-G+=(-e BOT_ID="$BOT_ID")
-
 # ---------------------------------------------------------------- Apps (#2005, #2018)
 # The bot's hosts run an App from a directory on this machine. The fixture App
 # (pollis-app-host/fixtures/test-app.wasm) is the component; each version is
@@ -176,7 +153,6 @@ APP_HOST="api.example.com"
 APP_NEW_HOST="hooks.example.com"
 APP_COMMAND="echo"
 APP_REPLY="echo-$STAMP"
-APP_DIR="$WORK/app"
 FIXTURE="$REPO/pollis-app-host/fixtures/test-app.wasm"
 ALERTS_APP="$REPO/pollis-bot/tests/fixtures/alerts-app"
 
@@ -258,16 +234,39 @@ await_running() {
   exit 1
 }
 
-echo "==> host 1 gets App v1 (not yet approved) and runs with the webhook on $WEBHOOK"
+echo "==> host 1 starts with no state, with App v1, and prints its pairing code"
 app_version v1
+"$BOT_BIN" --data-dir "$WORK/host1" "${BOT_PAIR[@]}" >"$WORK/HOST1.out" 2>"$WORK/HOST1.err" &
+HOST1_PID=$!
+await_host HOST1 'code' 60
+BOT_CODE="$(code_of HOST1)"
+[ -n "$BOT_CODE" ] || { echo "no pairing code from host 1" >&2; cat "$WORK/HOST1.out" >&2; exit 1; }
+echo "    code: $BOT_CODE"
+
+G=(-e GROUP_NAME="$GROUP_NAME" -e BOT_NAME="$BOT_NAME" -e ALERT_TEXT="$ALERT_TEXT")
+
+
+echo "==> 1/5 admin creates \"$GROUP_NAME\" and pairs the bot"
+maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" -e MAESTRO_EMAIL="$ADMIN_EMAIL" \
+  -e BOT_CODE="$BOT_CODE" -e BOT_APP_NAME=triage -e APP_HOST="$APP_HOST" "$HERE/.maestro/flows/bots.yaml"
+
+echo "==> host 1 picks up the approval and joins the group"
+BOT_ID="$(await_paired HOST1 180)"
+[ -n "$BOT_ID" ] || { echo "host 1 printed no bot id" >&2; cat "$WORK/HOST1.err" >&2; exit 1; }
+echo "    bot: $BOT_ID"
+# The bot's user id: the flows open its page from its member row (`row-member-<id>`).
+G+=(-e BOT_ID="$BOT_ID")
+# The App hash of v1, which host 1 paired with: `app install` of the App it already runs prints it.
 V1_HASH="$(install_app host1)"
 echo "    v1: $V1_HASH"
+
+echo "==> host 1 runs App v1 (approved when the bot was added) with the webhook on $WEBHOOK"
 "$BOT_BIN" --data-dir "$WORK/host1" "${BOT_RUN_WEBHOOK[@]}" >"$WORK/HOST1.out" 2>"$WORK/HOST1.err" &
 HOST1_PID=$!
 await_connected HOST1 "$BOT_ID" 120
 
 echo "==> host 2 asks to join the same bot"
-"$BOT_BIN" --data-dir "$WORK/host2" add-host --bot "$BOT_ID" --name host-2 >"$WORK/HOST2.out" 2>"$WORK/HOST2.err" &
+"$BOT_BIN" --data-dir "$WORK/host2" add-host --bot "$BOT_ID" --name host-2 --artifact "$APP_DIR" >"$WORK/HOST2.out" 2>"$WORK/HOST2.err" &
 HOST2_PID=$!
 await_host HOST2 'code' 60
 HOST_CODE="$(code_of HOST2)"
@@ -278,13 +277,12 @@ echo "==> 2/5 admin adds host 2; running host 1 hands it the key"
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" -e HOST_CODE="$HOST_CODE" "$FLOWS/3-add-host.yaml"
 HOST2_BOT="$(await_paired HOST2 180)"
 [ "$HOST2_BOT" = "$BOT_ID" ] || { echo "host 2 joined '$HOST2_BOT', not $BOT_ID" >&2; exit 1; }
-install_app host2 >/dev/null
 "$BOT_BIN" --data-dir "$WORK/host2" "${BOT_RUN[@]}" >"$WORK/HOST2.out" 2>"$WORK/HOST2.err" &
 HOST2_PID=$!
 await_connected HOST2 "$BOT_ID" 120
 nudge
 
-echo "==> 3/5 (4a) admin approves, narrows and updates the App; the driver swaps versions on the host"
+echo "==> 3/5 (4a) admin checks the approval adding the bot made, narrows and updates the App; the driver swaps versions on the host"
 A=(-e APP_HOST="$APP_HOST" -e APP_NEW_HOST="$APP_NEW_HOST")
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" "${A[@]}" -e MAESTRO_EMAIL="$ADMIN_EMAIL" \
   "$HERE/.maestro/flows/bot-app-approval.yaml" &

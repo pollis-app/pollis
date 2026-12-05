@@ -49,21 +49,24 @@ export function botHandleSet(
  */
 export const GROUP_BOT_CAP = 25;
 
-/** The command an admin runs on the machine that will host a new bot. */
-export const BOT_PAIR_COMMAND = "pollis-bot pair";
-
-/** The command an admin runs on a further machine for an existing bot. */
-export function botAddHostCommand(botUserId: string): string {
-  return `pollis-bot add-host --bot ${botUserId}`;
+/**
+ * The command an admin runs on a further machine for an existing bot (#2383): the bot's App,
+ * which is named for its manifest, with `add-host`. Without the name: the runtime's own
+ * command, which then needs `--artifact` for the App.
+ */
+export function botAddHostCommand(botUserId: string, appName?: string | null): string {
+  return appName ? `./${appName} add-host --bot ${botUserId}` : `pollis-bot add-host --bot ${botUserId} --artifact <App>`;
 }
 
 /** The refusals the Bots pages explain in their own words; the core's error strings start with these. */
-export type BotErrorKind = "codeMismatch" | "capReached" | "requestExpired";
+export type BotErrorKind = "codeMismatch" | "capReached" | "requestExpired" | "needsApp" | "appNotApproved";
 
 const BOT_ERROR_PREFIXES: ReadonlyArray<[string, BotErrorKind]> = [
   ["pairing_code_mismatch", "codeMismatch"],
   ["bot_cap_reached", "capReached"],
   ["pairing_request_expired", "requestExpired"],
+  ["pairing_needs_app", "needsApp"],
+  ["bot_app_not_approved", "appNotApproved"],
 ];
 
 /** Which known refusal `err` is, or null for anything else (shown as the core reports it). */

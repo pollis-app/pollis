@@ -376,6 +376,20 @@ pub struct BotAppView {
     pub latest_seq: i64,
 }
 
+/// The App a new bot's pairing request names (#2383), as the Add a bot page
+/// shows it before the admin adds the bot and approves the App in one step.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairingAppView {
+    /// What the host calls itself. Untrusted display text.
+    pub device_name: Option<String>,
+    /// The App, in the shape of an App waiting for approval (no changes: it is
+    /// a first approval), with everything it asks for as the suggested grants.
+    pub app: PendingAppView,
+    /// The group's text channels the manifest asks for.
+    pub channels: Vec<ChannelOption>,
+}
+
 /// One installation as members see it (`list_group_apps`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -465,6 +479,39 @@ fn pending_view(
         changes,
         widens,
         suggested_grants: suggested.normalized(),
+    })
+}
+
+/// The Add a bot page's view of a pairing request's App: the manifest the host
+/// filed, its hash recomputed here, and everything it asks for among the
+/// group's text channels.
+pub(crate) async fn pairing_app_view(
+    state: &Arc<AppState>,
+    group_id: &str,
+    device_name: Option<String>,
+    app: &pollis_api::bots::PairingApp,
+) -> Result<PairingAppView> {
+    let manifest = Manifest::from_json(app.manifest.as_bytes()).map_err(|e| err(format!("the App's manifest: {e}")))?;
+    let manifest_hash = pollis_app_manifest::hex(
+        &pollis_app_manifest::manifest_hash(app.manifest.as_bytes()).map_err(|e| err(e.to_string()))?,
+    );
+    let me = crate::commands::mls::current_user_id(state).await?;
+    let channels: Vec<ChannelOption> =
+        text_channels(state, group_id, &me).await?.into_iter().filter(|c| manifest.requests_channel(&c.name)).collect();
+    let suggested_grants = full_grants(&manifest, &channels);
+    Ok(PairingAppView {
+        device_name,
+        app: PendingAppView {
+            app_hash: app.app_hash.clone(),
+            manifest_hash,
+            manifest,
+            source: app.source.clone(),
+            developer_key: app.developer_key.clone(),
+            changes: Vec::new(),
+            widens: false,
+            suggested_grants,
+        },
+        channels,
     })
 }
 
@@ -592,31 +639,16 @@ async fn submit_approval(state: &Arc<AppState>, loaded: &Loaded, input: &Approve
     let grants = input.grants.clone().normalized();
     grants.check_not_wider(&manifest).map_err(|e| err(e.to_string()))?;
 
-    let me = crate::commands::mls::current_user_id(state).await?;
-    let my_device = state.device_id.lock().await.clone().ok_or_else(|| err("no device id"))?;
     let seq = loaded.view.latest_seq + 1;
-    let issued_at = chrono::Utc::now().timestamp();
     let report = loaded.report.as_ref();
-    let record = if input.development {
+    let subject = if input.development {
         let key = input.developer_key.clone().ok_or_else(changed)?;
         let known = report.and_then(|r| r.developer_key.as_ref()) == Some(&key)
             || matches!(loaded.verified.as_ref().map(|v| &v.record), Some(AppApprovalRecord::Development(d)) if d.developer_key == key);
         if !known {
             return Err(changed());
         }
-        AppApprovalRecord::Development(DevApproval {
-            approver_device_id: my_device.clone(),
-            approver_user_id: me.clone(),
-            bot_user_id: input.bot_user_id.clone(),
-            developer_key: key,
-            grants,
-            group_id: input.group_id.clone(),
-            installation_id: input.bot_user_id.clone(),
-            issued_at,
-            manifest_hash: input.manifest_hash.clone(),
-            seq,
-            v: APP_APPROVAL_VERSION,
-        })
+        ApprovalSubject::Development { developer_key: key }
     } else {
         let hash = input.app_hash.clone().ok_or_else(changed)?;
         let source = if report.and_then(|r| r.app_hash.as_ref()) == Some(&hash) {
@@ -627,25 +659,76 @@ async fn submit_approval(state: &Arc<AppState>, loaded: &Loaded, input: &Approve
                 _ => return Err(changed()),
             }
         };
-        AppApprovalRecord::Production(AppApproval {
-            app_hash: hash,
+        ApprovalSubject::Production { app_hash: hash, source, auto_update: input.auto_update }
+    };
+    sign_and_store_approval(
+        state,
+        &input.group_id,
+        &input.bot_user_id,
+        seq,
+        subject,
+        &input.manifest_hash,
+        grants,
+        manifest_json,
+    )
+    .await
+}
+
+/// What an approval names: one App hash, or (development) a developer key.
+pub(crate) enum ApprovalSubject {
+    Production { app_hash: String, source: Option<String>, auto_update: bool },
+    Development { developer_key: String },
+}
+
+/// Sign the approval at `seq` with this device's key and store it on the DS.
+/// The caller has already checked `grants` against the manifest.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn sign_and_store_approval(
+    state: &Arc<AppState>,
+    group_id: &str,
+    bot_user_id: &str,
+    seq: i64,
+    subject: ApprovalSubject,
+    manifest_hash: &str,
+    grants: AdminGrants,
+    manifest_json: String,
+) -> Result<()> {
+    let me = crate::commands::mls::current_user_id(state).await?;
+    let my_device = state.device_id.lock().await.clone().ok_or_else(|| err("no device id"))?;
+    let issued_at = chrono::Utc::now().timestamp();
+    let record = match subject {
+        ApprovalSubject::Development { developer_key } => AppApprovalRecord::Development(DevApproval {
             approver_device_id: my_device.clone(),
             approver_user_id: me.clone(),
-            auto_update: input.auto_update,
-            bot_user_id: input.bot_user_id.clone(),
+            bot_user_id: bot_user_id.to_string(),
+            developer_key,
             grants,
-            group_id: input.group_id.clone(),
-            installation_id: input.bot_user_id.clone(),
+            group_id: group_id.to_string(),
+            installation_id: bot_user_id.to_string(),
             issued_at,
-            manifest_hash: input.manifest_hash.clone(),
+            manifest_hash: manifest_hash.to_string(),
+            seq,
+            v: APP_APPROVAL_VERSION,
+        }),
+        ApprovalSubject::Production { app_hash, source, auto_update } => AppApprovalRecord::Production(AppApproval {
+            app_hash,
+            approver_device_id: my_device.clone(),
+            approver_user_id: me.clone(),
+            auto_update,
+            bot_user_id: bot_user_id.to_string(),
+            grants,
+            group_id: group_id.to_string(),
+            installation_id: bot_user_id.to_string(),
+            issued_at,
+            manifest_hash: manifest_hash.to_string(),
             seq,
             source,
             v: APP_APPROVAL_VERSION,
-        })
+        }),
     };
     let signed = sign_app_approval(state, &me, &my_device, &record).await?;
     let body = ApproveBotAppBody {
-        bot_user_id: input.bot_user_id.clone(),
+        bot_user_id: bot_user_id.to_string(),
         seq,
         kind: record.kind(),
         record: signed,

@@ -17,7 +17,7 @@ use pollis_core::commands::bots::apps::{self, AppRunReport, ArtifactFacts};
 use pollis_core::commands::bots::FixedAudit;
 use pollis_lib::commands::transparency::AuditStatus;
 
-use crate::harness::{pair_new_bot, wipe, writable_remote, BotHostClient, TestClient};
+use crate::harness::{pair_new_bot_with, wipe, writable_remote, BotHostClient, TestClient};
 
 const V1: &str = r##"{"name":"triage","version":"1.0.0","triggers":["messages"],
     "read":{"channels":["#general"],"history":30},"actions":["reply","react"],"egress":["api.linear.app"]}"##;
@@ -62,6 +62,21 @@ struct Fixture {
 }
 
 async fn fixture() -> Fixture {
+    fixture_running(crate::harness::fixture_pairing_app()).await
+}
+
+/// The Triage App (v1) as its host files it with the pairing request (#2383).
+fn triage_v1() -> pollis_api::bots::PairingApp {
+    pollis_api::bots::PairingApp {
+        app_hash: hex_hash(&component("v1"), V1),
+        manifest: V1.to_string(),
+        source: Some("https://apps.example/triage.wasm".into()),
+        developer_key: None,
+    }
+}
+
+/// The fixture, with a bot paired to run `app`.
+async fn fixture_running(app: pollis_api::bots::PairingApp) -> Fixture {
     wipe().await;
     let mut alice = TestClient::new().await;
     let mut bob = TestClient::new().await;
@@ -73,7 +88,7 @@ async fn fixture() -> Fixture {
     join(&alice, &bob, &group, &bob_p.username).await;
     join(&alice, &carol, &group, &carol_p.username).await;
     alice.set_member_role(&group, &carol_p.id, "admin").await;
-    let (host, _) = pair_new_bot(&alice, &group, "Triage").await;
+    let (host, _) = pair_new_bot_with(&alice, &group, "Triage", app).await;
     // The host sees everyone's current leaves.
     host.read_channel(&alice.general_channel_id(&group).await).await.unwrap();
     Fixture { alice, bob, carol, group, host }
@@ -206,31 +221,26 @@ fn refused(r: Result<VerifiedAppApproval, AppApprovalRefusal>) -> AppApprovalRef
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
 async fn an_admin_approves_narrows_and_updates_an_app_and_the_runtime_runs_exactly_that() {
-    let f = fixture().await;
-
-    // Nothing approved: nothing runs; admins see the artifact the runtime has.
-    assert_eq!(refused(f.check().await), AppApprovalRefusal::NotApproved);
+    // #2383: adding the bot approved the App its host filed, in the same step,
+    // with everything it asks for: the runtime runs exactly that App.
+    let f = fixture_running(triage_v1()).await;
     f.runtime_has(&component("v1"), V1, None).await;
     let view = f.view(&f.alice).await;
-    assert!(view["approved"].is_null(), "{view}");
-    let pending = &view["pending"];
-    assert_eq!(pending["appHash"], hex_hash(&component("v1"), V1));
-    assert_eq!(pending["changes"].as_array().unwrap().len(), 0, "a first approval has no diff");
-    assert_eq!(view["report"]["state"], "awaiting_approval");
+    assert_eq!(view["approved"]["seq"], 1, "{view}");
+    assert_eq!(view["approved"]["appHash"], hex_hash(&component("v1"), V1));
+    assert_eq!(view["approved"]["source"], "https://apps.example/triage.wasm");
+    assert!(view["pending"].is_null(), "what runs is what was approved: {view}");
     let general = f.alice.general_channel_id(&f.group).await;
     assert_eq!(view["channels"][0]["id"], general, "the grant controls offer #general");
 
-    // A member who is not an admin cannot approve.
+    // A member who is not an admin cannot approve (here: narrow).
     let input = json!({
         "groupId": f.group, "botUserId": f.bot(), "development": false,
-        "appHash": pending["appHash"], "manifestHash": pending["manifestHash"],
-        "grants": pending["suggestedGrants"], "autoUpdate": false,
+        "appHash": view["approved"]["appHash"], "manifestHash": view["approved"]["manifestHash"],
+        "grants": view["approved"]["grants"], "autoUpdate": false,
     });
-    assert!(f.approve(&f.bob, input.clone()).await.is_err());
+    assert!(f.approve(&f.bob, input).await.is_err());
 
-    // Approve: the runtime accepts exactly that App with those grants.
-    let view = f.approve(&f.alice, input).await.expect("approve");
-    assert_eq!(view["approved"]["seq"], 1);
     let v = f.check().await.expect("approval verifies");
     let app = check_artifact(&v, &Artifact { component: &component("v1"), manifest_json: V1.as_bytes(), dev_signature: None })
         .expect("the approved artifact loads");
@@ -565,4 +575,111 @@ async fn an_installation_set_to_update_itself_takes_non_widening_updates_from_it
     assert_eq!(view["running"]["autoUpdated"], true);
     assert_eq!(view["running"]["version"], "1.1.0");
     assert_eq!(view["report"]["state"], serde_json::to_value(BotAppRunState::Running).unwrap());
+}
+
+/// #2383: there is no bot without an App, and adding one is the only approval.
+/// The host files its App with the pairing request; the admin's Add a bot page
+/// reads it back (`preview_bot_pairing`), and `create_bot` adds the bot and
+/// approves exactly that App, with the grants the admin left on and never
+/// wider. A development build is approved by its developer key instead. A host
+/// that files no App (an older runtime) is refused with the fix.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn adding_a_bot_approves_the_app_its_host_filed_in_the_same_step() {
+    let f = fixture().await;
+    let general = f.alice.general_channel_id(&f.group).await;
+    let preview_of = |code: String| {
+        let (alice, group) = (&f.alice, f.group.clone());
+        async move { alice.invoke_try("preview_bot_pairing", json!({ "groupId": group, "code": code })).await }
+    };
+    let create = |code: String, app: serde_json::Value, grants: serde_json::Value| {
+        let (alice, group) = (&f.alice, f.group.clone());
+        async move {
+            let input = json!({
+                "groupId": group, "code": code, "displayName": "Triage 2",
+                "appHash": app["appHash"], "manifestHash": app["manifestHash"], "grants": grants,
+            });
+            alice.invoke_try("create_bot", json!({ "input": input })).await
+        }
+    };
+
+    // The page shows the App the host filed, in plain terms, before anything exists.
+    let host = BotHostClient::new().await;
+    let handle = pollis_core::commands::bots::start_new_bot_pairing(&host.state, Some("box".into()), triage_v1()).await.unwrap();
+    let preview = preview_of(handle.code.clone()).await.expect("preview");
+    let app = preview["app"].clone();
+    assert_eq!(app["appHash"], hex_hash(&component("v1"), V1));
+    assert_eq!(app["manifestHash"], manifest_hash(V1));
+    assert_eq!(app["manifest"]["name"], "triage");
+    assert_eq!(app["developerKey"], serde_json::Value::Null);
+    assert_eq!(preview["deviceName"], "box");
+    assert_eq!(preview["channels"][0]["id"], general);
+    assert_eq!(app["suggestedGrants"]["egress"], json!(["api.linear.app"]), "a first approval suggests what it asks for");
+
+    // What the page showed is what is signed: another hash, or wider grants, are refused.
+    let mut other = app.clone();
+    other["appHash"] = json!(hex_hash(&component("v2"), V1));
+    let err = create(handle.code.clone(), other, app["suggestedGrants"].clone()).await.unwrap_err();
+    assert!(err.contains(apps::APP_APPROVAL_CHANGED), "{err}");
+    let mut wide = app["suggestedGrants"].clone();
+    wide["egress"] = json!(["api.linear.app", "evil.example"]);
+    let err = create(handle.code.clone(), app.clone(), wide).await.unwrap_err();
+    assert!(err.contains("wider"), "{err}");
+
+    // The admin narrows it (no egress) and adds the bot: one step, one approval.
+    let mut narrowed = app["suggestedGrants"].clone();
+    narrowed["egress"] = json!([]);
+    let (created, outcome) =
+        tokio::join!(create(handle.code.clone(), app.clone(), narrowed), pollis_core::commands::bots::await_pairing(&host.state, &handle));
+    let created = created.expect("create_bot");
+    let pollis_core::commands::bots::PairingOutcome::Paired(session) = outcome.unwrap() else {
+        panic!("not paired");
+    };
+    assert_eq!(created["userId"], session.bot_user_id);
+    let view = f.alice.invoke_json("get_bot_app", json!({ "groupId": f.group, "botUserId": session.bot_user_id })).await;
+    assert_eq!(view["approved"]["seq"], 1);
+    assert_eq!(view["approved"]["appHash"], hex_hash(&component("v1"), V1));
+    assert_eq!(view["approved"]["cannotSendOutside"], true, "the admin's narrowing is what was signed");
+    // The new host's runtime check accepts it, from its own state.
+    let mut host = host;
+    host.session = Some(session);
+    host.join(std::time::Duration::from_secs(5)).await;
+    let v = apps::verify_installation_approval(&host.state, host.session(), &FixedAudit(AuditStatus::Unavailable))
+        .await
+        .expect("verify")
+        .expect("the pairing approval verifies on the bot's host");
+    check_artifact(&v, &Artifact { component: &component("v1"), manifest_json: V1.as_bytes(), dev_signature: None })
+        .expect("the filed App runs");
+    assert!(v.grants().egress.is_empty());
+
+    // A development build: the admin approves the developer key, and every signed
+    // build that asks for no more runs.
+    let seed = pollis_core::commands::bots::app_approval::new_developer_seed();
+    let dev = BotHostClient::new().await;
+    let mut filed = triage_v1();
+    filed.developer_key = Some(developer_key_public(&seed));
+    let handle = pollis_core::commands::bots::start_new_bot_pairing(&dev.state, None, filed).await.unwrap();
+    let preview = preview_of(handle.code.clone()).await.expect("preview");
+    assert_eq!(preview["app"]["developerKey"], developer_key_public(&seed));
+    let (created, outcome) = tokio::join!(
+        create(handle.code.clone(), preview["app"].clone(), preview["app"]["suggestedGrants"].clone()),
+        pollis_core::commands::bots::await_pairing(&dev.state, &handle)
+    );
+    let created = created.expect("create_bot (development)");
+    assert!(matches!(outcome.unwrap(), pollis_core::commands::bots::PairingOutcome::Paired(_)));
+    let view = f.alice.invoke_json("get_bot_app", json!({ "groupId": f.group, "botUserId": created["userId"] })).await;
+    assert_eq!(view["approved"]["development"], true);
+    assert_eq!(view["approved"]["developerKey"], developer_key_public(&seed));
+
+    // An older runtime files no App: there is no bot without one.
+    let old = BotHostClient::new().await;
+    let handle = pollis_core::commands::bots::start_new_bot_pairing(&old.state, None, triage_v1()).await.unwrap();
+    let conn = writable_remote().await.conn().await.expect("remote conn");
+    conn.execute("UPDATE bot_pairing_request SET app = NULL WHERE id = ?1", libsql::params![handle.request_id.clone()])
+        .await
+        .expect("strip the App");
+    let err = preview_of(handle.code.clone()).await.unwrap_err();
+    assert!(err.contains(pollis_core::commands::bots::PAIRING_NEEDS_APP), "{err}");
+    let err = create(handle.code.clone(), app.clone(), app["suggestedGrants"].clone()).await.unwrap_err();
+    assert!(err.contains(pollis_core::commands::bots::PAIRING_NEEDS_APP), "{err}");
 }

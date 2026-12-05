@@ -251,13 +251,10 @@
     },
     "pairing": {
       "commandLabel": "Ejecuta esto en la máquina del bot",
-      "machineNotice": "El bot funciona en esa máquina y guarda allí sus claves. Puede leer todo lo que recibe, así que usa una máquina que controles.",
-      "codeLabel": "Código que muestra pollis-bot"
+      "machineNotice": "El bot funciona en esa máquina y guarda allí sus claves. Puede leer todo lo que recibe, así que usa una máquina que controles."
     },
     "create": {
       "pageTitle": "Añadir un bot — {{group}}",
-      "leadTitle": "Vincular un bot",
-      "lead": "Instala pollis-bot en la máquina que ejecutará el bot y ejecuta allí el comando de abajo. Mostrará un código; escríbelo aquí.",
       "nameLabel": "Nombre del bot",
       "submit": "Añadir bot",
       "submitting": "Añadiendo…",
@@ -266,7 +263,6 @@
     "addHost": {
       "pageTitle": "Añadir un equipo — {{bot}}",
       "leadTitle": "Añadir un equipo",
-      "lead": "Una segunda máquina mantiene {{bot}} en marcha cuando otra se cae. Instala pollis-bot allí y ejecuta el comando de abajo; mostrará un código que debes escribir aquí. Uno de los equipos actuales del bot le entrega sus claves.",
       "submit": "Añadir equipo",
       "submitting": "Añadiendo…",
       "failed": "No se pudo añadir el equipo."

@@ -696,13 +696,10 @@
     "addTitle": "Ƙara bot",
     "addHostTitle": "Ƙara kwamfuta",
     "addHostSub": "Gudanar da wannan bot a wata kwamfuta ma",
-    "stepRun": "A kwamfutar da za ta gudanar da bot, gudanar da:",
-    "stepRunHost": "A sabuwar kwamfutar, gudanar da:",
     "machineNote": "Bot yana aiki a kan kwamfutar da kake sarrafawa. Yana iya karanta duk abin da ya karɓa a {{group}}, don haka ka gudanar da shi a wurin da ka amince da shi kaɗai.",
     "nameLabel": "Sunan bot",
     "nameHint": "Mambobi suna ganin wannan suna a saƙonnin bot.",
     "codeLabel": "Lambar haɗawa",
-    "codeHint": "Rubuta lambar haruffa takwas da umarnin ya buga. Karanta ta daga allon wannan kwamfutar; ba a taɓa cike ta maka ba.",
     "submitCreate": "Ƙara bot",
     "submittingCreate": "Ana ƙara bot…",
     "submitHost": "Ƙara kwamfuta",
@@ -710,7 +707,6 @@
     "errors": {
       "codeMismatch": "Wannan lambar ba ta dace ba. Duba ta a kwamfutar bot ɗin ka sake rubuta ta.",
       "capReached": "Wannan rukuni ya riga ya kai iyakar bot da zai iya ɗauka. Ka goge ɗaya da farko.",
-      "expired": "Wannan buƙatar haɗawa ta ƙare. Sake gudanar da umarnin don samun sabuwar lamba.",
       "failed": "Ba a iya ƙara bot ɗin ba.",
       "hostFailed": "Ba a iya ƙara kwamfutar ba."
     },

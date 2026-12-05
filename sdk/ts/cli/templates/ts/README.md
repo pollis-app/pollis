@@ -6,6 +6,8 @@ A [Pollis](https://pollis.com) App. It answers `/hello` with a greeting.
 pnpm install
 pnpm test            # build, then run src/app.test.ts against the built App, offline
 pnpm build           # writes dist/app.wasm and dist/pollis-app.json, prints the App hash
+pnpm pollis app dev      # run it for a test group: prints a code to type in Bots → Add a bot; rebuilds on save
+pnpm pollis app package  # one file to publish: the bot runtime with this App inside
 ```
 
 - `src/app.ts`: the App. Its `manifest` says what it needs; its handlers say what it does.

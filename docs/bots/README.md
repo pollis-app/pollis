@@ -36,23 +36,14 @@ These words are kept apart everywhere in Pollis: in the apps, in these docs and 
 
 A bot is not the machine it runs on, and not the code it runs. Machines (hosts) can be added and removed, and the code can change, while the bot stays the same member.
 
-Every bot has one installation, and it does nothing until it is given an App, which runs once an admin approves it ([Approving an App](./app-approval.md)). The [alerts App](../../apps/alerts/README.md) is a ready-made one: it posts the alerts it receives on its webhook into a channel. To write your own, start with [Writing a Pollis App](./developer-guide.md); [Concepts for developers](./concepts-for-developers.md) describes the job loop it plugs into.
+A bot is always an instance of an App: there is no bot without one. An App is one file you download from its developer and run; the first time, it prints a pairing code, and the admin who types that code sees the App and approves it in the same step ([Approving an App](./app-approval.md)). The [neat App](../../apps/neat/README.md) is a small example (it says "I just think it's neat!" when someone says "neat"), and the [alerts App](../../apps/alerts/README.md) posts the alerts it receives on its webhook into a channel. To write your own, start with [Writing a Pollis App](./developer-guide.md); [Concepts for developers](./concepts-for-developers.md) describes the job loop it plugs into.
 
 ## Quick start
 
-1. An admin opens the group, then **Bots** → **Add a bot**.
-2. On the machine that will run the bot, run `pollis-bot pair` ([Self-hosting](./self-hosting.md#install)).
-3. Type the eight-character code it prints into the **Add a bot** page, give the bot a name, and confirm.
-4. Build the [alerts App](../../apps/alerts/README.md#build-it-and-check-the-hash) and give it to the bot: `pollis-bot app install --installation <installation id> --artifact apps/alerts/dist`.
-5. On the machine, run `pollis-bot run --webhook` and note the webhook secret it prints once.
-6. An admin opens **Bots**, then the bot, picks the channels it may post in and approves the App.
-7. Send an alert:
+1. Download the App from its developer's site and put the file anywhere on the machine that will run the bot ([Self-hosting](./self-hosting.md#get-the-app)).
+2. Run it: double-click it, or `./neat` in a terminal. It needs no settings. The first time, it prints an eight-character code.
+3. An admin opens the group in Pollis, then **Bots** → **Add a bot**, types the code and chooses **Continue**.
+4. The page shows the App: its name, its App hash and what it can do. The admin switches off anything it should not have, names the bot, and chooses **Add bot**. That is the only approval: the bot joins the group as that App.
+5. The bot starts responding. Later runs of the App just run, with no new code.
 
-   ```bash
-   curl -X POST http://127.0.0.1:8787/hooks/<installation id> \
-     -H "Authorization: Bearer <secret>" \
-     -H "Content-Type: application/json" \
-     -d '{"channel": "general", "text": "Hello from my bot"}'
-   ```
-
-The installation id is shown by `pollis-bot status`.
+The bot's id is shown by `./neat status`.

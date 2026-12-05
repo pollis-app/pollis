@@ -3,11 +3,11 @@ tags:
   - two-client
 ---
 # BOTS (#1182), part 2 of 5 — driven by scripts/maestro-bots.sh. A second
-# `pollis-bot add-host` for the existing bot printed ${HOST_CODE}. The admin, on
-# the bot's page where part 1 (flows/bots.yaml) left it, adds a host by TYPING
-# that code, and the page lists two hosts once the first host (running, its App
-# not yet approved) has verified the approval and wrapped the bot's key to the
-# new one.
+# `pollis-bot add-host --artifact <App>` for the existing bot printed ${HOST_CODE}.
+# The admin, on the bot's page where part 1 (flows/bots.yaml) left it, adds a host
+# by TYPING that code, and the page lists two hosts once the first host (running
+# the App approved when the bot was added) has verified the approval and wrapped
+# the bot's key to the new one.
 
 # Part 1 ends on the bot's page; from anywhere else, open it from the member list.
 - runFlow:
@@ -22,7 +22,7 @@ tags:
     visible:
       id: "screen-bot"
     timeout: 15000
-# The App section (v1 waiting for approval) sits above the hosts.
+# The App section (v1, approved) sits above the hosts.
 - scrollUntilVisible:
     element:
       id: "btn-add-bot-host"

@@ -675,13 +675,10 @@
     "addTitle": "Fi bọ́ọ̀tì kún",
     "addHostTitle": "Fi ẹ̀rọ agbàlejò kún",
     "addHostSub": "Ṣiṣẹ́ bọ́ọ̀tì yìí lórí ẹ̀rọ mìíràn pẹ̀lú",
-    "stepRun": "Lórí ẹ̀rọ tí yóò ṣiṣẹ́ bọ́ọ̀tì náà, ṣiṣẹ́ èyí:",
-    "stepRunHost": "Lórí ẹ̀rọ agbàlejò tuntun, ṣiṣẹ́ èyí:",
     "machineNote": "Bọ́ọ̀tì náà ń ṣiṣẹ́ lórí ẹ̀rọ tí o ń darí. Ó lè ka gbogbo ohun tí ó bá gbà nínú {{group}}, nítorí náà ṣiṣẹ́ rẹ̀ níbi tí o fọkàn tán nìkan.",
     "nameLabel": "Orúkọ bọ́ọ̀tì",
     "nameHint": "Àwọn ọmọ ẹgbẹ́ ń rí orúkọ yìí lórí ìfiránṣẹ́ bọ́ọ̀tì náà.",
     "codeLabel": "Kóòdù ìsopọ̀",
-    "codeHint": "Tẹ kóòdù oní-lẹ́tà mẹ́jọ tí àṣẹ náà tẹ̀ jáde. Kà á lójú ìbojú ẹ̀rọ yẹn; a kì í kún un fún ọ láéláé.",
     "submitCreate": "Fi bọ́ọ̀tì kún",
     "submittingCreate": "Ó ń fi bọ́ọ̀tì kún…",
     "submitHost": "Fi ẹ̀rọ agbàlejò kún",
@@ -689,7 +686,6 @@
     "errors": {
       "codeMismatch": "Kóòdù yẹn kò bá a mu. Ṣàyẹ̀wò rẹ̀ lórí ẹ̀rọ bọ́ọ̀tì náà kí o sì tún un tẹ̀.",
       "capReached": "Ẹgbẹ́ yìí ti ní iye bọ́ọ̀tì tí ó lè gbà. Pa ọ̀kan rẹ́ ná.",
-      "expired": "Ìbéèrè ìsopọ̀ yẹn ti parí àkókò. Tún àṣẹ náà ṣiṣẹ́ láti gba kóòdù tuntun.",
       "failed": "A kò lè fi bọ́ọ̀tì náà kún.",
       "hostFailed": "A kò lè fi ẹ̀rọ agbàlejò náà kún."
     },

@@ -116,6 +116,7 @@ fn pairing_body(target: PairingTarget) -> (BotPairingRequestBody, [u8; 32]) {
         target,
         kem_pub: None,
         request_id: None,
+        app: None,
     };
     (body, secret)
 }
@@ -304,6 +305,45 @@ async fn only_an_admin_looks_a_pairing_up_and_only_through_the_bots_group() {
     assert!(bots::apply_pairing_lookup(&w.c, Some("carol"), &by("g2", "carol"), NOW).await.unwrap().unwrap().is_none());
     let found = bots::apply_pairing_lookup(&w.c, Some("alice"), &by("g1", "alice"), NOW).await.unwrap().unwrap().unwrap();
     assert_eq!(found.target, PairingTarget::ExistingBot { bot_user_id: bot });
+}
+
+/// #2383: a new bot's request names its App; the admin reads it back exactly,
+/// and an App out of bounds is refused.
+#[tokio::test]
+async fn a_pairing_request_carries_its_app_to_the_admin() {
+    let w = world().await;
+    let app = PairingApp {
+        app_hash: "ab".repeat(32),
+        manifest: r#"{"name":"neat","version":"0.1.0"}"#.into(),
+        source: Some("neat (packaged)".into()),
+        developer_key: None,
+    };
+    let (mut body, _) = pairing_body(new_bot_target());
+    body.app = Some(app.clone());
+    let PairingRequestOutcome::Created { .. } = bots::apply_pairing_request(&w.c, &body, NOW).await.unwrap() else {
+        panic!("refused");
+    };
+    let lookup = BotPairingLookupBody { group_id: "g1".into(), code_lookup: body.code_lookup.clone(), user_id: Some("alice".into()) };
+    let found = bots::apply_pairing_lookup(&w.c, Some("alice"), &lookup, NOW).await.unwrap().unwrap().unwrap();
+    assert_eq!(found.app, Some(app.clone()));
+
+    // An older runtime files none, and reads back none.
+    let p = file(&w.c, new_bot_target()).await;
+    let lookup = BotPairingLookupBody { group_id: "g1".into(), code_lookup: p.code_lookup, user_id: Some("alice".into()) };
+    assert_eq!(bots::apply_pairing_lookup(&w.c, Some("alice"), &lookup, NOW).await.unwrap().unwrap().unwrap().app, None);
+
+    for bad in [
+        PairingApp { app_hash: "zz".repeat(32), ..app.clone() },
+        PairingApp { app_hash: "ab".into(), ..app.clone() },
+        PairingApp { manifest: "{not json".into(), ..app.clone() },
+        PairingApp { manifest: format!("{{\"x\":\"{}\"}}", "y".repeat(pollis_api::bot_apps::APP_MANIFEST_MAX_LEN)), ..app.clone() },
+        PairingApp { source: Some(String::new()), ..app.clone() },
+        PairingApp { developer_key: Some("k".repeat(5000)), ..app.clone() },
+    ] {
+        let (mut body, _) = pairing_body(new_bot_target());
+        body.app = Some(bad);
+        assert!(matches!(bots::apply_pairing_request(&w.c, &body, NOW).await.unwrap(), PairingRequestOutcome::Invalid(_)));
+    }
 }
 
 // ================================================================ creation

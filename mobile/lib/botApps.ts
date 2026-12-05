@@ -487,6 +487,9 @@ export function keyFingerprint(key: string): string {
 }
 
 /** Only an https source is a link; anything else (a path) is shown as given. */
+/** #2383: where a packaged App's runtime says it loads the App from (`pollis-bot/src/package.rs`). */
+export const PACKAGED_SOURCE_PREFIX = "embedded:";
+
 export function isLinkSource(source: string | null | undefined): boolean {
   return !!source && /^https:\/\//i.test(source);
 }

@@ -242,13 +242,10 @@
     },
     "pairing": {
       "commandLabel": "在机器人所在的机器上运行此命令",
-      "machineNotice": "机器人运行在那台机器上，并把密钥保存在那里。它能读取收到的一切，因此请使用你控制的机器。",
-      "codeLabel": "pollis-bot 显示的配对码"
+      "machineNotice": "机器人运行在那台机器上，并把密钥保存在那里。它能读取收到的一切，因此请使用你控制的机器。"
     },
     "create": {
       "pageTitle": "添加机器人 — {{group}}",
-      "leadTitle": "配对机器人",
-      "lead": "在将运行机器人的机器上安装 pollis-bot，然后在那里运行下面的命令。它会打印一个配对码；在这里输入该配对码。",
       "nameLabel": "机器人名称",
       "submit": "添加机器人",
       "submitting": "正在添加…",
@@ -257,7 +254,6 @@
     "addHost": {
       "pageTitle": "添加主机 — {{bot}}",
       "leadTitle": "添加主机",
-      "lead": "第二台机器可以在一台宕机时让 {{bot}} 继续运行。在那里安装 pollis-bot 并运行下面的命令；它会打印一个配对码，在这里输入。机器人现有的一台主机会把机器人的密钥交给它。",
       "submit": "添加主机",
       "submitting": "正在添加…",
       "failed": "无法添加主机。"

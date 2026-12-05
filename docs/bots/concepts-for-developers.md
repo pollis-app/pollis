@@ -19,7 +19,7 @@ This page describes how the runtime runs an App: your code, in a sandbox. The [A
 
 ## The shape of it
 
-- A bot is a member of one group. Its keys live only on its **hosts**, machines running `pollis-bot`.
+- A bot is a member of one group, and always an instance of one App. Its keys live only on its **hosts**, machines running the App (the `pollis-bot` runtime with the App inside, or the runtime pointed at it).
 - On each host, the runtime keeps one **installation** per bot it runs.
 - Things that happen (a new message in the group, a webhook call) become **triggers**.
 - Each trigger runs through the **job loop**. A **handler** looks at the trigger and returns **actions** (for example, "post this text in #alerts").
@@ -78,7 +78,7 @@ A handler is a function from a trigger to a list of actions:
 handle(trigger) -> Ok([action, ...]) | Err(error)
 ```
 
-The handler is always an **App**: a WebAssembly component (written in TypeScript or Rust with the SDKs) that the runtime runs in a sandbox for each trigger. An installation with no App does not run. An App acts only by calling the functions in the [App reference](./app-reference.md), each checked against its grants before it is even queued.
+The handler is always an **App**: a WebAssembly component (written in TypeScript or Rust with the SDKs) that the runtime runs in a sandbox for each trigger. A bot is paired with its App: the pairing request carries the App's hash and manifest, and the admin who adds the bot approves it. An App acts only by calling the functions in the [App reference](./app-reference.md), each checked against its grants before it is even queued.
 
 The actions a handler can return:
 
@@ -140,7 +140,7 @@ Today an installation id is the bot's user id, because each bot has exactly one 
 
 ## Approval
 
-An installation runs exactly one App version, pinned by its App hash, with the grants an admin chose; an update needs a new approval, and anything it asks for beyond the last one is shown as new access and never switched on for the admin. The runtime re-checks the approval and the artifact's hash at the start of every job. See [Approving an App](./app-approval.md).
+An installation runs exactly one App version, pinned by its App hash, with the grants the admin chose when adding the bot; an update needs a new approval, and anything it asks for beyond the last one is shown as new access and never switched on for the admin. The runtime re-checks the approval and the artifact's hash at the start of every job. See [Approving an App](./app-approval.md).
 
 ## What comes next
 

@@ -262,6 +262,28 @@ fn state_str(state: BotAppRunState) -> &'static str {
     }
 }
 
+/// What is out of bounds in the facts a runtime gives about its App: in its
+/// report, and (#2383) in a new bot's pairing request. `None`: all in bounds.
+pub(crate) fn invalid_app_facts(
+    app_hash: Option<&str>,
+    manifest: Option<&str>,
+    source: Option<&str>,
+    developer_key: Option<&str>,
+) -> Option<&'static str> {
+    if app_hash.is_some_and(|h| h.len() != 64 || !h.bytes().all(|b| b.is_ascii_hexdigit())) {
+        return Some("invalid app_hash");
+    }
+    if manifest.is_some_and(|m| {
+        m.len() < 2 || m.len() > APP_MANIFEST_MAX_LEN || serde_json::from_str::<serde_json::Value>(m).is_err()
+    }) {
+        return Some("invalid manifest");
+    }
+    if source.is_some_and(|s| s.is_empty() || s.len() > 2048) || developer_key.is_some_and(|k| k.is_empty() || k.len() > 4096) {
+        return Some("invalid source or developer_key");
+    }
+    None
+}
+
 /// Replace the installation's report. `Forbidden` unless it is a bot.
 pub async fn apply_report_bot_app(
     conn: &Connection,
@@ -272,22 +294,13 @@ pub async fn apply_report_bot_app(
     if body.reason.len() > 64 || body.detail.chars().count() > 500 {
         return Ok(WriteOutcome::Invalid("invalid reason or detail"));
     }
-    if body
-        .app_hash
-        .as_ref()
-        .is_some_and(|h| h.len() != 64 || !h.bytes().all(|b| b.is_ascii_hexdigit()))
-    {
-        return Ok(WriteOutcome::Invalid("invalid app_hash"));
-    }
-    if body.manifest.as_ref().is_some_and(|m| {
-        m.len() < 2 || m.len() > APP_MANIFEST_MAX_LEN || serde_json::from_str::<serde_json::Value>(m).is_err()
-    }) {
-        return Ok(WriteOutcome::Invalid("invalid manifest"));
-    }
-    if body.source.as_ref().is_some_and(|s| s.is_empty() || s.len() > 2048)
-        || body.developer_key.as_ref().is_some_and(|k| k.is_empty() || k.len() > 4096)
-    {
-        return Ok(WriteOutcome::Invalid("invalid source or developer_key"));
+    if let Some(why) = invalid_app_facts(
+        body.app_hash.as_deref(),
+        body.manifest.as_deref(),
+        body.source.as_deref(),
+        body.developer_key.as_deref(),
+    ) {
+        return Ok(WriteOutcome::Invalid(why));
     }
     if !crate::bots::is_bot(conn, installation_id).await? {
         return Ok(WriteOutcome::Forbidden);

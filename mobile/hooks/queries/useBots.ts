@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useObserver } from "mobx-react-lite";
 import { invoke } from "../../lib/native";
 import { appStore } from "../../stores/appStore";
-import type { BotDetail, BotHost, BotSummary } from "../../lib/bots";
+import type { BotDetail, BotHost, BotSummary, CreateBotInput, PairingAppView } from "../../lib/bots";
 import type { GroupCommand } from "../../lib/slashCommands";
 import { groupInviteQueryKeys } from "./useGroupInvites";
 import { securityEventQueryKeys } from "./useSecurityEvents";
@@ -90,21 +90,37 @@ function invalidateBots(queryClient: ReturnType<typeof useQueryClient>, groupId:
   queryClient.invalidateQueries({ queryKey: securityEventQueryKeys.all });
 }
 
-/** Create a bot from the pairing code its first host printed. The admin TYPED `code` (#1096). */
+/**
+ * The App a new bot's host filed with its pairing request (#2383), read by the code the admin TYPED
+ * (#1096), before anything is created. A mutation: it runs once per Continue, never on a timer.
+ */
+export function usePreviewBotPairing(groupId: string | null) {
+  return useMutation({
+    // Tactile feedback (#1286): lib/queryClient.ts plays it; the code was right, the App shows.
+    meta: { haptic: { success: "toggle" } },
+    mutationFn: async (code: string): Promise<PairingAppView> => {
+      if (!groupId) {
+        throw new Error("No group");
+      }
+      return await invoke<PairingAppView>("preview_bot_pairing", { groupId, code });
+    },
+  });
+}
+
+/**
+ * Create a bot from the pairing code its first host printed, approving the App that host filed with
+ * the grants the admin left on (#2383: the one approval). The admin TYPED `code` (#1096).
+ */
 export function useCreateBot(groupId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     // Tactile feedback (#1286): lib/queryClient.ts plays it.
     meta: { haptic: { success: "success" } },
-    mutationFn: async (vars: { code: string; displayName: string }): Promise<BotSummary> => {
+    mutationFn: async (input: Omit<CreateBotInput, "groupId">): Promise<BotSummary> => {
       if (!groupId) {
         throw new Error("No group");
       }
-      return await invoke<BotSummary>("create_bot", {
-        groupId,
-        code: vars.code,
-        displayName: vars.displayName,
-      });
+      return await invoke<BotSummary>("create_bot", { input: { ...input, groupId } });
     },
     onSuccess: () => invalidateBots(queryClient, groupId),
   });

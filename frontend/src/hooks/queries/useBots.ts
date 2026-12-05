@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { invoke } from "../../bridge";
-import type { BotDetail, BotHost, BotSummary } from "../../types";
+import type { BotDetail, BotHost, BotSummary, CreateBotInput, PairingAppView } from "../../types";
 import { groupQueryKeys, useUserGroupsWithChannels } from "./useGroups";
 import type { GroupCommand } from "../../utils/slashCommands";
 
@@ -49,13 +49,19 @@ export function useBot(botUserId: string, enabled: boolean) {
   });
 }
 
-/** Create a bot from the pairing code its first host printed. */
+/** The App a pairing code's host runs (#2383), before anything is created. */
+export function usePreviewBotPairing() {
+  return useMutation({
+    mutationFn: (vars: { groupId: string; code: string }) => invoke<PairingAppView>("preview_bot_pairing", vars),
+  });
+}
+
+/** Create a bot from the pairing code its first host printed, approving its App in the same step. */
 export function useCreateBot() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { groupId: string; code: string; displayName: string }) =>
-      invoke<BotSummary>("create_bot", vars),
-    onSuccess: (_bot, vars) => invalidateBots(queryClient, vars.groupId),
+    mutationFn: (input: CreateBotInput) => invoke<BotSummary>("create_bot", { input }),
+    onSuccess: (_bot, input) => invalidateBots(queryClient, input.groupId),
   });
 }
 

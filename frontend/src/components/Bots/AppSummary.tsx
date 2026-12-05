@@ -4,7 +4,7 @@ import type { AppManifest } from "../../types";
 import { CodeSnippet } from "../ui/CodeSnippet";
 import { LinkButton } from "../ui/LinkButton";
 import { shellOpen } from "../../bridge";
-import { isLinkableSource, keyFingerprint } from "../../utils/botApps";
+import { isLinkableSource, isPackagedSource, keyFingerprint } from "../../utils/botApps";
 
 interface AppSummaryProps {
   manifest: AppManifest;
@@ -68,6 +68,10 @@ export const AppSummary: React.FC<AppSummaryProps> = ({
               <LinkButton data-testid={`${testId}-source`} onClick={() => void shellOpen(source)}>
                 {source}
               </LinkButton>
+            </span>
+          ) : isPackagedSource(source) ? (
+            <span data-testid={`${testId}-source`} className="text-secondary text-fg">
+              {t("bots.app.sourcePackaged")}
             </span>
           ) : (
             <code dir="ltr" data-testid={`${testId}-source`} className="break-all font-machine text-secondary text-fg">

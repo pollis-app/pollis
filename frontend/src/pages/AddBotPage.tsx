@@ -4,19 +4,23 @@ import { useParams } from "@tanstack/react-router";
 import { useFinishFlow } from "../hooks/useFinishFlow";
 import { PageShell } from "../components/Layout/PageShell";
 import { EmptyState } from "../components/ui/EmptyState";
-import { TextInput } from "../components/ui/TextInput";
 import { BotPairingForm } from "../components/Bots/BotPairingForm";
-import { useBotGroup, useCreateBot } from "../hooks/queries/useBots";
-import { BOT_PAIR_COMMAND } from "../utils/bots";
+import { PairingAppReview } from "../components/Bots/PairingAppReview";
+import { useBotGroup, useCreateBot, usePreviewBotPairing } from "../hooks/queries/useBots";
+import type { PairingAppView } from "../types";
 
-/** Add a bot (#1182): name it, run the pairing command on its machine, type the code it prints. */
+/**
+ * Add a bot (#1182, #2383): the person running the bot's App types the code it printed on its
+ * first run; the page then shows that App, and adding the bot approves it in the same step.
+ */
 export const AddBotPage: React.FC = () => {
   const { t } = useTranslation("channels");
   const { finish } = useFinishFlow();
   const { groupId } = useParams({ from: "/groups/$groupId/bots/new" });
   const { group, isAdmin, isLoading } = useBotGroup(groupId);
+  const previewPairing = usePreviewBotPairing();
   const createBot = useCreateBot();
-  const [name, setName] = useState("");
+  const [review, setReview] = useState<{ code: string; preview: PairingAppView } | null>(null);
 
   if (isLoading || !group) {
     return null;
@@ -28,31 +32,37 @@ export const AddBotPage: React.FC = () => {
     <PageShell title={t("bots.create.pageTitle", { group: group.name })} scrollable>
       {!isAdmin ? (
         <EmptyState testId="bots-admin-only">{t("bots.adminOnly")}</EmptyState>
+      ) : review ? (
+        <PairingAppReview
+          key={review.code}
+          preview={review.preview}
+          onBack={() => setReview(null)}
+          onAdd={async (displayName, grants) => {
+            const bot = await createBot.mutateAsync({
+              groupId,
+              code: review.code,
+              displayName,
+              appHash: review.preview.app.appHash,
+              manifestHash: review.preview.app.manifestHash,
+              grants,
+            });
+            finish({ to: "/groups/$groupId/bots/$botId", params: { groupId, botId: bot.userId } });
+          }}
+        />
       ) : (
         <BotPairingForm
           testId="add-bot-page"
           leadTitle={t("bots.create.leadTitle")}
           lead={t("bots.create.lead")}
-          command={BOT_PAIR_COMMAND}
-          ready={name.trim().length > 0}
-          submitLabel={t("bots.create.submit")}
-          submittingLabel={t("bots.create.submitting")}
+          submitLabel={t("bots.create.continue")}
+          submittingLabel={t("bots.create.checking")}
           failedLabel={t("bots.create.failed")}
           onSubmit={async (code) => {
-            const bot = await createBot.mutateAsync({ groupId, code, displayName: name.trim() });
-            finish({ to: "/groups/$groupId/bots/$botId", params: { groupId, botId: bot.userId } });
+            const preview = await previewPairing.mutateAsync({ groupId, code });
+            setReview({ code, preview });
           }}
           cancel={{ testId: "add-bot-cancel", onClick: toBots }}
-        >
-          <TextInput
-            data-testid="bot-name"
-            label={t("bots.create.nameLabel")}
-            value={name}
-            onChange={setName}
-            disabled={createBot.isPending}
-            autoFocus
-          />
-        </BotPairingForm>
+        />
       )}
     </PageShell>
   );

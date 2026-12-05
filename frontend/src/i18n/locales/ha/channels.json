@@ -251,13 +251,10 @@
     },
     "pairing": {
       "commandLabel": "Gudanar da wannan a kwamfutar bot ɗin",
-      "machineNotice": "Bot ɗin yana aiki a kan wannan kwamfutar kuma yana ajiye makullansa a can. Yana iya karanta duk abin da ya karɓa, don haka a yi amfani da kwamfutar da kuke sarrafawa.",
-      "codeLabel": "Lambar da pollis-bot ya nuna"
+      "machineNotice": "Bot ɗin yana aiki a kan wannan kwamfutar kuma yana ajiye makullansa a can. Yana iya karanta duk abin da ya karɓa, don haka a yi amfani da kwamfutar da kuke sarrafawa."
     },
     "create": {
       "pageTitle": "Ƙara bot — {{group}}",
-      "leadTitle": "Haɗa bot",
-      "lead": "Shigar da pollis-bot a kwamfutar da za ta gudanar da bot ɗin, sannan a gudanar da umarnin da ke ƙasa a can. Zai buga lamba; rubuta wannan lambar a nan.",
       "nameLabel": "Sunan bot",
       "submit": "Ƙara bot",
       "submitting": "Ana ƙarawa…",
@@ -266,7 +263,6 @@
     "addHost": {
       "pageTitle": "Ƙara kwamfuta — {{bot}}",
       "leadTitle": "Ƙara kwamfuta",
-      "lead": "Kwamfuta ta biyu tana sa {{bot}} ya ci gaba da aiki idan ɗaya ta tsaya. Shigar da pollis-bot a can sannan a gudanar da umarnin da ke ƙasa; zai buga lambar da za a rubuta a nan. Ɗaya daga cikin kwamfutocin bot ɗin na yanzu za ta miƙa mata makullan bot ɗin.",
       "submit": "Ƙara kwamfuta",
       "submitting": "Ana ƙarawa…",
       "failed": "Ba a iya ƙara kwamfutar ba."

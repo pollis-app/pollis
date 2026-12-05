@@ -423,22 +423,23 @@ If the runtime refuses the component, the message names the import that caused i
 
 **6. Run it.**
 
-1. Pair the bot as usual (`pollis-bot pair`, see [Self-hosting](./self-hosting.md)).
-2. Put `pollis-app.json` and your `.wasm` in one directory (or publish both at an `https://` address) and point the installation at it:
+1. Put `pollis-app.json` and your `.wasm` in one directory (or publish both at an `https://` address).
+2. Start it with the runtime. The first time, it pairs a new bot that runs this App:
 
    ```bash
-   pollis-bot app install --installation <bot id> --artifact ./dist
+   pollis-bot start --artifact ./dist
    # or: --artifact https://example.com/my-app/v1/my_app.wasm   (pollis-app.json beside it)
    ```
 
-   This checks that the manifest is valid and the component compiles and imports only what the sandbox provides, and prints the **App hash**. Nothing is copied: the runtime reads the artifact where it is before every job.
-3. Start (or restart) the runtime: `pollis-bot run`. The bot's page in Pollis now shows **Waiting for your approval**; a group admin checks the App hash and approves ([Approving an App](./app-approval.md)). The App runs from the next message on.
+   This checks that the manifest is valid and the component compiles and imports only what the sandbox provides, prints the **App hash**, and prints a pairing code. A group admin types the code on **Bots** → **Add a bot**, checks the App and adds the bot, which approves it ([Approving an App](./app-approval.md)). Later starts just run. Nothing is copied: the runtime reads the artifact where it is before every job.
+3. To publish it as one file people download and run, package it with the runtime: `pollis-bot package --artifact ./dist --out my-app` ([Writing a Pollis App → Publishing it](./developer-guide.md#publishing-it)).
 
-**While you develop**, approving every build would be slow. Make a developer key once and sign each build with it; an admin approves the key once, as a **development installation**, in a test group:
+**While you develop**, approving every build would be slow. Make a developer key once and sign each build with it before the first start; the admin who adds the bot in a test group then approves the key, as a **development installation**:
 
 ```bash
 pollis-bot app dev-key                          # creates <data dir>/developer-key, prints its public half
 pollis-bot app sign --artifact ./dist           # after every build: writes my_app.wasm.sig.json
+pollis-bot start --artifact ./dist              # pairs the first time, then runs
 ```
 
 After that, every build the key signs runs, as long as its manifest asks for no more than the approved one. Members of that group see a **Development build** mark on the bot.

@@ -15,6 +15,7 @@ on:
       - 'sdk/ts/**'
       - 'sdk/rust/**'
       - 'apps/**'
+      - 'pollis-bot/**'
       - 'pollis-app-dev/**'
       - 'pollis-app-host/**'
       - 'pollis-app-manifest/**'
@@ -29,6 +30,7 @@ on:
       - 'sdk/ts/**'
       - 'sdk/rust/**'
       - 'apps/**'
+      - 'pollis-bot/**'
       - 'pollis-app-dev/**'
       - 'pollis-app-host/**'
       - 'pollis-app-manifest/**'
@@ -91,3 +93,66 @@ jobs:
         env:
           POLLIS_APP_DEV_BIN: ${{ github.workspace }}/target/release/pollis-app-dev
         run: pnpm test
+
+  # #2383: an App ships as one executable, the bot runtime with the App inside
+  # (`pollis app package`). This packages the neat example App for Linux and
+  # runs it far enough to prove it starts as that App (help and status from its
+  # own data dir; no network). The file is a run artifact only, never released.
+  # It has api-dev compiled in (a public URL), as the dev builds do; a released
+  # runtime has Pollis cloud compiled in by cli-release.yml.
+  package-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Native build dependencies
+        uses: ./.github/actions/native-build-deps
+
+      - name: Build pollis-app-dev and the bot runtime
+        env:
+          POLLIS_DELIVERY_URL: https://api-dev.pollis.com
+          R2_S3_ENDPOINT: https://unused.invalid
+          R2_PUBLIC_URL: https://unused.invalid
+        run: cargo build --release -p pollis-app-dev -p pollis-bot
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: sdk/ts/package.json
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Build the SDK
+        working-directory: sdk/ts
+        run: pnpm install --frozen-lockfile && pnpm build
+
+      - name: Package the neat App
+        working-directory: apps/neat
+        env:
+          POLLIS_APP_DEV_BIN: ${{ github.workspace }}/target/release/pollis-app-dev
+          POLLIS_BOT_BIN: ${{ github.workspace }}/target/release/pollis-bot
+        run: |
+          pnpm install --frozen-lockfile --ignore-workspace
+          node ../../sdk/ts/cli/dist/main.js app package --target linux
+
+      - name: It runs as the App, from anywhere
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/elsewhere && cp apps/neat/dist/neat-linux /tmp/elsewhere/neat && cd /tmp/elsewhere
+          ./neat --help | tee help.txt
+          grep -q "^neat 0.1.0 — a Pollis App" help.txt
+          ./neat --data-dir "$PWD/data" status | tee status.txt
+          grep -q "installations: 0" status.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: neat-linux
+          if-no-files-found: error
+          path: apps/neat/dist/neat-linux

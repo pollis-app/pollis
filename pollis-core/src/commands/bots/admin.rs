@@ -15,7 +15,11 @@ use pollis_api::bots::{
     DeleteBotBody, ListBotsBody, PairingTarget,
 };
 
+use pollis_api::bots::PairingApp;
+use pollis_app_manifest::{AdminGrants, Manifest};
+
 use super::approval::{HostApproval, HOST_APPROVAL_MAX_TTL_SECS, HOST_APPROVAL_VERSION};
+use super::apps::{sign_and_store_approval, ApprovalSubject, PairingAppView, APP_APPROVAL_CHANGED};
 use super::code::{code_lookup, derive_pairing_code, normalize_pairing_code, PAIRING_CODE_LEN};
 use crate::error::{Error, Result};
 use crate::state::AppState;
@@ -26,6 +30,11 @@ pub const PAIRING_CODE_MISMATCH: &str = "pairing_code_mismatch";
 pub const BOT_CAP_REACHED: &str = "bot_cap_reached";
 /// Error prefix: the request lapsed or was already used.
 pub const PAIRING_REQUEST_EXPIRED: &str = "pairing_request_expired";
+/// Error prefix (#2383): the bot was created but its App approval was not stored.
+pub const BOT_APP_NOT_APPROVED: &str = "bot_app_not_approved";
+/// Error prefix (#2383): the host filed no App (an older `pollis-bot`). There is
+/// no bot without an App, so it must be updated before it can be added.
+pub const PAIRING_NEEDS_APP: &str = "pairing_needs_app";
 
 /// How long `create_bot` waits for the new host's key packages before it
 /// returns anyway (the host then joins by itself, `host::join_bot_group`).
@@ -180,19 +189,74 @@ async fn checked_request(
     Ok((request, ephemeral))
 }
 
-/// Create a bot in `group_id` from the code its host printed, then add it to
-/// the group's MLS tree through the ordinary reconcile once the host has
-/// published its key packages.
-pub async fn create_bot(
+/// The new-bot request a typed code names, with the App it carries.
+async fn new_bot_request(
     state: &Arc<AppState>,
-    group_id: String,
-    code: String,
-    display_name: String,
-) -> Result<BotSummary> {
-    let (request, ephemeral) = checked_request(state, &group_id, &code).await?;
+    group_id: &str,
+    code: &str,
+) -> Result<(BotPairingRequestWire, Vec<u8>, PairingApp)> {
+    let (request, ephemeral) = checked_request(state, group_id, code).await?;
     if !matches!(request.target, PairingTarget::NewBot { .. }) {
         return Err(err(format!("{PAIRING_CODE_MISMATCH}: this code is for adding a host, not a new bot")));
     }
+    let Some(app) = request.app.clone() else {
+        return Err(err(format!(
+            "{PAIRING_NEEDS_APP}: this bot program is too old to say which App it runs; update it and pair again"
+        )));
+    };
+    Ok((request, ephemeral, app))
+}
+
+/// What the Add a bot page shows once the admin typed a code (#2383): the App
+/// the bot will run, with what it asks for, before anything is created.
+pub async fn preview_bot_pairing(state: &Arc<AppState>, group_id: String, code: String) -> Result<PairingAppView> {
+    let (request, _, app) = new_bot_request(state, &group_id, &code).await?;
+    super::apps::pairing_app_view(state, &group_id, request.device_name, &app).await
+}
+
+/// What the admin chose on the Add a bot page.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateBotInput {
+    pub group_id: String,
+    pub code: String,
+    /// The bot's name in the group.
+    pub display_name: String,
+    /// The App hash the page showed (always; for a development build too).
+    pub app_hash: String,
+    /// The manifest hash the page showed.
+    pub manifest_hash: String,
+    /// What the admin left switched on: never wider than the manifest.
+    pub grants: AdminGrants,
+}
+
+/// Create a bot in `group_id` from the code its host printed, approve the App
+/// the host filed with the request (#2383: the one approval; pairing and
+/// approving the App are one step), then add the bot to the group's MLS tree
+/// through the ordinary reconcile once the host has published its key packages.
+///
+/// The approval is signed for exactly what the page showed: the App hash and
+/// manifest hash must still be the request's, and the grants no wider than its
+/// manifest. A development build (the request names a developer key) gets a
+/// development approval for that key instead of a hash.
+pub async fn create_bot(state: &Arc<AppState>, input: CreateBotInput) -> Result<BotSummary> {
+    let CreateBotInput { group_id, code, display_name, app_hash, manifest_hash, grants } = input;
+    let (request, ephemeral, app) = new_bot_request(state, &group_id, &code).await?;
+    let changed = || err(format!("{APP_APPROVAL_CHANGED}: the App changed since this page loaded; look again"));
+    let shown_hash = pollis_app_manifest::hex(
+        &pollis_app_manifest::manifest_hash(app.manifest.as_bytes()).map_err(|e| err(e.to_string()))?,
+    );
+    if app.app_hash != app_hash || shown_hash != manifest_hash {
+        return Err(changed());
+    }
+    let manifest = Manifest::from_json(app.manifest.as_bytes()).map_err(|e| err(e.to_string()))?;
+    let grants = grants.normalized();
+    grants.check_not_wider(&manifest).map_err(|e| err(e.to_string()))?;
+    let subject = match app.developer_key.clone() {
+        Some(developer_key) => ApprovalSubject::Development { developer_key },
+        None => ApprovalSubject::Production { app_hash: app.app_hash.clone(), source: app.source.clone(), auto_update: false },
+    };
+
     let me = actor(state).await?;
     let body = CreateBotBody {
         group_id: group_id.clone(),
@@ -217,6 +281,13 @@ pub async fn create_bot(
             return Err(err(format!("{BOT_CAP_REACHED}: this group already has {limit} bots")));
         }
     };
+
+    // The bot's first approval, before it is in the tree: its runtime checks it
+    // before its first job. Should storing it fail, the bot is there but runs
+    // nothing; its page then shows the App waiting for approval.
+    sign_and_store_approval(state, &group_id, &bot_user_id, 1, subject, &manifest_hash, grants, app.manifest.clone())
+        .await
+        .map_err(|e| err(format!("{BOT_APP_NOT_APPROVED}: the bot was added, but approving its App failed ({e}); approve it on the bot's page")))?;
 
     add_to_tree_when_ready(state, &group_id, &me, &bot_user_id, &device_id).await;
 

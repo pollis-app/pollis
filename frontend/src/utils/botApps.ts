@@ -343,6 +343,13 @@ export function appNotice(view: BotAppView): { code: string; detail: string; wai
 }
 
 /** Whether `source` may be opened as a link (only https). */
+/** #2383: where a packaged App's runtime says it loads the App from (`pollis-bot/src/package.rs`). */
+const PACKAGED_SOURCE_PREFIX = "embedded:";
+
+export function isPackagedSource(source: string | null): boolean {
+  return !!source?.startsWith(PACKAGED_SOURCE_PREFIX);
+}
+
 export function isLinkableSource(source: string | null): source is string {
   return !!source && source.startsWith("https://");
 }

@@ -696,13 +696,10 @@
     "addTitle": "Ongeza boti",
     "addHostTitle": "Ongeza mashine",
     "addHostSub": "Endesha boti hii kwenye mashine nyingine pia",
-    "stepRun": "Kwenye mashine itakayoendesha boti, endesha:",
-    "stepRunHost": "Kwenye mashine mpya, endesha:",
     "machineNote": "Boti huendeshwa kwenye mashine unayoidhibiti. Inaweza kusoma kila kitu inachopokea katika {{group}}, kwa hivyo iendeshe tu mahali unapopaamini.",
     "nameLabel": "Jina la boti",
     "nameHint": "Wanachama huona jina hili kwenye jumbe za boti.",
     "codeLabel": "Msimbo wa kuoanisha",
-    "codeHint": "Andika msimbo wa herufi nane ambao amri ilichapisha. Usome kwenye skrini ya mashine hiyo; hautajazwa kamwe kwa niaba yako.",
     "submitCreate": "Ongeza boti",
     "submittingCreate": "Inaongeza boti…",
     "submitHost": "Ongeza mashine",
@@ -710,7 +707,6 @@
     "errors": {
       "codeMismatch": "Msimbo huo haulingani. Uangalie kwenye mashine ya boti na uuandike tena.",
       "capReached": "Kikundi hiki tayari kina boti nyingi kadri kinavyoweza. Futa moja kwanza.",
-      "expired": "Ombi hilo la kuoanisha limeisha muda. Endesha amri tena upate msimbo mpya.",
       "failed": "Imeshindwa kuongeza boti.",
       "hostFailed": "Imeshindwa kuongeza mashine."
     },

@@ -6,6 +6,7 @@ import { PageShell } from "../components/Layout/PageShell";
 import { EmptyState } from "../components/ui/EmptyState";
 import { BotPairingForm } from "../components/Bots/BotPairingForm";
 import { useAddBotHost, useBot, useBotGroup } from "../hooks/queries/useBots";
+import { useBotApp } from "../hooks/queries/useBotApps";
 import { botAddHostCommand } from "../utils/bots";
 
 /** Add a host to a bot (#1182): the new machine prints a code; one of the bot's hosts hands it the keys. */
@@ -16,6 +17,7 @@ export const AddBotHostPage: React.FC = () => {
   const { group, isAdmin, isLoading } = useBotGroup(groupId);
   const { data: bot } = useBot(botId, isAdmin);
   const addHost = useAddBotHost();
+  const { data: app } = useBotApp(groupId, botId, isAdmin);
 
   if (isLoading || !group) {
     return null;
@@ -33,7 +35,7 @@ export const AddBotHostPage: React.FC = () => {
           testId="add-bot-host-page"
           leadTitle={t("bots.addHost.leadTitle")}
           lead={t("bots.addHost.lead", { bot: name })}
-          command={botAddHostCommand(botId)}
+          command={botAddHostCommand(botId, app?.approved?.manifest.name)}
           submitLabel={t("bots.addHost.submit")}
           submittingLabel={t("bots.addHost.submitting")}
           failedLabel={t("bots.addHost.failed")}

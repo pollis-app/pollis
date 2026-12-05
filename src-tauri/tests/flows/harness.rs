@@ -2684,18 +2684,54 @@ impl BotHostClient {
     }
 }
 
-/// Pair a new bot into `group_id`: the host files a request, `admin` types its
-/// code into `create_bot` while the host awaits, and the host joins the group.
+/// The App a bot pairs with unless a test names another (#2383: there is no
+/// bot without an App): the alerts App fixture, its real component and manifest.
+pub(crate) fn fixture_pairing_app() -> pollis_api::bots::PairingApp {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../pollis-bot/tests/fixtures/alerts-app");
+    let component = std::fs::read(format!("{dir}/app.wasm")).expect("alerts fixture component");
+    let manifest = std::fs::read_to_string(format!("{dir}/pollis-app.json")).expect("alerts fixture manifest");
+    let hash = pollis_app_manifest::app_hash(&component, manifest.as_bytes()).expect("app hash");
+    pollis_api::bots::PairingApp {
+        app_hash: pollis_app_manifest::hex(&hash),
+        manifest,
+        source: Some("embedded:app.wasm".into()),
+        developer_key: None,
+    }
+}
+
+/// Pair a new bot into `group_id` running the fixture App: the host files a
+/// request naming it, `admin` types its code (the Add a bot page's preview,
+/// then `create_bot` with everything the App asks for, which also approves it)
+/// while the host awaits, and the host joins the group.
 pub(crate) async fn pair_new_bot(admin: &TestClient, group_id: &str, name: &str) -> (BotHostClient, serde_json::Value) {
+    pair_new_bot_with(admin, group_id, name, fixture_pairing_app()).await
+}
+
+/// [`pair_new_bot`] with the App the test names.
+pub(crate) async fn pair_new_bot_with(
+    admin: &TestClient,
+    group_id: &str,
+    name: &str,
+    app: pollis_api::bots::PairingApp,
+) -> (BotHostClient, serde_json::Value) {
     let mut host = BotHostClient::new().await;
-    let handle = pollis_core::commands::bots::start_new_bot_pairing(&host.state, Some("host-1".to_string()))
+    let handle = pollis_core::commands::bots::start_new_bot_pairing(&host.state, Some("host-1".to_string()), app)
         .await
         .expect("start_new_bot_pairing");
+    let preview = admin
+        .invoke_try("preview_bot_pairing", json!({ "groupId": group_id, "code": handle.code }))
+        .await
+        .unwrap_or_else(|e| panic!("preview_bot_pairing: {e}"));
+    let input = json!({
+        "groupId": group_id,
+        "code": handle.code,
+        "displayName": name,
+        "appHash": preview["app"]["appHash"],
+        "manifestHash": preview["app"]["manifestHash"],
+        "grants": preview["app"]["suggestedGrants"],
+    });
     let (created, outcome) = tokio::join!(
-        admin.invoke_try(
-            "create_bot",
-            json!({ "groupId": group_id, "code": handle.code, "displayName": name }),
-        ),
+        admin.invoke_try("create_bot", json!({ "input": input })),
         pollis_core::commands::bots::await_pairing(&host.state, &handle),
     );
     let created = created.unwrap_or_else(|e| panic!("create_bot: {e}"));

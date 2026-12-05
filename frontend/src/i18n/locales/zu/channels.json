@@ -251,13 +251,10 @@
     },
     "pairing": {
       "commandLabel": "Qhuba lokhu emshinini we-bot",
-      "machineNotice": "I-bot isebenza kulowo mshini futhi igcina okhiye bayo lapho. Ingafunda konke ekwamukelayo, ngakho sebenzisa umshini owulawulayo.",
-      "codeLabel": "Ikhodi ekhonjiswe yi-pollis-bot"
+      "machineNotice": "I-bot isebenza kulowo mshini futhi igcina okhiye bayo lapho. Ingafunda konke ekwamukelayo, ngakho sebenzisa umshini owulawulayo."
     },
     "create": {
       "pageTitle": "Engeza i-bot — {{group}}",
-      "leadTitle": "Bhangqa i-bot",
-      "lead": "Faka i-pollis-bot emshinini ozoqhuba i-bot, bese uqhuba umyalo ongezansi lapho. Iphrinta ikhodi; thayipha leyo khodi lapha.",
       "nameLabel": "Igama le-bot",
       "submit": "Engeza i-bot",
       "submitting": "Iyengeza…",
@@ -266,7 +263,6 @@
     "addHost": {
       "pageTitle": "Engeza umshini — {{bot}}",
       "leadTitle": "Engeza umshini",
-      "lead": "Umshini wesibili ugcina i-{{bot}} isebenza uma omunye wehluleka. Faka i-pollis-bot lapho bese uqhuba umyalo ongezansi; uphrinta ikhodi ozoyithayipha lapha. Omunye wemishini yamanje ye-bot uyinika okhiye be-bot.",
       "submit": "Engeza umshini",
       "submitting": "Iyengeza…",
       "failed": "Ayikwazanga ukwengeza umshini."

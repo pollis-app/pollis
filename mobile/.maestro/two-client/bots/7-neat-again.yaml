@@ -1,0 +1,42 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# BOTS (#2383), after scripts/maestro-neat.sh stopped and started the packaged
+# neat App again (no new code: later runs just run): "neat" in #General gets a
+# second answer.
+
+- stopApp
+- launchApp
+- runFlow:
+    when:
+      visible:
+        id: "screen-auth-pin"
+    commands:
+      - runFlow: ../../subflows/enter-pin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tab-groups"
+    timeout: 30000
+- tapOn:
+    id: "tab-groups"
+- extendedWaitUntil:
+    visible:
+      id: "btn-group-menu"
+      text: "${GROUP_NAME}, .*"
+    timeout: 30000
+- tapOn: "General(, .*)?"
+- extendedWaitUntil:
+    visible: "I just think it's neat!"
+    timeout: 30000
+- tapOn:
+    id: "input-composer"
+- inputText: "${SAY}"
+- tapOn:
+    id: "btn-send"
+- extendedWaitUntil:
+    visible:
+      text: "I just think it's neat!"
+      index: 1
+    timeout: 180000
+- takeScreenshot: neat-04-reply-after-restart

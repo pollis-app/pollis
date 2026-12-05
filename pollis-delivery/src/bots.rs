@@ -290,6 +290,14 @@ pub async fn apply_pairing_request(
         }
     }
     let device_name = clean_device_name(body.device_name.as_deref());
+    // #2383: the App the bot will run, stored opaque for the admin's client.
+    let app = match &body.app {
+        None => None,
+        Some(app) => match pairing_app_json(app) {
+            Some(json) => Some(json),
+            None => return Ok(Invalid("invalid app")),
+        },
+    };
     let (kind, account_id_pub, bot_user_id, group_id) = match &body.target {
         PairingTarget::NewBot { account_id_pub } => {
             let Some(pub_bytes) = decode_exact(account_id_pub, ML_DSA_44_PUB_LEN) else {
@@ -332,8 +340,8 @@ pub async fn apply_pairing_request(
         .execute(
             "INSERT OR IGNORE INTO bot_pairing_request \
              (id, kind, code_lookup, poll_verifier, ephemeral_pub, device_id, device_name, \
-              account_id_pub, user_id, group_id, expires_at, kem_pub) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+              account_id_pub, user_id, group_id, expires_at, kem_pub, app) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             libsql::params![
                 request_id.clone(),
                 kind,
@@ -347,6 +355,7 @@ pub async fn apply_pairing_request(
                 group_id,
                 expires_at,
                 kem_pub,
+                app,
             ],
         )
         .await?;
@@ -393,7 +402,7 @@ pub async fn apply_pairing_lookup(
     };
     let mut rows = conn
         .query(
-            "SELECT id, kind, ephemeral_pub, device_id, device_name, account_id_pub, user_id, expires_at, kem_pub \
+            "SELECT id, kind, ephemeral_pub, device_id, device_name, account_id_pub, user_id, expires_at, kem_pub, app \
              FROM bot_pairing_request \
              WHERE code_lookup = ?1 AND status = 'pending' AND expires_at > ?2 \
                AND (kind = 'create' OR group_id = ?3)",
@@ -419,7 +428,23 @@ pub async fn apply_pairing_lookup(
         target,
         expires_at: row.get(7)?,
         kem_pub: row.get::<Option<Vec<u8>>>(8)?.as_deref().map(crate::util::b64),
+        app: row.get::<Option<String>>(9)?.and_then(|json| serde_json::from_str(&json).ok()),
     })))
+}
+
+/// The stored form of a pairing request's App (#2383), or `None` when a field
+/// is out of bounds: the limits of an App report.
+fn pairing_app_json(app: &pollis_api::bots::PairingApp) -> Option<String> {
+    let invalid = crate::bot_apps::invalid_app_facts(
+        Some(&app.app_hash),
+        Some(&app.manifest),
+        app.source.as_deref(),
+        app.developer_key.as_deref(),
+    );
+    if invalid.is_some() {
+        return None;
+    }
+    serde_json::to_string(app).ok()
 }
 
 // ---------------------------------------------------------------- status

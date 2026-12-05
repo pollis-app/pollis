@@ -3,22 +3,25 @@
 use std::process::ExitCode;
 
 use pollis_bot::cli::{self, Command};
-use pollis_bot::config::{self, RuntimeConfig};
+use pollis_bot::config::{self, AppDirKey, RuntimeConfig};
 use pollis_bot::core_host::CoreHost;
 use pollis_bot::host::PairTarget;
 use pollis_bot::{app, app_cli, log};
 
 fn main() -> ExitCode {
-    let invocation = match cli::parse(std::env::args().skip(1)) {
+    // #2383: a packaged App carries its component and manifest in this file.
+    let packaged = pollis_bot::package::embedded();
+    let packaged_manifest = packaged.and_then(|a| pollis_app_manifest::Manifest::from_json(&a.manifest_json).ok());
+    let invocation = match cli::parse_as(std::env::args().skip(1), packaged.is_some()) {
         Ok(i) => i,
         Err(e) => {
-            eprintln!("pollis-bot: {e} (see `pollis-bot --help`)");
+            eprintln!("pollis-bot: {e} (see `--help`)");
             return ExitCode::from(2);
         }
     };
     match invocation.command {
         Command::Help => {
-            println!("{}", cli::help_text());
+            println!("{}", cli::help_text_for(packaged_manifest.as_ref().map(|m| (m.name.as_str(), m.version.as_str()))));
             return ExitCode::SUCCESS;
         }
         Command::Version => {
@@ -36,8 +39,23 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let data_dir = config::data_dir(invocation.data_dir);
-    match runtime.block_on(dispatch(&data_dir, invocation.command)) {
+    let result = runtime.block_on(async {
+        // `start` (and every command of a packaged App) keeps its installations in
+        // the App's own data dir, so the App is read first when `start` names one.
+        let started = match &invocation.command {
+            Command::Start { artifact: Some(a), .. } => Some(app_cli::load_app(Some(a)).await?),
+            Command::Start { artifact: None, .. } => Some(app_cli::load_app(None).await?),
+            _ => None,
+        };
+        let key = match (&started, &packaged_manifest) {
+            (Some(app), _) => Some(AppDirKey { name: app.manifest.name.clone(), development: app.developer_key.is_some() }),
+            (None, Some(m)) => Some(AppDirKey { name: m.name.clone(), development: false }),
+            (None, None) => None,
+        };
+        let data_dir = config::data_dir(invocation.data_dir.clone(), key.as_ref());
+        dispatch(&data_dir, invocation.command, started).await
+    });
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             log::failure("pollis-bot", format!("{e:#}"), "see the message above");
@@ -46,7 +64,14 @@ fn main() -> ExitCode {
     }
 }
 
-async fn dispatch(data_dir: &std::path::Path, command: Command) -> anyhow::Result<()> {
+async fn dispatch(data_dir: &std::path::Path, command: Command, started: Option<app_cli::LoadedApp>) -> anyhow::Result<()> {
+    if let Command::Package { artifact, out, runtime } = &command {
+        let (written, hash) = app_cli::package(artifact, out, runtime.as_deref()).await?;
+        println!("Packaged {}
+    App hash:  {hash}
+Publish this file (and the App hash, so admins can compare). On macOS, sign it with your Developer ID first: see docs/bots/developer-guide.md.", written.display());
+        return Ok(());
+    }
     let config = RuntimeConfig::load(data_dir)?;
     // The core's own files (the keystore file, where there is no OS keychain) go in this data
     // dir, never the `pollis` app's: that file has no cross-process lock, so a runtime and the
@@ -55,12 +80,25 @@ async fn dispatch(data_dir: &std::path::Path, command: Command) -> anyhow::Resul
     pollis_core::set_data_dir_override(data_dir);
     let host = CoreHost::new(data_dir)?;
     match command {
-        Command::Help | Command::Version => {}
-        Command::Pair { name } => {
-            app::pair(&host, data_dir, &config, PairTarget::NewBot, name).await?;
+        Command::Help | Command::Version | Command::Package { .. } => {}
+        Command::Pair { name, artifact } => {
+            let loaded = app_cli::load_app(artifact.as_deref()).await?;
+            let target = PairTarget::NewBot { app: loaded.pairing_app() };
+            app::pair(&host, data_dir, &config, target, name, loaded.app).await?;
+            println!("Paired. Run it with `pollis-bot run` (or run the App again).");
         }
-        Command::AddHost { bot_user_id, name } => {
-            app::pair(&host, data_dir, &config, PairTarget::ExistingBot { bot_user_id }, name).await?;
+        Command::AddHost { bot_user_id, name, artifact } => {
+            let loaded = app_cli::load_app(artifact.as_deref()).await?;
+            app::pair(&host, data_dir, &config, PairTarget::ExistingBot { bot_user_id }, name, loaded.app).await?;
+        }
+        Command::Start { name, webhook, max_installations, once, .. } => {
+            let loaded = started.ok_or_else(|| anyhow::anyhow!("no App to start"))?;
+            let mut config = config;
+            if let Some(max) = max_installations {
+                config.max_installations = max;
+            }
+            let webhook = app::effective_webhook(&config, webhook);
+            app::start(&host, data_dir, &config, &loaded, name, webhook, once).await?;
         }
         Command::Run { webhook, max_installations, once } => {
             let mut config = config;

@@ -7,15 +7,18 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  BOT_PAIR_COMMAND,
+  botAddHostCommand,
   botCapReached,
   botErrorKey,
   botHandles,
   botIds,
   isBotUser,
   isLastHost,
+  pairingAsAppView,
   type BotHost,
+  type PairingAppView,
 } from "../lib/bots.ts";
+import { EMPTY_DRAFT, buildGrants, grantOptions } from "../lib/botApps.ts";
 import { decodeRealtimeEvent, isTrustedOrigin } from "../lib/realtime/events.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -25,6 +28,10 @@ test("a refused pairing maps to its own copy; anything else keeps the core's mes
   assert.equal(botErrorKey("pairing_code_mismatch: the code does not match"), "mobile:bots.errors.codeMismatch");
   assert.equal(botErrorKey("bot_cap_reached"), "mobile:bots.errors.capReached");
   assert.equal(botErrorKey("pairing_request_expired: gone"), "mobile:bots.errors.expired");
+  // #2383: a host too old to name its App, a bot added whose approval did not land, an App that changed.
+  assert.equal(botErrorKey("pairing_needs_app: update it"), "mobile:bots.errors.needsApp");
+  assert.equal(botErrorKey("bot_app_not_approved: the bot was added"), "mobile:bots.errors.notApproved");
+  assert.equal(botErrorKey("app_approval_changed: look again"), "mobile:bots.app.errors.changed");
   // A uniffi prefix the bridge did not strip still matches.
   assert.equal(botErrorKey("BridgeError.Bridge: pairing_code_mismatch"), "mobile:bots.errors.codeMismatch");
   // Only the start counts: a message that merely mentions a code is not that refusal.
@@ -77,8 +84,68 @@ test("the pairing code is TYPED (#1096): one field, never pre-filled", () => {
     assert.match(read(f), /<SasCodeField\b/, f);
   }
   assert.match(read("components/SasCodeField.tsx"), /onChange\(normalizeSasInput\(next\)\)/);
-  assert.match(add, /BOT_PAIR_COMMAND/);
-  assert.equal(BOT_PAIR_COMMAND, "pollis-bot pair");
+  // #2383: no `pollis-bot pair` any more; a bot is an App its admin runs, and a host is added with it.
+  assert.doesNotMatch(add, /pollis-bot pair/);
+  assert.equal(botAddHostCommand("01B", "neat"), "./neat add-host --bot 01B");
+  assert.equal(botAddHostCommand("01B"), "<app> add-host --bot 01B");
+});
+
+/** #2383: the App a pairing filed, as the add page shows it before the bot exists. */
+const FILED: PairingAppView = {
+  deviceName: "nas",
+  app: {
+    appHash: "ab".repeat(32),
+    manifestHash: "cd".repeat(32),
+    manifest: {
+      name: "neat",
+      version: "0.1.0",
+      description: "Says it is neat",
+      triggers: ["messages"],
+      read: { channels: ["*"], history: 0, events: ["created"] },
+      actions: ["post"],
+      state: { quota: 0 },
+      egress: ["api.example.com"],
+      commands: [],
+      schedules: [],
+    } as PairingAppView["app"]["manifest"],
+    source: "embedded:app.wasm",
+    developerKey: null,
+    changes: [],
+    widens: false,
+    suggestedGrants: {
+      channels: [{ id: "c1", name: "general" }, { id: "c2", name: "random" }],
+      history: 0,
+      events: ["created"],
+      actions: ["post"],
+      egress: ["api.example.com"],
+    },
+  },
+  channels: [{ id: "c1", name: "general" }, { id: "c2", name: "random" }],
+};
+
+test("adding a bot offers everything the filed App asks for, and the admin can only narrow it", () => {
+  const view = pairingAsAppView("g1", FILED);
+  assert.equal(view.approved, null);
+  assert.equal(view.pending, FILED.app);
+  const options = grantOptions(view, "pending", new Set());
+  assert.ok(options);
+  assert.deepEqual(buildGrants(options, EMPTY_DRAFT), FILED.app.suggestedGrants);
+  const narrowed = buildGrants(options, { channels: { c2: false }, egress: { "api.example.com": false }, history: null });
+  assert.deepEqual(narrowed.channels.map((c) => c.id), ["c1"]);
+  assert.deepEqual(narrowed.egress, []);
+});
+
+test("the add page asks for the code, previews the App, then adds the bot with the grants left on", () => {
+  const add = read("app/group/add-bot.tsx");
+  assert.match(add, /usePreviewBotPairing/);
+  assert.match(add, /testID="view-bot-app-preview"/);
+  assert.match(add, /"btn-continue-bot-code"/);
+  assert.match(add, /appHash: filed\.app\.appHash/);
+  assert.match(add, /manifestHash: filed\.app\.manifestHash/);
+  assert.match(add, /grants: buildGrants\(options, draft\)/);
+  const hooks = read("hooks/queries/useBots.ts");
+  assert.match(hooks, /invoke<PairingAppView>\("preview_bot_pairing", \{ groupId, code \}\)/);
+  assert.match(hooks, /invoke<BotSummary>\("create_bot", \{ input: \{ \.\.\.input, groupId \} \}\)/);
 });
 
 test("the Bot badge sits on member rows, message rows and mentions, driven by the roster", () => {
