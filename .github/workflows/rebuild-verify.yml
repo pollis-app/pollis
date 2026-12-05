@@ -44,9 +44,10 @@ name: Rebuild & Verify (independent reproducer)
 #       build recipe as repository/environment `vars` (non-secret) — Pollis, or
 #       an auditor Pollis has handed the recipe. Supply them under
 #       Settings → Secrets and variables → Actions → Variables. Any left unset
-#       stay truly unset (see the recipe step), bake as absent, and
-#       (legitimately) diverge the hash; the final assert then fails loudly,
-#       which is the correct, non-lying behaviour.
+#       are exported empty, exactly as the release exports a recipe secret it
+#       does not hold (see the recipe step); where the release baked a real
+#       value they (legitimately) diverge the hash, and the final assert then
+#       fails loudly, which is the correct, non-lying behaviour.
 # ─────────────────────────────────────────────────────────────────────────────
 
 # Put the tag in the run title (#877). A `workflow_run`-triggered run reports
@@ -502,11 +503,14 @@ jobs:
       # disagree, and if a release build job exports anything BEYOND that list
       # to $GITHUB_ENV (the list is public by construction; a build job's
       # environment is readable by every build.rs and third-party action in
-      # it). Exported via $GITHUB_ENV behind an is-set guard because an
-      # unset var must stay truly UNSET: a plain `env:` mapping of an undefined
-      # var exports an EMPTY string, which option_env! bakes as Some("") —
-      # different bytes from a release that left the var unset (None), e.g. an
-      # unset LIVEKIT_URL. Tags older than v1.3.5 predate both the determinism
+      # it). Every entry is exported, EVEN WHEN EMPTY, because that is what the
+      # release does: desktop-release.yml writes `echo "KEY=${{ secrets.KEY }}"`
+      # unconditionally, so a recipe secret the release lacks reaches the build as
+      # an empty string, which option_env! bakes as Some("") — different code from
+      # a var left unset (None). v1.19.25 shipped that way with
+      # POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY (#2308, not yet provisioned), and the
+      # rebuild, which used to skip empty vars, compiled the None branch instead.
+      # Tags older than v1.3.5 predate both the determinism
       # flags (#504) and the #506 recipe and are not bit-reproducible here
       # regardless — for those, only log inclusion applies. A tag from BEFORE
       # #987 additionally needs the four database vars this list no longer
@@ -539,9 +543,7 @@ jobs:
                      POLLIS_DELIVERY_URL \
                      POLLIS_OVERLAY_DIRECTORY_URL POLLIS_OVERLAY_DIRECTORY_KEY \
                      POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY; do
-            if [ -n "${!key}" ]; then
-              echo "${key}=${!key}" >> "$GITHUB_ENV"
-            fi
+            echo "${key}=${!key}" >> "$GITHUB_ENV"
           done
 
       # --locked: a drifted Cargo.lock fails the build rather than silently
