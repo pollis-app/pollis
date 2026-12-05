@@ -5,6 +5,8 @@ A [Pollis](https://pollis.com) App, in Rust. It answers `/hello` with a greeting
 ```sh
 npx pollis app test     # build, then run tests/hello.rs against the built App, offline
 npx pollis app build    # writes dist/app.wasm and dist/pollis-app.json, prints the App hash
+npx pollis app dev      # run it for a test group: prints a code to type in Bots → Add a bot; rebuilds on save
+npx pollis app package  # one file to publish: the bot runtime with this App inside
 ```
 
 - `src/lib.rs`: the App. Its `manifest` says what it needs; its handlers say what it does.
