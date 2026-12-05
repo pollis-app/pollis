@@ -5,8 +5,9 @@
 //! Key layout (mirrors openmls_memory_storage):
 //!   scope = the entity-type label (e.g. b"KeyPackage", b"Tree", …)
 //!   key   = serde_json-serialised lookup key + VERSION as 2-byte big-endian suffix
-//!   value = serde_json-serialised entity (or JSON array of byte-arrays for lists); the Tree
-//!           row may instead carry the compact encoding in [`tree_codec`] (#2158)
+//!   value = serde_json-serialised entity (or JSON array of byte-arrays for lists), except the
+//!           Tree row, written in the compact encoding in [`tree_codec`] (#2158; older rows
+//!           stay JSON until their next commit and are read forever)
 
 use openmls_traits::storage::{traits, Entity, StorageProvider, CURRENT_VERSION};
 use rusqlite::Connection;
@@ -102,11 +103,10 @@ pub(crate) mod tree_codec {
         }
     }
 
-    /// Encode a Tree in the compact layout [`LAYOUT_POSTCARD_V1`].
+    /// Encode a Tree in the compact layout [`LAYOUT_POSTCARD_V1`]: what `write_tree` writes.
     ///
-    /// Not yet written by this release: every build must read it before any build writes
-    /// it (a two-release rollout), so today only tests produce it.
-    #[cfg(any(test, feature = "test-harness"))]
+    /// Written only from the release after the reader shipped (#2158's follow-up): a build
+    /// older than the reader would read this row as unreadable.
     pub(crate) fn encode_compact<T: serde::Serialize>(tree: &T) -> Result<Vec<u8>, MlsStorageError> {
         let mut out = vec![MAGIC, LAYOUT_POSTCARD_V1];
         out.extend_from_slice(&postcard::to_allocvec(tree)?);
@@ -158,7 +158,19 @@ pub mod tree_rows {
         .expect("delete tree row");
     }
 
-    /// Re-encode a JSON Tree row in the compact layout, as a later build writes it.
+    /// Re-encode a compact Tree row as JSON, as a build before the compact writer left it.
+    pub fn rewrite_json(conn: &Connection, conversation_id: &str, generation: i64) {
+        let compact = get(conn, conversation_id, generation).expect("a tree row");
+        let tree: openmls::treesync::TreeSync = tree_codec::decode(&compact).expect("decode tree row");
+        set(
+            conn,
+            conversation_id,
+            generation,
+            &serde_json::to_vec(&tree).expect("encode tree row"),
+        );
+    }
+
+    /// Re-encode a JSON Tree row in the compact layout, as this build writes it.
     pub fn rewrite_compact(conn: &Connection, conversation_id: &str, generation: i64) {
         let json = get(conn, conversation_id, generation).expect("a tree row");
         let tree: openmls::treesync::TreeSync = tree_codec::decode(&json).expect("decode tree row");
@@ -463,10 +475,12 @@ impl StorageProvider<CURRENT_VERSION> for MlsStore<'_> {
         group_id: &GroupId,
         tree: &TreeSync,
     ) -> Result<(), Self::Error> {
+        // Compact (#2158): 3.6x smaller than JSON and ~10x faster to load. Every other
+        // entity stays JSON (`MlsGroupJoinConfig` has an untagged field postcard cannot read).
         self.write::<CURRENT_VERSION>(
             TREE_LABEL,
             &serde_json::to_vec(group_id)?,
-            serde_json::to_vec(tree)?,
+            tree_codec::encode_compact(tree)?,
         )
     }
 

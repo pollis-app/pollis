@@ -4,7 +4,7 @@
 //!   over it, no cursor moved, no placeholder), and reads again once its rows do.
 //! - A group whose tree alone is gone, as a delete interrupted between its rows leaves it,
 //!   still recovers through the join gate (it is no group), never by replaying it.
-//! - A tree row in the compact encoding loads and works like a JSON one.
+//! - A JSON tree row an older build wrote loads and works, and is rewritten compact.
 //! - An idle catch-up pass decodes the tree only where it must.
 
 use crate::harness::{
@@ -207,18 +207,19 @@ async fn a_tree_lost_mid_delete_recovers_through_the_join_gate() {
     assert!(contents(&msgs).contains(&"after the recovery"), "{msgs:#?}");
 }
 
-/// A tree row a later build wrote in the compact encoding loads under this one: Bob reads,
-/// sends and applies a commit over it with nothing lost.
+/// A JSON tree row an older build wrote loads under this one: Bob reads, sends and applies a
+/// commit over it with nothing lost, and the commit rewrites it compact.
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
-async fn a_compact_tree_row_reads_and_works() {
+async fn a_json_tree_row_from_an_older_build_reads_and_works() {
     wipe().await;
     let (alice, bob, group_id, channel_id) = two_members("Compact").await;
+    assert_eq!(tree_row(&bob, &group_id).await.expect("row")[0], 0x00, "this build writes compact");
     {
         let guard = bob.state.local_db.lock().await;
-        tree_rows::rewrite_compact(guard.as_ref().expect("signed in").conn(), &group_id, 0);
+        tree_rows::rewrite_json(guard.as_ref().expect("signed in").conn(), &group_id, 0);
     }
-    assert_eq!(tree_row(&bob, &group_id).await.expect("row")[0], 0x00);
+    assert_eq!(tree_row(&bob, &group_id).await.expect("row")[0], b'{');
 
     alice.send_channel_message(&channel_id, "to a compact tree").await;
     bob.send_channel_message(&channel_id, "from a compact tree").await;
@@ -233,7 +234,7 @@ async fn a_compact_tree_row_reads_and_works() {
     }
     let alice_msgs = alice.fetch_channel_messages(&channel_id).await;
     assert!(contents(&alice_msgs).contains(&"from a compact tree"), "{alice_msgs:#?}");
-    assert_ne!(tree_row(&bob, &group_id).await.expect("row")[0], 0x00, "this release writes JSON");
+    assert_eq!(tree_row(&bob, &group_id).await.expect("row")[0], 0x00, "the commit wrote it compact");
 }
 
 /// An idle catch-up decodes the tree only where a full load decides something: the
