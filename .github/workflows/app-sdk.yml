@@ -139,7 +139,7 @@ jobs:
           POLLIS_APP_DEV_BIN: ${{ github.workspace }}/target/release/pollis-app-dev
           POLLIS_BOT_BIN: ${{ github.workspace }}/target/release/pollis-bot
         run: |
-          pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile --ignore-workspace
           node ../../sdk/ts/cli/dist/main.js app package --target linux
 
       - name: It runs as the App, from anywhere

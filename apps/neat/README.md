@@ -5,7 +5,7 @@ A small, complete [Pollis](https://pollis.com) App, written with the TypeScript 
 Its manifest asks for the least it needs: it reads new messages in the channels the admin picks (`read.channels: ["*"]`), it may only `post`, and it has no `egress`, so it cannot send anything outside the group. "neat" counts as a whole word in any case ("Neat!", "that's neat"), not inside another word ("neatly"). The bot's own messages never reach the App, so its reply cannot set it off again.
 
 ```sh
-pnpm install
+pnpm install --ignore-workspace   # inside this repo; a standalone App project needs no flag
 pnpm test                    # build, then run src/app.test.ts against the built App, offline
 pnpm build                   # dist/app.wasm and dist/pollis-app.json, and the App hash
 pnpm pollis app dev          # run it for a test group: pairs once, rebuilds on save
