@@ -193,6 +193,7 @@ pub fn build_client_app(state: Arc<AppState>) -> Result<(App<MockRuntime>, Webvi
             crate::commands::mls::catch_up_all_mls_groups,
             crate::commands::bots::list_group_bots,
             crate::commands::bots::get_bot,
+            crate::commands::bots::preview_bot_pairing,
             crate::commands::bots::create_bot,
             crate::commands::bots::add_bot_host,
             crate::commands::bots::revoke_bot_host,

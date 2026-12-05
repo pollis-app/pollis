@@ -107,6 +107,7 @@ async fn world() -> World {
         target: PairingTarget::NewBot { account_id_pub: b64(&[7u8; 1312]) },
         kem_pub: None,
         request_id: None,
+        app: None,
     };
     let PairingRequestOutcome::Created { request_id, .. } = bots::apply_pairing_request(&c, &request, NOW).await.unwrap()
     else {

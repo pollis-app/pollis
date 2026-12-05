@@ -1085,11 +1085,14 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let bot_user_id: String = arg(&args, "botUserId")?;
             ok(crate::commands::bots::get_bot(&state()?, bot_user_id).await?)
         }
-        "create_bot" => {
+        "preview_bot_pairing" => {
             let group_id: String = arg(&args, "groupId")?;
             let code: String = arg(&args, "code")?;
-            let display_name: String = arg(&args, "displayName")?;
-            ok(crate::commands::bots::create_bot(&state()?, group_id, code, display_name).await?)
+            ok(crate::commands::bots::preview_bot_pairing(&state()?, group_id, code).await?)
+        }
+        "create_bot" => {
+            let input: crate::commands::bots::CreateBotInput = arg(&args, "input")?;
+            ok(crate::commands::bots::create_bot(&state()?, input).await?)
         }
         "add_bot_host" => {
             let bot_user_id: String = arg(&args, "botUserId")?;
@@ -1957,6 +1960,7 @@ mod tests {
             // #1182
             "list_group_bots",
             "get_bot",
+            "preview_bot_pairing",
             "create_bot",
             "add_bot_host",
             "revoke_bot_host",
@@ -2007,7 +2011,8 @@ mod tests {
         }
         assert_eq!(missing("list_group_bots", "{}").await, "missing arg: groupId");
         assert_eq!(missing("get_bot", "{}").await, "missing arg: botUserId");
-        assert_eq!(missing("create_bot", r#"{"groupId":"g","code":"c"}"#).await, "missing arg: displayName");
+        assert_eq!(missing("preview_bot_pairing", r#"{"groupId":"g"}"#).await, "missing arg: code");
+        assert_eq!(missing("create_bot", r#"{"groupId":"g","code":"c"}"#).await, "missing arg: input");
         assert_eq!(missing("add_bot_host", r#"{"botUserId":"b"}"#).await, "missing arg: code");
         assert_eq!(missing("revoke_bot_host", r#"{"botUserId":"b"}"#).await, "missing arg: deviceId");
         assert_eq!(missing("delete_bot", "{}").await, "missing arg: botUserId");

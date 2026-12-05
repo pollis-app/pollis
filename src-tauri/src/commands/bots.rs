@@ -6,7 +6,9 @@ use tauri::State;
 
 use crate::error::Result;
 use crate::state::AppState;
-pub use pollis_core::commands::bots::{ApproveBotAppInput, BotAppView, BotDetail, BotHost, BotSummary, GroupAppView};
+pub use pollis_core::commands::bots::{
+    ApproveBotAppInput, BotAppView, BotDetail, BotHost, BotSummary, CreateBotInput, GroupAppView, PairingAppView,
+};
 pub use pollis_core::commands::bots::app_commands::GroupCommand;
 
 #[tauri::command]
@@ -20,13 +22,13 @@ pub async fn get_bot(bot_user_id: String, state: State<'_, Arc<AppState>>) -> Re
 }
 
 #[tauri::command]
-pub async fn create_bot(
-    group_id: String,
-    code: String,
-    display_name: String,
-    state: State<'_, Arc<AppState>>,
-) -> Result<BotSummary> {
-    pollis_core::commands::bots::create_bot(&state, group_id, code, display_name).await
+pub async fn preview_bot_pairing(group_id: String, code: String, state: State<'_, Arc<AppState>>) -> Result<PairingAppView> {
+    pollis_core::commands::bots::preview_bot_pairing(&state, group_id, code).await
+}
+
+#[tauri::command]
+pub async fn create_bot(input: CreateBotInput, state: State<'_, Arc<AppState>>) -> Result<BotSummary> {
+    pollis_core::commands::bots::create_bot(&state, input).await
 }
 
 #[tauri::command]

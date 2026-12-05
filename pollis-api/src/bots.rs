@@ -24,6 +24,27 @@ pub enum PairingTarget {
     ExistingBot { bot_user_id: String },
 }
 
+/// The App a new bot will run (#2383), filed with its pairing request so the
+/// admin who types the code sees and approves it in the same step. Display
+/// data for the admin's client: the approval it signs binds `app_hash` (or
+/// `developer_key`) and the manifest's hash, and the runtime checks its own
+/// artifact against that approval before every job, so a server that altered
+/// this could only make the bot refuse to run, never run something else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairingApp {
+    /// The App hash of the artifact the host runs, lowercase hex (64).
+    pub app_hash: String,
+    /// The artifact's manifest, its JSON text exactly as built
+    /// (at most [`crate::bot_apps::APP_MANIFEST_MAX_LEN`]).
+    pub manifest: String,
+    /// Where the runtime loads it from, as it reports it to admins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// A development build: the developer key (base64) its signature is under.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub developer_key: Option<String>,
+}
+
 /// `POST /v1/bots/pairing/request` — UNAUTHENTICATED (the host has no
 /// credential yet) and rate-limited per IP. The DS assigns the expiry, and the
 /// id unless the host proposes one (#2314).
@@ -55,6 +76,10 @@ pub struct BotPairingRequestBody {
     /// or answers 400; absent, the DS assigns one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// The App the bot will run (#2383). A current runtime always sends it for
+    /// a new bot; absent from an older runtime.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<PairingApp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,6 +123,9 @@ pub struct BotPairingRequestWire {
     /// base64 (STANDARD), the host's ML-KEM-768 key (#2314); absent for an older host.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kem_pub: Option<String>,
+    /// The App the host filed with the request (#2383); absent from an older runtime.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<PairingApp>,
 }
 
 /// `POST /v1/bots/pairing/status` — UNAUTHENTICATED; the poll secret is the

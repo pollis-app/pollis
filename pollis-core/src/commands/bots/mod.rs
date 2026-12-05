@@ -8,10 +8,12 @@
 //! one state per installation, built with its own keystore and its own data dir
 //! (`AppState::local_dir`), so installations in one process share nothing.
 //!
-//! **Pairing a new bot (host).**
+//! **Pairing a new bot (host).** There is no bot without an App (#2383).
 //! 1. [`start_new_bot_pairing`] generates the bot's account key and this host's
-//!    device id locally, files the request and returns a [`PairingHandle`];
-//!    print [`PairingHandle::code`].
+//!    device id locally, files the request naming the App the bot will run
+//!    (its hash and manifest) and returns a [`PairingHandle`]; print
+//!    [`PairingHandle::code`]. The admin who types the code sees that App
+//!    ([`preview_bot_pairing`]) and [`create_bot`] approves it in the same step.
 //! 2. [`await_pairing`] waits (one call, backing off, bounded by the TTL) for the
 //!    admin, then installs the host: store, device cert, key packages, and the
 //!    keystore slot for unattended starts. → [`PairingOutcome::Paired`].
@@ -66,9 +68,10 @@
 //! the bot and never posted (the transport is #2008's; until then it refuses).
 //! [`app_commands::approved_apps`] reads them from #2005's verified approvals.
 //!
-//! **Admin (bridge commands).** [`list_group_bots`], [`get_bot`], [`create_bot`],
+//! **Admin (bridge commands).** [`list_group_bots`], [`get_bot`], [`preview_bot_pairing`], [`create_bot`],
 //! [`add_bot_host`], [`revoke_bot_host`], [`delete_bot`]. Error strings start
-//! with [`PAIRING_CODE_MISMATCH`], [`BOT_CAP_REACHED`] or [`PAIRING_REQUEST_EXPIRED`]
+//! with [`PAIRING_CODE_MISMATCH`], [`BOT_CAP_REACHED`], [`PAIRING_REQUEST_EXPIRED`],
+//! [`PAIRING_NEEDS_APP`] or [`BOT_APP_NOT_APPROVED`]
 //! where the UI needs to tell them apart.
 //!
 //! **Pairing code.** [`derive_pairing_code`] binds the ephemeral key, the device
@@ -91,12 +94,13 @@ mod triggers;
 mod unattended;
 
 pub use admin::{
-    add_bot_host, create_bot, delete_bot, get_bot, list_group_bots, revoke_bot_host, sign_approval, BotDetail,
-    BotHost, BotSummary, BOT_CAP_REACHED, PAIRING_CODE_MISMATCH, PAIRING_REQUEST_EXPIRED,
+    add_bot_host, create_bot, delete_bot, get_bot, list_group_bots, preview_bot_pairing, revoke_bot_host, sign_approval,
+    BotDetail, BotHost, BotSummary, CreateBotInput, BOT_APP_NOT_APPROVED, BOT_CAP_REACHED, PAIRING_CODE_MISMATCH,
+    PAIRING_NEEDS_APP, PAIRING_REQUEST_EXPIRED,
 };
 pub use approval::{HostApproval, HOST_APPROVAL_DOMAIN, HOST_APPROVAL_MAX_TTL_SECS, HOST_APPROVAL_VERSION};
 pub use apps::{
-    approve_bot_app, get_bot_app, list_group_apps, ApproveBotAppInput, BotAppView, GroupAppView,
+    approve_bot_app, get_bot_app, list_group_apps, ApproveBotAppInput, BotAppView, GroupAppView, PairingAppView,
     APP_APPROVAL_CHANGED, APP_APPROVAL_STALE,
 };
 pub use code::{code_lookup, derive_pairing_code, normalize_pairing_code, PAIRING_CODE_LEN};

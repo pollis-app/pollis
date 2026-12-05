@@ -14,7 +14,7 @@ use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::Zeroizing;
 
 use pollis_api::bots::{
-    BotPairingRequestBody, BotPairingStatus, BotPairingStatusBody, PairingTarget, PendingBotHostWire,
+    BotPairingRequestBody, BotPairingStatus, BotPairingStatusBody, PairingApp, PairingTarget, PendingBotHostWire,
     PendingBotHostsBody, WrapBotHostBody,
 };
 
@@ -101,14 +101,19 @@ fn account_pub_of(seed: &[u8; 32]) -> Vec<u8> {
 }
 
 /// A new bot: generate its account identity key and this host's device id
-/// locally (they never leave the host), file the pairing request, and return
-/// the code to print.
-pub async fn start_new_bot_pairing(state: &Arc<AppState>, device_name: Option<String>) -> Result<PairingHandle> {
+/// locally (they never leave the host), file the pairing request naming the
+/// App the bot will run (#2383: there is no bot without an App; the admin who
+/// types the code approves it in the same step), and return the code to print.
+pub async fn start_new_bot_pairing(
+    state: &Arc<AppState>,
+    device_name: Option<String>,
+    app: PairingApp,
+) -> Result<PairingHandle> {
     let mut seed = Zeroizing::new([0u8; 32]);
     OsRng.fill_bytes(&mut *seed);
     let account_id_pub = account_pub_of(&seed);
     let target = PairingTarget::NewBot { account_id_pub: b64().encode(&account_id_pub) };
-    file_pairing_request(state, device_name, target, None, Some(seed)).await
+    file_pairing_request(state, device_name, target, None, Some(seed), Some(app)).await
 }
 
 /// Another host for an existing bot: file a request naming it. The bot's
@@ -119,7 +124,7 @@ pub async fn start_add_host_pairing(
     device_name: Option<String>,
 ) -> Result<PairingHandle> {
     let target = PairingTarget::ExistingBot { bot_user_id: bot_user_id.to_string() };
-    file_pairing_request(state, device_name, target, Some(bot_user_id.to_string()), None).await
+    file_pairing_request(state, device_name, target, Some(bot_user_id.to_string()), None, None).await
 }
 
 async fn file_pairing_request(
@@ -128,6 +133,7 @@ async fn file_pairing_request(
     target: PairingTarget,
     existing_bot_user_id: Option<String>,
     account_seed: Option<Zeroizing<[u8; 32]>>,
+    app: Option<PairingApp>,
 ) -> Result<PairingHandle> {
     let new_bot_device_id = ulid::Ulid::new().to_string();
     for _ in 0..CODE_TAKEN_RETRIES {
@@ -159,6 +165,7 @@ async fn file_pairing_request(
             target: target.clone(),
             kem_pub,
             request_id: proposed_request_id.clone(),
+            app: app.clone(),
         };
         let resp = crate::commands::mls::ds_post_plain(state, &body).await?;
         let status = resp.status();

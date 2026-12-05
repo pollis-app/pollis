@@ -15,7 +15,7 @@ use pollis_core::commands::bots::{
 use pollis_lib::commands::transparency::AuditStatus;
 
 use crate::harness::{
-    pair_new_bot, pairing_row, plant_host_approval, swap_pairing_ephemeral, wipe, writable_remote, BotHostClient,
+    fixture_pairing_app, pair_new_bot, pairing_row, plant_host_approval, swap_pairing_ephemeral, wipe, writable_remote, BotHostClient,
     TestClient,
 };
 
@@ -423,7 +423,7 @@ async fn the_admin_side_refuses_a_wrong_code() {
 
     // A new-bot code typed into the add-host field is refused too.
     let fresh = BotHostClient::new().await;
-    let handle = bots::start_new_bot_pairing(&fresh.state, None).await.unwrap();
+    let handle = bots::start_new_bot_pairing(&fresh.state, None, fixture_pairing_app()).await.unwrap();
     let err = f
         .alice
         .invoke_try("add_bot_host", json!({ "botUserId": bot, "code": handle.code }))
@@ -432,12 +432,16 @@ async fn the_admin_side_refuses_a_wrong_code() {
     assert!(err.contains(bots::PAIRING_CODE_MISMATCH), "{err}");
 
     // A member who is not an admin cannot create a bot.
-    let handle = bots::start_new_bot_pairing(&fresh.state, None).await.unwrap();
-    let err = f
-        .bob
-        .invoke_try("create_bot", json!({ "groupId": f.group, "code": handle.code, "displayName": "X" }))
-        .await
-        .unwrap_err();
+    let handle = bots::start_new_bot_pairing(&fresh.state, None, fixture_pairing_app()).await.unwrap();
+    let err = f.bob.invoke_try("preview_bot_pairing", json!({ "groupId": f.group, "code": handle.code })).await.unwrap_err();
+    assert!(!err.is_empty());
+    let app = fixture_pairing_app();
+    let input = json!({
+        "groupId": f.group, "code": handle.code, "displayName": "X", "appHash": app.app_hash,
+        "manifestHash": pollis_app_manifest::hex(&pollis_app_manifest::manifest_hash(app.manifest.as_bytes()).unwrap()),
+        "grants": { "channels": [], "history": 0, "events": [], "actions": [], "egress": [] },
+    });
+    let err = f.bob.invoke_try("create_bot", json!({ "input": input })).await.unwrap_err();
     assert!(!err.is_empty());
 }
 

@@ -595,6 +595,7 @@ pub fn run() {
             commands::safety::list_key_change_notices,
             commands::bots::list_group_bots,
             commands::bots::get_bot,
+            commands::bots::preview_bot_pairing,
             commands::bots::create_bot,
             commands::bots::add_bot_host,
             commands::bots::revoke_bot_host,

@@ -359,6 +359,11 @@ pub const POST_BASELINE_MIGRATIONS: &[(u32, &str, &str)] = &[
         "enrollment_kem_pub",
         include_str!("../migrations/000061_enrollment_kem_pub.sql"),
     ),
+    (
+        62,
+        "bot_pairing_app",
+        include_str!("../migrations/000062_bot_pairing_app.sql"),
+    ),
 ];
 
 /// Every main-DB script in apply order, one per file: trigger bodies break a `;` split.
