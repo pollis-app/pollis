@@ -1,0 +1,104 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# BOTS (#2383), a bot is an App you download and run — driven by
+# scripts/maestro-neat.sh, which runs the packaged neat App (one file, Pollis
+# cloud compiled in) on this machine and passes the code its first run printed
+# as ${BOT_CODE}. A fresh admin creates a group, types the code in Bots → Add a
+# bot, sees the App (neat), adds the bot (the only approval), then says "neat"
+# in #General and sees the bot answer "I just think it's neat!".
+
+- runFlow: ../../subflows/sign-in.yaml
+- runFlow: ../../subflows/open-create-group.yaml
+- tapOn:
+    id: "toggle-general-channel"
+- tapOn:
+    id: "input-group-name"
+- inputText: "${GROUP_NAME}"
+- tapOn:
+    id: "btn-submit-group"
+- runFlow:
+    file: ../../subflows/group-created.yaml
+    env:
+      GROUP: "${GROUP_NAME}"
+
+- tapOn:
+    id: "row-group-settings"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-settings"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "row-group-bots"
+    direction: DOWN
+- tapOn:
+    id: "row-group-bots"
+- extendedWaitUntil:
+    visible:
+      id: "bots-empty"
+    timeout: 30000
+- tapOn:
+    id: "btn-add-bot"
+- extendedWaitUntil:
+    visible:
+      id: "text-bot-run-app"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "input-bot-code"
+    direction: DOWN
+- tapOn:
+    id: "input-bot-code"
+- inputText: "${BOT_CODE}"
+- tapOn:
+    id: "btn-continue-bot-code"
+# The App its host filed, before anything exists.
+- extendedWaitUntil:
+    visible:
+      id: "view-bot-app-preview"
+    timeout: 60000
+- assertVisible:
+    id: "bot-app-preview-name"
+    text: "neat"
+- takeScreenshot: neat-01-app-preview
+- hideKeyboard
+- tapOn:
+    id: "btn-submit-bot"
+- extendedWaitUntil:
+    visible:
+      id: "screen-bot"
+    timeout: 120000
+- takeScreenshot: neat-02-bot-added
+
+# Say it in #General; the bot answers there.
+- stopApp
+- launchApp
+- runFlow:
+    when:
+      visible:
+        id: "screen-auth-pin"
+    commands:
+      - runFlow: ../../subflows/enter-pin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tab-groups"
+    timeout: 30000
+- tapOn:
+    id: "tab-groups"
+- extendedWaitUntil:
+    visible:
+      id: "btn-group-menu"
+      text: "${GROUP_NAME}, .*"
+    timeout: 30000
+- tapOn: "General(, .*)?"
+- tapOn:
+    id: "input-composer"
+- inputText: "${SAY}"
+- tapOn:
+    id: "btn-send"
+- extendedWaitUntil:
+    visible: "I just think it's neat!"
+    timeout: 180000
+- takeScreenshot: neat-03-reply

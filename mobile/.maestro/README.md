@@ -579,15 +579,23 @@ admin; the device resets the alias from the member page, and both the row and
 the peer's old message fall back to the main profile (`2-admin-reset.yaml`). The
 script passes only when the peer has seen its alias gone.
 
+**A bot is an App (automated, #2383):** `NEAT_BIN=<file> mobile/scripts/maestro-neat.sh <device>`
+— runs the packaged neat example App (`pollis app package` in `apps/neat`; one
+file with the server compiled in) from an empty directory, with no Pollis
+settings but the dev gate key. Its first run prints a code; a fresh admin
+creates a group, types the code in Bots → Add a bot, sees the App and adds the
+bot, which is its only approval, then says "neat" in #General and waits for
+"I just think it's neat!" (`two-client/bots/6-neat.yaml`). The script restarts
+the App, fails if it prints a new code, and `7-neat-again.yaml` waits for a
+second answer.
+
 **Bots (automated, #1182):** `mobile/scripts/maestro-bots.sh <device>`
-— builds `pollis-bot` from the checkout and starts a stateless host, which
-prints its pairing code. The device signs a fresh admin in, creates a group,
-opens Settings → Bots, is refused a wrong code and types the real one
-(`flows/bots.yaml`); the bot is created with its first host. Every
-installation runs an App (#2007) and `pollis-bot run` refuses to start without
-one, so the script installs the fixture App (`pollis-bot app install`, the
-fixture component with its own manifest) on each host before its first `run`;
-unapproved, the host still reports `connected` and hands keys to new hosts. A
+— builds `pollis-bot` from the checkout and starts a stateless host with the
+fixture App (`pollis-bot pair --artifact`), which prints its pairing code. The
+device signs a fresh admin in, creates a group, opens Settings → Bots, is
+refused a wrong code, types the real one, sees the App the host filed, narrows
+it and adds the bot, which approves the App in the same step
+(`flows/bots.yaml`); the bot is created with its first host. A
 second host asks to join and the admin types its code (`3-add-host.yaml`);
 running host 1 hands it the key. The script then runs
 `flows/bot-app-approval.yaml` in the background and swaps in v2 (a widening
