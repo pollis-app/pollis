@@ -23,6 +23,7 @@ struct FakeHost {
     secrets: Arc<MemorySlot>,
     next: Mutex<Option<PairOutcome>>,
     pair_calls: AtomicUsize,
+    targets: Mutex<Vec<PairTarget>>,
     codes: Mutex<Vec<String>>,
     opened: Mutex<Vec<String>>,
 }
@@ -36,6 +37,7 @@ impl FakeHost {
             secrets: Arc::new(MemorySlot::default()),
             next: Mutex::new(next),
             pair_calls: AtomicUsize::new(0),
+            targets: Mutex::new(Vec::new()),
             codes: Mutex::new(Vec::new()),
             opened: Mutex::new(Vec::new()),
         }
@@ -47,11 +49,12 @@ impl BotHost for FakeHost {
     async fn pair(
         &self,
         _data_dir: &Path,
-        _target: PairTarget,
+        target: PairTarget,
         _device_name: Option<String>,
         progress: &(dyn Fn(PairingProgress) + Send + Sync),
     ) -> anyhow::Result<PairOutcome> {
         self.pair_calls.fetch_add(1, Ordering::SeqCst);
+        self.targets.lock().unwrap().push(target);
         let ticket = PairingTicket { code: "K7QP-2XMD".into(), expires_at: 1_900_000_000 };
         self.codes.lock().unwrap().push(ticket.code.clone());
         progress(PairingProgress::WaitingForApproval(ticket));
@@ -100,21 +103,77 @@ fn with_app(id: &str) -> InstallationRecord {
     }
 }
 
+fn alerts_app() -> InstalledApp {
+    with_app(BOT).app.unwrap()
+}
+
+async fn loaded_alerts() -> pollis_bot::app_cli::LoadedApp {
+    pollis_bot::app_cli::load_app(Some(ALERTS_APP_DIR)).await.unwrap()
+}
+
+async fn new_bot() -> PairTarget {
+    PairTarget::NewBot { app: loaded_alerts().await.pairing_app() }
+}
+
+/// #2383: there is no bot without an App. The request names the App (its hash
+/// and manifest, for the admin who approves it in the same step), and the
+/// saved installation runs it.
 #[tokio::test]
-async fn pairing_shows_the_code_and_saves_the_installation() {
+async fn pairing_shows_the_code_and_saves_the_installation_with_its_app() {
     let dir = tempfile::tempdir().unwrap();
     let host = FakeHost::new(Some(PairOutcome::Paired(record(BOT))));
-    let saved = app::pair(&host, dir.path(), &RuntimeConfig::default(), PairTarget::NewBot, None).await.unwrap();
-    assert_eq!(saved, record(BOT));
-    assert_eq!(Registry::new(dir.path()).list().unwrap(), vec![record(BOT)]);
+    let saved = app::pair(&host, dir.path(), &RuntimeConfig::default(), new_bot().await, None, alerts_app()).await.unwrap();
+    assert_eq!(saved, with_app(BOT));
+    assert_eq!(Registry::new(dir.path()).list().unwrap(), vec![with_app(BOT)]);
     assert_eq!(host.codes.lock().unwrap().len(), 1);
+    let PairTarget::NewBot { app } = &host.targets.lock().unwrap()[0] else {
+        panic!("not a new bot");
+    };
+    assert_eq!(app.app_hash, std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../apps/alerts/APP_HASH")).unwrap().trim());
+    assert_eq!(app.manifest.as_bytes(), common::alerts_app_manifest().as_slice());
+    assert_eq!(app.developer_key, None);
+}
+
+/// A plain runtime with no App named refuses to pair, with the fix.
+#[tokio::test]
+async fn pairing_without_an_app_is_refused_with_the_fix() {
+    let err = pollis_bot::app_cli::load_app(None).await.err().unwrap();
+    assert!(err.to_string().contains("--artifact"), "{err}");
+}
+
+/// `start`, a packaged App's own command: the first start pairs (once), every
+/// later start just runs.
+#[tokio::test]
+async fn start_pairs_the_first_time_and_then_just_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = FakeHost::new(Some(PairOutcome::Paired(record(BOT))));
+    *host.core.approval.lock().unwrap() = Some(alerts_approval());
+    let loaded = loaded_alerts().await;
+    app::start(&host, dir.path(), &RuntimeConfig::default(), &loaded, None, None, true).await.unwrap();
+    assert_eq!(host.pair_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(Registry::new(dir.path()).list().unwrap(), vec![with_app(BOT)]);
+    app::start(&host, dir.path(), &RuntimeConfig::default(), &loaded, None, None, true).await.unwrap();
+    assert_eq!(host.pair_calls.load(Ordering::SeqCst), 1, "no new code on a later start");
+    assert_eq!(host.opened.lock().unwrap().len(), 2, "ran both times");
+}
+
+/// An installation found running another App is pointed at the started one.
+#[tokio::test]
+async fn start_points_an_installation_at_the_app_it_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    Registry::new(dir.path()).save(&record(BOT)).unwrap();
+    let host = FakeHost::new(None);
+    *host.core.approval.lock().unwrap() = Some(alerts_approval());
+    app::start(&host, dir.path(), &RuntimeConfig::default(), &loaded_alerts().await, None, None, true).await.unwrap();
+    assert_eq!(host.pair_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(Registry::new(dir.path()).list().unwrap(), vec![with_app(BOT)]);
 }
 
 #[tokio::test]
 async fn an_expired_code_saves_nothing_and_says_to_pair_again() {
     let dir = tempfile::tempdir().unwrap();
     let host = FakeHost::new(None);
-    let err = app::pair(&host, dir.path(), &RuntimeConfig::default(), PairTarget::NewBot, None).await.unwrap_err();
+    let err = app::pair(&host, dir.path(), &RuntimeConfig::default(), new_bot().await, None, alerts_app()).await.unwrap_err();
     assert!(err.to_string().contains("pollis-bot pair"), "{err}");
     assert!(Registry::new(dir.path()).list().unwrap().is_empty());
 }
@@ -127,7 +186,7 @@ async fn pairing_past_the_installation_limit_is_refused_before_any_request() {
     registry.save(&record("01B")).unwrap();
     let config = RuntimeConfig { max_installations: 2, webhook: None };
     let host = FakeHost::new(Some(PairOutcome::Paired(record("01C"))));
-    let err = app::pair(&host, dir.path(), &config, PairTarget::NewBot, None).await.unwrap_err();
+    let err = app::pair(&host, dir.path(), &config, new_bot().await, None, alerts_app()).await.unwrap_err();
     assert!(err.to_string().contains("max_installations"), "{err}");
     assert_eq!(host.pair_calls.load(Ordering::SeqCst), 0);
 }
@@ -138,7 +197,7 @@ async fn adding_a_host_for_a_bot_this_host_already_runs_is_refused() {
     Registry::new(dir.path()).save(&record(BOT)).unwrap();
     let host = FakeHost::new(None);
     let target = PairTarget::ExistingBot { bot_user_id: BOT.into() };
-    assert!(app::pair(&host, dir.path(), &RuntimeConfig::default(), target, None).await.is_err());
+    assert!(app::pair(&host, dir.path(), &RuntimeConfig::default(), target, None, alerts_app()).await.is_err());
     assert_eq!(host.pair_calls.load(Ordering::SeqCst), 0);
 }
 

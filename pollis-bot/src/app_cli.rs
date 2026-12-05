@@ -12,6 +12,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
+use pollis_api::bots::PairingApp;
 use pollis_app_manifest::{Manifest, MANIFEST_FILE_NAME};
 use pollis_core::commands::bots::app_approval::{developer_key_public, new_developer_seed, sign_dev_build};
 
@@ -56,6 +57,64 @@ pub fn resolve_artifact(artifact: &str) -> Result<(ArtifactLocation, ArtifactLoc
     Ok((component.clone().into(), manifest.into()))
 }
 
+/// An App a command runs (#2383): read, its manifest checked and its
+/// component loaded in the sandbox, so one the runtime would refuse is refused
+/// before anything is paired or set.
+pub struct LoadedApp {
+    pub app: InstalledApp,
+    pub manifest: Manifest,
+    pub manifest_json: Vec<u8>,
+    pub hash: [u8; 32],
+    /// A development build: the developer key it is signed with.
+    pub developer_key: Option<String>,
+}
+
+impl LoadedApp {
+    pub fn hash_hex(&self) -> String {
+        pollis_app_manifest::hex(&self.hash)
+    }
+
+    /// What a new bot's pairing request says about the App, for the admin.
+    pub fn pairing_app(&self) -> PairingApp {
+        PairingApp {
+            app_hash: self.hash_hex(),
+            manifest: String::from_utf8_lossy(&self.manifest_json).into_owned(),
+            source: Some(self.app.component.0.clone()),
+            developer_key: self.developer_key.clone(),
+        }
+    }
+}
+
+/// The App to run: `artifact` (a directory or `https://` URL), else the App
+/// packaged in this program.
+pub async fn load_app(artifact: Option<&str>) -> Result<LoadedApp> {
+    let (component, manifest) = match artifact {
+        Some(a) => resolve_artifact(a)?,
+        None if crate::package::embedded().is_some() => (
+            ArtifactLocation(crate::package::EMBEDDED_COMPONENT.into()),
+            ArtifactLocation(crate::package::EMBEDDED_MANIFEST.into()),
+        ),
+        None => bail!(
+            "a bot always runs an App, and this names none. Fix: add --artifact <the directory your App build wrote, or an https:// URL>"
+        ),
+    };
+    let fetched = fetch_artifact(&component, &manifest).await?;
+    let parsed = Manifest::from_json(&fetched.manifest_json).with_context(|| format!("checking {manifest}"))?;
+    let hash = pollis_app_manifest::app_hash(&fetched.component, &fetched.manifest_json)?;
+    // Compile it as `run` would, so an App the sandbox refuses is refused here.
+    let host = pollis_app_host::AppHost::new(pollis_app_host::HostConfig::default())
+        .map_err(|e| anyhow!("starting the App sandbox: {e}"))?;
+    host.prepare(hash, &fetched.component)
+        .map_err(|e| anyhow!("{component} does not load in the App sandbox: {e}"))?;
+    Ok(LoadedApp {
+        app: InstalledApp { component, manifest },
+        manifest: parsed,
+        manifest_json: fetched.manifest_json,
+        hash,
+        developer_key: fetched.dev_signature.map(|s| s.developer_key),
+    })
+}
+
 /// `app install`: check the App loads, make it the installation's handler and
 /// return the record and the App hash an admin approves.
 pub async fn app_install(data_dir: &Path, installation_id: &str, artifact: &str) -> Result<(InstallationRecord, String)> {
@@ -63,20 +122,30 @@ pub async fn app_install(data_dir: &Path, installation_id: &str, artifact: &str)
     let mut record = registry
         .get(installation_id)?
         .ok_or_else(|| anyhow!("no installation {installation_id} on this host. Fix: use an id from `pollis-bot status`"))?;
-    let (component, manifest) = resolve_artifact(artifact)?;
-    let fetched = fetch_artifact(&component, &manifest).await?;
-    Manifest::from_json(&fetched.manifest_json).with_context(|| format!("checking {manifest}"))?;
-    let hash = pollis_app_manifest::app_hash(&fetched.component, &fetched.manifest_json)?;
-    // Compile it as `run` would, so an App the sandbox refuses is refused here.
-    let host = pollis_app_host::AppHost::new(pollis_app_host::HostConfig::default())
-        .map_err(|e| anyhow!("starting the App sandbox: {e}"))?;
-    host.prepare(hash, &fetched.component)
-        .map_err(|e| anyhow!("{component} does not load in the App sandbox: {e}"))?;
-    record.app = Some(InstalledApp { component, manifest });
+    let loaded = load_app(Some(artifact)).await?;
+    record.app = Some(loaded.app.clone());
     registry.save(&record)?;
-    let hex = pollis_app_manifest::hex(&hash);
+    let hex = loaded.hash_hex();
     log::info(&log::scope(installation_id), format!("App set; App hash {hex}"));
     Ok((record, hex))
+}
+
+/// `package`: the runtime (`runtime`, else this program) with the App in
+/// `artifact` embedded, written to `out` (#2383).
+pub async fn package(artifact: &Path, out: &Path, runtime: Option<&Path>) -> Result<(PathBuf, String)> {
+    let loaded = load_app(Some(&artifact.display().to_string())).await?;
+    let component = std::fs::read(&loaded.app.component.0).with_context(|| format!("reading {}", loaded.app.component))?;
+    let app = crate::package::EmbeddedApp { manifest_json: loaded.manifest_json.clone(), component };
+    let self_exe;
+    let runtime = match runtime {
+        Some(r) => r,
+        None => {
+            self_exe = std::env::current_exe().context("finding this program")?;
+            &self_exe
+        }
+    };
+    let written = crate::package::package(runtime, &app, out)?;
+    Ok((written, loaded.hash_hex()))
 }
 
 /// The default developer key file.

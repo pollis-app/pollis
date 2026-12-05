@@ -19,8 +19,10 @@ use crate::secrets::SecretSlot;
 /// What a pairing is for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PairTarget {
-    /// The first host of a new bot (`pollis-bot pair`).
-    NewBot,
+    /// The first host of a new bot (`pollis-bot pair`, or a packaged App's
+    /// first run), filed with the App it will run (#2383): the admin who types
+    /// the code approves that App in the same step.
+    NewBot { app: pollis_api::bots::PairingApp },
     /// Another host of an existing bot (`pollis-bot add-host --bot <id>`).
     ExistingBot { bot_user_id: String },
 }

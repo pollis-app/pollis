@@ -10,7 +10,7 @@ use anyhow::{anyhow, bail, Context, Result};
 
 use crate::config::{RuntimeConfig, WebhookConfig};
 use crate::host::{BotHost, PairOutcome, PairTarget, PairingProgress, Wakes};
-use crate::installations::{check_capacity, no_app_fix, InstallationRecord, Registry};
+use crate::installations::{check_capacity, no_app_fix, InstallationRecord, InstalledApp, Registry};
 use crate::job::Installation;
 use crate::log;
 use crate::ratelimit::TokenBucket;
@@ -19,13 +19,15 @@ use crate::secrets;
 use crate::status::{StatusBoard, StatusFile};
 use crate::webhook::{router, HookEntry, JobSubmitter, WebhookState};
 
-/// `pair` and `add-host`: file the request, show the code, wait, save the installation.
+/// `pair` and `add-host`: file the request, show the code, wait, save the
+/// installation with the App it runs (#2383: there is no bot without an App).
 pub async fn pair(
     host: &dyn BotHost,
     data_dir: &Path,
     config: &RuntimeConfig,
     target: PairTarget,
     name: Option<String>,
+    app: InstalledApp,
 ) -> Result<InstallationRecord> {
     let registry = Registry::new(data_dir);
     let existing = registry.list()?;
@@ -43,7 +45,7 @@ pub async fn pair(
                 .map(|t| t.format("%H:%M UTC").to_string())
                 .unwrap_or_default();
             let place = match &target {
-                PairTarget::NewBot => "open the group, then Bots → Add a bot",
+                PairTarget::NewBot { .. } => "open the group, then Bots → Add a bot",
                 PairTarget::ExistingBot { .. } => "open the group, then Bots → the bot → Add a host",
             };
             println!();
@@ -58,24 +60,54 @@ pub async fn pair(
         PairOutcome::Expired => Err(anyhow!(
             "the code expired before an admin typed it. Fix: run `pollis-bot {}` again and type the new code before it expires",
             match target {
-                PairTarget::NewBot => "pair",
+                PairTarget::NewBot { .. } => "pair",
                 PairTarget::ExistingBot { .. } => "add-host",
             }
         )),
-        PairOutcome::Paired(record) => {
+        PairOutcome::Paired(mut record) => {
+            record.app = Some(app);
             registry.save(&record)?;
             log::info(
                 &log::scope(&record.installation_id),
-                format!(
-                    "paired: bot {} in group {}. Next, give it an App: {}",
-                    record.bot_user_id,
-                    record.group_id,
-                    no_app_fix(&record.installation_id)
-                ),
+                format!("paired: bot {} in group {}", record.bot_user_id, record.group_id),
             );
             Ok(record)
         }
     }
+}
+
+/// `start` (#2383), and what a packaged App does when run: pair this host as a
+/// new bot running `app` the first time, then run. Later starts just run; an
+/// installation found running another App is pointed at this one (an update,
+/// which waits for an admin's approval unless it is what was approved).
+#[allow(clippy::too_many_arguments)]
+pub async fn start(
+    host: &dyn BotHost,
+    data_dir: &Path,
+    config: &RuntimeConfig,
+    app: &crate::app_cli::LoadedApp,
+    name: Option<String>,
+    webhook: Option<WebhookConfig>,
+    once: bool,
+) -> Result<()> {
+    let registry = Registry::new(data_dir);
+    let records = registry.list()?;
+    if records.is_empty() {
+        log::info(
+            "pairing",
+            format!("{} {} is not in a group yet; pairing it (App hash {})", app.manifest.name, app.manifest.version, app.hash_hex()),
+        );
+        let target = PairTarget::NewBot { app: app.pairing_app() };
+        pair(host, data_dir, config, target, name, app.app.clone()).await?;
+    }
+    for mut record in registry.list()? {
+        if record.app.as_ref() != Some(&app.app) {
+            record.app = Some(app.app.clone());
+            registry.save(&record)?;
+            log::info(&log::scope(&record.installation_id), format!("App set to {} (App hash {})", app.app.component, app.hash_hex()));
+        }
+    }
+    run(host, data_dir, config, webhook, once).await
 }
 
 /// The effective webhook config for this run: the flag wins over the file.

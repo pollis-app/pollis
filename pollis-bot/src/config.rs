@@ -78,15 +78,42 @@ impl RuntimeConfig {
 }
 
 /// The runtime's data directory: `--data-dir`, else `POLLIS_BOT_DATA_DIR`, else
-/// the platform's per-user data directory.
-pub fn data_dir(flag: Option<PathBuf>) -> PathBuf {
+/// the platform's per-user data directory; for an App's own command (a
+/// packaged App, or `start`), its directory under `apps/` there (#2383), so
+/// several Apps on one machine never share installations.
+pub fn data_dir(flag: Option<PathBuf>, app: Option<&AppDirKey>) -> PathBuf {
     if let Some(dir) = flag {
         return dir;
     }
     if let Some(dir) = std::env::var_os("POLLIS_BOT_DATA_DIR").filter(|v| !v.is_empty()) {
         return PathBuf::from(dir);
     }
-    platform_data_dir()
+    match app {
+        Some(key) => platform_data_dir().join(APPS_DIR).join(key.dir_name()),
+        None => platform_data_dir(),
+    }
+}
+
+/// Per-App data directories, under the platform data directory.
+pub const APPS_DIR: &str = "apps";
+
+/// What an App's data directory is named by: its manifest name (lowercase
+/// letters, digits and `-`, checked by the manifest), and whether it is a
+/// development build, which never shares a bot with the released App.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppDirKey {
+    pub name: String,
+    pub development: bool,
+}
+
+impl AppDirKey {
+    pub fn dir_name(&self) -> String {
+        if self.development {
+            format!("{}.dev", self.name)
+        } else {
+            self.name.clone()
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -113,6 +140,18 @@ fn platform_data_dir() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_app_gets_its_own_data_dir() {
+        let neat = AppDirKey { name: "neat".into(), development: false };
+        let dev = AppDirKey { name: "neat".into(), development: true };
+        assert_eq!(data_dir(Some("/x".into()), Some(&neat)), PathBuf::from("/x"));
+        if std::env::var_os("POLLIS_BOT_DATA_DIR").is_none() {
+            assert!(data_dir(None, Some(&neat)).ends_with("apps/neat"));
+            assert!(data_dir(None, Some(&dev)).ends_with("apps/neat.dev"));
+            assert_eq!(data_dir(None, None), platform_data_dir());
+        }
+    }
 
     #[test]
     fn no_file_means_defaults_with_the_webhook_off() {

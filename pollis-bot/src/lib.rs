@@ -31,6 +31,7 @@ pub mod host;
 pub mod installations;
 pub mod job;
 pub mod log;
+pub mod package;
 pub mod post;
 pub mod ratelimit;
 pub mod runtime;

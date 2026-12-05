@@ -57,6 +57,11 @@ impl ArtifactLocation {
         self.0.starts_with("https://")
     }
 
+    /// Part of the App packaged in this executable (#2383).
+    pub fn is_embedded(&self) -> bool {
+        self.0.starts_with("embedded:")
+    }
+
     /// The development build signature beside a component.
     pub fn signature(&self) -> ArtifactLocation {
         ArtifactLocation(format!("{}{DEV_BUILD_SIGNATURE_SUFFIX}", self.0))
@@ -114,6 +119,16 @@ fn build_http() -> reqwest::Client {
 
 /// Read one file of an artifact. `Ok(None)` when an optional file is absent.
 pub async fn read_location(location: &ArtifactLocation, max: usize, optional: bool) -> anyhow::Result<Option<Vec<u8>>> {
+    // #2383: the App packaged in this executable. It has no development signature.
+    if location.is_embedded() {
+        let app = crate::package::embedded().ok_or_else(|| anyhow::anyhow!("{location}: this program carries no App"))?;
+        return Ok(match location.0.as_str() {
+            crate::package::EMBEDDED_COMPONENT => Some(app.component.clone()),
+            crate::package::EMBEDDED_MANIFEST => Some(app.manifest_json.clone()),
+            _ if optional => None,
+            _ => anyhow::bail!("{location}: not part of the packaged App"),
+        });
+    }
     if location.0.starts_with("http://") {
         anyhow::bail!("{location}: only https:// URLs or local paths");
     }
