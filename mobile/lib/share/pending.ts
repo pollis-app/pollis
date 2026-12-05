@@ -20,3 +20,22 @@ export function releaseShare(id: string): void {
 export function releaseAllShares(): void {
   drafts.clear();
 }
+
+/** What the intake does with the share native still offers (#2379). */
+export type IntakeStep = "keep" | "open" | "drop";
+
+/**
+ * `keep`: this run of the app already holds it (the picker, or the PIN gate in front of it).
+ * `drop`: the picker showed it in an earlier run, which ended without a send or a cancel (the app
+ * was swiped away or closed), so it was abandoned and must not come back. `open`: it never reached
+ * the picker, because it is new or the app was killed before the PIN let it through.
+ */
+export function intakeStep(id: string, lastShownId: string | null): IntakeStep {
+  if (drafts.has(id)) {
+    return "keep";
+  }
+  if (lastShownId === id) {
+    return "drop";
+  }
+  return "open";
+}

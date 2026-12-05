@@ -119,8 +119,12 @@ message outbox's guarantees:
   Pollis's own files is refused too), brings the app forward with a plain launch intent and
   finishes; not MainActivity, for the reason `PushTapActivity` exists (#1614). The app takes the
   share after the PIN (`hooks/useShareIntake.ts`, the push tap's gate) and pushes `app/share.tsx`.
-  The share stays pending until it is stored or cancelled, so a crash or reload offers it again.
-  Copies are deleted once stored, on cancel, at sign-out and after a day.
+  Native keeps the share pending until it is stored or cancelled, so one the app was killed on
+  before the picker showed it (during the PIN, say) is offered again. Once the picker has shown
+  it, though, the app records its id (`lib/share/shown.ts`, SecureStore), and a later run that
+  finds that id still pending deletes it instead of reopening it (`intakeStep` in
+  `lib/share/pending.ts`, #2379): closing the app on "Send to" abandons the share, as Back does.
+  Copies are deleted once stored, on cancel, when abandoned, at sign-out and after a day.
 
 ## Tests
 
@@ -134,5 +138,6 @@ message outbox's guarantees:
   finished once, a file under the Vault key, a discarded save).
 - Node: `share-picker`, `android-share-intake`, `share-extension`, `vault`.
 - Desktop Playwright: `e2e/vault-queue.spec.ts`.
-- Devices: `mobile/scripts/maestro-share.sh android` (adb `SEND` / `SEND_MULTIPLE`), the iOS
+- Devices: `mobile/scripts/maestro-share.sh android` (adb `SEND` / `SEND_MULTIPLE`; parts 6–9 close
+  the app on the picker and relaunch, then kill it on the PIN and relaunch, #2379), the iOS
   harness, and the simulator walkthrough (Photos and Safari → Pollis).

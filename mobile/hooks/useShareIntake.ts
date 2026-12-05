@@ -2,7 +2,8 @@
 //
 // The intake activity (ShareIntakeActivity.kt) copies the share, brings the app forward and
 // finishes; the app takes the share here when it starts or comes to the foreground, holds it
-// until the device is past the PIN (the push tap's gate, #1422), then pushes `/share`. iOS
+// until the device is past the PIN (the push tap's gate, #1422), then pushes `/share`. A share
+// the picker already showed in an earlier run of the app is dropped, never reopened (#2379). iOS
 // shares never come here: the share extension unlocks and sends in place.
 //
 // Also keeps Pollis in other apps' share sheets only while someone is signed in.
@@ -14,8 +15,9 @@ import { useObserver } from "mobx-react-lite";
 import { appStore } from "../stores/appStore";
 import { createTapGate, type TapGate } from "../lib/push/tapGate";
 import { isInSignedInApp } from "../lib/enrollmentPrompt";
-import { setShareTargetEnabled, takePendingShare } from "../lib/share/native";
-import { heldShare, holdShare } from "../lib/share/pending";
+import { discardShare, setShareTargetEnabled, takePendingShare } from "../lib/share/native";
+import { holdShare, intakeStep } from "../lib/share/pending";
+import { lastShownShare } from "../lib/share/shown";
 
 const SHARE_PATH = "/share";
 
@@ -46,8 +48,15 @@ export function useShareIntake() {
     void setShareTargetEnabled(true);
     const check = async () => {
       const draft = await takePendingShare();
-      // Still pending until it is sent or cancelled (a crash or reload offers it again).
-      if (draft && !heldShare(draft.id)) {
+      if (!draft) {
+        return;
+      }
+      // Native offers it until it is sent or cancelled. A share an earlier run already showed
+      // in the picker was abandoned when that run ended (#2379): delete it, never reopen it.
+      const step = intakeStep(draft.id, await lastShownShare());
+      if (step === "drop") {
+        void discardShare(draft.id);
+      } else if (step === "open") {
         holdShare(draft);
         gate.tap(draft.id);
       }

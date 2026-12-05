@@ -1,0 +1,12 @@
+appId: ${MAESTRO_APP_ID}
+---
+# Part 6 (#2379): a link shared while Pollis is open opens "Send to". The user then closes the app
+# without sending or cancelling (the script force-stops it, as a swipe from Recents does).
+- runFlow: ../../subflows/unlock-if-locked.yaml
+- extendedWaitUntil:
+    visible:
+      id: "screen-share"
+    timeout: 30000
+- assertVisible:
+    text: ".*https://pollis.com/share-abandoned.*"
+- takeScreenshot: share-09-before-close

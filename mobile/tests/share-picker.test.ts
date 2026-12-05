@@ -13,6 +13,22 @@ import {
   shareRequest,
   toggleTarget,
 } from "../lib/share/shareRules.ts";
+import { holdShare, intakeStep, releaseAllShares } from "../lib/share/pending.ts";
+
+// #2379: a share the picker showed, then the app closed with no send or cancel, is dropped on the
+// next launch; a share that never reached the picker (new, or killed during the PIN) still opens.
+test("an abandoned share is dropped, a pending one opens, a held one is kept", () => {
+  releaseAllShares();
+  assert.equal(intakeStep("s-new", null), "open");
+  assert.equal(intakeStep("s-new", "s-older"), "open", "an older share's mark says nothing about this one");
+  assert.equal(intakeStep("s-shown", "s-shown"), "drop", "shown by an earlier run: abandoned");
+  const draft = parseManifest(JSON.stringify({ id: "s-held", items: [] }));
+  assert.ok(draft);
+  holdShare(draft);
+  assert.equal(intakeStep("s-held", null), "keep", "behind the PIN in this run");
+  assert.equal(intakeStep("s-held", "s-held"), "keep", "on this run's picker: back to the app keeps it");
+  releaseAllShares();
+});
 
 test("the limits match the core's", () => {
   assert.equal(MAX_TARGETS, 5);
