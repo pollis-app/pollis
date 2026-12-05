@@ -818,15 +818,18 @@ the single source of truth CI reads. Keep it in lockstep with `app.json`.
 
 **Encryption export compliance:** `app.json` sets
 `ITSAppUsesNonExemptEncryption: false`, and that is the current, deliberate
-answer — `docs/store-listing.md` §5 is the source of truth. The key asks about
+answer. `docs/mobile-compliance-answers.md` §2 is the source of truth (the
+crypto inventory, the store state, the open decisions); `docs/store-listing.md` §5
+summarises it. The key asks about
 Apple's *documentation* exemption, not whether the app encrypts: Pollis uses
 only standard published algorithms (MLS RFC 9420, AES-GCM, ML-DSA-44), has no
 proprietary crypto and is not distributed in France, so no export
 documentation is uploaded. It flips to `true` plus an
 `ITSEncryptionExportComplianceCode` only when France is added (after the ANSSI
-declaration). The BIS annual self-classification report (due Feb 1) is owed
-regardless. An earlier version of this paragraph said the opposite; it was
-written before the §5 decision and is superseded.
+declaration). Whether the BIS annual self-classification report (due Feb 1) is
+owed is open: `docs/mobile-compliance-answers.md` §2.5. An earlier version of
+this paragraph said the opposite. It was written before the 2026-10-02 decision
+and is superseded.
 
 ### Android
 

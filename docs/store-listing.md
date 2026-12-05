@@ -197,35 +197,38 @@ and user IDs; none used for ads/marketing):
 
 ## 5. Export compliance (encryption)
 
-Engineering reading, not legal advice — see the caveat in `docs/mobile-compliance-answers.md` §2.
-The owner is the exporter of record.
+Engineering reading, not legal advice. The facts, the store state and the open decisions are in
+`docs/mobile-compliance-answers.md` §2, which is the source of truth. Pollis Inc. is the exporter of record.
 
-- **Does the app use encryption? YES.** Standard, published algorithms only: MLS (RFC 9420 —
-  ChaCha20-Poly1305, HKDF-SHA-384, X25519 + ML-KEM-768 hybrid key agreement, ML-DSA-44
-  signatures), AES-256-GCM for attachments, Ed25519. Nothing proprietary or non-standard.
-- **Apple's `ITSAppUsesNonExemptEncryption`: `NO` (false)**, set in `mobile/app.json`. The key
-  asks about Apple's *documentation* exemption, not the EAR: standard algorithms, no
-  proprietary crypto and no French distribution need no uploaded documentation. It flips to
-  `true` plus an `ITSEncryptionExportComplianceCode` only when France is added — see
-  mobile-compliance-answers §2.1. The BIS report below is still owed regardless.
-- **Classification:** mass-market software using standard crypto → self-classified
-  **ECCN 5D992.c** via the **Cryptography Note (Note 3 to Category 5, Part 2)** — generally
-  available to the public, installed by the user without supplier support, standard crypto —
-  exportable under **License Exception ENC, EAR §740.17(b)(1)**. (Note 4 — "crypto is ancillary
-  to primary function" — does **not** fit a messenger whose core feature is encryption; the
-  mass-market route is the right one, not the Note 4 decontrol.) No CCATS classification
-  request is needed for this route.
-- **US BIS annual self-classification report:** for products self-classified 5x992.c under
-  §740.17(b)(1), email the self-classification report (the CSV format of Supplement No. 8 to
-  EAR Part 742: product name, ECCN 5D992.c, authorization type, item description, manufacturer)
-  to **`crypt@bis.doc.gov`** and **`enc@nsa.gov`**, **due February 1 each year**, covering
-  products first exported in the prior calendar year. Put it on a recurring calendar.
-- **France:** France additionally requires a **declaration to ANSSI** for supplying/importing
-  means of cryptology (dossier per Article 29, Law 2004-575 / décret 2007-663). App Store
-  Connect asks whether the app will be available in France and whether the French declaration
-  has been made. Either file the ANSSI declaration (free, one-time, form on ssi.gouv.fr) before
-  including France, or deselect France from availability until it is filed.
-- Keep the self-classification record + ANSSI receipt to hand to Apple/Google if asked.
+- **Does the app use encryption? YES.** It uses standard, published algorithms only:
+  - MLS (RFC 9420): X-Wing (ML-KEM-768 + X25519), ChaCha20-Poly1305, SHA-384/HKDF, ML-DSA-44;
+  - AES-256-GCM for attachments, plus Ed25519;
+  - TLS 1.3 with hybrid X25519MLKEM768, and HTTP/3 over QUIC;
+  - SQLCipher at rest (CommonCrypto on iOS, RustCrypto on Android; no OpenSSL).
+
+  Nothing is proprietary or non-standard.
+- **Apple's `ITSAppUsesNonExemptEncryption`: `NO` (false)**, set in `mobile/app.json`. Every
+  build records it, and there is no Encryption Documentation on the record. The key asks about
+  Apple's *documentation* exemption, not the EAR. Standard algorithms, no proprietary crypto and
+  no French distribution need no uploaded documentation. It flips to `true` plus an
+  `ITSEncryptionExportComplianceCode` only when France is added (mobile-compliance-answers §2.4).
+- **Classification:** mass-market software using standard crypto, self-classified as
+  **ECCN 5D992.c** under the **Cryptography Note (Note 3 to Category 5, Part 2)**: generally
+  available to the public, installed by the user without supplier support, standard crypto.
+  Exportable under **License Exception ENC, EAR §740.17(b)(1)**. Note 4 ("crypto is ancillary to
+  the primary function") does **not** fit a messenger whose core feature is encryption. No CCATS
+  and no encryption registration are needed for this route.
+- **US BIS annual self-classification report: Needs Dan's decision** (mobile-compliance-answers
+  §2.5 item 1). BIS's 2021 rule (86 FR 16482) narrowed which mass-market items need it. If it is
+  filed, it is the CSV of Supplement No. 8 to EAR Part 742 (product name, ECCN 5D992.c,
+  authorization type, item description, manufacturer). It goes to **`crypt@bis.doc.gov`** and
+  **`enc@nsa.gov`** by **February 1**, and covers items first exported in the prior calendar year.
+- **France:** France additionally requires a **declaration to ANSSI** for supplying or importing
+  means of cryptology (Law 2004-575 Arts. 29–30 / décret 2007-663). App Store Connect asks
+  whether the app will be available in France and whether the declaration has been made. iOS
+  excludes France until the declaration is filed. Play production is available in France; that
+  is open as mobile-compliance-answers §2.5 item 2.
+- Keep the self-classification record (and any ANSSI receipt) to hand for Apple/Google if asked.
 
 ---
 
