@@ -1,0 +1,10 @@
+appId: ${MAESTRO_APP_ID}
+---
+# Part 8 (#2379): a link shared while Pollis was not running starts it on the PIN. The script then
+# kills the app there, before the picker could show the share.
+- extendedWaitUntil:
+    visible:
+      id: "btn-pin-1"
+    timeout: 30000
+- assertNotVisible:
+    id: "screen-share"

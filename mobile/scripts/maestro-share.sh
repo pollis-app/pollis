@@ -16,6 +16,12 @@
 #                    with the photo -> #General opens, the photo sent
 #   (Photos)         share two photos (SEND_MULTIPLE) from Google Photos
 #   4-multiple       a typed message, the Vault alone -> the Vault opens, both photos saved
+#   (adb)            share a link, Pollis open
+#   6-abandon        "Send to" with it; then the app is force-stopped (closed on the picker)
+#   7-relaunch       relaunch + PIN: the tabs, no "Send to" (#2379: an abandoned share is dropped)
+#   (adb)            Pollis stopped; share another link
+#   8-kept-pin       the PIN; the app is force-stopped there, before the picker
+#   9-kept           relaunch + PIN: "Send to" with that link (still pending), then Cancel
 #   5-sign-out       sign out
 #   (adb + Photos)   Pollis is no longer a share target: no activity answers SEND, and the
 #                    system share sheet from Google Photos does not list it
@@ -102,6 +108,24 @@ echo "    (another app shares two photos)"
 push_photo "share-e2e-$(date +%s)-2.png"
 share_photos 2
 part 4-multiple
+
+# #2379: a share abandoned by closing the app on "Send to" must not come back on relaunch; one the
+# app was killed on before the picker showed it (during the PIN) must.
+share_link() {
+  A shell am start -W -n "$INTAKE" -a android.intent.action.SEND -t text/plain \
+    --es android.intent.extra.TEXT "$1" >/dev/null
+}
+echo "    (another app shares a link; then the app is closed on the picker)"
+share_link "https://pollis.com/share-abandoned"
+part 6-abandon
+A shell am force-stop "$PKG"
+part 7-relaunch
+echo "    (Pollis stopped; another app shares a link; the app is killed on the PIN)"
+A shell am force-stop "$PKG"
+share_link "https://pollis.com/share-kept"
+part 8-kept-pin
+A shell am force-stop "$PKG"
+part 9-kept
 
 part 5-sign-out
 if answers_send; then

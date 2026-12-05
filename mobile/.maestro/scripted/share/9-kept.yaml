@@ -1,0 +1,27 @@
+appId: ${MAESTRO_APP_ID}
+---
+# Part 9 (#2379): the share part 8 was killed on never reached the picker, so it is still
+# pending: after a relaunch and the PIN, "Send to" opens with it (and not the abandoned one).
+# Cancel clears it.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "btn-pin-1"
+    timeout: 30000
+- runFlow: ../../subflows/enter-pin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "screen-share"
+    timeout: 30000
+- assertVisible:
+    text: ".*https://pollis.com/share-kept.*"
+- assertNotVisible:
+    text: ".*https://pollis.com/share-abandoned.*"
+- takeScreenshot: share-11-kept-after-pin-kill
+- tapOn:
+    id: "btn-back"
+- extendedWaitUntil:
+    notVisible:
+      id: "screen-share"
+    timeout: 15000

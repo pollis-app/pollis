@@ -1,0 +1,36 @@
+appId: ${MAESTRO_APP_ID}
+---
+# Part 7 (#2379): a plain relaunch after part 6 closed the app on the picker. Past the PIN the app
+# stays on its tabs: the abandoned share is dropped, never reopened.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "btn-pin-1"
+    timeout: 30000
+- runFlow: ../../subflows/enter-pin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tab-groups"
+    timeout: 30000
+# The intake checks right after the PIN; give a wrongly reopened picker time to appear.
+- extendedWaitUntil:
+    visible:
+      id: "screen-share"
+    timeout: 8000
+    optional: true
+- assertNotVisible:
+    id: "screen-share"
+- takeScreenshot: share-10-relaunch-no-picker
+# Leaving and coming back does not bring it back either.
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- runFlow: ../../subflows/unlock-if-locked.yaml
+- extendedWaitUntil:
+    visible:
+      id: "screen-share"
+    timeout: 5000
+    optional: true
+- assertNotVisible:
+    id: "screen-share"

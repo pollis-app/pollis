@@ -5,7 +5,7 @@
 // message, under its own keys) and then delivers in the background: the outbox finishes anything
 // that cannot go at once.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FlatList, View } from "react-native";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -24,6 +24,7 @@ import { vaultQueryKeys } from "../hooks/queries/useVault";
 import { invoke } from "../lib/native";
 import { heldShare, releaseShare } from "../lib/share/pending";
 import { discardShare } from "../lib/share/native";
+import { markShareShown } from "../lib/share/shown";
 import { videoFrame } from "../lib/media/videoFrame";
 import {
   afterSend,
@@ -121,6 +122,14 @@ export default function ShareScreen() {
   const { openConversation } = useOpenConversation();
   const params = useLocalSearchParams<{ id?: string }>();
   const draft = useMemo(() => heldShare(params.id), [params.id]);
+
+  // Shown: if the app is closed now, without a send or a cancel, the next launch drops this
+  // share instead of reopening it (#2379, `intakeStep`).
+  useEffect(() => {
+    if (draft) {
+      void markShareShown(draft.id);
+    }
+  }, [draft]);
 
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string[]>([]);

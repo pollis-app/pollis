@@ -121,3 +121,11 @@ test("sign-out turns the share target off and deletes waiting shares", () => {
   const hook = readFileSync(join(mobile, "hooks/useShareIntake.ts"), "utf8");
   assert.match(hook, /setShareTargetEnabled\(true\)/);
 });
+
+test("the picker marks its share shown; the intake drops one an earlier run showed (#2379)", () => {
+  const screen = readFileSync(join(mobile, "app/share.tsx"), "utf8");
+  assert.match(screen, /markShareShown\(draft\.id\)/);
+  const hook = readFileSync(join(mobile, "hooks/useShareIntake.ts"), "utf8");
+  assert.match(hook, /intakeStep\(draft\.id, await lastShownShare\(\)\)/);
+  assert.match(hook, /step === "drop"\) \{\s*void discardShare\(draft\.id\)/);
+});
