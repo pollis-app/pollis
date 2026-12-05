@@ -696,13 +696,10 @@
     "addTitle": "Añadir un bot",
     "addHostTitle": "Añadir un equipo",
     "addHostSub": "Ejecuta este bot también en otra máquina",
-    "stepRun": "En la máquina que ejecutará el bot, ejecuta:",
-    "stepRunHost": "En el nuevo equipo, ejecuta:",
     "machineNote": "El bot funciona en una máquina que controlas. Puede leer todo lo que recibe en {{group}}, así que ejecútalo solo en un lugar de confianza.",
     "nameLabel": "Nombre del bot",
     "nameHint": "Los miembros ven este nombre en los mensajes del bot.",
     "codeLabel": "Código de emparejamiento",
-    "codeHint": "Escribe el código de ocho caracteres que mostró el comando. Léelo en la pantalla de esa máquina; nunca se rellena automáticamente.",
     "submitCreate": "Añadir bot",
     "submittingCreate": "Añadiendo bot…",
     "submitHost": "Añadir equipo",
@@ -710,7 +707,6 @@
     "errors": {
       "codeMismatch": "Ese código no coincide. Compruébalo en la máquina del bot y vuelve a escribirlo.",
       "capReached": "Este grupo ya tiene tantos bots como admite. Elimina uno primero.",
-      "expired": "Esa solicitud de emparejamiento caducó. Vuelve a ejecutar el comando para obtener un código nuevo.",
       "failed": "No se pudo añadir el bot.",
       "hostFailed": "No se pudo añadir el equipo."
     },

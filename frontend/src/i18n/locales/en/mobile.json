@@ -696,13 +696,12 @@
     "addTitle": "Add a bot",
     "addHostTitle": "Add a host",
     "addHostSub": "Run this bot on another machine too",
-    "stepRun": "On the machine that will run the bot, run:",
-    "stepRunHost": "On the new host, run:",
+    "stepRunHost": "On the new host, run the bot's App with:",
     "machineNote": "The bot runs on a machine you control. It can read everything it receives in {{group}}, so only run it somewhere you trust.",
     "nameLabel": "Bot name",
     "nameHint": "Members see this name on the bot's messages.",
     "codeLabel": "Pairing code",
-    "codeHint": "Type the eight-character code the command printed. Read it off that machine's screen; it is never filled in for you.",
+    "codeHint": "Type the eight-character code the App printed. Read it off that machine's screen; it is never filled in for you.",
     "submitCreate": "Add bot",
     "submittingCreate": "Adding bot…",
     "submitHost": "Add host",
@@ -710,9 +709,11 @@
     "errors": {
       "codeMismatch": "That code doesn't match. Check it on the bot's machine and type it again.",
       "capReached": "This group already has as many bots as it can hold. Delete one first.",
-      "expired": "That pairing request expired. Run the command again for a new code.",
+      "expired": "That pairing code expired. Run the App again for a new one.",
       "failed": "Couldn't add the bot.",
-      "hostFailed": "Couldn't add the host."
+      "hostFailed": "Couldn't add the host.",
+      "needsApp": "That bot program is too old to say which App it runs. Update it, then run it again for a new code.",
+      "notApproved": "The bot was added, but its App wasn't approved. Approve it on the bot's page."
     },
     "notFound": "This bot no longer exists.",
     "hostsSection": "Hosts",
@@ -855,7 +856,13 @@
       },
       "runningAuto": "Running version {{version}}, updated automatically from the approved source",
       "runningHashLabel": "Running App hash"
-    }
+    },
+    "stepRunApp": "Run the bot's App on the machine that will host it",
+    "stepRunAppHint": "Double-click it, or run it in a terminal. The first time it runs, it prints a pairing code.",
+    "continue": "Continue",
+    "checkingCode": "Checking code…",
+    "previewLead": "This is the App the bot will run. Adding the bot approves it with what you leave switched on below; you can only take things away.",
+    "otherCode": "Use another code"
   },
   "share": {
     "title": "Send to",

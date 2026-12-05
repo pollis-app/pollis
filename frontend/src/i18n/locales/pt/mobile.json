@@ -696,13 +696,10 @@
     "addTitle": "Adicionar um bot",
     "addHostTitle": "Adicionar um anfitrião",
     "addHostSub": "Executar este bot também noutra máquina",
-    "stepRun": "Na máquina que vai executar o bot, execute:",
-    "stepRunHost": "No novo anfitrião, execute:",
     "machineNote": "O bot funciona numa máquina que controla. Pode ler tudo o que recebe em {{group}}, por isso execute-o apenas num local de confiança.",
     "nameLabel": "Nome do bot",
     "nameHint": "Os membros veem este nome nas mensagens do bot.",
     "codeLabel": "Código de emparelhamento",
-    "codeHint": "Escreva o código de oito caracteres que o comando mostrou. Leia-o no ecrã dessa máquina; nunca é preenchido automaticamente.",
     "submitCreate": "Adicionar bot",
     "submittingCreate": "A adicionar bot…",
     "submitHost": "Adicionar anfitrião",
@@ -710,7 +707,6 @@
     "errors": {
       "codeMismatch": "Esse código não corresponde. Verifique-o na máquina do bot e escreva-o novamente.",
       "capReached": "Este grupo já tem o máximo de bots que pode ter. Elimine um primeiro.",
-      "expired": "Esse pedido de emparelhamento expirou. Execute o comando novamente para obter um código novo.",
       "failed": "Não foi possível adicionar o bot.",
       "hostFailed": "Não foi possível adicionar o anfitrião."
     },

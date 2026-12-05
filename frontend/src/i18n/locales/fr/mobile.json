@@ -696,13 +696,10 @@
     "addTitle": "Ajouter un bot",
     "addHostTitle": "Ajouter un hôte",
     "addHostSub": "Exécuter aussi ce bot sur une autre machine",
-    "stepRun": "Sur la machine qui exécutera le bot, lancez :",
-    "stepRunHost": "Sur le nouvel hôte, lancez :",
     "machineNote": "Le bot fonctionne sur une machine que vous contrôlez. Il peut lire tout ce qu'il reçoit dans {{group}} : ne l'exécutez qu'à un endroit de confiance.",
     "nameLabel": "Nom du bot",
     "nameHint": "Les membres voient ce nom sur les messages du bot.",
     "codeLabel": "Code d'appairage",
-    "codeHint": "Saisissez le code de huit caractères affiché par la commande. Lisez-le sur l'écran de cette machine ; il n'est jamais rempli à votre place.",
     "submitCreate": "Ajouter le bot",
     "submittingCreate": "Ajout du bot…",
     "submitHost": "Ajouter l'hôte",
@@ -710,7 +707,6 @@
     "errors": {
       "codeMismatch": "Ce code ne correspond pas. Vérifiez-le sur la machine du bot et saisissez-le à nouveau.",
       "capReached": "Ce groupe a déjà autant de bots qu'il peut en contenir. Supprimez-en un d'abord.",
-      "expired": "Cette demande d'appairage a expiré. Relancez la commande pour obtenir un nouveau code.",
       "failed": "Impossible d'ajouter le bot.",
       "hostFailed": "Impossible d'ajouter l'hôte."
     },

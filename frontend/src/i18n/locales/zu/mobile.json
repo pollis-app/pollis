@@ -696,13 +696,10 @@
     "addTitle": "Engeza i-bot",
     "addHostTitle": "Engeza umshini",
     "addHostSub": "Qhuba le bot nakomunye umshini",
-    "stepRun": "Emshinini ozoqhuba i-bot, qhuba:",
-    "stepRunHost": "Emshinini omusha, qhuba:",
     "machineNote": "I-bot isebenza kumshini owulawulayo. Ingafunda konke ekwamukelayo ku-{{group}}, ngakho yiqhube kuphela endaweni oyethembayo.",
     "nameLabel": "Igama le-bot",
     "nameHint": "Amalungu abona leli gama emilayezweni ye-bot.",
     "codeLabel": "Ikhodi yokubhangqa",
-    "codeHint": "Thayipha ikhodi yezinhlamvu eziyisishiyagalombili ephrintwe umyalo. Yifunde esikrinini salowo mshini; ayilokothi igcwaliswe esikhundleni sakho.",
     "submitCreate": "Engeza i-bot",
     "submittingCreate": "Yengeza i-bot…",
     "submitHost": "Engeza umshini",
@@ -710,7 +707,6 @@
     "errors": {
       "codeMismatch": "Leyo khodi ayifani. Yihlole emshinini we-bot bese uyithayipha futhi.",
       "capReached": "Leli qembu selinama-bot amaningi ngangokusemandleni alo. Susa elilodwa kuqala.",
-      "expired": "Leso sicelo sokubhangqa siphelelwe yisikhathi. Qhuba umyalo futhi ukuze uthole ikhodi entsha.",
       "failed": "Ayikwazanga ukwengeza i-bot.",
       "hostFailed": "Ayikwazanga ukwengeza umshini."
     },

@@ -9,16 +9,17 @@ tags:
 # between the stages below; each stage re-opens the bot's page until the state it waits for shows
 # (the page itself never polls).
 #
-#   Driver, before this flow: `pollis-bot app install --installation <bot> --artifact <v1>` where
-#     v1's pollis-app.json reads #general (30 days, new messages), may post and reply,
-#     and may send data to ${APP_HOST}.
+#   Driver, before part 1: host 1 paired with `pollis-bot pair --artifact <v1>` (#2383: a bot
+#     always runs an App), where v1's pollis-app.json reads #general (30 days, new messages),
+#     may post and reply, and may send data to ${APP_HOST}. Part 1 added the bot with history
+#     shortened to 7 days and the host dropped, which approved v1 in the same step.
 #   Driver, once the host runs v1 under the narrowed approval (stage 2): install v2, which adds the host
 #     ${APP_NEW_HOST} and the `schedule` trigger (both widenings).
 #   Driver, once v2 is approved: delete v2's artifact, so the runtime refuses with
 #     artifact_unavailable.
 #
-# Stages: (1) first approval with access narrowed (a channel off, history shortened, the host
-# dropped); (2) narrowing the approved App in place; (3) an update whose widened rows are
+# Stages: (1) the approval adding the bot made, with the access part 1 narrowed (history
+# shortened, the host dropped); (2) narrowing the approved App in place; (3) an update whose widened rows are
 # highlighted, listed first and OFF until switched on, with Approve held until the new trigger is
 # accepted, and the new host left off; (4) the refusal notice.
 
@@ -68,68 +69,16 @@ tags:
       id: "screen-bot"
     timeout: 15000
 
-# --- 1. First approval, narrowed -------------------------------------------------------------
-# The runtime reports v1 waiting; re-open the page until it shows.
-- repeat:
-    times: 30
-    while:
-      notVisible:
-        id: "section-bot-app-pending"
-    commands:
-      # The header back (Maestro's `back` is Android-only).
-      - tapOn:
-          id: "btn-back"
-      - tapOn:
-          id: "row-bot-${BOT_ID}"
-      - extendedWaitUntil:
-          visible:
-            id: "screen-bot"
-          timeout: 15000
-- assertVisible:
-    id: "notice-bot-app-waiting"
-- assertVisible: "Waiting for your approval"
-- assertVisible:
-    id: "bot-app-pending-hash"
-- assertVisible:
-    id: "list-bot-app-pending-plain-reads"
-- scrollUntilVisible:
-    element:
-      id: "bot-app-pending-grants-toggle-channel-General"
-    direction: DOWN
-# Everything the App asks for starts on (a group made on mobile has only #General).
-- assertVisible:
-    id: "bot-app-pending-grants-toggle-channel-General"
-    checked: true
-# Shorten the history to 7 days.
-- tapOn:
-    id: "bot-app-pending-grants-history"
-- eraseText: 4
-- inputText: "7"
-# Close the number pad by tapping the field's label: iOS's has no return key, so `hideKeyboard`
-# cannot dismiss it.
-- tapOn: "Days of earlier messages it can read.*"
-# Drop the host: the plain-language line becomes the "can't send data outside" mark.
-- scrollUntilVisible:
-    element:
-      id: "bot-app-pending-grants-toggle-egress-${APP_HOST}"
-    direction: DOWN
-- tapOn:
-    id: "bot-app-pending-grants-toggle-egress-${APP_HOST}"
-- takeScreenshot: bot-app-01-first-approval-narrowed
-- scrollUntilVisible:
-    element:
-      id: "btn-approve-bot-app"
-    direction: DOWN
-- tapOn:
-    id: "btn-approve-bot-app"
-# Signing and storing the approval is a DS round trip; the page stays where it was scrolled.
+# --- 1. The approval adding the bot made, narrowed --------------------------------------------
+# v1 runs under the approval part 1 signed when it added the bot: nothing waits.
 - extendedWaitUntil:
-    notVisible:
-      id: "btn-approve-bot-app"
-    timeout: 60000
-# The page re-renders as the approval lands (pending form → approved card), which can move it
-# after a scroll: go up to the approved App's name (top of its card), then down through what it
-# can do. The "can't send data outside" mark is a Tag, which iOS leaves out of the hierarchy
+    visible:
+      id: "bot-app-approved-name"
+    timeout: 30000
+- assertNotVisible:
+    id: "section-bot-app-pending"
+# From the approved App's name (top of its card), down through what it can do. The "can't send
+# data outside" mark is a Tag, which iOS leaves out of the hierarchy
 # Maestro reads; the plain-language line says the same on both.
 - scrollUntilVisible:
     element:

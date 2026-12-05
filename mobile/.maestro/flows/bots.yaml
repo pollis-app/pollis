@@ -4,11 +4,13 @@ tags:
   - two-client
 ---
 # BOTS (#1182), part 1 of 4 — driven by scripts/maestro-bots.sh, which starts a
-# fresh `pollis-bot pair` on the host machine first and passes the code it
-# printed as ${BOT_CODE}. The admin creates a group, opens Settings → Bots,
-# sees the empty list and the machine/visibility copy, is refused a wrong code,
-# then TYPES the real one (never pre-filled, #1096) and lands on the new bot's
-# page with its first host. Parts 2-4 (two-client/bots/): the alert the bot
+# fresh `pollis-bot pair --artifact <App>` on the host machine first and passes
+# the code it printed as ${BOT_CODE} and the App's name as ${BOT_APP_NAME}. The
+# admin creates a group, opens Settings → Bots, sees the empty list and the
+# machine/visibility copy, is refused a wrong code, then TYPES the real one
+# (never pre-filled, #1096), sees the App the host filed (#2383), names the bot
+# and adds it, which also approves the App, landing on the new bot's page with
+# its first host. Parts 2-4 (two-client/bots/): the alert the bot
 # posts carries the Bot badge; a second host is added by its code; one host is
 # revoked and the bot deleted.
 
@@ -75,35 +77,29 @@ tags:
 - assertVisible: ".*runs on a machine an admin controls.*"
 - takeScreenshot: bots-01-empty
 
-# Add a bot: the install command, the name and the typed code.
+# Add a bot (#2383): a bot is an App its admin runs. Step 1 is the code the App's first run
+# printed; Continue shows the App that host filed; Add bot creates the bot and approves the App.
 - tapOn:
     id: "btn-add-bot"
 - assertVisible:
     id: "screen-add-bot"
 - assertVisible:
-    id: "text-bot-pair-command"
+    id: "text-bot-run-app"
 - assertVisible: ".*can read everything it receives.*"
-# Submit stays off until a name and all eight characters are typed.
+# Continue stays off until all eight characters are typed.
 - assertVisible:
-    id: "btn-submit-bot"
+    id: "btn-continue-bot-code"
     enabled: false
-- tapOn:
-    id: "input-bot-name"
-- inputText: "${BOT_NAME}"
-# The keyboard covers the code field below the name. iOS still reports the covered field as
-# visible, so a tap on it lands on the keyboard and the code goes into the name: close the
-# keyboard first.
-- hideKeyboard
 - scrollUntilVisible:
     element:
       id: "input-bot-code"
     direction: DOWN
 - tapOn:
     id: "input-bot-code"
-# A code that is not the one the host printed is refused, and nothing is created.
+# A code that is not the one the host printed is refused, and nothing is shown or created.
 - inputText: "00000000"
 - tapOn:
-    id: "btn-submit-bot"
+    id: "btn-continue-bot-code"
 - extendedWaitUntil:
     visible:
       id: "text-add-bot-error"
@@ -113,6 +109,47 @@ tags:
     id: "input-bot-code"
 - eraseText: 8
 - inputText: "${BOT_CODE}"
+- tapOn:
+    id: "btn-continue-bot-code"
+# The App the host filed: its name (the manifest's), what it can do, the switches to narrow it.
+- extendedWaitUntil:
+    visible:
+      id: "view-bot-app-preview"
+    timeout: 60000
+- assertVisible:
+    id: "bot-app-preview-name"
+    text: "${BOT_APP_NAME}"
+- takeScreenshot: bots-02b-app-preview
+# The name starts as the App's; the admin names the bot.
+- tapOn:
+    id: "input-bot-name"
+- eraseText: 40
+- inputText: "${BOT_NAME}"
+- hideKeyboard
+# Everything the App asks for starts on (a group made on mobile has only #General); the admin
+# narrows it before adding: history shortened to 7 days, the host it may send data to dropped.
+# Adding the bot approves exactly that (flows/bot-app-approval.yaml stage 1 checks the result).
+- scrollUntilVisible:
+    element:
+      id: "bot-app-preview-grants-toggle-channel-General"
+    direction: DOWN
+- assertVisible:
+    id: "bot-app-preview-grants-toggle-channel-General"
+    checked: true
+- tapOn:
+    id: "bot-app-preview-grants-history"
+- eraseText: 4
+- inputText: "7"
+# Close the number pad by tapping the field's label: iOS's has no return key, so `hideKeyboard`
+# cannot dismiss it.
+- tapOn: "Days of earlier messages it can read.*"
+- scrollUntilVisible:
+    element:
+      id: "bot-app-preview-grants-toggle-egress-${APP_HOST}"
+    direction: DOWN
+- tapOn:
+    id: "bot-app-preview-grants-toggle-egress-${APP_HOST}"
+- takeScreenshot: bots-02c-app-narrowed
 - tapOn:
     id: "btn-submit-bot"
 # Creating the bot adds it to the group's MLS tree: allow a dev-DS round trip or few.
