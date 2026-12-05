@@ -1546,7 +1546,7 @@ held-before check in `catch_up_interleaved`, the recovery gate, and the applied-
 idle catch-up pass decodes the tree 4 times (was 6, or 8 with pin and file caches), pinned by
 `flows::stored_group::an_idle_catch_up_decodes_the_tree_four_times`.
 
-**The compact tree encoding (reader only, release N).** `mls_storage::tree_codec`: a Tree row is
+**The compact tree encoding.** `mls_storage::tree_codec`: a Tree row is
 either JSON or `[0x00][layout byte][postcard body]`. `0x00` cannot start JSON text, and JSON rows are
 read forever (an idle group's tree is only rewritten by its next commit). postcard is not
 self-describing, so an openmls field change in `TreeSync` moves the layout: the layout byte
@@ -1556,10 +1556,10 @@ self-describing, so an openmls field change in `TreeSync` moves the layout: the 
 An undecodable compact body, bytes left after the tree, or an unknown layout byte is `Unreadable`,
 never `Absent`. Only the Tree
 row (98% of a group's bytes); `MlsGroupJoinConfig` stays JSON (an untagged field postcard cannot read).
-**This release still writes JSON.** The writer flips in the follow-up PR, released only after this
-reader is what the fleet runs and the client-policy minimum (#1611) is raised to it on every
-platform; downgrading below the reader after that is unsafe. `LOCAL_SCHEMA_VERSION` is not bumped
-(a mismatch wipes the DB).
+**Written compact** since #2158's follow-up, which shipped only after the reader release was what
+the fleet ran and the client-policy minimum (#1611) was raised to it on every platform
+(`docs/deployments.md` → "Compact tree writer"); downgrading below the reader is unsafe.
+`LOCAL_SCHEMA_VERSION` is not bumped (a mismatch wipes the DB).
 
 ### The receive path's remaining round trips (#875)
 

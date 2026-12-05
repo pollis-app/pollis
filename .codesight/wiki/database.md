@@ -1897,9 +1897,9 @@ has `pv`, never sent anywhere; goes with the database on a wipe or reset.
 - `scope` TEXT NOT NULL
 - `key` BLOB NOT NULL
 - `value` BLOB NOT NULL
-- Values are JSON, except that a `Tree` row may also be `[0x00][layout][postcard]` (#2158,
-  `mls_storage::tree_codec`; read since #2158, written from its follow-up). A row that does not
-  decode makes the group `Unreadable`, which holds instead of rebuilding (`mls.md`).
+- Values are JSON, except `Tree` rows, written `[0x00][layout][postcard]` (#2158,
+  `mls_storage::tree_codec`); JSON `Tree` rows from older builds are read forever. A row that does
+  not decode makes the group `Unreadable`, which holds instead of rebuilding (`mls.md`).
 
 ---
 
