@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-05T03:18:21Z",
+  "generated_at": "2026-12-05T03:28:04Z",
   "workflow": "rebuild-verify.yml",
   "false_red_fix": {
     "commit": "8df524ba",
@@ -13,8 +13,8 @@
       "event": "workflow_run",
       "run_id": "47381466187",
       "run_url": "https://github.com/pollis-app/pollis/actions/runs/47381466187",
-      "classification": null,
-      "evidence": null
+      "classification": "environment_drift",
+      "evidence": "v1.19.25, recipe drift with the runner image held constant: the release (47372368458 build-linux) and this rebuild both ran on ubuntu22@20261129.378.1+helper:ubuntu24@20261129.29.1, and the workflow printed did_not_reproduce. Logged payload a43f1808…, rebuilt 716d491e…. The only differing file in the unpacked AppImage is usr/bin/pollis: .text is 0x22ad520 in the rebuild against 0x22ad4e0 shipped (64 bytes larger), every later section shifted by 0x40, .rodata the same size, .comment identical, and every vendored library identical. Cause: v1.19.25 added POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY (#2308) to the option_env! recipe before that value was provisioned. desktop-release.yml exports each recipe value unconditionally, so the release build saw it as an empty string and option_env! baked Some(\"\"), which folds the runtime fallback away; rebuild-verify.yml skipped empty values, so the rebuild compiled the None branch, which keeps a std::env::var lookup. The disassembly shows exactly that: only the rebuilt binary carries the 34-byte name POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY in the config env-name table and one extra lookup in the inlined config loader (lea of that name, length 0x22, call into env::var), with the register allocation around it reshuffled; the shipped binary has neither. The rebuild is internally deterministic: diagnostic rerun 47470922015 produced 716d491e… byte-for-byte again. Proven, not merely argued: run 47470997881 (2026-12-04), same tag and image, with the recipe exporting the empty value as the release does (#2378), reproduced a43f1808… byte-for-byte. The source was never in question; the rebuild ran with a different build environment."
     },
     {
       "tag": "v1.19.24",
