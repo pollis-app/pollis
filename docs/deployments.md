@@ -498,6 +498,30 @@ still can't see store review, so confirm the build is live first.
 
 ---
 
+## Compact tree writer (#2158) — release gate
+
+The Tree row's compact encoding ships in two releases. The reader (#2208) reads both encodings
+and writes JSON; the writer (#2209) writes compact. A build older than the reader reads a compact
+row as an unreadable group and holds it, so before the writer reaches users:
+
+1. The reader is released on every platform: desktop (macOS, Windows, Linux) and the CLI from
+   `v1.19.24` on the CDN, and mobile from `mobile-v1.0.45`: the iOS and Play builds **live** in the
+   stores (not just uploaded), plus the sideload APK.
+2. Raise the client-policy minimum to the reader's versions on every platform (dry run first; the
+   script refuses a minimum above the latest release):
+   ```bash
+   node scripts/client-policy.mjs --env prod --set macos=1.19.24 --set windows=1.19.24 \
+     --set linux=1.19.24 --set cli=1.19.24 --set ios=1.0.45 --set android-play=1.0.45 \
+     --set android-sideload=1.0.45
+   ```
+   then the same with `--apply` under Doppler (see "Client minimum version" above).
+3. Only then merge and release the writer. `LOCAL_SCHEMA_VERSION` does not change.
+
+After that, downgrading a device below the reader is unsafe (as after a migration): say so in the
+writer release's notes.
+
+---
+
 ## Post-merge release checklist — did anything downstream go stale?
 
 **Automated half (#1347):** `scripts/release-impact.sh` reads what is live for
