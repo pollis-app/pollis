@@ -609,7 +609,7 @@ const ACTION_LINE_KEYS: Record<ActionKind, string> = {
 };
 
 /** How far back it reads: "New messages only", "New messages, and earlier ones from the last 30 days". */
-export function historyText(t: Translate, days: number): string {
+function historyText(t: Translate, days: number): string {
   return days > 0
     ? t("channels:bots.app.access.historyDays", { count: days })
     : t("channels:bots.app.access.historyNone");
