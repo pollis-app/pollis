@@ -185,6 +185,10 @@ export function appNotice(view: BotAppView | null | undefined): AppNotice | null
 /** "Reload and look again" refusals of an approval get their own copy; anything else is generic. */
 export function appApprovalErrorKey(message: string | null | undefined): string {
   const bare = (message ?? "").replace(/^BridgeError\.\w+:\s*/, "").trim();
+  // #2387: the DS refuses an App Pollis no longer serves.
+  if (bare.includes("app_not_available")) {
+    return "channels:bots.app.errors.notAvailable";
+  }
   if (bare.startsWith("app_approval_stale")) {
     return "mobile:bots.app.errors.stale";
   }
@@ -196,7 +200,8 @@ export function appApprovalErrorKey(message: string | null | undefined): string 
 
 /** Whether a failed approval means the page is out of date and should be refetched. */
 export function isStaleApprovalError(message: string | null | undefined): boolean {
-  return appApprovalErrorKey(message) !== "mobile:bots.app.errors.failed";
+  const key = appApprovalErrorKey(message);
+  return key === "mobile:bots.app.errors.stale" || key === "mobile:bots.app.errors.changed";
 }
 
 // --- Grants --------------------------------------------------------------------------------------

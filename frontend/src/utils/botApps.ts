@@ -279,6 +279,12 @@ export function keyFingerprint(key: string): string {
 /** Refusals the approval page explains in its own words; the core's errors start with these. */
 export type AppApprovalErrorKind = "stale" | "changed";
 
+/** #2387: the DS refuses an App (or a bot) Pollis no longer serves with this code. */
+export function isAppNotAvailableError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  return message.includes("app_not_available");
+}
+
 export function appApprovalErrorKind(err: unknown): AppApprovalErrorKind | null {
   const message = err instanceof Error ? err.message : typeof err === "string" ? err : "";
   if (message.startsWith("app_approval_stale")) {

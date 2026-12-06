@@ -813,7 +813,13 @@ function botAppViewMock(groupId: string, botUserId: string) {
  * `approve_bot_app` with the core's refusals: the manifest hash and the App hash (or developer
  * key) must be what the page showed, and the grants never wider than the manifest.
  */
+/** #2387: an App hash Pollis has blocked; the DS refuses its approval with `app_not_available`. */
+const MOCK_BLOCKED_APP_HASH = 'b'.repeat(64);
+
 function approveBotAppMock(input: Record<string, any>) {
+  if (input.appHash === MOCK_BLOCKED_APP_HASH) {
+    throw 'bot app approval refused (400): app_not_available';
+  }
   const app = botAppMock(input.botUserId);
   const { pending, approved } = app;
   const matches = (v: Record<string, any> | null) =>

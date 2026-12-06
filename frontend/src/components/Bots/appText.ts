@@ -3,7 +3,7 @@ import type { ActionKind, BotHost, ManifestChange, TriggerKind } from "../../typ
 import { activeLocale, formatFileSize } from "../../utils/format";
 import { errorMessage } from "../../utils/errorMessage";
 import { formatList } from "../../utils/listFormat";
-import { appApprovalErrorKind, isAppReasonCode } from "../../utils/botApps";
+import { appApprovalErrorKind, isAppNotAvailableError, isAppReasonCode } from "../../utils/botApps";
 
 type T = TFunction<"channels">;
 
@@ -151,6 +151,9 @@ export function reasonText(t: T, code: string, detail: string): string {
 
 /** A failed approval: "look again" for a stale or changed page, else the core's words. */
 export function approvalErrorText(t: T, err: unknown): string {
+  if (isAppNotAvailableError(err)) {
+    return t("channels:bots.app.errors.notAvailable");
+  }
   switch (appApprovalErrorKind(err)) {
     case "stale":
       return t("channels:bots.app.errors.stale");

@@ -156,7 +156,8 @@ async function openReview(page: Page, code: string) {
   await expect(page.getByTestId("add-bot-review")).toBeVisible();
 }
 
-const TRUST = "Apps are made by third parties, and Pollis doesn't review them.";
+const TRUST =
+  "Apps are made by other people, not by Pollis. Pollis doesn't review them and isn't responsible for what an App does to your group or to the computer it runs on. A bot is a member of the group, so whoever runs it can read the group's messages. Only add Apps from people you trust.";
 
 /** No colour stripe down one edge of anything on the page (Dan's rule: no "fingernail" borders). */
 async function expectNoEdgeStripes(page: Page) {
@@ -282,6 +283,18 @@ for (const skin of SKINS) {
       await expect(page.getByTestId("add-bot-development-mark")).toHaveText("Development build");
       await expect(page.getByTestId("add-bot-app-summary-developer-key")).toBeVisible();
       await page.screenshot({ path: `${SHOTS}/${skin}-review-developer.png` });
+    });
+
+    test("an App Pollis has blocked cannot be approved, and the page says so", async ({ page }) => {
+      // The mock's DS has blocked this hash (`MOCK_BLOCKED_APP_HASH`).
+      const blocked = waiting(null);
+      blocked.pending.appHash = "b".repeat(64);
+      await boot(page, skin, blocked);
+      await openBot(page);
+      await page.getByTestId("bot-app-approve").click();
+      await expect(page.getByTestId("bot-app-approve-error")).toHaveText(
+        "Pollis has blocked this App, so it can't be added or approved.",
+      );
     });
   });
 }

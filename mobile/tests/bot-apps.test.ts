@@ -445,3 +445,10 @@ test("the approval UI draws no modal, and no admin's app approves updates (the r
   }
   assert.doesNotMatch(read("hooks/queries/useBotApps.ts"), /setInterval|refetchInterval/);
 });
+
+test("an App Pollis has blocked reads as blocked, and is not a stale page (#2387)", () => {
+  const message = "BridgeError.Other: bot app approval refused (400): app_not_available";
+  assert.equal(appApprovalErrorKey(message), "channels:bots.app.errors.notAvailable");
+  assert.equal(isStaleApprovalError(message), false);
+  assert.equal(isStaleApprovalError("app_approval_stale: seq 3"), true);
+});

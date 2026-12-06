@@ -431,14 +431,15 @@
       "errors": {
         "stale": "Another admin approved this bot just now. Look again before you approve.",
         "changed": "The App changed since this page opened. Look again before you approve.",
-        "failed": "Couldn't save the approval."
+        "failed": "Couldn't save the approval.",
+        "notAvailable": "Pollis has blocked this App, so it can't be added or approved."
       },
       "commandKinds": {
         "command": "a command posted in the channel",
         "request": "a private request"
       },
       "runningAutoUpdated": "Running version {{version}}, updated automatically from the approved source",
-      "trustNote": "Apps are made by third parties, and Pollis doesn't review them. Pollis isn't responsible for what an App does to your computer or your group, and whoever runs a host computer controls the bot. Only add Apps from people you trust.",
+      "trustNote": "Apps are made by other people, not by Pollis. Pollis doesn't review them and isn't responsible for what an App does to your group or to the computer it runs on. A bot is a member of the group, so whoever runs it can read the group's messages. Only add Apps from people you trust.",
       "appHeading": "App",
       "runsLead": "This bot runs {{app}}.",
       "downloadedFrom": "Downloaded from",

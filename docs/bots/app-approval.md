@@ -54,7 +54,7 @@ The page lists what the App asked for in its manifest, one line each, for exampl
 - **Can contact: api.linear.app**: the only internet addresses the App may reach. An App sees what the bot reads, so it can send what it reads to these addresses.
 - **No internet access outside Pollis**: shown instead when the App may reach no address at all.
 
-Both describe what the App is allowed, which the runtime's sandbox enforces. They are not a promise about the bot: whoever runs a host computer controls it, and could run a modified runtime. Every App is made by a third party; Pollis doesn't review Apps and isn't responsible for what one does to your computer or your group. Only add Apps from people you trust. The **Add a bot** page and every approval say so.
+Both describe what the App is allowed, which the runtime's sandbox enforces. They are not a promise about the bot: whoever runs a host computer controls it, and could run a modified runtime. The **Add a bot** page and every approval carry the note above about third-party Apps.
 - **Keeps up to 4 KB of its own data**, sealed so only the bot's machines can read it.
 
 ## Narrow what it can do
