@@ -8,6 +8,9 @@ tags:
 # as ${BOT_CODE}. A fresh admin creates a group, types the code in Bots → Add a
 # bot, sees the App (neat), adds the bot (the only approval), then says "neat"
 # in #General and sees the bot answer "I just think it's neat!".
+#
+# The group also gets a channel ${QUIET} that the admin switches off while
+# adding the bot: neat must never answer there (8-neat-say.yaml checks it).
 
 - runFlow: ../../subflows/sign-in.yaml
 - runFlow: ../../subflows/open-create-group.yaml
@@ -22,7 +25,27 @@ tags:
     file: ../../subflows/group-created.yaml
     env:
       GROUP: "${GROUP_NAME}"
+- tapOn:
+    id: "btn-create-channel"
+- tapOn:
+    id: "input-channel-name"
+- inputText: "${QUIET}"
+- tapOn:
+    id: "btn-create-channel-submit"
+- extendedWaitUntil:
+    visible:
+      id: "screen-chat"
+    timeout: 30000
+- runFlow: ../../subflows/back-on-phone.yaml
+- extendedWaitUntil:
+    visible:
+      id: "btn-group-menu"
+    timeout: 15000
 
+- scrollUntilVisible:
+    element:
+      id: "row-group-settings"
+    direction: DOWN
 - tapOn:
     id: "row-group-settings"
 - extendedWaitUntil:
@@ -70,6 +93,21 @@ tags:
 - assertNotVisible: ".*embedded:app.wasm.*"
 - assertNotVisible: "Source"
 - takeScreenshot: neat-01-app-preview
+# Grant #General only: ${QUIET} is switched off before the bot exists.
+- scrollUntilVisible:
+    element:
+      id: "bot-app-preview-grants-toggle-channel-${QUIET}"
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "bot-app-preview-grants-toggle-channel-${QUIET}"
+- assertVisible:
+    id: "bot-app-preview-grants-toggle-channel-${QUIET}"
+    checked: false
+- assertVisible:
+    id: "bot-app-preview-grants-toggle-channel-General"
+    checked: true
 - scrollUntilVisible:
     element: "No internet access outside Pollis"
     direction: DOWN

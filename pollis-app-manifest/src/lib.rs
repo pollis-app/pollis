@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 pub mod app_hash;
+pub mod approval;
 pub mod commands;
 pub mod diff;
 pub mod mentions;

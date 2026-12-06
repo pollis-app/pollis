@@ -22,7 +22,8 @@ use pollis_app_manifest::{AdminGrants, Manifest, ManifestChange};
 use serde::{Deserialize, Serialize};
 
 use super::app_approval::{
-    check_record, domain_of, AppApproval, AppApprovalRecord, AppApprovalRefusal, DevApproval, VerifiedAppApproval,
+    check_record, domain_of, AppApproval, AppApprovalRecord, AppApprovalRecordExt as _, AppApprovalRefusal, DevApproval,
+    VerifiedAppApproval,
     APP_APPROVAL_VERSION,
 };
 use super::host::{AccountKeyAudit, TransparencyLogAudit};

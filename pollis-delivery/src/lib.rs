@@ -19,6 +19,7 @@ pub mod bootstrap;
 pub mod bots;
 pub mod bot_apps;
 pub mod bot_policy;
+pub mod bot_grants;
 pub mod broker;
 pub mod channel_order;
 pub mod cert;
@@ -109,6 +110,8 @@ pub struct AppState {
     pub bot_limits: bot_policy::BotLimits,
     /// Per-bot cache of the operator's block list (#2387).
     pub bot_blocks: bot_policy::BlockCache,
+    /// Per-bot cache of its verified App approval (#2394).
+    pub bot_grants: bot_grants::GrantCache,
     /// In-memory device-pubkey cache (#658); see [`auth::DeviceKeyCache`].
     pub device_keys: auth::DeviceKeyCache,
     /// Latest identity-free envelope-growth snapshot (#720), from the GC sweep.
@@ -159,6 +162,7 @@ impl AppState {
             ratelimit_config: ratelimit::RateLimitConfig::default(),
             bot_limits: bot_policy::BotLimits::default(),
             bot_blocks: bot_policy::BlockCache::default(),
+            bot_grants: bot_grants::GrantCache::default(),
             device_keys: auth::DeviceKeyCache::default(),
             retention_metrics: messages::RetentionMetricsHandle::default(),
             // Default-closed; `main` opts in via `with_metrics_token`.

@@ -1,8 +1,11 @@
 //! #2005 — App approvals on the DS: who may store one, that `seq` moves by
 //! exactly one, that stored records never change, who reads them, the
-//! runtime's report, and that everything goes with the bot. The DS verifies no
-//! record signature (it holds no admin key); the runtime does, and its refusals
-//! are in the flows suite (`src-tauri/tests/flows/bot_apps.rs`).
+//! runtime's report, and that everything goes with the bot. The DS stores a
+//! record without checking it (it holds no admin key, and cannot make one); the
+//! runtime verifies it before every job (its refusals are in the flows suite,
+//! `src-tauri/tests/flows/bot_apps.rs`), and #2394 the DS verifies the latest
+//! one before applying its grants to the bot's message writes (the last tests
+//! here).
 
 use std::sync::Arc;
 
@@ -354,4 +357,204 @@ async fn approvals_and_reports_go_with_the_bot() {
     tx.commit().await.unwrap();
     assert_eq!(count(&w.c, "SELECT COUNT(*) FROM bot_app_approval").await, 0);
     assert_eq!(count(&w.c, "SELECT COUNT(*) FROM bot_app_report").await, 0);
+}
+
+// ---------------------------------------------------------------- #2394: grants applied by the DS
+
+/// The App the grant tests approve: reads (and so may act in) #alerts and #ops.
+const GRANT_MANIFEST: &str = r##"{"name":"triage","version":"1.0.0","triggers":["messages"],
+    "read":{"channels":["#alerts","#ops"],"history":7},"actions":["post","react","edit_own","delete_own"]}"##;
+
+/// The group's channels: #alerts and #ops, which the App asks for, and #hr, which it does not.
+async fn channels(w: &World) {
+    for (id, name) in [("c-alerts", "alerts"), ("c-ops", "ops"), ("c-hr", "hr")] {
+        exec(&w.c, &format!("INSERT INTO conversation (id, kind) VALUES ('{id}', 'channel')")).await;
+        exec(&w.c, &format!("INSERT INTO channels (id, group_id, name) VALUES ('{id}', 'g1', '{name}')")).await;
+    }
+}
+
+/// A production approval of `GRANT_MANIFEST` for `bot`, granting `granted`
+/// (`(id, name)`), signed by `signer`'s device key but naming `named` as the approver.
+fn grant_record(bot: &str, seq: i64, granted: &[(&str, &str)], named: &Dev, signer: &Dev) -> String {
+    use pollis_app_manifest::approval::{encode_wire, signed_message, AppApproval, AppApprovalRecord, APP_APPROVAL_VERSION};
+    use pollis_app_manifest::{ActionKind, AdminGrants, ChannelGrant};
+    let record = AppApprovalRecord::Production(AppApproval {
+        app_hash: "ab".repeat(32),
+        approver_device_id: named.device_id.clone(),
+        approver_user_id: named.user_id.clone(),
+        auto_update: false,
+        bot_user_id: bot.into(),
+        grants: AdminGrants {
+            channels: granted.iter().map(|(id, name)| ChannelGrant { id: (*id).into(), name: (*name).into() }).collect(),
+            actions: [ActionKind::Post, ActionKind::React, ActionKind::EditOwn, ActionKind::DeleteOwn].into(),
+            ..Default::default()
+        },
+        group_id: "g1".into(),
+        installation_id: bot.into(),
+        issued_at: NOW as i64,
+        manifest_hash: pollis_app_manifest::hex(&pollis_app_manifest::manifest_hash(GRANT_MANIFEST.as_bytes()).unwrap()),
+        seq,
+        source: None,
+        v: APP_APPROVAL_VERSION,
+    });
+    let payload = record.canonical();
+    let signature = signer.key.sign(&signed_message(record.domain(), &payload)).encode().to_vec();
+    encode_wire(&payload, &signature)
+}
+
+async fn approve_grant(w: &World, seq: i64, record: String) {
+    let body = json!({
+        "bot_user_id": w.bot, "seq": seq, "kind": "production", "record": record, "manifest": GRANT_MANIFEST,
+    });
+    let (s, v) = call(w, &w.alice, "/v1/bots/app/approve", body).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+}
+
+fn sent_at() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, false)
+}
+
+fn capability(token: &str) -> String {
+    b64(&Sha256::digest(token.as_bytes()))
+}
+
+/// A send as the runtime's core makes it, with a deletion capability.
+fn send(id: &str, channel: &str, token: &str) -> serde_json::Value {
+    json!({
+        "id": id, "conversation_id": channel, "ciphertext": "mls:00", "sent_at": sent_at(), "sealed": 1,
+        "sender_id": "sealed", "delete_token_hash": capability(token),
+    })
+}
+
+/// `(status, reason, body)`; `reason` is the DS's `outside_app_grant` marker when it refused on the grant.
+async fn as_bot(w: &World, path: &str, body: serde_json::Value) -> (StatusCode, Option<String>, serde_json::Value) {
+    let (s, v) = call(w, &w.host, path, body).await;
+    (s, v["reason"].as_str().map(str::to_string), v)
+}
+
+fn outside(r: &(StatusCode, Option<String>, serde_json::Value)) -> bool {
+    r.0 == StatusCode::FORBIDDEN && r.1.as_deref() == Some(OUTSIDE_APP_GRANT)
+}
+
+fn new_id() -> String {
+    ulid::Ulid::new().to_string()
+}
+
+/// A modified runtime that skips every check of its own still cannot write
+/// outside its approved grant: the DS refuses it, whatever the request says.
+#[tokio::test]
+async fn a_modified_runtime_cannot_write_outside_its_approved_grant() {
+    let w = world().await;
+    channels(&w).await;
+
+    // No approval yet: nothing.
+    let r = as_bot(&w, "/v1/messages/send", send(&new_id(), "c-alerts", "t0")).await;
+    assert!(outside(&r), "{:?}", r.2);
+
+    approve_grant(&w, 1, grant_record(&w.bot, 1, &[("c-alerts", "alerts")], &w.alice, &w.alice)).await;
+
+    // The granted channel works.
+    let mine = new_id();
+    let r = as_bot(&w, "/v1/messages/send", send(&mine, "c-alerts", "mine")).await;
+    assert_eq!(r.0, StatusCode::OK, "{:?}", r.2);
+
+    // A channel of the group the grant does not name, one the App never asked
+    // for, and the group's own id: refused.
+    for channel in ["c-ops", "c-hr", "g1"] {
+        let r = as_bot(&w, "/v1/messages/send", send(&new_id(), channel, "t")).await;
+        assert!(outside(&r), "{channel}: {:?}", r.2);
+    }
+
+    // Reactions: where the target lives, not where the request says.
+    let (s, v) = call(&w, &w.bob, "/v1/messages/send", send("bob-in-ops", "c-ops", "bob")).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let r = as_bot(&w, "/v1/reactions/add", json!({ "message_id": "bob-in-ops", "emoji": "x" })).await;
+    assert!(outside(&r), "{:?}", r.2);
+    let r = as_bot(&w, "/v1/reactions/add", json!({ "message_id": "bob-in-ops", "emoji": "x", "conversation_id": "c-alerts" })).await;
+    assert_eq!(r.0, StatusCode::FORBIDDEN, "a declared channel that is not the target's: {:?}", r.2);
+    let r = as_bot(&w, "/v1/reactions/add", json!({ "message_id": mine, "emoji": "x" })).await;
+    assert_eq!(r.0, StatusCode::OK, "{:?}", r.2);
+
+    // Its own messages only: an edit or delete needs the target's capability,
+    // and a delete is never the admin branch.
+    let (s, _) = call(&w, &w.bob, "/v1/messages/send", send("bob-in-alerts", "c-alerts", "bob")).await;
+    assert_eq!(s, StatusCode::OK);
+    let edit = |target: &str, token: Option<&str>| {
+        json!({
+            "envelope_id": new_id(), "conversation_id": "c-alerts", "target_message_id": target,
+            "ciphertext": "mls:01", "sent_at": sent_at(), "delete_token": token,
+        })
+    };
+    assert!(outside(&as_bot(&w, "/v1/messages/edit", edit("bob-in-alerts", None)).await));
+    assert!(outside(&as_bot(&w, "/v1/messages/edit", edit("bob-in-alerts", Some("guess"))).await));
+    exec(
+        &w.c,
+        "INSERT INTO message_envelope (id, conversation_id, sender_id, ciphertext, sent_at) \
+         VALUES ('legacy', 'c-alerts', 'bob', 'mls:00', '2026-01-01T00:00:00Z')",
+    )
+    .await;
+    assert!(
+        outside(&as_bot(&w, "/v1/messages/edit", edit("legacy", None)).await),
+        "a message with no capability is no bot's to edit"
+    );
+    let r = as_bot(&w, "/v1/messages/edit", edit(&mine, Some("mine"))).await;
+    assert_eq!(r.0, StatusCode::OK, "{:?}", r.2);
+    let delete = |target: &str, sender: &str, token: Option<&str>| {
+        json!({ "message_id": target, "conversation_id": "c-alerts", "msg_sender_id": sender, "delete_token": token })
+    };
+    assert!(outside(&as_bot(&w, "/v1/messages/delete", delete("bob-in-alerts", "bob", None)).await));
+    assert!(outside(&as_bot(&w, "/v1/messages/delete", delete("legacy", &w.bot, None)).await));
+    let r = as_bot(&w, "/v1/messages/delete", delete(&mine, &w.bot, Some("mine"))).await;
+    assert_eq!(r.0, StatusCode::OK, "{:?}", r.2);
+
+    // A person in the same group is held to none of this.
+    let (s, _) = call(&w, &w.bob, "/v1/messages/send", send("bob-in-hr", "c-hr", "bob")).await;
+    assert_eq!(s, StatusCode::OK);
+}
+
+/// After an admin narrows the grant, the removed channel is refused from the
+/// next request on; a later approval that grants it opens it again.
+#[tokio::test]
+async fn a_narrowed_grant_applies_from_the_next_request() {
+    let w = world().await;
+    channels(&w).await;
+    // One state across every change, so a stale cached grant would show here.
+    let state = AppState::new(Arc::clone(&w.db), true);
+    let post = |channel: &str| {
+        let req = signed("/v1/messages/send", &w.host, &send(&new_id(), channel, "t"));
+        let router = build_router_with_state(state.clone());
+        async move { router.oneshot(req).await.unwrap().status() }
+    };
+    approve_grant(&w, 1, grant_record(&w.bot, 1, &[("c-alerts", "alerts"), ("c-ops", "ops")], &w.alice, &w.alice)).await;
+    assert_eq!(post("c-ops").await, StatusCode::OK);
+
+    approve_grant(&w, 2, grant_record(&w.bot, 2, &[("c-alerts", "alerts")], &w.alice, &w.alice)).await;
+    assert_eq!(post("c-ops").await, StatusCode::FORBIDDEN);
+    assert_eq!(post("c-alerts").await, StatusCode::OK);
+
+    approve_grant(&w, 3, grant_record(&w.bot, 3, &[("c-ops", "ops")], &w.alice, &w.alice)).await;
+    assert_eq!(post("c-ops").await, StatusCode::OK);
+    assert_eq!(post("c-alerts").await, StatusCode::FORBIDDEN);
+
+    // The approving admin is demoted: their approval no longer stands.
+    exec(&w.c, "UPDATE group_member SET role = 'member' WHERE group_id = 'g1' AND user_id = 'alice'").await;
+    assert_eq!(post("c-ops").await, StatusCode::FORBIDDEN);
+}
+
+/// Only an approval the named admin's own device signed, for this bot, within
+/// its manifest, grants anything.
+#[tokio::test]
+async fn an_approval_that_does_not_verify_grants_nothing() {
+    for case in ["signed by another key", "a channel the App never asked for", "for another bot"] {
+        let w = world().await;
+        channels(&w).await;
+        let (record, target) = match case {
+            "signed by another key" => (grant_record(&w.bot, 1, &[("c-alerts", "alerts")], &w.alice, &w.bob), "c-alerts"),
+            "a channel the App never asked for" => (grant_record(&w.bot, 1, &[("c-hr", "hr")], &w.alice, &w.alice), "c-hr"),
+            _ => (grant_record("01OTHERBOT", 1, &[("c-alerts", "alerts")], &w.alice, &w.alice), "c-alerts"),
+        };
+        approve_grant(&w, 1, record).await;
+        let r = as_bot(&w, "/v1/messages/send", send(&new_id(), target, "t")).await;
+        assert!(outside(&r), "{case}: {:?}", r.2);
+    }
 }

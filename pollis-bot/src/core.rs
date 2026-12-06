@@ -34,6 +34,12 @@ impl From<anyhow::Error> for CoreError {
     }
 }
 
+/// The DS refused an action as outside the installation's current approved
+/// App grant (#2394), in its own words. Final: the action is reported and
+/// never retried, and the trigger it came from is done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerRefusal(pub String);
+
 #[async_trait]
 pub trait InstallationCore: Send + Sync {
     /// The installation id the DS claims are keyed by (the bot's user id while
@@ -77,10 +83,11 @@ pub trait InstallationCore: Send + Sync {
     async fn post(&self, channel_id: &str, text: &str, message_id: &str) -> Result<(), CoreError>;
 
     /// Apply one checked action. The default handles `post` only; the real
-    /// core applies every kind (#2004).
-    async fn act(&self, action: &CheckedAction, message_id: &str) -> Result<(), CoreError> {
+    /// core applies every kind (#2004). `Ok(Err(_))`: the DS refused it as
+    /// outside the approved grant (#2394), which no retry changes.
+    async fn act(&self, action: &CheckedAction, message_id: &str) -> Result<Result<(), ServerRefusal>, CoreError> {
         match action {
-            CheckedAction::Post { channel_id, text } => self.post(channel_id, text, message_id).await,
+            CheckedAction::Post { channel_id, text } => self.post(channel_id, text, message_id).await.map(Ok),
             other => Err(CoreError(format!("this core cannot apply {other:?}"))),
         }
     }

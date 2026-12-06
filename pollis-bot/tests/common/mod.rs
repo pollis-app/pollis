@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use pollis_bot::action::{Action, ChannelInfo};
-use pollis_bot::core::{CoreError, InstallationCore, Member, StateCommit, StateValue, StateWrite};
+use pollis_bot::core::{CoreError, InstallationCore, Member, ServerRefusal, StateCommit, StateValue, StateWrite};
 use pollis_bot::handler::{Handler, HandlerError};
 use pollis_bot::trigger::{IncomingMessage, Trigger, TriggerKey, WebhookCall};
 use pollis_core::commands::bots::app_approval::{
@@ -77,6 +77,9 @@ pub struct FakeDs {
     pub state_committed: Mutex<Vec<String>>,
     /// The group's roster.
     pub members: Mutex<Vec<Member>>,
+    /// #2394: channels the DS refuses this bot's writes in, as outside its
+    /// approved grant (an admin narrowed it after the job checked it).
+    pub refused_channels: Mutex<Vec<String>>,
 }
 
 impl FakeDs {
@@ -117,6 +120,10 @@ pub struct FakeCore {
     pub opens: AtomicUsize,
     pub closes: AtomicUsize,
     pub fail_open: AtomicBool,
+    /// #2391: `open` answers as for a bot an admin deleted (or a revoked host).
+    pub removed: AtomicBool,
+    /// Every `open` attempt, refused or not.
+    pub open_attempts: AtomicUsize,
     /// What `host_approvals` answers, and the `wrap_now` flags it was called with.
     pub approvals_retry_at: Mutex<Option<i64>>,
     pub approval_calls: Mutex<Vec<bool>>,
@@ -140,6 +147,8 @@ impl FakeCore {
             opens: AtomicUsize::new(0),
             closes: AtomicUsize::new(0),
             fail_open: AtomicBool::new(false),
+            removed: AtomicBool::new(false),
+            open_attempts: AtomicUsize::new(0),
             approvals_retry_at: Mutex::new(None),
             approval_calls: Mutex::new(Vec::new()),
         })
@@ -171,6 +180,13 @@ impl InstallationCore for FakeCore {
     }
 
     async fn open(&self) -> Result<(), CoreError> {
+        self.open_attempts.fetch_add(1, Ordering::SeqCst);
+        if self.removed.load(Ordering::SeqCst) {
+            return Err(CoreError(format!(
+                "{}: Pollis no longer accepts this host for this bot",
+                pollis_core::commands::bots::UNATTENDED_GONE
+            )));
+        }
         if self.fail_open.load(Ordering::SeqCst) {
             return Err(CoreError("unattended_refused: the account no longer exists".into()));
         }
@@ -320,10 +336,14 @@ impl InstallationCore for FakeCore {
         &self,
         action: &pollis_bot::action::CheckedAction,
         message_id: &str,
-    ) -> Result<(), CoreError> {
+    ) -> Result<Result<(), ServerRefusal>, CoreError> {
         use pollis_bot::action::CheckedAction as C;
+        let (_, channel) = action.describe();
+        if self.ds.refused_channels.lock().unwrap().iter().any(|c| c == channel) {
+            return Ok(Err(ServerRefusal("outside the bot's approved App grant: the channel is not granted".into())));
+        }
         match action {
-            C::Post { channel_id, text } => self.post(channel_id, text, message_id).await,
+            C::Post { channel_id, text } => self.post(channel_id, text, message_id).await.map(Ok),
             C::Reply {
                 channel_id,
                 message_id: target,
@@ -335,6 +355,7 @@ impl InstallationCore for FakeCore {
                     message_id,
                 )
                 .await
+                .map(Ok)
             }
             other => Err(CoreError(format!("fake cannot apply {other:?}"))),
         }

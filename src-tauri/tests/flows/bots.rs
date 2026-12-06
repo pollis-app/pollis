@@ -10,7 +10,7 @@ use serde_json::json;
 use serial_test::serial;
 
 use pollis_core::commands::bots::{
-    self, ApprovalRefusal, HostApproval, HostApprovalOutcome, HOST_APPROVAL_VERSION, UNATTENDED_REFUSED,
+    self, ApprovalRefusal, HostApproval, HostApprovalOutcome, HOST_APPROVAL_VERSION, UNATTENDED_GONE, UNATTENDED_REFUSED,
 };
 use pollis_lib::commands::transparency::AuditStatus;
 
@@ -150,10 +150,16 @@ async fn a_bot_is_paired_gains_a_verified_second_host_loses_a_revoked_one_and_is
     }
     let detail = alice.invoke_json("get_bot", json!({ "botUserId": bot })).await;
     assert_eq!(detail["hosts"].as_array().unwrap().len(), 1);
+    // #2391: the revoked host, restarting, learns it is no longer accepted: a removal, not a passing failure.
+    let err = bots::start_unattended(&host1.restarted().await.state, &bot).await.unwrap_err().to_string();
+    assert!(err.starts_with(UNATTENDED_GONE), "{err}");
 
     // Delete: the account goes, and its leaves leave the tree.
     alice.invoke_try("delete_bot", json!({ "botUserId": bot })).await.expect("delete_bot");
     assert_eq!(users_row_count(&bot).await, 0);
+    // #2391: its last host, restarting, learns the bot is gone (the DS no longer knows its device).
+    let err = bots::start_unattended(&host2.restarted().await.state, &bot).await.unwrap_err().to_string();
+    assert!(err.starts_with(UNATTENDED_GONE), "{err}");
     assert!(tree(&alice, &group).await.iter().all(|(u, _)| *u != bot));
     let listed = alice.invoke_json("list_group_bots", json!({ "groupId": group })).await;
     assert!(listed.as_array().unwrap().is_empty());

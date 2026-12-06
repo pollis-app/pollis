@@ -136,7 +136,8 @@ Every failure in the log ends with `Fix:` and one thing to do. The common ones:
 | `a bot always runs an App, and this names none` | Add `--artifact <dir or https:// URL>`, or run a packaged App |
 | `no installations on this host` | Run the App, or `pollis-bot start --artifact …` |
 | `configured for at most N installations` | Raise `max_installations`, or run the extra bot on another host |
-| `opening installation …` | If an admin revoked this host or deleted the bot, `forget --installation <id>` (then pair or `add-host` again if the bot should stay) |
+| `this bot was removed: …` | An admin deleted the bot or revoked this host (Pollis no longer accepts its key; a 401 while the server's clock agrees with this one). It stops that installation, remembers it, and exits 0 once none is left. Run the packaged App again to pair a new bot (it forgets the removed one first), or `forget --installation <id>` and pair again |
+| `opening installation …` | The rest of the line says why it could not open |
 | `not running the App: …` | An admin approves this App (or this version) on the bot's page |
 | `job failed while catching up` | Check the machine reaches the Delivery Service; the next message or restart retries |
 | `webhook call with a wrong secret or signature` | Give the sender the current secret (`rotate-secret` if lost) |

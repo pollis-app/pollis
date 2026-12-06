@@ -1,0 +1,158 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# BOTS (#2383): the admin acts on the neat bot's page, driven by
+# scripts/maestro-neat.sh. ${ACTION} is one of:
+#   approve   the machine runs a rebuilt neat (a new App hash): the page shows
+#             "Waiting for your approval" for it, and the admin approves it;
+#   grants    #General is switched off and ${QUIET} on, then saved: neat stops
+#             answering in #General and answers in ${QUIET};
+#   delete    the bot is deleted (two taps).
+
+- stopApp
+- launchApp
+- runFlow:
+    when:
+      visible:
+        id: "screen-auth-pin"
+    commands:
+      - runFlow: ../../subflows/enter-pin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tab-groups"
+    timeout: 30000
+- runFlow:
+    file: ../../subflows/open-group.yaml
+    env:
+      GROUP: "${GROUP_NAME}"
+- scrollUntilVisible:
+    element:
+      id: "row-group-settings"
+    direction: DOWN
+- tapOn:
+    id: "row-group-settings"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-settings"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "row-group-bots"
+    direction: DOWN
+- tapOn:
+    id: "row-group-bots"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-bots"
+    timeout: 15000
+- tapOn:
+    id: "row-bot-${BOT_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "screen-bot"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "section-bot-app"
+    timeout: 30000
+
+# --- approve: the rebuilt App waits; the admin approves it ------------------------------------
+- runFlow:
+    when:
+      true: ${ACTION == "approve"}
+    commands:
+      # The host reports the App it now has on its next job; re-open until it shows.
+      - repeat:
+          while:
+            notVisible:
+              id: "section-bot-app-pending"
+          times: 30
+          commands:
+            - tapOn:
+                id: "btn-back"
+            - tapOn:
+                id: "row-bot-${BOT_ID}"
+            - extendedWaitUntil:
+                visible:
+                  id: "screen-bot"
+                timeout: 15000
+            - waitForAnimationToEnd
+      # It sits below the approved App and is taller than the screen: find its heading (an
+      # update of the App it ran) and its Approve button, never the whole section at once.
+      - scrollUntilVisible:
+          element: "Update waiting"
+          direction: DOWN
+          centerElement: true
+      - takeScreenshot: neat-05-new-hash-waiting
+      - scrollUntilVisible:
+          element:
+            id: "btn-approve-bot-app"
+          direction: DOWN
+      - tapOn:
+          id: "btn-approve-bot-app"
+      - extendedWaitUntil:
+          notVisible:
+            id: "section-bot-app-pending"
+          timeout: 60000
+      - takeScreenshot: neat-06-new-hash-approved
+
+# --- grants: #General off, ${QUIET} on --------------------------------------------------------
+- runFlow:
+    when:
+      true: ${ACTION == "grants"}
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "bot-app-grants-toggle-channel-[Gg]eneral"
+          direction: DOWN
+          centerElement: true
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "bot-app-grants-toggle-channel-[Gg]eneral"
+      - assertVisible:
+          id: "bot-app-grants-toggle-channel-[Gg]eneral"
+          checked: false
+      - scrollUntilVisible:
+          element:
+            id: "bot-app-grants-toggle-channel-${QUIET}"
+          direction: DOWN
+          centerElement: true
+      - tapOn:
+          id: "bot-app-grants-toggle-channel-${QUIET}"
+      - assertVisible:
+          id: "bot-app-grants-toggle-channel-${QUIET}"
+          checked: true
+      - scrollUntilVisible:
+          element:
+            id: "btn-save-bot-app-grants"
+          direction: DOWN
+      - tapOn:
+          id: "btn-save-bot-app-grants"
+      # What it can do, above the controls, now reads #${QUIET} (saving signs a new approval).
+      - scrollUntilVisible:
+          element: "(?i).*Reads #${QUIET}.*"
+          direction: UP
+          timeout: 60000
+      - takeScreenshot: neat-07-grants-moved
+
+# --- delete -----------------------------------------------------------------------------------
+- runFlow:
+    when:
+      true: ${ACTION == "delete"}
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "btn-delete-bot"
+          direction: DOWN
+      - tapOn:
+          id: "btn-delete-bot"
+          retryTapIfNoChange: false
+      - assertVisible: "Tap again to delete.*"
+      - tapOn:
+          id: "btn-delete-bot"
+      - extendedWaitUntil:
+          notVisible:
+            id: "screen-bot"
+          timeout: 60000
+      - takeScreenshot: neat-08-deleted

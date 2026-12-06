@@ -130,4 +130,6 @@ Before every job the bot's runtime checks, from its own copy of the group:
 4. that the permissions ask for nothing the manifest did not;
 5. that the approval is not older than the newest one it already accepted, so the server cannot quietly bring back an older version.
 
+The Pollis server holds the bot to the same approval, whatever software runs it: it checks the latest approval's signature under the approving admin's device and that they are still an admin, and then accepts the bot's posts, edits, deletions and reactions only in the channels and with the actions it grants, and edits and deletions only of the bot's own messages. When you narrow an approval, the bot can't post in a channel you took away from its next request on. If it tries, `pollis-bot status` and the bot's log show the refusal and its reason; it is not retried.
+
 The full model, with the tests that pin each rule, is in the [threat model](../bots-threat-model.md#app-approval).

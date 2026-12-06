@@ -411,6 +411,43 @@ pub async fn ds_post_json<B: ClientRequest>(
     decode_response::<B>(resp).await
 }
 
+/// [`ds_post_json`], except that `Ok(None)` means the DS does not accept this
+/// device at all: a revoked device's `device_revoked`, or a bare 401 while the
+/// DS's clock agrees with ours, so the refusal is not a signature timestamp out
+/// of its window. A deleted account's devices go with it, so the DS can only
+/// answer such a device with the bare 401. For a bot host deciding whether its
+/// bot still exists (#2391); every other status is an `Err`, as in [`ds_post_json`].
+pub async fn ds_post_json_if_accepted<B: ClientRequest>(
+    state: &Arc<AppState>,
+    body: &B,
+) -> Result<Option<B::Response>> {
+    let resp = match ds_post(state, body).await {
+        Err(Error::DeviceRevoked) => return Ok(None),
+        other => other?,
+    };
+    if resp.status() == reqwest::StatusCode::UNAUTHORIZED
+        && server_clock_agrees(resp.headers(), crate::util::now_unix() as i64)
+    {
+        return Ok(None);
+    }
+    let resp = reject_non_2xx(resp, B::PATH, "ds_post").await?;
+    decode_response::<B>(resp).await.map(Some)
+}
+
+/// How far the DS's `Date` may be from our clock for a 401 to mean "not this
+/// device" rather than "signed outside the replay window" (the DS allows 300 s).
+const CLOCK_AGREEMENT_SECS: i64 = 60;
+
+/// Whether the response's `Date` header is within [`CLOCK_AGREEMENT_SECS`] of
+/// `now` (unix seconds). No or an unreadable `Date` never agrees.
+fn server_clock_agrees(headers: &reqwest::header::HeaderMap, now: i64) -> bool {
+    headers
+        .get(reqwest::header::DATE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| chrono::DateTime::parse_from_rfc2822(v).ok())
+        .is_some_and(|date| (date.timestamp() - now).abs() <= CLOCK_AGREEMENT_SECS)
+}
+
 /// Pass a 2xx response through; turn anything else into an `Err` carrying the
 /// status and the body text.
 async fn reject_non_2xx(
@@ -1180,5 +1217,25 @@ mod client_policy_tests {
             let _ = ds_post_plain(&state, &body()).await;
             assert_eq!(seen.lock().unwrap().len(), 2, "{reply}");
         }
+    }
+
+    /// #2391: a bare 401 means "not this device" only while the DS's clock agrees with ours;
+    /// a host whose clock is off gets the same 401 for a stale timestamp and must not read it so.
+    #[test]
+    fn a_401_names_an_unknown_device_only_when_the_clocks_agree() {
+        let at = |date: &str| {
+            let mut h = reqwest::header::HeaderMap::new();
+            h.insert(reqwest::header::DATE, date.parse().unwrap());
+            h
+        };
+        // Sun, 06 Dec 2026 03:50:40 GMT
+        let now = 1_796_529_040;
+        assert!(server_clock_agrees(&at("Sun, 06 Dec 2026 03:50:40 GMT"), now));
+        assert!(server_clock_agrees(&at("Sun, 06 Dec 2026 03:51:40 GMT"), now));
+        assert!(server_clock_agrees(&at("Sun, 06 Dec 2026 03:49:40 GMT"), now));
+        assert!(!server_clock_agrees(&at("Sun, 06 Dec 2026 03:51:41 GMT"), now));
+        assert!(!server_clock_agrees(&at("Sun, 06 Dec 2026 04:50:40 GMT"), now));
+        assert!(!server_clock_agrees(&at("not a date"), now));
+        assert!(!server_clock_agrees(&reqwest::header::HeaderMap::new(), now));
     }
 }

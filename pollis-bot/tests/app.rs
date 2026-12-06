@@ -89,6 +89,7 @@ fn record(id: &str) -> InstallationRecord {
         device_id: "01HOSTA".into(),
         app: None,
         created_at: "2026-11-18T00:00:00Z".into(),
+        removed_at: None,
     }
 }
 
@@ -359,6 +360,7 @@ async fn app_install_points_the_installation_at_a_checked_app_and_prints_its_has
             device_id: "01DEVICE".into(),
             app: None,
             created_at: "2026-11-18T00:00:00Z".into(),
+            removed_at: None,
         })
         .unwrap();
     let artifact = tempfile::tempdir().unwrap();
@@ -382,4 +384,56 @@ async fn app_install_points_the_installation_at_a_checked_app_and_prints_its_has
     assert!(err.to_string().contains("exactly one .wasm"), "{err}");
     // An unknown installation is refused.
     assert!(pollis_bot::app_cli::app_install(data.path(), "01NOPE", &dir).await.is_err());
+}
+
+// ---------------------------------------------------------------- removed by an admin (#2391)
+
+/// The bot was deleted (or this host revoked): the run ends cleanly, not as a failure, and the
+/// installation is remembered as removed, so the next run does not open it again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_removed_bot_ends_the_run_cleanly_and_is_not_tried_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry = Registry::new(dir.path());
+    registry.save(&with_app(BOT)).unwrap();
+    let host = FakeHost::new(None);
+    host.core.removed.store(true, Ordering::SeqCst);
+
+    app::run(&host, dir.path(), &RuntimeConfig::default(), None, true).await.expect("not a failure");
+    assert!(registry.get(BOT).unwrap().unwrap().removed_at.is_some(), "remembered");
+    assert!(!host.core.open.load(Ordering::SeqCst));
+
+    let attempts = host.core.open_attempts.load(Ordering::SeqCst);
+    app::run(&host, dir.path(), &RuntimeConfig::default(), None, false).await.expect("nothing to run");
+    assert_eq!(host.core.open_attempts.load(Ordering::SeqCst), attempts, "never opened again");
+    assert_eq!(host.opened.lock().unwrap().len(), 1);
+}
+
+/// A removed installation does not stop the others on the same host.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_removed_installation_does_not_stop_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry = Registry::new(dir.path());
+    registry.save(&InstallationRecord { removed_at: Some("2026-12-06T00:00:00Z".into()), ..with_app("01GONE") }).unwrap();
+    registry.save(&with_app(BOT)).unwrap();
+    let host = FakeHost::new(None);
+    *host.core.approval.lock().unwrap() = Some(alerts_approval());
+    app::run(&host, dir.path(), &RuntimeConfig::default(), None, true).await.unwrap();
+    assert_eq!(*host.opened.lock().unwrap(), vec![BOT.to_string()]);
+}
+
+/// Running a packaged App again after its bot was removed removes the old bot from this
+/// machine and pairs a new one: it prints a new code.
+#[tokio::test]
+async fn starting_an_app_whose_bot_was_removed_pairs_a_new_bot() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry = Registry::new(dir.path());
+    registry.save(&InstallationRecord { removed_at: Some("2026-12-06T00:00:00Z".into()), ..with_app("01GONE") }).unwrap();
+    let host = FakeHost::new(Some(PairOutcome::Paired(record(BOT))));
+    app::rotate_secret(&host, dir.path(), "01GONE").await.unwrap();
+    *host.core.approval.lock().unwrap() = Some(alerts_approval());
+
+    app::start(&host, dir.path(), &RuntimeConfig::default(), &loaded_alerts().await, None, None, true).await.unwrap();
+    assert_eq!(host.pair_calls.load(Ordering::SeqCst), 1, "a new code");
+    assert_eq!(registry.list().unwrap(), vec![with_app(BOT)]);
+    assert!(host.secrets.load("01GONE").await.unwrap().is_none(), "the old bot's keys are gone");
 }

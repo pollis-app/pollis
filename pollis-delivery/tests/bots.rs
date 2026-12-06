@@ -1211,6 +1211,31 @@ async fn a_bot_only_wakes_its_own_group_about_messages() {
     }
 }
 
+/// #2394: a bot resolves who sent a wake-up in its own rooms (its runtime does
+/// so on every pass), and in no other room of its group.
+#[tokio::test]
+async fn a_bot_resolves_livekit_identities_only_in_its_own_rooms() {
+    let w = world().await;
+    let (bot, host) = make_bot(&w).await;
+    let host = bot_host(&w, &bot, &host).await;
+    let state = AppState::new(Arc::clone(&w.db), true).with_broker_config(pollis_delivery::broker::BrokerConfig {
+        livekit_api_key: Some("APIkey".into()),
+        livekit_api_secret: Some("secret-secret-secret-secret".into()),
+        livekit_url: Some("wss://livekit.invalid".into()),
+        ..pollis_delivery::broker::BrokerConfig::default()
+    });
+    let ask = |room: &str| serde_json::json!({ "room": room, "identities": ["nobody"] });
+    for room in ["g1".to_string(), format!("inbox-{bot}")] {
+        let (s, v) = respond_in(&state, signed("/v1/livekit/identities", &host, &ask(&room))).await;
+        assert_eq!(s, StatusCode::OK, "{room}: {v}");
+    }
+    let (s, _) = respond_in(&state, signed("/v1/livekit/identities", &host, &ask("ch1"))).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "a channel room is not one of a bot's rooms");
+    // A person in the group is not narrowed.
+    let (s, v) = respond_in(&state, signed("/v1/livekit/identities", &w.bob, &ask("ch1"))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+}
+
 #[tokio::test]
 async fn a_bots_livekit_token_publishes_no_audio_or_video() {
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;

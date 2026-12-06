@@ -29,8 +29,12 @@ const INSTALL_SLOT: &str = "bot_installation";
 const PIN_META_SLOT: &str = "pin_meta";
 const RECORD_VERSION: u32 = 1;
 
-/// Every refusal of the unattended path starts with this.
+/// Every refusal of the unattended path starts with this, except [`UNATTENDED_GONE`].
 pub const UNATTENDED_REFUSED: &str = "unattended_refused";
+/// The refusal when Pollis no longer accepts this host for the bot (#2391): an
+/// admin deleted the bot or revoked this host. Unlike a passing failure it does
+/// not go away by trying again, so the runtime stops the installation.
+pub const UNATTENDED_GONE: &str = "unattended_gone";
 
 /// What a running bot installation is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,7 +145,8 @@ pub(crate) async fn deactivate(state: &AppState) {
 ///
 /// Refuses (error starting with [`UNATTENDED_REFUSED`]) an account with a PIN,
 /// an account with no installation slot, and one the DS does not report as a
-/// bot. The caller then catches the installation up (`join_bot_group`, the
+/// bot; and (error starting with [`UNATTENDED_GONE`]) one whose device the DS no
+/// longer accepts, because the bot was deleted or this host revoked. The caller then catches the installation up (`join_bot_group`, the
 /// ordinary MLS catch-up) before handling triggers.
 pub async fn start_unattended(state: &Arc<AppState>, bot_user_id: &str) -> Result<BotSession> {
     if state.keystore.load_for_user(PIN_META_SLOT, bot_user_id).await?.is_some() {
@@ -156,7 +161,7 @@ pub async fn start_unattended(state: &Arc<AppState>, bot_user_id: &str) -> Resul
         Err(e) => {
             deactivate(state).await;
             let msg = e.to_string();
-            if msg.starts_with(UNATTENDED_REFUSED) {
+            if msg.starts_with(UNATTENDED_REFUSED) || msg.starts_with(UNATTENDED_GONE) {
                 Err(e)
             } else {
                 Err(refused(&format!("could not confirm the account is a bot: {msg}")))
@@ -167,13 +172,29 @@ pub async fn start_unattended(state: &Arc<AppState>, bot_user_id: &str) -> Resul
 
 /// The DS's word that the signed-in account is a bot. A DS that lies "human"
 /// only stops the bot; a human account never reaches here without a slot.
+///
+/// A DS that no longer accepts this device (#2391) answers [`UNATTENDED_GONE`]:
+/// deleting a bot deletes its account and devices, revoking a host its device.
 pub(crate) async fn confirm_is_bot(state: &Arc<AppState>, user_id: &str) -> Result<()> {
-    let users = crate::commands::ds_reads::users(state, vec![user_id.to_string()], None).await?;
-    match users.into_iter().find(|u| u.id == user_id) {
+    let body = pollis_api::directory::DirectoryUsersBody {
+        user_ids: vec![user_id.to_string()],
+        identifier: None,
+        block_check: Vec::new(),
+    };
+    let Some(found) = crate::commands::mls::ds_client::ds_post_json_if_accepted(state, &body).await? else {
+        return Err(gone());
+    };
+    match found.users.into_iter().find(|u| u.id == user_id) {
         Some(u) if u.is_bot => Ok(()),
         Some(_) => Err(refused("the account is not a bot")),
-        None => Err(refused("the account no longer exists")),
+        None => Err(gone()),
     }
+}
+
+fn gone() -> Error {
+    Error::Other(anyhow::anyhow!(
+        "{UNATTENDED_GONE}: Pollis no longer accepts this host for this bot: a group admin deleted the bot or revoked this host"
+    ))
 }
 
 /// Seal an installation again after [`start_unattended`]: close its local DB

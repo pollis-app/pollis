@@ -16,11 +16,12 @@
 //! Each job runs on its own task; the installation's lock serialises them, and
 //! each one unseals the installation's store at its start and seals it at its end.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, Notify};
 
+use crate::action::Refusal;
 use crate::installations::{check_capacity, OverCapacity};
 use crate::job::{Installation, JobError, JobInput, JobReport, TriggerOutcome};
 use crate::log;
@@ -31,6 +32,10 @@ use crate::webhook::JobSubmitter;
 pub struct Runtime {
     installations: HashMap<String, Arc<Installation>>,
     status: Arc<StatusBoard>,
+    /// #2391: installations Pollis no longer accepts (the bot was deleted or
+    /// this host revoked). Nothing runs for them again in this process.
+    removed: Mutex<HashSet<String>>,
+    removal: Notify,
 }
 
 impl Runtime {
@@ -46,7 +51,37 @@ impl Runtime {
         for inst in installations.values() {
             status.set(inst.id(), inst.handler_kind(), InstallationState::Starting, None);
         }
-        Ok(Arc::new(Self { installations, status }))
+        Ok(Arc::new(Self { installations, status, removed: Mutex::new(HashSet::new()), removal: Notify::new() }))
+    }
+
+    /// The installations stopped because Pollis no longer accepts them (#2391), sorted.
+    pub fn removed_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self.removed.lock().unwrap_or_else(|p| p.into_inner()).iter().cloned().collect();
+        ids.sort();
+        ids
+    }
+
+    fn is_removed(&self, installation_id: &str) -> bool {
+        self.removed.lock().unwrap_or_else(|p| p.into_inner()).contains(installation_id)
+    }
+
+    /// Returns once every installation has been removed (#2391): nothing is left to run.
+    pub async fn all_removed(&self) {
+        loop {
+            let notified = self.removal.notified();
+            if self.removed.lock().unwrap_or_else(|p| p.into_inner()).len() >= self.installations.len() {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    /// The installation, unless it was removed.
+    fn live(&self, installation_id: &str) -> Option<Arc<Installation>> {
+        if self.is_removed(installation_id) {
+            return None;
+        }
+        self.installations.get(installation_id).cloned()
     }
 
     pub fn installation_ids(&self) -> Vec<String> {
@@ -74,7 +109,7 @@ impl Runtime {
     /// request deferred to a peer that ranks first is checked again, once, at
     /// its `retry_at`, so a peer that is asleep never blocks the wrap.
     pub fn approvals(self: &Arc<Self>, installation_id: &str) {
-        let Some(inst) = self.installations.get(installation_id).cloned() else {
+        let Some(inst) = self.live(installation_id) else {
             return;
         };
         let this = Arc::clone(self);
@@ -100,7 +135,9 @@ impl Runtime {
     pub async fn run_once(self: &Arc<Self>) -> bool {
         let mut jobs = Vec::new();
         for id in self.installation_ids() {
-            let inst = self.installations[&id].clone();
+            let Some(inst) = self.live(&id) else {
+                continue;
+            };
             let this = Arc::clone(self);
             jobs.push(tokio::spawn(async move {
                 this.run_logged(&inst, JobInput::Approvals { wrap_now: true }).await.is_ok()
@@ -116,7 +153,7 @@ impl Runtime {
     /// Something may have arrived for `installation_id`. Wake-ups that arrive
     /// before the queued job starts catching up fold into it.
     pub fn wake(self: &Arc<Self>, installation_id: &str) {
-        let Some(inst) = self.installations.get(installation_id).cloned() else {
+        let Some(inst) = self.live(installation_id) else {
             return;
         };
         if !inst.queue_wake() {
@@ -162,6 +199,20 @@ impl Runtime {
         self.status.set(inst.id(), handler, InstallationState::CatchingUp, None);
         let result = inst.run_job(input).await;
         match &result {
+            Err(e) if e.is_removed() => {
+                // Once, however many jobs were queued: later wake-ups find it removed.
+                let first = self.removed.lock().unwrap_or_else(|p| p.into_inner()).insert(inst.id().to_string());
+                if first {
+                    log::failure(&scope, crate::job::REMOVED_WHAT, crate::job::REMOVED_FIX);
+                    self.status.set(
+                        inst.id(),
+                        handler,
+                        InstallationState::Removed,
+                        Some((crate::job::REMOVED_WHAT.to_string(), crate::job::REMOVED_FIX.to_string())),
+                    );
+                    self.removal.notify_waiters();
+                }
+            }
             Err(e) => {
                 log::failure(&scope, format!("job failed while {e}"), e.fix());
                 self.status.set(
@@ -173,6 +224,7 @@ impl Runtime {
             }
             Ok(report) => {
                 let mut first_error = None;
+                let mut first_refusal = None;
                 if report.skipped_slots > 0 {
                     log::info(
                         &scope,
@@ -196,7 +248,9 @@ impl Runtime {
                         Ok(TriggerOutcome::Applied { posted, refused }) => {
                             log::info(&scope, format!("{} {}: posted {posted}", t.kind, t.key));
                             for r in refused {
-                                log::failure(&scope, format!("{} {}: {r}", t.kind, t.key), "send to a text channel of the bot's group");
+                                let fix = refusal_fix(r);
+                                log::failure(&scope, format!("{} {}: {r}", t.kind, t.key), fix);
+                                first_refusal.get_or_insert_with(|| (format!("{} {}: {r}", t.kind, t.key), fix.to_string()));
                             }
                         }
                         Ok(TriggerOutcome::ClaimedElsewhere) => {
@@ -215,13 +269,26 @@ impl Runtime {
                         }
                     }
                 }
-                match first_error {
-                    Some(err) => self.status.set(inst.id(), handler, InstallationState::JobFailed, Some(err)),
-                    None => self.status.set(inst.id(), handler, InstallationState::Connected, None),
+                match (first_error, first_refusal) {
+                    (Some(err), _) => self.status.set(inst.id(), handler, InstallationState::JobFailed, Some(err)),
+                    (None, Some(refusal)) => {
+                        self.status.set(inst.id(), handler, InstallationState::ActionRefused, Some(refusal))
+                    }
+                    (None, None) => self.status.set(inst.id(), handler, InstallationState::Connected, None),
                 }
             }
         }
         result
+    }
+}
+
+/// What to do about a refused action, for the log and `pollis-bot status`.
+fn refusal_fix(refusal: &Refusal) -> &'static str {
+    match refusal {
+        Refusal::ServerRefused { .. } => {
+            "a group admin checks the App's approval on the bot's page in Pollis (Bots, then the bot): the action is outside the channels or actions it now grants"
+        }
+        _ => "send to a text channel of the bot's group",
     }
 }
 
@@ -232,7 +299,7 @@ impl JobSubmitter for Arc<Runtime> {
         call: WebhookCall,
     ) -> oneshot::Receiver<Result<JobReport, JobError>> {
         let (tx, rx) = oneshot::channel();
-        if let Some(inst) = self.installations.get(installation_id).cloned() {
+        if let Some(inst) = self.live(installation_id) {
             let this = Arc::clone(self);
             tokio::spawn(async move {
                 let result = this.run_logged(&inst, JobInput::Webhook(call)).await;

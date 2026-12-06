@@ -92,7 +92,7 @@ pub(crate) async fn verify_signed_identity(
     )
     .await?;
     if verified.is_bot {
-        crate::bot_policy::admit(state, &verified.user_id, req.uri.path(), req.body.len()).await?;
+        crate::bot_policy::admit(state, &verified.user_id, req.uri.path(), &req.body).await?;
     }
     Ok((verified.user_id, verified.device_id))
 }

@@ -95,3 +95,66 @@ async fn a_wake_catches_up_without_any_timer() {
         tokio::task::yield_now().await;
     }
 }
+
+/// #2394: a post the DS refuses as outside the approved grant answers the
+/// webhook's sender with the reason, and `pollis-bot status` shows it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_grant_refusal_reaches_the_sender_and_the_status() {
+    let ds = Arc::new(FakeDs::default());
+    ds.refused_channels.lock().unwrap().push(CHANNEL.into());
+    let (runtime, status) = host("01HOSTA", ds.clone());
+
+    let (code, body) = call(&app(runtime), "alert-8").await;
+    assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["status"], "refused", "{body}");
+    assert!(body["refused"][0].as_str().unwrap().contains("refused by the server"), "{body}");
+    assert!(ds.posts().is_empty());
+
+    let snapshot = status.snapshot();
+    let inst = &snapshot.installations[BOT];
+    assert_eq!(inst.state, InstallationState::ActionRefused);
+    assert!(inst.last_error.as_deref().unwrap().contains("not granted"), "{inst:?}");
+    assert!(inst.fix.as_deref().unwrap().contains("approval"), "{inst:?}");
+}
+
+/// #2391: once Pollis no longer accepts this host for the bot (deleted, or this host revoked),
+/// the installation stops once, with its own state, instead of failing again at every wake-up.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_removed_bot_stops_once_and_ignores_later_wake_ups() {
+    let ds = Arc::new(FakeDs::default());
+    let core = FakeCore::new("01HOSTA", ds.clone());
+    core.removed.store(true, std::sync::atomic::Ordering::SeqCst);
+    let inst = Arc::new(Installation::new(core.clone(), Arc::new(PostHandler)));
+    let status = Arc::new(StatusBoard::new(None, None));
+    let runtime = Runtime::new(vec![inst], 8, status.clone()).unwrap();
+
+    runtime.start_all();
+    tokio::time::timeout(Duration::from_secs(10), runtime.all_removed()).await.expect("every installation removed");
+    assert_eq!(runtime.removed_ids(), vec![BOT.to_string()]);
+    assert_eq!(status.snapshot().installations[BOT].state, InstallationState::Removed);
+
+    let attempts = core.open_attempts.load(std::sync::atomic::Ordering::SeqCst);
+    runtime.wake(BOT);
+    runtime.approvals(BOT);
+    runtime.wake_all();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(core.open_attempts.load(std::sync::atomic::Ordering::SeqCst), attempts, "nothing runs for it again");
+    assert!(ds.posts().is_empty());
+}
+
+/// A passing failure to open is not a removal: the next run tries again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_passing_failure_to_open_is_retried_not_removed() {
+    let ds = Arc::new(FakeDs::default());
+    let core = FakeCore::new("01HOSTA", ds.clone());
+    core.fail_open.store(true, std::sync::atomic::Ordering::SeqCst);
+    let inst = Arc::new(Installation::new(core.clone(), Arc::new(PostHandler)));
+    let status = Arc::new(StatusBoard::new(None, None));
+    let runtime = Runtime::new(vec![inst], 8, status.clone()).unwrap();
+
+    assert!(!runtime.run_once().await);
+    assert!(runtime.removed_ids().is_empty());
+    assert_eq!(status.snapshot().installations[BOT].state, InstallationState::JobFailed);
+    assert!(!runtime.run_once().await);
+    assert_eq!(core.open_attempts.load(std::sync::atomic::Ordering::SeqCst), 2, "tried again");
+}

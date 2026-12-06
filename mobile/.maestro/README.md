@@ -579,15 +579,32 @@ admin; the device resets the alias from the member page, and both the row and
 the peer's old message fall back to the main profile (`2-admin-reset.yaml`). The
 script passes only when the peer has seen its alias gone.
 
-**A bot is an App (automated, #2383):** `NEAT_BIN=<file> mobile/scripts/maestro-neat.sh <device>`
+**A bot is an App (automated, #2383, #2391):** `NEAT_BIN=<file> NEAT_BIN_V2=<file> mobile/scripts/maestro-neat.sh <device>`
 — runs the packaged neat example App (`pollis app package` in `apps/neat`; one
 file with the server compiled in) from an empty directory, with no Pollis
-settings but the dev gate key. Its first run prints a code; a fresh admin
-creates a group, types the code in Bots → Add a bot, sees the App and adds the
-bot, which is its only approval, then says "neat" in #General and waits for
-"I just think it's neat!" (`two-client/bots/6-neat.yaml`). The script restarts
-the App, fails if it prints a new code, and `7-neat-again.yaml` waits for a
-second answer.
+settings but the dev gate key. `NEAT_BIN_V2` is neat rebuilt with any small code
+change (a new App hash). The driver counts neat's answers from its log
+(`posted 1`), so "no answer" is exact: each message that must get none is
+followed by one that must, and the count must grow by exactly one.
+1. Pair: its first run prints a code; a fresh admin creates a group with
+   #General and #quiet, types the code in Bots → Add a bot, sees the App,
+   switches #quiet off and adds the bot (its only approval), says "neat"; one
+   answer (`two-client/bots/6-neat.yaml`).
+2. Ignored text: its own answers and "neatly" wake nothing
+   (`8-neat-say.yaml`, the one-message flow every later step uses).
+3. Restart: no new code, a second answer (`7-neat-again.yaml`).
+4. Grants: nothing in #quiet.
+5. New App hash: `NEAT_BIN_V2` on the same installation is refused, the bot's
+   page shows the update waiting, nothing is answered until the admin approves
+   it (`9-neat-bot.yaml` `ACTION=approve`).
+6. Grants again: #General off and #quiet on (`ACTION=grants`); answers move.
+7. Removal: the admin deletes the bot (`ACTION=delete`); neat logs "this bot
+   was removed" once and exits 0; run again, it prints a new code, the admin
+   adds it again (`10-neat-readd.yaml`) and it answers.
+
+`NEAT_OLD_CLIENT=1` instead checks the two-step path of an app from before
+#2383 (1.0.46 and older), on such a build: the bot is added from the code alone,
+then its App is approved on its page (`11-neat-old-client.yaml`).
 
 **Bots (automated, #1182):** `mobile/scripts/maestro-bots.sh <device>`
 — builds `pollis-bot` from the checkout and starts a stateless host with the
