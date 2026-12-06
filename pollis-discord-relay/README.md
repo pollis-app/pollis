@@ -76,3 +76,5 @@ Nothing is deployed and no Cloudflare resource exists for this Worker yet. See
 `docs/deployments.md` → "Discord relay" for the steps. In short: create the Discord application,
 put the two secrets in Doppler and the Secrets Store, fill in `DISCORD_CLIENT_ID`, then
 `pnpm deploy:dev` (and later `pnpm deploy:prod`), and check `POST /v1/installations` answers 201.
+
+`GET /v1/health` answers 200 once the Discord application id is configured (503 `not_configured` before). The Pollis apps show "Bring in a Discord server" only while it answers 200.

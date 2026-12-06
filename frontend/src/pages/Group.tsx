@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useGroupAliases } from "../hooks/queries/useGroupAliases";
+import { useDiscordBridgeAvailable } from "../hooks/queries/useDiscordBridge";
 import { BellOff, Bot, Hash, MessagesSquare, Plus, Volume2, Users, UserPlus, Inbox, LogOut, Pencil, Smile } from "lucide-react";
 import { TerminalMenu, type TerminalMenuItem } from "../components/ui/TerminalMenu";
 import { BackMenu } from "../components/ui/BackMenu";
@@ -23,6 +24,8 @@ export const GroupPage: React.FC = observer(() => {
   const { data: groupsWithChannels, isLoading } = useUserGroupsWithChannels();
   const group = groupsWithChannels?.find((g) => g.id === groupId);
   const isAdmin = group?.current_user_role === 'admin';
+  // Discord forwarding (#1180) is offered only once its relay is live.
+  const { data: discordAvailable = false } = useDiscordBridgeAvailable(isAdmin);
   const { data: mutedChannels } = useMutedChannels();
 
   const voiceChannelIds = useMemo(
@@ -196,8 +199,8 @@ export const GroupPage: React.FC = observer(() => {
         testId: "menu-item-bots",
         activateOn: "press" as const,
       },
-      // Discord forwarding (#1180): the bridge bot's setup, beside Bots.
-      {
+      // Discord forwarding (#1180): the bridge bot's setup, beside Bots, once the relay is live.
+      ...(discordAvailable ? [{
         id: "discord",
         label: t("group.discord"),
         icon: <MessagesSquare size={14} />,
@@ -205,7 +208,7 @@ export const GroupPage: React.FC = observer(() => {
         type: "system" as const,
         testId: "menu-item-discord",
         activateOn: "press" as const,
-      },
+      }] : []),
     ] : []),
     {
       id: "leave-group",

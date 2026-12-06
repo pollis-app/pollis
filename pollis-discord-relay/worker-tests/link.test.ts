@@ -359,3 +359,15 @@ test("unknown routes and methods answer JSON errors", async () => {
   const c = await relay.call("POST", "/v1/installations", { raw: "{nope" });
   assert.equal(c.status, 400);
 });
+
+test("GET /v1/health answers 200 only once the Discord application is configured", async () => {
+  const relay = makeRelay();
+  const ok = await relay.call("GET", "/v1/health");
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.json, { ok: true });
+  (relay.env as unknown as Record<string, unknown>).DISCORD_CLIENT_ID = "__DISCORD_CLIENT_ID__";
+  const not = await relay.call("GET", "/v1/health");
+  assert.equal(not.status, 503);
+  assert.equal(not.json.error, "not_configured");
+  assert.equal((await relay.call("POST", "/v1/health", { body: {} })).status, 405);
+});

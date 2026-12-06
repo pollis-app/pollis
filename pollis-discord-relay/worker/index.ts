@@ -76,6 +76,17 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
     return oauthCallback(url, env);
   }
+  // The apps show "Bring in a Discord server" only when this answers 200: a relay
+  // without its Discord application (the placeholder id) is not ready for anyone.
+  if (path === "/v1/health") {
+    if (request.method !== "GET") {
+      throw new HttpError(405, "method_not_allowed", "Use GET.");
+    }
+    if (!/^\d{17,20}$/.test(env.DISCORD_CLIENT_ID ?? "")) {
+      throw new HttpError(503, "not_configured", "The Discord application is not configured yet.");
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   if (!path.startsWith("/v1/")) {
     throw new HttpError(404, "not_found", "No such endpoint.");
   }

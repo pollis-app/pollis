@@ -168,6 +168,13 @@ async fn a_discord_server_is_linked_by_its_admin_backfilled_and_forwarded_with_u
     let group = alice.create_group("Den").await;
     let general = alice.general_channel_id(&group).await;
 
+    // The relay answers its health check, so the apps offer the entry; a relay that does not
+    // answer (here: nothing listening) hides it, and is never an error.
+    assert_eq!(alice.invoke_json("discord_bridge_available", json!({})).await, json!(true));
+    std::env::set_var(pollis_core::commands::discord_bridge::RELAY_URL_ENV, "http://127.0.0.1:9");
+    assert_eq!(alice.invoke_json("discord_bridge_available", json!({})).await, json!(false));
+    std::env::set_var(pollis_core::commands::discord_bridge::RELAY_URL_ENV, relay.base());
+
     // No bridge bot yet: the page says so, and nothing can start.
     let status = alice.invoke_json("discord_bridge_status", json!({ "groupId": group })).await;
     assert_eq!(status["bot"], serde_json::Value::Null);

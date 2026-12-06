@@ -312,7 +312,7 @@ A Cloudflare Worker with four SQLite-backed Durable Objects (`Installation`, `Gu
 2. Doppler: the bot token and client secret, synced into the account Secrets Store as `DISCORD_RELAY_DEV_BOT_TOKEN` / `DISCORD_RELAY_DEV_CLIENT_SECRET` (`_PROD_` for prod).
 3. Replace `__DISCORD_CLIENT_ID__` in the config with the application id (public).
 4. `cd pollis-discord-relay && pnpm typecheck && pnpm test && pnpm deploy:dev`; the first deploy applies migration `v1` and attaches the custom domain.
-5. Verify: `POST https://discord-relay-dev.pollis.com/v1/installations` answers 201, and the Gateway object reports phase `ready`.
+5. Verify: `GET https://discord-relay-dev.pollis.com/v1/health` answers 200 (until it does, the apps hide "Bring in a Discord server"), `POST …/v1/installations` answers 201, and the Gateway object reports phase `ready`.
 6. Prod: the same with the prod application and `pnpm deploy:prod`.
 
 Rollback: `wrangler rollback -c <config>`. Never delete the Durable Object classes: that drops every link. Tests: `cd pollis-discord-relay && pnpm test` (mocked Discord, offline).

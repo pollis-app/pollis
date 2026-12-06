@@ -1125,6 +1125,7 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             ok(crate::commands::bots::list_group_apps(&state()?, group_id).await?)
         }
         // #1180: Discord forwarding setup.
+        "discord_bridge_available" => ok(crate::commands::discord_bridge::discord_bridge_available(&state()?).await),
         "discord_bridge_status" => {
             let group_id: String = arg(&args, "groupId")?;
             ok(crate::commands::discord_bridge::discord_bridge_status(&state()?, group_id).await?)
@@ -1997,6 +1998,7 @@ mod tests {
             "approve_bot_app",
             "list_group_apps",
             // #1180
+            "discord_bridge_available",
             "discord_bridge_status",
             "discord_bridge_begin",
             "discord_bridge_preview",

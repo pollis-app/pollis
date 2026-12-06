@@ -1915,6 +1915,11 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       return null;
     }
 
+    // Discord forwarding (#1180): whether the relay is live. A spec sets
+    // `window.__discordRelayAvailable = false` (init script) to see the entry hidden.
+    case 'discord_bridge_available':
+      return (window as unknown as { __discordRelayAvailable?: boolean }).__discordRelayAvailable ?? true;
+
     // Discord forwarding (#1180): the setup page's commands, with the core's coded refusals.
     case 'discord_bridge_status':
     case 'discord_bridge_begin':

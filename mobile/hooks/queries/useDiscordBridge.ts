@@ -22,7 +22,24 @@ export const discordBridgeQueryKeys = {
   all: ["groups", "bots", "discord"] as const,
   status: (groupId: string | null) => ["groups", "bots", "discord", "status", groupId] as const,
   preview: (groupId: string | null) => ["groups", "bots", "discord", "preview", groupId] as const,
+  available: ["groups", "bots", "discord", "available"] as const,
 };
+
+/**
+ * Whether Discord forwarding can be offered: the relay answers its health check. Until it does
+ * (not deployed, or its Discord application not configured), the settings row stays hidden.
+ * Read once per ten minutes at most; a failure reads as "not available", never an error.
+ */
+export function useDiscordBridgeAvailable(enabled: boolean) {
+  const currentUser = useObserver(() => appStore.currentUser);
+  return useQuery({
+    queryKey: discordBridgeQueryKeys.available,
+    queryFn: async () => await invoke<boolean>("discord_bridge_available"),
+    enabled: enabled && !!currentUser,
+    staleTime: 1000 * 60 * 10,
+    retry: false,
+  });
+}
 
 /** The group's bridge bot and this device's link. Admins only. */
 export function useDiscordBridgeStatus(groupId: string | null, enabled: boolean) {

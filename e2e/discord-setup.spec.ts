@@ -216,6 +216,17 @@ for (const skin of SKINS) {
     await expect(page.getByTestId("add-bot-page")).toBeVisible();
   });
 
+  agnosticTest("while the relay is not live, an admin sees no entry either", async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as Record<string, unknown>).__discordRelayAvailable = false;
+    });
+    await boot(page, skin);
+    await page.getByTestId("menu-item-groups").click();
+    await page.getByTestId(`group-option-${WORK}`).click();
+    await expect(page.getByTestId("menu-item-bots")).toBeVisible();
+    await expect(page.getByTestId("menu-item-discord")).toHaveCount(0);
+  });
+
   agnosticTest("a member sees no entry in the group menu", async ({ page }) => {
     await boot(page, skin, { role: "member" });
     await page.getByTestId("menu-item-groups").click();

@@ -605,6 +605,7 @@ pub fn run() {
             commands::bots::list_group_apps,
             commands::bots::list_group_commands,
             commands::bots::send_command_request,
+            commands::discord_bridge::discord_bridge_available,
             commands::discord_bridge::discord_bridge_status,
             commands::discord_bridge::discord_bridge_begin,
             commands::discord_bridge::discord_bridge_preview,

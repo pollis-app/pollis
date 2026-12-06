@@ -535,6 +535,26 @@ async fn bot_reply(state: &Arc<AppState>, session: &StoredSession) -> Result<Opt
 
 // --- Commands --------------------------------------------------------------------------------
 
+/// Whether Discord forwarding can be offered at all: the relay for this DS answers its
+/// health check (deployed, with its Discord application configured). The apps show
+/// "Bring in a Discord server" only when this is true, so nobody meets a dead feature.
+/// Any failure (unreachable, not configured, timeout) is `false`, never an error.
+pub async fn discord_bridge_available(state: &Arc<AppState>) -> bool {
+    let url = format!("{}/v1/health", relay_base(state));
+    let overlay = state.overlay_handle();
+    let ok = crate::net::overlay::http_client(overlay.as_deref())
+        .get(&url)
+        .timeout(std::time::Duration::from_secs(5))
+        .send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false);
+    if !ok {
+        crate::diag!("[discord_bridge] relay not available; the setup entry stays hidden");
+    }
+    ok
+}
+
 /// The group's bridge bot (if any) and this device's link.
 pub async fn discord_bridge_status(state: &Arc<AppState>, group_id: String) -> Result<DiscordBridgeStatus> {
     let user_id = crate::commands::mls::ds_client::current_user_id(state).await?;

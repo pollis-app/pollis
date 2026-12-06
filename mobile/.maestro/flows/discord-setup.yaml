@@ -9,6 +9,9 @@ tags:
 # page, channel and history choices) need the bridge App and the relay; desktop's spec drives
 # them through the mock, and lib/discordBridge.ts's state machine is pinned by
 # tests/discord-bridge.test.ts.
+#
+# The row shows only while the Discord relay answers its health check. Until the dev relay is
+# deployed, the flow checks the row is absent (no dead entry), and runs the page steps once it is.
 
 - runFlow: ../subflows/home.yaml
 - tapOn:
@@ -39,49 +42,69 @@ tags:
     timeout: 3000
 - scrollUntilVisible:
     element:
-      id: "row-group-discord"
+      id: "row-group-bots"
     direction: DOWN
     centerElement: true
-- tapOn:
-    id: "row-group-discord"
-- extendedWaitUntil:
-    visible:
-      id: "screen-group-discord"
-    timeout: 5000
-    optional: true
-# Tap again only if the page did not open (iOS drops a tap made while a push settles).
-- runFlow:
-    file: ../subflows/probe-shown.yaml
-    env:
-      ID: "screen-group-discord"
+# Relay not live: no "Bring in a Discord server" row at all.
 - runFlow:
     when:
-      true: ${!output.shown}
+      notVisible:
+        id: "row-group-discord"
     commands:
+      - assertNotVisible:
+          id: "row-group-discord"
+      - takeScreenshot: discord-setup-00-relay-not-live
+# Relay live: the page, with no bridge bot yet.
+- runFlow:
+    when:
+      visible:
+        id: "row-group-discord"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "row-group-discord"
+          direction: DOWN
+          centerElement: true
       - tapOn:
           id: "row-group-discord"
-- extendedWaitUntil:
-    visible:
-      id: "screen-group-discord"
-    timeout: 10000
+      - extendedWaitUntil:
+          visible:
+            id: "screen-group-discord"
+          timeout: 5000
+          optional: true
+      # Tap again only if the page did not open (iOS drops a tap made while a push settles).
+      - runFlow:
+          file: ../subflows/probe-shown.yaml
+          env:
+            ID: "screen-group-discord"
+      - runFlow:
+          when:
+            true: ${!output.shown}
+          commands:
+            - tapOn:
+                id: "row-group-discord"
+      - extendedWaitUntil:
+          visible:
+            id: "screen-group-discord"
+          timeout: 10000
 
-# No bridge bot: the explanation, "Add a bot" and the guide; nothing to start.
-- extendedWaitUntil:
-    visible:
-      id: "discord-no-bot"
-    timeout: 30000
-- assertVisible: "Discord forwarding runs as a Pollis App that this group runs itself.*"
-- assertVisible:
-    id: "btn-discord-learn-more"
-- assertNotVisible:
-    id: "btn-discord-begin"
-- takeScreenshot: discord-setup-01-no-bot
+      # No bridge bot: the explanation, "Add a bot" and the guide; nothing to start.
+      - extendedWaitUntil:
+          visible:
+            id: "discord-no-bot"
+          timeout: 30000
+      - assertVisible: "Discord forwarding runs as a Pollis App that this group runs itself.*"
+      - assertVisible:
+          id: "btn-discord-learn-more"
+      - assertNotVisible:
+          id: "btn-discord-begin"
+      - takeScreenshot: discord-setup-01-no-bot
 
-# "Add a bot" goes to Bots → Add a bot.
-- tapOn:
-    id: "btn-discord-add-bot"
-- extendedWaitUntil:
-    visible:
-      id: "screen-add-bot"
-    timeout: 10000
-- takeScreenshot: discord-setup-02-add-bot
+      # "Add a bot" goes to Bots → Add a bot.
+      - tapOn:
+          id: "btn-discord-add-bot"
+      - extendedWaitUntil:
+          visible:
+            id: "screen-add-bot"
+          timeout: 10000
+      - takeScreenshot: discord-setup-02-add-bot

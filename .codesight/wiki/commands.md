@@ -688,7 +688,7 @@ Slash commands (#2018), any member: `list_group_commands(groupId)` → `GroupCom
 
 ## discord_bridge (`commands/discord_bridge.rs`) — Discord forwarding setup (#1180)
 
-Admins only (except `discord_bridge_status`, which any member may call). Args camelCase, results camelCase. `discord_bridge_status(groupId)` → `{bot: {userId, username, channels} | null, session: DiscordLinkSession | null}`; `discord_bridge_begin(groupId, channelId)` → `DiscordLinkSession` (sends `/discord @bot link <challenge>`); `discord_bridge_preview(groupId)` → `{status, guild, channels: DiscordPreviewChannel[], backfill}`; `discord_bridge_apply(groupId, input: {channels, backfill})` → `{categoriesCreated, channelsCreated, mapped, failures}`; `discord_bridge_unlink(groupId)`; `discord_bridge_reset(groupId)`. Errors: `discord_bridge_no_bot`, `discord_relay_unreachable`, `discord_link_expired`, `discord_link_not_found`, `group_admin_only`. See [Import](./import.md) "Discord forwarding".
+Admins only (except `discord_bridge_status`, which any member may call). Args camelCase, results camelCase. `discord_bridge_available()` → `bool` (the relay's `GET /v1/health` answers 200; anything else is `false`, never an error; the entry points show only when true); `discord_bridge_status(groupId)` → `{bot: {userId, username, channels} | null, session: DiscordLinkSession | null}`; `discord_bridge_begin(groupId, channelId)` → `DiscordLinkSession` (sends `/discord @bot link <challenge>`); `discord_bridge_preview(groupId)` → `{status, guild, channels: DiscordPreviewChannel[], backfill}`; `discord_bridge_apply(groupId, input: {channels, backfill})` → `{categoriesCreated, channelsCreated, mapped, failures}`; `discord_bridge_unlink(groupId)`; `discord_bridge_reset(groupId)`. Errors: `discord_bridge_no_bot`, `discord_relay_unreachable`, `discord_link_expired`, `discord_link_not_found`, `group_admin_only`. See [Import](./import.md) "Discord forwarding".
 
 ## device_link (`commands/device_link.rs`) — QR device link (#1207, #1361)
 
@@ -955,7 +955,7 @@ than hand-edit.
 
 **`bots`** (11) — `add_bot_host`, `approve_bot_app`, `create_bot`, `delete_bot`, `get_bot`, `get_bot_app`, `list_group_apps`, `list_group_bots`, `list_group_commands`, `revoke_bot_host`, `send_command_request`
 
-**`discord_bridge`** (6) — `discord_bridge_apply`, `discord_bridge_begin`, `discord_bridge_preview`, `discord_bridge_reset`, `discord_bridge_status`, `discord_bridge_unlink`
+**`discord_bridge`** (7) — `discord_bridge_apply`, `discord_bridge_available`, `discord_bridge_begin`, `discord_bridge_preview`, `discord_bridge_reset`, `discord_bridge_status`, `discord_bridge_unlink`
 
 **`device_enrollment`** (9) — `approve_device_enrollment`, `await_enrollment_approval`, `finalize_device_enrollment`, `list_pending_enrollment_requests`, `list_security_events`, `recover_with_secret_key`, `reject_device_enrollment`, `reset_identity_and_recover`, `start_device_enrollment`
 

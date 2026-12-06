@@ -37,6 +37,10 @@ Discord ──bot token── pollis-discord-relay (Worker + DOs) ◀──HTTPS
   carries an **origin** (the Discord author, ids, original time, reply target) in the
   `0xFA` trailer; edits and deletes use `edit-forwarded` / `delete-forwarded` on the bot's
   own forwarded messages. 24 messages and 30 actions per run.
+- **Offered only when live**: the group menu item (desktop) and the settings row (mobile)
+  show only while `discord_bridge_available` is true: the relay's `GET /v1/health` answers 200,
+  which it does only once its Discord application id is configured. Until the relay is deployed
+  no build shows a dead entry (Playwright and the Maestro flow check both states).
 - **Setup** (`pollis-core/src/commands/discord_bridge.rs`, pages on desktop and mobile):
   `discord_bridge_begin` keeps a verifier in the local store's `kv` table
   (`discord_bridge_session:<group>`) and sends `/discord @bot link <SHA-256(verifier)>`

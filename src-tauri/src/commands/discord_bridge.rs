@@ -11,6 +11,11 @@ use pollis_core::state::AppState;
 use tauri::State;
 
 #[tauri::command]
+pub async fn discord_bridge_available(state: State<'_, Arc<AppState>>) -> Result<bool> {
+    Ok(core::discord_bridge_available(&state).await)
+}
+
+#[tauri::command]
 pub async fn discord_bridge_status(group_id: String, state: State<'_, Arc<AppState>>) -> Result<DiscordBridgeStatus> {
     core::discord_bridge_status(&state, group_id).await
 }
