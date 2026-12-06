@@ -129,8 +129,10 @@ tags:
           direction: DOWN
       - tapOn:
           id: "btn-save-bot-app-grants"
-      - extendedWaitUntil:
-          visible: "(?i).*Reads #${QUIET}.*"
+      # What it can do, above the controls, now reads #${QUIET} (saving signs a new approval).
+      - scrollUntilVisible:
+          element: "(?i).*Reads #${QUIET}.*"
+          direction: UP
           timeout: 60000
       - takeScreenshot: neat-07-grants-moved
 
