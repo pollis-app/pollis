@@ -1064,3 +1064,268 @@ async fn create_delete_and_teardown_hold_with_foreign_keys_enforced() {
     assert_eq!(count(&w.c, &format!("SELECT COUNT(*) FROM bot WHERE user_id = '{bot2}'")).await, 0);
     assert!(fk_violations(&w.c).await.is_empty(), "teardown leaves no dangling reference");
 }
+
+// ================================================================ bot-level rights (#2387)
+
+use pollis_api::bot_apps::{BotAppReportBody, BotAppRunState};
+
+/// One state for several requests, so budgets and caches carry across them.
+async fn respond_in(state: &AppState, req: Request<Body>) -> (StatusCode, serde_json::Value) {
+    let resp = build_router_with_state(state.clone()).oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+}
+
+fn report_body(bot: &str, app_hash: Option<String>) -> BotAppReportBody {
+    BotAppReportBody {
+        installation_id: bot.into(),
+        state: BotAppRunState::Running,
+        reason: String::new(),
+        detail: String::new(),
+        app_hash,
+        manifest: None,
+        source: None,
+        developer_key: None,
+    }
+}
+
+#[tokio::test]
+async fn a_bot_is_refused_every_endpoint_outside_bot_rights() {
+    let w = world().await;
+    let (bot, host) = make_bot(&w).await;
+    let host = bot_host(&w, &bot, &host).await;
+    for path in [
+        "/v1/vault/save",
+        "/v1/r2/presign",
+        "/v1/attachments/register",
+        "/v1/profile/update",
+        "/v1/pins/pin",
+        "/v1/emoji/create",
+        "/v1/reports",
+        "/v1/history-transfer/request",
+        "/v1/livekit/participants",
+        "/v1/channels/create",
+        "/v1/directory/group-by-slug",
+        "/v1/read/vault",
+    ] {
+        // A body every one of them parses, for the endpoints that parse before they authenticate.
+        let (s, _) = call(&w, &host, path, serde_json::json!({ "slug": "one", "user_id": bot })).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{path}");
+    }
+    // A person's request to the same endpoint is not refused by this rule.
+    let (s, _) = call(&w, &w.bob, "/v1/read/vault", serde_json::json!({ "user_id": "bob" })).await;
+    assert_ne!(s, StatusCode::FORBIDDEN);
+    // What a bot needs still works.
+    let (s, v) = call(&w, &host, "/v1/bots/hosts/pending", serde_json::json!({})).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+}
+
+#[tokio::test]
+async fn a_bots_hosts_share_one_message_budget() {
+    let w = world().await;
+    let (bot, host) = make_bot(&w).await;
+    let first = bot_host(&w, &bot, &host).await;
+    let second = device(&w.c, &bot, "second-host").await;
+    let state = AppState::new(Arc::clone(&w.db), true).with_bot_limits(pollis_delivery::bot_policy::BotLimits {
+        read_max: 1000,
+        write_max: 1000,
+        message_max: 2,
+        window_secs: 600,
+    });
+    let send = serde_json::json!({ "id": "m", "conversation_id": "ch1", "ciphertext": "mls:00", "sent_at": "x" });
+    for who in [&first, &second] {
+        let (s, _) = respond_in(&state, signed("/v1/messages/send", who, &send)).await;
+        assert_ne!(s, StatusCode::TOO_MANY_REQUESTS);
+    }
+    let react = serde_json::json!({ "message_id": "m", "emoji": "x" });
+    let (s, _) = respond_in(&state, signed("/v1/reactions/add", &second, &react)).await;
+    assert_eq!(s, StatusCode::TOO_MANY_REQUESTS, "a second host adds no budget");
+    // A person in the same group is not counted against the bot.
+    let (s, _) = respond_in(&state, signed("/v1/messages/send", &w.bob, &send)).await;
+    assert_ne!(s, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn a_bot_cannot_send_an_oversized_message() {
+    let w = world().await;
+    let (bot, host) = make_bot(&w).await;
+    let host = bot_host(&w, &bot, &host).await;
+    let big = "a".repeat(pollis_delivery::bot_policy::BOT_MAX_MESSAGE_BODY_BYTES);
+    let send = serde_json::json!({ "id": "m", "conversation_id": "ch1", "ciphertext": format!("mls:{big}"), "sent_at": "x" });
+    let (s, v) = call(&w, &host, "/v1/messages/send", send).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    assert_eq!(v["error"], "request too large");
+}
+
+#[tokio::test]
+async fn a_bot_only_wakes_its_own_group_about_messages() {
+    use pollis_delivery::broker::{bot_may_join_room, bot_may_send_data, ClientPayloadKind, SendTarget};
+    let w = world().await;
+    let (bot, host) = make_bot(&w).await;
+    let host = bot_host(&w, &bot, &host).await;
+    for (room, kind) in [
+        ("g1", "all_mention"),
+        ("g1", "membership_changed"),
+        ("g1", "call_invite"),
+        ("inbox-bob", "user_mention"),
+        ("ch1", "new_message"),
+    ] {
+        let body = serde_json::json!({ "room": room, "payload": { "type": kind } });
+        let (s, _) = call(&w, &host, "/v1/livekit/send-data", body).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{room} {kind}");
+    }
+    let group = SendTarget::classify("g1", &bot);
+    assert!(bot_may_send_data(&group, ClientPayloadKind::NewMessage, "g1"));
+    assert!(bot_may_send_data(&group, ClientPayloadKind::DeletedMessage, "g1"));
+    assert!(!bot_may_send_data(&group, ClientPayloadKind::UserMention, "g1"));
+    assert!(!bot_may_send_data(&SendTarget::classify("g2", &bot), ClientPayloadKind::NewMessage, "g1"));
+
+    assert!(bot_may_join_room("g1", "g1", &bot));
+    assert!(bot_may_join_room(&format!("inbox-{bot}"), "g1", &bot));
+    for room in ["ch1", "call-01ABC", "inbox-bob", "g2"] {
+        assert!(!bot_may_join_room(room, "g1", &bot), "{room}");
+    }
+}
+
+#[tokio::test]
+async fn a_bots_livekit_token_publishes_no_audio_or_video() {
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use pollis_delivery::broker::{sign_livekit_token_with, TokenGrants};
+    let grants = TokenGrants { can_publish_media: false, can_publish_data: true };
+    let token = sign_livekit_token_with("k", "s", "room", "id", grants, NOW).unwrap();
+    let claims: serde_json::Value =
+        serde_json::from_slice(&URL_SAFE_NO_PAD.decode(token.split('.').nth(1).unwrap()).unwrap()).unwrap();
+    assert_eq!(claims["video"]["canPublish"], false);
+    assert_eq!(claims["video"]["canPublishData"], true);
+}
+
+#[tokio::test]
+async fn a_bot_has_at_most_the_host_limit() {
+    let w = world().await;
+    let (bot, _) = make_bot(&w).await;
+    for i in 1..MAX_HOSTS_PER_BOT {
+        device(&w.c, &bot, &format!("extra-{i}")).await;
+    }
+    let p = file(&w.c, PairingTarget::ExistingBot { bot_user_id: bot.clone() }).await;
+    assert!(matches!(approve(&w, "alice", "alice-d", &bot, &p.request_id).await, WriteOutcome::Invalid("host_limit_reached")));
+    // A revoked host frees its place.
+    exec(&w.c, "UPDATE user_device SET revoked_at = CURRENT_TIMESTAMP WHERE device_id = 'extra-1'").await;
+    assert!(matches!(approve(&w, "alice", "alice-d", &bot, &p.request_id).await, WriteOutcome::Ok));
+    // A host added meanwhile is caught at the wrap, where the device is created.
+    device(&w.c, &bot, "extra-late").await;
+    assert_eq!(
+        bots::apply_wrap_bot_host(&w.c, &bot, "extra-2", &wrap(&p.request_id), NOW).await.unwrap(),
+        WrapOutcome::Invalid("host_limit_reached")
+    );
+}
+
+#[tokio::test]
+async fn an_unchanged_report_wakes_no_admin() {
+    let w = world().await;
+    let (bot, host) = make_bot(&w).await;
+    let report = report_body(&bot, Some("ab".repeat(32)));
+    assert!(pollis_delivery::bot_apps::report_changes_anything(&w.c, &bot, &report).await.unwrap());
+    pollis_delivery::bot_apps::apply_report_bot_app(&w.c, &bot, &host, &report).await.unwrap();
+    assert!(!pollis_delivery::bot_apps::report_changes_anything(&w.c, &bot, &report).await.unwrap());
+    let changed = report_body(&bot, Some("cd".repeat(32)));
+    assert!(pollis_delivery::bot_apps::report_changes_anything(&w.c, &bot, &changed).await.unwrap());
+}
+
+#[tokio::test]
+async fn pairing_requests_have_their_own_tighter_tier() {
+    let w = world().await;
+    let state = AppState::new(Arc::clone(&w.db), true);
+    let mut limited = 0;
+    for _ in 0..12 {
+        let (body, _) = pairing_body(new_bot_target());
+        let req = Request::builder()
+            .method("POST")
+            .uri("/v1/bots/pairing/request")
+            .header("content-type", "application/json")
+            .body(Body::from(serde_json::to_vec(&body).unwrap()))
+            .unwrap();
+        if respond_in(&state, req).await.0 == StatusCode::TOO_MANY_REQUESTS {
+            limited += 1;
+        }
+    }
+    assert_eq!(limited, 2, "ten per window from one client, by default");
+}
+
+// ================================================================ the block list (#2387)
+
+#[tokio::test]
+async fn a_blocked_app_is_never_offered_or_approved_and_its_bots_stop() {
+    let w = world().await;
+    let blocked = "ef".repeat(32);
+    exec(&w.c, &format!("INSERT INTO bot_block (kind, value) VALUES ('app_hash', '{blocked}')")).await;
+
+    // Its pairing request is refused, so no admin is offered it.
+    let (mut body, _) = pairing_body(new_bot_target());
+    body.app = Some(PairingApp {
+        app_hash: blocked.clone(),
+        manifest: r#"{"name":"x","version":"1"}"#.into(),
+        source: None,
+        developer_key: None,
+    });
+    assert_eq!(
+        bots::apply_pairing_request(&w.c, &body, NOW).await.unwrap(),
+        PairingRequestOutcome::Invalid("app_not_available")
+    );
+
+    // An approval of it is refused.
+    let (bot, host) = make_bot(&w).await;
+    let payload = serde_json::to_vec(&serde_json::json!({ "app_hash": blocked, "seq": 1 })).unwrap();
+    let wire = serde_json::json!({ "payload": b64(&payload), "signature": b64(b"s") });
+    let record = b64(&serde_json::to_vec(&wire).unwrap());
+    assert_eq!(pollis_delivery::bot_policy::approval_app_hash(&record), Some(blocked.clone()));
+    let approve = pollis_api::bot_apps::ApproveBotAppBody {
+        bot_user_id: bot.clone(),
+        seq: 1,
+        kind: pollis_api::bot_apps::AppApprovalKind::Production,
+        record,
+        manifest: r#"{"name":"x"}"#.into(),
+        user_id: None,
+    };
+    assert!(matches!(
+        pollis_delivery::bot_apps::apply_approve_bot_app(&w.c, "alice", "alice-d", &approve).await.unwrap(),
+        Err(WriteOutcome::Invalid("app_not_available"))
+    ));
+
+    // A bot whose runtime runs it is refused everything but leaving.
+    let host = bot_host(&w, &bot, &host).await;
+    let (s, _) = call(&w, &host, "/v1/bots/hosts/pending", serde_json::json!({})).await;
+    assert_eq!(s, StatusCode::OK);
+    let report = report_body(&bot, Some(blocked));
+    pollis_delivery::bot_apps::apply_report_bot_app(&w.c, &bot, &host.device_id, &report).await.unwrap();
+    let (s, _) = call(&w, &host, "/v1/bots/hosts/pending", serde_json::json!({})).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, v) = call(&w, &host, "/v1/account/delete", serde_json::json!({})).await;
+    assert_ne!(s, StatusCode::FORBIDDEN, "{v}");
+}
+
+#[tokio::test]
+async fn a_blocked_bot_is_refused_and_others_are_not() {
+    let w = world().await;
+    let (bot, host) = make_bot(&w).await;
+    let host = bot_host(&w, &bot, &host).await;
+    let (other, other_host) = make_bot(&w).await;
+    let other_host = bot_host(&w, &other, &other_host).await;
+    exec(&w.c, &format!("INSERT INTO bot_block (kind, value) VALUES ('installation', '{bot}')")).await;
+    let (s, _) = call(&w, &host, "/v1/bots/hosts/pending", serde_json::json!({})).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, _) = call(&w, &other_host, "/v1/bots/hosts/pending", serde_json::json!({})).await;
+    assert_eq!(s, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_block_list_takes_only_well_formed_rows() {
+    let w = world().await;
+    for sql in [
+        "INSERT INTO bot_block (kind, value) VALUES ('app_hash', 'ABC')",
+        "INSERT INTO bot_block (kind, value) VALUES ('app_hash', 'zz')",
+        "INSERT INTO bot_block (kind, value) VALUES ('group', 'g1')",
+    ] {
+        assert!(w.c.execute(sql, ()).await.is_err(), "{sql}");
+    }
+}

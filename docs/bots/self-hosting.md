@@ -29,6 +29,8 @@ The full command reference is `<app> --help` (or `pollis-bot --help`) and [`poll
 
 A bot reads every message in its group. Use a machine you would trust with that.
 
+**An App is a program from someone other than Pollis.** It runs with the permissions of the account that starts it, so it can do anything that account can. Pollis doesn't review or vet Apps and isn't responsible for what one does to your computer. The sandbox inside the runtime protects the group from the App's code; it doesn't protect your computer from the file you downloaded. Only run Apps from people you trust, and consider a separate account or machine for bots.
+
 ## Get the App
 
 Download the App for your system from its developer's site. It is one file; put it anywhere (for example `~/bots/neat`). It is the Pollis bot runtime with the App inside, and it talks to Pollis cloud with no settings.

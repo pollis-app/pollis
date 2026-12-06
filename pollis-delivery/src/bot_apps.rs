@@ -87,6 +87,12 @@ pub async fn apply_approve_bot_app(
     if !crate::groups::is_admin(&tx, &group_id, actor).await? {
         return Ok(Err(WriteOutcome::Forbidden));
     }
+    // #2387: an App Pollis no longer serves cannot be approved.
+    if let Some(hash) = crate::bot_policy::approval_app_hash(&body.record) {
+        if crate::bot_policy::app_hash_blocked(&tx, &hash).await? {
+            return Ok(Err(WriteOutcome::Invalid("app_not_available")));
+        }
+    }
     let latest = latest_seq(&tx, &body.bot_user_id).await?;
     if body.seq != latest + 1 {
         return Ok(Ok(ApproveBotAppResponse::Stale { latest }));
@@ -246,9 +252,10 @@ pub async fn report_bot_app(State(state): State<AppState>, req: RawRequest) -> R
         return Ok(AuthRejection::Forbidden.into_response());
     }
     let conn = state.db.conn().await?;
+    let changed = report_changes_anything(&conn, &actor, &parsed).await?;
     let outcome = apply_report_bot_app(&conn, &actor, &device, &parsed).await?;
-    if matches!(outcome, WriteOutcome::Ok) {
-        // The runtime reports only when its state changed: admins' bot pages re-read it.
+    // Admins' bot pages re-read a report that says something new; a repeated one wakes no one (#2387).
+    if matches!(outcome, WriteOutcome::Ok) && changed {
         crate::bots::notify_admins_bots_changed(&state, &actor).await;
     }
     crate::writes::outcome_response::<BotAppReportBody>(outcome)
@@ -282,6 +289,33 @@ pub(crate) fn invalid_app_facts(
         return Some("invalid source or developer_key");
     }
     None
+}
+
+/// Whether `body` says anything the installation's stored report does not
+/// (the reporting host aside). Only such a report wakes the admins' pages.
+pub async fn report_changes_anything(
+    conn: &Connection,
+    installation_id: &str,
+    body: &BotAppReportBody,
+) -> anyhow::Result<bool> {
+    let mut rows = conn
+        .query(
+            "SELECT state, reason, detail, app_hash, manifest, source, developer_key \
+             FROM bot_app_report WHERE installation_id = ?1",
+            libsql::params![installation_id.to_string()],
+        )
+        .await?;
+    let Some(row) = rows.next().await? else {
+        return Ok(true);
+    };
+    let same = row.get::<String>(0)? == state_str(body.state)
+        && row.get::<String>(1)? == body.reason
+        && row.get::<String>(2)? == body.detail
+        && row.get::<Option<String>>(3)? == body.app_hash
+        && row.get::<Option<String>>(4)? == body.manifest
+        && row.get::<Option<String>>(5)? == body.source
+        && row.get::<Option<String>>(6)? == body.developer_key;
+    Ok(!same)
 }
 
 /// Replace the installation's report. `Forbidden` unless it is a bot.

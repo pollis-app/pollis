@@ -18,6 +18,7 @@ pub mod auth;
 pub mod bootstrap;
 pub mod bots;
 pub mod bot_apps;
+pub mod bot_policy;
 pub mod broker;
 pub mod channel_order;
 pub mod cert;
@@ -104,6 +105,10 @@ pub struct AppState {
     pub ratelimit: ratelimit::RateLimiter,
     /// Per-IP rate-limit tunables (DS env).
     pub ratelimit_config: ratelimit::RateLimitConfig,
+    /// Per-bot request budgets (#2387), on top of the per-client tiers.
+    pub bot_limits: bot_policy::BotLimits,
+    /// Per-bot cache of the operator's block list (#2387).
+    pub bot_blocks: bot_policy::BlockCache,
     /// In-memory device-pubkey cache (#658); see [`auth::DeviceKeyCache`].
     pub device_keys: auth::DeviceKeyCache,
     /// Latest identity-free envelope-growth snapshot (#720), from the GC sweep.
@@ -152,6 +157,8 @@ impl AppState {
             broker: broker::BrokerConfig::default(),
             ratelimit: ratelimit::RateLimiter::default(),
             ratelimit_config: ratelimit::RateLimitConfig::default(),
+            bot_limits: bot_policy::BotLimits::default(),
+            bot_blocks: bot_policy::BlockCache::default(),
             device_keys: auth::DeviceKeyCache::default(),
             retention_metrics: messages::RetentionMetricsHandle::default(),
             // Default-closed; `main` opts in via `with_metrics_token`.
@@ -183,6 +190,12 @@ impl AppState {
     /// Override the per-IP rate-limit config.
     pub fn with_ratelimit_config(mut self, config: ratelimit::RateLimitConfig) -> Self {
         self.ratelimit_config = config;
+        self
+    }
+
+    /// Override the per-bot request budgets (#2387).
+    pub fn with_bot_limits(mut self, limits: bot_policy::BotLimits) -> Self {
+        self.bot_limits = limits;
         self
     }
 
@@ -299,6 +312,7 @@ pub fn build_app_state(db: Arc<Db>, log_db: Arc<Db>) -> AppState {
         .with_otp_config(otp::OtpConfig::from_env())
         .with_broker_config(broker_config)
         .with_ratelimit_config(ratelimit::RateLimitConfig::from_env())
+        .with_bot_limits(bot_policy::BotLimits::from_env())
         .with_metrics_token(metrics_token)
         .with_ops_log(ops_log)
         .with_shared_attachments(shared_attachments_from_env())
