@@ -92,10 +92,9 @@ tags:
     direction: DOWN
 - assertNotVisible: "(?i).*Reads #general.*"
 - scrollUntilVisible:
-    element:
-      id: "bot-app-grants-no-internet"
+    element: "No internet access outside Pollis"
     direction: DOWN
-- assertVisible: "No internet access outside Pollis"
+    centerElement: true
 - takeScreenshot: bot-app-02-approved
 
 # --- 2. Narrow the approved App in place ----------------------------------------------------
@@ -216,10 +215,9 @@ tags:
       id: "bot-app-approved-name"
     direction: UP
 - scrollUntilVisible:
-    element:
-      id: "bot-app-grants-no-internet"
+    element: "No internet access outside Pollis"
     direction: DOWN
-- assertVisible: "No internet access outside Pollis"
+    centerElement: true
 - takeScreenshot: bot-app-05-update-approved
 
 # --- 4. Refusal notice ----------------------------------------------------------------------

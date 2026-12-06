@@ -149,12 +149,19 @@ tags:
 # Close the number pad by tapping the field's label: iOS's has no return key, so `hideKeyboard`
 # cannot dismiss it.
 - tapOn: "Days of earlier messages it may read.*"
+# Centred: at the bottom of the page the switch sits under the Add bot bar, which would take the tap.
 - scrollUntilVisible:
     element:
       id: "bot-app-preview-grants-toggle-egress-${APP_HOST}"
     direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: "bot-app-preview-grants-toggle-egress-${APP_HOST}"
+- assertVisible:
+    id: "bot-app-preview-grants-toggle-egress-${APP_HOST}"
+    checked: false
+- assertVisible: "No internet access outside Pollis"
 - takeScreenshot: bots-02c-app-narrowed
 - tapOn:
     id: "btn-submit-bot"
