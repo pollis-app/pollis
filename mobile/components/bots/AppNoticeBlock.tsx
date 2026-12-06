@@ -7,8 +7,8 @@ import type { AppNotice } from "../../lib/botApps";
 
 /**
  * The admin's notice that a bot is not running (#2005): waiting for an approval, or refused because
- * its approval or build does not check out. A solid block with an edge, never a glow; the wording
- * and the icon tell the two apart, not a hue alone.
+ * its approval or build does not check out. A filled block on the theme's raised surface, no edge
+ * (#2389) and never a glow; the wording and the icon tell the two apart, not a hue alone.
  */
 export function AppNoticeBlock({ notice }: { notice: AppNotice }) {
   const { t } = useTranslation("mobile");
@@ -26,8 +26,6 @@ export function AppNoticeBlock({ notice }: { notice: AppNotice }) {
         gap: space.md,
         padding: space.xxl,
         borderRadius: r.lg,
-        borderWidth: 1,
-        borderColor: notice.waiting ? semantic.edge : semantic.danger,
         backgroundColor: semantic.raised,
       }}
     >

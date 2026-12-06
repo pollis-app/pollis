@@ -270,7 +270,6 @@
     },
     "detail": {
       "hostsHeading": "Kwamfutoci",
-      "hostsDescription": "Kwamfutocin da wannan bot ke aiki a kansu. Kowacce tana riƙe da makullan bot ɗin kuma tana iya karanta abin da ya karɓa.",
       "hostsEmpty": "Wannan bot ɗin ba shi da kwamfuta.",
       "lastSeen": "An gani na ƙarshe {{time}}",
       "neverSeen": "Ba a gani ba tukuna",
@@ -327,29 +326,14 @@
         "artifact_unavailable": "Kwamfutarsa ta kasa loda App ɗin.",
         "artifact_rolled_back": "Na'urarsa ta bayar da sigar da ta girmi wadda bot ɗin ya riga ya gudanar, don haka bot ɗin yana ci gaba da ƙin ta."
       },
-      "approvedHeading": "App da aka amince",
       "version": "Siga {{version}}",
       "appHash": "Hash na App",
       "developerKey": "Maɓallin mai haɓakawa",
-      "source": "Tushe",
       "approvedBy": "{{name}} ya amince a {{date}}",
       "seq": "Amincewa {{seq}}",
       "marks": {
         "development": "Ginin gwaji",
-        "noEgress": "Ba zai iya aika bayanai a wajen wannan rukuni ba",
         "autoUpdate": "Sabuntawa suna amincewa da kansu"
-      },
-      "canDoHeading": "Abin da zai iya yi",
-      "lines": {
-        "reads": "Yana karanta {{events}} a {{channels}}, da tarihin {{history}} da suka wuce",
-        "readsNoHistory": "Yana karanta {{events}} a {{channels}}, ba tarihi",
-        "readsNothing": "Ba ya karanta kowace tasha",
-        "eventsNew": "sababbin saƙonni",
-        "eventsNewEdited": "sababbin saƙonni da waɗanda aka gyara",
-        "wakes": "Yana farkawa a kan: {{triggers}}",
-        "can": "Zai iya: {{actions}}",
-        "sendsTo": "Zai iya aika bayanai zuwa: {{hosts}}",
-        "keeps": "Yana adana har zuwa {{size}} na bayanansa"
       },
       "triggers": {
         "messages": "sababbin saƙonni",
@@ -372,14 +356,6 @@
         "edited": "saƙonnin da aka gyara"
       },
       "anyChannel": "kowace tasha da ka zaɓa",
-      "grants": {
-        "heading": "Damar shiga",
-        "description": "Cire abin da ba ya buƙata. Ba zai taɓa samun fiye da abin da App ɗinsa ke nema ba.",
-        "channels": "Tashoshin da yake karantawa",
-        "noChannels": "Wannan rukuni ba shi da wata tasha da yake nema.",
-        "history": "Kwanakin tarihi da zai iya karantawa (0 zuwa {{max}})",
-        "egress": "Masaukai da zai iya aika musu bayanai"
-      },
       "changes": {
         "heading": "Abin da ya canza",
         "newAccess": "Sabuwar damar shiga",
@@ -408,18 +384,11 @@
         "schedule_decreased": "Jadawali {{value}} yana aiki ƙasa da da: kowane {{next}}, a da kowane {{previous}}"
       },
       "pending": {
-        "firstHeading": "Amince da wannan App",
-        "firstLead": "Kwamfutar bot ɗin tana bayar da wannan App. Babu abin da zai yi aiki har sai mai gudanarwa ya amince.",
-        "updateHeading": "Akwai sabuntawa da ke jira",
-        "updateLead": "Kwamfutarsa tana bayar da sabon gini. Duba abin da ya canza kafin ka amince.",
         "nothingNew": "Ba ya neman wani sabon abu.",
         "neededHint": "Ba da izini ga kowace sabuwar damar shiga da aka yi wa alama ana buƙata don amincewa da wannan sabuntawa.",
         "approve": "Amince",
         "approveUpdate": "Amince da sabuntawa",
         "approving": "Ana amincewa…",
-        "development": "Shigarwar gwaji",
-        "developmentHint": "Yana gudanar da kowane gini da aka sa hannu da wannan maɓallin mai haɓakawa wanda bai nemi fiye da abin da ka amince ba.",
-        "developmentUnavailable": "Fara pollis app dev don bayar da maɓallin mai haɓakawa.",
         "autoUpdate": "Amince kai tsaye a gaba",
         "autoUpdateHint": "Bot ɗin yana gudanar da sabuwar siga daga tushe ɗaya da kansa idan ba ta nemi ƙari ba, ba tare da mai gudanarwa ba. Duk abin da ya nemi ƙari yana jiran amincewa har yanzu."
       },

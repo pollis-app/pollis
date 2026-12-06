@@ -185,6 +185,10 @@ export function appNotice(view: BotAppView | null | undefined): AppNotice | null
 /** "Reload and look again" refusals of an approval get their own copy; anything else is generic. */
 export function appApprovalErrorKey(message: string | null | undefined): string {
   const bare = (message ?? "").replace(/^BridgeError\.\w+:\s*/, "").trim();
+  // #2387: the DS refuses an App Pollis no longer serves.
+  if (bare.includes("app_not_available")) {
+    return "channels:bots.app.errors.notAvailable";
+  }
   if (bare.startsWith("app_approval_stale")) {
     return "mobile:bots.app.errors.stale";
   }
@@ -196,7 +200,8 @@ export function appApprovalErrorKey(message: string | null | undefined): string 
 
 /** Whether a failed approval means the page is out of date and should be refetched. */
 export function isStaleApprovalError(message: string | null | undefined): boolean {
-  return appApprovalErrorKey(message) !== "mobile:bots.app.errors.failed";
+  const key = appApprovalErrorKey(message);
+  return key === "mobile:bots.app.errors.stale" || key === "mobile:bots.app.errors.changed";
 }
 
 // --- Grants --------------------------------------------------------------------------------------
@@ -486,10 +491,10 @@ export function keyFingerprint(key: string): string {
   return key.slice(0, 16);
 }
 
-/** Only an https source is a link; anything else (a path) is shown as given. */
-/** #2383: where a packaged App's runtime says it loads the App from (`pollis-bot/src/package.rs`). */
-export const PACKAGED_SOURCE_PREFIX = "embedded:";
-
+/**
+ * Only an https source is a link, and the only source worth showing an admin (#2389): a path on
+ * the host or a packaged App's `embedded:` name tells them nothing.
+ */
 export function isLinkSource(source: string | null | undefined): boolean {
   return !!source && /^https:\/\//i.test(source);
 }
@@ -523,38 +528,22 @@ export function formatQuota(bytes: number): string {
   return `${trim(bytes / (1024 * 1024))} MB`;
 }
 
-function joinList(t: Translate, items: readonly string[]): string {
-  return items.join(t("mobile:bots.app.listSeparator"));
-}
-
-/** `"#ops"` / `"*"` as a person reads it. */
-function channelLabel(t: Translate, value: string): string {
-  if (value === "*") {
-    return t("mobile:bots.app.plain.everyChannel");
-  }
-  return `#${value.startsWith("#") ? value.slice(1) : value}`;
-}
-
+/** A history window in a diff row: "the last 30 days", "no earlier messages". */
 function historyPhrase(t: Translate, days: number): string {
   return days > 0
     ? t("mobile:bots.app.plain.history", { count: days })
     : t("mobile:bots.app.plain.historyNone");
 }
 
-function eventsLine(t: Translate, events: readonly EventKind[]): string {
-  const created = events.includes("created");
-  const edited = events.includes("edited");
-  if (created && edited) {
-    return t("mobile:bots.app.plain.eventsBoth");
+/** `"#ops"` / `"*"` as a person reads it. */
+function channelLabel(t: Translate, value: string): string {
+  if (value === "*") {
+    return t("channels:bots.app.anyChannel");
   }
-  if (created) {
-    return t("mobile:bots.app.plain.eventsCreated");
-  }
-  if (edited) {
-    return t("mobile:bots.app.plain.eventsEdited");
-  }
-  return t("mobile:bots.app.plain.eventsNone");
+  return `#${value.startsWith("#") ? value.slice(1) : value}`;
 }
+
+
 
 const TRIGGER_KEYS: Record<TriggerKind, string> = {
   messages: "mobile:bots.app.triggers.messages",
@@ -594,51 +583,107 @@ function eventLabel(t: Translate, v: string): string {
   return key ? t(key) : v;
 }
 
-export interface PlainLine {
-  id: "reads" | "events" | "wakes" | "can" | "egress" | "state";
-  text: string;
+/** One group of "What it can do" (#2389): its heading and one line per item. */
+export interface AccessGroup {
+  id: "reads" | "wakes" | "can" | "internet" | "storage";
+  title: string;
+  items: string[];
+}
+
+const TRIGGER_LINE_KEYS: Record<TriggerKind, string> = {
+  messages: "channels:bots.app.triggerLines.messages",
+  mentions: "channels:bots.app.triggerLines.mentions",
+  commands: "channels:bots.app.triggerLines.commands",
+  schedule: "channels:bots.app.triggerLines.schedule",
+  requests: "channels:bots.app.triggerLines.requests",
+  webhook: "channels:bots.app.triggerLines.webhook",
+};
+
+const ACTION_LINE_KEYS: Record<ActionKind, string> = {
+  post: "channels:bots.app.actionLines.post",
+  reply: "channels:bots.app.actionLines.reply",
+  react: "channels:bots.app.actionLines.react",
+  edit_own: "channels:bots.app.actionLines.edit_own",
+  delete_own: "channels:bots.app.actionLines.delete_own",
+  transfer_history: "channels:bots.app.actionLines.transfer_history",
+};
+
+/** How far back it reads: "New messages only", "New messages, and earlier ones from the last 30 days". */
+function historyText(t: Translate, days: number): string {
+  return days > 0
+    ? t("channels:bots.app.access.historyDays", { count: days })
+    : t("channels:bots.app.access.historyNone");
 }
 
 /**
- * The manifest in plain language, one line per item. Pass the grants that apply: for an approved
- * App the effective scope (manifest ∩ grants) is what is described, never the raw request.
+ * What the App can do, one item per line in groups, the same copy as desktop (#2389). Pass the
+ * grants that apply: for an approved App the effective scope (manifest ∩ grants) is described,
+ * never the raw request. The reads group lists each channel once, then how far back it reads.
+ * Internet access is what the App is allowed: the hosts it may contact, or none outside Pollis.
  */
-export function plainLines(t: Translate, manifest: AppManifest, grants: AdminGrants): PlainLine[] {
+export function accessGroups(t: Translate, manifest: AppManifest, grants: AdminGrants): AccessGroup[] {
   const eff = effectiveGrants(manifest, grants);
-  const reads =
-    eff.channels.length === 0
-      ? t("mobile:bots.app.plain.readsNothing")
-      : t("mobile:bots.app.plain.reads", {
-          channels: joinList(
-            t,
-            eff.channels.map((c) => channelLabel(t, c.name)),
-          ),
-          history: historyPhrase(t, eff.history),
-        });
-  const wakes =
-    manifest.triggers.length === 0
-      ? t("mobile:bots.app.plain.wakesNever")
-      : t("mobile:bots.app.plain.wakesOn", { items: joinList(t, manifest.triggers.map((x) => triggerLabel(t, x))) });
-  const can =
-    eff.actions.length === 0
-      ? t("mobile:bots.app.plain.canNothing")
-      : t("mobile:bots.app.plain.can", { items: joinList(t, eff.actions.map((x) => actionLabel(t, x))) });
-  const egress =
-    eff.egress.length === 0
-      ? t("mobile:bots.app.noEgressMark")
-      : t("mobile:bots.app.plain.sendsTo", { hosts: joinList(t, eff.egress) });
-  const state =
-    manifest.state.quota > 0
-      ? t("mobile:bots.app.plain.keeps", { size: formatQuota(manifest.state.quota) })
-      : t("mobile:bots.app.plain.keepsNothing");
-  return [
-    { id: "reads", text: reads },
-    { id: "events", text: eventsLine(t, eff.events) },
-    { id: "wakes", text: wakes },
-    { id: "can", text: can },
-    { id: "egress", text: egress },
-    { id: "state", text: state },
+  const channels = eff.channels.map((c) => channelLabel(t, c.name)).sort();
+  const reads = [
+    ...(channels.length > 0 ? channels : [t("channels:bots.app.access.readsNothing")]),
+    historyText(t, eff.history),
+    ...(eff.events.includes("edited") ? [t("channels:bots.app.access.edited")] : []),
   ];
+  const groups: AccessGroup[] = [{ id: "reads", title: t("channels:bots.app.access.reads"), items: reads }];
+  if (manifest.triggers.length > 0) {
+    groups.push({
+      id: "wakes",
+      title: t("channels:bots.app.access.wakes"),
+      items: manifest.triggers.map((k) => (TRIGGER_LINE_KEYS[k] ? t(TRIGGER_LINE_KEYS[k]) : k)),
+    });
+  }
+  groups.push({
+    id: "can",
+    title: t("channels:bots.app.access.can"),
+    items:
+      eff.actions.length === 0
+        ? [t("channels:bots.app.access.canNothing")]
+        : eff.actions.map((k) => (ACTION_LINE_KEYS[k] ? t(ACTION_LINE_KEYS[k]) : k)),
+  });
+  groups.push(
+    eff.egress.length > 0
+      ? { id: "internet", title: t("channels:bots.app.access.contacts"), items: [...eff.egress] }
+      : { id: "internet", title: t("channels:bots.app.access.internet"), items: [t("channels:bots.app.marks.noEgress")] },
+  );
+  if (manifest.state.quota > 0) {
+    groups.push({
+      id: "storage",
+      title: t("channels:bots.app.access.storage"),
+      items: [t("channels:bots.app.access.keeps", { size: formatQuota(manifest.state.quota) })],
+    });
+  }
+  return groups;
+}
+
+const PLATFORM_KEYS: Record<string, string> = {
+  linux: "channels:bots.detail.platforms.linux",
+  macos: "channels:bots.detail.platforms.macos",
+  windows: "channels:bots.detail.platforms.windows",
+  freebsd: "channels:bots.detail.platforms.freebsd",
+  openbsd: "channels:bots.detail.platforms.openbsd",
+  netbsd: "channels:bots.detail.platforms.netbsd",
+  android: "channels:bots.detail.platforms.android",
+  ios: "channels:bots.detail.platforms.ios",
+};
+
+/** A host's operating system by name ("Linux", "macOS"); null when it filed none or one we don't know. */
+export function platformText(t: Translate, platform: string | null | undefined): string | null {
+  const key = platform ? PLATFORM_KEYS[platform] : undefined;
+  return key ? t(key) : null;
+}
+
+/** What the DS and core call a host that paired without `--name`. */
+const DEFAULT_HOST_NAME = "host";
+
+/** A host's name: the one given when it paired, or "Unnamed host" for the runtime's default. */
+export function hostTitle(t: Translate, name: string): string {
+  const trimmed = name.trim();
+  return trimmed && trimmed !== DEFAULT_HOST_NAME ? trimmed : t("channels:bots.detail.unnamedHost");
 }
 
 /** One diff row in plain language. */

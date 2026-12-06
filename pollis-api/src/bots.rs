@@ -80,6 +80,11 @@ pub struct BotPairingRequestBody {
     /// a new bot; absent from an older runtime.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<PairingApp>,
+    /// The host's operating system (#2389), Rust's `std::env::consts::OS`
+    /// ("linux", "macos", "windows", …). The DS keeps only names it knows;
+    /// absent from an older runtime.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -233,6 +238,10 @@ pub struct BotHostWire {
     pub device_name: Option<String>,
     pub created_at: String,
     pub last_seen: String,
+    /// The host's operating system as it filed it when pairing (#2389); absent
+    /// for a host paired by an older runtime or listed by an older DS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
     /// Set once the host published its device cert.
     pub certified: bool,
     #[serde(default)]

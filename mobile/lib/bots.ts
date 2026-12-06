@@ -17,7 +17,10 @@ export interface BotSummary {
 /** One machine running a bot: a device under the bot's user. */
 export interface BotHost {
   deviceId: string;
+  /** The name given when it paired (`--name`); "host" when none was given. */
   name: string;
+  /** Its operating system as it filed it when pairing (#2389): "linux", "macos", …; null from an older runtime. */
+  platform?: string | null;
   lastSeenAt: string | null;
   createdAt: string;
 }
@@ -96,6 +99,10 @@ export function botErrorKey(message: string | null | undefined): string | null {
     return null;
   }
   const bare = message.replace(/^BridgeError\.\w+:\s*/, "").trim();
+  // #2387: Pollis no longer serves this App, so adding it (which approves it) is refused.
+  if (bare.includes("app_not_available")) {
+    return "channels:bots.app.errors.notAvailable";
+  }
   for (const [prefix, key] of BOT_ERROR_KEYS) {
     if (bare.startsWith(prefix)) {
       return key;

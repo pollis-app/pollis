@@ -717,7 +717,6 @@
     },
     "notFound": "This bot no longer exists.",
     "hostsSection": "Hosts",
-    "unrecoverable": "Each host is a machine running this bot. If every host is lost, the bot can't be recovered: delete it and create a new one.",
     "noHosts": "This bot has no hosts left, so it can't run again. Delete it and create a new one.",
     "lastSeen": "Last seen {{when}}",
     "neverSeen": "Not seen yet",
@@ -751,35 +750,16 @@
         "artifact_unavailable": "the App's files couldn't be read",
         "artifact_rolled_back": "the machine offered an older version than one the bot already ran, and the bot keeps refusing it"
       },
-      "approvedHeading": "Approved App",
       "version": "Version {{version}}",
       "hashLabel": "App hash",
       "developerKeyLabel": "Developer key",
-      "sourceLabel": "Source",
       "approvedBy": "Approved by {{name}} on {{date}} · record {{seq}}",
       "devMark": "Development build",
-      "noEgressMark": "Can't send data outside this group",
       "autoUpdateMark": "Updates approve themselves",
-      "canDoHeading": "What it can do",
-      "listSeparator": ", ",
       "plain": {
-        "reads": "Reads {{channels}}, {{history}}",
-        "readsNothing": "Reads no channels",
-        "everyChannel": "every channel",
         "history_one": "the last {{count}} day",
         "history_other": "the last {{count}} days",
-        "historyNone": "no earlier messages",
-        "eventsCreated": "Sees new messages only",
-        "eventsBoth": "Sees new and edited messages",
-        "eventsEdited": "Sees edited messages only",
-        "eventsNone": "Sees no messages",
-        "wakesOn": "Wakes on: {{items}}",
-        "wakesNever": "Never wakes on its own",
-        "can": "Can: {{items}}",
-        "canNothing": "Can't post or change anything",
-        "sendsTo": "Can send data to: {{hosts}}",
-        "keeps": "Keeps up to {{size}} of its own data",
-        "keepsNothing": "Keeps no data of its own"
+        "historyNone": "no earlier messages"
       },
       "triggers": {
         "messages": "new messages",
@@ -801,18 +781,10 @@
         "created": "new messages",
         "edited": "edited messages"
       },
-      "grantsHeading": "What you allow",
-      "grantsHint": "You can allow less than the App asks for, never more.",
-      "noChannels": "It asks for no channels in this group.",
-      "channelsLabel": "Channels",
-      "historyLabel": "Days of earlier messages it can read (0 to {{max}})",
-      "egressLabel": "Can send data to",
       "save": "Save",
       "saving": "Saving…",
       "autoUpdateLabel": "Approve automatically next time",
       "autoUpdateHint": "The bot itself runs a newer version from the same source when it asks for nothing more; no admin needed. Anything that asks for more still waits for approval.",
-      "firstHeading": "Waiting for approval",
-      "updateHeading": "Update waiting",
       "changesHeading": "What changed",
       "noChanges": "Nothing it can do has changed.",
       "newAccess": "New access",
@@ -843,26 +815,18 @@
       "approve": "Approve",
       "approveUpdate": "Approve update",
       "approving": "Approving…",
-      "dev": {
-        "label": "Development installation",
-        "hint": "Runs any build signed by this developer key that doesn't ask for more than you approved.",
-        "key": "Key {{key}}",
-        "noKey": "Sign the build with `pollis-bot app sign` on the bot's host to offer a developer key."
-      },
       "errors": {
         "stale": "Another admin approved this bot just now. Look again before approving.",
         "changed": "The App changed since you opened this page. Look again before approving.",
         "failed": "Couldn't approve the App."
       },
       "runningAuto": "Running version {{version}}, updated automatically from the approved source",
-      "runningHashLabel": "Running App hash",
-      "sourcePackaged": "Inside the App file it runs from"
+      "runningHashLabel": "Running App hash"
     },
     "stepRunApp": "Run the bot's App on the machine that will host it",
     "stepRunAppHint": "Double-click it, or run it in a terminal. The first time it runs, it prints a pairing code.",
     "continue": "Continue",
     "checkingCode": "Checking code…",
-    "previewLead": "This is the App the bot will run. Adding the bot approves it with what you leave switched on below; you can only take things away.",
     "otherCode": "Use another code"
   },
   "share": {

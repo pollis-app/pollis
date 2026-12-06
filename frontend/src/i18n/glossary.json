@@ -3154,9 +3154,7 @@
       "en": "\\bhosts?\\b",
       "flags": "i",
       "note": "A machine that runs a bot (pollis-bot on a server); not a network host.",
-      "except": [
-        "channels:bots.app.grants.egress"
-      ],
+      "except": [],
       "ko": [
         "호스트"
       ],
@@ -3329,8 +3327,8 @@
       "flags": "",
       "note": "Lower-case app: the Pollis app itself, or another app on the device.",
       "except": [
-        "channels:bots.app.pending.developmentUnavailable",
-        "mobile:bots.app.dev.noKey",
+        "channels:bots.app.pending.developerHint",
+        "channels:bots.create.developerNote",
         "mobile:permissions.faceId",
         "settings:security.terminalEnabledLabel"
       ],
@@ -4019,6 +4017,7 @@
       "flags": "i",
       "note": "A voice or video call (the noun); the verb in some keys is excepted.",
       "except": [
+        "channels:bots.app.triggerLines.webhook",
         "channels:bots.app.triggers.webhook",
         "dms:conversation.call",
         "mobile:bots.app.triggers.webhook",

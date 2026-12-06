@@ -8,12 +8,13 @@ import { AppMark, type AppMarkKind } from "./AppMark";
 import { fonts, semantic, type as ty, space } from "../../theme/tokens";
 import { haptic } from "../../lib/haptics";
 import { openInBrowser } from "../../lib/openLink";
-import { PACKAGED_SOURCE_PREFIX, isLinkSource, keyFingerprint, type AppManifest } from "../../lib/botApps";
+import { isLinkSource, keyFingerprint, type AppManifest } from "../../lib/botApps";
 
 /**
  * Which App this is (#2005): name, version, description, the App hash (or, for a development build,
- * the developer key's fingerprint) to compare with what the developer published, the source as the
- * runtime gave it, and who approved it. Used for the approved App and for the build waiting.
+ * the developer key's fingerprint) on one line beside Copy (#2389) to compare with what the
+ * developer published, the download address when there is one, and who approved it. A path on the
+ * host or a packaged App's name means nothing to an admin, so neither shows.
  */
 export function AppIdentity({
   manifest,
@@ -74,6 +75,8 @@ export function AppIdentity({
             <Text
               testID={`${testID}-hash`}
               selectable
+              numberOfLines={1}
+              ellipsizeMode="middle"
               style={[ty.secondary, { flex: 1, fontFamily: fonts.mono400, color: semantic.text }]}
             >
               {machine}
@@ -89,27 +92,17 @@ export function AppIdentity({
           </View>
         </View>
       ) : null}
-      {source ? (
+      {source && isLinkSource(source) ? (
         <View style={{ gap: space.xs }}>
-          <Text style={ty.section}>{t("bots.app.sourceLabel")}</Text>
-          {isLinkSource(source) ? (
-            <Text
-              testID={`${testID}-source`}
-              accessibilityRole="link"
-              onPress={() => openInBrowser(source)}
-              style={[ty.secondary, { color: semantic.accent, fontFamily: fonts.medium }]}
-            >
-              {source}
-            </Text>
-          ) : source.startsWith(PACKAGED_SOURCE_PREFIX) ? (
-            <Text testID={`${testID}-source`} style={[ty.secondary, { color: semantic.text }]}>
-              {t("bots.app.sourcePackaged")}
-            </Text>
-          ) : (
-            <Text testID={`${testID}-source`} selectable style={[ty.secondary, { color: semantic.text }]}>
-              {source}
-            </Text>
-          )}
+          <Text style={ty.section}>{t("channels:bots.app.downloadedFrom")}</Text>
+          <Text
+            testID={`${testID}-source`}
+            accessibilityRole="link"
+            onPress={() => openInBrowser(source)}
+            style={[ty.secondary, { color: semantic.accent, fontFamily: fonts.medium }]}
+          >
+            {source}
+          </Text>
         </View>
       ) : null}
       {approvedLine ? <Text style={[ty.meta, { color: semantic.muted }]}>{approvedLine}</Text> : null}

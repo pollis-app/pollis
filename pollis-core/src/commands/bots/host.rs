@@ -166,6 +166,8 @@ async fn file_pairing_request(
             kem_pub,
             request_id: proposed_request_id.clone(),
             app: app.clone(),
+            // #2389: so the bot's page can tell its hosts apart. The OS only, never the hostname.
+            platform: Some(std::env::consts::OS.to_string()),
         };
         let resp = crate::commands::mls::ds_post_plain(state, &body).await?;
         let status = resp.status();

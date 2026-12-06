@@ -28,7 +28,7 @@ A bot is a member of your group that is run by a program instead of a person. It
 
 - It belongs to **one group only**, for its whole life.
 - Any admin of the group can add it, change its hosts and delete it.
-- It runs on a machine an admin controls, called a **host**. A bot can have several hosts, so it keeps running when one machine goes down.
+- It runs on a machine an admin controls, called a **host**: a host is a computer running this bot. A bot can have several hosts, so it keeps running when one machine goes down. The bot's page lists each host by the name it was given when it paired (`--name`; "Unnamed host" without one), its operating system and when it was last seen.
 - It is not in user search. Nobody can send it a direct message, and it cannot send one.
 - It can never be an admin or the owner of the group, and it cannot join other groups.
 
@@ -118,4 +118,4 @@ Everywhere members see a bot (the member list, its messages, and when someone me
 
 Apps and the terminal client that predate bots show a bot as an ordinary member, without the badge.
 
-A bot running a development build also carries a **Development build** mark, and a bot whose App may reach no internet address carries **Can't send data outside this group**. Every member sees both. See [Approving an App](./app-approval.md).
+A bot running a development build also carries a **Development build** mark, and a bot whose App may reach no internet address carries **No internet access outside Pollis**. Every member sees both. They describe what the App is allowed; whoever runs a host computer controls the bot. See [Approving an App](./app-approval.md).

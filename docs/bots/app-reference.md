@@ -254,7 +254,7 @@ Shipped beside the component. Unknown fields are an error.
 | `read.events` | list | `["created"]` | `created` (new messages), `edited` (edited messages). |
 | `actions` | list | `[]` | Any of `post`, `reply`, `react`, `edit_own`, `delete_own`, `transfer_history` (the last is reserved for #2008). |
 | `state.quota` | integer (bytes) | `0` | Key-value state allowance. 0 means no state. |
-| `egress` | list | `[]` | Exact lowercase host names. No `*`, scheme, port, path or IP. Empty means your App cannot send data outside the group, and admins see a mark saying so. |
+| `egress` | list | `[]` | Exact lowercase host names. No `*`, scheme, port, path or IP. Empty means your App gets no network access outside Pollis (the sandbox enforces it), and admins see "No internet access outside Pollis". |
 | `commands` | list | none | Required with the `commands` trigger and refused without it. Slash commands members can pick in the composer; see [Commands](#commands). |
 | `schedules` | list | none | Required with the `schedule` trigger and refused without it. Each `{ "name", "every", "offset" }`; see [Schedules](#schedules). |
 

@@ -2,7 +2,7 @@
 
 A small, complete [Pollis](https://pollis.com) App, written with the TypeScript SDK the way any developer would (`npx pollis app new neat --lang ts`). When someone says "neat" in a channel the App can read, the bot posts "I just think it's neat!" in that same channel.
 
-Its manifest asks for the least it needs: it reads new messages in the channels the admin picks (`read.channels: ["*"]`), it may only `post`, and it has no `egress`, so it cannot send anything outside the group. "neat" counts as a whole word in any case ("Neat!", "that's neat"), not inside another word ("neatly"). The bot's own messages never reach the App, so its reply cannot set it off again.
+Its manifest asks for the least it needs: it reads new messages in the channels the admin picks (`read.channels: ["*"]`), it may only `post`, and it has no `egress`, so it gets no network access outside Pollis. "neat" counts as a whole word in any case ("Neat!", "that's neat"), not inside another word ("neatly"). The bot's own messages never reach the App, so its reply cannot set it off again.
 
 ```sh
 pnpm install --ignore-workspace   # inside this repo; a standalone App project needs no flag

@@ -7,8 +7,8 @@ import { Screen, Header, Body, Field, Button, BottomAction, Card, SectionTitle }
 import { LabeledField, Hint, ErrorText } from "../../components/groups/FormBits";
 import { SasCodeField } from "../../components/SasCodeField";
 import { AppIdentity } from "../../components/bots/AppIdentity";
-import { AppPlainList } from "../../components/bots/AppPlainList";
-import { AppGrantControls } from "../../components/bots/AppGrantControls";
+import { AppAccessList } from "../../components/bots/AppAccessList";
+import { AppTrustNote } from "../../components/bots/AppTrustNote";
 import { Icon } from "../../components/icons";
 import { semantic, type as ty, r, space } from "../../theme/tokens";
 import { useAddBotHost, useBot, useBotApp, useCreateBot, usePreviewBotPairing } from "../../hooks/queries";
@@ -17,7 +17,7 @@ import { useSubmitLock } from "../../hooks/useSubmitLock";
 import { useCopyFeedback } from "../../hooks/useCopyFeedback";
 import { SAS_LENGTH } from "../../lib/enrollmentSas";
 import { botAddHostCommand, botErrorKey, pairingAsAppView, type PairingAppView } from "../../lib/bots";
-import { EMPTY_DRAFT, buildGrants, grantOptions, type GrantDraft } from "../../lib/botApps";
+import { EMPTY_DRAFT, buildGrants, grantOptions, keyFingerprint, type GrantDraft } from "../../lib/botApps";
 import { useThemeRerender } from "../../components/theme";
 
 /**
@@ -142,7 +142,16 @@ function AddBot() {
       <Body contentContainerStyle={{ padding: space.xxl, gap: space.xxl }}>
         {filed && options ? (
           <View testID="view-bot-app-preview" style={{ gap: space.lg }}>
-            <Hint>{t("bots.previewLead")}</Hint>
+            <SectionTitle style={{ paddingHorizontal: 0 }}>
+              {t("channels:bots.create.reviewHeading", { app: filed.app.manifest.name })}
+            </SectionTitle>
+            <Hint>{t("channels:bots.create.reviewIntro", { app: filed.app.manifest.name })}</Hint>
+            <AppTrustNote testID="card-bot-app-preview-trust" />
+            {filed.app.developerKey ? (
+              <View testID="text-bot-app-preview-developer">
+                <Hint>{t("channels:bots.create.developerNote", { key: keyFingerprint(filed.app.developerKey) })}</Hint>
+              </View>
+            ) : null}
             <Card style={{ gap: space.lg }}>
               <AppIdentity
                 testID="bot-app-preview"
@@ -166,18 +175,12 @@ function AddBot() {
               />
             </LabeledField>
 
-            <SectionTitle style={{ paddingHorizontal: 0 }}>{t("bots.app.canDoHeading")}</SectionTitle>
-            <Card>
-              <AppPlainList
-                testID="list-bot-app-preview-plain"
-                manifest={filed.app.manifest}
-                grants={buildGrants(options, draft)}
-              />
-            </Card>
-
-            <SectionTitle style={{ paddingHorizontal: 0 }}>{t("bots.app.grantsHeading")}</SectionTitle>
-            <AppGrantControls
+            <SectionTitle style={{ paddingHorizontal: 0 }}>{t("channels:bots.app.access.heading")}</SectionTitle>
+            <Hint>{t("channels:bots.app.access.editHint")}</Hint>
+            <AppAccessList
               testID="bot-app-preview-grants"
+              manifest={filed.app.manifest}
+              grants={buildGrants(options, draft)}
               options={options}
               draft={draft}
               onChange={setDraft}
