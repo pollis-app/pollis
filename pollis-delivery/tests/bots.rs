@@ -117,6 +117,7 @@ fn pairing_body(target: PairingTarget) -> (BotPairingRequestBody, [u8; 32]) {
         kem_pub: None,
         request_id: None,
         app: None,
+        platform: Some("linux".into()),
     };
     (body, secret)
 }
@@ -428,6 +429,28 @@ async fn the_bots_page_lists_bots_and_hosts_for_admins_only() {
     assert_eq!(list[0].hosts.len(), 1);
     assert_eq!(list[0].hosts[0].device_id, host);
     assert!(!list[0].hosts[0].certified, "no cert until the host publishes one");
+}
+
+#[tokio::test]
+async fn a_hosts_platform_is_kept_from_the_allowlist_only() {
+    let w = world().await;
+    let (bot, host) = make_bot(&w).await;
+    // An added host that files an OS name the DS doesn't know keeps none.
+    let (mut odd, _secret) = pairing_body(PairingTarget::ExistingBot { bot_user_id: bot.clone() });
+    odd.platform = Some("rack-2 in the basement".into());
+    let PairingRequestOutcome::Created { request_id, .. } = bots::apply_pairing_request(&w.c, &odd, NOW).await.unwrap() else {
+        panic!("pairing request refused");
+    };
+    approve(&w, "alice", "alice-d", &bot, &request_id).await;
+    assert_eq!(bots::apply_wrap_bot_host(&w.c, &bot, &host, &wrap(&request_id), NOW).await.unwrap(), WrapOutcome::Wrapped);
+
+    let body = ListBotsBody { group_id: "g1".into(), user_id: Some("alice".into()) };
+    let list = bots::apply_list_bots(&w.c, Some("alice"), &body).await.unwrap().unwrap();
+    let hosts = &list.iter().find(|b| b.user_id == bot).unwrap().hosts;
+    assert_eq!(hosts.len(), 2);
+    assert_eq!(hosts[0].platform.as_deref(), Some("linux"), "the first host filed linux");
+    assert_eq!(hosts[1].device_id, odd.device_id);
+    assert_eq!(hosts[1].platform, None, "free text is never kept");
 }
 
 // ================================================================ deletion

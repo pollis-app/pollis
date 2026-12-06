@@ -108,6 +108,7 @@ async fn world() -> World {
         kem_pub: None,
         request_id: None,
         app: None,
+        platform: None,
     };
     let PairingRequestOutcome::Created { request_id, .. } = bots::apply_pairing_request(&c, &request, NOW).await.unwrap()
     else {

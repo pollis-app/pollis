@@ -63,6 +63,9 @@ pub struct BotSummary {
 pub struct BotHost {
     pub device_id: String,
     pub name: String,
+    /// The host's operating system as it filed it when pairing (#2389): "linux", "macos", …
+    /// `None` for a host paired by an older runtime.
+    pub platform: Option<String>,
     pub last_seen_at: Option<String>,
     pub created_at: String,
 }
@@ -107,6 +110,7 @@ fn detail_of(group_id: &str, bot: &BotWire, cap: u32) -> BotDetail {
             .map(|h| BotHost {
                 device_id: h.device_id.clone(),
                 name: h.device_name.clone().unwrap_or_else(|| "host".to_string()),
+                platform: h.platform.clone(),
                 last_seen_at: Some(h.last_seen.clone()),
                 created_at: h.created_at.clone(),
             })
@@ -401,6 +405,7 @@ pub async fn add_bot_host(state: &Arc<AppState>, bot_user_id: String, code: Stri
     Ok(BotHost {
         device_id: request.device_id,
         name: request.device_name.unwrap_or_else(|| "host".to_string()),
+        platform: None,
         last_seen_at: None,
         created_at: chrono::Utc::now().to_rfc3339(),
     })
