@@ -365,7 +365,7 @@ The entry is `src/app.ts`. To use another file, set it in `package.json`:
 
 ## Limits, stated plainly
 
-- **An App can send whatever it reads to the hosts in its `egress`.** The sandbox stops it reaching any other host, but it cannot know what the App does with data on the hosts it is allowed. That is why the egress list is part of what an admin approves, and why an App with no egress can say it cannot send data outside the group.
+- **An App can send whatever it reads to the hosts in its `egress`.** The sandbox stops it reaching any other host, but it cannot know what the App does with data on the hosts it is allowed. That is why the egress list is part of what an admin approves, and why admins see "No internet access outside Pollis" for an App with no egress.
 - **No Node built-ins.** `fs`, `net`, `http`, `child_process` and the rest are refused at build, with the reason. Apps have no files, sockets or processes. Use `ctx.state` to keep data and `ctx.fetch` to reach the network.
 - **npm packages** work when they are plain JavaScript. The build picks a package's browser version when it has one. A package that needs Node built-ins fails to build, naming the import.
 - **No attachment bytes.** You see each attachment's name, type and size.

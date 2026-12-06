@@ -46,8 +46,10 @@ The page lists what the App asked for in its manifest, one line each, for exampl
 - **Reads #alerts and #ops, last 30 days**: the channels it receives messages from and how far back it may look.
 - **Wakes on new messages, mentions and commands**.
 - **Can reply and react**.
-- **Can send data to: api.linear.app**: the only internet addresses it may reach. An App sees what the bot reads, so it can send what it reads to these addresses.
-- **Can't send data outside this group**: shown instead when the App may reach no address at all.
+- **Can contact: api.linear.app**: the only internet addresses the App may reach. An App sees what the bot reads, so it can send what it reads to these addresses.
+- **No internet access outside Pollis**: shown instead when the App may reach no address at all.
+
+Both describe what the App is allowed, which the runtime's sandbox enforces. They are not a promise about the bot: whoever runs a host computer controls it, and could run a modified runtime. Every App is made by a third party; Pollis doesn't review Apps and isn't responsible for what one does to your computer or your group. Only add Apps from people you trust. The **Add a bot** page and every approval say so.
 - **Keeps up to 4 KB of its own data**, sealed so only the bot's machines can read it.
 
 ## Narrow what it can do
@@ -81,7 +83,7 @@ The bot's page shows which version is running and that it updated itself. Every 
 
 ## Development installations
 
-A developer working on an App rebuilds it many times an hour; approving each build would be unusable. `pollis app dev` runs a **development build**, signed with the developer's key. When you add such a bot, the **Add a bot** page marks it **Development build** and shows the developer's **signing key** (a short fingerprint) instead of one App hash, and adding it approves that key. An existing bot can also be switched to one: **Development installation** on its page, when its host offers a signed build. Either way:
+A developer working on an App rebuilds it many times an hour; approving each build would be unusable. `pollis app dev` runs a **development build**, signed with the developer's key. When you add such a bot, the **Add a bot** page marks it **Development build**, says in plain words that it is a developer's test build, and shows the developer's **signing key** (a short fingerprint) instead of one App hash; adding it approves that key. When a bot waiting for approval was started with `pollis app dev`, its page shows **Run the developer's test builds**; it shows nothing of the kind for an ordinary App. Either way:
 
 - the bot runs any build signed by that key, as long as the build asks for **no more** than what you approved;
 - a build that asks for more is refused until you approve it;

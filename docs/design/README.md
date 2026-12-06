@@ -249,6 +249,14 @@ body 16 against desktop 15 is platform-normal). Desktop sizes are rem at a 15px 
   in words on the bot's profile, never in a modal. Desktop `BotBadge` (`isBotUser` decides), mobile
   its twin. Bot management copy says plainly that the bot runs on a machine an admin controls and
   can read what it receives.
+- **A bot's page and Add a bot** (#2389) are settings pages: `SettingsSection`s on desktop,
+  `SectionTitle` + `Group` on mobile. A bot is an instance of its App, so the copy says "This bot
+  runs <App>" and "Approve <App> to run as this bot", never that a host "offers" an App. What it
+  can do lists each channel once and each permission on its own line; internet access is what the
+  App is allowed ("No internet access outside Pollis", "Can contact"), never a promise about the
+  bot, beside the third-party note on every approval. A host is "a computer running this bot",
+  shown by its pairing name, OS and last seen. Developer-only options (`pollis app dev`) show only
+  for a request that carries a developer key.
 - **Presence** (#132, #2059): a person's avatar carries a small corner dot, a quarter of the
   avatar: online is the accent ringed in the surface behind it, away (#2110) the same dot with
   a bite taken out of its top corner in the ring's colour (a crescent moon, same box), offline a
@@ -380,6 +388,8 @@ primitive cannot do what a screen needs, extend it in its own file and use it ev
   `InlineInput` (a field edited in place in a list row), `Checkbox`, `Switch`, `RadioList`, `RangeSlider`, `InputOtp`, `PageColumn`, `FormLead`,
   `FormActions`, `ConfirmBlock` (and `Layout/ConfirmPage`), `ConfirmBar`, `ComposerBarHeader`,
   `Select` (a pick-one dropdown with its label), `SectionHeader` (a panel section's title),
+  `SettingsSection` (a settings page's section: the heading with its separator line, a sentence,
+  the rows, and the room under it; `SETTINGS_SECTION_HEADING` for a heading drawn alone),
   `Card`, `EmptyState`, `Avatar`, `PresenceAvatar`, `PresenceDot`, `PillButton`, `PressButton`,
   `BotBadge`, `SasCodeInput` (a code typed off another screen; never pre-filled),
   `NavigableList`, `NavigableGrid`, `TerminalMenu` (Terminal hub pages), `LoaderSpinner`,
