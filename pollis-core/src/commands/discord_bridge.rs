@@ -621,13 +621,19 @@ async fn fetch_preview(
     Ok((preview, export))
 }
 
-/// What the linked server holds and how it maps onto the group.
-pub async fn discord_bridge_preview(state: &Arc<AppState>, group_id: String) -> Result<DiscordBridgePreview> {
+/// The signed-in admin, the group, and this device's link for it.
+async fn admin_with_session(state: &Arc<AppState>, group_id: &str) -> Result<(String, GroupWithChannels, StoredSession)> {
     let user_id = crate::commands::mls::ds_client::current_user_id(state).await?;
-    let g = admin_group(state, &user_id, &group_id).await?;
-    let mut session = load_session(state, &group_id)
+    let g = admin_group(state, &user_id, group_id).await?;
+    let session = load_session(state, group_id)
         .await?
         .ok_or(Error::User(UserError::DiscordLinkNotFound))?;
+    Ok((user_id, g, session))
+}
+
+/// What the linked server holds and how it maps onto the group.
+pub async fn discord_bridge_preview(state: &Arc<AppState>, group_id: String) -> Result<DiscordBridgePreview> {
+    let (user_id, g, mut session) = admin_with_session(state, &group_id).await?;
     let (preview, export) = fetch_preview(state, &session).await?;
     let Some(export) = export else {
         return Ok(DiscordBridgePreview {
@@ -662,11 +668,7 @@ pub async fn discord_bridge_apply(
     group_id: String,
     input: DiscordBridgeApplyInput,
 ) -> Result<DiscordBridgeApplyResult> {
-    let user_id = crate::commands::mls::ds_client::current_user_id(state).await?;
-    let g = admin_group(state, &user_id, &group_id).await?;
-    let mut session = load_session(state, &group_id)
-        .await?
-        .ok_or(Error::User(UserError::DiscordLinkNotFound))?;
+    let (user_id, g, mut session) = admin_with_session(state, &group_id).await?;
     // Re-read and re-plan: a choice from the renderer is never trusted beyond its ids.
     let (_, export) = fetch_preview(state, &session).await?;
     let export = export.ok_or(Error::User(UserError::DiscordLinkNotFound))?;

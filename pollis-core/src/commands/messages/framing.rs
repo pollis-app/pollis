@@ -408,24 +408,26 @@ fn trailer_at(buf: &[u8], at: usize, marker: u8) -> Option<(&[u8], usize)> {
 /// wrote one: right after the text, or right after the thread trailer.
 /// `None` for anything malformed; losing a preview beats failing to decode.
 pub fn link_preview_of(buf: &[u8]) -> Option<&[u8]> {
-    let mut at = text_end(buf)?;
-    if let Some((_, after_thread)) = trailer_at(buf, at, THREAD_TRAILER_V1) {
-        at = after_thread;
-    }
+    let at = after_optional_trailers(buf, text_end(buf)?, &[THREAD_TRAILER_V1]);
     trailer_at(buf, at, LINK_PREVIEW_TRAILER_V1).map(|(preview, _)| preview)
+}
+
+/// Where the next trailer starts after skipping each of `markers`, in order,
+/// that is present at `at`.
+fn after_optional_trailers(buf: &[u8], mut at: usize, markers: &[u8]) -> usize {
+    for &marker in markers {
+        if let Some((_, after)) = trailer_at(buf, at, marker) {
+            at = after;
+        }
+    }
+    at
 }
 
 /// The raw origin trailer of a decrypted buffer (#1180), if the sender wrote
 /// one: after the text and any thread and preview trailers. `None` for
 /// anything malformed; a lost origin shows the message as the bot's.
 pub fn origin_of(buf: &[u8]) -> Option<&[u8]> {
-    let mut at = text_end(buf)?;
-    if let Some((_, after_thread)) = trailer_at(buf, at, THREAD_TRAILER_V1) {
-        at = after_thread;
-    }
-    if let Some((_, after_preview)) = trailer_at(buf, at, LINK_PREVIEW_TRAILER_V1) {
-        at = after_preview;
-    }
+    let at = after_optional_trailers(buf, text_end(buf)?, &[THREAD_TRAILER_V1, LINK_PREVIEW_TRAILER_V1]);
     trailer_at(buf, at, ORIGIN_TRAILER_V1).map(|(origin, _)| origin)
 }
 

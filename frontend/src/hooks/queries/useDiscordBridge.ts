@@ -100,15 +100,18 @@ export function useApplyDiscordBridge(groupId: string) {
   });
 }
 
+/** After the link is gone: drop its preview and re-read the status. */
+function forgetLink(queryClient: ReturnType<typeof useQueryClient>, groupId: string): void {
+  queryClient.removeQueries({ queryKey: discordBridgeQueryKeys.preview(groupId) });
+  void queryClient.invalidateQueries({ queryKey: discordBridgeQueryKeys.status(groupId) });
+}
+
 /** Stop forwarding: the bot leaves the Discord server. */
 export function useUnlinkDiscordBridge(groupId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => invoke<null>("discord_bridge_unlink", { groupId }),
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: discordBridgeQueryKeys.preview(groupId) });
-      queryClient.invalidateQueries({ queryKey: discordBridgeQueryKeys.status(groupId) });
-    },
+    onSuccess: () => forgetLink(queryClient, groupId),
   });
 }
 
@@ -117,9 +120,6 @@ export function useResetDiscordBridge(groupId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => invoke<null>("discord_bridge_reset", { groupId }),
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: discordBridgeQueryKeys.preview(groupId) });
-      queryClient.invalidateQueries({ queryKey: discordBridgeQueryKeys.status(groupId) });
-    },
+    onSuccess: () => forgetLink(queryClient, groupId),
   });
 }

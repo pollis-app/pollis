@@ -122,6 +122,12 @@ export function useApplyDiscordBridge(groupId: string | null) {
   });
 }
 
+/** After the link is gone: drop its preview and re-read the status. */
+function forgetLink(queryClient: ReturnType<typeof useQueryClient>, groupId: string | null): void {
+  queryClient.removeQueries({ queryKey: discordBridgeQueryKeys.preview(groupId) });
+  void queryClient.invalidateQueries({ queryKey: discordBridgeQueryKeys.status(groupId) });
+}
+
 /** Stop forwarding: the bot leaves the Discord server. */
 export function useUnlinkDiscordBridge(groupId: string | null) {
   const queryClient = useQueryClient();
@@ -129,10 +135,7 @@ export function useUnlinkDiscordBridge(groupId: string | null) {
     // Tactile feedback (#1286): lib/queryClient.ts plays it.
     meta: { haptic: { success: "destructive" } },
     mutationFn: async () => await invoke<null>("discord_bridge_unlink", { groupId }),
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: discordBridgeQueryKeys.preview(groupId) });
-      void queryClient.invalidateQueries({ queryKey: discordBridgeQueryKeys.status(groupId) });
-    },
+    onSuccess: () => forgetLink(queryClient, groupId),
   });
 }
 
@@ -143,9 +146,6 @@ export function useResetDiscordBridge(groupId: string | null) {
     // Tactile feedback (#1286): lib/queryClient.ts plays it.
     meta: { haptic: { success: "toggle" } },
     mutationFn: async () => await invoke<null>("discord_bridge_reset", { groupId }),
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: discordBridgeQueryKeys.preview(groupId) });
-      void queryClient.invalidateQueries({ queryKey: discordBridgeQueryKeys.status(groupId) });
-    },
+    onSuccess: () => forgetLink(queryClient, groupId),
   });
 }
