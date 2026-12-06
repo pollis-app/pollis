@@ -1,0 +1,108 @@
+# Deploy the Discord relay Worker (#1180) — dev or prod, manual only.
+#
+# Doppler stays the source of truth: this copies the relay's two secrets from
+# the environment's Doppler config into the account Secrets Store, then runs
+# `wrangler deploy` against that environment's own config (dev and prod are
+# separate configs, so a dev deploy cannot touch prod) and checks /v1/health.
+# Reuses the delivery-{dev,prod} GitHub environments: their DOPPLER_TOKEN is
+# scoped to the matching Doppler config and their CLOUDFLARE_API_TOKEN deploys
+# Workers on the Pollis account.
+name: Deploy Discord relay
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which relay to deploy
+        type: choice
+        options: [dev, prod]
+        required: true
+      ref:
+        description: Git ref to deploy (branch, tag, or SHA)
+        required: false
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discord-relay-deploy-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: delivery-${{ inputs.target }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      STORE_ID: ${{ vars.SECRETS_STORE_ID }}
+      DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+      TARGET: ${{ inputs.target }}
+    steps:
+      - name: Checkout ${{ inputs.ref }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install relay toolchain
+        run: pnpm install --filter pollis-discord-relay
+
+      - name: Install Doppler CLI
+        uses: dopplerhq/cli-action@4819d808ab99e5cde19a0637a16536a4038fad73 # v4.0.1
+
+      - name: Typecheck and test
+        working-directory: pollis-discord-relay
+        run: pnpm typecheck && pnpm test
+
+      # The relay reads DISCORD_RELAY_{DEV,PROD}_{BOT_TOKEN,CLIENT_SECRET} from
+      # the Secrets Store; Doppler holds them under the same names. A key unset
+      # in Doppler is skipped, so it never blanks an existing store entry.
+      - name: Sync secrets Doppler -> Secrets Store
+        working-directory: pollis-discord-relay
+        run: |
+          set -euo pipefail
+          prefix="DISCORD_RELAY_${TARGET^^}_"
+          existing="$(curl -fsS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/secrets_store/stores/${STORE_ID}/secrets?per_page=100")"
+          for key in BOT_TOKEN CLIENT_SECRET; do
+            name="${prefix}${key}"
+            value="$(doppler secrets get "$name" --plain 2>/dev/null || true)"
+            if [ -z "$value" ]; then echo "skip $name (unset in Doppler)"; continue; fi
+            echo "::add-mask::$value"
+            sid="$(printf '%s' "$existing" | jq -r --arg n "$name" 'first(.result[]? | select(.name==$n) | .id) // empty')"
+            if [ -n "$sid" ]; then
+              pnpm exec wrangler secrets-store secret update "$STORE_ID" \
+                --secret-id "$sid" --value "$value" --scopes workers --remote >/dev/null
+              echo "updated $name"
+            else
+              pnpm exec wrangler secrets-store secret create "$STORE_ID" \
+                --name "$name" --value "$value" --scopes workers --remote >/dev/null
+              echo "created $name"
+            fi
+          done
+
+      - name: Deploy (wrangler)
+        working-directory: pollis-discord-relay
+        run: pnpm exec wrangler deploy -c "wrangler.${TARGET}.jsonc"
+
+      # 200 only once the real Discord application id is configured; until then
+      # the apps keep "Bring in a Discord server" hidden.
+      - name: Verify /v1/health
+        run: |
+          host="discord-relay.pollis.com"
+          [ "$TARGET" = dev ] && host="discord-relay-dev.pollis.com"
+          for i in $(seq 1 30); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "https://${host}/v1/health" || true)"
+            echo "attempt $i: $code"
+            [ "$code" = 200 ] && exit 0
+            sleep 10
+          done
+          echo "::error::https://${host}/v1/health did not answer 200"
+          exit 1
