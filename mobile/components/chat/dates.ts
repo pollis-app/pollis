@@ -55,7 +55,7 @@ export function timeLabel(ts: number): string {
 }
 
 // The date and time, for a forwarded message sent on another day than it was posted (#1180).
-export function dateTimeLabel(ts: number): string {
+function dateTimeLabel(ts: number): string {
   return format("dayMonthTime", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(ts);
 }
 

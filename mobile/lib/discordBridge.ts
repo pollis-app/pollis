@@ -6,13 +6,13 @@
  */
 
 /** The group's Discord bridge bot (the approved App named "discord-bridge") and the channels it reads. */
-export interface DiscordBridgeBot {
+interface DiscordBridgeBot {
   userId: string;
   username: string;
   channels: { id: string; name: string }[];
 }
 
-export type DiscordLinkState = "waiting_for_bot" | "ready_to_authorize" | "configured";
+type DiscordLinkState = "waiting_for_bot" | "ready_to_authorize" | "configured";
 
 /** The link this device started for the group. */
 export interface DiscordLinkSession {

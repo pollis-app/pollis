@@ -11,6 +11,7 @@ import {
   autoOpenKey,
   backfillToForm,
   canApply,
+  dateInputValue,
   discordErrorKind,
   discordSetupStep,
   formToBackfill,
@@ -18,6 +19,7 @@ import {
   initialSelection,
   isMessageWake,
   needsStartOver,
+  parseDateInput,
   shouldAutoOpen,
   toggleSelection,
   type DiscordLinkSession,
@@ -101,4 +103,12 @@ test("the Discord core errors are worded in every catalogue", () => {
   for (const code of ["discord_bridge_no_bot", "discord_relay_unreachable", "discord_link_expired", "discord_link_not_found"]) {
     assert.ok(coreErrors.includes(`case "${code}":`), code);
   }
+});
+
+test("a history date reads and writes as YYYY-MM-DD in local time", () => {
+  const ms = parseDateInput("2024-02-29");
+  assert.ok(ms !== null);
+  assert.equal(dateInputValue(ms), "2024-02-29");
+  assert.equal(parseDateInput("2023-02-29"), null);
+  assert.equal(parseDateInput("29/02/2024"), null);
 });

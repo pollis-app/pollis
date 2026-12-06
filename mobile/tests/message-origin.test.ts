@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { buildChatItems } from "../lib/chatItems.ts";
-import { forwardedAuthorName, displayTime, type MessageOrigin } from "../lib/messageOrigin.ts";
+import { forwardedAuthorName, displayAuthorKey, displayTime, type MessageOrigin } from "../lib/messageOrigin.ts";
 import { transformMessage } from "../hooks/queries/messageRows.ts";
 import type { RawChannelMessage } from "../hooks/queries/useMessages";
 
@@ -93,4 +93,10 @@ test("a forwarded run breaks when the source times are far apart", () => {
     ]),
     [false, false],
   );
+});
+
+test("rows group by the author they show: the Discord author, else the sender", () => {
+  const origin = { source: "discord", author_id: "7", author_name: "A", author_is_bot: false, message_id: "1", sent_at: 0 } as MessageOrigin;
+  assert.equal(displayAuthorKey({ sender_id: "bot", origin } as never), "discord:7");
+  assert.equal(displayAuthorKey({ sender_id: "alice", origin: null } as never), "alice");
 });
