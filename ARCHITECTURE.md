@@ -21,7 +21,7 @@ For deeper, file-anchored documentation see `.codesight/wiki/index.md`. For the 
 | Real-time signalling + voice | LiveKit (Rust crate). The client holds no LiveKit API key (#393/#506) — room tokens are minted by the Delivery Service |
 | Audio capture | `cpal` mic → optional RNNoise → WebRTC APM (AGC2 + NS + HPF + AEC) → LiveKit publish (all in Rust — the renderer never touches media) |
 | Packaging + auto-update | Tauri bundler (DMG + app, NSIS, AppImage + deb + rpm) and the Tauri updater plugin reading `update-{{bundle_type}}.json` manifests from `cdn.pollis.com`; OS code signature (Apple Developer ID + notarization, Azure Trusted Signing) is the trust root |
-| Secrets | Doppler → GitHub Actions; local dev uses `.env.development` |
+| Secrets | Doppler `prd_prod` (source of truth) → `prd_ci` references → GitHub repo secrets; deploy jobs read Doppler directly; Workers read the Cloudflare Secrets Store. Map: `docs/deployments.md` → "Secrets: where each one lives". Local dev uses `.env.development` |
 
 The marketing site under `website/` is static HTML on Cloudflare Pages and is not part of the desktop app.
 

@@ -170,7 +170,7 @@ stop someone moving the tag that fires it.
 - **From:** `mobile/` + `pollis-core/` (uniffi) — the same app as the Play listing, for people who will not use Google Play.
 - **Pipeline:** `.github/workflows/mobile-apk-release.yml` — a `mobile-v<version>` tag push (the tag must equal `mobile/package.json` `version`), or `workflow_dispatch` (on a branch: a dry run that builds, runs every check and uploads the APK as a run artifact only; on a `mobile-v*` tag ref: re-publishes). **Independent of the desktop release**: `mobile-v*` cannot match the desktop/CLI `v*` glob, and this workflow triggers on nothing else, so neither ever fires the other; mobile and desktop do not version together. `build` job: release-profile 3-ABI `ubrn build android`, `expo prebuild`, `gradlew :app:assembleRelease` with `POLLIS_OTA=production` (a prod build: it takes signed OTA updates, and fails without the OTA certificate — #1250), `POLLIS_RELEASE_KEY=sideload` (the `withReleaseSigning` plugin's no-fallback key) and `POLLIS_ABI_SPLITS=true` (`withAbiSplits`: one APK per ABI — a universal APK measured ~210-261 MB against ~90 MB for the arm64-v8a split, because native libs ship uncompressed), then refuses to continue unless every APK has exactly its own ABI's native libs and `apksigner` shows one v2 signer whose cert SHA-256 equals `mobile/store/android-sideload-cert.sha256` (also shown on `website/android.html` — the job checks they agree), `aapt2` shows `com.pollis.mobile` at the `package.json` version and the `app.config.js` versionCode and not debuggable, and the raw Hermes bundle bytes name `api.pollis.com` and never `api-dev.pollis.com`, and the embedded `assets/app.config` says `extra.installChannel: "sideload"` (#1443: Account → App → Update opens pollis.com/android), and every APK's baked runtime version (`assets/fingerprint`) equals a Gradle-free `fingerprint:generate` — the OTA job's value — or no OTA would reach it (#1429). `publish` job (tag only, `contents: write` + the R2 key, step-scoped): uploads to R2, re-downloads both CDN URLs and `latest.json` and compares hashes, then a GitHub Release (`make_latest: false`, so the repo's "Latest" stays the desktop).
 - **Ships to:** `cdn.pollis.com/releases/android/v<version>/pollis-v<version>-android-<abi>.apk` for `arm64-v8a` / `armeabi-v7a` / `x86_64` (each + `.sha256`, plus `pollis-android-signing-cert.sha256`), stable aliases `releases/android/latest/pollis-latest-android-<abi>.apk`, and the manifest `releases/android/latest.json` (`version`, `version_code`, `signing_cert_sha256`, `pub_date`, `apks.<abi>.{url,sha256,size}`) that `website/android.html` reads. GitHub Releases is the permanent archive. R2, not Pages, because Cloudflare Pages caps a file at 25 MiB. The desktop prune only matches `releases/v[0-9]*/`, so it never touches `releases/android/`; there is no android prune (one APK per mobile release is negligible storage).
-- **Signing:** a dedicated sideload key (`pollis-sideload`, RSA-4096), **not** the Play upload key. Doppler `prd_prod` → repo Actions secrets: `POLLIS_SIDELOAD_KEYSTORE_B64`, `POLLIS_SIDELOAD_STORE_PASSWORD`, `POLLIS_SIDELOAD_KEY_ALIAS`, `POLLIS_SIDELOAD_KEY_PASSWORD`. Because Play re-signs with Google's key, Play and sideload installs cannot update each other — `website/android.html` says so, along with "updates are manual" (the app has no update check). Details: `mobile/CLAUDE.md` → "Android sideload APK".
+- **Signing:** a dedicated sideload key (`pollis-sideload`, RSA-4096), **not** the Play upload key. Doppler `prd_prod` → `prd_ci` → repo Actions secrets: `POLLIS_SIDELOAD_KEYSTORE_B64`, `POLLIS_SIDELOAD_STORE_PASSWORD`, `POLLIS_SIDELOAD_KEY_ALIAS`, `POLLIS_SIDELOAD_KEY_PASSWORD`. Because Play re-signs with Google's key, Play and sideload installs cannot update each other — `website/android.html` says so, along with "updates are manual" (the app has no update check). Details: `mobile/CLAUDE.md` → "Android sideload APK".
 - **Not yet in the transparency / provenance machinery.** Desktop installers get a binaries-tree leaf, SLSA provenance, cosign signatures and an SBOM; the APK gets the pinned signing certificate and a published SHA-256 only. Bringing it in is a follow-up, not a small addition: `scripts/attest-binaries.sh`, the BinaryRecord leaf and `pollis-verify release` all assume the desktop platform set and the `v*` tag namespace, and an APK cannot rebuild bit-for-bit without the signing key (a rebuilder would have to compare the unsigned payload, as #750 does for macOS/Windows).
 
 ### 6. Mobile OTA updates (api.pollis.com/updates/)
@@ -309,7 +309,7 @@ stop someone moving the tag that fires it.
 A Cloudflare Worker with four SQLite-backed Durable Objects (`Installation`, `Guild`, `DiscordApi`, `Gateway`), separate from the DS: own configs (`wrangler.dev.jsonc` = `pollis-discord-relay-dev` on `discord-relay-dev.pollis.com`; `wrangler.prod.jsonc` = `pollis-discord-relay` on `discord-relay.pollis.com`), no Turso or R2 binding, Workers Logs and Logpush off, no client IP or header recorded. It holds the official Discord application's bot token and OAuth secret, passes Discord reads to the group-run Discord bridge App, and never sees Pollis content. A cron (`*/5 * * * *`) keeps the Gateway connection up. **Not deployed yet and no workflow**; first deploy needs Dan's approval of the plan and cost. By hand:
 
 1. Dan creates the Discord application for the environment: bot permissions `66560` (View Channels + Read Message History), Message Content intent on, Server Members off, Public Bot on, Requires OAuth2 Code Grant on, redirect URL `https://discord-relay[-dev].pollis.com/oauth/callback`.
-2. Doppler: the bot token and client secret, synced into the account Secrets Store as `DISCORD_RELAY_DEV_BOT_TOKEN` / `DISCORD_RELAY_DEV_CLIENT_SECRET` (`_PROD_` for prod).
+2. Doppler `prd_prod` (or the dev config): the bot token and client secret, **not** added to `prd_ci` (no workflow reads them from GitHub), copied into the account Secrets Store as `DISCORD_RELAY_DEV_BOT_TOKEN` / `DISCORD_RELAY_DEV_CLIENT_SECRET` (`_PROD_` for prod).
 3. Replace `__DISCORD_CLIENT_ID__` in the config with the application id (public).
 4. `cd pollis-discord-relay && pnpm typecheck && pnpm test && pnpm deploy:dev`; the first deploy applies migration `v1` and attaches the custom domain.
 5. Verify: `GET https://discord-relay-dev.pollis.com/v1/health` answers 200 (until it does, the apps hide "Bring in a Discord server"), `POST …/v1/installations` answers 201, and the Gateway object reports phase `ready`.
@@ -323,6 +323,25 @@ Rollback: `wrangler rollback -c <config>`. Never delete the Durable Object class
 - **Runs at:** static files on Cloudflare R2 → **verify.pollis.com**.
 
 ---
+
+## Secrets: where each one lives
+
+Doppler project `pollis` is the source of truth. Nothing is edited anywhere else; every other place below is a copy or a reference.
+
+| Where | What reads it | How it gets there |
+|---|---|---|
+| Doppler `prd_prod` (prod), `dev_personal` (dev) | Everything, ultimately. Local scripts: `doppler run -p pollis -c prd_prod -- …` or `doppler secrets get NAME -p pollis -c prd_prod --plain` | Added by hand (Dan) |
+| Doppler `prd_ci` | Nothing directly; it is the config Doppler syncs to GitHub | One entry per secret a workflow reads as `secrets.NAME`, each a reference `${pollis.prd_prod.NAME}`, so the value lives in `prd_prod` only. Branch of `prd`, so it also inherits the few keys set on the `prd` root |
+| GitHub **repo** secrets | Workflows, `${{ secrets.NAME }}` | Doppler's GitHub sync from `prd_ci` (it was `prd_prod` until 2026-12-06, which hit GitHub's 100-secret limit) |
+| GitHub **environment** secrets (`delivery-prod`, `delivery-dev`, `ota-signing`, `npm-publish`, …) | Jobs that declare `environment:` | Set by hand in the repo settings. Includes `DOPPLER_TOKEN` (a service token scoped to `prd_prod` / the dev config) and `CLOUDFLARE_API_TOKEN` |
+| Cloudflare Secrets Store (Pollis account) | Workers: the DS (`DS_PROD_*` / `DS_DEV_*`), the Discord relay (`DISCORD_RELAY_*`) | The DS deploy copies its keys from Doppler with `sync-ds-secrets.sh`, using the environment's `DOPPLER_TOKEN` |
+
+Adding a secret:
+- **A workflow reads it as `secrets.NAME`:** add it to `prd_prod`, then add `NAME` = `${pollis.prd_prod.NAME}` to `prd_ci`. Without the `prd_ci` entry it never reaches GitHub.
+- **A DS deploy job reads it from Doppler:** add it to `prd_prod` (and the dev config) and to `KEYS` in `.github/scripts/sync-ds-secrets.sh`. Not in `prd_ci`.
+- **Local scripts or EAS only:** `prd_prod` only.
+
+GitHub allows 100 repo secrets; `prd_ci` holds about 45. Check before adding many: `gh secret list | wc -l`.
 
 ## Managed data / storage
 

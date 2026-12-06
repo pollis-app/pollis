@@ -16,7 +16,7 @@ cd mobile && pnpm install --ignore-workspace && pnpm typecheck && pnpm test   # 
 mobile/scripts/maestro-run.sh <gate|all|area <ref>|flow…> [ios] [ipad] [android]  # mobile e2e, devices in parallel (Release build vs dev DS; see mobile/.maestro/README.md)
 ```
 
-Secrets: Doppler → GH Actions; locally `.env.development` (scripts source it automatically; see `docs/run-it-yourself.md`).
+Secrets: Doppler `pollis`/`prd_prod` is the source of truth; GitHub repo secrets sync from `prd_ci` (references into `prd_prod`, only what workflows read), never from `prd_prod`. Where each kind of secret lives and how to add one: `docs/deployments.md` → "Secrets: where each one lives". Locally `.env.development` (scripts source it automatically; see `docs/run-it-yourself.md`).
 
 ## Architecture
 

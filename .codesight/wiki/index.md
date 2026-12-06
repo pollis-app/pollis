@@ -47,4 +47,4 @@ Start here. Navigate to the article you need.
 | Media | LiveKit (Rust crate) | `pollis-core/src/commands/voice/`, `livekit/` |
 | Storage | Cloudflare R2 | `pollis-core/src/commands/r2.rs` |
 | Auth | Email OTP + device keystore (OS keychain, else machine-bound encrypted file) | `pollis-core/src/commands/auth.rs`, `pollis-core/src/keystore.rs` |
-| Secrets | Doppler → GitHub Actions | `.env.development` for local dev |
+| Secrets | Doppler `prd_prod` → `prd_ci` → GitHub Actions (see `docs/deployments.md` → "Secrets: where each one lives") | `.env.development` for local dev |
