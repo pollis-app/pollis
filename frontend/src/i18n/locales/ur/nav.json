@@ -66,7 +66,8 @@
     "settings": "ترتیبات",
     "securityEvents": "سیکیورٹی واقعات",
     "copyHistory": "پیغامات کی تاریخ کاپی کریں",
-    "historyRequest": "تاریخ کی درخواست"
+    "historyRequest": "تاریخ کی درخواست",
+    "discord": "Discord سرور"
   },
   "statusBar": {
     "groupsUnread_one": "گروپ کے غیر پڑھے پیغامات: {{count}}",

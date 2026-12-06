@@ -57,6 +57,8 @@ interface MockMessage {
   edit_state?: 'pending' | 'failed';
   /** The sender's link preview (#1987), as the core reads it from the trailer. */
   link_preview?: Record<string, unknown> | null;
+  /** A forwarded message's source author (#1180), as the core reads it from the origin trailer. */
+  origin?: Record<string, unknown> | null;
   /** Deleted for everyone: a tombstone with no text. */
   deleted_at?: string;
 }
@@ -302,7 +304,48 @@ interface MockGroupAlias {
   avatar_url: string | null;
 }
 
+/** #1180: this device's Discord link for one group, as `discord_bridge_status` returns it. */
+interface MockDiscordSession {
+  state: 'waiting_for_bot' | 'ready_to_authorize' | 'configured';
+  channelId: string;
+  commandMessageId: string;
+  linkId: string | null;
+  authorizeUrl: string | null;
+  guildName: string | null;
+  startedAt: string;
+}
+
+/**
+ * #1180: one group's Discord bridge: its bridge bot (null = none installed), this device's link,
+ * the relay's view of the linked server, and what the page asked for (`e2e/discord-setup.spec.ts`).
+ * `__discordBotAnswers(groupId)` plays the bot's answer to the setup command.
+ */
+interface MockDiscordBridge {
+  bot: { userId: string; username: string; channels: { id: string; name: string }[] } | null;
+  session: MockDiscordSession | null;
+  relay: {
+    /** `expired` is the mock's own: the core then refuses with `discord_link_expired`. */
+    status: 'pending' | 'linked' | 'configured' | 'expired';
+    guild: { id: string; name: string } | null;
+    channels: {
+      discordChannelId: string;
+      name: string;
+      category: string | null;
+      privateOnDiscord: boolean;
+      pollisChannelId: string | null;
+      selected: boolean;
+    }[];
+    backfill: unknown;
+  };
+  begins: string[];
+  applies: unknown[];
+  unlinks: number;
+  resets: number;
+}
+
 interface MockStore {
+  /** #1180: each group's Discord bridge, by group id. */
+  discordBridge: Record<string, MockDiscordBridge>;
   /** #1182: every bot, with its hosts; its member row lives in `groupMembers`. */
   bots: MockBot[];
   /** #2005: each bot's App, by bot user id. */
@@ -469,6 +512,7 @@ const PRIMARY_HOOKS = [
   '__tauriSetLatency',
   '__tauriInvokeLog',
   '__emitRealtimeEvent',
+  '__discordBotAnswers',
   '__historyTransferStep',
 ] as const;
 const primaryInvoke = (window as any).__tauriMockInvoke as
@@ -496,6 +540,7 @@ function readPreferences(raw: unknown): Record<string, unknown> {
 }
 
 const store: MockStore = {
+  discordBridge: (preload.discordBridge as Record<string, MockDiscordBridge> | undefined) ?? {},
   bots: (preload.bots as MockBot[] | undefined) ?? [],
   botApps: (preload.botApps as Record<string, MockBotApp> | undefined) ?? {},
   groupCommands: (preload.groupCommands as Record<string, unknown[]> | undefined) ?? {},
@@ -768,6 +813,27 @@ function findBotMock(botUserId: string): MockBot {
     throw `bot not found: ${botUserId}`;
   }
   return bot;
+}
+
+/** #1180: a group's Discord bridge, created empty (no bridge bot) on first use. */
+function discordBridgeMock(groupId: string): MockDiscordBridge {
+  return (store.discordBridge[groupId] ??= {
+    bot: null,
+    session: null,
+    relay: { status: 'pending', guild: null, channels: [], backfill: null },
+    begins: [],
+    applies: [],
+    unlinks: 0,
+    resets: 0,
+  });
+}
+
+/** #1180: the core's refusal when this device has no link for the group. */
+function requireDiscordSessionMock(bridge: MockDiscordBridge): MockDiscordSession {
+  if (!bridge.session) {
+    throw 'core_error:discord_link_not_found: no Discord link from this device';
+  }
+  return bridge.session;
 }
 
 /** Bots are managed by the group's admins only. */
@@ -1846,6 +1912,99 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       store.groupMembers[bot.groupId] = (store.groupMembers[bot.groupId] ?? []).filter(
         (m) => m.user_id !== botUserId,
       );
+      return null;
+    }
+
+    // Discord forwarding (#1180): the setup page's commands, with the core's coded refusals.
+    case 'discord_bridge_status':
+    case 'discord_bridge_begin':
+    case 'discord_bridge_preview':
+    case 'discord_bridge_apply':
+    case 'discord_bridge_unlink':
+    case 'discord_bridge_reset': {
+      const { groupId } = args as { groupId: string };
+      try {
+        requireAdminMock(groupId);
+      } catch {
+        throw 'core_error:group_admin_only: only group admins can set up Discord forwarding';
+      }
+      const bridge = discordBridgeMock(groupId);
+      if (command === 'discord_bridge_status') {
+        return { bot: bridge.bot ? { ...bridge.bot } : null, session: bridge.session ? { ...bridge.session } : null };
+      }
+      if (command === 'discord_bridge_reset') {
+        bridge.resets += 1;
+        bridge.session = null;
+        return null;
+      }
+      if (!bridge.bot) {
+        throw 'core_error:discord_bridge_no_bot: this group has no Discord bridge bot';
+      }
+      if (command === 'discord_bridge_begin') {
+        const { channelId } = args as { channelId: string };
+        bridge.begins.push(channelId);
+        bridge.session = {
+          state: 'waiting_for_bot',
+          channelId,
+          commandMessageId: `m_discord_cmd_${bridge.begins.length}`,
+          linkId: null,
+          authorizeUrl: null,
+          guildName: null,
+          startedAt: nowIso(),
+        };
+        return { ...bridge.session };
+      }
+      const session = requireDiscordSessionMock(bridge);
+      // A spec sets `expired`: the relay forgot the pending link (its 15 minutes passed).
+      if (bridge.relay.status === 'expired') {
+        throw 'core_error:discord_link_expired: the Discord link expired';
+      }
+      if (command === 'discord_bridge_preview') {
+        if (session.state === 'waiting_for_bot') {
+          return { status: 'pending', guild: null, channels: [], backfill: null };
+        }
+        return JSON.parse(JSON.stringify(bridge.relay));
+      }
+      if (command === 'discord_bridge_apply') {
+        const { input } = args as { input: { channels: string[]; backfill: unknown } };
+        if (bridge.relay.status === 'pending') {
+          throw 'core_error:discord_link_not_found: the Discord server is not linked yet';
+        }
+        bridge.applies.push(JSON.parse(JSON.stringify(input)));
+        const channels = (store.channels[groupId] ??= []);
+        let created = 0;
+        const mapped: { discordChannelId: string; pollisChannelId: string; name: string }[] = [];
+        for (const c of bridge.relay.channels) {
+          c.selected = input.channels.includes(c.discordChannelId);
+          if (!c.selected) {
+            continue;
+          }
+          if (!c.pollisChannelId) {
+            const existing = channels.find((ch: { name: string }) => ch.name === c.name);
+            if (existing) {
+              c.pollisChannelId = existing.id;
+            } else {
+              c.pollisChannelId = `c_discord_${c.discordChannelId}`;
+              channels.push({ id: c.pollisChannelId, group_id: groupId, name: c.name });
+              created += 1;
+            }
+          }
+          mapped.push({ discordChannelId: c.discordChannelId, pollisChannelId: c.pollisChannelId, name: c.name });
+        }
+        bridge.relay.status = 'configured';
+        bridge.relay.backfill = input.backfill;
+        session.state = 'configured';
+        session.guildName = bridge.relay.guild?.name ?? null;
+        return { categoriesCreated: 0, channelsCreated: created, mapped, failures: [] };
+      }
+      // discord_bridge_unlink: the bot leaves the server; the relay forgets the link.
+      bridge.unlinks += 1;
+      bridge.session = null;
+      bridge.relay.status = 'pending';
+      for (const c of bridge.relay.channels) {
+        c.selected = false;
+      }
+      bridge.relay.backfill = null;
       return null;
     }
 
@@ -3385,6 +3544,37 @@ const openChannels: Channel<unknown>[] = [];
   }
   live.onmessage?.(event);
   return 1;
+};
+
+/**
+ * #1180: the bridge bot answers the setup command. Its reply lands in the command's channel and
+ * the realtime wake announces it, as the DS would; the page learns of it only through that wake.
+ */
+(window as any).__discordBotAnswers = (groupId: string, authorizeUrl = 'https://discord.com/oauth2/authorize?client_id=mock&state=lnk_mock') => {
+  const bridge = discordBridgeMock(groupId);
+  const session = bridge.session;
+  if (!session || !bridge.bot) {
+    return false;
+  }
+  session.state = 'ready_to_authorize';
+  session.linkId = 'lnk_mock';
+  session.authorizeUrl = authorizeUrl;
+  const reply: MockMessage = {
+    id: `m_discord_reply_${Date.now()}`,
+    conversation_id: session.channelId,
+    sender_id: bridge.bot.userId,
+    sender_username: bridge.bot.username,
+    content: `Add me to your Discord server: ${authorizeUrl}`,
+    sent_at: nowIso(),
+  } as MockMessage;
+  (store.messages[session.channelId] ??= []).push(reply);
+  (window as any).__emitRealtimeEvent({
+    type: 'new_message',
+    channel_id: session.channelId,
+    conversation_id: null,
+    sender_id: bridge.bot.userId,
+  });
+  return true;
 };
 
 /** #1735: the open `run_history_transfer` calls, by transfer. */

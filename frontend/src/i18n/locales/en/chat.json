@@ -145,6 +145,12 @@
     "loadDescription": "Load media from {{url}}. This contacts that site directly and reveals your IP address to it.",
     "openLabel": "Open {{url}}"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "Forwarded from Discord by {{bot}} · {{time}}",
+    "handle": "@{{username}} on Discord"
+  },
   "linkPreview": {
     "loading": "Loading preview…",
     "remove": "Remove link preview"

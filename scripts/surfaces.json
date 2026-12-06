@@ -151,6 +151,14 @@
         "claims"
       ]
     },
+    "docs/bots/discord-bridge": {
+      "kind": "doc",
+      "about": "Bots: the Discord bridge (forwarding a Discord server into a group; setup, who sees what, backfill speed and visibility, what is not forwarded yet); opened from the desktop and mobile setup page's 'How Discord forwarding works'",
+      "source": "docs/bots/discord-bridge.md",
+      "checked_by": [
+        "claims"
+      ]
+    },
     "docs/bots/self-hosting": {
       "kind": "doc",
       "about": "Bots self-hosting: install, pair and run pollis-bot (source for website/bots-self-hosting.html)",

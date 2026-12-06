@@ -171,6 +171,12 @@
     "loadDescription": "Загрузить медиа с {{url}}. Это прямое обращение к тому сайту, и он увидит ваш IP-адрес.",
     "openLabel": "Открыть {{url}}"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "Переслано из Discord ботом {{bot}} · {{time}}",
+    "handle": "@{{username}} в Discord"
+  },
   "linkPreview": {
     "loading": "Загрузка предпросмотра…",
     "remove": "Убрать предпросмотр ссылки"

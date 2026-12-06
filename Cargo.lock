@@ -6929,6 +6929,7 @@ dependencies = [
  "openmls",
  "openmls_traits",
  "pollis-api",
+ "pollis-app-host",
  "pollis-app-manifest",
  "pollis-bot",
  "pollis-capture-proto",

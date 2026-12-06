@@ -271,6 +271,22 @@ function GroupSettings() {
                     : undefined
                 }
               />
+              {/* Discord forwarding (#1180): the bridge bot's setup, beside Bots. */}
+              <ListRow
+                testID="row-group-discord"
+                glyph={<Icon.thread size={20} color={semantic.dim} />}
+                name={t("channels:group.discord")}
+                sub={t("channels:discord.rowSub")}
+                chevron
+                onPress={() =>
+                  id
+                    ? router.push({
+                        pathname: "/group/discord",
+                        params: { groupId: id },
+                      })
+                    : undefined
+                }
+              />
             </Group>
           </>
         ) : null}

@@ -66,7 +66,8 @@
     "settings": "সেটিংস",
     "securityEvents": "নিরাপত্তা ইভেন্ট",
     "copyHistory": "মেসেজ হিস্ট্রি কপি করুন",
-    "historyRequest": "হিস্ট্রির অনুরোধ"
+    "historyRequest": "হিস্ট্রির অনুরোধ",
+    "discord": "Discord সার্ভার"
   },
   "statusBar": {
     "groupsUnread_one": "গ্রুপের অপঠিত মেসেজ: {{count}}",

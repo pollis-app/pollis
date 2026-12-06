@@ -54,7 +54,11 @@
     "botInactive": "Este bot no está activo en este grupo.",
     "imageEmpty": "Ese archivo de imagen está vacío.",
     "imageTooLarge": "Esa imagen es demasiado grande.",
-    "imageUnreadable": "No se pudo leer esa imagen. Prueba con un archivo PNG, JPEG, GIF o WebP."
+    "imageUnreadable": "No se pudo leer esa imagen. Prueba con un archivo PNG, JPEG, GIF o WebP.",
+    "discordBridgeNoBot": "Este grupo no tiene un bot de puente de Discord.",
+    "discordRelayUnreachable": "No se pudo conectar con el relé de Discord de Pollis. Inténtalo de nuevo en un momento.",
+    "discordLinkExpired": "El enlace de Discord caducó. Empieza de nuevo para obtener uno nuevo.",
+    "discordLinkNotFound": "No hay ningún enlace de Discord desde este dispositivo. Empieza de nuevo."
   },
   "server": {
     "invalidCode": "Ese código no es correcto. Revísalo e inténtalo de nuevo.",

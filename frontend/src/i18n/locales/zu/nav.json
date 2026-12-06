@@ -66,7 +66,8 @@
     "settings": "Izilungiselelo",
     "securityEvents": "Izehlakalo Zokuphepha",
     "copyHistory": "Kopisha Umlando Wemilayezo",
-    "historyRequest": "Isicelo Somlando"
+    "historyRequest": "Isicelo Somlando",
+    "discord": "Iseva ye-Discord"
   },
   "statusBar": {
     "groupsUnread_one": "Imilayezo yamaqembu engafundiwe: {{count}}",

@@ -145,6 +145,12 @@
     "loadDescription": "{{url}} থেকে মিডিয়া লোড করুন। এতে ওই সাইটের সাথে সরাসরি যোগাযোগ হবে এবং সাইটটি আপনার IP ঠিকানা জেনে যাবে।",
     "openLabel": "{{url}} খুলুন"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "{{bot}} Discord থেকে ফরোয়ার্ড করেছে · {{time}}",
+    "handle": "Discord-এ @{{username}}"
+  },
   "linkPreview": {
     "loading": "প্রিভিউ লোড হচ্ছে…",
     "remove": "লিংক প্রিভিউ সরান"

@@ -178,6 +178,9 @@ ulid = "1"
 # a headless (`--no-default-features`) flows build links no LiveKit through it.
 pollis-bot = { path = "../pollis-bot", default-features = false }
 pollis-app-manifest = { path = "../pollis-app-manifest" }
+# tests/flows/discord_bridge.rs answers the Discord bridge App's `http-fetch` from a
+# loopback relay (#1180); the request and response types are the App host's.
+pollis-app-host = { path = "../pollis-app-host" }
 async-trait = "0.1"
 # Used directly by the flows harness (tests/flows/harness.rs) for in-process MLS
 # state simulation. Production lib code reaches MLS through pollis-core.

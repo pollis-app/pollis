@@ -1,4 +1,6 @@
 import type { CheckReason } from "../utils/checkReason";
+import type { MessageOrigin } from "../utils/messageOrigin";
+export type { MessageOrigin } from "../utils/messageOrigin";
 import type { ParticipantAudio, ParticipantVideo } from './voice-state';
 
 // Non-null when a package manager owns the binary, so the in-app updater must not run.
@@ -64,6 +66,7 @@ export interface GroupMember {
 
 export * from './bots';
 export * from './botApps';
+export * from './discordBridge';
 
 export interface Channel {
   id: string; // ULID
@@ -119,6 +122,8 @@ export interface Message {
   rejected?: boolean;
   // The sender's link preview (#1987); drawn only for a link in the body (`utils/linkPreview.ts`).
   link_preview?: MessageLinkPreview | null;
+  // A forwarded message (#1180): drawn as its source author, never as the bot that posted it.
+  origin?: MessageOrigin | null;
 }
 
 export interface DMConversation {

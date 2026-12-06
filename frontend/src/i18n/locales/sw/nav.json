@@ -66,7 +66,8 @@
     "settings": "Mipangilio",
     "securityEvents": "Matukio ya usalama",
     "copyHistory": "Nakili historia ya ujumbe",
-    "historyRequest": "Ombi la historia"
+    "historyRequest": "Ombi la historia",
+    "discord": "Seva ya Discord"
   },
   "statusBar": {
     "groupsUnread_one": "Ujumbe wa vikundi ambao haujasomwa: {{count}}",

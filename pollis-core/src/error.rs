@@ -194,6 +194,14 @@ pub enum UserError {
     ImageTooLarge,
     /// An image that cannot be read: unknown or unsupported format, no frames, zero size.
     ImageUnreadable,
+    /// Discord forwarding (#1180): the group runs no Discord bridge App.
+    DiscordBridgeNoBot,
+    /// Discord forwarding: the relay could not be reached or answered with an error.
+    DiscordRelayUnreachable,
+    /// Discord forwarding: the link expired before Discord's step was finished.
+    DiscordLinkExpired,
+    /// Discord forwarding: no link started on this device for this group.
+    DiscordLinkNotFound,
 }
 
 impl UserError {
@@ -244,6 +252,10 @@ impl UserError {
             UserError::ImageEmpty => "image_empty",
             UserError::ImageTooLarge => "image_too_large",
             UserError::ImageUnreadable => "image_unreadable",
+            UserError::DiscordBridgeNoBot => "discord_bridge_no_bot",
+            UserError::DiscordRelayUnreachable => "discord_relay_unreachable",
+            UserError::DiscordLinkExpired => "discord_link_expired",
+            UserError::DiscordLinkNotFound => "discord_link_not_found",
         }
     }
 
@@ -307,6 +319,10 @@ impl UserError {
             UserError::ImageEmpty => "image file is empty",
             UserError::ImageTooLarge => "that image is too large",
             UserError::ImageUnreadable => "could not decode that image",
+            UserError::DiscordBridgeNoBot => "This group has no Discord bridge bot",
+            UserError::DiscordRelayUnreachable => "Couldn't reach the Discord relay. Try again.",
+            UserError::DiscordLinkExpired => "That Discord link expired. Start again.",
+            UserError::DiscordLinkNotFound => "No Discord link was started on this device for this group",
         }
     }
 }
@@ -317,7 +333,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 45] = [
+    const ALL: [UserError; 49] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
@@ -363,6 +379,10 @@ mod user_error_tests {
         UserError::ImageEmpty,
         UserError::ImageTooLarge,
         UserError::ImageUnreadable,
+        UserError::DiscordBridgeNoBot,
+        UserError::DiscordRelayUnreachable,
+        UserError::DiscordLinkExpired,
+        UserError::DiscordLinkNotFound,
     ];
 
     /// The renderer gets the code; the TUI and logs keep the English, unchanged.

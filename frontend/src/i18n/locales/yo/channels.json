@@ -22,7 +22,8 @@
     "bots": "Àwọn bọ́ọ̀tì",
     "leave": "Kúrò nínú ẹgbẹ́",
     "joinVoiceChat": "Darapọ̀ mọ́ ìjíròrò ohùn",
-    "inCall_other": "{{count}} wà lórí ìpè"
+    "inCall_other": "{{count}} wà lórí ìpè",
+    "discord": "Mú olupin Discord wọlé"
   },
   "channel": {
     "fallbackTitle": "Ìkànnì",
@@ -463,5 +464,80 @@
     "renameFailed": "A kò lè yí orúkọ ẹ̀ka náà padà.",
     "deleteFailed": "A kò lè pa ẹ̀ka náà rẹ́.",
     "moveFailed": "A kò lè sún un. Àtòjọ náà ti padà sí bí ó ṣe wà tẹ́lẹ̀."
+  },
+  "discord": {
+    "pageTitle": "Mú olupin Discord wọlé — {{group}}",
+    "rowSub": "Fi àwọn ìfiránṣẹ́ olupin Discord ránṣẹ́ sínú ẹgbẹ́ yìí",
+    "adminOnly": "Àwọn alábòójútó ẹgbẹ́ yìí nìkan ló lè mú olupin Discord wọlé.",
+    "loadFailed": "A kò lè ṣàyẹ̀wò afárá Discord.",
+    "learnMore": "Bí ìfiránṣẹ́ láti Discord ṣe ń ṣiṣẹ́",
+    "channelName": "#{{name}}",
+    "startOver": "Bẹ̀rẹ̀ lákọ̀tun",
+    "startingOver": "Ó ń bẹ̀rẹ̀ lákọ̀tun…",
+    "resetFailed": "A kò lè bẹ̀rẹ̀ lákọ̀tun.",
+    "noBot": {
+      "lead": "Ìfiránṣẹ́ láti Discord ń ṣiṣẹ́ gẹ́gẹ́ bí App Pollis tí ẹgbẹ́ yìí fúnra rẹ̀ ń ṣiṣẹ́, lórí ẹ̀rọ tí ọ̀kan nínú àwọn alábòójútó rẹ̀ ń darí. Kọ́kọ́ fi App afárá Discord kún gẹ́gẹ́ bí bọ́ọ̀tì, lẹ́yìn náà padà wá síbí.",
+      "addBot": "Fi bọ́ọ̀tì kún"
+    },
+    "start": {
+      "leadTitle": "Fi afárá kún olupin Discord rẹ",
+      "lead": "Pollis yóò béèrè lọ́wọ́ bọ́ọ̀tì afárá fún líǹkì sí ojú-ìwé \"Add to server\" ti Discord. Ẹ̀rọ yìí nìkan ló lè parí ètò tí ó bẹ̀rẹ̀.",
+      "channelLabel": "Fi àṣẹ ètò ránṣẹ́ sí",
+      "noChannels": "Bọ́ọ̀tì afárá kò lè ka ìkànnì kankan síbẹ̀. Fún un ní àyè sí ọ̀kan lórí ojú-ìwé rẹ̀, lẹ́yìn náà padà wá.",
+      "openBot": "Ṣí bọ́ọ̀tì afárá",
+      "submit": "Fi kún olupin",
+      "submitting": "Ó ń béèrè lọ́wọ́ bọ́ọ̀tì afárá…",
+      "failed": "A kò lè fi àṣẹ ètò ránṣẹ́."
+    },
+    "waiting": {
+      "leadTitle": "Ó ń béèrè lọ́wọ́ bọ́ọ̀tì afárá…",
+      "lead": "Bọ́ọ̀tì afárá yóò dáhùn nínú {{channel}} nígbà tí ó bá ṣiṣẹ́ lẹ́ẹ̀kan sí i, nígbà gbogbo láàárín ìṣẹ́jú kan. Ojú-ìwé yìí yóò tẹ̀síwájú nígbà náà."
+    },
+    "authorize": {
+      "leadTitle": "Fi bọ́ọ̀tì kún lórí Discord",
+      "lead": "Ojú-ìwé Discord yóò ṣí nínú aṣàwákiri rẹ. Yan olupin rẹ níbẹ̀. Àwọn olupin tí o ní àṣẹ \"Manage Server\" nìkan ló máa hàn.",
+      "openAgain": "Ṣí Discord lẹ́ẹ̀kan sí i",
+      "done": "Mo ti fi kún un"
+    },
+    "preview": {
+      "waitingTitle": "Ó ń dúró de Discord…",
+      "waitingLead": "Parí fífi bọ́ọ̀tì kún lórí ojú-ìwé Discord, lẹ́yìn náà ṣàyẹ̀wò lẹ́ẹ̀kan sí i.",
+      "checkAgain": "Ṣàyẹ̀wò lẹ́ẹ̀kan sí i",
+      "checking": "Ó ń ṣàyẹ̀wò…",
+      "failed": "A kò lè gbé olupin Discord wọlé.",
+      "channelsLead": "Yan àwọn ìkànnì tí o fẹ́ fi ránṣẹ́. Ọ̀kọ̀ọ̀kan yóò lọ sí ìkànnì Pollis tí ó ní orúkọ àti ẹ̀ka kan náà, a ó sì ṣẹ̀dá rẹ̀ bí kò bá sí.",
+      "noCategory": "Kò sí ẹ̀ka",
+      "newChannel": "Ìkànnì tuntun",
+      "privateWarning": "Àdáni ni lórí Discord. Gbogbo ọmọ ẹgbẹ́ Pollis yìí ni yóò rí i.",
+      "noChannels": "Bọ́ọ̀tì náà kò lè ka ìkànnì ọ̀rọ̀ kankan lórí olupin yìí.",
+      "historyLabel": "Ìtàn",
+      "historyAll": "Gbogbo ìtàn",
+      "historySince": "Láti ọjọ́ kan",
+      "historyNone": "Ìfiránṣẹ́ tuntun nìkan",
+      "dateLabel": "Mú àwọn ìfiránṣẹ́ wọlé láti",
+      "visibility": "Bọ́ọ̀tì afárá ló ń fi àwọn ìfiránṣẹ́ tí a mú wọlé láti Discord síta. Bí ìfiránṣẹ́ Pollis èyíkéyìí, àwọn tí ó bá darapọ̀ mọ́ ẹgbẹ́ náà lẹ́yìn kì yóò rí wọn àyàfi tí ẹnìkan bá ṣe ẹ̀dà ìtàn fún wọn.",
+      "speed": "Àwọn ìfiránṣẹ́ àtijọ́ ń wọlé ní nǹkan bí 24 ní ìṣẹ́jú kan (nǹkan bí 34,000 lójúmọ́).",
+      "submit": "Bẹ̀rẹ̀ ìfiránṣẹ́",
+      "saveChanges": "Fi àwọn àyípadà pamọ́",
+      "submitting": "Ó ń bẹ̀rẹ̀…",
+      "saving": "Ó ń fi pamọ́…",
+      "applyFailed": "A kò lè bẹ̀rẹ̀ ìfiránṣẹ́.",
+      "failure": "A kò lè ṣẹ̀dá {{name}}: {{error}}"
+    },
+    "configured": {
+      "leadTitle": "Ó ń fi {{name}} ránṣẹ́",
+      "lead": "Àwọn ìfiránṣẹ́ Discord tuntun yóò hàn níbí láàárín nǹkan bí ìṣẹ́jú kan.",
+      "channelsHeading": "Àwọn ìkànnì tí a ń fi ránṣẹ́",
+      "historyAll": "Ìtàn: gbogbo rẹ̀",
+      "historySince": "Ìtàn: láti {{date}}",
+      "historyNone": "Ìtàn: ìfiránṣẹ́ tuntun nìkan",
+      "change": "Yí àwọn ìkànnì padà",
+      "stop": "Dá ìfiránṣẹ́ dúró",
+      "stopQuestion": "Ṣé o fẹ́ dá ìfiránṣẹ́ {{name}} dúró?",
+      "stopConsequence": "Bọ́ọ̀tì náà yóò kúrò nínú olupin Discord, ìfiránṣẹ́ tuntun kankan kò sì ní wọlé mọ́. Àwọn ìfiránṣẹ́ tí a ti mú wọlé yóò wà níbẹ̀.",
+      "stopConfirm": "Tẹ̀ lẹ́ẹ̀kan sí i láti dá ìfiránṣẹ́ {{name}} dúró",
+      "stopping": "Ó ń dá a dúró…",
+      "stopFailed": "A kò lè dá ìfiránṣẹ́ dúró."
+    }
   }
 }

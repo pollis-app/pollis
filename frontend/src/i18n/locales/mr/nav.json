@@ -66,7 +66,8 @@
     "settings": "सेटिंग्ज",
     "securityEvents": "सुरक्षा इव्हेंट",
     "copyHistory": "मेसेज इतिहास कॉपी करा",
-    "historyRequest": "इतिहास विनंती"
+    "historyRequest": "इतिहास विनंती",
+    "discord": "Discord सर्व्हर"
   },
   "statusBar": {
     "groupsUnread_one": "न वाचलेले ग्रुप मेसेज: {{count}}",

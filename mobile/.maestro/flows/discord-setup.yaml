@@ -1,0 +1,87 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - parity
+---
+# DISCORD SETUP (#1180) — the mobile twin of desktop's e2e/discord-setup.spec.ts, as far as the
+# dev DS allows: a new group has no Discord bridge bot, so Group settings → "Bring in a Discord
+# server" explains that forwarding runs as a Pollis App the group runs itself and offers only
+# "Add a bot" (to the Add a bot page) and the guide. The later steps (setup command, Discord's
+# page, channel and history choices) need the bridge App and the relay; desktop's spec drives
+# them through the mock, and lib/discordBridge.ts's state machine is pinned by
+# tests/discord-bridge.test.ts.
+
+- runFlow: ../subflows/home.yaml
+- tapOn:
+    id: "tab-groups"
+- runFlow: ../subflows/open-create-group.yaml
+- tapOn:
+    id: "toggle-general-channel"
+- tapOn:
+    id: "input-group-name"
+- inputText: "E2E Discord Group"
+- tapOn:
+    id: "btn-submit-group"
+- runFlow:
+    file: ../subflows/group-created.yaml
+    env:
+      GROUP: "E2E Discord Group"
+
+# Group settings → Bring in a Discord server (admins only; the creator is one).
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-group-settings"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-settings"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: "row-group-discord"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "row-group-discord"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-discord"
+    timeout: 5000
+    optional: true
+# Tap again only if the page did not open (iOS drops a tap made while a push settles).
+- runFlow:
+    file: ../subflows/probe-shown.yaml
+    env:
+      ID: "screen-group-discord"
+- runFlow:
+    when:
+      true: ${!output.shown}
+    commands:
+      - tapOn:
+          id: "row-group-discord"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-discord"
+    timeout: 10000
+
+# No bridge bot: the explanation, "Add a bot" and the guide; nothing to start.
+- extendedWaitUntil:
+    visible:
+      id: "discord-no-bot"
+    timeout: 30000
+- assertVisible: "Discord forwarding runs as a Pollis App that this group runs itself.*"
+- assertVisible:
+    id: "btn-discord-learn-more"
+- assertNotVisible:
+    id: "btn-discord-begin"
+- takeScreenshot: discord-setup-01-no-bot
+
+# "Add a bot" goes to Bots → Add a bot.
+- tapOn:
+    id: "btn-discord-add-bot"
+- extendedWaitUntil:
+    visible:
+      id: "screen-add-bot"
+    timeout: 10000
+- takeScreenshot: discord-setup-02-add-bot

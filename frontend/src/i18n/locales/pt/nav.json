@@ -66,7 +66,8 @@
     "settings": "Definições",
     "securityEvents": "Eventos de segurança",
     "copyHistory": "Copiar histórico de mensagens",
-    "historyRequest": "Pedido de histórico"
+    "historyRequest": "Pedido de histórico",
+    "discord": "Servidor do Discord"
   },
   "statusBar": {
     "groupsUnread_one": "Mensagens de grupo não lidas: {{count}}",

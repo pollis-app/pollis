@@ -145,6 +145,12 @@
     "loadDescription": "{{url}} سے میڈیا لوڈ کریں۔ اس سے اس سائٹ سے براہ راست رابطہ ہوتا ہے اور آپ کا IP ایڈریس اس پر ظاہر ہو جاتا ہے۔",
     "openLabel": "{{url}} کھولیں"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "{{bot}} نے Discord سے آگے بھیجا · {{time}}",
+    "handle": "Discord پر @{{username}}"
+  },
   "linkPreview": {
     "loading": "پیش منظر لوڈ ہو رہا ہے…",
     "remove": "لنک کا پیش منظر ہٹائیں"

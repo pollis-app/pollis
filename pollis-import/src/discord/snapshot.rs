@@ -174,10 +174,40 @@ pub fn merge_from_dir(dir: &Path, export: &mut Export) {
         ));
         return;
     }
-    merge(dir, snapshot, export);
+    merge(Some(dir), snapshot, export);
 }
 
-fn merge(dir: &Path, s: Snapshot, export: &mut Export) {
+/// The structure of a server from Discord's own REST responses, as the
+/// Discord relay passes them along (#1180): `guild` is `GET /guilds/{id}`,
+/// `channels` is `GET /guilds/{id}/channels`. No images, no members, no
+/// history: the same model a snapshot folder without image files gives.
+pub fn export_from_api(guild: serde_json::Value, channels: serde_json::Value) -> Result<Export, String> {
+    let snapshot = Snapshot {
+        guild: serde_json::from_value(guild).map_err(|e| format!("guild: {e}"))?,
+        channels: serde_json::from_value(channels).map_err(|e| format!("channels: {e}"))?,
+        members: Vec::new(),
+    };
+    if snapshot.guild.id.is_empty() {
+        return Err("no guild id".into());
+    }
+    let mut export = Export {
+        source: crate::model::Source::DiscordApi,
+        community: Community { id: String::new(), name: String::new(), icon: None },
+        channels: Vec::new(),
+        categories: Vec::new(),
+        people: BTreeMap::new(),
+        emoji: BTreeMap::new(),
+        roles: Vec::new(),
+        owner_id: None,
+        user_groups: Vec::new(),
+        has_snapshot: false,
+        warnings: Vec::new(),
+    };
+    merge(None, snapshot, &mut export);
+    Ok(export)
+}
+
+fn merge(dir: Option<&Path>, s: Snapshot, export: &mut Export) {
     // The channel files' warning about finding none is moot with a snapshot.
     export.warnings.retain(|w| w != "no DiscordChatExporter JSON files found");
     export.has_snapshot = true;
@@ -191,7 +221,7 @@ fn merge(dir: &Path, s: Snapshot, export: &mut Export) {
     }
     let icon_present = matches!(&export.community.icon, Some(Media::Local(p)) if p.is_file());
     if !icon_present {
-        if let Some(icon) = first_existing(dir, "icon", &["png", "jpg", "jpeg", "gif", "webp"]) {
+        if let Some(icon) = dir.and_then(|d| first_existing(d, "icon", &["png", "jpg", "jpeg", "gif", "webp"])) {
             export.community.icon = Some(Media::Local(icon));
         }
     }
@@ -279,7 +309,9 @@ fn merge(dir: &Path, s: Snapshot, export: &mut Export) {
         let (Some(id), Some(name)) = (e.id.as_ref(), e.name.as_ref()) else {
             continue;
         };
-        let local = first_existing(&dir.join("emoji"), id, &["png", "gif", "webp"]).map(Media::Local);
+        let local = dir
+            .and_then(|d| first_existing(&d.join("emoji"), id, &["png", "gif", "webp"]))
+            .map(Media::Local);
         let entry = export.emoji.entry(id.clone()).or_insert_with(|| CustomEmoji {
             id: id.clone(),
             name: name.clone(),
@@ -334,5 +366,29 @@ mod tests {
         assert_eq!(r.permissions, 8);
         let r: ApiRole = serde_json::from_str(r#"{"id":"1","permissions":null}"#).unwrap();
         assert_eq!(r.permissions, 0);
+    }
+
+    #[test]
+    fn the_relay_s_responses_make_a_structure_export() {
+        let guild = serde_json::json!({
+            "id": "100", "name": "Dragon's Den", "owner_id": "1",
+            "roles": [{"id": "100", "name": "@everyone", "permissions": "1024", "position": 0}],
+            "emojis": [{"id": "7", "name": "nat20", "animated": false}],
+            "unknown_field": true
+        });
+        let channels = serde_json::json!([
+            {"id": "10", "type": 4, "name": "Campaign", "position": 0},
+            {"id": "11", "type": 0, "name": "general", "position": 0, "parent_id": "10", "topic": "Hi"},
+            {"id": "12", "type": 2, "name": "Table", "position": 1, "parent_id": "10"}
+        ]);
+        let export = export_from_api(guild, channels).unwrap();
+        assert_eq!(export.community.name, "Dragon's Den");
+        assert_eq!(export.categories.len(), 1);
+        assert_eq!(export.channels.len(), 2);
+        assert!(export.has_snapshot);
+        // No folder: no image is looked for, even one that happens to sit in the working directory.
+        assert!(export.community.icon.is_none());
+        assert!(export.emoji.values().all(|e| e.image.is_none()));
+        assert!(export_from_api(serde_json::json!({}), serde_json::json!([])).is_err());
     }
 }

@@ -197,6 +197,12 @@
     "loadDescription": "تحميل الوسائط من {{url}}. سيتصل هذا بالموقع مباشرة ويكشف له عنوان IP الخاص بك.",
     "openLabel": "فتح {{url}}"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "أعاد {{bot}} توجيهها من Discord · {{time}}",
+    "handle": "@{{username}} على Discord"
+  },
   "linkPreview": {
     "loading": "جارٍ تحميل المعاينة…",
     "remove": "إزالة معاينة الرابط"

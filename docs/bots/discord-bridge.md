@@ -1,0 +1,63 @@
+# The Discord bridge
+
+The Discord bridge forwards a Discord server's messages into a Pollis group, so a community can
+move over without everyone switching on the same day. Messages go one way: from Discord into
+Pollis.
+
+It is a Pollis App that the group runs itself, as a bot, on a machine one of its admins controls
+([Bots](./README.md)). Pollis runs a small relay that talks to Discord for it.
+
+## What it does
+
+- Brings in new messages from the Discord channels you choose. They appear in Pollis within about
+  a minute.
+- Brings in earlier messages too, if you choose: all history, history from a date, or none.
+- Shows each message under its Discord author's name, with a **Discord** badge. The message itself
+  is posted by the bridge bot.
+- Forwards edits and deletions of messages it has already brought in.
+
+## Set it up
+
+You need to be an admin of the Pollis group, and to have **Manage Server** on the Discord server.
+
+1. Add the Discord bridge App to the group as a bot: **Bots** → **Add a bot** ([Approving an
+   App](./app-approval.md)). Allow it at least one channel.
+2. Open the group's settings and choose **Bring in a Discord server**.
+3. Choose **Add to server**. Pollis sends a setup command to the bridge bot, and the bot answers
+   with a link to Discord's "Add to server" page, which opens in your browser.
+4. On Discord's page, choose your server. Only servers where you have Manage Server are listed.
+5. Back in Pollis, choose **I've added it**. Pick the channels to forward and how much history to
+   bring in, then choose **Start forwarding**.
+
+Each Discord channel goes to the Pollis channel with the same name and category. Missing
+categories and channels are created; running the setup again creates nothing new.
+
+Only the device that started the setup can finish it. Anyone else who sees the setup command
+cannot use it.
+
+To change channels later, open the same page and choose **Change channels**. To stop, choose
+**Stop forwarding**: the bot leaves the Discord server and nothing new comes in. Messages already
+brought in stay.
+
+## Who sees what
+
+- **Pollis's relay** sees Discord messages while it passes them to the bridge bot, as any Discord
+  bot would. It does not store them, and it never sees Pollis messages or holds a Pollis key.
+- **The bridge bot** runs on your admin's machine. It reads the Discord messages and posts them
+  into the group with its own keys, like any Pollis message.
+- **Group members** see every forwarded channel. A channel that is private on Discord is visible to
+  every member of the Pollis group once it is forwarded; the setup page warns you about these.
+
+Messages brought in from Discord are posted by the bridge bot. Like any Pollis message, people who
+join the group later won't see them unless someone copies history to them.
+
+## How long a backfill takes
+
+Backfill runs at about 24 messages a minute (about 34,000 a day). A server with years of history
+can take days. Each channel's messages arrive in order, so a channel's new messages follow once
+its backfill has caught up.
+
+## Not forwarded yet
+
+- Attachments arrive as a line with the file's name and size, not the file.
+- Reactions and replies made in Pollis are not sent back to Discord.

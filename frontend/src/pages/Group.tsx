@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useGroupAliases } from "../hooks/queries/useGroupAliases";
-import { BellOff, Bot, Hash, Plus, Volume2, Users, UserPlus, Inbox, LogOut, Pencil, Smile } from "lucide-react";
+import { BellOff, Bot, Hash, MessagesSquare, Plus, Volume2, Users, UserPlus, Inbox, LogOut, Pencil, Smile } from "lucide-react";
 import { TerminalMenu, type TerminalMenuItem } from "../components/ui/TerminalMenu";
 import { BackMenu } from "../components/ui/BackMenu";
 import { appStore } from "../stores/appStore";
@@ -194,6 +194,16 @@ export const GroupPage: React.FC = observer(() => {
         action: () => navigate({ to: "/groups/$groupId/bots", params: { groupId } }),
         type: "system" as const,
         testId: "menu-item-bots",
+        activateOn: "press" as const,
+      },
+      // Discord forwarding (#1180): the bridge bot's setup, beside Bots.
+      {
+        id: "discord",
+        label: t("group.discord"),
+        icon: <MessagesSquare size={14} />,
+        action: () => navigate({ to: "/groups/$groupId/discord", params: { groupId } }),
+        type: "system" as const,
+        testId: "menu-item-discord",
         activateOn: "press" as const,
       },
     ] : []),

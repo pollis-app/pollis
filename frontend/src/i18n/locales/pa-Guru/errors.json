@@ -54,7 +54,11 @@
     "botInactive": "ਇਹ ਬੋਟ ਇਸ ਗਰੁੱਪ ਵਿੱਚ ਕਿਰਿਆਸ਼ੀਲ ਨਹੀਂ ਹੈ।",
     "imageEmpty": "ਉਹ ਤਸਵੀਰ ਫ਼ਾਈਲ ਖਾਲੀ ਹੈ।",
     "imageTooLarge": "ਉਹ ਤਸਵੀਰ ਬਹੁਤ ਵੱਡੀ ਹੈ।",
-    "imageUnreadable": "ਉਹ ਤਸਵੀਰ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ। PNG, JPEG, GIF ਜਾਂ WebP ਫ਼ਾਈਲ ਅਜ਼ਮਾਓ।"
+    "imageUnreadable": "ਉਹ ਤਸਵੀਰ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ। PNG, JPEG, GIF ਜਾਂ WebP ਫ਼ਾਈਲ ਅਜ਼ਮਾਓ।",
+    "discordBridgeNoBot": "ਇਸ ਗਰੁੱਪ ਵਿੱਚ ਕੋਈ Discord ਬ੍ਰਿਜ ਬੋਟ ਨਹੀਂ ਹੈ।",
+    "discordRelayUnreachable": "Pollis ਦੇ Discord ਰੀਲੇ ਨਾਲ ਸੰਪਰਕ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+    "discordLinkExpired": "Discord ਲਿੰਕ ਦੀ ਮਿਆਦ ਖਤਮ ਹੋ ਗਈ। ਨਵਾਂ ਲਿੰਕ ਲੈਣ ਲਈ ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ।",
+    "discordLinkNotFound": "ਇਸ ਡਿਵਾਈਸ ਤੋਂ ਕੋਈ Discord ਲਿੰਕ ਨਹੀਂ ਹੈ। ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ।"
   },
   "server": {
     "invalidCode": "ਇਹ ਕੋਡ ਸਹੀ ਨਹੀਂ ਹੈ। ਇਸ ਦੀ ਜਾਂਚ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",

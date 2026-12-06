@@ -66,7 +66,8 @@
     "settings": "Saituna",
     "securityEvents": "Abubuwan Tsaro",
     "copyHistory": "Kwafi Tarihin Saƙonni",
-    "historyRequest": "Buƙatar Tarihi"
+    "historyRequest": "Buƙatar Tarihi",
+    "discord": "Sabar Discord"
   },
   "statusBar": {
     "groupsUnread_one": "Saƙonnin rukuni da ba a karanta ba: {{count}}",

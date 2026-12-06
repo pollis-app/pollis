@@ -73,6 +73,11 @@ mobile/components/MasterDetail.tsx             ipad-two-pane
 mobile/components/pane/*                       ipad-two-pane finished-forms-back
 mobile/app/self/alias*                         group-aliases
 mobile/app/self/aliases.tsx                    group-aliases
+mobile/app/group/discord.tsx                   discord-setup
+mobile/app/group/settings.tsx                  discord-setup
+mobile/components/discord/*                    discord-setup
+mobile/lib/discordBridge.ts                    discord-setup
+mobile/hooks/queries/useDiscordBridge.ts       discord-setup
 
 # --- conversations ---
 mobile/app/chat/*                              messaging reply outbox composer-draft composer-double-send long-history message-links message-actions-keyboard rapid-send channel-menu reaction-layout
@@ -104,6 +109,7 @@ mobile/lib/links.ts                            message-links link-previews
 mobile/lib/openLink.ts                         message-links pinned-links
 mobile/lib/linkPreview*                        link-previews pinned-links
 mobile/lib/replyPreview*                       reply
+mobile/lib/messageOrigin.ts                    discord-forwarded
 mobile/lib/swipeReply*                         reply
 mobile/lib/mentions*                           messaging
 mobile/app/conversation/*                      pins pinned-links channel-menu message-formatting

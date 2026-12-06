@@ -93,6 +93,9 @@ export function breadcrumbTrail(pathname: string, ctx: TrailContext, t: T): Segm
             out.push({ label: t("nav:breadcrumb.deleteBot"), to: pathname });
           }
         }
+      } else if (pathname.endsWith("/discord")) {
+        // Discord forwarding (#1180): a group settings page.
+        out.push({ label: t("nav:breadcrumb.discord"), to: pathname });
       } else if (pathname.endsWith("/join-requests")) {
         out.push({ label: t("nav:breadcrumb.joinRequests"), to: `/groups/${groupId}/join-requests` });
       } else if (pathname.endsWith("/invite")) {

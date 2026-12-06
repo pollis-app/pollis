@@ -24,7 +24,8 @@
     "leave": "Bar rukuni",
     "joinVoiceChat": "Shiga hirar murya",
     "inCall_one": "{{count}} a cikin kira",
-    "inCall_other": "{{count}} a cikin kira"
+    "inCall_other": "{{count}} a cikin kira",
+    "discord": "Haɗa sabar Discord"
   },
   "channel": {
     "fallbackTitle": "Tasha",
@@ -474,5 +475,80 @@
     "renameFailed": "Ba a iya sake sunan sashen ba.",
     "deleteFailed": "Ba a iya goge sashen ba.",
     "moveFailed": "Ba a iya matsar da shi ba. Jerin ya koma yadda yake a da."
+  },
+  "discord": {
+    "pageTitle": "Haɗa sabar Discord — {{group}}",
+    "rowSub": "Tura saƙonnin sabar Discord zuwa wannan rukuni",
+    "adminOnly": "Masu gudanarwa na wannan rukuni ne kaɗai ke iya haɗa sabar Discord.",
+    "loadFailed": "Ba a iya duba gadar Discord ba.",
+    "learnMore": "Yadda tura saƙonni daga Discord ke aiki",
+    "channelName": "#{{name}}",
+    "startOver": "Fara daga farko",
+    "startingOver": "Ana farawa daga farko…",
+    "resetFailed": "Ba a iya farawa daga farko ba.",
+    "noBot": {
+      "lead": "Tura saƙonni daga Discord yana aiki ne a matsayin App na Pollis da wannan rukuni ke gudanarwa da kansa, a kan kwamfutar da ɗaya daga cikin masu gudanarwarsa ke sarrafawa. Da farko ku ƙara App ɗin gadar Discord a matsayin bot, sannan ku dawo nan.",
+      "addBot": "Ƙara bot"
+    },
+    "start": {
+      "leadTitle": "Ƙara gadar zuwa sabar Discord ɗinku",
+      "lead": "Pollis yana neman bot ɗin gadar ya ba da mahaɗi zuwa shafin “Add to server” na Discord. Wannan na'ura ce kaɗai za ta iya kammala saitin da ta fara.",
+      "channelLabel": "Aika umarnin saiti a cikin",
+      "noChannels": "Bot ɗin gadar ba zai iya karanta kowace tasha ba tukuna. Ku ba shi izinin tasha ɗaya a shafinsa, sannan ku dawo.",
+      "openBot": "Buɗe bot ɗin gadar",
+      "submit": "Ƙara zuwa sabar",
+      "submitting": "Ana tambayar bot ɗin gadar…",
+      "failed": "Ba a iya aika umarnin saiti ba."
+    },
+    "waiting": {
+      "leadTitle": "Ana tambayar bot ɗin gadar…",
+      "lead": "Bot ɗin gadar zai amsa a {{channel}} a lokaci na gaba da zai yi aiki, yawanci cikin minti ɗaya. Wannan shafi zai ci gaba idan ya amsa."
+    },
+    "authorize": {
+      "leadTitle": "Ƙara bot ɗin a Discord",
+      "lead": "Shafin Discord zai buɗe a burauzarku. Ku zaɓi sabarku a can. Sabobin da kuke da izinin “Manage Server” a cikinsu ne kaɗai ake nunawa.",
+      "openAgain": "Sake buɗe Discord",
+      "done": "Na ƙara shi"
+    },
+    "preview": {
+      "waitingTitle": "Ana jiran Discord…",
+      "waitingLead": "Ku kammala ƙara bot ɗin a shafin Discord, sannan ku sake dubawa.",
+      "checkAgain": "Sake dubawa",
+      "checking": "Ana dubawa…",
+      "failed": "Ba a iya loda sabar Discord ba.",
+      "channelsLead": "Zaɓi tashoshin da za a tura. Kowace ɗaya za ta tafi zuwa tashar Pollis mai suna da sashe iri ɗaya, wadda za a ƙirƙira idan babu ita.",
+      "noCategory": "Babu sashe",
+      "newChannel": "Sabuwar tasha",
+      "privateWarning": "Na sirri ne a Discord. Kowane mamba na wannan rukunin Pollis zai gan ta.",
+      "noChannels": "Bot ɗin ba zai iya karanta kowace tashar rubutu a wannan sabar ba.",
+      "historyLabel": "Tarihi",
+      "historyAll": "Duk tarihi",
+      "historySince": "Daga wata rana",
+      "historyNone": "Sababbin saƙonni kawai",
+      "dateLabel": "Kawo saƙonni daga",
+      "visibility": "Bot ɗin gadar ne ke wallafa saƙonnin da aka kawo daga Discord. Kamar kowane saƙon Pollis, waɗanda suka shiga rukunin daga baya ba za su gan su ba sai idan wani ya kwafa musu tarihi.",
+      "speed": "Ana kawo tsofaffin saƙonni kusan 24 a minti ɗaya (kusan 34,000 a rana).",
+      "submit": "Fara turawa",
+      "saveChanges": "Adana canje-canje",
+      "submitting": "Ana farawa…",
+      "saving": "Ana adanawa…",
+      "applyFailed": "Ba a iya fara turawa ba.",
+      "failure": "Ba a iya ƙirƙirar {{name}} ba: {{error}}"
+    },
+    "configured": {
+      "leadTitle": "Ana tura {{name}}",
+      "lead": "Sababbin saƙonnin Discord suna bayyana a nan cikin kusan minti ɗaya.",
+      "channelsHeading": "Tashoshin da ake turawa",
+      "historyAll": "Tarihi: duka",
+      "historySince": "Tarihi: daga {{date}}",
+      "historyNone": "Tarihi: sababbin saƙonni kawai",
+      "change": "Canza tashoshi",
+      "stop": "Dakatar da turawa",
+      "stopQuestion": "A dakatar da tura {{name}}?",
+      "stopConsequence": "Bot ɗin zai bar sabar Discord kuma babu sababbin saƙonni da za su shigo. Saƙonnin da aka riga aka kawo za su kasance.",
+      "stopConfirm": "Sake taɓawa don dakatar da tura {{name}}",
+      "stopping": "Ana dakatarwa…",
+      "stopFailed": "Ba a iya dakatar da turawa ba."
+    }
   }
 }

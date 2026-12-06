@@ -132,6 +132,12 @@
     "loadDescription": "{{url}}からメディアを読み込みます。このサイトに直接接続するため、あなたのIPアドレスがサイトに知られます。",
     "openLabel": "{{url}}を開く"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "{{bot}} が Discord から転送 · {{time}}",
+    "handle": "Discord の @{{username}}"
+  },
   "linkPreview": {
     "loading": "プレビューを読み込み中…",
     "remove": "リンクプレビューを削除"

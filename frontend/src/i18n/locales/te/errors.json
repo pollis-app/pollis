@@ -54,7 +54,11 @@
     "botInactive": "ఈ బాట్ ఈ గ్రూప్‌లో యాక్టివ్‌గా లేదు.",
     "imageEmpty": "ఆ చిత్ర ఫైల్ ఖాళీగా ఉంది.",
     "imageTooLarge": "ఆ చిత్రం చాలా పెద్దది.",
-    "imageUnreadable": "ఆ చిత్రాన్ని చదవలేకపోయాం. PNG, JPEG, GIF లేదా WebP ఫైల్‌ను ప్రయత్నించండి."
+    "imageUnreadable": "ఆ చిత్రాన్ని చదవలేకపోయాం. PNG, JPEG, GIF లేదా WebP ఫైల్‌ను ప్రయత్నించండి.",
+    "discordBridgeNoBot": "ఈ గ్రూప్‌కు Discord బ్రిడ్జ్ బాట్ లేదు.",
+    "discordRelayUnreachable": "Pollis Discord రిలేను చేరుకోవడం సాధ్యపడలేదు. కాసేపట్లో మళ్లీ ప్రయత్నించండి.",
+    "discordLinkExpired": "Discord లింక్ గడువు ముగిసింది. కొత్తది పొందడానికి మళ్లీ మొదలుపెట్టండి.",
+    "discordLinkNotFound": "ఈ పరికరం నుండి Discord లింక్ ఏదీ లేదు. మళ్లీ మొదలుపెట్టండి."
   },
   "server": {
     "invalidCode": "ఈ కోడ్ సరైనది కాదు. దాన్ని తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.",

@@ -145,6 +145,12 @@
     "loadDescription": "{{url}}-இலிருந்து மீடியாவை ஏற்று. இது அந்தத் தளத்தை நேரடியாகத் தொடர்புகொண்டு உங்கள் IP முகவரியை அதற்கு வெளிப்படுத்தும்.",
     "openLabel": "{{url}}-ஐத் திற"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "{{bot}} Discord-இலிருந்து அனுப்பியது · {{time}}",
+    "handle": "Discord-இல் @{{username}}"
+  },
   "linkPreview": {
     "loading": "முன்னோட்டம் ஏற்றப்படுகிறது…",
     "remove": "இணைப்பு முன்னோட்டத்தை அகற்று"

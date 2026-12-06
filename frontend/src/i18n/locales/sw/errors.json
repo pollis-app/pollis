@@ -54,7 +54,11 @@
     "botInactive": "Boti hii haitumiki kwenye kikundi hiki.",
     "imageEmpty": "Faili hiyo ya picha haina kitu.",
     "imageTooLarge": "Picha hiyo ni kubwa mno.",
-    "imageUnreadable": "Imeshindwa kusoma picha hiyo. Jaribu faili ya PNG, JPEG, GIF au WebP."
+    "imageUnreadable": "Imeshindwa kusoma picha hiyo. Jaribu faili ya PNG, JPEG, GIF au WebP.",
+    "discordBridgeNoBot": "Kikundi hiki hakina boti ya daraja la Discord.",
+    "discordRelayUnreachable": "Imeshindwa kufikia kituo cha kupitisha cha Discord cha Pollis. Jaribu tena baada ya muda mfupi.",
+    "discordLinkExpired": "Kiungo cha Discord kimeisha muda. Anza upya ili upate kipya.",
+    "discordLinkNotFound": "Hakuna kiungo cha Discord kutoka kifaa hiki. Anza upya."
   },
   "server": {
     "invalidCode": "Msimbo huo si sahihi. Uangalie kisha ujaribu tena.",

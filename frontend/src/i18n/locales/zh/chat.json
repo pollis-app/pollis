@@ -132,6 +132,12 @@
     "loadDescription": "从 {{url}} 加载媒体。这会直接连接该网站，并向其暴露你的 IP 地址。",
     "openLabel": "打开 {{url}}"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "由 {{bot}} 从 Discord 转发 · {{time}}",
+    "handle": "Discord 上的 @{{username}}"
+  },
   "linkPreview": {
     "loading": "正在加载预览…",
     "remove": "移除链接预览"

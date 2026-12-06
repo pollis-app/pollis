@@ -66,7 +66,8 @@
     "settings": "அமைப்புகள்",
     "securityEvents": "பாதுகாப்பு நிகழ்வுகள்",
     "copyHistory": "செய்தி வரலாற்றை நகலெடு",
-    "historyRequest": "வரலாற்றுக் கோரிக்கை"
+    "historyRequest": "வரலாற்றுக் கோரிக்கை",
+    "discord": "Discord சர்வர்"
   },
   "statusBar": {
     "groupsUnread_one": "படிக்காத குழுச் செய்திகள்: {{count}}",

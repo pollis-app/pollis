@@ -54,7 +54,11 @@
     "botInactive": "ایہہ بوٹ ایس گروپ وچ چالو نہیں۔",
     "imageEmpty": "اوہ تصویر فائل خالی اے۔",
     "imageTooLarge": "اوہ تصویر بہت وڈی اے۔",
-    "imageUnreadable": "اوہ تصویر پڑھی نہیں جا سکی۔ PNG، JPEG، GIF یا WebP فائل ورتو۔"
+    "imageUnreadable": "اوہ تصویر پڑھی نہیں جا سکی۔ PNG، JPEG، GIF یا WebP فائل ورتو۔",
+    "discordBridgeNoBot": "ایس گروپ وچ کوئی Discord برج بوٹ نہیں۔",
+    "discordRelayUnreachable": "Pollis دے Discord ریلے نال رابطہ نہیں ہو سکیا۔ تھوڑی دیر بعد دوبارہ کوشش کرو۔",
+    "discordLinkExpired": "Discord لنک دی میعاد مک گئی۔ نواں لنک لین لئی مڑ شروع کرو۔",
+    "discordLinkNotFound": "ایس ڈیوائس توں کوئی Discord لنک نہیں۔ مڑ شروع کرو۔"
   },
   "server": {
     "invalidCode": "ایہہ کوڈ ٹھیک نہیں۔ ایہنوں چیک کرو تے فیر کوشش کرو۔",

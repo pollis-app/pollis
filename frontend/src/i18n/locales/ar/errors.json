@@ -58,7 +58,11 @@
     "botInactive": "هذا البوت غير مفعّل في هذه المجموعة.",
     "imageEmpty": "ملف الصورة هذا فارغ.",
     "imageTooLarge": "هذه الصورة كبيرة جدًا.",
-    "imageUnreadable": "تعذّرت قراءة هذه الصورة. جرّب ملف PNG أو JPEG أو GIF أو WebP."
+    "imageUnreadable": "تعذّرت قراءة هذه الصورة. جرّب ملف PNG أو JPEG أو GIF أو WebP.",
+    "discordBridgeNoBot": "لا يوجد بوت جسر Discord في هذه المجموعة.",
+    "discordRelayUnreachable": "تعذّر الوصول إلى مُرحِّل Discord التابع لـ Pollis. حاول مرة أخرى بعد قليل.",
+    "discordLinkExpired": "انتهت صلاحية رابط Discord. ابدأ من جديد للحصول على رابط جديد.",
+    "discordLinkNotFound": "لا يوجد رابط Discord من هذا الجهاز. ابدأ من جديد."
   },
   "server": {
     "invalidCode": "هذا الرمز غير صحيح. تحقّق منه وحاول مجددًا.",

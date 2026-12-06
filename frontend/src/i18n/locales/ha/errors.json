@@ -54,7 +54,11 @@
     "botInactive": "Wannan bot ɗin ba ya aiki a wannan rukunin.",
     "imageEmpty": "Wannan fayil ɗin hoton babu komai a ciki.",
     "imageTooLarge": "Wannan hoton ya yi girma da yawa.",
-    "imageUnreadable": "Ba a iya karanta wannan hoton ba. Ku gwada fayil ɗin PNG, JPEG, GIF ko WebP."
+    "imageUnreadable": "Ba a iya karanta wannan hoton ba. Ku gwada fayil ɗin PNG, JPEG, GIF ko WebP.",
+    "discordBridgeNoBot": "Wannan rukuni ba shi da bot na gadar Discord.",
+    "discordRelayUnreachable": "Ba a iya isa ga relay na Discord na Pollis ba. Ku sake gwadawa nan ba da jimawa ba.",
+    "discordLinkExpired": "Mahaɗin Discord ya ƙare. Ku fara daga farko don samun sabo.",
+    "discordLinkNotFound": "Babu mahaɗin Discord daga wannan na'ura. Ku fara daga farko."
   },
   "server": {
     "invalidCode": "Wannan lambar ba daidai ba ce. Ku duba ta sannan ku sake gwadawa.",
