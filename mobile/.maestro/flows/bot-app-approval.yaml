@@ -128,9 +128,10 @@ tags:
     enabled: true
 - tapOn:
     id: "btn-save-bot-app-grants"
-# The narrower approval is a new record of the same build.
-- extendedWaitUntil:
-    visible: ".*record 2.*"
+# The narrower approval is a new record of the same build, named on the App card at the top.
+- scrollUntilVisible:
+    element: ".*record 2.*"
+    direction: UP
     timeout: 60000
 - takeScreenshot: bot-app-03-narrowed-in-place
 
