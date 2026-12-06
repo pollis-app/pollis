@@ -3,7 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { PageShell } from "../components/Layout/PageShell";
 import { PageColumn } from "../components/ui/PageColumn";
-import { FormLead } from "../components/ui/FormLead";
+import { SettingsSection } from "../components/ui/SettingsSection";
 import { NavigableList } from "../components/ui/NavigableList";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ConfirmBlock } from "../components/ui/ConfirmBlock";
@@ -11,13 +11,16 @@ import { Button } from "../components/ui/Button";
 import { BotBadge } from "../components/ui/BotBadge";
 import { botErrorText } from "../components/Bots/botErrorText";
 import { BotAppSection } from "../components/Bots/BotAppSection";
+import { hostTitle, platformText } from "../components/Bots/appText";
 import { useBot, useBotGroup, useRevokeBotHost } from "../hooks/queries/useBots";
 import { formatDateTime } from "../utils/format";
 import type { BotHost } from "../types";
 
 /**
- * One bot (#1182): its App and its approval (#2005, `BotAppSection`), its hosts (name, last seen, revoke), "Add a host", and delete. Revoke confirms
- * in place of the list (the Security page's device pattern); delete is its own confirmation page.
+ * One bot (#1182), in the settings sections every settings page uses (#2389): its App and its
+ * approval (#2005, `BotAppSection`), its hosts (the name given at pairing, platform, last seen,
+ * revoke), "Add a host", and delete. Revoke confirms in place of the list (the Security page's
+ * device pattern); delete is its own confirmation page.
  */
 export const BotPage: React.FC = () => {
   const { t } = useTranslation("channels");
@@ -63,7 +66,7 @@ export const BotPage: React.FC = () => {
   } else {
     body = (
       <>
-        <div className="flex items-center gap-2">
+        <div className="mb-8 flex items-center gap-2">
           <bdi data-testid="bot-handle" className="truncate text-body text-dim">
             @{bot.username}
           </bdi>
@@ -72,8 +75,11 @@ export const BotPage: React.FC = () => {
 
         <BotAppSection groupId={groupId} botUserId={botId} />
 
-        <section className="flex flex-col gap-4" data-testid="bot-hosts">
-          <FormLead title={t("bots.detail.hostsHeading")}>{t("bots.detail.hostsDescription")}</FormLead>
+        <SettingsSection
+          testId="bot-hosts"
+          title={t("bots.detail.hostsHeading")}
+          description={t("bots.detail.hostsDescription")}
+        >
           {confirming ? (
             <ConfirmBlock
               testId="revoke-host-confirm"
@@ -81,7 +87,7 @@ export const BotPage: React.FC = () => {
                 <Trans
                   t={t}
                   i18nKey="bots.detail.revokeConfirm"
-                  values={{ host: confirming.name }}
+                  values={{ host: hostTitle(t, confirming) }}
                   components={{ name: <strong /> }}
                 />
               }
@@ -109,16 +115,25 @@ export const BotPage: React.FC = () => {
               emptyLabel={t("bots.detail.hostsEmpty")}
               getKey={(h) => h.deviceId}
               rowTestId={(h) => `bot-host-${h.deviceId}`}
-              renderRow={(h) => (
-                <span className="flex min-w-0 flex-col">
-                  <bdi className="truncate text-fg">{h.name}</bdi>
-                  <span className="text-secondary text-dim">
-                    {h.lastSeenAt
-                      ? t("bots.detail.lastSeen", { time: formatDateTime(h.lastSeenAt) })
-                      : t("bots.detail.neverSeen")}
+              renderRow={(h) => {
+                const seen = h.lastSeenAt
+                  ? t("bots.detail.lastSeen", { time: formatDateTime(h.lastSeenAt) })
+                  : t("bots.detail.neverSeen");
+                const platform = platformText(t, h.platform);
+                return (
+                  <span className="flex min-w-0 flex-col">
+                    <bdi data-testid={`bot-host-name-${h.deviceId}`} className="truncate text-fg">
+                      {hostTitle(t, h)}
+                    </bdi>
+                    <span data-testid={`bot-host-meta-${h.deviceId}`} className="text-secondary text-dim">
+                      {platform ? t("bots.detail.hostMeta", { platform, seen }) : seen}
+                    </span>
+                    <span className="text-meta text-muted">
+                      {t("bots.detail.hostAdded", { date: formatDateTime(h.createdAt) })}
+                    </span>
                   </span>
-                </span>
-              )}
+                );
+              }}
               controls={(h) => [
                 <Button
                   key="revoke"
@@ -149,10 +164,13 @@ export const BotPage: React.FC = () => {
               {t("bots.detail.addHost")}
             </Button>
           </div>
-        </section>
+        </SettingsSection>
 
-        <section className="flex flex-col gap-4">
-          <FormLead title={t("bots.detail.deleteHeading")}>{t("bots.detail.deleteDescription")}</FormLead>
+        <SettingsSection
+          testId="bot-delete-section"
+          title={t("bots.detail.deleteHeading")}
+          description={t("bots.detail.deleteDescription")}
+        >
           <div>
             <Button
               variant="danger"
@@ -163,14 +181,14 @@ export const BotPage: React.FC = () => {
               {t("bots.detail.delete")}
             </Button>
           </div>
-        </section>
+        </SettingsSection>
       </>
     );
   }
 
   return (
     <PageShell title={title} scrollable>
-      <PageColumn spacing="sections" paneTestId="bot-page">
+      <PageColumn spacing="fields" paneTestId="bot-page">
         {body}
       </PageColumn>
     </PageShell>

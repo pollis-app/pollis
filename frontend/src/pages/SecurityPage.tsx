@@ -1,4 +1,5 @@
 import { errorMessage } from "../utils/errorMessage";
+import { SETTINGS_SECTION_HEADING } from "../components/ui/SettingsSection";
 import React, { useEffect, useState, useCallback } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -73,8 +74,6 @@ function permissionPill(
   }
 }
 
-const sectionHeaderClass =
-  "text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line";
 
 // Not translated: the label interpolates it, so every locale types the word the check accepts.
 const DELETE_CONFIRM_WORD = "DELETE";
@@ -275,7 +274,7 @@ export const SecurityPage: React.FC = observer(() => {
           {/* Account key — advisory self-audit of your published identity key
               against the public transparency log (#330). */}
           <section className="flex flex-col gap-4 mb-12" data-testid="account-key-section">
-            <h2 className={sectionHeaderClass}>
+            <h2 className={SETTINGS_SECTION_HEADING}>
               {t("security.accountKeyHeading")}
             </h2>
             <p className="text-secondary text-muted" style={{ lineHeight: 1.5 }}>
@@ -293,7 +292,7 @@ export const SecurityPage: React.FC = observer(() => {
               fingerprint is published in the public binaries transparency log
               (#484). Never mandatory, never gates launch/update. */}
           <section className="flex flex-col gap-4 mb-12" data-testid="this-build-section">
-            <h2 className={sectionHeaderClass}>
+            <h2 className={SETTINGS_SECTION_HEADING}>
               {t("security.thisBuildHeading")}
             </h2>
             <p className="text-secondary text-muted" style={{ lineHeight: 1.5 }}>
@@ -363,7 +362,7 @@ export const SecurityPage: React.FC = observer(() => {
 
           {/* PIN */}
           <section className="flex flex-col gap-4 mb-12">
-            <h2 className={sectionHeaderClass}>
+            <h2 className={SETTINGS_SECTION_HEADING}>
               {t("security.pinHeading")}
             </h2>
             <p className="text-secondary text-muted" style={{ lineHeight: 1.5 }}>
@@ -385,7 +384,7 @@ export const SecurityPage: React.FC = observer(() => {
               depends on where this machine physically sits, so it deliberately
               does not sync to your other devices. */}
           <section className="flex flex-col gap-4 mb-12" data-testid="auto-lock-section">
-            <h2 className={sectionHeaderClass}>
+            <h2 className={SETTINGS_SECTION_HEADING}>
               {t("security.autoLockHeading")}
             </h2>
             <p className="text-secondary text-muted" style={{ lineHeight: 1.5 }}>
@@ -433,7 +432,7 @@ export const SecurityPage: React.FC = observer(() => {
           {/* Link a new device by QR (#1207) */}
           {currentUser && (
             <section className="flex flex-col gap-4 mb-12">
-              <h2 className={sectionHeaderClass}>{t("linkDevice.heading")}</h2>
+              <h2 className={SETTINGS_SECTION_HEADING}>{t("linkDevice.heading")}</h2>
               <p className="text-body text-muted">{t("linkDevice.rowSub")}</p>
               <div>
                 <Button data-testid="link-device-button" variant="secondary" activateOn="press" onClick={() => navigate({ to: "/security/link-device" })}>
@@ -448,7 +447,7 @@ export const SecurityPage: React.FC = observer(() => {
 
           {/* Devices */}
           <section className="flex flex-col gap-4 mb-12">
-            <h2 className={sectionHeaderClass}>
+            <h2 className={SETTINGS_SECTION_HEADING}>
               {t("security.devicesHeading")}
             </h2>
             <p className="text-secondary text-muted" style={{ lineHeight: 1.5 }}>
@@ -539,7 +538,7 @@ export const SecurityPage: React.FC = observer(() => {
 
           {/* Security events */}
           <section className="flex flex-col gap-4 mb-12">
-            <h2 className={sectionHeaderClass}>
+            <h2 className={SETTINGS_SECTION_HEADING}>
               {t("security.eventsHeading")}
             </h2>
             <p className="text-secondary text-muted" style={{ lineHeight: 1.5 }}>
@@ -598,7 +597,7 @@ export const SecurityPage: React.FC = observer(() => {
               revoke-on-quit, and a manual revoke. An access-control concern,
               so it sits with Devices rather than in Preferences. */}
           <section className="flex flex-col gap-4 mb-12">
-            <h2 className={sectionHeaderClass}>
+            <h2 className={SETTINGS_SECTION_HEADING}>
               {t("security.mediaHeading")}
             </h2>
 
@@ -694,7 +693,7 @@ export const SecurityPage: React.FC = observer(() => {
               lives here rather than in Preferences — it is a capability grant,
               not a comfort setting. */}
           <section className="flex flex-col gap-4 mb-12" data-testid="terminal-section">
-            <h2 className={sectionHeaderClass}>
+            <h2 className={SETTINGS_SECTION_HEADING}>
               {t("security.terminalHeading")}
             </h2>
             <div className="flex flex-col gap-1.5">
@@ -715,7 +714,7 @@ export const SecurityPage: React.FC = observer(() => {
               picked; nothing touches the network. Sits directly above the
               danger zone so "get my data out" is visibly next to "delete it". */}
           <section className="flex flex-col gap-4 mb-12" data-testid="export-section">
-            <h2 className={sectionHeaderClass}>
+            <h2 className={SETTINGS_SECTION_HEADING}>
               {t("security.exportHeading")}
             </h2>
             <p className="text-secondary text-muted" style={{ lineHeight: 1.5 }}>

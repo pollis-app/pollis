@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import {
   NO_NARROWING,
   appApprovalErrorKind,
-  appLines,
+  appAccess,
   appNotice,
   applyNarrowing,
   approveInput,
@@ -86,24 +86,26 @@ test("everything requested: only the group's channels the manifest names", () =>
   assert.deepEqual(V1_GRANTS.egress, ["api.linear.app"]);
 });
 
-test("the plain-language lines show the effective scope: manifest ∩ grants", () => {
+test("what it can do is the effective scope: manifest ∩ grants", () => {
   const narrowed: AdminGrants = { ...V1_GRANTS, history: 7, egress: [], actions: ["reply", "react" as never] };
-  const lines = appLines(V1, narrowed);
-  assert.deepEqual(lines, [
-    { kind: "reads", channels: ["alerts"], history: 7, edited: false },
-    { kind: "wakes", triggers: ["messages", "webhook"] },
+  assert.deepEqual(appAccess(V1, narrowed), {
+    channels: ["alerts"],
+    history: 7,
+    edited: false,
+    triggers: ["messages", "webhook"],
     // "react" was never asked for, so it is not shown even though the grants name it.
-    { kind: "can", actions: ["reply"] },
-    { kind: "cannotSendOutside" },
-    { kind: "keeps", bytes: 4096 },
-  ]);
+    actions: ["reply"],
+    // No hosts left: no internet access outside Pollis.
+    egress: [],
+    quota: 4096,
+  });
 });
 
 test("an App granted no channel reads none; one with egress names its hosts", () => {
-  const lines = appLines(V2, { ...fullGrants(V2, CHANNELS), channels: [] });
-  assert.deepEqual(lines[0], { kind: "readsNothing" });
-  assert.ok(lines.some((l) => l.kind === "sendsTo" && l.hosts.join() === "api.linear.app,hooks.slack.com"));
-  assert.ok(appLines(V2, fullGrants(V2, CHANNELS)).some((l) => l.kind === "reads" && l.edited));
+  const access = appAccess(V2, { ...fullGrants(V2, CHANNELS), channels: [] });
+  assert.deepEqual(access.channels, []);
+  assert.deepEqual(access.egress, ["api.linear.app", "hooks.slack.com"]);
+  assert.ok(appAccess(V2, fullGrants(V2, CHANNELS)).edited);
 });
 
 test("effective grants never exceed the manifest, whatever the grants say", () => {

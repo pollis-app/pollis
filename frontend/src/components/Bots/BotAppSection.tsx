@@ -43,7 +43,7 @@ export const BotAppSection: React.FC<BotAppSectionProps> = ({ groupId, botUserId
   };
 
   return (
-    <div className="flex flex-col gap-8" data-testid="bot-app">
+    <div className="flex flex-col" data-testid="bot-app">
       <AppNotice view={view} />
       {view.approved && (
         <ApprovedAppSection

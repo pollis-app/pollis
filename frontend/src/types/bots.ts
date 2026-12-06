@@ -11,10 +11,13 @@ export interface BotSummary {
   hostCount: number;
 }
 
-/** One machine the bot runs on (a `user_device` row under the bot). */
+/** One computer the bot runs on (a `user_device` row under the bot). */
 export interface BotHost {
   deviceId: string;
+  /** The name given when it paired (`--name`); "host" when none was given. */
   name: string;
+  /** Its operating system as it filed it when pairing (#2389): "linux", "macos", …; null from an older runtime. */
+  platform?: string | null;
   lastSeenAt: string | null;
   createdAt: string;
 }

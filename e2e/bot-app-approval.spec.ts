@@ -2,7 +2,7 @@
 // access narrowed, narrows an approved App in place, approves an update whose widened rows are
 // highlighted, listed first and never pre-accepted, and sees why a bot is not running. A build the
 // bot updated to by itself shows what runs. Members see the
-// "Development build" and "Can't send data outside this group" marks.
+// "Development build" and "No internet access outside Pollis" marks.
 
 import { test, expect, type Page } from "./lib/zero-loss";
 import { skinAgnosticTest } from "./lib/skins";
@@ -194,22 +194,24 @@ for (const skin of SKINS) {
       await expect(page.getByTestId("bot-app-notice-reason")).toHaveText("No App has been approved for it yet.");
 
       const pending = page.getByTestId("bot-app-pending");
-      await expect(pending).toHaveAttribute("data-update", "false");
+      await expect(page.getByTestId("bot-app-pending-body")).toHaveAttribute("data-update", "false");
+      await expect(page.getByTestId("bot-app-pending-title")).toHaveText("Approve triage to run as this bot");
       await expect(page.getByTestId("bot-app-pending-summary-name")).toHaveText("triage");
       await expect(page.getByTestId("bot-app-pending-summary-hash")).toHaveText(HASH_V1);
       // Plain language, everything requested to begin with.
-      await expect(page.getByTestId("bot-app-pending-can-reads")).toContainText("#alerts and #ops");
-      await expect(page.getByTestId("bot-app-pending-can-sendsTo")).toHaveText("Can send data to: api.linear.app");
+      // Each channel once, as a control; the hosts it may contact, as switches.
+      await expect(page.getByTestId("bot-app-pending-grants-channel-c_alerts")).toBeVisible();
+      await expect(page.getByTestId("bot-app-pending-grants-channel-c_ops")).toBeVisible();
+      await expect(page.getByTestId("bot-app-pending-grants-internet")).toContainText("Can contact");
+      await expect(page.getByTestId("bot-app-pending-grants-egress-api.linear.app")).toBeVisible();
       await page.screenshot({ path: `${SHOTS}/${skin}-first-approval.png` });
 
       // Narrow: drop #ops, keep 7 days of history, drop the one host.
       await page.getByTestId("bot-app-pending-grants-channel-c_ops").click();
       await page.getByTestId("bot-app-pending-grants-history").fill("7");
       await page.getByTestId("bot-app-pending-grants-egress-api.linear.app").click();
-      await expect(page.getByTestId("bot-app-pending-can-reads")).not.toContainText("#ops");
-      await expect(page.getByTestId("bot-app-pending-can-cannotSendOutside")).toHaveText(
-        "Can't send data outside this group",
-      );
+      await expect(page.getByTestId("bot-app-pending-grants-channel-c_ops")).toHaveAttribute("aria-checked", "false");
+      await expect(page.getByTestId("bot-app-pending-grants-no-internet")).toHaveText("No internet access outside Pollis");
 
       await page.getByTestId("bot-app-approve").click();
       const input = await lastApproveInput(page);
@@ -222,7 +224,7 @@ for (const skin of SKINS) {
       await expect(page.getByTestId("bot-app-notice")).toHaveCount(0);
       await expect(page.getByTestId("bot-app-pending")).toHaveCount(0);
       await expect(page.getByTestId("bot-app-approved")).toBeVisible();
-      await expect(page.getByTestId("bot-app-no-egress-mark")).toHaveText("Can't send data outside this group");
+      await expect(page.getByTestId("bot-app-edit-grants-no-internet")).toHaveText("No internet access outside Pollis");
       await expect(page.getByTestId("bot-app-approved-by")).toContainText("Approval 1");
     });
 
@@ -231,7 +233,10 @@ for (const skin of SKINS) {
       await openBotPage(page);
 
       await expect(page.getByTestId("bot-app-notice-reason")).toHaveText("Its host runs a build you haven't approved.");
-      await expect(page.getByTestId("bot-app-pending")).toHaveAttribute("data-update", "true");
+      await expect(page.getByTestId("bot-app-pending-body")).toHaveAttribute("data-update", "true");
+      await expect(page.getByTestId("bot-app-pending-title")).toHaveText("Approve the update to triage 2.0.0");
+      // While an update waits, what it can do is listed once, for the update.
+      await expect(page.getByTestId("bot-app-edit")).toHaveCount(0);
 
       const rows = page.getByTestId("bot-app-changes").locator("li");
       await expect(rows).toHaveCount(3);
@@ -292,7 +297,7 @@ for (const skin of SKINS) {
       await expect(page.getByTestId("bot-app-notice")).toHaveCount(0);
       await expect(page.getByTestId("bot-app-approved-summary-hash")).toHaveText(HASH_V1);
       await expect(page.getByTestId("bot-app-approved-summary-source")).toHaveText(SOURCE);
-      await expect(page.getByTestId("bot-app-approved-can-sendsTo")).toHaveText("Can send data to: api.linear.app");
+      await expect(page.getByTestId("bot-app-edit-grants-internet")).toContainText("Can contact");
       // Nothing changed yet: nothing to save.
       await expect(page.getByTestId("bot-app-edit-save")).toBeDisabled();
 
@@ -310,7 +315,7 @@ for (const skin of SKINS) {
       expect(input.appHash).toBe(HASH_V1);
       expect(input.manifestHash).toBe("m".repeat(64));
       expect(input.grants.egress).toEqual([]);
-      await expect(page.getByTestId("bot-app-no-egress-mark")).toBeVisible();
+      await expect(page.getByTestId("bot-app-edit-grants-no-internet")).toHaveText("No internet access outside Pollis");
       await expect(page.getByTestId("bot-app-approved-by")).toContainText("Approval 2");
     });
 
@@ -406,7 +411,7 @@ for (const skin of SKINS) {
       await page.getByTestId(`member-row-${BOT}`).click();
       await expect(page.getByTestId("user-profile-bot-dev-mark")).toHaveText("Development build");
       await expect(page.getByTestId("user-profile-bot-no-egress-mark")).toHaveText(
-        "Can't send data outside this group",
+        "No internet access outside Pollis",
       );
       await page.screenshot({ path: `${SHOTS}/${skin}-member-marks.png` });
     });

@@ -269,7 +269,6 @@
     },
     "detail": {
       "hostsHeading": "Imishini",
-      "hostsDescription": "Imishini le bot esebenza kuyo. Ngamunye ugcina okhiye be-bot futhi ungafunda lokho ekwamukelayo.",
       "hostsEmpty": "Le bot ayinamshini.",
       "lastSeen": "Igcine ukubonwa {{time}}",
       "neverSeen": "Ayikabonwa",
@@ -326,29 +325,14 @@
         "artifact_unavailable": "Umshini wayo awukwazanga ukulayisha i-App.",
         "artifact_rolled_back": "Umshini wayo unikeze inguqulo endala kuneyodwa i-bot esivele iyisebenzisile, ngakho i-bot iqhubeka iyenqaba."
       },
-      "approvedHeading": "I-App evunyiwe",
       "version": "Inguqulo {{version}}",
       "appHash": "I-hash ye-App",
       "developerKey": "Ukhiye kanjiniyela",
-      "source": "Umthombo",
       "approvedBy": "Ivunywe ngu-{{name}} ngo-{{date}}",
       "seq": "Imvume {{seq}}",
       "marks": {
         "development": "Ukwakhiwa kokuthuthukisa",
-        "noEgress": "Ayikwazi ukuthumela idatha ngaphandle kwaleli qembu",
         "autoUpdate": "Izibuyekezo ziyazivumela"
-      },
-      "canDoHeading": "Engakwenza",
-      "lines": {
-        "reads": "Ifunda {{events}} ku-{{channels}}, nomlando wezi-{{history}} ezedlule",
-        "readsNoHistory": "Ifunda {{events}} ku-{{channels}}, ngaphandle komlando",
-        "readsNothing": "Ayifundi iteshi nelilodwa",
-        "eventsNew": "imilayezo emisha",
-        "eventsNewEdited": "imilayezo emisha nehleliwe",
-        "wakes": "Iyavuka ku: {{triggers}}",
-        "can": "Ingakwazi: {{actions}}",
-        "sendsTo": "Ingathumela idatha ku: {{hosts}}",
-        "keeps": "Igcina kufika ku-{{size}} wedatha yayo"
       },
       "triggers": {
         "messages": "imilayezo emisha",
@@ -371,14 +355,6 @@
         "edited": "imilayezo ehleliwe"
       },
       "anyChannel": "noma yiliphi iteshi olikhethayo",
-      "grants": {
-        "heading": "Ukufinyelela",
-        "description": "Susa lokho engakudingi. Ayilokothi ithole okungaphezu kwalokho i-App yayo ekucelayo.",
-        "channels": "Amateshi eyifundayo",
-        "noChannels": "Leli qembu alinalo iteshi elicelwayo.",
-        "history": "Izinsuku zomlando engazifunda (0 kuya ku-{{max}})",
-        "egress": "Abasingathi engabathumelela idatha"
-      },
       "changes": {
         "heading": "Okushintshile",
         "newAccess": "Ukufinyelela okusha",
@@ -407,18 +383,11 @@
         "schedule_decreased": "Isheduli {{value}} isebenza kancane: njalo ngemva kuka-{{next}}, ngaphambili njalo ngemva kuka-{{previous}}"
       },
       "pending": {
-        "firstHeading": "Vuma le App",
-        "firstLead": "Umshini we-bot unikeza le App. Akukho okusebenzayo kuze kube umphathi uyayivuma.",
-        "updateHeading": "Kunesibuyekezo esilindile",
-        "updateLead": "Umshini wayo unikeza ukwakhiwa okusha. Bheka okushintshile ngaphambi kokuthi uvume.",
         "nothingNew": "Ayiceli lutho olusha.",
         "neededHint": "Vumela konke ukufinyelela okusha okumakwe ngokuthi kuyadingeka ukuze uvume lesi sibuyekezo.",
         "approve": "Vuma",
         "approveUpdate": "Vuma isibuyekezo",
         "approving": "Iyavuma…",
-        "development": "Ukufakwa kokuthuthukisa",
-        "developmentHint": "Isebenzisa noma yikuphi ukwakhiwa okusayinwe ngalo khiye kanjiniyela okungaceli okungaphezu kwalokho okuvumile.",
-        "developmentUnavailable": "Qala i-pollis app dev ukuze unikeze ukhiye kanjiniyela.",
         "autoUpdate": "Vuma ngokuzenzakalelayo ngokuzayo",
         "autoUpdateHint": "I-bot isebenzisa ngokwayo inguqulo entsha evela emthonjeni ofanayo uma ingaceli lutho olwengeziwe, ngaphandle komphathi. Noma yini ecela okwengeziwe isalinde imvume."
       },

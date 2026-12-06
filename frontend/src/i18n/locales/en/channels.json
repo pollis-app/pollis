@@ -264,9 +264,10 @@
       "failed": "Couldn't add the bot.",
       "continue": "Continue",
       "checking": "Checking…",
-      "reviewTitle": "Check the App",
-      "reviewLead": "This is the App the bot will run. Adding the bot approves it with what you leave on below; you can only take things away, and anything it asks for later needs your approval again.",
-      "back": "Use another code"
+      "back": "Use another code",
+      "reviewHeading": "This bot will run {{app}}",
+      "reviewIntro": "Adding the bot approves {{app}} with what you leave on below. Anything it asks for later needs your approval again.",
+      "developerNote": "This is a test build from a developer running pollis app dev. Adding it lets the bot run every build signed with their key {{key}} that asks for no more than you allow here. Add it only to a test group."
     },
     "addHost": {
       "pageTitle": "Add a host — {{bot}}",
@@ -278,7 +279,7 @@
     },
     "detail": {
       "hostsHeading": "Hosts",
-      "hostsDescription": "The machines this bot runs on. Each one holds the bot's keys and can read what it receives.",
+      "hostsDescription": "A host is a computer running this bot. Each one holds the bot's keys and can read what it receives.",
       "hostsEmpty": "This bot has no hosts.",
       "lastSeen": "Last seen {{time}}",
       "neverSeen": "Not seen yet",
@@ -293,7 +294,20 @@
       "revokeFailed": "Couldn't revoke the host.",
       "deleteHeading": "Delete this bot",
       "deleteDescription": "It leaves the group and stops running on every host.",
-      "delete": "Delete bot"
+      "delete": "Delete bot",
+      "unnamedHost": "Unnamed host",
+      "hostMeta": "{{platform}} · {{seen}}",
+      "hostAdded": "Added {{date}}",
+      "platforms": {
+        "linux": "Linux",
+        "macos": "macOS",
+        "windows": "Windows",
+        "freebsd": "FreeBSD",
+        "openbsd": "OpenBSD",
+        "netbsd": "NetBSD",
+        "android": "Android",
+        "ios": "iOS"
+      }
     },
     "delete": {
       "pageTitle": "Delete bot",
@@ -337,29 +351,15 @@
         "artifact_unavailable": "Its host couldn't load the App.",
         "artifact_rolled_back": "Its machine offered an older version than one the bot already ran, so the bot keeps refusing it."
       },
-      "approvedHeading": "Approved App",
       "version": "Version {{version}}",
       "appHash": "App hash",
       "developerKey": "Developer key",
-      "source": "Source",
       "approvedBy": "Approved by {{name}} on {{date}}",
       "seq": "Approval {{seq}}",
       "marks": {
         "development": "Development build",
-        "noEgress": "Can't send data outside this group",
+        "noEgress": "No internet access outside Pollis",
         "autoUpdate": "Updates approve themselves"
-      },
-      "canDoHeading": "What it can do",
-      "lines": {
-        "reads": "Reads {{events}} in {{channels}}, and history from the last {{history}}",
-        "readsNoHistory": "Reads {{events}} in {{channels}}, no history",
-        "readsNothing": "Reads no channels",
-        "eventsNew": "new messages",
-        "eventsNewEdited": "new and edited messages",
-        "wakes": "Wakes on: {{triggers}}",
-        "can": "Can: {{actions}}",
-        "sendsTo": "Can send data to: {{hosts}}",
-        "keeps": "Keeps up to {{size}} of its own data"
       },
       "triggers": {
         "messages": "new messages",
@@ -382,14 +382,6 @@
         "edited": "edited messages"
       },
       "anyChannel": "any channel you choose",
-      "grants": {
-        "heading": "Access",
-        "description": "Take away what it doesn't need. It never gets more than its App asks for.",
-        "channels": "Channels it reads",
-        "noChannels": "This group has no channel it asks for.",
-        "history": "Days of history it may read (0 to {{max}})",
-        "egress": "Hosts it may send data to"
-      },
       "changes": {
         "heading": "What changed",
         "newAccess": "New access",
@@ -418,20 +410,19 @@
         "schedule_decreased": "Schedule {{value}} runs less often: every {{next}}, was every {{previous}}"
       },
       "pending": {
-        "firstHeading": "Approve this App",
-        "firstLead": "The bot's host offers this App. Nothing runs until an admin approves it.",
-        "updateHeading": "An update is waiting",
-        "updateLead": "Its host offers a new build. Look at what changed before you approve it.",
         "nothingNew": "It asks for nothing new.",
         "neededHint": "Allow each new access marked as needed to approve this update.",
         "approve": "Approve",
         "approveUpdate": "Approve update",
         "approving": "Approving…",
-        "development": "Development installation",
-        "developmentHint": "Runs any build signed by this developer key that doesn't ask for more than you approved.",
-        "developmentUnavailable": "Start pollis app dev to offer a developer key.",
         "autoUpdate": "Approve automatically next time",
-        "autoUpdateHint": "The bot runs a newer version from the same source by itself when it asks for nothing more, with no admin needed. Anything that asks for more still waits for approval."
+        "autoUpdateHint": "The bot runs a newer version from the same source by itself when it asks for nothing more, with no admin needed. Anything that asks for more still waits for approval.",
+        "approveHeading": "Approve {{app}} to run as this bot",
+        "approveLead": "Nothing runs until an admin approves it.",
+        "updateTitle": "Approve the update to {{app}} {{version}}",
+        "updateIntro": "This bot's hosts have a new version of {{app}}. It runs once an admin approves it, so check what changed first.",
+        "developerLabel": "Run the developer's test builds",
+        "developerHint": "This request comes from a developer testing their App with pollis app dev. With this on, the bot runs every build signed with their key {{key}} that asks for no more than you allow here, without asking you again. Use it only in a test group."
       },
       "edit": {
         "save": "Save access",
@@ -440,14 +431,53 @@
       "errors": {
         "stale": "Another admin approved this bot just now. Look again before you approve.",
         "changed": "The App changed since this page opened. Look again before you approve.",
-        "failed": "Couldn't save the approval."
+        "failed": "Couldn't save the approval.",
+        "notAvailable": "Pollis has blocked this App, so it can't be added or approved."
       },
       "commandKinds": {
         "command": "a command posted in the channel",
         "request": "a private request"
       },
       "runningAutoUpdated": "Running version {{version}}, updated automatically from the approved source",
-      "sourcePackaged": "Inside the App file it runs from"
+      "trustNote": "Apps are made by other people, not by Pollis. Pollis doesn't review them and isn't responsible for what an App does to your group or to the computer it runs on. A bot is a member of the group, so whoever runs it can read the group's messages. Only add Apps from people you trust.",
+      "appHeading": "App",
+      "runsLead": "This bot runs {{app}}.",
+      "downloadedFrom": "Downloaded from",
+      "access": {
+        "heading": "What it can do",
+        "editHint": "Take away anything it doesn't need. It never gets more than its App asks for.",
+        "reads": "Reads messages in",
+        "readsNothing": "No channels",
+        "noChannels": "This group has no channel it asks for.",
+        "history": "Days of earlier messages it may read (0 to {{max}})",
+        "historyNone": "New messages only",
+        "historyDays_one": "New messages, and earlier ones from the last {{count}} day",
+        "historyDays_other": "New messages, and earlier ones from the last {{count}} days",
+        "edited": "Edited messages too",
+        "wakes": "Wakes on",
+        "can": "Can",
+        "canNothing": "Nothing: it can't post or change anything",
+        "contacts": "Can contact",
+        "internet": "Internet",
+        "storage": "Storage",
+        "keeps": "Keeps up to {{size}} of its own data"
+      },
+      "triggerLines": {
+        "messages": "New messages",
+        "mentions": "Mentions of the bot",
+        "commands": "Its slash commands",
+        "schedule": "A schedule",
+        "requests": "Private requests sent to it",
+        "webhook": "Webhook calls"
+      },
+      "actionLines": {
+        "post": "Post messages",
+        "reply": "Reply to messages",
+        "react": "React to messages",
+        "edit_own": "Edit its own messages",
+        "delete_own": "Delete its own messages",
+        "transfer_history": "Hand over message history"
+      }
     }
   },
   "categories": {

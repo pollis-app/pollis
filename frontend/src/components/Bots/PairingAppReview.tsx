@@ -1,16 +1,16 @@
 import React, { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AdminGrants, PairingAppView } from "../../types";
-import { NO_NARROWING, applyNarrowing, grantCeiling, type GrantNarrowing } from "../../utils/botApps";
+import { NO_NARROWING, applyNarrowing, grantCeiling, keyFingerprint, type GrantNarrowing } from "../../utils/botApps";
 import { PageColumn } from "../ui/PageColumn";
-import { FormLead } from "../ui/FormLead";
+import { SettingsSection } from "../ui/SettingsSection";
 import { FormActions } from "../ui/FormActions";
 import { Button } from "../ui/Button";
 import { TextInput } from "../ui/TextInput";
 import { AppSummary } from "./AppSummary";
 import { AppMark } from "./AppMark";
-import { AppCapabilities } from "./AppCapabilities";
-import { GrantControls } from "./GrantControls";
+import { AppAccess } from "./AppAccess";
+import { AppTrustNote } from "./AppTrustNote";
 import { botErrorText } from "./botErrorText";
 
 interface PairingAppReviewProps {
@@ -23,8 +23,9 @@ interface PairingAppReviewProps {
 
 /**
  * The second step of Add a bot (#2383): the App the host filed with its pairing request, what it
- * asks for in plain language and the switches to narrow it. Adding the bot approves exactly this
- * App with what is left on: there is no second approval. Busy from submit until it lands.
+ * asks for in plain language and the switches to narrow it, in the settings sections the bot page
+ * uses (#2389). Adding the bot approves exactly this App with what is left on: there is no second
+ * approval. A developer's test build says so in plain words. Busy from submit until it lands.
  */
 export const PairingAppReview: React.FC<PairingAppReviewProps> = ({ preview, onAdd, onBack }) => {
   const { t } = useTranslation("channels");
@@ -58,27 +59,41 @@ export const PairingAppReview: React.FC<PairingAppReviewProps> = ({ preview, onA
 
   return (
     <PageColumn as="form" onSubmit={submit} data-testid="add-bot-review">
-      <FormLead title={t("bots.create.reviewTitle")}>{t("bots.create.reviewLead")}</FormLead>
-      <AppSummary
-        testId="add-bot-app-summary"
-        manifest={app.manifest}
-        appHash={app.developerKey ? null : app.appHash}
-        developerKey={app.developerKey}
-        source={app.source}
-        marks={
-          app.developerKey ? (
-            <AppMark label={t("bots.app.marks.development")} data-testid="add-bot-development-mark" />
-          ) : null
-        }
-      />
-      <AppCapabilities testId="add-bot-app-can" manifest={app.manifest} grants={grants} />
-      <GrantControls
-        testId="add-bot-app-grants"
-        ceiling={ceiling}
-        narrowing={narrowing}
-        onChange={setNarrowing}
-        disabled={pending}
-      />
+      <SettingsSection
+        titleTestId="add-bot-review-title"
+        title={t("bots.create.reviewHeading", { app: app.manifest.name })}
+        description={t("bots.create.reviewIntro", { app: app.manifest.name })}
+      >
+        <AppTrustNote testId="add-bot-trust" />
+        {app.developerKey && (
+          <p data-testid="add-bot-developer-note" className="text-body leading-relaxed text-dim">
+            {t("bots.create.developerNote", { key: keyFingerprint(app.developerKey) })}
+          </p>
+        )}
+        <AppSummary
+          testId="add-bot-app-summary"
+          manifest={app.manifest}
+          appHash={app.developerKey ? null : app.appHash}
+          developerKey={app.developerKey}
+          source={app.source}
+          marks={
+            app.developerKey ? (
+              <AppMark label={t("bots.app.marks.development")} data-testid="add-bot-development-mark" />
+            ) : null
+          }
+        />
+      </SettingsSection>
+      <SettingsSection title={t("bots.app.access.heading")} description={t("bots.app.access.editHint")}>
+        <AppAccess
+          testId="add-bot-app-grants"
+          manifest={app.manifest}
+          grants={grants}
+          ceiling={ceiling}
+          narrowing={narrowing}
+          onChange={setNarrowing}
+          disabled={pending}
+        />
+      </SettingsSection>
       <TextInput
         data-testid="bot-name"
         label={t("bots.create.nameLabel")}

@@ -260,7 +260,6 @@
     },
     "detail": {
       "hostsHeading": "Àwọn ẹ̀rọ agbàlejò",
-      "hostsDescription": "Àwọn ẹ̀rọ tí bọ́ọ̀tì yìí ń ṣiṣẹ́ lé lórí. Ọ̀kọ̀ọ̀kan wọn ló ní àwọn kọ́kọ́rọ́ bọ́ọ̀tì náà, ó sì lè ka ohun tí ó bá gbà.",
       "hostsEmpty": "Bọ́ọ̀tì yìí kò ní ẹ̀rọ agbàlejò kankan.",
       "lastSeen": "A rí i kẹ́yìn {{time}}",
       "neverSeen": "A kò tíì rí i",
@@ -317,29 +316,14 @@
         "artifact_unavailable": "Agbàlejò rẹ̀ kò lè gbé App náà wọlé.",
         "artifact_rolled_back": "Ẹ̀rọ rẹ̀ pèsè ẹ̀dà tó ti pẹ́ ju èyí tí bọ́ọ̀tì náà ti ṣiṣẹ́ rí, nítorí náà bọ́ọ̀tì náà ń kọ̀ ọ́ ṣáá."
       },
-      "approvedHeading": "App tí a fọwọ́ sí",
       "version": "Ẹ̀dà {{version}}",
       "appHash": "Hash App",
       "developerKey": "Kọ́kọ́rọ́ olùgbéjáde",
-      "source": "Orísun",
       "approvedBy": "{{name}} fọwọ́ sí i ní {{date}}",
       "seq": "Ìfọwọ́sí {{seq}}",
       "marks": {
         "development": "Àkọ́kọ́ ìdàgbàsókè",
-        "noEgress": "Kò lè fi dátà ránṣẹ́ sí ìta ẹgbẹ́ yìí",
         "autoUpdate": "Àwọn àtúnṣe ń fọwọ́ sí ara wọn"
-      },
-      "canDoHeading": "Ohun tí ó lè ṣe",
-      "lines": {
-        "reads": "Ó ń ka {{events}} nínú {{channels}}, àti ìtàn {{history}} tó kọjá",
-        "readsNoHistory": "Ó ń ka {{events}} nínú {{channels}}, láìsí ìtàn",
-        "readsNothing": "Kò ka ìkànnì kankan",
-        "eventsNew": "àwọn ìfiránṣẹ́ tuntun",
-        "eventsNewEdited": "àwọn ìfiránṣẹ́ tuntun àti èyí tí a ṣàtúnṣe",
-        "wakes": "Ó ń jí sí: {{triggers}}",
-        "can": "Ó lè: {{actions}}",
-        "sendsTo": "Ó lè fi dátà ránṣẹ́ sí: {{hosts}}",
-        "keeps": "Ó ń tọ́jú tó {{size}} lára dátà tirẹ̀"
       },
       "triggers": {
         "messages": "àwọn ìfiránṣẹ́ tuntun",
@@ -362,14 +346,6 @@
         "edited": "àwọn ìfiránṣẹ́ tí a ṣàtúnṣe"
       },
       "anyChannel": "ìkànnì èyíkéyìí tí o bá yàn",
-      "grants": {
-        "heading": "Ààyè",
-        "description": "Yọ ohun tí kò nílò kúrò. Kò ní gba ju ohun tí App rẹ̀ béèrè lọ láé.",
-        "channels": "Àwọn ìkànnì tí ó ń kà",
-        "noChannels": "Ẹgbẹ́ yìí kò ní ìkànnì kankan tí ó ń béèrè.",
-        "history": "Ọjọ́ ìtàn tí ó lè kà (0 sí {{max}})",
-        "egress": "Àwọn agbàlejò tí ó lè fi dátà ránṣẹ́ sí"
-      },
       "changes": {
         "heading": "Ohun tó yí padà",
         "newAccess": "Ààyè tuntun",
@@ -398,18 +374,11 @@
         "schedule_decreased": "Ètò àkókò {{value}} ń ṣiṣẹ́ díẹ̀ sí i: ní gbogbo {{next}}, tẹ́lẹ̀ ní gbogbo {{previous}}"
       },
       "pending": {
-        "firstHeading": "Fọwọ́ sí App yìí",
-        "firstLead": "Agbàlejò bọ́ọ̀tì náà ń pèsè App yìí. Kò sí ohun tí yóò ṣiṣẹ́ títí alábòójútó yóò fi fọwọ́ sí i.",
-        "updateHeading": "Àtúnṣe kan ń dúró",
-        "updateLead": "Agbàlejò rẹ̀ ń pèsè àkọ́kọ́ tuntun. Wo ohun tó yí padà kí o tó fọwọ́ sí i.",
         "nothingNew": "Kò béèrè ohunkóhun tuntun.",
         "neededHint": "Gba ààyè tuntun kọ̀ọ̀kan tí a sàmì sí pé ó pọndandan láàyè láti fọwọ́ sí àtúnṣe yìí.",
         "approve": "Fọwọ́ sí i",
         "approveUpdate": "Fọwọ́ sí àtúnṣe",
         "approving": "Ó ń fọwọ́ sí i…",
-        "development": "Ìfisílẹ̀ ìdàgbàsókè",
-        "developmentHint": "Ó ń ṣiṣẹ́ àkọ́kọ́ èyíkéyìí tí kọ́kọ́rọ́ olùgbéjáde yìí fọwọ́ sí, tí kò béèrè ju ohun tí o fọwọ́ sí lọ.",
-        "developmentUnavailable": "Bẹ̀rẹ̀ pollis app dev láti pèsè kọ́kọ́rọ́ olùgbéjáde.",
         "autoUpdate": "Fọwọ́ sí i fúnra rẹ̀ nígbà míì",
         "autoUpdateHint": "Bọ́ọ̀tì náà ń ṣiṣẹ́ ẹ̀dà tuntun láti orísun kan náà fúnra rẹ̀ nígbà tí kò bá béèrè ohunkóhun mọ́, láìsí alábòójútó. Ohunkóhun tó bá béèrè jù bẹ́ẹ̀ lọ ṣì ń dúró de ìfọwọ́sí."
       },

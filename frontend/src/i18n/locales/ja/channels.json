@@ -260,7 +260,6 @@
     },
     "detail": {
       "hostsHeading": "ホスト",
-      "hostsDescription": "このボットが動作するマシンです。各マシンがボットの鍵を保持し、ボットが受信したものを読めます。",
       "hostsEmpty": "このボットにはホストがありません。",
       "lastSeen": "最終確認：{{time}}",
       "neverSeen": "まだ確認されていません",
@@ -317,29 +316,14 @@
         "artifact_unavailable": "ホストがアプリを読み込めませんでした。",
         "artifact_rolled_back": "そのマシンが、ボットがすでに実行したものより古いバージョンを提示したため、ボットは拒否し続けます。"
       },
-      "approvedHeading": "承認済みのアプリ",
       "version": "バージョン {{version}}",
       "appHash": "アプリのハッシュ",
       "developerKey": "開発者キー",
-      "source": "入手元",
       "approvedBy": "{{name}} が {{date}} に承認",
       "seq": "承認 {{seq}}",
       "marks": {
         "development": "開発ビルド",
-        "noEgress": "このグループの外にデータを送信できません",
         "autoUpdate": "更新は自動で承認されます"
-      },
-      "canDoHeading": "できること",
-      "lines": {
-        "reads": "{{channels}} の{{events}}と、過去 {{history}} の履歴を読み取ります",
-        "readsNoHistory": "{{channels}} の{{events}}を読み取ります（履歴なし）",
-        "readsNothing": "どのチャンネルも読み取りません",
-        "eventsNew": "新しいメッセージ",
-        "eventsNewEdited": "新しいメッセージと編集されたメッセージ",
-        "wakes": "起動のきっかけ：{{triggers}}",
-        "can": "できる操作：{{actions}}",
-        "sendsTo": "データの送信先：{{hosts}}",
-        "keeps": "自分のデータを最大 {{size}} まで保存します"
       },
       "triggers": {
         "messages": "新しいメッセージ",
@@ -362,14 +346,6 @@
         "edited": "編集されたメッセージ"
       },
       "anyChannel": "あなたが選ぶ任意のチャンネル",
-      "grants": {
-        "heading": "アクセス",
-        "description": "不要な権限は外してください。アプリが求める以上の権限を得ることはありません。",
-        "channels": "読み取るチャンネル",
-        "noChannels": "このグループには求められているチャンネルがありません。",
-        "history": "読み取れる履歴の日数（0〜{{max}}）",
-        "egress": "データを送信できるホスト"
-      },
       "changes": {
         "heading": "変更点",
         "newAccess": "新しいアクセス",
@@ -398,18 +374,11 @@
         "schedule_decreased": "スケジュール {{value}} の実行が減ります：{{next}}ごと（以前は{{previous}}ごと）"
       },
       "pending": {
-        "firstHeading": "このアプリを承認",
-        "firstLead": "ボットのホストがこのアプリを提示しています。管理者が承認するまで何も動作しません。",
-        "updateHeading": "更新が待機中です",
-        "updateLead": "ホストが新しいビルドを提示しています。承認する前に変更点を確認してください。",
         "nothingNew": "新しく求めるものはありません。",
         "neededHint": "この更新を承認するには、承認に必要と示された新しいアクセスをそれぞれ許可してください。",
         "approve": "承認",
         "approveUpdate": "更新を承認",
         "approving": "承認中…",
-        "development": "開発インストール",
-        "developmentHint": "この開発者キーで署名され、承認した範囲を超えないビルドならどれでも実行します。",
-        "developmentUnavailable": "開発者キーを提示するには pollis app dev を起動してください。",
         "autoUpdate": "次回から自動で承認",
         "autoUpdateHint": "同じ入手元からの新しいバージョンがそれ以上を求めない場合、ボットは管理者なしで自らそれを実行します。それ以上を求めるものは引き続き承認を待ちます。"
       },

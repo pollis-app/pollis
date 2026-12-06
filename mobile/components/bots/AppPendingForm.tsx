@@ -5,9 +5,9 @@ import { Button, Card, Group, SectionTitle } from "../ui";
 import { Hint, ErrorText } from "../groups/FormBits";
 import { ToggleRow } from "../self/ToggleRow";
 import { AppIdentity } from "./AppIdentity";
-import { AppPlainList } from "./AppPlainList";
-import { AppGrantControls } from "./AppGrantControls";
+import { AppAccessList } from "./AppAccessList";
 import { AppChangeList } from "./AppChangeList";
+import { AppTrustNote } from "./AppTrustNote";
 import { space } from "../../theme/tokens";
 import { useApproveBotApp } from "../../hooks/queries";
 import {
@@ -24,11 +24,13 @@ import {
 } from "../../lib/botApps";
 
 /**
- * The build the bot's runtime has and an admin may approve (#2005): a first approval, or an update
- * with its diff. Widened access is listed first and only granted when switched on; when nothing
- * widens, Approve update is one tap with the current grants carried over. The development switch
- * approves the developer key instead of this one build; the auto switch lets later non-widening
- * updates from the same source approve themselves.
+ * The build the bot's runtime has and an admin may approve (#2005): a first approval ("Approve
+ * neat to run as this bot"), or an update with its diff. Widened access is listed first and only
+ * granted when switched on; when nothing widens, Approve update is one tap with the current grants
+ * carried over. What it can do is listed once, each channel a switch (#2389). The developer-build
+ * switch shows only when the request carries a developer key, in plain words, and approves that
+ * key instead of this one build; the auto switch lets later non-widening updates from the same
+ * source approve themselves.
  */
 export function AppPendingForm({ view, pending }: { view: BotAppView; pending: PendingAppView }) {
   const { t } = useTranslation("mobile");
@@ -69,11 +71,18 @@ export function AppPendingForm({ view, pending }: { view: BotAppView; pending: P
     }
   };
 
+  const app = pending.manifest.name;
   return (
     <View testID="section-bot-app-pending" style={{ gap: space.lg }}>
       <SectionTitle style={{ paddingHorizontal: 0 }}>
-        {first ? t("bots.app.firstHeading") : t("bots.app.updateHeading")}
+        {first
+          ? t("channels:bots.app.pending.approveHeading", { app })
+          : t("channels:bots.app.pending.updateTitle", { app, version: pending.manifest.version })}
       </SectionTitle>
+      <Hint>
+        {first ? t("channels:bots.app.pending.approveLead") : t("channels:bots.app.pending.updateIntro", { app })}
+      </Hint>
+      <AppTrustNote testID="card-bot-app-pending-trust" />
       <Card style={{ gap: space.lg }}>
         <AppIdentity
           testID="bot-app-pending"
@@ -97,14 +106,12 @@ export function AppPendingForm({ view, pending }: { view: BotAppView; pending: P
         </>
       )}
 
-      <SectionTitle style={{ paddingHorizontal: 0 }}>{t("bots.app.canDoHeading")}</SectionTitle>
-      <Card>
-        <AppPlainList testID="list-bot-app-pending-plain" manifest={pending.manifest} grants={grants} />
-      </Card>
-
-      <SectionTitle style={{ paddingHorizontal: 0 }}>{t("bots.app.grantsHeading")}</SectionTitle>
-      <AppGrantControls
+      <SectionTitle style={{ paddingHorizontal: 0 }}>{t("channels:bots.app.access.heading")}</SectionTitle>
+      <Hint>{t("channels:bots.app.access.editHint")}</Hint>
+      <AppAccessList
         testID="bot-app-pending-grants"
+        manifest={pending.manifest}
+        grants={grants}
         options={options}
         draft={draft}
         onChange={setDraft}
@@ -112,18 +119,16 @@ export function AppPendingForm({ view, pending }: { view: BotAppView; pending: P
       />
 
       <Group>
-        <ToggleRow
-          testID="toggle-bot-app-development"
-          label={t("bots.app.dev.label")}
-          sub={
-            devKey
-              ? `${t("bots.app.dev.hint")} ${t("bots.app.dev.key", { key: keyFingerprint(devKey) })}`
-              : t("bots.app.dev.noKey")
-          }
-          on={development && !!devKey}
-          disabled={busy || !devKey}
-          onToggle={() => setDevelopment((v) => !v)}
-        />
+        {devKey ? (
+          <ToggleRow
+            testID="toggle-bot-app-development"
+            label={t("channels:bots.app.pending.developerLabel")}
+            sub={t("channels:bots.app.pending.developerHint", { key: keyFingerprint(devKey) })}
+            on={development}
+            disabled={busy}
+            onToggle={() => setDevelopment((v) => !v)}
+          />
+        ) : null}
         {development && devKey ? null : (
           <ToggleRow
             testID="toggle-bot-app-auto-update"

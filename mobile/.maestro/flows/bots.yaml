@@ -119,6 +119,10 @@ tags:
 - assertVisible:
     id: "bot-app-preview-name"
     text: "${BOT_APP_NAME}"
+# #2389: what it is in plain words, and the third-party note, before anything is added.
+- assertVisible: "This bot will run ${BOT_APP_NAME}"
+- assertVisible:
+    id: "card-bot-app-preview-trust"
 - takeScreenshot: bots-02b-app-preview
 # The name starts as the App's; the admin names the bot.
 - tapOn:
@@ -144,13 +148,20 @@ tags:
 - inputText: "7"
 # Close the number pad by tapping the field's label: iOS's has no return key, so `hideKeyboard`
 # cannot dismiss it.
-- tapOn: "Days of earlier messages it can read.*"
+- tapOn: "Days of earlier messages it may read.*"
+# Centred: at the bottom of the page the switch sits under the Add bot bar, which would take the tap.
 - scrollUntilVisible:
     element:
       id: "bot-app-preview-grants-toggle-egress-${APP_HOST}"
     direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
 - tapOn:
     id: "bot-app-preview-grants-toggle-egress-${APP_HOST}"
+- assertVisible:
+    id: "bot-app-preview-grants-toggle-egress-${APP_HOST}"
+    checked: false
+- assertVisible: "No internet access outside Pollis"
 - takeScreenshot: bots-02c-app-narrowed
 - tapOn:
     id: "btn-submit-bot"

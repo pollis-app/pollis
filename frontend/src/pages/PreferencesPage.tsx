@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { SETTINGS_SECTION_HEADING } from "../components/ui/SettingsSection";
 import { Trans, useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -479,7 +480,7 @@ export const PreferencesPage: React.FC = observer(() => {
         {/* Appearance — UI skin (synced across devices) */}
         <section className="flex flex-col gap-4 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("appearance.heading")}
           </h2>
@@ -500,7 +501,7 @@ export const PreferencesPage: React.FC = observer(() => {
         {/* Accent Color */}
         <section className="flex flex-col gap-4 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("accent.heading")}
           </h2>
@@ -538,7 +539,7 @@ export const PreferencesPage: React.FC = observer(() => {
         {/* Background Color */}
         <section className="flex flex-col gap-4 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("background.heading")}
           </h2>
@@ -576,7 +577,7 @@ export const PreferencesPage: React.FC = observer(() => {
             should slot in here. */}
         <section className="flex flex-col gap-4 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("display.heading")}
           </h2>
@@ -621,7 +622,7 @@ export const PreferencesPage: React.FC = observer(() => {
         {/* Layout */}
         <section className="flex flex-col gap-4 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("layout.heading")}
           </h2>
@@ -678,7 +679,7 @@ export const PreferencesPage: React.FC = observer(() => {
         {/* Notifications */}
         <section className="flex flex-col gap-4 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("notifications.heading")}
           </h2>
@@ -710,7 +711,7 @@ export const PreferencesPage: React.FC = observer(() => {
         {/* Read receipts (#857) — DMs only. */}
         <section className="flex flex-col gap-4 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("readReceipts.heading")}
           </h2>
@@ -733,7 +734,7 @@ export const PreferencesPage: React.FC = observer(() => {
             window stored in the local DB, not synced across the account. */}
         <section className="flex flex-col gap-4 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("retention.heading")}
           </h2>
@@ -781,7 +782,7 @@ export const PreferencesPage: React.FC = observer(() => {
             it, so nobody should ever need this. It exists for when the
             automatic repair is the thing that is wrong. */}
         <section className="flex flex-col gap-4 mb-12">
-          <h2 className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line">
+          <h2 className={SETTINGS_SECTION_HEADING}>
             {t("searchIndex.heading")}
           </h2>
           <div>
@@ -808,7 +809,7 @@ export const PreferencesPage: React.FC = observer(() => {
             applied live via set_overlay_mode. */}
         <section className="flex flex-col gap-4 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("overlay.heading")}
           </h2>
@@ -886,7 +887,7 @@ export const PreferencesPage: React.FC = observer(() => {
         {/* Voice */}
         <section className="flex flex-col gap-4 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("voice.heading")}
           </h2>

@@ -148,6 +148,14 @@ fn clean_device_name(name: Option<&str>) -> Option<String> {
         .filter(|n| !n.trim().is_empty())
 }
 
+/// The OS names a host may file (#2389): Rust's `std::env::consts::OS` values a
+/// runtime can be built for. Anything else is dropped, so the field can't carry text.
+const HOST_PLATFORMS: [&str; 8] = ["linux", "macos", "windows", "freebsd", "openbsd", "netbsd", "android", "ios"];
+
+fn clean_platform(platform: Option<&str>) -> Option<String> {
+    platform.filter(|p| HOST_PLATFORMS.contains(p)).map(str::to_string)
+}
+
 fn valid_device_id(id: &str) -> bool {
     !id.trim().is_empty() && id.len() <= 64
 }
@@ -290,6 +298,7 @@ pub async fn apply_pairing_request(
         }
     }
     let device_name = clean_device_name(body.device_name.as_deref());
+    let platform = clean_platform(body.platform.as_deref());
     // #2383: the App the bot will run, stored opaque for the admin's client.
     let app = match &body.app {
         None => None,
@@ -346,8 +355,8 @@ pub async fn apply_pairing_request(
         .execute(
             "INSERT OR IGNORE INTO bot_pairing_request \
              (id, kind, code_lookup, poll_verifier, ephemeral_pub, device_id, device_name, \
-              account_id_pub, user_id, group_id, expires_at, kem_pub, app) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+              account_id_pub, user_id, group_id, expires_at, kem_pub, app, platform) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             libsql::params![
                 request_id.clone(),
                 kind,
@@ -362,6 +371,7 @@ pub async fn apply_pairing_request(
                 expires_at,
                 kem_pub,
                 app,
+                platform,
             ],
         )
         .await?;
@@ -586,7 +596,7 @@ pub async fn apply_create_bot(
 
     let mut rows = tx
         .query(
-            "SELECT ephemeral_pub, device_id, device_name, account_id_pub FROM bot_pairing_request \
+            "SELECT ephemeral_pub, device_id, device_name, account_id_pub, platform FROM bot_pairing_request \
              WHERE id = ?1 AND kind = 'create' AND status = 'pending' AND expires_at > ?2",
             libsql::params![body.request_id.clone(), now as i64],
         )
@@ -598,6 +608,7 @@ pub async fn apply_create_bot(
     let device_id: String = row.get(1)?;
     let device_name: Option<String> = row.get(2)?;
     let account_id_pub: Vec<u8> = row.get(3)?;
+    let platform: Option<String> = row.get(4)?;
     drop(rows);
     if !constant_time_eq(&stored_ephemeral, &ephemeral) {
         return Ok(CreateBotOutcome::Gone);
@@ -665,11 +676,12 @@ pub async fn apply_create_bot(
     // The host's device, without a cert: the host publishes it after it reads
     // the approval, through the cert-validity gate.
     tx.execute(
-        "INSERT INTO user_device (device_id, user_id, device_name) VALUES (?1, ?2, ?3)",
+        "INSERT INTO user_device (device_id, user_id, device_name, platform) VALUES (?1, ?2, ?3, ?4)",
         libsql::params![
             device_id.clone(),
             bot_user_id.clone(),
             device_name.unwrap_or_else(|| "host".to_string()),
+            platform,
         ],
     )
     .await?;
@@ -764,7 +776,7 @@ pub async fn apply_list_bots(
         let mut rows = conn
             .query(
                 "SELECT device_id, device_name, created_at, last_seen, \
-                        mls_signature_pub_pq IS NOT NULL, revoked_at \
+                        mls_signature_pub_pq IS NOT NULL, revoked_at, platform \
                  FROM user_device WHERE user_id = ?1 ORDER BY created_at, device_id",
                 libsql::params![bot.user_id.clone()],
             )
@@ -775,6 +787,7 @@ pub async fn apply_list_bots(
                 device_name: row.get(1)?,
                 created_at: row.get(2)?,
                 last_seen: row.get(3)?,
+                platform: row.get(6)?,
                 certified: row.get::<i64>(4)? != 0,
                 revoked_at: row.get(5)?,
             });
@@ -1134,7 +1147,7 @@ pub async fn apply_wrap_bot_host(
     };
     let mut rows = tx
         .query(
-            "SELECT status, expires_at, host_approval IS NOT NULL, reviewed_by, device_id, device_name \
+            "SELECT status, expires_at, host_approval IS NOT NULL, reviewed_by, device_id, device_name, platform \
              FROM bot_pairing_request \
              WHERE id = ?1 AND kind = 'add_host' AND user_id = ?2",
             libsql::params![body.request_id.clone(), bot_user_id.to_string()],
@@ -1149,6 +1162,7 @@ pub async fn apply_wrap_bot_host(
     let approver: Option<String> = row.get(3)?;
     let device_id: String = row.get(4)?;
     let device_name: Option<String> = row.get(5)?;
+    let platform: Option<String> = row.get(6)?;
     drop(rows);
     if status != "pending" || expires_at <= now as i64 {
         return Ok(WrapOutcome::Gone);
@@ -1191,11 +1205,12 @@ pub async fn apply_wrap_bot_host(
     // The new host's device, without a cert: it publishes one once it has
     // unwrapped the account key, through the cert-validity gate.
     tx.execute(
-        "INSERT INTO user_device (device_id, user_id, device_name) VALUES (?1, ?2, ?3)",
+        "INSERT INTO user_device (device_id, user_id, device_name, platform) VALUES (?1, ?2, ?3, ?4)",
         libsql::params![
             device_id.clone(),
             bot_user_id.to_string(),
             device_name.unwrap_or_else(|| "host".to_string()),
+            platform,
         ],
     )
     .await?;

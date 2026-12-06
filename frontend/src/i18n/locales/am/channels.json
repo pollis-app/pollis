@@ -269,7 +269,6 @@
     },
     "detail": {
       "hostsHeading": "አስተናጋጆች",
-      "hostsDescription": "ይህ ቦት የሚሰራባቸው ማሽኖች። እያንዳንዳቸው የቦቱን ቁልፎች ይይዛሉ፣ የሚቀበለውንም ማንበብ ይችላሉ።",
       "hostsEmpty": "ይህ ቦት ምንም አስተናጋጅ የለውም።",
       "lastSeen": "ለመጨረሻ ጊዜ የታየው {{time}}",
       "neverSeen": "እስካሁን አልታየም",
@@ -326,29 +325,14 @@
         "artifact_unavailable": "አስተናጋጁ መተግበሪያውን መጫን አልቻለም።",
         "artifact_rolled_back": "ማሽኑ ቦቱ ከዚህ በፊት ካሄደው የቆየ ስሪት አቀረበ፣ ስለዚህ ቦቱ እምቢ ማለቱን ይቀጥላል።"
       },
-      "approvedHeading": "የጸደቀ መተግበሪያ",
       "version": "ስሪት {{version}}",
       "appHash": "የመተግበሪያ ሃሽ",
       "developerKey": "የገንቢ ቁልፍ",
-      "source": "ምንጭ",
       "approvedBy": "በ{{name}} በ{{date}} ጸድቋል",
       "seq": "ማጽደቅ {{seq}}",
       "marks": {
         "development": "የልማት ግንባታ",
-        "noEgress": "ከዚህ ቡድን ውጭ ውሂብ መላክ አይችልም",
         "autoUpdate": "ዝማኔዎች ራሳቸውን ያጸድቃሉ"
-      },
-      "canDoHeading": "ምን ማድረግ ይችላል",
-      "lines": {
-        "reads": "በ{{channels}} ውስጥ {{events}} ያነባል፣ እንዲሁም ያለፉትን {{history}} ታሪክ",
-        "readsNoHistory": "በ{{channels}} ውስጥ {{events}} ያነባል፣ ታሪክ የለም",
-        "readsNothing": "ምንም ቻናል አያነብም",
-        "eventsNew": "አዲስ መልዕክቶች",
-        "eventsNewEdited": "አዲስ እና የተስተካከሉ መልዕክቶች",
-        "wakes": "የሚነሳው በ፦ {{triggers}}",
-        "can": "ይችላል፦ {{actions}}",
-        "sendsTo": "ውሂብ መላክ የሚችለው ወደ፦ {{hosts}}",
-        "keeps": "የራሱን ውሂብ እስከ {{size}} ያስቀምጣል"
       },
       "triggers": {
         "messages": "አዲስ መልዕክቶች",
@@ -371,14 +355,6 @@
         "edited": "የተስተካከሉ መልዕክቶች"
       },
       "anyChannel": "እርስዎ የሚመርጡት ማንኛውም ቻናል",
-      "grants": {
-        "heading": "መዳረሻ",
-        "description": "የማያስፈልገውን ያስወግዱ። መተግበሪያው ከሚጠይቀው በላይ በፍጹም አያገኝም።",
-        "channels": "የሚያነባቸው ቻናሎች",
-        "noChannels": "ይህ ቡድን የሚጠይቀው ቻናል የለውም።",
-        "history": "ሊያነበው የሚችለው የታሪክ ቀናት (ከ0 እስከ {{max}})",
-        "egress": "ውሂብ ሊልክላቸው የሚችላቸው አስተናጋጆች"
-      },
       "changes": {
         "heading": "ምን ተለወጠ",
         "newAccess": "አዲስ መዳረሻ",
@@ -407,18 +383,11 @@
         "schedule_decreased": "የጊዜ ሰሌዳ {{value}} ያነሰ ጊዜ ይሰራል፦ በየ{{next}}፣ ቀድሞ በየ{{previous}}"
       },
       "pending": {
-        "firstHeading": "ይህን መተግበሪያ ያጽድቁ",
-        "firstLead": "የቦቱ አስተናጋጅ ይህን መተግበሪያ እያቀረበ ነው። አስተዳዳሪ እስኪያጸድቀው ድረስ ምንም አይሰራም።",
-        "updateHeading": "ዝማኔ በመጠበቅ ላይ ነው",
-        "updateLead": "አስተናጋጁ አዲስ ግንባታ እያቀረበ ነው። ከማጽደቅዎ በፊት ምን እንደተለወጠ ይመልከቱ።",
         "nothingNew": "ምንም አዲስ ነገር አይጠይቅም።",
         "neededHint": "ይህን ዝማኔ ለማጽደቅ እንደሚያስፈልግ የተመለከተውን እያንዳንዱን አዲስ መዳረሻ ይፍቀዱ።",
         "approve": "አጽድቅ",
         "approveUpdate": "ዝማኔውን አጽድቅ",
         "approving": "በማጽደቅ ላይ…",
-        "development": "የልማት ጭነት",
-        "developmentHint": "በዚህ የገንቢ ቁልፍ የተፈረመና ካጸደቁት በላይ የማይጠይቅ ማንኛውንም ግንባታ ያሄዳል።",
-        "developmentUnavailable": "የገንቢ ቁልፍ ለማቅረብ pollis app dev ያስጀምሩ።",
         "autoUpdate": "በሚቀጥለው ጊዜ በራስ-ሰር አጽድቅ",
         "autoUpdateHint": "ከተመሳሳይ ምንጭ የመጣ አዲስ ስሪት ምንም ተጨማሪ ካልጠየቀ ቦቱ ያለ አስተዳዳሪ ራሱ ያሄደዋል። ተጨማሪ የሚጠይቅ ማንኛውም ነገር አሁንም ማጽደቅን ይጠብቃል።"
       },

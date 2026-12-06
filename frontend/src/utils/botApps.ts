@@ -85,46 +85,36 @@ export function fullGrants(manifest: AppManifest, channels: ReadonlyArray<Channe
   });
 }
 
-/** One line of "What it can do". The page words each kind; this decides which lines there are. */
-export type AppLine =
-  | { kind: "reads"; channels: string[]; history: number; edited: boolean }
-  | { kind: "readsNothing" }
-  | { kind: "wakes"; triggers: TriggerKind[] }
-  | { kind: "can"; actions: ActionKind[] }
-  | { kind: "sendsTo"; hosts: string[] }
-  | { kind: "cannotSendOutside" }
-  | { kind: "keeps"; bytes: number };
+/**
+ * "What it can do" (#2389), one list per kind so the page puts each item on its own line: the
+ * App's effective scope (manifest ∩ grants). The page words it; this decides what is in it.
+ */
+export interface AppAccess {
+  channels: string[];
+  history: number;
+  edited: boolean;
+  triggers: TriggerKind[];
+  actions: ActionKind[];
+  /** Internet hosts it may contact; empty means no internet access outside Pollis. */
+  egress: string[];
+  quota: number;
+}
 
 const TRIGGER_ORDER: ReadonlyArray<TriggerKind> = ["messages", "mentions", "commands", "schedule", "requests", "webhook"];
 const ACTION_ORDER: ReadonlyArray<ActionKind> = ["post", "reply", "react", "edit_own", "delete_own", "transfer_history"];
 
-/** The App's effective scope (manifest ∩ grants), one line per item. */
-export function appLines(manifest: AppManifest, grants: AdminGrants): AppLine[] {
+/** The App's effective scope (manifest ∩ grants), in display order. */
+export function appAccess(manifest: AppManifest, grants: AdminGrants): AppAccess {
   const eff = effectiveGrants(manifest, grants);
-  const lines: AppLine[] = [];
-  if (eff.channels.length > 0) {
-    lines.push({
-      kind: "reads",
-      channels: eff.channels.map((c) => c.name).sort(),
-      history: eff.history,
-      edited: eff.events.includes("edited" as EventKind),
-    });
-  } else {
-    lines.push({ kind: "readsNothing" });
-  }
-  const triggers = TRIGGER_ORDER.filter((tr) => manifest.triggers.includes(tr));
-  if (triggers.length > 0) {
-    lines.push({ kind: "wakes", triggers });
-  }
-  const actions = ACTION_ORDER.filter((a) => eff.actions.includes(a));
-  if (actions.length > 0) {
-    lines.push({ kind: "can", actions });
-  }
-  lines.push(eff.egress.length > 0 ? { kind: "sendsTo", hosts: eff.egress } : { kind: "cannotSendOutside" });
-  if (manifest.state.quota > 0) {
-    lines.push({ kind: "keeps", bytes: manifest.state.quota });
-  }
-  return lines;
+  return {
+    channels: eff.channels.map((c) => c.name).sort(),
+    history: eff.history,
+    edited: eff.events.includes("edited" as EventKind),
+    triggers: TRIGGER_ORDER.filter((tr) => manifest.triggers.includes(tr)),
+    actions: ACTION_ORDER.filter((a) => eff.actions.includes(a)),
+    egress: eff.egress,
+    quota: manifest.state.quota,
+  };
 }
 
 /** A stable key for one change row (and for the set of widenings the admin turned on). */
@@ -289,6 +279,12 @@ export function keyFingerprint(key: string): string {
 /** Refusals the approval page explains in its own words; the core's errors start with these. */
 export type AppApprovalErrorKind = "stale" | "changed";
 
+/** #2387: the DS refuses an App (or a bot) Pollis no longer serves with this code. */
+export function isAppNotAvailableError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  return message.includes("app_not_available");
+}
+
 export function appApprovalErrorKind(err: unknown): AppApprovalErrorKind | null {
   const message = err instanceof Error ? err.message : typeof err === "string" ? err : "";
   if (message.startsWith("app_approval_stale")) {
@@ -342,14 +338,10 @@ export function appNotice(view: BotAppView): { code: string; detail: string; wai
   return null;
 }
 
-/** Whether `source` may be opened as a link (only https). */
-/** #2383: where a packaged App's runtime says it loads the App from (`pollis-bot/src/package.rs`). */
-const PACKAGED_SOURCE_PREFIX = "embedded:";
-
-export function isPackagedSource(source: string | null): boolean {
-  return !!source?.startsWith(PACKAGED_SOURCE_PREFIX);
-}
-
+/**
+ * Whether `source` may be opened as a link (only https). The only source worth showing an admin
+ * (#2389): a path on the host or a packaged App's `embedded:` name tells them nothing.
+ */
 export function isLinkableSource(source: string | null): source is string {
   return !!source && source.startsWith("https://");
 }

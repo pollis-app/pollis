@@ -23,14 +23,16 @@ import { Text } from "../../components/Text";
 import { useBot, useDeleteBot, useRevokeBotHost } from "../../hooks/queries";
 import { useBotRoute } from "../../hooks/useBotRoute";
 import { isLastHost } from "../../lib/bots";
+import { hostTitle, platformText } from "../../lib/botApps";
 import { formatRelative } from "../../lib/relativeTime";
 import { haptic } from "../../lib/haptics";
 import { useThemeRerender } from "../../components/theme";
 
 /**
- * One bot (#1182): who manages it, its hosts (name, last seen, revoke, add), and delete. A host is a
- * device of the bot's user, so revoking one is an ordinary device revoke. With every host gone the
- * bot's identity cannot be recovered (by design), which the page says before it happens.
+ * One bot (#1182): who manages it, its App, its hosts (the name given at pairing, platform, last
+ * seen, revoke, add; #2389), and delete. A host is a computer running the bot, a device of the
+ * bot's user, so revoking one is an ordinary device revoke. With every host gone the bot's identity
+ * cannot be recovered (by design), which the page says before it happens.
  */
 function BotPage() {
   useThemeRerender();
@@ -93,7 +95,7 @@ function BotPage() {
   return (
     <Screen testID="screen-bot" aboveTabBar={router.inPane}>
       <Header onBack={router.onBack} title={botName} subtitle={bot ? `@${bot.username}` : undefined} />
-      <Body contentContainerStyle={{ padding: space.xxl, gap: space.lg }}>
+      <Body contentContainerStyle={{ padding: space.xxl, paddingBottom: space.xxxl * 2, gap: space.lg }}>
         <Card style={{ gap: space.md }} testID="card-bot-about">
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
             <BotBadge testID="badge-bot-page" />
@@ -105,7 +107,8 @@ function BotPage() {
         {gid ? <BotAppSection groupId={gid} botUserId={bid} approverName={approverName} /> : null}
 
         <SectionTitle style={{ paddingHorizontal: 0 }}>{t("bots.hostsSection")}</SectionTitle>
-        <Hint>{t("bots.unrecoverable")}</Hint>
+        <Hint>{t("channels:bots.detail.hostsDescription")}</Hint>
+        <Hint>{t("channels:bots.detail.recoveryNote")}</Hint>
         {isLoading ? (
           <Hint>{t("common:states.loading")}</Hint>
         ) : hosts.length === 0 ? (
@@ -115,18 +118,18 @@ function BotPage() {
             {hosts.map((h) => {
               const armed = confirmRevoke === h.deviceId;
               const busy = revokeHost.isPending && revokeHost.variables === h.deviceId;
-              const name = h.name.trim() || h.deviceId.slice(0, 8);
+              const name = hostTitle((key, opts) => t(key, opts) as string, h.name);
+              const platform = platformText((key, opts) => t(key, opts) as string, h.platform);
+              const seen = h.lastSeenAt
+                ? t("bots.lastSeen", { when: formatRelative(h.lastSeenAt) })
+                : t("bots.neverSeen");
               return (
                 <View key={h.deviceId}>
                   <ActionRow
                     testID={`row-bot-host-${h.deviceId}`}
                     glyph={<Icon.server size={20} color={semantic.dim} />}
                     name={name}
-                    sub={
-                      h.lastSeenAt
-                        ? t("bots.lastSeen", { when: formatRelative(h.lastSeenAt) })
-                        : t("bots.neverSeen")
-                    }
+                    sub={platform ? t("channels:bots.detail.hostMeta", { platform, seen }) : seen}
                     action={
                       <Chip
                         variant="danger"

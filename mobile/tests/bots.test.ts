@@ -71,7 +71,7 @@ test("revoking the only host is called out before it happens", () => {
   assert.equal(isLastHost(one, "d2"), false);
   const page = read("app/group/bot.tsx");
   assert.match(page, /isLastHost\(hosts, h\.deviceId\)/);
-  assert.match(page, /t\("bots\.unrecoverable"\)/);
+  assert.match(page, /t\("channels:bots\.detail\.recoveryNote"\)/);
 });
 
 test("the pairing code is TYPED (#1096): one field, never pre-filled", () => {

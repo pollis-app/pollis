@@ -81,7 +81,7 @@ tags:
       # It sits below the approved App and is taller than the screen: find its heading (an
       # update of the App it ran) and its Approve button, never the whole section at once.
       - scrollUntilVisible:
-          element: "Update waiting"
+          element: "Approve the update to neat.*"
           direction: DOWN
           centerElement: true
       - takeScreenshot: neat-05-new-hash-waiting
@@ -129,11 +129,16 @@ tags:
           direction: DOWN
       - tapOn:
           id: "btn-save-bot-app-grants"
-      # What it can do, above the controls, now reads #${QUIET} (saving signs a new approval).
-      - scrollUntilVisible:
-          element: "(?i).*Reads #${QUIET}.*"
-          direction: UP
+      # Saving signs a new approval; once it lands there is nothing left to save (#2389:
+      # what it can do is the controls themselves, listed once).
+      - extendedWaitUntil:
+          visible:
+            id: "btn-save-bot-app-grants"
+            enabled: false
           timeout: 60000
+      - assertVisible:
+          id: "bot-app-grants-toggle-channel-${QUIET}"
+          checked: true
       - takeScreenshot: neat-07-grants-moved
 
 # --- delete -----------------------------------------------------------------------------------
