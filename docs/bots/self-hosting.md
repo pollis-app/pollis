@@ -24,7 +24,7 @@ The full command reference is `<app> --help` (or `pollis-bot --help`) and [`poll
 ## What you need
 
 - A machine that stays on: a home server, a VM, a Raspberry Pi-class Linux box, a Mac. Linux and macOS packages are made by `pollis app package`.
-- Outbound internet access to Pollis. The App opens no port of its own, except the optional webhook.
+- Outbound internet access to Pollis. The App opens no port of its own, except the optional webhook. A bot always connects to Pollis directly, never through the relay overlay that Pollis's apps can use. You are responsible for the security and network privacy of the machine; Pollis makes no guarantees about bot deployments.
 - A group admin who can type the pairing code into Pollis ([Admin guide](./admin-guide.md#add-a-bot)).
 
 A bot reads every message in its group. Use a machine you would trust with that.

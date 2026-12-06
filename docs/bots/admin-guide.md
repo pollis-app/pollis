@@ -42,6 +42,8 @@ A bot is a full member of its group, so:
 
 Every App is third-party: Pollis doesn't review or vet Apps, and isn't responsible for what one does to your group or to the computer it runs on. Only add Apps from people you trust. See [what Pollis does and doesn't guarantee](./README.md#what-pollis-does-and-doesnt-guarantee).
 
+**Bot deployments are the operator's responsibility.** A bot always connects directly to Pollis; it never goes through the relay overlay that Pollis's apps can use, and there is no option for that. Whoever runs the bot is responsible for the security and network privacy of the machine it runs on, and Pollis makes no guarantees about bot deployments.
+
 A bot is always an instance of an **App**, approved by the admin who added it. The [alerts App](../../apps/alerts/README.md), for example, posts the alerts it receives on its webhook ([Alerts webhook](./alerts-webhook.md)). An App can read and do only what its approval allows, and runs only the exact version that was approved: see [Approving an App](./app-approval.md).
 
 ## Add a bot

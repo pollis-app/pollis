@@ -25,6 +25,7 @@ What it can't make sure of:
 
 - **What an App does with what it may read.** An App can send what it reads to the internet addresses you approved. One that may reach no address can't send anything outside the group.
 - **The person running the machine.** A bot is a member of the group, so whoever runs its machine can read the group's messages, like any member's device. The runtime's checks protect the group from the App, not from the person running the machine.
+- **The bot's deployment.** A bot always connects to Pollis directly, never through the relay overlay that Pollis's apps can use. Whoever runs it is responsible for the security and network privacy of its machine.
 - **The computer the App runs on.** An App file is a program. It runs with the permissions of whoever starts it, so it can do anything that account can. The sandbox keeps the App's code away from the bot's keys and limits what it can send; it doesn't protect the computer from the file itself.
 
 ## Contents

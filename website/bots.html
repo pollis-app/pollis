@@ -242,6 +242,9 @@
           <li><strong>The person running the machine.</strong> A bot is a member of the group, so whoever runs its
             machine can read the group's messages, like any member's device. The runtime's checks protect the
             group from the App, not from the person running the machine.</li>
+          <li><strong>The bot's deployment.</strong> A bot always connects to Pollis directly, never through
+            the relay overlay that Pollis's apps can use. Whoever runs it is responsible for the security and network privacy of its
+            machine.</li>
           <li><strong>The computer the App runs on.</strong> An App file is a program. It runs with the permissions
             of whoever starts it. The sandbox keeps the App's code away from the bot's keys and limits what it can
             send; it doesn't protect the computer from the file itself.</li>
