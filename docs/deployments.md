@@ -306,14 +306,14 @@ stop someone moving the tag that fires it.
 
 ### Discord relay — `discord-relay.pollis.com` (`pollis-discord-relay/`, #1180)
 
-A Cloudflare Worker with four SQLite-backed Durable Objects (`Installation`, `Guild`, `DiscordApi`, `Gateway`), separate from the DS: own configs (`wrangler.dev.jsonc` = `pollis-discord-relay-dev` on `discord-relay-dev.pollis.com`; `wrangler.prod.jsonc` = `pollis-discord-relay` on `discord-relay.pollis.com`), no Turso or R2 binding, Workers Logs and Logpush off, no client IP or header recorded. It holds the official Discord application's bot token and OAuth secret, passes Discord reads to the group-run Discord bridge App, and never sees Pollis content. A cron (`*/5 * * * *`) keeps the Gateway connection up. **Not deployed yet and no workflow**; first deploy needs Dan's approval of the plan and cost. By hand:
+A Cloudflare Worker with four SQLite-backed Durable Objects (`Installation`, `Guild`, `DiscordApi`, `Gateway`), separate from the DS: own configs (`wrangler.dev.jsonc` = `pollis-discord-relay-dev` on `discord-relay-dev.pollis.com`; `wrangler.prod.jsonc` = `pollis-discord-relay` on `discord-relay.pollis.com`), no Turso or R2 binding, Workers Logs and Logpush off, no client IP or header recorded. It holds the official Discord application's bot token and OAuth secret, passes Discord reads to the group-run Discord bridge App, and never sees Pollis content. A cron (`*/5 * * * *`) keeps the Gateway connection up. Deploy with `.github/workflows/discord-relay-deploy.yml` (`workflow_dispatch`, target `dev` or `prod`; it uses the `delivery-{dev,prod}` environments): it typechecks and tests, copies the two secrets from Doppler into the Secrets Store, runs `wrangler deploy`, and waits for `/v1/health` to answer 200. Approved 2026-12-06. Setting up an environment:
 
 1. Dan creates the Discord application for the environment: bot permissions `66560` (View Channels + Read Message History), Message Content intent on, Server Members off, Public Bot on, Requires OAuth2 Code Grant on, redirect URL `https://discord-relay[-dev].pollis.com/oauth/callback`.
 2. Doppler `prd_prod` (or the dev config): the bot token and client secret, **not** added to `prd_ci` (no workflow reads them from GitHub), copied into the account Secrets Store as `DISCORD_RELAY_DEV_BOT_TOKEN` / `DISCORD_RELAY_DEV_CLIENT_SECRET` (`_PROD_` for prod).
 3. Replace `__DISCORD_CLIENT_ID__` in the config with the application id (public).
-4. `cd pollis-discord-relay && pnpm typecheck && pnpm test && pnpm deploy:dev`; the first deploy applies migration `v1` and attaches the custom domain.
+4. Dispatch the workflow (`gh workflow run discord-relay-deploy.yml -f target=dev`); the first deploy applies migration `v1` and attaches the custom domain.
 5. Verify: `GET https://discord-relay-dev.pollis.com/v1/health` answers 200 (until it does, the apps hide "Bring in a Discord server"), `POST …/v1/installations` answers 201, and the Gateway object reports phase `ready`.
-6. Prod: the same with the prod application and `pnpm deploy:prod`.
+6. Prod: the same with the prod application and `-f target=prod`.
 
 Rollback: `wrangler rollback -c <config>`. Never delete the Durable Object classes: that drops every link. Tests: `cd pollis-discord-relay && pnpm test` (mocked Discord, offline).
 
