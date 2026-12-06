@@ -254,6 +254,16 @@ impl RateLimiter {
         self.key_for_ip(tier, client_identity(headers))
     }
 
+    /// The bucket for an authenticated actor (a bot's user id, #2387) in `tier`.
+    /// Domain-separated from client keys, so an id can never share an IP's bucket.
+    pub fn actor_key(&self, tier: &str, actor_id: &str) -> ClientKey {
+        let mut mac = (*self.mac).clone();
+        mac.update(b"actor\0");
+        mac.update(actor_id.as_bytes());
+        let digest = mac.finalize().into_bytes();
+        ClientKey(format!("{tier}:{}", hex::encode(&digest[..CLIENT_HASH_BYTES])))
+    }
+
     /// Hash `ip` into a [`ClientKey`]. Private: callers outside this module go
     /// through [`Self::client_key`], which takes headers, not an IP.
     fn key_for_ip(&self, tier: &str, ip: &str) -> ClientKey {
@@ -392,10 +402,12 @@ fn classify(method: &Method, path: &str, cfg: &RateLimitConfig) -> Option<(&'sta
         | "/v1/auth/account-probe"
         | "/v1/invites/create"
         | "/v1/link/offer"
-        | "/v1/bots/pairing/request"
         | "/v1/bots/pairing/lookup" => {
             Some(("probe", cfg.probe_max, cfg.probe_window_secs))
         }
+        // #2387: a host files one pairing request and then waits for it, so its own,
+        // tighter tier (a sixth of the probe tier: 10 per 10 minutes by default).
+        "/v1/bots/pairing/request" => Some(("bot_pairing", (cfg.probe_max / 6).max(1), cfg.probe_window_secs)),
         // Every other read (#987); a cold launch issues far more reads than writes.
         // `/v1/link/status` (#1207) is a QR poll, so a read.
         // `/v1/link/poll-offer` (#1361): a 32-byte secret, so the bound is volume.

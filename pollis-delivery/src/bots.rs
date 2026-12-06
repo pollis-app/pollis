@@ -307,6 +307,12 @@ pub async fn apply_pairing_request(
             None => return Ok(Invalid("invalid app")),
         },
     };
+    // #2387: an App Pollis no longer serves is never offered to an admin.
+    if let Some(app) = &body.app {
+        if crate::bot_policy::app_hash_blocked(conn, &app.app_hash).await? {
+            return Ok(Invalid("app_not_available"));
+        }
+    }
     let (kind, account_id_pub, bot_user_id, group_id) = match &body.target {
         PairingTarget::NewBot { account_id_pub } => {
             let Some(pub_bytes) = decode_exact(account_id_pub, ML_DSA_44_PUB_LEN) else {
@@ -940,6 +946,9 @@ pub async fn apply_approve_bot_host(
     if !crate::groups::is_admin(&tx, &group_id, actor).await? {
         return Ok(WriteOutcome::Forbidden);
     }
+    if live_hosts(&tx, &body.bot_user_id).await? >= i64::from(MAX_HOSTS_PER_BOT) {
+        return Ok(WriteOutcome::Invalid("host_limit_reached"));
+    }
     let affected = tx
         .execute(
             "UPDATE bot_pairing_request \
@@ -969,6 +978,20 @@ pub async fn apply_approve_bot_host(
     security_event(&tx, &body.bot_user_id, "bot_host_approved", None, meta).await?;
     tx.commit().await?;
     Ok(WriteOutcome::Ok)
+}
+
+/// A bot's hosts that are not revoked.
+pub async fn live_hosts(conn: &Connection, bot_user_id: &str) -> anyhow::Result<i64> {
+    let mut rows = conn
+        .query(
+            "SELECT COUNT(*) FROM user_device WHERE user_id = ?1 AND revoked_at IS NULL",
+            libsql::params![bot_user_id.to_string()],
+        )
+        .await?;
+    Ok(match rows.next().await? {
+        Some(row) => row.get(0)?,
+        None => 0,
+    })
 }
 
 /// POST /v1/bots/hosts/pending — device-signed by one of a bot's hosts.
@@ -1158,6 +1181,10 @@ pub async fn apply_wrap_bot_host(
     .await?;
     if !taken.is_empty() {
         return Ok(WrapOutcome::Gone);
+    }
+    // #2387: re-checked here, where the device is added, so approvals in flight cannot pass it.
+    if live_hosts(&tx, bot_user_id).await? >= i64::from(MAX_HOSTS_PER_BOT) {
+        return Ok(WrapOutcome::Invalid("host_limit_reached"));
     }
     let affected = tx
         .execute(

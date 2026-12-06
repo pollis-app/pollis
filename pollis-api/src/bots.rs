@@ -197,6 +197,10 @@ pub enum BotCreated {
 /// Bots one group may have. The DS enforces it at creation; the Bots page shows it.
 pub const MAX_BOTS_PER_GROUP: u32 = 25;
 
+/// The most hosts (live devices) one bot may have (#2387). Each is a member of
+/// the group's encrypted tree, so the bound keeps a bot from growing it.
+pub const MAX_HOSTS_PER_BOT: u32 = 10;
+
 /// `POST /v1/read/bots` — device-signed by an admin of `group_id`: the
 /// group's bots and their hosts, for the Bots page.
 #[derive(Debug, Clone, Serialize, Deserialize)]

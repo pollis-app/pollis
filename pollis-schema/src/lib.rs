@@ -365,6 +365,11 @@ pub const POST_BASELINE_MIGRATIONS: &[(u32, &str, &str)] = &[
         include_str!("../migrations/000062_bot_pairing_app.sql"),
     ),
     (
+        63,
+        "bot_block",
+        include_str!("../migrations/000063_bot_block.sql"),
+    ),
+    (
         64,
         "bot_host_platform",
         include_str!("../migrations/000064_bot_host_platform.sql"),

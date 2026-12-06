@@ -112,6 +112,24 @@ Pinned by `a_development_approval_can_never_be_read_as_production_or_back`, `a_d
 - An approval stays valid only while its approver is an admin: when the approving admin is demoted or leaves, the bot stops until another admin approves again.
 - Whoever holds a development key can run any non-widening build in that installation. Development installations are for test groups.
 
+## What the Delivery Service enforces for a bot
+
+The runtime is open source and runs on a machine its operator controls, so everything above is enforced by software the operator could replace. The DS does not rely on it: it treats a bot's signed request as coming from an untrusted client and holds it to bot-level rights itself (#2387, `pollis-delivery/src/bot_policy.rs`, hooked into the one signature gate every device-signed endpoint passes).
+
+- **Deny by default.** A bot may call only the endpoints it needs as a member and as a bot: the MLS control plane, its own messages and reactions, the reads a member's client makes, its keys and certificates, and its own bot endpoints. Any other endpoint, including one added later, answers 403.
+  Pinned by `a_bot_is_refused_everything_not_named` (`bot_policy.rs`), `a_bot_is_refused_every_endpoint_outside_bot_rights` (`pollis-delivery/tests/bots.rs`).
+- **Everything a person-only action needs stays refused.** No DM, group creation, invite, join request, admin role, push token, device link, identity reset or rotation, email or OTP; key packages on a bot are claimed only by its group's admins (see [`.codesight/wiki/bots.md`](../.codesight/wiki/bots.md)).
+- **One budget per bot.** Reads, writes and message writes (send, edit, delete, reactions) are counted per bot across all of its hosts, on top of the per-client tiers; a second host adds no budget. A bot's message send or edit is capped in size.
+  Pinned by `a_bots_hosts_share_one_message_budget`, `a_bot_cannot_send_an_oversized_message`.
+- **Realtime.** A bot's LiveKit token is only for its group's room and its own inbox, and never publishes audio or video. Through the DS it may publish only a content-free new, edited or deleted message wake-up, to its own group's room.
+  Pinned by `a_bot_only_wakes_its_own_group_about_messages`, `a_bots_livekit_token_publishes_no_audio_or_video`.
+- **Bounded growth.** At most `MAX_BOTS_PER_GROUP` (25) bots per group and `MAX_HOSTS_PER_BOT` (10) live hosts per bot, checked at host approval and again where the host's device is created; pairing requests have their own per-client tier and a global cap; App state is capped per installation; a repeated runtime report wakes no admin.
+  Pinned by `a_group_holds_at_most_the_bot_limit`, `a_bot_has_at_most_the_host_limit`, `pairing_requests_have_their_own_tighter_tier`, `open_pairing_requests_are_capped`, `app_state_stays_under_the_ds_quota`, `an_unchanged_report_wakes_no_admin`.
+- **Apps and bots Pollis no longer serves.** The operator's `bot_block` table names App hashes and single bots. The DS refuses a pairing request that files a listed App, an approval of one, and every request from a bot whose latest approval or runtime report names one, or which is itself listed, except deleting itself or signing a host out.
+  Pinned by `a_blocked_app_is_never_offered_or_approved_and_its_bots_stop`, `a_blocked_bot_is_refused_and_others_are_not`, `the_block_list_takes_only_well_formed_rows`.
+
+What the DS cannot enforce, because it never sees content: which channels and message kinds an App reads (the bot is a member and decrypts the group), what an App sends to its approved egress hosts, and whether the runtime checked the approval. Those rest on the runtime and on the operator, as stated below.
+
 ## Stated limits
 
 These are properties of the design, stated in developer docs and install copy:
@@ -121,4 +139,5 @@ These are properties of the design, stated in developer docs and install copy:
   Pinned by `a_cold_host_loads_what_an_earlier_one_compiled`, `a_corrupt_or_mismatched_entry_is_recompiled_never_loaded` (`pollis-app-host/tests/disk_cache.rs`).
 - **The sandbox engine is in the trusted base.** Isolation rests on wasmtime and Cranelift being correct. The runtime keeps the engine's feature set minimal (no async, no GC proposals, no threads) and implements its WASI stubs itself rather than linking a general-purpose WASI implementation, to keep that base small.
 - **Jobs that share a CPU can observe timing.** The sandbox isolates memory and capabilities, not microarchitectural side channels between jobs running on the same machine. Installations that must not share hardware run on separate hosts.
-- **The host machine is trusted like any device of the bot.** Whoever controls the machine the runtime runs on can read what the bot can read. That is the admin's own machine for self-hosted bots; #2009 covers attested hosting.
+- **The host machine is trusted like any device of the bot.** Whoever controls the machine the runtime runs on can read what the bot can read, and can run a modified runtime that skips the sandbox, the App-hash check and the grants; the DS rules above still hold for it. That is the admin's own machine for self-hosted bots; #2009 covers attested hosting.
+- **The sandbox protects the group, not the machine.** An App is downloaded as one executable: the runtime with the App inside. That file runs with the permissions of whoever starts it. The WebAssembly sandbox isolates the App's code from the runtime; it does not protect the machine from the downloaded file. Apps are third-party; Pollis does not review them.

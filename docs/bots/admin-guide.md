@@ -40,6 +40,10 @@ A bot is a full member of its group, so:
 - It cannot read messages sent before it joined, your direct messages, or other groups.
 - Whoever controls a host machine can read what the bot reads. Run a bot only on a machine you trust with that.
 
+Every App is third-party: Pollis doesn't review or vet Apps, and isn't responsible for what one does to your group or to the computer it runs on. Only add Apps from people you trust. See [what Pollis does and doesn't guarantee](./README.md#what-pollis-does-and-doesnt-guarantee).
+
+**Bot deployments are the operator's responsibility.** A bot always connects directly to Pollis; it never goes through the relay overlay that Pollis's apps can use, and there is no option for that. Whoever runs the bot is responsible for the security and network privacy of the machine it runs on, and Pollis makes no guarantees about bot deployments.
+
 A bot is always an instance of an **App**, approved by the admin who added it. The [alerts App](../../apps/alerts/README.md), for example, posts the alerts it receives on its webhook ([Alerts webhook](./alerts-webhook.md)). An App can read and do only what its approval allows, and runs only the exact version that was approved: see [Approving an App](./app-approval.md).
 
 ## Add a bot
@@ -104,6 +108,8 @@ To avoid this, give an important bot a second host.
 ## Limits
 
 - **25 bots per group.** When a group has 25, the **Bots** page says so; delete one to add another.
+- **10 machines (hosts) per bot.** Revoke one to add another.
+- **Rate limits.** Pollis limits how often a bot may post, react, edit or delete, and how many requests it makes, counted across all of its machines. A bot over its limit waits and carries on.
 - **Bots per machine:** set by whoever runs it (default 8). See [Self-hosting → Several bots on one machine](./self-hosting.md#several-bots-on-one-machine).
 
 ## The Bot badge

@@ -26,6 +26,12 @@ pub const USER_PURGED_TABLES: &[&str] = &[
     "bot",
     // #2004: an installation's sealed App state goes with its bot.
     "bot_app_state",
+    // #2005: an installation's approvals and runtime report go with its bot
+    // (`bot_apps::purge_bot_app_rows_of`). An approval also names the admin who
+    // signed it; it stays with the bot while the bot exists (append-only) and
+    // goes when the bot does.
+    "bot_app_approval",
+    "bot_app_report",
     "bot_pairing_request",
     "bot_trigger_claim",
     "history_transfer",
