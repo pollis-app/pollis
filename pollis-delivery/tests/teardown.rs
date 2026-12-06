@@ -742,6 +742,8 @@ async fn every_user_scoped_table_is_accounted_for() {
         "inviter_id", "invitee_id", "requester_id", "created_by", "owner_id",
         "reviewed_by", "added_by", "claimer_id", "target_user_id", "added_user_id",
         "pinned_by", "reporter_id", "reported_id", "submitted_by",
+        // #2387: a bot's installation is keyed by the bot's user id.
+        "installation_id", "approver_user_id",
     ];
 
     let mut tables: Vec<String> = Vec::new();

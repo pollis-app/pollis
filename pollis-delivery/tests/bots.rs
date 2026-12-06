@@ -1329,3 +1329,150 @@ async fn the_block_list_takes_only_well_formed_rows() {
         assert!(w.c.execute(sql, ()).await.is_err(), "{sql}");
     }
 }
+
+// ================================================================ deletion leaves nothing (#2387)
+
+/// What stays after any account's deletion, by design: the public key-transparency
+/// log (permanent, `teardown::EXEMPT_FROM_USER_PURGE`) and the owed commit-log purge
+/// (a work item that the next drain consumes, then deletes).
+const KEPT_BY_DESIGN: &[&str] = &["account_key_log", "account_log_purge"];
+
+/// Every row, in every table, with any column exactly equal to one of `values`.
+async fn rows_naming(c: &Connection, values: &[String]) -> Vec<String> {
+    let mut tables = Vec::new();
+    let mut rows = c
+        .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'", ())
+        .await
+        .unwrap();
+    while let Some(r) = rows.next().await.unwrap() {
+        tables.push(r.get::<String>(0).unwrap());
+    }
+    drop(rows);
+    let mut found = Vec::new();
+    for table in tables {
+        if KEPT_BY_DESIGN.contains(&table.as_str()) {
+            continue;
+        }
+        let mut cols = Vec::new();
+        let mut rows = c.query(&format!("PRAGMA table_info({table})"), ()).await.unwrap();
+        while let Some(r) = rows.next().await.unwrap() {
+            cols.push(r.get::<String>(1).unwrap());
+        }
+        drop(rows);
+        for col in cols {
+            for value in values {
+                let n = {
+                    let mut r = c
+                        .query(&format!("SELECT COUNT(*) FROM \"{table}\" WHERE \"{col}\" = ?1"), libsql::params![value.clone()])
+                        .await
+                        .unwrap();
+                    r.next().await.unwrap().unwrap().get::<i64>(0).unwrap()
+                };
+                if n > 0 {
+                    found.push(format!("{table}.{col} = {value} ({n})"));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// A bot with every kind of row a bot can have: its pairing request (with the
+/// App), a second host's request, an approval, a runtime report, App state,
+/// trigger claims, hosts, key packages and security events.
+async fn populated_bot(w: &World) -> (String, Vec<String>) {
+    let p = file(&w.c, new_bot_target()).await;
+    exec(&w.c, &format!("UPDATE bot_pairing_request SET app = '{{\"app_hash\":\"x\"}}' WHERE id = '{}'", p.request_id)).await;
+    let CreateBotOutcome::Created { bot_user_id: bot, device_id: host, .. } =
+        bots::apply_create_bot(&w.c, "alice", "alice-d", &create_body(&p, "g1"), NOW).await.unwrap()
+    else {
+        panic!("bot creation refused");
+    };
+    let second = file(&w.c, PairingTarget::ExistingBot { bot_user_id: bot.clone() }).await;
+    assert!(matches!(approve(&w, "alice", "alice-d", &bot, &second.request_id).await, WriteOutcome::Ok));
+    assert_eq!(bots::apply_wrap_bot_host(&w.c, &bot, &host, &wrap(&second.request_id), NOW).await.unwrap(), WrapOutcome::Wrapped);
+    let payload = serde_json::to_vec(&serde_json::json!({ "app_hash": "ab".repeat(32), "seq": 1 })).unwrap();
+    let record = b64(&serde_json::to_vec(&serde_json::json!({ "payload": b64(&payload), "signature": b64(b"s") })).unwrap());
+    let approval = pollis_api::bot_apps::ApproveBotAppBody {
+        bot_user_id: bot.clone(),
+        seq: 1,
+        kind: pollis_api::bot_apps::AppApprovalKind::Production,
+        record,
+        manifest: r#"{"name":"x"}"#.into(),
+        user_id: None,
+    };
+    pollis_delivery::bot_apps::apply_approve_bot_app(&w.c, "alice", "alice-d", &approval).await.unwrap().unwrap();
+    pollis_delivery::bot_apps::apply_report_bot_app(&w.c, &bot, &host, &report_body(&bot, Some("ab".repeat(32))))
+        .await
+        .unwrap();
+    bots::apply_claim_trigger(&w.c, &bot, &host, "msg:1", NOW).await.unwrap().unwrap();
+    bots::apply_claim_trigger(&w.c, &bot, &host, "hook:2", NOW).await.unwrap().unwrap();
+    let state = commit_body(&bot, "msg:1", vec![(kid(1), 0, sealed(40))]);
+    bots::apply_app_state_commit(&w.c, &bot, &host, &state, NOW).await.unwrap().unwrap();
+    for device in [&host, &second.device_id] {
+        for i in 0..2 {
+            w.c.execute(
+                "INSERT INTO mls_key_package (ref_hash, user_id, key_package, device_id, ciphersuite, claimed) \
+                 VALUES (?1, ?2, ?3, ?4, 1, 0)",
+                libsql::params![format!("{device}-{i}"), bot.clone(), vec![1u8; 8], device.clone()],
+            )
+            .await
+            .unwrap();
+        }
+    }
+    let ids = vec![bot.clone(), host, second.device_id, p.request_id, second.request_id];
+    assert!(rows_naming(&w.c, &ids).await.len() > 10, "the bot really has rows everywhere");
+    (bot, ids)
+}
+
+#[tokio::test]
+async fn deleting_a_bot_leaves_no_row_that_names_it() {
+    let w = world().await;
+    exec(&w.c, "PRAGMA foreign_keys=ON").await;
+    let (bot, ids) = populated_bot(&w).await;
+    assert!(matches!(bots::apply_delete_bot(&w.c, "alice", "alice-d", &bot).await.unwrap(), WriteOutcome::Ok));
+    assert_eq!(rows_naming(&w.c, &ids).await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn deleting_a_group_leaves_no_row_that_names_its_bots() {
+    let w = world().await;
+    let (_, ids) = populated_bot(&w).await;
+    let tx = pollis_delivery::db::write_tx(&w.c).await.unwrap();
+    pollis_delivery::teardown::purge_group(&tx, "g1").await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(rows_naming(&w.c, &ids).await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_blocked_bots_block_row_goes_with_it() {
+    let w = world().await;
+    let (bot, _) = make_bot(&w).await;
+    exec(&w.c, &format!("INSERT INTO bot_block (kind, value) VALUES ('installation', '{bot}')")).await;
+    assert!(matches!(bots::apply_delete_bot(&w.c, "alice", "alice-d", &bot).await.unwrap(), WriteOutcome::Ok));
+    assert_eq!(count(&w.c, "SELECT COUNT(*) FROM bot_block").await, 0);
+}
+
+#[tokio::test]
+async fn a_revoked_host_keeps_only_its_tombstone() {
+    let w = world().await;
+    let (bot, host) = make_bot(&w).await;
+    for i in 0..3 {
+        w.c.execute(
+            "INSERT INTO mls_key_package (ref_hash, user_id, key_package, device_id, ciphersuite, claimed) \
+             VALUES (?1, ?2, ?3, ?4, 1, 0)",
+            libsql::params![format!("kp-{i}"), bot.clone(), vec![1u8; 8], host.clone()],
+        )
+        .await
+        .unwrap();
+    }
+    let body = pollis_api::account::RevokeDeviceBody { device_id: host.clone(), user_id: Some(bot.clone()) };
+    let outcome = pollis_delivery::account::apply_revoke_device(&w.c, Some("alice"), &body).await.unwrap();
+    assert!(matches!(outcome, WriteOutcome::Ok));
+    assert_eq!(count(&w.c, &format!("SELECT COUNT(*) FROM mls_key_package WHERE device_id = '{host}'")).await, 0);
+    // The device row stays as a revoked tombstone (it words the refusal its key gets, #1338)
+    // until the bot is deleted.
+    assert_eq!(count(&w.c, &format!("SELECT COUNT(*) FROM user_device WHERE device_id = '{host}' AND revoked_at IS NOT NULL")).await, 1);
+    assert!(matches!(bots::apply_delete_bot(&w.c, "alice", "alice-d", &bot).await.unwrap(), WriteOutcome::Ok));
+    assert_eq!(count(&w.c, &format!("SELECT COUNT(*) FROM user_device WHERE device_id = '{host}'")).await, 0);
+}

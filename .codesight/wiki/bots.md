@@ -46,6 +46,8 @@ The runtime is open source, so the DS never relies on it. `writes::verify_signed
 - `/v1/bots/app/report` nudges admins only when the report changed (`report_changes_anything`).
 Tests: the `#2387` section of `pollis-delivery/tests/bots.rs`.
 
+**Deletion leaves nothing.** `deleting_a_bot_leaves_no_row_that_names_it` and `deleting_a_group_leaves_no_row_that_names_its_bots` populate every kind of bot row and then scan every column of every table for the bot's, its hosts' and its requests' ids; only `account_key_log` (permanent public log) and `account_log_purge` (the owed purge, consumed by the next drain) remain, as for any account. A revoked host keeps only its `user_device` tombstone (its key packages go) until the bot is deleted. `tests/teardown.rs::every_user_scoped_table_is_accounted_for` also treats `installation_id` and `approver_user_id` as naming a user, so a new installation-keyed table must be purged or exempted.
+
 ## Teardown
 A group left with no people (leave, or the last person's account deletion) is torn down with its bots; ownership and admin handoff never pick a bot. Account deletion of an admin blanks `bot.created_by`.
 

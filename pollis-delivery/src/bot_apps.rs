@@ -369,5 +369,7 @@ pub async fn purge_bot_app_rows_of(conn: &Connection, user_id: &str) -> anyhow::
     let uid = || libsql::params![user_id.to_string()];
     conn.execute("DELETE FROM bot_app_approval WHERE installation_id = ?1", uid()).await?;
     conn.execute("DELETE FROM bot_app_report WHERE installation_id = ?1", uid()).await?;
+    // #2387: a block on this bot has nothing left to block.
+    conn.execute("DELETE FROM bot_block WHERE kind = 'installation' AND value = ?1", uid()).await?;
     Ok(())
 }
