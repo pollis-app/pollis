@@ -9,7 +9,7 @@ export default app({
     read: { channels: ["*"] },
     // It only ever posts, in the channel the message came from.
     actions: ["post"],
-    // No `egress`: it cannot send anything outside the group.
+    // No `egress`: it gets no network access outside Pollis.
   },
 
   // Every new message in a granted channel. The bot's own messages never

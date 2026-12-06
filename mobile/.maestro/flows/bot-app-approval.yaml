@@ -139,7 +139,7 @@ tags:
 - repeat:
     times: 30
     while:
-      notVisible: "Update waiting"
+      notVisible: "Approve the update to .*"
     commands:
       # The header back (Maestro's `back` is Android-only).
       - tapOn:
