@@ -127,7 +127,11 @@ impl InstallationCore for Gated {
     async fn post(&self, channel_id: &str, text: &str, message_id: &str) -> Result<(), CoreError> {
         self.inner.post(channel_id, text, message_id).await
     }
-    async fn act(&self, action: &CheckedAction, message_id: &str) -> Result<(), CoreError> {
+    async fn act(
+        &self,
+        action: &CheckedAction,
+        message_id: &str,
+    ) -> Result<Result<(), pollis_bot::core::ServerRefusal>, CoreError> {
         self.inner.act(action, message_id).await
     }
     async fn state_read(&self, key: &str) -> Result<(StateValue, u64), CoreError> {

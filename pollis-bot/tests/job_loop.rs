@@ -178,6 +178,47 @@ async fn a_send_that_failed_after_winning_the_claim_is_retried_under_the_same_id
     assert_eq!(ds.posts().len(), 1);
 }
 
+/// #2394: the DS refusing a post as outside the approved grant (say an admin
+/// narrowed it after this job checked it) is final: reported with the DS's
+/// reason, never retried, and the messages behind it still run.
+#[tokio::test]
+async fn a_server_grant_refusal_is_final_and_does_not_hold_up_later_messages() {
+    let ds = Arc::new(FakeDs::default());
+    let core = FakeCore::new("01HOSTA", ds.clone());
+    let inst = Installation::new(core.clone(), Arc::new(EchoHandler));
+    ds.refused_channels.lock().unwrap().push(CHANNEL.into());
+    ds.deliver("01MSG1", "01ALICE", "one");
+    ds.deliver("01MSG2", "01ALICE", "two");
+
+    let report = inst.run_job(JobInput::Wake).await.unwrap();
+    assert_eq!(report.triggers.len(), 2, "the refusal did not stop the job at the first message");
+    for t in &report.triggers {
+        match &t.result {
+            Ok(TriggerOutcome::Applied { posted: 0, refused }) => {
+                assert!(
+                    matches!(&refused[..], [Refusal::ServerRefused { action: "post", channel, why }]
+                        if channel == CHANNEL && why.contains("not granted")),
+                    "{refused:?}"
+                );
+                assert!(refused[0].to_string().contains("not retried"));
+            }
+            other => panic!("expected a final refusal, got {other:?}"),
+        }
+    }
+    assert!(ds.posts().is_empty());
+
+    // Final: the next job neither retries them nor posts anything.
+    let report = inst.run_job(JobInput::Wake).await.unwrap();
+    assert!(report.triggers.is_empty(), "{:?}", report.triggers);
+
+    // A message after the grant is restored is handled as usual.
+    ds.refused_channels.lock().unwrap().clear();
+    ds.deliver("01MSG3", "01ALICE", "three");
+    let report = inst.run_job(JobInput::Wake).await.unwrap();
+    assert_eq!(report.triggers[0].result, Ok(TriggerOutcome::Applied { posted: 1, refused: vec![] }));
+    assert_eq!(ds.posts().len(), 1);
+}
+
 #[tokio::test]
 async fn wake_ups_fold_into_a_queued_job() {
     let ds = Arc::new(FakeDs::default());

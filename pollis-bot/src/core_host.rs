@@ -26,7 +26,7 @@ use pollis_core::keystore::Keystore;
 use pollis_core::state::AppState;
 
 use crate::action::{ChannelInfo, CheckedAction};
-use crate::core::{CoreError, InstallationCore, Member, StateCommit, StateValue, StateWrite};
+use crate::core::{CoreError, InstallationCore, Member, ServerRefusal, StateCommit, StateValue, StateWrite};
 use crate::host::{BotHost, OpenedInstallation, PairOutcome, PairTarget, PairingProgress, PairingTicket, Wakes};
 use crate::installations::InstallationRecord;
 use crate::secrets::SecretSlot;
@@ -275,6 +275,30 @@ impl CoreInstallation {
             .ok_or_else(|| CoreError("the installation is sealed: no job is running".into()))
     }
 
+    /// Post (or reply) through the normal durable send path under `message_id`.
+    async fn send(
+        &self,
+        state: &Arc<AppState>,
+        channel_id: &str,
+        text: &str,
+        message_id: &str,
+        reply_to: Option<String>,
+    ) -> pollis_core::error::Result<()> {
+        send_message_with_id(
+            Some(message_id.to_string()),
+            channel_id.to_string(),
+            self.session.bot_user_id.clone(),
+            text.to_string(),
+            Vec::new(),
+            reply_to,
+            None,
+            None,
+            state,
+        )
+        .await
+        .map(|_| ())
+    }
+
     async fn text_channels(&self) -> Result<Vec<String>, CoreError> {
         Ok(self
             .channels()
@@ -474,13 +498,13 @@ impl InstallationCore for CoreInstallation {
             .map_err(core_err)
     }
 
-    async fn act(&self, action: &CheckedAction, message_id: &str) -> Result<(), CoreError> {
+    async fn act(&self, action: &CheckedAction, message_id: &str) -> Result<Result<(), ServerRefusal>, CoreError> {
         let state = self.state().await?;
         let user = self.session.bot_user_id.clone();
         use pollis_core::commands::livekit_signalling as wake;
         let (result, payload) = match action.clone() {
             CheckedAction::Post { channel_id, text } => (
-                self.post(&channel_id, &text, message_id).await,
+                self.send(&state, &channel_id, &text, message_id, None).await,
                 wake::new_message_payload(Some(&channel_id), None),
             ),
             CheckedAction::Reply {
@@ -488,20 +512,7 @@ impl InstallationCore for CoreInstallation {
                 message_id: target,
                 text,
             } => (
-                send_message_with_id(
-                    Some(message_id.to_string()),
-                    channel_id.clone(),
-                    user,
-                    text,
-                    Vec::new(),
-                    Some(target),
-                    None,
-                    None,
-                    &state,
-                )
-                .await
-                .map(|_| ())
-                .map_err(core_err),
+                self.send(&state, &channel_id, &text, message_id, Some(target)).await,
                 wake::new_message_payload(Some(&channel_id), None),
             ),
             CheckedAction::React {
@@ -509,9 +520,7 @@ impl InstallationCore for CoreInstallation {
                 message_id: target,
                 emoji,
             } => (
-                pollis_core::commands::messages::add_reaction(target, user, emoji, &state)
-                    .await
-                    .map_err(core_err),
+                pollis_core::commands::messages::add_reaction(target, user, emoji, &state).await,
                 wake::new_message_payload(Some(&channel_id), None),
             ),
             CheckedAction::EditOwn {
@@ -521,27 +530,31 @@ impl InstallationCore for CoreInstallation {
             } => (
                 pollis_core::commands::messages::edit_message(channel_id.clone(), target.clone(), user, text, &state)
                     .await
-                    .map_err(core_err),
+                    .map(|_| ()),
                 wake::edited_message_payload(Some(&channel_id), None, &target),
             ),
             CheckedAction::DeleteOwn {
                 channel_id,
                 message_id: target,
             } => (
-                pollis_core::commands::messages::delete_message(target.clone(), user, &state)
-                    .await
-                    .map_err(core_err),
+                pollis_core::commands::messages::delete_message(target.clone(), user, &state).await,
                 wake::deleted_message_payload(Some(&channel_id), None, &target),
             ),
         };
-        result?;
+        if let Err(e) = result {
+            // #2394: the DS holds the bot to its approved grant too. Its refusal is final.
+            return match bots::outside_app_grant(&e) {
+                Some(why) => Ok(Err(ServerRefusal(why))),
+                None => Err(core_err(e)),
+            };
+        }
         // A job's store is not joined to the group's realtime room, so the core's own wake-up
         // after a send reaches no one; tell the room through the DS, as any member's client would
         // (#1182). Content-free, best-effort: members also see it on their next catch-up.
         if let Err(e) = bots::wake_group_room(&state, &self.session.group_id, payload).await {
             crate::log::info(&crate::log::scope(&self.session.bot_user_id), format!("could not wake the group's members: {e}"));
         }
-        Ok(())
+        Ok(Ok(()))
     }
 
     async fn state_read(&self, key: &str) -> Result<(StateValue, u64), CoreError> {
@@ -626,20 +639,7 @@ impl InstallationCore for CoreInstallation {
 
     async fn post(&self, channel_id: &str, text: &str, message_id: &str) -> Result<(), CoreError> {
         let state = self.state().await?;
-        send_message_with_id(
-            Some(message_id.to_string()),
-            channel_id.to_string(),
-            self.session.bot_user_id.clone(),
-            text.to_string(),
-            Vec::new(),
-            None,
-            None,
-            None,
-            &state,
-        )
-        .await
-        .map(|_| ())
-        .map_err(core_err)
+        self.send(&state, channel_id, text, message_id, None).await.map_err(core_err)
     }
 }
 

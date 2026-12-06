@@ -22,7 +22,10 @@
 //! A message trigger's cursor advances once its outcome is final (applied,
 //! claimed elsewhere, refused or handler failed); a transient failure (the
 //! claim or the send could not reach the DS) leaves it unadvanced, so the next
-//! wake-up retries it under the same claim key and the same message id.
+//! wake-up retries it under the same claim key and the same message id. The
+//! DS refusing an action as outside the approved grant (#2394) is final, not
+//! transient: it is a refusal like the runtime's own, reported and never
+//! retried, so it cannot hold up the messages behind it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -32,7 +35,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 
 use crate::action::{Grants, Refusal};
-use crate::core::{CoreError, InstallationCore, StateCommit};
+use crate::core::{CoreError, InstallationCore, ServerRefusal, StateCommit};
 use crate::handler::{Handler, HandlerContext};
 use crate::trigger::{ScheduleSlot, Trigger, TriggerKey, WebhookCall};
 
@@ -407,8 +410,13 @@ impl Installation {
             match grants.check(action) {
                 Ok(checked) => {
                     let message_id = action_message_id(self.id(), trigger, index);
-                    self.core.act(&checked, &message_id).await.map_err(JobError::Post)?;
-                    posted += 1;
+                    match self.core.act(&checked, &message_id).await.map_err(JobError::Post)? {
+                        Ok(()) => posted += 1,
+                        Err(ServerRefusal(why)) => {
+                            let (action, channel) = checked.describe();
+                            refused.push(Refusal::ServerRefused { action, channel: channel.to_string(), why });
+                        }
+                    }
                 }
                 Err(refusal) => refused.push(refusal),
             }

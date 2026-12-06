@@ -158,6 +158,23 @@ pub fn verify_device_cert(
         .map_err(|_| DeviceCertError::SignatureInvalid)
 }
 
+/// Whether `signature` is a valid ML-DSA-44 signature over `message` under the
+/// raw 1312-byte `public_key`. A key or signature of the wrong length, or a
+/// malformed signature, is `false`. Shared by `pollis-core` (admin-signed
+/// approvals) and `pollis-delivery` (the same approvals, #2394).
+pub fn mldsa44_verifies(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
+    let Ok(encoded_key) = <&EncodedVerifyingKey<MlDsa44>>::try_from(public_key) else {
+        return false;
+    };
+    let Ok(encoded_sig) = <&EncodedSignature<MlDsa44>>::try_from(signature) else {
+        return false;
+    };
+    let Some(signature) = Signature::<MlDsa44>::decode(encoded_sig) else {
+        return false;
+    };
+    VerifyingKey::<MlDsa44>::decode(encoded_key).verify(message, &signature).is_ok()
+}
+
 /// Shared by `pollis-core` (enrollment codes, device links, the media-server token) and
 /// `pollis-delivery` (OTP and link verifiers): the one leaf both already depend on.
 /// Compare two secrets without an early exit on the first differing byte, so
