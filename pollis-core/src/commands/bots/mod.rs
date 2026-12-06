@@ -115,7 +115,7 @@ pub use triggers::{
     claim_trigger, mentions_username, message_meta, schedule_cursor, set_schedule_cursor, set_trigger_cursor, trigger_cursor,
     wake_group_room,
 };
-pub use unattended::{forget_installation, has_installation, start_unattended, stop_unattended, BotSession, UNATTENDED_REFUSED};
+pub use unattended::{forget_installation, has_installation, start_unattended, stop_unattended, BotSession, UNATTENDED_GONE, UNATTENDED_REFUSED};
 
 /// Why the DS refused a bot's message write as outside its current approved App
 /// grant (#2394), when `e` is that refusal: the DS's own words, for the bot's

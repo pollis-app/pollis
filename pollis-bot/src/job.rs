@@ -119,9 +119,23 @@ pub fn due_slots(spec: &pollis_app_manifest::ScheduleSpec, cursor: Option<u64>, 
     DueSlots { run, skipped: due - run_n, seed: None }
 }
 
+/// What to do about an installation Pollis no longer accepts (#2391).
+pub const REMOVED_FIX: &str = "to run it as a bot again, run the App again with no command: it prints a new pairing code (with the plain runtime: `pollis-bot forget --installation <id>`, then pair again)";
+
+/// What the log says when that happens.
+pub const REMOVED_WHAT: &str = "this bot was removed: a group admin deleted it or revoked this host, so Pollis no longer accepts this host for it. It has stopped on this host";
+
 impl JobError {
+    /// Pollis no longer accepts this host for the bot (#2391): an admin deleted
+    /// the bot or revoked this host. Trying again cannot help, so the runtime
+    /// stops the installation instead of failing the same way at every wake-up.
+    pub fn is_removed(&self) -> bool {
+        matches!(self, JobError::Open(e) if e.0.starts_with(pollis_core::commands::bots::UNATTENDED_GONE))
+    }
+
     pub fn fix(&self) -> &'static str {
         match self {
+            JobError::Open(_) if self.is_removed() => REMOVED_FIX,
             JobError::Open(_) => {
                 "check this host was not revoked and the bot still exists (`pollis-bot status`); if so, `pollis-bot forget` it"
             }

@@ -29,6 +29,12 @@ pub struct InstallationRecord {
     #[serde(default)]
     pub app: Option<InstalledApp>,
     pub created_at: String,
+    /// #2391: when this host learned that Pollis no longer accepts it for the
+    /// bot (an admin deleted the bot or revoked this host). Such an installation
+    /// never runs again; `forget` removes it, and so does starting a packaged
+    /// App whose every installation was removed (it then pairs a new bot).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removed_at: Option<String>,
 }
 
 /// Where an installation's App is: its component and `pollis-app.json`, each a
@@ -166,6 +172,7 @@ mod tests {
             device_id: "01DEVICE".into(),
             app: None,
             created_at: "2026-11-18T00:00:00Z".into(),
+            removed_at: None,
         }
     }
 
