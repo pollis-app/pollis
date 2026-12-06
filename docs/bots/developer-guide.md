@@ -23,6 +23,8 @@ If the words App, Installation, Bot and Runtime are new, read [the four terms](.
 - [Writing your App in Rust](#writing-your-app-in-rust)
 - [Troubleshooting](#troubleshooting)
 
+**Bot deployments are the operator's responsibility.** A bot always connects directly to Pollis; it never goes through the relay overlay that Pollis's apps can use, and there is no option for that. Whoever runs the bot is responsible for the security and network privacy of the machine it runs on, and Pollis makes no guarantees about bot deployments. Write your App's documentation with that in mind: the people who run it are the ones who secure it.
+
 ## The commands
 
 | Command | What it does |

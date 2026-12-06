@@ -6,6 +6,7 @@ Everything here works the same in the desktop app and the mobile app: open the g
 
 ## Contents
 
+- [Before you approve](#before-you-approve)
 - [The short version](#the-short-version)
 - [Approve an App](#approve-an-app)
 - [What the App can do, in plain language](#what-the-app-can-do-in-plain-language)
@@ -16,6 +17,10 @@ Everything here works the same in the desktop app and the mobile app: open the g
 - [When a bot stops running](#when-a-bot-stops-running)
 - [For developers: what your users approve](#for-developers-what-your-users-approve)
 - [How it is checked](#how-it-is-checked)
+
+## Before you approve
+
+Every App is third-party: Pollis doesn't review or vet Apps, and isn't responsible for what one does to your group or to the computer it runs on. A bot is a member of the group, so whoever runs it can read the group's messages. Only approve Apps from people you trust. See [what Pollis does and doesn't guarantee](./README.md#what-pollis-does-and-doesnt-guarantee).
 
 ## The short version
 

@@ -94,6 +94,8 @@ const DEVICE_KEY_CACHE_MAX_ENTRIES: usize = 10_000;
 struct Slot {
     /// The cached verifying key, or `None` for a bare generation tombstone.
     key: Option<Arc<VerifyingKey>>,
+    /// Whether the signer is a bot (#2387). A user's kind never changes (schema), so it is cached with the key.
+    is_bot: bool,
     /// Per-key monotonic generation; an insert is discarded unless it is unchanged.
     generation: u64,
     /// Server unix-seconds when this slot was last written — a key insert OR a
@@ -111,7 +113,8 @@ struct GenStamp {
 /// The outcome of consulting the cache: a live key, or a miss carrying the
 /// generation stamp the follow-up insert must present.
 enum Lookup {
-    Hit(Arc<VerifyingKey>),
+    /// The key, and whether its user is a bot.
+    Hit(Arc<VerifyingKey>, bool),
     Miss(GenStamp),
 }
 
@@ -182,7 +185,7 @@ impl DeviceKeyCache {
         match guard.map.get(&key) {
             Some(slot) if (0..DEVICE_KEY_CACHE_TTL_SECS).contains(&(now - slot.cached_at)) => {
                 match &slot.key {
-                    Some(vk) => Lookup::Hit(Arc::clone(vk)),
+                    Some(vk) => Lookup::Hit(Arc::clone(vk), slot.is_bot),
                     None => Lookup::Miss(GenStamp {
                         key: slot.generation,
                         bulk,
@@ -209,7 +212,7 @@ impl DeviceKeyCache {
     }
 
     /// Record a freshly-read LIVE pubkey, unless `stamp` is stale (an invalidation raced the read).
-    fn insert(&self, user_id: &str, device_id: &str, key: Arc<VerifyingKey>, now: i64, stamp: GenStamp) {
+    fn insert(&self, user_id: &str, device_id: &str, key: Arc<VerifyingKey>, is_bot: bool, now: i64, stamp: GenStamp) {
         let mut guard = self.inner.lock().expect("device key cache mutex poisoned");
         // A user-scoped invalidation raced us.
         if guard.bulk_generation != stamp.bulk {
@@ -234,6 +237,7 @@ impl DeviceKeyCache {
             map_key,
             Slot {
                 key: Some(key),
+                is_bot,
                 generation: current_gen,
                 cached_at: now,
             },
@@ -249,6 +253,7 @@ impl DeviceKeyCache {
             .entry((user_id.to_string(), device_id.to_string()))
             .or_insert(Slot {
                 key: None,
+                is_bot: false,
                 generation: 0,
                 cached_at: now,
             });
@@ -372,7 +377,8 @@ async fn lookup_device_pubkey(
     let mut rows = conn
         .query(
             "SELECT mls_signature_pub_pq, revoked_at, \
-                    EXISTS (SELECT 1 FROM account_suspension s WHERE s.user_id = ?2) \
+                    EXISTS (SELECT 1 FROM account_suspension s WHERE s.user_id = ?2), \
+                    EXISTS (SELECT 1 FROM bot b WHERE b.user_id = ?2) \
              FROM user_device WHERE device_id = ?1 AND user_id = ?2",
             libsql::params![device_id, user_id],
         )
@@ -408,15 +414,15 @@ async fn lookup_device_pubkey(
     }
 
     Ok(match key {
-        Some(vk) => DeviceLookup::Live(vk),
+        Some(vk) => DeviceLookup::Live(vk, row.get::<i64>(3)? != 0),
         None => DeviceLookup::Refused,
     })
 }
 
 /// What [`lookup_device_pubkey`] found for a `(user_id, device_id)`.
 enum DeviceLookup {
-    /// A live, enrolled device: its key authenticates the request.
-    Live(VerifyingKey),
+    /// A live, enrolled device: its key authenticates the request; and whether its user is a bot.
+    Live(VerifyingKey, bool),
     /// A REVOKED device that still has a key on record (#1338). Never
     /// authenticates; its key only decides whether the refusal may say
     /// `device_revoked` (the signer's own key) or must stay bare.
@@ -493,7 +499,9 @@ pub async fn verify_request_identity(
     body: &[u8],
     now: i64,
 ) -> Result<(String, String), AuthRejection> {
-    verify_request_inner(None, KeySource::Conn(conn), headers, method, path, body, now).await
+    verify_request_inner(None, KeySource::Conn(conn), headers, method, path, body, now)
+        .await
+        .map(|v| (v.user_id, v.device_id))
 }
 
 /// [`verify_request_identity`], served from `cache` on a hit (#658).
@@ -506,6 +514,21 @@ pub async fn verify_request_identity_cached(
     body: &[u8],
     now: i64,
 ) -> Result<(String, String), AuthRejection> {
+    verify_request_verified_cached(cache, db, headers, method, path, body, now)
+        .await
+        .map(|v| (v.user_id, v.device_id))
+}
+
+/// [`verify_request_identity_cached`], also saying whether the signer is a bot (#2387).
+pub async fn verify_request_verified_cached(
+    cache: &DeviceKeyCache,
+    db: &Db,
+    headers: &HeaderMap,
+    method: &str,
+    path: &str,
+    body: &[u8],
+    now: i64,
+) -> Result<Verified, AuthRejection> {
     verify_request_inner(Some(cache), KeySource::Db(db), headers, method, path, body, now).await
 }
 
@@ -554,20 +577,20 @@ async fn verify_request_inner(
     path: &str,
     body: &[u8],
     now: i64,
-) -> Result<(String, String), AuthRejection> {
+) -> Result<Verified, AuthRejection> {
     // Header/timestamp/signature-shape checks first: nothing reaches the cache
     // or the DB until the request is at least well-formed and in-window.
     let creds = parse_credentials(headers, now)?;
 
-    let verifying_key = match cache {
+    let (verifying_key, is_bot) = match cache {
         // Cached path: the stamp is captured before the read; stale inserts are discarded (#721).
         Some(c) => match c.lookup(&creds.user_id, &creds.device_id, now) {
-            Lookup::Hit(vk) => vk,
+            Lookup::Hit(vk, is_bot) => (vk, is_bot),
             Lookup::Miss(stamp) => {
                 // Unknown / revoked device, or a DB error: never fail open, and
                 // never cache the negative (see `DeviceKeyCache` docs).
-                let vk = match read_device(source, &creds.user_id, &creds.device_id).await? {
-                    DeviceLookup::Live(vk) => Arc::new(vk),
+                let (vk, is_bot) = match read_device(source, &creds.user_id, &creds.device_id).await? {
+                    DeviceLookup::Live(vk, is_bot) => (Arc::new(vk), is_bot),
                     DeviceLookup::Revoked(vk) => {
                         return Err(revoked_refusal(&vk, &creds, method, path, body));
                     }
@@ -577,13 +600,13 @@ async fn verify_request_inner(
                 if let Some(barrier) = c.miss_barrier() {
                     barrier(&creds.user_id, &creds.device_id).await;
                 }
-                c.insert(&creds.user_id, &creds.device_id, Arc::clone(&vk), now, stamp);
-                vk
+                c.insert(&creds.user_id, &creds.device_id, Arc::clone(&vk), is_bot, now, stamp);
+                (vk, is_bot)
             }
         },
         // Uncached path (test harnesses).
         None => match read_device(source, &creds.user_id, &creds.device_id).await? {
-            DeviceLookup::Live(vk) => Arc::new(vk),
+            DeviceLookup::Live(vk, is_bot) => (Arc::new(vk), is_bot),
             DeviceLookup::Revoked(vk) => {
                 return Err(revoked_refusal(&vk, &creds, method, path, body));
             }
@@ -601,7 +624,19 @@ async fn verify_request_inner(
         c.last_seen().note(db, &creds.user_id, &creds.device_id, now);
     }
 
-    Ok((creds.user_id, creds.device_id))
+    Ok(Verified {
+        user_id: creds.user_id,
+        device_id: creds.device_id,
+        is_bot,
+    })
+}
+
+/// A request whose signature verified: who signed it, and whether that user is a bot (#2387).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Verified {
+    pub user_id: String,
+    pub device_id: String,
+    pub is_bot: bool,
 }
 
 #[cfg(test)]
@@ -634,9 +669,9 @@ mod bench {
         for dev in &devs {
             let stamp = match cache.lookup("u", dev, now) {
                 Lookup::Miss(s) => s,
-                Lookup::Hit(_) => unreachable!(),
+                Lookup::Hit(..) => unreachable!(),
             };
-            cache.insert("u", dev, Arc::clone(&key), now, stamp);
+            cache.insert("u", dev, Arc::clone(&key), false, now, stamp);
         }
 
         println!("device-key cache Mutex<HashMap> contention ({DEVICES} warm entries):");

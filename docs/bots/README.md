@@ -8,6 +8,26 @@ A Pollis bot is a member of one group that is run by a program, not a person.
 - Members see it in the member list and on its messages with a **Bot** badge.
 - No developer and no Pollis server holds its keys.
 
+## Apps are third-party
+
+Every App is made by someone other than Pollis. Pollis doesn't review or vet Apps, and isn't responsible for what a third-party App does to your computer or to your group. Only run and approve Apps from people you trust. (A list of reviewed Apps may come later; there isn't one today.)
+
+## What Pollis does and doesn't guarantee
+
+What Pollis makes sure of:
+
+- **A bot is a member, nothing more.** Pollis's server holds every bot to what a member can do, and less: it can't join calls, upload files, use the Vault, pin messages, add emoji, change its profile, invite anyone, become an admin, message anyone directly or join another group. Its requests and its messages are rate-limited, and adding machines doesn't raise the limit.
+- **Only admins decide.** Only an admin of the group adds a bot, approves its App or adds a machine to it, and any admin can remove it. A group has at most 25 bots, and a bot at most 10 machines.
+- **The App you approved.** The Pollis runtime runs only the App hash an admin approved, with only what the admin left switched on, and checks that before every job ([Approving an App](./app-approval.md)).
+- **Pollis can stop serving an App.** Pollis can stop serving an App or a single bot that misbehaves; its bots then stop working.
+
+What it can't make sure of:
+
+- **What an App does with what it may read.** An App can send what it reads to the internet addresses you approved. One that may reach no address can't send anything outside the group.
+- **The person running the machine.** A bot is a member of the group, so whoever runs its machine can read the group's messages, like any member's device. The runtime's checks protect the group from the App, not from the person running the machine.
+- **The bot's deployment.** A bot always connects to Pollis directly, never through the relay overlay that Pollis's apps can use. Whoever runs it is responsible for the security and network privacy of its machine.
+- **The computer the App runs on.** An App file is a program. It runs with the permissions of whoever starts it, so it can do anything that account can. The sandbox keeps the App's code away from the bot's keys and limits what it can send; it doesn't protect the computer from the file itself.
+
 ## Contents
 
 | Page | For | What it covers |
