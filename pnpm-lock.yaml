@@ -172,6 +172,18 @@ importers:
         specifier: ^4.151.3
         version: 4.151.3(@cloudflare/workers-types@4.20260702.1)(@types/node@22.19.19)
 
+  pollis-discord-relay:
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^4.20260702.1
+        version: 4.20260702.1
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      wrangler:
+        specifier: ^4.151.3
+        version: 4.151.3(@cloudflare/workers-types@4.20260702.1)(@types/node@22.19.19)
+
 packages:
 
   '@alloc/quick-lru@5.2.0':

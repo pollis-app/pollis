@@ -1,0 +1,37 @@
+{
+  // Discord relay (#1180), DEV. A SEPARATE config from prod (not wrangler environments), so a dev
+  // deploy cannot touch prod (same rule as #515). Deploy: `pnpm deploy:dev` (see README.md).
+  // No Turso, R2 or KV binding: the relay holds only what its Durable Objects store.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pollis-discord-relay-dev",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-07-08",
+  "durable_objects": {
+    "bindings": [
+      { "name": "INSTALLATION", "class_name": "Installation" },
+      { "name": "GUILD", "class_name": "Guild" },
+      { "name": "DISCORD_API_DO", "class_name": "DiscordApi" },
+      { "name": "GATEWAY", "class_name": "Gateway" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Installation", "Guild", "DiscordApi", "Gateway"] }],
+  "vars": {
+    // The dev Discord application's client id (public). Filled in when the application exists.
+    "DISCORD_CLIENT_ID": "__DISCORD_CLIENT_ID__",
+    "PUBLIC_ORIGIN": "https://discord-relay-dev.pollis.com",
+    "DISCORD_API": "https://discord.com/api/v10"
+  },
+  // Doppler is the source of truth; the deploy syncs each key into the account's single Secrets
+  // Store under a DISCORD_RELAY_DEV_ prefix, as the DS does with DS_DEV_.
+  "secrets_store_secrets": [
+    { "binding": "DISCORD_BOT_TOKEN", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DISCORD_RELAY_DEV_BOT_TOKEN" },
+    { "binding": "DISCORD_CLIENT_SECRET", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DISCORD_RELAY_DEV_CLIENT_SECRET" }
+  ],
+  // Starts the Gateway object after a deploy, before any App pulls. Its own alarm keeps it alive.
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "routes": [{ "pattern": "discord-relay-dev.pollis.com", "custom_domain": true }],
+  // No client IPs or request headers readable anywhere: Workers Logs and Logpush OFF, explicitly,
+  // so every deploy resets them (worker-tests/no-client-ip.test.ts).
+  "observability": { "enabled": false },
+  "logpush": false
+}

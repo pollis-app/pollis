@@ -1,0 +1,94 @@
+// The Worker's bindings, plus test hooks.
+//
+// The hooks (`DISCORD_FETCH`, `CLOCK`, `SLEEP`, `GATEWAY_CONNECT`) are functions, so no wrangler
+// var can set them: in a deployed Worker they are always undefined and the real `fetch`,
+// `Date.now`, `setTimeout` and outbound WebSocket are used. Tests set them to drive a mocked
+// Discord and a fake clock.
+
+export interface SecretStoreBinding {
+  get(): Promise<string>;
+}
+
+/** Minimal Durable Object namespace surface the relay uses. */
+export interface DoNamespace {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(request: Request): Promise<Response> };
+}
+
+/** The part of an outbound WebSocket the Gateway object uses. */
+export interface SocketLike {
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  addEventListener(type: "message", fn: (ev: { data: unknown }) => void): void;
+  addEventListener(type: "close", fn: (ev: { code: number }) => void): void;
+  addEventListener(type: "error", fn: (ev: unknown) => void): void;
+}
+
+export interface Env {
+  INSTALLATION: DoNamespace;
+  GUILD: DoNamespace;
+  DISCORD_API_DO: DoNamespace;
+  GATEWAY: DoNamespace;
+
+  DISCORD_CLIENT_ID: string;
+  PUBLIC_ORIGIN: string;
+  DISCORD_API?: string;
+  // A plain wrangler secret (string) or a Secrets Store binding.
+  DISCORD_BOT_TOKEN?: string | SecretStoreBinding;
+  DISCORD_CLIENT_SECRET?: string | SecretStoreBinding;
+
+  // Test hooks; never settable from config.
+  DISCORD_FETCH?: (input: Request) => Promise<Response>;
+  CLOCK?: () => number;
+  SLEEP?: (ms: number) => Promise<void>;
+  GATEWAY_CONNECT?: (url: string) => Promise<SocketLike>;
+}
+
+export const DEFAULT_DISCORD_API = "https://discord.com/api/v10";
+
+export function discordApiBase(env: Env): string {
+  return (env.DISCORD_API || DEFAULT_DISCORD_API).replace(/\/+$/, "");
+}
+
+export function now(env: Env): number {
+  return env.CLOCK ? env.CLOCK() : Date.now();
+}
+
+export function sleep(env: Env, ms: number): Promise<void> {
+  if (env.SLEEP) {
+    return env.SLEEP(ms);
+  }
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function readSecret(value: string | SecretStoreBinding | undefined): Promise<string | undefined> {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value === "string") {
+    return value || undefined;
+  }
+  try {
+    return (await value.get()) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A Durable Object's context, as far as the relay uses it. */
+export interface DoStorage {
+  get<T = unknown>(key: string): Promise<T | undefined>;
+  put(key: string, value: unknown): Promise<void>;
+  delete(key: string | string[]): Promise<unknown>;
+  list<T = unknown>(options?: { prefix?: string; limit?: number }): Promise<Map<string, T>>;
+  deleteAll(): Promise<void>;
+  getAlarm(): Promise<number | null>;
+  setAlarm(scheduledTime: number): Promise<void>;
+  deleteAlarm(): Promise<void>;
+}
+
+export interface DoState {
+  storage: DoStorage;
+}
+
+export const SINGLETON = "singleton";

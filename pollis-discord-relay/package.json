@@ -1,0 +1,19 @@
+{
+  "name": "pollis-discord-relay",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cloudflare Worker + Durable Objects relaying Discord messages to the Pollis Discord bridge App (#1180)",
+  "type": "module",
+  "scripts": {
+    "deploy:dev": "wrangler deploy -c wrangler.dev.jsonc",
+    "deploy:prod": "wrangler deploy -c wrangler.prod.jsonc",
+    "dev": "wrangler dev --local -c wrangler.dev.jsonc",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test worker-tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.151.3"
+  }
+}

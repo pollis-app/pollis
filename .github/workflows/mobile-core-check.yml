@@ -104,6 +104,7 @@ on:
       - 'pollis-delivery/worker/**'
       - 'pollis-delivery/worker-tests/**'
       - 'pollis-delivery/wrangler.*.jsonc'
+      - 'pollis-discord-relay/**'
       - 'pollis-delivery/src/error.rs'
       - '.github/workflows/mobile-ota-release.yml'
       - '.github/workflows/mobile-apk-release.yml'
@@ -212,6 +213,8 @@ jobs:
               - 'pollis-delivery/worker/**'
               - 'pollis-delivery/worker-tests/**'
               - 'pollis-delivery/wrangler.*.jsonc'
+              # The Discord relay Worker (#1180): unit tests against a mocked Discord.
+              - 'pollis-discord-relay/**'
               - '.github/workflows/mobile-ota-release.yml'
               - '.github/workflows/mobile-apk-release.yml'
               # The DS refusal codes the bridge's error mapping covers (#2331).
@@ -460,6 +463,12 @@ jobs:
       # install needed.
       - name: OTA update-route tests (DS Worker)
         run: node --test pollis-delivery/worker-tests/*.test.ts
+
+      # The Discord relay Worker (#1180) against a mocked Discord: links, the
+      # pull cursor walk, rate limits, the Gateway protocol, retention, no client
+      # IPs. Pure node; its local workerd smoke test skips itself without wrangler.
+      - name: Discord relay tests
+        run: node --test pollis-discord-relay/worker-tests/*.test.ts
 
       # The JS-only stand-in for android-build: Metro resolves every import and
       # Hermes compiles the bundle, which is all a JS change can break.
