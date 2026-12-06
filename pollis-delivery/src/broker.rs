@@ -233,6 +233,17 @@ pub async fn livekit_token(
     if !authorize_room(&state, &authed, &parsed.room, &user_id).await? {
         return Ok(AuthRejection::Forbidden.into_response());
     }
+    // #2387: a bot listens for wake-ups in its group's room and its own inbox, and nothing else:
+    // no call or voice room, and no audio or video, whatever its runtime asks for.
+    let bot_group = match authed {
+        Some(_) => crate::bots::bot_group(&*state.db.conn().await?, &user_id).await?,
+        None => None,
+    };
+    if let Some(group_id) = &bot_group {
+        if !bot_may_join_room(&parsed.room, group_id, &user_id) {
+            return Ok(AuthRejection::Forbidden.into_response());
+        }
+    }
 
     // Signed path: the header the signature was verified against; no-auth: the body.
     let device_id = if authed.is_some() {
@@ -266,12 +277,15 @@ pub async fn livekit_token(
     // #828: authz used the LOGICAL room; LiveKit sees only the pseudonym, and the client never holds the mapping.
     let wire_room = crate::room_id::room_pseudonym(key, &parsed.room);
 
-    let token = sign_livekit_token(
+    let token = sign_livekit_token_with(
         api_key,
         api_secret,
         &wire_room,
         &identity,
-        can_publish_data,
+        TokenGrants {
+            can_publish_media: bot_group.is_none(),
+            can_publish_data,
+        },
         crate::util::now_unix(),
     )?;
 
@@ -363,6 +377,53 @@ pub fn sign_livekit_token(
     can_publish_data: bool,
     now: u64,
 ) -> anyhow::Result<String> {
+    sign_livekit_token_with(
+        api_key,
+        api_secret,
+        room,
+        identity,
+        TokenGrants {
+            can_publish_media: true,
+            can_publish_data,
+        },
+        now,
+    )
+}
+
+/// What a LiveKit token lets its holder publish.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TokenGrants {
+    /// Audio and video tracks. Never for a bot (#2387).
+    pub can_publish_media: bool,
+    pub can_publish_data: bool,
+}
+
+/// The rooms a bot may join (#2387): its group's room and its own inbox.
+pub fn bot_may_join_room(room: &str, bot_group_id: &str, bot_user_id: &str) -> bool {
+    room == bot_group_id || room == format!("inbox-{bot_user_id}")
+}
+
+/// What a bot may publish through the DS (#2387): a content-free wake-up about
+/// a message, to its own group's room. Never a mention, call or membership
+/// ping, and never to anyone's inbox.
+pub fn bot_may_send_data(target: &SendTarget, kind: ClientPayloadKind, bot_group_id: &str) -> bool {
+    matches!(target, SendTarget::Conversation(room) if room == bot_group_id)
+        && matches!(
+            kind,
+            ClientPayloadKind::NewMessage | ClientPayloadKind::EditedMessage | ClientPayloadKind::DeletedMessage
+        )
+}
+
+/// [`sign_livekit_token`] with explicit publish grants.
+pub fn sign_livekit_token_with(
+    api_key: &str,
+    api_secret: &str,
+    room: &str,
+    identity: &str,
+    grants: TokenGrants,
+    now: u64,
+) -> anyhow::Result<String> {
+    let can_publish_data = grants.can_publish_data;
     let claims = LiveKitClaims {
         iss: api_key.to_string(),
         sub: identity.to_string(),
@@ -373,7 +434,7 @@ pub fn sign_livekit_token(
         video: VideoGrants {
             room: room.to_string(),
             room_join: true,
-            can_publish: true,
+            can_publish: grants.can_publish_media,
             can_subscribe: true,
             can_publish_data,
             // A view session (screenshare receive) is not a presence session.
@@ -775,6 +836,12 @@ pub async fn livekit_send_data(
         };
         if !allowed {
             return Ok(AuthRejection::Forbidden.into_response());
+        }
+        // #2387: a bot only wakes its own group about messages.
+        if let Some(group_id) = crate::bots::bot_group(&conn, &user_id).await? {
+            if !bot_may_send_data(&target, kind, &group_id) {
+                return Ok(AuthRejection::Forbidden.into_response());
+            }
         }
     }
 

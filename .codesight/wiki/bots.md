@@ -12,7 +12,7 @@ Triggers, so no DS code is in the path (tests: `pollis-delivery/tests/bot_schema
 ## DS endpoints
 | Path | Auth | Purpose |
 |---|---|---|
-| `/v1/bots/pairing/request` | none, `probe` tier, 10 000 open max | Host files a request (ephemeral X25519 key, code lookup hash, poll verifier, device id; `NewBot{account_id_pub}` or `ExistingBot{bot_user_id}`; add-host also `kem_pub` and a proposed `request_id`, #2314; optional `app: PairingApp{app_hash, manifest, source?, developer_key?}`, #2383, stored as JSON in `bot_pairing_request.app`, migration `000062_bot_pairing_app.sql`, bounded like an App report, else 400); TTL 10 min |
+| `/v1/bots/pairing/request` | none, own `bot_pairing` tier (a sixth of `probe`: 10 per 10 min), 10 000 open max; refused (`app_not_available`) for an App hash on the block list | Host files a request (ephemeral X25519 key, code lookup hash, poll verifier, device id; `NewBot{account_id_pub}` or `ExistingBot{bot_user_id}`; add-host also `kem_pub` and a proposed `request_id`, #2314; optional `app: PairingApp{app_hash, manifest, source?, developer_key?}`, #2383, stored as JSON in `bot_pairing_request.app`, migration `000062_bot_pairing_app.sql`, bounded like an App report, else 400); TTL 10 min |
 | `/v1/bots/pairing/lookup` | device-signed, admin of `group_id`, `probe` tier | Find an open request by the typed code's hash; an add-host request only through its bot's group; returns its `app` (absent from an older runtime). The client re-derives the code from the returned ephemeral key |
 | `/v1/bots/pairing/status` | poll secret | Host awaits `pending` / `created{bot_user_id, group_id}` / `wrapped{…, wrapped_account_key}`; unknown, expired, wrong secret all 401 |
 | `/v1/bots/create` | device-signed admin | One transaction: bot row, membership, user (key into `account_key_log`), host device (no cert yet), security events on admin and bot. Cap `MAX_BOTS_PER_GROUP` = 25 → `limit_reached` |
@@ -34,6 +34,19 @@ Removing a host is `/v1/devices/revoke` with `user_id` = the bot: allowed to any
 
 ## DS refusals for a bot (tests: `pollis-delivery/tests/bots.rs`)
 No OTP issued or verified for a `bot.invalid` address; no email change (403 for a bot, silently nothing to a `bot.invalid` target); no directory hit by username or email (`user_by_identifier` matches `kind = 'human'`); no DM create/add either direction; no group create; no invite, invite redemption or join request; no admin role, removal or leave (only deletion); no push token; no device link create/accept; no identity rotation or reset; key-package claims on a bot only by admins of its group. Reads never return a bot's email. `GroupMemberWire` and `UserWire` carry `is_bot` for the Bot badge (default false for older DSes).
+
+## Bot-level rights at the DS (#2387, `pollis-delivery/src/bot_policy.rs`)
+The runtime is open source, so the DS never relies on it. `writes::verify_signed_identity` (every device-signed endpoint) learns from the device-key lookup whether the signer is a bot (`auth::Verified.is_bot`, cached with the key: a user's kind never changes) and runs `bot_policy::admit`:
+- **Allow-list** `bot_may_call`: every other path is 403 for a bot, including endpoints added later. Add a path there only when the runtime needs it.
+- **Per-bot budgets** (`BotLimits`, env `RL_BOT_{READ,WRITE,MESSAGE}_MAX`, `RL_BOT_WINDOW_SECS`; defaults 1200 reads, 600 writes, 60 message writes a minute), keyed by the bot's user id (`RateLimiter::actor_key`), shared by all hosts → 429.
+- **Message size**: send/edit body ≤ `BOT_MAX_MESSAGE_BODY_BYTES` (128 KiB) → 400.
+- **Block list**: `bot_block` (migration `000063_bot_block.sql`, operator-written only): `app_hash` rows and `installation` rows. A bot is blocked when it is listed or its latest approval's App hash (`approval_app_hash`, read from the opaque record) or its report's App hash is listed; it may then only call `/v1/account/delete` and `/v1/auth/logout`. Answers are cached per bot for 60 s (`BlockCache`). Pairing requests and approvals of a listed hash are refused (`app_not_available`).
+- **Realtime** (`broker.rs`): a bot's LiveKit token only for its group room and `inbox-<bot>`, `canPublish` false (`bot_may_join_room`, `TokenGrants`); send-data only new/edited/deleted-message wake-ups to its group room (`bot_may_send_data`).
+- **Hosts**: at most `MAX_HOSTS_PER_BOT` = 10 live devices, checked at `/v1/bots/hosts/approve` and again at `/v1/bots/hosts/wrap` (`host_limit_reached`).
+- `/v1/bots/app/report` nudges admins only when the report changed (`report_changes_anything`).
+Tests: the `#2387` section of `pollis-delivery/tests/bots.rs`.
+
+**Deletion leaves nothing.** `deleting_a_bot_leaves_no_row_that_names_it` and `deleting_a_group_leaves_no_row_that_names_its_bots` populate every kind of bot row and then scan every column of every table for the bot's, its hosts' and its requests' ids; only `account_key_log` (permanent public log) and `account_log_purge` (the owed purge, consumed by the next drain) remain, as for any account. A revoked host keeps only its `user_device` tombstone (its key packages go) until the bot is deleted. `tests/teardown.rs::every_user_scoped_table_is_accounted_for` also treats `installation_id` and `approver_user_id` as naming a user, so a new installation-keyed table must be purged or exempted.
 
 ## Teardown
 A group left with no people (leave, or the last person's account deletion) is torn down with its bots; ownership and admin handoff never pick a bot. Account deletion of an admin blanks `bot.created_by`.

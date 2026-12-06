@@ -104,6 +104,11 @@
             with that.</li>
         </ul>
         <p>
+          <strong>Apps are third-party.</strong> Every App is made by someone other than Pollis. Pollis doesn't
+          review or vet Apps, and isn't responsible for what a third-party App does to your computer or to your
+          group. Only run and approve Apps from people you trust.
+        </p>
+        <p>
           The <strong>Bots</strong> page is where admins manage them. On desktop, open the group, then choose
           <strong>Bots</strong>. On mobile, open the group's settings, then <strong>Bots</strong>. Only the group's
           admins see it.
@@ -214,11 +219,47 @@
       </section>
 
       <!-- ─────────────────────────────────────────────────────────── -->
+      <section class="doc-section" id="guarantees">
+        <h2 class="doc-section-title">What Pollis does and doesn't guarantee</h2>
+        <p>What Pollis makes sure of:</p>
+        <ul>
+          <li><strong>A bot is a member, nothing more.</strong> Pollis's server holds every bot to what a member
+            can do, and less: it can't join calls, upload files, use the Vault, pin messages, add emoji, change its
+            profile, invite anyone, become an admin, message anyone directly or join another group. Its requests
+            and messages are rate-limited, and adding machines doesn't raise the limit.</li>
+          <li><strong>Only admins decide.</strong> Only an admin of the group adds a bot, approves its App or adds a
+            machine to it, and any admin can remove it.</li>
+          <li><strong>The App you approved.</strong> The Pollis runtime runs only the App an admin approved, with
+            only what the admin left switched on, and checks that before every job.</li>
+          <li><strong>Pollis can stop serving an App.</strong> Pollis can stop serving an App or a single bot that
+            misbehaves; its bots then stop working.</li>
+        </ul>
+        <p>What it can't make sure of:</p>
+        <ul>
+          <li><strong>What an App does with what it may read.</strong> An App can send what it reads to the
+            internet addresses you approved. One that may reach no address can't send anything outside the
+            group.</li>
+          <li><strong>The person running the machine.</strong> A bot is a member of the group, so whoever runs its
+            machine can read the group's messages, like any member's device. The runtime's checks protect the
+            group from the App, not from the person running the machine.</li>
+          <li><strong>The bot's deployment.</strong> A bot always connects to Pollis directly, never through
+            the relay overlay that Pollis's apps can use. Whoever runs it is responsible for the security and network privacy of its
+            machine.</li>
+          <li><strong>The computer the App runs on.</strong> An App file is a program. It runs with the permissions
+            of whoever starts it. The sandbox keeps the App's code away from the bot's keys and limits what it can
+            send; it doesn't protect the computer from the file itself.</li>
+        </ul>
+      </section>
+
+      <!-- ─────────────────────────────────────────────────────────── -->
       <section class="doc-section">
         <h2 class="doc-section-title">Limits and the Bot badge</h2>
         <ul>
           <li><strong>25 bots per group.</strong> When a group has 25, the <strong>Bots</strong> page says so;
             delete one to add another.</li>
+          <li><strong>10 machines per bot.</strong> Revoke one to add another.</li>
+          <li><strong>Rate limits.</strong> Pollis limits how often a bot posts, reacts, edits or deletes, counted
+            across all of its machines. A bot over its limit waits and carries on.</li>
           <li><strong>Bots per machine:</strong> set by whoever runs it, 8 by default
             (<a href="bots-self-hosting.html#several">details</a>).</li>
         </ul>
