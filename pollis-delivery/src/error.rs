@@ -94,6 +94,10 @@ pub enum AuthRejection {
     DeviceRevoked,
     /// The device-key lookup failed on the database (#1500).
     Unavailable,
+    /// A bot's request budget is spent (#2387).
+    RateLimited,
+    /// A bot's request is larger than a bot may send (#2387).
+    TooLarge,
 }
 
 /// Header on a [`AuthRejection::DeviceRevoked`] answer, readable without the body.
@@ -107,6 +111,8 @@ impl IntoResponse for AuthRejection {
             AuthRejection::DeviceRevoked => Refusal::DeviceRevoked,
             // "Try again", never "you are not signed in" (#1500).
             AuthRejection::Unavailable => Refusal::Unavailable,
+            AuthRejection::RateLimited => Refusal::RateLimited,
+            AuthRejection::TooLarge => Refusal::InvalidRequest("request too large".to_string()),
         }
         .into_response()
     }

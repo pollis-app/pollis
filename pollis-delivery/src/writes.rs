@@ -74,11 +74,14 @@ pub(crate) async fn gate(
 /// Verify `req`'s device signature over its raw body, as the `(user_id, device_id)`
 /// that signed it. Cached pubkey lookup (#658); a connection is checked out only on a
 /// miss (#1500).
+///
+/// A bot's request is also held to bot-level rights and its budget
+/// ([`crate::bot_policy::admit`], #2387): every signed endpoint passes here.
 pub(crate) async fn verify_signed_identity(
     state: &AppState,
     req: &RawRequest,
 ) -> Result<(String, String), AuthRejection> {
-    auth::verify_request_identity_cached(
+    let verified = auth::verify_request_verified_cached(
         &state.device_keys,
         &state.db,
         &req.headers,
@@ -87,7 +90,11 @@ pub(crate) async fn verify_signed_identity(
         &req.body,
         crate::util::now_unix() as i64,
     )
-    .await
+    .await?;
+    if verified.is_bot {
+        crate::bot_policy::admit(state, &verified.user_id, req.uri.path(), req.body.len()).await?;
+    }
+    Ok((verified.user_id, verified.device_id))
 }
 
 /// [`verify_signed_identity`], keeping only the signer's `user_id`.
