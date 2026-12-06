@@ -1389,7 +1389,7 @@ async fn populated_bot(w: &World) -> (String, Vec<String>) {
         panic!("bot creation refused");
     };
     let second = file(&w.c, PairingTarget::ExistingBot { bot_user_id: bot.clone() }).await;
-    assert!(matches!(approve(&w, "alice", "alice-d", &bot, &second.request_id).await, WriteOutcome::Ok));
+    assert!(matches!(approve(w, "alice", "alice-d", &bot, &second.request_id).await, WriteOutcome::Ok));
     assert_eq!(bots::apply_wrap_bot_host(&w.c, &bot, &host, &wrap(&second.request_id), NOW).await.unwrap(), WrapOutcome::Wrapped);
     let payload = serde_json::to_vec(&serde_json::json!({ "app_hash": "ab".repeat(32), "seq": 1 })).unwrap();
     let record = b64(&serde_json::to_vec(&serde_json::json!({ "payload": b64(&payload), "signature": b64(b"s") })).unwrap());
