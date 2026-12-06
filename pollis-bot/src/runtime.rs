@@ -21,6 +21,7 @@ use std::sync::Arc;
 
 use tokio::sync::oneshot;
 
+use crate::action::Refusal;
 use crate::installations::{check_capacity, OverCapacity};
 use crate::job::{Installation, JobError, JobInput, JobReport, TriggerOutcome};
 use crate::log;
@@ -173,6 +174,7 @@ impl Runtime {
             }
             Ok(report) => {
                 let mut first_error = None;
+                let mut first_refusal = None;
                 if report.skipped_slots > 0 {
                     log::info(
                         &scope,
@@ -196,7 +198,9 @@ impl Runtime {
                         Ok(TriggerOutcome::Applied { posted, refused }) => {
                             log::info(&scope, format!("{} {}: posted {posted}", t.kind, t.key));
                             for r in refused {
-                                log::failure(&scope, format!("{} {}: {r}", t.kind, t.key), "send to a text channel of the bot's group");
+                                let fix = refusal_fix(r);
+                                log::failure(&scope, format!("{} {}: {r}", t.kind, t.key), fix);
+                                first_refusal.get_or_insert_with(|| (format!("{} {}: {r}", t.kind, t.key), fix.to_string()));
                             }
                         }
                         Ok(TriggerOutcome::ClaimedElsewhere) => {
@@ -215,13 +219,26 @@ impl Runtime {
                         }
                     }
                 }
-                match first_error {
-                    Some(err) => self.status.set(inst.id(), handler, InstallationState::JobFailed, Some(err)),
-                    None => self.status.set(inst.id(), handler, InstallationState::Connected, None),
+                match (first_error, first_refusal) {
+                    (Some(err), _) => self.status.set(inst.id(), handler, InstallationState::JobFailed, Some(err)),
+                    (None, Some(refusal)) => {
+                        self.status.set(inst.id(), handler, InstallationState::ActionRefused, Some(refusal))
+                    }
+                    (None, None) => self.status.set(inst.id(), handler, InstallationState::Connected, None),
                 }
             }
         }
         result
+    }
+}
+
+/// What to do about a refused action, for the log and `pollis-bot status`.
+fn refusal_fix(refusal: &Refusal) -> &'static str {
+    match refusal {
+        Refusal::ServerRefused { .. } => {
+            "a group admin checks the App's approval on the bot's page in Pollis (Bots, then the bot): the action is outside the channels or actions it now grants"
+        }
+        _ => "send to a text channel of the bot's group",
     }
 }
 

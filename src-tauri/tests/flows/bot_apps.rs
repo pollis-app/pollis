@@ -683,3 +683,51 @@ async fn adding_a_bot_approves_the_app_its_host_filed_in_the_same_step() {
     let err = create(handle.code.clone(), app.clone(), app["suggestedGrants"].clone()).await.unwrap_err();
     assert!(err.contains(pollis_core::commands::bots::PAIRING_NEEDS_APP), "{err}");
 }
+
+/// #2394: the DS holds the bot to its approved grant whatever its runtime does.
+/// The bot's own core (no runtime check in between, as a modified runtime would
+/// call it) posts in its granted channel, is refused in another with a refusal
+/// the runtime recognises as final, and after an admin narrows the grant is
+/// refused in the channel taken away. Approvals made by the apps verify at the DS.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn the_ds_holds_a_bot_to_its_approved_grant_and_a_narrowing_applies_at_once() {
+    let f = fixture_running(triage_v1()).await;
+    let general = f.alice.general_channel_id(&f.group).await;
+    let ops = f.alice.create_channel(&f.group, "ops").await;
+    f.host.read_channel(&general).await.unwrap();
+    let post = |channel: &str, text: &str| {
+        let (state, bot) = (f.host.state.clone(), f.bot().to_string());
+        let (channel, text) = (channel.to_string(), text.to_string());
+        async move { pollis_core::commands::messages::send_message(channel, bot, text, None, None, None, &state).await }
+    };
+
+    // Adding the bot granted #general (all the App asks for).
+    post(&general, "in general").await.expect("a granted channel");
+    let err = post(&ops, "in ops").await.expect_err("a channel the grant does not name");
+    let why = pollis_core::commands::bots::outside_app_grant(&err).expect("refused as outside the grant");
+    assert!(why.contains("not granted"), "{why}");
+
+    // Members get the post that was allowed.
+    f.bob.ingest_channel(&general).await;
+    let seen = f.bob.fetch_channel_messages(&general).await;
+    assert!(seen.iter().any(|m| m["content"] == "in general"), "{seen:?}");
+
+    // Narrow: take #general away.
+    let view = f.view(&f.alice).await;
+    let approved = &view["approved"];
+    let mut grants = approved["grants"].clone();
+    grants["channels"] = json!([]);
+    f.approve(
+        &f.alice,
+        json!({
+            "groupId": f.group, "botUserId": f.bot(), "development": false,
+            "appHash": approved["appHash"], "manifestHash": approved["manifestHash"],
+            "grants": grants, "autoUpdate": false,
+        }),
+    )
+    .await
+    .expect("narrow");
+    let err = post(&general, "after narrowing").await.expect_err("the channel taken away");
+    assert!(pollis_core::commands::bots::outside_app_grant(&err).is_some(), "{err}");
+}

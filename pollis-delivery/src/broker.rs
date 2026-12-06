@@ -283,7 +283,8 @@ pub async fn livekit_token(
         &wire_room,
         &identity,
         TokenGrants {
-            can_publish_media: bot_group.is_none(),
+            // A bot's token: see `bot_policy::BOT_VOICE_VIDEO`.
+            can_publish_media: bot_group.is_none() || crate::bot_policy::BOT_VOICE_VIDEO,
             can_publish_data,
         },
         crate::util::now_unix(),
@@ -393,7 +394,7 @@ pub fn sign_livekit_token(
 /// What a LiveKit token lets its holder publish.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TokenGrants {
-    /// Audio and video tracks. Never for a bot (#2387).
+    /// Audio and video tracks. Never for a bot (`bot_policy::BOT_VOICE_VIDEO`).
     pub can_publish_media: bool,
     pub can_publish_data: bool,
 }

@@ -116,3 +116,21 @@ pub use triggers::{
     wake_group_room,
 };
 pub use unattended::{forget_installation, has_installation, start_unattended, stop_unattended, BotSession, UNATTENDED_REFUSED};
+
+/// Why the DS refused a bot's message write as outside its current approved App
+/// grant (#2394), when `e` is that refusal: the DS's own words, for the bot's
+/// log and status. Such a refusal is final; a runtime never retries it.
+pub fn outside_app_grant(e: &crate::error::Error) -> Option<String> {
+    let crate::error::Error::Other(any) = e else {
+        return None;
+    };
+    let refused = any.downcast_ref::<crate::commands::mls::ds_client::DsRefused>()?;
+    if refused.status != reqwest::StatusCode::FORBIDDEN {
+        return None;
+    }
+    let body: serde_json::Value = serde_json::from_str(&refused.body).ok()?;
+    if body.get("reason").and_then(|r| r.as_str()) != Some(pollis_api::bot_apps::OUTSIDE_APP_GRANT) {
+        return None;
+    }
+    Some(body.get("error").and_then(|r| r.as_str()).unwrap_or("outside the bot's approved App grant").to_string())
+}

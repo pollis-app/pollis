@@ -35,6 +35,19 @@ pub enum CheckedAction {
     DeleteOwn { channel_id: String, message_id: String },
 }
 
+impl CheckedAction {
+    /// The App's name for the action, and its channel id.
+    pub fn describe(&self) -> (&'static str, &str) {
+        match self {
+            CheckedAction::Post { channel_id, .. } => ("post", channel_id),
+            CheckedAction::Reply { channel_id, .. } => ("reply", channel_id),
+            CheckedAction::React { channel_id, .. } => ("react", channel_id),
+            CheckedAction::EditOwn { channel_id, .. } => ("edit-own", channel_id),
+            CheckedAction::DeleteOwn { channel_id, .. } => ("delete-own", channel_id),
+        }
+    }
+}
+
 /// Why an action was refused. Each names what to change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "reason", rename_all = "snake_case")]
@@ -45,6 +58,10 @@ pub enum Refusal {
     TextTooLong { chars: usize, max: usize },
     /// An App action on a channel that is not a text channel of the bot's group.
     NotInGroup { action: &'static str, channel: String },
+    /// The Delivery Service refused it as outside the installation's current
+    /// approved App grant (#2394): typically an admin narrowed the approval
+    /// after this job checked it. Final, never retried.
+    ServerRefused { action: &'static str, channel: String, why: String },
 }
 
 impl std::fmt::Display for Refusal {
@@ -60,6 +77,9 @@ impl std::fmt::Display for Refusal {
             }
             Refusal::NotInGroup { action, channel } => {
                 write!(f, "`{action}` in `{channel}` refused: not a text channel of this bot's group")
+            }
+            Refusal::ServerRefused { action, channel, why } => {
+                write!(f, "`{action}` in `{channel}` refused by the server ({why}); it is not retried")
             }
         }
     }

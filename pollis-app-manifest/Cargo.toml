@@ -15,6 +15,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 sha2 = "0.10"
+# #2394: the App approval record format (`approval`), shared by the runtime and
+# the DS. Both are leaf crates (serde only), so sharing them adds no engine.
+base64 = "0.22"
+pollis-api = { path = "../pollis-api" }
 
 [lints]
 workspace = true

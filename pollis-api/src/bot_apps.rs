@@ -160,3 +160,9 @@ pub struct BotAppReportWire {
     pub device_id: String,
     pub updated_at: String,
 }
+
+/// The `reason` on the DS's 403 when a bot's message write is outside its
+/// current approved App grant (#2394): a channel or action the latest approval
+/// does not allow, someone else's message, or no approval that verifies. The
+/// runtime reads it to report the refusal as final, never retrying it.
+pub const OUTSIDE_APP_GRANT: &str = "outside_app_grant";

@@ -95,3 +95,24 @@ async fn a_wake_catches_up_without_any_timer() {
         tokio::task::yield_now().await;
     }
 }
+
+/// #2394: a post the DS refuses as outside the approved grant answers the
+/// webhook's sender with the reason, and `pollis-bot status` shows it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_grant_refusal_reaches_the_sender_and_the_status() {
+    let ds = Arc::new(FakeDs::default());
+    ds.refused_channels.lock().unwrap().push(CHANNEL.into());
+    let (runtime, status) = host("01HOSTA", ds.clone());
+
+    let (code, body) = call(&app(runtime), "alert-8").await;
+    assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["status"], "refused", "{body}");
+    assert!(body["refused"][0].as_str().unwrap().contains("refused by the server"), "{body}");
+    assert!(ds.posts().is_empty());
+
+    let snapshot = status.snapshot();
+    let inst = &snapshot.installations[BOT];
+    assert_eq!(inst.state, InstallationState::ActionRefused);
+    assert!(inst.last_error.as_deref().unwrap().contains("not granted"), "{inst:?}");
+    assert!(inst.fix.as_deref().unwrap().contains("approval"), "{inst:?}");
+}
