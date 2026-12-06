@@ -1,0 +1,83 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# BOTS (#2383): after the neat bot was deleted, the same machine pairs again
+# (scripts/maestro-neat.sh passes the new code as ${BOT_CODE}); the admin adds
+# it to ${GROUP_NAME} from the Bots page, which approves the App again.
+
+- stopApp
+- launchApp
+- runFlow:
+    when:
+      visible:
+        id: "screen-auth-pin"
+    commands:
+      - runFlow: ../../subflows/enter-pin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tab-groups"
+    timeout: 30000
+- runFlow:
+    file: ../../subflows/open-group.yaml
+    env:
+      GROUP: "${GROUP_NAME}"
+- scrollUntilVisible:
+    element:
+      id: "row-group-settings"
+    direction: DOWN
+- tapOn:
+    id: "row-group-settings"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-settings"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "row-group-bots"
+    direction: DOWN
+- tapOn:
+    id: "row-group-bots"
+# The deleted bot is gone: the list is empty again.
+- extendedWaitUntil:
+    visible:
+      id: "bots-empty"
+    timeout: 30000
+- tapOn:
+    id: "btn-add-bot"
+- extendedWaitUntil:
+    visible:
+      id: "text-bot-run-app"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "input-bot-code"
+    direction: DOWN
+- tapOn:
+    id: "input-bot-code"
+- inputText: "${BOT_CODE}"
+- tapOn:
+    id: "btn-continue-bot-code"
+- extendedWaitUntil:
+    visible:
+      id: "view-bot-app-preview"
+    timeout: 60000
+- assertVisible:
+    id: "bot-app-preview-name"
+    text: "neat"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "btn-submit-bot"
+    direction: DOWN
+- tapOn:
+    id: "btn-submit-bot"
+- extendedWaitUntil:
+    visible:
+      id: "screen-bot"
+    timeout: 120000
+- takeScreenshot: neat-09-paired-again
