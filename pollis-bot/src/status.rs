@@ -18,6 +18,9 @@ pub enum InstallationState {
     Connected,
     /// The last job failed; `last_error` and `fix` say why and what to do.
     JobFailed,
+    /// #2391: Pollis no longer accepts this host for the bot (deleted, or this
+    /// host revoked); it does not run here again.
+    Removed,
 }
 
 impl InstallationState {
@@ -27,6 +30,7 @@ impl InstallationState {
             InstallationState::CatchingUp => "catching up",
             InstallationState::Connected => "connected",
             InstallationState::JobFailed => "job failed",
+            InstallationState::Removed => "removed",
         }
     }
 }

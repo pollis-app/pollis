@@ -91,7 +91,19 @@ pub async fn start(
     once: bool,
 ) -> Result<()> {
     let registry = Registry::new(data_dir);
-    let records = registry.list()?;
+    let mut records = registry.list()?;
+    // #2391: every bot this App ran was removed (deleted, or this host revoked). Running
+    // the App again is how it becomes a bot again: the old ones go, and it pairs anew.
+    if !records.is_empty() && records.iter().all(|r| r.removed_at.is_some()) {
+        for record in &records {
+            log::info(
+                &log::scope(&record.installation_id),
+                format!("bot {} was removed from its group; removing it from this host", record.bot_user_id),
+            );
+            forget(host, data_dir, &record.installation_id).await?;
+        }
+        records = registry.list()?;
+    }
     if records.is_empty() {
         log::info(
             "pairing",
@@ -141,6 +153,16 @@ pub async fn run(
         bail!("no installations on this host. Fix: run `pollis-bot pair` and have a group admin type the code");
     }
     check_capacity(records.len(), config.max_installations)?;
+    // #2391: an installation Pollis no longer accepts never runs again, and says so once per start.
+    let (removed, records): (Vec<_>, Vec<_>) = records.into_iter().partition(|r| r.removed_at.is_some());
+    for record in &removed {
+        log::failure(&log::scope(&record.installation_id), crate::job::REMOVED_WHAT, crate::job::REMOVED_FIX);
+    }
+    if records.is_empty() {
+        // Not a failure: there is nothing to run, so a service manager need not restart it.
+        log::info("runtime", "nothing to run: every bot on this host was removed");
+        return Ok(());
+    }
     // An installation with no App has nothing to run: it is left sealed, and says what to do.
     let (records, without_app): (Vec<_>, Vec<_>) = records.into_iter().partition(|r| r.app.is_some());
     for record in &without_app {
@@ -170,12 +192,18 @@ pub async fn run(
         };
         installations.push(Arc::new(Installation::new(opened.core, app.handler())));
     }
+    let installation_count = installations.len();
     let runtime = Runtime::new(installations, config.max_installations, status)?;
 
     if once {
         log::info("runtime", "one pass: catching up and handling what is pending");
         let ok = runtime.run_once().await;
         log::info("runtime", "one pass done");
+        let removed = mark_removed(&registry, &runtime)?;
+        if removed == installation_count {
+            log::info("runtime", "every bot on this host was removed");
+            return Ok(());
+        }
         if !ok {
             bail!("a job failed (see above). Fix: the failure line above names what to do; the next run retries");
         }
@@ -245,9 +273,33 @@ pub async fn run(
 
     // A host that was asleep catches up on everything missed, approvals included.
     runtime.start_all();
-    shutdown_signal().await;
-    log::info("runtime", "stopping");
+    let all_removed = tokio::select! {
+        _ = shutdown_signal() => false,
+        _ = runtime.all_removed() => true,
+    };
+    mark_removed(&registry, &runtime)?;
+    if all_removed {
+        // Exit 0: nothing is left to run, so a service manager restarting on failure stops here.
+        log::info("runtime", "stopping: every bot on this host was removed");
+    } else {
+        log::info("runtime", "stopping");
+    }
     Ok(())
+}
+
+/// #2391: record the installations the runtime stopped as removed, so a restart
+/// does not try them again. Returns how many there are.
+fn mark_removed(registry: &Registry, runtime: &Runtime) -> Result<usize> {
+    let ids = runtime.removed_ids();
+    for id in &ids {
+        if let Some(mut record) = registry.get(id)? {
+            if record.removed_at.is_none() {
+                record.removed_at = Some(chrono::Utc::now().to_rfc3339());
+                registry.save(&record)?;
+            }
+        }
+    }
+    Ok(ids.len())
 }
 
 async fn shutdown_signal() {

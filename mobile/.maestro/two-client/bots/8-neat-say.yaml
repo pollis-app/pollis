@@ -1,0 +1,56 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# BOTS (#2383): one message to the packaged neat App, driven by
+# scripts/maestro-neat.sh. Opens ${CHANNEL} in ${GROUP_NAME} and sends ${SAY}.
+# The driver counts what neat posted in its own log (`posted 1` lines), so a
+# message that must get no answer is checked there, against a later one that
+# must; this flow only shows it on the device:
+#   EXPECT=reply     wait for "I just think it's neat!" in ${CHANNEL};
+#   EXPECT=none      the channel shows no answer (a channel neat never answered in);
+#   EXPECT=sent      nothing to wait for (the driver checks).
+# ${SHOT} names the screenshot.
+
+- stopApp
+- launchApp
+- runFlow:
+    when:
+      visible:
+        id: "screen-auth-pin"
+    commands:
+      - runFlow: ../../subflows/enter-pin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tab-groups"
+    timeout: 30000
+- runFlow:
+    file: ../../subflows/open-group.yaml
+    env:
+      GROUP: "${GROUP_NAME}"
+- tapOn: "${CHANNEL}(, .*)?"
+- extendedWaitUntil:
+    visible:
+      id: "input-composer"
+    timeout: 30000
+- tapOn:
+    id: "input-composer"
+- inputText: "${SAY}"
+- tapOn:
+    id: "btn-send"
+- extendedWaitUntil:
+    visible: "${SAY}"
+    timeout: 30000
+- runFlow:
+    when:
+      true: ${EXPECT == "reply"}
+    commands:
+      - extendedWaitUntil:
+          visible: "I just think it's neat!"
+          timeout: 180000
+- runFlow:
+    when:
+      true: ${EXPECT == "none"}
+    commands:
+      - assertNotVisible: "I just think it's neat!"
+- takeScreenshot: ${SHOT}

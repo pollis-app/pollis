@@ -25,7 +25,8 @@
 # (pollis-bot/tests/fixtures/alerts-app), the admin approves the update
 # (4c-approve-alerts.yaml), the script posts an alert through host 1's webhook
 # (`pollis-bot post`), and 2-alert.yaml sees it in #General with the Bot badge,
-# and the badge on the member list. Part 5 (4-revoke-delete.yaml) revokes host 2
+# and the badge on the member list. Calls with a wrong secret (bearer, then
+# signature) get 401 and post nothing. Part 5 (4-revoke-delete.yaml) revokes host 2
 # and deletes the bot; the script then stops both hosts and removes their
 # installations (`pollis-bot forget`).
 #
@@ -327,6 +328,16 @@ maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" -e MAESTRO_EMAIL="$AD
 await_running "$ALERTS_HASH" 60
 "$BOT_BIN" --data-dir "$WORK/host1" post --installation "$BOT_ID" --channel General "$ALERT_TEXT"
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" "$FLOWS/2-alert.yaml"
+# A call with a wrong secret (bearer, then signature) is refused and posts nothing.
+POSTED="$(grep -c 'posted [1-9]' "$WORK/HOST1.err" || true)"
+for auth in "Authorization: Bearer pbw_wrong-$STAMP" "X-Pollis-Signature: sha256=$(printf '0%.0s' $(seq 1 64))"; do
+  STATUS="$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://$WEBHOOK/hooks/$BOT_ID" -H "$auth" \
+    -H 'Content-Type: application/json' -d "{\"channel\":\"General\",\"text\":\"wrong secret $STAMP\"}")"
+  [ "$STATUS" = 401 ] || { echo "webhook answered $STATUS to a wrong secret (${auth%%:*}), not 401" >&2; exit 1; }
+done
+sleep 5
+[ "$(grep -c 'posted [1-9]' "$WORK/HOST1.err" || true)" = "$POSTED" ] || { echo "a wrong-secret call posted" >&2; exit 1; }
+echo "    wrong secrets refused (401), nothing posted"
 
 echo "==> 5/5 admin revokes host 2 and deletes the bot"
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${G[@]}" "$FLOWS/4-revoke-delete.yaml"
