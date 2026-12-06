@@ -633,7 +633,7 @@ async fn admin_with_session(state: &Arc<AppState>, group_id: &str) -> Result<(St
 
 /// What the linked server holds and how it maps onto the group.
 pub async fn discord_bridge_preview(state: &Arc<AppState>, group_id: String) -> Result<DiscordBridgePreview> {
-    let (user_id, g, mut session) = admin_with_session(state, &group_id).await?;
+    let (_, g, mut session) = admin_with_session(state, &group_id).await?;
     let (preview, export) = fetch_preview(state, &session).await?;
     let Some(export) = export else {
         return Ok(DiscordBridgePreview {
