@@ -116,7 +116,7 @@ fn row_to_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<Message> {
 /// Shared by the channel/DM page reads and the thread read (#825), so every
 /// caller must SELECT the same column order:
 /// `id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at,
-///  edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview`.
+///  edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview, forward_origin`.
 fn row_to_channel_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChannelMessage> {
     let ct: Vec<u8> = row.get(3)?;
     let content: Option<String> = row.get(4)?;
@@ -144,6 +144,11 @@ fn row_to_channel_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChannelMe
             (Some(text), Some(json)) => crate::commands::link_preview::wire::from_stored(&json, text),
             _ => None,
         },
+        // #1180: re-validated on every read; none for a deleted message.
+        origin: match &content_shown {
+            Some(_) => super::origin::from_stored(row.get(13)?),
+            None => None,
+        },
     })
 }
 
@@ -161,7 +166,7 @@ async fn read_local_channel_page(
     match cursor {
         None => {
             let mut stmt = db.conn().prepare(
-                "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview
+                "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview, forward_origin
                  FROM message
                  WHERE conversation_id = ?1
                  ORDER BY sent_at DESC, id DESC
@@ -174,7 +179,7 @@ async fn read_local_channel_page(
         }
         Some(c) => {
             let mut stmt = db.conn().prepare(
-                "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview
+                "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview, forward_origin
                  FROM message
                  WHERE conversation_id = ?1
                    AND (sent_at < ?2 OR (sent_at = ?2 AND id < ?3))
@@ -245,7 +250,7 @@ pub async fn read_dm_messages(
 /// One indexed `LIMIT 1` on `idx_message_conversation_order` (#2171): it reads the last index
 /// entry and one table row, where a window over the conversation sorted every row of it.
 pub(crate) const LAST_MESSAGE_SQL: &str =
-    "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview
+    "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview, forward_origin
      FROM message
      WHERE conversation_id = ?1
      ORDER BY sent_at DESC, id DESC
@@ -289,7 +294,7 @@ pub(crate) async fn fresh_unread_messages(
             let row = db
                 .conn()
                 .query_row(
-                    "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview
+                    "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview, forward_origin
                      FROM message WHERE id = ?1",
                     rusqlite::params![id],
                     row_to_channel_message,
@@ -382,7 +387,7 @@ pub async fn read_messages_around(
         };
 
         let mut stmt = db.conn().prepare(
-            "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview
+            "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview, forward_origin
              FROM message
              WHERE conversation_id = ?1
                AND (sent_at < ?2 OR (sent_at = ?2 AND id <= ?3))
@@ -398,7 +403,7 @@ pub async fn read_messages_around(
             .collect();
 
         let mut stmt_newer = db.conn().prepare(
-            "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview
+            "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview, forward_origin
              FROM message
              WHERE conversation_id = ?1
                AND (sent_at > ?2 OR (sent_at = ?2 AND id > ?3))
@@ -439,7 +444,7 @@ pub(crate) fn read_after_on(
     limit: i64,
 ) -> rusqlite::Result<(Vec<ChannelMessage>, Option<MessageCursor>)> {
     let mut stmt = conn.prepare(
-        "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview
+        "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview, forward_origin
          FROM message
          WHERE conversation_id = ?1
            AND (sent_at > ?2 OR (sent_at = ?2 AND id > ?3))
@@ -506,7 +511,7 @@ pub async fn read_thread_messages(
             .ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
 
         let mut stmt = db.conn().prepare(
-            "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview
+            "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview, forward_origin
              FROM message
              WHERE thread_id = ?1
              ORDER BY sent_at ASC, id ASC",

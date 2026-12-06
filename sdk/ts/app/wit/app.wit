@@ -105,6 +105,31 @@ interface types {
         body: list<u8>,
     }
 
+    /// Who wrote a message this App forwards from outside Pollis (#1180), so
+    /// members see that author rather than the bot. Checked by the runtime:
+    /// `source` is one it accepts (`discord`), ids are 1 to 32 digits, names at
+    /// most 100 characters.
+    record origin {
+        /// The platform the message came from: `discord`.
+        source: string,
+        /// The author's id there.
+        author-id: string,
+        /// The author's display name at the time.
+        author-name: string,
+        author-username: option<string>,
+        author-is-bot: bool,
+        /// The message's id there. `edit-forwarded` and `delete-forwarded`
+        /// find the forwarded message by it.
+        message-id: string,
+        /// Unix milliseconds, when it was written there.
+        sent-at: u64,
+        /// Unix milliseconds of its last edit there.
+        edited-at: option<u64>,
+        /// The id there of the message it replied to; members' apps link the
+        /// reply to that message when it was forwarded too.
+        reply-to: option<string>,
+    }
+
     enum log-level {
         trace,
         debug,
@@ -118,7 +143,7 @@ interface types {
 /// `result`; the error string names the manifest field that refused it, e.g.
 /// "`http-fetch` to `api.x.com` refused: not in `egress`".
 interface host {
-    use types.{message-id, channel-id, message, message-filter, http-request, http-response, log-level};
+    use types.{message-id, channel-id, message, message-filter, http-request, http-response, log-level, origin};
 
     /// Queue a new message in a granted channel. Applied only if the handler
     /// returns ok.
@@ -131,6 +156,18 @@ interface host {
     edit-own: func(message: message-id, text: string) -> result<_, string>;
     /// Queue deletion of a message this bot sent.
     delete-own: func(message: message-id) -> result<_, string>;
+
+    /// Queue a new message in a granted channel that members see as written
+    /// by `origin`'s author, forwarded by this bot (#1180). Needs `post`, like
+    /// `post`.
+    post-forwarded: func(channel: channel-id, text: string, origin: origin) -> result<_, string>;
+    /// Queue an edit of the message this bot forwarded from `source-message-id`
+    /// (an `origin.message-id`) into `channel`. Needs `edit_own`. The message
+    /// keeps its origin.
+    edit-forwarded: func(channel: channel-id, source-message-id: string, text: string) -> result<_, string>;
+    /// Queue deletion of the message this bot forwarded from
+    /// `source-message-id` into `channel`. Needs `delete_own`.
+    delete-forwarded: func(channel: channel-id, source-message-id: string) -> result<_, string>;
 
     /// Messages from granted channels inside the granted history window.
     query-messages: func(filter: message-filter) -> result<list<message>, string>;

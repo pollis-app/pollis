@@ -59,9 +59,34 @@ fn app_host() -> Result<Arc<AppHost>, HandlerError> {
     Ok(HOST.get_or_init(|| h).clone())
 }
 
+/// How an App's `http-fetch` leaves the host, after the sandbox's egress checks.
+pub type HttpFetcher =
+    Arc<dyn Fn(&host::OutboundRequest, usize, Duration) -> Result<host::HttpResponse, ServiceError> + Send + Sync>;
+
+/// The runtime's [`PublicHttpClient`], or an embedder's own fetcher.
+#[derive(Clone)]
+enum AppHttp {
+    Public(PublicHttpClient),
+    Custom(HttpFetcher),
+}
+
+impl AppHttp {
+    fn fetch(
+        &self,
+        request: &host::OutboundRequest,
+        max_body_bytes: usize,
+        timeout: Duration,
+    ) -> Result<host::HttpResponse, ServiceError> {
+        match self {
+            AppHttp::Public(client) => client.fetch(request, max_body_bytes, timeout),
+            AppHttp::Custom(fetch) => fetch(request, max_body_bytes, timeout),
+        }
+    }
+}
+
 pub struct AppHandler {
     source: AppSource,
-    http: PublicHttpClient,
+    http: AppHttp,
 }
 
 /// Where a job's App and grants come from.
@@ -98,7 +123,7 @@ impl AppHandler {
                 mentions,
                 schedules,
             })),
-            http: PublicHttpClient::new(),
+            http: AppHttp::Public(PublicHttpClient::new()),
         })
     }
 
@@ -106,7 +131,19 @@ impl AppHandler {
     /// `https://` URL). Nothing is loaded here: every job first checks the
     /// installation's approval and holds the artifact against it.
     pub fn approved(component: ArtifactLocation, manifest: ArtifactLocation) -> AppHandler {
-        AppHandler { source: AppSource::Approved(Box::new(ApprovedApp::new(component, manifest))), http: PublicHttpClient::new() }
+        AppHandler {
+            source: AppSource::Approved(Box::new(ApprovedApp::new(component, manifest))),
+            http: AppHttp::Public(PublicHttpClient::new()),
+        }
+    }
+
+    /// Answer the App's `http-fetch` with `fetch` instead of the public
+    /// client, after the same egress checks. For embedders and tests (the
+    /// Discord bridge's end-to-end test answers its relay from a loopback
+    /// server); the runtime never calls it.
+    pub fn with_fetcher(mut self, fetch: HttpFetcher) -> AppHandler {
+        self.http = AppHttp::Custom(fetch);
+        self
     }
 
     fn ready(&self) -> Result<ReadyApp, HandlerError> {
@@ -176,6 +213,31 @@ fn to_action(a: host::Action) -> Action {
             text,
         },
         host::Action::DeleteOwn { channel, message } => Action::DeleteOwn { channel, message },
+        host::Action::PostForwarded {
+            channel,
+            text,
+            origin,
+        } => Action::Forward {
+            channel,
+            text,
+            origin,
+        },
+        host::Action::EditForwarded {
+            channel,
+            source_message_id,
+            text,
+        } => Action::EditForwarded {
+            channel,
+            source_message_id,
+            text,
+        },
+        host::Action::DeleteForwarded {
+            channel,
+            source_message_id,
+        } => Action::DeleteForwarded {
+            channel,
+            source_message_id,
+        },
     }
 }
 
@@ -317,7 +379,7 @@ pub struct AppServices {
     message: Option<host::Message>,
     /// The version of every key the App read, for the optimistic commit.
     versions: Mutex<HashMap<String, i64>>,
-    http: PublicHttpClient,
+    http: AppHttp,
     scope: String,
 }
 

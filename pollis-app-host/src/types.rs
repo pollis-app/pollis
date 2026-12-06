@@ -112,6 +112,26 @@ pub enum Action {
         channel: String,
         message: String,
     },
+    /// #1180: a message members see as written by `origin`'s author,
+    /// forwarded by the bot. Needs `post`; the origin is already validated.
+    PostForwarded {
+        channel: String,
+        text: String,
+        origin: pollis_app_manifest::MessageOrigin,
+    },
+    /// #1180: edit the message the bot forwarded from `source_message_id`
+    /// into `channel`. Needs `edit_own`; the runtime finds the message.
+    EditForwarded {
+        channel: String,
+        source_message_id: String,
+        text: String,
+    },
+    /// #1180: delete the message the bot forwarded from `source_message_id`
+    /// into `channel`. Needs `delete_own`; the runtime finds the message.
+    DeleteForwarded {
+        channel: String,
+        source_message_id: String,
+    },
 }
 
 /// A write to the installation's key-value state, to be committed (sealed)

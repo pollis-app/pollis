@@ -14,12 +14,15 @@ use crate::types::*;
 
 /// Every function the host imports into an App. `tests/enforcement.rs`
 /// checks this against the WIT and that none of them moderates.
-pub const HOST_IMPORTS: [&str; 13] = [
+pub const HOST_IMPORTS: [&str; 16] = [
     "post",
     "reply",
     "react",
     "edit-own",
     "delete-own",
+    "post-forwarded",
+    "edit-forwarded",
+    "delete-forwarded",
     "query-messages",
     "kv-get",
     "kv-set",
@@ -492,6 +495,65 @@ impl JobState {
     }
 }
 
+impl JobState {
+    /// A granted channel named by id or name, or the refusal `op` reports.
+    fn forward_channel(&self, op: &str, channel: &str) -> Result<String, String> {
+        self.granted_channel(channel)
+            .ok_or_else(|| format!("`{op}` to `{channel}` refused: not in `read.channels`"))
+    }
+
+    /// The checks every `*-forwarded` call shares: the action grant, the
+    /// text (when there is one) and the channel.
+    fn forward_checks(
+        &self,
+        op: &str,
+        kind: ActionKind,
+        channel: &str,
+        text: Option<&str>,
+    ) -> Result<String, String> {
+        self.require_action(op, kind)?;
+        if let Some(text) = text {
+            self.check_text(op, text)?;
+        }
+        self.forward_channel(op, channel)
+    }
+}
+
+/// A source message id as `edit-forwarded` and `delete-forwarded` take it.
+fn check_source_id(op: &str, id: &str) -> Result<(), String> {
+    if pollis_app_manifest::origin::is_origin_id(id) {
+        Ok(())
+    } else {
+        Err(format!(
+            "`{op}` refused: `source-message-id` must be 1 to {} digits",
+            pollis_app_manifest::origin::MAX_ORIGIN_ID_DIGITS
+        ))
+    }
+}
+
+/// The WIT origin as the client stores it, validated. Refusals name the
+/// field as the WIT spells it.
+fn to_origin(op: &str, o: wit::Origin) -> Result<pollis_app_manifest::MessageOrigin, String> {
+    let ms = |field: &str, v: u64| {
+        i64::try_from(v).map_err(|_| format!("`{op}` refused: origin `{field}` is out of range"))
+    };
+    let origin = pollis_app_manifest::MessageOrigin {
+        source: o.source,
+        author_id: o.author_id,
+        author_name: o.author_name,
+        author_username: o.author_username,
+        author_is_bot: o.author_is_bot,
+        message_id: o.message_id,
+        sent_at: ms("sent-at", o.sent_at)?,
+        edited_at: o.edited_at.map(|e| ms("edited-at", e)).transpose()?,
+        reply_to: o.reply_to,
+    };
+    origin
+        .validate()
+        .map_err(|e| format!("`{op}` refused: {}", e.0.replace('_', "-")))?;
+    Ok(origin)
+}
+
 impl wit::Host for JobState {}
 
 impl host::Host for JobState {
@@ -564,6 +626,76 @@ impl host::Host for JobState {
                 Action::DeleteOwn {
                     channel: meta.channel,
                     message,
+                },
+            ),
+            Err(e) => Ok(Err(e)),
+        }
+    }
+
+    fn post_forwarded(
+        &mut self,
+        channel: String,
+        text: String,
+        origin: wit::Origin,
+    ) -> wasmtime::Result<Result<(), String>> {
+        const OP: &str = "post-forwarded";
+        self.enter(OP)?;
+        let checked = self
+            .forward_checks(OP, ActionKind::Post, &channel, Some(&text))
+            .and_then(|channel| Ok((channel, to_origin(OP, origin)?)));
+        match checked {
+            Ok((channel, origin)) => self.queue(
+                OP,
+                Action::PostForwarded {
+                    channel,
+                    text,
+                    origin,
+                },
+            ),
+            Err(e) => Ok(Err(e)),
+        }
+    }
+
+    fn edit_forwarded(
+        &mut self,
+        channel: String,
+        source_message_id: String,
+        text: String,
+    ) -> wasmtime::Result<Result<(), String>> {
+        const OP: &str = "edit-forwarded";
+        self.enter(OP)?;
+        let checked = self
+            .forward_checks(OP, ActionKind::EditOwn, &channel, Some(&text))
+            .and_then(|channel| check_source_id(OP, &source_message_id).map(|_| channel));
+        match checked {
+            Ok(channel) => self.queue(
+                OP,
+                Action::EditForwarded {
+                    channel,
+                    source_message_id,
+                    text,
+                },
+            ),
+            Err(e) => Ok(Err(e)),
+        }
+    }
+
+    fn delete_forwarded(
+        &mut self,
+        channel: String,
+        source_message_id: String,
+    ) -> wasmtime::Result<Result<(), String>> {
+        const OP: &str = "delete-forwarded";
+        self.enter(OP)?;
+        let checked = self
+            .forward_checks(OP, ActionKind::DeleteOwn, &channel, None)
+            .and_then(|channel| check_source_id(OP, &source_message_id).map(|_| channel));
+        match checked {
+            Ok(channel) => self.queue(
+                OP,
+                Action::DeleteForwarded {
+                    channel,
+                    source_message_id,
                 },
             ),
             Err(e) => Ok(Err(e)),

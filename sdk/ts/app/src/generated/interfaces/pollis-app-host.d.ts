@@ -22,6 +22,23 @@ declare module 'pollis:app/host@0.1.0' {
    */
   export function deleteOwn(message: MessageId): void;
   /**
+   * Queue a new message in a granted channel that members see as written
+   * by `origin`'s author, forwarded by this bot (#1180). Needs `post`, like
+   * `post`.
+   */
+  export function postForwarded(channel: ChannelId, text: string, origin: Origin): void;
+  /**
+   * Queue an edit of the message this bot forwarded from `source-message-id`
+   * (an `origin.message-id`) into `channel`. Needs `edit_own`. The message
+   * keeps its origin.
+   */
+  export function editForwarded(channel: ChannelId, sourceMessageId: string, text: string): void;
+  /**
+   * Queue deletion of the message this bot forwarded from
+   * `source-message-id` into `channel`. Needs `delete_own`.
+   */
+  export function deleteForwarded(channel: ChannelId, sourceMessageId: string): void;
+  /**
    * Messages from granted channels inside the granted history window.
    */
   export function queryMessages(filter: MessageFilter): Array<Message>;
@@ -56,4 +73,5 @@ declare module 'pollis:app/host@0.1.0' {
   export type HttpRequest = import('pollis:app/types@0.1.0').HttpRequest;
   export type HttpResponse = import('pollis:app/types@0.1.0').HttpResponse;
   export type LogLevel = import('pollis:app/types@0.1.0').LogLevel;
+  export type Origin = import('pollis:app/types@0.1.0').Origin;
 }

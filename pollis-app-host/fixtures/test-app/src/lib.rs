@@ -26,7 +26,7 @@ wit_bindgen::generate!({
 });
 
 use pollis::app::host;
-use pollis::app::types::{HttpRequest, LogLevel, MessageFilter};
+use pollis::app::types::{HttpRequest, LogLevel, MessageFilter, Origin};
 
 struct Bump {
     next: UnsafeCell<usize>,
@@ -165,6 +165,32 @@ fn run_on(trigger: &str, message: Option<&Message>, script: &str) -> Result<(), 
             "react" => report(step, host::react(a, b), |_| String::new()),
             "edit" => report(step, host::edit_own(a, b), |_| String::new()),
             "delete" => report(step, host::delete_own(a), |_| String::new()),
+            // `fwd <channel> <message-id>,<author-id>,<author-name>,<reply-to or ->,<text>` (#1180).
+            "fwd" => {
+                let mut f = b.splitn(5, ',');
+                let mut next = || f.next().unwrap_or("").to_string();
+                let (message_id, author_id, author_name, reply_to, text) =
+                    (next(), next(), next(), next(), next());
+                let origin = Origin {
+                    source: "discord".to_string(),
+                    author_id,
+                    author_name,
+                    author_username: None,
+                    author_is_bot: false,
+                    message_id,
+                    sent_at: 1_764_000_000_000,
+                    edited_at: None,
+                    reply_to: if reply_to == "-" { None } else { Some(reply_to) },
+                };
+                report(step, host::post_forwarded(a, &text, &origin), |_| String::new());
+            }
+            // `fwd-edit <channel> <source-message-id> <text>`.
+            "fwd-edit" => {
+                let (source, text) = b.split_once(' ').unwrap_or((b, ""));
+                report(step, host::edit_forwarded(a, source, text), |_| String::new());
+            }
+            // `fwd-del <channel> <source-message-id>`.
+            "fwd-del" => report(step, host::delete_forwarded(a, b), |_| String::new()),
             "query" => {
                 let filter = MessageFilter {
                     channel: if a.is_empty() { None } else { Some(a.to_string()) },

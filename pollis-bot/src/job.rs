@@ -31,7 +31,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 
-use crate::action::{Grants, Refusal};
+use crate::action::{CheckedAction, Grants, Refusal};
 use crate::core::{CoreError, InstallationCore, StateCommit};
 use crate::handler::{Handler, HandlerContext};
 use crate::trigger::{ScheduleSlot, Trigger, TriggerKey, WebhookCall};
@@ -390,7 +390,11 @@ impl Installation {
         let mut posted = 0;
         let mut refused = Vec::new();
         for (index, action) in actions.iter().enumerate() {
-            match grants.check(action) {
+            let checked = match grants.check(action) {
+                Ok(checked) => self.resolve_forwarded(checked).await?,
+                Err(refusal) => Err(refusal),
+            };
+            match checked {
                 Ok(checked) => {
                     let message_id = action_message_id(self.id(), trigger, index);
                     self.core.act(&checked, &message_id).await.map_err(JobError::Post)?;
@@ -400,6 +404,36 @@ impl Installation {
             }
         }
         Ok(TriggerOutcome::Applied { posted, refused })
+    }
+}
+
+impl Installation {
+    /// #1180: an `edit-forwarded` or `delete-forwarded` names the source's
+    /// message; find the message this bot forwarded from it, in its own store.
+    /// Not found is a refusal, final like every refusal: a retry would find
+    /// nothing either. Every other action passes through.
+    async fn resolve_forwarded(&self, checked: CheckedAction) -> Result<Result<CheckedAction, Refusal>, JobError> {
+        let (channel_id, source_message_id, text, action) = match checked {
+            CheckedAction::EditForwarded { channel_id, source_message_id, text } => {
+                (channel_id, source_message_id, Some(text), "edit-forwarded")
+            }
+            CheckedAction::DeleteForwarded { channel_id, source_message_id } => {
+                (channel_id, source_message_id, None, "delete-forwarded")
+            }
+            other => return Ok(Ok(other)),
+        };
+        let found = self
+            .core
+            .find_forwarded(&channel_id, &source_message_id)
+            .await
+            .map_err(JobError::Post)?;
+        let Some(message_id) = found else {
+            return Ok(Err(Refusal::ForwardNotFound { action, channel: channel_id, source_message_id }));
+        };
+        Ok(Ok(match text {
+            Some(text) => CheckedAction::EditOwn { channel_id, message_id, text },
+            None => CheckedAction::DeleteOwn { channel_id, message_id },
+        }))
     }
 }
 

@@ -422,3 +422,89 @@ async fn the_next_slot_is_the_one_timer_the_runtime_sets() {
     let plain = Installation::new(FakeCore::new("host-1", Arc::new(FakeDs::default())), Arc::new(PostHandler));
     assert_eq!(plain.next_slot(6_000), None, "no schedules, no timer");
 }
+
+// ---------------------------------------------------------------------------
+// #1180: forwarded messages. `post-forwarded` posts with its origin under a
+// deterministic id; `edit-forwarded` / `delete-forwarded` resolve the source
+// message through the bot's own store, and one not found is a final refusal.
+// ---------------------------------------------------------------------------
+
+const FORWARD_MANIFEST: &[u8] = br##"{
+    "name": "bridge", "version": "0.1.0",
+    "triggers": ["messages"],
+    "read": { "channels": ["#alerts"] },
+    "actions": ["post", "edit_own", "delete_own"]
+}"##;
+
+fn forwarder() -> Arc<dyn Handler> {
+    let wasm = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../pollis-app-host/fixtures/test-app.wasm"
+    ))
+    .unwrap();
+    let grants = AdminGrants {
+        channels: vec![ChannelGrant {
+            id: CHANNEL.into(),
+            name: "alerts".into(),
+        }],
+        events: [EventKind::Created].into(),
+        actions: [ActionKind::Post, ActionKind::EditOwn, ActionKind::DeleteOwn].into(),
+        ..Default::default()
+    };
+    Arc::new(AppHandler::new(wasm, FORWARD_MANIFEST, grants).unwrap())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_forward_posts_with_its_origin_and_edits_and_deletes_find_it_by_source_id() {
+    let ds = Arc::new(FakeDs::default());
+    let host = Installation::new(FakeCore::new("host-1", ds.clone()), forwarder());
+
+    ds.deliver(
+        "01MSG1",
+        "alice",
+        "fwd #alerts 1001,80351110224678912,Ash,-,hello from discord; \
+         fwd alerts 1002,80351110224678912,Ash,1001,a reply",
+    );
+    let r = host.run_job(JobInput::Wake).await.unwrap();
+    assert_eq!(r.triggers[0].result, Ok(TriggerOutcome::Applied { posted: 2, refused: vec![] }));
+    let forwards = ds.forwards.lock().unwrap().clone();
+    assert_eq!(forwards.len(), 2);
+    let (first_id, channel, text, origin) = &forwards[0];
+    assert_eq!((channel.as_str(), text.as_str()), (CHANNEL, "hello from discord"));
+    assert_eq!((origin.author_name.as_str(), origin.message_id.as_str()), ("Ash", "1001"));
+    assert_eq!(forwards[1].3.reply_to.as_deref(), Some("1001"));
+    // The same id as any post of that trigger's first action, so a retry never posts twice.
+    let trigger = Trigger::Message(pollis_bot::trigger::IncomingMessage {
+        envelope_id: "01MSG1".into(),
+        channel_id: CHANNEL.into(),
+        sender_id: "alice".into(),
+        text: None,
+        reply_to_id: None,
+        thread_id: None,
+        sent_at: String::new(),
+    });
+    assert_eq!(first_id, &pollis_bot::job::action_message_id(BOT, &trigger, 0));
+
+    ds.deliver("01MSG2", "alice", &format!("fwd-edit {CHANNEL} 1001 hello, edited; fwd-del {CHANNEL} 1002"));
+    let r = host.run_job(JobInput::Wake).await.unwrap();
+    assert_eq!(r.triggers[0].result, Ok(TriggerOutcome::Applied { posted: 2, refused: vec![] }));
+    assert_eq!(*ds.edits.lock().unwrap(), vec![(first_id.clone(), "hello, edited".to_string())]);
+    assert_eq!(*ds.deletes.lock().unwrap(), vec![forwards[1].0.clone()]);
+
+    // Deleted already, or never forwarded: refused, and nothing is retried.
+    ds.deliver("01MSG3", "alice", &format!("fwd-del {CHANNEL} 1002; fwd-edit {CHANNEL} 9999 nope"));
+    let r = host.run_job(JobInput::Wake).await.unwrap();
+    let Ok(TriggerOutcome::Applied { posted, refused }) = &r.triggers[0].result else {
+        panic!("{:?}", r.triggers[0].result);
+    };
+    assert_eq!(*posted, 0);
+    assert_eq!(
+        refused.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        vec![
+            format!("`delete-forwarded` of `1002` in `{CHANNEL}` refused: this bot forwarded no such message (or it was deleted)"),
+            format!("`edit-forwarded` of `9999` in `{CHANNEL}` refused: this bot forwarded no such message (or it was deleted)"),
+        ]
+    );
+    assert_eq!(ds.deletes.lock().unwrap().len(), 1);
+    assert_eq!(ds.edits.lock().unwrap().len(), 1);
+}

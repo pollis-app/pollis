@@ -43,6 +43,31 @@ pub struct Message {
     pub edited_at: Option<u64>,
 }
 
+/// Who wrote a message the App forwards from outside Pollis (`ctx.forward`).
+/// Members see this author, marked with the source, instead of the bot. The
+/// runtime checks it: `source` is `"discord"`, ids are 1 to 32 digits, names
+/// at most 100 characters.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Origin {
+    /// The platform it came from: `"discord"`.
+    pub source: String,
+    /// The author's id there.
+    pub author_id: String,
+    /// The author's display name at the time.
+    pub author_name: String,
+    pub author_username: Option<String>,
+    pub author_is_bot: bool,
+    /// The message's id there; `ctx.edit_forwarded` and `ctx.delete_forwarded` find it by this.
+    pub message_id: String,
+    /// Unix milliseconds, when it was written there.
+    pub sent_at: u64,
+    /// Unix milliseconds of its last edit there.
+    pub edited_at: Option<u64>,
+    /// The id there of the message it replied to.
+    pub reply_to: Option<String>,
+}
+
 /// A slash command addressed to this App: `/name args`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Command {

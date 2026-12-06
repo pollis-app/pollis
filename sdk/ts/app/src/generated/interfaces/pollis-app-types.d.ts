@@ -122,6 +122,46 @@ declare module 'pollis:app/types@0.1.0' {
     body: Uint8Array,
   }
   /**
+   * Who wrote a message this App forwards from outside Pollis (#1180), so
+   * members see that author rather than the bot. Checked by the runtime:
+   * `source` is one it accepts (`discord`), ids are 1 to 32 digits, names at
+   * most 100 characters.
+   */
+  export interface Origin {
+    /**
+     * The platform the message came from: `discord`.
+     */
+    source: string,
+    /**
+     * The author's id there.
+     */
+    authorId: string,
+    /**
+     * The author's display name at the time.
+     */
+    authorName: string,
+    authorUsername?: string,
+    authorIsBot: boolean,
+    /**
+     * The message's id there. `edit-forwarded` and `delete-forwarded`
+     * find the forwarded message by it.
+     */
+    messageId: string,
+    /**
+     * Unix milliseconds, when it was written there.
+     */
+    sentAt: bigint,
+    /**
+     * Unix milliseconds of its last edit there.
+     */
+    editedAt?: bigint,
+    /**
+     * The id there of the message it replied to; members' apps link the
+     * reply to that message when it was forwarded too.
+     */
+    replyTo?: string,
+  }
+  /**
    * # Variants
    * 
    * ## `"trace"`

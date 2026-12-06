@@ -107,6 +107,9 @@ pub(super) struct Queued {
     /// The link preview (#1987) as stored: `LinkPreview` JSON, its `image` filled
     /// in once the thumbnail is uploaded. Travels as the `0xF9` trailer.
     pub link_preview: Option<String>,
+    /// A forwarded message's origin (#1180) as stored: `MessageOrigin` JSON.
+    /// Travels as the `0xFA` trailer, on every attempt.
+    pub origin: Option<String>,
 }
 
 /// One attachment a send hands to the outbox before it is uploaded (#1335).
@@ -880,8 +883,8 @@ pub(super) fn enqueue_on(
         provisional_content(&queued.content, attachments)
     };
     conn.execute(
-        "INSERT INTO message (id, conversation_id, sender_id, ciphertext, content, reply_to_id, thread_id, sent_at, send_state, link_preview)
-         VALUES (?1, ?2, ?3, X'', ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO message (id, conversation_id, sender_id, ciphertext, content, reply_to_id, thread_id, sent_at, send_state, link_preview, forward_origin, origin_source_id)
+         VALUES (?1, ?2, ?3, X'', ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         rusqlite::params![
             queued.id,
             queued.conversation_id,
@@ -892,6 +895,8 @@ pub(super) fn enqueue_on(
             queued.sent_at,
             PENDING,
             queued.link_preview,
+            queued.origin,
+            super::origin::source_id_of(queued.origin.as_deref()),
         ],
     )?;
     Ok(Enqueued::Unsent)
@@ -1582,15 +1587,15 @@ async fn deliver_locked(
             Some(name) => Some(name),
             None => crate::commands::user_cache::cached_one(db.conn(), &row.sender_id).map(|n| n.username),
         };
-        let link_preview: Option<String> = db
+        let (link_preview, origin): (Option<String>, Option<String>) = db
             .conn()
             .query_row(
-                "SELECT link_preview FROM message WHERE id = ?1",
+                "SELECT link_preview, forward_origin FROM message WHERE id = ?1",
                 rusqlite::params![row.id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?
-            .flatten();
+            .unwrap_or_default();
         let metas = attachment_metas_on(db.conn(), id)?;
         (
             Queued {
@@ -1602,6 +1607,7 @@ async fn deliver_locked(
                 thread_id: row.thread_id,
                 sent_at: row.sent_at,
                 link_preview,
+                origin,
             },
             sender_username,
             metas,
@@ -2257,6 +2263,7 @@ mod tests {
             thread_id: Some("root".to_string()),
             sent_at: super::super::envelope_sent_at(),
             link_preview: None,
+            origin: None,
         }
     }
 

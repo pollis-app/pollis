@@ -69,12 +69,32 @@ CREATE TABLE IF NOT EXISTS message (
     -- carried by history transfer. Cleared with `content` by the trigger below,
     -- so a deleted message can never keep a preview. Also added to existing
     -- DBs by `add_missing_columns`; must stay identical to its entry there.
-    link_preview TEXT
+    link_preview TEXT,
+    -- A forwarded message's origin (#1180): who wrote it outside Pollis, as
+    -- `pollis_app_manifest::MessageOrigin` JSON, from the message's `0xFA`
+    -- trailer (or, on the sending bot's own row, from its send). Written only
+    -- after `MessageOrigin::from_json` accepted it; re-checked on every read.
+    -- Kept across edits; cleared with `content` by the trigger below. Not
+    -- `origin`, which marks a transferred row. Also in `ADDITIVE_COLUMNS`.
+    forward_origin TEXT,
+    -- That origin's source message id (a Discord message id), so a forwarded
+    -- reply finds the message it answers and the bot finds the message it
+    -- forwarded when the source edits or deletes it. Also in `ADDITIVE_COLUMNS`;
+    -- indexed by `db::local::MESSAGE_INDEXES`.
+    origin_source_id TEXT
 );
 
 -- A message without text has no preview (#1987): every path that clears
 -- `content` (delete, redaction, retention, transfer merge) clears this too,
 -- without each having to remember it.
+-- A deleted forwarded message keeps no author name either (#1180).
+CREATE TRIGGER IF NOT EXISTS message_forward_origin_follows_content
+AFTER UPDATE OF content ON message
+WHEN NEW.content IS NULL AND NEW.forward_origin IS NOT NULL
+BEGIN
+    UPDATE message SET forward_origin = NULL WHERE id = NEW.id;
+END;
+
 CREATE TRIGGER IF NOT EXISTS message_link_preview_follows_content
 AFTER UPDATE OF content ON message
 WHEN NEW.content IS NULL AND NEW.link_preview IS NOT NULL

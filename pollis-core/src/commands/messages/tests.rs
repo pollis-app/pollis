@@ -232,7 +232,7 @@ mod index_equivalence {
          HAVING COUNT(*) > 0
          ORDER BY m.conversation_id";
 
-    const COLS: &str = "id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview";
+    const COLS: &str = "id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview, forward_origin";
 
     /// The shipped `read_last_messages` window before #2171, kept as the oracle.
     fn old_last_messages_sql(n: usize) -> String {

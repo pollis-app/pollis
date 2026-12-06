@@ -89,6 +89,8 @@ The actions a handler can return:
 | `react` | message, emoji | A message in a granted channel |
 | `edit_own` | message, `text` | A message this bot sent |
 | `delete_own` | message | A message this bot sent |
+| `post-forwarded` (grant `post`) | `channel`, `text`, origin | As `post`; the origin (who wrote it on Discord, when, its id there) must pass its checks |
+| `edit-forwarded`, `delete-forwarded` (grants `edit_own`, `delete_own`) | `channel`, source message id | A message this bot forwarded from that source message; refused if none |
 
 There are no actions for deleting other people's messages, removing members or changing roles. Bots never moderate.
 

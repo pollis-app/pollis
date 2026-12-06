@@ -57,6 +57,27 @@ const THREAD_TRAILER_V1: u8 = 0xF7;
 /// `strip` returns the text alone, so the preview is simply not shown.
 const LINK_PREVIEW_TRAILER_V1: u8 = 0xF9;
 
+/// Marker for the optional **origin trailer** (#1180): who wrote a message a
+/// bot forwarded from outside Pollis (`pollis_app_manifest::MessageOrigin`),
+/// written last, after the thread and link-preview trailers:
+///
+/// ```text
+///  byte 0          : PAD_FRAMING_V1 (0xF5)
+///  bytes 1..5      : u32 LE real-plaintext length      <- unchanged
+///  bytes 5..N      : real plaintext                    <- unchanged
+///  [thread trailer : 0xF7, u32 LE len, id]             <- optional, always first
+///  [preview trailer: 0xF9, u32 LE len, JSON]           <- optional, always second
+///  byte P          : ORIGIN_TRAILER_V1 (0xFA)
+///  bytes P+1..P+5  : u32 LE origin length
+///  bytes P+5..Q    : origin (JSON, snake_case, at most 2 KiB)
+///  bytes Q..       : zero padding up to the bucket size
+/// ```
+///
+/// Last, so a client that predates origins still finds the thread and the
+/// preview where it looks for them, and its `strip` returns the text: it shows
+/// the message as the bot's.
+const ORIGIN_TRAILER_V1: u8 = 0xFA;
+
 /// First byte of the v1 **receipt control frame** (#857, DMs only).
 ///
 /// A delivery/read receipt is an ordinary MLS application message whose
@@ -189,6 +210,9 @@ pub enum Frame {
         /// The raw link-preview trailer (#1987); `None` otherwise. Untrusted bytes:
         /// `link_preview::wire::decode` validates them.
         link_preview: Option<Vec<u8>>,
+        /// The raw origin trailer (#1180); `None` otherwise. Untrusted bytes:
+        /// `MessageOrigin::from_json` validates them.
+        origin: Option<Vec<u8>>,
     },
     Redaction(String),
     Receipt {
@@ -302,6 +326,7 @@ pub fn classify(buf: &[u8]) -> Frame {
         text: strip(buf),
         thread_id: thread_of(buf),
         link_preview: link_preview_of(buf).map(<[u8]>::to_vec),
+        origin: origin_of(buf).map(<[u8]>::to_vec),
     }
 }
 
@@ -312,19 +337,22 @@ pub fn classify(buf: &[u8]) -> Frame {
 /// makes a thread reply readable on a client that has never heard of threads.
 #[cfg(any(test, feature = "fuzzing"))]
 pub fn pad_threaded(plaintext: &[u8], thread_id: &str) -> Vec<u8> {
-    pad_with_trailers(plaintext, Some(thread_id), None)
+    pad_with_trailers(plaintext, Some(thread_id), None, None)
 }
 
 /// Wrap `plaintext` in the v1 framing with whichever trailers apply, then
 /// zero-pad to the size bucket: the thread trailer (#825) first, then the
-/// link-preview trailer (#1987). With neither, this is exactly [`pad`].
+/// link-preview trailer (#1987), then the origin trailer (#1180). With none,
+/// this is exactly [`pad`].
 pub fn pad_with_trailers(
     plaintext: &[u8],
     thread_id: Option<&str>,
     link_preview: Option<&[u8]>,
+    origin: Option<&[u8]>,
 ) -> Vec<u8> {
     let trailers = thread_id.map_or(0, |t| HEADER + t.len())
-        + link_preview.map_or(0, |p| HEADER + p.len());
+        + link_preview.map_or(0, |p| HEADER + p.len())
+        + origin.map_or(0, |o| HEADER + o.len());
     let mut buf = Vec::with_capacity(HEADER + plaintext.len() + trailers);
     buf.push(PAD_FRAMING_V1);
     buf.extend_from_slice(&(plaintext.len() as u32).to_le_bytes());
@@ -339,6 +367,11 @@ pub fn pad_with_trailers(
         buf.push(LINK_PREVIEW_TRAILER_V1);
         buf.extend_from_slice(&(preview.len() as u32).to_le_bytes());
         buf.extend_from_slice(preview);
+    }
+    if let Some(origin) = origin {
+        buf.push(ORIGIN_TRAILER_V1);
+        buf.extend_from_slice(&(origin.len() as u32).to_le_bytes());
+        buf.extend_from_slice(origin);
     }
     let target = padded_len(buf.len());
     buf.resize(target, 0u8);
@@ -380,6 +413,20 @@ pub fn link_preview_of(buf: &[u8]) -> Option<&[u8]> {
         at = after_thread;
     }
     trailer_at(buf, at, LINK_PREVIEW_TRAILER_V1).map(|(preview, _)| preview)
+}
+
+/// The raw origin trailer of a decrypted buffer (#1180), if the sender wrote
+/// one: after the text and any thread and preview trailers. `None` for
+/// anything malformed; a lost origin shows the message as the bot's.
+pub fn origin_of(buf: &[u8]) -> Option<&[u8]> {
+    let mut at = text_end(buf)?;
+    if let Some((_, after_thread)) = trailer_at(buf, at, THREAD_TRAILER_V1) {
+        at = after_thread;
+    }
+    if let Some((_, after_preview)) = trailer_at(buf, at, LINK_PREVIEW_TRAILER_V1) {
+        at = after_preview;
+    }
+    trailer_at(buf, at, ORIGIN_TRAILER_V1).map(|(origin, _)| origin)
 }
 
 /// Recover the thread id from a decrypted buffer, if the sender wrote one.
@@ -818,11 +865,11 @@ mod tests {
     #[test]
     fn old_client_reads_text_and_thread_past_a_preview() {
         for text in ["".as_bytes(), "see https://example.com/a".as_bytes(), "héllo → 🔗".as_bytes()] {
-            let plain = pad_with_trailers(text, None, Some(PREVIEW));
+            let plain = pad_with_trailers(text, None, Some(PREVIEW), None);
             assert_eq!(strip(&plain), text, "strip must return the text alone");
             assert_eq!(thread_of(&plain), None, "a preview is not a thread");
 
-            let threaded = pad_with_trailers(text, Some(THREAD), Some(PREVIEW));
+            let threaded = pad_with_trailers(text, Some(THREAD), Some(PREVIEW), None);
             assert_eq!(strip(&threaded), text);
             assert_eq!(thread_of(&threaded).as_deref(), Some(THREAD), "the thread must still read where old clients look");
         }
@@ -831,10 +878,11 @@ mod tests {
     #[test]
     fn link_preview_trailer_roundtrips() {
         for thread in [None, Some(THREAD)] {
-            let framed = pad_with_trailers(b"see https://example.com/a", thread, Some(PREVIEW));
+            let framed = pad_with_trailers(b"see https://example.com/a", thread, Some(PREVIEW), None);
             assert_eq!(link_preview_of(&framed), Some(PREVIEW));
             match classify(&framed) {
-                Frame::Text { text, thread_id, link_preview } => {
+                Frame::Text { text, thread_id, link_preview, origin } => {
+                    assert_eq!(origin, None);
                     assert_eq!(text, b"see https://example.com/a");
                     assert_eq!(thread_id.as_deref(), thread);
                     assert_eq!(link_preview.as_deref(), Some(PREVIEW));
@@ -848,7 +896,7 @@ mod tests {
     /// With no trailers, `pad_with_trailers` is byte-identical to the older writers.
     #[test]
     fn pad_with_trailers_matches_the_older_writers() {
-        assert_eq!(pad_with_trailers(b"hello", None, None), pad(b"hello"));
+        assert_eq!(pad_with_trailers(b"hello", None, None, None), pad(b"hello"));
         let mut old = vec![PAD_FRAMING_V1];
         old.extend_from_slice(&2u32.to_le_bytes());
         old.extend_from_slice(b"hi");
@@ -872,7 +920,7 @@ mod tests {
     /// A truncated or hostile preview trailer degrades to "no preview", never a panic.
     #[test]
     fn malformed_preview_trailer_degrades_to_none() {
-        let good = pad_with_trailers(b"hi", None, Some(PREVIEW));
+        let good = pad_with_trailers(b"hi", None, Some(PREVIEW), None);
         let text_end = HEADER + 2;
         assert_eq!(link_preview_of(&good[..text_end + 1]), None, "length prefix truncated");
         let mut overrun = good[..text_end + 1].to_vec();
@@ -887,5 +935,99 @@ mod tests {
         bad_thread.push(THREAD_TRAILER_V1);
         bad_thread.extend_from_slice(&9_999u32.to_le_bytes());
         assert_eq!(link_preview_of(&bad_thread), None);
+    }
+
+    const ORIGIN: &[u8] = br#"{"source":"discord","author_id":"80351110224678912","author_name":"Ash","author_is_bot":false,"message_id":"1180000000000000001","sent_at":1764000000000}"#;
+
+    /// Every combination of thread, preview and origin round-trips, and stays bucketed.
+    #[test]
+    fn every_trailer_combination_roundtrips() {
+        for thread in [None, Some(THREAD)] {
+            for preview in [None, Some(PREVIEW)] {
+                for origin in [None, Some(ORIGIN)] {
+                    for text in ["".as_bytes(), "from discord".as_bytes(), "x".repeat(600).as_bytes()] {
+                        let framed = pad_with_trailers(text, thread, preview, origin);
+                        assert_eq!(framed.len(), padded_len(framed.len()), "escaped its bucket");
+                        assert_eq!(origin_of(&framed), origin, "{thread:?} {preview:?}");
+                        match classify(&framed) {
+                            Frame::Text { text: got, thread_id, link_preview, origin: got_origin } => {
+                                assert_eq!(got, text);
+                                assert_eq!(thread_id.as_deref(), thread);
+                                assert_eq!(link_preview.as_deref(), preview);
+                                assert_eq!(got_origin.as_deref(), origin);
+                            }
+                            _ => panic!("a text frame misclassified"),
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Back-compat (#1180): a client that predates origins runs exactly the
+    /// readers above (`strip`, `thread_of`, `link_preview_of`), and they still
+    /// return the text, the thread and the preview, so it shows the bot's message.
+    #[test]
+    fn old_client_reads_text_thread_and_preview_past_an_origin() {
+        for text in ["".as_bytes(), "forwarded text".as_bytes(), "héllo → 🎮".as_bytes()] {
+            for thread in [None, Some(THREAD)] {
+                for preview in [None, Some(PREVIEW)] {
+                    let framed = pad_with_trailers(text, thread, preview, Some(ORIGIN));
+                    assert_eq!(strip(&framed), text, "strip must return the text alone");
+                    assert!(String::from_utf8(strip(&framed)).is_ok());
+                    assert_eq!(thread_of(&framed).as_deref(), thread);
+                    assert_eq!(link_preview_of(&framed), preview);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_origin_where_none_was_written() {
+        assert_eq!(origin_of(&pad(b"plain")), None);
+        assert_eq!(origin_of(&pad_threaded(b"t", THREAD)), None);
+        assert_eq!(origin_of(&pad_with_trailers(b"p", None, Some(PREVIEW), None)), None);
+        assert_eq!(origin_of(&pad(&[ORIGIN_TRAILER_V1])), None, "the marker inside the text is text");
+        assert_eq!(origin_of(br#"{"_att":[]}"#), None);
+        assert_eq!(origin_of(&pad_redaction(MSG_A)), None);
+        assert_eq!(origin_of(&pad_receipt(ReceiptKind::Read, "t", &ids(&[MSG_A]))), None);
+        assert_eq!(origin_of(&[]), None);
+    }
+
+    /// A truncated, overrunning or misplaced origin trailer is no origin, never a panic.
+    #[test]
+    fn malformed_origin_trailer_degrades_to_none() {
+        let good = pad_with_trailers(b"hi", None, None, Some(ORIGIN));
+        let text_end = HEADER + 2;
+        assert_eq!(origin_of(&good[..text_end + 1]), None, "length prefix truncated");
+        let mut overrun = good[..text_end + 1].to_vec();
+        overrun.extend_from_slice(&9_999u32.to_le_bytes());
+        overrun.extend_from_slice(b"short");
+        assert_eq!(origin_of(&overrun), None);
+        let mut huge = good[..text_end + 1].to_vec();
+        huge.extend_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(origin_of(&huge), None);
+        // An origin before the preview is not where one is written: not read.
+        let mut misplaced = good[..text_end].to_vec();
+        misplaced.push(ORIGIN_TRAILER_V1);
+        misplaced.extend_from_slice(&(ORIGIN.len() as u32).to_le_bytes());
+        misplaced.extend_from_slice(ORIGIN);
+        misplaced.push(LINK_PREVIEW_TRAILER_V1);
+        misplaced.extend_from_slice(&(PREVIEW.len() as u32).to_le_bytes());
+        misplaced.extend_from_slice(PREVIEW);
+        assert_eq!(origin_of(&misplaced), Some(ORIGIN), "an origin right after the text still reads");
+        assert_eq!(link_preview_of(&misplaced), None, "but the preview behind it does not");
+        // A broken preview trailer before it hides the origin.
+        let mut bad_preview = good[..text_end].to_vec();
+        bad_preview.push(LINK_PREVIEW_TRAILER_V1);
+        bad_preview.extend_from_slice(&9_999u32.to_le_bytes());
+        assert_eq!(origin_of(&bad_preview), None);
+        // Bytes that are not an origin decode to none one layer up.
+        let junk = pad_with_trailers(b"hi", None, None, Some(b"not json"));
+        let raw = origin_of(&junk).expect("the trailer is well-formed");
+        assert_eq!(pollis_app_manifest::MessageOrigin::from_json(raw), None);
+        let oversized = vec![b'{'; pollis_app_manifest::origin::MAX_ORIGIN_JSON_BYTES + 1];
+        let big = pad_with_trailers(b"hi", None, None, Some(&oversized));
+        assert_eq!(pollis_app_manifest::MessageOrigin::from_json(origin_of(&big).unwrap()), None);
     }
 }

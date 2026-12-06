@@ -77,6 +77,11 @@ pub struct FakeDs {
     pub state_committed: Mutex<Vec<String>>,
     /// The group's roster.
     pub members: Mutex<Vec<Member>>,
+    /// #1180: forwarded posts (message id, channel, text, origin), idempotent by id,
+    /// and the edits (message id, text) and deletes (message id) applied to messages.
+    pub forwards: Mutex<Vec<(String, String, String, pollis_app_manifest::MessageOrigin)>>,
+    pub edits: Mutex<Vec<(String, String)>>,
+    pub deletes: Mutex<Vec<String>>,
 }
 
 impl FakeDs {
@@ -336,8 +341,39 @@ impl InstallationCore for FakeCore {
                 )
                 .await
             }
+            C::Forward { channel_id, text, origin } => {
+                let mut forwards = self.ds.forwards.lock().unwrap();
+                if !forwards.iter().any(|(id, ..)| id == message_id) {
+                    forwards.push((message_id.into(), channel_id.clone(), text.clone(), origin.clone()));
+                }
+                Ok(())
+            }
+            C::EditOwn { message_id: target, text, .. } => {
+                self.ds.edits.lock().unwrap().push((target.clone(), text.clone()));
+                Ok(())
+            }
+            C::DeleteOwn { message_id: target, .. } => {
+                self.ds.deletes.lock().unwrap().push(target.clone());
+                Ok(())
+            }
             other => Err(CoreError(format!("fake cannot apply {other:?}"))),
         }
+    }
+
+    async fn find_forwarded(&self, channel_id: &str, source_message_id: &str) -> Result<Option<String>, CoreError> {
+        self.assert_open();
+        let deleted = self.ds.deletes.lock().unwrap().clone();
+        Ok(self
+            .ds
+            .forwards
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|(id, channel, _, origin)| {
+                channel == channel_id && origin.message_id == source_message_id && !deleted.contains(id)
+            })
+            .map(|(id, ..)| id.clone()))
     }
 }
 

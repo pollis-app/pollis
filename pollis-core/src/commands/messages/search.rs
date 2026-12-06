@@ -365,6 +365,8 @@ struct RawHit {
     sent_at: String,
     thread_id: Option<String>,
     rank: f64,
+    /// The stored origin JSON of a forwarded message (#1180).
+    forward_origin: Option<String>,
 }
 
 /// Search this device's decrypted message history.
@@ -582,7 +584,7 @@ fn run_query(
     };
 
     let sql = format!(
-        "SELECT m.id, m.conversation_id, m.sender_id, m.content, m.sent_at, m.thread_id, {rank_select} \
+        "SELECT m.id, m.conversation_id, m.sender_id, m.content, m.sent_at, m.thread_id, {rank_select}, m.forward_origin \
          {from_clause} WHERE {where_sql} {order_sql} LIMIT ? OFFSET ?"
     );
     params.push(Box::new(row_limit));
@@ -600,6 +602,7 @@ fn run_query(
                 sent_at: row.get(4)?,
                 thread_id: row.get(5)?,
                 rank: row.get::<_, f64>(6)?,
+                forward_origin: row.get(7)?,
             })
         },
     )?;
@@ -727,6 +730,7 @@ async fn enrich(
                 content: hit.content,
                 sent_at: hit.sent_at,
                 thread_id: hit.thread_id,
+                origin: super::origin::from_stored(hit.forward_origin),
             }
         })
         .collect())
@@ -1461,6 +1465,7 @@ mod tests {
                 sent_at: (now - chrono::Duration::days(720)).to_rfc3339(),
                 thread_id: None,
                 rank: -5.0,
+                forward_origin: None,
             },
             RawHit {
                 message_id: "new".into(),
@@ -1470,6 +1475,7 @@ mod tests {
                 sent_at: (now - chrono::Duration::days(7)).to_rfc3339(),
                 thread_id: None,
                 rank: -5.0,
+                forward_origin: None,
             },
         ];
         rescore_by_recency(&mut hits);

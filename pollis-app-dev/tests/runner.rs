@@ -269,3 +269,37 @@ fn a_sent_message_is_routed_like_the_runtime_routes_it() {
         r.logs
     );
 }
+
+/// #1180: forwarded posts, edits and deletes are recorded with their origin,
+/// in the SDKs' camelCase, so `pollis app test` can assert them.
+#[test]
+fn forwarded_actions_are_recorded_with_their_origin() {
+    let dir = tempdir::Dir::new("forward");
+    let host = TestHost::new().unwrap();
+    let mut req = request(
+        &dir,
+        command(
+            "fwd support 1001,42,Ash,-,hello from discord; fwd-edit support 1001 edited; fwd-del support 1001",
+            "support",
+        ),
+        serde_json::json!({}),
+    );
+    req.manifest = manifest(
+        &dir,
+        &MANIFEST.replace(r#""actions": ["reply"]"#, r#""actions": ["post", "edit_own", "delete_own"]"#),
+    );
+    let result = host.run(req);
+    assert!(result.ok, "{result:?}");
+    let wire = serde_json::to_value(&result.actions).unwrap();
+    assert_eq!(
+        wire,
+        serde_json::json!([
+            { "type": "forward", "channel": "support", "text": "hello from discord", "origin": {
+                "source": "discord", "authorId": "42", "authorName": "Ash", "authorUsername": null,
+                "authorIsBot": false, "messageId": "1001", "sentAt": 1_764_000_000_000i64,
+                "editedAt": null, "replyTo": null } },
+            { "type": "editForwarded", "channel": "support", "sourceMessageId": "1001", "text": "edited" },
+            { "type": "deleteForwarded", "channel": "support", "sourceMessageId": "1001" },
+        ])
+    );
+}

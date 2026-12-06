@@ -827,7 +827,7 @@ pub(super) async fn post_edit(
         .link_preview
         .as_deref()
         .and_then(|json| crate::commands::link_preview::wire::from_stored(json, new_content));
-    let plaintext = super::send::frame_plaintext(new_content, None, preview.as_ref());
+    let plaintext = super::send::frame_plaintext(new_content, None, preview.as_ref(), None);
 
     // #1079: serialize behind any committer before sealing (see `seal::seal_under_lock`).
     let sealed =

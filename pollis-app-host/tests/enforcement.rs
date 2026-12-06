@@ -777,10 +777,11 @@ fn there_is_no_moderation_host_function() {
                 "host function `{f}` looks like moderation"
             );
         }
-        // kv-delete touches only the installation's own state.
+        // kv-delete touches only the installation's own state; the
+        // `-forwarded` pair finds only messages this bot forwarded (#1180).
         if (f.contains("delete") || f.contains("edit")) && !f.starts_with("kv-") {
             assert!(
-                f.ends_with("-own"),
+                f.ends_with("-own") || f.ends_with("-forwarded"),
                 "`{f}` must be limited to the bot's own messages"
             );
         }
@@ -908,4 +909,135 @@ fn post_by_a_name_two_granted_channels_share_is_refused() {
     );
     assert_eq!(posted_to(r.ok()), vec!["c-ops-2"]);
     assert_eq!(r.line("err post ops"), "err post ops hi: `post` to `ops` refused: not in `read.channels`");
+}
+
+// ---------------------------------------------------------------------------
+// Forwarded messages (#1180): `post-forwarded` carries a checked origin under
+// `post`; `edit-forwarded` and `delete-forwarded` need `edit_own` and
+// `delete_own` and name the source message, which the runtime resolves.
+// ---------------------------------------------------------------------------
+
+fn ash(message_id: &str, reply_to: Option<&str>) -> pollis_app_manifest::MessageOrigin {
+    pollis_app_manifest::MessageOrigin {
+        source: "discord".into(),
+        author_id: "80351110224678912".into(),
+        author_name: "Ash".into(),
+        author_username: None,
+        author_is_bot: false,
+        message_id: message_id.into(),
+        sent_at: 1_764_000_000_000,
+        edited_at: None,
+        reply_to: reply_to.map(Into::into),
+    }
+}
+
+#[test]
+fn forwarded_messages_queue_with_their_origin() {
+    let run = run(on_message(
+        "fwd #ops 1001,80351110224678912,Ash,-,hello from discord; \
+         fwd c-general 1002,80351110224678912,Ash,1001,a reply, with a comma; \
+         fwd-edit ops 1001 hello again; fwd-del c-general 1002",
+    ));
+    assert_eq!(
+        run.ok().actions,
+        vec![
+            Action::PostForwarded {
+                channel: "c-ops".into(),
+                text: "hello from discord".into(),
+                origin: ash("1001", None),
+            },
+            Action::PostForwarded {
+                channel: "c-general".into(),
+                text: "a reply, with a comma".into(),
+                origin: ash("1002", Some("1001")),
+            },
+            Action::EditForwarded {
+                channel: "c-ops".into(),
+                source_message_id: "1001".into(),
+                text: "hello again".into(),
+            },
+            Action::DeleteForwarded {
+                channel: "c-general".into(),
+                source_message_id: "1002".into(),
+            },
+        ]
+    );
+}
+
+#[test]
+fn forwarded_actions_outside_the_grants_or_with_a_bad_origin_are_refused() {
+    let mut admin = admin();
+    admin.actions.remove(&ActionKind::EditOwn);
+    admin.actions.remove(&ActionKind::DeleteOwn);
+    let long_name = "x".repeat(101);
+    let r = run_on(
+        &host(),
+        Arc::new(Fake::default()),
+        "inst-a",
+        &manifest(),
+        &admin,
+        on_message(&format!(
+            "fwd c-secret 1,2,Ash,-,hi; fwd c-ops abc,2,Ash,-,hi; fwd c-ops 1,2,{long_name},-,hi; \
+             fwd c-ops 1,2,,-,hi; fwd c-ops 1,2,Ash,not-an-id,hi; \
+             fwd-edit c-ops 1001 fixed; fwd-del c-ops 1001"
+        )),
+    );
+    assert!(r.ok().actions.is_empty(), "applied: {:?}", r.ok().actions);
+    for (step, want) in [
+        ("err fwd c-secret", "`post-forwarded` to `c-secret` refused: not in `read.channels`"),
+        ("err fwd c-ops abc", "`post-forwarded` refused: origin `message-id` must be 1 to 32 digits"),
+        ("err fwd c-ops 1,2,xxx", "`post-forwarded` refused: origin `author-name` is longer than 100 characters"),
+        ("err fwd c-ops 1,2,,", "`post-forwarded` refused: origin `author-name` is empty"),
+        ("err fwd c-ops 1,2,Ash,not", "`post-forwarded` refused: origin `reply-to` must be 1 to 32 digits"),
+        ("err fwd-edit", "`edit-forwarded` refused: not in `actions`"),
+        ("err fwd-del", "`delete-forwarded` refused: not in `actions`"),
+    ] {
+        assert!(r.line(step).ends_with(want), "{step}: {}", r.line(step));
+    }
+
+    // Granted, but the source id is not one.
+    let r = run(on_message("fwd-edit c-ops 12x fixed; fwd-del c-ops x1; fwd-edit c-ops 1 "));
+    assert!(r
+        .line("err fwd-edit c-ops 12x")
+        .ends_with("`edit-forwarded` refused: `source-message-id` must be 1 to 32 digits"));
+    assert!(r
+        .line("err fwd-del")
+        .ends_with("`delete-forwarded` refused: `source-message-id` must be 1 to 32 digits"));
+    // Empty text is the runtime's to refuse, as for `post`; the host passes it.
+    assert_eq!(
+        r.ok().actions,
+        vec![Action::EditForwarded {
+            channel: "c-ops".into(),
+            source_message_id: "1".into(),
+            text: String::new(),
+        }]
+    );
+}
+
+#[test]
+fn a_forward_needs_post_and_its_text_is_bounded_like_post() {
+    let mut admin = admin();
+    admin.actions.remove(&ActionKind::Post);
+    let r = run_on(
+        &host(),
+        Arc::new(Fake::default()),
+        "inst-a",
+        &manifest(),
+        &admin,
+        on_message("fwd c-ops 1,2,Ash,-,hi"),
+    );
+    assert!(r.line("err fwd").ends_with("`post-forwarded` refused: not in `actions`"));
+    let limits = JobLimits {
+        max_text_bytes: 4,
+        ..JobLimits::default()
+    };
+    let r = run_on(
+        &host_with(limits),
+        Arc::new(Fake::default()),
+        "inst-a",
+        &manifest(),
+        &common::admin(),
+        on_message("fwd c-ops 1,2,Ash,-,too long"),
+    );
+    assert!(r.line("err fwd").ends_with("`post-forwarded` refused: text exceeds 4 bytes"));
 }

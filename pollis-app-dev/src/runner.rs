@@ -159,7 +159,7 @@ fn ok_status() -> u16 {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", tag = "type")]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "type")]
 pub enum WireAction {
     Post {
         channel: String,
@@ -184,6 +184,54 @@ pub enum WireAction {
         channel: String,
         message: String,
     },
+    /// #1180: `post-forwarded`.
+    Forward {
+        channel: String,
+        text: String,
+        origin: WireOrigin,
+    },
+    /// #1180: `edit-forwarded`. The runtime finds the message by `source_message_id`.
+    EditForwarded {
+        channel: String,
+        source_message_id: String,
+        text: String,
+    },
+    /// #1180: `delete-forwarded`.
+    DeleteForwarded {
+        channel: String,
+        source_message_id: String,
+    },
+}
+
+/// A forwarded message's origin as the SDKs spell it (camelCase, absent = null).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WireOrigin {
+    pub source: String,
+    pub author_id: String,
+    pub author_name: String,
+    pub author_username: Option<String>,
+    pub author_is_bot: bool,
+    pub message_id: String,
+    pub sent_at: i64,
+    pub edited_at: Option<i64>,
+    pub reply_to: Option<String>,
+}
+
+impl From<pollis_app_manifest::MessageOrigin> for WireOrigin {
+    fn from(o: pollis_app_manifest::MessageOrigin) -> Self {
+        WireOrigin {
+            source: o.source,
+            author_id: o.author_id,
+            author_name: o.author_name,
+            author_username: o.author_username,
+            author_is_bot: o.author_is_bot,
+            message_id: o.message_id,
+            sent_at: o.sent_at,
+            edited_at: o.edited_at,
+            reply_to: o.reply_to,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -502,6 +550,31 @@ fn action(a: host::Action) -> WireAction {
             text,
         },
         host::Action::DeleteOwn { channel, message } => WireAction::DeleteOwn { channel, message },
+        host::Action::PostForwarded {
+            channel,
+            text,
+            origin,
+        } => WireAction::Forward {
+            channel,
+            text,
+            origin: origin.into(),
+        },
+        host::Action::EditForwarded {
+            channel,
+            source_message_id,
+            text,
+        } => WireAction::EditForwarded {
+            channel,
+            source_message_id,
+            text,
+        },
+        host::Action::DeleteForwarded {
+            channel,
+            source_message_id,
+        } => WireAction::DeleteForwarded {
+            channel,
+            source_message_id,
+        },
     }
 }
 

@@ -332,6 +332,20 @@ pub enum Action {
     React { channel: String, message: String, emoji: String },
     EditOwn { channel: String, message: String, text: String },
     DeleteOwn { channel: String, message: String },
+    /// `ctx.forward`.
+    Forward { channel: String, text: String, origin: crate::Origin },
+    /// `ctx.edit_forwarded`.
+    EditForwarded { channel: String, source_message_id: String, text: String },
+    /// `ctx.delete_forwarded`.
+    DeleteForwarded { channel: String, source_message_id: String },
+}
+
+/// A `forward` the App queued.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Forward {
+    pub channel: String,
+    pub text: String,
+    pub origin: crate::Origin,
 }
 
 /// Why a job failed.
@@ -381,6 +395,8 @@ pub struct JobResult {
     pub posts: Vec<Post>,
     /// Emoji of `react` actions.
     pub reactions: Vec<String>,
+    /// `forward` actions.
+    pub forwards: Vec<Forward>,
     /// State written by the job, as text (`None`: deleted).
     pub state: BTreeMap<String, Option<String>>,
     /// Every `ctx.log` line and anything printed.
@@ -424,6 +440,7 @@ impl From<WireResult> for JobResult {
         let mut replies = Vec::new();
         let mut posts = Vec::new();
         let mut reactions = Vec::new();
+        let mut forwards = Vec::new();
         for action in &wire.actions {
             match action {
                 Action::Reply { text, .. } => replies.push(text.clone()),
@@ -432,7 +449,15 @@ impl From<WireResult> for JobResult {
                     text: text.clone(),
                 }),
                 Action::React { emoji, .. } => reactions.push(emoji.clone()),
-                Action::EditOwn { .. } | Action::DeleteOwn { .. } => {}
+                Action::Forward { channel, text, origin } => forwards.push(Forward {
+                    channel: channel.clone(),
+                    text: text.clone(),
+                    origin: origin.clone(),
+                }),
+                Action::EditOwn { .. }
+                | Action::DeleteOwn { .. }
+                | Action::EditForwarded { .. }
+                | Action::DeleteForwarded { .. } => {}
             }
         }
         JobResult {
@@ -442,6 +467,7 @@ impl From<WireResult> for JobResult {
             replies,
             posts,
             reactions,
+            forwards,
             state: wire
                 .state_writes
                 .into_iter()

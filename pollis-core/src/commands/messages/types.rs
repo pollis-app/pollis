@@ -72,6 +72,11 @@ pub struct ChannelMessage {
     /// against `content`; `None` when there is none or the message is deleted.
     #[serde(default)]
     pub link_preview: Option<crate::commands::link_preview::LinkPreview>,
+    /// A forwarded message's origin (#1180): who wrote it outside Pollis and
+    /// when. The sender is then the bot that forwarded it; renderers draw the
+    /// origin's author instead. `None` for every other message, and when deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<super::MessageOrigin>,
 }
 
 /// Opaque pagination cursor — the (sent_at, id) of the oldest row on the
@@ -130,6 +135,9 @@ pub struct SearchResult {
     pub sent_at: String,
     /// A window around the first hit, with highlight ranges, built from `content`.
     pub snippet: SearchSnippet,
+    /// A forwarded message's origin (#1180); see [`ChannelMessage::origin`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<super::MessageOrigin>,
 }
 
 /// An offset cursor: relevance ordering happens after rows leave SQLite.
