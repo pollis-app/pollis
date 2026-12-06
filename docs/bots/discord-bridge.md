@@ -61,3 +61,9 @@ its backfill has caught up.
 
 - Attachments arrive as a line with the file's name and size, not the file.
 - Reactions and replies made in Pollis are not sent back to Discord.
+
+## Stop forwarding
+
+The admin who set it up chooses **Stop forwarding** on the same page. Any member can also send
+`/discord unlink` to the bridge bot; `/discord status` says what is forwarded. Either way the bot
+leaves the Discord server and the relay forgets the link. Messages already brought in stay.
