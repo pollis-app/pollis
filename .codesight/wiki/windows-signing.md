@@ -33,7 +33,7 @@ Scope the **Signer** role to the certificate profile, not the account — keeps 
 
 ## GitHub Actions secrets
 
-All stored in Doppler and synced to the GitHub repo.
+All stored in Doppler `prd_prod`, with a reference to each in `prd_ci`, which is the config synced to the GitHub repo.
 
 | Secret | Value shape | Source |
 |---|---|---|
