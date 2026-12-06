@@ -11,10 +11,11 @@ import { useTranslation } from "react-i18next";
 import { Screen, Header, EmptyState } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { semantic, type as ty } from "../../theme/tokens";
-import { GROUP_WINDOW_MS, timeLabel } from "../../components/chat/dates";
+import { GROUP_WINDOW_MS, rowTimeLabel } from "../../components/chat/dates";
 import { MessageRow } from "../../components/chat/MessageRow";
 import { Composer } from "../../components/chat/Composer";
 import { authorName } from "../../lib/authorName";
+import { continuesRun, forwardedAuthorName } from "../../lib/messageOrigin";
 import { aliasAvatar, aliasName } from "../../lib/groupAlias";
 import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
 import { outgoingText } from "../../lib/messageText";
@@ -184,13 +185,12 @@ function ThreadScreen() {
   const renderRow = useCallback(
     ({ item: m, index }: { item: Message; index: number }) => {
       const prev = index > 0 ? replies[index - 1] : null;
-      const continued =
-        !!prev &&
-        prev.sender_id === m.sender_id &&
-        m.created_at - prev.created_at < GROUP_WINDOW_MS;
+      // Grouped by the author the row shows (#1180), as in the channel.
+      const continued = !!prev && continuesRun(prev, m, GROUP_WINDOW_MS);
       const retryId = retryTarget(m);
       const mine = currentUser?.id === m.sender_id;
       const name =
+        forwardedAuthorName(m) ??
         aliasName(aliases, m.sender_id, authorName(m.sender_id, m.sender_username, currentUser, m.sender_display_name)) ??
         t("chat:list.unknownAuthor");
       return (
@@ -202,7 +202,7 @@ function ThreadScreen() {
           senderAliasKey={aliasAvatar(aliases, m.sender_id, null)}
           amber={mine}
           name={name}
-          time={timeLabel(m.created_at)}
+          time={rowTimeLabel(m)}
           text={m.content}
           deleted={!!m.deleted_at}
           attachments={m.attachments}
@@ -213,17 +213,18 @@ function ThreadScreen() {
           unsentReason={unsentReason(m)}
           onRetry={retryId ? () => retrySend(retryId) : undefined}
           onDiscard={m.failed ? () => discardSend(m.outboxId ?? m.id) : undefined}
-          edited={!!m.edited_at}
+          edited={!!m.edited_at || !!m.origin?.edited_at}
           editUnsent={m.edit_unsent}
           continued={continued}
           isBot={botSenders.has(m.sender_id)}
           botGroup={botGroup}
+          origin={m.origin}
           mentionNames={mentionNames}
           botMentions={botMentions}
           mentionLabels={aliasMentionLabels}
           selfName={selfName}
           onPressAvatar={
-            mine
+            mine || m.origin
               ? undefined
               : () =>
                   router.push({
@@ -239,7 +240,8 @@ function ThreadScreen() {
   );
 
   const rootName = root
-    ? aliasName(aliases, root.sender_id, authorName(root.sender_id, root.sender_username, currentUser, root.sender_display_name))
+    ? (forwardedAuthorName(root) ??
+      aliasName(aliases, root.sender_id, authorName(root.sender_id, root.sender_username, currentUser, root.sender_display_name)))
     : null;
   const header = (
     <View>
@@ -251,16 +253,17 @@ function ThreadScreen() {
           senderId={root.sender_id}
           amber={currentUser?.id === root.sender_id}
           name={rootName ?? t("chat:list.unknownAuthor")}
-          time={timeLabel(root.created_at)}
+          time={rowTimeLabel(root)}
           text={root.content}
           deleted={!!root.deleted_at}
           attachments={root.attachments}
           linkPreview={isPendingRequest ? null : root.link_preview}
           onOpenAttachment={openMedia}
-          edited={!!root.edited_at}
+          edited={!!root.edited_at || !!root.origin?.edited_at}
           editUnsent={root.edit_unsent}
           isBot={botSenders.has(root.sender_id)}
           botGroup={botGroup}
+          origin={root.origin}
           mentionNames={mentionNames}
           botMentions={botMentions}
           mentionLabels={aliasMentionLabels}

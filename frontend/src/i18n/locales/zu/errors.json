@@ -54,7 +54,11 @@
     "botInactive": "Le bot ayisebenzi kuleli qembu.",
     "imageEmpty": "Lelo fayela lesithombe alinalutho.",
     "imageTooLarge": "Leso sithombe sikhulu kakhulu.",
-    "imageUnreadable": "Asikwazanga ukufunda leso sithombe. Zama ifayela le-PNG, JPEG, GIF noma WebP."
+    "imageUnreadable": "Asikwazanga ukufunda leso sithombe. Zama ifayela le-PNG, JPEG, GIF noma WebP.",
+    "discordBridgeNoBot": "Leli qembu alinayo i-bot yebhuloho le-Discord.",
+    "discordRelayUnreachable": "Ayikwazanga ukufinyelela isidlulisi se-Discord se-Pollis. Zama futhi emzuzwini.",
+    "discordLinkExpired": "Isixhumanisi se-Discord siphelelwe yisikhathi. Qala kabusha ukuze uthole esisha.",
+    "discordLinkNotFound": "Asikho isixhumanisi se-Discord kule divayisi. Qala kabusha."
   },
   "server": {
     "invalidCode": "Leyo khodi ayilungile. Yihlole bese uzama futhi.",

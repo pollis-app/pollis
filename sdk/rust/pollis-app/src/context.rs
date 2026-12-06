@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::bindings::pollis::app::{host, types as wit};
 use crate::error::{Error, Result};
-use crate::types::{Attachment, Author, Message, MessageRef};
+use crate::types::{Attachment, Author, Message, MessageRef, Origin};
 
 fn refused<T>(result: std::result::Result<T, String>) -> Result<T> {
     result.map_err(Error::refused)
@@ -284,6 +284,41 @@ impl Context {
     /// Delete a message this bot sent. Needs `Action::DeleteOwn`.
     pub fn delete_own(&self, message: impl MessageRef) -> Result {
         refused(host::delete_own(message.message_id()))
+    }
+
+    /// Post a message written outside Pollis, shown as written by `origin`'s
+    /// author and forwarded by this bot. Channel as for [`Context::post`].
+    /// Needs `Action::Post`.
+    pub fn forward(&self, channel: impl AsRef<str>, text: impl AsRef<str>, origin: &Origin) -> Result {
+        let origin = wit::Origin {
+            source: origin.source.clone(),
+            author_id: origin.author_id.clone(),
+            author_name: origin.author_name.clone(),
+            author_username: origin.author_username.clone(),
+            author_is_bot: origin.author_is_bot,
+            message_id: origin.message_id.clone(),
+            sent_at: origin.sent_at,
+            edited_at: origin.edited_at,
+            reply_to: origin.reply_to.clone(),
+        };
+        refused(host::post_forwarded(channel.as_ref(), text.as_ref(), &origin))
+    }
+
+    /// Edit the message this bot forwarded from `source_message_id` (an
+    /// [`Origin::message_id`]) into `channel`. Needs `Action::EditOwn`.
+    pub fn edit_forwarded(
+        &self,
+        channel: impl AsRef<str>,
+        source_message_id: impl AsRef<str>,
+        text: impl AsRef<str>,
+    ) -> Result {
+        refused(host::edit_forwarded(channel.as_ref(), source_message_id.as_ref(), text.as_ref()))
+    }
+
+    /// Delete the message this bot forwarded from `source_message_id` into
+    /// `channel`. Needs `Action::DeleteOwn`.
+    pub fn delete_forwarded(&self, channel: impl AsRef<str>, source_message_id: impl AsRef<str>) -> Result {
+        refused(host::delete_forwarded(channel.as_ref(), source_message_id.as_ref()))
     }
 
     /// Messages from granted channels within the granted history window.

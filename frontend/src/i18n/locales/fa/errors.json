@@ -54,7 +54,11 @@
     "botInactive": "این ربات در این گروه فعال نیست.",
     "imageEmpty": "آن فایل تصویر خالی است.",
     "imageTooLarge": "آن تصویر خیلی بزرگ است.",
-    "imageUnreadable": "خواندن آن تصویر ممکن نشد. یک فایل PNG، JPEG، GIF یا WebP را امتحان کنید."
+    "imageUnreadable": "خواندن آن تصویر ممکن نشد. یک فایل PNG، JPEG، GIF یا WebP را امتحان کنید.",
+    "discordBridgeNoBot": "این گروه ربات پل Discord ندارد.",
+    "discordRelayUnreachable": "دسترسی به رله Discord در Pollis ممکن نشد. کمی بعد دوباره امتحان کنید.",
+    "discordLinkExpired": "پیوند Discord منقضی شد. برای گرفتن پیوند جدید از نو شروع کنید.",
+    "discordLinkNotFound": "از این دستگاه پیوند Discord وجود ندارد. از نو شروع کنید."
   },
   "server": {
     "invalidCode": "این کد درست نیست. آن را بررسی کنید و دوباره امتحان کنید.",

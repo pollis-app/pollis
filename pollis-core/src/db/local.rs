@@ -46,11 +46,13 @@ pub fn apply_local_schema(conn: &Connection) -> Result<()> {
 ///   index it replaces made the unread count read every stored message.
 /// - `idx_message_conversation_thread`: thread replies only, with every column
 ///   `list_thread_summaries` reads.
+/// - `idx_message_origin_source`: forwarded messages only (#1180), by the source's message id,
+///   for reply linking on ingest and the bot's `edit-forwarded` / `delete-forwarded`.
 ///
 /// Deliberately NOT in `local_schema.sql`, which every open replays: only the app's own open
 /// builds these ([`upgrade_message_indexes`]), under the cross-process state lock, best-effort.
 /// Correctness never depends on them, only speed.
-pub(crate) const MESSAGE_INDEXES: [(&str, &str); 2] = [
+pub(crate) const MESSAGE_INDEXES: [(&str, &str); 3] = [
     (
         "idx_message_conversation_order",
         "CREATE INDEX IF NOT EXISTS idx_message_conversation_order
@@ -61,6 +63,12 @@ pub(crate) const MESSAGE_INDEXES: [(&str, &str); 2] = [
         "CREATE INDEX IF NOT EXISTS idx_message_conversation_thread
              ON message(conversation_id, thread_id, sent_at, deleted_at)
              WHERE thread_id IS NOT NULL",
+    ),
+    (
+        "idx_message_origin_source",
+        "CREATE INDEX IF NOT EXISTS idx_message_origin_source
+             ON message(conversation_id, origin_source_id)
+             WHERE origin_source_id IS NOT NULL",
     ),
 ];
 
@@ -857,6 +865,9 @@ const ADDITIVE_COLUMNS: &[(&str, &str, &str)] = &[
         "ALTER TABLE outbox_attachment ADD COLUMN link_preview INTEGER NOT NULL DEFAULT 0 CHECK (link_preview IN (0, 1))",
     ),
     ("outbox_edit", "link_preview", "ALTER TABLE outbox_edit ADD COLUMN link_preview TEXT"),
+    // Forwarded messages (#1180). Must match `local_schema.sql`.
+    ("message", "forward_origin", "ALTER TABLE message ADD COLUMN forward_origin TEXT"),
+    ("message", "origin_source_id", "ALTER TABLE message ADD COLUMN origin_source_id TEXT"),
     // Sender display names on message rows (#2085). Must match `local_schema.sql`.
     ("user_cache", "preferred_name", "ALTER TABLE user_cache ADD COLUMN preferred_name TEXT"),
 ];

@@ -54,7 +54,11 @@
     "botInactive": "دا بوټ په دې ګروپ کې فعال نه دی.",
     "imageEmpty": "د انځور هغه فایل تش دی.",
     "imageTooLarge": "هغه انځور ډېر لوی دی.",
-    "imageUnreadable": "هغه انځور ونه لوستل شو. د PNG، JPEG، GIF یا WebP فایل وازمویئ."
+    "imageUnreadable": "هغه انځور ونه لوستل شو. د PNG، JPEG، GIF یا WebP فایل وازمویئ.",
+    "discordBridgeNoBot": "دا ګروپ د Discord پل بوټ نه لري.",
+    "discordRelayUnreachable": "د Pollis د Discord ریلې ته رسېدل ونه شول. یو شېبه وروسته بیا هڅه وکړئ.",
+    "discordLinkExpired": "د Discord لینک پای ته ورسېد. د نوي لینک لپاره له سره پیل کړئ.",
+    "discordLinkNotFound": "له دې وسیلې د Discord هېڅ لینک نشته. له سره پیل کړئ."
   },
   "server": {
     "invalidCode": "دا کوډ سم نه دی. وګورئ یې او بیا هڅه وکړئ.",

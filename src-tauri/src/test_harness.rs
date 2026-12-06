@@ -203,6 +203,13 @@ pub fn build_client_app(state: Arc<AppState>) -> Result<(App<MockRuntime>, Webvi
             crate::commands::bots::list_group_apps,
             crate::commands::bots::list_group_commands,
             crate::commands::bots::send_command_request,
+            crate::commands::discord_bridge::discord_bridge_available,
+            crate::commands::discord_bridge::discord_bridge_status,
+            crate::commands::discord_bridge::discord_bridge_begin,
+            crate::commands::discord_bridge::discord_bridge_preview,
+            crate::commands::discord_bridge::discord_bridge_apply,
+            crate::commands::discord_bridge::discord_bridge_unlink,
+            crate::commands::discord_bridge::discord_bridge_reset,
             crate::commands::overlay::get_overlay_mode,
             crate::commands::overlay::set_overlay_mode,
         ])

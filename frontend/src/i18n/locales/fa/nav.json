@@ -66,7 +66,8 @@
     "settings": "تنظیمات",
     "securityEvents": "رویدادهای امنیتی",
     "copyHistory": "کپی تاریخچه پیام‌ها",
-    "historyRequest": "درخواست تاریخچه"
+    "historyRequest": "درخواست تاریخچه",
+    "discord": "سرور Discord"
   },
   "statusBar": {
     "groupsUnread_one": "پیام‌های خوانده‌نشده گروه: {{count}}",

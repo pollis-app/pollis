@@ -597,6 +597,30 @@ optimistic moves that mirror the DS and the one-slot steps for keyboard and scre
   "New category" row. Rename / delete / create are `CategorySheet` steps; delete is the sheet
   confirmation pattern. Maestro: `.maestro/flows/channel-categories.yaml`.
 
+### Forwarded messages (#1180)
+
+A message a bridge bot forwards from Discord carries an `origin` (the Discord author's id, display
+name and handle, whether they are a bot, the Discord message id, its original and edit times, and
+the Discord message it replies to). Every client draws it as that **unclaimed** author, never as
+the bot that posted it and never as a Pollis member: the Discord display name, a **Discord** tag
+beside it (`NameTag`, Terminal `[discord]`; mobile `Tag`, the Bot badge's look), plus the Bot
+badge only when the Discord author is a bot, and a neutral letter avatar from the name (desktop
+`Avatar letter`, mobile `UserAvatar` with no user id), never the bot's picture. No admin chip, no
+"new" tag, no profile link. The time is the original one (with its date when a backfill posted it
+on another day); hovering the time, name or tag (desktop) or the long-press sheet (mobile) shows
+"Forwarded from Discord by <bot> · <when it was posted in Pollis>" and "@<handle> on Discord".
+An edit at the source shows the usual "(edited)".
+
+The rules live in `utils/messageOrigin.ts`, byte-copied to `mobile/lib/messageOrigin.ts`
+(`mobile/tests/message-origin.test.ts`): `originFromWire` (a malformed origin or an unknown source
+leaves the row the bot's own post), `forwardedAuthorName`, `displayAuthorKey`, `displayTime` and
+`continuesRun`. Runs group by the **displayed** author, measured on the shown times, so two Discord
+authors forwarded by one bot never share a header; the reply quote, the composer's reply bar and
+the channel list's last-message preview name a forwarded original the same way. Pins and search
+results come from the core without the origin and still name the bot. Tests:
+`frontend/tests/message-origin.test.ts`, Playwright `e2e/discord-forwarded.spec.ts`, Maestro
+`.maestro/flows/discord-forwarded.yaml` (peer: `pollis-tui/examples/discord_forward_peer.rs`).
+
 ### The windowed log (#874)
 
 **The log is virtualised.** `MessageList` keeps only the visible slice of the
@@ -1271,7 +1295,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 > there or in a section above.
 
 <!-- BEGIN GENERATED: component inventory (scripts/ui-inventory.mjs) -->
-**266 `.tsx` files** under `frontend/src`, by directory. Regenerate with
+**270 `.tsx` files** under `frontend/src`, by directory. Regenerate with
 `node scripts/ui-inventory.mjs`; `--check` fails if this is stale.
 
 ### `(root)` (3)
@@ -1325,6 +1349,11 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 
 - **CopyDiagnosticsButton** — props: size, variant, className, short — `frontend/src/components/Diagnostics/CopyDiagnosticsButton.tsx`
 - **SaveDiagnosticsButton** — `frontend/src/components/Diagnostics/SaveDiagnosticsButton.tsx`
+
+### `components/DiscordBridge` (2)
+
+- **DiscordConfiguredSummary** — props: guildName, preview — `frontend/src/components/DiscordBridge/DiscordConfiguredSummary.tsx`. Discord forwarding (#1180): the linked server, its forwarded channels and the history choice.
+- **DiscordPreviewForm** — props: preview, editing, isPending, error, onApply, cancel — `frontend/src/components/DiscordBridge/DiscordPreviewForm.tsx`. A `Switch` per Discord channel under its category (new-channel pill, private-on-Discord warning), the history `RadioList` (+ date), the visibility notice, Start forwarding. `pages/DiscordBridgePage.tsx` (`/groups/$groupId/discord`) is the state machine over it (`utils/discordBridge.ts`, mobile twin `app/group/discord.tsx`).
 
 ### `components/Emoji` (9)
 
@@ -1452,10 +1481,10 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SecurityEventRow** — `frontend/src/components/Security/SecurityEventRow.tsx`. One read-only audit row (heading, detail, time read as UTC); copy per kind from `describeSecurityEvent` in `securityEvents.ts`, which also holds the quick-filter table. Mobile twin: `mobile/components/self/SecurityEventRow.tsx`, whose relative time never shrinks or wraps (#1548: "just now" lost "now").
 - **SecurityStatusLine** — props: testId, status, icon, label, color, reason, singleLine, children — `frontend/src/components/Security/SecurityStatusLine.tsx`. Icon + label + reason layout shared by `AccountKeyAuditLine` and `BuildVerifyLine` (#1731).
 
-### `components/ui` (56)
+### `components/ui` (57)
 
 - **AudioPlayer** — props: src, title, className, autoPlay, loop, preload — `frontend/src/components/ui/AudioPlayer.tsx`
-- **Avatar** — props: avatarKey, size, alt, testId, variant, presence — `frontend/src/components/ui/Avatar.tsx`
+- **Avatar** — props: avatarKey, size, alt, testId, variant, presence, letter — `frontend/src/components/ui/Avatar.tsx`
 - **BackMenu** — props: items, onBack — `frontend/src/components/ui/BackMenu.tsx`. `TerminalMenu` ending in "Go back" (Esc too); `DMs`, `Groups`, `Group` (#1731).
 - **BotBadge** — props: groupName — `frontend/src/components/ui/BotBadge.tsx`. The Bot badge (#1182): a quiet `surface-high` tag in `text-dim` (Terminal `[bot]`) beside a bot's name in the member list and right panel, on its messages, after an `@mention` of it and in the mention picker; tooltip "Managed by the admins of <group>". Driven by `isBotUser` (`utils/bots.ts`). Mobile twin: lane E.
 - **Button** — props: children, onClick, disabled, isLoading, loadingText, className, variant, size, type, onKeyDown, onPointerEnter, onFocus, autoFocus, title, activateOn — `frontend/src/components/ui/Button.tsx`. Mobile's `Button` (`mobile/components/ui.tsx`) takes `loading`: disabled, spinner in place of its icons (`<testID>-busy`), announced busy. Slow submits pair it with `mobile/hooks/useSubmitLock.ts`, which claims the action synchronously so a double tap cannot submit twice (pinned by `mobile/tests/busy-feedback.test.ts`).
@@ -1486,6 +1515,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **LinkifiedText** — props: text — `frontend/src/components/ui/LinkifiedText.tsx`. URL detection and `ensureProtocol` live in `frontend/src/utils/links.ts`, shared with `MediaLinkUnfurl`; the `/g` regex is reset inside the single shared scanner, which is what makes it safe to share (#874). `href`, `title` and the click all go through `parseLink`; the rules are under "Message links" above (#1682). Mobile's counterpart is `mobile/components/chat/MessageLink.tsx`.
 - **LoadingSpinner** — props: size, className, tone — `frontend/src/components/ui/LoaderSpinner.tsx`
 - **MentionSuggestList** — props: candidates, activeIndex, query, onSelect, onHover — `frontend/src/components/ui/MentionSuggestList.tsx`
+- **NameTag** — props: label, terminalLabel, title — `frontend/src/components/ui/NameTag.tsx`. The quiet tag beside a name (`surface-high` fill, `text-dim`, chip radius; Terminal a bracketed word): the Bot badge's shell and a forwarded message's source tag (#1180).
 - **NavigableGrid** — props: items, getKey, renderCell, onActivate, minCellWidth, maxCellWidth, aspect, gap, autoFocus, emptyLabel, testId — `frontend/src/components/ui/NavigableGrid.tsx`
 - **NavigableList** — props: items, getKey, renderRow, controls, trailing, onEnterRow, onClickRow, activateRowOn, isLoading, loadingLabel, emptyLabel, rowTestId, testId, autoFocus, cursorOnlyWhenFocused — `frontend/src/components/ui/NavigableList.tsx`
 - **NavRow** — props: children, onClick, lang, textId — `frontend/src/components/ui/NavRow.tsx`. A filled, unbordered row with a trailing chevron (mirrored under RTL) that opens another page; acts on press (#1529). Styled as an unselected `RadioList` row so a setting's row and its page's list read as one family.
@@ -1534,7 +1564,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **StageTile** — `frontend/src/components/Voice/stage/StageTile.tsx`
 - **VoiceStage** — props: channelName, isInCall, onJoin, onLeave, onBack, onOpenSettings, observerParticipants, headerActions, footer, callMode — `frontend/src/components/Voice/stage/VoiceStage.tsx`
 
-### `pages` (66)
+### `pages` (67)
 
 - **AddBotHostPage** — `frontend/src/pages/AddBotHostPage.tsx`
 - **AddBotPage** — `frontend/src/pages/AddBotPage.tsx`
@@ -1553,6 +1583,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **CreateGroupPage** — `frontend/src/pages/CreateGroupPage.tsx`
 - **DeleteBotPage** — `frontend/src/pages/DeleteBotPage.tsx`
 - **DiagnosticsPage** — `frontend/src/pages/DiagnosticsPage.tsx`
+- **DiscordBridgePage** — `frontend/src/pages/DiscordBridgePage.tsx`
 - **DMPage** — `frontend/src/pages/DM.tsx`
 - **DMSettingsPage** — `frontend/src/pages/DMSettings.tsx`
 - **DMsPage** — `frontend/src/pages/DMs.tsx`

@@ -69,6 +69,30 @@ export interface Message {
   editedAt?: number;
 }
 
+/**
+ * Who wrote a message the App forwards from outside Pollis (`ctx.forward`).
+ * Members see this author, marked with the source, instead of the bot. The
+ * runtime checks it: ids are 1 to 32 digits, names at most 100 characters.
+ */
+export interface Origin {
+  /** The platform it came from. */
+  source: "discord";
+  /** The author's id there. */
+  authorId: string;
+  /** The author's display name at the time. */
+  authorName: string;
+  authorUsername: string | null;
+  authorIsBot: boolean;
+  /** The message's id there; `ctx.editForwarded` and `ctx.deleteForwarded` find it by this. */
+  messageId: string;
+  /** Unix milliseconds, when it was written there. */
+  sentAt: number;
+  /** Unix milliseconds of its last edit there. */
+  editedAt: number | null;
+  /** The id there of the message it replied to; linked as a reply when that one was forwarded too. */
+  replyTo: string | null;
+}
+
 /** A slash command addressed to this App: `/name args`. */
 export interface Command {
   /** The command name, without the slash. */
@@ -191,6 +215,15 @@ export interface Context {
   editOwn(message: Message | string, text: string): Promise<void>;
   /** Delete a message this bot sent. Needs `delete_own`. */
   deleteOwn(message: Message | string): Promise<void>;
+  /**
+   * Post a message written outside Pollis, shown as written by `origin`'s
+   * author and forwarded by this bot. Channel as for `post`. Needs `post`.
+   */
+  forward(channel: string, text: string, origin: Origin): Promise<void>;
+  /** Edit the message this bot forwarded from `sourceMessageId` (an `origin.messageId`). Needs `edit_own`. */
+  editForwarded(channel: string, sourceMessageId: string, text: string): Promise<void>;
+  /** Delete the message this bot forwarded from `sourceMessageId`. Needs `delete_own`. */
+  deleteForwarded(channel: string, sourceMessageId: string): Promise<void>;
   /** Messages from granted channels within the granted history window (`read.history`). */
   messages(query?: MessageQuery): Promise<Message[]>;
   /** The installation's key-value state. Needs `state.quota` above 0. */

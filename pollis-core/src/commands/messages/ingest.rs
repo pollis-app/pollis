@@ -1234,31 +1234,44 @@ fn open_and_persist(
                     }
                 }
                 // Text: strip padding (no-op for legacy/attachments); `thread_id` (#825) comes only from the ciphertext.
-                super::framing::Frame::Text { text, thread_id, link_preview } => {
+                super::framing::Frame::Text { text, thread_id, link_preview, origin } => {
                     if let Ok(text) = String::from_utf8(text) {
                         // #1987: only a well-formed preview of a link in this text is kept.
                         let link_preview = link_preview
                             .and_then(|bytes| crate::commands::link_preview::wire::decode(&bytes, &text))
                             .map(|p| crate::commands::link_preview::wire::to_stored(&p));
+                        // #1180: only a valid origin is kept; a forwarded reply finds the
+                        // message it answers by the source's message id.
+                        let (forward_origin, origin_source_id) =
+                            super::origin::stored_from_trailer(origin.as_deref());
+                        let reply_to_id = super::origin::resolve_reply_on(
+                            conn,
+                            conversation_id,
+                            &cred_sender,
+                            reply_to_id.clone(),
+                            forward_origin.as_deref(),
+                        );
                         // Replaces a placeholder for the same id (#1312), never
                         // a real row.
                         // A placeholder's tombstone (an admin delete that reached it) is
                         // kept: the healed row stays deleted (#1735).
                         let inserted = conn.prepare_cached(
                             "INSERT INTO message
-                             (id, conversation_id, sender_id, ciphertext, content, reply_to_id, thread_id, sent_at, link_preview)
-                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                             (id, conversation_id, sender_id, ciphertext, content, reply_to_id, thread_id, sent_at, link_preview, forward_origin, origin_source_id)
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                              ON CONFLICT(id) DO UPDATE SET
                                sender_id = excluded.sender_id, ciphertext = excluded.ciphertext,
                                content = CASE WHEN message.deleted_at IS NULL THEN excluded.content ELSE NULL END,
                                reply_to_id = excluded.reply_to_id,
                                thread_id = excluded.thread_id, sent_at = excluded.sent_at,
                                undecryptable = NULL,
-                               link_preview = CASE WHEN message.deleted_at IS NULL THEN excluded.link_preview ELSE NULL END
+                               link_preview = CASE WHEN message.deleted_at IS NULL THEN excluded.link_preview ELSE NULL END,
+                               forward_origin = CASE WHEN message.deleted_at IS NULL THEN excluded.forward_origin ELSE NULL END,
+                               origin_source_id = excluded.origin_source_id
                              WHERE message.undecryptable IS NOT NULL",
                         )
                         .and_then(|mut stmt| {
-                            stmt.execute(rusqlite::params![id, conversation_id, cred_sender, bytes, text, reply_to_id, thread_id, sent_at, link_preview])
+                            stmt.execute(rusqlite::params![id, conversation_id, cred_sender, bytes, text, reply_to_id, thread_id, sent_at, link_preview, forward_origin, origin_source_id])
                         });
                         // The key is spent either way; a row that won't store is a loss to record (#1524).
                         let inserted = match inserted {
@@ -1355,6 +1368,8 @@ fn open_and_persist(
                         .and_then(|bytes| crate::commands::link_preview::wire::decode(bytes, &text))
                         .map(|p| crate::commands::link_preview::wire::to_stored(&p));
                     let now = chrono::Utc::now().to_rfc3339();
+                    // #1180: an edit never touches `forward_origin`: who wrote a
+                    // forwarded message does not change when its text does.
                     let _ = conn.execute(
                         "UPDATE message SET content = ?1, edited_at = ?2, link_preview = ?4
                          WHERE id = ?3 AND deleted_at IS NULL",

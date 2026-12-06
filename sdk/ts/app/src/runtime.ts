@@ -25,6 +25,7 @@ import {
   type FetchResponse,
   type Message,
   type MessageQuery,
+  type Origin,
   type Request,
   type Schedule,
   type Webhook,
@@ -75,6 +76,21 @@ function toMessage(m: wit.Message): Message {
     thread: m.thread,
     sentAt: Number(m.sentAt),
     editedAt: ms(m.editedAt),
+  };
+}
+
+/** An origin as the host takes it: times as u64, absent as undefined. */
+function toWitOrigin(o: Origin): wit.Origin {
+  return {
+    source: o.source,
+    authorId: o.authorId,
+    authorName: o.authorName,
+    authorUsername: o.authorUsername ?? undefined,
+    authorIsBot: o.authorIsBot,
+    messageId: o.messageId,
+    sentAt: BigInt(Math.floor(o.sentAt)),
+    editedAt: o.editedAt == null ? undefined : BigInt(Math.floor(o.editedAt)),
+    replyTo: o.replyTo ?? undefined,
   };
 }
 
@@ -174,6 +190,9 @@ export function createContext(): Context {
     react: (to, emoji) => call(() => host.react(idOf(to), emoji)),
     editOwn: (message, text) => call(() => host.editOwn(idOf(message), text)),
     deleteOwn: (message) => call(() => host.deleteOwn(idOf(message))),
+    forward: (channel, text, origin) => call(() => host.postForwarded(channel, text, toWitOrigin(origin))),
+    editForwarded: (channel, sourceMessageId, text) => call(() => host.editForwarded(channel, sourceMessageId, text)),
+    deleteForwarded: (channel, sourceMessageId) => call(() => host.deleteForwarded(channel, sourceMessageId)),
     messages: (query: MessageQuery = {}) =>
       call(() =>
         host

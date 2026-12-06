@@ -120,6 +120,13 @@ pub trait InstallationCore: Send + Sync {
         Ok(())
     }
 
+    /// #1180: the id of the message this bot forwarded from source message
+    /// `source_message_id` into `channel_id`, from this host's own store;
+    /// `None` when it holds none (never forwarded, or deleted).
+    async fn find_forwarded(&self, _channel_id: &str, _source_message_id: &str) -> Result<Option<String>, CoreError> {
+        Ok(None)
+    }
+
     /// #2004: the channel and author of a message this host has seen.
     async fn message_meta(&self, _message_id: &str) -> Result<Option<(String, String)>, CoreError> {
         Ok(None)

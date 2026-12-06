@@ -9,10 +9,13 @@ import { UnsentMessageActions } from "../../Message/UnsentMessageActions";
 import { MessageBody } from "../../Message/MessageBody";
 import { MessageUnfurls } from "../../Message/MessageUnfurls";
 import type { MessageRenderContext } from "../../Message/messageRenderContext";
-import { formatClockTime, toMs } from "../../../utils/format";
+import { formatClockTime, formatFullTimestamp, toMs } from "../../../utils/format";
 import type { Message } from "../../../types";
 import { aliasAvatar, aliasName } from "../../../utils/groupAlias";
 import { BotBadge } from "../../ui/BotBadge";
+import { NameTag } from "../../ui/NameTag";
+import { Avatar } from "../../ui/Avatar";
+import { displayAuthorKey, displayTime } from "../../../utils/messageOrigin";
 
 interface ThreadMessageRowProps {
   message: Message;
@@ -27,15 +30,31 @@ export const ThreadMessageRow: React.FC<ThreadMessageRowProps> = observer(
     const { t } = useTranslation("nav");
     const isTerminal = ctx.skin !== "modern";
     const aliases = ctx.aliases;
-    const author = aliasName(aliases, message.sender_id, senderName(message));
+    const poster = aliasName(aliases, message.sender_id, senderName(message));
+    // A forwarded message (#1180) is drawn as its source author, as in the channel.
+    const origin = message.origin ?? null;
+    const author = origin ? origin.author_name : poster;
     // The name's one colour, as in the channel (#2146).
-    const authorStyle = { color: getUsernameColor(senderColorKey(message), ctx.isLightBg) };
+    const authorStyle = {
+      color: getUsernameColor(origin ? displayAuthorKey(message) : senderColorKey(message), ctx.isLightBg),
+    };
     // A bot's replies carry the Bot badge (#1182), as in the channel.
-    const botBadge = ctx.botIds?.has(message.sender_id) ? (
-      <BotBadge groupName={ctx.groupName} data-testid="thread-bot-badge" />
+    const botBadge = (origin ? origin.author_is_bot : ctx.botIds?.has(message.sender_id)) ? (
+      <BotBadge groupName={origin ? undefined : ctx.groupName} data-testid="thread-bot-badge" />
+    ) : null;
+    const sourceBadge = origin ? (
+      <NameTag
+        data-testid="thread-source-badge"
+        title={t("chat:forwarded.via", {
+          bot: poster,
+          time: formatFullTimestamp(toMs(message.created_at)),
+        })}
+        label={t("chat:forwarded.badge")}
+        terminalLabel={t("chat:forwarded.badgeTerminal")}
+      />
     ) : null;
     // App language; `toMs` or seconds-precision timestamps render as 1970 (#874).
-    const time = formatClockTime(toMs(message.created_at));
+    const time = formatClockTime(origin ? displayTime(message) : toMs(message.created_at));
     const testid = isRoot ? "thread-root" : "thread-reply";
 
     const body = message.deleted_at ? (
@@ -85,6 +104,7 @@ export const ThreadMessageRow: React.FC<ThreadMessageRowProps> = observer(
             <span data-testid="thread-author" className="truncate text-row" style={authorStyle}>
               {author}
             </span>
+            {sourceBadge}
             {botBadge}
           </div>
           {body}
@@ -94,18 +114,23 @@ export const ThreadMessageRow: React.FC<ThreadMessageRowProps> = observer(
 
     return (
       <div className="flex gap-2" data-testid={testid}>
-        <PresenceAvatar
-          userId={message.sender_id}
-          avatarKey={aliasAvatar(aliases, message.sender_id, undefined)}
-          size={24}
-          alt={author}
-          variant="list"
-        />
+        {origin ? (
+          <Avatar letter={author} alt={author} size={24} />
+        ) : (
+          <PresenceAvatar
+            userId={message.sender_id}
+            avatarKey={aliasAvatar(aliases, message.sender_id, undefined)}
+            size={24}
+            alt={author}
+            variant="list"
+          />
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
             <span data-testid="thread-author" className="truncate text-secondary font-medium" style={authorStyle}>
               {author}
             </span>
+            {sourceBadge}
             {botBadge}
             <span className="shrink-0 text-secondary text-muted">{time}</span>
           </div>

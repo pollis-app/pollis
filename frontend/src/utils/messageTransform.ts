@@ -10,6 +10,7 @@ import type {
   MessageLinkPreview,
 } from "../types/index.ts";
 import { outboxFields, type SendState } from "./pendingMessages.ts";
+import { originFromWire } from "./messageOrigin.ts";
 
 // One shared empty buffer: structural sharing treats a fresh typed array as a change. Received rows carry no bytes here.
 const NO_BYTES = new Uint8Array();
@@ -47,6 +48,8 @@ export type RawMessage = {
   sent_at: string;
   /** The sender's link preview (#1987), from the message's own trailer. */
   link_preview?: LinkPreviewWire | null;
+  /** A forwarded message's source author (#1180), from the message's origin trailer. */
+  origin?: unknown;
 };
 
 export type RawChannelMessage = {
@@ -71,6 +74,8 @@ export type RawChannelMessage = {
   edit_state?: SendState;
   /** The sender's link preview (#1987), from the message's own trailer. */
   link_preview?: LinkPreviewWire | null;
+  /** A forwarded message's source author (#1180), from the message's origin trailer. */
+  origin?: unknown;
 };
 
 // Decode the content string: plain text, or `{"_att":[…],"_txt":caption}`. Shared by pins (#99) and the Vault (#107); `origin` names each attachment's key (#1382).
@@ -226,6 +231,7 @@ function baseMessage(m: RawMessage) {
     created_at: new Date(m.sent_at).getTime(),
     attachments: parsed?.attachments ?? [],
     link_preview: linkPreviewFromWire(m.link_preview, { conversationId: m.conversation_id }),
+    origin: originFromWire(m.origin),
   };
 }
 

@@ -1124,6 +1124,34 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let group_id: String = arg(&args, "groupId")?;
             ok(crate::commands::bots::list_group_apps(&state()?, group_id).await?)
         }
+        // #1180: Discord forwarding setup.
+        "discord_bridge_available" => ok(crate::commands::discord_bridge::discord_bridge_available(&state()?).await),
+        "discord_bridge_status" => {
+            let group_id: String = arg(&args, "groupId")?;
+            ok(crate::commands::discord_bridge::discord_bridge_status(&state()?, group_id).await?)
+        }
+        "discord_bridge_begin" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let channel_id: String = arg(&args, "channelId")?;
+            ok(crate::commands::discord_bridge::discord_bridge_begin(&state()?, group_id, channel_id).await?)
+        }
+        "discord_bridge_preview" => {
+            let group_id: String = arg(&args, "groupId")?;
+            ok(crate::commands::discord_bridge::discord_bridge_preview(&state()?, group_id).await?)
+        }
+        "discord_bridge_apply" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let input: crate::commands::discord_bridge::DiscordBridgeApplyInput = arg(&args, "input")?;
+            ok(crate::commands::discord_bridge::discord_bridge_apply(&state()?, group_id, input).await?)
+        }
+        "discord_bridge_unlink" => {
+            let group_id: String = arg(&args, "groupId")?;
+            ok(crate::commands::discord_bridge::discord_bridge_unlink(&state()?, group_id).await?)
+        }
+        "discord_bridge_reset" => {
+            let group_id: String = arg(&args, "groupId")?;
+            ok(crate::commands::discord_bridge::discord_bridge_reset(&state()?, group_id).await?)
+        }
         "get_group_members" => {
             let group_id: String = arg(&args, "groupId")?;
             let requester_id: String = arg(&args, "requesterId")?;
@@ -1969,6 +1997,14 @@ mod tests {
             "get_bot_app",
             "approve_bot_app",
             "list_group_apps",
+            // #1180
+            "discord_bridge_available",
+            "discord_bridge_status",
+            "discord_bridge_begin",
+            "discord_bridge_preview",
+            "discord_bridge_apply",
+            "discord_bridge_unlink",
+            "discord_bridge_reset",
             // #2018
             "list_group_commands",
             "send_command_request",

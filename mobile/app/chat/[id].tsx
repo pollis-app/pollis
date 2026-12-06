@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next";
 import { Screen, Header, IconButton, EmptyState } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { semantic, type as ty } from "../../theme/tokens";
-import { dayKey, dayLabel, timeLabel } from "../../components/chat/dates";
+import { dayKey, dayLabel, rowTimeLabel, timeLabel } from "../../components/chat/dates";
 import { DaySeparator } from "../../components/chat/DaySeparator";
 import { UndecryptableRow } from "../../components/chat/UndecryptableRow";
 import { KeyChangeNoticeRow } from "../../components/chat/KeyChangeNoticeRow";
@@ -43,6 +43,7 @@ import { outgoingText } from "../../lib/messageText";
 import { EditBar } from "../../components/chat/EditBar";
 import { ReplyBar } from "../../components/chat/ReplyBar";
 import { replySnippet, replyTargets } from "../../lib/replyPreview";
+import { forwardedAuthorName } from "../../lib/messageOrigin";
 import { MessageActionsSheet } from "../../components/chat/MessageActionsSheet";
 import { ChannelMenuSheet } from "../../components/chat/ChannelMenuSheet";
 import { EmojiPickerSheet } from "../../components/emoji/EmojiPickerSheet";
@@ -1308,6 +1309,7 @@ function TextChat(props: ChatViewProps = {}) {
           {replyTarget ? (
             <ReplyBar
               name={
+                forwardedAuthorName(replyTarget) ??
                 groupAuthor(replyTarget.sender_id, replyTarget.sender_username, replyTarget.sender_display_name) ??
                 t("chat:list.unknownAuthor")
               }
@@ -1356,10 +1358,26 @@ function TextChat(props: ChatViewProps = {}) {
         <MessageActionsSheet
           target={actionTarget}
           quoteName={
+            forwardedAuthorName(actionTarget) ??
             groupAuthor(actionTarget.sender_id, actionTarget.sender_username, actionTarget.sender_display_name) ??
             t("chat:list.unknownAuthor")
           }
-          quoteTime={timeLabel(actionTarget.created_at)}
+          quoteTime={rowTimeLabel(actionTarget)}
+          forwardedNote={
+            actionTarget.origin
+              ? [
+                  t("chat:forwarded.via", {
+                    bot:
+                      groupAuthor(actionTarget.sender_id, actionTarget.sender_username, actionTarget.sender_display_name) ??
+                      t("chat:list.unknownAuthor"),
+                    time: timeLabel(actionTarget.created_at),
+                  }),
+                  ...(actionTarget.origin.author_username
+                    ? [t("chat:forwarded.handle", { username: actionTarget.origin.author_username })]
+                    : []),
+                ]
+              : undefined
+          }
           isOwn={actionTarget.sender_id === currentUser?.id}
           pending={!!actionTarget.pending}
           isSaved={savedIds.has(actionTarget.id)}

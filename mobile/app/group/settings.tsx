@@ -27,6 +27,7 @@ import {
   useDeleteGroup,
   useDeleteChannel,
   useLeaveGroup,
+  useDiscordBridgeAvailable,
 } from "../../hooks/queries";
 import { observer } from "mobx-react-lite";
 import { haptic } from "../../lib/haptics";
@@ -40,6 +41,8 @@ function GroupSettings() {
   const id = groupId ?? null;
 
   const { group, iAmAdmin } = useGroupAccess(id);
+  // Discord forwarding (#1180) is offered only once its relay is live.
+  const { data: discordAvailable = false } = useDiscordBridgeAvailable(iAmAdmin);
   const { data: channels = [] } = useGroupChannels(id);
   const updateGroup = useUpdateGroup(id);
   const deleteGroup = useDeleteGroup();
@@ -271,6 +274,24 @@ function GroupSettings() {
                     : undefined
                 }
               />
+              {/* Discord forwarding (#1180): the bridge bot's setup, beside Bots, once the relay is live. */}
+              {discordAvailable ? (
+              <ListRow
+                testID="row-group-discord"
+                glyph={<Icon.thread size={20} color={semantic.dim} />}
+                name={t("channels:group.discord")}
+                sub={t("channels:discord.rowSub")}
+                chevron
+                onPress={() =>
+                  id
+                    ? router.push({
+                        pathname: "/group/discord",
+                        params: { groupId: id },
+                      })
+                    : undefined
+                }
+              />
+              ) : null}
             </Group>
           </>
         ) : null}

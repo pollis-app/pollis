@@ -66,7 +66,8 @@
     "settings": "सेटिंग",
     "securityEvents": "सुरक्षा इवेंट",
     "copyHistory": "मैसेज हिस्ट्री कॉपी करें",
-    "historyRequest": "हिस्ट्री का अनुरोध"
+    "historyRequest": "हिस्ट्री का अनुरोध",
+    "discord": "Discord सर्वर"
   },
   "statusBar": {
     "groupsUnread_one": "ग्रुप के अनपढ़े मैसेज: {{count}}",

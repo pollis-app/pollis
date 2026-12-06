@@ -29,7 +29,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 
-import type { Author, Message } from "./index.js";
+import type { Author, Message, Origin } from "./index.js";
 import type { ResolvedManifest } from "./manifest.js";
 
 /** A canned answer for `ctx.fetch`, matched by exact URL (and method, if given). */
@@ -95,7 +95,10 @@ export type Action =
   | { type: "reply"; channel: string; message: string; text: string }
   | { type: "react"; channel: string; message: string; emoji: string }
   | { type: "editOwn"; channel: string; message: string; text: string }
-  | { type: "deleteOwn"; channel: string; message: string };
+  | { type: "deleteOwn"; channel: string; message: string }
+  | { type: "forward"; channel: string; text: string; origin: Origin }
+  | { type: "editForwarded"; channel: string; sourceMessageId: string; text: string }
+  | { type: "deleteForwarded"; channel: string; sourceMessageId: string };
 
 /** What one handler run produced. */
 export interface JobResult {
@@ -111,6 +114,8 @@ export interface JobResult {
   posts: { channel: string; text: string }[];
   /** Emoji of `react` actions. */
   reactions: string[];
+  /** `forward` actions (`ctx.forward`). */
+  forwards: { channel: string; text: string; origin: Origin }[];
   /** State written by the job, as text (`null`: deleted). */
   state: Record<string, string | null>;
   /** Every `ctx.log` line and console output. */
@@ -383,6 +388,7 @@ function toResult(wire: WireResult): JobResult {
     replies: actions.flatMap((a) => (a.type === "reply" ? [a.text] : [])),
     posts: actions.flatMap((a) => (a.type === "post" ? [{ channel: a.channel, text: a.text }] : [])),
     reactions: actions.flatMap((a) => (a.type === "react" ? [a.emoji] : [])),
+    forwards: actions.flatMap((a) => (a.type === "forward" ? [{ channel: a.channel, text: a.text, origin: a.origin }] : [])),
     state: Object.fromEntries(
       wire.stateWrites.map((w) => [w.key, w.value === null ? null : decoder.decode(Uint8Array.from(w.value))]),
     ),
@@ -396,4 +402,4 @@ function toResult(wire: WireResult): JobResult {
   };
 }
 
-export type { Message };
+export type { Message, Origin };

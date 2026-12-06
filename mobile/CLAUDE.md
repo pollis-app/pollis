@@ -1346,8 +1346,9 @@ components/
                        Badge, Button, Toggle, Dot, Divider, BottomAction, Body,
                        EmptyState (every empty list, #1969)
   chat/SheetOverlay.tsx the one bottom sheet (every *Sheet is built on it)
-  Tag.tsx / BotBadge.tsx the name-side pill ("new" member tag) and the Bot badge (#1182: member rows,
-                       message rows, mentions; driven by the roster's `is_bot`)
+  Tag.tsx / BotBadge.tsx the name-side pill ("new" member tag, a forwarded message's "Discord" tag, #1180)
+                       and the Bot badge (#1182: member rows, message rows, mentions; driven by the
+                       roster's `is_bot`, or a forwarded message's `origin.author_is_bot`)
   SasCodeField.tsx     the one typed-code field (device approval, bot pairing; never pre-filled, #1096)
   icons.tsx            lucide wrapper (Icon.*, stroke 1.75)
   TabBar.tsx           custom bottom tab bar (accent active, unread badges, shield → self/link-device)

@@ -249,6 +249,11 @@ body 16 against desktop 15 is platform-normal). Desktop sizes are rem at a 15px 
   in words on the bot's profile, never in a modal. Desktop `BotBadge` (`isBotUser` decides), mobile
   its twin. Bot management copy says plainly that the bot runs on a machine an admin controls and
   can read what it receives.
+- **Forwarded messages** (#1180): a message a bridge bot forwards from Discord is drawn as its
+  Discord author, never as the bot or a Pollis member: their name, a **Discord** tag beside it in
+  the Bot badge's look (plus the Bot badge only when that author is a bot), a neutral letter
+  avatar, the original time. Who forwarded it and when sits in the hover (desktop) or the
+  long-press sheet (mobile). Runs group by the author shown. Desktop `NameTag`, mobile `Tag`.
 - **A bot's page and Add a bot** (#2389) are settings pages: `SettingsSection`s on desktop,
   `SectionTitle` + `Group` on mobile. A bot is an instance of its App, so the copy says "This bot
   runs <App>" and "Approve <App> to run as this bot", never that a host "offers" an App. What it
@@ -391,7 +396,7 @@ primitive cannot do what a screen needs, extend it in its own file and use it ev
   `SettingsSection` (a settings page's section: the heading with its separator line, a sentence,
   the rows, and the room under it; `SETTINGS_SECTION_HEADING` for a heading drawn alone),
   `Card`, `EmptyState`, `Avatar`, `PresenceAvatar`, `PresenceDot`, `PillButton`, `PressButton`,
-  `BotBadge`, `SasCodeInput` (a code typed off another screen; never pre-filled),
+  `BotBadge`, `NameTag` (the Bot badge's shell, any tag beside a name), `SasCodeInput` (a code typed off another screen; never pre-filled),
   `NavigableList`, `NavigableGrid`, `TerminalMenu` (Terminal hub pages), `LoaderSpinner`,
   `IconSpinner`, `ChatInput`, `EditMessageBar`, `SuggestList`, `Fold` (a list that folds open and shut).
 - **Mobile** (`mobile/components/ui.tsx`): `Screen`, `Header`, `Body`, `BottomAction`, `Txt`,

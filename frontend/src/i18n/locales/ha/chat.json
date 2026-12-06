@@ -145,6 +145,12 @@
     "loadDescription": "Loda kafa daga {{url}}. Wannan yana tuntuɓar shafin kai tsaye kuma yana bayyana masa adireshin IP ɗinku.",
     "openLabel": "Buɗe {{url}}"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "{{bot}} ya tura daga Discord · {{time}}",
+    "handle": "@{{username}} a Discord"
+  },
   "linkPreview": {
     "loading": "Ana loda samfoti…",
     "remove": "Cire samfotin mahaɗi"

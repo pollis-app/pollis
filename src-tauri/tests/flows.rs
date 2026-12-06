@@ -39,6 +39,8 @@ mod device_link;
 mod device_outside_tree;
 #[path = "flows/device_unlock.rs"]
 mod device_unlock;
+#[path = "flows/discord_bridge.rs"]
+mod discord_bridge;
 #[path = "flows/discord_import.rs"]
 mod discord_import;
 #[path = "flows/display_names.rs"]
@@ -58,6 +60,8 @@ mod history_transfer;
 // Tests the harness's own sqlite3, not the product.
 #[path = "flows/linked_sqlite.rs"]
 mod linked_sqlite;
+#[path = "flows/forwarded_messages.rs"]
+mod forwarded_messages;
 #[path = "flows/link_preview.rs"]
 mod link_preview;
 #[path = "flows/lost_messages.rs"]

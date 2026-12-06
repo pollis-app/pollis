@@ -145,6 +145,12 @@
     "loadDescription": "له {{url}} څخه رسنۍ بار کړئ. دا مستقیم له هغې ویبپاڼې سره اړیکه نیسي او ستاسو IP پته هغې ته ښکاره کوي.",
     "openLabel": "{{url}} پرانیزئ"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "د {{bot}} لخوا له Discord څخه لېږل شوی · {{time}}",
+    "handle": "په Discord کې @{{username}}"
+  },
   "linkPreview": {
     "loading": "مخکتنه بارېږي…",
     "remove": "د لینک مخکتنه لرې کړئ"

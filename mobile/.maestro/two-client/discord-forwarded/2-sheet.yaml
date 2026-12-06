@@ -1,0 +1,64 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# FORWARDED MESSAGES (#1180), part 2 of 2 — driven by
+# scripts/maestro-discord-forwarded.sh, still in ${GROUP_NAME}'s #General after
+# part 1 (flows/discord-forwarded.yaml). The peer printed the forwarded
+# messages' ids: Alice's two (${A1_ID}, ${A2_ID}), Bob's (${B1_ID}). Alice's
+# second continues her run; Bob's, from the same bot, starts its own; no
+# forwarded row draws the peer's picture. The long-press sheet names Alice at
+# her Discord time, forwarded by ${MAESTRO_PEER_HANDLE}, with her handle; the
+# reply bar names Alice.
+
+# The tags and letter avatars are decorative to screen readers; iOS leaves them out of the
+# hierarchy Maestro reads, so they are checked on Android.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "message-source-badge"
+      # Alice's first row has a header with her letter; her second, a minute later, continues it.
+      - assertVisible:
+          id: "row-message-${A1_ID}-avatar-letter"
+      - assertNotVisible:
+          id: "row-message-${A2_ID}-avatar-letter"
+      # Same bot, another Discord author: a header of its own.
+      - assertVisible:
+          id: "row-message-${B1_ID}-avatar-letter"
+      # Never the peer's picture on a forwarded row.
+      - assertNotVisible:
+          id: "row-message-${A1_ID}-avatar-photo"
+
+# The long-press sheet: Alice at her Discord time, forwarded by the peer, her handle.
+- longPressOn: "Alice \\(Discord\\): hello from discord.*"
+- extendedWaitUntil:
+    visible:
+      id: "btn-reply"
+    timeout: 4000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "btn-reply"
+    commands:
+      - longPressOn: "Alice \\(Discord\\): hello from discord.*"
+      - extendedWaitUntil:
+          visible:
+            id: "btn-reply"
+          timeout: 4000
+- assertVisible: ".*Forwarded from Discord by ${MAESTRO_PEER_HANDLE} · .*"
+- assertVisible: ".*@alice_d on Discord.*"
+- takeScreenshot: discord-forwarded-02-sheet
+
+# Replying to it: the reply bar names Alice, not the peer.
+- tapOn:
+    id: "btn-reply"
+- extendedWaitUntil:
+    visible:
+      id: "bar-reply"
+    timeout: 5000
+- assertVisible: "Replying to Alice, hello from discord"
+- assertNotVisible: "Replying to ${MAESTRO_PEER_HANDLE}.*"
+- takeScreenshot: discord-forwarded-03-reply-bar

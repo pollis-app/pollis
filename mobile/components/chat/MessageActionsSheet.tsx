@@ -26,6 +26,7 @@ export function MessageActionsSheet({
   target,
   quoteName,
   quoteTime,
+  forwardedNote = [],
   isOwn,
   pending = false,
   isSaved,
@@ -46,6 +47,8 @@ export function MessageActionsSheet({
   target: Message;
   quoteName: string;
   quoteTime: string;
+  /** A forwarded message (#1180): who forwarded it and when, then the source handle; one line each. */
+  forwardedNote?: string[];
   isOwn: boolean;
   /** Still being sent (#2141): reply, copy, edit and delete only, until it is delivered. */
   pending?: boolean;
@@ -145,6 +148,15 @@ export function MessageActionsSheet({
               <MessageBodyInline text={target.content} emojiSize={16} linkify={false} />
             </Text>
           ) : null}
+          {forwardedNote.map((line, i) => (
+            <Text
+              key={i}
+              testID={i === 0 ? "text-forwarded-via" : `text-forwarded-note-${i}`}
+              style={[ty.meta, { color: semantic.muted }]}
+            >
+              {line}
+            </Text>
+          ))}
         </View>
 
         {pending ? null : (

@@ -1,11 +1,12 @@
 # Importing from Discord and Slack
 
-> **Not shipped.** No app exposes or contains the importer: desktop has no page, menu
-> entry, search result or command for it, and mobile and the CLI never had one. The code
-> is kept, and tested, for a later import run as a service, which may reuse the export
-> readers. In `pollis-core` it sits behind the off-by-default `import` cargo feature
-> (`commands::import` and the `pollis-import` dependency); desktop, mobile (the uniffi
-> build) and the CLI never enable it. See "Where it is built" below.
+> **The folder importer is not shipped.** No app exposes the export-folder import: desktop has
+> no page, menu entry, search result or command for it, and mobile and the CLI never had one.
+> It sits behind the off-by-default `import` cargo feature (`commands::import`); see "Where it
+> is built". **Discord forwarding is shipped** (#1180, "Discord forwarding" below): a
+> group-run App and a Pollis-run relay bring a Discord server's messages in, and its setup
+> uses `pollis-import`'s planner (now an ordinary dependency of `pollis-core`) for the
+> channel structure.
 
 Bringing a community over from another chat platform: its **structure**, read from an
 export the user made, never its messages (see "History: design, not built"). Two sources,
@@ -16,6 +17,48 @@ one pipeline:
 - **Slack** (#1179): channels in Slack's order with purpose and topic, custom emoji, an
   invite plan with email invites, user groups listed, from the workspace export an admin
   downloads. See "Slack" below.
+
+## Discord forwarding (#1180)
+
+Design: the "Design update: Discord forwarding through a group-run App and a Pollis-run
+relay" comment on #1180. User guide: `docs/bots/discord-bridge.md`.
+
+```
+Discord ──bot token── pollis-discord-relay (Worker + DOs) ◀──HTTPS pull── apps/discord-bridge (a bot) ──posts──▶ group
+                       no Pollis key, no Pollis content                       group keys stay on its hosts
+```
+
+- **Relay** (`pollis-discord-relay/`, its README): one official Discord application; holds
+  its bot token and OAuth secret; reads REST for the App (`/v1/pull`), keeps edits and
+  deletes from the Gateway until acknowledged, and holds only link state at rest.
+- **App** (`apps/discord-bridge`): `schedules: pull` every 60 s; one cursor per Discord
+  channel in its sealed App state, so backfill and live forwarding are one walk and the
+  cursor moves only under a won claim. Each message is posted with `post-forwarded`, which
+  carries an **origin** (the Discord author, ids, original time, reply target) in the
+  `0xFA` trailer; edits and deletes use `edit-forwarded` / `delete-forwarded` on the bot's
+  own forwarded messages. 24 messages and 30 actions per run.
+- **Offered only when live**: the group menu item (desktop) and the settings row (mobile)
+  show only while `discord_bridge_available` is true: the relay's `GET /v1/health` answers 200,
+  which it does only once its Discord application id is configured. Until the relay is deployed
+  no build shows a dead entry (Playwright and the Maestro flow check both states).
+- **Setup** (`pollis-core/src/commands/discord_bridge.rs`, pages on desktop and mobile):
+  `discord_bridge_begin` keeps a verifier in the local store's `kv` table
+  (`discord_bridge_session:<group>`) and sends `/discord @bot link <SHA-256(verifier)>`
+  (`dev` appended on a non-prod DS); `discord_bridge_status` finds the bridge bot (the
+  approved App named `discord-bridge`) and its reply holding Discord's authorize URL (only a
+  `https://discord.com/oauth2/authorize?` URL whose `state` is `<installation>.<link>` is
+  taken); `discord_bridge_preview` reads the server through the relay with the verifier and
+  plans it with `pollis_import::discord::snapshot::export_from_api` + `plan::plan` against
+  the group (text channels only, mapped by category and name, private-on-Discord channels
+  off by default); `discord_bridge_apply` re-plans, creates missing categories and text
+  channels, and saves the map and the backfill choice on the relay; `discord_bridge_unlink`
+  and `discord_bridge_reset`. Relay base: `discord-relay.pollis.com` with the prod DS, else
+  `discord-relay-dev.pollis.com`; `POLLIS_DISCORD_RELAY_URL` overrides (tests).
+- **Visibility:** backfilled messages are ordinary bot posts, so a member who joins later
+  doesn't see them unless history is copied to them (deliberate; said on the page and in the
+  guide).
+- **Not forwarded:** attachment bytes (a line with name and size instead), reactions and
+  replies back to Discord, threads' own history beyond what lands in a forwarded channel.
 
 ## Pipeline
 

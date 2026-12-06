@@ -66,7 +66,8 @@
     "settings": "الإعدادات",
     "securityEvents": "أحداث الأمان",
     "copyHistory": "نسخ سجل الرسائل",
-    "historyRequest": "طلب السجل"
+    "historyRequest": "طلب السجل",
+    "discord": "خادم Discord"
   },
   "statusBar": {
     "groupsUnread_zero": "رسائل المجموعات غير المقروءة: {{count}}",

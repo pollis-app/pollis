@@ -22,7 +22,8 @@
     "bots": "ボット",
     "leave": "グループを退出",
     "joinVoiceChat": "ボイスチャットに参加",
-    "inCall_other": "{{count}}人が通話中"
+    "inCall_other": "{{count}}人が通話中",
+    "discord": "Discord サーバーを接続"
   },
   "channel": {
     "fallbackTitle": "チャンネル",
@@ -432,5 +433,80 @@
     "renameFailed": "カテゴリ名を変更できませんでした。",
     "deleteFailed": "カテゴリを削除できませんでした。",
     "moveFailed": "移動できませんでした。リストは元に戻りました。"
+  },
+  "discord": {
+    "pageTitle": "Discord サーバーを接続 — {{group}}",
+    "rowSub": "Discord サーバーのメッセージをこのグループに転送します",
+    "adminOnly": "Discord サーバーを接続できるのはこのグループの管理者だけです。",
+    "loadFailed": "Discord ブリッジを確認できませんでした。",
+    "learnMore": "Discord 転送のしくみ",
+    "channelName": "#{{name}}",
+    "startOver": "最初からやり直す",
+    "startingOver": "やり直しています…",
+    "resetFailed": "やり直せませんでした。",
+    "noBot": {
+      "lead": "Discord 転送は、このグループが自分で運用する Pollis のアプリとして、管理者のひとりが管理するマシン上で動作します。まず Discord ブリッジのアプリをボットとして追加してから、ここに戻ってください。",
+      "addBot": "ボットを追加"
+    },
+    "start": {
+      "leadTitle": "Discord サーバーにブリッジを追加",
+      "lead": "Pollis はブリッジボットに、Discord の「サーバーに追加」ページへのリンクを求めます。ここで始めた設定は、このデバイスでしか完了できません。",
+      "channelLabel": "設定コマンドを送信するチャンネル",
+      "noChannels": "ブリッジボットはまだどのチャンネルも読めません。ボットのページでチャンネルを1つ許可してから戻ってください。",
+      "openBot": "ブリッジボットを開く",
+      "submit": "サーバーに追加",
+      "submitting": "ブリッジボットに問い合わせ中…",
+      "failed": "設定コマンドを送信できませんでした。"
+    },
+    "waiting": {
+      "leadTitle": "ブリッジボットに問い合わせ中…",
+      "lead": "ブリッジボットは次に動作したときに {{channel}} で応答します。通常は1分以内です。応答があると、このページは次に進みます。"
+    },
+    "authorize": {
+      "leadTitle": "Discord でボットを追加",
+      "lead": "ブラウザで Discord のページが開きます。そこでサーバーを選んでください。表示されるのは、あなたが「サーバー管理」権限を持つサーバーだけです。",
+      "openAgain": "Discord をもう一度開く",
+      "done": "追加しました"
+    },
+    "preview": {
+      "waitingTitle": "Discord を待っています…",
+      "waitingLead": "Discord のページでボットの追加を終えてから、もう一度確認してください。",
+      "checkAgain": "もう一度確認",
+      "checking": "確認中…",
+      "failed": "Discord サーバーを読み込めませんでした。",
+      "channelsLead": "転送するチャンネルを選んでください。各チャンネルは、同じ名前とカテゴリの Pollis チャンネルに転送されます。存在しない場合は作成されます。",
+      "noCategory": "カテゴリなし",
+      "newChannel": "新しいチャンネル",
+      "privateWarning": "Discord では非公開です。この Pollis グループのメンバー全員が見られるようになります。",
+      "noChannels": "このサーバーには、ボットが読めるテキストチャンネルがありません。",
+      "historyLabel": "履歴",
+      "historyAll": "すべての履歴",
+      "historySince": "日付を指定",
+      "historyNone": "新しいメッセージのみ",
+      "dateLabel": "取り込むメッセージの開始日",
+      "visibility": "Discord から取り込んだメッセージはブリッジボットが投稿します。ほかの Pollis のメッセージと同じく、後からグループに参加した人には、誰かが履歴をコピーしない限り表示されません。",
+      "speed": "過去のメッセージは1分あたり約24件(1日あたり約34,000件)のペースで取り込まれます。",
+      "submit": "転送を開始",
+      "saveChanges": "変更を保存",
+      "submitting": "開始中…",
+      "saving": "保存中…",
+      "applyFailed": "転送を開始できませんでした。",
+      "failure": "{{name}} を作成できませんでした: {{error}}"
+    },
+    "configured": {
+      "leadTitle": "{{name}} を転送中",
+      "lead": "Discord の新しいメッセージは、約1分以内にここに表示されます。",
+      "channelsHeading": "転送中のチャンネル",
+      "historyAll": "履歴: すべて",
+      "historySince": "履歴: {{date}} から",
+      "historyNone": "履歴: 新しいメッセージのみ",
+      "change": "チャンネルを変更",
+      "stop": "転送を停止",
+      "stopQuestion": "{{name}} の転送を停止しますか？",
+      "stopConsequence": "ボットは Discord サーバーから退出し、新しいメッセージは届かなくなります。取り込み済みのメッセージは残ります。",
+      "stopConfirm": "もう一度タップすると {{name}} の転送を停止します",
+      "stopping": "停止中…",
+      "stopFailed": "転送を停止できませんでした。"
+    }
   }
 }

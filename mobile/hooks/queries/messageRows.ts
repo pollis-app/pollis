@@ -6,6 +6,7 @@ import { replaceEqualDeep } from "@tanstack/react-query";
 import type { DecodedPage, Message, MessagesData, RawChannelMessage } from "./useMessages";
 import { linkPreviewFromWire, parseContent } from "../../lib/messageContent.ts";
 import { unsentFlags } from "./pendingMessages.ts";
+import { originFromWire } from "../../lib/messageOrigin.ts";
 
 /** One stored row as the list draws it. Every value is a function of the row, nothing of the read. */
 export function transformMessage(raw: RawChannelMessage): Message {
@@ -19,6 +20,7 @@ export function transformMessage(raw: RawChannelMessage): Message {
     content: parsed.text,
     attachments: parsed.attachments,
     link_preview: linkPreviewFromWire(raw.link_preview, { conversationId: raw.conversation_id }),
+    origin: originFromWire(raw.origin),
     reply_to_id: raw.reply_to_id ?? null,
     thread_id: raw.thread_id ?? null,
     created_at: new Date(raw.sent_at).getTime(),

@@ -94,6 +94,9 @@ pub enum Source {
     DiscordChatExporter,
     /// A Slack workspace export (ZIP or folder), optionally with a workspace snapshot.
     SlackExport,
+    /// Discord's REST responses for a server's structure, passed along by the
+    /// Discord relay (#1180): no history, no images.
+    DiscordApi,
 }
 
 /// A Slack user group (`usergroups.list`). Reported only (#294).

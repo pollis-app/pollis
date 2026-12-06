@@ -66,7 +66,8 @@
     "settings": "تنظیمات",
     "securityEvents": "امنیتي پېښې",
     "copyHistory": "د پیغامونو تاریخچه کاپي کړئ",
-    "historyRequest": "د تاریخچې غوښتنه"
+    "historyRequest": "د تاریخچې غوښتنه",
+    "discord": "د Discord سرور"
   },
   "statusBar": {
     "groupsUnread_one": "د ګروپ نالوستي پیغامونه: {{count}}",

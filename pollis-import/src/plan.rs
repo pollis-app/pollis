@@ -608,7 +608,7 @@ pub fn plan(export: &Export, options: &ImportOptions) -> ImportPlan {
     }
 
     let community = match export.source {
-        Source::DiscordChatExporter => "server",
+        Source::DiscordChatExporter | Source::DiscordApi => "server",
         Source::SlackExport => "workspace",
     };
     ImportPlan {

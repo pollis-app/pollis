@@ -66,7 +66,8 @@
     "settings": "ਸੈਟਿੰਗਾਂ",
     "securityEvents": "ਸੁਰੱਖਿਆ ਘਟਨਾਵਾਂ",
     "copyHistory": "ਸੁਨੇਹਾ ਇਤਿਹਾਸ ਕਾਪੀ ਕਰੋ",
-    "historyRequest": "ਇਤਿਹਾਸ ਬੇਨਤੀ"
+    "historyRequest": "ਇਤਿਹਾਸ ਬੇਨਤੀ",
+    "discord": "Discord ਸਰਵਰ"
   },
   "statusBar": {
     "groupsUnread_one": "ਅਣਪੜ੍ਹੇ ਗਰੁੱਪ ਸੁਨੇਹੇ: {{count}}",

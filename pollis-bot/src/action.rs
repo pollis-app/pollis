@@ -7,6 +7,7 @@
 //! channels; the App sandbox has already held every action to the grants the
 //! admin approved (#2004, #2005).
 
+use pollis_app_manifest::MessageOrigin;
 use serde::Serialize;
 
 /// The most text one `post` carries, in characters.
@@ -23,6 +24,12 @@ pub enum Action {
     React { channel: String, message: String, emoji: String },
     EditOwn { channel: String, message: String, text: String },
     DeleteOwn { channel: String, message: String },
+    /// #1180: post `text` as written by `origin`'s author, forwarded by the bot.
+    Forward { channel: String, text: String, origin: MessageOrigin },
+    /// #1180: edit or delete the message the bot forwarded from
+    /// `source_message_id` (an origin's `message_id`) into `channel`.
+    EditForwarded { channel: String, source_message_id: String, text: String },
+    DeleteForwarded { channel: String, source_message_id: String },
 }
 
 /// An action that passed the grant check, with its channel resolved to an id.
@@ -33,6 +40,13 @@ pub enum CheckedAction {
     React { channel_id: String, message_id: String, emoji: String },
     EditOwn { channel_id: String, message_id: String, text: String },
     DeleteOwn { channel_id: String, message_id: String },
+    /// #1180: applied through the client's `send_message_with_origin`.
+    Forward { channel_id: String, text: String, origin: MessageOrigin },
+    /// #1180: the job loop resolves these to [`CheckedAction::EditOwn`] and
+    /// [`CheckedAction::DeleteOwn`] through the bot's own store before applying
+    /// them; one whose message is not found is a [`Refusal::ForwardNotFound`].
+    EditForwarded { channel_id: String, source_message_id: String, text: String },
+    DeleteForwarded { channel_id: String, source_message_id: String },
 }
 
 impl CheckedAction {
@@ -44,6 +58,9 @@ impl CheckedAction {
             CheckedAction::React { channel_id, .. } => ("react", channel_id),
             CheckedAction::EditOwn { channel_id, .. } => ("edit-own", channel_id),
             CheckedAction::DeleteOwn { channel_id, .. } => ("delete-own", channel_id),
+            CheckedAction::Forward { channel_id, .. } => ("post-forwarded", channel_id),
+            CheckedAction::EditForwarded { channel_id, .. } => ("edit-forwarded", channel_id),
+            CheckedAction::DeleteForwarded { channel_id, .. } => ("delete-forwarded", channel_id),
         }
     }
 }
@@ -58,6 +75,12 @@ pub enum Refusal {
     TextTooLong { chars: usize, max: usize },
     /// An App action on a channel that is not a text channel of the bot's group.
     NotInGroup { action: &'static str, channel: String },
+    /// #1180: a forwarded message's origin that does not pass its checks.
+    BadOrigin { detail: String },
+    /// #1180: no message this bot forwarded from `source_message_id` into
+    /// `channel` (never forwarded, already deleted, or older than this host's
+    /// store). Final: a retry would find nothing either.
+    ForwardNotFound { action: &'static str, channel: String, source_message_id: String },
     /// The Delivery Service refused it as outside the installation's current
     /// approved App grant (#2394): typically an admin narrowed the approval
     /// after this job checked it. Final, never retried.
@@ -78,6 +101,11 @@ impl std::fmt::Display for Refusal {
             Refusal::NotInGroup { action, channel } => {
                 write!(f, "`{action}` in `{channel}` refused: not a text channel of this bot's group")
             }
+            Refusal::BadOrigin { detail } => write!(f, "`post-forwarded` refused: {detail}"),
+            Refusal::ForwardNotFound { action, channel, source_message_id } => write!(
+                f,
+                "`{action}` of `{source_message_id}` in `{channel}` refused: this bot forwarded no such message (or it was deleted)"
+            ),
             Refusal::ServerRefused { action, channel, why } => {
                 write!(f, "`{action}` in `{channel}` refused by the server ({why}); it is not retried")
             }
@@ -146,6 +174,25 @@ impl Grants {
             Action::DeleteOwn { channel, message } => {
                 let channel_id = self.exact(channel, "delete-own")?;
                 Ok(CheckedAction::DeleteOwn { channel_id, message_id: message.clone() })
+            }
+            Action::Forward { channel, text, origin } => {
+                let channel_id = self.exact(channel, "post-forwarded")?;
+                check_text(text)?;
+                origin.validate().map_err(|e| Refusal::BadOrigin { detail: e.0 })?;
+                Ok(CheckedAction::Forward { channel_id, text: text.clone(), origin: origin.clone() })
+            }
+            Action::EditForwarded { channel, source_message_id, text } => {
+                let channel_id = self.exact(channel, "edit-forwarded")?;
+                check_text(text)?;
+                Ok(CheckedAction::EditForwarded {
+                    channel_id,
+                    source_message_id: source_message_id.clone(),
+                    text: text.clone(),
+                })
+            }
+            Action::DeleteForwarded { channel, source_message_id } => {
+                let channel_id = self.exact(channel, "delete-forwarded")?;
+                Ok(CheckedAction::DeleteForwarded { channel_id, source_message_id: source_message_id.clone() })
             }
         }
     }
@@ -220,6 +267,40 @@ mod tests {
         assert!(matches!(g.check(&post("standup", "hi")), Err(Refusal::ChannelNotGranted { .. })));
         assert!(matches!(g.check(&post("01VOICE", "hi")), Err(Refusal::ChannelNotGranted { .. })));
         assert!(matches!(g.check(&post("dup", "hi")), Err(Refusal::ChannelNotGranted { .. })));
+    }
+
+    #[test]
+    fn a_forward_is_checked_like_an_app_post_and_its_origin_again() {
+        let g = grants();
+        let origin = MessageOrigin {
+            source: "discord".into(),
+            author_id: "1".into(),
+            author_name: "Ash".into(),
+            author_username: None,
+            author_is_bot: false,
+            message_id: "2".into(),
+            sent_at: 0,
+            edited_at: None,
+            reply_to: None,
+        };
+        let forward = |channel: &str, origin: &MessageOrigin| Action::Forward {
+            channel: channel.into(),
+            text: "hi".into(),
+            origin: origin.clone(),
+        };
+        assert_eq!(
+            g.check(&forward("01CHAN", &origin)),
+            Ok(CheckedAction::Forward { channel_id: "01CHAN".into(), text: "hi".into(), origin: origin.clone() })
+        );
+        // By id only, as every App action.
+        assert!(matches!(g.check(&forward("alerts", &origin)), Err(Refusal::NotInGroup { .. })));
+        let mut bad = origin.clone();
+        bad.source = "irc".into();
+        assert!(matches!(g.check(&forward("01CHAN", &bad)), Err(Refusal::BadOrigin { .. })));
+        let edit = Action::EditForwarded { channel: "01CHAN".into(), source_message_id: "2".into(), text: " ".into() };
+        assert_eq!(g.check(&edit), Err(Refusal::EmptyText));
+        let delete = Action::DeleteForwarded { channel: "01VOICE".into(), source_message_id: "2".into() };
+        assert!(matches!(g.check(&delete), Err(Refusal::NotInGroup { .. })));
     }
 
     #[test]

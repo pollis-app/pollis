@@ -44,6 +44,7 @@ import { AddBotPage } from "./pages/AddBotPage";
 import { BotPage } from "./pages/BotPage";
 import { AddBotHostPage } from "./pages/AddBotHostPage";
 import { DeleteBotPage } from "./pages/DeleteBotPage";
+import { DiscordBridgePage } from "./pages/DiscordBridgePage";
 import { SavedPage } from "./pages/SavedPage";
 
 export type { RouterContext };
@@ -170,6 +171,13 @@ const deleteBotRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/groups/$groupId/bots/$botId/delete",
   component: DeleteBotPage,
+});
+
+// Discord forwarding (#1180): group settings → Bring in a Discord server, admins only.
+const discordBridgeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/$groupId/discord",
+  component: DiscordBridgePage,
 });
 
 const joinRequestsRoute = createRoute({
@@ -447,6 +455,7 @@ const routeTree = rootRoute.addChildren([
   botRoute,
   addBotHostRoute,
   deleteBotRoute,
+  discordBridgeRoute,
   inviteMemberRoute,
   leaveGroupRoute,
   voiceChannelRoute,

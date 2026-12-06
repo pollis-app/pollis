@@ -145,6 +145,12 @@
     "loadDescription": "بارگذاری رسانه از {{url}}. این کار مستقیماً به آن سایت وصل می‌شود و نشانی IP شما را برای آن آشکار می‌کند.",
     "openLabel": "باز کردن {{url}}"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "بازارسال‌شده از Discord توسط {{bot}} · {{time}}",
+    "handle": "@{{username}} در Discord"
+  },
   "linkPreview": {
     "loading": "در حال بارگذاری پیش‌نمایش…",
     "remove": "حذف پیش‌نمایش پیوند"

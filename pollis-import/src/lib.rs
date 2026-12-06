@@ -35,7 +35,7 @@ pub enum SourceKind {
 impl SourceKind {
     pub fn of(source: model::Source) -> Self {
         match source {
-            model::Source::DiscordChatExporter => SourceKind::Discord,
+            model::Source::DiscordChatExporter | model::Source::DiscordApi => SourceKind::Discord,
             model::Source::SlackExport => SourceKind::Slack,
         }
     }

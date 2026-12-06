@@ -3,6 +3,8 @@
 import { AppState } from "react-native";
 import i18n, { activeLocale } from "../../i18n";
 
+import { displayTime, shownOnOtherDay, type OriginRow } from "../../lib/messageOrigin";
+
 export { GROUP_WINDOW_MS } from "../../lib/chatItems";
 
 // One formatter per (locale, options) (#2168): `toLocale*String(locale, options)` builds a fresh
@@ -50,4 +52,14 @@ export function dayLabel(ts: number): string {
 
 export function timeLabel(ts: number): string {
   return format("time", { hour: "2-digit", minute: "2-digit" }).format(ts);
+}
+
+// The date and time, for a forwarded message sent on another day than it was posted (#1180).
+function dateTimeLabel(ts: number): string {
+  return format("dayMonthTime", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(ts);
+}
+
+/** The time a row shows: a forwarded message's source time, with its date when that is another day (#1180). */
+export function rowTimeLabel(m: OriginRow): string {
+  return shownOnOtherDay(m) ? dateTimeLabel(displayTime(m)) : timeLabel(displayTime(m));
 }

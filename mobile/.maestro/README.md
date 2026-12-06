@@ -180,6 +180,7 @@ A flow file still runs alone with a bare `maestro test`: `home.yaml` signs
 | `group-header-pinned` | #2132 a group with 28 channels, more than fit: scrolled to the end of its list, the panel header (name, member count, "+", invite) is still on screen and its menu opens. Phones and iPad (the persistent left column). Shots: top, scrolled, menu | no |
 | `group-aliases` | #2003 Account → Group aliases: two groups start on the main profile; a name and photo set in one group (photo picked through `subflows/pick-square-photo.yaml`, shared with `profile-photo`); "Apply to all my groups" writes the name to both, not the photo; own messages there carry the alias and its photo; "Use my main profile" in one group resets only that one | no |
 | `bots` | #1182 Group settings → Bots: empty list and the "runs on a machine you control, reads what it receives" copy; a wrong pairing code is refused; the typed code (never pre-filled) creates and pairs the bot. Run by `scripts/maestro-bots.sh`, which starts `pollis-bot` and continues in `two-client/bots/` | yes (`pollis-bot` hosts) |
+| `discord-forwarded` | #1180 messages a bridge forwards from Discord: each row names its Discord author with the Discord tag (a Discord bot also the Bot badge), never the posting peer; a reply quotes the Discord author. Run by `scripts/maestro-discord-forwarded.sh`, which continues in `two-client/discord-forwarded/` (run grouping by id, the long-press sheet's "Forwarded from Discord by …" and handle, the reply bar) | yes (`discord_forward_peer`) |
 | `bot-app-approval` | #2005 a bot's App on its page: first approval with access narrowed (a channel off, history shortened, the host dropped, the plain-language lines follow); narrowing the approved App in place; an update whose widened rows say "New access" and start OFF, with Approve held until the new trigger is switched on and the new host left off; the "This bot is not running" notice once the build's files are gone. Runs after `bots` under `scripts/maestro-bots.sh`, whose driver installs v1, then v2, then removes v2's artifact on the bot's host (`APP_HOST`, `APP_NEW_HOST`) | yes (`pollis-bot` host) |
 | `messaging` | send / edit / delete / react in a self-owned channel | no |
 | `composer-draft` | unsent composer text survives backing out to another tab and returning (desktop's in-memory draft store, `mobile/lib/drafts.ts`); sending clears it | no |
@@ -218,6 +219,7 @@ A flow file still runs alone with a bare `maestro test`: `home.yaml` signs
 | `presence` | #2059 the presence dot on user avatars: your own avatar on the Self card and on your message row is online (`presence-online-avatar-self`, `presence-online-row-message-…-avatar`); a peer signed in nowhere draws the hollow offline dot on its Direct row (`presence-offline-row-dm-…-avatar`). Tags come from `UserAvatar` through `<Screen>`'s AvatarProbe. Someone else online, then offline: `scripts/maestro-typing.sh` (Two-client flows) | same device |
 | `dms` | start a DM with a freshly signed-up peer (initiator side). Tag `peer`: `maestro-run.sh` signs the peer up on the same device first (`setup/peer.yaml`); `scripts/maestro-report.sh` uses a second device | same device |
 | `custom-emoji` | #1562 add a static and an animated custom emoji, see both as images (never the `:shortcode:` text) in the group's list, the composer's suggestions, a sent message and again after a cold restart | no |
+| `discord-setup` | #1180 Group settings → "Bring in a Discord server" on a group with no Discord bridge bot (the dev DS has none): the two-sentence explanation, the guide link, no setup button, and "Add a bot" opening Bots → Add a bot. The later steps are desktop's `e2e/discord-setup.spec.ts` (mock) and `tests/discord-bridge.test.ts` | no |
 | `emoji-coverage` | #2094 the full Emoji 16.0 picker: search finds 🫡 (Emoji 14.0) and reacting with it draws a `pill-reaction-…-🫡`; a toned ZWJ sequence (🧑🏽‍💻) goes on as one pill | no |
 | `reaction-layout` | #2115 reactions land with their messages: react, cold-restart, reopen; the pill is on the first screen, and `reaction-layout-02` / `-03` (a second apart) show the reacted row in the same place | no |
 | `deep-link` | #1223 a `pollis://` link routes both warm (scene `openURLContexts`) and cold (scene `connectionOptions` → `Linking.getInitialURL`) under the UIScene life cycle | no |
@@ -579,6 +581,20 @@ admin; the device resets the alias from the member page, and both the row and
 the peer's old message fall back to the main profile (`2-admin-reset.yaml`). The
 script passes only when the peer has seen its alias gone.
 
+**Forwarded messages (automated, #1180):** `mobile/scripts/maestro-discord-forwarded.sh <device>`
+— `pollis-tui`'s `discord_forward_peer` example creates a group, invites the
+device's fresh account and, once it has joined, plays a Discord bridge: one
+message of its own, then five through `send_message_with_origin` (Alice twice a
+minute apart, Bob, the "GitHub" Discord bot, Carol replying to Alice). Part 1
+(`flows/discord-forwarded.yaml`) accepts and finds every row spoken as
+"<author> (Discord): …", the bot as "GitHub (Discord) (Bot)", and Carol's quote
+naming Alice. Part 2 (`two-client/discord-forwarded/2-sheet.yaml`) uses the ids
+the peer printed: on Android Alice's second row continues her run and Bob's
+starts its own, with letter avatars and no photo; the long-press sheet says
+"Forwarded from Discord by <peer> · …" and "@alice_d on Discord"; the reply bar
+names Alice.
+
+**A bot is an App (automated, #2383):** `NEAT_BIN=<file> mobile/scripts/maestro-neat.sh <device>`
 **A bot is an App (automated, #2383, #2391):** `NEAT_BIN=<file> NEAT_BIN_V2=<file> mobile/scripts/maestro-neat.sh <device>`
 — runs the packaged neat example App (`pollis app package` in `apps/neat`; one
 file with the server compiled in) from an empty directory, with no Pollis

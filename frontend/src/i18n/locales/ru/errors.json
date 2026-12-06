@@ -56,7 +56,11 @@
     "botInactive": "Этот бот не активен в этой группе.",
     "imageEmpty": "Файл изображения пуст.",
     "imageTooLarge": "Изображение слишком большое.",
-    "imageUnreadable": "Не удалось прочитать изображение. Попробуйте файл PNG, JPEG, GIF или WebP."
+    "imageUnreadable": "Не удалось прочитать изображение. Попробуйте файл PNG, JPEG, GIF или WebP.",
+    "discordBridgeNoBot": "У этой группы нет бота-моста Discord.",
+    "discordRelayUnreachable": "Не удалось связаться с ретранслятором Discord в Pollis. Попробуйте ещё раз чуть позже.",
+    "discordLinkExpired": "Срок действия ссылки Discord истёк. Начните заново, чтобы получить новую.",
+    "discordLinkNotFound": "С этого устройства нет ссылки Discord. Начните заново."
   },
   "server": {
     "invalidCode": "Неверный код. Проверьте его и попробуйте ещё раз.",

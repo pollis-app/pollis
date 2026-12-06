@@ -54,7 +54,11 @@
     "botInactive": "ይህ ቦት በዚህ ቡድን ውስጥ ንቁ አይደለም።",
     "imageEmpty": "ያ የምስል ፋይል ባዶ ነው።",
     "imageTooLarge": "ያ ምስል በጣም ትልቅ ነው።",
-    "imageUnreadable": "ያንን ምስል ማንበብ አልተቻለም። የ PNG፣ JPEG፣ GIF ወይም WebP ፋይል ይሞክሩ።"
+    "imageUnreadable": "ያንን ምስል ማንበብ አልተቻለም። የ PNG፣ JPEG፣ GIF ወይም WebP ፋይል ይሞክሩ።",
+    "discordBridgeNoBot": "ይህ ቡድን የDiscord ድልድይ ቦት የለውም።",
+    "discordRelayUnreachable": "የPollis Discord ማስተላለፊያን ማግኘት አልተቻለም። ትንሽ ቆይተው እንደገና ይሞክሩ።",
+    "discordLinkExpired": "የDiscord አገናኙ ጊዜው አልፏል። አዲስ ለማግኘት እንደገና ይጀምሩ።",
+    "discordLinkNotFound": "ከዚህ መሣሪያ የተጀመረ የDiscord አገናኝ የለም። እንደገና ይጀምሩ።"
   },
   "server": {
     "invalidCode": "ይህ ኮድ ትክክል አይደለም። ያረጋግጡትና እንደገና ይሞክሩ።",

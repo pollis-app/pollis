@@ -148,6 +148,12 @@
     "loadDescription": "Charger le média depuis {{url}}. Cela contacte directement ce site et lui révèle votre adresse IP.",
     "openLabel": "Ouvrir {{url}}"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "Transféré depuis Discord par {{bot}} · {{time}}",
+    "handle": "@{{username}} sur Discord"
+  },
   "linkPreview": {
     "loading": "Chargement de l'aperçu…",
     "remove": "Retirer l'aperçu du lien"

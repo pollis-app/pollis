@@ -83,6 +83,7 @@ impl Outbox {
             thread_id: None,
             sent_at: sent_at.to_string(),
             link_preview: None,
+            origin: None,
         };
         Ok(matches!(
             super::outbox::enqueue_on(&self.conn, &queued, &[])?,

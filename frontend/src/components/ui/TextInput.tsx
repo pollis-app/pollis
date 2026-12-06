@@ -12,7 +12,7 @@ interface TextInputProps {
   description?: string;
   error?: string;
   disabled?: boolean;
-  type?: "text" | "password" | "email" | "number";
+  type?: "text" | "password" | "email" | "number" | "date";
   className?: string;
   id?: string;
   required?: boolean;

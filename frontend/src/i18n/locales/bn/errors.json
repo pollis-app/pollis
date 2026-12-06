@@ -54,7 +54,11 @@
     "botInactive": "এই বটটি এই গ্রুপে সক্রিয় নয়।",
     "imageEmpty": "সেই ছবির ফাইলটি খালি।",
     "imageTooLarge": "সেই ছবিটি খুব বড়।",
-    "imageUnreadable": "সেই ছবিটি পড়া যায়নি। PNG, JPEG, GIF বা WebP ফাইল ব্যবহার করে দেখুন।"
+    "imageUnreadable": "সেই ছবিটি পড়া যায়নি। PNG, JPEG, GIF বা WebP ফাইল ব্যবহার করে দেখুন।",
+    "discordBridgeNoBot": "এই গ্রুপে কোনো Discord ব্রিজ বট নেই।",
+    "discordRelayUnreachable": "Pollis-এর Discord রিলেতে পৌঁছানো যায়নি। একটু পরে আবার চেষ্টা করুন।",
+    "discordLinkExpired": "Discord লিঙ্কের মেয়াদ শেষ হয়ে গেছে। নতুন লিঙ্ক পেতে আবার শুরু করুন।",
+    "discordLinkNotFound": "এই ডিভাইস থেকে কোনো Discord লিঙ্ক নেই। আবার শুরু করুন।"
   },
   "server": {
     "invalidCode": "এই কোডটি সঠিক নয়। এটি যাচাই করে আবার চেষ্টা করুন।",

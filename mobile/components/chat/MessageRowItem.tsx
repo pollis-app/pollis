@@ -3,8 +3,9 @@ import type { ComponentProps } from "react";
 import type Animated from "react-native-reanimated";
 import { MessageRow } from "./MessageRow";
 import { ReadRailSlot, type RailPeer } from "./ReadRail";
-import { timeLabel } from "./dates";
+import { rowTimeLabel, timeLabel } from "./dates";
 import { replySnippet } from "../../lib/replyPreview";
+import { forwardedAuthorName } from "../../lib/messageOrigin";
 import { sentBeforeJoin } from "../../lib/replyQuote";
 import { isNewMemberMessage } from "../../lib/newMember";
 import { aliasAvatar, type AliasMap } from "../../lib/groupAlias";
@@ -92,11 +93,16 @@ export const MessageRowItem = memo(function MessageRowItem({
   entering: ComponentProps<typeof Animated.View>["entering"];
 }) {
   const mine = ctx.currentUserId === m.sender_id;
-  const name = ctx.author(m.sender_id, m.sender_username, m.sender_display_name) ?? ctx.unknownAuthor;
+  // A forwarded message (#1180) is drawn as its source author, at the time it was sent there.
+  const name =
+    forwardedAuthorName(m) ??
+    ctx.author(m.sender_id, m.sender_username, m.sender_display_name) ??
+    ctx.unknownAuthor;
   const replyTo = m.reply_to_id
     ? original
       ? {
           name:
+            forwardedAuthorName(original) ??
             ctx.author(original.sender_id, original.sender_username, original.sender_display_name) ??
             ctx.unknownAuthor,
           snippet: original.deleted_at ? ctx.deletedLabel : replySnippet(original),
@@ -124,7 +130,7 @@ export const MessageRowItem = memo(function MessageRowItem({
       senderAliasKey={aliasAvatar(ctx.aliases, m.sender_id, null)}
       amber={mine}
       name={name}
-      time={timeLabel(m.created_at)}
+      time={rowTimeLabel(m)}
       text={m.content}
       deleted={!!m.deleted_at}
       attachments={m.attachments}
@@ -135,7 +141,7 @@ export const MessageRowItem = memo(function MessageRowItem({
       unsentReason={unsentReason(m)}
       onRetry={retryId ? () => handlers.onRetry(retryId) : undefined}
       onDiscard={m.failed ? () => handlers.onDiscard(coreId) : undefined}
-      edited={!!m.edited_at}
+      edited={!!m.edited_at || !!m.origin?.edited_at}
       editUnsent={m.edit_unsent}
       reactions={m.deleted_at ? undefined : reactions}
       currentUserId={ctx.currentUserId}
@@ -148,6 +154,7 @@ export const MessageRowItem = memo(function MessageRowItem({
       isNew={isNewMemberMessage(ctx.newMemberJoinMs, m.sender_id, m.created_at)}
       isBot={ctx.botSenders.has(m.sender_id)}
       botGroup={ctx.botGroup}
+      origin={m.origin}
       botMentions={ctx.botMentions}
       threadCount={threadCount}
       threadLastReply={threadLastReplyAt ? timeLabel(new Date(threadLastReplyAt).getTime()) : undefined}
@@ -157,7 +164,7 @@ export const MessageRowItem = memo(function MessageRowItem({
       mentionLabels={ctx.mentionLabels}
       onToggleReaction={(emoji, reacted) => handlers.onToggleReaction(m.id, emoji, reacted)}
       onShowReactions={(emoji) => handlers.onShowReactions(m.id, emoji)}
-      onPressAvatar={mine ? undefined : () => handlers.onPressAvatar(m.sender_id)}
+      onPressAvatar={mine || m.origin ? undefined : () => handlers.onPressAvatar(m.sender_id)}
       onLongPress={actionable ? () => handlers.onLongPress(m) : undefined}
       onReply={actionable ? () => handlers.onReply(m) : undefined}
       replyTo={replyTo}

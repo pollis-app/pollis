@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { User } from "lucide-react";
 import { useAvatarBlobUrl } from "../../hooks/queries/useUserProfile";
+import { activeLocale } from "../../utils/format";
 import type { PresenceStatus } from "../../stores/presenceStore";
 
 interface AvatarProps {
@@ -12,6 +13,9 @@ interface AvatarProps {
   variant?: "list" | "profile";
   // Optional corner presence dot (#132); omitted by default.
   presence?: PresenceStatus;
+  // A name whose first letter stands in for a missing picture: someone with no Pollis account,
+  // such as the author of a forwarded message (#1180). Omitted, the person glyph is drawn.
+  letter?: string;
 }
 
 const PRESENCE_COLORS: Record<PresenceStatus, string> = {
@@ -41,10 +45,12 @@ export const Avatar: React.FC<AvatarProps> = ({
   testId,
   variant = "list",
   presence,
+  letter,
 }) => {
   const { t } = useTranslation("common");
   const { data: blobUrl } = useAvatarBlobUrl(avatarKey ?? null);
   const resolvedAlt = alt ?? t("a11y.avatar");
+  const initial = letter?.trim() ? Array.from(letter.trim())[0].toLocaleUpperCase(activeLocale()) : null;
 
   const dim = `${size}px`;
   const isProfile = variant === "profile";
@@ -58,7 +64,8 @@ export const Avatar: React.FC<AvatarProps> = ({
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    background: "var(--c-surface, var(--c-bg))",
+    // A letter tile sits on the avatar step, like mobile's letter avatar.
+    background: initial ? "var(--c-surface-high)" : "var(--c-surface, var(--c-bg))",
     border: isProfile ? "3px solid var(--c-accent)" : "none",
     flexShrink: 0,
   };
@@ -96,11 +103,21 @@ export const Avatar: React.FC<AvatarProps> = ({
     </span>
   ) : (
     <span style={containerStyle} className={shapeClass} data-testid={testId} aria-label={resolvedAlt}>
-      <User
-        size={Math.round(size * 0.6)}
-        aria-hidden="true"
-        className="text-muted"
-      />
+      {initial ? (
+        <span
+          aria-hidden="true"
+          className="font-semibold text-dim select-none"
+          style={{ fontSize: Math.round(size * 0.42) }}
+        >
+          {initial}
+        </span>
+      ) : (
+        <User
+          size={Math.round(size * 0.6)}
+          aria-hidden="true"
+          className="text-muted"
+        />
+      )}
     </span>
   );
 

@@ -28,6 +28,7 @@ const PANE_PATHS = [
   "/group/bots",
   "/group/bot",
   "/group/add-bot",
+  "/group/discord",
 ] as const;
 
 export type PanePath = (typeof PANE_PATHS)[number];

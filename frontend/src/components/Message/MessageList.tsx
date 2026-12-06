@@ -40,6 +40,7 @@ import { arrowStep, isHorizontalArrow, isRtlElement } from "../../utils/directio
 import type { Message } from "../../types";
 import { collapseUndecryptable } from "../../utils/collapseUndecryptable";
 import { isNewMemberMessage, newMemberJoins } from "../../utils/newMember";
+import { continuesRun } from "../../utils/messageOrigin";
 import { EmptyState } from "../ui/EmptyState";
 import { KeyChangeNoticeRow } from "./KeyChangeNoticeRow";
 import { useKeyChangeNotices, type KeyChangeNotice } from "../../hooks/queries/useUserProfile";
@@ -933,13 +934,17 @@ export const MessageList: React.FC<MessageListProps> = observer(({
       );
     }
 
-    // A system line breaks a sender's group, like a day divider does.
+    // A system line breaks a sender's group, like a day divider does. Runs group by the author
+    // the row shows, so forwarded messages from two Discord authors never share a header (#1180).
     const isGroupStart =
       prev === null ||
       showDivider ||
       prev.kind !== "message" ||
-      prev.message.sender_id !== item.message.sender_id ||
-      item.ts - prev.ts > GROUP_GAP_MS;
+      !continuesRun(
+        { sender_id: prev.message.sender_id, origin: prev.message.origin, created_at: prev.ts },
+        { sender_id: item.message.sender_id, origin: item.message.origin, created_at: item.ts },
+        GROUP_GAP_MS,
+      );
 
     const { message } = item;
     const rendered = blockedIds.has(message.sender_id) ? (
@@ -971,12 +976,11 @@ export const MessageList: React.FC<MessageListProps> = observer(({
             ? getAuthorUsername(message.sender_id, message)
             : t("list.unknownAuthor")
         }
-        isAuthorAdmin={adminUserIds?.has(message.sender_id) ?? false}
-        isAuthorNew={isNewMemberMessage(
-          newMemberJoinMs,
-          message.sender_id,
-          toMs(message.created_at),
-        )}
+        isAuthorAdmin={!message.origin && (adminUserIds?.has(message.sender_id) ?? false)}
+        isAuthorNew={
+          !message.origin &&
+          isNewMemberMessage(newMemberJoinMs, message.sender_id, toMs(message.created_at))
+        }
         canModerate={viewerIsAdmin}
         isGroupStart={isGroupStart}
         onReply={onReply}

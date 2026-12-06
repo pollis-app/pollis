@@ -92,6 +92,36 @@ Queue an edit or deletion of a message **your bot sent**. Same rules as `reply`,
 
 There is no way to delete other people's messages, remove members or change roles. Bots never moderate.
 
+### `post-forwarded(channel, text, origin)` · `edit-forwarded(channel, source-message-id, text)` · `delete-forwarded(channel, source-message-id)`
+
+For an App that forwards messages from another platform (Discord today). `post-forwarded` posts `text` like `post`, with an `origin`: who wrote it there, when, and the message's id there. Members' apps show the message as written by that author, marked with the platform and "via" your bot; an app that predates origins shows it as your bot's. The origin travels inside the encrypted message like the text.
+
+```wit
+record origin {
+    source: string,            // "discord"
+    author-id: string,         // the author's id there: 1 to 32 digits
+    author-name: string,       // display name at the time: 1 to 100 characters
+    author-username: option<string>,
+    author-is-bot: bool,
+    message-id: string,        // the message's id there: 1 to 32 digits
+    sent-at: u64,              // Unix milliseconds
+    edited-at: option<u64>,
+    reply-to: option<string>,  // the id there of the message it answered
+}
+```
+
+When `reply-to` names a message your bot forwarded too, members' apps show the new one as a reply to it. `edit-forwarded` and `delete-forwarded` act on the message your bot forwarded from `source-message-id` (an `origin.message-id`) into `channel`; the runtime finds it in the bot's own history. An edit keeps the origin. They never reach anyone else's messages. `channel` is a granted channel's id or name, as for `post`.
+
+| Refusal | When |
+|---|---|
+| ``"`post-forwarded` refused: not in `actions`"`` | `post` is not granted (`edit-forwarded` needs `edit_own`, `delete-forwarded` needs `delete_own`) |
+| ``"`post-forwarded` to `<channel>` refused: not in `read.channels`"`` | the channel is not granted |
+| ``"`post-forwarded` refused: text exceeds 16384 bytes"`` | text too long |
+| ``"`post-forwarded` refused: origin `source` must be one of: discord"`` | an unknown source; likewise ``origin `author-id` must be 1 to 32 digits``, ``origin `author-name` is empty``, ``origin `author-name` is longer than 100 characters`` and the other fields |
+| ``"`edit-forwarded` refused: `source-message-id` must be 1 to 32 digits"`` | not an id (also `delete-forwarded`) |
+
+Applied by the runtime, after the job: if your bot forwarded no such message into that channel (or it was deleted), the action is refused with ``"`edit-forwarded` of `<id>` in `<channel>` refused: this bot forwarded no such message (or it was deleted)"`` and not retried.
+
 ### `query-messages(filter) -> result<list<message>, string>`
 
 ```

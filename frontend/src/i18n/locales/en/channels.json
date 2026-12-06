@@ -24,7 +24,8 @@
     "leave": "Leave group",
     "joinVoiceChat": "Join voice chat",
     "inCall_one": "{{count}} in call",
-    "inCall_other": "{{count}} in call"
+    "inCall_other": "{{count}} in call",
+    "discord": "Bring in a Discord server"
   },
   "channel": {
     "fallbackTitle": "Channel",
@@ -516,5 +517,80 @@
     "renameFailed": "Couldn't rename the category.",
     "deleteFailed": "Couldn't delete the category.",
     "moveFailed": "Couldn't move it. The list is back as it was."
+  },
+  "discord": {
+    "pageTitle": "Bring in a Discord server — {{group}}",
+    "rowSub": "Forward a Discord server's messages into this group",
+    "adminOnly": "Only this group's admins can bring in a Discord server.",
+    "loadFailed": "Couldn't check the Discord bridge.",
+    "learnMore": "How Discord forwarding works",
+    "channelName": "#{{name}}",
+    "startOver": "Start over",
+    "startingOver": "Starting over…",
+    "resetFailed": "Couldn't start over.",
+    "noBot": {
+      "lead": "Discord forwarding runs as a Pollis App that this group runs itself, on a machine one of its admins controls. Add the Discord bridge App as a bot first, then come back here.",
+      "addBot": "Add a bot"
+    },
+    "start": {
+      "leadTitle": "Add the bridge to your Discord server",
+      "lead": "Pollis asks the bridge bot for a link to Discord's \"Add to server\" page. Only this device can finish the setup it starts.",
+      "channelLabel": "Send the setup command in",
+      "noChannels": "The bridge bot can't read any channel yet. Allow it one on its page, then come back.",
+      "openBot": "Open the bridge bot",
+      "submit": "Add to server",
+      "submitting": "Asking the bridge bot…",
+      "failed": "Couldn't send the setup command."
+    },
+    "waiting": {
+      "leadTitle": "Asking the bridge bot…",
+      "lead": "The bridge bot answers in {{channel}} the next time it runs, usually within a minute. This page moves on when it does."
+    },
+    "authorize": {
+      "leadTitle": "Add the bot on Discord",
+      "lead": "Discord's page opens in your browser. Choose your server there. Only servers where you have Manage Server are listed.",
+      "openAgain": "Open Discord again",
+      "done": "I've added it"
+    },
+    "preview": {
+      "waitingTitle": "Waiting for Discord…",
+      "waitingLead": "Finish adding the bot on Discord's page, then check again.",
+      "checkAgain": "Check again",
+      "checking": "Checking…",
+      "failed": "Couldn't load the Discord server.",
+      "channelsLead": "Choose the channels to forward. Each one goes to the Pollis channel with the same name and category, which is created if it doesn't exist.",
+      "noCategory": "No category",
+      "newChannel": "New channel",
+      "privateWarning": "Private on Discord. Every member of this Pollis group will see it.",
+      "noChannels": "The bot can't read any text channels on this server.",
+      "historyLabel": "History",
+      "historyAll": "All history",
+      "historySince": "From a date",
+      "historyNone": "Only new messages",
+      "dateLabel": "Bring in messages from",
+      "visibility": "Messages brought in from Discord are posted by the bridge bot. Like any Pollis message, people who join the group later won't see them unless someone copies history to them.",
+      "speed": "Backfill runs at about 24 messages a minute (about 34,000 a day).",
+      "submit": "Start forwarding",
+      "saveChanges": "Save changes",
+      "submitting": "Starting…",
+      "saving": "Saving…",
+      "applyFailed": "Couldn't start forwarding.",
+      "failure": "Couldn't create {{name}}: {{error}}"
+    },
+    "configured": {
+      "leadTitle": "Forwarding {{name}}",
+      "lead": "New Discord messages appear here within about a minute.",
+      "channelsHeading": "Forwarded channels",
+      "historyAll": "History: all of it",
+      "historySince": "History: from {{date}}",
+      "historyNone": "History: only new messages",
+      "change": "Change channels",
+      "stop": "Stop forwarding",
+      "stopQuestion": "Stop forwarding {{name}}?",
+      "stopConsequence": "The bot leaves the Discord server and no new messages come in. Messages already brought in stay.",
+      "stopConfirm": "Tap again to stop forwarding {{name}}",
+      "stopping": "Stopping…",
+      "stopFailed": "Couldn't stop forwarding."
+    }
   }
 }

@@ -286,6 +286,7 @@ async fn enqueue_targets(
             draft,
             None,
             None,
+            None,
             state,
         )
         .await;

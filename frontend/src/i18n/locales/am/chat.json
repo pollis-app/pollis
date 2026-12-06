@@ -145,6 +145,12 @@
     "loadDescription": "ሚዲያ ከ{{url}} ጫን። ይህ ያንን ጣቢያ በቀጥታ ያገናኛል፤ የIP አድራሻዎንም ለጣቢያው ይገልጣል።",
     "openLabel": "{{url}}ን ክፈት"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "በ{{bot}} ከDiscord የተላለፈ · {{time}}",
+    "handle": "@{{username}} በDiscord"
+  },
   "linkPreview": {
     "loading": "ቅድመ እይታ በመጫን ላይ…",
     "remove": "የአገናኝ ቅድመ እይታን አስወግድ"

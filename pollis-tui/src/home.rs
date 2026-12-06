@@ -623,6 +623,7 @@ mod tests {
             send_state: None,
             edit_state: None,
             link_preview: None,
+            origin: None,
         }
     }
 

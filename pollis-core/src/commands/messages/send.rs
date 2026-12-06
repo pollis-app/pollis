@@ -96,6 +96,7 @@ pub async fn send_message_with_preview(
         link_preview.as_ref(),
         reply_to_id,
         thread_id,
+        None,
         state,
     )
     .await;
@@ -103,7 +104,16 @@ pub async fn send_message_with_preview(
     if let Some(draft) = &link_preview {
         crate::commands::link_preview::release_draft(draft);
     }
-    let id = match queued? {
+    deliver_enqueued(queued?, sender_username, state).await
+}
+
+/// Deliver what [`enqueue_message`] stored, or answer the earlier delivery.
+async fn deliver_enqueued(
+    queued: EnqueueOutcome,
+    sender_username: Option<String>,
+    state: &Arc<AppState>,
+) -> Result<Message> {
+    let id = match queued {
         EnqueueOutcome::Unsent(id) => id,
         EnqueueOutcome::AlreadySent(message) => return Ok(message),
     };
@@ -112,6 +122,40 @@ pub async fn send_message_with_preview(
         return Err(test_hooks::simulated_crash());
     }
     super::outbox::deliver(state, &id, sender_username).await
+}
+
+/// Send a message a bot forwards from outside Pollis (#1180), carrying its
+/// [`MessageOrigin`](super::MessageOrigin): who wrote it there, and when.
+///
+/// The durable outbox path of every send (#1335): the origin is stored on the
+/// outbox row, so a retry re-sends it, and travels as the `0xFA` trailer. A
+/// client that predates origins shows the text as the sender's. Refused before
+/// anything is stored when the origin is not valid.
+pub async fn send_message_with_origin(
+    message_id: Option<String>,
+    conversation_id: String,
+    sender_id: String,
+    content: String,
+    origin: super::MessageOrigin,
+    state: &Arc<AppState>,
+) -> Result<Message> {
+    origin
+        .validate()
+        .map_err(|e| crate::error::Error::Other(anyhow::anyhow!("{e}")))?;
+    let queued = enqueue_message(
+        message_id,
+        conversation_id,
+        sender_id,
+        content,
+        Vec::new(),
+        None,
+        None,
+        None,
+        Some(&origin),
+        state,
+    )
+    .await?;
+    deliver_enqueued(queued, None, state).await
 }
 
 /// What [`enqueue_message`] left in the outbox.
@@ -136,6 +180,8 @@ pub(crate) async fn enqueue_message(
     link_preview: Option<&crate::commands::link_preview::LinkPreviewDraft>,
     reply_to_id: Option<String>,
     thread_id: Option<String>,
+    // A forwarded message's origin (#1180), already validated.
+    origin: Option<&super::MessageOrigin>,
     state: &Arc<AppState>,
 ) -> Result<EnqueueOutcome> {
     let outgoing = link_preview.and_then(|draft| crate::commands::link_preview::outgoing(draft, &content));
@@ -154,6 +200,7 @@ pub(crate) async fn enqueue_message(
         link_preview: outgoing
             .as_ref()
             .map(|o| crate::commands::link_preview::wire::to_stored(&o.preview)),
+        origin: origin.map(super::MessageOrigin::to_json),
     };
     // Also before the first await: iOS gives the app background time to finish this send
     // before it is suspended (`notify::lock::suspend::enter`), so the user may leave the app
@@ -177,18 +224,32 @@ pub(crate) async fn enqueue_message(
 }
 
 /// The plaintext a message is sealed as: text padded to a size bucket (#331)
-/// with its thread (#825) and link-preview (#1987) trailers. An attachment
-/// envelope with neither trailer stays unpadded, as it always has.
+/// with its thread (#825), link-preview (#1987) and origin (#1180) trailers.
+/// An attachment envelope with no trailer stays unpadded, as it always has.
 pub(super) fn frame_plaintext(
     content: &str,
     thread_id: Option<&str>,
     preview: Option<&crate::commands::link_preview::LinkPreview>,
+    // The stored origin JSON; sent only when it is (still) a valid origin.
+    origin: Option<&str>,
 ) -> Vec<u8> {
     let trailer = preview.map(crate::commands::link_preview::wire::encode);
-    if thread_id.is_none() && trailer.is_none() && super::edit_delete::is_attachment_content(content) {
+    let origin = origin
+        .and_then(|json| super::MessageOrigin::from_json(json.as_bytes()))
+        .map(|o| o.to_json());
+    if thread_id.is_none()
+        && trailer.is_none()
+        && origin.is_none()
+        && super::edit_delete::is_attachment_content(content)
+    {
         return content.as_bytes().to_vec();
     }
-    super::framing::pad_with_trailers(content.as_bytes(), thread_id, trailer.as_deref())
+    super::framing::pad_with_trailers(
+        content.as_bytes(),
+        thread_id,
+        trailer.as_deref(),
+        origin.as_deref().map(str::as_bytes),
+    )
 }
 
 /// Deliver one queued message (the outbox already holds the local row).
@@ -210,6 +271,7 @@ pub(super) async fn deliver_queued(
         thread_id,
         sent_at,
         link_preview,
+        origin,
     } = queued.clone();
     state.check_not_outdated()?;
 
@@ -259,7 +321,7 @@ pub(super) async fn deliver_queued(
     let preview = link_preview
         .as_deref()
         .and_then(|json| crate::commands::link_preview::wire::from_stored(json, &content));
-    let plaintext = frame_plaintext(&content, thread_id.as_deref(), preview.as_ref());
+    let plaintext = frame_plaintext(&content, thread_id.as_deref(), preview.as_ref(), origin.as_deref());
 
     // #1079: serialize behind any committer on this device before sealing — see
     // `seal::seal_under_lock`; released before the post's own catch-up can want it.

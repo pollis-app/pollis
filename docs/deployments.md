@@ -304,6 +304,19 @@ stop someone moving the tag that fires it.
 - **Privacy:** the DS configs' `observability.enabled: false` + `logpush: false` cover it; the module logs nothing and reads no client-identifying header, and never passes through the DO's client-IP bucketing (it reads no IP at all) — `pollis-delivery/worker-tests/updates-no-client-ip.test.ts`, alongside `tests/no_client_ip_exposure.rs` for the rest of the Worker. Same rule as the DS (`docs/metadata-retention-policy.md` §3).
 - **Tests:** `node --test pollis-delivery/worker-tests/*.test.ts` (in `mobile-core-check.yml`'s cheap job) + `mobile/tests/ota-worker.test.ts` (sign → serve → verify end to end; the pipeline, prod config and workflow agree on bucket, prefix and URL).
 
+### Discord relay — `discord-relay.pollis.com` (`pollis-discord-relay/`, #1180)
+
+A Cloudflare Worker with four SQLite-backed Durable Objects (`Installation`, `Guild`, `DiscordApi`, `Gateway`), separate from the DS: own configs (`wrangler.dev.jsonc` = `pollis-discord-relay-dev` on `discord-relay-dev.pollis.com`; `wrangler.prod.jsonc` = `pollis-discord-relay` on `discord-relay.pollis.com`), no Turso or R2 binding, Workers Logs and Logpush off, no client IP or header recorded. It holds the official Discord application's bot token and OAuth secret, passes Discord reads to the group-run Discord bridge App, and never sees Pollis content. A cron (`*/5 * * * *`) keeps the Gateway connection up. **Not deployed yet and no workflow**; first deploy needs Dan's approval of the plan and cost. By hand:
+
+1. Dan creates the Discord application for the environment: bot permissions `66560` (View Channels + Read Message History), Message Content intent on, Server Members off, Public Bot on, Requires OAuth2 Code Grant on, redirect URL `https://discord-relay[-dev].pollis.com/oauth/callback`.
+2. Doppler: the bot token and client secret, synced into the account Secrets Store as `DISCORD_RELAY_DEV_BOT_TOKEN` / `DISCORD_RELAY_DEV_CLIENT_SECRET` (`_PROD_` for prod).
+3. Replace `__DISCORD_CLIENT_ID__` in the config with the application id (public).
+4. `cd pollis-discord-relay && pnpm typecheck && pnpm test && pnpm deploy:dev`; the first deploy applies migration `v1` and attaches the custom domain.
+5. Verify: `GET https://discord-relay-dev.pollis.com/v1/health` answers 200 (until it does, the apps hide "Bring in a Discord server"), `POST …/v1/installations` answers 201, and the Gateway object reports phase `ready`.
+6. Prod: the same with the prod application and `pnpm deploy:prod`.
+
+Rollback: `wrangler rollback -c <config>`. Never delete the Durable Object classes: that drops every link. Tests: `cd pollis-discord-relay && pnpm test` (mocked Discord, offline).
+
 ### Transparency log — Key Transparency read API
 - **From:** `verifiable-log*` (built + signed in CI, served as **static files** — no server on the trust path)
 - **Pipeline:** `.github/workflows/transparency-publish.yml` — **daily cron** (06:47 UTC). Rebuilds the commit-log + account-key trees from the DB and the **binaries** tenant tree (#453) from the accumulating BinaryRecord JSON on R2 that `desktop-release.yml`'s `attest-and-log` job appends to at release time; signs STHs in CI, syncs to R2, self-audits + tripwire. The binaries tree is live at `https://verify.pollis.com/v1/binaries/sth/latest.json`, with per-tag reports under `verify/release/<tag>` (verifiable via `pollis-verify release`).

@@ -145,6 +145,12 @@
     "loadDescription": "Pakia midia kutoka {{url}}. Hii inawasiliana na tovuti hiyo moja kwa moja na kuifichulia anwani yako ya IP.",
     "openLabel": "Fungua {{url}}"
   },
+  "forwarded": {
+    "badge": "Discord",
+    "badgeTerminal": "[discord]",
+    "via": "Imesambazwa kutoka Discord na {{bot}} · {{time}}",
+    "handle": "@{{username}} kwenye Discord"
+  },
   "linkPreview": {
     "loading": "Inapakia onyesho la kukagua…",
     "remove": "Ondoa onyesho la kukagua kiungo"

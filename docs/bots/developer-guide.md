@@ -234,6 +234,8 @@ Every call returns a promise. A call your manifest (or the admin) does not allow
 | `ctx.react(message, emoji)` | React to a message | `"react"` |
 | `ctx.editOwn(message, text)` | Edit a message your bot sent | `"edit_own"` |
 | `ctx.deleteOwn(message)` | Delete a message your bot sent | `"delete_own"` |
+| `ctx.forward(channel, text, origin)` | Post a message written on another platform, shown as its author's (see below) | `"post"` |
+| `ctx.editForwarded(channel, sourceMessageId, text)` · `ctx.deleteForwarded(channel, sourceMessageId)` | Edit or delete what your bot forwarded, found by the source's message id | `"edit_own"` · `"delete_own"` |
 | `ctx.messages({ channel?, since?, until?, limit? })` | Messages from granted channels, at most `read.history` days old (see below) | `read.channels` |
 | `ctx.state.get/getText/getJSON(key)` | Read your App's saved state | `state.quota` above 0 |
 | `ctx.state.set/setJSON(key, value)`, `ctx.state.delete(key)` | Change it | `state.quota` above 0 |
@@ -265,6 +267,24 @@ It reaches only `https://` URLs on hosts listed in `egress`, exactly (`api.linea
 const count = ((await ctx.state.getJSON<number>("count")) ?? 0) + 1;
 await ctx.state.setJSON("count", count);
 ```
+
+**Forwarding from another platform.** A bridge App (Discord today) posts with `ctx.forward`, giving the original author and message as an `origin`. Members see the message as written by that author, marked with the platform and "via" your bot; the origin is encrypted with the text. A reply on the other platform becomes a reply in Pollis when the message it answered was forwarded too, and `editForwarded` / `deleteForwarded` find a forwarded message by `origin.messageId`, so the App does not have to remember Pollis ids.
+
+```ts
+await ctx.forward(channelId, msg.content, {
+  source: "discord",
+  authorId: msg.author.id,
+  authorName: msg.author.global_name ?? msg.author.username,
+  authorUsername: msg.author.username,
+  authorIsBot: msg.author.bot ?? false,
+  messageId: msg.id,
+  sentAt: Date.parse(msg.timestamp),
+  editedAt: null,
+  replyTo: msg.message_reference?.message_id ?? null,
+});
+```
+
+In tests, `result.forwards` lists them, and `result.actions` has `forward`, `editForwarded` and `deleteForwarded` entries. The Rust SDK has the same calls (`ctx.forward`, `ctx.edit_forwarded`, `ctx.delete_forwarded`, `pollis_app::Origin`). The rules on each field are in the [App reference](app-reference.md#post-forwardedchannel-text-origin--edit-forwardedchannel-source-message-id-text--delete-forwardedchannel-source-message-id).
 
 **Handling a refusal** is ordinary error handling:
 
@@ -519,6 +539,8 @@ pollis_app::app! {
 | `await ctx.react(message, emoji)` | `ctx.react(&message, emoji)?` |
 | `await ctx.editOwn(message, text)` | `ctx.edit_own(&message, text)?` |
 | `await ctx.deleteOwn(message)` | `ctx.delete_own(&message)?` |
+| `await ctx.forward(channelId, text, origin)` | `ctx.forward(&channel_id, text, &origin)?` |
+| `await ctx.editForwarded(channelId, sourceId, text)`, `deleteForwarded(channelId, sourceId)` | `ctx.edit_forwarded(&channel_id, source_id, text)?`, `delete_forwarded` |
 | `await ctx.messages({ limit: 10 })` | `ctx.messages(MessageQuery { limit: Some(10), ..Default::default() })?` |
 | `await ctx.state.getJSON<number>("n")` | `ctx.state.get_json::<u64>("n")?` (an `Option`) |
 | `await ctx.state.setJSON("n", 1)` | `ctx.state.set_json("n", &1)?` |

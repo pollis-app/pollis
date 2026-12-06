@@ -53,7 +53,11 @@
     "botInactive": "このボットはこのグループで有効になっていません。",
     "imageEmpty": "その画像ファイルは空です。",
     "imageTooLarge": "その画像は大きすぎます。",
-    "imageUnreadable": "その画像を読み込めませんでした。PNG、JPEG、GIF、WebP のファイルをお試しください。"
+    "imageUnreadable": "その画像を読み込めませんでした。PNG、JPEG、GIF、WebP のファイルをお試しください。",
+    "discordBridgeNoBot": "このグループには Discord ブリッジボットがありません。",
+    "discordRelayUnreachable": "Pollis の Discord リレーに接続できませんでした。しばらくしてからもう一度お試しください。",
+    "discordLinkExpired": "Discord のリンクの有効期限が切れました。最初からやり直して、新しいリンクを取得してください。",
+    "discordLinkNotFound": "このデバイスからの Discord リンクはありません。最初からやり直してください。"
   },
   "server": {
     "invalidCode": "コードが正しくありません。確認してもう一度お試しください。",

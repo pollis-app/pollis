@@ -11,6 +11,7 @@ pub(crate) mod ingest_guard;
 pub mod news;
 pub(crate) mod loss;
 pub(crate) mod owed_cursor;
+mod origin;
 mod outbox;
 pub(crate) mod pending_change;
 pub mod persisted;
@@ -138,7 +139,8 @@ pub use types::{
     SearchCorpus, SearchCursor, SearchPage, SearchResult, SearchSnippet, SearchSort, ThreadSummary,
 };
 
-pub use send::{send_message, send_message_with_id, send_message_with_preview};
+pub use send::{send_message, send_message_with_id, send_message_with_origin, send_message_with_preview};
+pub use origin::{find_forwarded_message, MessageOrigin, OriginError};
 pub use send::test_hooks;
 pub(crate) use send::{direct_mentions, Mentions};
 pub(crate) use send::{enqueue_message, EnqueueOutcome};

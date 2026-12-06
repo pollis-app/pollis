@@ -40,7 +40,7 @@ pub use context::{Context, FetchHeaders, FetchInit, FetchResponse, Logger, Messa
 pub use error::{Error, Result};
 pub use manifest::{Action, CommandSpec, EventKind, Manifest, ScheduleSpec, Trigger};
 pub use types::{
-    Attachment, Author, Command, Message, MessageRef, Request, Schedule, Webhook,
+    Attachment, Author, Command, Message, MessageRef, Origin, Request, Schedule, Webhook,
 };
 
 // The generated `http-request`-sized host calls take more arguments than clippy likes.

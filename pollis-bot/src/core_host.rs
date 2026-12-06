@@ -20,7 +20,10 @@ use anyhow::{anyhow, Context, Result};
 use async_trait::async_trait;
 use pollis_core::commands::bots::{self, BotSession, PairingOutcome};
 use pollis_core::commands::groups::list_group_channels;
-use pollis_core::commands::messages::{get_channel_messages, read_messages_after, send_message_with_id, MessageCursor};
+use pollis_core::commands::messages::{
+    find_forwarded_message, get_channel_messages, read_messages_after, send_message_with_id, send_message_with_origin,
+    MessageCursor,
+};
 use pollis_core::config::Config;
 use pollis_core::keystore::Keystore;
 use pollis_core::state::AppState;
@@ -540,6 +543,17 @@ impl InstallationCore for CoreInstallation {
                 pollis_core::commands::messages::delete_message(target.clone(), user, &state).await,
                 wake::deleted_message_payload(Some(&channel_id), None, &target),
             ),
+            // #1180: the same durable send as a post, under the same deterministic id.
+            CheckedAction::Forward { channel_id, text, origin } => (
+                send_message_with_origin(Some(message_id.to_string()), channel_id.clone(), user, text, origin, &state)
+                    .await
+                    .map(|_| ()),
+                wake::new_message_payload(Some(&channel_id), None),
+            ),
+            // The job loop resolves these to EditOwn / DeleteOwn first (`job::resolve_forwarded`).
+            other @ (CheckedAction::EditForwarded { .. } | CheckedAction::DeleteForwarded { .. }) => {
+                return Err(CoreError(format!("{other:?} reached the core unresolved")));
+            }
         };
         if let Err(e) = result {
             // #2394: the DS holds the bot to its approved grant too. Its refusal is final.
@@ -555,6 +569,18 @@ impl InstallationCore for CoreInstallation {
             crate::log::info(&crate::log::scope(&self.session.bot_user_id), format!("could not wake the group's members: {e}"));
         }
         Ok(Ok(()))
+    }
+
+    async fn find_forwarded(&self, channel_id: &str, source_message_id: &str) -> Result<Option<String>, CoreError> {
+        let state = self.state().await?;
+        find_forwarded_message(
+            channel_id.to_string(),
+            source_message_id.to_string(),
+            self.session.bot_user_id.clone(),
+            &state,
+        )
+        .await
+        .map_err(core_err)
     }
 
     async fn state_read(&self, key: &str) -> Result<(StateValue, u64), CoreError> {
