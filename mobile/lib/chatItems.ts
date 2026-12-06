@@ -5,6 +5,7 @@ import type { Message } from "../hooks/queries/useMessages";
 import type { KeyChangeNotice } from "../hooks/queries/useSafety";
 import { collapseUndecryptable } from "./collapseUndecryptable.ts";
 import { placeKeyChangeNotices } from "./keyChangeTimeline.ts";
+import { continuesRun } from "./messageOrigin.ts";
 
 export type ChatListItem =
   | { type: "sep"; key: string; label: string }
@@ -90,12 +91,10 @@ export function buildChatItems(
       lastKey = k;
       prev = null;
     }
-    // Discord-style grouping; a reply always starts its own group.
+    // Discord-style grouping; a reply always starts its own group. Runs group by the author the
+    // row shows, so forwarded messages from two Discord authors never share a header (#1180).
     const continued =
-      prev !== null &&
-      !m.reply_to_id &&
-      prev.sender_id === m.sender_id &&
-      m.created_at - prev.created_at < GROUP_WINDOW_MS;
+      prev !== null && !m.reply_to_id && continuesRun(prev, m, GROUP_WINDOW_MS);
     out.push(messageItem(m, continued));
     prev = m;
   }

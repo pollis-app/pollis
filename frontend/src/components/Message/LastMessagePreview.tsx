@@ -5,6 +5,7 @@ import type { Message } from "../../types";
 import { useSkin } from "../../hooks/queries/usePreferences";
 import { aliasName, type AliasMap } from "../../utils/groupAlias";
 import { stripFormatting } from "../../../../design/messageFormat";
+import { forwardedAuthorName } from "../../utils/messageOrigin";
 
 interface LastMessagePreviewProps {
   // Handed down: the list batches every row's preview in one call (#874).
@@ -18,7 +19,11 @@ export const LastMessagePreview: React.FC<LastMessagePreviewProps> = ({ message,
   const { t } = useTranslation("chat");
   // Bracketed forms are Terminal's (#1965).
   const isTerminal = useSkin() === "terminal";
-  const sender = message ? aliasName(aliases, message.sender_id, message.sender_display_name || message.sender_username) : undefined;
+  // A forwarded message (#1180) is named by its source author, as its row names it.
+  const sender = message
+    ? (forwardedAuthorName(message) ??
+      aliasName(aliases, message.sender_id, message.sender_display_name || message.sender_username))
+    : undefined;
 
   // The words without the formatting markers (#2142).
   const plain = message?.content_decrypted ? stripFormatting(message.content_decrypted) : "";

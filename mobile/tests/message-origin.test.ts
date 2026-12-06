@@ -1,0 +1,96 @@
+/* Forwarded messages (#1180): desktop's messageOrigin.ts copied verbatim, and the chat list's
+ * grouping by the author a row shows. */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { buildChatItems } from "../lib/chatItems.ts";
+import { forwardedAuthorName, displayTime, type MessageOrigin } from "../lib/messageOrigin.ts";
+import { transformMessage } from "../hooks/queries/messageRows.ts";
+import type { RawChannelMessage } from "../hooks/queries/useMessages";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const read = (p: string) => readFileSync(join(here, p), "utf8");
+
+test("mobile/lib/messageOrigin.ts is desktop's messageOrigin.ts, byte for byte", () => {
+  assert.equal(
+    read("../lib/messageOrigin.ts"),
+    read("../../frontend/src/utils/messageOrigin.ts"),
+    "edit frontend/src/utils/messageOrigin.ts and copy it to mobile/lib/messageOrigin.ts",
+  );
+});
+
+const T0 = Date.UTC(2026, 11, 5, 12, 0, 0);
+const labels = { dayKey: () => "d", dayLabel: () => "Today" };
+
+function origin(authorId: string, name: string, sentAt: number): MessageOrigin {
+  return {
+    source: "discord",
+    author_id: authorId,
+    author_name: name,
+    author_username: null,
+    author_is_bot: false,
+    message_id: `d-${sentAt}`,
+    sent_at: sentAt,
+  };
+}
+
+function raw(i: number, extra: Partial<RawChannelMessage> = {}): RawChannelMessage {
+  return {
+    id: `01J${String(i).padStart(10, "0")}`,
+    conversation_id: "conv-1",
+    sender_id: "bot",
+    sender_username: "bridge",
+    content: `body ${i}`,
+    sent_at: new Date(T0 + i * 1000).toISOString(),
+    ...extra,
+  };
+}
+
+/** `continued` per message, oldest first. */
+function runs(rows: RawChannelMessage[]): boolean[] {
+  const newestFirst = rows.map(transformMessage).reverse();
+  return buildChatItems(newestFirst, [], false, labels)
+    .filter((i) => i.type === "msg")
+    .reverse()
+    .map((i) => (i.type === "msg" ? i.continued : false));
+}
+
+test("a forwarded row decodes its origin; an ordinary row has none", () => {
+  const fwd = transformMessage(raw(1, { origin: origin("1", "Alice", T0 - 5000) }));
+  assert.equal(forwardedAuthorName(fwd), "Alice");
+  assert.equal(displayTime(fwd), T0 - 5000);
+  const plain = transformMessage(raw(2));
+  assert.equal(plain.origin, null);
+  assert.equal(forwardedAuthorName(plain), null);
+  assert.equal(displayTime(plain), T0 + 2000);
+  // A malformed or unknown origin is ignored: the row stays the bot's own post.
+  assert.equal(transformMessage(raw(3, { origin: { source: "irc", author_id: "x" } })).origin, null);
+});
+
+test("the list groups by the author a row shows, not by the bot that posted it", () => {
+  assert.deepEqual(
+    runs([
+      raw(1, { origin: origin("1", "Alice", T0 + 1000) }),
+      raw(2, { origin: origin("1", "Alice", T0 + 2000) }),
+      raw(3, { origin: origin("2", "Bob", T0 + 3000) }),
+      raw(4, { origin: origin("1", "Alice", T0 + 4000) }),
+      // The bot's own message after a forwarded one starts its own run.
+      raw(5),
+      raw(6),
+    ]),
+    [false, true, false, false, false, true],
+  );
+});
+
+test("a forwarded run breaks when the source times are far apart", () => {
+  assert.deepEqual(
+    runs([
+      raw(1, { origin: origin("1", "Alice", T0 - 2 * 3600_000) }),
+      raw(2, { origin: origin("1", "Alice", T0 - 3600_000) }),
+    ]),
+    [false, false],
+  );
+});

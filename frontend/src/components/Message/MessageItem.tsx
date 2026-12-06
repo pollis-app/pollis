@@ -3,7 +3,7 @@ import React from "react";
 import { useRowT } from "../../i18n/useRowT";
 import { Reply, CornerUpLeft } from "lucide-react";
 import { ThreadReplyCount } from "./ThreadReplyCount";
-import { formatTimeOfDay, formatFullTimestamp, toMs } from "../../utils/format";
+import { formatTimeOfDay, formatFullTimestamp, formatShortDateTime, toMs } from "../../utils/format";
 import { observer } from "mobx-react-lite";
 import { MessageBody } from "./MessageBody";
 import { stripFormatting } from "../../../../design/messageFormat";
@@ -23,6 +23,9 @@ import { PressButton } from "../ui/PressButton";
 import { sentBeforeJoin } from "../../utils/replyQuote";
 import { aliasAvatar, aliasName } from "../../utils/groupAlias";
 import { BotBadge } from "../ui/BotBadge";
+import { NameTag } from "../ui/NameTag";
+import { Avatar } from "../ui/Avatar";
+import { displayAuthorKey, displayTime, forwardedAuthorName, shownOnOtherDay } from "../../utils/messageOrigin";
 
 interface MessageItemProps {
   message: Message;
@@ -97,8 +100,30 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
   // A failed one offers only Retry / Discard.
   const isUnsent = !!message.outbox_id || message.id.startsWith("pending-");
   const isFailed = message.status === "failed";
-  const displayName = aliasName(ctx.aliases, message.sender_id, authorUsername ?? t("message.unknownAuthor"));
-  const authorColorKey = senderColorKey(message);
+  // The Pollis account that posted it: for a forwarded message (#1180), the bridge bot.
+  const posterName = aliasName(ctx.aliases, message.sender_id, authorUsername ?? t("message.unknownAuthor"));
+  // A forwarded message is drawn as its source author (unclaimed), never as the bot or a member.
+  const origin = message.origin ?? null;
+  const displayName = origin ? origin.author_name : posterName;
+  // Forwarded authors are keyed on their source id, so each keeps one colour of their own.
+  const authorColorKey = origin ? displayAuthorKey(message) : senderColorKey(message);
+  // The time the row shows: when it was sent at its source, for a forwarded message.
+  const shownAt = origin ? displayTime(message) : toMs(message.created_at);
+  // A backfilled message sent on another day shows that date too: the day divider is the posting day.
+  const headerTime =
+    origin && shownOnOtherDay({ ...message, created_at: toMs(message.created_at) })
+      ? formatShortDateTime(new Date(shownAt).toISOString())
+      : formatTimeOfDay(shownAt);
+  // Hover text: the full time, then who forwarded it and when it reached Pollis, then the handle.
+  const timeTitle = origin
+    ? [
+        formatFullTimestamp(shownAt),
+        t("forwarded.via", { bot: posterName, time: formatFullTimestamp(toMs(message.created_at)) }),
+        origin.author_username ? t("forwarded.handle", { username: origin.author_username }) : null,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : formatFullTimestamp(shownAt);
   // One colour per name, the viewer's own included (#2146): the same per-user colour in the line,
   // the admin chip, reply previews, threads and pins.
   const authorColor = getUsernameColor(authorColorKey, isLightBg);
@@ -108,9 +133,20 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
 
   const replyTo = replyToMessage ?? null;
 
-  // A bot's messages carry the Bot badge (#1182).
-  const botBadge = ctx.botIds?.has(message.sender_id) ? (
-    <BotBadge groupName={ctx.groupName} data-testid="message-bot-badge" />
+  // A bot's messages carry the Bot badge (#1182). A forwarded message wears it only when its
+  // source author is a bot; the bridge bot that posted it is named in the hover text instead.
+  const botBadge = (origin ? origin.author_is_bot : ctx.botIds?.has(message.sender_id)) ? (
+    <BotBadge groupName={origin ? undefined : ctx.groupName} data-testid="message-bot-badge" />
+  ) : null;
+
+  // Where a forwarded message came from (#1180), beside the name.
+  const sourceBadge = origin ? (
+    <NameTag
+      data-testid="message-source-badge"
+      title={timeTitle}
+      label={t("forwarded.badge")}
+      terminalLabel={t("forwarded.badgeTerminal")}
+    />
   ) : null;
 
   // The "new" tag (#1506): Modern skin only.
@@ -124,11 +160,12 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
     </span>
   ) : null;
 
+  // The quote names the original as its row does: a forwarded original by its source author.
   const replyToAuthor = replyTo
-    ? aliasName(ctx.aliases, replyTo.sender_id, senderName(replyTo))
+    ? (forwardedAuthorName(replyTo) ?? aliasName(ctx.aliases, replyTo.sender_id, senderName(replyTo)))
     : null;
   const replyToAuthorColor = replyTo
-    ? getUsernameColor(senderColorKey(replyTo), isLightBg)
+    ? getUsernameColor(replyTo.origin ? displayAuthorKey(replyTo) : senderColorKey(replyTo), isLightBg)
     : null;
 
   // Every message is encrypted, so a quote says what happened: the original was deleted, could
@@ -182,7 +219,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
   // After the text in both skins: the edited mark, then a failed send's actions.
   const bodyTail = (
     <>
-      {message.edited_at && !isDeleted && (
+      {(message.edited_at || origin?.edited_at) && !isDeleted && (
         <span
           className="ms-1 text-secondary text-muted"
           data-testid={message.edit_unsent ? "message-edit-unsent" : undefined}
@@ -235,19 +272,24 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
       >
         <div className="flex justify-center pt-0.5 select-none">
           {isGroupStart ? (
-            <MessageAvatar
-              userId={message.sender_id}
-              username={displayName}
-              aliasKey={aliasAvatar(ctx.aliases, message.sender_id, null)}
-              size={36}
-            />
+            origin ? (
+              // No Pollis account stands behind it: a neutral letter tile, never the bot's picture.
+              <Avatar letter={displayName} alt={displayName} size={36} testId="message-source-avatar" />
+            ) : (
+              <MessageAvatar
+                userId={message.sender_id}
+                username={displayName}
+                aliasKey={aliasAvatar(ctx.aliases, message.sender_id, null)}
+                size={36}
+              />
+            )
           ) : (
             <bdi
               dir="ltr"
-              title={formatFullTimestamp(toMs(message.created_at))}
+              title={timeTitle}
               className="font-machine text-meta tabular-nums whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity text-muted"
             >
-              {formatTimeOfDay(toMs(message.created_at))}
+              {formatTimeOfDay(shownAt)}
             </bdi>
           )}
         </div>
@@ -289,20 +331,22 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
             <div className="flex items-baseline gap-2 min-w-0">
               <bdi
                 data-testid="message-author"
+                title={origin ? timeTitle : undefined}
                 className={`text-body font-semibold flex-shrink-0 ${nameClass}`}
                 style={nameStyle}
               >
                 {displayName}
               </bdi>
+              {sourceBadge}
               {botBadge}
               {newTag}
               <bdi
                 data-testid="message-timestamp"
                 dir="ltr"
-                title={formatFullTimestamp(toMs(message.created_at))}
+                title={timeTitle}
                 className="font-machine text-meta tabular-nums select-none flex-shrink-0 text-muted"
               >
-                {formatTimeOfDay(toMs(message.created_at))}
+                {headerTime}
               </bdi>
             </div>
           )}
@@ -389,11 +433,11 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
         <bdi
           data-testid="message-timestamp"
           dir="ltr"
-          title={formatFullTimestamp(toMs(message.created_at))}
+          title={timeTitle}
           className="flex-shrink-0 text-secondary font-mono tabular-nums select-none w-20 text-muted"
           style={{ lineHeight: "1.5rem" }}
         >
-          {formatTimeOfDay(toMs(message.created_at))}
+          {formatTimeOfDay(shownAt)}
         </bdi>
 
         {/* One line from the name on (#2130): name, ":" and text flow inline, and wrapped text
@@ -406,6 +450,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
           >
             <bdi
               data-testid="message-author"
+              title={origin ? timeTitle : undefined}
               className={`font-semibold ${isAuthorAdmin ? `${adminChipClass} px-1 rounded-chip` : ""}`}
               style={isAuthorAdmin ? adminChipStyle : { color: authorColor }}
             >
@@ -413,6 +458,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
             </bdi>
             {/* Spacing sits on these spans, not on the name: a `<bdi>` resolves `me-*` in the
                 name's own direction, which pushes a Latin name off a right-to-left line's edge. */}
+            {sourceBadge && <span className="ms-1 align-middle">{sourceBadge}</span>}
             {botBadge && <span className="ms-1 align-middle">{botBadge}</span>}
             {/* Selectable, so a copied line reads "name: text". A picture with no caption gets
                 none: there is no text for it to introduce. */}

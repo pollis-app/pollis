@@ -44,6 +44,7 @@ import { optimisticLinkPreview } from "../../lib/messageContent";
 import { flattenRows, shareMessagePagesById, transformMessage } from "./messageRows";
 import { createSingleFlight } from "../../lib/singleFlight";
 import { stripFormatting } from "../../../design/messageFormat.ts";
+import type { MessageOrigin } from "../../lib/messageOrigin";
 
 export type ConversationKind = "channel" | "dm";
 
@@ -70,6 +71,8 @@ export interface RawChannelMessage {
   edit_state?: SendState;
   /** The sender's link preview (#1987), from the message's own trailer. */
   link_preview?: LinkPreviewWire | null;
+  /** A forwarded message's source author (#1180), from its origin trailer; read by `originFromWire`. */
+  origin?: unknown;
 }
 
 interface OutboxReport {
@@ -123,6 +126,8 @@ export interface Message {
   retryable?: boolean;
   /** The sender's link preview (#1987); drawn only for a link in the body (`lib/linkPreview.ts`). */
   link_preview?: MessageLinkPreview | null;
+  /** A forwarded message (#1180): drawn as its source author, never as the bot that posted it. */
+  origin?: MessageOrigin | null;
 }
 
 export interface DecodedPage {

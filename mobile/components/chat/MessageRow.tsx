@@ -39,6 +39,7 @@ import type { UnsentReason } from "../../hooks/queries/pendingMessages";
 import type { Reaction } from "../../hooks/queries/useReactions";
 import type { MessageReceipts } from "../../hooks/queries/useReceipts";
 import type { MessageAttachment, MessageLinkPreview as LinkPreview } from "../../types";
+import type { MessageOrigin } from "../../lib/messageOrigin";
 
 // Avatar column (40) + gap (12), so continued bodies line up.
 const AVATAR = 40;
@@ -95,9 +96,10 @@ export function MessageRow({
   onPressReplyQuote,
   highlighted = false,
   continued = false,
-  isNew = false,
-  isBot = false,
+  isNew: isNewProp = false,
+  isBot: isBotProp = false,
   botGroup,
+  origin = null,
   testID,
   messageId,
   entering,
@@ -163,12 +165,18 @@ export function MessageRow({
   // The sender is a bot (#1182): the Bot badge, and "managed by the admins of <botGroup>" spoken.
   isBot?: boolean;
   botGroup?: string;
+  // A forwarded message (#1180): drawn as its source author (`name`, `time` say who and when),
+  // with a letter avatar and the source's tag, never as the bot that posted it or a member.
+  origin?: MessageOrigin | null;
   testID?: string;
   messageId?: string;
   /** A live arrival at the bottom of the log rises in (#2125); read only when the row mounts. */
   entering?: ComponentProps<typeof Animated.View>["entering"];
 }) {
   const { t } = useTranslation("chat");
+  // A forwarded author is no Pollis member: no "new" tag, and the Bot badge only for a source bot.
+  const isNew = origin ? false : isNewProp;
+  const isBot = origin ? origin.author_is_bot : isBotProp;
   // #2141: render counts and the commit that shows an action (perf builds only).
   perfRowRender();
   useLayoutEffect(() => {
@@ -252,7 +260,7 @@ export function MessageRow({
     ...(failed && onRetry ? [{ name: "retrySend", label: t("outbox.retryLabel") }] : []),
     ...(failed && onDiscard ? [{ name: "discardSend", label: t("outbox.discardLabel") }] : []),
     ...(onPressReplyQuote ? [{ name: "openReply", label: t("replyBar.scrollToMessage") }] : []),
-    ...(onPressAvatar ? [{ name: "viewProfile", label: t("mobile:chat.viewProfile") }] : []),
+    ...(onPressAvatar && !origin ? [{ name: "viewProfile", label: t("mobile:chat.viewProfile") }] : []),
     ...(onShowReactions && reactions && reactions.length > 0
       ? [{ name: "viewReactions", label: t("reactions.viewWho") }]
       : []),
@@ -278,7 +286,11 @@ export function MessageRow({
 
   const spokenName = [
     name,
-    isBot ? `(${botGroup ? t("mobile:bots.badgeA11y", { group: botGroup }) : t("mobile:bots.badge")})` : null,
+    origin ? `(${t("forwarded.badge")})` : null,
+    // A source bot is not managed by this group's admins: just "Bot".
+    isBot
+      ? `(${botGroup && !origin ? t("mobile:bots.badgeA11y", { group: botGroup }) : t("mobile:bots.badge")})`
+      : null,
     isNew ? `(${t("message.newMember")})` : null,
   ]
     .filter(Boolean)
@@ -380,14 +392,15 @@ export function MessageRow({
         <View style={{ flexDirection: "row", gap: AVATAR_GAP }}>
           {showHeader ? (
             <Pressable
-              onPress={onPressAvatar}
-              disabled={!onPressAvatar}
+              onPress={origin ? undefined : onPressAvatar}
+              disabled={!onPressAvatar || !!origin}
               hitSlop={4}
             >
               <UserAvatar
-                userId={senderId}
-                avatarKey={senderAvatarKey}
-                aliasKey={senderAliasKey}
+                // No Pollis account stands behind a forwarded author: the letter, never the bot's picture.
+                userId={origin ? null : senderId}
+                avatarKey={origin ? null : senderAvatarKey}
+                aliasKey={origin ? null : senderAliasKey}
                 label={av}
                 size={AVATAR}
                 variant={amber ? "self" : "default"}
@@ -420,6 +433,9 @@ export function MessageRow({
                 >
                   {name}
                 </Text>
+                {origin ? (
+                  <Tag testID="message-source-badge" tone="neutral" label={t("forwarded.badge")} />
+                ) : null}
                 {isBot ? <BotBadge testID="message-bot-badge" /> : null}
                 {isNew ? (
                   <Tag testID="message-new-tag" tone="accent" label={t("message.newMember")} />
