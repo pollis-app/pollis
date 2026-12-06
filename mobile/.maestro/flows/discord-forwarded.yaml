@@ -65,6 +65,10 @@ tags:
 - extendedWaitUntil:
     visible: "Alice \\(Discord\\): hello from discord.*"
     timeout: 120000
+# The five arrive as separate sends: wait for the last one before checking the rest.
+- extendedWaitUntil:
+    visible: ".*Carol \\(Discord\\): replying to alice.*"
+    timeout: 120000
 - assertNotVisible: "${MAESTRO_PEER_HANDLE}: hello from discord.*"
 - assertVisible: "Alice \\(Discord\\): second line from alice.*"
 # Same bot, another Discord author.
