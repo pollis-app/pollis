@@ -181,6 +181,7 @@ impl BotHost for CoreHost {
             device_id: session.device_id,
             app: None,
             created_at: chrono::Utc::now().to_rfc3339(),
+            removed_at: None,
         }))
     }
 

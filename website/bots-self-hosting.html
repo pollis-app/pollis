@@ -153,7 +153,7 @@ journalctl -u neat -f</code>
     &lt;string&gt;/Users/you/bots/neat&lt;/string&gt;
   &lt;/array&gt;
   &lt;key&gt;RunAtLoad&lt;/key&gt;&lt;true/&gt;
-  &lt;key&gt;KeepAlive&lt;/key&gt;&lt;true/&gt;
+  &lt;key&gt;KeepAlive&lt;/key&gt;&lt;dict&gt;&lt;key&gt;SuccessfulExit&lt;/key&gt;&lt;false/&gt;&lt;/dict&gt;
   &lt;key&gt;StandardErrorPath&lt;/key&gt;&lt;string&gt;/tmp/neat.log&lt;/string&gt;
 &lt;/dict&gt;
 &lt;/plist&gt;</code>
@@ -225,11 +225,18 @@ journalctl -u neat -f</code>
           <code>./neat forget --installation &lt;id&gt;</code> removes an installation's record, store
           and keys together.</p>
         <p>
+          When an admin deletes the bot, or revokes this machine on the bot's page, the App logs
+          <code>this bot was removed</code> once, stops that bot and, with nothing left to run, exits with
+          status 0, so a service manager that restarts on failure leaves it stopped. To run it as a bot again,
+          run the App again with no command: it removes the old bot from this machine and prints a new
+          pairing code.
+        </p>
+        <p>
           The App logs to standard error, one line per event. Every failure reads
           <code>FAILED: &lt;what happened&gt;. Fix: &lt;one thing to do&gt;</code>.
           <code>./neat status</code> shows each installation as <code>starting</code>,
-          <code>catching up</code>, <code>connected</code> or <code>job failed</code> (with the error and the
-          fix).
+          <code>catching up</code>, <code>connected</code>, <code>job failed</code> (with the error and the
+          fix) or <code>removed</code>.
         </p>
         <div class="doc-table-wrap">
           <table class="doc-table">
@@ -247,10 +254,11 @@ journalctl -u neat -f</code>
               <tr><td><code>not running the App: …</code></td>
                 <td class="doc-td-dim">An admin approves this App, or this version of it, on the bot's
                   page.</td></tr>
+              <tr><td><code>this bot was removed: …</code></td>
+                <td class="doc-td-dim">Nothing, if that was meant. To add it again, run the App again with no
+                  command: it prints a new pairing code.</td></tr>
               <tr><td><code>opening installation …</code></td>
-                <td class="doc-td-dim">The host may have been revoked or the bot deleted. If so, run
-                  <code>forget --installation &lt;id&gt;</code>, then run the App again if the bot should
-                  stay.</td></tr>
+                <td class="doc-td-dim">The rest of the line says why it could not open.</td></tr>
               <tr><td><code>unattended_refused: no bot installation for this account on this machine</code></td>
                 <td class="doc-td-dim">Run as the user who paired, or pair again.</td></tr>
               <tr><td><code>binding the webhook listener to …</code></td>

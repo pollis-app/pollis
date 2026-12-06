@@ -117,6 +117,10 @@ pub struct FakeCore {
     pub opens: AtomicUsize,
     pub closes: AtomicUsize,
     pub fail_open: AtomicBool,
+    /// #2391: `open` answers as for a bot an admin deleted (or a revoked host).
+    pub removed: AtomicBool,
+    /// Every `open` attempt, refused or not.
+    pub open_attempts: AtomicUsize,
     /// What `host_approvals` answers, and the `wrap_now` flags it was called with.
     pub approvals_retry_at: Mutex<Option<i64>>,
     pub approval_calls: Mutex<Vec<bool>>,
@@ -140,6 +144,8 @@ impl FakeCore {
             opens: AtomicUsize::new(0),
             closes: AtomicUsize::new(0),
             fail_open: AtomicBool::new(false),
+            removed: AtomicBool::new(false),
+            open_attempts: AtomicUsize::new(0),
             approvals_retry_at: Mutex::new(None),
             approval_calls: Mutex::new(Vec::new()),
         })
@@ -171,6 +177,13 @@ impl InstallationCore for FakeCore {
     }
 
     async fn open(&self) -> Result<(), CoreError> {
+        self.open_attempts.fetch_add(1, Ordering::SeqCst);
+        if self.removed.load(Ordering::SeqCst) {
+            return Err(CoreError(format!(
+                "{}: Pollis no longer accepts this host for this bot",
+                pollis_core::commands::bots::UNATTENDED_GONE
+            )));
+        }
         if self.fail_open.load(Ordering::SeqCst) {
             return Err(CoreError("unattended_refused: the account no longer exists".into()));
         }
