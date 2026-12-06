@@ -15,7 +15,7 @@ import { groupQueryKeys } from "./useGroups";
  * Discord forwarding setup (#1180). Under `bots`, so `bots_changed` (a bridge bot installed or
  * removed) re-reads the status with every other bot query.
  */
-export const discordBridgeQueryKeys = {
+const discordBridgeQueryKeys = {
   all: ["bots", "discord"] as const,
   status: (groupId: string) => ["bots", "discord", "status", groupId] as const,
   preview: (groupId: string) => ["bots", "discord", "preview", groupId] as const,

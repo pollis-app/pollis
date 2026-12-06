@@ -1,6 +1,5 @@
 import type { CheckReason } from "../utils/checkReason";
 import type { MessageOrigin } from "../utils/messageOrigin";
-export type { MessageOrigin } from "../utils/messageOrigin";
 import type { ParticipantAudio, ParticipantVideo } from './voice-state';
 
 // Non-null when a package manager owns the binary, so the in-app updater must not run.
