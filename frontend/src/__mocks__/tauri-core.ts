@@ -102,6 +102,7 @@ interface MockGroupMember {
 interface MockBotHost {
   deviceId: string;
   name: string;
+  platform?: string | null;
   lastSeenAt: string | null;
   createdAt: string;
 }
@@ -864,17 +865,29 @@ function approveBotAppMock(input: Record<string, any>) {
 /** #2383: a code from a runtime too old to name its App. */
 const MOCK_BOT_OLD_RUNTIME_CODE = 'N3EDAPP2';
 
-/** The App the mock host files with a new bot's pairing request (#2383): the neat example App. */
-function pairingAppMock(groupId: string) {
+/** #2389: a code whose host runs a developer's test build (`pollis app dev`), signed with a developer key. */
+const MOCK_BOT_DEV_CODE = 'D3VK3YAA';
+/** #2389: a code whose host runs an App allowed to contact one internet host. */
+const MOCK_BOT_EGRESS_CODE = 'NETW0RKA';
+
+/**
+ * The App the mock host files with a new bot's pairing request (#2383): the neat example App, or
+ * (#2389) a developer's test build of it, or an App that may contact api.example.com.
+ */
+function pairingAppMock(groupId: string, code: string = MOCK_BOT_PAIR_CODE) {
+  const egress = code === MOCK_BOT_EGRESS_CODE;
+  const developerKey = code === MOCK_BOT_DEV_CODE ? 'ZGV2ZWxvcGVyLWtleS1mb3ItbmVhdC10ZXN0cw==' : null;
   const manifest = {
-    name: 'neat',
+    name: egress ? 'linear-sync' : 'neat',
     version: '0.1.0',
-    description: 'Says it is neat whenever someone else does.',
+    description: egress
+      ? 'Files messages in #bugs as Linear issues.'
+      : 'Says it is neat whenever someone else does.',
     triggers: ['messages'],
-    read: { channels: ['*'], history: 0, events: ['created'] },
-    actions: ['post'],
-    state: { quota: 0 },
-    egress: [],
+    read: { channels: ['*'], history: egress ? 7 : 0, events: ['created'] },
+    actions: egress ? ['post', 'react'] : ['post'],
+    state: { quota: egress ? 4096 : 0 },
+    egress: egress ? ['api.example.com'] : [],
     commands: [],
     schedules: [],
   };
@@ -882,21 +895,28 @@ function pairingAppMock(groupId: string) {
   return {
     deviceName: 'studio-mac',
     app: {
-      appHash: 'f16504bc0dd146980c0e7566b8c2a1b85bc663e948962616aae6e8a445b4ddc4',
+      appHash: developerKey ? null : 'f16504bc0dd146980c0e7566b8c2a1b85bc663e948962616aae6e8a445b4ddc4',
       manifestHash: '3b1f0c2d4e5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0',
       manifest,
       source: 'embedded:app.wasm',
-      developerKey: null,
+      developerKey,
       changes: [],
       widens: false,
-      suggestedGrants: { channels: channels.map((c) => ({ id: c.id, name: c.name.toLowerCase() })), history: 0, events: ['created'], actions: ['post'], egress: [] },
+      suggestedGrants: {
+        channels: channels.map((c) => ({ id: c.id, name: c.name.toLowerCase() })),
+        history: manifest.read.history,
+        events: ['created'],
+        actions: [...manifest.actions],
+        egress: [...manifest.egress],
+      },
     },
     channels,
   };
 }
 
 function checkNewBotCodeMock(code: string): void {
-  checkBotCodeMock(code === MOCK_BOT_OLD_RUNTIME_CODE ? MOCK_BOT_PAIR_CODE : code);
+  const filesAnApp = code === MOCK_BOT_OLD_RUNTIME_CODE || code === MOCK_BOT_DEV_CODE || code === MOCK_BOT_EGRESS_CODE;
+  checkBotCodeMock(filesAnApp ? MOCK_BOT_PAIR_CODE : code);
   if (code === MOCK_BOT_OLD_RUNTIME_CODE) {
     throw 'pairing_needs_app: this bot program is too old to say which App it runs; update it and pair again';
   }
@@ -1775,7 +1795,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       const { groupId, code } = args as { groupId: string; code: string };
       requireAdminMock(groupId);
       checkNewBotCodeMock(code);
-      return pairingAppMock(groupId);
+      return pairingAppMock(groupId, code);
     }
 
     // #2383: adding the bot approves the App its host filed, with what the admin left on.
@@ -1784,7 +1804,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       const { groupId, code, displayName } = input as { groupId: string; code: string; displayName: string };
       requireAdminMock(groupId);
       checkNewBotCodeMock(code);
-      const filed = pairingAppMock(groupId).app;
+      const filed = pairingAppMock(groupId, code).app;
       if (store.bots.filter((b) => b.groupId === groupId).length >= MOCK_GROUP_BOT_CAP) {
         throw `bot_cap_reached: the group already has ${MOCK_GROUP_BOT_CAP} bots`;
       }
@@ -1798,7 +1818,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         username,
         createdBy: store.session?.id ?? '',
         createdAt: at,
-        hosts: [{ deviceId: `dev_${generateId()}`, name: 'bot-host-1', lastSeenAt: at, createdAt: at }],
+        hosts: [{ deviceId: `dev_${generateId()}`, name: 'bot-host-1', platform: 'linux', lastSeenAt: at, createdAt: at }],
       };
       store.bots.push(bot);
       store.botApps[userId] = { approved: null, approvalRefusal: null, report: null, pending: { ...filed }, latestSeq: 0 };

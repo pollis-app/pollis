@@ -269,7 +269,6 @@
     },
     "detail": {
       "hostsHeading": "Anfitriões",
-      "hostsDescription": "As máquinas onde este bot funciona. Cada uma guarda as chaves do bot e pode ler o que ele recebe.",
       "hostsEmpty": "Este bot não tem anfitriões.",
       "lastSeen": "Visto pela última vez {{time}}",
       "neverSeen": "Ainda não visto",
@@ -326,29 +325,14 @@
         "artifact_unavailable": "O anfitrião dele não conseguiu carregar a App.",
         "artifact_rolled_back": "A máquina dele ofereceu uma versão mais antiga do que uma que o bot já executou, então o bot continua recusando-a."
       },
-      "approvedHeading": "App aprovada",
       "version": "Versão {{version}}",
       "appHash": "Hash da App",
       "developerKey": "Chave de desenvolvedor",
-      "source": "Origem",
       "approvedBy": "Aprovado por {{name}} em {{date}}",
       "seq": "Aprovação {{seq}}",
       "marks": {
         "development": "Versão de desenvolvimento",
-        "noEgress": "Não pode enviar dados para fora deste grupo",
         "autoUpdate": "As atualizações se aprovam sozinhas"
-      },
-      "canDoHeading": "O que ele pode fazer",
-      "lines": {
-        "reads": "Lê {{events}} em {{channels}}, e o histórico dos últimos {{history}}",
-        "readsNoHistory": "Lê {{events}} em {{channels}}, sem histórico",
-        "readsNothing": "Não lê nenhum canal",
-        "eventsNew": "mensagens novas",
-        "eventsNewEdited": "mensagens novas e editadas",
-        "wakes": "É acionado por: {{triggers}}",
-        "can": "Pode: {{actions}}",
-        "sendsTo": "Pode enviar dados para: {{hosts}}",
-        "keeps": "Guarda até {{size}} de dados próprios"
       },
       "triggers": {
         "messages": "mensagens novas",
@@ -371,14 +355,6 @@
         "edited": "mensagens editadas"
       },
       "anyChannel": "qualquer canal que você escolher",
-      "grants": {
-        "heading": "Acesso",
-        "description": "Tire o que ele não precisa. Ele nunca recebe mais do que a App pede.",
-        "channels": "Canais que ele lê",
-        "noChannels": "Este grupo não tem nenhum canal que ele pede.",
-        "history": "Dias de histórico que ele pode ler (0 a {{max}})",
-        "egress": "Hosts para os quais ele pode enviar dados"
-      },
       "changes": {
         "heading": "O que mudou",
         "newAccess": "Novo acesso",
@@ -407,18 +383,11 @@
         "schedule_decreased": "O agendamento {{value}} roda com menos frequência: a cada {{next}}, antes a cada {{previous}}"
       },
       "pending": {
-        "firstHeading": "Aprovar esta App",
-        "firstLead": "O anfitrião do bot oferece esta App. Nada é executado até que um administrador a aprove.",
-        "updateHeading": "Há uma atualização aguardando",
-        "updateLead": "O anfitrião dele oferece uma nova versão. Veja o que mudou antes de aprovar.",
         "nothingNew": "Não pede nada novo.",
         "neededHint": "Permita cada novo acesso marcado como necessário para aprovar esta atualização.",
         "approve": "Aprovar",
         "approveUpdate": "Aprovar atualização",
         "approving": "Aprovando…",
-        "development": "Instalação de desenvolvimento",
-        "developmentHint": "Executa qualquer versão assinada por esta chave de desenvolvedor que não peça mais do que você aprovou.",
-        "developmentUnavailable": "Inicie pollis app dev para oferecer uma chave de desenvolvedor.",
         "autoUpdate": "Aprovar automaticamente da próxima vez",
         "autoUpdateHint": "O bot executa sozinho uma versão mais nova da mesma origem quando ela não pede nada a mais, sem precisar de um administrador. O que pedir mais continua aguardando aprovação."
       },

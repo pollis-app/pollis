@@ -1,9 +1,9 @@
 import type { TFunction } from "i18next";
-import type { ActionKind, ManifestChange, TriggerKind } from "../../types";
+import type { ActionKind, BotHost, ManifestChange, TriggerKind } from "../../types";
 import { activeLocale, formatFileSize } from "../../utils/format";
 import { errorMessage } from "../../utils/errorMessage";
 import { formatList } from "../../utils/listFormat";
-import { appApprovalErrorKind, isAppReasonCode, type AppLine } from "../../utils/botApps";
+import { appApprovalErrorKind, isAppReasonCode } from "../../utils/botApps";
 
 type T = TFunction<"channels">;
 
@@ -38,11 +38,11 @@ function formatPeriod(seconds: number): string {
   }
 }
 
-function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number): string {
   return bytes === 0 ? "0" : formatFileSize(bytes);
 }
 
-function channelLabel(t: T, selector: string): string {
+export function channelLabel(t: T, selector: string): string {
   if (selector === "*") {
     return t("channels:bots.app.anyChannel");
   }
@@ -57,31 +57,42 @@ function actionLabel(t: T, kind: string): string {
   return t(`channels:bots.app.actions.${kind as ActionKind}`, { defaultValue: kind });
 }
 
-/** One line of "What it can do". */
-export function appLineText(t: T, line: AppLine): string {
-  switch (line.kind) {
-    case "reads": {
-      const values = {
-        events: line.edited ? t("channels:bots.app.lines.eventsNewEdited") : t("channels:bots.app.lines.eventsNew"),
-        channels: joinList(line.channels.map((c) => channelLabel(t, c))),
-        history: formatDays(line.history),
-      };
-      return line.history > 0 ? t("channels:bots.app.lines.reads", values) : t("channels:bots.app.lines.readsNoHistory", values);
-    }
-    case "readsNothing":
-      return t("channels:bots.app.lines.readsNothing");
-    case "wakes":
-      return t("channels:bots.app.lines.wakes", { triggers: joinList(line.triggers.map((k) => triggerLabel(t, k))) });
-    case "can":
-      return t("channels:bots.app.lines.can", { actions: joinList(line.actions.map((k) => actionLabel(t, k))) });
-    case "sendsTo":
-      return t("channels:bots.app.lines.sendsTo", { hosts: joinList(line.hosts) });
-    case "cannotSendOutside":
-      return t("channels:bots.app.marks.noEgress");
-    case "keeps":
-      return t("channels:bots.app.lines.keeps", { size: formatBytes(line.bytes) });
-  }
+/** One wake-up of "What it can do", on its own line: "New messages", "Webhook calls". */
+export function triggerLineText(t: T, kind: TriggerKind): string {
+  return t(`channels:bots.app.triggerLines.${kind}`, { defaultValue: kind });
 }
+
+/** One permission of "What it can do", on its own line: "Post messages", "React to messages". */
+export function actionLineText(t: T, kind: ActionKind): string {
+  return t(`channels:bots.app.actionLines.${kind}`, { defaultValue: kind });
+}
+
+/** How far back it reads: "New messages only", "New messages, and earlier ones from the last 30 days". */
+export function historyText(t: T, days: number): string {
+  return days > 0
+    ? t("channels:bots.app.access.historyDays", { count: days })
+    : t("channels:bots.app.access.historyNone");
+}
+
+const PLATFORMS = ["linux", "macos", "windows", "freebsd", "openbsd", "netbsd", "android", "ios"] as const;
+type Platform = (typeof PLATFORMS)[number];
+
+/** A host's operating system by name ("Linux", "macOS"); null when it filed none or one we don't know. */
+export function platformText(t: T, platform: string | null | undefined): string | null {
+  if (!platform || !PLATFORMS.includes(platform as Platform)) {
+    return null;
+  }
+  return t(`channels:bots.detail.platforms.${platform as Platform}`);
+}
+
+/** A host's name: the one given when it paired, or "Unnamed host" for the runtime's default. */
+export function hostTitle(t: T, host: BotHost): string {
+  const name = host.name.trim();
+  return name && name !== DEFAULT_HOST_NAME ? name : t("channels:bots.detail.unnamedHost");
+}
+
+/** What the DS and core call a host that paired without `--name`. */
+const DEFAULT_HOST_NAME = "host";
 
 /** One row of the update's diff. */
 export function changeText(t: T, c: ManifestChange): string {

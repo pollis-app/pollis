@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { SETTINGS_SECTION_HEADING } from "../components/ui/SettingsSection";
 import { useTranslation } from "react-i18next";
 import { invoke } from "../bridge";
 import { PageShell } from "../components/Layout/PageShell";
@@ -335,7 +336,7 @@ export const VoiceSettingsPage: React.FC = observer(() => {
       <PageColumn spacing="sections" paneTestId="voice-settings-page">
         <section className="flex flex-col gap-4 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("settings.devicesHeading")}
           </h2>
@@ -361,7 +362,7 @@ export const VoiceSettingsPage: React.FC = observer(() => {
 
         <section className="flex flex-col gap-4 mb-12" data-testid="voice-camera-section">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("settings.cameraHeading")}
           </h2>
@@ -429,7 +430,7 @@ export const VoiceSettingsPage: React.FC = observer(() => {
         {permissions.data && (
           <section className="flex flex-col gap-4 mb-12" data-testid="voice-permissions-section">
             <h2
-              className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+              className={SETTINGS_SECTION_HEADING}
             >
               {t("settings.permissionsHeading")}
             </h2>
@@ -448,7 +449,7 @@ export const VoiceSettingsPage: React.FC = observer(() => {
 
         <section className="flex flex-col gap-5 mb-12" data-testid="voice-test-section">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("settings.testHeading")}
           </h2>
@@ -566,7 +567,7 @@ export const VoiceSettingsPage: React.FC = observer(() => {
 
         <section className="flex flex-col gap-7 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("settings.audioProcessingHeading")}
           </h2>
@@ -629,7 +630,7 @@ export const VoiceSettingsPage: React.FC = observer(() => {
 
         <section className="flex flex-col gap-4 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("settings.screenShareHeading")}
           </h2>
@@ -650,7 +651,7 @@ export const VoiceSettingsPage: React.FC = observer(() => {
 
         <section className="flex flex-col gap-4 mb-12">
           <h2
-            className="text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line"
+            className={SETTINGS_SECTION_HEADING}
           >
             {t("settings.behaviorHeading")}
           </h2>

@@ -13,16 +13,17 @@ import {
   type GrantNarrowing,
 } from "../../utils/botApps";
 import { useApproveBotApp, useRefetchBotApp } from "../../hooks/queries/useBotApps";
-import { FormLead } from "../ui/FormLead";
+import { SettingsSection } from "../ui/SettingsSection";
 import { FormActions } from "../ui/FormActions";
 import { Button } from "../ui/Button";
 import { Switch } from "../ui/Switch";
 import { AppSummary } from "./AppSummary";
 import { AppMark } from "./AppMark";
-import { AppCapabilities } from "./AppCapabilities";
+import { AppAccess } from "./AppAccess";
 import { AppChangeList } from "./AppChangeList";
-import { GrantControls } from "./GrantControls";
+import { AppTrustNote } from "./AppTrustNote";
 import { approvalErrorText } from "./appText";
+import { keyFingerprint } from "../../utils/botApps";
 
 interface PendingAppSectionProps {
   view: BotAppView;
@@ -30,9 +31,11 @@ interface PendingAppSectionProps {
 }
 
 /**
- * The build waiting for approval (#2005): a first approval, or an update with its diff. A
- * widening is never pre-accepted; with none, the update approves in one tap with the current
- * grants carried over. Keyed by the build at the call site, so a new build starts clean.
+ * The build waiting for approval (#2005), as two settings sections (#2389): which App this bot
+ * will run (a first approval, or an update with its diff), then what it can do with the controls
+ * to narrow it and Approve. A widening is never pre-accepted; with none, the update approves in
+ * one tap with the current grants carried over. The developer-build switch shows only when the
+ * request carries a developer key. Keyed by the build at the call site, so a new build starts clean.
  */
 export const PendingAppSection: React.FC<PendingAppSectionProps> = ({ view, pending }) => {
   const { t } = useTranslation("channels");
@@ -80,12 +83,21 @@ export const PendingAppSection: React.FC<PendingAppSectionProps> = ({ view, pend
     }
   };
 
+  const app = pending.manifest.name;
   return (
-    <section className="flex flex-col gap-5" data-testid="bot-app-pending" data-update={isUpdate ? "true" : "false"}>
-      <FormLead title={isUpdate ? t("bots.app.pending.updateHeading") : t("bots.app.pending.firstHeading")}>
-        {isUpdate ? t("bots.app.pending.updateLead") : t("bots.app.pending.firstLead")}
-      </FormLead>
-
+    <>
+    <SettingsSection
+      testId="bot-app-pending"
+      titleTestId="bot-app-pending-title"
+      title={
+        isUpdate
+          ? t("bots.app.pending.updateTitle", { app, version: pending.manifest.version })
+          : t("bots.app.pending.approveHeading", { app })
+      }
+      description={isUpdate ? t("bots.app.pending.updateIntro", { app }) : t("bots.app.pending.approveLead")}
+    >
+      <div className="flex flex-col gap-5" data-update={isUpdate ? "true" : "false"} data-testid="bot-app-pending-body">
+      <AppTrustNote testId="bot-app-pending-trust" />
       <AppSummary
         testId="bot-app-pending-summary"
         manifest={pending.manifest}
@@ -108,27 +120,35 @@ export const PendingAppSection: React.FC<PendingAppSectionProps> = ({ view, pend
           </p>
         ))}
 
-      <GrantControls
+      </div>
+    </SettingsSection>
+
+    <SettingsSection
+      testId="bot-app-pending-access-section"
+      title={t("bots.app.access.heading")}
+      description={t("bots.app.access.editHint")}
+    >
+      <AppAccess
         testId="bot-app-pending-grants"
+        manifest={pending.manifest}
+        grants={grants}
         ceiling={ceiling}
         narrowing={narrowing}
         onChange={setNarrowing}
         disabled={busy}
       />
 
-      <AppCapabilities testId="bot-app-pending-can" manifest={pending.manifest} grants={grants} />
-
-      <Switch
-        id="bot-app-development"
-        data-testid="bot-app-development"
-        label={t("bots.app.pending.development")}
-        description={
-          developerKey ? t("bots.app.pending.developmentHint") : t("bots.app.pending.developmentUnavailable")
-        }
-        checked={devOn}
-        disabled={busy || developerKey === null}
-        onChange={setDevelopment}
-      />
+      {developerKey !== null && (
+        <Switch
+          id="bot-app-development"
+          data-testid="bot-app-development"
+          label={t("bots.app.pending.developerLabel")}
+          description={t("bots.app.pending.developerHint", { key: keyFingerprint(developerKey) })}
+          checked={devOn}
+          disabled={busy}
+          onChange={setDevelopment}
+        />
+      )}
 
       {!devOn && (
         <Switch
@@ -163,6 +183,7 @@ export const PendingAppSection: React.FC<PendingAppSectionProps> = ({ view, pend
           {isUpdate ? t("bots.app.pending.approveUpdate") : t("bots.app.pending.approve")}
         </Button>
       </FormActions>
-    </section>
+    </SettingsSection>
+    </>
   );
 };

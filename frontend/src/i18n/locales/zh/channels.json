@@ -260,7 +260,6 @@
     },
     "detail": {
       "hostsHeading": "主机",
-      "hostsDescription": "运行此机器人的机器。每台都持有机器人的密钥，并能读取它收到的内容。",
       "hostsEmpty": "此机器人没有主机。",
       "lastSeen": "最后活跃于 {{time}}",
       "neverSeen": "尚未上线",
@@ -317,29 +316,14 @@
         "artifact_unavailable": "它的主机无法加载应用。",
         "artifact_rolled_back": "它的机器提供了比机器人已运行过的版本更旧的版本，因此机器人会一直拒绝它。"
       },
-      "approvedHeading": "已批准的应用",
       "version": "版本 {{version}}",
       "appHash": "应用哈希",
       "developerKey": "开发者密钥",
-      "source": "来源",
       "approvedBy": "由 {{name}} 于 {{date}} 批准",
       "seq": "批准 {{seq}}",
       "marks": {
         "development": "开发版本",
-        "noEgress": "无法向此群组之外发送数据",
         "autoUpdate": "更新会自动批准"
-      },
-      "canDoHeading": "它能做什么",
-      "lines": {
-        "reads": "读取 {{channels}} 中的{{events}}，以及最近 {{history}} 的历史记录",
-        "readsNoHistory": "读取 {{channels}} 中的{{events}}，不读取历史记录",
-        "readsNothing": "不读取任何频道",
-        "eventsNew": "新消息",
-        "eventsNewEdited": "新消息和已编辑的消息",
-        "wakes": "触发方式：{{triggers}}",
-        "can": "可以：{{actions}}",
-        "sendsTo": "可以向以下地址发送数据：{{hosts}}",
-        "keeps": "最多保存 {{size}} 的自有数据"
       },
       "triggers": {
         "messages": "新消息",
@@ -362,14 +346,6 @@
         "edited": "已编辑的消息"
       },
       "anyChannel": "你选择的任意频道",
-      "grants": {
-        "heading": "访问权限",
-        "description": "拿掉它不需要的权限。它得到的永远不会超过其应用的请求。",
-        "channels": "它读取的频道",
-        "noChannels": "此群组没有它请求的频道。",
-        "history": "它可以读取的历史天数（0 到 {{max}}）",
-        "egress": "它可以发送数据的主机"
-      },
       "changes": {
         "heading": "变更内容",
         "newAccess": "新权限",
@@ -398,18 +374,11 @@
         "schedule_decreased": "计划 {{value}} 运行更少：每 {{next}} 一次，之前每 {{previous}} 一次"
       },
       "pending": {
-        "firstHeading": "批准此应用",
-        "firstLead": "机器人的主机提供了此应用。在管理员批准之前，什么都不会运行。",
-        "updateHeading": "有一个更新在等待",
-        "updateLead": "它的主机提供了新版本。批准前请先查看变更内容。",
         "nothingNew": "它没有请求任何新权限。",
         "neededHint": "请允许每项标为批准所需的新权限，才能批准此更新。",
         "approve": "批准",
         "approveUpdate": "批准更新",
         "approving": "正在批准…",
-        "development": "开发安装",
-        "developmentHint": "运行由此开发者密钥签名、且请求不超出你批准范围的任何版本。",
-        "developmentUnavailable": "启动 pollis app dev 以提供开发者密钥。",
         "autoUpdate": "下次自动批准",
         "autoUpdateHint": "当来自同一来源的新版本没有请求更多权限时，机器人会自行运行它，无需管理员。任何请求更多权限的版本仍需等待批准。"
       },

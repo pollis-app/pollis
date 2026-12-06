@@ -185,8 +185,9 @@ for (const skin of SKINS) {
       await expect(review).toBeVisible();
       await expect(review.getByTestId("add-bot-app-summary")).toContainText("neat");
       await expect(review.getByTestId("add-bot-app-summary")).toContainText("f16504bc");
-      await expect(review.getByTestId("add-bot-app-summary-source")).toHaveText("Inside the App file it runs from");
-      await expect(review.getByTestId("add-bot-app-can")).toBeVisible();
+      // A packaged App's source means nothing to an admin, so none shows (#2389).
+      await expect(review.getByTestId("add-bot-app-summary-source")).toHaveCount(0);
+      await expect(review.getByTestId("add-bot-app-grants")).toBeVisible();
       await expect(page.getByTestId("bot-name")).toHaveValue("neat");
       await page.screenshot({ path: `${SHOTS}/${skin}-add-bot-review.png` });
       // Back to the code, and forward again.

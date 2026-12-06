@@ -1271,7 +1271,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 > there or in a section above.
 
 <!-- BEGIN GENERATED: component inventory (scripts/ui-inventory.mjs) -->
-**265 `.tsx` files** under `frontend/src`, by directory. Regenerate with
+**266 `.tsx` files** under `frontend/src`, by directory. Regenerate with
 `node scripts/ui-inventory.mjs`; `--check` fails if this is stale.
 
 ### `(root)` (3)
@@ -1309,15 +1309,15 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 
 ### `components/Bots` (11)
 
-- **AppCapabilities** — props: manifest, grants, testId — `frontend/src/components/Bots/AppCapabilities.tsx`
+- **AppAccess** — props: manifest, grants, ceiling, narrowing, onChange, disabled, testId — `frontend/src/components/Bots/AppAccess.tsx`
 - **AppChangeList** — props: changes, accepted, onToggle, disabled — `frontend/src/components/Bots/AppChangeList.tsx`
 - **AppMark** — props: label — `frontend/src/components/Bots/AppMark.tsx`
 - **AppNotice** — `frontend/src/components/Bots/AppNotice.tsx`
 - **ApprovedAppSection** — props: view, approved, approverName, editable — `frontend/src/components/Bots/ApprovedAppSection.tsx`
 - **AppSummary** — props: manifest, appHash, developerKey, source, marks, footer, testId — `frontend/src/components/Bots/AppSummary.tsx`
+- **AppTrustNote** — `frontend/src/components/Bots/AppTrustNote.tsx`
 - **BotAppSection** — props: groupId, botUserId — `frontend/src/components/Bots/BotAppSection.tsx`
 - **BotPairingForm** — props: leadTitle, lead, command, children, ready, submitLabel, submittingLabel, failedLabel, onSubmit, cancel, testId — `frontend/src/components/Bots/BotPairingForm.tsx`. Add a bot / Add a host (#1182): the `pollis-bot` command, the machine notice, a `SasCodeInput`, busy until the core answers.
-- **GrantControls** — props: ceiling, narrowing, onChange, disabled, testId — `frontend/src/components/Bots/GrantControls.tsx`
 - **PairingAppReview** — props: preview, onAdd, onBack — `frontend/src/components/Bots/PairingAppReview.tsx`
 - **PendingAppSection** — props: view, pending — `frontend/src/components/Bots/PendingAppSection.tsx`
 
@@ -1452,7 +1452,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SecurityEventRow** — `frontend/src/components/Security/SecurityEventRow.tsx`. One read-only audit row (heading, detail, time read as UTC); copy per kind from `describeSecurityEvent` in `securityEvents.ts`, which also holds the quick-filter table. Mobile twin: `mobile/components/self/SecurityEventRow.tsx`, whose relative time never shrinks or wraps (#1548: "just now" lost "now").
 - **SecurityStatusLine** — props: testId, status, icon, label, color, reason, singleLine, children — `frontend/src/components/Security/SecurityStatusLine.tsx`. Icon + label + reason layout shared by `AccountKeyAuditLine` and `BuildVerifyLine` (#1731).
 
-### `components/ui` (55)
+### `components/ui` (56)
 
 - **AudioPlayer** — props: src, title, className, autoPlay, loop, preload — `frontend/src/components/ui/AudioPlayer.tsx`
 - **Avatar** — props: avatarKey, size, alt, testId, variant, presence — `frontend/src/components/ui/Avatar.tsx`
@@ -1463,7 +1463,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **ChatInput** — props: onSend, placeholder, disabled, autoFocus, className, maxAttachments, onValueChange, draftKey, canNotifyAll, onHistoryUp, linkPreviews — `frontend/src/components/ui/ChatInput.tsx`
 - **Checkbox** — props: label, checked, onChange, disabled, className — `frontend/src/components/ui/Checkbox.tsx`
 - **Chip** — props: children, onClick, selected, disabled, title, machine, style — `frontend/src/components/ui/Chip.tsx`
-- **CodeSnippet** — props: value, labels, ariaLabels, copyTestId — `frontend/src/components/ui/CodeSnippet.tsx`. A read-only value (shell command, link) with a copy `Button` beside it; the value wraps instead of scrolling. Copies through the clipboard bridge with the idle/copied/failed `data-copy-state` (#898). Used by the Software Update page's managed-install command and the created invite-link card.
+- **CodeSnippet** — props: value, labels, ariaLabels, copyTestId, singleLine — `frontend/src/components/ui/CodeSnippet.tsx`. A read-only value (shell command, link) with a copy `Button` beside it; the value wraps instead of scrolling. Copies through the clipboard bridge with the idle/copied/failed `data-copy-state` (#898). Used by the Software Update page's managed-install command and the created invite-link card.
 - **CommandSuggestList** — props: commands, activeIndex, query, onSelect, onHover — `frontend/src/components/ui/CommandSuggestList.tsx`. The `/command` list (#2018) on the `SuggestList` shell: name, argument hint, description, and the App's name with the Bot badge when two Apps share the name.
 - **ComposerBarHeader** — props: heading, onCancel, cancelLabel, cancelTestId, focusCancel — `frontend/src/components/ui/ComposerBarHeader.tsx`. The heading row (and optional cancel `X`) of every bar that replaces the chat input: `EditMessageBar`, `ConfirmBar`, the DM-request bar.
 - **ComposerLinkPreview** — props: state, onRemove — `frontend/src/components/ui/ComposerLinkPreview.tsx`. The draft's preview above `ChatInput` and inside `EditMessageBar` (#1987): loading on the same frame as a paste, then the card with ×. Mobile: `mobile/components/chat/ComposerLinkPreview.tsx`.
@@ -1503,6 +1503,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **ScrambleText** — props: text, placeholderLength, typeSpeed, scrambleInterval, className — `frontend/src/components/ui/ScrambleText.tsx`
 - **SectionHeader** — props: children, bordered — `frontend/src/components/ui/SectionHeader.tsx`. A panel section's title (#1964): Terminal's sticky sidebar-style bar in spaced capitals, Modern a sentence-case `text-muted` label. Members, Pinned.
 - **Select** — props: value, onChange, options, label, disabled — `frontend/src/components/ui/Select.tsx`. A pick-one dropdown with its `<label>` (#1964), drawn like `TextInput`: the UI face, `border-line-strong`, `rounded-control`, the shared focus ring (`ui/focusRing.ts`).
+- **SettingsSection** — props: title, description, children, testId, titleTestId — `frontend/src/components/ui/SettingsSection.tsx`
 - **SuggestList** — props: items, activeIndex, query, testId, label, matchingKey, itemKey, optionTestId, renderItem, onSelect, onHover — `frontend/src/components/ui/SuggestList.tsx`. Generic composer autocomplete shell behind `EmojiSuggestList` and `MentionSuggestList` (#1731).
 - **Switch** — props: label, checked, onChange, disabled, className, id, description — `frontend/src/components/ui/Switch.tsx`
 - **TerminalMenu** — props: items, onEsc, className, autoFocus — `frontend/src/components/ui/TerminalMenu.tsx`

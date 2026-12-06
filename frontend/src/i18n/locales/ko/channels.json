@@ -260,7 +260,6 @@
     },
     "detail": {
       "hostsHeading": "호스트",
-      "hostsDescription": "이 봇이 실행되는 머신입니다. 각 머신은 봇의 키를 보관하며 봇이 받는 내용을 읽을 수 있습니다.",
       "hostsEmpty": "이 봇에는 호스트가 없습니다.",
       "lastSeen": "마지막 접속 {{time}}",
       "neverSeen": "아직 접속 기록 없음",
@@ -317,29 +316,14 @@
         "artifact_unavailable": "호스트가 앱을 불러오지 못했습니다.",
         "artifact_rolled_back": "머신이 봇이 이미 실행한 것보다 오래된 버전을 제공해서 봇이 계속 거부합니다."
       },
-      "approvedHeading": "승인된 앱",
       "version": "버전 {{version}}",
       "appHash": "앱 해시",
       "developerKey": "개발자 키",
-      "source": "출처",
       "approvedBy": "{{name}} 님이 {{date}}에 승인",
       "seq": "승인 {{seq}}",
       "marks": {
         "development": "개발 빌드",
-        "noEgress": "이 그룹 밖으로 데이터를 보낼 수 없음",
         "autoUpdate": "업데이트가 자동으로 승인됨"
-      },
-      "canDoHeading": "할 수 있는 일",
-      "lines": {
-        "reads": "{{channels}}의 {{events}}를 읽고, 최근 {{history}}의 기록을 읽습니다",
-        "readsNoHistory": "{{channels}}의 {{events}}를 읽습니다. 기록은 읽지 않습니다",
-        "readsNothing": "어떤 채널도 읽지 않습니다",
-        "eventsNew": "새 메시지",
-        "eventsNewEdited": "새 메시지와 수정된 메시지",
-        "wakes": "실행 조건: {{triggers}}",
-        "can": "할 수 있는 작업: {{actions}}",
-        "sendsTo": "데이터를 보낼 수 있는 곳: {{hosts}}",
-        "keeps": "자체 데이터를 최대 {{size}}까지 보관합니다"
       },
       "triggers": {
         "messages": "새 메시지",
@@ -362,14 +346,6 @@
         "edited": "수정된 메시지"
       },
       "anyChannel": "관리자님이 고르는 아무 채널",
-      "grants": {
-        "heading": "접근 권한",
-        "description": "필요 없는 권한은 빼세요. 앱이 요청한 것보다 더 많이 받는 일은 없습니다.",
-        "channels": "읽는 채널",
-        "noChannels": "이 그룹에는 요청한 채널이 없습니다.",
-        "history": "읽을 수 있는 기록 일수 (0~{{max}})",
-        "egress": "데이터를 보낼 수 있는 호스트"
-      },
       "changes": {
         "heading": "변경 사항",
         "newAccess": "새 접근 권한",
@@ -398,18 +374,11 @@
         "schedule_decreased": "일정 {{value}}이(가) 덜 자주 실행됨: {{next}}마다, 이전에는 {{previous}}마다"
       },
       "pending": {
-        "firstHeading": "이 앱 승인",
-        "firstLead": "봇의 호스트가 이 앱을 제공합니다. 관리자가 승인하기 전에는 아무것도 실행되지 않습니다.",
-        "updateHeading": "업데이트가 대기 중입니다",
-        "updateLead": "호스트가 새 빌드를 제공합니다. 승인하기 전에 변경 사항을 확인하세요.",
         "nothingNew": "새로 요청하는 것이 없습니다.",
         "neededHint": "이 업데이트를 승인하려면 승인에 필요로 표시된 새 접근 권한을 각각 허용하세요.",
         "approve": "승인",
         "approveUpdate": "업데이트 승인",
         "approving": "승인 중…",
-        "development": "개발용 설치",
-        "developmentHint": "이 개발자 키로 서명되고 승인한 범위를 넘지 않는 빌드라면 무엇이든 실행합니다.",
-        "developmentUnavailable": "개발자 키를 제공하려면 pollis app dev를 시작하세요.",
         "autoUpdate": "다음부터 자동 승인",
         "autoUpdateHint": "같은 출처의 새 버전이 더 많은 것을 요청하지 않으면 관리자 없이 봇이 직접 실행합니다. 더 많은 것을 요청하는 버전은 계속 승인을 기다립니다."
       },

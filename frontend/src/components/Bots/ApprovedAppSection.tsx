@@ -16,10 +16,10 @@ import { FormActions } from "../ui/FormActions";
 import { Button } from "../ui/Button";
 import { Switch } from "../ui/Switch";
 import { CodeSnippet } from "../ui/CodeSnippet";
+import { SettingsSection } from "../ui/SettingsSection";
 import { AppSummary } from "./AppSummary";
 import { AppMark } from "./AppMark";
-import { AppCapabilities } from "./AppCapabilities";
-import { GrantControls } from "./GrantControls";
+import { AppAccess } from "./AppAccess";
 import { approvalErrorText } from "./appText";
 
 interface ApprovedAppSectionProps {
@@ -31,8 +31,10 @@ interface ApprovedAppSectionProps {
 }
 
 /**
- * The approved App (#2005): what it is, who approved it, what it can do, and the admin's
- * controls to narrow its access in place (a new approval of the same build).
+ * The approved App (#2005) as settings sections (#2389): "This bot runs <App>", who approved it,
+ * then what it can do with the admin's controls to narrow it in place (a new approval of the same
+ * build). While an update waits, the update's own section shows what it can do, so this one shows
+ * only which App runs: nothing is listed twice.
  */
 export const ApprovedAppSection: React.FC<ApprovedAppSectionProps> = ({ view, approved, approverName, editable }) => {
   const { t } = useTranslation("channels");
@@ -63,8 +65,12 @@ export const ApprovedAppSection: React.FC<ApprovedAppSectionProps> = ({ view, ap
   const issued = new Date(approved.issuedAt * 1000).toLocaleString(activeLocale());
 
   return (
-    <section className="flex flex-col gap-5" data-testid="bot-app-approved">
-      <h2 className="text-title text-fg">{t("bots.app.approvedHeading")}</h2>
+    <>
+    <SettingsSection
+      testId="bot-app-approved"
+      title={t("bots.app.appHeading")}
+      description={t("bots.app.runsLead", { app: approved.manifest.name })}
+    >
       <AppSummary
         testId="bot-app-approved-summary"
         manifest={approved.manifest}
@@ -75,9 +81,6 @@ export const ApprovedAppSection: React.FC<ApprovedAppSectionProps> = ({ view, ap
           <>
             {approved.development && (
               <AppMark label={t("bots.app.marks.development")} data-testid="bot-app-development-mark" />
-            )}
-            {approved.cannotSendOutside && (
-              <AppMark label={t("bots.app.marks.noEgress")} data-testid="bot-app-no-egress-mark" />
             )}
             {approved.autoUpdate && (
               <AppMark label={t("bots.app.marks.autoUpdate")} data-testid="bot-app-auto-update-mark" />
@@ -96,18 +99,25 @@ export const ApprovedAppSection: React.FC<ApprovedAppSectionProps> = ({ view, ap
             {t("bots.app.runningAutoUpdated", { version: view.running.version })}
           </p>
           <CodeSnippet
+            singleLine
             value={view.running.appHash}
             data-testid="bot-app-running-hash"
             copyTestId="bot-app-running-hash-copy"
           />
         </div>
       )}
-      <AppCapabilities testId="bot-app-approved-can" manifest={approved.manifest} grants={approved.grants} />
+    </SettingsSection>
 
       {editable && (
-        <div className="flex flex-col gap-4" data-testid="bot-app-edit">
-          <GrantControls
+        <SettingsSection
+          testId="bot-app-edit"
+          title={t("bots.app.access.heading")}
+          description={t("bots.app.access.editHint")}
+        >
+          <AppAccess
             testId="bot-app-edit-grants"
+            manifest={approved.manifest}
+            grants={grants}
             ceiling={ceiling}
             narrowing={narrowing}
             onChange={setNarrowing}
@@ -141,8 +151,8 @@ export const ApprovedAppSection: React.FC<ApprovedAppSectionProps> = ({ view, ap
               {t("bots.app.edit.save")}
             </Button>
           </FormActions>
-        </div>
+        </SettingsSection>
       )}
-    </section>
+    </>
   );
 };

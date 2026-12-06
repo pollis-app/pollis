@@ -1,4 +1,5 @@
 import React from "react";
+import { SETTINGS_SECTION_HEADING } from "../ui/SettingsSection";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "../ui/Button";
@@ -8,8 +9,6 @@ import {
 } from "../../hooks/queries/useHistoryTransfers";
 import { isTerminal } from "../../utils/historyTransfer";
 
-const sectionHeaderClass =
-  "text-secondary font-mono font-medium uppercase tracking-widest text-fg pb-1 border-b border-line";
 
 /** #1735, on Security beside Devices: start a copy of message history, and get back to any request or copy under way. */
 export const HistoryTransferSection: React.FC = () => {
@@ -24,7 +23,7 @@ export const HistoryTransferSection: React.FC = () => {
 
   return (
     <section className="flex flex-col gap-4 mb-12" data-testid="history-transfer-section">
-      <h2 className={sectionHeaderClass}>{t("historyTransfer.heading")}</h2>
+      <h2 className={SETTINGS_SECTION_HEADING}>{t("historyTransfer.heading")}</h2>
       <p className="text-secondary text-muted leading-normal">{t("historyTransfer.securityDescription")}</p>
 
       {(pending.data ?? []).map((request) => (
