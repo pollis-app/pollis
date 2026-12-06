@@ -23,6 +23,19 @@ tag date, UTC.
 
 ---
 
+## v1.19.26 — 2026-12-05
+
+- **Adding a bot is one step.** A bot is now an App you run on your own
+  machine: start it, type the code it prints under Bots → Add a bot, and review
+  what the App can do on the same screen before adding it. There is no separate
+  App approval afterwards.
+- **Calls.** The person calling now hears the same ringtone as the person being
+  called. Hanging up no longer briefly shows "Ringing…" next to another call
+  message.
+- **Faster groups.** Each group's member list is stored in a smaller format, so
+  groups load and update faster. After this version, going back to a release
+  older than v1.19.24 is not supported.
+
 ## v1.19.25 — 2026-12-04
 
 - **New messages stay in view.** When you are reading the newest message, an
