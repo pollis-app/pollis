@@ -1295,7 +1295,7 @@ pub async fn remove_reaction(
 ///   * neither → refuse (fail closed; the attacker composes the body).
 ///
 /// `is_member`, not `in_desired_roster`: reactions have no pre-acceptance step.
-async fn reaction_conversation(
+pub(crate) async fn reaction_conversation(
     conn: &Connection,
     body: &ReactionBody,
 ) -> anyhow::Result<Option<String>> {

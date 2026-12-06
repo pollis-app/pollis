@@ -1,0 +1,125 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# BOTS (#2383): the two-step path of an app from before #2383 (1.0.46 and
+# older) still adds a packaged App. Run on such a build by
+# `NEAT_OLD_CLIENT=1 scripts/maestro-neat.sh`, which passes the code the App
+# printed as ${BOT_CODE}. These apps create the bot from the code alone (no App
+# shown), and the bot's page then shows the App waiting for its first approval;
+# the admin approves it there and neat answers "neat" in #General.
+#
+# Only ids those builds have are used here (Add a bot takes the name and the
+# code on one page; `btn-submit-bot` creates it).
+
+- runFlow: ../../subflows/sign-in.yaml
+- runFlow: ../../subflows/open-create-group.yaml
+- tapOn:
+    id: "toggle-general-channel"
+- tapOn:
+    id: "input-group-name"
+- inputText: "${GROUP_NAME}"
+- tapOn:
+    id: "btn-submit-group"
+- runFlow:
+    file: ../../subflows/group-created.yaml
+    env:
+      GROUP: "${GROUP_NAME}"
+- tapOn:
+    id: "row-group-settings"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-settings"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "row-group-bots"
+    direction: DOWN
+- tapOn:
+    id: "row-group-bots"
+- extendedWaitUntil:
+    visible:
+      id: "bots-empty"
+    timeout: 30000
+- tapOn:
+    id: "btn-add-bot"
+- tapOn:
+    id: "input-bot-name"
+- inputText: "Neat"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "input-bot-code"
+    direction: DOWN
+- tapOn:
+    id: "input-bot-code"
+- inputText: "${BOT_CODE}"
+- tapOn:
+    id: "btn-submit-bot"
+- extendedWaitUntil:
+    visible:
+      id: "screen-bot"
+    timeout: 120000
+- takeScreenshot: neat-old-01-bot-created
+
+# Step two: the App waits for its first approval on the bot's page.
+- repeat:
+    times: 30
+    while:
+      notVisible:
+        id: "section-bot-app-pending"
+    commands:
+      - tapOn:
+          id: "btn-back"
+      - tapOn:
+          id: "row-bot-.*"
+      - extendedWaitUntil:
+          visible:
+            id: "screen-bot"
+          timeout: 15000
+- scrollUntilVisible:
+    element: "Waiting for your approval"
+    direction: DOWN
+- takeScreenshot: neat-old-02-waiting
+- scrollUntilVisible:
+    element:
+      id: "btn-approve-bot-app"
+    direction: DOWN
+- tapOn:
+    id: "btn-approve-bot-app"
+- extendedWaitUntil:
+    notVisible:
+      id: "btn-approve-bot-app"
+    timeout: 60000
+- takeScreenshot: neat-old-03-approved
+
+# neat answers in #General.
+- stopApp
+- launchApp
+- runFlow:
+    when:
+      visible:
+        id: "screen-auth-pin"
+    commands:
+      - runFlow: ../../subflows/enter-pin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tab-groups"
+    timeout: 30000
+- tapOn:
+    id: "tab-groups"
+- extendedWaitUntil:
+    visible:
+      id: "btn-group-menu"
+      text: "${GROUP_NAME}, .*"
+    timeout: 30000
+- tapOn: "General(, .*)?"
+- tapOn:
+    id: "input-composer"
+- inputText: "that is neat"
+- tapOn:
+    id: "btn-send"
+- extendedWaitUntil:
+    visible: "I just think it's neat!"
+    timeout: 180000
+- takeScreenshot: neat-old-04-reply

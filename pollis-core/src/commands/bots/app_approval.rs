@@ -27,17 +27,15 @@ use pollis_api::bot_apps::AppApprovalKind;
 use pollis_app_manifest::{AdminGrants, Manifest};
 use serde::{Deserialize, Serialize};
 
-use super::approval::{self, ApprovalDecodeError};
+use super::approval;
 use super::signer::SignerRefusal;
 
-/// Domain separation for a production approval's signature.
-pub const APP_APPROVAL_DOMAIN: &[u8] = b"pollis-app-approval-v1";
-/// Domain separation for a development approval's signature.
-pub const APP_DEV_APPROVAL_DOMAIN: &[u8] = b"pollis-app-dev-approval-v1";
-/// Domain separation for a developer's signature on one build.
-pub const APP_DEV_BUILD_DOMAIN: &[u8] = b"pollis-app-dev-build-v1";
-/// The record format version.
-pub const APP_APPROVAL_VERSION: u32 = 1;
+pub use pollis_app_manifest::approval::{
+    domain_of, AppApproval, AppApprovalRecord, DevApproval, RecordCommon, APP_APPROVAL_DOMAIN, APP_APPROVAL_VERSION,
+    APP_DEV_APPROVAL_DOMAIN, APP_DEV_BUILD_DOMAIN,
+};
+use pollis_app_manifest::approval::RecordError;
+
 /// The file a development build's signature is shipped in, beside the component
 /// (`<component>.sig.json`).
 pub const DEV_BUILD_SIGNATURE_SUFFIX: &str = ".sig.json";
@@ -46,165 +44,28 @@ fn b64() -> base64::engine::GeneralPurpose {
     base64::engine::general_purpose::STANDARD
 }
 
-/// A production approval: this installation may run the App whose hash is
-/// `app_hash`, with `grants`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AppApproval {
-    /// The App hash, lowercase hex (`pollis_app_manifest::app_hash`).
-    pub app_hash: String,
-    pub approver_device_id: String,
-    pub approver_user_id: String,
-    /// Non-widening updates from `source` are approved by any admin's app
-    /// without asking (each still gets its own signed record).
-    pub auto_update: bool,
-    pub bot_user_id: String,
-    /// The admin's narrowing of the manifest. Never wider than it.
-    pub grants: AdminGrants,
-    pub group_id: String,
-    /// The bot's user id while a bot has one installation.
-    pub installation_id: String,
-    /// Unix seconds.
-    pub issued_at: i64,
-    /// `pollis_app_manifest::manifest_hash` of the approved manifest, lowercase hex.
-    pub manifest_hash: String,
-    /// One more than the installation's previous approval.
-    pub seq: i64,
-    /// Where the runtime said it loads the artifact from, as given at setup.
-    /// Shown to admins; the approval binds the hash, not this location.
-    pub source: Option<String>,
-    pub v: u32,
-}
-
-/// A development approval: this installation may run any build signed by
-/// `developer_key` whose manifest does not widen the approved manifest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DevApproval {
-    pub approver_device_id: String,
-    pub approver_user_id: String,
-    pub bot_user_id: String,
-    /// The developer's ML-DSA-44 public key, base64 (STANDARD).
-    pub developer_key: String,
-    pub grants: AdminGrants,
-    pub group_id: String,
-    pub installation_id: String,
-    pub issued_at: i64,
-    /// The manifest builds are held to: none may widen it.
-    pub manifest_hash: String,
-    pub seq: i64,
-    pub v: u32,
-}
-
-/// Either record, as one stored row holds it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AppApprovalRecord {
-    Production(AppApproval),
-    Development(DevApproval),
-}
-
-/// The fields both records share.
-pub struct RecordCommon<'a> {
-    pub installation_id: &'a str,
-    pub bot_user_id: &'a str,
-    pub group_id: &'a str,
-    pub seq: i64,
-    pub manifest_hash: &'a str,
-    pub grants: &'a AdminGrants,
-    pub approver_user_id: &'a str,
-    pub approver_device_id: &'a str,
-    pub issued_at: i64,
-    pub v: u32,
-}
-
-fn canonical<T: Serialize>(value: &T) -> Vec<u8> {
-    let v = serde_json::to_value(value).expect("an approval always serializes");
-    pollis_app_manifest::app_hash::jcs(&v)
-        .expect("an approval holds no floats")
-        .into_bytes()
-}
-
-impl AppApprovalRecord {
-    pub fn kind(&self) -> AppApprovalKind {
-        match self {
-            AppApprovalRecord::Production(_) => AppApprovalKind::Production,
-            AppApprovalRecord::Development(_) => AppApprovalKind::Development,
-        }
-    }
-
-    pub fn domain(&self) -> &'static [u8] {
-        domain_of(self.kind())
-    }
-
-    /// The canonical bytes that are signed.
-    pub fn canonical(&self) -> Vec<u8> {
-        match self {
-            AppApprovalRecord::Production(a) => canonical(a),
-            AppApprovalRecord::Development(d) => canonical(d),
-        }
-    }
-
-    pub fn common(&self) -> RecordCommon<'_> {
-        match self {
-            AppApprovalRecord::Production(a) => RecordCommon {
-                installation_id: &a.installation_id,
-                bot_user_id: &a.bot_user_id,
-                group_id: &a.group_id,
-                seq: a.seq,
-                manifest_hash: &a.manifest_hash,
-                grants: &a.grants,
-                approver_user_id: &a.approver_user_id,
-                approver_device_id: &a.approver_device_id,
-                issued_at: a.issued_at,
-                v: a.v,
-            },
-            AppApprovalRecord::Development(d) => RecordCommon {
-                installation_id: &d.installation_id,
-                bot_user_id: &d.bot_user_id,
-                group_id: &d.group_id,
-                seq: d.seq,
-                manifest_hash: &d.manifest_hash,
-                grants: &d.grants,
-                approver_user_id: &d.approver_user_id,
-                approver_device_id: &d.approver_device_id,
-                issued_at: d.issued_at,
-                v: d.v,
-            },
-        }
-    }
-
+/// Signing and reading a record on this side. The record format itself is
+/// shared with the DS (`pollis_app_manifest::approval`, #2394).
+pub trait AppApprovalRecordExt: Sized {
     /// Sign with the admin's device key and encode for the DS.
-    pub fn sign(&self, device_key: &SigningKey<MlDsa44>) -> String {
-        approval::sign_payload(self.domain(), &self.canonical(), device_key)
-    }
+    fn sign(&self, device_key: &SigningKey<MlDsa44>) -> String;
 
     /// Parse a stored record as the kind its row says, WITHOUT checking the
     /// signature. Returns the record, the signed payload and the signature.
     /// A record of the other kind is refused: it is never read as this one.
-    pub fn decode(kind: AppApprovalKind, encoded: &str) -> Result<(Self, Vec<u8>, Vec<u8>), AppApprovalRefusal> {
-        let (payload, signature) = approval::decode_wire(encoded).map_err(|e| match e {
-            ApprovalDecodeError::Malformed(why) => AppApprovalRefusal::Malformed(why.to_string()),
-            ApprovalDecodeError::BadSignature => AppApprovalRefusal::BadSignature,
-        })?;
-        let record = match kind {
-            AppApprovalKind::Production => serde_json::from_slice::<AppApproval>(&payload)
-                .map(AppApprovalRecord::Production)
-                .map_err(|_| AppApprovalRefusal::WrongKind)?,
-            AppApprovalKind::Development => serde_json::from_slice::<DevApproval>(&payload)
-                .map(AppApprovalRecord::Development)
-                .map_err(|_| AppApprovalRefusal::WrongKind)?,
-        };
-        if record.canonical() != payload {
-            return Err(AppApprovalRefusal::Malformed("payload is not canonical".to_string()));
-        }
-        Ok((record, payload, signature))
-    }
+    fn decode(kind: AppApprovalKind, encoded: &str) -> Result<(Self, Vec<u8>, Vec<u8>), AppApprovalRefusal>;
 }
 
-pub fn domain_of(kind: AppApprovalKind) -> &'static [u8] {
-    match kind {
-        AppApprovalKind::Production => APP_APPROVAL_DOMAIN,
-        AppApprovalKind::Development => APP_DEV_APPROVAL_DOMAIN,
+impl AppApprovalRecordExt for AppApprovalRecord {
+    fn sign(&self, device_key: &SigningKey<MlDsa44>) -> String {
+        approval::sign_payload(self.domain(), &self.canonical(), device_key)
+    }
+
+    fn decode(kind: AppApprovalKind, encoded: &str) -> Result<(Self, Vec<u8>, Vec<u8>), AppApprovalRefusal> {
+        AppApprovalRecord::decode_unverified(kind, encoded).map_err(|e| match e {
+            RecordError::Malformed(why) => AppApprovalRefusal::Malformed(why.to_string()),
+            RecordError::WrongKind => AppApprovalRefusal::WrongKind,
+        })
     }
 }
 

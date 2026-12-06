@@ -22,7 +22,10 @@
 //! A message trigger's cursor advances once its outcome is final (applied,
 //! claimed elsewhere, refused or handler failed); a transient failure (the
 //! claim or the send could not reach the DS) leaves it unadvanced, so the next
-//! wake-up retries it under the same claim key and the same message id.
+//! wake-up retries it under the same claim key and the same message id. The
+//! DS refusing an action as outside the approved grant (#2394) is final, not
+//! transient: it is a refusal like the runtime's own, reported and never
+//! retried, so it cannot hold up the messages behind it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -32,7 +35,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 
 use crate::action::{CheckedAction, Grants, Refusal};
-use crate::core::{CoreError, InstallationCore, StateCommit};
+use crate::core::{CoreError, InstallationCore, ServerRefusal, StateCommit};
 use crate::handler::{Handler, HandlerContext};
 use crate::trigger::{ScheduleSlot, Trigger, TriggerKey, WebhookCall};
 
@@ -116,9 +119,23 @@ pub fn due_slots(spec: &pollis_app_manifest::ScheduleSpec, cursor: Option<u64>, 
     DueSlots { run, skipped: due - run_n, seed: None }
 }
 
+/// What to do about an installation Pollis no longer accepts (#2391).
+pub const REMOVED_FIX: &str = "to run it as a bot again, run the App again with no command: it prints a new pairing code (with the plain runtime: `pollis-bot forget --installation <id>`, then pair again)";
+
+/// What the log says when that happens.
+pub const REMOVED_WHAT: &str = "this bot was removed: a group admin deleted it or revoked this host, so Pollis no longer accepts this host for it. It has stopped on this host";
+
 impl JobError {
+    /// Pollis no longer accepts this host for the bot (#2391): an admin deleted
+    /// the bot or revoked this host. Trying again cannot help, so the runtime
+    /// stops the installation instead of failing the same way at every wake-up.
+    pub fn is_removed(&self) -> bool {
+        matches!(self, JobError::Open(e) if e.0.starts_with(pollis_core::commands::bots::UNATTENDED_GONE))
+    }
+
     pub fn fix(&self) -> &'static str {
         match self {
+            JobError::Open(_) if self.is_removed() => REMOVED_FIX,
             JobError::Open(_) => {
                 "check this host was not revoked and the bot still exists (`pollis-bot status`); if so, `pollis-bot forget` it"
             }
@@ -397,8 +414,13 @@ impl Installation {
             match checked {
                 Ok(checked) => {
                     let message_id = action_message_id(self.id(), trigger, index);
-                    self.core.act(&checked, &message_id).await.map_err(JobError::Post)?;
-                    posted += 1;
+                    match self.core.act(&checked, &message_id).await.map_err(JobError::Post)? {
+                        Ok(()) => posted += 1,
+                        Err(ServerRefusal(why)) => {
+                            let (action, channel) = checked.describe();
+                            refused.push(Refusal::ServerRefused { action, channel: channel.to_string(), why });
+                        }
+                    }
                 }
                 Err(refusal) => refused.push(refusal),
             }

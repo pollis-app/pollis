@@ -49,6 +49,22 @@ pub enum CheckedAction {
     DeleteForwarded { channel_id: String, source_message_id: String },
 }
 
+impl CheckedAction {
+    /// The App's name for the action, and its channel id.
+    pub fn describe(&self) -> (&'static str, &str) {
+        match self {
+            CheckedAction::Post { channel_id, .. } => ("post", channel_id),
+            CheckedAction::Reply { channel_id, .. } => ("reply", channel_id),
+            CheckedAction::React { channel_id, .. } => ("react", channel_id),
+            CheckedAction::EditOwn { channel_id, .. } => ("edit-own", channel_id),
+            CheckedAction::DeleteOwn { channel_id, .. } => ("delete-own", channel_id),
+            CheckedAction::Forward { channel_id, .. } => ("post-forwarded", channel_id),
+            CheckedAction::EditForwarded { channel_id, .. } => ("edit-forwarded", channel_id),
+            CheckedAction::DeleteForwarded { channel_id, .. } => ("delete-forwarded", channel_id),
+        }
+    }
+}
+
 /// Why an action was refused. Each names what to change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "reason", rename_all = "snake_case")]
@@ -65,6 +81,10 @@ pub enum Refusal {
     /// `channel` (never forwarded, already deleted, or older than this host's
     /// store). Final: a retry would find nothing either.
     ForwardNotFound { action: &'static str, channel: String, source_message_id: String },
+    /// The Delivery Service refused it as outside the installation's current
+    /// approved App grant (#2394): typically an admin narrowed the approval
+    /// after this job checked it. Final, never retried.
+    ServerRefused { action: &'static str, channel: String, why: String },
 }
 
 impl std::fmt::Display for Refusal {
@@ -86,6 +106,9 @@ impl std::fmt::Display for Refusal {
                 f,
                 "`{action}` of `{source_message_id}` in `{channel}` refused: this bot forwarded no such message (or it was deleted)"
             ),
+            Refusal::ServerRefused { action, channel, why } => {
+                write!(f, "`{action}` in `{channel}` refused by the server ({why}); it is not retried")
+            }
         }
     }
 }

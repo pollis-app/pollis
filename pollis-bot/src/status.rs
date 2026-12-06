@@ -18,6 +18,13 @@ pub enum InstallationState {
     Connected,
     /// The last job failed; `last_error` and `fix` say why and what to do.
     JobFailed,
+    /// The last job ran, but refused an action (outside the grants, or refused
+    /// by the server as outside the approved App grant, #2394); `last_error`
+    /// names it and `fix` says what to do. Nothing is retried.
+    ActionRefused,
+    /// #2391: Pollis no longer accepts this host for the bot (deleted, or this
+    /// host revoked); it does not run here again.
+    Removed,
 }
 
 impl InstallationState {
@@ -27,6 +34,8 @@ impl InstallationState {
             InstallationState::CatchingUp => "catching up",
             InstallationState::Connected => "connected",
             InstallationState::JobFailed => "job failed",
+            InstallationState::ActionRefused => "action refused",
+            InstallationState::Removed => "removed",
         }
     }
 }

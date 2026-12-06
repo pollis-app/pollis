@@ -83,6 +83,11 @@ const TUNABLE_VAR_KEYS = [
   "RL_GET_WINDOW_SECS",
   "RL_INVITE_REDEEM_MAX",
   "RL_INVITE_REDEEM_WINDOW_SECS",
+  // Per-bot budgets (#2387, bot_policy.rs BotLimits), across all of a bot's hosts.
+  "RL_BOT_READ_MAX",
+  "RL_BOT_WRITE_MAX",
+  "RL_BOT_MESSAGE_MAX",
+  "RL_BOT_WINDOW_SECS",
   // Dev-only ops log (ops_log.rs).
   "POLLIS_DS_OPS_LOG",
   // #2109: shared attachment uploads; unset is off.

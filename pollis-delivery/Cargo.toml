@@ -42,6 +42,10 @@ pollis-device-cert = { path = "../pollis-device-cert" }
 # pollis-device-cert and pollis-schema it is a leaf crate (serde only), so
 # sharing it does not breach the DS-does-not-depend-on-pollis-core rule.
 pollis-api = { path = "../pollis-api" }
+# #2394: the App approval record format and the grants, shared verbatim with
+# the bot runtime, so the DS applies a bot's approved grants exactly as the
+# runtime reads them. A leaf crate (serde, sha2), no WASM engine.
+pollis-app-manifest = { path = "../pollis-app-manifest" }
 # #942: the group-membership predicates (`pollis_schema::authz`) that this crate
 # ENFORCES and pollis-core preflights. Two hand-typed copies of one authz rule
 # drift, and when they do the client is wrong by definition — so there is one

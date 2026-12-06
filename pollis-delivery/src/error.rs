@@ -98,6 +98,8 @@ pub enum AuthRejection {
     RateLimited,
     /// A bot's request is larger than a bot may send (#2387).
     TooLarge,
+    /// A bot's message write outside its current approved App grant (#2394); says why.
+    OutsideAppGrant(&'static str),
 }
 
 /// Header on a [`AuthRejection::DeviceRevoked`] answer, readable without the body.
@@ -113,6 +115,7 @@ impl IntoResponse for AuthRejection {
             AuthRejection::Unavailable => Refusal::Unavailable,
             AuthRejection::RateLimited => Refusal::RateLimited,
             AuthRejection::TooLarge => Refusal::InvalidRequest("request too large".to_string()),
+            AuthRejection::OutsideAppGrant(why) => Refusal::OutsideAppGrant(why),
         }
         .into_response()
     }
@@ -188,6 +191,10 @@ pub enum Refusal {
     TooManyClaims,
     /// 410: the operator removed this stored file (#2109).
     AttachmentRemoved,
+    /// 403 for a bot only (#2394): its message write is outside its current approved App
+    /// grant. The code is `forbidden` (no person ever sees it); the body's `reason` is
+    /// [`pollis_api::bot_apps::OUTSIDE_APP_GRANT`] and `error` says why, for the bot's log.
+    OutsideAppGrant(&'static str),
 }
 
 impl Refusal {
@@ -196,7 +203,7 @@ impl Refusal {
         match self {
             Refusal::InvalidRequest(_) => "invalid_request",
             Refusal::Unauthorized => "unauthorized",
-            Refusal::Forbidden => "forbidden",
+            Refusal::Forbidden | Refusal::OutsideAppGrant(_) => "forbidden",
             Refusal::DeviceRevoked => "device_revoked",
             Refusal::Unavailable | Refusal::UnavailableBecause(_) | Refusal::Upstream { .. } => "unavailable",
             Refusal::Internal => "internal",
@@ -232,7 +239,7 @@ impl Refusal {
             | Refusal::InvalidCurrentCode
             | Refusal::LinkInvalid
             | Refusal::PairingInvalid => StatusCode::UNAUTHORIZED,
-            Refusal::Forbidden | Refusal::InviteInvalid => StatusCode::FORBIDDEN,
+            Refusal::Forbidden | Refusal::InviteInvalid | Refusal::OutsideAppGrant(_) => StatusCode::FORBIDDEN,
             Refusal::Unavailable | Refusal::UnavailableBecause(_) => StatusCode::SERVICE_UNAVAILABLE,
             Refusal::Upstream { timeout: true, .. } => StatusCode::GATEWAY_TIMEOUT,
             Refusal::Upstream { timeout: false, .. } => StatusCode::BAD_GATEWAY,
@@ -285,6 +292,7 @@ impl Refusal {
             Refusal::NoKeyPackage => "no_key_package",
             Refusal::TooManyClaims => "too_many_claims",
             Refusal::AttachmentRemoved => pollis_api::messages::ATTACHMENT_REMOVED,
+            Refusal::OutsideAppGrant(why) => why,
         };
         fixed.to_string()
     }
@@ -295,6 +303,9 @@ impl Refusal {
         match self {
             Refusal::EmojiQuota { limit } => body["limit"] = serde_json::json!(limit),
             Refusal::Upstream { timeout: true, .. } => body["retryable"] = serde_json::json!(true),
+            Refusal::OutsideAppGrant(_) => {
+                body["reason"] = serde_json::json!(pollis_api::bot_apps::OUTSIDE_APP_GRANT)
+            }
             _ => {}
         }
         body
@@ -436,6 +447,7 @@ mod tests {
             (Refusal::NoKeyPackage, 404, "no_key_package", "no_key_package"),
             (Refusal::TooManyClaims, 429, "too_many_claims", "too_many_claims"),
             (Refusal::AttachmentRemoved, 410, "attachment_removed", pollis_api::messages::ATTACHMENT_REMOVED),
+            (Refusal::OutsideAppGrant("channel not granted"), 403, "forbidden", "channel not granted"),
         ]
     }
 

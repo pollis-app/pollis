@@ -143,7 +143,7 @@ A LaunchAgent for the user who paired the App. It starts when that user logs in,
     <string>/Users/you/bots/neat</string>
   </array>
   <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>StandardErrorPath</key><string>/tmp/neat.log</string>
 </dict>
 </plist>
@@ -231,7 +231,7 @@ Inside it:
 | `app-cache/` | Compiled App code, safe to delete. |
 | `keystore.pks` | Only where the machine has no OS keychain: the keystore itself, encrypted and bound to this machine. |
 
-The bot's keys are not in the other files; they are in the keystore (the OS keychain, or `keystore.pks`). To remove a bot from this machine (after an admin revoked the host or deleted the bot), run `./neat forget --installation <id>`: it deletes the record, the store and the keys together. See also [`pollis-bot/README.md`](../../pollis-bot/README.md#files).
+The bot's keys are not in the other files; they are in the keystore (the OS keychain, or `keystore.pks`). To remove a bot from this machine, run `./neat forget --installation <id>`: it deletes the record, the store and the keys together. You rarely need to: when an admin deletes the bot or revokes this host, the App stops that bot by itself, and running the App again removes it and pairs a new one ([below](#when-an-admin-deletes-the-bot)). See also [`pollis-bot/README.md`](../../pollis-bot/README.md#files).
 
 ## Logs and status
 
@@ -253,8 +253,15 @@ Every failure line reads `FAILED: <what happened>. Fix: <one thing to do>`.
 | `catching up` | It is reading what arrived since its last job. |
 | `connected` | Caught up and waiting for the next message or alert. |
 | `job failed` | The last job stopped. `status` shows the error and the fix; the next message, alert or restart tries again. |
+| `removed` | An admin deleted the bot or revoked this host. It does not run here again. |
 
 During pairing the log shows `filing a pairing request`, then `waiting for approval`, then `approved; joining the bot's group`.
+
+### When an admin deletes the bot
+
+When an admin deletes the bot, or revokes this host on the bot's page, Pollis stops accepting this machine for it. At its next wake-up the App logs one line, `FAILED: this bot was removed: a group admin deleted it or revoked this host …`, stops that bot and, with nothing left to run, exits with status 0, so a service manager that restarts on failure leaves it stopped. Later runs do not try that bot again.
+
+To run it as a bot again, run the App again with no command: it removes the old bot from this machine and prints a new pairing code for an admin to type. With the plain runtime, run `pollis-bot forget --installation <id>`, then pair again.
 
 ## Every failure and its fix
 
@@ -266,8 +273,8 @@ During pairing the log shows `filing a pairing request`, then `waiting for appro
 | `no installations on this host` | Run the App with no command (or `pollis-bot start --artifact …`) and have an admin type the code. |
 | `a bot always runs an App, and this names none` | The plain runtime needs `--artifact <directory or https:// URL>`; a packaged App needs nothing. |
 | `not running the App: …` | An admin approves this App (or this version of it) on the bot's page in Pollis. |
-| `opening installation <id>` | The host may have been revoked on the bot's page, or the bot deleted. If so, run `forget --installation <id>`, then run the App (or `add-host`) again if the bot should stay. The rest of the line says why it could not open. |
-| `unattended_refused: the account no longer exists` | The bot was deleted. Run `forget --installation <id>`. |
+| `this bot was removed: a group admin deleted it or revoked this host` | Nothing, if that was meant. To add it again, run the App again with no command: it prints a new pairing code. |
+| `opening installation <id>` | The rest of the line says why it could not open. If its keys are missing (`no bot installation for this account on this machine`), see the next line. |
 | `unattended_refused: no bot installation for this account on this machine` | The keystore entry is missing: the App is running as a different user than paired it, or the keystore was cleared. Run as the user who paired, or pair again. |
 | `installation.json is missing: remove the directory if its pairing never finished` | A pairing was interrupted. Remove that directory. |
 | `config.json is not valid config` / `max_installations must be at least 1` | Fix `config.json`; `pollis-bot --help` lists its fields. |
