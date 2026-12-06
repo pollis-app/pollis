@@ -235,15 +235,9 @@ pub async fn livekit_token(
     }
     // #2387: a bot listens for wake-ups in its group's room and its own inbox, and nothing else:
     // no call or voice room, and no audio or video, whatever its runtime asks for.
-    let bot_group = match authed {
-        Some(_) => crate::bots::bot_group(&*state.db.conn().await?, &user_id).await?,
-        None => None,
+    let Some(bot_group) = bot_room_check(&state, &authed, &parsed.room, &user_id).await? else {
+        return Ok(AuthRejection::Forbidden.into_response());
     };
-    if let Some(group_id) = &bot_group {
-        if !bot_may_join_room(&parsed.room, group_id, &user_id) {
-            return Ok(AuthRejection::Forbidden.into_response());
-        }
-    }
 
     // Signed path: the header the signature was verified against; no-auth: the body.
     let device_id = if authed.is_some() {
@@ -324,6 +318,25 @@ async fn lookup_usernames(
 /// unguessable capability handed out through an inbox and has no membership row;
 /// anything else needs current membership. Only enforced on the signed path,
 /// mirroring the other handlers.
+/// For a signed request: `Some(Some(group))` when the signer is a bot that may
+/// be in `room` (`bot_may_join_room`), `Some(None)` when it is not a bot, and
+/// `None` when it is a bot and `room` is not one of its rooms.
+async fn bot_room_check(
+    state: &AppState,
+    authed: &Authed,
+    room: &str,
+    user_id: &str,
+) -> Result<Option<Option<String>>, AppError> {
+    if authed.is_none() {
+        return Ok(Some(None));
+    }
+    let group = crate::bots::bot_group(&*state.db.conn().await?, user_id).await?;
+    Ok(match group {
+        Some(g) if !bot_may_join_room(room, &g, user_id) => None,
+        other => Some(other),
+    })
+}
+
 async fn authorize_room(
     state: &AppState,
     authed: &Authed,
@@ -1378,6 +1391,10 @@ pub async fn livekit_identities(
         Err(resp) => return Ok(resp),
     };
     if !authorize_room(&state, &authed, &parsed.room, &user_id).await? {
+        return Ok(AuthRejection::Forbidden.into_response());
+    }
+    // #2394: a bot resolves who is in its own rooms only, as for its token.
+    if bot_room_check(&state, &authed, &parsed.room, &user_id).await?.is_none() {
         return Ok(AuthRejection::Forbidden.into_response());
     }
 

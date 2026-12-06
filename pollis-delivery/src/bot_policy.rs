@@ -257,8 +257,17 @@ pub fn bot_may_call(path: &str) -> Option<BotCall> {
         "/v1/bots/hosts/pending" | "/v1/bots/app-state/read" => Read,
         // Realtime: wake-ups only (`broker` narrows both further for a bot).
         "/v1/livekit/token" | "/v1/livekit/send-data" => Write,
+        // Who sent a wake-up in a room it is in: read-only, and `broker` holds a
+        // bot to its group's room and its inbox here as for the token.
+        "/v1/livekit/identities" => Read,
         // Voice and video: see [`BOT_VOICE_VIDEO`].
-        "/v1/livekit/participants" | "/v1/livekit/identities" | "/v1/livekit/room-counts" if BOT_VOICE_VIDEO => Read,
+        "/v1/livekit/participants" | "/v1/livekit/room-counts" if BOT_VOICE_VIDEO => Read,
+        // #2394: keeping the group's pin and file keys current. A member whose
+        // commit moves the epoch re-wraps them for the new one (and settles a
+        // rotation it owes), so every member can still open pins and files.
+        // Never a mint: a bot creates no group, pins nothing and sends no file
+        // ([`bot_may_write_keystate`]).
+        "/v1/pins/keystate" | "/v1/file-keys/keystate" => Write,
         // The reads a member's client makes about its group and the people in it.
         "/v1/read/account-keys"
         | "/v1/read/account-status"
@@ -280,6 +289,21 @@ pub fn bot_may_call(path: &str) -> Option<BotCall> {
     })
 }
 
+/// A bot may re-wrap (or rotate) a group's pin and file keys, never mint one.
+/// `true` for every other path. A body that does not parse is let through: the
+/// endpoint refuses it with the same parse.
+pub fn bot_may_write_keystate(path: &str, body: &[u8]) -> bool {
+    match path {
+        "/v1/pins/keystate" => serde_json::from_slice::<pollis_api::pins::UpsertPinKeystateBody>(body)
+            .map(|b| !b.mint)
+            .unwrap_or(true),
+        "/v1/file-keys/keystate" => serde_json::from_slice::<pollis_api::file_keys::UpsertFileKeystateBody>(body)
+            .map(|b| b.op != pollis_api::file_keys::FileKeystateOp::Mint)
+            .unwrap_or(true),
+        _ => true,
+    }
+}
+
 /// Admit or refuse a verified bot request. `Ok(())` lets it through.
 pub async fn admit(state: &AppState, bot_user_id: &str, path: &str, body: &[u8]) -> Result<(), AuthRejection> {
     let body_len = body.len();
@@ -288,6 +312,10 @@ pub async fn admit(state: &AppState, bot_user_id: &str, path: &str, body: &[u8])
         return Err(AuthRejection::Forbidden);
     };
     if !allowed_while_blocked(path) && is_blocked_cached(state, bot_user_id).await? {
+        return Err(AuthRejection::Forbidden);
+    }
+    if !bot_may_write_keystate(path, body) {
+        tracing::info!(path, "bot request refused: a bot mints no group key");
         return Err(AuthRejection::Forbidden);
     }
     if call == BotCall::Message
@@ -378,9 +406,42 @@ mod tests {
     #[test]
     fn voice_and_video_stay_refused_for_bots() {
         const { assert!(!BOT_VOICE_VIDEO) };
-        for path in ["/v1/livekit/participants", "/v1/livekit/identities", "/v1/livekit/room-counts"] {
+        for path in ["/v1/livekit/participants", "/v1/livekit/room-counts"] {
             assert_eq!(bot_may_call(path), None, "{path}");
         }
+    }
+
+    /// The calls the runtime makes on every pass (smoke runs found these
+    /// refused): keystate re-wraps after its own epoch change, and resolving
+    /// who sent a wake-up.
+    #[test]
+    fn the_runtimes_per_pass_calls_are_allowed() {
+        assert_eq!(bot_may_call("/v1/pins/keystate"), Some(BotCall::Write));
+        assert_eq!(bot_may_call("/v1/file-keys/keystate"), Some(BotCall::Write));
+        assert_eq!(bot_may_call("/v1/livekit/identities"), Some(BotCall::Read));
+    }
+
+    #[test]
+    fn a_bot_rewraps_keys_but_never_mints_one() {
+        let pin = |mint: bool| {
+            serde_json::json!({
+                "conversation_id": "g", "wrapped_kpin": "AA==", "nonce": "AA==", "generation": 1, "epoch": 2,
+                "device_id": "d", "actor_id": null, "mint": mint,
+            })
+            .to_string()
+        };
+        assert!(bot_may_write_keystate("/v1/pins/keystate", pin(false).as_bytes()));
+        assert!(!bot_may_write_keystate("/v1/pins/keystate", pin(true).as_bytes()));
+        let ring = |op: &str| {
+            serde_json::json!({
+                "conversation_id": "g", "wrapped_keyring": "AA==", "nonce": "AA==", "key_version": 1,
+                "generation": 1, "epoch": 2, "device_id": "d", "actor_id": null, "op": op,
+            })
+            .to_string()
+        };
+        assert!(bot_may_write_keystate("/v1/file-keys/keystate", ring("rewrap").as_bytes()));
+        assert!(bot_may_write_keystate("/v1/file-keys/keystate", ring("rotate").as_bytes()));
+        assert!(!bot_may_write_keystate("/v1/file-keys/keystate", ring("mint").as_bytes()));
     }
 
     #[test]

@@ -350,3 +350,48 @@ async fn a_cold_host_runs_the_schedule_slots_it_slept_through() {
     bots::stop_unattended(&host.state).await;
     assert_eq!(ticks.value, Some(ran.len().to_string().into_bytes()));
 }
+
+/// #2394: everything a bot's host asks of the DS over a normal life (pairing
+/// and joining, catching up across other members' commits, a removal that
+/// rotates the file keys, handling and answering a message) is on the bot
+/// allow-list, so a normal pass costs no refusal. Smoke runs found keystate
+/// re-wraps and identity lookups refused on every pass before.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_bots_normal_pass_makes_no_call_the_allow_list_refuses() {
+    wipe().await;
+    let mut alice = TestClient::new().await;
+    let mut bob = TestClient::new().await;
+    alice.sign_up("alice@test.local").await;
+    let bob_p = bob.sign_up("bob@test.local").await;
+    // Creating the group mints its pin and file keys, which members re-wrap.
+    let group = alice.create_group("Ops").await;
+    let general = alice.general_channel_id(&group).await;
+    alice.invite(&group, &bob_p.username).await;
+    let invite = bob.first_pending_invite().await.expect("invite");
+    bob.accept_invite(invite["id"].as_str().expect("invite id")).await;
+    bob.poll().await;
+    alice.poll().await;
+
+    let mark = crate::harness::ds_request_mark();
+    let (host, _) = pair_new_bot(&alice, &group, "Ack").await;
+    let device = host.device_id().to_string();
+    let inst = asleep(&host, Arc::new(Ack)).await;
+    inst.run_job(JobInput::Wake).await.expect("seed");
+
+    alice.send_channel_message(&general, "one").await;
+    inst.run_job(JobInput::Wake).await.expect("job after a message");
+    // Another member's commit, and a removal that rotates the file keys.
+    alice.remove_member(&group, &bob_p.id).await;
+    alice.send_channel_message(&general, "two").await;
+    let r = inst.run_job(JobInput::Wake).await.expect("job after the removal");
+    assert!(r.triggers.iter().all(|t| t.result.is_ok()), "{:?}", r.triggers);
+
+    let paths = crate::harness::ds_requests_since(mark, &device);
+    assert!(!paths.is_empty());
+    let refused: Vec<&String> =
+        paths.iter().filter(|p| pollis_delivery::bot_policy::bot_may_call(p).is_none()).collect();
+    assert!(refused.is_empty(), "the allow-list refuses {refused:?} (all calls: {paths:?})");
+    let distinct: std::collections::BTreeSet<&String> = paths.iter().collect();
+    eprintln!("[bot-runtime] a bot host's calls: {distinct:?}");
+}
