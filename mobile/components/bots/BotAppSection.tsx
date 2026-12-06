@@ -5,7 +5,6 @@ import { Card, SectionTitle } from "../ui";
 import { Hint, ErrorText } from "../groups/FormBits";
 import { AppNoticeBlock } from "./AppNoticeBlock";
 import { AppIdentity } from "./AppIdentity";
-import { AppPlainList } from "./AppPlainList";
 import { AppPendingForm } from "./AppPendingForm";
 import { AppApprovedForm } from "./AppApprovedForm";
 import type { AppMarkKind } from "./AppMark";
@@ -19,9 +18,6 @@ function approvedMarks(a: ApprovedAppView): AppMarkKind[] {
   if (a.development) {
     marks.push("development");
   }
-  if (a.cannotSendOutside) {
-    marks.push("noEgress");
-  }
   if (a.autoUpdate) {
     marks.push("autoUpdate");
   }
@@ -29,9 +25,10 @@ function approvedMarks(a: ApprovedAppView): AppMarkKind[] {
 }
 
 /**
- * The bot's App on its admin page (#2005), in order: the notice when it is not running, the approved
- * App and what it can do, then either the build waiting for approval (first approval or update) or
- * the controls to narrow the approved App in place.
+ * The bot's App on its admin page (#2005), in order: the notice when it is not running, "This bot
+ * runs <App>" (#2389), then either the build waiting for approval (first approval or update, with
+ * what it can do) or what the approved App can do with the controls to narrow it in place. What it
+ * can do is listed once, never twice.
  */
 export function BotAppSection({
   groupId,
@@ -62,7 +59,8 @@ export function BotAppSection({
 
       {approved ? (
         <>
-          <SectionTitle style={{ paddingHorizontal: 0 }}>{t("bots.app.approvedHeading")}</SectionTitle>
+          <SectionTitle style={{ paddingHorizontal: 0 }}>{t("channels:bots.app.appHeading")}</SectionTitle>
+          <Hint>{t("channels:bots.app.runsLead", { app: approved.manifest.name })}</Hint>
           <Card style={{ gap: space.lg }}>
             <AppIdentity
               testID="bot-app-approved"
@@ -86,16 +84,14 @@ export function BotAppSection({
                 <Text
                   testID="bot-app-running-hash"
                   selectable
+                  numberOfLines={1}
+                  ellipsizeMode="middle"
                   style={[ty.secondary, { fontFamily: fonts.mono400, color: semantic.text }]}
                 >
                   {view.running.appHash}
                 </Text>
               </View>
             ) : null}
-          </Card>
-          <SectionTitle style={{ paddingHorizontal: 0 }}>{t("bots.app.canDoHeading")}</SectionTitle>
-          <Card>
-            <AppPlainList testID="list-bot-app-plain" manifest={approved.manifest} grants={approved.grants} />
           </Card>
         </>
       ) : null}

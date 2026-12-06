@@ -17,7 +17,10 @@ export interface BotSummary {
 /** One machine running a bot: a device under the bot's user. */
 export interface BotHost {
   deviceId: string;
+  /** The name given when it paired (`--name`); "host" when none was given. */
   name: string;
+  /** Its operating system as it filed it when pairing (#2389): "linux", "macos", …; null from an older runtime. */
+  platform?: string | null;
   lastSeenAt: string | null;
   createdAt: string;
 }

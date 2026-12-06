@@ -62,7 +62,19 @@ tags:
 - assertVisible:
     id: "bot-app-preview-name"
     text: "neat"
+# #2389: "This bot will run neat", the third-party note, the hash on one line, no meaningless
+# source, and what neat is allowed: no internet access outside Pollis.
+- assertVisible: "This bot will run neat"
+- assertVisible:
+    id: "card-bot-app-preview-trust"
+- assertNotVisible: ".*embedded:app.wasm.*"
+- assertNotVisible: "Source"
 - takeScreenshot: neat-01-app-preview
+- scrollUntilVisible:
+    element: "No internet access outside Pollis"
+    direction: DOWN
+- assertNotVisible: ".*Development installation.*"
+- takeScreenshot: neat-01b-app-preview-access
 # The code field's keyboard can still be up on iOS. Android has closed it, and
 # its hideKeyboard is a Back press that would leave the page.
 - runFlow:

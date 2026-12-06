@@ -24,7 +24,9 @@ import {
   isLinkSource,
   isStaleApprovalError,
   pendingKind,
-  plainLines,
+  accessGroups,
+  hostTitle,
+  platformText,
   sortChanges,
   widenGrants,
   type AdminGrants,
@@ -39,9 +41,6 @@ const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
 
 // A catalogue stand-in: the key, then its options, so a line says which copy and values it used.
 const t: Translate = (key, options) => {
-  if (key === "mobile:bots.app.listSeparator") {
-    return ", ";
-  }
   return options ? `${key} ${JSON.stringify(options)}` : key;
 };
 
@@ -112,52 +111,64 @@ const approved = (m: AppManifest, g: AdminGrants, over = {}) => ({
 
 // --- Plain language ------------------------------------------------------------------------------
 
-test("plain language describes the granted scope, one line per item", () => {
-  const lines = plainLines(t, manifest(), grants());
+test("what it can do: one item per line, each channel once, in groups", () => {
+  const groups = accessGroups(t, manifest(), grants());
   assert.deepEqual(
-    lines.map((l) => l.id),
-    ["reads", "events", "wakes", "can", "egress", "state"],
+    groups.map((g) => g.id),
+    ["reads", "wakes", "can", "internet", "storage"],
   );
-  const by = Object.fromEntries(lines.map((l) => [l.id, l.text]));
-  assert.match(by.reads, /plain\.reads .*"channels":"#alerts, #ops"/);
-  assert.match(by.reads, /plain\.history .*count\W+30/);
-  assert.equal(by.events, "mobile:bots.app.plain.eventsCreated");
-  assert.match(by.wakes, /wakesOn .*triggers\.messages, mobile:bots\.app\.triggers\.mentions/);
-  assert.match(by.can, /plain\.can .*actions\.post, mobile:bots\.app\.actions\.reply/);
-  assert.match(by.egress, /plain\.sendsTo .*"hosts":"api\.linear\.app"/);
-  assert.match(by.state, /plain\.keeps .*"size":"4 KB"/);
+  const by = Object.fromEntries(groups.map((g) => [g.id, g.items]));
+  // Each channel is its own line, then how far back it reads.
+  assert.deepEqual(by.reads.slice(0, 2), ["#alerts", "#ops"]);
+  assert.match(by.reads[2], /access\.historyDays .*"count":30/);
+  assert.deepEqual(by.wakes, ["channels:bots.app.triggerLines.messages", "channels:bots.app.triggerLines.mentions"]);
+  assert.deepEqual(by.can, ["channels:bots.app.actionLines.post", "channels:bots.app.actionLines.reply"]);
+  // An App with egress names the hosts it may contact, under "Can contact".
+  assert.equal(groups.find((g) => g.id === "internet")?.title, "channels:bots.app.access.contacts");
+  assert.deepEqual(by.internet, ["api.linear.app"]);
+  assert.match(by.storage[0], /access\.keeps .*"size":"4 KB"/);
 });
 
 test("an approved App is described as manifest ∩ grants, never the raw request", () => {
   const narrowed = grants({ channels: [{ id: "c1", name: "alerts" }], history: 7, egress: [], actions: ["reply"] });
-  const by = Object.fromEntries(plainLines(t, manifest(), narrowed).map((l) => [l.id, l.text]));
-  assert.match(by.reads, /"channels":"#alerts"/);
-  assert.doesNotMatch(by.reads, /#ops/);
-  assert.match(by.reads, /count\W+7/);
-  assert.match(by.can, /actions\.reply/);
-  assert.doesNotMatch(by.can, /actions\.post/);
-  // No host left: the "can't send data outside this group" mark is the line.
-  assert.equal(by.egress, "mobile:bots.app.noEgressMark");
+  const groups = accessGroups(t, manifest(), narrowed);
+  const by = Object.fromEntries(groups.map((g) => [g.id, g.items]));
+  assert.deepEqual(by.reads.slice(0, 1), ["#alerts"]);
+  assert.ok(!by.reads.includes("#ops"));
+  assert.match(by.reads[1], /"count":7/);
+  assert.deepEqual(by.can, ["channels:bots.app.actionLines.reply"]);
+  // No host left: the App is allowed no internet access outside Pollis, said as what it is allowed.
+  assert.equal(groups.find((g) => g.id === "internet")?.title, "channels:bots.app.access.internet");
+  assert.deepEqual(by.internet, ["channels:bots.app.marks.noEgress"]);
   // A grant the manifest does not request (a stale channel name) never shows.
   const stale = grants({ channels: [{ id: "c3", name: "random" }] });
-  assert.equal(plainLines(t, manifest(), stale)[0].text, "mobile:bots.app.plain.readsNothing");
+  assert.equal(accessGroups(t, manifest(), stale)[0].items[0], "channels:bots.app.access.readsNothing");
 });
 
 test("history, events and quota edge cases read plainly", () => {
-  const by = Object.fromEntries(
-    plainLines(
-      t,
-      manifest({ read: { channels: ["*"], history: 0, events: ["created", "edited"] }, state: { quota: 0 }, triggers: [] }),
-      grants({ history: 0, events: ["created", "edited"] }),
-    ).map((l) => [l.id, l.text]),
+  const groups = accessGroups(
+    t,
+    manifest({ read: { channels: ["*"], history: 0, events: ["created", "edited"] }, state: { quota: 0 }, triggers: [] }),
+    grants({ history: 0, events: ["created", "edited"] }),
   );
-  assert.match(by.reads, /historyNone/);
-  assert.equal(by.events, "mobile:bots.app.plain.eventsBoth");
-  assert.equal(by.wakes, "mobile:bots.app.plain.wakesNever");
-  assert.equal(by.state, "mobile:bots.app.plain.keepsNothing");
+  const by = Object.fromEntries(groups.map((g) => [g.id, g.items]));
+  assert.ok(by.reads.includes("channels:bots.app.access.historyNone"));
+  assert.ok(by.reads.includes("channels:bots.app.access.edited"));
+  // Nothing wakes it and it keeps nothing: those groups are left out, not filled with a "none".
+  assert.equal(by.wakes, undefined);
+  assert.equal(by.storage, undefined);
   assert.equal(formatQuota(512), "512 B");
   assert.equal(formatQuota(1536), "1.5 KB");
   assert.equal(formatQuota(2 * 1024 * 1024), "2 MB");
+});
+
+test("a host reads by the name it paired with, its platform by name", () => {
+  assert.equal(hostTitle(t, "rack-2"), "rack-2");
+  assert.equal(hostTitle(t, "host"), "channels:bots.detail.unnamedHost");
+  assert.equal(hostTitle(t, "  "), "channels:bots.detail.unnamedHost");
+  assert.equal(platformText(t, "linux"), "channels:bots.detail.platforms.linux");
+  assert.equal(platformText(t, "plan9"), null);
+  assert.equal(platformText(t, null), null);
 });
 
 test("effective grants mirror the core: a wildcard takes whatever the admin granted", () => {

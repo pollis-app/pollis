@@ -2,9 +2,9 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button, Group, SectionTitle } from "../ui";
-import { ErrorText } from "../groups/FormBits";
+import { ErrorText, Hint } from "../groups/FormBits";
 import { ToggleRow } from "../self/ToggleRow";
-import { AppGrantControls } from "./AppGrantControls";
+import { AppAccessList } from "./AppAccessList";
 import { space } from "../../theme/tokens";
 import { useApproveBotApp } from "../../hooks/queries";
 import {
@@ -20,9 +20,10 @@ import {
 } from "../../lib/botApps";
 
 /**
- * Change what the approved App may do, in place (#2005): the same App hash or developer key and
- * manifest, re-signed with the admin's grants (never wider than the manifest), and, for a production
- * App, whether later non-widening updates approve themselves.
+ * What the approved App can do, and the admin's controls to change it in place (#2005): the same
+ * App hash or developer key and manifest, re-signed with the admin's grants (never wider than the
+ * manifest), and, for a production App, whether later non-widening updates approve themselves.
+ * Each channel and permission is listed once, on its own row (#2389).
  */
 export function AppApprovedForm({ view, approved }: { view: BotAppView; approved: ApprovedAppView }) {
   const { t } = useTranslation("mobile");
@@ -52,9 +53,12 @@ export function AppApprovedForm({ view, approved }: { view: BotAppView; approved
 
   return (
     <View testID="section-bot-app-grants" style={{ gap: space.lg }}>
-      <SectionTitle style={{ paddingHorizontal: 0 }}>{t("bots.app.grantsHeading")}</SectionTitle>
-      <AppGrantControls
+      <SectionTitle style={{ paddingHorizontal: 0 }}>{t("channels:bots.app.access.heading")}</SectionTitle>
+      <Hint>{t("channels:bots.app.access.editHint")}</Hint>
+      <AppAccessList
         testID="bot-app-grants"
+        manifest={approved.manifest}
+        grants={grants}
         options={options}
         draft={draft}
         onChange={setDraft}

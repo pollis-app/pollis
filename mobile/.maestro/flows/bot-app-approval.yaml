@@ -77,25 +77,25 @@ tags:
     timeout: 30000
 - assertNotVisible:
     id: "section-bot-app-pending"
-# From the approved App's name (top of its card), down through what it can do. The "can't send
-# data outside" mark is a Tag, which iOS leaves out of the hierarchy
-# Maestro reads; the plain-language line says the same on both.
+# From the approved App's name (top of its card), down through what it can do (#2389): "This bot
+# runs <App>", each channel once as its own switch, the history field, and the host it may contact
+# switched off, so the App is allowed no internet access outside Pollis.
 - scrollUntilVisible:
     element:
       id: "bot-app-approved-name"
     direction: UP
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - assertVisible:
-          id: "bot-app-approved-mark-noEgress"
+- assertVisible: "This bot runs .*"
+- assertNotVisible: ".*offers this App.*"
 - scrollUntilVisible:
-    element: "(?i).*Reads #general, the last 7 days.*"
+    element:
+      id: "bot-app-grants-toggle-channel-General"
     direction: DOWN
+- assertNotVisible: "(?i).*Reads #general.*"
 - scrollUntilVisible:
-    element: "Can't send data outside this group"
+    element:
+      id: "bot-app-grants-no-internet"
     direction: DOWN
+- assertVisible: "No internet access outside Pollis"
 - takeScreenshot: bot-app-02-approved
 
 # --- 2. Narrow the approved App in place ----------------------------------------------------
@@ -129,8 +129,9 @@ tags:
     enabled: true
 - tapOn:
     id: "btn-save-bot-app-grants"
+# The narrower approval is a new record of the same build.
 - extendedWaitUntil:
-    visible: "Reads no channels"
+    visible: ".*record 2.*"
     timeout: 60000
 - takeScreenshot: bot-app-03-narrowed-in-place
 
@@ -209,21 +210,16 @@ tags:
     notVisible:
       id: "section-bot-app-pending"
     timeout: 60000
-# The new host was not accepted, so the App still can't send data outside the group.
+# The new host was not accepted, so the App is still allowed no internet access outside Pollis.
 - scrollUntilVisible:
     element:
       id: "bot-app-approved-name"
     direction: UP
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - assertVisible:
-          id: "bot-app-approved-mark-noEgress"
 - scrollUntilVisible:
-    element: "Can't send data outside this group"
+    element:
+      id: "bot-app-grants-no-internet"
     direction: DOWN
-- assertNotVisible: ".*${APP_NEW_HOST}.*"
+- assertVisible: "No internet access outside Pollis"
 - takeScreenshot: bot-app-05-update-approved
 
 # --- 4. Refusal notice ----------------------------------------------------------------------
