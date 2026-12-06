@@ -205,7 +205,7 @@ echo "==> [grants] #$QUIET was never granted: no answer there"
 say "$QUIET" "neat in quiet" none neat-12-quiet-ungranted
 say General "neat in general" reply neat-13-general-granted
 await_posts 4 180
-say "$QUIET" "still quiet?" none neat-14-quiet-still-nothing
+say "$QUIET" "still quiet" none neat-14-quiet-still-nothing
 echo "PASS grants: nothing in #$QUIET, one answer in #General"
 
 echo "==> [new App hash] the rebuilt App runs on the same installation and waits for approval"

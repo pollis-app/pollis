@@ -78,12 +78,8 @@ tags:
                   id: "screen-bot"
                 timeout: 15000
             - waitForAnimationToEnd
-      # It sits below the approved App, off the first screen.
-      - scrollUntilVisible:
-          element:
-            id: "section-bot-app-pending"
-          direction: DOWN
-      # The pending section's heading: an update of the App it ran.
+      # It sits below the approved App and is taller than the screen: find its heading (an
+      # update of the App it ran) and its Approve button, never the whole section at once.
       - scrollUntilVisible:
           element: "Update waiting"
           direction: DOWN
@@ -108,14 +104,14 @@ tags:
     commands:
       - scrollUntilVisible:
           element:
-            id: "bot-app-grants-toggle-channel-General"
+            id: "bot-app-grants-toggle-channel-[Gg]eneral"
           direction: DOWN
           centerElement: true
       - waitForAnimationToEnd
       - tapOn:
-          id: "bot-app-grants-toggle-channel-General"
+          id: "bot-app-grants-toggle-channel-[Gg]eneral"
       - assertVisible:
-          id: "bot-app-grants-toggle-channel-General"
+          id: "bot-app-grants-toggle-channel-[Gg]eneral"
           checked: false
       - scrollUntilVisible:
           element:
