@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use pollis_api::deployment::origin_of;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -1475,26 +1476,6 @@ impl PresignedUrl {
     fn as_str(&self) -> &str {
         &self.0
     }
-}
-
-/// `scheme://host[:port]`, lowercased. `None` when either half is missing —
-/// which includes a bare path, so a relative URL can never match an origin.
-fn origin_of(url: &str) -> Option<String> {
-    let (scheme, rest) = url.split_once("://")?;
-    if scheme.is_empty() {
-        return None;
-    }
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    // The host follows the last `@`, as a URL parser resolves userinfo.
-    let host = authority.rsplit('@').next().unwrap_or("");
-    if host.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "{}://{}",
-        scheme.to_ascii_lowercase(),
-        host.to_ascii_lowercase()
-    ))
 }
 
 /// Why an R2 configuration handed in by a host can never move a byte of media,

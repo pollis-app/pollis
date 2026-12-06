@@ -87,6 +87,10 @@ const TUNABLE_VAR_KEYS = [
   "POLLIS_DS_OPS_LOG",
   // #2109: shared attachment uploads; unset is off.
   "POLLIS_DS_SHARED_ATTACHMENTS",
+  // #2398: the GET /v1/deployment document; unset leaves the field out.
+  "POLLIS_SERVER_NAME",
+  "R2_PUBLIC_URL",
+  "POLLIS_TRANSPARENCY_URL",
 ] as const;
 
 // Every header that can carry a client IP, all deleted before forwarding.

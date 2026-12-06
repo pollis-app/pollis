@@ -7,7 +7,7 @@
 //!
 //! ## Write authentication ([`auth`])
 //!
-//! Every write is device-signed; only `/health`, `/version` and two operator-token GETs are open.
+//! Every write is device-signed; only `/health`, `/version`, `/v1/client-policy`, `/v1/deployment` and two operator-token GETs are open.
 //!
 //! Enforcement is **ON by default** (#921); see [`require_auth_from_value`]. Off is for local dev only.
 
@@ -25,6 +25,7 @@ pub mod client_policy;
 pub mod commit;
 pub mod config_hash;
 pub mod db;
+pub mod deployment;
 pub mod devices;
 pub mod directory;
 pub mod email_change;
@@ -129,6 +130,8 @@ pub struct AppState {
     /// until every build in the stores can open a v2 reference. Shared so a
     /// test can flip it on a running DS.
     pub shared_attachments: Arc<std::sync::atomic::AtomicBool>,
+    /// What `GET /v1/deployment` serves (#2398), built once at startup.
+    pub deployment: Arc<pollis_api::deployment::Deployment>,
 }
 
 impl AppState {
@@ -165,6 +168,7 @@ impl AppState {
             attachment_reclaim: util::SingleFlight::default(),
             avatar_reclaim: util::SingleFlight::default(),
             shared_attachments: Arc::default(),
+            deployment: Arc::new(pollis_api::deployment::Deployment::bare()),
         }
     }
 
@@ -195,6 +199,12 @@ impl AppState {
     /// Turn shared attachment uploads (#2109) on or off.
     pub fn with_shared_attachments(self, on: bool) -> Self {
         self.shared_attachments.store(on, std::sync::atomic::Ordering::SeqCst);
+        self
+    }
+
+    /// Serve `deployment` on `GET /v1/deployment` (#2398).
+    pub fn with_deployment(mut self, deployment: Arc<pollis_api::deployment::Deployment>) -> Self {
+        self.deployment = deployment;
         self
     }
 
@@ -294,7 +304,9 @@ pub fn build_app_state(db: Arc<Db>, log_db: Arc<Db>) -> AppState {
     );
     let broker_config = broker::BrokerConfig::from_env();
     log_pseudonym_keys(&broker_config);
+    let deployment = deployment::from_env(&broker_config);
     AppState::new_with_log_db(db, log_db, require_auth)
+        .with_deployment(deployment)
         .with_client_policy(client_policy)
         .with_otp_config(otp::OtpConfig::from_env())
         .with_broker_config(broker_config)
@@ -358,6 +370,8 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route("/v1/ops/livekit", get(livekit::ops))
         // The client-policy mirror (#1611): open, like `/version`.
         .route(pollis_api::client_policy::CLIENT_POLICY_PATH, get(client_policy::get_policy))
+        // #2398: the server describes itself. Open, like `/version`.
+        .route(pollis_api::deployment::DEPLOYMENT_PATH, get(deployment::get_deployment))
         .route(<SubmitBody as DsRequest>::PATH, post(submit))
         .route(<CommitSinceReport as DsRequest>::PATH, post(report_commit_since))
         .route(<writes::GroupInfoBody as DsRequest>::PATH, post(writes::group_info))
