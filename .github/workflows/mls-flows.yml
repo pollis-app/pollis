@@ -87,10 +87,10 @@ jobs:
         run: bash scripts/ci-free-disk.sh
 
       # The pinned toolchain, exactly as mls-tests.yml's `tests` job.
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
           # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
-          toolchain: 1.96.0
+          toolchain: 1.97.0
 
       # Restores mls-tests.yml's `tests` cache: `shared-key: tests` produces the
       # very key that job writes on `main` (rust-cache builds
@@ -167,10 +167,10 @@ jobs:
       - name: Free disk space (only if short)
         run: bash scripts/ci-free-disk.sh
 
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
           # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
-          toolchain: 1.96.0
+          toolchain: 1.97.0
 
       # Same cache restore as the `flows` job above.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

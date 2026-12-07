@@ -47,7 +47,7 @@ of reach here; `frontend/tests/` and `mobile/tests/pending-messages.test.ts` pin
 
 ## Toolchain — nightly, OUT OF BAND
 
-cargo-fuzz needs **nightly**; this repo pins **Rust 1.96.0 stable** via
+cargo-fuzz needs **nightly**; this repo pins **Rust 1.97.0 stable** via
 `rust-toolchain.toml` for reproducible/verifiable release builds. This crate is
 therefore **detached from the workspace** — it carries its own `[workspace]`
 table *and* is listed in the root `Cargo.toml`'s `workspace.exclude`, so a plain
