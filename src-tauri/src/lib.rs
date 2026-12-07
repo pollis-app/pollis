@@ -419,6 +419,8 @@ pub fn run() {
             let mut config = Config::from_env().map_err(|e| e.to_string())?;
             // #1611: which build this is, for the minimum-version check and the DS's 426.
             config.client = Some(pollis_core::client_policy::ClientIdentity::desktop());
+            // #2399: before any data path is read. Pollis cloud changes nothing.
+            let server = pollis_core::server::activate(&mut config);
 
             let tray_handle = app.handle().clone();
 
@@ -440,7 +442,14 @@ pub fn run() {
                 apply_windows_rounded_corners(&window);
             }
 
-            if let Ok(data_dir) = app.path().app_data_dir() {
+            // A self-hosted server's media cache lives with the rest of its data (#2399).
+            let media_root = match server {
+                pollis_core::server::ActiveServer::Cloud => app.path().app_data_dir().ok(),
+                pollis_core::server::ActiveServer::SelfHosted { .. } => {
+                    Some(pollis_core::db::local::dirs_path())
+                }
+            };
+            if let Some(data_dir) = media_root {
                 let cache_dir = data_dir.join("media-cache");
                 let _ = pollis_core::private_fs::create_dir_all(&cache_dir);
                 pollis_core::commands::r2::set_media_cache_dir(cache_dir);
@@ -454,6 +463,8 @@ pub fn run() {
             tauri::async_runtime::block_on(async move {
                 let state = AppState::new(config).await.map_err(|e| e.to_string())?;
                 let state = Arc::new(state);
+                // #2399: keep a self-hosted server's deployment document current for next start.
+                tauri::async_runtime::spawn(pollis_core::server::refresh_deployment_cache());
 
                 // A failure must not block startup; it leaves the overlay off (direct).
                 let boot_mode = state.config.overlay_mode;
@@ -768,6 +779,9 @@ pub fn run() {
             commands::client_policy::check_client_policy,
             commands::client_policy::get_client_policy_status,
             commands::client_policy::peek_client_policy,
+            commands::server::get_server,
+            commands::server::choose_server,
+            commands::server::use_pollis_cloud,
             commands::install_kind::detect_managed_install,
             commands::install_kind::detect_read_only_location,
             commands::voice::subscribe_voice_events,

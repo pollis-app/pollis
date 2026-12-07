@@ -58,7 +58,11 @@
     "discordBridgeNoBot": "ایس گروپ وچ کوئی Discord برج بوٹ نہیں۔",
     "discordRelayUnreachable": "Pollis دے Discord ریلے نال رابطہ نہیں ہو سکیا۔ تھوڑی دیر بعد دوبارہ کوشش کرو۔",
     "discordLinkExpired": "Discord لنک دی میعاد مک گئی۔ نواں لنک لین لئی مڑ شروع کرو۔",
-    "discordLinkNotFound": "ایس ڈیوائس توں کوئی Discord لنک نہیں۔ مڑ شروع کرو۔"
+    "discordLinkNotFound": "ایس ڈیوائس توں کوئی Discord لنک نہیں۔ مڑ شروع کرو۔",
+    "serverAddressInvalid": "ایہ سرور دا پتہ نہیں اے۔ اینوں چیک کرو تے فیر کوشش کرو۔",
+    "serverUnreachable": "اوس سرور تک نہیں اپڑ سکے۔ پتہ تے اپنا کنکشن چیک کرو۔",
+    "serverNotPollis": "ایہ پتہ Pollis سرور نہیں اے۔",
+    "serverSwitchSignedIn": "سرور بدلن توں پہلاں سائن آؤٹ کرو۔"
   },
   "server": {
     "invalidCode": "ایہہ کوڈ ٹھیک نہیں۔ ایہنوں چیک کرو تے فیر کوشش کرو۔",

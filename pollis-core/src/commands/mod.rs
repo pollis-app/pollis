@@ -65,6 +65,7 @@ pub mod relay_serving;
 pub mod safety;
 pub mod staging;
 pub mod transparency;
+pub mod server;
 #[cfg(feature = "media")]
 pub mod sfx;
 // Windows stub until ConPTY is wired; gated out on mobile.

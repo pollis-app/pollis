@@ -57,7 +57,11 @@
     "discordBridgeNoBot": "Ẹgbẹ́ yìí kò ní bọ́ọ̀tì afárá Discord.",
     "discordRelayUnreachable": "A kò lè dé ọ̀dọ̀ ibùdó Discord ti Pollis. Gbìyànjú lẹ́ẹ̀kan sí i láìpẹ́.",
     "discordLinkExpired": "Líǹkì Discord ti parí. Bẹ̀rẹ̀ lákọ̀tun láti gba òmíràn.",
-    "discordLinkNotFound": "Kò sí líǹkì Discord láti ẹ̀rọ yìí. Bẹ̀rẹ̀ lákọ̀tun."
+    "discordLinkNotFound": "Kò sí líǹkì Discord láti ẹ̀rọ yìí. Bẹ̀rẹ̀ lákọ̀tun.",
+    "serverAddressInvalid": "Ìyẹn kì í ṣe àdírẹ́sì sáfà. Ṣàyẹ̀wò rẹ̀ kí o sì tún gbìyànjú.",
+    "serverUnreachable": "A kò lè dé sáfà yẹn. Ṣàyẹ̀wò àdírẹ́sì náà àti ìsopọ̀ rẹ.",
+    "serverNotPollis": "Àdírẹ́sì yẹn kì í ṣe sáfà Pollis.",
+    "serverSwitchSignedIn": "Jáde kúrò nínú àkáǹtì kí o tó yí sáfà padà."
   },
   "server": {
     "invalidCode": "Kóòdù yẹn kò tọ̀nà. Ṣàyẹ̀wò rẹ̀ kí o sì tún gbìyànjú.",

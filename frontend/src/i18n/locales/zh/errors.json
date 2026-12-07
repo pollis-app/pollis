@@ -57,7 +57,11 @@
     "discordBridgeNoBot": "此群组没有 Discord 桥接机器人。",
     "discordRelayUnreachable": "无法连接 Pollis 的 Discord 中继。请稍后重试。",
     "discordLinkExpired": "Discord 链接已过期。请重新开始以获取新链接。",
-    "discordLinkNotFound": "此设备没有 Discord 链接。请重新开始。"
+    "discordLinkNotFound": "此设备没有 Discord 链接。请重新开始。",
+    "serverAddressInvalid": "这不是服务器地址。请检查后重试。",
+    "serverUnreachable": "无法连接到该服务器。请检查地址和网络连接。",
+    "serverNotPollis": "该地址不是 Pollis 服务器。",
+    "serverSwitchSignedIn": "请先退出登录，再更换服务器。"
   },
   "server": {
     "invalidCode": "验证码不正确。请检查后重试。",

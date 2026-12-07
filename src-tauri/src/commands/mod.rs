@@ -60,6 +60,7 @@ pub mod camera;
 pub mod livekit;
 #[cfg(feature = "media")]
 pub mod screenshare;
+pub mod server;
 #[cfg(feature = "media")]
 pub mod sfx;
 #[cfg(feature = "media")]

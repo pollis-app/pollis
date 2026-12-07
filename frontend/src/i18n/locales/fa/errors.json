@@ -58,7 +58,11 @@
     "discordBridgeNoBot": "این گروه ربات پل Discord ندارد.",
     "discordRelayUnreachable": "دسترسی به رله Discord در Pollis ممکن نشد. کمی بعد دوباره امتحان کنید.",
     "discordLinkExpired": "پیوند Discord منقضی شد. برای گرفتن پیوند جدید از نو شروع کنید.",
-    "discordLinkNotFound": "از این دستگاه پیوند Discord وجود ندارد. از نو شروع کنید."
+    "discordLinkNotFound": "از این دستگاه پیوند Discord وجود ندارد. از نو شروع کنید.",
+    "serverAddressInvalid": "این نشانی سرور نیست. آن را بررسی کنید و دوباره امتحان کنید.",
+    "serverUnreachable": "دسترسی به این سرور ممکن نشد. نشانی و اتصال خود را بررسی کنید.",
+    "serverNotPollis": "این نشانی یک سرور Pollis نیست.",
+    "serverSwitchSignedIn": "پیش از تغییر سرور، از حساب خارج شوید."
   },
   "server": {
     "invalidCode": "این کد درست نیست. آن را بررسی کنید و دوباره امتحان کنید.",

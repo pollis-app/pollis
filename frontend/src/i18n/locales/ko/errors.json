@@ -57,7 +57,11 @@
     "discordBridgeNoBot": "이 그룹에는 Discord 브리지 봇이 없습니다.",
     "discordRelayUnreachable": "Pollis의 Discord 릴레이에 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
     "discordLinkExpired": "Discord 링크가 만료되었습니다. 처음부터 다시 시작해 새 링크를 받으세요.",
-    "discordLinkNotFound": "이 기기에서 만든 Discord 링크가 없습니다. 처음부터 다시 시작하세요."
+    "discordLinkNotFound": "이 기기에서 만든 Discord 링크가 없습니다. 처음부터 다시 시작하세요.",
+    "serverAddressInvalid": "서버 주소가 아닙니다. 확인한 후 다시 시도하세요.",
+    "serverUnreachable": "해당 서버에 연결할 수 없습니다. 주소와 연결 상태를 확인하세요.",
+    "serverNotPollis": "해당 주소는 Pollis 서버가 아닙니다.",
+    "serverSwitchSignedIn": "서버를 변경하기 전에 로그아웃하세요."
   },
   "server": {
     "invalidCode": "코드가 올바르지 않습니다. 확인하고 다시 시도하세요.",

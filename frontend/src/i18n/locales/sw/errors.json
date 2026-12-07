@@ -58,7 +58,11 @@
     "discordBridgeNoBot": "Kikundi hiki hakina boti ya daraja la Discord.",
     "discordRelayUnreachable": "Imeshindwa kufikia kituo cha kupitisha cha Discord cha Pollis. Jaribu tena baada ya muda mfupi.",
     "discordLinkExpired": "Kiungo cha Discord kimeisha muda. Anza upya ili upate kipya.",
-    "discordLinkNotFound": "Hakuna kiungo cha Discord kutoka kifaa hiki. Anza upya."
+    "discordLinkNotFound": "Hakuna kiungo cha Discord kutoka kifaa hiki. Anza upya.",
+    "serverAddressInvalid": "Hiyo si anwani ya seva. Iangalie kisha ujaribu tena.",
+    "serverUnreachable": "Imeshindwa kufikia seva hiyo. Angalia anwani na muunganisho wako.",
+    "serverNotPollis": "Anwani hiyo si seva ya Pollis.",
+    "serverSwitchSignedIn": "Ondoka kabla ya kubadilisha seva."
   },
   "server": {
     "invalidCode": "Msimbo huo si sahihi. Uangalie kisha ujaribu tena.",

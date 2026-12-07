@@ -24,6 +24,7 @@ pub mod downloads;
 pub mod private_fs;
 pub mod realtime;
 pub mod signal;
+pub mod server;
 pub mod sink;
 pub mod state;
 pub mod util;

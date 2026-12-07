@@ -1236,7 +1236,39 @@ pub(crate) fn explicit_data_dir() -> Option<std::path::PathBuf> {
     }
 }
 
+/// The data dir of the server this install talks to (#2399): [`base_dirs_path`] for Pollis cloud,
+/// `<base>/servers/<slug>` once [`set_server_slug`] has named a self-hosted one. Every
+/// per-install file (accounts, databases, keystore file, logs) lives under it, so a self-hosted
+/// server's data never mixes with the cloud's and the cloud's paths never change.
 pub fn dirs_path() -> std::path::PathBuf {
+    let base = base_dirs_path();
+    match SERVER_SLUG.read().expect("server-slug lock").as_deref() {
+        Some(slug) => base.join(SERVERS_DIR).join(slug),
+        None => base,
+    }
+}
+
+/// Where self-hosted servers' data dirs live, under [`base_dirs_path`].
+pub const SERVERS_DIR: &str = "servers";
+
+/// The self-hosted server this process talks to (#2399), as a directory-safe slug; `None` is
+/// Pollis cloud. Set once at startup by [`crate::server::activate`], before any path is read.
+static SERVER_SLUG: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+/// Move every data-dir-derived path, and the keystore namespace, to a self-hosted server's own.
+/// Only [`crate::server`] calls it, with a slug from [`crate::server::ServerUrl::slug`].
+pub(crate) fn set_server_slug(slug: Option<String>) {
+    *SERVER_SLUG.write().expect("server-slug lock") = slug;
+}
+
+/// The active self-hosted server's slug, `None` for Pollis cloud.
+pub(crate) fn server_slug() -> Option<String> {
+    SERVER_SLUG.read().expect("server-slug lock").clone()
+}
+
+/// The install's own data dir, whichever server it talks to: where `server.json` lives, and the
+/// Pollis cloud data dir. Everything else should use [`dirs_path`].
+pub fn base_dirs_path() -> std::path::PathBuf {
     if let Some(dir) = explicit_data_dir() {
         return dir;
     }
