@@ -149,7 +149,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "Imesambazwa kutoka {{source}} na {{bot}} · {{time}}",
-    "handle": "@{{username}} kwenye {{source}}"
+    "handle": "@{{username}} kwenye {{source}}",
+    "importedVia": "Imeletwa kutoka {{source}} na {{bot}} · {{time}}",
+    "reactionsLabel": "Miitikio kwenye ujumbe asili",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "Inapakia onyesho la kukagua…",

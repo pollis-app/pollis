@@ -7,6 +7,7 @@
   "groups": {
     "create": "Ṣẹ̀dá Ẹgbẹ́",
     "find": "Wá Ẹgbẹ́",
+    "import": "Kó wọlé láti áàpù mìíràn",
     "loadFailed": "Kò ṣeé gbé wọlé",
     "loadError": "Àṣìṣe: {{message}}",
     "joinRequestsPending_other": "Ìbéèrè ìdarapọ̀ {{count}} ló ń dúró"

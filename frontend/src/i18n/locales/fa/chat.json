@@ -149,7 +149,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "بازارسال‌شده از {{source}} توسط {{bot}} · {{time}}",
-    "handle": "@{{username}} در {{source}}"
+    "handle": "@{{username}} در {{source}}",
+    "importedVia": "درون‌ریزی‌شده از {{source}} توسط {{bot}} · {{time}}",
+    "reactionsLabel": "واکنش‌ها به پیام اصلی",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "در حال بارگذاری پیش‌نمایش…",

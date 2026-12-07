@@ -149,7 +149,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "በ{{bot}} ከ{{source}} የተላለፈ · {{time}}",
-    "handle": "@{{username}} በ{{source}}"
+    "handle": "@{{username}} በ{{source}}",
+    "importedVia": "በ{{bot}} ከ{{source}} የገባ · {{time}}",
+    "reactionsLabel": "በመጀመሪያው መልዕክት ላይ ያሉ ምላሾች",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "ቅድመ እይታ በመጫን ላይ…",

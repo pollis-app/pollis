@@ -7,6 +7,7 @@
   "groups": {
     "create": "ਗਰੁੱਪ ਬਣਾਓ",
     "find": "ਗਰੁੱਪ ਲੱਭੋ",
+    "import": "ਕਿਸੇ ਹੋਰ ਐਪ ਤੋਂ ਇੰਪੋਰਟ ਕਰੋ",
     "loadFailed": "ਲੋਡ ਨਹੀਂ ਹੋ ਸਕਿਆ",
     "loadError": "ਗੜਬੜ: {{message}}",
     "joinRequestsPending_one": "ਸ਼ਾਮਲ ਹੋਣ ਦੀ {{count}} ਬੇਨਤੀ ਬਕਾਇਆ ਹੈ",

@@ -7,6 +7,7 @@
   "groups": {
     "create": "Unda kikundi",
     "find": "Tafuta kikundi",
+    "import": "Leta kutoka programu nyingine",
     "loadFailed": "Imeshindwa kupakia",
     "loadError": "Hitilafu: {{message}}",
     "joinRequestsPending_one": "Ombi {{count}} la kujiunga linasubiri",

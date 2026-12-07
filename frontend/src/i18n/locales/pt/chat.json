@@ -149,7 +149,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "Encaminhada do {{source}} por {{bot}} · {{time}}",
-    "handle": "@{{username}} no {{source}}"
+    "handle": "@{{username}} no {{source}}",
+    "importedVia": "Importada do {{source}} por {{bot}} · {{time}}",
+    "reactionsLabel": "Reações à mensagem original",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "A carregar pré-visualização…",

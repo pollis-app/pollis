@@ -49,6 +49,8 @@
     "groupsNewKeywords": "جدید ایجاد ساخت new create",
     "groupsSearchName": "یافتن گروه‌ها",
     "groupsSearchKeywords": "کشف جستجو عمومی discover search public",
+    "groupsImportName": "درون‌ریزی از اپ دیگر",
+    "groupsImportKeywords": "درون‌ریزی گروه خروجی کانال پیام تاریخچه دعوت انتقال اتاق import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "پیام‌های ذخیره‌شده",
     "savedKeywords": "ذخیره‌شده نشانک نشانک‌ها بوکمارک ستاره‌دار سنجاق بعدا پیوند لینک saved bookmark starred pinned later permalink link",
     "arcadeName": "آرکید",

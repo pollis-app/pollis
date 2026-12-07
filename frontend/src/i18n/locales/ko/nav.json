@@ -37,6 +37,7 @@
     "groups": "그룹",
     "createGroup": "그룹 만들기",
     "findGroup": "그룹 찾기",
+    "import": "가져오기",
     "newChannel": "새 채널",
     "voice": "음성",
     "joinRequests": "참여 요청",

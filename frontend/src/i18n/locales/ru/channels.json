@@ -7,6 +7,7 @@
   "groups": {
     "create": "Создать группу",
     "find": "Найти группу",
+    "import": "Импорт из другого приложения",
     "loadFailed": "Не удалось загрузить",
     "loadError": "Ошибка: {{message}}",
     "joinRequestsPending_one": "{{count}} запрос на вступление",

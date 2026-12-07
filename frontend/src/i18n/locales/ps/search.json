@@ -49,6 +49,8 @@
     "groupsNewKeywords": "نوی جوړول new create",
     "groupsSearchName": "ګروپونه ومومئ",
     "groupsSearchKeywords": "موندل لټون عامه discover search public",
+    "groupsImportName": "له بل اپ څخه واردول",
+    "groupsImportKeywords": "واردول ګروپ صادر چینلونه پیغامونه تاریخچه بلنه لېږدول خونه import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "خوندي شوي پیغامونه",
     "savedKeywords": "خوندي شوي نښه ستوری پن وروسته لینک saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "آرکېډ",

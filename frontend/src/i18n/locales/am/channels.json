@@ -7,6 +7,7 @@
   "groups": {
     "create": "ቡድን ፍጠር",
     "find": "ቡድን ፈልግ",
+    "import": "ከሌላ መተግበሪያ አስገባ",
     "loadFailed": "መጫን አልተሳካም",
     "loadError": "ስህተት፦ {{message}}",
     "joinRequestsPending_one": "{{count}} የመቀላቀል ጥያቄ በመጠባበቅ ላይ",

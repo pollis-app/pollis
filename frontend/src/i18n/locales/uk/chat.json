@@ -175,7 +175,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "Переслано з {{source}} ботом {{bot}} · {{time}}",
-    "handle": "@{{username}} у {{source}}"
+    "handle": "@{{username}} у {{source}}",
+    "importedVia": "Імпортовано з {{source}} ботом {{bot}} · {{time}}",
+    "reactionsLabel": "Реакції на початкове повідомлення",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "Завантаження попереднього перегляду…",

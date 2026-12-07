@@ -7,6 +7,7 @@
   "groups": {
     "create": "குழுவை உருவாக்கு",
     "find": "குழுவைக் கண்டறி",
+    "import": "வேறு ஆப்பிலிருந்து இறக்குமதி",
     "loadFailed": "ஏற்ற முடியவில்லை",
     "loadError": "பிழை: {{message}}",
     "joinRequestsPending_one": "{{count}} சேர்வுக் கோரிக்கை நிலுவையில்",

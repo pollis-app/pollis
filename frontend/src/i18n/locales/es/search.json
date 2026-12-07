@@ -49,6 +49,8 @@
     "groupsNewKeywords": "nuevo crear",
     "groupsSearchName": "Buscar grupos",
     "groupsSearchKeywords": "descubrir buscar público",
+    "groupsImportName": "Importar desde otra app",
+    "groupsImportKeywords": "importar grupo export exportación canales mensajes historial invitar migrar mover sala import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "Mensajes guardados",
     "savedKeywords": "guardados marcador marcadores destacados fijados para después enlace permanente",
     "arcadeName": "Arcade",

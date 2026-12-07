@@ -136,7 +136,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "{{bot}} が {{source}} から転送 · {{time}}",
-    "handle": "{{source}} の @{{username}}"
+    "handle": "{{source}} の @{{username}}",
+    "importedVia": "{{bot}} が {{source}} からインポート · {{time}}",
+    "reactionsLabel": "元のメッセージへのリアクション",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "プレビューを読み込み中…",
