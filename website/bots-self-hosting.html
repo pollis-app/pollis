@@ -73,7 +73,7 @@
             double-click ("cannot be opened because Apple cannot check it for malicious software"): open
             <strong>System Settings → Privacy &amp; Security</strong> and choose <strong>Open Anyway</strong>,
             only for a developer you trust.</li>
-          <li><strong>Linux:</strong> make it executable with <code>chmod +x my-bot</code>.</li>
+          <li><strong>Linux:</strong> make it executable with <code>chmod +x neat</code>.</li>
         </ul>
         <p>Compare the App hash the developer published with the one the App prints and the
           <strong>Add a bot</strong> page shows.</p>
@@ -83,7 +83,7 @@
       <section class="doc-section" id="install">
         <h2 class="doc-section-title">First run: pair</h2>
         <ol>
-          <li>Double-click the App, or run it in a terminal: <code>./my-bot</code>. <code>--name "monitoring
+          <li>Double-click the App, or run it in a terminal: <code>./neat</code>. <code>--name "monitoring
             box"</code> names this machine on the bot's page; it is optional.</li>
           <li>The first time, it prints an eight-character pairing code and when it expires (ten minutes
             later).</li>
@@ -98,10 +98,10 @@
       <!-- ─────────────────────────────────────────────────────────── -->
       <section class="doc-section">
         <h2 class="doc-section-title">Run</h2>
-        <code class="doc-cmd">./my-bot               # pair the first time, then run until stopped
-./my-bot --webhook     # also listen for webhook calls on 127.0.0.1:8787
-./my-bot --once        # catch up, handle what is pending, exit
-./my-bot status        # what it is doing</code>
+        <code class="doc-cmd">./neat                 # pair the first time, then run until stopped
+./neat --webhook       # also listen for webhook calls on 127.0.0.1:8787
+./neat --once          # catch up, handle what is pending, exit
+./neat status          # what it is doing</code>
         <p>
           It catches up on anything it missed, then waits for events. Nothing is lost while it is stopped, and a
           host does not have to stay up: <code>--once</code> catches up, handles everything pending (including
@@ -119,50 +119,50 @@
           same data directory. The service never needs a code.</p>
 
         <h3 class="doc-sub-title">Linux (systemd), on a server</h3>
-        <p><code>/etc/systemd/system/my-bot.service</code>:</p>
+        <p><code>/etc/systemd/system/neat.service</code>:</p>
         <code class="doc-cmd">[Unit]
-Description=my-bot, a Pollis bot
+Description=neat, a Pollis bot
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 User=pollis-bot
 Environment=HOME=/var/lib/pollis-bot
-ExecStart=/usr/local/bin/my-bot --data-dir /var/lib/pollis-bot/my-bot
+ExecStart=/usr/local/bin/neat --data-dir /var/lib/pollis-bot/neat
 Restart=on-failure
 RestartSec=10
 
 [Install]
 WantedBy=multi-user.target</code>
         <code class="doc-cmd">sudo useradd --system --home-dir /var/lib/pollis-bot --create-home pollis-bot
-sudo install -m 755 my-bot /usr/local/bin/
-sudo -u pollis-bot -H my-bot --data-dir /var/lib/pollis-bot/my-bot --name "$(hostname)"   # pair, then Ctrl-C
+sudo install -m 755 neat /usr/local/bin/
+sudo -u pollis-bot -H neat --data-dir /var/lib/pollis-bot/neat --name "$(hostname)"   # pair, then Ctrl-C
 sudo systemctl daemon-reload
-sudo systemctl enable --now my-bot
-journalctl -u my-bot -f</code>
+sudo systemctl enable --now neat
+journalctl -u neat -f</code>
         <p>On a desktop Linux machine where you paired from your own session, use a user unit instead
-          (<code>~/.config/systemd/user/my-bot.service</code>, without <code>User=</code>, <code>HOME=</code> and
+          (<code>~/.config/systemd/user/neat.service</code>, without <code>User=</code>, <code>HOME=</code> and
           <code>--data-dir</code>, <code>WantedBy=default.target</code>) and
-          <code>systemctl --user enable --now my-bot</code>.</p>
+          <code>systemctl --user enable --now neat</code>.</p>
 
         <h3 class="doc-sub-title">macOS (launchd)</h3>
-        <p>A LaunchAgent for the user who paired, in <code>~/Library/LaunchAgents/com.example.my-bot.plist</code>.
+        <p>A LaunchAgent for the user who paired, in <code>~/Library/LaunchAgents/com.example.neat.plist</code>.
           It starts when that user logs in, because the keychain it uses is unlocked at login.</p>
         <code class="doc-cmd">&lt;?xml version="1.0" encoding="UTF-8"?&gt;
 &lt;!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"&gt;
 &lt;plist version="1.0"&gt;
 &lt;dict&gt;
-  &lt;key&gt;Label&lt;/key&gt;&lt;string&gt;com.example.my-bot&lt;/string&gt;
+  &lt;key&gt;Label&lt;/key&gt;&lt;string&gt;com.example.neat&lt;/string&gt;
   &lt;key&gt;ProgramArguments&lt;/key&gt;
   &lt;array&gt;
-    &lt;string&gt;/Users/you/bots/my-bot&lt;/string&gt;
+    &lt;string&gt;/Users/you/bots/neat&lt;/string&gt;
   &lt;/array&gt;
   &lt;key&gt;RunAtLoad&lt;/key&gt;&lt;true/&gt;
   &lt;key&gt;KeepAlive&lt;/key&gt;&lt;dict&gt;&lt;key&gt;SuccessfulExit&lt;/key&gt;&lt;false/&gt;&lt;/dict&gt;
-  &lt;key&gt;StandardErrorPath&lt;/key&gt;&lt;string&gt;/tmp/my-bot.log&lt;/string&gt;
+  &lt;key&gt;StandardErrorPath&lt;/key&gt;&lt;string&gt;/tmp/neat.log&lt;/string&gt;
 &lt;/dict&gt;
 &lt;/plist&gt;</code>
-        <code class="doc-cmd">launchctl load ~/Library/LaunchAgents/com.example.my-bot.plist</code>
+        <code class="doc-cmd">launchctl load ~/Library/LaunchAgents/com.example.neat.plist</code>
       </section>
 
       <!-- ─────────────────────────────────────────────────────────── -->
@@ -198,7 +198,7 @@ journalctl -u my-bot -f</code>
         <h2 class="doc-section-title">Add this machine as another host, or update</h2>
         <p>
           To add this machine to an existing bot, copy the command from the bot's <strong>Add a host</strong>
-          page (<code>./my-bot add-host --bot &lt;bot id&gt;</code>), run it here with the same App, and have the
+          page (<code>./neat add-host --bot &lt;bot id&gt;</code>), run it here with the same App, and have the
           admin type the code. One of the bot's running hosts hands this machine the bot's keys. Then run the App
           as usual. To move a bot to a new machine, add the new one, check it runs, then revoke the old one;
           copying the data directory to another machine does not work, by design.
@@ -227,7 +227,7 @@ journalctl -u my-bot -f</code>
           <code>stores/&lt;device id&gt;/</code> (including how far its job loop has read each channel),
           and <code>status.json</code>. The bot's keys are in the keystore: the OS keychain, or where there is none,
           <code>keystore.pks</code> in this same directory, encrypted and bound to the machine.
-          <code>./my-bot forget --installation &lt;id&gt;</code> removes an installation's record, store
+          <code>./neat forget --installation &lt;id&gt;</code> removes an installation's record, store
           and keys together.</p>
         <p>
           When an admin deletes the bot, or revokes this machine on the bot's page, the App logs
@@ -239,7 +239,7 @@ journalctl -u my-bot -f</code>
         <p>
           The App logs to standard error, one line per event. Every failure reads
           <code>FAILED: &lt;what happened&gt;. Fix: &lt;one thing to do&gt;</code>.
-          <code>./my-bot status</code> shows each installation as <code>starting</code>,
+          <code>./neat status</code> shows each installation as <code>starting</code>,
           <code>catching up</code>, <code>connected</code>, <code>job failed</code> (with the error and the
           fix) or <code>removed</code>.
         </p>
