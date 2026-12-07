@@ -42,7 +42,6 @@
     "website/artifacts.js",
     "website/assurance.html",
     "website/assurance.js",
-    "website/bots-developers.html",
     "website/bots.html",
     "website/continuity.html",
     "website/device-security.html",
@@ -21379,7 +21378,7 @@
         "quote": "They are never stored in plain text."
       },
       "also_rendered_in": [
-        "website/bots-self-hosting.html"
+        "website/bots.html"
       ],
       "claim": "An unattended bot host keeps the bot's account seed and local-DB key in the device keystore (OS keychain, else the machine-bound encrypted file), never a plaintext backend.",
       "kind": "security",
@@ -21403,7 +21402,7 @@
         "quote": "It does not protect against someone who can run programs as the same user on this machine, or who has a full image of it."
       },
       "also_rendered_in": [
-        "website/bots-self-hosting.html"
+        "website/bots.html"
       ],
       "claim": "The unattended keystore path has no PIN layer, so it resists a copied disk but not a same-UID local attacker or a full-disk image (whitepaper §3.5, 'Bot hosts').",
       "kind": "security",
@@ -21443,9 +21442,9 @@
     },
     {
       "id": "bots-apps-01",
-      "doc": "website/bots-developers.html",
+      "doc": "website/bots.html",
       "locator": {
-        "heading": "Write an App in TypeScript",
+        "heading": "Build an App",
         "quote": "a call the manifest does not allow fails in a test exactly as it would in a group."
       },
       "claim": "`pollis app test` runs the built component through pollis_app_host::AppHost::run_job, the runtime's own sandbox, grant checks and refusal strings; only the runtime's services are replaced by fixtures (#2006).",
@@ -21464,9 +21463,9 @@
     },
     {
       "id": "bots-apps-02",
-      "doc": "website/bots-developers.html",
+      "doc": "website/bots.html",
       "locator": {
-        "heading": "Write an App in TypeScript or Rust",
+        "heading": "Build an App",
         "quote": "The same source and lockfile give the same hash on any machine, in either"
       },
       "claim": "The build stages in a fixed directory, seeds ComponentizeJS's work-dir name, strips install-path comments and pre-initializes with fixed randomness and clocks, so the component and App hash depend only on source and lockfile; a test builds in two directories and compares (#2006). Rust (#2007): a pinned toolchain (rust-toolchain.toml), a locked Cargo.lock and the --sdk crate copied into the App rather than linked, with the same two-directory test.",
@@ -21487,9 +21486,9 @@
     },
     {
       "id": "bots-apps-03",
-      "doc": "website/bots-developers.html",
+      "doc": "website/bots.html",
       "locator": {
-        "heading": "Write an App in TypeScript",
+        "heading": "Build an App",
         "quote": "With no hosts listed, the App cannot send anything outside the group."
       },
       "claim": "http-fetch is the App's only network path (sockets and wasi:http imports are refused at load) and is refused for any host not in the effective egress list, so empty egress means no outbound request (#2004, exercised through the SDK in #2006).",
@@ -21509,9 +21508,9 @@
     },
     {
       "id": "bots-apps-04",
-      "doc": "website/bots-developers.html",
+      "doc": "website/bots.html",
       "locator": {
-        "heading": "Write an App in TypeScript",
+        "heading": "Build an App",
         "quote": "are refused at build with the reason;"
       },
       "claim": "The build's esbuild plugin refuses every Node built-in (bare and node: prefixed) with a message naming the import and the alternative (#2006).",
@@ -21717,9 +21716,9 @@
     },
     {
       "id": "site-bots-dev-01",
-      "doc": "website/bots-developers.html",
+      "doc": "website/bots.html",
       "locator": {
-        "heading": "The alerts webhook",
+        "heading": "Taking webhook calls",
         "quote": "A request carrying a signature must have a correct one; a bearer header cannot make up for it."
       },
       "claim": "When a signature header is present, the webhook accepts the call only if the HMAC verifies; the bearer header is consulted only when no signature is sent.",

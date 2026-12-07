@@ -7,7 +7,7 @@ version = "0.2.0"
 edition = "2021"
 license = "MIT"
 description = "Write a Pollis App in Rust: handlers, a typed context, the manifest and an offline test helper."
-homepage = "https://pollis.com/bots-developers.html"
+homepage = "https://pollis.com/bots#build"
 repository = "https://github.com/pollis-app/pollis"
 include = ["src/**", "wit/**", "Cargo.toml", "README.md"]
 

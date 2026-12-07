@@ -288,6 +288,7 @@
   color: var(--c-accent);
   text-decoration: underline;
   text-decoration-color: rgba(253, 186, 116, 0.4);
+  text-decoration-color: color-mix(in srgb, var(--c-accent) 40%, transparent);
   text-underline-offset: 2px;
 }
 
@@ -312,4 +313,253 @@
   font-size: 1rem;
   color: var(--c-text-muted);
   font-style: italic;
+}
+
+/* ── Guided pages: paths, steps, collapsed reference ──────────────
+   A page that serves several readers (the bots page: admins, whoever runs
+   the machine, developers) opens with one card per reader, leads each part
+   with a few numbered steps, and folds the reference material into
+   <details> so the steps stay on one screen. */
+
+/* "Who is this part for", above a section title and on a path card. */
+.doc-kicker,
+.doc-path-for {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--c-text-muted);
+}
+
+.doc-kicker {
+  margin-bottom: 0.4rem;
+}
+
+/* A major part of a long page: a rule and room above it. */
+.doc-part {
+  border-top: 1px solid var(--c-border);
+  padding-top: 2.5rem;
+}
+
+/* One card per reader. Filled, not outlined: they are the page's buttons. */
+.doc-paths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.doc-path {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.1rem 1.15rem 1.2rem;
+  border-radius: 10px;
+  background: var(--c-surface);
+  color: var(--c-text-body);
+  text-decoration: none;
+  transition: background 0.15s;
+}
+
+.doc-path:hover {
+  background: var(--c-surface-raised);
+  color: var(--c-text-body);
+}
+
+.doc-path-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--c-text);
+}
+
+.doc-path-desc {
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.doc-path-go {
+  margin-top: auto;
+  padding-top: 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--c-accent);
+}
+
+/* "On this page": a wrapping row of jump links. */
+.doc-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.1rem;
+  list-style: none;
+  margin: 0 0 3rem;
+  font-size: 0.95rem;
+}
+
+.doc-toc-label {
+  color: var(--c-text-muted);
+}
+
+.doc-toc a {
+  color: var(--c-accent);
+  text-decoration: none;
+}
+
+.doc-toc a:hover {
+  text-decoration: underline;
+}
+
+/* Numbered steps: an accent-filled number beside each one. */
+.doc-section ol.doc-steps {
+  list-style: none;
+  counter-reset: doc-step;
+  margin: 1.25rem 0 1.5rem;
+}
+
+.doc-steps > li {
+  counter-increment: doc-step;
+  position: relative;
+  padding-left: 2.6rem;
+  margin-bottom: 1.1rem;
+}
+
+.doc-steps > li::before {
+  content: counter(doc-step);
+  position: absolute;
+  left: 0;
+  top: 0.05rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  background: var(--c-accent-fill);
+  color: var(--c-on-accent);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.75rem;
+  text-align: center;
+}
+
+.doc-step-title {
+  display: block;
+  color: var(--c-text);
+}
+
+.doc-steps .doc-cmd {
+  margin-top: 0.5rem;
+}
+
+/* Collapsed reference. The summary row and chevron are shared with the
+   home page's download verification (styles.css). */
+.doc-disclosure {
+  border-radius: 10px;
+  background: var(--c-surface);
+  margin-bottom: 0.6rem;
+}
+
+.doc-disclosure > summary {
+  font-size: 1.0625rem;
+  line-height: 1.4;
+  border-radius: 10px;
+}
+
+.doc-disclosure > summary:hover {
+  background: var(--c-surface-raised);
+}
+
+.doc-disclosure[open] > summary {
+  border-radius: 10px 10px 0 0;
+}
+
+.doc-disclosure-body {
+  padding: 0.25rem 1.15rem 1.15rem;
+  min-width: 0;
+}
+
+.doc-disclosure-body > :last-child {
+  margin-bottom: 0;
+}
+
+.doc-disclosure-body .doc-cmd,
+.doc-disclosure-body .doc-table-wrap {
+  background: var(--c-bg);
+}
+
+.doc-disclosure-body .doc-table-wrap {
+  border-radius: 6px;
+  padding: 0 0.75rem;
+}
+
+.doc-disclosure-body h3 {
+  font-size: 1rem;
+  color: var(--c-text);
+  margin: 1.25rem 0 0.4rem;
+}
+
+.doc-disclosure-group {
+  margin: 1.5rem 0 0.5rem;
+}
+
+.doc-disclosure-group-title {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--c-text-muted);
+  margin-bottom: 0.6rem;
+}
+
+/* Two columns that stack on a phone (does / doesn't). */
+.doc-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 0.75rem;
+}
+
+.doc-pair > .doc-card {
+  margin-bottom: 0;
+  border: 0;
+}
+
+.doc-pair h3 {
+  font-size: 1.05rem;
+  color: var(--c-text);
+  margin-bottom: 0.75rem;
+}
+
+.doc-pair ul {
+  margin-left: 1.1rem;
+  font-size: 1rem;
+}
+
+/* A short glossary: term over definition, no table to scroll on a phone. */
+.doc-terms {
+  display: grid;
+  grid-template-columns: minmax(7rem, max-content) 1fr;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 1rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+.doc-terms dt {
+  font-weight: 700;
+  color: var(--c-text);
+}
+
+.doc-terms dd {
+  color: var(--c-text-body);
+}
+
+@media (max-width: 480px) {
+  .doc-terms {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+
+  .doc-terms dd {
+    margin-bottom: 0.75rem;
+  }
+
+  .doc-steps > li {
+    padding-left: 2.35rem;
+  }
 }
