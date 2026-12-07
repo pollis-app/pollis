@@ -108,18 +108,31 @@ pub fn is_slack_ts(id: &str) -> bool {
         && frac.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// The rule a source id follows on `source`, and how a refusal names it:
-/// a user id when `user`, else a message id.
-fn id_rule(source: &str, user: bool) -> (fn(&str) -> bool, &'static str) {
-    match (source, user) {
-        ("slack", true) => (is_slack_user_id, "a Slack user id"),
-        ("slack", false) => (is_slack_ts, "a Slack message timestamp"),
+/// Which of a source's ids a field holds: a person's, or a message's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IdKind {
+    User,
+    Message,
+}
+
+/// The rule an id of `kind` follows on `source`, and how a refusal names it.
+/// Each source has its own: Discord's are digits, Slack's user ids are
+/// `[A-Z0-9]` and its message ids a `ts`.
+fn id_rule(source: &str, kind: IdKind) -> (fn(&str) -> bool, &'static str) {
+    match (source, kind) {
+        ("slack", IdKind::User) => (is_slack_user_id, "a Slack user id"),
+        ("slack", IdKind::Message) => (is_slack_ts, "a Slack message timestamp"),
         _ => (is_origin_id, "1 to 32 digits"),
     }
 }
 
-fn check_id(source: &str, field: &str, id: &str, user: bool) -> Result<(), OriginError> {
-    let (ok, what) = id_rule(source, user);
+/// Whether `id` is a valid id of `kind` on `source`.
+pub fn is_source_id(source: &str, kind: IdKind, id: &str) -> bool {
+    (id_rule(source, kind).0)(id)
+}
+
+fn check_id(source: &str, field: &str, id: &str, kind: IdKind) -> Result<(), OriginError> {
+    let (ok, what) = id_rule(source, kind);
     if ok(id) {
         Ok(())
     } else {
@@ -152,12 +165,12 @@ impl MessageOrigin {
             )));
         }
         let source = self.source.as_str();
-        check_id(source, "author_id", &self.author_id, true)?;
+        check_id(source, "author_id", &self.author_id, IdKind::User)?;
         check_name("author_name", &self.author_name, true)?;
         if let Some(username) = &self.author_username {
             check_name("author_username", username, false)?;
         }
-        check_id(source, "message_id", &self.message_id, false)?;
+        check_id(source, "message_id", &self.message_id, IdKind::Message)?;
         if self.sent_at < 0 {
             return Err(OriginError("origin `sent_at` is negative".into()));
         }
@@ -165,10 +178,10 @@ impl MessageOrigin {
             return Err(OriginError("origin `edited_at` is negative".into()));
         }
         if let Some(reply_to) = &self.reply_to {
-            check_id(source, "reply_to", reply_to, false)?;
+            check_id(source, "reply_to", reply_to, IdKind::Message)?;
         }
         if let Some(parent) = &self.thread_parent {
-            check_id(source, "thread_parent", parent, false)?;
+            check_id(source, "thread_parent", parent, IdKind::Message)?;
         }
         if self.reactions.len() > MAX_ORIGIN_REACTIONS {
             return Err(OriginError(format!(
@@ -185,6 +198,18 @@ impl MessageOrigin {
             }
         }
         Ok(())
+    }
+
+    /// Shed what a receiver can do without until the trailer fits
+    /// [`MAX_ORIGIN_JSON_BYTES`] (a receiver drops an origin over it): the
+    /// least-chosen reaction counts first, then the reply and thread links.
+    /// Names are bounded, so an origin without those always fits.
+    pub fn fit_to_bound(&mut self) {
+        while self.to_json().len() > MAX_ORIGIN_JSON_BYTES && self.reactions.pop().is_some() {}
+        if self.to_json().len() > MAX_ORIGIN_JSON_BYTES {
+            self.reply_to = None;
+            self.thread_parent = None;
+        }
     }
 
     /// The trailer body: compact JSON.

@@ -172,10 +172,10 @@
     "openLabel": "Відкрити {{url}}"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "Переслано з Discord ботом {{bot}} · {{time}}",
-    "handle": "@{{username}} у Discord"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "Переслано з {{source}} ботом {{bot}} · {{time}}",
+    "handle": "@{{username}} у {{source}}"
   },
   "linkPreview": {
     "loading": "Завантаження попереднього перегляду…",

@@ -146,10 +146,10 @@
     "openLabel": "{{url}} پرانیزئ"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "د {{bot}} لخوا له Discord څخه لېږل شوی · {{time}}",
-    "handle": "په Discord کې @{{username}}"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "د {{bot}} لخوا له {{source}} څخه لېږل شوی · {{time}}",
+    "handle": "په {{source}} کې @{{username}}"
   },
   "linkPreview": {
     "loading": "مخکتنه بارېږي…",

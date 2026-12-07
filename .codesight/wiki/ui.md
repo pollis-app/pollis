@@ -1600,7 +1600,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **GroupPage** — `frontend/src/pages/Group.tsx`
 - **GroupsPage** — `frontend/src/pages/Groups.tsx`
 - **HistoryTransferApprovalPage** — `frontend/src/pages/HistoryTransferApprovalPage.tsx`
-- **ImportPage** — props: source — `frontend/src/pages/ImportPage.tsx`
+- **ImportPage** — `frontend/src/pages/ImportPage.tsx`
 - **IncomingCallPage** — `frontend/src/pages/IncomingCallPage.tsx`
 - **InviteLinkLandingPage** — `frontend/src/pages/InviteLinkLandingPage.tsx`
 - **InviteMember** — props: groupId, groupName — `frontend/src/pages/InviteMember.tsx`

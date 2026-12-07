@@ -37,7 +37,7 @@
     "groups": "Groups",
     "createGroup": "Create Group",
     "findGroup": "Find Group",
-    "importSlack": "Import from Slack",
+    "import": "Import",
     "newChannel": "New Channel",
     "voice": "voice",
     "joinRequests": "Join Requests",

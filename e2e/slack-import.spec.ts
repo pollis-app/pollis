@@ -47,10 +47,10 @@ async function boot(page: Page, skin: Skin, opts: Opts = {}) {
   await expect(page.getByTestId("app-ready")).toBeAttached();
 }
 
-/** Groups → Import from Slack, the way a person gets there. */
+/** Groups → Import, the way a person gets there. */
 async function openImport(page: Page) {
   await page.getByTestId("sidebar").getByTestId("sidebar-row-groups").click();
-  await page.getByTestId("menu-item-import-slack").click();
+  await page.getByTestId("menu-item-import").click();
   await expect(page.getByTestId("slack-import-page")).toBeVisible();
 }
 
@@ -73,7 +73,7 @@ async function paneShot(page: Page, name: string) {
   if (!SHOTS) {
     return;
   }
-  const pane = page.getByTestId("slack-import-page");
+  const pane = page.getByTestId("import-page");
   const height = await pane.evaluate((el) => el.scrollHeight);
   await page.setViewportSize({ width: 1280, height: Math.min(Math.max(height + 120, 800), 6000) });
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
@@ -101,7 +101,7 @@ for (const skin of SKINS) {
     test("the dry run shows channels, emoji, user groups and who gets invited; nothing is written", async ({ page }) => {
       await boot(page, skin);
       await openImport(page);
-      await expect(page.getByTestId("page-title")).toHaveText("Import from Slack");
+      await expect(page.getByTestId("page-title")).toHaveText("Import");
       await expect(page.getByTestId("import-plan")).toHaveCount(0);
       await readExport(page);
 
@@ -190,7 +190,7 @@ for (const skin of SKINS) {
 
     test("history follows as unclaimed Slack messages, channel by channel; unfetched files are listed", async ({ page }) => {
       const missing = {
-        C02GEN: [{ name: "agenda.pdf", size_bytes: 48213, message_ts: "1704708000.000300", reason: "link_failed" }],
+        C02GEN: [{ name: "agenda.pdf", size_bytes: 48213, message_id: "1704708000.000300", reason: "link_failed" }],
       };
       await boot(page, skin, { extra: { slackImport: { preview: PREVIEW, accounts: ACCOUNTS, missingFiles: missing } } });
       await openImport(page);

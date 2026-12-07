@@ -22,14 +22,14 @@ export interface MessageOrigin {
   author_name: string;
   author_username?: string | null;
   author_is_bot: boolean;
-  /** The Discord message id. */
+  /** The message's id there. */
   message_id: string;
-  /** Unix ms: when it was sent on Discord. */
+  /** Unix ms: when it was sent there. */
   sent_at: number;
   edited_at?: number | null;
-  /** The Discord message it replies to; the core links the reply itself when it can. */
+  /** The source message it replies to; the core links the reply itself when it can. */
   reply_to?: string | null;
-  /** The source message id of its thread's parent (Slack's `thread_ts`); the core threads it. */
+  /** The source id of its thread's root message; the core threads it. */
   thread_parent?: string | null;
   reactions?: OriginReaction[];
 }
@@ -42,7 +42,13 @@ export interface OriginRow {
   created_at: number;
 }
 
-const SOURCES: ReadonlySet<string> = new Set<OriginSource>(["discord", "slack"]);
+/** Each source's own name, as the badge and hover text show it (a brand, never translated). */
+const SOURCE_NAMES: Record<OriginSource, string> = {
+  discord: "Discord",
+  slack: "Slack",
+};
+
+const SOURCES: ReadonlySet<string> = new Set(Object.keys(SOURCE_NAMES));
 
 /** The most reaction counts shown; the core sends no more. */
 const MAX_REACTIONS = 12;
@@ -64,14 +70,20 @@ function reactionsFromWire(raw: unknown): OriginReaction[] {
   return out;
 }
 
-type ForwardedCopy = "badge" | "badgeTerminal" | "via" | "handle";
+/** Sources whose messages reach Pollis only through a history import; Discord's come through the bridge's forwarding. */
+const IMPORT_SOURCES: ReadonlySet<OriginSource> = new Set<OriginSource>(["slack"]);
 
 /**
- * The `chat` catalogue key for an origin's copy: the badge, its terminal form, the hover line and
- * the source handle. Discord's keys predate other sources; every other source has its own block.
+ * The values the `chat:forwarded.*` strings take: `source` is the platform's name ("Slack"), `tag`
+ * its id for the Terminal skin's `[slack]`.
  */
-export function forwardedKey(source: OriginSource, key: ForwardedCopy): string {
-  return source === "discord" ? `forwarded.${key}` : `forwarded.${source}.${key}`;
+export function originLabels(origin: Pick<MessageOrigin, "source">): { source: string; tag: string } {
+  return { source: SOURCE_NAMES[origin.source], tag: origin.source };
+}
+
+/** The hover line's key: "Imported from …" for an imported message, "Forwarded from …" for a forwarded one. */
+export function originViaKey(origin: Pick<MessageOrigin, "source">): "forwarded.importedVia" | "forwarded.via" {
+  return IMPORT_SOURCES.has(origin.source) ? "forwarded.importedVia" : "forwarded.via";
 }
 
 /** A wire `origin` this build can show, or null (absent, malformed, or from an unknown source). */

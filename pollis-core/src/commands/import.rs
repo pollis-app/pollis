@@ -16,13 +16,14 @@
 //!   same re-encode the upload does, so the same content hash). A second run
 //!   creates nothing.
 //! - **Structure, then history.** These two commands bring structure only;
-//!   Slack's message history follows in batches through [`history`] (#1179).
+//!   the message history follows in batches through [`history`], one poster for every
+//!   source whose reader keeps message content (#1179).
 //!   Membership is planned, never imported: an MLS leaf needs an
 //!   enrolled device. The plan becomes an invite link, a sheet, and (where
 //!   the source shares emails, as Slack does) an ordinary group invite to
 //!   each email that belongs to a Pollis account.
 
-/// Posting a Slack export's message history as unclaimed messages (#1179).
+/// Posting an export's message history as unclaimed messages, for every source (#1179).
 pub mod history;
 pub use history::{import_channel_history, HistoryBatch, MissingFile, MissingReason};
 

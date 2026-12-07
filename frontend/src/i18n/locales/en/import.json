@@ -20,7 +20,8 @@
     "howTo": "A workspace admin downloads the export from Slack's settings (Import/Export Data, then Export). Choose the ZIP as downloaded, or the folder it unpacks to. Add slack-workspace.json beside it for custom emoji and user groups. Pollis never needs your Slack login.",
     "chooseZip": "Choose export ZIP",
     "chooseFolder": "Choose unpacked folder",
-    "zipFilter": "Slack export",
+    "fileFilter": "Slack export",
+    "sourceDetail": "A workspace export ZIP, from a workspace admin",
     "peopleLead": "Everyone whose Slack email belongs to a Pollis account gets an invite to the group. Share the group's invite link with everyone else, then make the marked ones admins once they join.",
     "emojiImageRemote": "Only a Slack link; add its picture to the snapshot's emoji folder",
     "noteNoWorkspaceSnapshot": "Without slack-workspace.json, custom emoji and user groups aren't known, and the group is named after the export's file name.",
@@ -32,9 +33,12 @@
     "inviteTitle": "Invites",
     "inviteByEmail": "Invite people who already use Pollis",
     "inviteByEmailDetail_one": "When you import, {{count}} Slack email is checked for a Pollis account, and its owner gets a group invite. Nobody joins until they accept.",
-    "inviteByEmailDetail_other": "When you import, {{count}} Slack emails are checked for Pollis accounts, and their owners get a group invite. Nobody joins until they accept."
+    "inviteByEmailDetail_other": "When you import, {{count}} Slack emails are checked for Pollis accounts, and their owners get a group invite. Nobody joins until they accept.",
+    "coverageNote": "Private channels and direct messages are in a Slack export only when Slack has approved a full export."
   },
   "page": {
+    "title": "Import",
+    "sourceTitle": "Import from",
     "chooseAnother": "Choose another export",
     "reading": "Reading export…",
     "readFailed": "Couldn't read that export: {{message}}",
@@ -167,13 +171,13 @@
     "files_other": "{{count}} files, {{size}}",
     "summary_one": "{{count}} message in {{channels}} channels, from {{from}} to {{to}}.",
     "summary_other": "{{count}} messages in {{channels}} channels, from {{from}} to {{to}}.",
-    "storage_one": "{{count}} file ({{size}}) is fetched from Slack and stored for the group. A file whose link no longer works is listed here.",
-    "storage_other": "{{count}} files ({{size}}) are fetched from Slack and stored for the group. Files whose links no longer work are listed here.",
-    "storageNone": "No files to fetch: only text is stored.",
-    "unclaimed": "Each message shows its Slack author's name with a Slack badge, with threads, pins and reaction counts. A member can claim their own messages later.",
+    "storage_one": "{{count}} file ({{size}}) is stored for the group. A file the export doesn't hold, or whose link no longer works, is listed here.",
+    "storage_other": "{{count}} files ({{size}}) are stored for the group. Files the export doesn't hold, or whose links no longer work, are listed here.",
+    "storageNone": "No files: only text is stored.",
+    "unclaimed": "Each message shows its {{source}} author's name with a {{source}} badge, with replies, threads, pins and reaction counts. A member can claim their own messages later.",
     "visibility": "Imported messages are like any other message: members who join the group later don't see them unless history is copied to them. Import after your people have joined if they should see it.",
-    "coverage_one": "This export covers {{count}} channel, {{private}} of them private. Private channels and direct messages are in an export only when Slack has approved a full export; direct messages are never imported.",
-    "coverage_other": "This export covers {{count}} channels, {{private}} of them private. Private channels and direct messages are in an export only when Slack has approved a full export; direct messages are never imported.",
+    "coverage_one": "This export covers {{count}} channel, {{private}} of them private. Direct messages are never imported.",
+    "coverage_other": "This export covers {{count}} channels, {{private}} of them private. Direct messages are never imported.",
     "start": "Import messages",
     "resume": "Continue importing",
     "stop": "Stop",
@@ -193,10 +197,10 @@
     "missingMore_one": "and {{count}} more",
     "missingMore_other": "and {{count}} more",
     "missingReason": {
-      "no_link": "No longer on Slack",
+      "not_in_export": "Not in the export",
       "link_failed": "Its link no longer works",
       "too_large": "Larger than the file size limit",
-      "not_slack": "Not a Slack file link"
+      "not_allowed_host": "A link to somewhere other than {{source}}"
     }
   }
 }

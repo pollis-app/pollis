@@ -43,7 +43,7 @@ import { outgoingText } from "../../lib/messageText";
 import { EditBar } from "../../components/chat/EditBar";
 import { ReplyBar } from "../../components/chat/ReplyBar";
 import { replySnippet, replyTargets } from "../../lib/replyPreview";
-import { forwardedAuthorName, forwardedKey } from "../../lib/messageOrigin";
+import { forwardedAuthorName, originLabels, originViaKey } from "../../lib/messageOrigin";
 import { MessageActionsSheet } from "../../components/chat/MessageActionsSheet";
 import { ChannelMenuSheet } from "../../components/chat/ChannelMenuSheet";
 import { EmojiPickerSheet } from "../../components/emoji/EmojiPickerSheet";
@@ -1366,7 +1366,8 @@ function TextChat(props: ChatViewProps = {}) {
           forwardedNote={
             actionTarget.origin
               ? [
-                  t(`chat:${forwardedKey(actionTarget.origin.source, "via")}`, {
+                  t(`chat:${originViaKey(actionTarget.origin)}`, {
+                    ...originLabels(actionTarget.origin),
                     bot:
                       groupAuthor(actionTarget.sender_id, actionTarget.sender_username, actionTarget.sender_display_name) ??
                       t("chat:list.unknownAuthor"),
@@ -1374,7 +1375,8 @@ function TextChat(props: ChatViewProps = {}) {
                   }),
                   ...(actionTarget.origin.author_username
                     ? [
-                        t(`chat:${forwardedKey(actionTarget.origin.source, "handle")}`, {
+                        t("chat:forwarded.handle", {
+                          ...originLabels(actionTarget.origin),
                           username: actionTarget.origin.author_username,
                         }),
                       ]

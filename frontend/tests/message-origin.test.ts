@@ -7,7 +7,8 @@ import {
   displayAuthorKey,
   displayTime,
   forwardedAuthorName,
-  forwardedKey,
+  originLabels,
+  originViaKey,
   originFromWire,
   shownOnOtherDay,
   type MessageOrigin,
@@ -92,8 +93,11 @@ test("a Slack origin (#1179) keeps its thread parent and bounded, well-formed re
   ]);
   const many = originFromWire({ ...raw, reactions: Array.from({ length: 20 }, (_, i) => ({ name: `r${i}`, count: 1 })) });
   assert.equal(many?.reactions?.length, 12);
-  assert.equal(forwardedKey("slack", "badge"), "forwarded.slack.badge");
-  assert.equal(forwardedKey("discord", "badge"), "forwarded.badge");
+  // One set of strings for every source: the name and tag fill it in.
+  assert.deepEqual(originLabels({ source: "slack" }), { source: "Slack", tag: "slack" });
+  assert.deepEqual(originLabels({ source: "discord" }), { source: "Discord", tag: "discord" });
+  assert.equal(originViaKey({ source: "slack" }), "forwarded.importedVia");
+  assert.equal(originViaKey({ source: "discord" }), "forwarded.via");
 });
 
 test("a channel row carries its origin through the transform", () => {

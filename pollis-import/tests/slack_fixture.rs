@@ -229,7 +229,8 @@ fn messages_keep_their_text_thread_edit_files_and_authors_for_the_history_import
     assert_eq!(agenda.attachments[0].file_name, "agenda.pdf");
     assert!(matches!(&agenda.attachments[0].media, Media::Remote(u) if u.starts_with("https://files.slack.com/")));
     let reply = general.messages.iter().find(|m| m.id == "1704711600.000400").unwrap();
-    assert_eq!(reply.reply_to.as_deref(), Some("1704708000.000300"));
+    assert_eq!(reply.thread_root.as_deref(), Some("1704708000.000300"));
+    assert_eq!(reply.reply_to, None);
     // A notice keeps no text.
     let join = general.messages.iter().find(|m| m.id == "1704700800.000100").unwrap();
     assert!(join.content.is_empty());

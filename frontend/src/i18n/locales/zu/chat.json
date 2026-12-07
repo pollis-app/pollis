@@ -146,10 +146,10 @@
     "openLabel": "Vula {{url}}"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "Kudluliselwe kusuka ku-Discord ngu-{{bot}} · {{time}}",
-    "handle": "@{{username}} ku-Discord"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "Kudluliselwe kusuka ku-{{source}} ngu-{{bot}} · {{time}}",
+    "handle": "@{{username}} ku-{{source}}"
   },
   "linkPreview": {
     "loading": "Ilayisha ukubuka kuqala…",

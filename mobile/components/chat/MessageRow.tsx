@@ -40,7 +40,7 @@ import type { UnsentReason } from "../../hooks/queries/pendingMessages";
 import type { Reaction } from "../../hooks/queries/useReactions";
 import type { MessageReceipts } from "../../hooks/queries/useReceipts";
 import type { MessageAttachment, MessageLinkPreview as LinkPreview } from "../../types";
-import { forwardedKey, type MessageOrigin } from "../../lib/messageOrigin";
+import { originLabels, type MessageOrigin } from "../../lib/messageOrigin";
 
 // Avatar column (40) + gap (12), so continued bodies line up.
 const AVATAR = 40;
@@ -287,7 +287,7 @@ export function MessageRow({
 
   const spokenName = [
     name,
-    origin ? `(${t(forwardedKey(origin.source, "badge"))})` : null,
+    origin ? `(${t("forwarded.badge", originLabels(origin))})` : null,
     // A source bot is not managed by this group's admins: just "Bot".
     isBot
       ? `(${botGroup && !origin ? t("mobile:bots.badgeA11y", { group: botGroup }) : t("mobile:bots.badge")})`
@@ -435,7 +435,7 @@ export function MessageRow({
                   {name}
                 </Text>
                 {origin ? (
-                  <Tag testID="message-source-badge" tone="neutral" label={t(forwardedKey(origin.source, "badge"))} />
+                  <Tag testID="message-source-badge" tone="neutral" label={t("forwarded.badge", originLabels(origin))} />
                 ) : null}
                 {isBot ? <BotBadge testID="message-bot-badge" /> : null}
                 {isNew ? (

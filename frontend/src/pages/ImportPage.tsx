@@ -18,27 +18,27 @@ import { appStore } from "../stores/appStore";
 import { groupQueryKeys } from "../hooks/queries/useGroups";
 import { errorMessage } from "../utils/errorMessage";
 import {
+  IMPORT_PICKS,
+  IMPORT_SOURCES,
   IMPORT_TARGET_NEW,
   type ImportApplyOptions,
+  type ImportPick,
   type ImportPreview,
   type ImportResult,
   type ImportSource,
 } from "../types/import";
 
-interface ImportPageProps {
-  source: ImportSource;
-}
-
 /**
- * Import a community from Discord (#1180) or Slack (#1179): choose the export, read the dry run,
- * choose where it goes, apply the structure, then (Slack) bring the message history. A page, never
- * a dialog; nothing is written before Import.
+ * The one import page: choose the source (#1179 Slack), choose its export, read the dry run, choose
+ * where it goes, apply the structure, then bring the message history with progress. A page, never a
+ * dialog; nothing is written before Import.
  */
-export const ImportPage: React.FC<ImportPageProps> = observer(({ source }) => {
+export const ImportPage: React.FC = observer(() => {
   const { t } = useTranslation("import");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const userId = appStore.currentUser?.id ?? null;
+  const [source, setSource] = useState<ImportSource>(IMPORT_SOURCES[0]);
   const slack = source === "slack";
 
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -73,11 +73,12 @@ export const ImportPage: React.FC<ImportPageProps> = observer(({ source }) => {
     }
   };
 
-  const choose = async (kind: "folder" | "zip") => {
+  const choose = async (pick: ImportPick) => {
+    const title = t(`${source}.${pick.labelKey}`);
     const picked = await dialogOpen(
-      kind === "zip"
-        ? { title: t("slack.chooseZip"), filters: [{ name: t("slack.zipFilter"), extensions: ["zip"] }] }
-        : { directory: true, title: t(`${source}.chooseFolder`) },
+      pick.kind === "folder"
+        ? { directory: true, title }
+        : { title, filters: [{ name: t(`${source}.fileFilter`), extensions: pick.extensions ?? [] }] },
     );
     if (typeof picked !== "string") {
       return;
@@ -123,33 +124,57 @@ export const ImportPage: React.FC<ImportPageProps> = observer(({ source }) => {
     ? plan.totals.archived_skipped + plan.channels.filter((c) => c.archived).length
     : 0;
   const withCategories = source === "discord";
+  const switchSource = (next: string) => {
+    if (next === source) {
+      return;
+    }
+    readSeq.current++;
+    setSource(next as ImportSource);
+    setPreview(null);
+    setResult(null);
+    setError(null);
+    setReading(false);
+  };
 
   return (
-    <PageShell title={t(`${source}.pageTitle`)} scrollable>
-      <PageColumn spacing="sections" paneTestId={`${source}-import-page`}>
-        <FormLead title={t(`${source}.leadTitle`)}>{t(`${source}.lead`)}</FormLead>
-        <p className="text-secondary leading-relaxed text-muted -mt-4">{t(`${source}.howTo`)}</p>
+    <PageShell title={t("page.title")} scrollable>
+      <PageColumn spacing="sections" paneTestId="import-page">
+        {IMPORT_SOURCES.length > 1 && (
+          <div className="flex flex-col gap-2">
+            <h3 className="text-heading font-semibold text-fg">{t("page.sourceTitle")}</h3>
+            <RadioList
+              aria-label={t("page.sourceTitle")}
+              data-testid="import-source"
+              value={source}
+              onChange={switchSource}
+              options={IMPORT_SOURCES.map((s) => ({
+                value: s,
+                label: t(`sourceName.${s}`),
+                detail: t(`${s}.sourceDetail`),
+                disabled: reading || applying,
+              }))}
+            />
+          </div>
+        )}
+
+        <div className="flex flex-col gap-2" data-testid={`${source}-import-page`}>
+          <FormLead title={t(`${source}.leadTitle`)}>{t(`${source}.lead`)}</FormLead>
+          <p className="text-secondary leading-relaxed text-muted">{t(`${source}.howTo`)}</p>
+        </div>
 
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-2">
-            {slack && (
+            {IMPORT_PICKS[source].map((pick, i) => (
               <Button
-                variant={preview ? "ghost" : "primary"}
-                onClick={() => choose("zip")}
+                key={pick.kind}
+                variant={preview || i > 0 ? "ghost" : "primary"}
+                onClick={() => choose(pick)}
                 disabled={reading || applying}
-                data-testid="import-choose-zip"
+                data-testid={`import-choose-${pick.kind}`}
               >
-                {t("slack.chooseZip")}
+                {t(`${source}.${pick.labelKey}`)}
               </Button>
-            )}
-            <Button
-              variant={preview || slack ? "ghost" : "primary"}
-              onClick={() => choose("folder")}
-              disabled={reading || applying}
-              data-testid="import-choose-folder"
-            >
-              {preview && !slack ? t("page.chooseAnother") : t(`${source}.chooseFolder`)}
-            </Button>
+            ))}
           </div>
           {preview && (
             <p className="text-secondary text-muted break-all" data-testid="import-folder">

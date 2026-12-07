@@ -81,11 +81,11 @@ const searchGroupRoute = createRoute({
   component: SearchGroupPage,
 });
 
-// Importing a Slack workspace from its export (#1179): structure, then message history.
-const slackImportRoute = createRoute({
+// Importing from another app's export (#1179): pick the source, then structure, then message history.
+const importRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/groups/import/slack",
-  component: () => <ImportPage source="slack" />,
+  path: "/groups/import",
+  component: ImportPage,
 });
 
 const groupRoute = createRoute({
@@ -447,7 +447,7 @@ const routeTree = rootRoute.addChildren([
   groupsRoute,
   createGroupRoute,
   searchGroupRoute,
-  slackImportRoute,
+  importRoute,
   groupRoute,
   channelRoute,
   createChannelRoute,

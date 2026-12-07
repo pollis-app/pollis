@@ -158,10 +158,10 @@ pub async fn send_message_with_origin(
     deliver_enqueued(queued, None, state).await
 }
 
-/// Post one message of an imported history (#1179): [`send_message_with_origin`]
-/// with its files and its place in a thread. `message_id` is derived from the
-/// source message, so a repeat call answers the earlier delivery instead of
-/// posting again.
+/// Post one message of an imported history (#1179, #2416, #2417):
+/// [`send_message_with_origin`] with its files, its reply link and its place
+/// in a thread. `message_id` is derived from the source message, so a repeat
+/// call answers the earlier delivery instead of posting again.
 #[allow(clippy::too_many_arguments)]
 pub async fn send_imported_message(
     message_id: String,
@@ -169,6 +169,7 @@ pub async fn send_imported_message(
     sender_id: String,
     content: String,
     attachments: Vec<OutgoingAttachment>,
+    reply_to_id: Option<String>,
     thread_id: Option<String>,
     origin: super::MessageOrigin,
     state: &Arc<AppState>,
@@ -183,7 +184,7 @@ pub async fn send_imported_message(
         content,
         attachments,
         None,
-        None,
+        reply_to_id,
         thread_id,
         Some(&origin),
         state,

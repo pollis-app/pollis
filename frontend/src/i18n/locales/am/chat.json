@@ -146,10 +146,10 @@
     "openLabel": "{{url}}ን ክፈት"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "በ{{bot}} ከDiscord የተላለፈ · {{time}}",
-    "handle": "@{{username}} በDiscord"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "በ{{bot}} ከ{{source}} የተላለፈ · {{time}}",
+    "handle": "@{{username}} በ{{source}}"
   },
   "linkPreview": {
     "loading": "ቅድመ እይታ በመጫን ላይ…",

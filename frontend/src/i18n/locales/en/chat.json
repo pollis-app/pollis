@@ -146,16 +146,11 @@
     "openLabel": "Open {{url}}"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "Forwarded from Discord by {{bot}} · {{time}}",
-    "handle": "@{{username}} on Discord",
-    "slack": {
-      "badge": "Slack",
-      "badgeTerminal": "[slack]",
-      "via": "Imported from Slack by {{bot}} · {{time}}",
-      "handle": "@{{username}} on Slack"
-    },
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "Forwarded from {{source}} by {{bot}} · {{time}}",
+    "handle": "@{{username}} on {{source}}",
+    "importedVia": "Imported from {{source}} by {{bot}} · {{time}}",
     "reactionsLabel": "Reactions on the original message",
     "reactionCount": "{{emoji}} {{count}}"
   },

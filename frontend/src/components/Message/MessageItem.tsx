@@ -30,7 +30,8 @@ import {
   displayAuthorKey,
   displayTime,
   forwardedAuthorName,
-  forwardedKey,
+  originLabels,
+  originViaKey,
   shownOnOtherDay,
 } from "../../utils/messageOrigin";
 
@@ -125,8 +126,14 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
   const timeTitle = origin
     ? [
         formatFullTimestamp(shownAt),
-        t(forwardedKey(origin.source, "via"), { bot: posterName, time: formatFullTimestamp(toMs(message.created_at)) }),
-        origin.author_username ? t(forwardedKey(origin.source, "handle"), { username: origin.author_username }) : null,
+        t(originViaKey(origin), {
+          ...originLabels(origin),
+          bot: posterName,
+          time: formatFullTimestamp(toMs(message.created_at)),
+        }),
+        origin.author_username
+          ? t("forwarded.handle", { ...originLabels(origin), username: origin.author_username })
+          : null,
       ]
         .filter(Boolean)
         .join("\n")
@@ -151,8 +158,8 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
     <NameTag
       data-testid="message-source-badge"
       title={timeTitle}
-      label={t(forwardedKey(origin.source, "badge"))}
-      terminalLabel={t(forwardedKey(origin.source, "badgeTerminal"))}
+      label={t("forwarded.badge", originLabels(origin))}
+      terminalLabel={t("forwarded.badgeTerminal", originLabels(origin))}
     />
   ) : null;
 

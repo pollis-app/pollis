@@ -90,12 +90,12 @@ export const GroupsPage: React.FC = observer(() => {
       activateOn: "press",
     },
     {
-      id: "import-slack",
-      label: t("groups.importSlack"),
+      id: "import",
+      label: t("groups.import"),
       icon: <Import size={14} />,
-      action: () => navigate({ to: "/groups/import/slack" }),
+      action: () => navigate({ to: "/groups/import" }),
       type: "system",
-      testId: "menu-item-import-slack",
+      testId: "menu-item-import",
       activateOn: "press",
     },
   ];

@@ -86,7 +86,17 @@ export interface ChannelPlan {
   archived: boolean;
   overwrites: OverwritePlan[];
   history: HistorySummary;
+  /** Threads the source exports as their own channels; their messages post into this channel's threads. */
+  threads?: ThreadPlan[];
   notes: ChannelNote[];
+}
+
+/** `pollis_import::plan::ThreadPlan`. */
+export interface ThreadPlan {
+  source_id: string;
+  name: string;
+  root_message_id: string | null;
+  history: HistorySummary;
 }
 
 export interface EmojiPlan {
@@ -218,23 +228,43 @@ export interface ImportResult {
   email_invites: EmailInvite[];
 }
 
+/** The sources the import page offers, in its order. Discord's folder path has no page (its live path is the bridge). */
+export const IMPORT_SOURCES: readonly ImportSource[] = ["slack"];
+
+/** One way to pick an export: a folder, a ZIP or another file. `labelKey` is under `import:<source>.`. */
+export interface ImportPick {
+  kind: "zip" | "folder" | "file";
+  labelKey: string;
+  /** File extensions the dialog offers, for `zip` and `file`. */
+  extensions?: string[];
+}
+
+/** How each source's export is picked; the first is the main button. */
+export const IMPORT_PICKS: Record<ImportSource, ImportPick[]> = {
+  discord: [{ kind: "folder", labelKey: "chooseFolder" }],
+  slack: [
+    { kind: "zip", labelKey: "chooseZip", extensions: ["zip"] },
+    { kind: "folder", labelKey: "chooseFolder" },
+  ],
+};
+
 /** The `target` argument meaning "a new group" (`pollis_core::commands::import::TARGET_NEW`). */
 export const IMPORT_TARGET_NEW = "new";
 
-/** `pollis_core::commands::import::MissingReason`: why a Slack file was not brought (#1179). */
-export type MissingReason = "no_link" | "link_failed" | "too_large" | "not_slack";
+/** `pollis_core::commands::import::MissingReason`: why a file was not brought. */
+export type MissingReason = "not_in_export" | "link_failed" | "too_large" | "not_allowed_host";
 
 export interface MissingFile {
   name: string;
   size_bytes: number;
-  /** The Slack `ts` of the message it was attached to. */
-  message_ts: string;
+  /** The source id of the message it was attached to. */
+  message_id: string;
   reason: MissingReason;
 }
 
 /** `pollis_core::commands::import::HistoryBatch`: one `import_channel_history` call on one channel. */
 export interface HistoryBatch {
-  /** The Slack channel id. */
+  /** The source channel id. */
   channel: string;
   channel_id: string;
   channel_name: string;

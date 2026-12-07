@@ -133,10 +133,10 @@
     "openLabel": "{{url}}を開く"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "{{bot}} が Discord から転送 · {{time}}",
-    "handle": "Discord の @{{username}}"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "{{bot}} が {{source}} から転送 · {{time}}",
+    "handle": "{{source}} の @{{username}}"
   },
   "linkPreview": {
     "loading": "プレビューを読み込み中…",

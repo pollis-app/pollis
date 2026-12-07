@@ -133,10 +133,10 @@
     "openLabel": "Ṣí {{url}}"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "{{bot}} ló fi ránṣẹ́ láti Discord · {{time}}",
-    "handle": "@{{username}} lórí Discord"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "{{bot}} ló fi ránṣẹ́ láti {{source}} · {{time}}",
+    "handle": "@{{username}} lórí {{source}}"
   },
   "linkPreview": {
     "loading": "Ń gbé àkọ́wò wọlé…",

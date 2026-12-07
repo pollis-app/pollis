@@ -6,8 +6,8 @@ import { messageQueryKeys } from "../../hooks/queries/useMessages";
 import { Button } from "../ui/Button";
 import { formatFileSize } from "../../utils/format";
 import { errorMessage } from "../../utils/errorMessage";
-import { historyDay, historyLine } from "./historyText";
-import type { ChannelPlan, HistoryBatch, ImportPlan, ImportSource, MissingFile } from "../../types/import";
+import { historyDay, historyLine, withThreads } from "./historyText";
+import type { ChannelPlan, HistoryBatch, HistorySummary, ImportPlan, ImportSource, MissingFile } from "../../types/import";
 
 /** Messages per `import_channel_history` call: small enough for steady progress, large enough to keep the calls few. */
 const BATCH = 25;
@@ -24,28 +24,34 @@ interface ImportHistoryViewProps {
 type Phase = "idle" | "running" | "stopping" | "stopped" | "done";
 
 /**
- * The second step of a Slack import (#1179): the channels' message history, posted as unclaimed
- * messages with a Slack badge. Shows the dry run first (counts, dates, files and what will be
+ * The second step of an import, for a source whose export keeps message content (Slack, #1179):
+ * the channels' message history, posted as unclaimed messages with the source's badge. Shows the dry run first (counts, dates, files and what will be
  * stored), then imports channel by channel in batches. Stopping, closing the app or a failure keeps
  * the place: importing again resumes, and nothing is posted twice.
  */
 export const ImportHistoryView: React.FC<ImportHistoryViewProps> = ({ source, path, plan, groupId, userId }) => {
   const { t } = useTranslation("import");
   const queryClient = useQueryClient();
-  const channels = plan.channels.filter((c) => c.kind === "text" && c.history.messages > 0);
+  const sourceName = t(`sourceName.${source}`);
+  // A channel's own messages and its threads' (a source that exports threads as their own channels).
+  const history = (c: ChannelPlan): HistorySummary => withThreads(c);
+  const channels = plan.channels.filter((c) => c.kind === "text" && history(c).messages > 0);
   const [phase, setPhase] = useState<Phase>("idle");
   const [batches, setBatches] = useState<Record<string, HistoryBatch>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const stopRef = useRef(false);
 
   const totals = channels.reduce(
-    (acc, c) => ({
-      messages: acc.messages + c.history.messages,
-      files: acc.files + c.history.media.files,
-      bytes: acc.bytes + c.history.media.bytes,
-      first: c.history.first_ms !== null ? Math.min(acc.first, c.history.first_ms) : acc.first,
-      last: c.history.last_ms !== null ? Math.max(acc.last, c.history.last_ms) : acc.last,
-    }),
+    (acc, c) => {
+      const h = history(c);
+      return {
+        messages: acc.messages + h.messages,
+        files: acc.files + h.media.files,
+        bytes: acc.bytes + h.media.bytes,
+        first: h.first_ms !== null ? Math.min(acc.first, h.first_ms) : acc.first,
+        last: h.last_ms !== null ? Math.max(acc.last, h.last_ms) : acc.last,
+      };
+    },
     { messages: 0, files: 0, bytes: 0, first: Infinity, last: -Infinity },
   );
   const privateCount = plan.channels.filter((c) => c.private).length;
@@ -133,17 +139,24 @@ export const ImportHistoryView: React.FC<ImportHistoryViewProps> = ({ source, pa
           ? t("history.storage", { count: totals.files, size: formatFileSize(totals.bytes) })
           : t("history.storageNone")}
       </p>
-      <p className="text-secondary text-muted">{t("history.unclaimed")}</p>
+      <p className="text-secondary text-muted">{t("history.unclaimed", { source: sourceName })}</p>
       <p className="text-secondary text-muted" data-testid="import-history-visibility">
         {t("history.visibility")}
       </p>
       <p className="text-secondary text-muted" data-testid="import-history-coverage">
         {t("history.coverage", { count: plan.channels.length, private: privateCount })}
+        {source === "slack" ? ` ${t("slack.coverageNote")}` : null}
       </p>
 
       <div className="flex flex-col gap-1">
         {channels.map((c) => (
-          <HistoryChannelRow key={c.source_id} channel={c} batch={batches[c.source_id]} error={errors[c.source_id]} />
+          <HistoryChannelRow
+            key={c.source_id}
+            channel={c}
+            history={history(c)}
+            batch={batches[c.source_id]}
+            error={errors[c.source_id]}
+          />
         ))}
       </div>
 
@@ -191,7 +204,7 @@ export const ImportHistoryView: React.FC<ImportHistoryViewProps> = ({ source, pa
           <p className="text-secondary text-muted">{t("history.missingLead")}</p>
           {missing.map(({ channel, file }, i) => (
             <div
-              key={`${file.message_ts}-${file.name}-${i}`}
+              key={`${file.message_id}-${file.name}-${i}`}
               className="flex flex-col gap-0.5 rounded-control bg-surface-raised px-3 py-2"
               data-testid="import-history-missing-file"
             >
@@ -200,7 +213,7 @@ export const ImportHistoryView: React.FC<ImportHistoryViewProps> = ({ source, pa
                 {[
                   `#${channel}`,
                   file.size_bytes > 0 ? formatFileSize(file.size_bytes) : null,
-                  t(`history.missingReason.${file.reason}`),
+                  t(`history.missingReason.${file.reason}`, { source: sourceName }),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -214,11 +227,12 @@ export const ImportHistoryView: React.FC<ImportHistoryViewProps> = ({ source, pa
   );
 };
 
-const HistoryChannelRow: React.FC<{ channel: ChannelPlan; batch?: HistoryBatch; error?: string }> = ({
-  channel: c,
-  batch,
-  error,
-}) => {
+const HistoryChannelRow: React.FC<{
+  channel: ChannelPlan;
+  history: HistorySummary;
+  batch?: HistoryBatch;
+  error?: string;
+}> = ({ channel: c, history, batch, error }) => {
   const { t } = useTranslation("import");
   const percent = batch && batch.total > 0 ? Math.round((batch.handled / batch.total) * 100) : null;
   return (
@@ -235,7 +249,7 @@ const HistoryChannelRow: React.FC<{ channel: ChannelPlan; batch?: HistoryBatch; 
           </span>
         )}
       </div>
-      <span className="text-secondary text-muted">{historyLine(t, c.history)}</span>
+      <span className="text-secondary text-muted">{historyLine(t, history)}</span>
       {percent !== null && !batch?.done && (
         <div
           role="progressbar"

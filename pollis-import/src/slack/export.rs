@@ -466,7 +466,8 @@ fn read_days(
                 },
                 author_id,
                 content: if content { mrkdwn::to_pollis(&m.text, text_names) } else { String::new() },
-                reply_to: m.thread_ts.clone().filter(|t| *t != m.ts),
+                reply_to: None,
+                thread_root: m.thread_ts.clone().filter(|t| *t != m.ts),
                 pinned: !m.pinned_to.is_empty(),
                 attachments: m
                     .files
