@@ -268,6 +268,9 @@ mod seam_tests {
         // `pollis-bot post` (#1182): one loopback request per CLI run, so a
         // pooled client would save no handshake
         "pollis-bot/src/post.rs",
+        // import downloads: no automatic redirects (each hop is checked against
+        // the source's hosts), built once per process in a `OnceLock`
+        "pollis-core/src/commands/import/history.rs",
     ];
 
     fn workspace_root() -> PathBuf {
