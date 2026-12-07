@@ -7,6 +7,7 @@
   "groups": {
     "create": "创建群组",
     "find": "查找群组",
+    "import": "从其他应用导入",
     "loadFailed": "加载失败",
     "loadError": "错误：{{message}}",
     "joinRequestsPending_other": "{{count}} 条加入申请待处理"

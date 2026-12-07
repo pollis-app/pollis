@@ -37,6 +37,7 @@
     "groups": "群组",
     "createGroup": "创建群组",
     "findGroup": "查找群组",
+    "import": "导入",
     "newChannel": "新建频道",
     "voice": "语音",
     "joinRequests": "加入申请",

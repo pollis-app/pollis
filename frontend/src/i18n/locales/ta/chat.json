@@ -149,7 +149,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "{{bot}} {{source}}-இலிருந்து அனுப்பியது · {{time}}",
-    "handle": "{{source}}-இல் @{{username}}"
+    "handle": "{{source}}-இல் @{{username}}",
+    "importedVia": "{{bot}} {{source}}-இலிருந்து இறக்குமதி செய்தது · {{time}}",
+    "reactionsLabel": "அசல் செய்தியின் எதிர்வினைகள்",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "முன்னோட்டம் ஏற்றப்படுகிறது…",

@@ -152,7 +152,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "Transféré depuis {{source}} par {{bot}} · {{time}}",
-    "handle": "@{{username}} sur {{source}}"
+    "handle": "@{{username}} sur {{source}}",
+    "importedVia": "Importé depuis {{source}} par {{bot}} · {{time}}",
+    "reactionsLabel": "Réactions au message d'origine",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "Chargement de l'aperçu…",

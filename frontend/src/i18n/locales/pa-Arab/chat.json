@@ -149,7 +149,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "{{bot}} نے {{source}} توں اگے بھیجیا · {{time}}",
-    "handle": "{{source}} اُتے @{{username}}"
+    "handle": "{{source}} اُتے @{{username}}",
+    "importedVia": "{{bot}} نے {{source}} توں امپورٹ کیتا · {{time}}",
+    "reactionsLabel": "اصل سنیہے تے ردعمل",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "پیش منظر لوڈ ہو رہیا اے…",

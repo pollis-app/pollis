@@ -49,6 +49,8 @@
     "groupsNewKeywords": "নতুন তৈরি new create",
     "groupsSearchName": "গ্রুপ খুঁজুন",
     "groupsSearchKeywords": "খুঁজুন সার্চ পাবলিক discover search public",
+    "groupsImportName": "অন্য অ্যাপ থেকে ইমপোর্ট",
+    "groupsImportKeywords": "ইমপোর্ট গ্রুপ এক্সপোর্ট চ্যানেল মেসেজ ইতিহাস আমন্ত্রণ সরানো রুম import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "সেভ করা মেসেজ",
     "savedKeywords": "সেভ বুকমার্ক তারকা পিন করা পরে পার্মালিঙ্ক লিঙ্ক saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "আর্কেড",

@@ -49,6 +49,8 @@
     "groupsNewKeywords": "새로 만들기 new create",
     "groupsSearchName": "그룹 찾기",
     "groupsSearchKeywords": "탐색 검색 공개 discover search public",
+    "groupsImportName": "다른 앱에서 가져오기",
+    "groupsImportKeywords": "가져오기 그룹 내보내기 채널 메시지 기록 초대 이전 방 import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "저장한 메시지",
     "savedKeywords": "저장됨 북마크 즐겨찾기 고정 나중에 고유 링크 saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "아케이드",

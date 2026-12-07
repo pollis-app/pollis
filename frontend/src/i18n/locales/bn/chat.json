@@ -149,7 +149,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "{{bot}} {{source}} থেকে ফরোয়ার্ড করেছে · {{time}}",
-    "handle": "{{source}}-এ @{{username}}"
+    "handle": "{{source}}-এ @{{username}}",
+    "importedVia": "{{bot}} {{source}} থেকে ইমপোর্ট করেছে · {{time}}",
+    "reactionsLabel": "মূল মেসেজের প্রতিক্রিয়া",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "প্রিভিউ লোড হচ্ছে…",

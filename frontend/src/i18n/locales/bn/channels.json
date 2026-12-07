@@ -7,6 +7,7 @@
   "groups": {
     "create": "গ্রুপ তৈরি করুন",
     "find": "গ্রুপ খুঁজুন",
+    "import": "অন্য অ্যাপ থেকে ইমপোর্ট",
     "loadFailed": "লোড করা যায়নি",
     "loadError": "ত্রুটি: {{message}}",
     "joinRequestsPending_one": "{{count}}টি যোগদানের অনুরোধ অপেক্ষমাণ",

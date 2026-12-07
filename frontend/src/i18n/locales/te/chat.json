@@ -149,7 +149,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "{{bot}} {{source}} నుండి ఫార్వర్డ్ చేసింది · {{time}}",
-    "handle": "{{source}}లో @{{username}}"
+    "handle": "{{source}}లో @{{username}}",
+    "importedVia": "{{bot}} {{source}} నుండి దిగుమతి చేసింది · {{time}}",
+    "reactionsLabel": "అసలు మెసేజ్‌పై ప్రతిస్పందనలు",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "ప్రివ్యూ లోడ్ అవుతోంది…",

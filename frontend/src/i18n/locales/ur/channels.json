@@ -7,6 +7,7 @@
   "groups": {
     "create": "گروپ بنائیں",
     "find": "گروپ تلاش کریں",
+    "import": "کسی اور ایپ سے امپورٹ کریں",
     "loadFailed": "لوڈ نہیں ہو سکا",
     "loadError": "خرابی: {{message}}",
     "joinRequestsPending_one": "شمولیت کی {{count}} درخواست زیر التواء",

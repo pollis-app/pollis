@@ -149,7 +149,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "{{bot}} ਨੇ {{source}} ਤੋਂ ਅੱਗੇ ਭੇਜਿਆ · {{time}}",
-    "handle": "{{source}} ਉੱਤੇ @{{username}}"
+    "handle": "{{source}} ਉੱਤੇ @{{username}}",
+    "importedVia": "{{bot}} ਨੇ {{source}} ਤੋਂ ਇੰਪੋਰਟ ਕੀਤਾ · {{time}}",
+    "reactionsLabel": "ਮੂਲ ਸੁਨੇਹੇ 'ਤੇ ਪ੍ਰਤੀਕਿਰਿਆਵਾਂ",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "ਝਲਕ ਲੋਡ ਹੋ ਰਹੀ ਹੈ…",

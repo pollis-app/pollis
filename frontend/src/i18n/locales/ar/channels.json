@@ -7,6 +7,7 @@
   "groups": {
     "create": "إنشاء مجموعة",
     "find": "البحث عن مجموعة",
+    "import": "استيراد من تطبيق آخر",
     "loadFailed": "تعذّر التحميل",
     "loadError": "خطأ: {{message}}",
     "joinRequestsPending_zero": "{{count}} طلب انضمام قيد الانتظار",

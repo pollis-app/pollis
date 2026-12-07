@@ -49,6 +49,8 @@
     "groupsNewKeywords": "新規 作成 new create",
     "groupsSearchName": "グループを探す",
     "groupsSearchKeywords": "発見 検索 公開 discover search public",
+    "groupsImportName": "他のアプリからインポート",
+    "groupsImportKeywords": "インポート グループ エクスポート チャンネル メッセージ 履歴 招待 移行 ルーム import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "保存したメッセージ",
     "savedKeywords": "保存済み 保存 ブックマーク スター ピン留め 後で パーマリンク リンク saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "アーケード",

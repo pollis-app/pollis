@@ -49,6 +49,8 @@
     "groupsNewKeywords": "نیا بنائیں new create",
     "groupsSearchName": "گروپس تلاش کریں",
     "groupsSearchKeywords": "دریافت تلاش عوامی discover search public",
+    "groupsImportName": "کسی اور ایپ سے امپورٹ کریں",
+    "groupsImportKeywords": "امپورٹ گروپ ایکسپورٹ چینل پیغامات تاریخچہ دعوت منتقلی روم import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "محفوظ شدہ پیغامات",
     "savedKeywords": "محفوظ بک مارک بک مارکس ستارہ پن بعد میں لنک saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "آرکیڈ",

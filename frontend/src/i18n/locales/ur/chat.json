@@ -149,7 +149,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "{{bot}} نے {{source}} سے آگے بھیجا · {{time}}",
-    "handle": "{{source}} پر @{{username}}"
+    "handle": "{{source}} پر @{{username}}",
+    "importedVia": "{{bot}} نے {{source}} سے امپورٹ کیا · {{time}}",
+    "reactionsLabel": "اصل پیغام پر ردعمل",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "پیش منظر لوڈ ہو رہا ہے…",
