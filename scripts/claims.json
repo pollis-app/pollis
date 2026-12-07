@@ -15094,18 +15094,19 @@
       "doc": "website/artifacts.html",
       "locator": {
         "heading": "Latest releases",
-        "quote": "The licence is PolyForm Noncommercial 1.0.0."
+        "quote": "The licence is the Pollis License 1.0.0."
       },
-      "claim": "pollis-verify is licensed PolyForm Noncommercial 1.0.0.",
+      "claim": "pollis-verify is licensed under the Pollis License 1.0.0, which permits anyone to audit it.",
       "kind": "process",
       "anchors": [
         "LICENSE.md"
       ],
       "evidence": [
-        "LICENSE.md:12"
+        "LICENSE.md:23",
+        "LICENSE.md:72"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "58e38e7bc2128724817e82b9389e811da1bc871f",
       "also_rendered_in": []
     },
     {
@@ -18476,22 +18477,25 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "Security Whitepaper",
-        "quote": "It is licensed under PolyForm Noncommercial 1.0.0"
+        "quote": "It is licensed under the Pollis License 1.0.0"
       },
       "also_rendered_in": [
         "website/assurance.html",
         "website/faq.html"
       ],
-      "claim": "Licence is PolyForm Noncommercial 1.0.0; source-available.",
+      "claim": "Licence is the Pollis License 1.0.0; source-available; auditing open to anyone; organizations need a separate licence.",
       "kind": "process",
       "anchors": [
         "LICENSE.md"
       ],
       "evidence": [
-        "LICENSE.md:3"
+        "LICENSE.md:3",
+        "LICENSE.md:23",
+        "LICENSE.md:66",
+        "LICENSE.md:72"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "58e38e7bc2128724817e82b9389e811da1bc871f"
     },
     {
       "id": "site-security-56",
@@ -19562,19 +19566,21 @@
       "doc": "website/faq.html",
       "locator": {
         "heading": "Is Pollis open source?",
-        "quote": "The repo at github.com/pollis-app/pollis is published under the PolyForm Noncommercial License 1.0.0."
+        "quote": "is published under the Pollis License 1.0.0, which is based on PolyForm Noncommercial 1.0.0."
       },
-      "claim": "Licence is PolyForm Noncommercial 1.0.0; commercial use needs a separate licence.",
+      "claim": "Licence is the Pollis License 1.0.0 (PolyForm Noncommercial base); individuals and informal groups free, every organization needs a separate licence, official apps usable by anyone.",
       "kind": "process",
       "anchors": [
         "LICENSE.md"
       ],
       "evidence": [
-        "LICENSE.md:1",
-        "LICENSE.md:3"
+        "LICENSE.md:23",
+        "LICENSE.md:60",
+        "LICENSE.md:66",
+        "LICENSE.md:70"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "58e38e7bc2128724817e82b9389e811da1bc871f",
       "also_rendered_in": []
     },
     {
