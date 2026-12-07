@@ -9,8 +9,9 @@
 //! `send_message_with_origin` — two from Alice (`@alice_d`) a minute apart, one
 //! from Bob edited on Discord, one from a Discord bot ("GitHub"), and one from
 //! Carol replying to Alice's first, which the core links by Discord message id.
+//! Last, one message imported from Slack (#1179) by Dana, with a reaction count.
 //! Each forwarded message's Pollis id is printed (`A1_ID=`, `A2_ID=`, `B1_ID=`,
-//! `GH_ID=`, `C1_ID=`), then `PEER_READY`, and it exits 0.
+//! `GH_ID=`, `C1_ID=`, `SL_ID=`), then `PEER_READY`, and it exits 0.
 //!
 //! `mobile/scripts/maestro-discord-forwarded.sh` drives it. Not a shipping
 //! binary: examples build against pollis-tui's dev-dependencies.
@@ -166,6 +167,25 @@ async fn main() -> Result<()> {
             .with_context(|| format!("forward {key}"))?;
         println!("{key}={}", sent.id);
     }
+
+    // A message imported from a Slack export (#1179): the Slack tag and its reaction counts.
+    let dana = MessageOrigin {
+        source: "slack".to_string(),
+        author_id: "U0DANA".to_string(),
+        author_name: "Dana".to_string(),
+        author_username: None,
+        author_is_bot: false,
+        message_id: "1704704400.000200".to_string(),
+        sent_at: t0 + 300_000,
+        edited_at: None,
+        reply_to: None,
+        thread_parent: None,
+        reactions: vec![messages::OriginReaction { name: "\u{1f389}".to_string(), count: 3 }],
+    };
+    let sent = messages::send_message_with_origin(None, general.clone(), me.clone(), "imported from slack".to_string(), dana, &state)
+        .await
+        .context("post the Slack-imported message")?;
+    println!("SL_ID={}", sent.id);
     println!("PEER_READY");
 
     // Wake-ups are sent on spawned tasks; let them leave before exiting.

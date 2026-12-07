@@ -15,11 +15,16 @@
 //!   categories by name, channels by (category, name), emoji by picture (the
 //!   same re-encode the upload does, so the same content hash). A second run
 //!   creates nothing.
-//! - **Structure only.** Message history is measured and reported, never
-//!   imported. Membership is planned, never imported: an MLS leaf needs an
+//! - **Structure, then history.** These two commands bring structure only;
+//!   Slack's message history follows in batches through [`history`] (#1179).
+//!   Membership is planned, never imported: an MLS leaf needs an
 //!   enrolled device. The plan becomes an invite link, a sheet, and (where
 //!   the source shares emails, as Slack does) an ordinary group invite to
 //!   each email that belongs to a Pollis account.
+
+/// Posting a Slack export's message history as unclaimed messages (#1179).
+pub mod history;
+pub use history::{import_channel_history, HistoryBatch, MissingFile, MissingReason};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

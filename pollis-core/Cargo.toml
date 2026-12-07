@@ -28,9 +28,10 @@ cli = ["uniffi/cli"]
 # normal RELEASE desktop build keeps default features, so its OS-keychain path
 # is bit-for-bit unchanged.
 os-keystore = ["dep:keyring"]
-# The Discord/Slack folder importer (`commands::import`, #1180/#1179). OFF by
-# default and enabled by no shipped build (desktop, mobile, CLI): it is kept, and
-# tested, for a later server-run import, not exposed in any app. The Discord
+# The export importer (`commands::import`, #1179 Slack, #1180 Discord): structure
+# and Slack message history. OFF by default; the desktop app turns it on (its
+# `import` feature, in its defaults). Mobile and the CLI leave it off: an export
+# is a file on a computer. The Discord
 # bridge's structure step (`commands::discord_bridge`) uses `pollis-import`'s
 # planner without this feature.
 import = []
