@@ -199,6 +199,7 @@ async fn a_message_from_another_platform_never_notifies() {
     assert!(news.as_array().expect("news").iter().any(|m| m["id"] == plain), "{news:?}");
     let counts = bob.invoke_json("get_unread_counts", serde_json::json!({ "userId": bob.user_id() })).await;
     assert_eq!(unread(counts), 1, "only the ordinary message counts");
+}
 
 /// #2430: a pinned message from another platform is listed under its original author and time,
 /// for every member, and from the origin sealed with the pin once this device no longer holds
