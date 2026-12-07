@@ -11,7 +11,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use pollis_bot::action::{Action, ChannelInfo};
 use pollis_bot::core::{CoreError, InstallationCore, Member, ServerRefusal, StateCommit, StateValue, StateWrite};
-use pollis_bot::handler::{Handler, HandlerError};
+use pollis_bot::handler::{Handler, HandlerContext, HandlerError, HandlerOutput};
 use pollis_bot::trigger::{IncomingMessage, Trigger, TriggerKey, WebhookCall};
 use pollis_core::commands::bots::app_approval::{
     AppApproval, AppApprovalRecord, AppApprovalRefusal, VerifiedAppApproval, APP_APPROVAL_VERSION,
@@ -117,6 +117,10 @@ pub struct FakeCore {
     pub catch_up_delay: Duration,
     pub fail_claim: AtomicBool,
     pub fail_post: AtomicBool,
+    /// #2442: posts with this text fail once, as a send whose retries ran out. Like the real
+    /// outbox, the failed post stays queued and goes out when the next job opens the store.
+    pub fail_post_text: Mutex<Option<String>>,
+    pub unsent: Mutex<Vec<(String, String, String)>>,
     pub claim_calls: AtomicUsize,
     /// #2004: this host's schedule cursors.
     pub schedule_cursors: Mutex<HashMap<String, u64>>,
@@ -146,6 +150,8 @@ impl FakeCore {
             catch_up_delay: Duration::from_millis(0),
             fail_claim: AtomicBool::new(false),
             fail_post: AtomicBool::new(false),
+            fail_post_text: Mutex::new(None),
+            unsent: Mutex::new(Vec::new()),
             claim_calls: AtomicUsize::new(0),
             schedule_cursors: Mutex::new(HashMap::new()),
             open: AtomicBool::new(false),
@@ -197,6 +203,14 @@ impl InstallationCore for FakeCore {
         }
         assert!(!self.open.swap(true, Ordering::SeqCst), "opened twice");
         self.opens.fetch_add(1, Ordering::SeqCst);
+        // The real core flushes its outbox when it opens the store.
+        let unsent: Vec<_> = self.unsent.lock().unwrap().drain(..).collect();
+        let mut posts = self.ds.posts.lock().unwrap();
+        for post in unsent {
+            if !posts.iter().any(|(id, _, _)| *id == post.0) {
+                posts.push(post);
+            }
+        }
         Ok(())
     }
 
@@ -253,6 +267,11 @@ impl InstallationCore for FakeCore {
     async fn post(&self, channel_id: &str, text: &str, message_id: &str) -> Result<(), CoreError> {
         self.assert_open();
         if self.fail_post.load(Ordering::SeqCst) {
+            return Err(CoreError("DS unreachable".into()));
+        }
+        if self.fail_post_text.lock().unwrap().as_deref() == Some(text) {
+            *self.fail_post_text.lock().unwrap() = None;
+            self.unsent.lock().unwrap().push((message_id.into(), channel_id.into(), text.into()));
             return Err(CoreError("DS unreachable".into()));
         }
         let mut posts = self.ds.posts.lock().unwrap();
@@ -409,6 +428,36 @@ pub fn hook_call(delivery: &str, channel: &str, text: &str) -> WebhookCall {
         content_type: Some("application/json".into()),
         headers: Vec::new(),
         body: serde_json::to_vec(&serde_json::json!({ "channel": channel, "text": text })).unwrap(),
+    }
+}
+
+/// #2442: an App that keeps a cursor in its state. Its first run posts five messages and
+/// advances the cursor; once the cursor has moved, it asks for nothing.
+pub struct CursorHandler;
+
+#[async_trait]
+impl Handler for CursorHandler {
+    fn kind(&self) -> &'static str {
+        "cursor"
+    }
+
+    async fn handle(&self, _trigger: &Trigger) -> Result<Vec<Action>, HandlerError> {
+        Ok(Vec::new())
+    }
+
+    async fn handle_job(&self, trigger: &Trigger, ctx: &HandlerContext) -> Result<HandlerOutput, HandlerError> {
+        let Trigger::Message(m) = trigger else {
+            return Ok(HandlerOutput::default());
+        };
+        if ctx.core.state_read("cursor").await.map_err(|e| HandlerError(e.0))?.0.version > 0 {
+            return Ok(HandlerOutput::default());
+        }
+        Ok(HandlerOutput {
+            actions: (1..=5)
+                .map(|n| Action::Post { channel: m.channel_id.clone(), text: format!("post {n}") })
+                .collect(),
+            state: vec![StateWrite { key: "cursor".into(), expected_version: 0, value: Some(b"5".to_vec()) }],
+        })
     }
 }
 

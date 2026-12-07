@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{hook_call, EchoHandler, FailingHandler, FakeCore, FakeDs, MixedHandler, PostHandler, BOT, CHANNEL};
+use common::{hook_call, CursorHandler, EchoHandler, FailingHandler, FakeCore, FakeDs, MixedHandler, PostHandler, BOT, CHANNEL};
 use pollis_bot::action::Refusal;
 use pollis_bot::job::{action_message_id, Installation, JobError, JobInput, TriggerOutcome};
 use pollis_bot::trigger::{IncomingMessage, Trigger};
@@ -176,6 +176,29 @@ async fn a_send_that_failed_after_winning_the_claim_is_retried_under_the_same_id
     *core.cursor.lock().unwrap() = 0;
     inst.run_job(JobInput::Wake).await.unwrap();
     assert_eq!(ds.posts().len(), 1);
+}
+
+/// #2442: one failed send must not cost the rest of the job's posts. The App's state is
+/// committed before anything is sent, so the re-run asks for nothing; every post has to be
+/// applied in the first run, the failed one going out from the outbox at the next job.
+#[tokio::test]
+async fn a_failed_send_does_not_stop_the_rest_of_the_jobs_posts() {
+    let ds = Arc::new(FakeDs::default());
+    let core = FakeCore::new("01HOSTA", ds.clone());
+    let inst = Installation::new(core.clone(), Arc::new(CursorHandler));
+    ds.deliver("01MSG1", "01ALICE", "go");
+
+    *core.fail_post_text.lock().unwrap() = Some("post 3".into());
+    let report = inst.run_job(JobInput::Wake).await.unwrap();
+    assert!(matches!(report.triggers[0].result, Err(JobError::Post(_))));
+    let mut texts: Vec<String> = ds.posts().into_iter().map(|p| p.2).collect();
+    assert_eq!(texts, ["post 1", "post 2", "post 4", "post 5"]);
+
+    let report = inst.run_job(JobInput::Wake).await.unwrap();
+    assert_eq!(report.triggers[0].result, Ok(TriggerOutcome::NoActions));
+    texts = ds.posts().into_iter().map(|p| p.2).collect();
+    texts.sort();
+    assert_eq!(texts, ["post 1", "post 2", "post 3", "post 4", "post 5"]);
 }
 
 /// #2394: the DS refusing a post as outside the approved grant (say an admin
