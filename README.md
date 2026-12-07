@@ -251,6 +251,23 @@ livekit/          # Self-host config for the LiveKit SFU (docker-compose + nginx
 website/          # Static marketing site: plain HTML/CSS/JS on Cloudflare Pages
 ```
 
+## License
+
+Pollis is source-available under the [Pollis License 1.0.0](LICENSE.md), based on
+PolyForm Noncommercial 1.0.0:
+
+- **People use it free.** One person, or an informal group of people (a family,
+  friends, housemates, students who set it up themselves, a gaming group), may run,
+  change and share it for their own noncommercial purposes.
+- **Organizations need a license.** Any company, charity, nonprofit, school,
+  university, religious body or government that runs Pollis, including its own
+  server, needs a separate license: contact dan@pollis.com.
+- **Anyone may use the official apps**, unmodified, and anyone may read, build and
+  audit the source and publish what they find.
+
+Releases published before this license was adopted remain under PolyForm
+Noncommercial 1.0.0.
+
 ## What's coming
 
 - **Broader availability**: currently an open pre-alpha, working toward a stable

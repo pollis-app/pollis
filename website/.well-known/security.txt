@@ -26,11 +26,10 @@ Policy: https://github.com/pollis-app/pollis/security/policy
 # the Policy link states the safe-harbour terms, the response times we commit
 # to, and what is out of scope.
 #
-# Pollis is SOURCE-AVAILABLE, not open source: it is licensed under PolyForm
-# Noncommercial 1.0.0, so you may read, build, audit and modify it for
-# noncommercial purposes, and commercial use needs a separate licence. See
-# LICENSE.md. Auditing the code and publishing what you find is explicitly
-# within that permission.
+# Pollis is SOURCE-AVAILABLE, not open source: it is licensed under the Pollis
+# License 1.0.0. Anyone may read, build and audit it and publish what they find
+# (its "Auditing" section); running it is free for individuals and informal
+# groups, and any organization needs a separate licence. See LICENSE.md.
 #
 # The transparency tooling and the independent verifier are at
 # https://github.com/pollis-app/pollis — `pollis-verify` checks our published

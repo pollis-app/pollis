@@ -17,6 +17,14 @@ audio, you — now the operator — would be able to, and you can confirm you ca
 > shell existed briefly and was reverted by #386/#389; there is no `electron/`
 > directory. `.codesight/wiki/overview.md` → "Media stays in Rust" has the why.)
 
+**Who may run it.** Under the [Pollis License](../LICENSE.md), running your own
+Pollis is free for one person or an informal group of people (a family, friends,
+housemates, students who set it up themselves, a gaming group) for their own
+noncommercial purposes. Any organization (a company, charity, nonprofit, school,
+university, religious body or government) needs a separate license: contact
+dan@pollis.com. Building and running it only to audit or verify it is open to
+anyone.
+
 ---
 
 ## What you'll stand up
