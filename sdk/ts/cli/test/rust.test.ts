@@ -20,6 +20,10 @@ const main = join(here, "..", "dist", "main.js");
 const scratch = mkdtempSync(join(tmpdir(), "pollis-cli-rust-test-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
+function packageVersion(dir: string): string {
+  return (JSON.parse(readFileSync(join(sdk, dir, "package.json"), "utf8")) as { version: string }).version;
+}
+
 function template(parent: string): string {
   mkdirSync(join(scratch, parent), { recursive: true });
   return newApp({ name: "hello-bot", lang: "rust", parent: join(scratch, parent), sdk });
@@ -82,8 +86,19 @@ describe("pollis app new --lang rust", () => {
   test("without --sdk the App depends on the released crate", () => {
     mkdirSync(join(scratch, "released"), { recursive: true });
     const dir = newApp({ name: "hello-bot", lang: "rust", parent: join(scratch, "released") });
-    assert.match(readFileSync(join(dir, "Cargo.toml"), "utf8"), /^pollis-app = "0\.1"$/m);
+    const [major, minor] = packageVersion("cli").split(".");
+    assert.match(readFileSync(join(dir, "Cargo.toml"), "utf8"), new RegExp(`^pollis-app = "${major}\\.${minor}"$`, "m"));
     assert.equal(existsSync(join(dir, "vendor")), false);
+  });
+
+  test("the SDK packages and the crate are released together", () => {
+    const cli = packageVersion("cli");
+    assert.equal(packageVersion("app"), cli);
+    assert.equal(packageVersion("pollis"), cli);
+    const crate = readFileSync(join(sdk, "..", "rust", "pollis-app", "Cargo.toml"), "utf8").match(/^version = "([^"]+)"$/m)?.[1];
+    assert.ok(crate, "no version in sdk/rust/pollis-app/Cargo.toml");
+    // A new Rust App asks for the crate at the CLI's major.minor, so that crate version must exist.
+    assert.equal(crate.split(".").slice(0, 2).join("."), cli.split(".").slice(0, 2).join("."));
   });
 
   test("run builds, then starts the App in pollis-bot (it pairs the first time)", () => {

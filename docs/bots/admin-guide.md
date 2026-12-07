@@ -44,7 +44,7 @@ Every App is third-party: Pollis doesn't review or vet Apps, and isn't responsib
 
 **Bot deployments are the operator's responsibility.** A bot always connects directly to Pollis; it never goes through the relay overlay that Pollis's apps can use, and there is no option for that. Whoever runs the bot is responsible for the security and network privacy of the machine it runs on, and Pollis makes no guarantees about bot deployments.
 
-A bot is always an instance of an **App**, approved by the admin who added it. The [alerts App](../../apps/alerts/README.md), for example, posts the alerts it receives on its webhook ([Alerts webhook](./alerts-webhook.md)). An App can read and do only what its approval allows, and runs only the exact version that was approved: see [Approving an App](./app-approval.md).
+A bot is always an instance of an **App**, approved by the admin who added it. An App with the `webhook` trigger, for example, can post the alerts it receives on its webhook ([Webhooks](./alerts-webhook.md)). An App can read and do only what its approval allows, and runs only the exact version that was approved: see [Approving an App](./app-approval.md).
 
 ## Add a bot
 
@@ -67,7 +67,7 @@ A second host keeps the bot running when one machine is down. Each host holds th
 2. On the new machine, get the same App and run that command:
 
    ```bash
-   ./neat add-host --bot <bot id>
+   ./my-bot add-host --bot <bot id>
    ```
 
    It prints a pairing code.

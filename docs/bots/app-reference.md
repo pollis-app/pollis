@@ -94,7 +94,7 @@ There is no way to delete other people's messages, remove members or change role
 
 ### `post-forwarded(channel, text, origin)` · `edit-forwarded(channel, source-message-id, text)` · `delete-forwarded(channel, source-message-id)`
 
-For an App that forwards messages from another platform (Discord today). `post-forwarded` posts `text` like `post`, with an `origin`: who wrote it there, when, and the message's id there. Members' apps show the message as written by that author, marked with the platform and "via" your bot; an app that predates origins shows it as your bot's. The origin travels inside the encrypted message like the text.
+For an App that forwards messages from another platform (Discord today); in the SDKs, `ctx.forward`, `ctx.editForwarded` and `ctx.deleteForwarded` (Rust: `ctx.forward`, `ctx.edit_forwarded`, `ctx.delete_forwarded`), from `@pollis-inc/app` and `pollis-app` 0.2. `post-forwarded` posts `text` like `post`, with an `origin`: who wrote it there, when, and the message's id there. Members' apps show the message as written by that author, marked with the platform and "via" your bot; an app that predates origins shows it as your bot's. The origin travels inside the encrypted message like the text.
 
 ```wit
 record origin {
