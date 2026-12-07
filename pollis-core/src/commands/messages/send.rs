@@ -158,6 +158,41 @@ pub async fn send_message_with_origin(
     deliver_enqueued(queued, None, state).await
 }
 
+/// Post one message of an imported history (#1179, #2416, #2417):
+/// [`send_message_with_origin`] with its files, its reply link and its place
+/// in a thread. `message_id` is derived from the source message, so a repeat
+/// call answers the earlier delivery instead of posting again.
+#[allow(clippy::too_many_arguments)]
+pub async fn send_imported_message(
+    message_id: String,
+    conversation_id: String,
+    sender_id: String,
+    content: String,
+    attachments: Vec<OutgoingAttachment>,
+    reply_to_id: Option<String>,
+    thread_id: Option<String>,
+    origin: super::MessageOrigin,
+    state: &Arc<AppState>,
+) -> Result<Message> {
+    origin
+        .validate()
+        .map_err(|e| crate::error::Error::Other(anyhow::anyhow!("{e}")))?;
+    let queued = enqueue_message(
+        Some(message_id),
+        conversation_id,
+        sender_id,
+        content,
+        attachments,
+        None,
+        reply_to_id,
+        thread_id,
+        Some(&origin),
+        state,
+    )
+    .await?;
+    deliver_enqueued(queued, None, state).await
+}
+
 /// What [`enqueue_message`] left in the outbox.
 pub(crate) enum EnqueueOutcome {
     /// Stored and unsent (now, or by an earlier call with the same id): deliver it.

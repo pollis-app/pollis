@@ -1,24 +1,37 @@
-// Forwarded messages (#1180): a message a bridge bot posts for someone outside Pollis carries an
-// `origin`, and every client shows it as that person (the import design's "unclaimed" author),
-// never as a Pollis member. Pure. mobile/lib/messageOrigin.ts is a byte copy
+// Forwarded messages (#1180) and imported history (#1179 Slack): a message posted for someone
+// outside Pollis carries an `origin`, and every client shows it as that person (the import
+// design's "unclaimed" author), never as a Pollis member. Pure. mobile/lib/messageOrigin.ts is a byte copy
 // (mobile/tests/message-origin.test.ts fails on drift).
+
+/** The platforms an origin may name. */
+type OriginSource = "discord" | "slack";
+
+/** One reaction the message had at its source: shown as a read-only count (#1179). */
+interface OriginReaction {
+  /** The emoji itself, or a custom emoji's name without colons. */
+  name: string;
+  count: number;
+}
 
 /** Where a forwarded message came from; snake_case, as the core sends it. */
 export interface MessageOrigin {
-  source: "discord";
-  /** The author's Discord user id: kept so a later claim can re-attribute the message. */
+  source: OriginSource;
+  /** The author's user id there: kept so a later claim can re-attribute the message. */
   author_id: string;
   /** Their display name when the message was forwarded. */
   author_name: string;
   author_username?: string | null;
   author_is_bot: boolean;
-  /** The Discord message id. */
+  /** The message's id there. */
   message_id: string;
-  /** Unix ms: when it was sent on Discord. */
+  /** Unix ms: when it was sent there. */
   sent_at: number;
   edited_at?: number | null;
-  /** The Discord message it replies to; the core links the reply itself when it can. */
+  /** The source message it replies to; the core links the reply itself when it can. */
   reply_to?: string | null;
+  /** The source id of its thread's root message; the core threads it. */
+  thread_parent?: string | null;
+  reactions?: OriginReaction[];
 }
 
 /** The fields the rules here read; both clients' message types have them. */
@@ -29,7 +42,49 @@ export interface OriginRow {
   created_at: number;
 }
 
-const SOURCES = new Set(["discord"]);
+/** Each source's own name, as the badge and hover text show it (a brand, never translated). */
+const SOURCE_NAMES: Record<OriginSource, string> = {
+  discord: "Discord",
+  slack: "Slack",
+};
+
+const SOURCES: ReadonlySet<string> = new Set(Object.keys(SOURCE_NAMES));
+
+/** The most reaction counts shown; the core sends no more. */
+const MAX_REACTIONS = 12;
+
+function reactionsFromWire(raw: unknown): OriginReaction[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const out: OriginReaction[] = [];
+  for (const r of raw.slice(0, MAX_REACTIONS)) {
+    if (!r || typeof r !== "object") {
+      continue;
+    }
+    const { name, count } = r as Record<string, unknown>;
+    if (typeof name === "string" && name.trim() !== "" && typeof count === "number" && Number.isInteger(count) && count > 0) {
+      out.push({ name: name.trim(), count });
+    }
+  }
+  return out;
+}
+
+/** Sources whose messages reach Pollis only through a history import; Discord's come through the bridge's forwarding. */
+const IMPORT_SOURCES: ReadonlySet<OriginSource> = new Set<OriginSource>(["slack"]);
+
+/**
+ * The values the `chat:forwarded.*` strings take: `source` is the platform's name ("Slack"), `tag`
+ * its id for the Terminal skin's `[slack]`.
+ */
+export function originLabels(origin: Pick<MessageOrigin, "source">): { source: string; tag: string } {
+  return { source: SOURCE_NAMES[origin.source], tag: origin.source };
+}
+
+/** The hover line's key: "Imported from …" for an imported message, "Forwarded from …" for a forwarded one. */
+export function originViaKey(origin: Pick<MessageOrigin, "source">): "forwarded.importedVia" | "forwarded.via" {
+  return IMPORT_SOURCES.has(origin.source) ? "forwarded.importedVia" : "forwarded.via";
+}
 
 /** A wire `origin` this build can show, or null (absent, malformed, or from an unknown source). */
 export function originFromWire(raw: unknown): MessageOrigin | null {
@@ -51,7 +106,7 @@ export function originFromWire(raw: unknown): MessageOrigin | null {
     return null;
   }
   return {
-    source: "discord",
+    source: o.source as OriginSource,
     author_id: o.author_id,
     author_name: o.author_name.trim(),
     author_username:
@@ -61,6 +116,8 @@ export function originFromWire(raw: unknown): MessageOrigin | null {
     sent_at: o.sent_at,
     edited_at: typeof o.edited_at === "number" && Number.isFinite(o.edited_at) ? o.edited_at : null,
     reply_to: typeof o.reply_to === "string" && o.reply_to !== "" ? o.reply_to : null,
+    thread_parent: typeof o.thread_parent === "string" && o.thread_parent !== "" ? o.thread_parent : null,
+    reactions: reactionsFromWire(o.reactions),
   };
 }
 

@@ -387,6 +387,10 @@ pub enum Note {
     RolesCollapsed { discarded: u64 },
     /// Message history stays on the source platform.
     HistoryNotImported { messages: u64 },
+    /// Message history can follow the structure (every source whose reader
+    /// keeps message content): this many messages and files, posted as
+    /// unclaimed messages.
+    HistoryImportable { messages: u64, files: u64, bytes: u64 },
 }
 
 /// Build the plan. Reads the filesystem only to check that images are present.
@@ -603,7 +607,13 @@ pub fn plan(export: &Export, options: &ImportOptions) -> ImportPlan {
     if discarded > 0 {
         notes.push(Note::RolesCollapsed { discarded });
     }
-    if totals.messages > 0 {
+    if totals.messages > 0 && source.imports_history() {
+        notes.push(Note::HistoryImportable {
+            messages: totals.messages,
+            files: totals.media_files,
+            bytes: totals.media_bytes,
+        });
+    } else if totals.messages > 0 {
         notes.push(Note::HistoryNotImported { messages: totals.messages });
     }
 
@@ -679,7 +689,7 @@ fn summarise(ch: &Channel) -> HistorySummary {
         s.messages += 1;
         s.first_ms = Some(s.first_ms.map_or(m.sent_at_ms, |f| f.min(m.sent_at_ms)));
         s.last_ms = Some(s.last_ms.map_or(m.sent_at_ms, |l| l.max(m.sent_at_ms)));
-        s.replies += u64::from(m.reply_to.is_some());
+        s.replies += u64::from(m.reply_to.is_some() || m.thread_root.is_some());
         s.pinned += u64::from(m.pinned);
         s.edited += u64::from(m.edited_at.is_some());
         s.reactions += m.reactions.iter().map(|r| r.count).sum::<u64>();

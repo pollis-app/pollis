@@ -146,10 +146,10 @@
     "openLabel": "{{url}} کھولو"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "{{bot}} نے Discord توں اگے بھیجیا · {{time}}",
-    "handle": "Discord اُتے @{{username}}"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "{{bot}} نے {{source}} توں اگے بھیجیا · {{time}}",
+    "handle": "{{source}} اُتے @{{username}}"
   },
   "linkPreview": {
     "loading": "پیش منظر لوڈ ہو رہیا اے…",

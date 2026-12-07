@@ -146,10 +146,10 @@
     "openLabel": "{{url}}-ஐத் திற"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "{{bot}} Discord-இலிருந்து அனுப்பியது · {{time}}",
-    "handle": "Discord-இல் @{{username}}"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "{{bot}} {{source}}-இலிருந்து அனுப்பியது · {{time}}",
+    "handle": "{{source}}-இல் @{{username}}"
   },
   "linkPreview": {
     "loading": "முன்னோட்டம் ஏற்றப்படுகிறது…",

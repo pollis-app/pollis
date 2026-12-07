@@ -1,21 +1,24 @@
 # Importing from Discord and Slack
 
-> **The folder importer is not shipped.** No app exposes the export-folder import: desktop has
-> no page, menu entry, search result or command for it, and mobile and the CLI never had one.
-> It sits behind the off-by-default `import` cargo feature (`commands::import`); see "Where it
-> is built". **Discord forwarding is shipped** (#1180, "Discord forwarding" below): a
+> **Slack import ships on desktop (#1179); the Discord folder path does not.** Desktop's
+> Groups menu, Cmd+K and `/groups/import` open the one import page: pick the source, then
+> structure, then the message history (see "History: one path for every source"). The `import` cargo feature is in the desktop app's
+> defaults; mobile and the CLI leave it off (an export is a file on a computer; the groups and
+> messages it makes are ordinary, so mobile shows them). The DiscordChatExporter folder path
+> keeps its commands but no page; see "Where it is built". **Discord forwarding is shipped** (#1180, "Discord forwarding" below): a
 > group-run App and a Pollis-run relay bring a Discord server's messages in, and its setup
 > uses `pollis-import`'s planner (now an ordinary dependency of `pollis-core`) for the
 > channel structure.
 
 Bringing a community over from another chat platform: its **structure**, read from an
-export the user made, never its messages (see "History: design, not built"). Two sources,
+export the user made, and its message history where the reader keeps it (see "History: one path for every source"). Two sources,
 one pipeline:
 
 - **Discord** (#1180): categories, channels in order, topics, voice channels, custom
   emoji, the role collapse and an invite plan, from a DiscordChatExporter export.
 - **Slack** (#1179): channels in Slack's order with purpose and topic, custom emoji, an
-  invite plan with email invites, user groups listed, from the workspace export an admin
+  invite plan with email invites, user groups listed, and every channel's messages as
+  unclaimed messages, from the workspace export an admin
   downloads. See "Slack" below.
 
 ## Discord forwarding (#1180)
@@ -156,7 +159,7 @@ channels.json        public channels (name, purpose, topic, is_archived, is_gene
 groups.json          private channels (exports that include them)
 users.json           name, profile.display_name/real_name/email, is_admin/is_owner, deleted, is_bot
 dms.json, mpims.json reported as not imported
-<channel>/<day>.json measured only (message counts, dates, emoji uses), never imported
+<channel>/<day>.json messages: text (mrkdwn converted), threads, edits, pins, reactions, files (#1179)
 ```
 
 A standard export has no custom emoji, no user groups and no workspace name, so the
@@ -198,6 +201,71 @@ listed by name on the result. A re-run answers "already invited" or "already a m
 so nobody is invited twice. The admin's own email answers "you". Nothing is invited
 unless the admin leaves the page's switch on, and nobody joins until they accept.
 
+## History: one path for every source
+
+After the structure, each channel's messages are posted into its Pollis channel by the admin's
+device, as **unclaimed** messages: the ordinary durable send (`messages::send_imported_message`,
+the outbox, MLS), with a `MessageOrigin` in the `0xFA` trailer naming the source. One poster,
+`commands/import/history.rs` (`import_channel_history`), serves every source whose reader keeps
+message content (`SourceKind::imports_history`; Slack today). Readers stay per source under
+`pollis-import/src/<source>/`; everything after the shared model is source-neutral.
+
+- **Batches**: one channel, `limit` messages per call; the page loops channels and batches with
+  progress and Stop. The export is read once and cached by path, size and mtime.
+- **Posting order**: the channel's messages and those of its thread channels (a source that
+  exports a thread as its own `ChannelKind::Thread` channel, whose id is the root's), oldest
+  first by (time, source id), so a reply's original and a thread's root always come first. Only
+  messages with text or files whose id is valid for the source (`is_source_id`) are posted.
+- **Idempotent and resumable.** The cursor is per channel, `"<sent_at_ms>:<source id>"` of the
+  last handled message, in the local `kv` table
+  (`import_history_cursor:<source>:<group>:<channel>`). Each message's Pollis id is a ULID with
+  the source time and 80 bits of `SHA-256(source, group, channel, source id)`, so a message posted
+  just before a stop (cursor not moved), or posted by another of the admin's devices and since
+  received here, is found already sent (`already_posted`), never posted twice. A failed post
+  stops the batch with the cursor before it; the next call retries it.
+- **Replies and threads**: `model::Message` carries `reply_to` (a reply link) and `thread_root`
+  (a thread kept inline in its channel, Slack's `thread_ts`). A reply links to its original's
+  derived id, a thread reply goes under its root's; both only when that message is in the
+  channel's line. The origin keeps the source ids as `reply_to` / `thread_parent`.
+- **Pins**: `pin_message` for every pinned message handled, posted now or earlier (pinning is
+  idempotent). **Reactions**: read-only counts in the origin, drawn beside the message's Pollis
+  reactions (desktop and mobile `OriginReactions`).
+- **Files**: from the export when it holds them (`Media::Local`); for a source whose exports
+  carry links (Slack), fetched only over https from that source's own hosts
+  (`allowed_file_url`: `slack.com`, `slack-edge.com`, `slack-files.com`, redirects too). Bounded
+  by `R2_MEDIA_MAX_BYTES` (and four of them per message), then sent as ordinary attachments
+  (sealed under the group's file key ring, #1382; deduplicated, #2109). An HTML answer (Slack's
+  sign-in page for an expired link) is a failure. Each file not brought is named in the
+  message's text (`[file not imported: name]`) and on the channel's report
+  (`import_history_missing:`, up to 2000 listed): `not_in_export`, `link_failed`, `too_large`,
+  `not_allowed_host`.
+- **Origin** (`pollis-app-manifest/src/origin.rs`): one schema for every source. `source` from
+  `ORIGIN_SOURCES`; `author_id` / `message_id` / `reply_to` / `thread_parent` checked by the
+  source's own id rules (`is_source_id(source, IdKind, id)`; Discord digits, Slack `[A-Z0-9]`
+  user ids and `ts` message ids); an author id that fails its rule becomes the source's
+  "unknown" id, a missing name "<Source> user". `reactions`: at most 12 `{name, count}`, names up
+  to 48 characters (a standard emoji as itself through the renderer's shortcode table, else the
+  custom name), most chosen first. `fit_to_bound` sheds the least-chosen counts (then the links)
+  until the trailer fits `MAX_ORIGIN_JSON_BYTES`, which a receiver enforces. A client that
+  predates a source drops its origin and shows the importer's name.
+- **Visibility**: ordinary messages, so members who join later see them only through a history
+  copy (#1735); the page says so, and which channels the export covers.
+
+### Slack specifics (#1179)
+
+- **Reader** (`slack/export.rs`, `slack/mrkdwn.rs`): every message a person or bot wrote
+  (`CONTENT_SUBTYPES`; joins, renames, pins and topics are notices), once per `ts` (a broadcast
+  reply in two day files is kept from the first). Text from Slack's markup: `<@U…>` → `@name`,
+  `<#C…>` → `#channel`, `<!here>` → `@here`, `<url|label>` → `label (url)`, `*b*` → `**b**`,
+  `~s~` → `~~s~~`, entities decoded, code untouched. `edited.ts`, `thread_ts` (as
+  `thread_root`), `pinned_to`, reactions (skin tones folded), files (`url_private_download`, else
+  `url_private`; none for `tombstone` / `hidden_by_limit`). A bot that posts without a user
+  (`bot_message`) becomes a person from `bot_profile.name` or `username`.
+- **Emoji in text**: custom `:name:` becomes the group's `<:code:hash>` token, standard `:tada:`
+  the emoji, a skin tone is dropped. Only Slack's text is rewritten this way.
+- A reply broadcast to the channel is one message, in the thread.
+- **Not imported**: DMs and group DMs, canvases, lists, huddles, workflows, Slack Connect.
+
 ## Apply
 
 `pollis-core/src/commands/import.rs`, every write an existing device-signed command; the
@@ -225,21 +293,18 @@ DS gains no Discord awareness.
 
 ## Where it is built
 
-Only these builds compile the importer, and none of them ships:
-
-- `cargo test -p pollis-core --features import` (CI: the `tests` job of `mls-tests.yml`
-  runs it with `test-harness,import`).
-- The desktop crate's `import` feature compiles the `import_preview` / `import_apply`
-  shims (`src-tauri/src/commands/import.rs`). The app's `invoke_handler!` never lists them;
-  only the flows harness registers them, and `test-harness` turns `import` on, so
-  `cargo test --features test-harness --test flows` still runs both import flows.
+- **The desktop app**: `import` is in `src-tauri`'s default features, and `invoke_handler!`
+  registers `import_preview`, `import_apply` and `import_channel_history`. The page is
+  `/groups/import` (`frontend/src/pages/ImportPage.tsx`, `components/Import/`), from the
+  Groups menu and Cmd+K: a source list (`IMPORT_SOURCES`, how each export is picked in
+  `IMPORT_PICKS`), the dry run, Import, then the history step (`ImportHistoryView`). The Discord folder path has no page (its commands share the shims).
+- Not mobile or the CLI: they build `pollis-core` without `import` (`scripts/feature-parity.json`
+  exempts the three commands). Imported messages need nothing new there beyond rendering the
+  `slack` origin (`mobile/lib/messageOrigin.ts`, a byte copy of desktop's).
+- `cargo test -p pollis-core --features import`, and `test-harness` turns `import` on, so
+  `cargo test --features test-harness --test flows` runs the import flows.
 - `pollis-tui`'s `import-peer` feature builds the dev-DS example (`--example import_peer`).
 - Clippy in `mls-tests.yml` lints with `pollis/import,pollis-tui/import-peer`.
-
-The desktop pages that shipped in v1.19.19 (`/groups/import`, `/groups/import/slack`,
-their Groups menu entries and Cmd+K results) were removed in v1.19.20 with their
-Playwright specs and preview fixtures; a later front end starts from the `pollis-import`
-plan types, not from them.
 
 ## Tests
 
@@ -258,7 +323,14 @@ plan types, not from them.
 - `src-tauri/tests/flows/slack_import.rs`: Slack through the real commands and the
   in-process DS: order and descriptions, a re-run creating nothing, archived channels only
   when asked (slotting into place), and email invites reaching only the account that
-  exists, once (then "already invited", then "already a member").
+  exists, once (then "already invited", then "already a member"); and the history (#1179):
+  batches resume at the cursor, a lost cursor posts nothing twice, a second member reads every
+  message with its `slack` origin (reactions, thread parent), the reply in its parent's thread,
+  the pin as a pin, the unfetched file named in the text and on the report, a bot's name and
+  flag. File fetches are switched off there (`history::test_hooks::OFFLINE`).
+- `e2e/slack-import.spec.ts` (Playwright, both skins, the mock in `__mocks__/tauri-core.ts`,
+  preview fixture regenerated by `e2e/fixtures/gen_import_previews.py`): the page end to end,
+  the history step included.
 - `src-tauri/tests/flows/discord_import.rs`: the real commands against the in-process DS
   (order, a second run creating nothing, a partial run repaired in place, a member refused,
   the shim refusing an unpicked folder). That DS has no object storage, so emoji and the
@@ -267,39 +339,15 @@ plan types, not from them.
   or `signup <email>` for an invitee; `@pollis.test` addresses only): the same calls against the dev DS, where
   the emoji and icon uploads are real.
 
-## History: design, not built
+## History for Discord: design, not built
 
-Not imported, and not to be built until a decision is made. A community with years of
-history (the motivating case: a D&D group, ~8 people, several years of messages and
-images) wants it. What constrains it:
-
-1. **MLS loss (1)**: a message sealed now reaches only the members in the tree now. A
-   history replayed as ordinary messages would be invisible to everyone who joins
-   afterwards, and in a migration nearly everyone joins afterwards.
-2. **Attachments are readable by late joiners who can read the referencing message,
-   deliberately** (#2109: the key rides in the message; `commands.md` "shared_files"),
-   and so are **pins** (`Kpin`, #99). Both are the existing, reviewed
-   exceptions to (1).
-3. **Attribution cannot be cryptographic.** The importer's device signs everything it
-   uploads; "written by Ash on 2021-03-05" is the importer's claim.
-
-**Proposed shape (pending decision):** per channel, the importer packs its history into
-compressed JSON chunks, uploads each chunk and every downloaded image as ordinary
-attachments (shared objects, #2109), and posts one message per channel
-("History imported from Discord, 2019-09 to 2024-11") that references the chunks and pins
-it (so late joiners discover it through `Kpin`). Each member's client, on first opening the
-channel, fetches the chunks and materialises them into its local DB as `message` rows
-marked imported (a Discord badge and the source author's name, kept out of unread counts
-and notifications, indexed for search).
-
-Open: whether imported history may be readable by members who join after the import (the
-Discord behaviour; the product's default is the opposite for native messages), how
-imported authors map to Pollis accounts (cosmetic only), and storage bounds for multi-GB
-imports.
+History import is built (above), as ordinary messages under Pollis's normal visibility. The
+Discord folder path stays structure-only; Discord history comes through forwarding (#1180).
+The chunked-history design once proposed here (history packed into sealed chunks readable by
+later joiners) was not taken for Slack.
 
 ## Not built yet
 
-- **History**, per the decision above.
 - **A direct bot-token reader** (the ticket's original path): fetch the three snapshot
   endpoints plus emoji images from the CDN, honouring 429 `retry-after`, and write the
   snapshot folder. Small, but it needs a Discord application and a test guild to verify,

@@ -13,6 +13,7 @@ import { AttachmentDisplay } from "./AttachmentDisplay";
 import { MessageAvatar } from "./MessageAvatar";
 import { MessageActions } from "./MessageActions";
 import { MessageReactions } from "./MessageReactions";
+import { OriginReactions } from "./OriginReactions";
 import { ReceiptLine } from "./ReceiptLine";
 import { UndecryptableMessage } from "./UndecryptableMessage";
 import { UnsentMessageActions } from "./UnsentMessageActions";
@@ -25,7 +26,14 @@ import { aliasAvatar, aliasName } from "../../utils/groupAlias";
 import { BotBadge } from "../ui/BotBadge";
 import { NameTag } from "../ui/NameTag";
 import { Avatar } from "../ui/Avatar";
-import { displayAuthorKey, displayTime, forwardedAuthorName, shownOnOtherDay } from "../../utils/messageOrigin";
+import {
+  displayAuthorKey,
+  displayTime,
+  forwardedAuthorName,
+  originLabels,
+  originViaKey,
+  shownOnOtherDay,
+} from "../../utils/messageOrigin";
 
 interface MessageItemProps {
   message: Message;
@@ -118,8 +126,14 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
   const timeTitle = origin
     ? [
         formatFullTimestamp(shownAt),
-        t("forwarded.via", { bot: posterName, time: formatFullTimestamp(toMs(message.created_at)) }),
-        origin.author_username ? t("forwarded.handle", { username: origin.author_username }) : null,
+        t(originViaKey(origin), {
+          ...originLabels(origin),
+          bot: posterName,
+          time: formatFullTimestamp(toMs(message.created_at)),
+        }),
+        origin.author_username
+          ? t("forwarded.handle", { ...originLabels(origin), username: origin.author_username })
+          : null,
       ]
         .filter(Boolean)
         .join("\n")
@@ -144,8 +158,8 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
     <NameTag
       data-testid="message-source-badge"
       title={timeTitle}
-      label={t("forwarded.badge")}
-      terminalLabel={t("forwarded.badgeTerminal")}
+      label={t("forwarded.badge", originLabels(origin))}
+      terminalLabel={t("forwarded.badgeTerminal", originLabels(origin))}
     />
   ) : null;
 
@@ -375,6 +389,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
           />
 
           {/* Inside the body column so pills align with the text. */}
+          {!isDeleted && <OriginReactions origin={origin} className="mt-1" />}
           {!isDeleted && <MessageReactions messageId={message.id} className="mt-1" />}
 
           {/* The DM status line (#2140): under the whole message, shut unless this row carries it. */}
@@ -484,6 +499,8 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
           )}
 
           {attachmentBlocks}
+
+          {!isDeleted && <OriginReactions origin={origin} className="mt-0.5" />}
 
           {!isDeleted && <MessageReactions messageId={message.id} className="mt-0.5" />}
         </div>

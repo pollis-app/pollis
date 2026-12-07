@@ -1295,7 +1295,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 > there or in a section above.
 
 <!-- BEGIN GENERATED: component inventory (scripts/ui-inventory.mjs) -->
-**270 `.tsx` files** under `frontend/src`, by directory. Regenerate with
+**275 `.tsx` files** under `frontend/src`, by directory. Regenerate with
 `node scripts/ui-inventory.mjs`; `--check` fails if this is stale.
 
 ### `(root)` (3)
@@ -1376,6 +1376,12 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SourcePicker** — props: sources, value, onChange — `frontend/src/components/HistoryTransfer/SourcePicker.tsx`
 - **TransferStatus** — props: transfer, onDone, onRetried — `frontend/src/components/HistoryTransfer/TransferStatus.tsx`
 
+### `components/Import` (3)
+
+- **ImportHistoryView** — props: source, path, plan, groupId, userId — `frontend/src/components/Import/ImportHistoryView.tsx`
+- **ImportPlanView** — props: plan, inviteSheet — `frontend/src/components/Import/ImportPlanView.tsx`
+- **ImportResultView** — props: result, withCategories, onOpenGroup — `frontend/src/components/Import/ImportResultView.tsx`
+
 ### `components/Invites` (3)
 
 - **CreatedInviteLinkCard** — props: link — `frontend/src/components/Invites/CreatedInviteLinkCard.tsx`
@@ -1420,7 +1426,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SensitiveCover** — `frontend/src/components/Media/SensitiveCover.tsx`
 - **SensitiveHideButton** — `frontend/src/components/Media/SensitiveHideButton.tsx`
 
-### `components/Message` (29)
+### `components/Message` (30)
 
 - **AttachmentDisplay** — props: attachment, tile, testId, roll — `frontend/src/components/Message/AttachmentDisplay.tsx`
 - **AttachmentNotice** — `frontend/src/components/Message/AttachmentNotice.tsx`. What `AttachmentDisplay` draws, in place of the file, for an attachment it cannot open (#2109): one the operator removed ("File removed", `kind="removed"`) or one from a newer app version ("Update Pollis to open this file", `kind="update"`). No retry. Mobile: `MediaStatus` / `MediaImage` / `AttachmentTile` with `lib/media/removed.ts`.
@@ -1443,6 +1449,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **MessageReactions** — props: messageId, className — `frontend/src/components/Message/MessageReactions.tsx`. The reaction pills, rendered by **both** skins from `MessageItem` and gated on `!isDeleted`. Placement is the row's: both skins render them **inside** the body column. Terminal's body column is everything after the timestamp gutter: the name, `:` and text flow there as one inline line whose wrapped text continues under the name (#2130; #1489 had the text as a hanging block after `name :`), and the media unfurl, the attachment strip/file rows and the pills follow on their own lines, starting at the name. The `:` is selectable, so a copied line reads `name: text`; spacing sits on the `:` and badge spans, never on the name's `<bdi>`, which would resolve `me-*` in the name's own direction and push a Latin name off a right-to-left line's edge (`e2e/terminal-message-line.spec.ts`). Modern needs the same: as a third child of the `[3.5rem_minmax(0,1fr)]` grid they fell into the avatar gutter of the next row and stacked one per line. Writes are optimistic (`useReactions.ts`): `add_reaction` / `remove_reaction` patch the `["reactions", id]` cache in `onMutate`, roll back on error, and refetch on settle, so a pill appears the instant the emoji is picked; `useToggleReaction` decides add-vs-remove from the cache at click time, so a second quick click takes the reaction back rather than adding it twice. Returns `null` — no wrapper, no reserved height — until the message has a reaction: the previous permanent row with a hover-revealed `+` put a blank line under every message. So the pills must land with their row (#2115): the messages query reads the whole page's reactions in one `get_reactions_for_messages` and seeds each row's cache (a first open waits up to 150 ms for it), rows never refetch on mount, each pill's emoji sits in a fixed slot so a custom image arriving later never resizes it, and a pill row or custom image that still arrives after first paint fades in over 120 ms (`motion-late-fade` in `components/ui/motion.css`, decided by `hooks/useLateArrival.ts`; none under reduced motion). Mobile does the same with `LATE_FADE_IN` (`mobile/theme/motion.ts`). A pill that joins a row already showing pills pops in, a changed count rolls up and a tapped pill bumps (#2125, `useReactionMotion.ts`; mobile `lib/reactionMotion.ts`). Adding a reaction is `ReactionAddButton` in the hover bar. Restored in #931 after #874 deleted it as a dead path: the Rust commands survived and mobile still called them, so the feature was live with no desktop UI. A pill toggles — clicking one you are already in removes your reaction, keyed on `(message, user, emoji)` so it never touches anyone else's (`useToggleReaction`, shared with the bar). The emoji is run through `splitEmojiSegments` and a custom one renders via `CustomEmojiImage`, which is what lets a `<:name:hash>` reaction display as an image for a viewer who is not in the group that owns it (#848); reactions are stored as opaque strings, so a custom reaction simply *is* its wire token. **Who reacted (#1684):** hovering a pill names who reacted in its native tooltip ("Ann, Bo and You reacted with 👍", the first three named and the rest counted) and right-clicking it — or the context-menu key / Shift+F10 on a focused pill — opens `ReactionBreakdownPanel` anchored above the row (below when there is no room; outside click or Escape closes). Names come from ONE batched `get_user_profiles` read (`useUserProfiles`, a Tauri shim over the core command mobile's avatars already use), fired only once a pill is hovered/focused or the panel opens; it also seeds each `otherProfile` cache entry. The reactor ids were always on the wire (`get_reactions` → `user_ids`, oldest first, since the DS reads `message_reaction ORDER BY created_at`), so no core or DS change. Grouping is `utils/reactionBreakdown.ts`, which `mobile/lib/reactionBreakdown.ts` copies verbatim (pinned by `frontend/tests/reaction-breakdown.test.ts`). Mobile's counterpart is a long press on a pill (`mobile/components/chat/ReactionPills.tsx` → `ReactionBreakdownSheet.tsx`): a half-height `SheetOverlay` with the same tabs and rows, draggable up to expand and down to collapse or close by its tab strip; a short tap still toggles, the pill is the touch responder so the row's long press (message sheet) never fires, and the row offers "View reactions" as an accessibility action. The chat screen's roster names members with their display names on the first frame (#2085: the roster rows carry them); the sheet's one batched read covers only reactors the roster cannot name (a sender who has left, known by handle alone).
 - **MessageUnfurls** — props: text, preview, ctx — `frontend/src/components/Message/MessageUnfurls.tsx`. What follows a message body wherever one is drawn (#2127: `MessageItem` and `PinnedPanel`; #2143: `ThreadMessageRow`): the sender's card (Modern look, `ctx.linkPreviews`), then `MediaLinkUnfurl` for the other media links. Mobile draws `MessageLinkPreview` directly in `MessageRow` (so the conversation and the thread screen) and the pins page.
 - **NewMessagesButton** — props: count, skin, onClick — `frontend/src/components/Message/NewMessagesButton.tsx`. "N new messages" (#2125): rendered by `MessageList` when live arrivals land while the reader is scrolled up (`liveAppend.ts` decides, pinned by `frontend/tests/live-append.test.ts`); a zero-height sticky strip at the log's bottom, so it takes no room; a click goes to the newest, reaching the bottom by hand clears it. `e2e/message-motion.spec.ts`.
+- **OriginReactions** — props: origin, className — `frontend/src/components/Message/OriginReactions.tsx`
 - **ReactionAddButton** — props: messageId, iconSize, className, onOpenChange — `frontend/src/components/Message/ReactionAddButton.tsx`. The add-reaction trigger in the message hover bar, second from the left (reply, **react**, edit, more — the Discord order). A thin skin over `EmojiPickerButton`, so the panel is lazy-loaded, anchored, non-modal, and flipped to whichever side of the row has room (a row at the top of the log opens downward). `onOpenChange` lets `MessageActions` hold the bar visible while the panel is up, exactly as it does for its own menu; `data-nav-action="react"` puts it on the arrow-key path.
 - **ReactionBreakdownPanel** — props: tabs, initialEmoji, resolving, onClose — `frontend/src/components/Message/ReactionBreakdownPanel.tsx`. Discord's "View reactions": a `tablist` of filled emoji tabs (All first when there are several, its count the total; the right-clicked emoji selected; ←/→ move between tabs, mirrored under RTL) over the people who used that emoji in reaction order — avatar, display name, `@handle` when it differs, a "You" chip for yourself, the emojis each person used on the All tab. A row opens `/user/$userId` (not for yourself or an unknown user). A user no profile read can name (left, deleted) is "Unknown user" with the default avatar, never a raw id; while the read is out an unnamed row shows "…". Not a modal: anchored `absolute` by `MessageReactions` like the emoji picker, no portal, no backdrop.
 - **ReactionEmoji** — `frontend/src/components/Message/ReactionEmoji.tsx`. A reaction's face (Unicode, or a custom `<:name:hash>` token as `CustomEmojiImage`) plus `spokenEmoji`, which labels a custom one as `:name:` in tooltips and ARIA labels instead of the raw token.
@@ -1564,7 +1571,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **StageTile** — `frontend/src/components/Voice/stage/StageTile.tsx`
 - **VoiceStage** — props: channelName, isInCall, onJoin, onLeave, onBack, onOpenSettings, observerParticipants, headerActions, footer, callMode — `frontend/src/components/Voice/stage/VoiceStage.tsx`
 
-### `pages` (67)
+### `pages` (68)
 
 - **AddBotHostPage** — `frontend/src/pages/AddBotHostPage.tsx`
 - **AddBotPage** — `frontend/src/pages/AddBotPage.tsx`
@@ -1593,6 +1600,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **GroupPage** — `frontend/src/pages/Group.tsx`
 - **GroupsPage** — `frontend/src/pages/Groups.tsx`
 - **HistoryTransferApprovalPage** — `frontend/src/pages/HistoryTransferApprovalPage.tsx`
+- **ImportPage** — `frontend/src/pages/ImportPage.tsx`
 - **IncomingCallPage** — `frontend/src/pages/IncomingCallPage.tsx`
 - **InviteLinkLandingPage** — `frontend/src/pages/InviteLinkLandingPage.tsx`
 - **InviteMember** — props: groupId, groupName — `frontend/src/pages/InviteMember.tsx`

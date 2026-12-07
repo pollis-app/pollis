@@ -15,7 +15,7 @@ import { aliasAvatar, aliasName } from "../../../utils/groupAlias";
 import { BotBadge } from "../../ui/BotBadge";
 import { NameTag } from "../../ui/NameTag";
 import { Avatar } from "../../ui/Avatar";
-import { displayAuthorKey, displayTime } from "../../../utils/messageOrigin";
+import { displayAuthorKey, displayTime, originLabels, originViaKey } from "../../../utils/messageOrigin";
 
 interface ThreadMessageRowProps {
   message: Message;
@@ -45,12 +45,13 @@ export const ThreadMessageRow: React.FC<ThreadMessageRowProps> = observer(
     const sourceBadge = origin ? (
       <NameTag
         data-testid="thread-source-badge"
-        title={t("chat:forwarded.via", {
+        title={t(`chat:${originViaKey(origin)}`, {
+          ...originLabels(origin),
           bot: poster,
           time: formatFullTimestamp(toMs(message.created_at)),
         })}
-        label={t("chat:forwarded.badge")}
-        terminalLabel={t("chat:forwarded.badgeTerminal")}
+        label={t("chat:forwarded.badge", originLabels(origin))}
+        terminalLabel={t("chat:forwarded.badgeTerminal", originLabels(origin))}
       />
     ) : null;
     // App language; `toMs` or seconds-precision timestamps render as 1970 (#874).

@@ -20,8 +20,8 @@ pub mod emoji;
 pub mod groups;
 // Copy message history between two of one account's devices (#1735).
 pub mod history_transfer;
-// Recreating a Discord/Slack structure in a group (#1180/#1179). Never registered in
-// the app's invoke handler; only the flows harness compiles it (`import` feature).
+// Importing another platform's export into a group: Slack structure and history (#1179).
+// Desktop only (`import` feature, on by default).
 #[cfg(feature = "import")]
 pub mod import;
 pub mod install_kind;

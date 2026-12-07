@@ -146,10 +146,10 @@
     "openLabel": "Fungua {{url}}"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "Imesambazwa kutoka Discord na {{bot}} · {{time}}",
-    "handle": "@{{username}} kwenye Discord"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "Imesambazwa kutoka {{source}} na {{bot}} · {{time}}",
+    "handle": "@{{username}} kwenye {{source}}"
   },
   "linkPreview": {
     "loading": "Inapakia onyesho la kukagua…",

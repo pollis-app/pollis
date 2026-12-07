@@ -11,7 +11,8 @@ tags:
 # "GitHub" Discord bot and Carol replying to Alice's first. Each row is drawn as
 # its Discord author with the Discord tag, never as the peer; the Discord bot
 # also wears the Bot badge (not "managed by the admins"); Carol's quote names
-# Alice. Part 2 (two-client/discord-forwarded/2-sheet.yaml) checks the run
+# Alice. Last, a message imported from Slack (#1179) wears the Slack tag and
+# its reaction count. Part 2 (two-client/discord-forwarded/2-sheet.yaml) checks the run
 # grouping by message id, the long-press sheet and the reply bar.
 
 - runFlow: ../subflows/sign-in.yaml
@@ -78,4 +79,11 @@ tags:
 - assertNotVisible: ".*GitHub.*managed by the admins.*"
 # Carol's reply quotes Alice, linked by the Discord message id.
 - assertVisible: "Reply to Alice: hello from discord, Carol \\(Discord\\): replying to alice.*"
+# A message imported from a Slack export (#1179): the Slack tag, and its reactions there as
+# read-only counts beside it.
+- extendedWaitUntil:
+    visible: "Dana \\(Slack\\): imported from slack.*"
+    timeout: 120000
+- assertVisible:
+    id: "message-origin-reactions"
 - takeScreenshot: discord-forwarded-01-channel

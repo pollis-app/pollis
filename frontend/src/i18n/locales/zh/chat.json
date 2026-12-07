@@ -133,10 +133,10 @@
     "openLabel": "打开 {{url}}"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "由 {{bot}} 从 Discord 转发 · {{time}}",
-    "handle": "Discord 上的 @{{username}}"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "由 {{bot}} 从 {{source}} 转发 · {{time}}",
+    "handle": "{{source}} 上的 @{{username}}"
   },
   "linkPreview": {
     "loading": "正在加载预览…",

@@ -18,6 +18,7 @@ import { DMSettingsPage } from "./pages/DMSettings";
 import { LeaveGroupPage } from "./pages/LeaveGroup";
 import { CreateGroupPage } from "./pages/CreateGroupPage";
 import { SearchGroupPage } from "./pages/SearchGroupPage";
+import { ImportPage } from "./pages/ImportPage";
 import { CreateChannelPage } from "./pages/CreateChannelPage";
 import { StartDMPage } from "./pages/StartDMPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -78,6 +79,13 @@ const searchGroupRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/groups/search",
   component: SearchGroupPage,
+});
+
+// Importing from another app's export (#1179): pick the source, then structure, then message history.
+const importRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/import",
+  component: ImportPage,
 });
 
 const groupRoute = createRoute({
@@ -439,6 +447,7 @@ const routeTree = rootRoute.addChildren([
   groupsRoute,
   createGroupRoute,
   searchGroupRoute,
+  importRoute,
   groupRoute,
   channelRoute,
   createChannelRoute,

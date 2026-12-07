@@ -21,3 +21,11 @@ pub async fn import_apply(source: SourceKind, path: String, user_id: String, tar
     scope.require(std::path::Path::new(&path), "import_apply")?;
     pollis_core::commands::import::import_apply(source, path, user_id, target, options, &state).await
 }
+
+// Slack history (#1179): one batch of one channel. The export's file links are fetched only from Slack's hosts.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn import_channel_history(source: SourceKind, path: String, user_id: String, group_id: String, channel: String, limit: Option<u32>, standard_emoji: Option<std::collections::BTreeMap<String, String>>, scope: State<'_, PathScope>, state: State<'_, Arc<AppState>>) -> Result<HistoryBatch> {
+    scope.require(std::path::Path::new(&path), "import_channel_history")?;
+    pollis_core::commands::import::import_channel_history(source, path, user_id, group_id, channel, limit, standard_emoji, &state).await
+}

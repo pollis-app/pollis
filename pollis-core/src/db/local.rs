@@ -1115,12 +1115,22 @@ pub enum SearchUpkeep {
     Reset,
 }
 
-fn kv_get(conn: &Connection, key: &str) -> Result<Option<String>> {
+/// One `kv` value, or `None`.
+pub(crate) fn kv_get(conn: &Connection, key: &str) -> Result<Option<String>> {
     Ok(conn
         .query_row("SELECT value FROM kv WHERE key = ?1", rusqlite::params![key], |row| {
             row.get(0)
         })
         .optional()?)
+}
+
+/// Write one `kv` value, replacing any earlier one.
+pub(crate) fn kv_set(conn: &Connection, key: &str, value: &str) -> Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO kv (key, value) VALUES (?1, ?2)",
+        rusqlite::params![key, value],
+    )?;
+    Ok(())
 }
 
 /// The unlock-time search-index upkeep, run under the local-DB mutex.

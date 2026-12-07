@@ -34,6 +34,8 @@ fn origin(message_id: &str, reply_to: Option<&str>) -> MessageOrigin {
         sent_at: 1_764_000_000_000,
         edited_at: None,
         reply_to: reply_to.map(Into::into),
+        thread_parent: None,
+        reactions: Vec::new(),
     }
 }
 

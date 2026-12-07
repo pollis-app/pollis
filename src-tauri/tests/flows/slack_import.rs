@@ -13,8 +13,11 @@ use std::path::PathBuf;
 
 use crate::harness::{wipe, TestClient};
 use pollis_core::commands::import::{
-    import_apply, import_preview, EmailInviteOutcome, ImportApplyOptions, ImportResult, SourceKind, TARGET_NEW,
+    import_apply, import_channel_history, import_preview, EmailInviteOutcome, HistoryBatch, ImportApplyOptions, ImportResult,
+    MissingReason, SourceKind, TARGET_NEW,
 };
+use pollis_core::commands::import::history::test_hooks::OFFLINE;
+use std::sync::atomic::Ordering;
 use serial_test::serial;
 
 fn fixture() -> String {
@@ -174,4 +177,129 @@ async fn the_shim_reads_only_a_picked_export() {
     .await
     .expect_err("a Discord folder is not a Slack export");
     assert!(err.to_string().contains("not a Slack workspace export"), "{err}");
+}
+
+async fn history(client: &TestClient, group_id: &str, channel: &str, limit: u32) -> HistoryBatch {
+    client.activate();
+    import_channel_history(
+        SourceKind::Slack,
+        fixture(),
+        client.user_id().to_string(),
+        group_id.to_string(),
+        channel.to_string(),
+        Some(limit),
+        None,
+        &client.state,
+    )
+    .await
+    .expect("history batch")
+}
+
+/// #1179: a channel's history arrives as unclaimed messages, each carrying its
+/// Slack origin to every member: the reply in its parent's thread, the pin as
+/// a pin, the reactions as counts, the file that could not be fetched named in
+/// the text and on the report. Batches resume at the cursor, and a run that
+/// lost its cursor posts nothing twice.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_channel_s_history_arrives_once_as_unclaimed_slack_messages() {
+    wipe().await;
+    OFFLINE.store(true, Ordering::SeqCst);
+    let mut admin = TestClient::new().await;
+    admin.sign_up("slack-history-ana@pollis.test").await;
+    let mut cho = TestClient::new().await;
+    cho.sign_up("slack-history-cho@pollis.test").await;
+    let first = apply(&admin, Some(TARGET_NEW.into()), false, false).await;
+    let group_id = first.group_id.clone();
+    admin.invite(&group_id, "slack-history-cho@pollis.test").await;
+    let invite = cho.first_pending_invite().await.expect("Cho is invited");
+    cho.accept_invite(invite["id"].as_str().unwrap()).await;
+    cho.poll().await;
+    admin.poll().await;
+
+    // History needs the channel: one the structure import skipped is refused.
+    admin.activate();
+    let err = import_channel_history(
+        SourceKind::Slack,
+        fixture(),
+        admin.user_id().to_string(),
+        group_id.clone(),
+        "C05OLD".into(),
+        None,
+        None,
+        &admin.state,
+    )
+    .await
+    .expect_err("an archived channel was not imported");
+    assert!(err.to_string().contains("import the channels first"), "{err}");
+
+    // #general holds four messages: the pinned welcome, the agenda with its
+    // file, a reply in the agenda's thread, and the next day's message.
+    let one = history(&admin, &group_id, "C02GEN", 2).await;
+    assert_eq!((one.total, one.handled, one.posted, one.done), (4, 2, 2, false));
+    assert_eq!(one.pinned, 1);
+    assert!(one.failures.is_empty(), "{:?}", one.failures);
+    assert_eq!(one.files_missing.len(), 1);
+    assert_eq!(one.files_missing[0].name, "agenda.pdf");
+    assert_eq!(one.files_missing[0].reason, MissingReason::LinkFailed);
+    let two = history(&admin, &group_id, "C02GEN", 25).await;
+    assert_eq!((two.handled, two.posted, two.done), (4, 2, true));
+    assert_eq!(two.files_missing.len(), 1, "the report keeps earlier batches' files");
+    // Done is done: another call posts nothing.
+    let three = history(&admin, &group_id, "C02GEN", 25).await;
+    assert_eq!((three.handled, three.posted, three.already_posted, three.done), (4, 0, 0, true));
+
+    // A lost cursor (the run stopped between a post and its cursor write)
+    // finds every message already posted under its derived id.
+    {
+        let guard = admin.state.local_db.lock().await;
+        guard
+            .as_ref()
+            .expect("signed in")
+            .conn()
+            .execute("DELETE FROM kv WHERE key LIKE 'import_history_cursor:%'", [])
+            .expect("drop the cursor");
+    }
+    let again = history(&admin, &group_id, "C02GEN", 25).await;
+    assert_eq!((again.posted, again.already_posted, again.done), (0, 4, true));
+
+    // Every member sees them as their Slack authors wrote them.
+    cho.poll().await;
+    let rows = cho.fetch_channel_messages(&one.channel_id).await;
+    let imported: Vec<&serde_json::Value> = rows.iter().filter(|m| m["origin"]["source"] == "slack").collect();
+    assert_eq!(imported.len(), 4, "{rows:?}");
+    let by_ts = |ts: &str| *imported.iter().find(|m| m["origin"]["message_id"] == ts).unwrap_or_else(|| panic!("no {ts}"));
+    let welcome = by_ts("1704704400.000200");
+    assert_eq!(welcome["sender_id"], admin.user_id(), "posted by the importing admin");
+    assert_eq!(welcome["origin"]["author_id"], "U01ANA");
+    assert_eq!(welcome["origin"]["sent_at"], 1_704_704_400_000i64);
+    assert_eq!(welcome["origin"]["reactions"][0]["name"], "shipit");
+    assert_eq!(welcome["origin"]["reactions"][0]["count"], 3);
+    let agenda = by_ts("1704708000.000300");
+    assert_eq!(agenda["content"], "agenda draft attached\n[file not imported: agenda.pdf]");
+    let reply = by_ts("1704711600.000400");
+    assert_eq!(reply["thread_id"], agenda["id"], "the reply is in its parent's thread");
+    assert_eq!(reply["origin"]["thread_parent"], "1704708000.000300");
+
+    // The pin is a Pollis pin.
+    cho.activate();
+    let pins = pollis_core::commands::pinned_messages::list_pinned_messages(
+        one.channel_id.clone(),
+        cho.user_id().to_string(),
+        &cho.state,
+    )
+    .await
+    .expect("pins");
+    let pinned: Vec<&str> = pins.iter().map(|p| p.message_id.as_str()).collect();
+    assert_eq!(pinned, [welcome["id"].as_str().unwrap()]);
+
+    // A bot's message carries the bot's name and flag.
+    let eng = history(&admin, &group_id, "C04ENG", 25).await;
+    assert!(eng.done && eng.posted == 3, "{eng:?}");
+    cho.poll().await;
+    let rows = cho.fetch_channel_messages(&eng.channel_id).await;
+    let bot = rows.iter().find(|m| m["origin"]["message_id"] == "1704791000.000200").expect("the bot message");
+    assert_eq!(bot["origin"]["author_name"], "github");
+    assert_eq!(bot["origin"]["author_is_bot"], true);
+    OFFLINE.store(false, Ordering::SeqCst);
 }

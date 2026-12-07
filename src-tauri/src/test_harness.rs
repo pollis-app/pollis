@@ -96,6 +96,8 @@ pub fn build_client_app(state: Arc<AppState>) -> Result<(App<MockRuntime>, Webvi
             crate::commands::import::import_preview,
             #[cfg(feature = "import")]
             crate::commands::import::import_apply,
+            #[cfg(feature = "import")]
+            crate::commands::import::import_channel_history,
             crate::commands::groups::send_group_invite,
             crate::commands::groups::get_pending_invites,
             crate::commands::groups::accept_group_invite,

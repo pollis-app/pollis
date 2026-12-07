@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use rusqlite::OptionalExtension;
 
-pub use pollis_app_manifest::origin::{MessageOrigin, OriginError};
+pub use pollis_app_manifest::origin::{MessageOrigin, OriginError, OriginReaction};
 
 use crate::error::Result;
 use crate::state::AppState;

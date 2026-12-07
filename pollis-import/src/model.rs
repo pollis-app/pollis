@@ -189,7 +189,13 @@ pub struct Message {
     pub kind: MessageKind,
     pub author_id: String,
     pub content: String,
+    /// The source id of the message this one answers (a reply link).
     pub reply_to: Option<String>,
+    /// The source id of the thread's root, for a reply in a thread that the
+    /// source keeps inline in its channel (Slack's `thread_ts`). Sources that
+    /// export a thread as its own [`ChannelKind::Thread`] channel (Discord,
+    /// whose thread id is its root's) leave it `None`.
+    pub thread_root: Option<String>,
     pub pinned: bool,
     pub attachments: Vec<Attachment>,
     pub reactions: Vec<Reaction>,
@@ -250,6 +256,21 @@ pub struct Person {
     pub source_admin: bool,
     /// A deactivated account (Slack's `deleted`): never invited.
     pub deactivated: bool,
+}
+
+impl Message {
+    /// When it was last edited, unix milliseconds: `edited_at` as a Slack
+    /// `ts` (`1704711700.000000`) or whole unix seconds.
+    pub fn edited_at_ms(&self) -> Option<u64> {
+        let raw = self.edited_at.as_deref()?.trim();
+        let (secs, frac) = raw.split_once('.').unwrap_or((raw, "0"));
+        if secs.is_empty() || !secs.bytes().all(|b| b.is_ascii_digit()) || !frac.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let secs: u64 = secs.parse().ok()?;
+        let millis: u64 = frac.get(..3).unwrap_or(frac).parse().unwrap_or(0);
+        secs.checked_mul(1000)?.checked_add(millis).filter(|ms| *ms > 0)
+    }
 }
 
 impl Person {

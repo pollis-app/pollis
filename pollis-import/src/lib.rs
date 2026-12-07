@@ -47,6 +47,21 @@ impl SourceKind {
             SourceKind::Slack => "Slack",
         }
     }
+
+    /// Whether this source's reader keeps message content, so its history can
+    /// be posted as unclaimed messages after the structure. Discord's is only
+    /// measured: its exports' file links expire and its live path is the bridge.
+    pub fn imports_history(self) -> bool {
+        matches!(self, SourceKind::Slack)
+    }
+
+    /// The `source` an imported message's origin names (`slack`).
+    pub fn origin_source(self) -> &'static str {
+        match self {
+            SourceKind::Discord => "discord",
+            SourceKind::Slack => "slack",
+        }
+    }
 }
 
 /// Read an export with the reader for `kind`. `path` is a folder (Discord,

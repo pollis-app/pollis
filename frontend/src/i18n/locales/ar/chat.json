@@ -198,10 +198,10 @@
     "openLabel": "فتح {{url}}"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "أعاد {{bot}} توجيهها من Discord · {{time}}",
-    "handle": "@{{username}} على Discord"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "أعاد {{bot}} توجيهها من {{source}} · {{time}}",
+    "handle": "@{{username}} على {{source}}"
   },
   "linkPreview": {
     "loading": "جارٍ تحميل المعاينة…",

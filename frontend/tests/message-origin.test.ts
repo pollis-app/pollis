@@ -7,6 +7,8 @@ import {
   displayAuthorKey,
   displayTime,
   forwardedAuthorName,
+  originLabels,
+  originViaKey,
   originFromWire,
   shownOnOtherDay,
   type MessageOrigin,
@@ -51,15 +53,51 @@ test("a wire origin is read only when it is whole and from a known source", () =
     sent_at: T0,
     edited_at: null,
     reply_to: null,
+    thread_parent: null,
+    reactions: [],
   });
   assert.equal(originFromWire(null), null);
   assert.equal(originFromWire(undefined), null);
   assert.equal(originFromWire("discord"), null);
-  assert.equal(originFromWire({ ...ok, source: "slack" }), null, "an unknown source stays an ordinary bot post");
+  assert.equal(originFromWire({ ...ok, source: "irc" }), null, "an unknown source stays an ordinary bot post");
   assert.equal(originFromWire({ ...ok, author_name: "  " }), null);
   assert.equal(originFromWire({ ...ok, author_id: "" }), null);
   assert.equal(originFromWire({ ...ok, sent_at: "yesterday" }), null);
   assert.equal(originFromWire({ ...ok, author_is_bot: "yes" })?.author_is_bot, false);
+});
+
+test("a Slack origin (#1179) keeps its thread parent and bounded, well-formed reaction counts", () => {
+  const raw = {
+    source: "slack",
+    author_id: "U01ANA",
+    author_name: "Ana",
+    author_is_bot: false,
+    message_id: "1704711600.000400",
+    sent_at: T0,
+    thread_parent: "1704708000.000300",
+    reactions: [
+      { name: "\u{1f389}", count: 3 },
+      { name: "party_parrot", count: 1 },
+      { name: "", count: 2 },
+      { name: "x", count: 0 },
+      { name: "y", count: 1.5 },
+      "nope",
+    ],
+  };
+  const o = originFromWire(raw);
+  assert.equal(o?.source, "slack");
+  assert.equal(o?.thread_parent, "1704708000.000300");
+  assert.deepEqual(o?.reactions, [
+    { name: "\u{1f389}", count: 3 },
+    { name: "party_parrot", count: 1 },
+  ]);
+  const many = originFromWire({ ...raw, reactions: Array.from({ length: 20 }, (_, i) => ({ name: `r${i}`, count: 1 })) });
+  assert.equal(many?.reactions?.length, 12);
+  // One set of strings for every source: the name and tag fill it in.
+  assert.deepEqual(originLabels({ source: "slack" }), { source: "Slack", tag: "slack" });
+  assert.deepEqual(originLabels({ source: "discord" }), { source: "Discord", tag: "discord" });
+  assert.equal(originViaKey({ source: "slack" }), "forwarded.importedVia");
+  assert.equal(originViaKey({ source: "discord" }), "forwarded.via");
 });
 
 test("a channel row carries its origin through the transform", () => {
