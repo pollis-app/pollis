@@ -3,7 +3,7 @@
 # cargo-vet, and nothing here is linked into a shipped Pollis binary.
 [package]
 name = "pollis-app"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 description = "Write a Pollis App in Rust: handlers, a typed context, the manifest and an offline test helper."
