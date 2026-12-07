@@ -222,7 +222,11 @@ async function componentize(bundle: string, wit: string, wizerBin: string): Prom
     // types. A path (`witPath`) would be read through ComponentizeJS's WASI
     // shim, which cannot see arbitrary host paths.
     const { component } = await run({
-      sourcePath: "app.js",
+      // Absolute and spelled as `stage` is, never resolved against the cwd:
+      // ComponentizeJS writes the source's directory into the component, and
+      // on macOS the cwd resolves through the /tmp symlink to /private/tmp,
+      // which gave a different App hash than Linux (#2431).
+      sourcePath: join(stage, "src", "app.js"),
       witWorld: wit,
       worldName: "app",
       // No wasi:http: the App host refuses it. Network access is ctx.fetch.
@@ -282,7 +286,7 @@ async function buildRustApp(dir: string, options: BuildOptions): Promise<BuildRe
   mkdirSync(scratch, { recursive: true });
   try {
     log(options.quiet, `compiling ${relative(process.cwd(), dir) || "."} to a component...`);
-    const { manifest, component } = compileRust(dir, scratch);
+    const { manifest, component } = compileRust(dir, scratch, bin);
     return finishBuild(bin, out, manifest, component);
   } finally {
     rmSync(scratch, { recursive: true, force: true });

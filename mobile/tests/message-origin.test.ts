@@ -7,7 +7,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { buildChatItems } from "../lib/chatItems.ts";
-import { forwardedAuthorName, displayAuthorKey, displayTime, type MessageOrigin } from "../lib/messageOrigin.ts";
+import {
+  forwardedAuthorName,
+  displayAuthorKey,
+  displayTime,
+  originFromWire,
+  originLabels,
+  originViaKey,
+  type MessageOrigin,
+} from "../lib/messageOrigin.ts";
 import { transformMessage } from "../hooks/queries/messageRows.ts";
 import type { RawChannelMessage } from "../hooks/queries/useMessages";
 
@@ -99,4 +107,33 @@ test("rows group by the author they show: the Discord author, else the sender", 
   const origin = { source: "discord", author_id: "7", author_name: "A", author_is_bot: false, message_id: "1", sent_at: 0 } as MessageOrigin;
   assert.equal(displayAuthorKey({ sender_id: "bot", origin } as never), "discord:7");
   assert.equal(displayAuthorKey({ sender_id: "alice", origin: null } as never), "alice");
+});
+
+test("a Telegram import's origin is shown under Telegram's name (#2416)", () => {
+  const wire = { source: "telegram", author_id: "1002", author_name: "Ben", author_is_bot: false, message_id: "5", sent_at: 1 };
+  const o = originFromWire(wire);
+  assert.equal(o?.source, "telegram");
+  assert.deepEqual(originLabels(o!), { source: "Telegram", tag: "telegram" });
+  assert.equal(originViaKey(o!), "forwarded.importedVia");
+  assert.deepEqual(originLabels({ source: "discord" }), { source: "Discord", tag: "discord" });
+  assert.equal(originViaKey({ source: "discord" }), "forwarded.via");
+  assert.equal(displayAuthorKey({ sender_id: "admin", origin: o } as never), "telegram:1002");
+  // A source this build does not know is no origin: the row shows its Pollis sender.
+  assert.equal(originFromWire({ ...wire, source: "irc" }), null);
+});
+
+test("a Matrix import's origin keeps its source reactions and shows under Matrix's name (#2417)", () => {
+  const wire = {
+    source: "matrix",
+    author_id: "@ash:example.org",
+    author_name: "Ash",
+    author_is_bot: false,
+    message_id: "$tavern008",
+    sent_at: 1,
+    reactions: [{ name: "\u{1f44d}", count: 2 }, { name: "", count: 1 }],
+  };
+  const o = originFromWire(wire);
+  assert.deepEqual(originLabels(o!), { source: "Matrix", tag: "matrix" });
+  assert.equal(originViaKey(o!), "forwarded.importedVia");
+  assert.deepEqual(o?.reactions, [{ name: "\u{1f44d}", count: 2 }], "a malformed count is dropped");
 });

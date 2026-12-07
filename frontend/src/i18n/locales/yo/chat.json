@@ -133,10 +133,13 @@
     "openLabel": "Ṣí {{url}}"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "{{bot}} ló fi ránṣẹ́ láti Discord · {{time}}",
-    "handle": "@{{username}} lórí Discord"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "{{bot}} ló fi ránṣẹ́ láti {{source}} · {{time}}",
+    "handle": "@{{username}} lórí {{source}}",
+    "importedVia": "{{bot}} ló kó o wọlé láti {{source}} · {{time}}",
+    "reactionsLabel": "Àmì ìmọ̀lára lórí ìfiránṣẹ́ àkọ́kọ́",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "Ń gbé àkọ́wò wọlé…",

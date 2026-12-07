@@ -49,6 +49,8 @@
     "groupsNewKeywords": "नया बनाएं new create",
     "groupsSearchName": "ग्रुप ढूंढें",
     "groupsSearchKeywords": "खोजें ढूंढें सार्वजनिक discover search public",
+    "groupsImportName": "दूसरे ऐप से इंपोर्ट करें",
+    "groupsImportKeywords": "इंपोर्ट ग्रुप एक्सपोर्ट चैनल मैसेज हिस्ट्री आमंत्रण माइग्रेट रूम import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "सेव किए गए मैसेज",
     "savedKeywords": "सेव बुकमार्क स्टार पिन बाद में लिंक saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "आर्केड",

@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 
 use super::archive::{Archive, JSON_MAX_BYTES};
+use super::mrkdwn;
 use super::snapshot::{self, Snapshot};
 use crate::model::{
     Attachment, Channel, ChannelKind, Community, CustomEmoji, Export, Media, Message, MessageKind,
@@ -77,10 +78,25 @@ struct SlackMessage {
     subtype: Option<String>,
     text: String,
     thread_ts: Option<String>,
-    edited: Option<serde_json::Value>,
+    edited: Option<SlackEdited>,
     pinned_to: Vec<String>,
     reactions: Vec<SlackReaction>,
     files: Vec<SlackFile>,
+    /// A bot message's name (`bot_message`), when it has no user.
+    username: Option<String>,
+    bot_profile: Option<SlackBotProfile>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct SlackEdited {
+    ts: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct SlackBotProfile {
+    name: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -95,8 +111,13 @@ struct SlackReaction {
 struct SlackFile {
     id: String,
     name: String,
+    title: String,
     size: u64,
     url_private: String,
+    url_private_download: String,
+    /// `tombstone` (deleted) or `hidden_by_limit` (past the Free plan's
+    /// window): no bytes to fetch.
+    mode: String,
 }
 
 /// Subtypes that are something a person (or bot) wrote; every other
@@ -232,9 +253,15 @@ pub fn read(
 
     // Slack's sidebar is alphabetical; the default channel goes first.
     channels.sort_by(|(a, _), (b, _)| b.is_general.cmp(&a.is_general).then_with(|| a.name.cmp(&b.name)));
+    // What `<@U…>` and `<#C…>` in message text show (#1179).
+    let person_names: BTreeMap<String, String> =
+        people.values().map(|p| (p.id.clone(), p.username.clone())).collect();
+    let channel_names: BTreeMap<String, String> =
+        channels.iter().map(|(c, _)| (c.id.clone(), c.name.clone())).collect();
+    let text_names = mrkdwn::Names { people: &person_names, channels: &channel_names };
     let mut out_channels = Vec::new();
     for (i, (c, private)) in channels.into_iter().enumerate() {
-        let messages = read_days(archive, &names, &c.name, &mut emoji, &mut warnings);
+        let messages = read_days(archive, &names, &c.name, &text_names, &mut emoji, &mut people, &mut warnings);
         let topic = [c.purpose.value.trim(), c.topic.value.trim()]
             .into_iter()
             .filter(|s| !s.is_empty())
@@ -346,13 +373,18 @@ fn local(archive: &mut Archive, name: &str, warnings: &mut Vec<String>) -> Optio
     }
 }
 
-/// A channel's messages, from `<channel>/<YYYY-MM-DD>.json`, oldest first.
-/// Measured only: the text is scanned for custom emoji uses and dropped.
+/// A channel's messages, from `<channel>/<YYYY-MM-DD>.json`, oldest first,
+/// each once (a message in two day files, as a thread broadcast can be, is
+/// kept from the first). The text is converted from Slack's markup for the
+/// history import (#1179) and scanned for custom emoji uses.
+#[allow(clippy::too_many_arguments)]
 fn read_days(
     archive: &mut Archive,
     names: &[String],
     channel: &str,
+    text_names: &mrkdwn::Names<'_>,
     emoji: &mut BTreeMap<String, CustomEmoji>,
+    people: &mut BTreeMap<String, Person>,
     warnings: &mut Vec<String>,
 ) -> Vec<Message> {
     let prefix = format!("{channel}/");
@@ -361,53 +393,100 @@ fn read_days(
         .filter(|n| n.strip_prefix(&prefix).is_some_and(|rest| !rest.contains('/') && rest.ends_with(".json")))
         .cloned()
         .collect();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut out = Vec::new();
     for day in days {
         for m in read_list::<SlackMessage>(archive, &day, warnings) {
             let Some(sent_at_ms) = ts_ms(&m.ts) else {
                 continue;
             };
+            if !seen.insert(m.ts.clone()) {
+                continue;
+            }
             let content = m.subtype.as_deref().is_none_or(|s| CONTENT_SUBTYPES.contains(&s));
             let mut reactions = Vec::new();
             for r in &m.reactions {
-                let custom = emoji.get_mut(&r.name);
+                // `+1::skin-tone-2` counts as `+1`.
+                let name = r.name.split("::").next().unwrap_or(&r.name).to_string();
+                let custom = emoji.get_mut(&name);
                 let is_custom = custom.is_some();
                 if let Some(e) = custom {
                     e.uses += r.count;
                 }
-                reactions.push(Reaction {
-                    emoji_id: is_custom.then(|| r.name.clone()),
-                    emoji: r.name.clone(),
-                    count: r.count,
-                });
+                match reactions.iter_mut().find(|x: &&mut Reaction| x.emoji == name) {
+                    Some(existing) => existing.count += r.count,
+                    None => reactions.push(Reaction {
+                        emoji_id: is_custom.then(|| name.clone()),
+                        emoji: name,
+                        count: r.count,
+                    }),
+                }
             }
             for name in shortcodes(&m.text) {
                 if let Some(e) = emoji.get_mut(name) {
                     e.uses += 1;
                 }
             }
+            let author_id = m.user.clone().or(m.bot_id.clone()).unwrap_or_default();
+            // A bot that posts without a user is known only from its messages.
+            if m.user.is_none() && !author_id.is_empty() && !people.contains_key(&author_id) {
+                let name = m
+                    .bot_profile
+                    .as_ref()
+                    .map(|b| b.name.trim().to_string())
+                    .filter(|n| !n.is_empty())
+                    .or_else(|| m.username.clone().filter(|n| !n.trim().is_empty()))
+                    .unwrap_or_else(|| author_id.clone());
+                people.insert(
+                    author_id.clone(),
+                    Person {
+                        id: author_id.clone(),
+                        username: name,
+                        nickname: None,
+                        is_bot: true,
+                        avatar: None,
+                        role_ids: Vec::new(),
+                        listed_member: false,
+                        email: None,
+                        source_admin: false,
+                        deactivated: false,
+                    },
+                );
+            }
             out.push(Message {
                 id: m.ts.clone(),
                 sent_at_ms,
                 timestamp: m.ts.clone(),
-                edited_at: m.edited.as_ref().map(|_| String::new()),
+                // The edit's own ts; Slack keeps no other edit time.
+                edited_at: m.edited.as_ref().map(|e| e.ts.clone()),
                 kind: if content {
                     MessageKind::Normal
                 } else {
                     MessageKind::System(m.subtype.clone().unwrap_or_default())
                 },
-                author_id: m.user.clone().or(m.bot_id.clone()).unwrap_or_default(),
-                content: String::new(),
-                reply_to: m.thread_ts.clone().filter(|t| *t != m.ts),
+                author_id,
+                content: if content { mrkdwn::to_pollis(&m.text, text_names) } else { String::new() },
+                reply_to: None,
+                thread_root: m.thread_ts.clone().filter(|t| *t != m.ts),
                 pinned: !m.pinned_to.is_empty(),
                 attachments: m
                     .files
                     .iter()
+                    .filter(|f| !f.id.is_empty())
                     .map(|f| Attachment {
                         id: f.id.clone(),
-                        file_name: f.name.clone(),
+                        file_name: [&f.name, &f.title]
+                            .into_iter()
+                            .find(|n| !n.trim().is_empty())
+                            .cloned()
+                            .unwrap_or_else(|| f.id.clone()),
                         size_bytes: f.size,
-                        media: Media::Remote(f.url_private.clone()),
+                        // A deleted file, or one past the Free plan's window, has no bytes left.
+                        media: Media::Remote(match f.mode.as_str() {
+                            "tombstone" | "hidden_by_limit" => String::new(),
+                            _ if !f.url_private_download.is_empty() => f.url_private_download.clone(),
+                            _ => f.url_private.clone(),
+                        }),
                     })
                     .collect(),
                 reactions,
@@ -422,7 +501,7 @@ fn read_days(
 }
 
 /// `"1673000000.000100"` → Unix milliseconds.
-fn ts_ms(ts: &str) -> Option<u64> {
+pub fn ts_ms(ts: &str) -> Option<u64> {
     let (secs, frac) = ts.split_once('.').unwrap_or((ts, "0"));
     let secs: u64 = secs.parse().ok()?;
     let millis: u64 = frac.get(..3).unwrap_or(frac).parse().unwrap_or(0);

@@ -11,7 +11,7 @@
 
 **The Linux AppImage payload is the reproducible unit.** It is the deterministic
 output of `cargo build --locked` + `vite build` + Tauri's AppImage bundling, with
-the toolchain pinned (`rust-toolchain.toml` → `1.96.0`, `dtolnay/rust-toolchain@1.96.0`
+the toolchain pinned (`rust-toolchain.toml` → `1.97.0`, `dtolnay/rust-toolchain@1.97.0`
 in CI), absolute build paths remapped (`--remap-path-prefix` for `$HOME`, the
 cargo home, and the workspace root), `SOURCE_DATE_EPOCH` set to the tag commit's
 unix seconds, and JS inputs frozen (`pnpm install --frozen-lockfile`). Its

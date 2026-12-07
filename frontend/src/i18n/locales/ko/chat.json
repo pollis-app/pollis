@@ -133,10 +133,13 @@
     "openLabel": "{{url}} 열기"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "{{bot}}이(가) Discord에서 전달함 · {{time}}",
-    "handle": "Discord의 @{{username}}"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "{{bot}}이(가) {{source}}에서 전달함 · {{time}}",
+    "handle": "{{source}}의 @{{username}}",
+    "importedVia": "{{bot}}이(가) {{source}}에서 가져옴 · {{time}}",
+    "reactionsLabel": "원본 메시지의 반응",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "미리보기 불러오는 중…",

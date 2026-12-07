@@ -376,6 +376,7 @@ impl Builder {
             author_id: m.author.id,
             content: m.content,
             reply_to: m.reference.and_then(|r| r.message_id).filter(|id| !id.is_empty()),
+            thread_root: None,
             pinned: m.is_pinned,
             attachments,
             reactions,

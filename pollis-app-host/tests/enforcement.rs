@@ -928,6 +928,8 @@ fn ash(message_id: &str, reply_to: Option<&str>) -> pollis_app_manifest::Message
         sent_at: 1_764_000_000_000,
         edited_at: None,
         reply_to: reply_to.map(Into::into),
+        thread_parent: None,
+        reactions: Vec::new(),
     }
 }
 

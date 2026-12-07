@@ -37,6 +37,7 @@
     "groups": "Groupes",
     "createGroup": "Créer un groupe",
     "findGroup": "Trouver un groupe",
+    "import": "Importer",
     "newChannel": "Nouveau canal",
     "voice": "vocal",
     "joinRequests": "Demandes d'adhésion",

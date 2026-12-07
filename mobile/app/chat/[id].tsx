@@ -43,7 +43,7 @@ import { outgoingText } from "../../lib/messageText";
 import { EditBar } from "../../components/chat/EditBar";
 import { ReplyBar } from "../../components/chat/ReplyBar";
 import { replySnippet, replyTargets } from "../../lib/replyPreview";
-import { forwardedAuthorName } from "../../lib/messageOrigin";
+import { forwardedAuthorName, originLabels, originViaKey } from "../../lib/messageOrigin";
 import { MessageActionsSheet } from "../../components/chat/MessageActionsSheet";
 import { ChannelMenuSheet } from "../../components/chat/ChannelMenuSheet";
 import { EmojiPickerSheet } from "../../components/emoji/EmojiPickerSheet";
@@ -1366,14 +1366,20 @@ function TextChat(props: ChatViewProps = {}) {
           forwardedNote={
             actionTarget.origin
               ? [
-                  t("chat:forwarded.via", {
+                  t(`chat:${originViaKey(actionTarget.origin)}`, {
+                    ...originLabels(actionTarget.origin),
                     bot:
                       groupAuthor(actionTarget.sender_id, actionTarget.sender_username, actionTarget.sender_display_name) ??
                       t("chat:list.unknownAuthor"),
                     time: timeLabel(actionTarget.created_at),
                   }),
                   ...(actionTarget.origin.author_username
-                    ? [t("chat:forwarded.handle", { username: actionTarget.origin.author_username })]
+                    ? [
+                        t("chat:forwarded.handle", {
+                          ...originLabels(actionTarget.origin),
+                          username: actionTarget.origin.author_username,
+                        }),
+                      ]
                     : []),
                 ]
               : undefined
@@ -1403,6 +1409,7 @@ function TextChat(props: ChatViewProps = {}) {
                         sender_username: actionTarget.sender_username,
                         sender_display_name: actionTarget.sender_display_name,
                         sent_at: new Date(actionTarget.created_at).toISOString(),
+                        origin: actionTarget.origin ?? null,
                       },
                     },
                     { onSettled: () => perfConfirmed("pin") },

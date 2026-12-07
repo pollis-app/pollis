@@ -68,17 +68,17 @@ jobs:
           node-version: "20"
           cache: "pnpm"
 
-      # Pinned to the EXACT version in rust-toolchain.toml (1.96.0), not `@stable`,
+      # Pinned to the EXACT version in rust-toolchain.toml (1.97.0), not `@stable`,
       # which floats: the recorded build recipe has to name one compiler, or the
       # recipe does not describe what actually built the release. Bump both in
       # lockstep. (Since #750 this job builds ONCE, so the pin is no longer load
       # bearing for a same-commit self-comparison — it is about the recipe being
       # true. macOS rebuild-from-source remains best-effort; see
       # docs/reproducible-builds-residuals.md.)
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
           # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
-          toolchain: 1.96.0
+          toolchain: 1.97.0
           targets: aarch64-apple-darwin
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -271,12 +271,12 @@ jobs:
           node-version: "20"
           cache: "pnpm"
 
-      # Pinned to rust-toolchain.toml's 1.96.0 (see the macOS job note) — never
+      # Pinned to rust-toolchain.toml's 1.97.0 (see the macOS job note) — never
       # float on @stable, or the same commit can produce different bytes.
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
           # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
-          toolchain: 1.96.0
+          toolchain: 1.97.0
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -533,12 +533,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Pinned to rust-toolchain.toml's 1.96.0 (see the macOS job note) — never
+      # Pinned to rust-toolchain.toml's 1.97.0 (see the macOS job note) — never
       # float on @stable, or the same commit can produce different bytes.
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
           # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
-          toolchain: 1.96.0
+          toolchain: 1.97.0
 
       # NO build cache on the Linux path, deliberately (#795).
       #
@@ -654,12 +654,12 @@ jobs:
           node-version: "20"
           cache: "pnpm"
 
-      # Pinned to rust-toolchain.toml's 1.96.0 (see the macOS job note) — never
+      # Pinned to rust-toolchain.toml's 1.97.0 (see the macOS job note) — never
       # float on @stable, or the same commit can produce different bytes.
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
           # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
-          toolchain: 1.96.0
+          toolchain: 1.97.0
 
       # NO build cache here, deliberately (#795). A restored `target/` lets cargo
       # reuse artifacts compiled under earlier conditions, so the output stops being
@@ -910,9 +910,9 @@ jobs:
           node-version: "20"
 
       # cargo tree only; the toolchain is the release's pin (rust-toolchain.toml).
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
-          toolchain: 1.96.0
+          toolchain: 1.97.0
 
       # The renderer's tree only, and no install scripts: the generator reads
       # package.json and license files.

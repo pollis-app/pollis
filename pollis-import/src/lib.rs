@@ -7,8 +7,9 @@
 //! (creating the group and channels, uploading emoji, inviting people) is
 //! `pollis-core`'s job, because every write there is a device-signed DS call.
 //!
-//! Two sources, one pipeline: a DiscordChatExporter JSON export ([`discord`])
-//! and a Slack workspace export ([`slack`]). Each reader produces the same
+//! One pipeline for every source: a DiscordChatExporter JSON export
+//! ([`discord`]), a Slack workspace export ([`slack`]), a Telegram Desktop
+//! export ([`telegram`]) and Element room exports ([`matrix`]). Each reader produces the same
 //! [`model::Export`]; everything after that is source-neutral.
 //! See `.codesight/wiki/import.md` for the design and the open decisions.
 
@@ -17,12 +18,15 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 pub mod discord;
+pub mod matrix;
 pub mod model;
 pub mod plan;
 pub mod report;
 pub mod shortcode;
 pub mod slack;
 pub mod snowflake;
+pub mod telegram;
+pub mod text;
 
 /// Which platform an export comes from: what the apps pass to pick a reader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +34,8 @@ pub mod snowflake;
 pub enum SourceKind {
     Discord,
     Slack,
+    Telegram,
+    Matrix,
 }
 
 impl SourceKind {
@@ -37,6 +43,8 @@ impl SourceKind {
         match source {
             model::Source::DiscordChatExporter | model::Source::DiscordApi => SourceKind::Discord,
             model::Source::SlackExport => SourceKind::Slack,
+            model::Source::TelegramExport => SourceKind::Telegram,
+            model::Source::MatrixExport => SourceKind::Matrix,
         }
     }
 
@@ -45,16 +53,46 @@ impl SourceKind {
         match self {
             SourceKind::Discord => "Discord",
             SourceKind::Slack => "Slack",
+            SourceKind::Telegram => "Telegram",
+            SourceKind::Matrix => "Matrix",
+        }
+    }
+
+    /// Whether this source's reader keeps message content, so its history can
+    /// be posted as unclaimed messages after the structure. Discord's is only
+    /// measured: its exports' file links expire and its live path is the bridge.
+    pub fn imports_history(self) -> bool {
+        matches!(self, SourceKind::Slack | SourceKind::Telegram | SourceKind::Matrix)
+    }
+
+    /// Whether this source's exports carry links to files rather than the
+    /// files themselves (Slack), which the history import fetches from the
+    /// source's own hosts. For every other source a file the export does not
+    /// hold is simply not in the export.
+    pub fn fetches_file_links(self) -> bool {
+        matches!(self, SourceKind::Slack)
+    }
+
+    /// The `source` an imported message's origin names (`slack`).
+    pub fn origin_source(self) -> &'static str {
+        match self {
+            SourceKind::Discord => "discord",
+            SourceKind::Slack => "slack",
+            SourceKind::Telegram => "telegram",
+            SourceKind::Matrix => "matrix",
         }
     }
 }
 
 /// Read an export with the reader for `kind`. `path` is a folder (Discord,
-/// Slack) or a ZIP (Slack). A bad file inside is a warning on the export;
+/// Slack, Telegram, Matrix), a ZIP (Slack, Matrix), a `result.json` (Telegram)
+/// or a room's `.json` (Matrix). A bad file inside is a warning on the export;
 /// an `Err` means nothing could be read at all.
 pub fn read_export(kind: SourceKind, path: &Path) -> std::io::Result<model::Export> {
     match kind {
         SourceKind::Discord => discord::read_export_dir(path),
         SourceKind::Slack => slack::read_export(path),
+        SourceKind::Telegram => telegram::read_export(path),
+        SourceKind::Matrix => matrix::read_export(path),
     }
 }

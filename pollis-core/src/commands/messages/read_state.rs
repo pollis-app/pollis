@@ -145,10 +145,11 @@ pub(crate) fn is_ahead_of(local: &[ReadCursor], remote: &[ReadCursor]) -> bool {
 /// The unread-count SELECT (#2171): `?1` is the user.
 ///
 /// A loose index scan walks the distinct conversations in `message`, then each one gets a
-/// ranged count on `idx_message_conversation_order`, from its cursor on (or from the start
+/// ranged count on `idx_message_conversation_order_v2`, from its cursor on (or from the start
 /// when it has none). Conversations with and without a cursor are separate `CASE` arms, so no
-/// `OR` stops the row-value compare from bounding the range. The index carries `sender_id` and
-/// `deleted_at`, so no row is read from the table.
+/// `OR` stops the row-value compare from bounding the range. The index carries `sender_id`,
+/// `deleted_at` and `origin_source_id`, so no row is read from the table. A message from another
+/// platform (one with an origin: imported or forwarded) never counts (#2429).
 pub(crate) const UNREAD_COUNTS_SQL: &str = "WITH RECURSIVE convs(id) AS (
        SELECT (SELECT MIN(conversation_id) FROM message)
        UNION ALL
@@ -158,11 +159,13 @@ pub(crate) const UNREAD_COUNTS_SQL: &str = "WITH RECURSIVE convs(id) AS (
      SELECT convs.id, CASE WHEN c.conversation_id IS NULL THEN (
          SELECT COUNT(*) FROM message m
          WHERE m.conversation_id = convs.id AND m.sender_id != ?1 AND m.deleted_at IS NULL
+           AND m.origin_source_id IS NULL
        ) ELSE (
          SELECT COUNT(*) FROM message m
          WHERE m.conversation_id = convs.id
            AND (m.sent_at, m.id) > (c.last_read_at, c.last_read_message_id)
            AND m.sender_id != ?1 AND m.deleted_at IS NULL
+           AND m.origin_source_id IS NULL
        ) END AS n
      FROM convs LEFT JOIN read_cursor c ON c.conversation_id = convs.id
      WHERE convs.id IS NOT NULL AND n > 0
@@ -193,7 +196,8 @@ pub(crate) fn unread_counts(conn: &Connection, user_id: &str) -> Result<Vec<Unre
 }
 
 /// Of the messages an ingest just stored, the ones a wake may announce (#1628): per
-/// conversation, the newest that is someone else's, not deleted, and past the read cursor.
+/// conversation, the newest that is someone else's, not deleted, not from another platform
+/// (#2429: an imported or forwarded message never notifies), and past the read cursor.
 ///
 /// Anything else a wake carries — a receipt, an edit, a replay of what is held, a message
 /// already read on another device — announces nothing. Returns message ids, newest first.
@@ -215,6 +219,7 @@ pub(crate) fn newest_unread_of(
                    AND m.sender_id != ?2
                    AND m.deleted_at IS NULL
                    AND m.undecryptable IS NULL
+                   AND m.origin_source_id IS NULL
                    AND m.id IN ({})
                    AND (
                          c.conversation_id IS NULL
@@ -612,6 +617,25 @@ mod tests {
         msg(&conn, "m1", ME, "2026-01-01T00:00:01Z");
         msg(&conn, "m2", ME, "2026-01-01T00:00:02Z");
         assert_eq!(count(&conn), 0, "your own messages badged the conversation");
+    }
+
+    // #2429: a message from another platform (it carries an origin) never badges, with or
+    // without a cursor, and a wake never announces it.
+    #[test]
+    fn a_message_from_another_platform_never_counts_or_announces() {
+        let conn = db();
+        msg(&conn, "m1", THEM, "2026-01-01T00:00:01Z");
+        msg(&conn, "m2", THEM, "2026-01-01T00:00:02Z");
+        conn.execute(
+            "UPDATE message SET forward_origin = '{}', origin_source_id = '1001' WHERE id = 'm2'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(count(&conn), 1, "only the ordinary message counts");
+        let stored = vec![(CONV.to_string(), vec!["m2".to_string()])];
+        assert!(newest_unread_of(&conn, ME, &stored).unwrap().is_empty());
+        let stored = vec![(CONV.to_string(), vec!["m1".to_string(), "m2".to_string()])];
+        assert_eq!(newest_unread_of(&conn, ME, &stored).unwrap(), vec!["m1".to_string()]);
     }
 
     // A redacted message must not hold a badge open that reading cannot clear.

@@ -110,7 +110,7 @@ record origin {
 }
 ```
 
-When `reply-to` names a message your bot forwarded too, members' apps show the new one as a reply to it. `edit-forwarded` and `delete-forwarded` act on the message your bot forwarded from `source-message-id` (an `origin.message-id`) into `channel`; the runtime finds it in the bot's own history. An edit keeps the origin. They never reach anyone else's messages. `channel` is a granted channel's id or name, as for `post`.
+When `reply-to` names a message your bot forwarded too, members' apps show the new one as a reply to it. `edit-forwarded` and `delete-forwarded` act on the message your bot forwarded from `source-message-id` (an `origin.message-id`) into `channel`; the runtime finds it in the bot's own history. An edit keeps the origin. They never reach anyone else's messages. Forwarding the same `origin.message-id` into the same channel again posts nothing new: the message's Pollis id comes from the source message, so the repeat is the message already there. `channel` is a granted channel's id or name, as for `post`.
 
 | Refusal | When |
 |---|---|

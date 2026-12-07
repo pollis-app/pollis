@@ -1,0 +1,235 @@
+{
+  "source": "matrix",
+  "path": "/Users/you/Downloads/Element exports",
+  "plan": {
+    "source": "matrix",
+    "group": {
+      "name": "matrix",
+      "icon": null
+    },
+    "categories": [],
+    "channels": [
+      {
+        "source_id": "!quests:example.org",
+        "source_name": "Quests",
+        "name": "Quests",
+        "kind": "text",
+        "category": null,
+        "description": null,
+        "exists": false,
+        "private": false,
+        "archived": false,
+        "overwrites": [],
+        "history": {
+          "messages": 6,
+          "system_messages": 4,
+          "first_ms": 1764000300000,
+          "last_ms": 1764000600000,
+          "replies": 0,
+          "pinned": 0,
+          "edited": 0,
+          "reactions": 0,
+          "embeds": 0,
+          "stickers": 0,
+          "media": {
+            "files": 4,
+            "bytes": 900000631,
+            "local_present": 3,
+            "local_missing": [],
+            "remote_only": 1,
+            "remote_names": [
+              "huge-dungeon.png"
+            ]
+          },
+          "undecryptable": 0
+        },
+        "threads": [],
+        "notes": []
+      },
+      {
+        "source_id": "!tavern:example.org",
+        "source_name": "Tavern",
+        "name": "Tavern",
+        "kind": "text",
+        "category": null,
+        "description": "Where the party gathers",
+        "exists": false,
+        "private": true,
+        "archived": false,
+        "overwrites": [],
+        "history": {
+          "messages": 7,
+          "system_messages": 8,
+          "first_ms": 1764000480000,
+          "last_ms": 1764001740000,
+          "replies": 1,
+          "pinned": 1,
+          "edited": 2,
+          "reactions": 3,
+          "embeds": 0,
+          "stickers": 0,
+          "media": {
+            "files": 0,
+            "bytes": 0,
+            "local_present": 0,
+            "local_missing": [],
+            "remote_only": 0,
+            "remote_names": []
+          },
+          "undecryptable": 2
+        },
+        "threads": [
+          {
+            "source_id": "$tavern018-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "name": "Who brings snacks?",
+            "root_message_id": "$tavern018-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "history": {
+              "messages": 2,
+              "system_messages": 0,
+              "first_ms": 1764001140000,
+              "last_ms": 1764001200000,
+              "replies": 1,
+              "pinned": 0,
+              "edited": 0,
+              "reactions": 0,
+              "embeds": 0,
+              "stickers": 0,
+              "media": {
+                "files": 0,
+                "bytes": 0,
+                "local_present": 0,
+                "local_missing": [],
+                "remote_only": 0,
+                "remote_names": []
+              },
+              "undecryptable": 0
+            }
+          }
+        ],
+        "notes": []
+      }
+    ],
+    "skipped_channels": [],
+    "emoji": [],
+    "roles": [],
+    "permissions_known": true,
+    "people": [
+      {
+        "source_id": "@ash:example.org",
+        "username": "@ash:example.org",
+        "display_name": "Ash",
+        "is_bot": false,
+        "admin": true,
+        "roles": [],
+        "email": null,
+        "channels": [
+          "Quests",
+          "Tavern"
+        ],
+        "messages": 5,
+        "first_ms": 1764000300000,
+        "last_ms": 1764001620000
+      },
+      {
+        "source_id": "@bo:matrix.org",
+        "username": "@bo:matrix.org",
+        "display_name": "Bo",
+        "is_bot": false,
+        "admin": false,
+        "roles": [],
+        "email": null,
+        "channels": [
+          "Quests",
+          "Tavern"
+        ],
+        "messages": 5,
+        "first_ms": 1764000360000,
+        "last_ms": 1764001740000
+      },
+      {
+        "source_id": "@carol:example.org",
+        "username": "@carol:example.org",
+        "display_name": "Carol",
+        "is_bot": false,
+        "admin": false,
+        "roles": [],
+        "email": null,
+        "channels": [
+          "Quests",
+          "Tavern"
+        ],
+        "messages": 3,
+        "first_ms": 1764000600000,
+        "last_ms": 1764001140000
+      },
+      {
+        "source_id": "@dax_telegram_42:t2bot.io",
+        "username": "@dax_telegram_42:t2bot.io",
+        "display_name": "Dax (Telegram)",
+        "is_bot": false,
+        "admin": false,
+        "roles": [],
+        "email": null,
+        "channels": [
+          "Quests"
+        ],
+        "messages": 2,
+        "first_ms": 1764000480000,
+        "last_ms": 1764000540000
+      }
+    ],
+    "user_groups": [],
+    "totals": {
+      "categories": 0,
+      "channels": 2,
+      "to_create_categories": 0,
+      "to_create_channels": 2,
+      "to_upload_emoji": 0,
+      "threads": 1,
+      "messages": 15,
+      "system_messages": 12,
+      "first_ms": 1764000300000,
+      "last_ms": 1764001740000,
+      "media_files": 4,
+      "media_bytes": 900000631,
+      "media_missing": 0,
+      "media_remote_only": 1,
+      "emoji": 0,
+      "people": 4,
+      "overwrites": 0,
+      "private_channels": 1,
+      "archived_skipped": 0,
+      "people_with_email": 0,
+      "user_groups": 0,
+      "undecryptable": 2
+    },
+    "notes": [
+      {
+        "kind": "no_emails"
+      },
+      {
+        "kind": "private_channels",
+        "count": 1
+      },
+      {
+        "kind": "history_importable",
+        "messages": 15,
+        "files": 4,
+        "bytes": 900000631
+      },
+      {
+        "kind": "undecryptable",
+        "count": 2
+      },
+      {
+        "kind": "files_not_in_export",
+        "count": 1
+      }
+    ],
+    "warnings": []
+  },
+  "invite_sheet": "username,display_name,email,pollis_role,matrix_roles,channels,messages\n\"'@ash:example.org\",Ash,,admin,,Quests; Tavern,5\n\"'@bo:matrix.org\",Bo,,member,,Quests; Tavern,5\n\"'@carol:example.org\",Carol,,member,,Quests; Tavern,3\n\"'@dax_telegram_42:t2bot.io\",Dax (Telegram),,member,,Quests,2\n",
+  "target": null,
+  "candidates": [],
+  "include_archived": false
+}

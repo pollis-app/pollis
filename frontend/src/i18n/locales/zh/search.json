@@ -49,6 +49,8 @@
     "groupsNewKeywords": "新建 创建 群组 new create",
     "groupsSearchName": "查找群组",
     "groupsSearchKeywords": "发现 搜索 公开 群组 discover search public",
+    "groupsImportName": "从其他应用导入",
+    "groupsImportKeywords": "导入 群组 导出 频道 消息 历史 邀请 迁移 房间 import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "收藏的消息",
     "savedKeywords": "收藏 书签 标记 置顶 稍后 链接 saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "街机",

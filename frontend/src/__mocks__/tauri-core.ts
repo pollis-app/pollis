@@ -180,6 +180,8 @@ interface MockPin {
   sent_at: string;
   /** #2127: the message's preview, sealed with the snapshot. */
   link_preview?: Record<string, unknown> | null;
+  /** #2430: an imported or forwarded message's origin, sealed with the snapshot. */
+  origin?: unknown;
 }
 
 /** One custom emoji (#848). Mirrors `CustomEmoji` in `frontend/src/types`. */
@@ -1165,6 +1167,276 @@ function findMessage(messageId: string): MockMessage | undefined {
     }
   }
   return undefined;
+}
+
+/** #1180/#1179: an import's preload (`discordImport` / `slackImport`): `preview` is real `pollis-import`
+ *  output, the Slack one with `preview_archived` (archived channels included) beside it. */
+function importPreload(source: string): any {
+  const data = (preload as any)[`${source}Import`];
+  if (!data?.preview) {
+    throw new Error(`no ${source} export found there`);
+  }
+  return data;
+}
+
+function importBase(source: string, includeArchived: boolean): any {
+  const data = importPreload(source);
+  return includeArchived && data.preview.preview_archived ? data.preview.preview_archived : data.preview;
+}
+
+/** What an import plan becomes against `groupId`'s current state (or a new group). */
+function importPlanFor(source: string, groupId: string | null, includeArchived: boolean): any {
+  const base = importBase(source, includeArchived);
+  const plan = JSON.parse(JSON.stringify(base.plan));
+  if (groupId) {
+    const cats = store.categories[groupId] ?? [];
+    const catName = (id: string | null | undefined) => cats.find((k) => k.id === id)?.name.toLowerCase() ?? null;
+    const chans = (store.channels[groupId] ?? []).map((c) => `${catName(c.category_id)}|${c.name.toLowerCase()}`);
+    const emoji = store.customEmoji.filter((e) => e.group_id === groupId).map((e) => e.shortcode);
+    for (const k of plan.categories) {
+      k.exists = cats.some((c) => c.name.toLowerCase() === k.name.toLowerCase());
+    }
+    for (const c of plan.channels) {
+      c.exists = chans.includes(`${c.category?.toLowerCase() ?? null}|${c.name.toLowerCase()}`);
+    }
+    for (const e of plan.emoji) {
+      e.exists = !!e.shortcode && emoji.includes(e.shortcode);
+    }
+  }
+  plan.totals.to_create_categories = plan.categories.filter((k: any) => !k.exists).length;
+  plan.totals.to_create_channels = plan.channels.filter((c: any) => !c.exists).length;
+  plan.totals.to_upload_emoji = plan.emoji.filter((e: any) => e.shortcode && !e.exists).length;
+  return plan;
+}
+
+function importCandidates(name: string) {
+  return store.groups
+    .filter((g) => g.name.toLowerCase() === name.toLowerCase() && roleInGroup(g.id) === 'admin')
+    .map((g) => ({ group_id: g.id, name: g.name }));
+}
+
+function importPreview(source: string, target: string | null, includeArchived: boolean) {
+  const base = importBase(source, includeArchived);
+  const candidates = importCandidates(base?.plan?.group?.name ?? '');
+  let chosen: string | null = null;
+  if (target && target !== 'new') {
+    chosen = target;
+  } else if (target === null && candidates.length === 1) {
+    chosen = candidates[0].group_id;
+  }
+  const plan = importPlanFor(source, chosen, includeArchived);
+  const group = chosen ? store.groups.find((g) => g.id === chosen) : null;
+  return {
+    source,
+    path: base.path,
+    plan,
+    invite_sheet: base.invite_sheet,
+    target: group ? { group_id: group.id, name: group.name } : null,
+    candidates,
+    include_archived: includeArchived,
+  };
+}
+
+/** Email invites already sent by an import, as `groupId|email` (the DS's pending invites). */
+const importInvited = new Set<string>();
+
+function importApply(
+  source: string,
+  target: string | null,
+  options: { include_archived?: boolean; invite_by_email?: boolean } | null,
+) {
+  const data = importPreload(source);
+  if (data.failApply) {
+    throw new Error(String(data.failApply));
+  }
+  const includeArchived = !!options?.include_archived;
+  const base = importBase(source, includeArchived);
+  let groupId = target && target !== 'new' ? target : null;
+  const created = !groupId;
+  if (!groupId) {
+    groupId = generateId();
+    store.groups.push({
+      id: groupId,
+      name: base.plan.group.name,
+      owner_id: store.session?.id ?? 'me',
+      created_at: nowIso(),
+      current_user_role: 'admin',
+    });
+    store.channels[groupId] = [];
+    store.categories[groupId] = [];
+  }
+  const plan = importPlanFor(source, groupId, includeArchived);
+  const result = {
+    group_id: groupId,
+    group_name: store.groups.find((g) => g.id === groupId)!.name,
+    created_group: created,
+    icon_set: created,
+    categories_created: 0,
+    channels_created: 0,
+    channels_moved: 0,
+    emoji_uploaded: 0,
+    categories_existing: 0,
+    channels_existing: 0,
+    emoji_existing: 0,
+    failures: [] as { kind: string; name: string; error: string }[],
+    invite_link: null as unknown,
+    invite_link_existing: false,
+    email_invites: [] as { username: string; display_name: string; email: string; outcome: string }[],
+  };
+  for (const k of plan.categories) {
+    if (k.exists) {
+      result.categories_existing += 1;
+      continue;
+    }
+    store.categories[groupId] = [...(store.categories[groupId] ?? []), { id: generateId(), group_id: groupId, name: k.name }];
+    result.categories_created += 1;
+  }
+  for (const c of plan.channels) {
+    if (c.exists) {
+      result.channels_existing += 1;
+      continue;
+    }
+    const categoryId = c.category
+      ? (store.categories[groupId] ?? []).find((k) => k.name.toLowerCase() === c.category.toLowerCase())?.id ?? null
+      : null;
+    const channel: MockChannel = {
+      id: generateId(),
+      group_id: groupId,
+      name: c.name,
+      description: c.description ?? undefined,
+      channel_type: c.kind,
+      category_id: categoryId,
+    };
+    store.channels[groupId] = appendChannel(store.channels[groupId] ?? [], store.categories[groupId] ?? [], channel);
+    result.channels_created += 1;
+  }
+  for (const e of plan.emoji) {
+    if (!e.shortcode) {
+      continue;
+    }
+    if (e.exists) {
+      result.emoji_existing += 1;
+      continue;
+    }
+    store.customEmoji.push({
+      group_id: groupId,
+      group_name: result.group_name,
+      shortcode: e.shortcode,
+      content_hash: generateId(),
+      content_type: e.animated ? 'image/gif' : 'image/webp',
+      animated: e.animated,
+      size_bytes: 1024,
+      created_by: store.session?.id ?? 'me',
+    });
+    result.emoji_uploaded += 1;
+  }
+  const live = store.inviteLinks.some((l) => l.group_id === groupId && !l.revoked_at);
+  if (live) {
+    result.invite_link_existing = true;
+  } else {
+    const id = generateId();
+    const token = `${generateId()}.${generateId()}`;
+    const expiresAt = new Date(Date.now() + 7 * 24 * 3600_000).toISOString();
+    store.inviteLinks.push({
+      id,
+      group_id: groupId,
+      created_at: nowIso(),
+      creator_username: store.session?.username ?? null,
+      expires_at: expiresAt,
+      max_uses: null,
+      uses: 0,
+      revoked_at: null,
+    });
+    result.invite_link = { id, token, url: `https://pollis.com/invite/${token}`, expires_at: expiresAt, max_uses: null };
+  }
+  // Email invites: `slackImport.accounts` are the emails with Pollis accounts.
+  if (options?.invite_by_email) {
+    const accounts: string[] = data.accounts ?? [];
+    for (const p of plan.people.filter((x: any) => !x.is_bot && x.email)) {
+      const key = `${groupId}|${p.email}`;
+      let outcome = 'no_account';
+      if (p.email === store.session?.email) {
+        outcome = 'you';
+      } else if (accounts.includes(p.email)) {
+        outcome = importInvited.has(key) ? 'already_invited' : 'invited';
+        importInvited.add(key);
+      }
+      result.email_invites.push({ username: p.username, display_name: p.display_name, email: p.email, outcome });
+    }
+  }
+  return result;
+}
+
+
+/** #1179: the history import's per-channel cursor, by `groupId|channelId` (the core keeps it in the local store). */
+const importHistoryCursor = new Map<string, number>();
+
+/**
+ * `import_channel_history`, as `pollis_core::commands::import::history` answers it, for any source:
+ * one batch of the channel's messages, posted into the store. `preload.<source>Import.messages[channel]`
+ * (`{ content, origin }` each) are posted as given; without them, `plan.channels[].history.messages`
+ * generated Slack messages. Files listed in `preload.<source>Import.missingFiles` (by channel) are reported.
+ */
+function importChannelHistory(source: string, groupId: string, channel: string, limit: number) {
+  const data = importPreload(source);
+  if (data.failHistory) {
+    throw new Error(String(data.failHistory));
+  }
+  const planned = data.preview.plan.channels.find((c: any) => c.source_id === channel);
+  const target = (store.channels[groupId] ?? []).find((c) => c.name.toLowerCase() === planned?.name.toLowerCase());
+  if (!planned || !target) {
+    throw new Error('import the channels first');
+  }
+  const key = `${groupId}|${channel}`;
+  const given = data.messages ? ((data.messages[channel] ?? []) as { content: string; origin: Record<string, unknown> }[]) : undefined;
+  const total: number = given ? given.length : planned.history.messages;
+  const start = importHistoryCursor.get(key) ?? 0;
+  const end = Math.min(total, start + Math.max(1, limit));
+  for (let i = start; i < end; i += 1) {
+    const sentAt = (planned.history.first_ms ?? Date.now()) + i * 60_000;
+    if (given) {
+      store.messages[target.id] = [
+        ...(store.messages[target.id] ?? []),
+        { id: generateId(), conversation_id: target.id, sender_id: store.session?.id ?? 'me', content: given[i].content, sent_at: nowIso(), origin: given[i].origin as any },
+      ];
+      continue;
+    }
+    const msg: MockMessage = {
+      id: generateId(),
+      conversation_id: target.id,
+      sender_id: store.session?.id ?? 'me',
+      content: `Imported message ${i + 1}`,
+      sent_at: nowIso(),
+      origin: {
+        source: 'slack',
+        author_id: 'U01ANA',
+        author_name: 'Ana Lima',
+        author_username: 'ana',
+        author_is_bot: false,
+        message_id: `${Math.floor(sentAt / 1000)}.000${i}`,
+        sent_at: sentAt,
+        reactions: i === 0 ? [{ name: '\u{1f389}', count: 3 }] : [],
+      },
+    };
+    store.messages[target.id] = [...(store.messages[target.id] ?? []), msg];
+  }
+  importHistoryCursor.set(key, end);
+  const missing = (data.missingFiles?.[channel] ?? []) as unknown[];
+  return {
+    channel,
+    channel_id: target.id,
+    channel_name: planned.name,
+    total,
+    handled: end,
+    posted: end - start,
+    already_posted: 0,
+    pinned: 0,
+    files_uploaded: 0,
+    files_missing: end > 0 ? missing : [],
+    files_missing_unlisted: 0,
+    failures: [],
+    done: end >= total,
+  };
 }
 
 /** This user's role: the roster if it names them, else the group row (#942). */
@@ -2187,6 +2459,28 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'pick_open_paths':
       return (preload.openPaths as string[] | undefined) ?? [];
 
+    // Import (#1180 Discord, #1179 Slack): the plan is `preload.<source>Import.preview` (real
+    // `pollis-import` output for the dragons-den and northwind fixtures); the mock marks what a target
+    // group already holds and applies it the way `pollis_core::commands::import` does, through the same store.
+    case 'import_preview': {
+      const { source, target, includeArchived } = args as { source: string; target: string | null; includeArchived?: boolean };
+      return importPreview(source, target, !!includeArchived);
+    }
+
+    case 'import_apply': {
+      const { source, target, options } = args as {
+        source: string;
+        target: string | null;
+        options: { include_archived?: boolean; invite_by_email?: boolean } | null;
+      };
+      return importApply(source, target, options);
+    }
+
+    case 'import_channel_history': {
+      const { source, groupId, channel, limit } = args as { source: string; groupId: string; channel: string; limit?: number };
+      return importChannelHistory(source, groupId, channel, limit ?? 25);
+    }
+
     // Export (#856): no media cache, so every attachment is "missing".
     case 'export_archive': {
       const { path, conversationId } = args as { path: string; conversationId: string | null };
@@ -2904,6 +3198,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         sender_username: sender?.username ?? null,
         sent_at: String(message.sent_at),
         link_preview: message.link_preview ?? null,
+        origin: message.origin ?? null,
       });
       return null;
     }

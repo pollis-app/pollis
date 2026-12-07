@@ -37,6 +37,7 @@
     "groups": "Groups",
     "createGroup": "Create Group",
     "findGroup": "Find Group",
+    "import": "Import",
     "newChannel": "New Channel",
     "voice": "voice",
     "joinRequests": "Join Requests",

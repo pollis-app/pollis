@@ -149,10 +149,13 @@
     "openLabel": "Ouvrir {{url}}"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "Transféré depuis Discord par {{bot}} · {{time}}",
-    "handle": "@{{username}} sur Discord"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "Transféré depuis {{source}} par {{bot}} · {{time}}",
+    "handle": "@{{username}} sur {{source}}",
+    "importedVia": "Importé depuis {{source}} par {{bot}} · {{time}}",
+    "reactionsLabel": "Réactions au message d'origine",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "Chargement de l'aperçu…",

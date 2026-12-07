@@ -17,7 +17,7 @@ use serde::Serialize;
 
 use crate::model::{
     Channel, ChannelKind, CustomEmoji, Export, Media, MessageKind, OverwriteTarget, Role, Source,
-    VIEW_CHANNEL,
+    UNDECRYPTABLE, VIEW_CHANNEL,
 };
 use crate::shortcode::{normalise, Allocator, Fitted};
 use crate::SourceKind;
@@ -217,6 +217,8 @@ pub struct HistorySummary {
     pub embeds: u64,
     pub stickers: u64,
     pub media: MediaSummary,
+    /// Events the exporting device could not decrypt (Matrix): never imported.
+    pub undecryptable: u64,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -229,6 +231,8 @@ pub struct MediaSummary {
     pub local_missing: Vec<PathBuf>,
     /// Only a CDN URL (export made without `--media`); almost certainly expired.
     pub remote_only: u64,
+    /// The names of those files, so the report can list what stays behind.
+    pub remote_names: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -360,6 +364,8 @@ pub struct Totals {
     /// People (not bots) with an email address to invite.
     pub people_with_email: u64,
     pub user_groups: u64,
+    /// Events the exporting device could not decrypt (Matrix).
+    pub undecryptable: u64,
 }
 
 /// A plain statement for the admin.
@@ -387,6 +393,15 @@ pub enum Note {
     RolesCollapsed { discarded: u64 },
     /// Message history stays on the source platform.
     HistoryNotImported { messages: u64 },
+    /// Message history can follow the structure (every source whose reader
+    /// keeps message content): this many messages and files, posted as
+    /// unclaimed messages.
+    HistoryImportable { messages: u64, files: u64, bytes: u64 },
+    /// Events the exporting device could not decrypt: skipped (Matrix).
+    Undecryptable { count: u64 },
+    /// Files the export refers to but does not hold (its size limit was reached,
+    /// or it was made without attachments): each message names its file instead.
+    FilesNotInExport { count: u64 },
 }
 
 /// Build the plan. Reads the filesystem only to check that images are present.
@@ -567,8 +582,9 @@ pub fn plan(export: &Export, options: &ImportOptions) -> ImportPlan {
     let emoji = plan_emoji(export, options);
     let people = plan_people(export, &channels);
     let roles = plan_roles(export);
-    // Slack marks admins on the people themselves, so it always knows them.
-    let permissions_known = source == SourceKind::Slack || export.roles.iter().any(|r| r.permissions.is_some());
+    // Slack and Matrix mark admins on the people themselves, so they always know them.
+    let permissions_known = matches!(source, SourceKind::Slack | SourceKind::Matrix)
+        || export.roles.iter().any(|r| r.permissions.is_some());
     let user_groups = plan_user_groups(export);
     let mut totals = totals(&categories, &channels, &emoji, &people);
     totals.archived_skipped =
@@ -585,10 +601,12 @@ pub fn plan(export: &Export, options: &ImportOptions) -> ImportPlan {
         });
     }
     if !export.has_snapshot {
-        notes.push(match source {
-            SourceKind::Discord => Note::NoSnapshot,
-            SourceKind::Slack => Note::NoWorkspaceSnapshot,
-        });
+        match source {
+            SourceKind::Discord => notes.push(Note::NoSnapshot),
+            SourceKind::Slack => notes.push(Note::NoWorkspaceSnapshot),
+            // A Telegram export is the whole group: there is no separate snapshot.
+            SourceKind::Telegram | SourceKind::Matrix => {}
+        }
     }
     if totals.archived_skipped > 0 {
         notes.push(Note::ArchivedSkipped { count: totals.archived_skipped });
@@ -603,13 +621,27 @@ pub fn plan(export: &Export, options: &ImportOptions) -> ImportPlan {
     if discarded > 0 {
         notes.push(Note::RolesCollapsed { discarded });
     }
-    if totals.messages > 0 {
+    if totals.messages > 0 && source.imports_history() {
+        notes.push(Note::HistoryImportable {
+            messages: totals.messages,
+            files: totals.media_files,
+            bytes: totals.media_bytes,
+        });
+    } else if totals.messages > 0 {
         notes.push(Note::HistoryNotImported { messages: totals.messages });
+    }
+    if totals.undecryptable > 0 {
+        notes.push(Note::Undecryptable { count: totals.undecryptable });
+    }
+    if source.imports_history() && !source.fetches_file_links() && totals.media_remote_only > 0 {
+        notes.push(Note::FilesNotInExport { count: totals.media_remote_only });
     }
 
     let community = match export.source {
         Source::DiscordChatExporter | Source::DiscordApi => "server",
         Source::SlackExport => "workspace",
+        Source::TelegramExport => "group",
+        Source::MatrixExport => "room",
     };
     ImportPlan {
         source,
@@ -672,14 +704,18 @@ fn unique_name(name: String, taken: &mut BTreeSet<String>) -> String {
 fn summarise(ch: &Channel) -> HistorySummary {
     let mut s = HistorySummary::default();
     for m in &ch.messages {
-        if let MessageKind::System(_) = m.kind {
-            s.system_messages += 1;
+        if let MessageKind::System(kind) = &m.kind {
+            if kind == UNDECRYPTABLE {
+                s.undecryptable += 1;
+            } else {
+                s.system_messages += 1;
+            }
             continue;
         }
         s.messages += 1;
         s.first_ms = Some(s.first_ms.map_or(m.sent_at_ms, |f| f.min(m.sent_at_ms)));
         s.last_ms = Some(s.last_ms.map_or(m.sent_at_ms, |l| l.max(m.sent_at_ms)));
-        s.replies += u64::from(m.reply_to.is_some());
+        s.replies += u64::from(m.reply_to.is_some() || m.thread_root.is_some());
         s.pinned += u64::from(m.pinned);
         s.edited += u64::from(m.edited_at.is_some());
         s.reactions += m.reactions.iter().map(|r| r.count).sum::<u64>();
@@ -691,7 +727,12 @@ fn summarise(ch: &Channel) -> HistorySummary {
             match &a.media {
                 Media::Local(p) if p.is_file() => s.media.local_present += 1,
                 Media::Local(p) => s.media.local_missing.push(p.clone()),
-                Media::Remote(_) => s.media.remote_only += 1,
+                // Listed in the ZIP when it was read.
+                Media::InArchive { .. } => s.media.local_present += 1,
+                Media::Remote(_) => {
+                    s.media.remote_only += 1;
+                    s.media.remote_names.push(a.file_name.clone());
+                }
             }
         }
     }
@@ -929,6 +970,7 @@ fn totals(categories: &[CategoryPlan], channels: &[ChannelPlan], emoji: &[EmojiP
     let mut add = |h: &HistorySummary| {
         t.messages += h.messages;
         t.system_messages += h.system_messages;
+        t.undecryptable += h.undecryptable;
         t.media_files += h.media.files;
         t.media_bytes += h.media.bytes;
         t.media_missing += h.media.local_missing.len() as u64;

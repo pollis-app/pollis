@@ -126,14 +126,13 @@ fn written_table(literal: &str) -> Option<String> {
         r.trim_start().strip_prefix("into")?
     } else if let Some(r) = sql.strip_prefix("delete") {
         r.trim_start().strip_prefix("from")?
-    } else if let Some(r) = sql.strip_prefix("update") {
+    } else {
+        let r = sql.strip_prefix("update")?;
         // Without SET, `require_admin(…, "update channels")` would read as SQL.
         if !sql.contains(" set ") {
             return None;
         }
         r
-    } else {
-        return None;
     };
     let table = read_identifier(rest);
     if table.is_empty() {

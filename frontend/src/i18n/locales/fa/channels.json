@@ -7,6 +7,7 @@
   "groups": {
     "create": "ایجاد گروه",
     "find": "یافتن گروه",
+    "import": "درون‌ریزی از اپ دیگر",
     "loadFailed": "بارگذاری ناموفق بود",
     "loadError": "خطا: {{message}}",
     "joinRequestsPending_one": "{{count}} درخواست عضویت در انتظار",

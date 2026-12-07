@@ -7,6 +7,7 @@
   "groups": {
     "create": "Criar grupo",
     "find": "Encontrar grupo",
+    "import": "Importar de outra aplicação",
     "loadFailed": "Não foi possível carregar",
     "loadError": "Erro: {{message}}",
     "joinRequestsPending_one": "{{count}} pedido de adesão pendente",

@@ -14,7 +14,7 @@
 #            bindgen needs PipeWire >= 1.0 headers only 24.04 ships)
 #   - Node:  20            (matches e2e-smoke.yml's setup-node)
 #   - pnpm:  10.25.0       (root package.json `packageManager`)
-#   - Rust:  1.96.0        (rust-toolchain.toml — reproducible-build pin)
+#   - Rust:  1.97.0        (rust-toolchain.toml — reproducible-build pin)
 #   - meson: >= 1.3        (newer than apt; webrtc-audio-processing-sys build)
 #
 # System deps come from e2e/scripts/install-system-deps.sh — the SINGLE place
@@ -65,7 +65,7 @@ ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo \
     PATH=/usr/local/cargo/bin:$PATH
 RUN curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs \
-      | sh -s -- -y --profile minimal --default-toolchain 1.96.0 \
+      | sh -s -- -y --profile minimal --default-toolchain 1.97.0 \
   && rustc --version
 
 # tauri-driver: the WebDriver proxy the harness talks to (drives WebKitWebDriver).

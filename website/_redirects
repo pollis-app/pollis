@@ -1,0 +1,11 @@
+# Cloudflare Pages redirects for pollis.com. website/ is uploaded as is by
+# .github/workflows/website-deploy.yml, and Pages reads this file from its root.
+# Format: <from> <to> <status>. Lines starting with # are comments.
+
+# The three bot pages became one (/bots). The old addresses land on the
+# matching section. Both spellings are listed: the files are gone, so Pages
+# has no page to strip ".html" from.
+/bots-developers         /bots#build  301
+/bots-developers.html    /bots#build  301
+/bots-self-hosting       /bots#run    301
+/bots-self-hosting.html  /bots#run    301

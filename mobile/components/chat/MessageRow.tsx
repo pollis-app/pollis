@@ -16,6 +16,7 @@ import { Icon } from "../icons";
 import { fonts, semantic, type as ty, typeSize } from "../../theme/tokens";
 import { MessageBodyText } from "./MessageBody";
 import { ReactionPills } from "./ReactionPills";
+import { OriginReactions } from "./OriginReactions";
 import { ReceiptIndicator, receiptLabel } from "./ReceiptIndicator";
 import { READ_RAIL_WIDTH } from "./ReadRail";
 import { MessageAttachments } from "./MessageAttachments";
@@ -39,7 +40,7 @@ import type { UnsentReason } from "../../hooks/queries/pendingMessages";
 import type { Reaction } from "../../hooks/queries/useReactions";
 import type { MessageReceipts } from "../../hooks/queries/useReceipts";
 import type { MessageAttachment, MessageLinkPreview as LinkPreview } from "../../types";
-import type { MessageOrigin } from "../../lib/messageOrigin";
+import { originLabels, type MessageOrigin } from "../../lib/messageOrigin";
 
 // Avatar column (40) + gap (12), so continued bodies line up.
 const AVATAR = 40;
@@ -286,7 +287,7 @@ export function MessageRow({
 
   const spokenName = [
     name,
-    origin ? `(${t("forwarded.badge")})` : null,
+    origin ? `(${t("forwarded.badge", originLabels(origin))})` : null,
     // A source bot is not managed by this group's admins: just "Bot".
     isBot
       ? `(${botGroup && !origin ? t("mobile:bots.badgeA11y", { group: botGroup }) : t("mobile:bots.badge")})`
@@ -434,7 +435,7 @@ export function MessageRow({
                   {name}
                 </Text>
                 {origin ? (
-                  <Tag testID="message-source-badge" tone="neutral" label={t("forwarded.badge")} />
+                  <Tag testID="message-source-badge" tone="neutral" label={t("forwarded.badge", originLabels(origin))} />
                 ) : null}
                 {isBot ? <BotBadge testID="message-bot-badge" /> : null}
                 {isNew ? (
@@ -519,6 +520,7 @@ export function MessageRow({
                 onDiscard={onDiscard}
               />
             ) : null}
+            {!deleted ? <OriginReactions origin={origin} /> : null}
             {reactions && reactions.length > 0 && onToggleReaction ? (
               <ReactionPills
                 messageId={messageId ?? ""}

@@ -2,7 +2,7 @@
 # (machine-checked-correctness §5.1 Track B / §4; #481). Each target fuzzes the
 # SAME production function its Kani harness proves and asserts the SAME property.
 #
-# DETACHED FROM THE ROOT WORKSPACE ON PURPOSE. The repo pins Rust 1.96.0 STABLE
+# DETACHED FROM THE ROOT WORKSPACE ON PURPOSE. The repo pins Rust 1.97.0 STABLE
 # via rust-toolchain.toml for reproducible/verifiable release builds; cargo-fuzz
 # needs NIGHTLY. This crate therefore carries its own `[workspace]` table (below)
 # AND is listed in the root `Cargo.toml`'s `workspace.exclude`, so a plain

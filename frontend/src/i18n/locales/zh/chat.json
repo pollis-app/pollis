@@ -133,10 +133,13 @@
     "openLabel": "打开 {{url}}"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "由 {{bot}} 从 Discord 转发 · {{time}}",
-    "handle": "Discord 上的 @{{username}}"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "由 {{bot}} 从 {{source}} 转发 · {{time}}",
+    "handle": "{{source}} 上的 @{{username}}",
+    "importedVia": "由 {{bot}} 从 {{source}} 导入 · {{time}}",
+    "reactionsLabel": "原消息上的回应",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "正在加载预览…",

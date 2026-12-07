@@ -45,12 +45,12 @@ pub struct Message {
 
 /// Who wrote a message the App forwards from outside Pollis (`ctx.forward`).
 /// Members see this author, marked with the source, instead of the bot. The
-/// runtime checks it: `source` is `"discord"`, ids are 1 to 32 digits, names
+/// runtime checks it: `source` is one of the origin sources (`"discord"`, `"slack"`, `"telegram"`), ids follow that source's rules (Discord's are 1 to 32 digits), names
 /// at most 100 characters.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Origin {
-    /// The platform it came from: `"discord"`.
+    /// The platform it came from, e.g. `"discord"`.
     pub source: String,
     /// The author's id there.
     pub author_id: String,

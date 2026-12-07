@@ -7,6 +7,7 @@
   "groups": {
     "create": "Ƙirƙiri Rukuni",
     "find": "Nemi Rukuni",
+    "import": "Shigo da daga wata manhaja",
     "loadFailed": "Ba a iya lodawa ba",
     "loadError": "Kuskure: {{message}}",
     "joinRequestsPending_one": "Buƙatar shiga {{count}} na jira",

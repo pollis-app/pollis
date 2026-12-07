@@ -49,6 +49,8 @@
     "groupsNewKeywords": "புதிய உருவாக்கு new create",
     "groupsSearchName": "குழுக்களைக் கண்டறி",
     "groupsSearchKeywords": "கண்டறி தேடு பொது discover search public",
+    "groupsImportName": "வேறு ஆப்பிலிருந்து இறக்குமதி",
+    "groupsImportKeywords": "இறக்குமதி குழு ஏற்றுமதி சேனல்கள் செய்திகள் வரலாறு அழைப்பு இடமாற்றம் அறை import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "சேமித்த செய்திகள்",
     "savedKeywords": "சேமித்தவை புக்மார்க் புக்மார்க்குகள் நட்சத்திரமிட்டவை பின் செய்தவை பிறகு நிரந்தர இணைப்பு saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "ஆர்கேட்",

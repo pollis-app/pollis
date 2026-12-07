@@ -5,6 +5,7 @@
 //!   pollis-app-dev run                                  one JSON test request on stdin, one JSON result on stdout
 //!   pollis-app-dev serve                                newline-delimited JSON requests and results, until EOF
 //!   pollis-app-dev --allow-wasi …                       Wizer-compatible deterministic pre-initializer (ComponentizeJS's wizerBin)
+//!   pollis-app-dev <path to rustc> …                    cargo's RUSTC_WRAPPER for a Rust App's build: host-independent crate metadata
 //!
 //! `serve` compiles a component once and reuses it for every request with the
 //! same bytes, which is what the TypeScript test helpers use.
@@ -12,7 +13,7 @@
 use std::io::{BufRead, Read, Write};
 use std::process::ExitCode;
 
-use pollis_app_dev::{wizer, TestHost, TestRequest, TestResult};
+use pollis_app_dev::{rustc_wrapper, wizer, TestHost, TestRequest, TestResult};
 use pollis_app_manifest::Manifest;
 
 const USAGE: &str = "usage: pollis-app-dev check <app.wasm> [pollis-app.json] | hash <app.wasm> <pollis-app.json> | run | serve\n\
@@ -28,6 +29,9 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         };
+    }
+    if rustc_wrapper::is_rustc_invocation(&args) {
+        return rustc_wrapper::main(&args);
     }
     let result = match args.first().map(String::as_str) {
         Some("check") => check(&args[1..]),

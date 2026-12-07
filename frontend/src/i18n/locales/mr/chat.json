@@ -146,10 +146,13 @@
     "openLabel": "{{url}} उघडा"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "{{bot}} ने Discord वरून फॉरवर्ड केले · {{time}}",
-    "handle": "Discord वर @{{username}}"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "{{bot}} ने {{source}} वरून फॉरवर्ड केले · {{time}}",
+    "handle": "{{source}} वर @{{username}}",
+    "importedVia": "{{bot}} ने {{source}} वरून इम्पोर्ट केले · {{time}}",
+    "reactionsLabel": "मूळ मेसेजवरील प्रतिक्रिया",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "प्रीव्ह्यू लोड होत आहे…",

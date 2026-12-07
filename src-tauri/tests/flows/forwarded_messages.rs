@@ -3,7 +3,7 @@
 //! inside the ciphertext, a forwarded reply links to the forwarded message it
 //! answers, and an edit keeps the origin.
 
-use crate::harness::{wipe, TestClient};
+use crate::harness::{sent_push_audience, wake_up_count, wipe, TestClient};
 use pollis_core::commands::messages::{find_forwarded_message, send_message_with_origin, MessageOrigin};
 use serial_test::serial;
 
@@ -34,6 +34,8 @@ fn origin(message_id: &str, reply_to: Option<&str>) -> MessageOrigin {
         sent_at: 1_764_000_000_000,
         edited_at: None,
         reply_to: reply_to.map(Into::into),
+        thread_parent: None,
+        reactions: Vec::new(),
     }
 }
 
@@ -136,4 +138,109 @@ async fn an_invalid_origin_is_refused_before_anything_is_stored() {
         .expect_err("refused");
     assert!(err.to_string().contains("author_id"), "{err}");
     assert!(alice.fetch_channel_messages(&channel_id).await.iter().all(|m| m["content"] != "x"));
+}
+
+/// #2429: a message from another platform never notifies. The sender asks the DS for no push and
+/// sends no mention ping, even for an `@name` in its text; the recipient's ingest announces nothing
+/// and its unread count leaves it out. An ordinary message beside it still does all of that.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_message_from_another_platform_never_notifies() {
+    let (alice, bob, channel_id) = pair().await;
+    bob.activate();
+    let bob_name = bob.invoke_json("get_user_profile", serde_json::json!({ "userId": bob.user_id() })).await["username"]
+        .as_str()
+        .expect("bob's handle")
+        .to_string();
+    let bob_inbox = format!("inbox-{}", bob.user_id());
+    let pings = || wake_up_count(&bob_inbox, |p| p["type"] == "user_mention" || p["type"] == "all_mention");
+    let before = pings();
+
+    let forwarded = forward(&alice, &channel_id, &format!("@{bob_name} @all from discord"), origin("2001", None)).await;
+    let sent = sent_push_audience(&forwarded).expect("the send reached the DS");
+    assert_eq!((sent.push_to, sent.push_mentions), (None, None), "no push asked for");
+
+    bob.activate();
+    let news = bob
+        .invoke_json("ingest_channel_envelopes", serde_json::json!({ "userId": bob.user_id(), "channelId": channel_id }))
+        .await;
+    assert!(
+        !news.as_array().expect("news").iter().any(|m| m["id"] == forwarded),
+        "a wake announces nothing for it: {news:?}"
+    );
+    let unread = |counts: serde_json::Value| {
+        counts
+            .as_array()
+            .expect("unread counts")
+            .iter()
+            .find(|u| u["conversation_id"] == channel_id)
+            .map(|u| u["count"].as_i64().expect("count"))
+            .unwrap_or(0)
+    };
+    let counts = bob.invoke_json("get_unread_counts", serde_json::json!({ "userId": bob.user_id() })).await;
+    assert_eq!(unread(counts), 0, "it never counts as unread");
+    assert_eq!(row(&bob, &channel_id, &forwarded).await["origin"]["message_id"], "2001", "it is in the channel");
+
+    // An ordinary message still pushes, pings and counts.
+    alice.activate();
+    let plain = alice.send_channel_message_id(&channel_id, &format!("@{bob_name} ordinary")).await;
+    let sent = sent_push_audience(&plain).expect("sent");
+    assert_eq!(sent.push_to, Some(Vec::new()));
+    assert_eq!(sent.push_mentions, Some(vec![bob.user_id().to_string()]));
+    assert!(
+        crate::harness::await_wake_up(&bob_inbox, |p| p["type"] == "user_mention").await.is_some(),
+        "the ordinary mention pings"
+    );
+    assert_eq!(pings(), before + 1, "only the ordinary message pinged");
+    bob.activate();
+    let news = bob
+        .invoke_json("ingest_channel_envelopes", serde_json::json!({ "userId": bob.user_id(), "channelId": channel_id }))
+        .await;
+    assert!(news.as_array().expect("news").iter().any(|m| m["id"] == plain), "{news:?}");
+    let counts = bob.invoke_json("get_unread_counts", serde_json::json!({ "userId": bob.user_id() })).await;
+    assert_eq!(unread(counts), 1, "only the ordinary message counts");
+}
+
+/// #2430: a pinned message from another platform is listed under its original author and time,
+/// for every member, and from the origin sealed with the pin once this device no longer holds
+/// the message. An ordinary pin carries no origin.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_pinned_message_from_another_platform_names_its_original_author() {
+    use pollis_core::commands::pinned_messages::{list_pinned_messages, pin_message};
+    let (alice, bob, channel_id) = pair().await;
+    let forwarded = forward(&alice, &channel_id, "pin me", origin("3001", None)).await;
+    let plain = alice.send_channel_message_id(&channel_id, "and me").await;
+    alice.activate();
+    for id in [&forwarded, &plain] {
+        pin_message(channel_id.clone(), id.to_string(), alice.user_id().to_string(), &alice.state)
+            .await
+            .expect("pinned");
+    }
+
+    bob.fetch_channel_messages(&channel_id).await;
+    bob.activate();
+    let pins = list_pinned_messages(channel_id.clone(), bob.user_id().to_string(), &bob.state).await.expect("pins");
+    let pin = pins.iter().find(|p| p.message_id == forwarded).expect("the forwarded pin");
+    let o = pin.origin.as_ref().expect("the pin carries the origin");
+    assert_eq!((o.author_name.as_str(), o.message_id.as_str(), o.sent_at), ("Ash", "3001", 1_764_000_000_000));
+    assert_eq!(pin.sender_id, alice.user_id(), "the poster is still the sender");
+    let ordinary = pins.iter().find(|p| p.message_id == plain).expect("the ordinary pin");
+    assert!(ordinary.origin.is_none());
+    let json = serde_json::to_value(pin).expect("serializes");
+    assert_eq!(json["origin"]["author_name"], "Ash", "snake_case on the wire, as a message row's");
+
+    // The sealed origin alone is enough: this device's copy of the message is gone.
+    {
+        let guard = bob.state.local_db.lock().await;
+        guard
+            .as_ref()
+            .expect("signed in")
+            .conn()
+            .execute("DELETE FROM message WHERE id = ?1", [&forwarded])
+            .expect("drop the local copy");
+    }
+    let pins = list_pinned_messages(channel_id.clone(), bob.user_id().to_string(), &bob.state).await.expect("pins");
+    let pin = pins.iter().find(|p| p.message_id == forwarded).expect("still listed");
+    assert_eq!(pin.origin.as_ref().map(|o| o.author_name.as_str()), Some("Ash"));
 }

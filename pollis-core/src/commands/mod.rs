@@ -26,8 +26,8 @@ pub mod emoji;
 pub mod user;
 pub mod user_cache;
 pub mod groups;
-/// Recreating another platform's community structure in a group (#1180). Behind the
-/// off-by-default `import` feature: no shipped build compiles it.
+/// Importing another platform's export into a group: structure (#1180, #1179) and Slack
+/// history (#1179). Behind the `import` feature, which only the desktop app turns on.
 #[cfg(feature = "import")]
 pub mod import;
 /// Setting up Discord forwarding through the group's Discord bridge App and the relay (#1180).

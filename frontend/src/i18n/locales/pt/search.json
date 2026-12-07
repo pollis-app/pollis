@@ -49,6 +49,8 @@
     "groupsNewKeywords": "novo criar new create",
     "groupsSearchName": "Encontrar grupos",
     "groupsSearchKeywords": "descobrir pesquisar procurar públicos discover search public",
+    "groupsImportName": "Importar de outra aplicação",
+    "groupsImportKeywords": "importar grupo export exportação canais mensagens histórico convite migrar mover sala import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "Mensagens guardadas",
     "savedKeywords": "guardadas guardar marcador marcadores favoritos afixadas mais tarde ligação permanente link saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "Arcada",

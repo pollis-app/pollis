@@ -14,6 +14,8 @@ export const NAMESPACES = [
   "vault",
   "errors",
   "arcade",
+  // Importing from other platforms (#1179).
+  "import",
   // Mobile-only copy, kept here so i18n tooling covers it.
   "mobile",
 ] as const;

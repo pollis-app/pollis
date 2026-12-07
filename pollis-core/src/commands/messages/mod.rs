@@ -139,8 +139,13 @@ pub use types::{
     SearchCorpus, SearchCursor, SearchPage, SearchResult, SearchSnippet, SearchSort, ThreadSummary,
 };
 
-pub use send::{send_message, send_message_with_id, send_message_with_origin, send_message_with_preview};
-pub use origin::{find_forwarded_message, MessageOrigin, OriginError};
+pub use send::{
+    send_imported_message, send_message, send_message_with_id, send_message_with_origin,
+    send_message_with_preview,
+};
+pub use origin::{find_forwarded_message, forwarded_message_id, MessageOrigin, OriginError, OriginReaction};
+#[cfg(feature = "import")]
+pub(crate) use origin::derived_message_id;
 pub use send::test_hooks;
 pub(crate) use send::{direct_mentions, Mentions};
 pub(crate) use send::{enqueue_message, EnqueueOutcome};

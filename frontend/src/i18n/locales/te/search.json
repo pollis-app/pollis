@@ -49,6 +49,8 @@
     "groupsNewKeywords": "కొత్త సృష్టించు new create",
     "groupsSearchName": "గ్రూప్‌లను కనుగొను",
     "groupsSearchKeywords": "కనుగొను సెర్చ్ పబ్లిక్ discover search public",
+    "groupsImportName": "వేరే యాప్ నుండి దిగుమతి",
+    "groupsImportKeywords": "దిగుమతి గ్రూప్ ఎగుమతి ఛానెల్‌లు మెసేజ్‌లు చరిత్ర ఆహ్వానం తరలించు రూమ్ import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "సేవ్ చేసిన మెసేజ్‌లు",
     "savedKeywords": "సేవ్ బుక్‌మార్క్ బుక్‌మార్క్‌లు స్టార్ పిన్ చేసినవి తర్వాత పర్మాలింక్ లింక్ saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "ఆర్కేడ్",

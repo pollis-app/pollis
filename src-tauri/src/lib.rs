@@ -640,6 +640,12 @@ pub fn run() {
             commands::groups::delete_channel_category,
             commands::groups::move_channel_category,
             commands::groups::move_channel,
+            #[cfg(feature = "import")]
+            commands::import::import_preview,
+            #[cfg(feature = "import")]
+            commands::import::import_apply,
+            #[cfg(feature = "import")]
+            commands::import::import_channel_history,
             commands::groups::send_group_invite,
             commands::groups::get_pending_invites,
             commands::groups::accept_group_invite,

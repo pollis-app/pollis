@@ -39,10 +39,10 @@ required-features = ["vault-soak"]
 [features]
 # Default = today's shipping desktop config, byte-for-byte: the native shell
 # (wry + webkit2gtk + the five tauri default features), the desktop media
-# stack, and the OS keychain. `--no-default-features --features test-harness`
+# stack, the OS keychain, and the Slack import (#1179). `--no-default-features --features test-harness`
 # drops all three so the flows harness compiles + runs on MockRuntime WITHOUT
 # wry/webkit2gtk and with pollis-core's media stack off (headless CI).
-default = ["native-shell", "media", "os-keystore"]
+default = ["native-shell", "media", "os-keystore", "import"]
 # The Tauri desktop shell: the real webview runtime (wry), the five tauri
 # default features that ship today, and webkit2gtk (Linux WebRTC settings).
 # Gates `run()`, the window/clipboard/tray helpers, and `pub mod tray`. Pulls
@@ -70,9 +70,10 @@ os-keystore = ["pollis-core/os-keystore"]
 # `cargo test --features test-harness --test flows` (default features), or
 # headless with `--no-default-features --features test-harness`.
 test-harness = ["tauri/test", "pollis-core/test-harness", "dep:libsql", "import"]
-# The shelved Discord/Slack structure importer (#1180/#1179): compiles the
-# `import_preview` / `import_apply` shims for the flows harness only. Never in
-# `default`, and the app's invoke handler does not register them.
+# The import from another platform's export (#1179 Slack, #1180 Discord): the
+# `import_preview` / `import_apply` / `import_channel_history` shims. On by default: the
+# desktop app offers the Slack export import. The Discord folder path stays
+# unoffered (no page), though its command shares these shims.
 import = ["pollis-core/import"]
 # Test-only voice E2EE hooks for the desktop e2e (#1850): registers the
 # `e2e_voice_*` commands in the real app. Debug builds only — `lib.rs` refuses

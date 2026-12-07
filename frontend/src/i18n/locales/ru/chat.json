@@ -172,10 +172,13 @@
     "openLabel": "Открыть {{url}}"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "Переслано из Discord ботом {{bot}} · {{time}}",
-    "handle": "@{{username}} в Discord"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "Переслано из {{source}} ботом {{bot}} · {{time}}",
+    "handle": "@{{username}} в {{source}}",
+    "importedVia": "Импортировано из {{source}} ботом {{bot}} · {{time}}",
+    "reactionsLabel": "Реакции на исходное сообщение",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "Загрузка предпросмотра…",

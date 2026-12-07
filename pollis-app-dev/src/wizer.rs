@@ -170,7 +170,7 @@ pub fn run(args: &WizerArgs, stdin: Vec<u8>) -> wasmtime::Result<()> {
 
 /// Wizer's own `Wizer::run` (its `wasmtime` feature), without that feature:
 /// the feature also turns on wasmtime's on-disk cache, threads and GC, which
-/// this one snapshot needs none of. Adapted from wasmtime-wizer 49.0.6
+/// this one snapshot needs none of. Adapted from wasmtime-wizer 51.0.1
 /// (`src/wasmtime.rs`, Apache-2.0 WITH LLVM-exception).
 async fn snapshot(
     wizer: &wasmtime_wizer::Wizer,

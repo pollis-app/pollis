@@ -146,10 +146,13 @@
     "openLabel": "Fungua {{url}}"
   },
   "forwarded": {
-    "badge": "Discord",
-    "badgeTerminal": "[discord]",
-    "via": "Imesambazwa kutoka Discord na {{bot}} · {{time}}",
-    "handle": "@{{username}} kwenye Discord"
+    "badge": "{{source}}",
+    "badgeTerminal": "[{{tag}}]",
+    "via": "Imesambazwa kutoka {{source}} na {{bot}} · {{time}}",
+    "handle": "@{{username}} kwenye {{source}}",
+    "importedVia": "Imeletwa kutoka {{source}} na {{bot}} · {{time}}",
+    "reactionsLabel": "Miitikio kwenye ujumbe asili",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "Inapakia onyesho la kukagua…",

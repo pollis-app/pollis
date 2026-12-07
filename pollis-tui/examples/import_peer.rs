@@ -1,4 +1,7 @@
-//! Dev-DS check for the structure import: Discord (#1180) and Slack (#1179).
+//! Dev-DS check for the import: Discord (#1180), Slack (#1179), Telegram (#2416)
+//! and Matrix (#2417). For a source that imports history, every channel's
+//! history is posted through `import_channel_history` after each structure
+//! run: the second pass must post nothing.
 //!
 //! Signs up (or signs in) `<email>` on the DS named by `POLLIS_DELIVERY_URL`
 //! (the dev DS — it fixes the OTP), imports `<export>` with the same
@@ -30,7 +33,7 @@ use pollis_core::state::AppState;
 /// The dev DS's fixed OTP (`DEV_OTP`); override with `POLLIS_DEV_OTP`.
 const DEFAULT_OTP: &str = "000000";
 
-const USAGE: &str = "usage: import_peer <discord|slack> <email> <export> [--invite-by-email] | import_peer signup <email>";
+const USAGE: &str = "usage: import_peer <discord|slack|telegram|matrix> <email> <export> [--invite-by-email] | import_peer signup <email>";
 
 #[tokio::main(flavor = "multi_thread")]
 async fn main() -> Result<()> {
@@ -58,6 +61,8 @@ async fn main() -> Result<()> {
     let source = match mode {
         "discord" => SourceKind::Discord,
         "slack" => SourceKind::Slack,
+        "telegram" => SourceKind::Telegram,
+        "matrix" => SourceKind::Matrix,
         _ => bail!("{USAGE}"),
     };
     let path = args.get(2).context(USAGE)?;
@@ -90,6 +95,10 @@ async fn main() -> Result<()> {
     let target = preview.target.as_ref().map(|t| t.group_id.clone()).or(Some(import::TARGET_NEW.to_string()));
     let first = import::import_apply(source, path.clone(), me.id.clone(), target, options.clone(), &state).await?;
     report("FIRST", &first);
+    let text_channels: Vec<String> =
+        preview.plan.channels.iter().filter(|c| c.kind.as_str() == "text").map(|c| c.source_id.clone()).collect();
+    let posted = post_history(source, &path, &me.id, &first.group_id, &text_channels, &state).await?;
+    println!("FIRST HISTORY +{} posted, {} already", posted.0, posted.1);
 
     let again = import::import_preview(source, path.clone(), me.id.clone(), None, None, &state).await?;
     let Some(t) = again.target.clone() else {
@@ -105,6 +114,11 @@ async fn main() -> Result<()> {
     }
     if second.email_invites.iter().any(|i| i.outcome == EmailInviteOutcome::Invited) {
         bail!("the second run invited someone again");
+    }
+    let again_posted = post_history(source, &path, &me.id, &first.group_id, &text_channels, &state).await?;
+    println!("SECOND HISTORY +{} posted, {} already", again_posted.0, again_posted.1);
+    if again_posted.0 > 0 {
+        bail!("the second run posted {} message(s) again", again_posted.0);
     }
 
     // Read the group back from the DS.
@@ -151,6 +165,55 @@ async fn main() -> Result<()> {
     println!("GROUP_ID={}", g.id);
     println!("DONE");
     Ok(())
+}
+
+/// Post every planned channel's history, batch by batch, as the import page does:
+/// `(posted, already posted)`. Nothing for a source whose history is not imported.
+async fn post_history(
+    source: SourceKind,
+    path: &str,
+    user_id: &str,
+    group_id: &str,
+    channels: &[String],
+    state: &std::sync::Arc<AppState>,
+) -> Result<(u64, u64)> {
+    let (mut posted, mut already) = (0u64, 0u64);
+    if !source.imports_history() {
+        return Ok((posted, already));
+    }
+    for channel in channels {
+        loop {
+            let b = import::import_channel_history(
+                source,
+                path.to_string(),
+                user_id.to_string(),
+                group_id.to_string(),
+                channel.clone(),
+                Some(100),
+                None,
+                state,
+            )
+            .await?;
+            posted += u64::from(b.posted);
+            already += u64::from(b.already_posted);
+            if let Some(f) = b.failures.iter().find(|f| f.kind == "message") {
+                bail!("#{}: {} failed: {}", b.channel_name, f.name, f.error);
+            }
+            if b.done {
+                println!(
+                    "HISTORY #{}: {}/{} handled, {} pinned, {} files, {} missing",
+                    b.channel_name,
+                    b.handled,
+                    b.total,
+                    b.pinned,
+                    b.files_uploaded,
+                    b.files_missing.len()
+                );
+                break;
+            }
+        }
+    }
+    Ok((posted, already))
 }
 
 fn report(label: &str, r: &import::ImportResult) {
