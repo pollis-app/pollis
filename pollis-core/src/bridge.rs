@@ -545,7 +545,6 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
     };
 
     match cmd.as_str() {
-        "version" => ok(env!("CARGO_PKG_VERSION")),
         "get_diagnostics" => {
             let app_version: Option<String> = arg_opt(&args, "appVersion")?;
             ok(crate::commands::diagnostics::get_diagnostics(app_version))
