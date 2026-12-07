@@ -22,6 +22,46 @@
   --c-border-strong: #3f3f46;
   --nav-h: 3.5rem;
   --mono: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, monospace;
+  /* An accent FILL (a step number, a badge): always the bright amber, with a
+     dark glyph on it, in both grounds. Text in the accent uses --c-accent. */
+  --c-accent-fill: #fdba74;
+  --c-on-accent: #0f1117;
+}
+
+/* ── Light ground, opt-in per page ───────────────────────────── */
+/* The site is dark. A page that has been checked on a light ground opts in
+   with <html class="theme-auto"> and then follows the reader's system
+   setting. Same recipe as design/theme.ts on a light ground: the accent
+   darkened until it reads at 4.5:1 as text, surfaces stepping toward black. */
+:root.theme-auto {
+  color-scheme: dark light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root.theme-auto {
+    --c-bg: #ffffff;
+    --c-surface: #f5f5f4;
+    --c-surface-raised: #e7e5e4;
+    --c-text: #18181b;
+    --c-text-body: #3f3f46;
+    --c-text-muted: #57534e;
+    --c-accent: #b45309;
+    --c-accent-hover: #92400e;
+    --c-border: #e7e5e4;
+    --c-border-strong: #d6d3d1;
+  }
+
+  /* The wordmark file is drawn in the bright amber, which washes out on white:
+     paint it in the readable accent through the file as a mask instead. */
+  :root.theme-auto .site-nav-brand {
+    background-color: var(--c-accent);
+    -webkit-mask: url("wordmark.svg") left center / contain no-repeat;
+    mask: url("wordmark.svg") left center / contain no-repeat;
+  }
+
+  :root.theme-auto .site-nav-brand img {
+    opacity: 0;
+  }
 }
 
 /* The document scrolls, not <body>: a height-locked body with overflow made
@@ -619,7 +659,10 @@ a.download-card:hover {
   margin: 0 auto 1.75rem;
 }
 
-/* ── Download verification disclosure ───────────────────────── */
+/* ── Disclosures ─────────────────────────────────────────────── */
+/* One <details> look: the download verification on the home page and the
+   collapsed reference sections of document pages (.doc-disclosure, laid out
+   in doc-page.css) share the summary row and its chevron. */
 .verify-disclosure {
   max-width: 600px;
   margin: 2.5rem auto 0;
@@ -628,7 +671,8 @@ a.download-card:hover {
   background: var(--c-surface);
 }
 
-.verify-disclosure > summary {
+.verify-disclosure > summary,
+.doc-disclosure > summary {
   cursor: pointer;
   list-style: none;
   display: flex;
@@ -640,11 +684,13 @@ a.download-card:hover {
   font-size: 0.95rem;
 }
 
-.verify-disclosure > summary::-webkit-details-marker {
+.verify-disclosure > summary::-webkit-details-marker,
+.doc-disclosure > summary::-webkit-details-marker {
   display: none;
 }
 
-.verify-disclosure > summary::before {
+.verify-disclosure > summary::before,
+.doc-disclosure > summary::before {
   content: "";
   width: 0.45rem;
   height: 0.45rem;
@@ -655,7 +701,8 @@ a.download-card:hover {
   flex-shrink: 0;
 }
 
-.verify-disclosure[open] > summary::before {
+.verify-disclosure[open] > summary::before,
+.doc-disclosure[open] > summary::before {
   transform: rotate(45deg);
 }
 

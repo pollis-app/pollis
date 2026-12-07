@@ -793,7 +793,7 @@
       "asserted_in": [
         { "file": "docs/bots/app-reference.md", "pattern": "Wall-clock deadline \\| {value} s \\|" },
         { "file": "docs/bots/developer-guide.md", "pattern": "Per-job limits: {value} seconds" },
-        { "file": "website/bots-developers.html", "pattern": "Every job starts fresh, within {value} seconds" }
+        { "file": "website/bots.html", "pattern": "Every job starts fresh, within {value} seconds" }
       ]
     },
 
@@ -804,7 +804,7 @@
       "asserted_in": [
         { "file": "docs/bots/app-reference.md", "pattern": "Linear memory \\| {value} MiB \\|" },
         { "file": "docs/bots/developer-guide.md", "pattern": "seconds, {value} MiB of memory" },
-        { "file": "website/bots-developers.html", "pattern": "seconds and {value} MiB, and nothing it queued" }
+        { "file": "website/bots.html", "pattern": "seconds and {value} MiB, and nothing it queued" }
       ]
     },
 
@@ -903,7 +903,7 @@
       "asserted_in": [
         { "file": "docs/bots/alerts-webhook.md", "pattern": "Request body \\| {value} KiB \\|" },
         { "file": "docs/bots/alerts-webhook.md", "pattern": "The body is over {value} KiB" },
-        { "file": "website/bots-developers.html", "pattern": "Body over {value} KiB" }
+        { "file": "website/bots.html", "pattern": "Body over {value} KiB" }
       ]
     },
 
@@ -912,7 +912,7 @@
       "unit": "seconds",
       "asserted_in": [
         { "file": "docs/bots/alerts-webhook.md", "pattern": "The job took over {value} seconds" },
-        { "file": "website/bots-developers.html", "pattern": "The job took over {value} seconds" }
+        { "file": "website/bots.html", "pattern": "The job took over {value} seconds" }
       ]
     },
 
@@ -923,8 +923,8 @@
       "asserted_in": [
         { "file": "docs/bots/alerts-webhook.md", "pattern": "the message, up to {value} characters" },
         { "file": "docs/bots/alerts-webhook.md", "pattern": "Text per post \\| {value} characters \\|" },
-        { "file": "website/bots-developers.html", "pattern": "text: up to {value} characters" },
-        { "file": "website/bots-developers.html", "pattern": "Empty text, or over {value} characters" }
+        { "file": "website/bots.html", "pattern": "text: up to {value} characters" },
+        { "file": "website/bots.html", "pattern": "Empty text, or over {value} characters" }
       ]
     },
 
@@ -934,7 +934,7 @@
       "asserted_in": [
         { "file": "docs/bots/alerts-webhook.md", "pattern": "a burst of {value} calls, refilled" },
         { "file": "docs/bots/alerts-webhook.md", "pattern": "burst {value}, then" },
-        { "file": "website/bots-developers.html", "pattern": "a burst of {value}, refilled" }
+        { "file": "website/bots.html", "pattern": "a burst of {value}, refilled" }
       ]
     },
 
@@ -944,7 +944,7 @@
       "asserted_in": [
         { "file": "docs/bots/alerts-webhook.md", "pattern": "refilled at {value} calls a minute" },
         { "file": "docs/bots/alerts-webhook.md", "pattern": "then {value} a minute \\(configurable\\)" },
-        { "file": "website/bots-developers.html", "pattern": "refilled at {value} a minute" }
+        { "file": "website/bots.html", "pattern": "refilled at {value} a minute" }
       ]
     },
 

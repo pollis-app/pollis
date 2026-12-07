@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "description": "The Pollis command line for App developers: `npx pollis app new my-bot`. Runs @pollis-inc/cli.",
   "license": "MIT",
-  "homepage": "https://pollis.com/bots-developers.html",
+  "homepage": "https://pollis.com/bots#build",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pollis-app/pollis.git",
