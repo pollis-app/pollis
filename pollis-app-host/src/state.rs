@@ -547,6 +547,8 @@ fn to_origin(op: &str, o: wit::Origin) -> Result<pollis_app_manifest::MessageOri
         sent_at: ms("sent-at", o.sent_at)?,
         edited_at: o.edited_at.map(|e| ms("edited-at", e)).transpose()?,
         reply_to: o.reply_to,
+        thread_parent: None,
+        reactions: Vec::new(),
     };
     origin
         .validate()

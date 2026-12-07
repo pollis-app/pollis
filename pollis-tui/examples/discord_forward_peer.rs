@@ -88,6 +88,8 @@ fn origin(
         sent_at,
         edited_at: None,
         reply_to: None,
+        thread_parent: None,
+        reactions: Vec::new(),
     }
 }
 

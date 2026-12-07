@@ -202,6 +202,7 @@ fn note(n: &Note, source: &str) -> String {
         Note::PrivateChannels { count } => format!("{count} channel(s) were private on {source}. Every member of a Pollis group can see every channel."),
         Note::RolesCollapsed { discarded } => format!("{discarded} role(s) have no Pollis equivalent and are dropped; their holders join as members."),
         Note::HistoryNotImported { messages } => format!("Structure only: {messages} message(s) stay on {source}."),
+        Note::HistoryImportable { messages, files, bytes } => format!("History: {messages} message(s) and {files} file(s) ({bytes} bytes) can be imported as unclaimed messages once the channels exist. Members who join later see them only if history is copied to them."),
     }
 }
 

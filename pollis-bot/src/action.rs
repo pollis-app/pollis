@@ -282,6 +282,8 @@ mod tests {
             sent_at: 0,
             edited_at: None,
             reply_to: None,
+            thread_parent: None,
+            reactions: Vec::new(),
         };
         let forward = |channel: &str, origin: &MessageOrigin| Action::Forward {
             channel: channel.into(),

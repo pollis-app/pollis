@@ -387,6 +387,9 @@ pub enum Note {
     RolesCollapsed { discarded: u64 },
     /// Message history stays on the source platform.
     HistoryNotImported { messages: u64 },
+    /// Message history can follow the structure (Slack, #1179): this many
+    /// messages and files, posted as unclaimed messages.
+    HistoryImportable { messages: u64, files: u64, bytes: u64 },
 }
 
 /// Build the plan. Reads the filesystem only to check that images are present.
@@ -603,7 +606,13 @@ pub fn plan(export: &Export, options: &ImportOptions) -> ImportPlan {
     if discarded > 0 {
         notes.push(Note::RolesCollapsed { discarded });
     }
-    if totals.messages > 0 {
+    if totals.messages > 0 && source == SourceKind::Slack {
+        notes.push(Note::HistoryImportable {
+            messages: totals.messages,
+            files: totals.media_files,
+            bytes: totals.media_bytes,
+        });
+    } else if totals.messages > 0 {
         notes.push(Note::HistoryNotImported { messages: totals.messages });
     }
 

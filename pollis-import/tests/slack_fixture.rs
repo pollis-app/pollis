@@ -202,7 +202,7 @@ fn user_groups_are_reported_never_imported() {
 }
 
 #[test]
-fn history_is_measured_and_left_behind() {
+fn history_is_measured_for_the_dry_run() {
     let p = plan(&northwind(), &ImportOptions::default());
     let general = p.channels.iter().find(|c| c.name == "general").unwrap();
     // Three things people wrote (one with a file) and a reply; the join and
@@ -212,7 +212,39 @@ fn history_is_measured_and_left_behind() {
     assert_eq!(general.history.replies, 1);
     assert_eq!(general.history.pinned, 1);
     assert_eq!(general.history.media.files, 1);
-    assert!(p.notes.contains(&Note::HistoryNotImported { messages: 10 }));
+    assert!(p.notes.contains(&Note::HistoryImportable { messages: 10, files: 1, bytes: 48213 }));
+}
+
+#[test]
+fn messages_keep_their_text_thread_edit_files_and_authors_for_the_history_import() {
+    let export = northwind();
+    let general = export.channels.iter().find(|c| c.name == "general").unwrap();
+    let welcome = general.messages.iter().find(|m| m.id == "1704704400.000200").unwrap();
+    assert_eq!(welcome.content, "Welcome everyone :party-parrot: offsite details soon");
+    assert!(welcome.pinned);
+    let reactions: Vec<_> = welcome.reactions.iter().map(|r| (r.emoji.as_str(), r.count)).collect();
+    assert_eq!(reactions, [("shipit", 3), ("tada", 1)]);
+    let agenda = general.messages.iter().find(|m| m.id == "1704708000.000300").unwrap();
+    assert_eq!(agenda.attachments.len(), 1);
+    assert_eq!(agenda.attachments[0].file_name, "agenda.pdf");
+    assert!(matches!(&agenda.attachments[0].media, Media::Remote(u) if u.starts_with("https://files.slack.com/")));
+    let reply = general.messages.iter().find(|m| m.id == "1704711600.000400").unwrap();
+    assert_eq!(reply.reply_to.as_deref(), Some("1704708000.000300"));
+    // A notice keeps no text.
+    let join = general.messages.iter().find(|m| m.id == "1704700800.000100").unwrap();
+    assert!(join.content.is_empty());
+
+    let design = export.channels.iter().find(|c| c.name == "design").unwrap();
+    let edited = design.messages.iter().find(|m| m.id == "1706785200.000200").unwrap();
+    assert_eq!(edited.edited_at.as_deref(), Some("1706785300.000000"));
+
+    // A bot that posts without a user is known by its name.
+    let bot = export.channels.iter().flat_map(|c| &c.messages).find(|m| m.id == "1704791000.000200").unwrap();
+    assert_eq!(bot.author_id, "B01GH");
+    let person = &export.people["B01GH"];
+    assert!(person.is_bot);
+    assert_eq!(person.display_name(), "github");
+    assert_eq!(bot.content, "PR #12 merged");
 }
 
 #[test]
