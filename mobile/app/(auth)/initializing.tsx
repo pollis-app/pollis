@@ -10,10 +10,9 @@ import { DotField } from "../../components/auth/DotField";
 import { ProgressBar } from "../../components/auth/ProgressBar";
 import { StepRow, type StepState } from "../../components/auth/StepRow";
 import { semantic, type as ty } from "../../theme/tokens";
-import { useQuery } from "@tanstack/react-query";
 import { useInitializeIdentity } from "../../hooks/queries/useAuth";
 import { afterSetupRoute } from "../../hooks/queries/useHistoryTransfer";
-import { invoke } from "../../lib/native";
+import { getBuildInfo } from "../../lib/buildInfo";
 import { appStore } from "../../stores/appStore";
 import { observer } from "mobx-react-lite";
 import { useThemeRerender } from "../../components/theme";
@@ -32,11 +31,7 @@ function Initializing() {
   const initIdentity = useInitializeIdentity();
   const [error, setError] = useState<string | null>(null);
 
-  const { data: coreVersion } = useQuery({
-    queryKey: ["core-version"],
-    queryFn: () => invoke<string>("version"),
-    staleTime: Infinity,
-  });
+  const appVersion = getBuildInfo().version;
 
   const ranRef = useState({ ran: false })[0];
   const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -157,7 +152,7 @@ function Initializing() {
           paddingVertical: 8,
         }}
       >
-        <Text style={ty.meta}>{coreVersion ? `v${coreVersion}` : ""}</Text>
+        <Text style={ty.meta}>{appVersion ? `v${appVersion}` : ""}</Text>
         <Button
           testID="btn-continue"
           variant="subtle"
