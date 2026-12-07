@@ -644,20 +644,13 @@ async fn stored_state(state: &Arc<AppState>, id: &str) -> Result<Option<Option<S
 async fn kv_get(state: &Arc<AppState>, key: &str) -> Result<Option<String>> {
     let guard = state.local_db.lock().await;
     let db = guard.as_ref().ok_or(Error::User(crate::error::UserError::NotSignedIn))?;
-    Ok(db
-        .conn()
-        .query_row("SELECT value FROM kv WHERE key = ?1", rusqlite::params![key], |r| r.get(0))
-        .optional()?)
+    crate::db::local::kv_get(db.conn(), key)
 }
 
 async fn kv_set(state: &Arc<AppState>, key: &str, value: &str) -> Result<()> {
     let guard = state.local_db.lock().await;
     let db = guard.as_ref().ok_or(Error::User(crate::error::UserError::NotSignedIn))?;
-    db.conn().execute(
-        "INSERT INTO kv (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2",
-        rusqlite::params![key, value],
-    )?;
-    Ok(())
+    crate::db::local::kv_set(db.conn(), key, value)
 }
 
 /// The last export read, kept while the history import walks it batch by batch:
