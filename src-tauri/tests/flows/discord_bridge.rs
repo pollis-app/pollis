@@ -141,9 +141,9 @@ async fn asleep(host: &BotHostClient, handler: Arc<dyn Handler>) -> Installation
     Installation::new(core, handler)
 }
 
-/// Make the next job run one pull slot it has never run: move the schedule cursor back `n`
-/// periods (n = 1, 2, 3 on successive calls), so the oldest due slot is new. A slot that
-/// already ran answers "won again" with the same message ids, so it never posts twice.
+/// Make the next job run a pull: move the schedule cursor back `n` periods, so the job runs
+/// the slot the cursor is at again (a slot that already ran is claimed again, and re-run
+/// against the App's state as it is now) and, for n > 1, older slots it has never run.
 async fn due_pull(host: &BotHostClient, bot: &str, n: u64) {
     bots::start_unattended(&host.state, bot).await.expect("open");
     let seeded = bots::schedule_cursor(&host.state, "pull").await.unwrap().expect("schedule seeded");
@@ -210,6 +210,13 @@ async fn a_discord_server_is_linked_by_its_admin_backfilled_and_forwarded_with_u
     let url = session["authorizeUrl"].as_str().unwrap().to_string();
     assert!(url.starts_with("https://discord.com/oauth2/authorize?"), "{url}");
     let state = url::Url::parse(&url).unwrap().query_pairs().find(|(k, _)| k == "state").unwrap().1.into_owned();
+
+    // A pull runs before anything is linked, as a host that wakes on its schedule between
+    // the command and the link does: it commits the App's cursors with nothing forwarded.
+    // The next pull re-runs that slot, so it forwards under a slot whose state is already
+    // committed, and a later slot forwards from the same cursors again (#2432).
+    due_pull(&host, &bot, 1).await;
+    job.run_job(JobInput::Wake).await.expect("pull before the link");
 
     // Before Discord's step the preview is pending.
     let preview = alice.invoke_json("discord_bridge_preview", json!({ "groupId": group })).await;
@@ -288,12 +295,16 @@ async fn a_discord_server_is_linked_by_its_admin_backfilled_and_forwarded_with_u
     // Nothing from the other Discord server, linked to no one here, ever arrives.
     assert!(!texts.iter().any(|t| t.contains("other place")), "{texts:?}");
 
-    // 7. A second pull posts nothing twice.
+    // 7. A second pull posts nothing twice, though it forwards the same messages again:
+    // a forward's id comes from the Discord message, so the repeat is the same message.
     due_pull(&host, &bot, 2).await;
     job.run_job(JobInput::Wake).await.expect("second pull");
     alice.poll().await;
     let again = alice.fetch_channel_messages(&forwarded_general).await;
-    assert_eq!(again.iter().filter(|m| m["content"] == "live from discord").count(), 1);
+    let live: Vec<&serde_json::Value> = again.iter().filter(|m| m["content"] == "live from discord").collect();
+    assert_eq!(live.len(), 1, "{live:?}");
+    let forwarded_again = again.iter().filter(|m| !m["origin"].is_null()).count();
+    assert_eq!(forwarded_again, forwarded.len(), "{again:?}");
     // #announcements got nothing older than the backfill point (its three are older).
     let news_msgs = alice.fetch_channel_messages(&news).await;
     assert!(news_msgs.iter().all(|m| m["origin"].is_null()), "{news_msgs:?}");

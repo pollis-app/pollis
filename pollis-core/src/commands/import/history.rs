@@ -367,18 +367,11 @@ pub(crate) fn derived_message_id(
     source_id: &str,
     sent_at_ms: u64,
 ) -> String {
-    let mut h = Sha256::new();
-    h.update(b"pollis-import-history-v1");
-    for part in [origin_source, group_id, conversation_id, source_id] {
-        h.update((part.len() as u64).to_be_bytes());
-        h.update(part.as_bytes());
-    }
-    let digest = h.finalize();
-    let mut random = [0u8; 16];
-    random[6..].copy_from_slice(&digest[..10]);
-    // A ULID's time is 48 bits; anything beyond it is not a real time.
-    let ms = sent_at_ms.min((1 << 48) - 1);
-    ulid::Ulid::from_parts(ms, u128::from_be_bytes(random)).to_string()
+    crate::commands::messages::derived_message_id(
+        b"pollis-import-history-v1",
+        &[origin_source, group_id, conversation_id, source_id],
+        sent_at_ms,
+    )
 }
 
 /// The author id an origin carries when the export's is not one the source

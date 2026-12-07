@@ -26,6 +26,11 @@
 //! DS refusing an action as outside the approved grant (#2394) is final, not
 //! transient: it is a refusal like the runtime's own, reported and never
 //! retried, so it cannot hold up the messages behind it.
+//!
+//! A forwarded message's id is derived from its source message instead
+//! (`forwarded_message_id`, #2432): an App may forward the same source message
+//! from two triggers (a schedule slot re-run after its state was committed sees
+//! the App's state at a later point), and it must still post once.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -413,7 +418,18 @@ impl Installation {
             };
             match checked {
                 Ok(checked) => {
-                    let message_id = action_message_id(self.id(), trigger, index);
+                    let message_id = match &checked {
+                        // #2432: a forward's id comes from its source message, so the same
+                        // message forwarded under another trigger is the same message.
+                        CheckedAction::Forward { channel_id, origin, .. } => {
+                            pollis_core::commands::messages::forwarded_message_id(
+                                self.core.bot_user_id(),
+                                channel_id,
+                                origin,
+                            )
+                        }
+                        _ => action_message_id(self.id(), trigger, index),
+                    };
                     match self.core.act(&checked, &message_id).await.map_err(JobError::Post)? {
                         Ok(()) => posted += 1,
                         Err(ServerRefusal(why)) => {
