@@ -149,7 +149,15 @@
     "badge": "Discord",
     "badgeTerminal": "[discord]",
     "via": "Forwarded from Discord by {{bot}} · {{time}}",
-    "handle": "@{{username}} on Discord"
+    "handle": "@{{username}} on Discord",
+    "slack": {
+      "badge": "Slack",
+      "badgeTerminal": "[slack]",
+      "via": "Imported from Slack by {{bot}} · {{time}}",
+      "handle": "@{{username}} on Slack"
+    },
+    "reactionsLabel": "Reactions on the original message",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "Loading preview…",
