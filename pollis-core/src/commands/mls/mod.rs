@@ -222,7 +222,7 @@ mod merge_site_tests {
         );
 
         // And the allowlist must not rot: every entry has to still exist, or a
-        // deleted site would leave a permanent licence behind.
+        // deleted site would leave a permanent license behind.
         for (f, fun) in ALLOWED {
             let path = src_root.join(f);
             let src = std::fs::read_to_string(&path)
@@ -236,7 +236,7 @@ mod merge_site_tests {
             assert!(
                 found,
                 "allowlist entry ({f}, {fun}) no longer merges a pending commit — drop it rather \
-                 than leaving a standing licence"
+                 than leaving a standing license"
             );
         }
     }

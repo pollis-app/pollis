@@ -607,7 +607,7 @@
     },
     "readme/LICENSE": {
       "kind": "readme",
-      "about": "Licence",
+      "about": "License",
       "source": "LICENSE.md",
       "checked_by": []
     },
@@ -912,7 +912,7 @@
     },
     "website/open-source": {
       "kind": "website-page",
-      "about": "Open-source inventory: each product's SBOM and licence summary (#1832)",
+      "about": "Open-source inventory: each product's SBOM and license summary (#1832)",
       "source": "website/open-source.html",
       "rendered": [
         "website/open-source.js"

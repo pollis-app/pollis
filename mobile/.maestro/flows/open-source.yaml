@@ -6,7 +6,7 @@ tags:
 #
 # Account → Open source licenses lists every third-party package this build ships
 # (generated from the lockfiles by metro.config.js when the bundle was built),
-# the filter narrows it, and a package opens the licence text it ships. uniffi
+# the filter narrows it, and a package opens the license text it ships. uniffi
 # is in every build (the Rust bridge) and is MPL-2.0, so it proves the Rust half
 # of the list reached the bundle, not only the npm half.
 
@@ -57,7 +57,7 @@ tags:
     text: "Packages shown: [0-9]+ of [0-9]{3,}"
 - takeScreenshot: open-source-02-filtered
 
-# --- the package opens its licence text ---
+# --- the package opens its license text ---
 - tapOn:
     id: "row-open-source-uniffi"
 - assertVisible:
@@ -67,7 +67,7 @@ tags:
       id: "text-open-source-license"
       text: ".*MPL-2.0"
     timeout: 5000
-# Not on an iPhone: the licence is one text about twelve screens tall there, and
+# Not on an iPhone: the license is one text about twelve screens tall there, and
 # the iOS accessibility snapshot Maestro reads leaves an element that size out,
 # so nothing can match it. The screenshot below still shows the text.
 - runFlow:

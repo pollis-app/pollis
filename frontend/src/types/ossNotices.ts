@@ -5,7 +5,7 @@ export interface OssNoticePackage {
   version: string;
   ecosystem: "cargo" | "npm";
   license: string;
-  // Indexes into OssNotices.texts (identical licence texts are stored once).
+  // Indexes into OssNotices.texts (identical license texts are stored once).
   texts: number[];
 }
 

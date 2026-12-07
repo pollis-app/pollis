@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { OssNotices, OssNoticePackage } from "../types/ossNotices";
 
-// The notices are ~1 MB, so they load as their own chunk when a licences page
+// The notices are ~1 MB, so they load as their own chunk when a licenses page
 // opens, never with the app (#1832).
 let pending: Promise<OssNotices | null> | null = null;
 

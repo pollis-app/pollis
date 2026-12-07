@@ -7,9 +7,9 @@ import { TextInput } from "../components/ui/TextInput";
 import { ossPackageId, useOssNotices } from "../hooks/useOssNotices";
 import type { OssNoticePackage } from "../types/ossNotices";
 
-/// Every third-party package this build ships, with its licence (#1832). The
+/// Every third-party package this build ships, with its license (#1832). The
 /// list is generated from the lockfiles at build time; selecting a package opens
-/// the licence text it ships.
+/// the license text it ships.
 export const OpenSourcePage: React.FC = () => {
   const { t } = useTranslation("settings");
   const navigate = useNavigate();

@@ -133,7 +133,7 @@ export const Sidebar: React.FC<SidebarProps> = observer(({ isOpen, onToggle }) =
     { id: "shortcuts", label: t("sidebar.keyBindings"), icon: <Keyboard {...iconProps} />, to: "/shortcuts" as const, isActive: pathname === "/shortcuts" },
     { id: "update", label: t("sidebar.softwareUpdate"), icon: <Download {...iconProps} />, to: "/update" as const, isActive: pathname === "/update" },
   ];
-  // Diagnostics and the open source licences have no sidebar row but are settings pages.
+  // Diagnostics and the open source licenses have no sidebar row but are settings pages.
   const isOnAnySettings =
     isOnSettingsHub ||
     pathname === "/diagnostics" ||

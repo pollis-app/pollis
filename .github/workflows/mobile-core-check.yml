@@ -549,12 +549,12 @@ jobs:
           if [ ! -x "$SDKMGR" ]; then
             SDKMGR="$(command -v sdkmanager)"
           fi
-          # `sdkmanager --licenses` stops reading stdin once every licence is
+          # `sdkmanager --licenses` stops reading stdin once every license is
           # accepted and exits 0; a bare `yes | sdkmanager` then dies with EPIPE
           # on the *successful* path and `pipefail` promotes that to a step
           # failure. Wrapping only `yes` in `{ ... || true; }` discards yes's
           # exit status while leaving sdkmanager's as the pipe's status, so a
-          # genuine licence failure still fails the step.
+          # genuine license failure still fails the step.
           { yes || true; } | "$SDKMGR" --licenses >/dev/null
           # compileSdk/targetSdk 36 + build-tools 36.0.0 are the Expo SDK 55 /
           # RN 0.83 defaults (expo-modules-core ProjectConfiguration.kt); NDK

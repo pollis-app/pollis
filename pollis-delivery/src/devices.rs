@@ -312,7 +312,7 @@ where
 ///   * a user's own second device — `claimer == target`.
 ///
 /// The block check stays underneath it: being in a roster with someone you have
-/// since blocked is not a licence to drain their pool.
+/// since blocked is not a license to drain their pool.
 ///
 /// An inviter can still claim, but visibly and rate-limited; last-resort packages (#1571) do the rest.
 async fn may_claim_from(

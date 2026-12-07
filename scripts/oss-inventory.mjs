@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
  * oss-inventory.mjs — what open source each Pollis product ships, and under
- * which licences (#1832).
+ * which licenses (#1832).
  *
  * One generator for all four products, so a customer gets the same two
  * documents for each, built the same way:
  *
  *   SBOM     CycloneDX 1.6 JSON: every third-party Rust crate and npm package
- *            in the product, with licence, purl, hash (crates) and the
+ *            in the product, with license, purl, hash (crates) and the
  *            dependency edges between them.
  *   notices  The attribution data the apps render on their "Open source
- *            licenses" page: name, version, licence and the licence text each
+ *            licenses" page: name, version, license and the license text each
  *            package ships.
  *
  * The scope is what reaches the product, not the whole repo:
@@ -23,7 +23,7 @@
  *         the installed tree (which `--frozen-lockfile` pins to pnpm-lock).
  * What it cannot see is C/C++ vendored inside -sys crates and the native
  * libraries React Native and Expo modules pull in through CocoaPods / Gradle;
- * those are covered by the licence of the crate or package that vendors them.
+ * those are covered by the license of the crate or package that vendors them.
  *
  * Modes:
  *   node scripts/oss-inventory.mjs <product> [--version V] [--sbom F] [--notices F]
@@ -34,7 +34,7 @@
  *        them to cdn.pollis.com/releases/oss/<product>/<version>/). --root DIR
  *        describes the checkout at DIR instead of this one.
  *   node scripts/oss-inventory.mjs check-licenses
- *        JS licence gate: every npm package any product ships carries a licence
+ *        JS license gate: every npm package any product ships carries a license
  *        on the allow-list (deny.toml's, plus supply-chain/js-licenses.json).
  *        Rust is gated by `cargo deny check licenses`.
  */
@@ -45,10 +45,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSyn
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// TOOL: this checkout's licence data (supply-chain/, deny.toml).
+// TOOL: this checkout's license data (supply-chain/, deny.toml).
 // ROOT: the source tree being described (lockfiles, node_modules, git), which
 // `--root` points at another checkout to describe an older release with
-// today's licence data (.github/workflows/oss-evidence.yml).
+// today's license data (.github/workflows/oss-evidence.yml).
 const TOOL = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = resolve(process.argv.includes("--root") ? process.argv[process.argv.indexOf("--root") + 1] : TOOL);
 const SCRIPT_VERSION = "1";
@@ -142,8 +142,8 @@ function spdxIds(ast) {
   return (ast.or ?? ast.and).flatMap(spdxIds);
 }
 
-// The standard text of each licence in the expression, for a package that
-// ships no licence file (supply-chain/license-texts/README.md).
+// The standard text of each license in the expression, for a package that
+// ships no license file (supply-chain/license-texts/README.md).
 function fallbackTexts(c) {
   const ast = c.license ? parseSpdx(c.license) : null;
   const texts = [];
@@ -154,7 +154,7 @@ function fallbackTexts(c) {
     }
   }
   if (texts.length === 0) {
-    die(`${c.ecosystem}:${c.name}@${c.version} ships no licence file and "${c.license}" has no text in supply-chain/license-texts/`);
+    die(`${c.ecosystem}:${c.name}@${c.version} ships no license file and "${c.license}" has no text in supply-chain/license-texts/`);
   }
   return texts;
 }
@@ -164,7 +164,7 @@ function sortedBy(list, key) {
 }
 
 // ---------------------------------------------------------------------------
-// Licence files
+// License files
 // ---------------------------------------------------------------------------
 
 function licenseTexts(dir, extraFile) {
@@ -199,7 +199,7 @@ function licenseTexts(dir, extraFile) {
       add(join(dir, name));
     }
   }
-  // Crates with several licences sometimes keep them in LICENSES/ (REUSE layout).
+  // Crates with several licenses sometimes keep them in LICENSES/ (REUSE layout).
   for (const sub of ["LICENSES", "licenses"]) {
     const d = join(dir, sub);
     if (existsSync(d) && statSync(d).isDirectory()) {
@@ -212,7 +212,7 @@ function licenseTexts(dir, extraFile) {
 }
 
 // ---------------------------------------------------------------------------
-// Rust: cargo tree per target, joined to cargo metadata for licence + source
+// Rust: cargo tree per target, joined to cargo metadata for license + source
 // ---------------------------------------------------------------------------
 
 let cargoMetadataCache;
@@ -341,7 +341,7 @@ function findPackageDir(name, fromDir) {
   }
 }
 
-// npm's licence field has three historical shapes; normalise to one string.
+// npm's license field has three historical shapes; normalise to one string.
 function npmLicense(pkg) {
   const l = pkg.license ?? pkg.licenses;
   if (typeof l === "string") {
@@ -607,7 +607,7 @@ export function notices(inv) {
 }
 
 // ---------------------------------------------------------------------------
-// SPDX expressions + the JS licence gate
+// SPDX expressions + the JS license gate
 // ---------------------------------------------------------------------------
 
 // Returns an AST, or null when the string is not a valid SPDX expression.
@@ -716,7 +716,7 @@ function checkLicenses() {
       }
       const ast = expr ? parseSpdx(expr) : null;
       if (!ast) {
-        failures.push(`${productId}: ${c.name}@${c.version} has no valid SPDX licence ("${c.license ?? ""}") — add a reviewed entry to supply-chain/js-licenses.json "packages"`);
+        failures.push(`${productId}: ${c.name}@${c.version} has no valid SPDX license ("${c.license ?? ""}") — add a reviewed entry to supply-chain/js-licenses.json "packages"`);
         continue;
       }
       if (!spdxAllowed(ast, allowed)) {
@@ -734,9 +734,9 @@ function checkLicenses() {
     for (const f of unique) {
       console.error(`::error::${f}`);
     }
-    die(`${unique.length} licence problem(s)`);
+    die(`${unique.length} license problem(s)`);
   }
-  console.log(`JS licences OK: ${checked} package instances across ${Object.keys(PRODUCTS).filter((p) => PRODUCTS[p].js.length).join(", ")}`);
+  console.log(`JS licenses OK: ${checked} package instances across ${Object.keys(PRODUCTS).filter((p) => PRODUCTS[p].js.length).join(", ")}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -775,7 +775,7 @@ function main() {
     writeJson(noticesPath, notices(inv));
   }
   const missingTexts = inv.components.filter((c) => c.texts.length === 0).length;
-  console.error(`${PRODUCTS[mode].name}: ${inv.components.length} third-party packages (${missingTexts} ship no licence file)`);
+  console.error(`${PRODUCTS[mode].name}: ${inv.components.length} third-party packages (${missingTexts} ship no license file)`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

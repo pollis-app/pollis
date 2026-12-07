@@ -778,7 +778,7 @@ mod tests {
     fn an_unexplained_gap_holds_position() {
         assert_eq!(gap_recovery(7, None, None), GapRecovery::HoldPosition);
         // A hole declared somewhere else is a self-contradicting response, not a
-        // licence.
+        // license.
         assert_eq!(gap_recovery(7, Some(9), None), GapRecovery::HoldPosition);
         // A retention floor at or below us explains nothing: the commit we need
         // is not below the floor.

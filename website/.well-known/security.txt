@@ -29,7 +29,7 @@ Policy: https://github.com/pollis-app/pollis/security/policy
 # Pollis is SOURCE-AVAILABLE, not open source: it is licensed under the Pollis
 # License 1.0.0. Anyone may read, build and audit it and publish what they find
 # (its "Auditing" section); running it is free for individuals and informal
-# groups, and any organization needs a separate licence. See LICENSE.md.
+# groups, and any organization needs a separate license. See LICENSE.md.
 #
 # The transparency tooling and the independent verifier are at
 # https://github.com/pollis-app/pollis — `pollis-verify` checks our published

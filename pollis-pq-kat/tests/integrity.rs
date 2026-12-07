@@ -12,10 +12,10 @@ struct Manifest {
 struct Entry {
     file: String,
     sha256: String,
-    licence: String,
+    license: String,
 }
 
-/// Every vendored file matches `vectors/sources.json`, carries a licence, and
+/// Every vendored file matches `vectors/sources.json`, carries a license, and
 /// every file on disk is listed there.
 #[test]
 fn vendored_vectors_match_their_manifest() {
@@ -30,7 +30,7 @@ fn vendored_vectors_match_their_manifest() {
             "{} differs from sources.json (rerun vectors/refresh.mjs)",
             e.file
         );
-        assert!(["NIST-PD", "Apache-2.0", "BSD-3-Clause"].contains(&e.licence.as_str()), "{}: licence {}", e.file, e.licence);
+        assert!(["NIST-PD", "Apache-2.0", "BSD-3-Clause"].contains(&e.license.as_str()), "{}: license {}", e.file, e.license);
         listed.push(e.file.clone());
     }
     let mut on_disk = Vec::new();

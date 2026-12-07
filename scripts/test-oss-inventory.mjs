@@ -1,4 +1,4 @@
-// Unit tests for scripts/oss-inventory.mjs (#1832): the licence gate's SPDX
+// Unit tests for scripts/oss-inventory.mjs (#1832): the license gate's SPDX
 // logic and the npm walker on a pnpm-shaped tree.
 // Run: node --test scripts/test-oss-inventory.mjs
 
@@ -19,7 +19,7 @@ test("an OR needs one allowed branch, an AND needs all", () => {
   assert.equal(allowed("GPL-3.0-only"), false);
 });
 
-test("a WITH exception is allowed only as listed, never by its base licence", () => {
+test("a WITH exception is allowed only as listed, never by its base license", () => {
   assert.equal(allowed("Apache-2.0 WITH LLVM-exception"), true);
   assert.equal(allowed("MIT WITH LLVM-exception"), false);
 });
@@ -50,7 +50,7 @@ function pnpmTree() {
     }
     return dir;
   };
-  const a = pkg("a", "1.0.0", { license: "MIT", dependencies: { b: "^2" } }, { LICENSE: "a licence" });
+  const a = pkg("a", "1.0.0", { license: "MIT", dependencies: { b: "^2" } }, { LICENSE: "a license" });
   const b = pkg("b", "2.0.0", { license: { type: "ISC" } });
   pkg("devonly", "1.0.0", { license: "GPL-3.0-only" });
   // b sits next to a in a's .pnpm folder.
@@ -71,6 +71,6 @@ test("the npm walk follows runtime deps transitively and never dev deps", () => 
   assert.equal(byName.a.license, "MIT");
   assert.equal(byName.b.license, "ISC");
   assert.equal(byName.a.purl, "pkg:npm/a@1.0.0");
-  assert.deepEqual(byName.a.texts, ["a licence"]);
+  assert.deepEqual(byName.a.texts, ["a license"]);
   assert.ok(edges.has("a@1.0.0>b@2.0.0"));
 });
