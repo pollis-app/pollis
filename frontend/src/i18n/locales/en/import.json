@@ -2,7 +2,18 @@
   "sourceName": {
     "discord": "Discord",
     "slack": "Slack",
-    "telegram": "Telegram"
+    "telegram": "Telegram",
+    "matrix": "Matrix"
+  },
+  "matrix": {
+    "leadTitle": "Bring Matrix rooms over",
+    "lead": "Makes a Pollis group with a channel for each room, then brings its messages, replies, threads, pins and files as unclaimed messages. People join by invite.",
+    "howTo": "In Element, open each room's info, then Export chat: JSON, with attachments. Choose one export (the .zip or the .json), or a folder holding several, one per room. Pollis never needs your Matrix login.",
+    "sourceDetail": "Room exports from Element (.zip or .json)",
+    "chooseFile": "Choose a room export",
+    "chooseFolder": "Choose a folder of exports",
+    "fileFilter": "Element export",
+    "peopleLead": "Matrix shares no email addresses, so nobody is invited automatically. Share the group's invite link with these people, then make the marked ones admins once they join."
   },
   "telegram": {
     "leadTitle": "Bring a Telegram group over",
@@ -150,7 +161,11 @@
     "noteHistoryImportable_one": "{{count}} message can follow the channels as an unclaimed message, with {{size}} of files.",
     "noteHistoryImportable_other": "{{count}} messages can follow the channels as unclaimed messages, with {{size}} of files.",
     "noteHistoryImportableNoFiles_one": "{{count}} message can follow the channels as an unclaimed message.",
-    "noteHistoryImportableNoFiles_other": "{{count}} messages can follow the channels as unclaimed messages."
+    "noteHistoryImportableNoFiles_other": "{{count}} messages can follow the channels as unclaimed messages.",
+    "noteUndecryptable_one": "{{count}} message couldn't be decrypted by the device that made the export and is skipped.",
+    "noteUndecryptable_other": "{{count}} messages couldn't be decrypted by the device that made the export and are skipped.",
+    "noteFilesNotInExport_one": "{{count}} file isn't in the export (its size limit, or it was made without attachments). Its message names it instead.",
+    "noteFilesNotInExport_other": "{{count}} files aren't in the export (its size limit, or it was made without attachments). Their messages name them instead."
   },
   "result": {
     "doneTitle": "Imported into {{name}}",

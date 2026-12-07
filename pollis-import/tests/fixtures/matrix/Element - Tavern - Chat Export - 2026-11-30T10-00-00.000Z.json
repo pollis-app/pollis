@@ -1,0 +1,512 @@
+{
+  "room_name": "Tavern",
+  "room_creator": "Ash",
+  "topic": "Where the party gathers",
+  "export_date": "30 Nov 2026",
+  "exported_by": "Ash",
+  "messages": [
+    {
+      "type": "m.room.create",
+      "sender": "@ash:example.org",
+      "content": {
+        "room_version": "10",
+        "creator": "@ash:example.org"
+      },
+      "origin_server_ts": 1764000060000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern001-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org",
+      "state_key": ""
+    },
+    {
+      "type": "m.room.member",
+      "sender": "@ash:example.org",
+      "content": {
+        "membership": "join",
+        "displayname": "Ash"
+      },
+      "origin_server_ts": 1764000120000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern002-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org",
+      "state_key": "@ash:example.org"
+    },
+    {
+      "type": "m.room.member",
+      "sender": "@bo:matrix.org",
+      "content": {
+        "membership": "join",
+        "displayname": "Bo"
+      },
+      "origin_server_ts": 1764000180000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern003-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org",
+      "state_key": "@bo:matrix.org"
+    },
+    {
+      "type": "m.room.member",
+      "sender": "@carol:example.org",
+      "content": {
+        "membership": "join",
+        "displayname": "Carol"
+      },
+      "origin_server_ts": 1764000240000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern004-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org",
+      "state_key": "@carol:example.org"
+    },
+    {
+      "type": "m.room.join_rules",
+      "sender": "@ash:example.org",
+      "content": {
+        "join_rule": "invite"
+      },
+      "origin_server_ts": 1764000300000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern005-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org",
+      "state_key": ""
+    },
+    {
+      "type": "m.room.power_levels",
+      "sender": "@ash:example.org",
+      "content": {
+        "users": {
+          "@ash:example.org": 100,
+          "@bo:matrix.org": 50
+        },
+        "users_default": 0
+      },
+      "origin_server_ts": 1764000360000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern006-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org",
+      "state_key": ""
+    },
+    {
+      "type": "m.room.encryption",
+      "sender": "@ash:example.org",
+      "content": {
+        "algorithm": "m.megolm.v1.aes-sha2"
+      },
+      "origin_server_ts": 1764000420000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern007-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org",
+      "state_key": ""
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@ash:example.org",
+      "content": {
+        "msgtype": "m.text",
+        "body": "Welcome to the **tavern**, friends",
+        "format": "org.matrix.custom.html",
+        "formatted_body": "Welcome to the <strong>tavern</strong>, friends"
+      },
+      "origin_server_ts": 1764000480000,
+      "unsigned": {
+        "m.relations": {
+          "m.replace": {
+            "event_id": "$tavern030-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "origin_server_ts": 1764001800000,
+            "sender": "@ash:example.org"
+          }
+        }
+      },
+      "event_id": "$tavern008-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@bo:matrix.org",
+      "content": {
+        "msgtype": "m.text",
+        "body": "> <@ash:example.org> Welcome to the **tavern**, friends\n\nThanks Ash!",
+        "format": "org.matrix.custom.html",
+        "formatted_body": "<mx-reply><blockquote><a href=\"https://matrix.to/#/!tavern:example.org/$tavern008-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\">In reply to</a> <a href=\"https://matrix.to/#/@ash:example.org\">@ash:example.org</a><br>Welcome</blockquote></mx-reply>Thanks <a href=\"https://matrix.to/#/@ash:example.org\">Ash</a>!",
+        "m.relates_to": {
+          "m.in_reply_to": {
+            "event_id": "$tavern008-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        },
+        "m.mentions": {
+          "user_ids": [
+            "@ash:example.org"
+          ]
+        }
+      },
+      "origin_server_ts": 1764000540000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern009-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@carol:example.org",
+      "content": {
+        "msgtype": "m.emote",
+        "body": "waves at everyone"
+      },
+      "origin_server_ts": 1764000600000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern010-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.room.encrypted",
+      "sender": "@carol:example.org",
+      "content": {
+        "algorithm": "m.megolm.v1.aes-sha2",
+        "ciphertext": "AwgAEpABx",
+        "device_id": "CAROLDEV",
+        "sender_key": "k",
+        "session_id": "s"
+      },
+      "origin_server_ts": 1764000660000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern011-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@carol:example.org",
+      "content": {
+        "msgtype": "m.bad.encrypted",
+        "body": "** Unable to decrypt: DecryptionError: unknown session **"
+      },
+      "origin_server_ts": 1764000720000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern012-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@bo:matrix.org",
+      "content": {},
+      "origin_server_ts": 1764000780000,
+      "unsigned": {
+        "redacted_because": {
+          "type": "m.room.redaction",
+          "sender": "@bo:matrix.org",
+          "redacts": "$tavern013-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      "event_id": "$tavern013-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.room.redaction",
+      "sender": "@bo:matrix.org",
+      "content": {
+        "redacts": "$tavern013-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "origin_server_ts": 1764000840000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern014-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org",
+      "redacts": "$tavern013-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@bo:matrix.org",
+      "content": {
+        "msgtype": "m.text",
+        "body": "typo mesage"
+      },
+      "origin_server_ts": 1764000900000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern015-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@bo:matrix.org",
+      "content": {
+        "msgtype": "m.text",
+        "body": " * typo message",
+        "m.new_content": {
+          "msgtype": "m.text",
+          "body": "typo message"
+        },
+        "m.relates_to": {
+          "rel_type": "m.replace",
+          "event_id": "$tavern015-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      "origin_server_ts": 1764000960000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern016-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@carol:example.org",
+      "content": {
+        "msgtype": "m.text",
+        "body": " * hijacked",
+        "m.new_content": {
+          "msgtype": "m.text",
+          "body": "hijacked"
+        },
+        "m.relates_to": {
+          "rel_type": "m.replace",
+          "event_id": "$tavern015-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      "origin_server_ts": 1764001020000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern017-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@ash:example.org",
+      "content": {
+        "msgtype": "m.text",
+        "body": "Who brings snacks?"
+      },
+      "origin_server_ts": 1764001080000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern018-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@carol:example.org",
+      "content": {
+        "msgtype": "m.text",
+        "body": "Me!",
+        "m.relates_to": {
+          "rel_type": "m.thread",
+          "event_id": "$tavern018-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "is_falling_back": true,
+          "m.in_reply_to": {
+            "event_id": "$tavern018-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        }
+      },
+      "origin_server_ts": 1764001140000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern019-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@bo:matrix.org",
+      "content": {
+        "msgtype": "m.text",
+        "body": "Bring dice too",
+        "m.relates_to": {
+          "rel_type": "m.thread",
+          "event_id": "$tavern018-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "is_falling_back": false,
+          "m.in_reply_to": {
+            "event_id": "$tavern019-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        }
+      },
+      "origin_server_ts": 1764001200000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern020-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.reaction",
+      "sender": "@bo:matrix.org",
+      "content": {
+        "m.relates_to": {
+          "rel_type": "m.annotation",
+          "event_id": "$tavern008-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "key": "👍"
+        }
+      },
+      "origin_server_ts": 1764001260000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern021-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.reaction",
+      "sender": "@carol:example.org",
+      "content": {
+        "m.relates_to": {
+          "rel_type": "m.annotation",
+          "event_id": "$tavern008-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "key": "👍"
+        }
+      },
+      "origin_server_ts": 1764001320000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern022-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.reaction",
+      "sender": "@carol:example.org",
+      "content": {
+        "m.relates_to": {
+          "rel_type": "m.annotation",
+          "event_id": "$tavern008-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "key": "👍"
+        }
+      },
+      "origin_server_ts": 1764001380000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern023-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.reaction",
+      "sender": "@carol:example.org",
+      "content": {
+        "m.relates_to": {
+          "rel_type": "m.annotation",
+          "event_id": "$tavern008-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "key": "🎉"
+        }
+      },
+      "origin_server_ts": 1764001440000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern024-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.reaction",
+      "sender": "@ash:example.org",
+      "content": {
+        "m.relates_to": {
+          "rel_type": "m.annotation",
+          "event_id": "$tavern008-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "key": "😂"
+        }
+      },
+      "origin_server_ts": 1764001500000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern025-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.room.redaction",
+      "sender": "@ash:example.org",
+      "content": {
+        "redacts": "$tavern025-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "origin_server_ts": 1764001560000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern026-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org",
+      "redacts": "$tavern025-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+      "type": "org.matrix.msc3381.poll.start",
+      "sender": "@ash:example.org",
+      "content": {
+        "org.matrix.msc3381.poll.start": {
+          "kind": "org.matrix.msc3381.poll.disclosed",
+          "max_selections": 1,
+          "question": {
+            "org.matrix.msc1767.text": "Next session?"
+          },
+          "answers": [
+            {
+              "id": "a",
+              "org.matrix.msc1767.text": "Friday"
+            },
+            {
+              "id": "b",
+              "org.matrix.msc1767.text": "Saturday"
+            }
+          ]
+        },
+        "org.matrix.msc1767.text": "Next session?\n1. Friday\n2. Saturday"
+      },
+      "origin_server_ts": 1764001620000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern027-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    },
+    {
+      "type": "m.room.pinned_events",
+      "sender": "@ash:example.org",
+      "content": {
+        "pinned": [
+          "$tavern008-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        ]
+      },
+      "origin_server_ts": 1764001680000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern028-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org",
+      "state_key": ""
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@bo:matrix.org",
+      "content": {
+        "msgtype": "m.text",
+        "body": "2*3 = 6, snake_case and ~tilde~"
+      },
+      "origin_server_ts": 1764001740000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$tavern029-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!tavern:example.org"
+    }
+  ]
+}

@@ -29,6 +29,7 @@ export const OriginReactions: React.FC<OriginReactionsProps> = ({ origin, classN
       {reactions.map((r) => (
         <li
           key={r.name}
+          data-testid="message-origin-reaction"
           className="flex items-center gap-1 rounded-control bg-surface-raised px-1.5 py-0.5 text-secondary font-mono text-dim"
         >
           <span>{NAME.test(r.name) ? `:${r.name}:` : r.name}</span>

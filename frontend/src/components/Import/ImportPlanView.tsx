@@ -6,7 +6,7 @@ import { writeClipboardText } from "../../bridge";
 import { Button } from "../ui/Button";
 import { activeLocale, formatFileSize } from "../../utils/format";
 import { formatList } from "../../utils/listFormat";
-import { historyLine } from "./historyText";
+import { historyLine, withThreads } from "./historyText";
 import { HISTORY_SOURCES } from "../../types/import";
 import type {
   ChannelNote,
@@ -209,9 +209,9 @@ const ChannelRow: React.FC<{ channel: ChannelPlan; source: string; showHistory: 
         {c.exists && <span className="shrink-0 text-secondary text-dim">{t("plan.exists")}</span>}
       </div>
       {c.description && <span className="whitespace-pre-line text-secondary text-muted">{c.description}</span>}
-      {showHistory && c.history.messages > 0 && (
+      {showHistory && withThreads(c).messages > 0 && (
         <span className="text-secondary text-muted" data-testid={`import-channel-history-${c.source_id}`}>
-          {historyLine(t, c.history)}
+          {historyLine(t, withThreads(c))}
         </span>
       )}
       {c.notes.map((n, i) => (
@@ -400,5 +400,9 @@ function planNote(t: TFunction<"import">, n: PlanNote, source: string): string {
       return n.files > 0
         ? t("plan.noteHistoryImportable", { count: n.messages, size: formatFileSize(n.bytes) })
         : t("plan.noteHistoryImportableNoFiles", { count: n.messages });
+    case "undecryptable":
+      return t("plan.noteUndecryptable", { count: n.count });
+    case "files_not_in_export":
+      return t("plan.noteFilesNotInExport", { count: n.count });
   }
 }

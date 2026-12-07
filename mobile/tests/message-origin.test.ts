@@ -121,3 +121,19 @@ test("a Telegram import's origin is shown under Telegram's name (#2416)", () => 
   // A source this build does not know is no origin: the row shows its Pollis sender.
   assert.equal(originFromWire({ ...wire, source: "irc" }), null);
 });
+
+test("a Matrix import's origin keeps its source reactions and shows under Matrix's name (#2417)", () => {
+  const wire = {
+    source: "matrix",
+    author_id: "@ash:example.org",
+    author_name: "Ash",
+    author_is_bot: false,
+    message_id: "$tavern008",
+    sent_at: 1,
+    reactions: [{ name: "\u{1f44d}", count: 2 }, { name: "", count: 1 }],
+  };
+  const o = originFromWire(wire);
+  assert.deepEqual(originLabels(o!), { source: "Matrix", tag: "matrix" });
+  assert.equal(originViaKey(o!), "forwarded.importedVia");
+  assert.deepEqual(o?.reactions, [{ name: "\u{1f44d}", count: 2 }], "a malformed count is dropped");
+});

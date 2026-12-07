@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish = false
-description = "Parse chat-platform exports (Discord, Slack) into a normalised model and a dry-run import plan. Pure: no network, no crypto, no Pollis state, so pollis-core (which applies a plan) and the pollis-import CLI (which only reports one) share one parser."
+description = "Parse chat-platform exports (Discord, Slack, Telegram, Matrix) into a normalised model and a dry-run import plan. Pure: no network, no crypto, no Pollis state, so pollis-core (which applies a plan) and the pollis-import CLI (which only reports one) share one parser."
 
 [lib]
 name = "pollis_import"

@@ -1,0 +1,185 @@
+{
+  "room_name": "Quests",
+  "room_creator": "Ash",
+  "topic": "",
+  "export_date": "30 Nov 2026",
+  "exported_by": "Ash",
+  "messages": [
+    {
+      "type": "m.room.member",
+      "sender": "@ash:example.org",
+      "content": {
+        "membership": "join",
+        "displayname": "Ash"
+      },
+      "origin_server_ts": 1764000060000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$quests001-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!quests:example.org",
+      "state_key": "@ash:example.org"
+    },
+    {
+      "type": "m.room.member",
+      "sender": "@bo:matrix.org",
+      "content": {
+        "membership": "join",
+        "displayname": "Bo"
+      },
+      "origin_server_ts": 1764000120000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$quests002-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!quests:example.org",
+      "state_key": "@bo:matrix.org"
+    },
+    {
+      "type": "m.room.member",
+      "sender": "@dax_telegram_42:t2bot.io",
+      "content": {
+        "membership": "join",
+        "displayname": "Dax (Telegram)"
+      },
+      "origin_server_ts": 1764000180000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$quests003-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!quests:example.org",
+      "state_key": "@dax_telegram_42:t2bot.io"
+    },
+    {
+      "type": "m.room.member",
+      "sender": "@carol:example.org",
+      "content": {
+        "membership": "leave",
+        "displayname": "Carol"
+      },
+      "origin_server_ts": 1764000240000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$quests004-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!quests:example.org",
+      "state_key": "@carol:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@ash:example.org",
+      "content": {
+        "msgtype": "m.image",
+        "body": "map.png",
+        "info": {
+          "mimetype": "image/png",
+          "size": 311,
+          "w": 4,
+          "h": 4
+        },
+        "file": {
+          "url": "mxc://example.org/map",
+          "key": {},
+          "iv": "",
+          "hashes": {},
+          "v": "v2"
+        }
+      },
+      "origin_server_ts": 1764000300000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$quests005-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!quests:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@bo:matrix.org",
+      "content": {
+        "msgtype": "m.file",
+        "body": "Notes from session 3",
+        "filename": "notes.pdf",
+        "format": "org.matrix.custom.html",
+        "formatted_body": "Notes from <em>session 3</em>",
+        "info": {
+          "mimetype": "application/pdf",
+          "size": 9
+        },
+        "url": "mxc://matrix.org/notes"
+      },
+      "origin_server_ts": 1764000360000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$quests006-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!quests:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@ash:example.org",
+      "content": {
+        "msgtype": "m.image",
+        "body": "huge-dungeon.png",
+        "info": {
+          "mimetype": "image/png",
+          "size": 900000000
+        },
+        "url": "mxc://example.org/huge"
+      },
+      "origin_server_ts": 1764000420000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$quests007-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!quests:example.org"
+    },
+    {
+      "type": "m.sticker",
+      "sender": "@dax_telegram_42:t2bot.io",
+      "content": {
+        "body": "a happy dragon",
+        "info": {
+          "mimetype": "image/png",
+          "size": 311
+        },
+        "url": "mxc://t2bot.io/sticker"
+      },
+      "origin_server_ts": 1764000480000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$quests008-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!quests:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@dax_telegram_42:t2bot.io",
+      "content": {
+        "msgtype": "m.text",
+        "body": "hello from the bridge",
+        "format": "org.matrix.custom.html",
+        "formatted_body": "<p>hello from <b>the bridge</b></p><ul><li>one</li><li>two</li></ul><pre><code class=\"language-python\">print(\"*hi*\")\n</code></pre>"
+      },
+      "origin_server_ts": 1764000540000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$quests009-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!quests:example.org"
+    },
+    {
+      "type": "m.room.message",
+      "sender": "@carol:example.org",
+      "content": {
+        "msgtype": "m.notice",
+        "body": "Carol left the quest board"
+      },
+      "origin_server_ts": 1764000600000,
+      "unsigned": {
+        "age": 1000
+      },
+      "event_id": "$quests010-x_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "room_id": "!quests:example.org"
+    }
+  ]
+}
