@@ -4,6 +4,8 @@
 //!   real App host (`pollis-app-host`), for `pollis app test`;
 //! - [`wizer`]: the deterministic pre-initializer ComponentizeJS runs, so the
 //!   same source and lockfile build the same component;
+//! - [`rustc_wrapper`]: cargo's `RUSTC_WRAPPER` for a Rust App's build, so
+//!   the same source and lockfile build the same component on any host;
 //! - `hash`: the App hash `pollis app build` prints, from
 //!   `pollis_app_manifest::app_hash` (the one function the runtime and the
 //!   apps use too).
@@ -12,6 +14,7 @@
 //! (`pollis-bot app …`) without a second binary.
 
 pub mod runner;
+pub mod rustc_wrapper;
 pub mod wizer;
 
 pub use runner::*;

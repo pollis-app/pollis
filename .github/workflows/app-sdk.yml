@@ -94,6 +94,72 @@ jobs:
           POLLIS_APP_DEV_BIN: ${{ github.workspace }}/target/release/pollis-app-dev
         run: pnpm test
 
+      - name: App hashes on Linux
+        env:
+          POLLIS_APP_DEV_BIN: ${{ github.workspace }}/target/release/pollis-app-dev
+        run: scripts/app-hashes.sh > app-hashes-linux.txt && cat app-hashes-linux.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-hashes-linux
+          if-no-files-found: error
+          path: app-hashes-linux.txt
+
+  # #2431: the same source must give the same App hash on any machine, but the
+  # test job only builds on Linux, so a build that depended on the host went
+  # unnoticed. This builds every App in apps/ on macOS, and `same-app-hashes`
+  # compares the result with the Linux build.
+  app-hashes-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build pollis-app-dev
+        run: cargo build --release -p pollis-app-dev
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: sdk/ts/package.json
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: sdk/ts/pnpm-lock.yaml
+
+      - name: Build the SDK
+        working-directory: sdk/ts
+        run: pnpm install --frozen-lockfile && pnpm build
+
+      - name: App hashes on macOS
+        env:
+          POLLIS_APP_DEV_BIN: ${{ github.workspace }}/target/release/pollis-app-dev
+        run: scripts/app-hashes.sh > app-hashes-macos.txt && cat app-hashes-macos.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-hashes-macos
+          if-no-files-found: error
+          path: app-hashes-macos.txt
+
+  same-app-hashes:
+    needs: [test, app-hashes-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: app-hashes-*
+          merge-multiple: true
+
+      - name: Linux and macOS give the same App hashes
+        run: diff app-hashes-linux.txt app-hashes-macos.txt
+
   # #2383: an App ships as one executable, the bot runtime with the App inside
   # (`pollis app package`). This packages the neat example App for Linux and
   # runs it far enough to prove it starts as that App (help and status from its
