@@ -392,6 +392,17 @@ fail):
   (the flows the change reaches, on all three devices at once; `gate`, `all` or
   named flows too; `mobile/.maestro/README.md` → "Run"). Maestro has no CI
   workflow.
+- **The `discord_bridge` flow** for a change to the Discord bridge App
+  (`apps/discord-bridge/`), the relay (`pollis-discord-relay/`), the TS SDK
+  (`sdk/ts/`), the bot runtime and App host (`pollis-bot/`, `pollis-app-host/`,
+  `pollis-app-manifest/`, `pollis-app-dev/`) or the forward/origin path in
+  `pollis-core`. It never runs in CI. Build the SDK (`cd sdk/ts && pnpm install
+  --frozen-lockfile && pnpm build`), then `pollis-app-dev` in release, then the
+  App with `POLLIS_APP_DEV_BIN` pointing at it (`cd apps/discord-bridge && pnpm
+  install --ignore-workspace && pnpm build`, which writes `dist/`), and run
+  `cargo test --features test-harness --test flows discord_bridge` from
+  `src-tauri/` (needs `node`). Run it more than once: it has caught a
+  timing-dependent duplicate before (#2432).
 - **WebDriver scenarios** (`e2e/*.js`) for a change to MLS delivery, DMs, the
   DS or media: `pnpm --filter @pollis/e2e e2e <scenario>` locally, or dispatch
   the matching `e2e-*.yml` from the Actions tab.
