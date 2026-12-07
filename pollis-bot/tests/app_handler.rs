@@ -473,17 +473,21 @@ async fn a_forward_posts_with_its_origin_and_edits_and_deletes_find_it_by_source
     assert_eq!((channel.as_str(), text.as_str()), (CHANNEL, "hello from discord"));
     assert_eq!((origin.author_name.as_str(), origin.message_id.as_str()), ("Ash", "1001"));
     assert_eq!(forwards[1].3.reply_to.as_deref(), Some("1001"));
-    // The same id as any post of that trigger's first action, so a retry never posts twice.
-    let trigger = Trigger::Message(pollis_bot::trigger::IncomingMessage {
-        envelope_id: "01MSG1".into(),
-        channel_id: CHANNEL.into(),
-        sender_id: "alice".into(),
-        text: None,
-        reply_to_id: None,
-        thread_id: None,
-        sent_at: String::new(),
-    });
-    assert_eq!(first_id, &pollis_bot::job::action_message_id(BOT, &trigger, 0));
+    // #2432: the id comes from the source message, not from the trigger that forwarded it.
+    assert_eq!(first_id, &pollis_core::commands::messages::forwarded_message_id(BOT, CHANNEL, origin));
+    assert!(ulid::Ulid::from_string(first_id).is_ok(), "{first_id}");
+
+    // The same source messages forwarded again from another trigger (a second pull
+    // that sees them, a re-run slot) answer the earlier delivery: nothing posts twice.
+    ds.deliver(
+        "01MSG1B",
+        "alice",
+        "fwd #alerts 1001,80351110224678912,Ash,-,hello from discord; \
+         fwd alerts 1002,80351110224678912,Ash,1001,a reply",
+    );
+    let r = host.run_job(JobInput::Wake).await.unwrap();
+    assert_eq!(r.triggers[0].result, Ok(TriggerOutcome::Applied { posted: 2, refused: vec![] }));
+    assert_eq!(*ds.forwards.lock().unwrap(), forwards, "forwarded twice");
 
     ds.deliver("01MSG2", "alice", &format!("fwd-edit {CHANNEL} 1001 hello, edited; fwd-del {CHANNEL} 1002"));
     let r = host.run_job(JobInput::Wake).await.unwrap();
