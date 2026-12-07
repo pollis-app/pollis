@@ -2,6 +2,7 @@
 
 import { linkPreviewFromWire, parseContent } from "./messageContent.ts";
 import type { LinkPreviewWire, MessageLinkPreview } from "../types";
+import { displayTime, originFromWire, type MessageOrigin } from "./messageOrigin.ts";
 
 export interface PinnedMessage {
   id: string;
@@ -17,6 +18,25 @@ export interface PinnedMessage {
   sent_at: string;
   /** #2127: the sender's link preview, re-checked against `content` in the core. */
   link_preview?: LinkPreviewWire | null;
+  /** #2430: who wrote it on another platform, as the message itself shows it. */
+  origin?: MessageOrigin | null;
+}
+
+/** A pin as the core sends it, its origin checked like a message row's (#2430). */
+export function pinFromWire(raw: PinnedMessage): PinnedMessage {
+  return { ...raw, origin: originFromWire(raw.origin) };
+}
+
+/**
+ * Who a pin names and when (#2430): an imported or forwarded message's original author and time,
+ * else `null` for the author (the caller names the Pollis sender) and the posting time.
+ */
+export function pinAuthorAndTime(pin: Pick<PinnedMessage, "sender_id" | "sent_at" | "origin">): { origin: string | null; at: number } {
+  const posted = new Date(pin.sent_at).getTime();
+  return {
+    origin: pin.origin ? pin.origin.author_name : null,
+    at: displayTime({ sender_id: pin.sender_id, origin: pin.origin ?? null, created_at: posted }),
+  };
 }
 
 export type PinPreview = {
@@ -51,6 +71,8 @@ export interface PinSource {
   sender_username?: string | null;
   sender_display_name?: string | null;
   sent_at: string;
+  /** #2430: the row's origin, so the optimistic pin names the same author the real one will. */
+  origin?: MessageOrigin | null;
 }
 
 /**
@@ -87,6 +109,7 @@ export function togglePinLocally(
     sender_display_name: change.source.sender_display_name ?? null,
     sent_at: change.source.sent_at,
     link_preview: null,
+    origin: change.source.origin ?? null,
   };
   // Newest first, as the core lists them.
   return [pin, ...pins];

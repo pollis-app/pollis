@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useObserver } from "mobx-react-lite";
 import { invoke } from "../../lib/native";
 import { appStore } from "../../stores/appStore";
-import { pinnedIds, togglePinLocally, type PinnedMessage, type PinSource } from "../../lib/pins";
+import { pinFromWire, pinnedIds, togglePinLocally, type PinnedMessage, type PinSource } from "../../lib/pins";
 
 export type { PinnedMessage } from "../../lib/pins";
 
@@ -25,10 +25,10 @@ export function usePinnedMessages(
     refetchOnMount: fresh ? "always" : true,
     queryKey: pinQueryKeys.conversation(conversationId),
     queryFn: async (): Promise<PinnedMessage[]> =>
-      (await invoke<PinnedMessage[]>("list_pinned_messages", {
+      ((await invoke<PinnedMessage[]>("list_pinned_messages", {
         conversationId,
         userId: currentUser!.id,
-      })) ?? [],
+      })) ?? []).map(pinFromWire),
     enabled: Boolean(conversationId && currentUser),
     staleTime: 1000 * 30,
   });

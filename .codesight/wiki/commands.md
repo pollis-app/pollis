@@ -459,13 +459,16 @@ self-update moves the epoch). Minting is INSERT-ONLY on the DS so two racing min
 can never fork the key. See `.codesight/wiki/mls.md` § "Pinned-message key state".
 
 - `pin_message(conversation_id, message_id, user_id)` — snapshot the message from the
-  local `message` row, its stored link preview included (#2127; a message this device cannot read cannot be pinned), seal under
+  local `message` row, its stored link preview and (for an imported or forwarded message) its origin included (#2127, #2430; a message this device cannot read cannot be pinned), seal under
   `Kpin`, `POST /v1/pins/pin`. Mints the conversation's key on first use. Idempotent
   per `(conversation_id, message_id)`.
 - `unpin_message(conversation_id, message_id, user_id)` — `POST /v1/pins/unpin`. Any
   current member may unpin (Slack's model); idempotent.
 - `list_pinned_messages(conversation_id, user_id)` → `PinnedMessage[]` — newest first,
-  decrypted locally; `sender_username` resolved from the local `user_cache` when known.
+  decrypted locally; `sender_username` resolved from the local `user_cache` when known;
+  `origin` (#2430) from this device's current copy of the message when it holds one (so the pin
+  names whoever the message names), else the origin sealed with the pin; both apps then show the
+  original author and time instead of the poster.
   Skips (with a log line) a pin that fails AEAD or whose decrypted snapshot names a
   different message/conversation than its row — a spliced row must not render as a
   relocated pin. Errors with "pin key not yet available" on a device that cannot

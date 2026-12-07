@@ -199,4 +199,47 @@ async fn a_message_from_another_platform_never_notifies() {
     assert!(news.as_array().expect("news").iter().any(|m| m["id"] == plain), "{news:?}");
     let counts = bob.invoke_json("get_unread_counts", serde_json::json!({ "userId": bob.user_id() })).await;
     assert_eq!(unread(counts), 1, "only the ordinary message counts");
+
+/// #2430: a pinned message from another platform is listed under its original author and time,
+/// for every member, and from the origin sealed with the pin once this device no longer holds
+/// the message. An ordinary pin carries no origin.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_pinned_message_from_another_platform_names_its_original_author() {
+    use pollis_core::commands::pinned_messages::{list_pinned_messages, pin_message};
+    let (alice, bob, channel_id) = pair().await;
+    let forwarded = forward(&alice, &channel_id, "pin me", origin("3001", None)).await;
+    let plain = alice.send_channel_message_id(&channel_id, "and me").await;
+    alice.activate();
+    for id in [&forwarded, &plain] {
+        pin_message(channel_id.clone(), id.to_string(), alice.user_id().to_string(), &alice.state)
+            .await
+            .expect("pinned");
+    }
+
+    bob.fetch_channel_messages(&channel_id).await;
+    bob.activate();
+    let pins = list_pinned_messages(channel_id.clone(), bob.user_id().to_string(), &bob.state).await.expect("pins");
+    let pin = pins.iter().find(|p| p.message_id == forwarded).expect("the forwarded pin");
+    let o = pin.origin.as_ref().expect("the pin carries the origin");
+    assert_eq!((o.author_name.as_str(), o.message_id.as_str(), o.sent_at), ("Ash", "3001", 1_764_000_000_000));
+    assert_eq!(pin.sender_id, alice.user_id(), "the poster is still the sender");
+    let ordinary = pins.iter().find(|p| p.message_id == plain).expect("the ordinary pin");
+    assert!(ordinary.origin.is_none());
+    let json = serde_json::to_value(pin).expect("serializes");
+    assert_eq!(json["origin"]["author_name"], "Ash", "snake_case on the wire, as a message row's");
+
+    // The sealed origin alone is enough: this device's copy of the message is gone.
+    {
+        let guard = bob.state.local_db.lock().await;
+        guard
+            .as_ref()
+            .expect("signed in")
+            .conn()
+            .execute("DELETE FROM message WHERE id = ?1", [&forwarded])
+            .expect("drop the local copy");
+    }
+    let pins = list_pinned_messages(channel_id.clone(), bob.user_id().to_string(), &bob.state).await.expect("pins");
+    let pin = pins.iter().find(|p| p.message_id == forwarded).expect("still listed");
+    assert_eq!(pin.origin.as_ref().map(|o| o.author_name.as_str()), Some("Ash"));
 }

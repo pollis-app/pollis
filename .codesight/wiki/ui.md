@@ -217,7 +217,9 @@ are `frontend/src/utils/linkPreview.ts`, a byte copy at
   Not in an unaccepted DM request, the Terminal look, search, reply quotes,
   notifications or thread previews. `MediaLinkUnfurl` skips a URL the card
   already shows.
-- **Pinned messages (#2127).** A pin draws its body and card exactly as the
+- **Pinned messages (#2127, #2430).** A pin of an imported or forwarded message is listed under its
+  original author and time (`PinnedMessage.origin`; desktop `PinnedPanel`, mobile `lib/pins.ts`
+  `pinAuthorAndTime`), as the message itself is. A pin draws its body and card exactly as the
   timeline does, through the same components: desktop's `PinnedPanel` renders
   `MessageBody` + `MessageUnfurls` (the card and media tiles `MessageItem` also
   uses) with a `MessageRenderContext` from `useMessageRenderContext`, the hook

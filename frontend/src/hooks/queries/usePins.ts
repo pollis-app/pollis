@@ -4,6 +4,7 @@ import { useObserver } from "mobx-react-lite";
 import { invoke } from "../../bridge";
 import { appStore } from "../../stores/appStore";
 import type { LinkPreviewWire } from "../../types";
+import { originFromWire, type MessageOrigin } from "../../utils/messageOrigin";
 
 /** Pinned messages (#99): shared per conversation, sealed under its pin key; the DS holds ciphertext only. */
 
@@ -21,6 +22,11 @@ export interface PinnedMessage {
   sent_at: string;
   /** #2127: the sender's link preview, re-checked against `content` in Rust. */
   link_preview?: LinkPreviewWire | null;
+  /**
+   * #2430: who wrote it on another platform (an imported or forwarded message), as the message
+   * itself shows it; the pin names that author, not the member who posted it.
+   */
+  origin?: MessageOrigin | null;
 }
 
 const pinQueryKeys = {
@@ -35,10 +41,10 @@ export function usePinnedMessages(conversationId: string | null) {
   return useQuery({
     queryKey: pinQueryKeys.conversation(conversationId),
     queryFn: async (): Promise<PinnedMessage[]> =>
-      (await invoke<PinnedMessage[]>("list_pinned_messages", {
+      ((await invoke<PinnedMessage[]>("list_pinned_messages", {
         conversationId,
         userId: currentUser!.id,
-      })) ?? [],
+      })) ?? []).map((p) => ({ ...p, origin: originFromWire(p.origin) })),
     enabled: Boolean(conversationId && currentUser),
     staleTime: 1000 * 30,
   });
@@ -56,7 +62,7 @@ interface TogglePinVars {
   /** Current state — `true` means this toggle UNPINS. */
   isPinned: boolean;
   /** The local row, drawn as the pin until the list is re-read (#2141). */
-  source?: Pick<PinnedMessage, "content" | "sender_id" | "sender_username" | "sender_display_name" | "sent_at"> | null;
+  source?: Pick<PinnedMessage, "content" | "sender_id" | "sender_username" | "sender_display_name" | "sent_at" | "origin"> | null;
 }
 
 /** The pinned list as it reads once the toggle lands, drawn on the tap (#2141). */

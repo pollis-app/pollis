@@ -662,6 +662,7 @@ export const MessageList: React.FC<MessageListProps> = observer(({
             sender_username: message.sender_username ?? null,
             sender_display_name: message.sender_display_name ?? null,
             sent_at: new Date(message.created_at).toISOString(),
+            origin: message.origin ?? null,
           }
         : null,
     });

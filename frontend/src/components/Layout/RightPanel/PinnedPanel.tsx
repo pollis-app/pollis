@@ -18,6 +18,7 @@ import { SectionHeader } from "../../ui/SectionHeader";
 import { IconButton } from "../../ui/IconButton";
 import { appStore } from "../../../stores/appStore";
 import { aliasName } from "../../../utils/groupAlias";
+import { displayAuthorKey, displayTime } from "../../../utils/messageOrigin";
 
 interface PinnedPanelProps {
   channelId: string | null;
@@ -65,7 +66,10 @@ export const PinnedPanel: React.FC<PinnedPanelProps> = observer(
         <ul className="flex flex-col">
           {pins.map((pin) => {
             const parsed = parseContent(pin.content, { conversationId: pin.conversation_id });
-            const author = aliasName(aliases, pin.sender_id, senderName(pin));
+            // #2430: an imported or forwarded message is pinned under its original author and time.
+            const author = pin.origin ? pin.origin.author_name : aliasName(aliases, pin.sender_id, senderName(pin));
+            const colorKey = pin.origin ? displayAuthorKey({ ...pin, created_at: 0 }) : senderColorKey(pin);
+            const shownAt = displayTime({ ...pin, created_at: new Date(pin.sent_at).getTime() });
             return (
               <li
                 key={pin.id}
@@ -79,12 +83,12 @@ export const PinnedPanel: React.FC<PinnedPanelProps> = observer(
                       isTerminal ? "text-body" : "text-secondary"
                     }`}
                     // The name's one colour, as in the conversation (#2146).
-                    style={{ color: getUsernameColor(senderColorKey(pin), ctx.isLightBg) }}
+                    style={{ color: getUsernameColor(colorKey, ctx.isLightBg) }}
                   >
                     {author}
                   </span>
                   <span className="shrink-0 text-meta text-muted">
-                    {formatClockTime(new Date(pin.sent_at).getTime())}
+                    {formatClockTime(shownAt)}
                   </span>
                   <IconButton
                     className="shrink-0 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
