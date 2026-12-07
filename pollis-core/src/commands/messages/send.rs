@@ -408,12 +408,11 @@ pub(super) async fn deliver_queued(
     } else {
         Vec::new()
     };
-    let push_to: Option<Vec<String>> = Some(Vec::new());
-    let push_mentions: Option<Vec<String>> = if is_channel {
-        Some(direct.clone())
-    } else {
-        None
-    };
+    // #2429: a message from another platform (it carries an origin: imported history, or a
+    // bridge's forward) never notifies. The DS cannot see the origin, so the send asks for no push;
+    // receiving clients also skip it after decrypting, so an older sender cannot make it notify.
+    let notifies = origin.is_none();
+    let (push_to, push_mentions) = push_audience(is_channel, notifies, &direct);
 
     // Post via the DS; on an epoch-behind refusal (#1041) `post_resealing` re-seals and retries.
     // The deletion capability (#1086), computed once: re-seals keep the envelope id.
@@ -510,8 +509,8 @@ pub(super) async fn deliver_queued(
                 }
             }
 
-            // Inbox pings; fire-and-forget.
-            if is_channel {
+            // Inbox pings; fire-and-forget. None for a message from another platform (#2429).
+            if is_channel && notifies {
                 // A member also named directly gets `user_mention`, which gets through a mute (#1431).
                 if says_all {
                     let payload = serde_json::json!({
@@ -568,6 +567,17 @@ pub(super) async fn deliver_queued(
         thread_id,
         sent_at: now,
     })
+}
+
+/// The DS push fields for a send: `(push_to, push_mentions)`. `push_to: Some([])` pushes every
+/// other member (a channel's muters skipped unless named in `push_mentions`); `None` asks for no
+/// push at all, which is what a message carrying an origin sends (#2429).
+fn push_audience(is_channel: bool, notifies: bool, direct: &[String]) -> (Option<Vec<String>>, Option<Vec<String>>) {
+    if !notifies {
+        return (None, None);
+    }
+    let push_mentions = if is_channel { Some(direct.to_vec()) } else { None };
+    (Some(Vec::new()), push_mentions)
 }
 
 /// Where a seal stands once its catch-up is done (#2160).
@@ -792,6 +802,17 @@ pub(crate) fn direct_mentions(mentions: &Mentions, members: &[(String, String)])
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #2429: a message from another platform asks for no push at all; an ordinary one keeps
+    /// today's audience (everyone, the directly named through a mute in a channel).
+    #[test]
+    fn a_message_from_another_platform_asks_for_no_push() {
+        let named = vec!["u_bob".to_string()];
+        assert_eq!(push_audience(true, false, &named), (None, None));
+        assert_eq!(push_audience(false, false, &[]), (None, None));
+        assert_eq!(push_audience(true, true, &named), (Some(Vec::new()), Some(named.clone())));
+        assert_eq!(push_audience(false, true, &[]), (Some(Vec::new()), None));
+    }
 
     fn members() -> Vec<(String, String)> {
         vec![

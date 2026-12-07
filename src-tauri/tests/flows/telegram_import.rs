@@ -109,6 +109,19 @@ async fn a_telegram_export_lands_as_unclaimed_messages_once() {
     assert_eq!(photo["origin"]["reply_to"], "100");
     assert_eq!(photo["reply_to_id"], hello["id"], "the reply links to the imported message");
 
+    // #2429: imported history notifies nobody: no push asked for, and no unread for Ben.
+    for m in &imported {
+        let id = m["id"].as_str().expect("id");
+        let sent = crate::harness::sent_push_audience(id).expect("the send reached the DS");
+        assert_eq!((sent.push_to, sent.push_mentions), (None, None), "{id}");
+    }
+    ben.activate();
+    let counts = ben.invoke_json("get_unread_counts", serde_json::json!({ "userId": ben.user_id() })).await;
+    assert!(
+        !counts.as_array().expect("counts").iter().any(|u| u["conversation_id"] == channel_id),
+        "imported messages are not unread: {counts:?}"
+    );
+
     // A lost cursor (or a run from scratch) finds everything already posted.
     {
         let guard = ada.state.local_db.lock().await;
