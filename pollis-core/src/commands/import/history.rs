@@ -714,6 +714,23 @@ async fn copy_archived(archive: &std::path::Path, entry: &str, file_id: &str) ->
     }
 }
 
+/// One client for every download, so an import's files share its connection pool.
+/// Redirects are followed by hand in [`download`], to keep them within the source's hosts.
+fn download_client() -> Option<&'static reqwest::Client> {
+    static CLIENT: std::sync::OnceLock<Option<reqwest::Client>> = std::sync::OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            pollis_relay::tls::ensure_crypto_provider();
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .https_only(true)
+                .timeout(FETCH_TIMEOUT)
+                .build()
+                .ok()
+        })
+        .as_ref()
+}
+
 /// Download one file to a temporary path, following redirects only within the source's hosts.
 async fn download(
     source: SourceKind,
@@ -726,13 +743,7 @@ async fn download(
     if test_hooks::OFFLINE.load(std::sync::atomic::Ordering::SeqCst) {
         return Err(Fetch::Failed);
     }
-    pollis_relay::tls::ensure_crypto_provider();
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .https_only(true)
-        .timeout(FETCH_TIMEOUT)
-        .build()
-        .map_err(|_| Fetch::Failed)?;
+    let client = download_client().ok_or(Fetch::Failed)?;
     let mut current = start;
     let mut response = None;
     for _ in 0..=MAX_REDIRECTS {
