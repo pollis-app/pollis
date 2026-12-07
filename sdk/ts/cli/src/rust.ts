@@ -6,8 +6,9 @@
  *    same code a TypeScript App uses.
  * 2. `cargo build --target wasm32-wasip2`: rustc links a component directly, so
  *    an App developer needs no extra tool. Source paths are remapped out of the
- *    binary and the lockfile is enforced, so the same source, lockfile and
- *    toolchain give the same bytes wherever they are built.
+ *    binary, the lockfile is enforced and `pollis-app-dev` wraps rustc to keep
+ *    the host out of each crate's metadata (#2431), so the same source,
+ *    lockfile and toolchain give the same bytes wherever they are built.
  */
 
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
@@ -143,8 +144,8 @@ export interface RustBuild {
   component: Uint8Array;
 }
 
-/** Compile the Rust App in `dir` to a component and read its manifest. */
-export function compileRust(dir: string, scratch: string): RustBuild {
+/** Compile the Rust App in `dir` to a component and read its manifest. `devTool` is `pollis-app-dev`. */
+export function compileRust(dir: string, scratch: string, devTool: string): RustBuild {
   if (!existsSync(join(dir, "Cargo.lock"))) {
     const locked = cargo(dir, ["generate-lockfile"]);
     if (locked.status !== 0) {
@@ -160,6 +161,12 @@ export function compileRust(dir: string, scratch: string): RustBuild {
   const result = cargo(dir, ["build", "--locked", "--release", "--lib", "--target", TARGET], {
     CARGO_ENCODED_RUSTFLAGS: rustFlags(dir, packages, targetDir),
     SOURCE_DATE_EPOCH: "0",
+    // Cargo's crate metadata mixes in the host triple through build scripts
+    // and proc macros, and rustc orders code by it; the wrapper replaces it
+    // with a host-independent one. It replaces any wrapper of the developer's
+    // own (such as sccache) for this build.
+    RUSTC_WRAPPER: devTool,
+    RUSTC_WORKSPACE_WRAPPER: "",
   });
   if (result.status !== 0) {
     throw cargoFailure("compiling to a component", result.stderr);
