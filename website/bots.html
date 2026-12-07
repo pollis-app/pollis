@@ -625,6 +625,7 @@ export default app({
                   <tbody>
                     <tr><td><code>reply</code>, <code>post</code>, <code>react</code></td><td class="doc-td-dim">Answer, post in a granted channel, react</td></tr>
                     <tr><td><code>editOwn</code>, <code>deleteOwn</code></td><td class="doc-td-dim">Change the bot's own messages</td></tr>
+                    <tr><td><code>forward</code>, <code>editForwarded</code>, <code>deleteForwarded</code></td><td class="doc-td-dim">Post a message written on another platform, shown as its author's and marked with where it came from (a bridge)</td></tr>
                     <tr><td><code>messages({ … })</code></td><td class="doc-td-dim">Messages from granted channels, within <code>read.history</code></td></tr>
                     <tr><td><code>state.get / set / delete</code></td><td class="doc-td-dim">A small key-value store, sealed so only the bot's hosts can read it</td></tr>
                     <tr><td><code>fetch(url, init)</code></td><td class="doc-td-dim">One HTTPS request to a host in <code>egress</code></td></tr>
