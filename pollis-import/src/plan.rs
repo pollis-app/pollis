@@ -589,10 +589,12 @@ pub fn plan(export: &Export, options: &ImportOptions) -> ImportPlan {
         });
     }
     if !export.has_snapshot {
-        notes.push(match source {
-            SourceKind::Discord => Note::NoSnapshot,
-            SourceKind::Slack => Note::NoWorkspaceSnapshot,
-        });
+        match source {
+            SourceKind::Discord => notes.push(Note::NoSnapshot),
+            SourceKind::Slack => notes.push(Note::NoWorkspaceSnapshot),
+            // A Telegram export is the whole group: there is no separate snapshot.
+            SourceKind::Telegram => {}
+        }
     }
     if totals.archived_skipped > 0 {
         notes.push(Note::ArchivedSkipped { count: totals.archived_skipped });
@@ -620,6 +622,7 @@ pub fn plan(export: &Export, options: &ImportOptions) -> ImportPlan {
     let community = match export.source {
         Source::DiscordChatExporter | Source::DiscordApi => "server",
         Source::SlackExport => "workspace",
+        Source::TelegramExport => "group",
     };
     ImportPlan {
         source,

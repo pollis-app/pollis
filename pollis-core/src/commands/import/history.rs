@@ -486,7 +486,7 @@ pub(crate) fn message_text(source: SourceKind, m: &SourceMessage, missing: &[Mis
         if !text.is_empty() {
             text.push('\n');
         }
-        text.push_str(&format!("[file not imported: {}]", f.name));
+        text.push_str(&format!("[file not imported: {}]", pollis_import::text::escape(&f.name)));
     }
     text
 }

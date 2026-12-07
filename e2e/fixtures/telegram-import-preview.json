@@ -1,0 +1,217 @@
+{
+  "source": "telegram",
+  "path": "/Users/you/Downloads/Telegram Desktop/ChatExport_2024-03-01",
+  "plan": {
+    "source": "telegram",
+    "group": {
+      "name": "Night Owls",
+      "icon": null
+    },
+    "categories": [],
+    "channels": [
+      {
+        "source_id": "general",
+        "source_name": "general",
+        "name": "general",
+        "kind": "text",
+        "category": null,
+        "description": null,
+        "exists": false,
+        "private": false,
+        "archived": false,
+        "overwrites": [],
+        "history": {
+          "messages": 6,
+          "system_messages": 2,
+          "first_ms": 1709283660000,
+          "last_ms": 1709296200000,
+          "replies": 0,
+          "pinned": 0,
+          "edited": 0,
+          "reactions": 0,
+          "embeds": 0,
+          "stickers": 2,
+          "media": {
+            "files": 2,
+            "bytes": 4967,
+            "local_present": 1,
+            "local_missing": [
+              "/Users/you/Downloads/Telegram Desktop/ChatExport_2024-03-01/(not in export)/file in message 16"
+            ],
+            "remote_only": 0
+          }
+        },
+        "threads": [],
+        "notes": []
+      },
+      {
+        "source_id": "3",
+        "source_name": "Books",
+        "name": "Books",
+        "kind": "text",
+        "category": null,
+        "description": null,
+        "exists": false,
+        "private": false,
+        "archived": false,
+        "overwrites": [],
+        "history": {
+          "messages": 3,
+          "system_messages": 1,
+          "first_ms": 1709287200000,
+          "last_ms": 1709295000000,
+          "replies": 3,
+          "pinned": 0,
+          "edited": 1,
+          "reactions": 2,
+          "embeds": 0,
+          "stickers": 0,
+          "media": {
+            "files": 2,
+            "bytes": 1242,
+            "local_present": 2,
+            "local_missing": [],
+            "remote_only": 0
+          }
+        },
+        "threads": [],
+        "notes": []
+      },
+      {
+        "source_id": "4",
+        "source_name": "Trips 2024",
+        "name": "Trips 2024",
+        "kind": "text",
+        "category": null,
+        "description": null,
+        "exists": false,
+        "private": false,
+        "archived": false,
+        "overwrites": [],
+        "history": {
+          "messages": 3,
+          "system_messages": 3,
+          "first_ms": 1709290800000,
+          "last_ms": 1709291400000,
+          "replies": 3,
+          "pinned": 1,
+          "edited": 0,
+          "reactions": 0,
+          "embeds": 0,
+          "stickers": 0,
+          "media": {
+            "files": 1,
+            "bytes": 73400320,
+            "local_present": 0,
+            "local_missing": [
+              "/Users/you/Downloads/Telegram Desktop/ChatExport_2024-03-01/(not in export)/itinerary.pdf"
+            ],
+            "remote_only": 0
+          }
+        },
+        "threads": [],
+        "notes": []
+      }
+    ],
+    "skipped_channels": [],
+    "emoji": [],
+    "roles": [],
+    "permissions_known": false,
+    "people": [
+      {
+        "source_id": "1001",
+        "username": "Ada",
+        "display_name": "Ada",
+        "is_bot": false,
+        "admin": false,
+        "roles": [],
+        "email": null,
+        "channels": [
+          "general",
+          "Books",
+          "Trips 2024"
+        ],
+        "messages": 6,
+        "first_ms": 1709283660000,
+        "last_ms": 1709296200000
+      },
+      {
+        "source_id": "1002",
+        "username": "Ben",
+        "display_name": "Ben",
+        "is_bot": false,
+        "admin": false,
+        "roles": [],
+        "email": null,
+        "channels": [
+          "general",
+          "Books",
+          "Trips 2024"
+        ],
+        "messages": 4,
+        "first_ms": 1709287200000,
+        "last_ms": 1709295300000
+      },
+      {
+        "source_id": "1003",
+        "username": "Cy",
+        "display_name": "Cy",
+        "is_bot": false,
+        "admin": false,
+        "roles": [],
+        "email": null,
+        "channels": [
+          "general",
+          "Trips 2024"
+        ],
+        "messages": 2,
+        "first_ms": 1709290800000,
+        "last_ms": 1709294400000
+      }
+    ],
+    "user_groups": [],
+    "totals": {
+      "categories": 0,
+      "channels": 3,
+      "to_create_categories": 0,
+      "to_create_channels": 3,
+      "to_upload_emoji": 0,
+      "threads": 0,
+      "messages": 12,
+      "system_messages": 6,
+      "first_ms": 1709283660000,
+      "last_ms": 1709296200000,
+      "media_files": 5,
+      "media_bytes": 73406529,
+      "media_missing": 2,
+      "media_remote_only": 0,
+      "emoji": 0,
+      "people": 3,
+      "overwrites": 0,
+      "private_channels": 0,
+      "archived_skipped": 0,
+      "people_with_email": 0,
+      "user_groups": 0
+    },
+    "notes": [
+      {
+        "kind": "no_emails"
+      },
+      {
+        "kind": "history_importable",
+        "messages": 12,
+        "files": 5,
+        "bytes": 73406529
+      }
+    ],
+    "warnings": [
+      "1 file(s) are not in the export (Telegram wrote \"(File exceeds maximum size. Change data exporting settings to download.)\" in their place): over the export's size limit or of an excluded type.",
+      "1 file path(s) point outside the export folder and are ignored.",
+      "2 message(s) could not be read and are left out."
+    ]
+  },
+  "invite_sheet": "username,display_name,email,pollis_role,telegram_roles,channels,messages\nAda,Ada,,member,,general; Books; Trips 2024,6\nBen,Ben,,member,,general; Books; Trips 2024,4\nCy,Cy,,member,,general; Trips 2024,2\n",
+  "target": null,
+  "candidates": [],
+  "include_archived": false
+}

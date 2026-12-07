@@ -23,6 +23,8 @@ pub mod report;
 pub mod shortcode;
 pub mod slack;
 pub mod snowflake;
+pub mod telegram;
+pub mod text;
 
 /// Which platform an export comes from: what the apps pass to pick a reader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +32,7 @@ pub mod snowflake;
 pub enum SourceKind {
     Discord,
     Slack,
+    Telegram,
 }
 
 impl SourceKind {
@@ -37,6 +40,7 @@ impl SourceKind {
         match source {
             model::Source::DiscordChatExporter | model::Source::DiscordApi => SourceKind::Discord,
             model::Source::SlackExport => SourceKind::Slack,
+            model::Source::TelegramExport => SourceKind::Telegram,
         }
     }
 
@@ -45,6 +49,7 @@ impl SourceKind {
         match self {
             SourceKind::Discord => "Discord",
             SourceKind::Slack => "Slack",
+            SourceKind::Telegram => "Telegram",
         }
     }
 
@@ -52,7 +57,7 @@ impl SourceKind {
     /// be posted as unclaimed messages after the structure. Discord's is only
     /// measured: its exports' file links expire and its live path is the bridge.
     pub fn imports_history(self) -> bool {
-        matches!(self, SourceKind::Slack)
+        matches!(self, SourceKind::Slack | SourceKind::Telegram)
     }
 
     /// The `source` an imported message's origin names (`slack`).
@@ -60,16 +65,18 @@ impl SourceKind {
         match self {
             SourceKind::Discord => "discord",
             SourceKind::Slack => "slack",
+            SourceKind::Telegram => "telegram",
         }
     }
 }
 
 /// Read an export with the reader for `kind`. `path` is a folder (Discord,
-/// Slack) or a ZIP (Slack). A bad file inside is a warning on the export;
+/// Slack, Telegram), a ZIP (Slack) or a `result.json` (Telegram). A bad file inside is a warning on the export;
 /// an `Err` means nothing could be read at all.
 pub fn read_export(kind: SourceKind, path: &Path) -> std::io::Result<model::Export> {
     match kind {
         SourceKind::Discord => discord::read_export_dir(path),
         SourceKind::Slack => slack::read_export(path),
+        SourceKind::Telegram => telegram::read_export(path),
     }
 }

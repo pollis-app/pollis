@@ -1,0 +1,38 @@
+{
+ "name": "Book Club",
+ "type": "private_group",
+ "id": 4242,
+ "messages": [
+  {
+   "id": 100,
+   "type": "message",
+   "date": "2023-05-01T18:00:00",
+   "date_unixtime": 1682964000,
+   "from": "Ada",
+   "from_id": "user1001",
+   "text": "Hello"
+  },
+  {
+   "id": 101,
+   "type": "message",
+   "date": "2023-05-01T18:01:00",
+   "date_unixtime": 1682964060,
+   "from": null,
+   "from_id": "user1009",
+   "reply_to_message_id": 100,
+   "photo": "(File not included. Change data exporting settings to download.)",
+   "text": ""
+  },
+  {
+   "id": 102,
+   "type": "service",
+   "date": "2023-05-01T18:02:00",
+   "date_unixtime": 1682964120,
+   "actor": "Ada",
+   "actor_id": "user1001",
+   "action": "edit_group_title",
+   "title": "Book Club",
+   "text": ""
+  }
+ ]
+}

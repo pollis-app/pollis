@@ -120,6 +120,8 @@ mod security;
 mod stored_group;
 #[path = "flows/slack_import.rs"]
 mod slack_import;
+#[path = "flows/telegram_import.rs"]
+mod telegram_import;
 #[path = "flows/unlock_heal.rs"]
 mod unlock_heal;
 #[path = "flows/vault.rs"]

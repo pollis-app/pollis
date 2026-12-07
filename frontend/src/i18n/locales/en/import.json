@@ -1,7 +1,18 @@
 {
   "sourceName": {
     "discord": "Discord",
-    "slack": "Slack"
+    "slack": "Slack",
+    "telegram": "Telegram"
+  },
+  "telegram": {
+    "leadTitle": "Bring a Telegram group over",
+    "lead": "Recreates a group as a Pollis group, each topic a channel, then brings its messages, replies, pins and files as unclaimed messages. People join by invite.",
+    "howTo": "In Telegram Desktop, open the group, then ⋮ and Export chat history. Choose Machine-readable JSON and the media to include. Choose the folder it writes, or its result.json. Pollis never needs your Telegram login.",
+    "sourceDetail": "A group's export folder from Telegram Desktop",
+    "chooseFolder": "Choose export folder",
+    "chooseFile": "Choose result.json",
+    "fileFilter": "Telegram export",
+    "peopleLead": "Telegram shares no email addresses, so nobody is invited automatically. Share the group's invite link with these people."
   },
   "discord": {
     "pageTitle": "Import from Discord",
@@ -174,6 +185,8 @@
     "storage_one": "{{count}} file ({{size}}) is stored for the group. A file the export doesn't hold, or whose link no longer works, is listed here.",
     "storage_other": "{{count}} files ({{size}}) are stored for the group. Files the export doesn't hold, or whose links no longer work, are listed here.",
     "storageNone": "No files: only text is stored.",
+    "notInExport_one": "{{count}} file isn't in the export (its size limit, or the media types chosen). Its message is imported with a line naming it.",
+    "notInExport_other": "{{count}} files aren't in the export (its size limit, or the media types chosen). Their messages are imported with a line naming each.",
     "unclaimed": "Each message shows its {{source}} author's name with a {{source}} badge, with replies, threads, pins and reaction counts. A member can claim their own messages later.",
     "visibility": "Imported messages are like any other message: members who join the group later don't see them unless history is copied to them. Import after your people have joined if they should see it.",
     "coverage_one": "This export covers {{count}} channel, {{private}} of them private. Direct messages are never imported.",

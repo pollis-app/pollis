@@ -7,6 +7,7 @@ import { Button } from "../ui/Button";
 import { activeLocale, formatFileSize } from "../../utils/format";
 import { formatList } from "../../utils/listFormat";
 import { historyLine } from "./historyText";
+import { HISTORY_SOURCES } from "../../types/import";
 import type {
   ChannelNote,
   ChannelPlan,
@@ -53,7 +54,7 @@ export const ImportPlanView: React.FC<ImportPlanViewProps> = ({ plan, inviteShee
               <p className="px-3 text-secondary text-muted">{t("plan.emptyCategory")}</p>
             )}
             {block.channels.map((c) => (
-              <ChannelRow key={c.source_id} channel={c} source={source} showHistory={plan.source === "slack"} />
+              <ChannelRow key={c.source_id} channel={c} source={source} showHistory={HISTORY_SOURCES.has(plan.source)} />
             ))}
           </div>
         ))}

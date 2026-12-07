@@ -1,6 +1,7 @@
-//! `pollis-import plan [--slack] <export> [--json | --sheet] [--include-archived]`
+//! `pollis-import plan [--slack | --telegram] <export> [--json | --sheet] [--include-archived]`
 //!
-//! Reads a DiscordChatExporter JSON export or a Slack workspace export and
+//! Reads a DiscordChatExporter JSON export, a Slack workspace export or a
+//! Telegram Desktop JSON export and
 //! prints what an import would create and drop. Read-only: it writes nothing
 //! and makes no network calls, so it is safe to point at a real export before
 //! any Pollis import exists.
@@ -11,7 +12,7 @@ use std::process::ExitCode;
 use pollis_import::plan::{plan, ImportOptions};
 use pollis_import::{read_export, report, SourceKind};
 
-const USAGE: &str = "usage: pollis-import plan [--slack] <export> [--json | --sheet] [--include-archived]
+const USAGE: &str = "usage: pollis-import plan [--slack | --telegram] <export> [--json | --sheet] [--include-archived]
 
 Reads an export and prints a dry-run import plan (--json: the plan as JSON;
 --sheet: the invite sheet as CSV). Nothing is written and nothing leaves this
@@ -25,7 +26,11 @@ JSON (Discord's links expire).
 Slack (--slack, or any .zip): <export> is a workspace export as downloaded
 (the .zip) or the folder it unpacks to, with a slack-workspace.json snapshot
 beside it if there is one. Archived channels are left out unless
---include-archived.";
+--include-archived.
+
+Telegram (--telegram, or a folder holding result.json): <export> is the
+folder Telegram Desktop writes with Export chat history, Machine-readable
+JSON, or its result.json.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -37,12 +42,14 @@ fn main() -> ExitCode {
     let mut json = false;
     let mut sheet = false;
     let mut slack = false;
+    let mut telegram = false;
     let mut options = ImportOptions::default();
     for arg in &args[1..] {
         match arg.as_str() {
             "--json" => json = true,
             "--sheet" => sheet = true,
             "--slack" => slack = true,
+            "--telegram" => telegram = true,
             "--include-archived" => options.include_archived = true,
             "-h" | "--help" => {
                 println!("{USAGE}");
@@ -60,7 +67,16 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let zipped = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"));
-    let kind = if slack || zipped { SourceKind::Slack } else { SourceKind::Discord };
+    let telegram = telegram
+        || path.join(pollis_import::telegram::RESULT_FILE).is_file()
+        || path.file_name().is_some_and(|f| f == pollis_import::telegram::RESULT_FILE);
+    let kind = if telegram {
+        SourceKind::Telegram
+    } else if slack || zipped {
+        SourceKind::Slack
+    } else {
+        SourceKind::Discord
+    };
 
     let export = match read_export(kind, &path) {
         Ok(e) => e,

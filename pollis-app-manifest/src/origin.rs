@@ -12,7 +12,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Where forwarded messages may come from. Only these are accepted.
-pub const ORIGIN_SOURCES: &[&str] = &["discord", "slack"];
+pub const ORIGIN_SOURCES: &[&str] = &["discord", "slack", "telegram"];
 
 /// The most read-only reaction counts an origin carries (#1179).
 pub const MAX_ORIGIN_REACTIONS: usize = 12;
@@ -116,8 +116,8 @@ pub enum IdKind {
 }
 
 /// The rule an id of `kind` follows on `source`, and how a refusal names it.
-/// Each source has its own: Discord's are digits, Slack's user ids are
-/// `[A-Z0-9]` and its message ids a `ts`.
+/// Each source has its own: Discord's and Telegram's are digits, Slack's
+/// user ids are `[A-Z0-9]` and its message ids a `ts`.
 fn id_rule(source: &str, kind: IdKind) -> (fn(&str) -> bool, &'static str) {
     match (source, kind) {
         ("slack", IdKind::User) => (is_slack_user_id, "a Slack user id"),
