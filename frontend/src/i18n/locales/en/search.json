@@ -50,7 +50,7 @@
     "groupsSearchName": "Find groups",
     "groupsSearchKeywords": "discover search public",
     "groupsImportName": "Import from another app",
-    "groupsImportKeywords": "import slack workspace export zip migrate move channels messages history emoji invite",
+    "groupsImportKeywords": "import slack telegram workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "Saved messages",
     "savedKeywords": "saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "Arcade",

@@ -97,6 +97,8 @@ pub enum Source {
     /// Discord's REST responses for a server's structure, passed along by the
     /// Discord relay (#1180): no history, no images.
     DiscordApi,
+    /// A Telegram Desktop chat export (`result.json` and its media folders, #2416).
+    TelegramExport,
 }
 
 /// A Slack user group (`usergroups.list`). Reported only (#294).

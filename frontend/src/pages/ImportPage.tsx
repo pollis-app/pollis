@@ -18,6 +18,7 @@ import { appStore } from "../stores/appStore";
 import { groupQueryKeys } from "../hooks/queries/useGroups";
 import { errorMessage } from "../utils/errorMessage";
 import {
+  HISTORY_SOURCES,
   IMPORT_PICKS,
   IMPORT_SOURCES,
   IMPORT_TARGET_NEW,
@@ -205,7 +206,7 @@ export const ImportPage: React.FC = observer(() => {
           />
         )}
 
-        {result && slack && preview && userId && (
+        {result && HISTORY_SOURCES.has(source) && preview && userId && (
           <ImportHistoryView
             source={source}
             path={preview.path}

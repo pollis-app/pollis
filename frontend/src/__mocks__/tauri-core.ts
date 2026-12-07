@@ -1172,7 +1172,7 @@ function findMessage(messageId: string): MockMessage | undefined {
 function importPreload(source: string): any {
   const data = (preload as any)[`${source}Import`];
   if (!data?.preview) {
-    throw new Error(`no ${source === 'slack' ? 'Slack' : 'Discord'} export found there`);
+    throw new Error(`no ${source} export found there`);
   }
   return data;
 }
@@ -1370,12 +1370,13 @@ function importApply(
 const importHistoryCursor = new Map<string, number>();
 
 /**
- * `import_channel_history`, as `pollis_core::commands::import::history` answers it: one batch of the
- * channel's messages (`plan.channels[].history.messages` of them), posted into the store with a
- * Slack origin; files listed in `preload.slackImport.missingFiles` (by channel) are reported unfetched.
+ * `import_channel_history`, as `pollis_core::commands::import::history` answers it, for any source:
+ * one batch of the channel's messages, posted into the store. `preload.<source>Import.messages[channel]`
+ * (`{ content, origin }` each) are posted as given; without them, `plan.channels[].history.messages`
+ * generated Slack messages. Files listed in `preload.<source>Import.missingFiles` (by channel) are reported.
  */
-function importChannelHistory(groupId: string, channel: string, limit: number) {
-  const data = importPreload('slack');
+function importChannelHistory(source: string, groupId: string, channel: string, limit: number) {
+  const data = importPreload(source);
   if (data.failHistory) {
     throw new Error(String(data.failHistory));
   }
@@ -1385,11 +1386,19 @@ function importChannelHistory(groupId: string, channel: string, limit: number) {
     throw new Error('import the channels first');
   }
   const key = `${groupId}|${channel}`;
-  const total: number = planned.history.messages;
+  const given = data.messages ? ((data.messages[channel] ?? []) as { content: string; origin: Record<string, unknown> }[]) : undefined;
+  const total: number = given ? given.length : planned.history.messages;
   const start = importHistoryCursor.get(key) ?? 0;
   const end = Math.min(total, start + Math.max(1, limit));
   for (let i = start; i < end; i += 1) {
     const sentAt = (planned.history.first_ms ?? Date.now()) + i * 60_000;
+    if (given) {
+      store.messages[target.id] = [
+        ...(store.messages[target.id] ?? []),
+        { id: generateId(), conversation_id: target.id, sender_id: store.session?.id ?? 'me', content: given[i].content, sent_at: nowIso(), origin: given[i].origin as any },
+      ];
+      continue;
+    }
     const msg: MockMessage = {
       id: generateId(),
       conversation_id: target.id,
@@ -2466,8 +2475,8 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     }
 
     case 'import_channel_history': {
-      const { groupId, channel, limit } = args as { groupId: string; channel: string; limit?: number };
-      return importChannelHistory(groupId, channel, limit ?? 25);
+      const { source, groupId, channel, limit } = args as { source: string; groupId: string; channel: string; limit?: number };
+      return importChannelHistory(source, groupId, channel, limit ?? 25);
     }
 
     // Export (#856): no media cache, so every attachment is "missing".

@@ -1,6 +1,6 @@
-# Importing from Discord and Slack
+# Importing from Discord, Slack and Telegram
 
-> **Slack import ships on desktop (#1179); the Discord folder path does not.** Desktop's
+> **Slack (#1179) and Telegram (#2416) import ship on desktop; the Discord folder path does not.** Desktop's
 > Groups menu, Cmd+K and `/groups/import` open the one import page: pick the source, then
 > structure, then the message history (see "History: one path for every source"). The `import` cargo feature is in the desktop app's
 > defaults; mobile and the CLI leave it off (an export is a file on a computer; the groups and
@@ -207,7 +207,7 @@ After the structure, each channel's messages are posted into its Pollis channel 
 device, as **unclaimed** messages: the ordinary durable send (`messages::send_imported_message`,
 the outbox, MLS), with a `MessageOrigin` in the `0xFA` trailer naming the source. One poster,
 `commands/import/history.rs` (`import_channel_history`), serves every source whose reader keeps
-message content (`SourceKind::imports_history`; Slack today). Readers stay per source under
+message content (`SourceKind::imports_history`: Slack, Telegram). Readers stay per source under
 `pollis-import/src/<source>/`; everything after the shared model is source-neutral.
 
 - **Batches**: one channel, `limit` messages per call; the page loops channels and batches with
@@ -265,6 +265,50 @@ message content (`SourceKind::imports_history`; Slack today). Readers stay per s
   the emoji, a skin tone is dropped. Only Slack's text is rewritten this way.
 - A reply broadcast to the channel is one message, in the thread.
 - **Not imported**: DMs and group DMs, canvases, lists, huddles, workflows, Slack Connect.
+
+### Telegram specifics (#2416)
+
+**The Telegram Desktop export is the only path.** Any member of the group exports it in Telegram
+Desktop (the group, ⋮, Export chat history, Machine-readable JSON, the media types and a size
+limit); a Pollis admin picks the folder (or its `result.json`) on the import page. Pollis never
+holds a Telegram credential. Schema: <https://core.telegram.org/import-export>.
+
+```
+result.json        the chat: name, type, id, messages (each read one at a time)
+photos/, files/, …  the media chosen, by relative path from each message
+```
+
+- **Reader** (`pollis-import/src/telegram/`): `result.json` is walked with a serde visitor and
+  `messages` read element by element, so a JSON of hundreds of MB never becomes one tree; media is
+  only stat'ed. Every field is read by name and unknown ones ignored; a message without an `id` or
+  `date_unixtime` is counted and skipped. A path that leaves the export folder is never followed.
+  Refused: channels (broadcasts), one-to-one chats and whole-account exports.
+- **Mapping:** the group becomes one Pollis group; a group with Topics gets a `general` channel
+  (the General topic) and one channel per `topic_created`, in creation order (a `topic_edit`
+  renames it); without Topics, `general` alone. Text entities become Pollis formatting (bold,
+  italic, underline, strike, code, pre; a link with its own text keeps the address after it;
+  spoilers and quotes as plain text), plain text is escaped (`pollis_import::text::escape`, shared
+  with the poster). Polls, places, contacts and games become a plain-text summary, a forward says
+  "Forwarded from …", a still sticker is its image and an animated one its emoji. `pin_message`
+  pins its target. Every other service message is counted as a system message and not posted. A
+  file the export left out (Telegram writes a bracketed sentence in place of its path) is counted
+  in the history step's dry run and posted as a line naming it (`not_in_export`).
+- **Ids:** the origin's `author_id` is the `from_id` digits, `message_id` the message id; both
+  follow the digits rule Discord uses. Reply links (`reply_to_message_id`) stay inside the topic's
+  channel; Telegram has no inline threads (`thread_root` is never set).
+- **Not imported:** membership (an invite link and the people list, as for Discord), group photo,
+  claiming and live forwarding (later tickets of #2415).
+- **Assumptions to check against a real export of a group with Topics:** a message's topic is a
+  `topic_id` / `message_thread_id` / `reply_to_top_message_id` / `thread_id` field if one exists,
+  else the topic of the message it replies to (Telegram threads a topic's messages under its
+  `topic_created` message), else General; reactions as a `reactions` list of `{type, emoji |
+  document_id, count}`; any bracketed path value is a file left out; unpins are not exported, so a
+  pin that was later removed is imported.
+- Tests: `pollis-import/tests/telegram_fixture.rs` (fixtures `telegram-forum`, `telegram-plain`,
+  plus a 50 000-message streamed export), `src-tauri/tests/flows/telegram_import.rs` (structure,
+  then the shared poster: posted to a member, reply link, missing file, a lost cursor posts
+  nothing twice), Playwright `e2e/telegram-import.spec.ts` (preview fixture from
+  `e2e/fixtures/gen_telegram_import_preview.mjs`).
 
 ## Apply
 

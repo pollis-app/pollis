@@ -48,11 +48,12 @@ export const ImportHistoryView: React.FC<ImportHistoryViewProps> = ({ source, pa
         messages: acc.messages + h.messages,
         files: acc.files + h.media.files,
         bytes: acc.bytes + h.media.bytes,
+        notInExport: acc.notInExport + (h.media.local_missing?.length ?? 0),
         first: h.first_ms !== null ? Math.min(acc.first, h.first_ms) : acc.first,
         last: h.last_ms !== null ? Math.max(acc.last, h.last_ms) : acc.last,
       };
     },
-    { messages: 0, files: 0, bytes: 0, first: Infinity, last: -Infinity },
+    { messages: 0, files: 0, bytes: 0, notInExport: 0, first: Infinity, last: -Infinity },
   );
   const privateCount = plan.channels.filter((c) => c.private).length;
 
@@ -139,6 +140,11 @@ export const ImportHistoryView: React.FC<ImportHistoryViewProps> = ({ source, pa
           ? t("history.storage", { count: totals.files, size: formatFileSize(totals.bytes) })
           : t("history.storageNone")}
       </p>
+      {totals.notInExport > 0 && (
+        <p className="text-secondary text-muted" data-testid="import-history-not-in-export">
+          {t("history.notInExport", { count: totals.notInExport })}
+        </p>
+      )}
       <p className="text-secondary text-muted">{t("history.unclaimed", { source: sourceName })}</p>
       <p className="text-secondary text-muted" data-testid="import-history-visibility">
         {t("history.visibility")}

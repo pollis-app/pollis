@@ -14,7 +14,11 @@ export function withThreads(c: ChannelPlan): HistorySummary {
       messages: acc.messages + th.history.messages,
       first_ms: minOf(acc.first_ms, th.history.first_ms),
       last_ms: maxOf(acc.last_ms, th.history.last_ms),
-      media: { ...acc.media, files: acc.media.files + th.history.media.files, bytes: acc.media.bytes + th.history.media.bytes },
+      media: {
+        files: acc.media.files + th.history.media.files,
+        bytes: acc.media.bytes + th.history.media.bytes,
+        local_missing: [...(acc.media.local_missing ?? []), ...(th.history.media.local_missing ?? [])],
+      },
     }),
     c.history,
   );

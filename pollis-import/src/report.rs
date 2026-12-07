@@ -59,7 +59,15 @@ pub fn render(plan: &ImportPlan) -> String {
             let _ = writeln!(out, "      permission dropped: {}", overwrite(o));
         }
         if c.history.messages > 0 {
-            let _ = writeln!(out, "      history left on {source}: {}", history(&c.history));
+            if plan.source.imports_history() {
+                let _ = writeln!(out, "      history to post: {}", history(&c.history));
+            } else {
+                let _ = writeln!(out, "      history left on {source}: {}", history(&c.history));
+            }
+        }
+        for missing in &c.history.media.local_missing {
+            let name = missing.file_name().map_or_else(|| missing.display().to_string(), |n| n.to_string_lossy().into_owned());
+            let _ = writeln!(out, "      file not in the export: {name}");
         }
     }
     for k in &plan.categories {

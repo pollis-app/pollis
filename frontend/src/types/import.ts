@@ -1,7 +1,7 @@
 // Mirrors `pollis_import::plan` and `pollis_core::commands::import` (#1180 Discord, #1179 Slack). Keep in sync.
 
 /** `pollis_import::SourceKind`: which platform an export comes from. */
-export type ImportSource = "discord" | "slack";
+export type ImportSource = "discord" | "slack" | "telegram";
 
 type Media = { Local: string } | { Remote: string };
 
@@ -65,7 +65,8 @@ export interface HistorySummary {
   last_ms: number | null;
   replies: number;
   pinned: number;
-  media: { files: number; bytes: number };
+  /** `local_missing`: files the export names but does not hold (paths). */
+  media: { files: number; bytes: number; local_missing?: string[] };
 }
 
 interface CategoryPlan {
@@ -229,7 +230,10 @@ export interface ImportResult {
 }
 
 /** The sources the import page offers, in its order. Discord's folder path has no page (its live path is the bridge). */
-export const IMPORT_SOURCES: readonly ImportSource[] = ["slack"];
+export const IMPORT_SOURCES: readonly ImportSource[] = ["slack", "telegram"];
+
+/** Sources whose history follows the structure (`pollis_import::SourceKind::imports_history`). */
+export const HISTORY_SOURCES: ReadonlySet<ImportSource> = new Set<ImportSource>(["slack", "telegram"]);
 
 /** One way to pick an export: a folder, a ZIP or another file. `labelKey` is under `import:<source>.`. */
 export interface ImportPick {
@@ -245,6 +249,10 @@ export const IMPORT_PICKS: Record<ImportSource, ImportPick[]> = {
   slack: [
     { kind: "zip", labelKey: "chooseZip", extensions: ["zip"] },
     { kind: "folder", labelKey: "chooseFolder" },
+  ],
+  telegram: [
+    { kind: "folder", labelKey: "chooseFolder" },
+    { kind: "file", labelKey: "chooseFile", extensions: ["json"] },
   ],
 };
 
