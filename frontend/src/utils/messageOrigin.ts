@@ -4,10 +4,10 @@
 // (mobile/tests/message-origin.test.ts fails on drift).
 
 /** The platforms an origin may name. */
-export type OriginSource = "discord" | "slack";
+type OriginSource = "discord" | "slack";
 
 /** One reaction the message had at its source: shown as a read-only count (#1179). */
-export interface OriginReaction {
+interface OriginReaction {
   /** The emoji itself, or a custom emoji's name without colons. */
   name: string;
   count: number;

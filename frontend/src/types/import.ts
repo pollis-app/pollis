@@ -92,7 +92,7 @@ export interface ChannelPlan {
 }
 
 /** `pollis_import::plan::ThreadPlan`. */
-export interface ThreadPlan {
+interface ThreadPlan {
   source_id: string;
   name: string;
   root_message_id: string | null;
@@ -195,7 +195,7 @@ export interface ImportApplyOptions {
   invite_by_email: boolean;
 }
 
-export interface ImportFailure {
+interface ImportFailure {
   kind: "category" | "channel" | "emoji" | "icon" | "order" | "invite_link" | "invite" | "message" | "pin";
   name: string;
   error: string;
@@ -252,7 +252,7 @@ export const IMPORT_PICKS: Record<ImportSource, ImportPick[]> = {
 export const IMPORT_TARGET_NEW = "new";
 
 /** `pollis_core::commands::import::MissingReason`: why a file was not brought. */
-export type MissingReason = "not_in_export" | "link_failed" | "too_large" | "not_allowed_host";
+type MissingReason = "not_in_export" | "link_failed" | "too_large" | "not_allowed_host";
 
 export interface MissingFile {
   name: string;
