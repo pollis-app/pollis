@@ -22,7 +22,9 @@
 //! A message trigger's cursor advances once its outcome is final (applied,
 //! claimed elsewhere, refused or handler failed); a transient failure (the
 //! claim or the send could not reach the DS) leaves it unadvanced, so the next
-//! wake-up retries it under the same claim key and the same message id. The
+//! wake-up retries it under the same claim key and the same message id. A failed
+//! send does not stop the trigger's other actions (#2442): the App's state is
+//! already committed, so a re-run would not ask for them again. The
 //! DS refusing an action as outside the approved grant (#2394) is final, not
 //! transient: it is a refusal like the runtime's own, reported and never
 //! retried, so it cannot hold up the messages behind it.
@@ -411,6 +413,10 @@ impl Installation {
         let grants = grants.as_ref().expect("set just above");
         let mut posted = 0;
         let mut refused = Vec::new();
+        // #2442: a send that fails is already in the outbox and goes out at the next job, but the
+        // App's state is committed, so a re-run will not ask for the rest again. Apply every
+        // action, then report the first failure so the trigger is still retried.
+        let mut failed = None;
         for (index, action) in actions.iter().enumerate() {
             let checked = match grants.check(action) {
                 Ok(checked) => self.resolve_forwarded(checked).await?,
@@ -430,16 +436,22 @@ impl Installation {
                         }
                         _ => action_message_id(self.id(), trigger, index),
                     };
-                    match self.core.act(&checked, &message_id).await.map_err(JobError::Post)? {
-                        Ok(()) => posted += 1,
-                        Err(ServerRefusal(why)) => {
+                    match self.core.act(&checked, &message_id).await {
+                        Ok(Ok(())) => posted += 1,
+                        Ok(Err(ServerRefusal(why))) => {
                             let (action, channel) = checked.describe();
                             refused.push(Refusal::ServerRefused { action, channel: channel.to_string(), why });
+                        }
+                        Err(e) => {
+                            failed.get_or_insert(JobError::Post(e));
                         }
                     }
                 }
                 Err(refusal) => refused.push(refusal),
             }
+        }
+        if let Some(e) = failed {
+            return Err(e);
         }
         Ok(TriggerOutcome::Applied { posted, refused })
     }
