@@ -1,6 +1,8 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
+import { activeLocale } from "../../utils/format";
+import { formatList } from "../../utils/listFormat";
 import { CreatedInviteLinkCard } from "../Invites/CreatedInviteLinkCard";
 import type { EmailInviteOutcome, ImportResult } from "../../types/import";
 
@@ -35,7 +37,7 @@ export const ImportResultView: React.FC<ImportResultViewProps> = ({ result: r, w
       count: noAccount.length,
       text: t("result.noAccount", {
         count: noAccount.length,
-        names: noAccount.map((i) => i.display_name).join(", "),
+        names: formatList(noAccount.map((i) => i.display_name), activeLocale(), "unit"),
       }),
     },
   ].filter((l) => l.count > 0);

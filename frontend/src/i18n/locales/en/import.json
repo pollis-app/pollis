@@ -15,8 +15,8 @@
   },
   "slack": {
     "pageTitle": "Import from Slack",
-    "leadTitle": "Bring a Slack workspace's layout",
-    "lead": "Recreates a workspace's channels, their purpose and topic, and its custom emoji as a Pollis group. Messages stay on Slack, and people join by invite.",
+    "leadTitle": "Bring a Slack workspace over",
+    "lead": "Recreates a workspace's channels, their purpose and topic, and its custom emoji as a Pollis group, then brings each channel's messages as unclaimed messages. People join by invite.",
     "howTo": "A workspace admin downloads the export from Slack's settings (Import/Export Data, then Export). Choose the ZIP as downloaded, or the folder it unpacks to. Add slack-workspace.json beside it for custom emoji and user groups. Pollis never needs your Slack login.",
     "chooseZip": "Choose export ZIP",
     "chooseFolder": "Choose unpacked folder",
@@ -131,7 +131,11 @@
     "noteRoles_other": "{{count}} roles have no Pollis equivalent and are dropped.",
     "noteHistory_one": "Messages aren't imported: {{count}} message stays on {{source}}.",
     "noteHistory_other": "Messages aren't imported: {{count}} messages stay on {{source}}.",
-    "warningsTitle": "Problems reading the export"
+    "warningsTitle": "Problems reading the export",
+    "noteHistoryImportable_one": "{{count}} message can follow the channels as an unclaimed message, with {{size}} of files.",
+    "noteHistoryImportable_other": "{{count}} messages can follow the channels as unclaimed messages, with {{size}} of files.",
+    "noteHistoryImportableNoFiles_one": "{{count}} message can follow the channels as an unclaimed message.",
+    "noteHistoryImportableNoFiles_other": "{{count}} messages can follow the channels as unclaimed messages."
   },
   "result": {
     "doneTitle": "Imported into {{name}}",
@@ -152,5 +156,47 @@
     "noAccount_other": "{{count}} people have no Pollis account yet. Send them the invite link: {{names}}",
     "linkExisting": "The group already has an invite link. Make a new one from the group's invite page if you need it.",
     "openGroup": "Open group"
+  },
+  "history": {
+    "title": "Message history",
+    "messages_one": "{{count}} message",
+    "messages_other": "{{count}} messages",
+    "messagesBetween_one": "{{count}} message, {{from}} to {{to}}",
+    "messagesBetween_other": "{{count}} messages, {{from}} to {{to}}",
+    "files_one": "{{count}} file, {{size}}",
+    "files_other": "{{count}} files, {{size}}",
+    "summary_one": "{{count}} message in {{channels}} channels, from {{from}} to {{to}}.",
+    "summary_other": "{{count}} messages in {{channels}} channels, from {{from}} to {{to}}.",
+    "storage_one": "{{count}} file ({{size}}) is fetched from Slack and stored for the group. A file whose link no longer works is listed here.",
+    "storage_other": "{{count}} files ({{size}}) are fetched from Slack and stored for the group. Files whose links no longer work are listed here.",
+    "storageNone": "No files to fetch: only text is stored.",
+    "unclaimed": "Each message shows its Slack author's name with a Slack badge, with threads, pins and reaction counts. A member can claim their own messages later.",
+    "visibility": "Imported messages are like any other message: members who join the group later don't see them unless history is copied to them. Import after your people have joined if they should see it.",
+    "coverage_one": "This export covers {{count}} channel, {{private}} of them private. Private channels and direct messages are in an export only when Slack has approved a full export; direct messages are never imported.",
+    "coverage_other": "This export covers {{count}} channels, {{private}} of them private. Private channels and direct messages are in an export only when Slack has approved a full export; direct messages are never imported.",
+    "start": "Import messages",
+    "resume": "Continue importing",
+    "stop": "Stop",
+    "stopping": "Stopping…",
+    "running": "Importing. You can stop and continue later; nothing is posted twice.",
+    "progress": "{{handled}} of {{total}}",
+    "progressLabel": "Importing #{{channel}}",
+    "channelDone": "Done",
+    "channelFailed": "Stopped: {{message}}",
+    "done_one": "Done: {{count}} message imported.",
+    "done_other": "Done: {{count}} messages imported.",
+    "stopped": "Stopped. Continue importing to pick up where it left off.",
+    "pinFailures_one": "{{count}} pin couldn't be added. Pin it from the message.",
+    "pinFailures_other": "{{count}} pins couldn't be added. Pin them from their messages.",
+    "missingTitle": "Files not imported",
+    "missingLead": "Their messages were imported with the file's name in place of the file.",
+    "missingMore_one": "and {{count}} more",
+    "missingMore_other": "and {{count}} more",
+    "missingReason": {
+      "no_link": "No longer on Slack",
+      "link_failed": "Its link no longer works",
+      "too_large": "Larger than the file size limit",
+      "not_slack": "Not a Slack file link"
+    }
   }
 }

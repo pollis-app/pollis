@@ -18,6 +18,7 @@ import { DMSettingsPage } from "./pages/DMSettings";
 import { LeaveGroupPage } from "./pages/LeaveGroup";
 import { CreateGroupPage } from "./pages/CreateGroupPage";
 import { SearchGroupPage } from "./pages/SearchGroupPage";
+import { ImportPage } from "./pages/ImportPage";
 import { CreateChannelPage } from "./pages/CreateChannelPage";
 import { StartDMPage } from "./pages/StartDMPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -78,6 +79,13 @@ const searchGroupRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/groups/search",
   component: SearchGroupPage,
+});
+
+// Importing a Slack workspace from its export (#1179): structure, then message history.
+const slackImportRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/import/slack",
+  component: () => <ImportPage source="slack" />,
 });
 
 const groupRoute = createRoute({
@@ -439,6 +447,7 @@ const routeTree = rootRoute.addChildren([
   groupsRoute,
   createGroupRoute,
   searchGroupRoute,
+  slackImportRoute,
   groupRoute,
   channelRoute,
   createChannelRoute,

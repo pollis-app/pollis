@@ -4,6 +4,9 @@ import type { TFunction } from "i18next";
 import { Volume2, Hash, EyeOff } from "lucide-react";
 import { writeClipboardText } from "../../bridge";
 import { Button } from "../ui/Button";
+import { activeLocale, formatFileSize } from "../../utils/format";
+import { formatList } from "../../utils/listFormat";
+import { historyLine } from "./historyText";
 import type {
   ChannelNote,
   ChannelPlan,
@@ -50,7 +53,7 @@ export const ImportPlanView: React.FC<ImportPlanViewProps> = ({ plan, inviteShee
               <p className="px-3 text-secondary text-muted">{t("plan.emptyCategory")}</p>
             )}
             {block.channels.map((c) => (
-              <ChannelRow key={c.source_id} channel={c} source={source} />
+              <ChannelRow key={c.source_id} channel={c} source={source} showHistory={plan.source === "slack"} />
             ))}
           </div>
         ))}
@@ -106,7 +109,7 @@ export const ImportPlanView: React.FC<ImportPlanViewProps> = ({ plan, inviteShee
               testId={`import-user-group-${g.source_id}`}
               label={`@${g.handle}`}
               value={g.name}
-              detail={t("plan.userGroupMembers", { count: g.members.length, names: g.members.join(", ") })}
+              detail={t("plan.userGroupMembers", { count: g.members.length, names: formatList(g.members, activeLocale(), "unit") })}
             />
           ))}
         </Section>
@@ -183,7 +186,11 @@ const Row: React.FC<RowProps> = ({ label, value, valueMachine, tag, detail, test
   </div>
 );
 
-const ChannelRow: React.FC<{ channel: ChannelPlan; source: string }> = ({ channel: c, source }) => {
+const ChannelRow: React.FC<{ channel: ChannelPlan; source: string; showHistory: boolean }> = ({
+  channel: c,
+  source,
+  showHistory,
+}) => {
   const { t } = useTranslation("import");
   const Icon = c.kind === "voice" ? Volume2 : Hash;
   return (
@@ -201,6 +208,11 @@ const ChannelRow: React.FC<{ channel: ChannelPlan; source: string }> = ({ channe
         {c.exists && <span className="shrink-0 text-secondary text-dim">{t("plan.exists")}</span>}
       </div>
       {c.description && <span className="whitespace-pre-line text-secondary text-muted">{c.description}</span>}
+      {showHistory && c.history.messages > 0 && (
+        <span className="text-secondary text-muted" data-testid={`import-channel-history-${c.source_id}`}>
+          {historyLine(t, c.history)}
+        </span>
+      )}
       {c.notes.map((n, i) => (
         <span key={i} className="text-secondary text-muted">
           {channelNote(t, n, source)}
@@ -280,7 +292,7 @@ function channelNote(t: TFunction<"import">, n: ChannelNote, source: string): st
 }
 
 function overwrite(t: TFunction<"import">, o: OverwritePlan): string {
-  const list = (ps: OverwritePlan["allow"]) => ps.map((p) => t(`plan.perm.${p}`)).join(", ");
+  const list = (ps: OverwritePlan["allow"]) => formatList(ps.map((p) => t(`plan.perm.${p}`)), activeLocale(), "unit");
   const rules: string[] = [];
   if (o.allow.length > 0) {
     rules.push(t("plan.overwriteAllowed", { list: list(o.allow) }));
@@ -358,7 +370,7 @@ function personDetail(t: TFunction<"import">, plan: ImportPlan, p: PersonPlan): 
     parts.push(p.email ?? t("plan.noEmail"));
   }
   if (p.channels.length > 0) {
-    parts.push(p.channels.join(", "));
+    parts.push(formatList(p.channels, activeLocale(), "unit"));
   }
   return parts.join(" · ") || undefined;
 }
@@ -383,5 +395,9 @@ function planNote(t: TFunction<"import">, n: PlanNote, source: string): string {
       return t("plan.noteRoles", { count: n.discarded });
     case "history_not_imported":
       return t("plan.noteHistory", { count: n.messages, source });
+    case "history_importable":
+      return n.files > 0
+        ? t("plan.noteHistoryImportable", { count: n.messages, size: formatFileSize(n.bytes) })
+        : t("plan.noteHistoryImportableNoFiles", { count: n.messages });
   }
 }

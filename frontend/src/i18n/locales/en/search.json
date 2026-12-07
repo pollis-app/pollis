@@ -49,6 +49,8 @@
     "groupsNewKeywords": "new create",
     "groupsSearchName": "Find groups",
     "groupsSearchKeywords": "discover search public",
+    "groupsImportSlackName": "Import from Slack",
+    "groupsImportSlackKeywords": "import slack workspace export zip migrate move channels messages history emoji invite",
     "savedName": "Saved messages",
     "savedKeywords": "saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "Arcade",

@@ -34,7 +34,8 @@ export type PlanNote =
   | { kind: "user_groups_not_imported"; count: number }
   | { kind: "private_channels"; count: number }
   | { kind: "roles_collapsed"; discarded: number }
-  | { kind: "history_not_imported"; messages: number };
+  | { kind: "history_not_imported"; messages: number }
+  | { kind: "history_importable"; messages: number; files: number; bytes: number };
 
 type Permission =
   | "view"
@@ -58,10 +59,13 @@ export interface OverwritePlan {
   other_bits: number;
 }
 
-interface HistorySummary {
+export interface HistorySummary {
   messages: number;
   first_ms: number | null;
   last_ms: number | null;
+  replies: number;
+  pinned: number;
+  media: { files: number; bytes: number };
 }
 
 interface CategoryPlan {
@@ -133,6 +137,10 @@ interface ImportTotals {
   emoji: number;
   people: number;
   messages: number;
+  first_ms: number | null;
+  last_ms: number | null;
+  media_files: number;
+  media_bytes: number;
   overwrites: number;
   private_channels: number;
   archived_skipped: number;
@@ -177,8 +185,8 @@ export interface ImportApplyOptions {
   invite_by_email: boolean;
 }
 
-interface ImportFailure {
-  kind: "category" | "channel" | "emoji" | "icon" | "order" | "invite_link" | "invite";
+export interface ImportFailure {
+  kind: "category" | "channel" | "emoji" | "icon" | "order" | "invite_link" | "invite" | "message" | "pin";
   name: string;
   error: string;
 }
@@ -212,3 +220,33 @@ export interface ImportResult {
 
 /** The `target` argument meaning "a new group" (`pollis_core::commands::import::TARGET_NEW`). */
 export const IMPORT_TARGET_NEW = "new";
+
+/** `pollis_core::commands::import::MissingReason`: why a Slack file was not brought (#1179). */
+export type MissingReason = "no_link" | "link_failed" | "too_large" | "not_slack";
+
+export interface MissingFile {
+  name: string;
+  size_bytes: number;
+  /** The Slack `ts` of the message it was attached to. */
+  message_ts: string;
+  reason: MissingReason;
+}
+
+/** `pollis_core::commands::import::HistoryBatch`: one `import_channel_history` call on one channel. */
+export interface HistoryBatch {
+  /** The Slack channel id. */
+  channel: string;
+  channel_id: string;
+  channel_name: string;
+  total: number;
+  handled: number;
+  posted: number;
+  already_posted: number;
+  pinned: number;
+  files_uploaded: number;
+  /** Every file of the channel not brought so far. */
+  files_missing: MissingFile[];
+  files_missing_unlisted: number;
+  failures: ImportFailure[];
+  done: boolean;
+}

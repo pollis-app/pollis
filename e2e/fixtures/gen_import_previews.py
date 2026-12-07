@@ -1,4 +1,4 @@
-"""Regenerate the import pages' preview fixtures from real `pollis-import` output.
+"""Regenerate the Slack import page's preview fixture from real `pollis-import` output.
 
     python3 e2e/fixtures/gen_import_previews.py      (from the repo root)
 
@@ -56,7 +56,6 @@ def write(name, data):
     print(f"wrote {path}", file=sys.stderr)
 
 
-write("discord-import-preview.json", preview("discord", "dragons-den", "/Users/alice/Exports/dragons-den"))
 slack_path = "/Users/alice/Downloads/Northwind Studio Slack export"
 slack = preview("slack", "northwind", slack_path)
 slack["preview_archived"] = preview("slack", "northwind", slack_path, ["--include-archived"])

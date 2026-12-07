@@ -13,6 +13,7 @@ import { Switch } from "../components/ui/Switch";
 import { LoadingSpinner } from "../components/ui/LoaderSpinner";
 import { ImportPlanView } from "../components/Import/ImportPlanView";
 import { ImportResultView } from "../components/Import/ImportResultView";
+import { ImportHistoryView } from "../components/Import/ImportHistoryView";
 import { appStore } from "../stores/appStore";
 import { groupQueryKeys } from "../hooks/queries/useGroups";
 import { errorMessage } from "../utils/errorMessage";
@@ -29,8 +30,9 @@ interface ImportPageProps {
 }
 
 /**
- * Import a community's structure from Discord (#1180) or Slack (#1179): choose the export, read the
- * dry run, choose where it goes, apply. A page, never a dialog; nothing is written before Import.
+ * Import a community from Discord (#1180) or Slack (#1179): choose the export, read the dry run,
+ * choose where it goes, apply the structure, then (Slack) bring the message history. A page, never
+ * a dialog; nothing is written before Import.
  */
 export const ImportPage: React.FC<ImportPageProps> = observer(({ source }) => {
   const { t } = useTranslation("import");
@@ -175,6 +177,16 @@ export const ImportPage: React.FC<ImportPageProps> = observer(({ source }) => {
               appStore.setSelectedGroupId(result.group_id);
               navigate({ to: "/groups/$groupId", params: { groupId: result.group_id } });
             }}
+          />
+        )}
+
+        {result && slack && preview && userId && (
+          <ImportHistoryView
+            source={source}
+            path={preview.path}
+            plan={preview.plan}
+            groupId={result.group_id}
+            userId={userId}
           />
         )}
 
