@@ -1,6 +1,8 @@
-# Bots: alerts webhook
+# Bots: webhooks
 
-Post alerts from your monitoring, CI or scripts into a channel of your group. Each bot's runtime listens for them on a small HTTP endpoint on its own machine; nothing goes through a Pollis server in plain text. The bot's [alerts App](../../apps/alerts/README.md) turns each call into a post, and the runtime encrypts it and posts it as the bot.
+Post alerts from your monitoring, CI or scripts into a channel of your group. Each bot's runtime listens for them on a small HTTP endpoint on its own machine; nothing goes through a Pollis server in plain text. The runtime hands each call to the bot's App (its `on-webhook` handler, for an App with the `webhook` trigger); the App decides what to post, and the runtime encrypts it and posts it as the bot.
+
+The body a call carries is up to the App. This page uses an App that takes `{"channel": "…", "text": "…"}` and posts that text in that channel, which is also what `pollis-bot post` sends. The source in [`apps/alerts`](../../apps/alerts/README.md) is an example of such an App that you can build and package yourself ([Writing a Pollis App](./developer-guide.md)).
 
 ## Contents
 
@@ -17,8 +19,8 @@ Post alerts from your monitoring, CI or scripts into a channel of your group. Ea
 
 ## Before you start
 
-1. A bot is running the [alerts App](../../apps/alerts/README.md#set-up-an-alert-bot), and the admin who added it picked the channels it may post in.
-2. The webhook is on: either run the App with `--webhook` (`./alerts --webhook`), or in `config.json` in its data directory:
+1. A bot is running an App with the `webhook` trigger, and the admin who added it picked the channels it may post in.
+2. The webhook is on: either run the App with `--webhook` (`./my-bot --webhook`), or in `config.json` in its data directory:
 
    ```json
    { "webhook": { "bind": "127.0.0.1:8787" } }
@@ -32,8 +34,8 @@ Post alerts from your monitoring, CI or scripts into a channel of your group. Ea
        pbw_…
    ```
 
-   Lost it? `./alerts rotate-secret --installation <id>` prints a new one once. Restart the App for the new secret to take effect; the old one then stops working.
-4. You have the **installation id**: the first column of `./alerts status`.
+   Lost it? `./my-bot rotate-secret --installation <id>` prints a new one once. Restart the App for the new secret to take effect; the old one then stops working.
+4. You have the **installation id**: the first column of `./my-bot status`.
 
 ## The endpoint
 
@@ -66,7 +68,7 @@ Set these once:
 
 ```bash
 SECRET='pbw_…'                 # printed by the App the first time
-INSTALLATION='01JD…'           # from `./alerts status`
+INSTALLATION='01JD…'           # from `./my-bot status`
 URL="http://127.0.0.1:8787/hooks/$INSTALLATION"
 ```
 
@@ -126,7 +128,7 @@ On the bot's machine, `pollis-bot post` sends through the running runtime's own 
 pollis-bot post --installation 01JD… --channel alerts "backup finished"
 ```
 
-It needs the App to be running with the webhook on. A packaged App has the same command: `./alerts post …`. It takes exactly the same path as any other sender: secret check, rate limit, job loop, grants.
+It needs the App to be running with the webhook on. A packaged App has the same command: `./my-bot post …`. It takes exactly the same path as any other sender: secret check, rate limit, job loop, grants.
 
 ## Several hosts: send once, post once
 
@@ -167,7 +169,7 @@ Every answer is JSON with a `status` field. Checks run in this order: installati
 | 202 | `accepted` | The job took over 30 seconds; it still finishes. | Nothing; check the bot's log if it never appears. |
 | 400 | `bad_request` | `X-Pollis-Delivery` is malformed. | Read `fix` in the answer. |
 | 401 | `unauthorized` | Wrong or missing secret or signature. | Use the current secret. |
-| 404 | `unknown_installation` | No such installation on this machine. | Use an id from `./alerts status`. |
+| 404 | `unknown_installation` | No such installation on this machine. | Use an id from `./my-bot status`. |
 | 413 | | The body is over 64 KiB. | Send less. |
 | 422 | `refused` | The text is empty, or it is over 4,000 characters. `refused` says which. | Fix the text. |
 | 429 | `rate_limited` | Over the rate limit. | Wait `Retry-After` seconds. |

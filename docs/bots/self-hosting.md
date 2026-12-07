@@ -33,10 +33,10 @@ A bot reads every message in its group. Use a machine you would trust with that.
 
 ## Get the App
 
-Download the App for your system from its developer's site. It is one file; put it anywhere (for example `~/bots/neat`). It is the Pollis bot runtime with the App inside, and it talks to Pollis cloud with no settings.
+Download the App for your system from its developer's site. It is one file; put it anywhere (for example `~/bots/my-bot`). It is the Pollis bot runtime with the App inside, and it talks to Pollis cloud with no settings.
 
 - **macOS.** Developers publish a `.zip` (it keeps the file executable); open it to get the App. A signed and notarized App opens like any download. One that is not signed is blocked on double-click ("cannot be opened because Apple cannot check it for malicious software"): open **System Settings → Privacy & Security** and choose **Open Anyway**, but only for a developer you trust.
-- **Linux.** Make it executable: `chmod +x neat`.
+- **Linux.** Make it executable: `chmod +x my-bot`.
 
 Check the App hash the developer published against the one the App prints when it starts, or the one the **Add a bot** page shows.
 
@@ -45,13 +45,13 @@ Check the App hash the developer published against the one the App prints when i
 1. Double-click the App, or run it in a terminal:
 
    ```bash
-   ./neat
+   ./my-bot
    ```
 
 2. The first time, it prints:
 
    ```text
-   pollis-bot [pairing] neat 0.1.0 is not in a group yet; pairing it (App hash f16504bc…)
+   pollis-bot [pairing] my-bot 0.1.0 is not in a group yet; pairing it (App hash f16504bc…)
 
        Pairing code:  7KQ2M9XD
 
@@ -69,10 +69,10 @@ Run the App as the same user, on the same machine, that will keep running it. Th
 Later runs just run, with no new code:
 
 ```bash
-./neat                 # pair the first time, then run until stopped
-./neat --webhook       # also listen for webhook calls on 127.0.0.1:8787
-./neat --once          # catch up, handle what is pending, exit
-./neat status          # what it is doing
+./my-bot               # pair the first time, then run until stopped
+./my-bot --webhook     # also listen for webhook calls on 127.0.0.1:8787
+./my-bot --once        # catch up, handle what is pending, exit
+./my-bot status        # what it is doing
 ```
 
 The App catches up on anything it missed, then waits for events. A host does not have to stay up: `--once` catches up, handles everything pending (including approving another host) and exits, so a machine that sleeps can run it on a schedule or at wake. Its store is unlocked only while a job runs. It stops on Ctrl-C (and on `SIGTERM` on Linux and macOS). Nothing is lost while it is stopped: the next start catches up.
@@ -83,7 +83,7 @@ To keep the webhook on without the flag, add it to `config.json` in the App's da
 { "webhook": { "bind": "127.0.0.1:8787" } }
 ```
 
-The first time the webhook is on, the App prints the webhook secret **once**. Store it where your alert sender can use it. [Alerts webhook](./alerts-webhook.md) explains the rest.
+The first time the webhook is on, the App prints the webhook secret **once**. Store it where your alert sender can use it. [Webhooks](./alerts-webhook.md) explains the rest.
 
 Before every job the App checks that an admin's approval names its exact App hash. If you replace the file with another version, it waits until an admin approves that one ([Updates](#updates)).
 
@@ -95,18 +95,18 @@ Run the App under your service manager so it starts on boot and restarts if it s
 
 On a server, a system unit running as a dedicated user. Pair as that user first, with the same data directory, so the keys are stored where the service looks for them.
 
-`/etc/systemd/system/neat.service`:
+`/etc/systemd/system/my-bot.service`:
 
 ```ini
 [Unit]
-Description=neat, a Pollis bot
+Description=my-bot, a Pollis bot
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 User=pollis-bot
 Environment=HOME=/var/lib/pollis-bot
-ExecStart=/usr/local/bin/neat --data-dir /var/lib/pollis-bot/neat
+ExecStart=/usr/local/bin/my-bot --data-dir /var/lib/pollis-bot/my-bot
 Restart=on-failure
 RestartSec=10
 
@@ -116,42 +116,42 @@ WantedBy=multi-user.target
 
 ```bash
 sudo useradd --system --home-dir /var/lib/pollis-bot --create-home pollis-bot
-sudo install -m 755 neat /usr/local/bin/
+sudo install -m 755 my-bot /usr/local/bin/
 # Pair as the service user (an admin types the code it prints), then stop it with Ctrl-C:
-sudo -u pollis-bot -H neat --data-dir /var/lib/pollis-bot/neat --name "$(hostname)"
+sudo -u pollis-bot -H my-bot --data-dir /var/lib/pollis-bot/my-bot --name "$(hostname)"
 sudo systemctl daemon-reload
-sudo systemctl enable --now neat
-journalctl -u neat -f       # the log
+sudo systemctl enable --now my-bot
+journalctl -u my-bot -f       # the log
 ```
 
-On a desktop Linux machine where you paired from your own session, use a user unit instead (`~/.config/systemd/user/neat.service`, the same `[Service]` section without `User=`, `HOME=` and `--data-dir`, `WantedBy=default.target`), then `systemctl --user enable --now neat`. It uses the same keychain your session does.
+On a desktop Linux machine where you paired from your own session, use a user unit instead (`~/.config/systemd/user/my-bot.service`, the same `[Service]` section without `User=`, `HOME=` and `--data-dir`, `WantedBy=default.target`), then `systemctl --user enable --now my-bot`. It uses the same keychain your session does.
 
 ### macOS (launchd)
 
 A LaunchAgent for the user who paired the App. It starts when that user logs in, because the macOS keychain it uses is unlocked at login.
 
-`~/Library/LaunchAgents/com.example.neat.plist`:
+`~/Library/LaunchAgents/com.example.my-bot.plist`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>com.example.neat</string>
+  <key>Label</key><string>com.example.my-bot</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/you/bots/neat</string>
+    <string>/Users/you/bots/my-bot</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-  <key>StandardErrorPath</key><string>/tmp/neat.log</string>
+  <key>StandardErrorPath</key><string>/tmp/my-bot.log</string>
 </dict>
 </plist>
 ```
 
 ```bash
-launchctl load ~/Library/LaunchAgents/com.example.neat.plist
-tail -f /tmp/neat.log
+launchctl load ~/Library/LaunchAgents/com.example.my-bot.plist
+tail -f /tmp/my-bot.log
 ```
 
 ## How the keys are kept
@@ -174,15 +174,15 @@ The runtime refuses to host more than `max_installations` (default **8**) per da
 
 To make this machine a second host of an existing bot:
 
-1. Get the command from the bot's page in Pollis (**Add a host**). For an App called `neat` it is:
+1. Get the command from the bot's page in Pollis (**Add a host**). For an App called `my-bot` it is:
 
    ```bash
-   ./neat add-host --bot <bot id> --name "backup box"
+   ./my-bot add-host --bot <bot id> --name "backup box"
    ```
 
 2. Run it here, with the same App. It prints a pairing code; the admin types it on the **Add a host** page.
 3. One of the bot's running hosts checks the admin's approval and hands this machine the bot's keys. At least one existing host must be running.
-4. Run the App here as usual (`./neat`).
+4. Run the App here as usual (`./my-bot`).
 
 A machine can be one host of a given bot only once; `add-host` for a bot it already runs is refused.
 
@@ -190,7 +190,7 @@ A machine can be one host of a given bot only once; `add-host` for a bot it alre
 
 A new version of the App is a new file from its developer, with a new App hash.
 
-1. Stop the App (Ctrl-C, `sudo systemctl stop neat`, `launchctl unload …`).
+1. Stop the App (Ctrl-C, `sudo systemctl stop my-bot`, `launchctl unload …`).
 2. Replace the file with the new one, at the same path.
 3. Start it again.
 
@@ -231,7 +231,7 @@ Inside it:
 | `app-cache/` | Compiled App code, safe to delete. |
 | `keystore.pks` | Only where the machine has no OS keychain: the keystore itself, encrypted and bound to this machine. |
 
-The bot's keys are not in the other files; they are in the keystore (the OS keychain, or `keystore.pks`). To remove a bot from this machine, run `./neat forget --installation <id>`: it deletes the record, the store and the keys together. You rarely need to: when an admin deletes the bot or revokes this host, the App stops that bot by itself, and running the App again removes it and pairs a new one ([below](#when-an-admin-deletes-the-bot)). See also [`pollis-bot/README.md`](../../pollis-bot/README.md#files).
+The bot's keys are not in the other files; they are in the keystore (the OS keychain, or `keystore.pks`). To remove a bot from this machine, run `./my-bot forget --installation <id>`: it deletes the record, the store and the keys together. You rarely need to: when an admin deletes the bot or revokes this host, the App stops that bot by itself, and running the App again removes it and pairs a new one ([below](#when-an-admin-deletes-the-bot)). See also [`pollis-bot/README.md`](../../pollis-bot/README.md#files).
 
 ## Logs and status
 
@@ -245,7 +245,7 @@ The App logs to standard error, one line per event:
 
 Every failure line reads `FAILED: <what happened>. Fix: <one thing to do>`.
 
-`./neat status` shows the data directory, how many installations there are, whether the runtime is running, and each installation's state:
+`./my-bot status` shows the data directory, how many installations there are, whether the runtime is running, and each installation's state:
 
 | State | Meaning |
 |---|---|
@@ -298,6 +298,6 @@ To run it as a bot again, run the App again with no command: it removes the old 
 
 **Alerts are refused with 401.** The secret is wrong, or was rotated: `rotate-secret` takes effect after the App restarts.
 
-**I lost the webhook secret.** Run `./neat rotate-secret --installation <id>`, restart the App, and give the new secret to your sender.
+**I lost the webhook secret.** Run `./my-bot rotate-secret --installation <id>`, restart the App, and give the new secret to your sender.
 
 **I want to move a bot to a new machine.** Add the new machine as a host ([above](#add-this-machine-as-another-host)), check it runs, then revoke the old one on the bot's page. Copying the data directory to another machine does not work, by design.

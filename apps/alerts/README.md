@@ -47,7 +47,7 @@ node sdk/ts/cli/dist/main.js app test --dir apps/alerts
 
    The first time, it prints a pairing code. A group admin opens the group in Pollis, then **Bots** → **Add a bot**, types the code, checks the App hash, keeps the channels it may post in and adds the bot. That is the only approval ([Approving an App](../../docs/bots/app-approval.md)).
 3. Keep the webhook secret it prints once, and the installation id `status` shows.
-4. Send an alert ([Alerts webhook](../../docs/bots/alerts-webhook.md)):
+4. Send an alert ([Webhooks](../../docs/bots/alerts-webhook.md)):
 
    ```sh
    ./alerts-linux post --installation <installation id> --channel alerts "backup finished"

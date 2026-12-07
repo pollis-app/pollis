@@ -284,7 +284,7 @@ await ctx.forward(channelId, msg.content, {
 });
 ```
 
-In tests, `result.forwards` lists them, and `result.actions` has `forward`, `editForwarded` and `deleteForwarded` entries. The Rust SDK has the same calls (`ctx.forward`, `ctx.edit_forwarded`, `ctx.delete_forwarded`, `pollis_app::Origin`). The rules on each field are in the [App reference](app-reference.md#post-forwardedchannel-text-origin--edit-forwardedchannel-source-message-id-text--delete-forwardedchannel-source-message-id).
+In tests, `result.forwards` lists them, and `result.actions` has `forward`, `editForwarded` and `deleteForwarded` entries. The Rust SDK has the same calls (`ctx.forward`, `ctx.edit_forwarded`, `ctx.delete_forwarded`, `pollis_app::Origin`, and `result.forwards` in tests). They need `@pollis-inc/app` 0.2 or `pollis-app` 0.2 or later. The rules on each field are in the [App reference](app-reference.md#post-forwardedchannel-text-origin--edit-forwardedchannel-source-message-id-text--delete-forwardedchannel-source-message-id).
 
 **Handling a refusal** is ordinary error handling:
 
@@ -597,7 +597,7 @@ fn files_a_ticket() {
 
 `dev`, `run` and `package` work exactly as [above](#running-it-in-a-group-dev-and-run), with `npx pollis app dev`, `npx pollis app run` and `npx pollis app package`. A Rust App's component is far smaller, so its packaged file is mostly the runtime.
 
-**A complete example.** The [alerts App](../../apps/alerts/README.md) is a whole Rust App in about 30 lines, with its tests.
+**A complete example.** The source in [`apps/alerts`](../../apps/alerts/README.md) is a whole Rust App in about 30 lines, with its tests: an example to read and build, not an App Pollis publishes.
 
 **Crates.** Any crate that compiles for `wasm32-wasip2` and does not need files or sockets works. A crate that opens a socket is refused at build, with the import named. Use `ctx.fetch` for HTTP.
 

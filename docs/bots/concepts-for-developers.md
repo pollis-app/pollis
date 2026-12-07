@@ -148,6 +148,6 @@ An installation runs exactly one App version, pinned by its App hash, with the g
 
 - **More triggers:** member requests (#2008) reach Apps once the runtime delivers them. A message is routed to exactly one handler: `on-command` for a command the App declared ([App reference: Commands](./app-reference.md#commands)), else `on-mention` for a mention of the bot, else `on-message`.
 - **History:** `query-messages` returns the trigger's own message until the runtime keeps a message log.
-- **SDKs:** a TypeScript SDK and the `pollis app` CLI.
+- **SDKs:** `@pollis-inc/app` (TypeScript) and `pollis-app` (Rust) wrap every host function, forwarding included, and the `pollis app` CLI builds, tests, runs and packages Apps in either.
 
-The [alerts App](../../apps/alerts/README.md) is a small, complete example: a webhook call becomes one post.
+For a small, complete example to read, the source in [`apps/alerts`](../../apps/alerts/README.md) turns a webhook call into one post.

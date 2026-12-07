@@ -37,7 +37,7 @@ What it can't make sure of:
 | [Approving an App](./app-approval.md) | Group admins, App developers | Approving exactly one App, narrowing what it can do, updates and new access, development installations, when a bot stops running |
 | [Self-hosting](./self-hosting.md) | Whoever runs the bot's machine | Installing `pollis-bot`, pairing, running it as a service, logs, troubleshooting |
 | [The Discord bridge](./discord-bridge.md) | Group admins | Forwarding a Discord server into a group: setup, who sees what, backfill, what isn't forwarded yet |
-| [Alerts webhook](./alerts-webhook.md) | Developers and operators | Posting alerts into a channel with `curl`, Grafana or `pollis-bot post` |
+| [Webhooks](./alerts-webhook.md) | Developers and operators | Posting alerts into a channel with `curl`, Grafana or `pollis-bot post` |
 | [Concepts for developers](./concepts-for-developers.md) | Developers | How a job runs, triggers and trigger keys, why only one host acts, grants |
 | [App reference](./app-reference.md) | App developers | Handlers, host functions, the manifest, slash commands and how they are routed, limits |
 | [Writing an App in TypeScript](./developer-guide.md) | Developers | Quick start, the manifest, handlers and `ctx`, testing, building, the App hash, limits |
@@ -57,14 +57,14 @@ These words are kept apart everywhere in Pollis: in the apps, in these docs and 
 
 A bot is not the machine it runs on, and not the code it runs. Machines (hosts) can be added and removed, and the code can change, while the bot stays the same member.
 
-A bot is always an instance of an App: there is no bot without one. An App is one file you download from its developer and run; the first time, it prints a pairing code, and the admin who types that code sees the App and approves it in the same step ([Approving an App](./app-approval.md)). The [neat App](../../apps/neat/README.md) is a small example (it says "I just think it's neat!" when someone says "neat"), and the [alerts App](../../apps/alerts/README.md) posts the alerts it receives on its webhook into a channel. To write your own, start with [Writing a Pollis App](./developer-guide.md); [Concepts for developers](./concepts-for-developers.md) describes the job loop it plugs into.
+A bot is always an instance of an App: there is no bot without one. An App is one file you download from its developer and run; the first time, it prints a pairing code, and the admin who types that code sees the App and approves it in the same step ([Approving an App](./app-approval.md)). To write your own, start with [Writing a Pollis App](./developer-guide.md); [Concepts for developers](./concepts-for-developers.md) describes the job loop it plugs into.
 
 ## Quick start
 
 1. Download the App from its developer's site and put the file anywhere on the machine that will run the bot ([Self-hosting](./self-hosting.md#get-the-app)).
-2. Run it: double-click it, or `./neat` in a terminal. It needs no settings. The first time, it prints an eight-character code.
+2. Run it: double-click it, or `./my-bot` in a terminal. It needs no settings. The first time, it prints an eight-character code.
 3. An admin opens the group in Pollis, then **Bots** → **Add a bot**, types the code and chooses **Continue**.
 4. The page shows the App: its name, its App hash and what it can do. The admin switches off anything it should not have, names the bot, and chooses **Add bot**. That is the only approval: the bot joins the group as that App.
 5. The bot starts responding. Later runs of the App just run, with no new code.
 
-The bot's id is shown by `./neat status`.
+The bot's id is shown by `./my-bot status`.

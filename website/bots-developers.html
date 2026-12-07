@@ -58,20 +58,22 @@
 
       <!-- ─────────────────────────────────────────────────────────── -->
       <section class="doc-section" id="webhook">
-        <h2 class="doc-section-title">The alerts webhook</h2>
+        <h2 class="doc-section-title">The webhook</h2>
         <p>
-          Alerts are posted by the <strong>alerts App</strong>, which a bot runs like any other App: build it from
+          A bot's runtime hands each webhook call to its App's <code>onWebhook</code> handler, and the App decides
+          what to post. The examples here are for an App that takes <code>{"channel", "text"}</code>, like the
+          example source in
           <a href="https://github.com/pollis-app/pollis/tree/main/apps/alerts" target="_blank"
-            rel="noopener noreferrer"><code>apps/alerts</code></a>, package it (<code>pollis app package</code>) and
-          run it; the admin who adds the bot checks its hash and picks its channels.
+            rel="noopener noreferrer"><code>apps/alerts</code></a> that you can build and package yourself
+          (<code>pollis app package</code>); the admin who adds the bot checks its hash and picks its channels.
         </p>
         <p>Turn the webhook on by running the App with <code>--webhook</code>, or in <code>config.json</code>:</p>
         <code class="doc-cmd">{ "webhook": { "bind": "127.0.0.1:8787" } }</code>
         <p>
           The first start with the webhook on prints each installation's <strong>secret</strong> once
-          (<code>pbw_…</code>). Lost it? <code>./alerts rotate-secret --installation &lt;id&gt;</code> prints a
+          (<code>pbw_…</code>). Lost it? <code>./my-bot rotate-secret --installation &lt;id&gt;</code> prints a
           new one; restart the App to use it. The installation id is the first column of
-          <code>./alerts status</code>.
+          <code>./my-bot status</code>.
         </p>
         <code class="doc-cmd">POST http://&lt;bind address&gt;/hooks/&lt;installation id&gt;
 Content-Type: application/json

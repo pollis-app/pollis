@@ -9,11 +9,11 @@ A bot can read every message in its group, because it is a member. Run it only o
 Every bot is an instance of one App, and there is no bot without one. Most people never see `pollis-bot` by that name: an App's developer packages it with the App (`pollis app package`) into one file per platform, and that file is what people download and run. A packaged App runs `start` when given no command, keeps its bots in its own data directory, and talks to Pollis cloud with no settings.
 
 ```bash
-./neat                 # the first time: print a pairing code, wait for the admin, then run
-./neat                 # later: just run
-./neat --webhook       # also serve the App's webhook on 127.0.0.1:8787
-./neat status
-./neat add-host --bot <bot id>   # run the same bot on another machine too
+./my-bot                 # the first time: print a pairing code, wait for the admin, then run
+./my-bot                 # later: just run
+./my-bot --webhook       # also serve the App's webhook on 127.0.0.1:8787
+./my-bot status
+./my-bot add-host --bot <bot id>   # run the same bot on another machine too
 ```
 
 A group admin types the code in Pollis (open the group, then **Bots** → **Add a bot**), sees the App (its name, App hash and what it asks for) and adds the bot. That is the only approval: pairing and approving the App are one step.
@@ -45,7 +45,7 @@ It prints an eight-character code and waits. The pairing request carries the App
 On the new machine, with the same App:
 
 ```bash
-./neat add-host --bot <bot user id> --name "backup box"
+./my-bot add-host --bot <bot user id> --name "backup box"
 pollis-bot add-host --bot <bot user id> --artifact ./dist      # the plain runtime
 ```
 
@@ -66,15 +66,15 @@ Run it (or the packaged App) under your service manager (systemd, launchd) so it
 ## Package an App
 
 ```bash
-pollis-bot package --artifact ./dist --out ./neat                          # this runtime + the App
-pollis-bot package --artifact ./dist --out ./neat-linux --runtime ./pollis-bot-linux   # another platform's runtime
+pollis-bot package --artifact ./dist --out ./my-bot                          # this runtime + the App
+pollis-bot package --artifact ./dist --out ./my-bot-linux --runtime ./pollis-bot-linux   # another platform's runtime
 ```
 
 `pollis app package` does this for you. The App goes inside the runtime's file (on macOS inside `__LINKEDIT`, before the code signature, so the file stays signable; it is re-signed ad hoc). Sign the macOS file with your Developer ID before publishing it ([developer guide → Publishing it](../docs/bots/developer-guide.md#publishing-it)). A macOS runtime has to be packaged on a Mac.
 
-## Alerts
+## Webhook
 
-Alerts are posted by the [alerts App](../apps/alerts/README.md), which a bot runs like any other App. Turn the webhook on in `<data dir>/config.json` (or with `--webhook`):
+An App with the `webhook` trigger receives calls on the runtime's webhook; the body is the App's to read. The example below is for an App that takes `{"channel", "text"}` and posts the text, as the example source in [`apps/alerts`](../apps/alerts/README.md) does. Turn the webhook on in `<data dir>/config.json` (or with `--webhook`):
 
 ```json
 { "webhook": { "bind": "127.0.0.1:8787" } }
