@@ -635,6 +635,56 @@ async fn a_muted_channel_is_marked_unless_it_mentions_you() {
     assert!(audience.mentioned.contains(&bob_p.id));
 }
 
+/// #2429: a message from another platform (it carries an origin: a bridge's forward, or imported
+/// history) reaches the notification extension only as a muted item, never a mention, so a push an
+/// older sender still asked for posts nothing on Android. An ordinary message beside it is shown.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_message_from_another_platform_is_muted_for_the_extension() {
+    wipe().await;
+    let _mobile = MobileBuild::on();
+    let mut alice = TestClient::new().await;
+    let mut bob = TestClient::new().await;
+    alice.sign_up("alice@test.local").await;
+    let bob_p = bob.sign_up("bob@test.local").await;
+    set_content(&bob, "full").await;
+
+    let group_id = alice.create_group("Rich Push").await;
+    alice.invite(&group_id, &bob_p.username).await;
+    let invite = bob.first_pending_invite().await.expect("pending invite");
+    bob.accept_invite(invite["id"].as_str().expect("invite id")).await;
+    bob.poll().await;
+    alice.poll().await;
+    let general = alice.general_channel_id(&group_id).await;
+    bob.ingest_channel(&general).await;
+
+    alice.activate();
+    let origin = pollis_core::commands::messages::MessageOrigin::from_json(
+        br#"{"source":"discord","author_id":"80351110224678912","author_name":"Ash","message_id":"1001","sent_at":1764000000000}"#,
+    )
+    .expect("a valid origin");
+    let forwarded = pollis_core::commands::messages::send_message_with_origin(
+        None,
+        general.clone(),
+        alice.user_id().to_string(),
+        format!("from discord @{}", bob_p.username),
+        origin,
+        &alice.state,
+    )
+    .await
+    .expect("forwarded")
+    .id;
+    let pushed = crate::harness::sent_push_audience(&forwarded).expect("send reached the DS");
+    assert_eq!((pushed.push_to, pushed.push_mentions), (None, None), "the sender asks for no push");
+
+    alice.send_channel_message(&general, "ordinary chatter").await;
+    let out = headless(&bob, Some(handle_for(&bob_p.id, &general, "channel").await), Duration::from_secs(20)).await;
+    let shown = items(&out);
+    let from_discord = shown.iter().find(|i| i.message_id == forwarded).expect("decrypted");
+    assert!(from_discord.muted && !from_discord.mention, "{from_discord:?}");
+    assert!(shown.iter().any(|i| i.body == "ordinary chatter" && !i.muted), "{shown:?}");
+}
+
 /// Every path that must drop the escrow does: logout, and the PIN-lockout nuke. ("Nothing" is
 /// covered above; the wipe by `a_wipe_deletes_the_escrow` in pollis-core.)
 #[tokio::test(flavor = "multi_thread")]

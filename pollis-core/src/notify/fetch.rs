@@ -603,6 +603,8 @@ struct Row {
     content: String,
     /// At or before the conversation's read cursor (#2056).
     read: bool,
+    /// Carries an origin: imported history or a bridge's forward, which never notifies (#2429).
+    from_elsewhere: bool,
 }
 
 /// `read` for a row of `message`: at or before its conversation's read cursor.
@@ -690,14 +692,17 @@ async fn finish(
         // A channel mute is overridden by a direct @username mention, exactly as the DS decides
         // whom to wake (`push_recipients` keeps a muted member only if `audience.mentioned`
         // names them, and that set is `send::direct_mentions`; `@all` does not pierce a mute).
+        // #2429: a message from another platform never notifies: muted, never a mention. Its
+        // sender asks the DS for no push; this covers an older sender that still asked for one.
         let mention = !is_dm
+            && !row.from_elsewhere
             && !crate::commands::messages::direct_mentions(
                 &crate::commands::messages::Mentions::parse(&row.content),
                 &[(user_id.to_string(), my_name.clone())],
             )
             .is_empty();
         let read = row.read;
-        let muted = read || (!is_dm && !mention && mutes.contains(&row.conversation_id));
+        let muted = read || row.from_elsewhere || (!is_dm && !mention && mutes.contains(&row.conversation_id));
         let sender_name = aliases
             .iter()
             .find(|(conv, id, _)| *conv == row.conversation_id && *id == row.sender_id)
@@ -755,6 +760,7 @@ async fn select_rows(
                     sender_id: r.get(2)?,
                     content: r.get(3)?,
                     read: r.get(4)?,
+                    from_elsewhere: r.get(5)?,
                 })
             })?
             .filter_map(|r| r.ok())
@@ -763,7 +769,8 @@ async fn select_rows(
     };
     let mut rows = read(
         &format!(
-            "SELECT id, conversation_id, sender_id, content, {READ_BY_CURSOR} FROM message
+            "SELECT id, conversation_id, sender_id, content, {READ_BY_CURSOR},
+                    origin_source_id IS NOT NULL FROM message
              WHERE {LIVE_INBOUND}
                AND (?2 IS NULL OR conversation_id = ?2)
                AND rowid > ?3
@@ -791,7 +798,8 @@ async fn select_rows(
     let window = format!("-{FALLBACK_SECS} seconds");
     let latest = read(
         &format!(
-            "SELECT id, conversation_id, sender_id, content, {READ_BY_CURSOR} FROM message
+            "SELECT id, conversation_id, sender_id, content, {READ_BY_CURSOR},
+                    origin_source_id IS NOT NULL FROM message
              WHERE {LIVE_INBOUND}
                AND conversation_id = ?2
                AND received_at >= datetime('now', ?3)

@@ -353,6 +353,27 @@ only when the caret is at the end of the line — and Modern gets the
 Slack-style list above the composer (arrows / Enter / Tab / Esc). Neither is a
 modal, a portal, or a fixed overlay.
 
+## Messages from another platform never notify (#2429)
+
+A message that carries an origin (imported history from Slack, Telegram or Matrix, or a Discord
+bridge's forward; the `0xFA` trailer, stored as `message.forward_origin` / `origin_source_id`)
+appears in its channel like any other and notifies nobody. The DS cannot read the origin, so it is
+enforced at both ends:
+
+- **Sender** (`messages/send.rs` `deliver_queued`, which every send path reaches, the import's
+  `send_imported_message` and the bot runtime's `send_message_with_origin` included): `push_audience`
+  sends `push_to: None, push_mentions: None` (the DS pushes nobody), and no `all_mention` /
+  `user_mention` inbox ping goes out, whatever `@` the text holds.
+- **Receivers**, after decrypting, so an older sender that still asked for a push cannot make one
+  notify: `UNREAD_COUNTS_SQL` and `newest_unread_of` (`read_state.rs`) skip rows with an
+  `origin_source_id`, so there is no badge and no desktop or in-app alert (the renderer only
+  announces what `newest_unread_of` names); the push fetch (`notify/fetch.rs`) returns such a row
+  as `muted`, never `mention`, so Android posts nothing, and the iOS extension, which cannot drop a
+  push it was sent, shows only the generic text. The unread count stays index-only:
+  `idx_message_conversation_order_v2` carries `origin_source_id`.
+- Not covered: an older sender's mention ping (it names no message, so a receiver cannot tell);
+  it goes away as senders update.
+
 ## Clearing read push notifications (#1508)
 
 A phone's message notification used to stay in the tray after the message was

@@ -247,7 +247,7 @@ pub async fn read_dm_messages(
 
 /// The newest message in one conversation (`?1`), by the key `read_local_channel_page` orders on.
 ///
-/// One indexed `LIMIT 1` on `idx_message_conversation_order` (#2171): it reads the last index
+/// One indexed `LIMIT 1` on `idx_message_conversation_order_v2` (#2171): it reads the last index
 /// entry and one table row, where a window over the conversation sorted every row of it.
 pub(crate) const LAST_MESSAGE_SQL: &str =
     "SELECT id, conversation_id, sender_id, ciphertext, content, reply_to_id, sent_at, edited_at, deleted_at, thread_id, undecryptable, send_state, link_preview, forward_origin

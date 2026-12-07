@@ -40,9 +40,10 @@ pub fn apply_local_schema(conn: &Connection) -> Result<()> {
 
 /// The message indexes the read paths are built around (#2171, #2172), in build order.
 ///
-/// - `idx_message_conversation_order`: the message list's order (`sent_at, id`) plus `sender_id`
-///   and `deleted_at`, so unread counts, the newest message per conversation and page reads are
-///   answered from the index alone. Every SQLCipher table lookup is a page decrypt; the narrower
+/// - `idx_message_conversation_order_v2`: the message list's order (`sent_at, id`) plus
+///   `sender_id`, `deleted_at` and `origin_source_id`, so unread counts (which skip messages from
+///   another platform, #2429), the newest message per conversation and page reads are answered
+///   from the index alone. Every SQLCipher table lookup is a page decrypt; the narrower
 ///   index it replaces made the unread count read every stored message.
 /// - `idx_message_conversation_thread`: thread replies only, with every column
 ///   `list_thread_summaries` reads.
@@ -54,9 +55,9 @@ pub fn apply_local_schema(conn: &Connection) -> Result<()> {
 /// Correctness never depends on them, only speed.
 pub(crate) const MESSAGE_INDEXES: [(&str, &str); 3] = [
     (
-        "idx_message_conversation_order",
-        "CREATE INDEX IF NOT EXISTS idx_message_conversation_order
-             ON message(conversation_id, sent_at, id, sender_id, deleted_at)",
+        "idx_message_conversation_order_v2",
+        "CREATE INDEX IF NOT EXISTS idx_message_conversation_order_v2
+             ON message(conversation_id, sent_at, id, sender_id, deleted_at, origin_source_id)",
     ),
     (
         "idx_message_conversation_thread",
@@ -76,14 +77,20 @@ pub(crate) const MESSAGE_INDEXES: [(&str, &str); 3] = [
 /// exists; an older build that opens the file recreates it and reads the same results.
 pub(crate) const RETIRED_MESSAGE_INDEX: &str = "idx_message_conversation";
 
-/// Create [`MESSAGE_INDEXES`], then drop [`RETIRED_MESSAGE_INDEX`]: separate statements, the
+/// Every index [`MESSAGE_INDEXES`] replaces: the conversation index, and the order index before
+/// it carried `origin_source_id` (#2429). Dropped the same way, once the set exists.
+pub(crate) const RETIRED_MESSAGE_INDEXES: [&str; 2] = [RETIRED_MESSAGE_INDEX, "idx_message_conversation_order"];
+
+/// Create [`MESSAGE_INDEXES`], then drop [`RETIRED_MESSAGE_INDEXES`]: separate statements, the
 /// drop last, so a failure or a kill at any point leaves a usable index set (the old one is
 /// kept until its replacement exists). No lock: callers decide that.
 pub(crate) fn apply_message_indexes(conn: &Connection) -> Result<()> {
     for (_, create) in MESSAGE_INDEXES {
         conn.execute_batch(create)?;
     }
-    conn.execute_batch(&format!("DROP INDEX IF EXISTS {RETIRED_MESSAGE_INDEX}"))?;
+    for retired in RETIRED_MESSAGE_INDEXES {
+        conn.execute_batch(&format!("DROP INDEX IF EXISTS {retired}"))?;
+    }
     Ok(())
 }
 
@@ -94,7 +101,7 @@ fn message_indexes_current(conn: &Connection) -> Result<bool> {
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<std::result::Result<_, _>>()?;
     Ok(MESSAGE_INDEXES.iter().all(|(name, _)| names.iter().any(|n| n == name))
-        && !names.iter().any(|n| n == RETIRED_MESSAGE_INDEX))
+        && !names.iter().any(|n| RETIRED_MESSAGE_INDEXES.contains(&n.as_str())))
 }
 
 #[cfg(test)]
@@ -2846,7 +2853,9 @@ mod message_index_tests {
     }
 
     fn assert_upgraded(db: &LocalDb) {
-        assert!(!has(db, RETIRED_MESSAGE_INDEX), "{:?}", names(db));
+        for retired in RETIRED_MESSAGE_INDEXES {
+            assert!(!has(db, retired), "{retired} kept: {:?}", names(db));
+        }
         for (name, _) in MESSAGE_INDEXES {
             assert!(has(db, name), "{name} missing: {:?}", names(db));
         }
@@ -2938,6 +2947,26 @@ mod message_index_tests {
             let db = LocalDb::open_for_user_in(dir.path(), USER, KEY).unwrap();
             assert_upgraded(&db);
         }
+    }
+
+    /// A database the previous build upgraded (#2171's order index, without `origin_source_id`)
+    /// gets the #2429 order index on the next open, and the old one is dropped after it.
+    #[test]
+    fn the_order_index_without_the_origin_column_is_replaced() {
+        let _serial = GATE_TESTS.blocking_lock();
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let db = LocalDb::open_for_user_in(dir.path(), USER, KEY).unwrap();
+            let conn = db.conn();
+            conn.execute_batch("DROP INDEX IF EXISTS idx_message_conversation_order_v2").unwrap();
+            conn.execute_batch(
+                "CREATE INDEX idx_message_conversation_order
+                     ON message(conversation_id, sent_at, id, sender_id, deleted_at)",
+            )
+            .unwrap();
+        }
+        let db = LocalDb::open_for_user_in(dir.path(), USER, KEY).unwrap();
+        assert_upgraded(&db);
     }
 
     /// Killed after a CREATE and before the DROP (or between the two CREATEs): the old index is
