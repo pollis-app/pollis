@@ -54,10 +54,10 @@ jobs:
       # (x86_64-apple-darwin) into the WRONG toolchain and the build dies with
       # E0463 "can't find crate for `core`".
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
           # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
-          toolchain: 1.96.0
+          toolchain: 1.97.0
           targets: ${{ matrix.target }}
 
       - name: Cache cargo build

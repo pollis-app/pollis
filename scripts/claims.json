@@ -14080,9 +14080,9 @@
       "doc": "docs/reproducible-builds-residuals.md",
       "locator": {
         "heading": "The one reproducible unit, stated plainly",
-        "quote": "the toolchain pinned (`rust-toolchain.toml` → `1.96.0`, `dtolnay/rust-toolchain@1.96.0` in CI)"
+        "quote": "the toolchain pinned (`rust-toolchain.toml` → `1.97.0`, `dtolnay/rust-toolchain@1.97.0` in CI)"
       },
-      "claim": "The release toolchain is pinned to rustc 1.96.0 both in rust-toolchain.toml and in the CI toolchain action.",
+      "claim": "The release toolchain is pinned to rustc 1.97.0 both in rust-toolchain.toml and in the CI toolchain action.",
       "kind": "process",
       "anchors": [
         "rust-toolchain.toml",

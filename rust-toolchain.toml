@@ -12,12 +12,12 @@
 #
 # NOTE: `targets` is intentionally NOT set here. Cross-compile targets
 # (aarch64-apple-darwin, x86_64-pc-windows-msvc, …) are installed per-job by the
-# `dtolnay/rust-toolchain@1.96.0` action in .github/workflows/desktop-release.yml
+# `dtolnay/rust-toolchain@1.97.0` action in .github/workflows/desktop-release.yml
 # so that a plain `cargo` on a Linux dev box (or the headless CI test build) does
 # not try to download every platform's std. Bump this in lockstep with the
 # `dtolnay/rust-toolchain@<version>` refs in the desktop-release workflow.
 [toolchain]
-channel = "1.96.0"
+channel = "1.97.0"
 profile = "minimal"
 # `minimal` ships rustc + cargo and nothing else, so `cargo clippy` was simply
 # unavailable on this toolchain — thousands of lines of Rust merged without a
