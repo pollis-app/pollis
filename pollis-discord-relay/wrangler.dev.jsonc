@@ -17,7 +17,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Installation", "Guild", "DiscordApi", "Gateway"] }],
   "vars": {
     // The dev Discord application's client id (public). Filled in when the application exists.
-    "DISCORD_CLIENT_ID": "__DISCORD_CLIENT_ID__",
+    "DISCORD_CLIENT_ID": "1579358722453405696",
     "PUBLIC_ORIGIN": "https://discord-relay-dev.pollis.com",
     "DISCORD_API": "https://discord.com/api/v10"
   },
