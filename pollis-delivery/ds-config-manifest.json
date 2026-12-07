@@ -56,7 +56,10 @@
       "worker/index.ts (forwarded only when set). Neither wrangler config is required to set",
       "them. Today only dev sets the two OTP tiers (the mobile e2e suites sign up many",
       "accounts from one IP) and POLLIS_DS_OPS_LOG (the dev-only request-otp ops log,",
-      "src/ops_log.rs; tests/otp_ops_log.rs fails if prod ever sets it). Prod keeps the defaults."
+      "src/ops_log.rs; tests/otp_ops_log.rs fails if prod ever sets it). Prod keeps the defaults.",
+      "POLLIS_SERVER_NAME, R2_PUBLIC_URL and POLLIS_TRANSPARENCY_URL fill the GET /v1/deployment",
+      "document (#2398, src/deployment.rs); unset leaves the field out. A self-hosted server sets",
+      "them; the cloud's apps keep their compiled-in values."
     ],
     "keys": [
       "RL_REQUEST_OTP_MAX",
@@ -78,7 +81,10 @@
       "RL_BOT_MESSAGE_MAX",
       "RL_BOT_WINDOW_SECS",
       "POLLIS_DS_OPS_LOG",
-      "POLLIS_DS_SHARED_ATTACHMENTS"
+      "POLLIS_DS_SHARED_ATTACHMENTS",
+      "POLLIS_SERVER_NAME",
+      "R2_PUBLIC_URL",
+      "POLLIS_TRANSPARENCY_URL"
     ]
   },
 
