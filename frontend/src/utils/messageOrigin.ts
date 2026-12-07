@@ -1,10 +1,10 @@
-// Forwarded messages (#1180) and imported history (#1179 Slack, #2416 Telegram): a message posted for someone
+// Forwarded messages (#1180) and imported history (#1179 Slack, #2416 Telegram, #2417 Matrix): a message posted for someone
 // outside Pollis carries an `origin`, and every client shows it as that person (the import
 // design's "unclaimed" author), never as a Pollis member. Pure. mobile/lib/messageOrigin.ts is a byte copy
 // (mobile/tests/message-origin.test.ts fails on drift).
 
 /** The platforms an origin may name. */
-type OriginSource = "discord" | "slack" | "telegram";
+type OriginSource = "discord" | "slack" | "telegram" | "matrix";
 
 /** One reaction the message had at its source: shown as a read-only count (#1179). */
 interface OriginReaction {
@@ -47,6 +47,7 @@ const SOURCE_NAMES: Record<OriginSource, string> = {
   discord: "Discord",
   slack: "Slack",
   telegram: "Telegram",
+  matrix: "Matrix",
 };
 
 const SOURCES: ReadonlySet<string> = new Set(Object.keys(SOURCE_NAMES));
@@ -72,7 +73,7 @@ function reactionsFromWire(raw: unknown): OriginReaction[] {
 }
 
 /** Sources whose messages reach Pollis only through a history import; Discord's come through the bridge's forwarding. */
-const IMPORT_SOURCES: ReadonlySet<OriginSource> = new Set<OriginSource>(["slack", "telegram"]);
+const IMPORT_SOURCES: ReadonlySet<OriginSource> = new Set<OriginSource>(["slack", "telegram", "matrix"]);
 
 /**
  * The values the `chat:forwarded.*` strings take: `source` is the platform's name ("Slack"), `tag`

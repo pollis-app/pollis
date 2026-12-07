@@ -12,7 +12,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Where forwarded messages may come from. Only these are accepted.
-pub const ORIGIN_SOURCES: &[&str] = &["discord", "slack", "telegram"];
+pub const ORIGIN_SOURCES: &[&str] = &["discord", "slack", "telegram", "matrix"];
 
 /// The most read-only reaction counts an origin carries (#1179).
 pub const MAX_ORIGIN_REACTIONS: usize = 12;
@@ -25,6 +25,10 @@ pub const MAX_ORIGIN_NAME_CHARS: usize = 100;
 
 /// The longest source id (a Discord snowflake is 17 to 20 digits), in digits.
 pub const MAX_ORIGIN_ID_DIGITS: usize = 32;
+
+/// The longest Matrix id (a user id `@name:server` or an event id `$…`), in
+/// bytes: the Matrix spec's own limit.
+pub const MAX_MATRIX_ID_BYTES: usize = 255;
 
 /// The JSON body of an origin trailer is never larger than this; a longer one
 /// is not an origin (names are bounded, so a real one is a few hundred bytes).
@@ -108,6 +112,18 @@ pub fn is_slack_ts(id: &str) -> bool {
         && frac.bytes().all(|b| b.is_ascii_digit())
 }
 
+/// A Matrix id: 1 to [`MAX_MATRIX_ID_BYTES`] bytes of printable ASCII, no
+/// spaces. Event ids are opaque beyond that (their shape changed across room
+/// versions).
+pub fn is_matrix_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= MAX_MATRIX_ID_BYTES && id.bytes().all(|b| b.is_ascii_graphic())
+}
+
+/// A Matrix user id: a Matrix id starting with `@` (`@name:server`).
+pub fn is_matrix_user_id(id: &str) -> bool {
+    id.starts_with('@') && id.contains(':') && is_matrix_id(id)
+}
+
 /// Which of a source's ids a field holds: a person's, or a message's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IdKind {
@@ -117,11 +133,14 @@ pub enum IdKind {
 
 /// The rule an id of `kind` follows on `source`, and how a refusal names it.
 /// Each source has its own: Discord's and Telegram's are digits, Slack's
-/// user ids are `[A-Z0-9]` and its message ids a `ts`.
+/// user ids are `[A-Z0-9]` and its message ids a `ts`, Matrix's are
+/// `@name:server` user ids and opaque event ids.
 fn id_rule(source: &str, kind: IdKind) -> (fn(&str) -> bool, &'static str) {
     match (source, kind) {
         ("slack", IdKind::User) => (is_slack_user_id, "a Slack user id"),
         ("slack", IdKind::Message) => (is_slack_ts, "a Slack message timestamp"),
+        ("matrix", IdKind::User) => (is_matrix_user_id, "a Matrix user id (`@name:server`)"),
+        ("matrix", IdKind::Message) => (is_matrix_id, "a Matrix id of 1 to 255 printable characters"),
         _ => (is_origin_id, "1 to 32 digits"),
     }
 }

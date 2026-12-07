@@ -386,6 +386,7 @@ pub(crate) fn derived_message_id(
 fn unknown_author(origin_source: &str) -> &'static str {
     match origin_source {
         "slack" => "UNKNOWN",
+        "matrix" => "@unknown:invalid",
         _ => "0",
     }
 }
@@ -576,6 +577,16 @@ async fn gather_files(source: SourceKind, m: &SourceMessage) -> (Vec<OutgoingAtt
             message_id: m.id.clone(),
             reason,
         };
+        // A file the export does not hold is reported as such, whatever size it had.
+        let held = match &a.media {
+            Media::Local(p) => p.is_file(),
+            Media::InArchive { .. } => true,
+            Media::Remote(u) => !u.is_empty() && source.fetches_file_links(),
+        };
+        if !held {
+            missing.push(miss(MissingReason::NotInExport));
+            continue;
+        }
         if a.size_bytes > pollis_api::broker::R2_MEDIA_MAX_BYTES
             || total.saturating_add(a.size_bytes) > MAX_FILES_PER_MESSAGE
         {
@@ -590,7 +601,14 @@ async fn gather_files(source: SourceKind, m: &SourceMessage) -> (Vec<OutgoingAtt
                     continue;
                 }
             },
-            Media::Remote(u) if !u.is_empty() => {
+            Media::InArchive { archive, entry } => match copy_archived(archive, entry, &a.id).await {
+                Ok((path, size)) => (path, size, true),
+                Err(_) => {
+                    missing.push(miss(MissingReason::NotInExport));
+                    continue;
+                }
+            },
+            Media::Remote(u) if !u.is_empty() && source.fetches_file_links() => {
                 let Some(start) = allowed_file_url(source, u) else {
                     missing.push(miss(MissingReason::NotAllowedHost));
                     continue;
@@ -681,6 +699,26 @@ async fn staging_path(file_id: &str) -> std::io::Result<PathBuf> {
     h.update(file_id.as_bytes());
     h.update(ulid::Ulid::new().to_string().as_bytes());
     Ok(dir.join(hex::encode(&h.finalize()[..12])))
+}
+
+/// Copy one file out of a ZIP export to a temporary path, bounded by the
+/// attachment cap (a larger entry is an error, never a truncation).
+async fn copy_archived(archive: &std::path::Path, entry: &str, file_id: &str) -> std::io::Result<(PathBuf, u64)> {
+    let dest = staging_path(file_id).await?;
+    let (archive, entry, out) = (archive.to_path_buf(), entry.to_string(), dest.clone());
+    let copied = tokio::task::spawn_blocking(move || -> std::io::Result<u64> {
+        let mut file = std::fs::File::create(&out)?;
+        pollis_import::matrix::copy_archived(&archive, &entry, pollis_api::broker::R2_MEDIA_MAX_BYTES, &mut file)
+    })
+    .await
+    .map_err(std::io::Error::other)?;
+    match copied {
+        Ok(size) => Ok((dest, size)),
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&dest).await;
+            Err(e)
+        }
+    }
 }
 
 /// Download one file to a temporary path, following redirects only within the source's hosts.
@@ -917,6 +955,32 @@ mod tests {
         let o = origin_of("slack", &m, None, &export, &EmojiNames::default());
         assert_eq!(o.validate(), Ok(()));
         assert_eq!(o.author_name, "badname");
+    }
+
+    #[test]
+    fn a_matrix_origin_takes_matrix_ids_iso_edit_times_and_links() {
+        let mut export = northwind();
+        export.source = pollis_import::model::Source::MatrixExport;
+        let mut m = message("1704711600.000400", "hi");
+        m.id = "$abc:example.org".into();
+        m.author_id = "@ash:example.org".into();
+        m.edited_at = Some("2025-11-24T16:30:00.000Z".into());
+        m.reply_to = Some("$earlier".into());
+        m.reactions = vec![Reaction { emoji_id: None, emoji: "\u{1f44d}".into(), count: 2 }];
+        let o = origin_of("matrix", &m, Some("$root"), &export, &EmojiNames::default());
+        assert_eq!(o.validate(), Ok(()));
+        assert_eq!(o.author_id, "@ash:example.org");
+        assert_eq!(o.author_name, "Matrix user", "no display name in the export");
+        assert_eq!(o.edited_at, Some(1_764_001_800_000));
+        assert_eq!(o.reply_to.as_deref(), Some("$earlier"));
+        assert_eq!(o.thread_parent.as_deref(), Some("$root"));
+        assert_eq!(o.reactions[0].name, "\u{1f44d}");
+        // An author that is not a Matrix user id gets the source's unknown id, still valid.
+        m.author_id = "ash".into();
+        let o = origin_of("matrix", &m, None, &export, &EmojiNames::default());
+        assert_eq!(o.author_id, "@unknown:invalid");
+        assert_eq!(o.validate(), Ok(()));
+        assert!(postable(&m, "matrix"));
     }
 
     #[test]

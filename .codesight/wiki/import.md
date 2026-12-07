@@ -1,6 +1,6 @@
-# Importing from Discord, Slack and Telegram
+# Importing from Discord, Slack, Telegram and Matrix
 
-> **Slack (#1179) and Telegram (#2416) import ship on desktop; the Discord folder path does not.** Desktop's
+> **Slack (#1179), Telegram (#2416) and Matrix (#2417) import ship on desktop; the Discord folder path does not.** Desktop's
 > Groups menu, Cmd+K and `/groups/import` open the one import page: pick the source, then
 > structure, then the message history (see "History: one path for every source"). The `import` cargo feature is in the desktop app's
 > defaults; mobile and the CLI leave it off (an export is a file on a computer; the groups and
@@ -207,7 +207,7 @@ After the structure, each channel's messages are posted into its Pollis channel 
 device, as **unclaimed** messages: the ordinary durable send (`messages::send_imported_message`,
 the outbox, MLS), with a `MessageOrigin` in the `0xFA` trailer naming the source. One poster,
 `commands/import/history.rs` (`import_channel_history`), serves every source whose reader keeps
-message content (`SourceKind::imports_history`: Slack, Telegram). Readers stay per source under
+message content (`SourceKind::imports_history`: Slack, Telegram, Matrix). Readers stay per source under
 `pollis-import/src/<source>/`; everything after the shared model is source-neutral.
 
 - **Batches**: one channel, `limit` messages per call; the page loops channels and batches with
@@ -230,8 +230,8 @@ message content (`SourceKind::imports_history`: Slack, Telegram). Readers stay p
 - **Pins**: `pin_message` for every pinned message handled, posted now or earlier (pinning is
   idempotent). **Reactions**: read-only counts in the origin, drawn beside the message's Pollis
   reactions (desktop and mobile `OriginReactions`).
-- **Files**: from the export when it holds them (`Media::Local`); for a source whose exports
-  carry links (Slack), fetched only over https from that source's own hosts
+- **Files**: from the export when it holds them (`Media::Local`, or `Media::InArchive` for a
+  ZIP entry); for a source whose exports carry links (`SourceKind::fetches_file_links`: Slack), fetched only over https from that source's own hosts
   (`allowed_file_url`: `slack.com`, `slack-edge.com`, `slack-files.com`, redirects too). Bounded
   by `R2_MEDIA_MAX_BYTES` (and four of them per message), then sent as ordinary attachments
   (sealed under the group's file key ring, #1382; deduplicated, #2109). An HTML answer (Slack's
@@ -309,6 +309,57 @@ photos/, files/, …  the media chosen, by relative path from each message
   then the shared poster: posted to a member, reply link, missing file, a lost cursor posts
   nothing twice), Playwright `e2e/telegram-import.spec.ts` (preview fixture from
   `e2e/fixtures/gen_telegram_import_preview.mjs`).
+
+### Matrix specifics (#2417)
+
+**Element's room export is the input.** Room info → Export chat → JSON, "From the
+beginning", "Include attachments" (1 MB to 8 GB). One room per export, so a space is several;
+the reader (`pollis-import/src/matrix/`) takes one export or a folder of them and makes one
+`Export` with a channel per room (the folder's name names the group; one room names it after
+itself). On the import page an admin picks one export (`.zip` or `.json`) or a folder of them;
+the CLI takes several paths: `pollis-import plan --matrix <export>...`.
+
+```
+<name>.json                 no attachments
+<name>.zip → <name>/export.json + images|videos|audio|files|stickers/<event id, alphanumerics only><.ext>
+export.json { room_name, room_creator, topic, export_date, exported_by, messages: [Matrix events] }
+```
+
+Events are plain Matrix events as Element's `getEffectiveEvent()` writes them: decrypted
+where the exporting device held the keys. ZIP entries are only ever looked up (`Media::InArchive`),
+and the shared poster copies a file out of the ZIP into a temporary file only while the outbox
+stores it (`matrix::copy_archived`, bounded at `R2_MEDIA_MAX_BYTES`); the reader never unpacks
+anything. No Matrix SDK: `serde_json` and `zip`.
+
+| Matrix | Pollis | Rule |
+|---|---|---|
+| Room | text channel | name and topic; invite-only rooms (`m.room.join_rules`) flagged private |
+| `m.room.message` text, notice, emote | message with a `matrix` origin | `@name:server` author id, display name from the latest `m.room.member`, event id, time |
+| `formatted_body` (HTML) | Pollis formatting | `matrix/html.rs`: b/strong, i/em, u, del/s, code, pre (fence with language), links as `text (url)` (http, https, mailto only), `matrix.to` person links as `@name`, lists, quotes, headings as bold; `mx-reply`, script and style dropped; every other tag dropped, its text kept and escaped. Plain bodies are escaped so they show as typed |
+| Edit (`m.replace`) | the latest text, `edited_at` | Element writes the latest text already (edit time from the bundled `unsigned.m.relations.m.replace`); a separate `m.replace` by the original's sender applies, anyone else's is ignored |
+| Reply (`m.in_reply_to`) | reply link | the fallback quote is stripped |
+| Thread (`m.thread`) | Pollis thread on its root | a thread channel whose id is the root event's (the poster's thread-channel rule); an `is_falling_back` reply is not a reply |
+| Reaction (`m.annotation`) | origin `reactions`, read-only counts | one per person per key; a redacted reaction is gone; the bundled aggregation where present. Element's exporter writes no `m.reaction` events (they have no tile), so most exports carry none |
+| Redacted message | skipped | `unsigned.redacted_because` or an `m.room.redaction` |
+| `m.room.encrypted`, `m.bad.encrypted` | skipped, counted | `Note::Undecryptable`, per channel in the report |
+| Image, file, audio, video, sticker | attachment | from the export; one the export left out (its size limit) is `Note::FilesNotInExport` in the dry run and a named line (`not_in_export`) when posted |
+| Poll | text | "Poll: question" and its answers |
+| `m.room.pinned_events` | Pollis pins | the last one in the export, if any |
+| Power level 100 | "make admin" on the sheet | |
+| Membership and other state | notices, counted | never imported |
+
+- Ids: the origin's `author_id` must be a Matrix user id (`@…:…`), `message_id`, `reply_to` and
+  `thread_parent` any Matrix id of up to 255 printable bytes (`is_source_id("matrix", …)`).
+- Tests: `pollis-import/tests/matrix_fixture.rs` over `tests/fixtures/matrix` (regenerate with
+  `tests/fixtures/gen_matrix.py`): two Element room exports in Element's event shapes, one
+  `.json` and one unpacked ZIP (also read zipped, with an entry that tries to climb out).
+  `src-tauri/tests/flows/matrix_import.rs`: structure, then the shared poster in batches: a second
+  member receives every message with its origin, replies, the thread, the pin and the files; the
+  file the export lacks is named; skipped events stay out; with its cursors gone, a re-run
+  posts nothing. Playwright `e2e/matrix-imported.spec.ts`: how an imported message is drawn, and
+  the import page with Matrix picked (preview fixture from
+  `e2e/fixtures/gen_matrix_import_preview.mjs`). Dev DS: `pollis-tui/examples/import_peer.rs
+  matrix <email> <export>`.
 
 ## Apply
 

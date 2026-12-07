@@ -99,7 +99,14 @@ pub enum Source {
     DiscordApi,
     /// A Telegram Desktop chat export (`result.json` and its media folders, #2416).
     TelegramExport,
+    /// One or more Element room exports (#2417): a room's history as Matrix
+    /// events, each a `.json` or a ZIP with its attachments.
+    MatrixExport,
 }
+
+/// The [`MessageKind::System`] kind of an event the exporting device could not
+/// decrypt: never imported, counted in the report.
+pub const UNDECRYPTABLE: &str = "m.room.encrypted";
 
 /// A Slack user group (`usergroups.list`). Reported only (#294).
 #[derive(Debug, Clone, Serialize)]
@@ -224,6 +231,9 @@ pub enum Media {
     Local(PathBuf),
     /// Only a URL. Discord's CDN links expire, so these are usually gone.
     Remote(String),
+    /// A file inside a ZIP export (Matrix), read from it when it is sent: never
+    /// unpacked up front. `entry` is the ZIP's own entry name.
+    InArchive { archive: PathBuf, entry: String },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -262,9 +272,13 @@ pub struct Person {
 
 impl Message {
     /// When it was last edited, unix milliseconds: `edited_at` as a Slack
-    /// `ts` (`1704711700.000000`) or whole unix seconds.
+    /// `ts` (`1704711700.000000`), whole unix seconds, or an ISO 8601 time
+    /// (Discord, Matrix).
     pub fn edited_at_ms(&self) -> Option<u64> {
         let raw = self.edited_at.as_deref()?.trim();
+        if raw.contains('T') {
+            return crate::snowflake::parse_iso_ms(raw).filter(|ms| *ms > 0);
+        }
         let (secs, frac) = raw.split_once('.').unwrap_or((raw, "0"));
         if secs.is_empty() || !secs.bytes().all(|b| b.is_ascii_digit()) || !frac.bytes().all(|b| b.is_ascii_digit()) {
             return None;
