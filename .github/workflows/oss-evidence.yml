@@ -103,7 +103,7 @@ jobs:
           node-version: 22
 
       # Only the product's own npm projects, without install scripts: the
-      # generator reads package.json and licence files, it runs nothing.
+      # generator reads package.json and license files, it runs nothing.
       - name: Install the product's npm dependencies
         env:
           PRODUCT: ${{ inputs.product }}

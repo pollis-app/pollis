@@ -4,7 +4,7 @@ import { useParams } from "@tanstack/react-router";
 import { PageShell } from "../components/Layout/PageShell";
 import { ossPackageId, useOssNotices } from "../hooks/useOssNotices";
 
-/// One package's licence notice: the licence files it ships, or the standard
+/// One package's license notice: the license files it ships, or the standard
 /// SPDX text when it ships none (#1832).
 export const OpenSourceLicensePage: React.FC = () => {
   const { t } = useTranslation("settings");

@@ -1,5 +1,5 @@
-// Open source licences (#1832): Settings → Open Source Licenses lists every
-// third-party package with its licence and opens each licence text. The browser
+// Open source licenses (#1832): Settings → Open Source Licenses lists every
+// third-party package with its license and opens each license text. The browser
 // build serves frontend/src/__mocks__/oss-notices.json in place of the
 // generated list (vite-plugin-oss-notices.ts).
 
@@ -40,7 +40,7 @@ async function openCommandPalette(page: Page) {
   await expect(page.getByTestId("search-panel")).toBeVisible();
 }
 
-test("Settings opens the licence list, and a package opens its licence text", async ({ page }) => {
+test("Settings opens the license list, and a package opens its license text", async ({ page }) => {
   await boot(page);
   await openCommandPalette(page);
   await page.getByTestId("search-panel-input").fill("Settings");
@@ -59,14 +59,14 @@ test("Settings opens the licence list, and a package opens its licence text", as
   await expect(page.getByTestId("open-source-license-page")).toBeVisible();
   await expect(page.getByTestId("open-source-version")).toHaveText("1.0.228");
   await expect(page.getByTestId("open-source-license")).toHaveText("MIT OR Apache-2.0");
-  // Both licence files the crate ships, in order.
+  // Both license files the crate ships, in order.
   const texts = page.getByTestId("open-source-text");
   await expect(texts).toHaveCount(2);
   await expect(texts.nth(0)).toContainText("serde, MIT");
   await expect(texts.nth(1)).toContainText("serde, Apache-2.0");
 });
 
-test("the filter matches a package name or a licence", async ({ page }) => {
+test("the filter matches a package name or a license", async ({ page }) => {
   await boot(page);
   await openCommandPalette(page);
   await page.getByTestId("search-panel-input").fill("open source");

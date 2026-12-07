@@ -915,7 +915,7 @@ jobs:
           toolchain: 1.97.0
 
       # The renderer's tree only, and no install scripts: the generator reads
-      # package.json and licence files.
+      # package.json and license files.
       - name: Install renderer dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --filter ./frontend...
 

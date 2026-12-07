@@ -3,7 +3,7 @@ name: Supply Chain
 # Dependency-supply-chain gate for the machine-checked-correctness program
 # (#452, M0). cargo-deny enforces advisories / licenses / bans / sources;
 # cargo-vet enforces per-crate review provenance; since #1832 the npm trees the
-# products ship are licence-gated too. Both are metadata-only — no
+# products ship are license-gated too. Both are metadata-only — no
 # crate compilation, so this job needs no native build deps and stays fast.
 # A new/bumped crate that trips an advisory, an unlisted license, an untrusted
 # source, or an unvetted review now fails the PR.
@@ -21,7 +21,7 @@ on:
       - '.cargo/**'
       - 'rust-toolchain.toml'
       - '.github/workflows/supply-chain.yml'
-      # #1832: the JS licence gate's inputs.
+      # #1832: the JS license gate's inputs.
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'frontend/package.json'
@@ -39,7 +39,7 @@ on:
       - '.cargo/**'
       - 'rust-toolchain.toml'
       - '.github/workflows/supply-chain.yml'
-      # #1832: the JS licence gate's inputs.
+      # #1832: the JS license gate's inputs.
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'frontend/package.json'
@@ -84,7 +84,7 @@ jobs:
       - name: cargo vet
         run: cargo vet --locked
 
-  # #1832: cargo-deny gates Rust licences; this gates the npm packages each
+  # #1832: cargo-deny gates Rust licenses; this gates the npm packages each
   # product ships (desktop renderer, mobile app, DS Worker) against the same
   # allow-list plus supply-chain/js-licenses.json.
   js-licenses:
@@ -100,12 +100,12 @@ jobs:
         with:
           node-version: 22
 
-      # No install scripts: the gate reads package.json and licence files only.
+      # No install scripts: the gate reads package.json and license files only.
       - name: Install the shipped npm trees
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile --ignore-scripts --filter ./frontend... --filter ./pollis-delivery...
           (cd mobile && pnpm install --ignore-workspace --frozen-lockfile --ignore-scripts)
 
-      - name: JS licence gate
+      - name: JS license gate
         run: node scripts/oss-inventory.mjs check-licenses

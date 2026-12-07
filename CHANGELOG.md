@@ -304,7 +304,7 @@ in the desktop app:
   updating.
 - A Diagnostics page in Settings keeps an on-device log you can copy or save as
   a file.
-- The open-source licences are listed in the app.
+- The open-source licenses are listed in the app.
 
 **Look and feel**
 

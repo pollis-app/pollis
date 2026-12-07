@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'fs'
 import path from 'path'
 import type { Plugin } from 'vite'
 
-// `virtual:oss-notices` (#1832): the third-party licence notices the Open source
+// `virtual:oss-notices` (#1832): the third-party license notices the Open source
 // licenses page renders, generated from the lockfiles by
 // scripts/oss-inventory.mjs, so the list always matches what this build ships.
 // Regenerated only when an input is newer than the cached output.

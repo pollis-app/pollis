@@ -262,7 +262,7 @@ full detail: `docs/metadata-retention-policy.md` §3.
   pollis-delivery + its Worker). Rust is `cargo tree -e normal,no-proc-macro`
   per release target triple, JS is Node resolution over the installed
   `dependencies`, so build scripts, proc-macros and dev deps are out. It writes
-  (1) the apps' licence notices — desktop through the `virtual:oss-notices` Vite
+  (1) the apps' license notices — desktop through the `virtual:oss-notices` Vite
   plugin (`frontend/vite-plugin-oss-notices.ts`; a release build fails without
   it, the Playwright build gets `src/__mocks__/oss-notices.json`), mobile through
   `metro.config.js` into the gitignored `mobile/generated/` — shown on desktop
@@ -271,9 +271,9 @@ full detail: `docs/metadata-retention-policy.md` §3.
   `cdn.pollis.com/releases/oss/<product>/<version>/` (+ `latest.json`) by
   `scripts/publish-oss-evidence.sh`, from desktop-release.yml directly and from
   `oss-evidence.yml` for cli/mobile/ds; `website/open-source.html` renders the
-  four `latest.json`. `supply-chain.yml` gates the shipped npm trees' licences against
+  four `latest.json`. `supply-chain.yml` gates the shipped npm trees' licenses against
   deny.toml's allow-list plus `supply-chain/js-licenses.json`
-  (`check-licenses`). A package with no licence file gets the SPDX text from
+  (`check-licenses`). A package with no license file gets the SPDX text from
   `supply-chain/license-texts/`. Output is deterministic (timestamp = commit
   time, `SOURCE_DATE_EPOCH` wins), so the rebuilt desktop bundle still matches.
 - **Diagnostics (#1305).** Two halves, matched by a random per-request id the

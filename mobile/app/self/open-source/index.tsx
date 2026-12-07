@@ -1,4 +1,4 @@
-// Every third-party package this build ships, with its licence (#1832); desktop's OpenSourcePage twin.
+// Every third-party package this build ships, with its license (#1832); desktop's OpenSourcePage twin.
 
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, InteractionManager, View } from "react-native";

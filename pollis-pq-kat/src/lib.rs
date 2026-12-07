@@ -1,7 +1,7 @@
 //! Shared helpers for the post-quantum known-answer tests in `tests/`.
 //!
 //! The vectors live in `vectors/` (`vectors/sources.json` records each file's source,
-//! pinned commit, subset and licence; `vectors/refresh.mjs` rebuilds them).
+//! pinned commit, subset and license; `vectors/refresh.mjs` rebuilds them).
 //! Each test file loads one JSON document with
 //! [`load`] and walks its `testGroups`, which ACVP and Wycheproof share.
 
