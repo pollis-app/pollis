@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { pinLinkPreview, pinPreview, pinnedIds, togglePinLocally } from "../lib/pins.ts";
+import { pinAuthorAndTime, pinFromWire, pinLinkPreview, pinPreview, pinnedIds, togglePinLocally } from "../lib/pins.ts";
 import { parseContent } from "../lib/messageContent.ts";
 import { JUMP_MAX_PAGES, nextJumpStep } from "../lib/messageJump.ts";
 import { messageJumpStore } from "../stores/messageJumpStore.ts";
@@ -178,4 +178,35 @@ test("unpinning drops the pin at once", () => {
     togglePinLocally(pins, { conversationId: "c", messageId: "m", isPinned: true, pinnedBy: "me" }),
     [],
   );
+});
+
+test("a pin of a message from another platform names its original author and time (#2430)", () => {
+  const posted = "2026-12-01T08:00:00.000Z";
+  const raw = {
+    id: "p1",
+    conversation_id: "c1",
+    message_id: "m1",
+    pinned_by: "u_admin",
+    pinned_at: posted,
+    content: "hello",
+    sender_id: "u_admin",
+    sent_at: posted,
+    origin: { source: "discord", author_id: "1", author_name: "Ash", message_id: "9", sent_at: 1_764_000_000_000 },
+  } as never;
+  const pin = pinFromWire(raw);
+  assert.equal(pin.origin?.author_name, "Ash");
+  assert.deepEqual(pinAuthorAndTime(pin), { origin: "Ash", at: 1_764_000_000_000 });
+  // A malformed origin is no origin: the pin shows its Pollis sender and posting time.
+  const plain = pinFromWire({ ...(raw as object), origin: { source: "irc" } } as never);
+  assert.equal(plain.origin, null);
+  assert.deepEqual(pinAuthorAndTime(plain), { origin: null, at: Date.parse(posted) });
+  // The optimistic pin carries the row's origin, so it names the same author the real one will.
+  const [optimistic] = togglePinLocally([], {
+    conversationId: "c1",
+    messageId: "m1",
+    isPinned: false,
+    pinnedBy: "u_me",
+    source: { content: "hello", sender_id: "u_admin", sent_at: posted, origin: pin.origin },
+  });
+  assert.equal(optimistic.origin?.author_name, "Ash");
 });

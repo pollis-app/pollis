@@ -25,7 +25,7 @@ import { useMessageBodyContext } from "../../hooks/useMessageBodyContext";
 import { authorName } from "../../lib/authorName";
 import { aliasName } from "../../lib/groupAlias";
 import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
-import { pinLinkPreview, pinPreview } from "../../lib/pins";
+import { pinAuthorAndTime, pinLinkPreview, pinPreview } from "../../lib/pins";
 import { linkA11yActions, runLinkA11yAction } from "../../lib/openLink";
 import { permalinkMissCopy } from "../../lib/permalinks";
 import { messageJumpStore } from "../../stores/messageJumpStore";
@@ -69,10 +69,13 @@ function PinnedMessagesScreen() {
   };
 
   const renderRow = ({ item, index }: { item: PinnedMessage; index: number }) => {
+    // #2430: an imported or forwarded message is pinned under its original author and time.
+    const shown = pinAuthorAndTime(item);
     const author =
+      shown.origin ??
       aliasName(aliases, item.sender_id, authorName(item.sender_id, item.sender_username ?? undefined, currentUser, item.sender_display_name)) ??
       t("chat:list.unknownAuthor");
-    const sent = new Date(item.sent_at).getTime();
+    const sent = shown.at;
     const when = Number.isFinite(sent) ? `${dayLabel(sent)} · ${timeLabel(sent)}` : "";
     const preview = pinPreview(item.content);
     const linkPreview = isRequest ? null : pinLinkPreview(item);
