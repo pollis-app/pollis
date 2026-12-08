@@ -2985,6 +2985,13 @@ impl<'a> MlsDecryptor<'a> {
         (generation, self.group.epoch().as_u64())
     }
 
+    /// The conversation id the loaded group belongs to, without its generation: a group's id
+    /// for its channels, the DM's id for a DM. Claim records (#2465) are bound to it.
+    pub fn base_group_id(&self) -> String {
+        let raw = String::from_utf8_lossy(self.group.group_id().as_slice()).into_owned();
+        super::generation::split_mls_group_id(&raw).0
+    }
+
     /// Decrypt one envelope; see [`try_mls_decrypt`].
     ///
     /// Errors name the failing step (#1520), never plaintext or keys.

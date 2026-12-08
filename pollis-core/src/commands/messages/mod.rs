@@ -30,6 +30,8 @@ pub mod vault_queue;
 
 // Account deletion (#1866) withdraws the account's undelivered envelopes.
 pub(crate) use delete_capability::withdrawable_envelopes;
+// Claim records (#2465) are control frames sent like a redaction.
+pub(crate) use edit_delete::send_control_frame;
 
 /// The `sent_at` stamp for a `message_envelope` row this device writes — the ONE
 /// place the client's envelope timestamp format is decided.

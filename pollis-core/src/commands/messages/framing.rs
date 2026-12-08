@@ -78,6 +78,26 @@ const LINK_PREVIEW_TRAILER_V1: u8 = 0xF9;
 /// the message as the bot's.
 const ORIGIN_TRAILER_V1: u8 = 0xFA;
 
+/// First byte of the v1 **claim control frame** (#2465): a group member's
+/// claim of the Discord messages forwarded for them, an unclaim, or an admin's
+/// revocation (`commands::discord_claim`):
+///
+/// ```text
+///  byte 0          : CLAIM_FRAMING_V1 (0xFB)
+///  bytes 1..5      : u32 LE record length
+///  bytes 5..N      : record (JSON, at most 2 KiB)
+///  bytes N..       : zero padding up to the bucket size
+/// ```
+///
+/// A control frame of its own, not a trailer on an empty text frame: a client
+/// that predates claims stores an empty `0xF5` text as an empty message from
+/// the member, while `0xFB` is never a UTF-8 lead byte, so that client drops it
+/// at the UTF-8 check and shows nothing.
+const CLAIM_FRAMING_V1: u8 = 0xFB;
+
+/// The most a claim record may hold; a larger one is dropped.
+pub(crate) const MAX_CLAIM_RECORD: usize = 2048;
+
 /// First byte of the v1 **receipt control frame** (#857, DMs only).
 ///
 /// A delivery/read receipt is an ordinary MLS application message whose
@@ -215,6 +235,9 @@ pub enum Frame {
         origin: Option<Vec<u8>>,
     },
     Redaction(String),
+    /// A claim record (#2465). Untrusted bytes: `discord_claim::Record::parse`
+    /// validates them.
+    Claim(Vec<u8>),
     Receipt {
         kind: ReceiptKind,
         /// The reader's own RFC3339 timestamp for the acknowledgement. Inside
@@ -235,6 +258,34 @@ pub fn pad_redaction(target_message_id: &str) -> Vec<u8> {
     let target = padded_len(buf.len());
     buf.resize(target, 0u8);
     buf
+}
+
+/// Wrap a claim record (#2465) in the v1 claim framing, padded to its bucket.
+pub fn pad_claim(record: &[u8]) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(HEADER + record.len());
+    buf.push(CLAIM_FRAMING_V1);
+    buf.extend_from_slice(&(record.len() as u32).to_le_bytes());
+    buf.extend_from_slice(record);
+    let target = padded_len(buf.len());
+    buf.resize(target, 0u8);
+    buf
+}
+
+/// Parse a [`CLAIM_FRAMING_V1`] buffer: its record, or `None` for anything
+/// else or malformed (a lost claim changes display only).
+fn parse_claim(buf: &[u8]) -> Option<Frame> {
+    if buf.first() != Some(&CLAIM_FRAMING_V1) {
+        return None;
+    }
+    let (len, body) = read_u32(buf, 1)?;
+    if len > MAX_CLAIM_RECORD {
+        return None;
+    }
+    let end = body.checked_add(len)?;
+    if end > buf.len() {
+        return None;
+    }
+    Some(Frame::Claim(buf[body..end].to_vec()))
 }
 
 /// Wrap a batch of receipt acknowledgements in the v1 receipt framing and
@@ -304,6 +355,7 @@ fn parse_receipt(buf: &[u8]) -> Option<Frame> {
 ///
 /// - `0xF6` ([`REDACT_FRAMING_V1`]) → [`Frame::Redaction`] with the target id.
 /// - `0xF8` ([`RECEIPT_FRAMING_V1`]) → [`Frame::Receipt`] (#857).
+/// - `0xFB` ([`CLAIM_FRAMING_V1`]) → [`Frame::Claim`] (#2465).
 /// - anything else — v1 padded text (`0xF5`), legacy unpadded UTF-8, or an
 ///   attachment envelope (`{`) → [`Frame::Text`] via [`strip`].
 ///
@@ -311,6 +363,9 @@ fn parse_receipt(buf: &[u8]) -> Option<Frame> {
 pub fn classify(buf: &[u8]) -> Frame {
     if let Some(receipt) = parse_receipt(buf) {
         return receipt;
+    }
+    if let Some(claim) = parse_claim(buf) {
+        return claim;
     }
     if buf.first() == Some(&REDACT_FRAMING_V1) && buf.len() >= HEADER {
         let len = u32::from_le_bytes([buf[1], buf[2], buf[3], buf[4]]) as usize;
@@ -1031,5 +1086,29 @@ mod tests {
         let oversized = vec![b'{'; pollis_app_manifest::origin::MAX_ORIGIN_JSON_BYTES + 1];
         let big = pad_with_trailers(b"hi", None, None, Some(&oversized));
         assert_eq!(pollis_app_manifest::MessageOrigin::from_json(origin_of(&big).unwrap()), None);
+    }
+
+    /// #2465: a claim record round-trips, and an old client's text path cannot
+    /// read it (no `0xF5` text, and not UTF-8), so it shows nothing.
+    #[test]
+    fn a_claim_frame_round_trips_and_is_no_text_for_an_old_client() {
+        let record = br#"{"v":1,"op":"unclaim","claim_id":"01JABC"}"#;
+        let framed = pad_claim(record);
+        assert_eq!(framed.len(), MIN_BUCKET);
+        match classify(&framed) {
+            Frame::Claim(bytes) => assert_eq!(bytes, record),
+            _ => panic!("a claim frame classifies as a claim"),
+        }
+        // What a client from before claims does: `strip`, then the UTF-8 check.
+        assert!(String::from_utf8(strip(&framed)).is_err(), "an old client stores no row");
+        assert_eq!(thread_of(&framed), None);
+        assert_eq!(origin_of(&framed), None);
+        // Overruns and oversized records are not claims.
+        let mut overrun = vec![CLAIM_FRAMING_V1];
+        overrun.extend_from_slice(&9_999u32.to_le_bytes());
+        overrun.extend_from_slice(b"{}");
+        assert!(!matches!(classify(&overrun), Frame::Claim(_)));
+        let big = pad_claim(&vec![b'x'; MAX_CLAIM_RECORD + 1]);
+        assert!(!matches!(classify(&big), Frame::Claim(_)));
     }
 }

@@ -6,6 +6,7 @@ pub mod blocks;
 // Bots (#1182).
 pub mod bots;
 pub mod discord_bridge;
+pub mod discord_claim;
 pub mod bookmarks;
 pub mod export;
 pub mod device_enrollment;

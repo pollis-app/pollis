@@ -32,6 +32,8 @@ pub mod groups;
 pub mod import;
 /// Setting up Discord forwarding through the group's Discord bridge App and the relay (#1180).
 pub mod discord_bridge;
+/// Members claim the Discord messages forwarded for them (#2465).
+pub mod discord_claim;
 // Copy message history between two of one account's devices (#1735).
 pub mod history_transfer;
 pub mod messages;

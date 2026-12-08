@@ -1167,6 +1167,37 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let group_id: String = arg(&args, "groupId")?;
             ok(crate::commands::discord_bridge::discord_bridge_reset(&state()?, group_id).await?)
         }
+        // #2465: claiming forwarded Discord messages. Mobile returns through `pollis://discord-claim`.
+        "discord_claim_begin" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let conversation_id: String = arg(&args, "conversationId")?;
+            ok(crate::commands::discord_claim::discord_claim_begin(
+                &state()?,
+                group_id,
+                conversation_id,
+                crate::commands::discord_claim::DiscordClaimReturn::App,
+            )
+            .await?)
+        }
+        "discord_claim_complete" => {
+            let attestation: Option<String> = arg_opt(&args, "attestation")?;
+            let error: Option<String> = arg_opt(&args, "error")?;
+            ok(crate::commands::discord_claim::discord_claim_complete(&state()?, attestation, error).await?)
+        }
+        "discord_claim_cancel" => {
+            let nonce: String = arg(&args, "nonce")?;
+            ok(crate::commands::discord_claim::discord_claim_cancel(nonce).await?)
+        }
+        "discord_claims" => {
+            let group_id: String = arg(&args, "groupId")?;
+            ok(crate::commands::discord_claim::discord_claims(&state()?, group_id).await?)
+        }
+        "discord_claim_withdraw" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let conversation_id: String = arg(&args, "conversationId")?;
+            let claim_id: String = arg(&args, "claimId")?;
+            ok(crate::commands::discord_claim::discord_claim_withdraw(&state()?, group_id, conversation_id, claim_id).await?)
+        }
         "get_group_members" => {
             let group_id: String = arg(&args, "groupId")?;
             let requester_id: String = arg(&args, "requesterId")?;
@@ -2024,6 +2055,12 @@ mod tests {
             "discord_bridge_apply",
             "discord_bridge_unlink",
             "discord_bridge_reset",
+            // #2465
+            "discord_claim_begin",
+            "discord_claim_complete",
+            "discord_claim_cancel",
+            "discord_claims",
+            "discord_claim_withdraw",
             // #2018
             "list_group_commands",
             "send_command_request",

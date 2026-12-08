@@ -1303,6 +1303,19 @@ fn open_and_persist(
                         }
                     }
                 }
+                // A claim record (#2465): kept in its own table only if it verifies, never a
+                // message row. Group channels only; a DM has no forwarded Discord messages.
+                super::framing::Frame::Claim(record) => {
+                    if !is_dm {
+                        crate::commands::discord_claim::record_received(
+                            conn,
+                            id,
+                            &decryptor.base_group_id(),
+                            &cred_sender,
+                            &record,
+                        );
+                    }
+                }
                 // A receipt (#857) is a control message: never a row, never acknowledged, so receipts can't ping-pong.
                 super::framing::Frame::Receipt { kind, at, message_ids } => {
                     // Our own receipt, echoed back to us from the conversation

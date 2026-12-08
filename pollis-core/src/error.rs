@@ -202,6 +202,12 @@ pub enum UserError {
     DiscordLinkExpired,
     /// Discord forwarding: no link started on this device for this group.
     DiscordLinkNotFound,
+    /// Claiming Discord messages (#2465): Discord's step was cancelled or never finished.
+    DiscordClaimCancelled,
+    /// Claiming: the attestation did not verify, expired, or matched no claim started here.
+    DiscordClaimFailed,
+    /// Claiming: another member already holds an earlier claim of this Discord account.
+    DiscordClaimTaken,
     /// Choosing a server (#2399): the address is not a server address.
     ServerAddressInvalid,
     /// Choosing a server: nothing answered at the address.
@@ -271,6 +277,9 @@ impl UserError {
             UserError::DiscordRelayUnreachable => "discord_relay_unreachable",
             UserError::DiscordLinkExpired => "discord_link_expired",
             UserError::DiscordLinkNotFound => "discord_link_not_found",
+            UserError::DiscordClaimCancelled => "discord_claim_cancelled",
+            UserError::DiscordClaimFailed => "discord_claim_failed",
+            UserError::DiscordClaimTaken => "discord_claim_taken",
             UserError::ServerAddressInvalid => "server_address_invalid",
             UserError::ServerUnreachable => "server_unreachable",
             UserError::ServerNotPollis => "server_not_pollis",
@@ -345,6 +354,9 @@ impl UserError {
             UserError::DiscordRelayUnreachable => "Couldn't reach the Discord relay. Try again.",
             UserError::DiscordLinkExpired => "That Discord link expired. Start again.",
             UserError::DiscordLinkNotFound => "No Discord link was started on this device for this group",
+            UserError::DiscordClaimCancelled => "Signing in with Discord was cancelled",
+            UserError::DiscordClaimFailed => "The Discord sign-in could not be confirmed; try again",
+            UserError::DiscordClaimTaken => "Another member has already claimed this Discord account",
             UserError::ServerAddressInvalid => "That isn't a server address. Check it and try again.",
             UserError::ServerUnreachable => "Couldn't reach that server. Check the address and your connection.",
             UserError::ServerNotPollis => "That address isn't a Pollis server.",
@@ -368,7 +380,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 56] = [
+    const ALL: [UserError; 59] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
@@ -418,6 +430,9 @@ mod user_error_tests {
         UserError::DiscordRelayUnreachable,
         UserError::DiscordLinkExpired,
         UserError::DiscordLinkNotFound,
+        UserError::DiscordClaimCancelled,
+        UserError::DiscordClaimFailed,
+        UserError::DiscordClaimTaken,
         UserError::ServerAddressInvalid,
         UserError::ServerUnreachable,
         UserError::ServerNotPollis,

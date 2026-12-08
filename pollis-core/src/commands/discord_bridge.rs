@@ -205,7 +205,7 @@ impl StoredSession {
     }
 }
 
-async fn with_db<T>(state: &Arc<AppState>, f: impl FnOnce(&rusqlite::Connection) -> Result<T>) -> Result<T> {
+pub(crate) async fn with_db<T>(state: &Arc<AppState>, f: impl FnOnce(&rusqlite::Connection) -> Result<T>) -> Result<T> {
     let guard = state.local_db.lock().await;
     let db = guard.as_ref().ok_or(Error::User(UserError::NotSignedIn))?;
     f(db.conn())
@@ -363,7 +363,7 @@ fn preview_channels(
 
 // --- Relay -----------------------------------------------------------------------------------
 
-fn relay_base(state: &Arc<AppState>) -> String {
+pub(crate) fn relay_base(state: &Arc<AppState>) -> String {
     if let Ok(url) = std::env::var(RELAY_URL_ENV) {
         if !url.trim().is_empty() {
             return url.trim().trim_end_matches('/').to_string();
