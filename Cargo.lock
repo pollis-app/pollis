@@ -7069,6 +7069,7 @@ dependencies = [
  "libc",
  "libwebrtc",
  "livekit",
+ "livekit-net",
  "livekit-protocol",
  "livekit-signaling",
  "ml-dsa",
@@ -7100,6 +7101,7 @@ dependencies = [
  "rtrb",
  "rusqlite",
  "rustls",
+ "rustls-platform-verifier",
  "security-framework 3.7.0",
  "serde",
  "serde_json",
@@ -7109,6 +7111,7 @@ dependencies = [
  "thiserror 1.0.69",
  "tokio",
  "tokio-rustls",
+ "tokio-tungstenite",
  "ulid",
  "uniffi",
  "url",
@@ -7161,6 +7164,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ulid",
+ "zeroize",
 ]
 
 [[package]]

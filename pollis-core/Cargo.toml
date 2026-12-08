@@ -64,6 +64,8 @@ fuzzing = []
 realtime = [
     "dep:livekit",
     "dep:livekit-signaling",
+    "dep:livekit-net",
+    "dep:tokio-tungstenite",
     "dep:libwebrtc",
 ]
 media = [
@@ -333,6 +335,12 @@ livekit = { version = "0.9", features = ["rustls-tls-webpki-roots"], optional = 
 # `SignalError` is not re-exported by `livekit`; the join path matches on it to tell a
 # rejected token (401/403) from an unreachable SFU. Already in the lockfile via livekit.
 livekit-signaling = { version = "0.1", optional = true }
+# #2400: LiveKit's signalling WebSocket and HTTP calls go through a transport registered
+# here for a self-hosted server, so they use that server's certificate trust
+# (`commands/livekit/transport.rs`). Both already in the lockfile via livekit, with the
+# same features it turns on.
+livekit-net = { version = "0.1", optional = true }
+tokio-tungstenite = { version = "0.29", features = ["rustls-tls-webpki-roots"], optional = true }
 libwebrtc = { version = "0.3", optional = true }
 # `pulseaudio` (#1989): on Linux the device list and every stream go through
 # cpal's PulseAudio host, which speaks the native protocol in pure Rust (no
@@ -410,6 +418,14 @@ jni = "0.21"
 # picker (equivalent to macOS SCContentSharingPicker / Linux portal), a
 # free-threaded capture session, and BGRA frame buffers, without the raw
 # D3D11 staging-texture/Map boilerplate. WGC needs Win10 1803+.
+# #2400: a self-hosted server's certificate is checked against what the OS trusts (an
+# organisation's own CA included): Security framework on macOS/iOS, CryptoAPI on Windows,
+# the system store on Linux. Android has its own JNI check (`server_trust/android.rs`), so
+# this crate's Android half, which needs a bundled Kotlin component, is never built. Already
+# in the lockfile through tauri's reqwest 0.13. Pollis cloud never uses it.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rustls-platform-verifier = "0.6"
+
 [target.'cfg(target_os = "windows")'.dependencies]
 # `sqlcipher` (link against an external SQLCipher), NOT `bundled-sqlcipher` —
 # see the long note above the [dependencies] table. `modern_sqlite` is

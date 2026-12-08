@@ -13,10 +13,15 @@ pub async fn get_server(state: State<'_, Arc<AppState>>) -> Result<ServerInfo> {
     pollis_core::commands::server::get_server(&state).await
 }
 
-/// Choose a self-hosted server, from the next start; signed out only.
+/// Choose a self-hosted server, from the next start; signed out only. `cert_sha256` pins its
+/// certificate (#2400).
 #[tauri::command]
-pub async fn choose_server(state: State<'_, Arc<AppState>>, url: String) -> Result<ServerInfo> {
-    pollis_core::commands::server::choose_server(&state, &url).await
+pub async fn choose_server(
+    state: State<'_, Arc<AppState>>,
+    url: String,
+    cert_sha256: Option<String>,
+) -> Result<ServerInfo> {
+    pollis_core::commands::server::choose_server(&state, &url, cert_sha256.as_deref()).await
 }
 
 /// Go back to Pollis cloud, from the next start; signed out only.

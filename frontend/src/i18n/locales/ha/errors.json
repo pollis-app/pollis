@@ -62,7 +62,10 @@
     "serverAddressInvalid": "Wannan ba adireshin sabar ba ne. Duba shi ka sake gwadawa.",
     "serverUnreachable": "Ba a iya kaiwa ga wannan sabar ba. Duba adireshin da haɗin intanet ɗinka.",
     "serverNotPollis": "Wannan adireshin ba sabar Pollis ba ne.",
-    "serverSwitchSignedIn": "Fita daga asusu kafin ka canza sabar."
+    "serverSwitchSignedIn": "Fita daga asusu kafin ka canza sabar.",
+    "serverCertificateFingerprintInvalid": "Wannan sawun takardar shaida ba daidai ba ne. Duba hanyar haɗin shiga sannan ka sake gwadawa.",
+    "serverCertificateUntrusted": "Wannan na'ura ba ta amince da takardar shaidar wannan sabar ba. Yi amfani da hanyar haɗin shiga ta sabar, ko ka tambayi mai gudanarwa.",
+    "serverIdentityChanged": "Wannan sabar ba ita ce wadda ka shiga ba, don haka Pollis ya daina haɗawa da ita. Tambayi mai gudanarwa."
   },
   "server": {
     "invalidCode": "Wannan lambar ba daidai ba ce. Ku duba ta sannan ku sake gwadawa.",

@@ -66,7 +66,10 @@
     "serverAddressInvalid": "هذا ليس عنوان خادم. تحقق منه وحاول مرة أخرى.",
     "serverUnreachable": "تعذّر الوصول إلى هذا الخادم. تحقق من العنوان ومن اتصالك.",
     "serverNotPollis": "هذا العنوان ليس خادم Pollis.",
-    "serverSwitchSignedIn": "سجّل الخروج قبل تغيير الخادم."
+    "serverSwitchSignedIn": "سجّل الخروج قبل تغيير الخادم.",
+    "serverCertificateFingerprintInvalid": "بصمة الشهادة هذه غير صالحة. تحقق من رابط الانضمام وحاول مرة أخرى.",
+    "serverCertificateUntrusted": "هذا الجهاز لا يثق بشهادة ذلك الخادم. استخدم رابط الانضمام الخاص بالخادم، أو اسأل المسؤول.",
+    "serverIdentityChanged": "هذا الخادم ليس الخادم الذي انضممت إليه، لذا توقّف Pollis عن الاتصال به. اسأل المسؤول."
   },
   "server": {
     "invalidCode": "هذا الرمز غير صحيح. تحقّق منه وحاول مجددًا.",

@@ -851,7 +851,7 @@ Runtime application of the closed-overlay relay mode (design `docs/relay-overlay
 Which server this install talks to; the logic is `pollis-core/src/server.rs` (`.codesight/wiki/self-host.md`). Registered on desktop, the mobile bridge, and the CLI (`pollis server`). No app screen calls them yet (#2410).
 
 - `get_server()` → `ServerInfo { kind: "cloud" | "self_hosted", url, name, restart_required }` — the server this process runs against.
-- `choose_server({ url })` → `ServerInfo` — signed out only; fetches the server's `/v1/deployment` and records it as this install's server from the next start.
+- `choose_server({ url, certSha256? })` → `ServerInfo` — signed out only; fetches the server's `/v1/deployment` (trusting what the OS trusts, plus the certificate whose SHA-256 is `certSha256`, from a join link), has it prove the identity key the document names, and records the server and its pins as this install's server from the next start (#2400). Choosing the server already running, with the same certificate pin, applies at once and re-pins its identity, which clears `server_identity_changed`.
 - `use_pollis_cloud()` → `ServerInfo` — signed out only; back to Pollis cloud from the next start.
 
 ## client_policy (`commands/client_policy.rs`, #1611)

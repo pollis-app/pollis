@@ -10,6 +10,8 @@ mod participants;
 mod publish;
 mod realtime;
 mod sfu_gate;
+// The self-hosted server's TLS trust for LiveKit signalling (#2400).
+pub(crate) mod transport;
 
 // The voice and call paths are their users; a realtime-only build has neither.
 #[cfg_attr(not(feature = "media"), allow(unused_imports))]

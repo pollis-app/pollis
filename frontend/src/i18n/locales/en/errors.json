@@ -62,7 +62,10 @@
     "serverAddressInvalid": "That isn't a server address. Check it and try again.",
     "serverUnreachable": "Couldn't reach that server. Check the address and your connection.",
     "serverNotPollis": "That address isn't a Pollis server.",
-    "serverSwitchSignedIn": "Sign out before changing servers."
+    "serverSwitchSignedIn": "Sign out before changing servers.",
+    "serverCertificateFingerprintInvalid": "That certificate fingerprint isn't valid. Check the join link and try again.",
+    "serverCertificateUntrusted": "This device doesn't trust that server's certificate. Use the server's join link, or ask your administrator.",
+    "serverIdentityChanged": "This server isn't the one you joined, so Pollis has stopped connecting to it. Ask your administrator."
   },
   "server": {
     "invalidCode": "That code isn't right. Check it and try again.",

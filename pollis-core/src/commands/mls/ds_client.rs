@@ -88,6 +88,8 @@ async fn ds_post_bytes(
     // as "not configured" rather than "not signed in".
     let base = delivery_base(state)?;
     refuse_if_outdated(state)?;
+    // A self-hosted server proves the identity pinned at first contact before it gets anything (#2400).
+    crate::server::ensure_identity().await?;
 
     let user_id = current_user_id(state).await?;
     let device_id = state
@@ -830,6 +832,7 @@ async fn ds_post_unsigned_bytes(
 ) -> Result<reqwest::Response> {
     let url = format!("{}{}", delivery_base(state)?, path);
     refuse_if_outdated(state)?;
+    crate::server::ensure_identity().await?;
     let overlay = state.overlay_handle();
     let mut request = ds_headers(state, crate::net::overlay::http_client(overlay.as_deref()).post(&url));
     if let Some(token) = session_token {

@@ -210,6 +210,13 @@ pub enum UserError {
     ServerNotPollis,
     /// Choosing a server while signed in; switching server means signing out first.
     ServerSwitchSignedIn,
+    /// Choosing a server (#2400): the certificate fingerprint is not a SHA-256 in hex.
+    ServerCertificateFingerprintInvalid,
+    /// Choosing a server: its certificate is neither trusted by this device nor the pinned one.
+    ServerCertificateUntrusted,
+    /// The self-hosted server no longer proves the identity pinned at first contact: a different
+    /// server at the same address. A hard stop until the user signs out and joins again.
+    ServerIdentityChanged,
 }
 
 impl UserError {
@@ -268,6 +275,9 @@ impl UserError {
             UserError::ServerUnreachable => "server_unreachable",
             UserError::ServerNotPollis => "server_not_pollis",
             UserError::ServerSwitchSignedIn => "server_switch_signed_in",
+            UserError::ServerCertificateFingerprintInvalid => "server_certificate_fingerprint_invalid",
+            UserError::ServerCertificateUntrusted => "server_certificate_untrusted",
+            UserError::ServerIdentityChanged => "server_identity_changed",
         }
     }
 
@@ -339,6 +349,15 @@ impl UserError {
             UserError::ServerUnreachable => "Couldn't reach that server. Check the address and your connection.",
             UserError::ServerNotPollis => "That address isn't a Pollis server.",
             UserError::ServerSwitchSignedIn => "Sign out before changing servers.",
+            UserError::ServerCertificateFingerprintInvalid => {
+                "That certificate fingerprint isn't valid. Check the join link and try again."
+            }
+            UserError::ServerCertificateUntrusted => {
+                "This device doesn't trust that server's certificate. Use the server's join link, or ask your administrator."
+            }
+            UserError::ServerIdentityChanged => {
+                "This server isn't the one you joined, so Pollis has stopped connecting to it. Ask your administrator."
+            }
         }
     }
 }
@@ -349,7 +368,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 53] = [
+    const ALL: [UserError; 56] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
@@ -403,6 +422,9 @@ mod user_error_tests {
         UserError::ServerUnreachable,
         UserError::ServerNotPollis,
         UserError::ServerSwitchSignedIn,
+        UserError::ServerCertificateFingerprintInvalid,
+        UserError::ServerCertificateUntrusted,
+        UserError::ServerIdentityChanged,
     ];
 
     /// The renderer gets the code; the TUI and logs keep the English, unchanged.

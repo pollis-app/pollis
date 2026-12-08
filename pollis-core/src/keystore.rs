@@ -55,6 +55,10 @@ fn key_is_in_namespace(prefix: &str, stored_key: &str) -> bool {
     }
 }
 
+/// The process's JavaVM, captured by `JNI_OnLoad`.
+#[cfg(target_os = "android")]
+pub(crate) use android_kek::vm as android_vm;
+
 // Android: seal the keystore file with AES-256-GCM under a non-exportable Android Keystore key (#185 A). JVM system classes only.
 #[cfg(target_os = "android")]
 mod android_kek {
@@ -202,7 +206,8 @@ mod android_kek {
         .map_err(|x| e("Cipher.getInstance", x))
     }
 
-    fn vm() -> Result<&'static JavaVM> {
+    /// The JavaVM captured at load; also used by `server_trust`'s Android verifier (#2400).
+    pub(crate) fn vm() -> Result<&'static JavaVM> {
         VM.get().ok_or_else(|| Error::Keystore("JNI_OnLoad not called (no JavaVM)".into()))
     }
 

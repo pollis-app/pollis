@@ -62,7 +62,10 @@
     "serverAddressInvalid": "Hiyo si anwani ya seva. Iangalie kisha ujaribu tena.",
     "serverUnreachable": "Imeshindwa kufikia seva hiyo. Angalia anwani na muunganisho wako.",
     "serverNotPollis": "Anwani hiyo si seva ya Pollis.",
-    "serverSwitchSignedIn": "Ondoka kabla ya kubadilisha seva."
+    "serverSwitchSignedIn": "Ondoka kabla ya kubadilisha seva.",
+    "serverCertificateFingerprintInvalid": "Alama hiyo ya cheti si sahihi. Angalia kiungo cha kujiunga kisha ujaribu tena.",
+    "serverCertificateUntrusted": "Kifaa hiki hakiamini cheti cha seva hiyo. Tumia kiungo cha kujiunga cha seva, au muulize msimamizi wako.",
+    "serverIdentityChanged": "Seva hii si ile uliyojiunga nayo, kwa hivyo Pollis imeacha kuunganisha nayo. Muulize msimamizi wako."
   },
   "server": {
     "invalidCode": "Msimbo huo si sahihi. Uangalie kisha ujaribu tena.",

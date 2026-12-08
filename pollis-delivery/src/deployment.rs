@@ -10,13 +10,28 @@
 //! | `livekit_url` | `LIVEKIT_URL` (the broker's) |
 //! | `storage_origins` | `R2_S3_ENDPOINT` / `R2_ENDPOINT` (the broker's), then `R2_PUBLIC_URL` |
 //! | `transparency_url` | `POLLIS_TRANSPARENCY_URL` |
+//! | `identity_key` | the public half of `POLLIS_SERVER_IDENTITY_SEED` |
 //!
 //! A value that does not parse is left out and logged as an error, never served.
+//!
+//! **Identity (#2400).** `POLLIS_SERVER_IDENTITY_SEED` is a self-hosted server's long-term
+//! ML-DSA-44 key, as its 32-byte seed in standard base64. With it set, `GET
+//! /v1/deployment/identity?nonce=` signs the app's nonce ([`get_identity`]) and the document names
+//! the public key; without it that path is 404 and the document names none. Pollis cloud sets
+//! none: its apps keep trusting it as they always have. The seed is read here only, never logged.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use axum::{extract::State, Json};
-use pollis_api::deployment::{Deployment, Origin, ServerName};
+use axum::extract::{Query, State};
+use axum::http::StatusCode;
+use axum::Json;
+use base64::Engine as _;
+use ml_dsa::{Keypair as _, MlDsa44, Signer as _, SigningKey};
+use pollis_api::deployment::{
+    decode_identity_nonce, identity_signed_message, Deployment, IdentityKey, IdentityProof, Origin,
+    ServerName, IDENTITY_NONCE_PARAM,
+};
 
 use crate::broker::BrokerConfig;
 use crate::AppState;
@@ -101,9 +116,74 @@ fn url_with_scheme(raw: &str, schemes: &[&str]) -> Option<String> {
     Some(url.to_owned())
 }
 
+/// The env var holding the identity key's seed (read by name in [`ServerIdentity::from_env`], so
+/// `scripts/check-ds-config-chain.py` sees it).
+pub const IDENTITY_SEED_VAR: &str = "POLLIS_SERVER_IDENTITY_SEED";
+
+/// A server's identity key (#2400). Its [`fmt::Debug`] names only the public key.
+pub struct ServerIdentity {
+    signing: SigningKey<MlDsa44>,
+    public: IdentityKey,
+}
+
+impl std::fmt::Debug for ServerIdentity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerIdentity").field("public", &self.public).finish_non_exhaustive()
+    }
+}
+
+impl ServerIdentity {
+    /// The key whose seed is `seed`.
+    pub fn from_seed(seed: &[u8; 32]) -> Self {
+        let signing = SigningKey::<MlDsa44>::from_seed(&(*seed).into());
+        let public = IdentityKey::from_bytes(signing.verifying_key().encode().as_slice())
+            .expect("an ML-DSA-44 verifying key has the identity key's length");
+        Self { signing, public }
+    }
+
+    /// The key in `raw` (standard base64 of a 32-byte seed), or why it is refused.
+    pub fn parse_seed(raw: &str) -> Result<Self, &'static str> {
+        let bytes = zeroize::Zeroizing::new(
+            base64::engine::general_purpose::STANDARD
+                .decode(raw.trim())
+                .map_err(|_| "not base64")?,
+        );
+        let seed: &[u8; 32] = bytes.as_slice().try_into().map_err(|_| "not 32 bytes")?;
+        Ok(Self::from_seed(seed))
+    }
+
+    /// From [`IDENTITY_SEED_VAR`]: `None` when it is unset, or set but refused (logged as an error,
+    /// never with the value).
+    pub fn from_env() -> Option<Self> {
+        let raw = std::env::var("POLLIS_SERVER_IDENTITY_SEED").ok().filter(|s| !s.trim().is_empty())?;
+        match Self::parse_seed(&raw) {
+            Ok(identity) => Some(identity),
+            Err(why) => {
+                tracing::error!("pollis-delivery identity: {IDENTITY_SEED_VAR} refused ({why}); serving no identity");
+                None
+            }
+        }
+    }
+
+    pub fn public_key(&self) -> &IdentityKey {
+        &self.public
+    }
+
+    /// The proof for `nonce`.
+    pub fn prove(&self, nonce: &[u8; pollis_api::deployment::IDENTITY_NONCE_LEN]) -> IdentityProof {
+        let signature = self.signing.sign(&identity_signed_message(nonce));
+        IdentityProof {
+            key: self.public.clone(),
+            signature: base64::engine::general_purpose::STANDARD.encode(signature.encode().as_slice()),
+        }
+    }
+}
+
 /// Build the document from the environment, logging what it says and anything refused.
-pub fn from_env(broker: &BrokerConfig) -> Arc<Deployment> {
-    let (doc, refused) = DeploymentInputs::from_env(broker).build();
+/// `identity`'s public key, when there is one, is the document's `identity_key`.
+pub fn from_env(broker: &BrokerConfig, identity: Option<&ServerIdentity>) -> Arc<Deployment> {
+    let (mut doc, refused) = DeploymentInputs::from_env(broker).build();
+    doc.identity_key = identity.map(|i| i.public_key().clone());
     for line in &refused {
         tracing::error!("pollis-delivery deployment document: left out {line}");
     }
@@ -112,6 +192,7 @@ pub fn from_env(broker: &BrokerConfig) -> Arc<Deployment> {
         livekit = doc.livekit_url.is_some(),
         storage_origins = doc.storage_origins.len(),
         transparency = doc.transparency_url.as_deref().unwrap_or("-"),
+        identity = doc.identity_key.is_some(),
         "pollis-delivery deployment document: GET {} (api level {})",
         pollis_api::deployment::DEPLOYMENT_PATH,
         doc.api_level,
@@ -123,6 +204,18 @@ pub fn from_env(broker: &BrokerConfig) -> Arc<Deployment> {
 /// and an app reads it once per connection.
 pub async fn get_deployment(State(state): State<AppState>) -> Json<Deployment> {
     Json(state.deployment.as_ref().clone())
+}
+
+/// `GET /v1/deployment/identity?nonce=<base64url>` (#2400): the identity key's signature over
+/// the nonce. 404 on a server with no identity key, 400 for a nonce that is not 32 bytes.
+pub async fn get_identity(
+    State(state): State<AppState>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Result<Json<IdentityProof>, StatusCode> {
+    let identity = state.server_identity.as_ref().ok_or(StatusCode::NOT_FOUND)?;
+    let raw = query.get(IDENTITY_NONCE_PARAM).ok_or(StatusCode::BAD_REQUEST)?;
+    let nonce = decode_identity_nonce(raw).map_err(|_| StatusCode::BAD_REQUEST)?;
+    Ok(Json(identity.prove(&nonce)))
 }
 
 #[cfg(test)]
@@ -151,6 +244,28 @@ mod tests {
             doc.transparency_url.as_deref(),
             Some("https://chat.acme.lan/log")
         );
+    }
+
+    #[test]
+    fn a_proof_verifies_under_the_advertised_key_and_only_for_its_nonce() {
+        let identity = ServerIdentity::from_seed(&[4u8; 32]);
+        let nonce = [1u8; 32];
+        let proof = identity.prove(&nonce);
+        assert_eq!(&proof.key, identity.public_key());
+        let sig = base64::engine::general_purpose::STANDARD.decode(&proof.signature).unwrap();
+        let key = proof.key.bytes();
+        assert!(pollis_device_cert::mldsa44_verifies(&key, &identity_signed_message(&nonce), &sig));
+        assert!(!pollis_device_cert::mldsa44_verifies(&key, &identity_signed_message(&[2u8; 32]), &sig));
+    }
+
+    #[test]
+    fn a_seed_must_be_32_bytes_of_base64_and_is_never_printed() {
+        let raw = base64::engine::general_purpose::STANDARD.encode([4u8; 32]);
+        let identity = ServerIdentity::parse_seed(&raw).unwrap();
+        assert_eq!(identity.public_key(), ServerIdentity::from_seed(&[4u8; 32]).public_key());
+        assert!(ServerIdentity::parse_seed("not base64!").is_err());
+        assert!(ServerIdentity::parse_seed(&base64::engine::general_purpose::STANDARD.encode([4u8; 31])).is_err());
+        assert!(!format!("{identity:?}").contains(&raw));
     }
 
     #[test]

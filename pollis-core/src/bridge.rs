@@ -570,7 +570,8 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
         "get_server" => ok(crate::commands::server::get_server(&state()?).await?),
         "choose_server" => {
             let url: String = arg(&args, "url")?;
-            ok(crate::commands::server::choose_server(&state()?, &url).await?)
+            let cert_sha256: Option<String> = arg_opt(&args, "certSha256")?;
+            ok(crate::commands::server::choose_server(&state()?, &url, cert_sha256.as_deref()).await?)
         }
         "use_pollis_cloud" => ok(crate::commands::server::use_pollis_cloud(&state()?).await?),
         "get_client_policy_status" => {
