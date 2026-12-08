@@ -158,10 +158,13 @@ pub async fn send_message_with_origin(
     deliver_enqueued(queued, None, state).await
 }
 
-/// Post one message of an imported history (#1179, #2416, #2417):
-/// [`send_message_with_origin`] with its files, its reply link and its place
-/// in a thread. `message_id` is derived from the source message, so a repeat
-/// call answers the earlier delivery instead of posting again.
+/// Post one message of an imported history (#1179, #2416, #2417), or a bot's
+/// forward with files (#2462): [`send_message_with_origin`] with its files,
+/// its reply link and its place in a thread. The files take a member's
+/// upload path: stored in the outbox first, then encrypted and uploaded as
+/// shared, deduplicated objects, so a failed upload is retried from the
+/// outbox under the same id. `message_id` is derived from the source message,
+/// so a repeat call answers the earlier delivery instead of posting again.
 #[allow(clippy::too_many_arguments)]
 pub async fn send_imported_message(
     message_id: String,

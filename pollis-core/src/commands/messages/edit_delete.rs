@@ -633,27 +633,22 @@ async fn upload_edit_preview(
     })
 }
 
-/// Ask the DS to stop counting `image` as held by `message_id` (#1987): an edit
-/// replaced it. Best-effort; a failure leaves the file until the message is deleted.
-async fn release_preview_ref(
-    state: &Arc<AppState>,
-    message_id: &str,
-    image: &crate::commands::link_preview::PreviewImage,
-) {
+/// Ask the DS to stop counting object `content_hash` as held by `message_id`:
+/// an edit replaced it (a preview thumbnail, #1987) or removed it (an
+/// attachment, #2462). Best-effort; a failure leaves the file until the
+/// message is deleted.
+async fn release_ref(state: &Arc<AppState>, message_id: &str, content_hash: &str, what: &str) {
     let Some(delete_token) = super::delete_capability::envelope_delete_token(state, message_id).await
     else {
         return;
     };
     let body = pollis_api::messages::AttachmentReleaseBody {
-        content_hash: image.hash.clone(),
+        content_hash: content_hash.to_string(),
         message_id: message_id.to_string(),
         delete_token,
     };
     if let Err(e) = crate::commands::mls::ds_post_ok(state, &body).await {
-        crate::diag!(
-            "[edit_message] failed to release replaced preview thumbnail {} (msg {message_id}): {e}",
-            image.hash
-        );
+        crate::diag!("[edit_message] failed to release {what} {content_hash} (msg {message_id}): {e}");
     }
 }
 
@@ -879,8 +874,12 @@ pub(super) async fn post_edit(
     if let Some(image) = preview.as_ref().and_then(|p| p.image.as_ref()) {
         let _ = register_refs(state, message_id, vec![preview_ref(image)]).await;
     }
-    if let Some(old) = replaced {
-        release_preview_ref(state, message_id, &old).await;
+    if let Some(old) = replaced.preview {
+        release_ref(state, message_id, &old.hash, "preview thumbnail").await;
+    }
+    // #2462: a file the edit removed is no longer held by this message.
+    for hash in &replaced.files {
+        release_ref(state, message_id, hash, "attachment").await;
     }
 
     // Notify via LiveKit; non-fatal.

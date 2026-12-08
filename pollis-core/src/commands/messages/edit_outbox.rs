@@ -279,32 +279,43 @@ pub(super) fn load_edit_on(
         .optional()?)
 }
 
+/// What a confirmed edit took off its message, for the caller to release at
+/// the DS: none of it belongs to the message any more.
+#[derive(Debug, Default)]
+pub(super) struct Replaced {
+    /// The link-preview thumbnail the edit replaced (#1987).
+    pub preview: Option<crate::commands::link_preview::PreviewImage>,
+    /// Attachments the edit removed (#2462, a forwarded message whose source
+    /// dropped a file): objects the old content referenced and the new one
+    /// no longer does.
+    pub files: Vec<String>,
+}
+
 /// Drop the outbox entry and write the text and preview in one transaction; a
-/// newer edit stays queued. Returns the preview thumbnail this edit replaced
-/// (#1987), which no longer belongs to the message, for the caller to release.
+/// newer edit stays queued. Returns what the edit took off the message.
 pub(super) fn confirm_edit_on(
     conn: &rusqlite::Connection,
     edit: &QueuedEdit,
     edited_at: &str,
-) -> Result<Option<crate::commands::link_preview::PreviewImage>> {
+) -> Result<Replaced> {
     let tx = conn.unchecked_transaction()?;
     let ours = tx.execute(
         "DELETE FROM outbox_edit WHERE target_message_id = ?1 AND envelope_id = ?2",
         rusqlite::params![edit.target_message_id, edit.envelope_id],
     )?;
-    let mut replaced = None;
+    let mut replaced = Replaced::default();
     // Superseded by a newer edit while it was in flight: that one's text is
     // what the row will hold, once it is confirmed in turn.
     if ours > 0 {
-        let before: Option<Option<String>> = tx
+        let before: Option<(Option<String>, Option<String>)> = tx
             .query_row(
-                "SELECT link_preview FROM message WHERE id = ?1",
+                "SELECT link_preview, content FROM message WHERE id = ?1",
                 rusqlite::params![edit.target_message_id],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?;
-        let old_image = before
-            .flatten()
+        let (old_preview, old_content) = before.unwrap_or_default();
+        let old_image = old_preview
             .and_then(|j| serde_json::from_str::<crate::commands::link_preview::LinkPreview>(&j).ok())
             .and_then(|p| p.image);
         let new_hash = edit
@@ -319,13 +330,26 @@ pub(super) fn confirm_edit_on(
             rusqlite::params![edit.content, edited_at, edit.target_message_id, edit.sender_id, edit.link_preview],
         )?;
         if written > 0 {
-            replaced = old_image.filter(|old| Some(&old.hash) != new_hash.as_ref());
+            replaced.preview = old_image.filter(|old| Some(&old.hash) != new_hash.as_ref());
+            let kept: std::collections::HashSet<String> =
+                super::edit_delete::parse_attachment_refs(&edit.content)
+                    .into_iter()
+                    .map(|r| r.content_hash)
+                    .collect();
+            let mut dropped: Vec<String> =
+                super::edit_delete::parse_attachment_refs(old_content.as_deref().unwrap_or_default())
+                    .into_iter()
+                    .map(|r| r.content_hash)
+                    .filter(|h| !kept.contains(h))
+                    .collect();
+            dropped.sort();
+            dropped.dedup();
+            replaced.files = dropped;
         }
     }
     tx.commit()?;
     Ok(replaced)
 }
-
 /// Record a failed attempt at the edit `envelope_id` (not at a newer one).
 pub(super) fn mark_edit_state_on(
     conn: &rusqlite::Connection,
@@ -555,6 +579,31 @@ mod tests {
         confirm_edit_on(conn, &e, "2026-10-02T00:00:00.000Z").unwrap();
         assert_eq!(row_content(conn, "m1").as_deref(), Some("final"));
         assert!(load_edit_on(conn, "m1").unwrap().is_none());
+    }
+
+    /// #2462: a confirmed edit reports the files it took off the message (and only those), so
+    /// their references are released; one the new content still holds is not.
+    #[test]
+    fn a_confirmed_edit_reports_the_files_it_removed() {
+        let db = LocalDb::open_in_memory().unwrap();
+        let conn = db.conn();
+        let before = r#"{"_att":[{"key":"media/h1.enc","hash":"h1","name":"a.png","size":4},{"key":"media/h2.enc","hash":"h2","name":"b.png","size":5}],"_txt":"hi"}"#;
+        delivered_row(conn, "m1", before);
+        let after = crate::commands::messages::forwarded_edit_content(
+            before,
+            "hi again",
+            Some(&[crate::commands::messages::KeptFile { name: "b.png".into(), size: 5 }]),
+        );
+        let e = enqueue_edit_on(conn, "c1", "m1", "u1", &after).unwrap();
+        let replaced = confirm_edit_on(conn, &e, "2026-10-02T00:00:00.000Z").unwrap();
+        assert_eq!(replaced.files, vec!["h1".to_string()]);
+        assert!(replaced.preview.is_none());
+        // Words only: nothing is released.
+        let e = enqueue_edit_on(conn, "c1", "m1", "u1", &crate::commands::messages::forwarded_edit_content(&after, "x", None)).unwrap();
+        assert!(confirm_edit_on(conn, &e, "2026-10-02T00:00:01.000Z").unwrap().files.is_empty());
+        // Every file removed: all of them.
+        let e = enqueue_edit_on(conn, "c1", "m1", "u1", "plain").unwrap();
+        assert_eq!(confirm_edit_on(conn, &e, "2026-10-02T00:00:02.000Z").unwrap().files, vec!["h2".to_string()]);
     }
 
     /// Same text keeps the envelope id; a late confirmation of an older edit changes nothing.

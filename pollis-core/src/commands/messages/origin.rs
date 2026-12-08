@@ -135,9 +135,128 @@ pub async fn find_forwarded_message(
     )?)
 }
 
+/// A file a forwarded message keeps through an edit (#2462): named by the
+/// file name and size its source gave it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptFile {
+    pub name: String,
+    pub size: u64,
+}
+
+/// The content an edit of a forwarded message gives it (#2462). `text`
+/// replaces the words; the message's files stay, all of them (`keep` absent)
+/// or only those `keep` names, each entry matching one file by name and size.
+/// With no file left it is plain text, as a forward with no files is.
+pub fn forwarded_edit_content(current: &str, text: &str, keep: Option<&[KeptFile]>) -> String {
+    use serde_json::{Map, Value};
+    let files = current
+        .starts_with('{')
+        .then(|| serde_json::from_str::<Value>(current).ok())
+        .flatten()
+        .and_then(|v| match v {
+            Value::Object(mut env) => match env.remove("_att") {
+                Some(Value::Array(files)) => Some(files),
+                _ => None,
+            },
+            _ => None,
+        });
+    let Some(files) = files else {
+        return text.to_string();
+    };
+    let kept: Vec<Value> = match keep {
+        None => files,
+        Some(keep) => {
+            let mut wanted: Vec<&KeptFile> = keep.iter().collect();
+            files
+                .into_iter()
+                .filter(|f| {
+                    let name = f.get("name").and_then(Value::as_str).unwrap_or_default();
+                    let size = f.get("size").and_then(Value::as_u64);
+                    match wanted.iter().position(|k| k.name == name && Some(k.size) == size) {
+                        Some(i) => {
+                            wanted.remove(i);
+                            true
+                        }
+                        None => false,
+                    }
+                })
+                .collect()
+        }
+    };
+    if kept.is_empty() {
+        return text.to_string();
+    }
+    let mut env = Map::new();
+    env.insert("_att".into(), Value::Array(kept));
+    // Omitted, not `""`, when there is no caption, as a send writes it.
+    if !text.is_empty() {
+        env.insert("_txt".into(), Value::String(text.to_string()));
+    }
+    Value::Object(env).to_string()
+}
+
+/// Edit a message `user_id` forwarded (#2462): its words become `text`, and it
+/// keeps its files ([`forwarded_edit_content`]); a file the edit removes is
+/// released at the DS once the edit lands. Through the edit outbox, as every
+/// edit. Refused when nothing would be left: no words and no files.
+pub async fn edit_forwarded_message(
+    conversation_id: String,
+    message_id: String,
+    user_id: String,
+    text: String,
+    keep: Option<Vec<KeptFile>>,
+    state: &Arc<AppState>,
+) -> Result<()> {
+    let current: Option<String> = {
+        let guard = state.local_db.lock().await;
+        let Some(db) = guard.as_ref() else {
+            return Err(crate::error::Error::Other(anyhow::anyhow!("Not signed in")));
+        };
+        db.conn()
+            .query_row(
+                "SELECT content FROM message WHERE id = ?1 AND sender_id = ?2 AND deleted_at IS NULL",
+                rusqlite::params![message_id, user_id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten()
+    };
+    let content = forwarded_edit_content(current.as_deref().unwrap_or_default(), &text, keep.as_deref());
+    if content.trim().is_empty() {
+        return Err(crate::error::Error::Other(anyhow::anyhow!(
+            "the edit would leave the message with no text and no files"
+        )));
+    }
+    super::edit_delete::edit_message(conversation_id, message_id, user_id, content, state).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edit_keeps_a_forwarded_messages_files_or_the_ones_it_names() {
+        let current = r#"{"_att":[{"key":"k1","name":"a.png","size":4,"hash":"h1"},{"key":"k2","name":"a.png","size":4,"hash":"h2"},{"key":"k3","name":"b.txt","size":9,"hash":"h3"}],"_txt":"old"}"#;
+        let parse = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
+        let hashes = |s: &str| -> Vec<String> {
+            parse(s)["_att"].as_array().unwrap().iter().map(|f| f["hash"].as_str().unwrap().to_string()).collect()
+        };
+        // No list: every file stays, the words change.
+        let all = forwarded_edit_content(current, "new", None);
+        assert_eq!(hashes(&all), ["h1", "h2", "h3"]);
+        assert_eq!(parse(&all)["_txt"], "new");
+        // Each kept entry matches one file: one of the two same-named files goes.
+        let keep = [KeptFile { name: "a.png".into(), size: 4 }, KeptFile { name: "b.txt".into(), size: 9 }];
+        assert_eq!(hashes(&forwarded_edit_content(current, "new", Some(&keep))), ["h1", "h3"]);
+        // A name with another size is another file.
+        let other = [KeptFile { name: "b.txt".into(), size: 10 }];
+        assert_eq!(forwarded_edit_content(current, "new", Some(&other)), "new");
+        // No words: no `_txt`, as a send writes it.
+        assert!(parse(&forwarded_edit_content(current, "", None)).get("_txt").is_none());
+        // A message without files is plain text whatever the list says.
+        assert_eq!(forwarded_edit_content("just words", "edited", Some(&keep)), "edited");
+        assert_eq!(forwarded_edit_content("{not json", "edited", None), "edited");
+    }
 
     fn origin(message_id: &str) -> MessageOrigin {
         MessageOrigin {
