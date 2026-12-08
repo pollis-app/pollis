@@ -41,86 +41,107 @@
   </header>
 
   <main>
-    <div class="doc-main reading-surface">
+    <div class="doc-main doc-main--hero reading-surface">
 
-      <div class="doc-header">
-        <h1 class="doc-title">Bots</h1>
-        <p class="doc-subtitle">
-          A bot is a member of your group that a program runs: it answers commands, posts updates and connects
-          your other tools. It runs on a computer one of your admins controls, never on Pollis's servers.
-        </p>
+      <div class="doc-hero">
+        <div class="doc-header doc-header--tight">
+          <h1 class="doc-title">Bots</h1>
+          <p class="doc-subtitle">
+            Add a bot to your group for alerts, commands, reminders and your other tools. It's a member like anyone
+            else, and it only works in the channels you allow.
+          </p>
+        </div>
+
+        <!-- An illustration drawn in the page's own colours, so it follows the theme. -->
+        <figure class="doc-chat">
+          <div class="doc-chat-head" aria-hidden="true"># ops</div>
+          <ul class="doc-chat-log">
+            <li class="doc-chat-msg">
+              <span class="doc-chat-avatar" aria-hidden="true">S</span>
+              <div><span class="doc-chat-name">Sam</span><p><code>/hello</code></p></div>
+            </li>
+            <li class="doc-chat-msg">
+              <span class="doc-chat-avatar doc-chat-avatar--bot" aria-hidden="true">h</span>
+              <div><span class="doc-chat-name">hello-bot <span class="doc-chat-badge">Bot</span></span><p>Hello, Sam!</p></div>
+            </li>
+            <li class="doc-chat-msg">
+              <span class="doc-chat-avatar doc-chat-avatar--bot" aria-hidden="true">a</span>
+              <div><span class="doc-chat-name">alerts <span class="doc-chat-badge">Bot</span></span><p>disk 91% on db-1</p></div>
+            </li>
+          </ul>
+          <figcaption>A bot answers a command, and another posts an alert from your monitoring.</figcaption>
+        </figure>
       </div>
 
-      <div class="doc-explainer">
-        Every bot is an instance of an <strong>App</strong>: one file you download from its developer and run.
-        The first run prints a pairing code. An admin types it in Pollis, sees what the App can do, and adds the
-        bot. That one step pairs the computer and approves the App.
-        <br /><br />
-        The bot runs on your admin's machine; no developer and no Pollis server holds its keys.
-      </div>
-
-      <nav class="doc-paths" aria-label="Start here">
-        <a class="doc-path" href="#add">
+      <div class="doc-paths" role="list" aria-label="Start here">
+        <div class="doc-path" role="listitem">
           <span class="doc-path-for">Group admins</span>
-          <span class="doc-path-title">Add a bot to your group</span>
-          <span class="doc-path-desc">Type a code, check what the App can do, add it.</span>
-          <span class="doc-path-go">3 steps</span>
-        </a>
-        <a class="doc-path" href="#run">
-          <span class="doc-path-for">Whoever runs the computer</span>
-          <span class="doc-path-title">Run a bot</span>
-          <span class="doc-path-desc">Download one file, run it, give the code to an admin.</span>
-          <span class="doc-path-go">3 steps</span>
-        </a>
-        <a class="doc-path" href="#build">
+          <h2 class="doc-path-title">Add a bot</h2>
+          <p class="doc-path-desc">Type the eight-character code the bot shows, check what it can do, and add it.</p>
+          <a class="doc-path-go" href="#add">How to add one</a>
+        </div>
+        <div class="doc-path" role="listitem">
+          <span class="doc-path-for">Anyone with a computer</span>
+          <h2 class="doc-path-title">Run a bot</h2>
+          <p class="doc-path-desc">Download the App's file from its developer and run it on a computer that stays on.</p>
+          <code class="doc-cmd doc-cmd--wrap">./hello-bot</code>
+          <a class="doc-path-go" href="#run">Run it and keep it running</a>
+        </div>
+        <div class="doc-path" role="listitem">
           <span class="doc-path-for">Developers</span>
-          <span class="doc-path-title">Build an App</span>
-          <span class="doc-path-desc">TypeScript or Rust, tested offline, published as one file.</span>
-          <span class="doc-path-go">5 steps</span>
-        </a>
-      </nav>
+          <h2 class="doc-path-title">Build an App</h2>
+          <p class="doc-path-desc">Write it in TypeScript or Rust, and test it offline.</p>
+          <code class="doc-cmd doc-cmd--wrap">npx pollis app new hello-bot --lang ts</code>
+          <a class="doc-path-go" href="#build">Build your first App</a>
+        </div>
+      </div>
 
-      <ul class="doc-toc" aria-label="On this page">
-        <li class="doc-toc-label">Also on this page:</li>
-        <li><a href="#using">Using a bot</a></li>
-        <li><a href="#guarantees">What Pollis guarantees</a></li>
-        <li><a href="#words">Four words</a></li>
-        <li><a href="#docs">Full documentation</a></li>
-      </ul>
+      <section class="doc-trust" id="reads" aria-labelledby="reads-title">
+        <h2 class="doc-trust-title" id="reads-title">What a bot can see</h2>
+        <ul>
+          <li><strong>Only what you allow.</strong> Its App gets only the channels you pick, only as far back as
+            you allow. You can narrow that at any time.</li>
+          <li><strong>Nothing else.</strong> A bot can't read messages from before it joined, direct messages or
+            other groups. The computer it runs on does get the group's new messages, so run it on one you
+            trust.</li>
+          <li><strong>Apps are third-party.</strong> Pollis doesn't review or vet them, and isn't responsible
+            for what one does to your computer or your group. Only run and approve Apps from people you
+            trust.</li>
+        </ul>
+        <a href="#guarantees">What Pollis guarantees, and what it can't</a>
+      </section>
+
+      <nav class="doc-toc doc-toc--sticky" aria-label="On this page">
+        <a href="#add">Add a bot</a>
+        <a href="#run">Run a bot</a>
+        <a href="#build">Build an App</a>
+        <a href="#guarantees">Guarantees</a>
+        <a href="#docs">Full documentation</a>
+      </nav>
 
       <!-- ═══════════════════════════════════════════════════════════ -->
       <section class="doc-section doc-part" id="add" aria-labelledby="add-title">
         <span class="doc-kicker">For group admins</span>
-        <h2 class="doc-section-title" id="add-title">Add a bot to your group</h2>
+        <h2 class="doc-section-title" id="add-title">Add a bot</h2>
         <p>
-          You need someone at the computer that will run the bot; that can be you. It works the same on desktop
-          and mobile. On desktop, open the group, then <strong>Bots</strong>. On mobile, open the group's
-          settings, then <strong>Bots</strong>. Only the group's admins see it.
+          Open the group's <strong>Bots</strong> page: on desktop, open the group, then <strong>Bots</strong>; on
+          mobile, the group's settings, then <strong>Bots</strong>. Only the group's admins see it.
         </p>
         <ol class="doc-steps">
-          <li><strong class="doc-step-title">Get a code.</strong> On the bot's computer, run the App
-            (<a href="#run">Run a bot</a> shows how). It prints an eight-character <strong>pairing code</strong>,
-            valid for ten minutes.</li>
-          <li><strong class="doc-step-title">Type it in Pollis.</strong> On the <strong>Bots</strong> page, choose
-            <strong>Add a bot</strong>, type the code and choose <strong>Continue</strong>. It is never filled in
-            for you: typing it is how you confirm you are adding the computer in front of you.</li>
-          <li><strong class="doc-step-title">Check the App, then add it.</strong> The page shows the App's name,
-            version, <strong>App hash</strong> and what it can do, in plain language. Switch off anything it
-            should not have, check the bot's name and choose <strong>Add bot</strong>.</li>
+          <li><strong class="doc-step-title">Get the code.</strong> Whoever runs the bot's computer starts the App
+            (<a href="#run">Run a bot</a>); that can be you. It prints an eight-character <strong>pairing
+            code</strong>, valid for ten minutes.</li>
+          <li><strong class="doc-step-title">Type it in.</strong> Choose <strong>Add a bot</strong>, type the code
+            and choose <strong>Continue</strong>. It is never filled in for you: typing it is how you confirm you
+            are adding the computer you mean.</li>
+          <li><strong class="doc-step-title">Check, then add.</strong> The page shows the App's name, version and
+            what it can do, in plain language. Switch off anything it should not have, check the bot's name and
+            choose <strong>Add bot</strong>.</li>
         </ol>
         <p>
-          That is the only approval. The bot joins the group and starts running; later runs of the App just run.
-          Nothing is created until you choose <strong>Add bot</strong>.
+          That is the only approval. Nothing is created until you choose <strong>Add bot</strong>; then the bot
+          joins the group and starts running.
         </p>
-
-        <div class="doc-limit">
-          <span class="doc-limit-title">Apps are third-party</span>
-          <p>
-            Every App is made by someone other than Pollis. Pollis doesn't review or vet Apps, and isn't
-            responsible for what a third-party App does to your computer or to your group. Only run and approve
-            Apps from people you trust.
-          </p>
-        </div>
 
         <div class="doc-disclosure-group">
           <span class="doc-disclosure-group-title">More for admins</span>
@@ -158,7 +179,7 @@
           </details>
 
           <details class="doc-disclosure" id="updates">
-            <summary>Updates and development builds</summary>
+            <summary>Approving updates</summary>
             <div class="doc-disclosure-body">
               <p>
                 A new version of the App needs a new approval. The bot's page shows <strong>Waiting for your
@@ -172,27 +193,9 @@
                 an admin.
               </p>
               <p>
-                A <strong>development build</strong> (a developer's <code>pollis app dev</code>) is approved by the
-                developer's signing key instead of one version. Use it in test groups: every member sees a
-                <strong>Development build</strong> mark on the bot for as long as it is on.
+                A bot with a <strong>Development build</strong> mark runs a developer's work in progress
+                (<a href="#publish">development builds</a>). Keep those to test groups.
               </p>
-            </div>
-          </details>
-
-          <details class="doc-disclosure" id="reads">
-            <summary>What a bot is, and what it can read</summary>
-            <div class="doc-disclosure-body">
-              <ul>
-                <li>It belongs to <strong>one group only</strong>, for its whole life. Any admin of the group can
-                  add it, change its hosts and delete it.</li>
-                <li>It can read <strong>every message sent in the group's channels after it joined</strong>, like
-                  a person who joined at that moment. It cannot read earlier messages, your direct messages, or
-                  other groups. Its App receives only the channels you allowed.</li>
-                <li>Whoever controls the computer it runs on can read what the bot reads. Run a bot only on a
-                  computer you trust with that.</li>
-                <li>It is not in user search. Nobody can send it a direct message, and it cannot send one. It can
-                  never be an admin or the owner of the group, and it cannot join other groups.</li>
-              </ul>
             </div>
           </details>
 
@@ -262,27 +265,27 @@
               </p>
             </div>
           </details>
-        </div>
-      </section>
 
-      <!-- ═══════════════════════════════════════════════════════════ -->
-      <section class="doc-section doc-part" id="using" aria-labelledby="using-title">
-        <span class="doc-kicker">For everyone in the group</span>
-        <h2 class="doc-section-title" id="using-title">Using a bot</h2>
-        <p>Nothing to install. A bot is a member with a <strong>Bot</strong> badge beside its name.</p>
-        <ul>
-          <li><strong>Commands.</strong> Type <code>/</code> at the start of a message. A list shows the commands
-            you can use in this channel, each with what to type after it and a one-line description. Pick one,
-            add what it needs, and send:
-            <code class="doc-cmd">/bug Printer on floor 3 is jammed</code>
-            A command is an ordinary message: everyone in the channel sees it, and the bot's reply.</li>
-          <li><strong>Two bots, one command.</strong> The list shows each with its App's name. Picking one adds
-            that bot's name to the command, so only it answers.</li>
-          <li><strong>Mentions.</strong> Type <code>@</code> and the bot's name. What it does with the message is
-            up to its App.</li>
-          <li><strong>When the bot is offline,</strong> your message still sends normally. The bot handles it, in
-            order, when its computer is back. Nothing to resend.</li>
-        </ul>
+          <details class="doc-disclosure" id="using">
+            <summary>Using a bot: commands and mentions, for everyone in the group</summary>
+            <div class="doc-disclosure-body">
+              <p>Nothing to install. A bot is a member with a <strong>Bot</strong> badge beside its name.</p>
+              <ul>
+                <li><strong>Commands.</strong> Type <code>/</code> at the start of a message. A list shows the
+                  commands you can use in this channel, each with what to type after it and a one-line
+                  description. Pick one, add what it needs, and send:
+                  <code class="doc-cmd">/bug Printer on floor 3 is jammed</code>
+                  A command is an ordinary message: everyone in the channel sees it, and the bot's reply.</li>
+                <li><strong>Two bots, one command.</strong> The list shows each with its App's name. Picking one
+                  adds that bot's name to the command, so only it answers.</li>
+                <li><strong>Mentions.</strong> Type <code>@</code> and the bot's name. What it does with the
+                  message is up to its App.</li>
+                <li><strong>When the bot is offline,</strong> your message still sends normally. The bot handles
+                  it, in order, when its computer is back. Nothing to resend.</li>
+              </ul>
+            </div>
+          </details>
+        </div>
       </section>
 
       <!-- ═══════════════════════════════════════════════════════════ -->
@@ -307,7 +310,8 @@
 
 A group admin types this code in Pollis: open the group, then Bots → Add a bot. It expires at 14:32 UTC.</code></li>
           <li><strong class="doc-step-title">Give the code to a group admin.</strong> They type it under
-            <strong>Bots</strong> → <strong>Add a bot</strong> and add the bot. It starts running at once.</li>
+            <strong>Bots</strong> → <strong>Add a bot</strong> (<a href="#add">Add a bot</a>). The bot starts
+            running at once.</li>
         </ol>
         <p>
           Check the App hash it prints against the one the developer published. Run it as the same user, on the
@@ -322,26 +326,16 @@ A group admin types this code in Pollis: open the group, then Bots → Add a bot
           that sleeps can run <code>--once</code> on a schedule. <code>--name "backup box"</code> names this host
           on the bot's page.
         </span>
-
-        <div class="doc-limit">
-          <span class="doc-limit-title">Before you run one</span>
-          <p>
-            A bot reads every message in its group, and whoever controls its computer can read what it reads.
-            An App file is a program: it runs with the permissions of the account that starts it. The sandbox
-            keeps the App's code away from the bot's keys; it doesn't protect your computer from the file you
-            downloaded. Only run Apps from people you trust, and consider a separate account for bots.
-          </p>
-          <p>
-            A bot always connects to Pollis directly, never through the relay overlay that Pollis's apps can
-            use. Whoever runs it is responsible for the security and network privacy of its computer.
-          </p>
-        </div>
+        <p>
+          An App file is a program: it runs with the permissions of the account that starts it. Consider a
+          separate account for bots (<a href="#guarantees">what Pollis can't guarantee</a>).
+        </p>
 
         <div class="doc-disclosure-group">
           <span class="doc-disclosure-group-title">More for whoever runs it</span>
 
           <details class="doc-disclosure" id="service">
-            <summary>Run it as a service (Linux, macOS)</summary>
+            <summary>Keep it running as a service (Linux, macOS)</summary>
             <div class="doc-disclosure-body">
               <p>
                 Pair once in a terminal, as the user and with the data directory the service will use; the service
@@ -401,6 +395,9 @@ journalctl -u hello-bot -f</code>
             <summary>How the keys are kept</summary>
             <div class="doc-disclosure-body">
               <p>
+                The bot runs on your machine; no developer and no Pollis server holds its keys.
+              </p>
+              <p>
                 A bot starts with nobody present, so it has no PIN. Its keys and the key to its encrypted local
                 store sit in the computer's keystore: the OS keychain where there is one, otherwise an encrypted
                 file bound to this computer. They are never stored in plain text.
@@ -415,7 +412,7 @@ journalctl -u hello-bot -f</code>
           </details>
 
           <details class="doc-disclosure" id="several">
-            <summary>Several bots, another host, updates</summary>
+            <summary>Several bots, another host, updates, moving</summary>
             <div class="doc-disclosure-body">
               <p>
                 <strong>Several bots on one computer.</strong> Each App keeps its bots in its own data directory,
@@ -424,15 +421,15 @@ journalctl -u hello-bot -f</code>
                 <code>config.json</code>, or <code>--max-installations N</code> for one run.
               </p>
               <p>
-                <strong>Make this computer another host</strong> of an existing bot: copy the command from the
-                bot's page in Pollis (<strong>Add a host</strong>), run it here with the same App, and have the
-                admin type the code it prints. Then run the App as usual.
+                <strong>Make this computer another host</strong> of an existing bot: run the command an admin
+                copies from the bot's page (<a href="#hosts">Add a host</a>) here, with the same App, then run the
+                App as usual.
               </p>
               <code class="doc-cmd">./hello-bot add-host --bot &lt;bot id&gt; --name "backup box"</code>
               <p>
                 <strong>Updates.</strong> A new version is a new file with a new App hash. Stop the App, replace the
                 file at the same path, and start it again. It keeps its bot, keys and settings, and runs the new
-                version once an admin approves it on the bot's page.
+                version once an admin approves it (<a href="#updates">approving updates</a>).
               </p>
               <p>
                 <strong>Move a bot to a new computer</strong> by adding the new one as a host, checking it runs,
@@ -574,6 +571,28 @@ export default app({
         <div class="doc-disclosure-group">
           <span class="doc-disclosure-group-title">Reference</span>
 
+          <details class="doc-disclosure" id="words">
+            <summary>App, installation, bot, runtime: four words, four things</summary>
+            <div class="doc-disclosure-body">
+              <p>These words are kept apart in the apps, in the docs and in the code.</p>
+              <dl class="doc-terms">
+                <dt>App</dt>
+                <dd>The code that decides what a bot does. Written by anyone, run only inside the runtime.</dd>
+                <dt>Installation</dt>
+                <dd>One App set up in one group, with the permissions (grants) an admin chose.</dd>
+                <dt>Bot</dt>
+                <dd>The installation's user: the member everyone in the group sees.</dd>
+                <dt>Runtime</dt>
+                <dd>Pollis's <code>pollis-bot</code> program, packaged inside every App file. The only thing that
+                  ever holds a bot's keys or talks to the network for it.</dd>
+              </dl>
+              <p>
+                A bot is not the computer it runs on, and not the code it runs: hosts can be added and removed, and
+                the App updated, while the bot stays the same member.
+              </p>
+            </div>
+          </details>
+
           <details class="doc-disclosure" id="manifest">
             <summary>The manifest</summary>
             <div class="doc-disclosure-body">
@@ -676,7 +695,7 @@ pollis_app::app! {
           </details>
 
           <details class="doc-disclosure" id="publish">
-            <summary>The App hash, publishing and signing</summary>
+            <summary>The App hash, publishing, signing and development builds</summary>
             <div class="doc-disclosure-body">
               <p>
                 <code>pollis app build</code> prints the <strong>App hash</strong>: SHA-256 over the component and
@@ -700,9 +719,10 @@ xcrun notarytool submit dist/hello-bot-macos.zip --wait \
   --apple-id you@example.com --team-id TEAMID --password &lt;app-specific password&gt;</code>
               <p>
                 <strong>Development builds.</strong> <code>pollis app dev</code> signs every build with your
-                developer key; the admin who adds the bot approves that key once, and every member sees a
-                <strong>Development build</strong> mark. A build that asks for more than was approved waits for
-                the admin. <code>pollis app run</code> runs one exact build instead, approved by its App hash.
+                developer key; the admin who adds the bot approves that key once, instead of one version, and every
+                member sees a <strong>Development build</strong> mark on the bot for as long as it is on. A build
+                that asks for more than was approved waits for the admin. <code>pollis app run</code> runs one
+                exact build instead, approved by its App hash.
               </p>
             </div>
           </details>
@@ -814,8 +834,10 @@ xcrun notarytool submit dist/hello-bot-macos.zip --wait \
               <p>
                 There is no polling loop: a job starts when the runtime starts, when a realtime event says the
                 group may have changed, when a webhook call arrives, or at a schedule slot. If the Delivery Service
-                can't be reached, the job stops at that message and retries it in order on the next wake-up; the
-                message it posts has an id derived from the trigger, so a retry never posts twice.
+                can't be reached, the job stops at that message and retries it in order on the next wake-up. A
+                send that fails doesn't hold back the trigger's other actions: they still go out, and the failed
+                one goes out on the next job. Each message a job posts has an id derived from the trigger, so a
+                retry never posts twice.
               </p>
               <p>
                 The full write-up:
@@ -836,8 +858,9 @@ xcrun notarytool submit dist/hello-bot-macos.zip --wait \
             <ul>
               <li><strong>A bot is a member, nothing more.</strong> Pollis's server holds every bot to what a member
                 can do, and less: it can't join calls, upload files, use the Vault, pin messages, add emoji, change
-                its profile, invite anyone, become an admin, message anyone directly or join another group. Its
-                requests and messages are rate-limited, and adding hosts doesn't raise the limit.</li>
+                its profile, invite anyone, become an admin, message anyone directly or join another group, and
+                it isn't in user search. Its requests and messages are rate-limited, and adding hosts doesn't raise
+                the limit.</li>
               <li><strong>Only admins decide.</strong> Only an admin of the group adds a bot, approves its App or
                 adds a host to it, and any admin can remove it.</li>
               <li><strong>The App you approved.</strong> The Pollis runtime runs only the App an admin approved,
@@ -867,45 +890,25 @@ xcrun notarytool submit dist/hello-bot-macos.zip --wait \
       </section>
 
       <!-- ═══════════════════════════════════════════════════════════ -->
-      <section class="doc-section doc-part" id="words" aria-labelledby="words-title">
-        <h2 class="doc-section-title" id="words-title">Four words, four different things</h2>
-        <p>These words are kept apart in the apps, on this page and in the code.</p>
-        <dl class="doc-terms">
-          <dt>App</dt>
-          <dd>The code that decides what a bot does. Written by anyone, run only inside the runtime.</dd>
-          <dt>Installation</dt>
-          <dd>One App set up in one group, with the permissions (grants) an admin chose.</dd>
-          <dt>Bot</dt>
-          <dd>The installation's user: the member everyone in the group sees.</dd>
-          <dt>Runtime</dt>
-          <dd>Pollis's <code>pollis-bot</code> program, packaged inside every App file. The only thing that ever
-            holds a bot's keys or talks to the network for it.</dd>
-        </dl>
-        <p>
-          A bot is not the computer it runs on, and not the code it runs: hosts can be added and removed, and the
-          App updated, while the bot stays the same member.
-        </p>
-      </section>
-
-      <!-- ═══════════════════════════════════════════════════════════ -->
       <section class="doc-section doc-part" id="docs" aria-labelledby="docs-title">
         <h2 class="doc-section-title" id="docs-title">Full documentation</h2>
-        <p>This page is kept in step with the bot documentation in the Pollis repository:</p>
+        <p>The complete guides and the specification live in the Pollis repository:</p>
         <ul>
-          <li><a href="https://github.com/pollis-app/pollis/blob/main/docs/bots/admin-guide.md" target="_blank"
-              rel="noopener noreferrer">Admin guide</a> and
+          <li>Group admins: the <a href="https://github.com/pollis-app/pollis/blob/main/docs/bots/admin-guide.md"
+              target="_blank" rel="noopener noreferrer">admin guide</a> and
             <a href="https://github.com/pollis-app/pollis/blob/main/docs/bots/app-approval.md" target="_blank"
-              rel="noopener noreferrer">Approving an App</a>, for group admins</li>
-          <li><a href="https://github.com/pollis-app/pollis/blob/main/docs/bots/using-bots.md" target="_blank"
-              rel="noopener noreferrer">Using bots</a>, for everyone in a group</li>
-          <li><a href="https://github.com/pollis-app/pollis/blob/main/docs/bots/self-hosting.md" target="_blank"
-              rel="noopener noreferrer">Self-hosting</a>, for whoever runs a bot's computer</li>
-          <li><a href="https://github.com/pollis-app/pollis/blob/main/docs/bots/developer-guide.md" target="_blank"
-              rel="noopener noreferrer">Writing an App</a>, the
+              rel="noopener noreferrer">approving an App</a></li>
+          <li>Everyone in a group: <a href="https://github.com/pollis-app/pollis/blob/main/docs/bots/using-bots.md"
+              target="_blank" rel="noopener noreferrer">using bots</a></li>
+          <li>Whoever runs a bot's computer: <a
+              href="https://github.com/pollis-app/pollis/blob/main/docs/bots/self-hosting.md" target="_blank"
+              rel="noopener noreferrer">self-hosting</a></li>
+          <li>Developers: <a href="https://github.com/pollis-app/pollis/blob/main/docs/bots/developer-guide.md"
+              target="_blank" rel="noopener noreferrer">writing an App</a>, the
             <a href="https://github.com/pollis-app/pollis/blob/main/docs/bots/app-reference.md" target="_blank"
               rel="noopener noreferrer">App reference</a> and
             <a href="https://github.com/pollis-app/pollis/blob/main/docs/bots/concepts-for-developers.md"
-              target="_blank" rel="noopener noreferrer">Concepts for developers</a>, for developers</li>
+              target="_blank" rel="noopener noreferrer">concepts for developers</a></li>
         </ul>
       </section>
     </div>

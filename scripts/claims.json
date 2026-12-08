@@ -21368,8 +21368,8 @@
       "id": "bots-keys-01",
       "doc": "website/bots.html",
       "locator": {
-        "heading": "Bots",
-        "quote": "The bot runs on your admin's machine; no developer and no Pollis server holds its keys."
+        "heading": "How the keys are kept",
+        "quote": "The bot runs on your machine; no developer and no Pollis server holds its keys."
       },
       "claim": "A self-hosted bot's account and device keys are generated on its host and reach another host only wrapped to that host's ephemeral key; the DS stores the public key and opaque wrapped blobs, and no developer is in the path (epic #872 'What we claim', self-hosted).",
       "kind": "security",
