@@ -47,8 +47,10 @@ brought in stay.
 
 If you wrote messages on Discord that were brought in, you can show them under your Pollis name.
 
-1. Open the menu on one of your forwarded messages and choose **Claim your messages**.
-2. Sign in to Discord in your browser. Pollis asks Discord only for your user id.
+1. Open the menu on one of your forwarded messages and choose **Claim your messages** (or open
+   the group's menu and choose **Your Discord messages**).
+2. Choose **Sign in with Discord** and sign in in your browser. Pollis asks Discord only for your
+   user id.
 3. Back in Pollis, every forwarded message from that Discord account shows your name and picture,
    still with the **Discord** badge.
 
