@@ -1,7 +1,7 @@
 //! Thin wrappers over production code for the detached `fuzz/` crate (#1537).
 
 pub use super::framing::{
-    classify, pad, pad_receipt, pad_redaction, pad_threaded, strip, thread_of, Frame, ReceiptKind,
+    classify, pad, pad_claim, pad_receipt, pad_redaction, pad_threaded, strip, thread_of, Frame, ReceiptKind,
 };
 pub use rusqlite;
 
