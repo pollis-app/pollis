@@ -76,9 +76,11 @@
       <!-- ─────────────────────────────────────────────────────────── -->
       <section class="doc-section">
         <h2 class="doc-section-title">Download an SBOM</h2>
-        <code class="doc-cmd">BASE=https://cdn.pollis.com/releases/oss/desktop/v1.20.0
+        <div class="install-block install-block--multi">
+          <code class="install-cmd" data-copy-label="Copy SBOM download commands">BASE=https://cdn.pollis.com/releases/oss/desktop/v1.20.0
 curl -fsSLO "$BASE/pollis-desktop-v1.20.0.cdx.json"</code>
-        <span class="doc-cmd-note">
+        </div>
+        <span class="cmd-note">
           Replace the product and version with the ones above. The Delivery Service is versioned by the git commit
           it was deployed from, which <code>api.pollis.com/version</code> reports.
         </span>
@@ -164,6 +166,7 @@ curl -fsSLO "$BASE/pollis-desktop-v1.20.0.cdx.json"</code>
   </footer>
 
   <script src="script.js"></script>
+  <script src="copy.js"></script>
   <script src="open-source.js"></script>
   <script>
     document.getElementById("year-copyright").textContent =

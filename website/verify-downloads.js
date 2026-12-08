@@ -76,14 +76,13 @@ function render(container, tag, byKey) {
     }
     return `
       <li class="verify-row">
-        <div class="verify-row-top">
-          <span class="verify-plat">${esc(r.label)}</span>
-          <code class="verify-cmd">${esc(r.cmd(r.file))}</code>
+        <span class="verify-plat">${esc(r.label)}</span>
+        <div class="install-block">
+          <code class="install-cmd">${esc(r.cmd(r.file))}</code>
         </div>
-        <div class="verify-row-hash">
-          <code class="verify-hash">${esc(hash)}</code>
-          <button type="button" class="verify-copy" data-copy="${esc(hash)}" data-copied-label="Copied"
-                  aria-label="Copy the SHA-256 for ${esc(r.label)}">Copy</button>
+        <span class="verify-label">Expected SHA-256</span>
+        <div class="install-block install-block--wrap">
+          <code class="install-cmd" data-copy-label="Copy the SHA-256 for ${esc(r.label)}">${esc(hash)}</code>
         </div>
       </li>`;
   }).join("");
@@ -95,6 +94,10 @@ function render(container, tag, byKey) {
     return;
   }
   container.innerHTML = rows;
+  // copy.js adds the copy buttons to the command blocks just rendered.
+  if (window.pollisCommandBlocks) {
+    window.pollisCommandBlocks(container);
+  }
 }
 
 async function init() {

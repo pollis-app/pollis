@@ -361,35 +361,6 @@
       letter-spacing: 0.03em;
     }
 
-    .art-cmds {
-      list-style: none;
-      margin: 0.75rem 0 0;
-      padding: 0;
-    }
-
-    .art-cmds li {
-      margin-bottom: 0.5rem;
-    }
-
-    .art-cmd {
-      display: block;
-      font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
-      font-size: 0.8rem;
-      color: var(--c-text);
-      background: var(--c-fill-subtle);
-      border: 1px solid var(--c-border);
-      border-radius: 6px;
-      padding: 0.5rem 0.75rem;
-      overflow-x: auto;
-      white-space: nowrap;
-    }
-
-    .art-cmd-note {
-      font-size: 0.75rem;
-      color: var(--c-text-muted);
-      margin-top: 0.15rem;
-    }
-
     /* ── Note / caveat ────────────────────────────────────────── */
     .art-note {
       font-size: 0.82rem;
@@ -491,12 +462,10 @@
             The license is the Pollis License 1.0.0. That is source-available, not OSI open source; it limits who
             may run Pollis, not who may audit it.
           </p>
-          <ul class="art-cmds">
-            <li>
-              <code class="art-cmd">cargo build -p verifiable-log-serve --bin pollis-verify</code>
-              <span class="art-cmd-note">produces <code>./target/debug/pollis-verify</code></span>
-            </li>
-          </ul>
+          <div class="install-block">
+            <code class="install-cmd">cargo build -p verifiable-log-serve --bin pollis-verify</code>
+          </div>
+          <span class="cmd-note">Produces <code>./target/debug/pollis-verify</code>.</span>
           <div class="art-links" style="margin-top: 1rem;">
             <a class="art-link-pill"
               href="https://github.com/pollis-app/pollis/tree/main/verifiable-log-serve" target="_blank"
@@ -552,24 +521,25 @@
             </p>
 
             <p class="art-key-label" style="margin-top: 1.5rem;">WHAT AN AUDITOR RUNS</p>
-            <ul class="art-cmds">
-              <li>
-                <code class="art-cmd">pollis-verify remote https://verify.pollis.com</code>
-                <span class="art-cmd-note">re-audit all three whole logs over HTTP</span>
-              </li>
-              <li>
-                <code class="art-cmd">pollis-verify release https://verify.pollis.com &lt;tag&gt;</code>
-                <span class="art-cmd-note">verify one release's shipped binaries are in the log</span>
-              </li>
-              <li>
-                <code class="art-cmd">pollis-verify group https://verify.pollis.com &lt;conversation_id&gt;</code>
-                <span class="art-cmd-note">verify one conversation's commit history is fork-free</span>
-              </li>
-              <li>
-                <code class="art-cmd">pollis-verify account https://verify.pollis.com &lt;user_id&gt;</code>
-                <span class="art-cmd-note">verify one user's published key history</span>
-              </li>
-            </ul>
+            <div class="install-block">
+              <code class="install-cmd" data-copy-label="Copy pollis-verify remote command">pollis-verify remote https://verify.pollis.com</code>
+            </div>
+            <span class="cmd-note">Re-audits all three whole logs over HTTP.</span>
+            <div class="install-block">
+              <code class="install-cmd" data-copy-label="Copy pollis-verify release command">pollis-verify release https://verify.pollis.com <span class="cmd-ph">&lt;tag&gt;</span></code>
+            </div>
+            <span class="cmd-note">Verifies one release's shipped binaries are in the log. Replace
+              <code>&lt;tag&gt;</code> with a release tag, such as <code>v1.17.4</code>.</span>
+            <div class="install-block">
+              <code class="install-cmd" data-copy-label="Copy pollis-verify group command">pollis-verify group https://verify.pollis.com <span class="cmd-ph">&lt;conversation_id&gt;</span></code>
+            </div>
+            <span class="cmd-note">Verifies one conversation's commit history is fork-free. Replace
+              <code>&lt;conversation_id&gt;</code> with the conversation's ID.</span>
+            <div class="install-block">
+              <code class="install-cmd" data-copy-label="Copy pollis-verify account command">pollis-verify account https://verify.pollis.com <span class="cmd-ph">&lt;user_id&gt;</span></code>
+            </div>
+            <span class="cmd-note">Verifies one user's published key history. Replace
+              <code>&lt;user_id&gt;</code> with the user's ID.</span>
 
             <p class="art-key-label" style="margin-top: 1.5rem;">VERIFICATION API</p>
             <p class="art-note">
@@ -600,59 +570,55 @@
             Use the version-pinned path. <code>releases/latest/</code> holds installers only, with no signature,
             certificate or attestation, so verification against it cannot work.
           </p>
-          <ul class="art-cmds">
-            <li>
-              <code class="art-cmd">BASE=https://cdn.pollis.com/releases/v1.17.4
+          <div class="install-block install-block--multi">
+            <code class="install-cmd" data-copy-label="Copy download commands">BASE=https://cdn.pollis.com/releases/v1.17.4
 ART=pollis-v1.17.4-windows.exe
-REPO=pollis-app/pollis                  # the signer: actuallydan/pollis up to v1.17.2
-curl -sSLO "$BASE/$ART"                 # the artifact
-curl -sSLO "$BASE/$ART.sig"             # cosign detached signature
-curl -sSLO "$BASE/$ART.pem"             # cosign signing certificate
-curl -sSLO "$BASE/$ART.intoto.jsonl"    # SLSA build-provenance attestation</code>
-              <span class="art-cmd-note">Substitute any released tag and any of
+REPO=pollis-app/pollis
+curl -sSLO "$BASE/$ART"
+curl -sSLO "$BASE/$ART.sig"
+curl -sSLO "$BASE/$ART.pem"
+curl -sSLO "$BASE/$ART.intoto.jsonl"</code>
+          </div>
+          <span class="cmd-note">Fetches the artifact, its cosign detached signature (<code>.sig</code>), its
+                cosign signing certificate (<code>.pem</code>) and its SLSA build-provenance attestation
+                (<code>.intoto.jsonl</code>). Substitute any released tag and any of
                 <code>-macos.dmg</code>, <code>-windows.exe</code>, <code>-linux.AppImage</code>,
                 <code>-linux.deb</code>, <code>-linux.rpm</code>. <code>REPO</code> is the repository that built
                 the tag: the project moved from <code>actuallydan/pollis</code> to <code>pollis-app/pollis</code>
                 after v1.17.2, and a release's certificate names the repository it was built in.</span>
-            </li>
-          </ul>
 
           <p class="art-key-label" style="margin-top: 1.5rem;">2 · VERIFY THE COSIGN SIGNATURE</p>
-          <ul class="art-cmds">
-            <li>
-              <code class="art-cmd">cosign verify-blob \
+          <div class="install-block install-block--multi">
+            <code class="install-cmd">cosign verify-blob \
   --certificate-identity-regexp "^https://github\.com/$REPO/\.github/workflows/desktop-release\.yml@refs/tags/v.*$" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --signature   "$ART.sig" \
   --certificate "$ART.pem" \
   "$ART"</code>
-              <span class="art-cmd-note">Prints <code>Verified OK</code>. Don't drop the identity pattern: without
+          </div>
+          <span class="cmd-note">Prints <code>Verified OK</code>. Don't drop the identity pattern: without
                 it cosign accepts a signature from any Sigstore identity. cosign 3.x prints a deprecation notice for
                 <code>--signature</code> and <code>--certificate</code>; the check still passes.</span>
-            </li>
-          </ul>
 
           <p class="art-key-label" style="margin-top: 1.5rem;">3 · VERIFY THE SLSA BUILD PROVENANCE</p>
-          <ul class="art-cmds">
-            <li>
-              <code class="art-cmd">gh attestation verify "$ART" \
+          <div class="install-block install-block--multi">
+            <code class="install-cmd">gh attestation verify "$ART" \
   --bundle "$ART.intoto.jsonl" \
   --repo "$REPO" \
   --cert-identity-regex "^https://github\.com/$REPO/\.github/workflows/desktop-release\.yml@refs/tags/v.*$" \
   --cert-oidc-issuer https://token.actions.githubusercontent.com</code>
-              <span class="art-cmd-note">Prints <code>✓ Verification succeeded!</code> and names the workflow and
+          </div>
+          <span class="cmd-note">Prints <code>✓ Verification succeeded!</code> and names the workflow and
                 tag. <code>gh</code> prints that banner only to a terminal, so in a script check for exit status
                 <code>0</code>. The flag is <code>--cert-identity-regex</code> (no trailing "p").</span>
-            </li>
-            <li>
-              <code class="art-cmd">slsa-verifier verify-artifact "$ART" \
+          <div class="install-block install-block--multi">
+            <code class="install-cmd">slsa-verifier verify-artifact "$ART" \
   --provenance-path "$ART.intoto.jsonl" \
   --source-uri "github.com/$REPO" \
   --source-tag v1.17.4</code>
-              <span class="art-cmd-note">The same check with a standalone verifier, if you'd rather not have
+          </div>
+          <span class="cmd-note">The same check with a standalone verifier, if you'd rather not have
                 GitHub's CLI grade GitHub's attestation.</span>
-            </li>
-          </ul>
 
           <p class="art-key-label" style="margin-top: 1.5rem;">4 · READ THE DEPENDENCY LIST (SBOM)</p>
           <p class="art-note">
@@ -665,13 +631,11 @@ curl -sSLO "$BASE/$ART.intoto.jsonl"    # SLSA build-provenance attestation</cod
             The <a href="open-source.html">open source page</a> has the same file for the mobile app, terminal
             client and Delivery Service, and each product's licenses.
           </p>
-          <ul class="art-cmds">
-            <li>
-              <code class="art-cmd">curl -sSL "$BASE/pollis-v1.17.4.cdx.json" | jq '.components | length'</code>
-              <span class="art-cmd-note">SBOMs begin at the first release after 16 August 2026; earlier tags have
+          <div class="install-block">
+            <code class="install-cmd">curl -sSL "$BASE/pollis-v1.17.4.cdx.json" | jq '.components | length'</code>
+          </div>
+          <span class="cmd-note">SBOMs begin at the first release after 16 August 2026; earlier tags have
                 no <code>.cdx.json</code> and the URL returns 404. See the limits below.</span>
-            </li>
-          </ul>
         </div>
 
         <div class="art-note art-note--strong">

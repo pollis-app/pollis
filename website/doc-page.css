@@ -177,49 +177,6 @@
   color: var(--c-text-muted);
 }
 
-/* ── Commands ─────────────────────────────────────────────────── */
-.doc-cmd {
-  display: block;
-  font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
-  font-size: 0.9rem;
-  line-height: 1.6;
-  color: var(--c-text);
-  background: var(--c-surface);
-  border: 1px solid var(--c-border);
-  border-radius: 6px;
-  padding: 0.75rem 0.9rem;
-  overflow-x: auto;
-  white-space: pre;
-  margin-bottom: 0.35rem;
-}
-
-/* A single long token (a hash or fingerprint) a reader compares by eye: wrap it
-   on a phone instead of hiding half of it behind a horizontal scroll. */
-.doc-cmd--wrap {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.doc-cmd-note {
-  display: block;
-  font-size: 0.9rem;
-  color: var(--c-text-muted);
-  line-height: 1.6;
-  margin-bottom: 1.25rem;
-}
-
-.doc-out {
-  display: block;
-  font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
-  font-size: 0.85rem;
-  color: var(--c-text-muted);
-  border-left: 2px solid var(--c-border);
-  padding: 0.15rem 0 0.15rem 0.9rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  margin-bottom: 1.25rem;
-}
-
 /* ── Badges ───────────────────────────────────────────────────── */
 .doc-badge {
   display: inline-flex;
@@ -379,12 +336,8 @@
   line-height: 1.55;
 }
 
-.doc-path .doc-cmd {
-  background: var(--c-bg);
-  border: 0;
-  font-size: 0.82rem;
+.doc-path .install-block {
   margin: 0;
-  overflow-wrap: break-word;
 }
 
 .doc-path-go {
@@ -600,7 +553,7 @@
   color: var(--c-text);
 }
 
-.doc-steps .doc-cmd {
+.doc-steps .install-block {
   margin-top: 0.5rem;
 }
 
@@ -635,7 +588,7 @@
   margin-bottom: 0;
 }
 
-.doc-disclosure-body .doc-cmd,
+.doc-disclosure-body .install-block,
 .doc-disclosure-body .doc-table-wrap {
   background: var(--c-bg);
 }

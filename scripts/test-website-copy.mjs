@@ -149,3 +149,89 @@ test("clicks elsewhere, a missing clipboard and a denied clipboard change nothin
   assert.ok(!b.hasAttribute("data-copied"));
   assert.equal(b.textContent, "Copy");
 });
+
+// A DOM just big enough for copy.js's command-block enhancement (#2456).
+class Node2 {
+  constructor(tag, attrs = {}, text = "") {
+    this.tagName = tag.toUpperCase();
+    this.attrs = { ...attrs };
+    this.textContent = text;
+    this.children = [];
+    this.parentNode = null;
+    this.className = attrs.class || "";
+    this.id = attrs.id || "";
+    this.innerHTML = "";
+  }
+  setAttribute(n, v) {
+    this.attrs[n] = String(v);
+  }
+  getAttribute(n) {
+    return n in this.attrs ? this.attrs[n] : null;
+  }
+  appendChild(c) {
+    c.parentNode = this;
+    this.children.push(c);
+    return c;
+  }
+  querySelector(sel) {
+    assert.equal(sel, "button.install-copy");
+    return this.children.find((c) => c.tagName === "BUTTON" && c.className === "install-copy") ?? null;
+  }
+}
+
+function blockPage(blocks) {
+  const appended = [];
+  const ctx = {
+    window: {},
+    document: {
+      readyState: "complete",
+      body: { appendChild: (n) => appended.push(n) },
+      addEventListener() {},
+      createElement: (tag) => new Node2(tag),
+      querySelectorAll(sel) {
+        assert.equal(sel, ".install-block > code.install-cmd");
+        return blocks.flatMap((b) => b.children.filter((c) => c.tagName === "CODE"));
+      },
+      getElementById: () => null,
+    },
+    navigator: {},
+    setTimeout() {},
+    clearTimeout() {},
+  };
+  vm.runInNewContext(source, ctx);
+  return ctx;
+}
+
+function cmdBlock(text, attrs = {}) {
+  const block = new Node2("div", { class: "install-block" });
+  block.appendChild(new Node2("code", { class: "install-cmd", ...attrs }, text));
+  return block;
+}
+
+test("command blocks get one labelled copy button each, pointing at their command", () => {
+  const plain = cmdBlock("apksigner verify --print-certs x.apk");
+  const labelled = cmdBlock("curl -fsSL https://example/install.sh | bash", {
+    id: "install-cmd",
+    "data-copy-label": "Copy install command",
+  });
+  const ctx = blockPage([plain, labelled]);
+
+  const [code, btn] = plain.children;
+  assert.equal(btn.tagName, "BUTTON");
+  assert.equal(btn.className, "install-copy");
+  assert.equal(btn.getAttribute("type"), "button");
+  assert.ok(code.id);
+  assert.equal(btn.getAttribute("data-copy-from"), code.id);
+  assert.equal(btn.getAttribute("aria-label"), "Copy apksigner command");
+  assert.match(btn.innerHTML, /install-copy-icon/);
+  assert.match(btn.innerHTML, /install-copy-check/);
+
+  const lbtn = labelled.children[1];
+  assert.equal(lbtn.getAttribute("data-copy-from"), "install-cmd");
+  assert.equal(lbtn.getAttribute("aria-label"), "Copy install command");
+
+  // Running it again (a script rendered more blocks) adds no second button.
+  ctx.window.pollisCommandBlocks();
+  assert.equal(plain.children.length, 2);
+  assert.equal(labelled.children.length, 2);
+});
