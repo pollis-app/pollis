@@ -82,14 +82,40 @@ pub struct FakeDs {
     pub forwards: Mutex<Vec<(String, String, String, pollis_app_manifest::MessageOrigin)>>,
     pub edits: Mutex<Vec<(String, String)>>,
     pub deletes: Mutex<Vec<String>>,
+    /// #2462: each forwarded message's file names, by message id, once delivered.
+    pub forward_files: Mutex<HashMap<String, Vec<String>>>,
+    /// #2462: the files each edit of a forwarded message kept (`None`: all).
+    pub edit_keeps: Mutex<Vec<(String, Option<Vec<String>>)>>,
     /// #2394: channels the DS refuses this bot's writes in, as outside its
     /// approved grant (an admin narrowed it after the job checked it).
     pub refused_channels: Mutex<Vec<String>>,
 }
 
+/// #2462: a forward the fake holds until it is delivered.
+#[derive(Debug, Clone)]
+pub struct UnsentForward {
+    pub message_id: String,
+    pub channel_id: String,
+    pub text: String,
+    pub origin: pollis_app_manifest::MessageOrigin,
+    pub files: Vec<String>,
+}
+
 impl FakeDs {
     pub fn posts(&self) -> Vec<(String, String, String)> {
         self.posts.lock().unwrap().clone()
+    }
+
+    /// Deliver a forward, idempotent by message id as the DS is.
+    pub fn record_forward(&self, f: UnsentForward) {
+        let mut forwards = self.forwards.lock().unwrap();
+        if forwards.iter().any(|(id, ..)| *id == f.message_id) {
+            return;
+        }
+        if !f.files.is_empty() {
+            self.forward_files.lock().unwrap().insert(f.message_id.clone(), f.files);
+        }
+        forwards.push((f.message_id, f.channel_id, f.text, f.origin));
     }
 
     pub fn deliver(&self, envelope_id: &str, sender: &str, text: &str) {
@@ -121,6 +147,10 @@ pub struct FakeCore {
     /// outbox, the failed post stays queued and goes out when the next job opens the store.
     pub fail_post_text: Mutex<Option<String>>,
     pub unsent: Mutex<Vec<(String, String, String)>>,
+    /// #2462: the next forward with files fails its upload once. Like the real outbox, the
+    /// message is stored first and goes out, files and all, when the next job opens the store.
+    pub fail_upload_once: AtomicBool,
+    pub unsent_forwards: Mutex<Vec<UnsentForward>>,
     pub claim_calls: AtomicUsize,
     /// #2004: this host's schedule cursors.
     pub schedule_cursors: Mutex<HashMap<String, u64>>,
@@ -152,6 +182,8 @@ impl FakeCore {
             fail_post: AtomicBool::new(false),
             fail_post_text: Mutex::new(None),
             unsent: Mutex::new(Vec::new()),
+            fail_upload_once: AtomicBool::new(false),
+            unsent_forwards: Mutex::new(Vec::new()),
             claim_calls: AtomicUsize::new(0),
             schedule_cursors: Mutex::new(HashMap::new()),
             open: AtomicBool::new(false),
@@ -210,6 +242,10 @@ impl InstallationCore for FakeCore {
             if !posts.iter().any(|(id, _, _)| *id == post.0) {
                 posts.push(post);
             }
+        }
+        let unsent: Vec<_> = self.unsent_forwards.lock().unwrap().drain(..).collect();
+        for f in unsent {
+            self.ds.record_forward(f);
         }
         Ok(())
     }
@@ -381,15 +417,35 @@ impl InstallationCore for FakeCore {
                 .await
                 .map(Ok)
             }
-            C::Forward { channel_id, text, origin } => {
-                let mut forwards = self.ds.forwards.lock().unwrap();
-                if !forwards.iter().any(|(id, ..)| id == message_id) {
-                    forwards.push((message_id.into(), channel_id.clone(), text.clone(), origin.clone()));
+            C::Forward { channel_id, text, origin, files } => {
+                let forward = UnsentForward {
+                    message_id: message_id.into(),
+                    channel_id: channel_id.clone(),
+                    text: text.clone(),
+                    origin: origin.clone(),
+                    files: files.iter().map(|f| f.name.clone()).collect(),
+                };
+                if !files.is_empty() && self.fail_upload_once.swap(false, Ordering::SeqCst) {
+                    // Stored, not sent: a second store of the same id is the same row.
+                    let mut unsent = self.unsent_forwards.lock().unwrap();
+                    if !unsent.iter().any(|u| u.message_id == message_id) {
+                        unsent.push(forward);
+                    }
+                    return Err(CoreError("uploading an attachment: the R2 PUT failed".into()));
                 }
+                self.ds.record_forward(forward);
                 Ok(Ok(()))
             }
             C::EditOwn { message_id: target, text, .. } => {
                 self.ds.edits.lock().unwrap().push((target.clone(), text.clone()));
+                Ok(Ok(()))
+            }
+            C::EditOwnForward { message_id: target, text, keep_files, .. } => {
+                self.ds.edits.lock().unwrap().push((target.clone(), text.clone()));
+                self.ds.edit_keeps.lock().unwrap().push((
+                    target.clone(),
+                    keep_files.as_ref().map(|k| k.iter().map(|f| f.name.clone()).collect()),
+                ));
                 Ok(Ok(()))
             }
             C::DeleteOwn { message_id: target, .. } => {

@@ -176,7 +176,7 @@ pub(crate) async fn claim_outbox_key(
 ) -> Option<outbox::claim::Claim> {
     outbox::claim::Claim::take(state, key).await
 }
-pub use outbox::OutgoingAttachment;
+pub use outbox::{OutgoingAttachment, MAX_OUTBOX_BYTES_PER_MESSAGE};
 pub use outbox::{Enqueuing, Retrying};
 
 pub use read::{

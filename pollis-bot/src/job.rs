@@ -463,9 +463,9 @@ impl Installation {
     /// Not found is a refusal, final like every refusal: a retry would find
     /// nothing either. Every other action passes through.
     async fn resolve_forwarded(&self, checked: CheckedAction) -> Result<Result<CheckedAction, Refusal>, JobError> {
-        let (channel_id, source_message_id, text, action) = match checked {
-            CheckedAction::EditForwarded { channel_id, source_message_id, text } => {
-                (channel_id, source_message_id, Some(text), "edit-forwarded")
+        let (channel_id, source_message_id, edit, action) = match checked {
+            CheckedAction::EditForwarded { channel_id, source_message_id, text, keep_files } => {
+                (channel_id, source_message_id, Some((text, keep_files)), "edit-forwarded")
             }
             CheckedAction::DeleteForwarded { channel_id, source_message_id } => {
                 (channel_id, source_message_id, None, "delete-forwarded")
@@ -480,8 +480,8 @@ impl Installation {
         let Some(message_id) = found else {
             return Ok(Err(Refusal::ForwardNotFound { action, channel: channel_id, source_message_id }));
         };
-        Ok(Ok(match text {
-            Some(text) => CheckedAction::EditOwn { channel_id, message_id, text },
+        Ok(Ok(match edit {
+            Some((text, keep_files)) => CheckedAction::EditOwnForward { channel_id, message_id, text, keep_files },
             None => CheckedAction::DeleteOwn { channel_id, message_id },
         }))
     }

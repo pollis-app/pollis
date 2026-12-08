@@ -149,7 +149,7 @@ pub(super) struct AttMeta {
 }
 
 /// The most one queued message may carry through the outbox, all attachments together.
-pub(crate) const MAX_OUTBOX_BYTES_PER_MESSAGE: u64 = 4 * pollis_api::broker::R2_MEDIA_MAX_BYTES;
+pub const MAX_OUTBOX_BYTES_PER_MESSAGE: u64 = 4 * pollis_api::broker::R2_MEDIA_MAX_BYTES;
 
 fn over_cap(size: u64) -> Option<Error> {
     (size > pollis_api::broker::R2_MEDIA_MAX_BYTES).then(|| {
