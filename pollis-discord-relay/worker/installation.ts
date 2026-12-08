@@ -9,7 +9,9 @@
 
 import { CHALLENGE_RE, randomId, sha256b64url, timingSafeEqual } from "./crypto.ts";
 import {
+  attachmentMeta,
   canManageGuild,
+  type EditAttachment,
   isSnowflake,
   normalizeMessage,
   previewChannels,
@@ -68,7 +70,16 @@ export interface Link {
 }
 
 export type RelayEvent =
-  | { seq: number; kind: "edit"; channel_id: string; id: string; content: string; edited_timestamp: number | null }
+  | {
+      seq: number;
+      kind: "edit";
+      channel_id: string;
+      id: string;
+      content: string;
+      edited_timestamp: number | null;
+      /** The files the message still has (#2462): names and sizes, never links. Null: not said. */
+      attachments: EditAttachment[] | null;
+    }
   | { seq: number; kind: "delete"; channel_id: string; id: string };
 
 type StoredEvent = RelayEvent & { link_id: string; at: number };
@@ -611,6 +622,7 @@ export class Installation {
         id: body.id,
         content: body.content,
         edited_timestamp: typeof body.edited_timestamp === "number" ? body.edited_timestamp : null,
+        attachments: Array.isArray(body.attachments) ? attachmentMeta(body.attachments) : null,
         link_id: link.link_id,
         at: t,
       };
@@ -728,6 +740,8 @@ function publicEvent(e: StoredEvent): RelayEvent {
       id: e.id,
       content: e.content,
       edited_timestamp: e.edited_timestamp,
+      // An event buffered before #2462 has none: the App then keeps every file.
+      attachments: e.attachments ?? null,
     };
   }
   return { seq: e.seq, kind: "delete", channel_id: e.channel_id, id: e.id };

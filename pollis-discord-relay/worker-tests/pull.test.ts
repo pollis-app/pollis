@@ -20,6 +20,28 @@ import {
   makeRelay,
   type Relay,
 } from "./harness.ts";
+import { normalizeMessage } from "../worker/discord.ts";
+
+test("only an https link on Discord's attachment host passes (#2462)", () => {
+  const urls = [
+    "https://cdn.discordapp.com/attachments/1/2/a.png?ex=1",
+    "https://media.discordapp.net/attachments/1/2/a.png",
+    "http://cdn.discordapp.com/a.png",
+    "https://cdn.discordapp.com:8443/a.png",
+    "https://user:pw@cdn.discordapp.com/a.png",
+    "https://evil.example/a.png",
+    "not a url",
+    42,
+  ];
+  const m = normalizeMessage(
+    { id: "1", attachments: urls.map((url) => ({ filename: "a.png", size: 1, url })) },
+    "2",
+  );
+  assert.deepEqual(
+    m.attachments.map((a) => a.url),
+    ["https://cdn.discordapp.com/attachments/1/2/a.png?ex=1", null, null, null, null, null, null, null],
+  );
+});
 
 async function setup(channels = [CH.GENERAL, CH.NEWS], backfill: unknown = { mode: "all" }) {
   const relay = makeRelay();
@@ -107,7 +129,7 @@ test("pull walks each channel oldest first, honours max, sets more, and ends cau
   assert.deepEqual(relay.mock.log.map((l) => l.path), [`/guilds/${G1}/channels`]);
 });
 
-test("messages are normalised: listed fields only, no attachment URLs, ms timestamps, replies, stickers", async () => {
+test("messages are normalised: listed fields only, CDN attachment links only, ms timestamps, replies, stickers", async () => {
   const { relay, inst } = await setup([CH.GENERAL]);
   const r = await pull(relay, inst.secret, { max: 10 });
   const m0 = r.messages[0];
@@ -117,9 +139,12 @@ test("messages are normalised: listed fields only, no attachment URLs, ms timest
   assert.deepEqual(Object.keys(m0.author).sort(), ["bot", "global_name", "id", "username"]);
   assert.equal(typeof m0.timestamp, "number");
   assert.equal(m0.edited_timestamp, null);
-  assert.deepEqual(m0.attachments, [{ filename: "a.png", size: 1234, content_type: "image/png" }]);
-  assert.ok(!JSON.stringify(r).includes("cdn.discordapp.com"));
+  // #2462: the signed CDN link passes, for the App to download the file now; the media proxy's does not.
+  assert.deepEqual(m0.attachments, [
+    { filename: "a.png", size: 1234, content_type: "image/png", url: "https://cdn.discordapp.com/signed?ex=1" },
+  ]);
   assert.ok(!JSON.stringify(r).includes("proxy_url"));
+  assert.ok(!JSON.stringify(r).includes("https://media/"));
   const reply = r.messages.find((m: { type: number }) => m.type === 19);
   assert.equal(reply.reply_to, r.messages[r.messages.indexOf(reply) - 1].id);
   assert.deepEqual(r.messages[5].sticker_names, ["wave"]);
@@ -244,7 +269,17 @@ async function gatewayEvent(relay: Relay, guild: string, body: Record<string, un
 test("edits and deletes are buffered per installation, served in seq order, and dropped on ack", async () => {
   const { relay, inst } = await setup([CH.GENERAL]);
   const id = relay.mock.messages.get(CH.GENERAL)![0].id as string;
-  assert.deepEqual(await gatewayEvent(relay, G1, { kind: "edit", channel_id: CH.GENERAL, id, content: "edited", edited_timestamp: 5 }), { forwarded: true });
+  assert.deepEqual(
+    await gatewayEvent(relay, G1, {
+      kind: "edit",
+      channel_id: CH.GENERAL,
+      id,
+      content: "edited",
+      edited_timestamp: 5,
+      attachments: [{ filename: "b.txt", size: 9, content_type: null }],
+    }),
+    { forwarded: true },
+  );
   await gatewayEvent(relay, G1, { kind: "delete", channel_id: CH.GENERAL, id });
   // Not a selected channel: dropped at the Guild object.
   assert.deepEqual(await gatewayEvent(relay, G1, { kind: "delete", channel_id: CH.NEWS, id }), { forwarded: false });
@@ -253,7 +288,7 @@ test("edits and deletes are buffered per installation, served in seq order, and 
 
   const r1 = await pull(relay, inst.secret, { max: 1 });
   assert.deepEqual(r1.events, [
-    { seq: 1, kind: "edit", channel_id: CH.GENERAL, id, content: "edited", edited_timestamp: 5 },
+    { seq: 1, kind: "edit", channel_id: CH.GENERAL, id, content: "edited", edited_timestamp: 5, attachments: [{ filename: "b.txt", size: 9, content_type: null }] },
     { seq: 2, kind: "delete", channel_id: CH.GENERAL, id },
   ]);
   const r2 = await pull(relay, inst.secret, { max: 1, ack_events: 1 });

@@ -93,9 +93,62 @@ export interface RelayMessage {
   content: string;
   timestamp: number;
   edited_timestamp: number | null;
-  attachments: { filename: string; size: number; content_type: string | null }[];
+  attachments: RelayAttachment[];
   reply_to: string | null;
   sticker_names: string[];
+}
+
+/**
+ * An attachment as the App sees it. `url` is Discord's signed CDN link
+ * (#2462): passed through on a pull for the App to download the file while it
+ * is valid, never stored here.
+ */
+export interface RelayAttachment {
+  filename: string;
+  size: number;
+  content_type: string | null;
+  url: string | null;
+}
+
+/** Discord's attachment host: the only one whose links are passed on. */
+export const ATTACHMENT_HOST = "cdn.discordapp.com";
+
+/** An https link on Discord's attachment host, or null. */
+export function attachmentUrl(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  try {
+    const u = new URL(value);
+    return u.protocol === "https:" && u.hostname === ATTACHMENT_HOST && !u.port && !u.username && !u.password
+      ? u.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** An attachment an edited message still has, without its link (#2462). */
+export interface EditAttachment {
+  filename: string;
+  size: number;
+  content_type: string | null;
+}
+
+/** At most this many attachments are kept with a buffered edit (Discord allows 10 a message). */
+export const MAX_EDIT_ATTACHMENTS = 10;
+
+/** A message's attachments without their links: what an edit carries (#2462). */
+export function attachmentMeta(raw: unknown): EditAttachment[] {
+  const list = Array.isArray(raw) ? (raw as Record<string, unknown>[]) : [];
+  return list
+    .filter((a): a is Record<string, unknown> => typeof a === "object" && a !== null)
+    .slice(0, MAX_EDIT_ATTACHMENTS)
+    .map((a) => ({
+      filename: String(a.filename ?? "").slice(0, 255),
+      size: typeof a.size === "number" && Number.isFinite(a.size) && a.size >= 0 ? a.size : 0,
+      content_type: typeof a.content_type === "string" ? a.content_type.slice(0, 127) : null,
+    }));
 }
 
 export function isoToMs(value: unknown): number | null {
@@ -106,7 +159,10 @@ export function isoToMs(value: unknown): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-/** Keeps only the listed fields. Attachment URLs are signed and expire, so they never pass. */
+/**
+ * Keeps only the listed fields. An attachment's signed CDN link passes, for
+ * the App to download the file now (#2462); nothing here keeps it.
+ */
 export function normalizeMessage(raw: Record<string, unknown>, channelId: string): RelayMessage {
   const author = (raw.author ?? {}) as Record<string, unknown>;
   const attachments = Array.isArray(raw.attachments) ? (raw.attachments as Record<string, unknown>[]) : [];
@@ -130,6 +186,7 @@ export function normalizeMessage(raw: Record<string, unknown>, channelId: string
       filename: String(a.filename ?? ""),
       size: typeof a.size === "number" ? a.size : 0,
       content_type: typeof a.content_type === "string" ? a.content_type : null,
+      url: attachmentUrl(a.url),
     })),
     reply_to: type === 19 && ref && typeof ref.message_id === "string" ? ref.message_id : null,
     sticker_names: stickers.map((s) => String(s.name ?? "")),
