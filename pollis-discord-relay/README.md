@@ -18,8 +18,10 @@ Retention, by alarm: a pending link 15 minutes; linked but not configured 24 hou
 installation with no pull for 30 days is unlinked everywhere (the bot leaves) and deleted;
 buffered events 7 days or 1,000 per installation, oldest first.
 
-Never stored: message content (apart from buffered edits), attachments or their URLs, member
-lists, user OAuth tokens, client IPs, request headers. Nothing logs; Workers Logs and Logpush are
+Never stored: message content (apart from buffered edits, which name the files a message still
+has, without links), attachments or their URLs, member lists, user OAuth tokens, client IPs,
+request headers. A pull passes each attachment's signed `cdn.discordapp.com` link through for the
+App to download the file while it is valid (#2462); links on any other host are dropped. Nothing logs; Workers Logs and Logpush are
 off in both configs.
 
 ## Endpoints

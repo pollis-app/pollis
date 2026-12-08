@@ -24,7 +24,7 @@ use pollis_bot::handler::Handler;
 use pollis_bot::job::{Installation, JobInput};
 use pollis_core::commands::bots;
 
-use crate::harness::{pair_new_bot_with, wipe, world, BotHostClient, TestClient};
+use crate::harness::{pair_new_bot_with, set_shared_attachments, wipe, world, BotHostClient, TestClient};
 
 const APP_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../apps/discord-bridge/dist");
 const RELAY_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../pollis-discord-relay");
@@ -106,10 +106,22 @@ fn http_call(
     Ok(HttpResponse { status, headers, body: raw[split + 4..].to_vec() })
 }
 
-/// The App's `http-fetch`, with the dev relay's host answered by the loopback relay.
-/// Anything else is refused, as a host with no network would.
+/// The mocked Discord's one attachment link (`worker-tests/harness.ts`: every message whose text
+/// ends in `0` carries `a.png`, 1234 bytes, at this signed link).
+const CDN_FILE_URL: &str = "https://cdn.discordapp.com/signed?ex=1";
+
+/// The bytes Discord's CDN serves for [`CDN_FILE_URL`].
+fn cdn_file() -> Vec<u8> {
+    (0..1234u32).map(|i| (i * 7 % 251) as u8).collect()
+}
+
+/// The App's `http-fetch`, with the dev relay's host answered by the loopback relay and
+/// Discord's CDN by [`cdn_file`]. Anything else is refused, as a host with no network would.
 fn relay_fetcher(port: u16) -> pollis_bot::app_handler::HttpFetcher {
     Arc::new(move |req: &OutboundRequest, _max: usize, _timeout: Duration| {
+        if req.url == CDN_FILE_URL && req.method == "GET" {
+            return Ok(HttpResponse { status: 200, headers: vec![("content-type".into(), "image/png".into())], body: cdn_file() });
+        }
         let prefix = format!("https://{DEV_RELAY_HOST}");
         let path = req
             .url
@@ -308,6 +320,62 @@ async fn a_discord_server_is_linked_by_its_admin_backfilled_and_forwarded_with_u
     // #announcements got nothing older than the backfill point (its three are older).
     let news_msgs = alice.fetch_channel_messages(&news).await;
     assert!(news_msgs.iter().all(|m| m["origin"].is_null()), "{news_msgs:?}");
+
+    // 7b. #2462: a Discord message's file comes across as a real attachment, downloaded from
+    // Discord's CDN by the App and uploaded the way a member's file is: a shared object the
+    // group's members open, stored once however many messages carry it.
+    set_shared_attachments(true);
+    let (_, first) = relay.call("POST", "/__test/message", &json!({ "content": "the map, page 10" }));
+    let (_, second) = relay.call("POST", "/__test/message", &json!({ "content": "the same map, page 20" }));
+    let first_id = serde_json::from_str::<serde_json::Value>(&first).unwrap()["id"].as_str().unwrap().to_string();
+    let second_id = serde_json::from_str::<serde_json::Value>(&second).unwrap()["id"].as_str().unwrap().to_string();
+    due_pull(&host, &bot, 4).await;
+    job.run_job(JobInput::Wake).await.expect("pull with files");
+    alice.poll().await;
+    let msgs = alice.fetch_channel_messages(&forwarded_general).await;
+    let forwarded_from = |msgs: &[serde_json::Value], id: &str| -> serde_json::Value {
+        msgs.iter()
+            .find(|m| m["origin"]["message_id"] == id)
+            .unwrap_or_else(|| panic!("no forward of {id}: {msgs:?}"))
+            .clone()
+    };
+    let attachment = |m: &serde_json::Value| -> serde_json::Value {
+        let content: serde_json::Value = serde_json::from_str(m["content"].as_str().unwrap()).expect("an attachment envelope");
+        assert_eq!(content["_att"].as_array().map(Vec::len), Some(1), "{content}");
+        content
+    };
+    let one = attachment(&forwarded_from(&msgs, &first_id));
+    let two = attachment(&forwarded_from(&msgs, &second_id));
+    assert_eq!(one["_txt"], "the map, page 10");
+    let att = &one["_att"][0];
+    assert_eq!((att["name"].as_str(), att["size"].as_u64(), att["v"].as_u64()), (Some("a.png"), Some(1234), Some(2)), "{att}");
+    assert_eq!(att["hash"], two["_att"][0]["hash"], "the same file is one stored object");
+    let bytes = pollis_core::commands::r2::download_media(
+        att["key"].as_str().unwrap().to_string(),
+        att["hash"].as_str().unwrap().to_string(),
+        att["sha"].as_str().unwrap().to_string(),
+        pollis_core::commands::r2::AttachmentKeyScope::Content,
+        &alice.state,
+    )
+    .await
+    .expect("a member opens the forwarded file");
+    assert_eq!(bytes, cdn_file(), "the file as Discord served it");
+
+    // An edit on Discord that removes the file removes it here; the words stay.
+    let (code, body) = relay.call(
+        "POST",
+        "/__test/edit",
+        &json!({ "id": first_id, "content": "the map, page 10 (moved)", "attachments": [] }),
+    );
+    assert_eq!(code, 200, "{body}");
+    due_pull(&host, &bot, 5).await;
+    job.run_job(JobInput::Wake).await.expect("pull with the edit");
+    alice.poll().await;
+    let msgs = alice.fetch_channel_messages(&forwarded_general).await;
+    assert_eq!(forwarded_from(&msgs, &first_id)["content"], "the map, page 10 (moved)");
+    // The other message still holds its copy of the file.
+    attachment(&forwarded_from(&msgs, &second_id));
+    set_shared_attachments(false);
 
     // 8. Stop forwarding: the relay forgets the link; the next pull forwards nothing new.
     alice.invoke_json("discord_bridge_unlink", json!({ "groupId": group })).await;
