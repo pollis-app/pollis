@@ -864,7 +864,7 @@
     },
     "website/copy.js": {
       "kind": "website-asset",
-      "about": "The site's one copy-to-clipboard button (data-copy / data-copy-from), used by the index install commands and published hashes and the artifacts page's copy chips (#1731)",
+      "about": "The site's one copy-to-clipboard button (data-copy / data-copy-from, #1731) and its one command block: it adds the copy button to every .install-block command on every page (#2456)",
       "source": "website/copy.js",
       "checked_by": []
     },

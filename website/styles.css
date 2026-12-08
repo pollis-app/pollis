@@ -696,17 +696,31 @@ a.download-card:hover {
   margin-bottom: 0.75rem;
 }
 
+/* The site's one command block (#2456): every runnable command on every page.
+   Markup is just <div class="install-block"><code class="install-cmd">…</code></div>;
+   copy.js adds the copy button. The home page centres it; doc pages run it
+   full width. */
 .install-block {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  max-width: 600px;
-  margin: 0 auto;
+  min-width: 0;
+  margin: 0 0 0.35rem;
   padding: 0.6rem 0.6rem 0.6rem 1rem;
   border: 1px solid var(--c-border);
   border-radius: 10px;
   background: var(--c-surface);
   transition: border-color 0.15s;
+}
+
+.install-group .install-block,
+.terminal-section > .install-block {
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.install-group .install-block--arch {
+  margin-top: 0.5rem;
 }
 
 .install-block:hover {
@@ -720,6 +734,7 @@ a.download-card:hover {
   min-width: 0;
   font-family: var(--mono);
   font-size: 0.9rem;
+  line-height: 1.6;
   color: var(--c-text);
   white-space: nowrap;
   overflow-x: auto;
@@ -731,6 +746,53 @@ a.download-card:hover {
   display: none;
 }
 
+/* Pages style inline <code> in their prose (an accent chip, wrapping); none of
+   that applies inside a command or output block. */
+.install-block > code.install-cmd {
+  background: none;
+  border-radius: 0;
+  padding: 0;
+  font-size: 0.9rem;
+  word-break: normal;
+  overflow-wrap: normal;
+  color: var(--c-text);
+}
+
+/* Multi-line commands and files: kept exactly as written, scrolling sideways
+   inside the block (with a visible scrollbar) rather than wrapping. */
+.install-block--multi {
+  align-items: flex-start;
+}
+
+.install-block--multi > code.install-cmd {
+  white-space: pre;
+  padding: 0.35rem 0;
+  scrollbar-width: thin;
+}
+
+.install-block--multi .install-cmd::-webkit-scrollbar {
+  display: block;
+  height: 6px;
+}
+
+.install-block--multi .install-cmd::-webkit-scrollbar-thumb {
+  background: var(--c-border-strong);
+  border-radius: 3px;
+}
+
+/* A single long value read by eye (a hash or fingerprint): wrap it on a phone
+   instead of hiding half of it behind a scroll. */
+.install-block--wrap > code.install-cmd {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Something the reader replaces before running the command. */
+.cmd-ph {
+  color: var(--c-accent);
+  font-style: italic;
+}
+
 .install-copy {
   flex-shrink: 0;
   display: flex;
@@ -738,24 +800,68 @@ a.download-card:hover {
   justify-content: center;
   width: 2.25rem;
   height: 2.25rem;
-  border: 1px solid var(--c-border-strong);
+  border: none;
   border-radius: 8px;
   background: transparent;
   color: var(--c-text-muted);
   cursor: pointer;
-  transition: border-color 0.15s, color 0.15s, background 0.15s;
+  transition: color 0.15s, background 0.15s;
 }
 
 .install-copy:hover {
-  border-color: var(--c-accent);
+  background: var(--c-surface-raised);
   color: var(--c-accent);
+}
+
+.install-copy:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
 }
 
 /* copy.js marks the button `data-copied` for a moment after a copy: the copy
    icon swaps for a check. */
+.install-copy[data-copied] {
+  color: var(--c-accent);
+}
+
 .install-copy[data-copied] .install-copy-icon,
 .install-copy:not([data-copied]) .install-copy-check {
   display: none;
+}
+
+/* The line under a command block: what it does, what to replace. */
+.cmd-note {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--c-text-muted);
+  line-height: 1.6;
+  margin-bottom: 1.25rem;
+}
+
+/* What a command prints. Never copied, and set apart from the command block:
+   no fill, a dashed outline, muted text. `body` outranks the pages' own
+   prose `code` rules (an accent chip). */
+body .cmd-output {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: var(--c-text-muted);
+  background: none;
+  border: 1px dashed var(--c-border);
+  border-radius: 10px;
+  padding: 0.6rem 1rem;
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  margin: 0 0 1.25rem;
+}
+
+/* Tabular output keeps its columns and scrolls sideways instead. */
+body .cmd-output--wide {
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
 }
 
 .install-note,
@@ -905,90 +1011,38 @@ a.download-card:hover {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 1.25rem;
 }
 
+/* Each platform: the exact command to run (so nobody has to know their
+   platform's spelling of "hash this file"), then the hash it must print, in
+   full and wrapping: a hash you cannot see in full is a hash you cannot
+   compare, and truncation is where a near-miss hides. Both are command blocks. */
 .verify-row {
-  border: 1px solid var(--c-border);
-  border-radius: 8px;
-  padding: 0.75rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
 }
 
-.verify-row-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 0.5rem;
+.verify-row .install-block {
+  margin: 0;
 }
 
 .verify-plat {
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--c-text);
-  white-space: nowrap;
 }
 
-/* The exact command to run, so nobody has to know their platform's spelling of
-   "hash this file". */
-.verify-cmd {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.75rem;
+.verify-label {
+  font-size: 0.8rem;
   color: var(--c-text-muted);
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-
-.verify-row-hash {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-/* Full 64 chars, wrapping rather than truncated: a hash you cannot see in full is
-   a hash you cannot compare, and truncation is where a near-miss hides. */
-.verify-hash {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.78rem;
-  line-height: 1.5;
-  color: var(--c-text);
-  overflow-wrap: anywhere;
-  flex: 1;
-  user-select: all;
-}
-
-.verify-copy {
-  flex-shrink: 0;
-  font: inherit;
-  font-size: 0.75rem;
-  padding: 0.25rem 0.6rem;
-  border: 1px solid var(--c-border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--c-text-muted);
-  cursor: pointer;
-  transition: border-color 0.15s, color 0.15s;
-}
-
-.verify-copy:hover {
-  border-color: var(--c-accent);
-  color: var(--c-accent);
+  margin-top: 0.15rem;
 }
 
 .verify-note {
   font-size: 0.85rem;
   color: var(--c-text-muted);
-}
-
-@media (max-width: 560px) {
-  .verify-row-top {
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  .verify-cmd {
-    text-align: left;
-  }
 }
 
 .install-group-os {

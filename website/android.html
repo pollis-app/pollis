@@ -64,8 +64,8 @@
           <a class="btn btn-primary" data-apk-abi="arm64-v8a"
             href="https://cdn.pollis.com/releases/android/latest/pollis-latest-android-arm64-v8a.apk">Download APK</a>
         </p>
-        <p class="doc-cmd-note doc-loading" id="apk-meta">Android 7.0 or later. Loading the current version&hellip;</p>
-        <p class="doc-cmd-note">
+        <p class="cmd-note doc-loading" id="apk-meta">Android 7.0 or later. Loading the current version&hellip;</p>
+        <p class="cmd-note">
           This is the right file for almost every phone (<code>arm64-v8a</code>). Older 32-bit phones:
           <a class="aur-link" data-apk-abi="armeabi-v7a"
             href="https://cdn.pollis.com/releases/android/latest/pollis-latest-android-armeabi-v7a.apk">armeabi-v7a</a>.
@@ -85,8 +85,10 @@
         </p>
 
         <h3 class="doc-sub-title">Signing certificate SHA-256</h3>
-        <code class="doc-cmd doc-cmd--wrap" id="cert-sha256">a991cf8d0d3c4fd9280b8537f7089f621ec6cc09742a45ff568d06141cf524eb</code>
-        <span class="doc-cmd-note">
+        <div class="install-block install-block--wrap">
+          <code class="install-cmd" id="cert-sha256" data-copy-label="Copy signing certificate SHA-256">a991cf8d0d3c4fd9280b8537f7089f621ec6cc09742a45ff568d06141cf524eb</code>
+        </div>
+        <span class="cmd-note">
           Certificate <code>CN=Pollis Android Sideload, OU=Pollis, O=Pollis</code>, RSA-4096. Also committed in the
           source repository as
           <a href="https://github.com/pollis-app/pollis/blob/main/mobile/store/android-sideload-cert.sha256"
@@ -98,16 +100,23 @@
           Check it with <code>apksigner</code>, which ships in the Android SDK build-tools
           (<code>$ANDROID_HOME/build-tools/&lt;version&gt;/apksigner</code>):
         </p>
-        <code class="doc-cmd">apksigner verify --print-certs pollis-v<span data-apk-version>X.Y.Z</span>-android-arm64-v8a.apk</code>
-        <span class="doc-cmd-note">
+        <div class="install-block">
+          <code class="install-cmd">apksigner verify --print-certs pollis-v<span data-apk-version>X.Y.Z</span>-android-arm64-v8a.apk</code>
+        </div>
+        <span class="cmd-note">
           The line <code>Signer #1 certificate SHA-256 digest:</code> must show exactly the value above. If it
           shows anything else, or the command reports the signature does not verify, do not install the file.
         </span>
 
         <h3 class="doc-sub-title">File SHA-256</h3>
-        <code class="doc-cmd doc-cmd--wrap" id="apk-sha256">Loading&hellip;</code>
-        <code class="doc-cmd">sha256sum pollis-v<span data-apk-version>X.Y.Z</span>-android-arm64-v8a.apk     # macOS: shasum -a 256</code>
-        <span class="doc-cmd-note">
+        <div class="install-block install-block--wrap">
+          <code class="install-cmd" id="apk-sha256" data-copy-label="Copy file SHA-256">Loading&hellip;</code>
+        </div>
+        <div class="install-block">
+          <code class="install-cmd">sha256sum pollis-v<span data-apk-version>X.Y.Z</span>-android-arm64-v8a.apk</code>
+        </div>
+        <span class="cmd-note">
+          On macOS, use <code>shasum -a 256</code> in place of <code>sha256sum</code>.
           This hash is served by the same CDN as the file, so it catches a corrupted download, not a tampered
           one. The certificate check above is the one that tells you who made it. Every release, its hash and
           its certificate fingerprint are also attached to its
@@ -236,6 +245,7 @@
   </footer>
 
   <script src="script.js"></script>
+  <script src="copy.js"></script>
   <script>
     document.getElementById("year-copyright").textContent =
       "© " + new Date().getFullYear() + " Pollis. All rights reserved.";

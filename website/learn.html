@@ -298,27 +298,6 @@
       word-break: break-all;
     }
 
-    /* ── Copy-pasteable command blocks ────────────────────────── */
-    .ln-pre {
-      margin: 1.25rem 0;
-      padding: 0.9rem 1rem;
-      border: 1px solid var(--c-border);
-      border-radius: 8px;
-      background: var(--c-surface);
-      overflow-x: auto;
-    }
-
-    .ln-pre code {
-      font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
-      font-size: 0.75rem;
-      line-height: 1.6;
-      color: var(--c-text);
-      background: none;
-      padding: 0;
-      white-space: pre;
-      word-break: normal;
-    }
-
     /* ── Live value pulled from verify.pollis.com by learn.js ─── */
     .ln-live {
       margin: 1.25rem 0;
@@ -2346,7 +2325,7 @@ A valid signature on a tampered app, the three levels a release is recorded at, 
             compares against a key you already have (Topic 8).
           </p>
           <p>Fetch the current statement from any terminal:</p>
-          <pre class="ln-pre"><code>curl -s https://verify.pollis.com/v1/binaries/sth/latest.json</code></pre>
+          <div class="install-block"><code class="install-cmd">curl -s https://verify.pollis.com/v1/binaries/sth/latest.json</code></div>
 
           <div class="ln-live" data-live-sth hidden>
             <div class="ln-live-label">Live, fetched by your browser just now:</div>
@@ -2382,24 +2361,22 @@ A valid signature on a tampered app, the three levels a release is recorded at, 
             changes the signed bytes and no edited log keeps a valid signature. The
             verifier takes the base URL first, then what to check:
           </p>
-          <pre class="ln-pre"><code># are the commit and account-key logs consistent and append-only?
-pollis-verify remote  https://verify.pollis.com
-
-# what keys have we published for this user, in what order?
-pollis-verify account https://verify.pollis.com &lt;user-id&gt;
-
-# is this conversation's history a single unbroken line?
-pollis-verify group   https://verify.pollis.com &lt;conversation-id&gt;
-
-# are this release's files in the log, with valid proofs?
-pollis-verify release https://verify.pollis.com v1.5.3</code></pre>
+          <p>Are the commit and account-key logs consistent and append-only?</p>
+          <div class="install-block"><code class="install-cmd" data-copy-label="Copy pollis-verify remote command">pollis-verify remote https://verify.pollis.com</code></div>
+          <p>What keys have we published for this user, in what order? Replace
+            <code>&lt;user-id&gt;</code> with the user's ID.</p>
+          <div class="install-block"><code class="install-cmd" data-copy-label="Copy pollis-verify account command">pollis-verify account https://verify.pollis.com <span class="cmd-ph">&lt;user-id&gt;</span></code></div>
+          <p>Is this conversation's history a single unbroken line? Replace
+            <code>&lt;conversation-id&gt;</code> with the conversation's ID.</p>
+          <div class="install-block"><code class="install-cmd" data-copy-label="Copy pollis-verify group command">pollis-verify group https://verify.pollis.com <span class="cmd-ph">&lt;conversation-id&gt;</span></code></div>
+          <p>Are this release's files in the log, with valid proofs?</p>
+          <div class="install-block"><code class="install-cmd" data-copy-label="Copy pollis-verify release command">pollis-verify release https://verify.pollis.com v1.5.3</code></div>
           <p>
             A real run of the last command against the live log, captured
             2026-07-23:
           </p>
-          <pre class="ln-pre"><code>$ pollis-verify release https://verify.pollis.com v1.5.3
-
-Release: v1.5.3
+          <div class="install-block"><code class="install-cmd" data-copy-label="Copy pollis-verify release command">pollis-verify release https://verify.pollis.com v1.5.3</code></div>
+          <pre class="cmd-output cmd-output--wide" aria-label="Output">Release: v1.5.3
 Found:   yes
 STH:     tree_size 60  root 37945cb2f61ee43782259a3893336b8ba8b8679d3af1612742deeec75e46cc0c
 Artifacts (publish order):
@@ -2415,7 +2392,7 @@ Artifacts (publish order):
   linux    x86_64   rpm       payload  payload 586cfa&#8230;cbaa  artifact 586cfa&#8230;cbaa  [included &#10003;]
   linux    x86_64   rpm       exe      payload 586cfa&#8230;cbaa  artifact e45d0c&#8230;400b  [included &#10003;]
 
-PASS: release binaries tree is valid</code></pre>
+PASS: release binaries tree is valid</pre>
           <p>
             <code>tree_size 60</code> and the root are the signed statement from
             Topic 8, the same one the <code>curl</code> above returns. Each
@@ -2648,6 +2625,7 @@ Both dashboards labelled, one release row taken apart, the same root in three pl
   </footer>
 
   <script src="script.js"></script>
+  <script src="copy.js"></script>
   <script src="learn.js"></script>
   <script>
     document.getElementById("year-copyright").textContent =

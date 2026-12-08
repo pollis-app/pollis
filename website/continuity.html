@@ -109,7 +109,9 @@
           <a href="transparency.html">the served log</a> cannot tell them apart.
         </p>
         <p>The publisher's run history separates them, and anyone can read it without credentials:</p>
-        <code class="doc-cmd">gh run list --repo pollis-app/pollis --workflow=transparency-publish.yml --limit 5 --json conclusion,createdAt,url</code>
+        <div class="install-block">
+          <code class="install-cmd">gh run list --repo pollis-app/pollis --workflow=transparency-publish.yml --limit 5 --json conclusion,createdAt,url</code>
+        </div>
         <p><strong>How to read a stall:</strong></p>
         <ul>
           <li>A stalled publisher says nothing about honesty. The supported claim is "the log is not currently
@@ -175,6 +177,7 @@
   </footer>
 
   <script src="script.js"></script>
+  <script src="copy.js"></script>
   <script>
     document.getElementById("year-copyright").textContent =
       "© " + new Date().getFullYear() + " Pollis. All rights reserved.";

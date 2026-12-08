@@ -80,7 +80,7 @@ Rules that follow from it:
 ## website/
 
 - Static HTML, CSS and JavaScript uploaded as-is (`.github/workflows/website-deploy.yml` runs `wrangler pages deploy website`, no build step). There is no bundler and no template engine.
-- **Reuse means a shared file each page includes:** `styles.css` and `doc-page.css` for styles, `script.js` (the site-wide script), `copy.js` (every copy-to-clipboard button: `data-copy` / `data-copy-from`, tested by `scripts/test-website-copy.mjs`). Page-specific logic stays in the page's own file (`artifacts.js`, `transparency.js`, `assurance.js`, `learn.js`, `verify-downloads.js`).
+- **Reuse means a shared file each page includes:** `styles.css` and `doc-page.css` for styles, `script.js` (the site-wide script), `copy.js` (every copy-to-clipboard button: `data-copy` / `data-copy-from`, and the copy button on every command block, `<div class="install-block"><code class="install-cmd">`, #2456; tested by `scripts/test-website-copy.mjs`). Page-specific logic stays in the page's own file (`artifacts.js`, `transparency.js`, `assurance.js`, `learn.js`, `verify-downloads.js`).
 - **Page chrome is repeated by design.** The `<head>`, nav and footer appear in every page because there is no include mechanism. That repetition is in the clone baseline; do not inject chrome with JavaScript to remove it (it would make the pages depend on scripts to render their own navigation).
 - `website/artifacts.js` also carries the pinned transparency-log key, one of the copies `scripts/check-pinned-log-key.py` holds equal to `pollis-core`'s constant. Those copies are deliberate (each audience reads its own), not duplication.
 

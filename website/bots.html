@@ -274,7 +274,7 @@
                 <li><strong>Commands.</strong> Type <code>/</code> at the start of a message. A list shows the
                   commands you can use in this channel, each with what to type after it and a one-line
                   description. Pick one, add what it needs, and send:
-                  <code class="doc-cmd">/bug Printer on floor 3 is jammed</code>
+                  <div class="install-block"><code class="install-cmd" data-copy-label="Copy example command">/bug Printer on floor 3 is jammed</code></div>
                   A command is an ordinary message: everyone in the channel sees it, and the bot's reply.</li>
                 <li><strong>Two bots, one command.</strong> The list shows each with its App's name. Picking one
                   adds that bot's name to the command, so only it answers.</li>
@@ -300,11 +300,11 @@
         <ol class="doc-steps" id="get-the-app">
           <li><strong class="doc-step-title">Download the App.</strong> Get the file for your system from its
             developer's site and put it anywhere. On macOS, open the <code>.zip</code>. On Linux, make it executable:
-            <code class="doc-cmd">chmod +x hello-bot</code></li>
+            <div class="install-block"><code class="install-cmd">chmod +x hello-bot</code></div></li>
           <li id="install"><strong class="doc-step-title">Run it.</strong> Double-click it, or run it in a
             terminal. The first time, it prints a pairing code:
-            <code class="doc-cmd">./hello-bot</code>
-            <code class="doc-out">pollis-bot [pairing] hello-bot 0.1.0 is not in a group yet; pairing it (App hash 71ba9fee…)
+            <div class="install-block"><code class="install-cmd">./hello-bot</code></div>
+            <code class="cmd-output">pollis-bot [pairing] hello-bot 0.1.0 is not in a group yet; pairing it (App hash 71ba9fee…)
 
     Pairing code:  7KQ2M9XD
 
@@ -317,11 +317,15 @@ A group admin types this code in Pollis: open the group, then Bots → Add a bot
           Check the App hash it prints against the one the developer published. Run it as the same user, on the
           same computer, that will keep running it. After that, it just runs:
         </p>
-        <code class="doc-cmd">./hello-bot              # pair the first time, then run until stopped
-./hello-bot --webhook    # also take webhook calls on 127.0.0.1:8787
-./hello-bot --once       # catch up, handle what is pending, exit
-./hello-bot status       # what it is doing</code>
-        <span class="doc-cmd-note">
+        <div class="install-block"><code class="install-cmd">./hello-bot</code></div>
+        <span class="cmd-note">Pairs the first time, then runs until stopped.</span>
+        <div class="install-block"><code class="install-cmd">./hello-bot --webhook</code></div>
+        <span class="cmd-note">Also takes webhook calls on <code>127.0.0.1:8787</code>.</span>
+        <div class="install-block"><code class="install-cmd">./hello-bot --once</code></div>
+        <span class="cmd-note">Catches up, handles what is pending, and exits.</span>
+        <div class="install-block"><code class="install-cmd">./hello-bot status</code></div>
+        <span class="cmd-note">Shows what it is doing.</span>
+        <span class="cmd-note">
           It catches up on anything it missed, then waits. Nothing is lost while it is stopped, so a computer
           that sleeps can run <code>--once</code> on a schedule. <code>--name "backup box"</code> names this host
           on the bot's page.
@@ -342,12 +346,12 @@ A group admin types this code in Pollis: open the group, then Bots → Add a bot
                 never needs a code.
               </p>
               <h3>Linux (systemd), on a server</h3>
-              <code class="doc-cmd">sudo useradd --system --home-dir /var/lib/pollis-bot --create-home pollis-bot
-sudo install -m 755 hello-bot /usr/local/bin/
-# Pair as the service user (an admin types the code it prints), then Ctrl-C:
-sudo -u pollis-bot -H hello-bot --data-dir /var/lib/pollis-bot/hello-bot --name "$(hostname)"</code>
+              <div class="install-block install-block--multi"><code class="install-cmd" data-copy-label="Copy service user setup commands">sudo useradd --system --home-dir /var/lib/pollis-bot --create-home pollis-bot
+sudo install -m 755 hello-bot /usr/local/bin/</code></div>
+              <p>Pair as the service user (an admin types the code it prints), then press Ctrl-C:</p>
+              <div class="install-block"><code class="install-cmd" data-copy-label="Copy pairing command">sudo -u pollis-bot -H hello-bot --data-dir /var/lib/pollis-bot/hello-bot --name "$(hostname)"</code></div>
               <p><code>/etc/systemd/system/hello-bot.service</code>:</p>
-              <code class="doc-cmd">[Unit]
+              <div class="install-block install-block--multi"><code class="install-cmd" data-copy-label="Copy service file">[Unit]
 Description=hello-bot, a Pollis bot
 Wants=network-online.target
 After=network-online.target
@@ -360,10 +364,10 @@ Restart=on-failure
 RestartSec=10
 
 [Install]
-WantedBy=multi-user.target</code>
-              <code class="doc-cmd">sudo systemctl daemon-reload
+WantedBy=multi-user.target</code></div>
+              <div class="install-block install-block--multi"><code class="install-cmd">sudo systemctl daemon-reload
 sudo systemctl enable --now hello-bot
-journalctl -u hello-bot -f</code>
+journalctl -u hello-bot -f</code></div>
               <p>
                 On a desktop Linux machine where you paired from your own session, use a user unit instead
                 (<code>~/.config/systemd/user/</code>, without <code>User=</code>, <code>HOME=</code> and
@@ -375,7 +379,7 @@ journalctl -u hello-bot -f</code>
                 A LaunchAgent for the user who paired the App, so it starts at login, when the keychain it uses
                 is unlocked. <code>~/Library/LaunchAgents/com.example.hello-bot.plist</code>:
               </p>
-              <code class="doc-cmd">&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+              <div class="install-block install-block--multi"><code class="install-cmd" data-copy-label="Copy LaunchAgent file">&lt;?xml version="1.0" encoding="UTF-8"?&gt;
 &lt;!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"&gt;
 &lt;plist version="1.0"&gt;
 &lt;dict&gt;
@@ -386,8 +390,8 @@ journalctl -u hello-bot -f</code>
   &lt;key&gt;KeepAlive&lt;/key&gt;&lt;dict&gt;&lt;key&gt;SuccessfulExit&lt;/key&gt;&lt;false/&gt;&lt;/dict&gt;
   &lt;key&gt;StandardErrorPath&lt;/key&gt;&lt;string&gt;/tmp/hello-bot.log&lt;/string&gt;
 &lt;/dict&gt;
-&lt;/plist&gt;</code>
-              <code class="doc-cmd">launchctl load ~/Library/LaunchAgents/com.example.hello-bot.plist</code>
+&lt;/plist&gt;</code></div>
+              <div class="install-block"><code class="install-cmd">launchctl load ~/Library/LaunchAgents/com.example.hello-bot.plist</code></div>
             </div>
           </details>
 
@@ -425,7 +429,8 @@ journalctl -u hello-bot -f</code>
                 copies from the bot's page (<a href="#hosts">Add a host</a>) here, with the same App, then run the
                 App as usual.
               </p>
-              <code class="doc-cmd">./hello-bot add-host --bot &lt;bot id&gt; --name "backup box"</code>
+              <div class="install-block"><code class="install-cmd" data-copy-label="Copy add-host command">./hello-bot add-host --bot <span class="cmd-ph">&lt;bot id&gt;</span> --name "backup box"</code></div>
+              <span class="cmd-note">Replace <code>&lt;bot id&gt;</code> with the bot's ID; the command you copy from the bot's page has it filled in.</span>
               <p>
                 <strong>Updates.</strong> A new version is a new file with a new App hash. Stop the App, replace the
                 file at the same path, and start it again. It keeps its bot, keys and settings, and runs the new
@@ -518,29 +523,31 @@ journalctl -u hello-bot -f</code>
           <li><strong class="doc-step-title">Set up, once.</strong> Node.js 22.18 or newer, pnpm, and
             <a href="https://rustup.rs" target="_blank" rel="noopener noreferrer">Rust</a>, to build the tool
             that runs your App in the real sandbox:
-            <code class="doc-cmd">git clone https://github.com/pollis-app/pollis.git
+            <div class="install-block install-block--multi"><code class="install-cmd" data-copy-label="Copy setup commands">git clone https://github.com/pollis-app/pollis.git
 cd pollis &amp;&amp; cargo build --release -p pollis-app-dev
-export PATH="$PWD/target/release:$PATH"</code></li>
+export PATH="$PWD/target/release:$PATH"</code></div></li>
           <li><strong class="doc-step-title">Create it.</strong> In a new folder (<code>--lang rust</code> for
             Rust):
-            <code class="doc-cmd">npx pollis app new hello-bot --lang ts
-cd hello-bot &amp;&amp; pnpm install</code></li>
+            <div class="install-block install-block--multi"><code class="install-cmd" data-copy-label="Copy create commands">npx pollis app new hello-bot --lang ts
+cd hello-bot &amp;&amp; pnpm install</code></div></li>
           <li><strong class="doc-step-title">Test it.</strong> Your tests run against the built App in the same
             sandbox the runtime uses, offline: a call the manifest does not allow fails in a test exactly as it
             would in a group.
-            <code class="doc-cmd">pnpm test</code></li>
+            <div class="install-block"><code class="install-cmd">pnpm test</code></div></li>
           <li><strong class="doc-step-title">Try it in a test group.</strong> With <code>pollis-bot</code> on your
             <code>PATH</code>, this prints a pairing code; an admin of the test group adds the bot once. Every
             file you save then rebuilds, and the bot's next job runs the new build.
-            <code class="doc-cmd">pnpm pollis app dev</code></li>
+            <div class="install-block"><code class="install-cmd">pnpm pollis app dev</code></div></li>
           <li><strong class="doc-step-title">Package it.</strong> One executable per platform: the bot runtime
             with your App inside, pointed at Pollis. Publish each file with the App hash it prints.
-            <code class="doc-cmd">pnpm pollis app package                 # this computer's platform
-pnpm pollis app package --target linux</code></li>
+            <div class="install-block"><code class="install-cmd">pnpm pollis app package</code></div>
+            <span class="cmd-note">Builds for this computer's platform. For another one, add
+              <code>--target</code>:</span>
+            <div class="install-block"><code class="install-cmd">pnpm pollis app package --target linux</code></div></li>
         </ol>
 
         <p>This is the whole App <code>pollis app new</code> writes (<code>src/app.ts</code>):</p>
-        <code class="doc-cmd">import { app } from "@pollis-inc/app";
+        <div class="install-block install-block--multi"><code class="install-cmd" data-copy-label="Copy src/app.ts">import { app } from "@pollis-inc/app";
 
 export default app({
   manifest: {
@@ -556,7 +563,7 @@ export default app({
     const who = cmd.args.trim() || cmd.message.author.displayName;
     await ctx.reply(cmd.message, `Hello, ${who}!`);
   },
-});</code>
+});</code></div>
         <ul>
           <li><strong>The manifest is the contract.</strong> It lives in your code and is written out at build,
             so it cannot drift: the channels the App reads, its slash commands and schedules, what it may do, how
@@ -671,7 +678,7 @@ export default app({
                 <code>dev</code> and <code>package</code> work as above. Its component is about 50 KB, against about
                 12 MB for TypeScript, which carries a JavaScript engine.
               </p>
-              <code class="doc-cmd">use pollis_app::{Action, Command, CommandSpec, Context, Manifest};
+              <div class="install-block install-block--multi"><code class="install-cmd" data-copy-label="Copy Rust example">use pollis_app::{Action, Command, CommandSpec, Context, Manifest};
 
 fn on_command(cmd: Command, ctx: &amp;Context) -&gt; pollis_app::Result {
     if cmd.name != "hello" {
@@ -690,7 +697,7 @@ pollis_app::app! {
         .actions([Action::Reply])
         .command(CommandSpec::new("hello", "Say hello").arg_hint("[name]")),
     on_command: on_command,
-}</code>
+}</code></div>
             </div>
           </details>
 
@@ -712,11 +719,14 @@ pollis_app::app! {
                 chooses <strong>Open Anyway</strong> in System Settings. Sign it with your Developer ID and notarize
                 it, after packaging:
               </p>
-              <code class="doc-cmd">codesign --force --options runtime --timestamp \
+              <div class="install-block install-block--multi"><code class="install-cmd" data-copy-label="Copy signing and notarizing commands">codesign --force --options runtime --timestamp \
   --sign "Developer ID Application: Your Name (TEAMID)" dist/hello-bot-macos
 ditto -c -k --keepParent dist/hello-bot-macos dist/hello-bot-macos.zip
 xcrun notarytool submit dist/hello-bot-macos.zip --wait \
-  --apple-id you@example.com --team-id TEAMID --password &lt;app-specific password&gt;</code>
+  --apple-id you@example.com --team-id TEAMID --password <span class="cmd-ph">&lt;app-specific password&gt;</span></code></div>
+              <span class="cmd-note">Replace <code>Your Name (TEAMID)</code>, <code>TEAMID</code> and the Apple ID
+                with your own, and <code>&lt;app-specific password&gt;</code> with an app-specific password for
+                that Apple ID.</span>
               <p>
                 <strong>Development builds.</strong> <code>pollis app dev</code> signs every build with your
                 developer key; the admin who adds the bot approves that key once, instead of one version, and every
@@ -759,14 +769,14 @@ xcrun notarytool submit dist/hello-bot-macos.zip --wait \
                 <code>onWebhook</code>, so your monitoring, CI or scripts can post into a channel. Nothing goes
                 through a Pollis server unencrypted. This App posts the text it is sent:
               </p>
-              <code class="doc-cmd">export default app({
+              <div class="install-block install-block--multi"><code class="install-cmd" data-copy-label="Copy webhook App example">export default app({
   manifest: { read: { channels: ["#ops"] }, actions: ["post"] },
 
   async onWebhook(hook, ctx) {
     const { channel, text } = hook.json&lt;{ channel: string; text: string }&gt;();
     await ctx.post(channel, text);
   },
-});</code>
+});</code></div>
               <p>
                 Turn the webhook on with <code>--webhook</code>, or with
                 <code>{ "webhook": { "bind": "127.0.0.1:8787" } }</code> in <code>config.json</code>. The first
@@ -774,10 +784,12 @@ xcrun notarytool submit dist/hello-bot-macos.zip --wait \
                 rotate-secret --installation &lt;id&gt;</code> makes a new one, used after a restart. The id is the
                 first column of <code>./hello-bot status</code>.
               </p>
-              <code class="doc-cmd">curl -sS -X POST "http://127.0.0.1:8787/hooks/&lt;installation id&gt;" \
+              <div class="install-block install-block--multi"><code class="install-cmd" data-copy-label="Copy webhook curl command">curl -sS -X POST "http://127.0.0.1:8787/hooks/<span class="cmd-ph">&lt;installation id&gt;</span>" \
   -H "Authorization: Bearer $SECRET" \
   -H "Content-Type: application/json" \
-  -d '{"channel": "ops", "text": "disk 91% on db-1"}'</code>
+  -d '{"channel": "ops", "text": "disk 91% on db-1"}'</code></div>
+              <span class="cmd-note">Replace <code>&lt;installation id&gt;</code> with the bot's id from
+                <code>./hello-bot status</code>, and set <code>SECRET</code> to its webhook secret.</span>
               <ul>
                 <li><strong>Authenticate</strong> with <code>Authorization: Bearer &lt;secret&gt;</code>, or
                   <code>X-Pollis-Signature: sha256=&lt;hex HMAC-SHA256 of the raw body, keyed with the
@@ -956,6 +968,7 @@ xcrun notarytool submit dist/hello-bot-macos.zip --wait \
   </footer>
 
   <script src="script.js"></script>
+  <script src="copy.js"></script>
   <script>
     document.getElementById("year-copyright").textContent =
       "© " + new Date().getFullYear() + " Pollis. All rights reserved.";
