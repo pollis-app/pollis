@@ -19249,7 +19249,7 @@
         "CLAUDE.md:3"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19271,7 +19271,7 @@
         "pollis-core/src/commands/r2.rs:849"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19291,7 +19291,7 @@
       ],
       "status": "unverifiable",
       "note": "Claims about third-party products.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19310,7 +19310,7 @@
         "pollis-schema/migrations/000000_baseline.sql:98"
       ],
       "status": "verified",
-      "verified_sha": "fbaae5847f318425a2e87a1ed5030fb58e4e8b9f",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19332,7 +19332,7 @@
         "pollis-core/src/keystore.rs:1786"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19352,7 +19352,7 @@
         "pollis-core/src/commands/voice_e2ee.rs:239"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19373,7 +19373,7 @@
       ],
       "status": "verified",
       "note": "Rate-limit map is in memory and keyed by HMAC, never the IP (ratelimit.rs header). 'Not logged' across the DS and the front-door Worker is an ops property; spot-checked only.",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19393,7 +19393,7 @@
         "pollis-core/src/commands/livekit_identity.rs:3"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19414,7 +19414,7 @@
         "pollis-core/src/commands/mls/ds_client.rs:68"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19422,20 +19422,23 @@
       "doc": "website/faq.html",
       "locator": {
         "heading": "Does the length of my messages give anything away?",
-        "quote": "Redactions, read receipts and thread replies are padded the same way."
+        "quote": "Edits, redactions, read receipts and thread replies are padded the same way. Attachments are not padded"
       },
-      "claim": "Text, redactions, receipts and thread replies are padded; attachments are not (16-byte tag per 4 MiB chunk).",
+      "claim": "Text, edits, redactions, receipts and thread replies are padded; attachments are not (16-byte tag per 4 MiB chunk).",
       "kind": "security",
       "anchors": [
-        "pollis-core/src/commands/messages/framing.rs"
+        "pollis-core/src/commands/messages/framing.rs",
+        "pollis-core/src/commands/messages/edit_delete.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/messages/framing.rs:20",
-        "pollis-core/src/commands/messages/framing.rs:182"
+        "pollis-core/src/commands/messages/framing.rs:133",
+        "pollis-core/src/commands/messages/edit_delete.rs:287",
+        "pollis-core/src/commands/messages/edit_delete.rs:360",
+        "pollis-core/src/commands/messages/receipts.rs:608"
       ],
       "fact": "message-padding-floor-bytes",
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19457,7 +19460,7 @@
       ],
       "status": "verified",
       "note": "Mention/DM-created/call payloads to your own inbox do carry the stamped sender (broker.rs:468-476); the new-message ping and push do not.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19476,7 +19479,7 @@
         "pollis-schema/migrations/000008_message_envelope_sealed_sender.sql:1"
       ],
       "status": "verified",
-      "verified_sha": "7f81cfe28409ebac2d2e21cef8c215f05c2b7c62",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19484,21 +19487,25 @@
       "doc": "website/faq.html",
       "locator": {
         "heading": "What happens if someone's cryptographic key changes?",
-        "quote": "On mobile, a notice appears in your DM with them when their key changes, and you compare and verify safety numbers from"
+        "quote": "On mobile, you compare and verify safety numbers from the notice or the conversation's info screen."
       },
-      "claim": "On mobile, a notice appears in your DM with them when their key changes, and you compare and verify safety numbers from the notice or the person's profile.",
+      "claim": "On mobile, safety numbers are compared and verified from the key-change notice or the conversation info screen (DM info / conversation info).",
       "kind": "behaviour",
       "anchors": [
         "mobile/app/chat/[id].tsx",
         "mobile/components/chat/KeyChangeNoticeRow.tsx",
-        "mobile/app/dm/safety.tsx"
+        "mobile/app/dm/safety.tsx",
+        "mobile/app/dm/info.tsx",
+        "mobile/app/conversation/info.tsx",
+        "mobile/components/direct/SafetyNumberRows.tsx"
       ],
       "evidence": [
-        "mobile/app/chat/[id].tsx:682",
-        "mobile/components/chat/KeyChangeNoticeRow.tsx:6"
+        "mobile/components/chat/KeyChangeNoticeRow.tsx:30",
+        "mobile/app/dm/info.tsx:118",
+        "mobile/app/conversation/info.tsx:199"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19506,21 +19513,27 @@
       "doc": "website/faq.html",
       "locator": {
         "heading": "What happens if someone's cryptographic key changes?",
-        "quote": "and a KeyChangeNoticeRow in the DM timeline (persisted in the local key_change_notice table); mobile shows the same notice row in DMs, a"
+        "quote": "and a KeyChangeNoticeRow in the DM timeline (persisted in the local key_change_notice table); mobile shows the same notice row in DMs, a verified shield in the DM header, and the safety number and verify action on the conversation's info screen."
       },
-      "claim": "and a KeyChangeNoticeRow in the DM timeline (persisted in the local key_change_notice table); mobile shows the same notice row in DMs, a verified shield in the DM header, and the safety number and verify action on the user profile.",
+      "claim": "and a KeyChangeNoticeRow in the DM timeline (persisted in the local key_change_notice table); mobile shows the same notice row in DMs, a verified shield in the DM header, and the safety number and verify action on the conversation's info screen.",
       "kind": "behaviour",
       "anchors": [
         "frontend/src/components/Message/KeyChangeNoticeRow.tsx",
         "mobile/components/chat/KeyChangeNoticeRow.tsx",
-        "frontend/src/pages/Members.tsx"
+        "frontend/src/pages/Members.tsx",
+        "frontend/src/components/Layout/Sidebar.tsx",
+        "mobile/app/chat/[id].tsx",
+        "mobile/components/direct/SafetyNumberRows.tsx"
       ],
       "evidence": [
         "frontend/src/components/Message/KeyChangeNoticeRow.tsx:17",
-        "mobile/app/chat/[id].tsx:682"
+        "frontend/src/components/Layout/Sidebar.tsx:287",
+        "frontend/src/pages/Members.tsx:74",
+        "mobile/app/chat/[id].tsx:1149",
+        "mobile/app/conversation/info.tsx:199"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19541,7 +19554,7 @@
       ],
       "fact": "safety-number-iterations",
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19564,7 +19577,7 @@
         "CLAUDE.md:34"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19585,14 +19598,14 @@
         "docs/history-transfer-design.md:1"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-faq-17",
       "doc": "website/faq.html",
       "locator": {
-        "heading": "Which platforms are supported?",
+        "heading": "Which platforms are supported? Is there an iOS or Android app?",
         "quote": "macOS (Apple Silicon), Windows x64, Linux (.deb, .rpm, .AppImage, AUR)."
       },
       "claim": "Desktop targets aarch64-apple-darwin, x86_64 Windows/Linux; Android APK per ABI arm64-v8a/armeabi-v7a/x86_64; terminal client on Linux, macOS (Apple Silicon), Windows.",
@@ -19608,28 +19621,30 @@
         ".github/workflows/cli-release.yml:221"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-faq-18",
       "doc": "website/faq.html",
       "locator": {
-        "heading": "Is there an iOS or Android app?",
-        "quote": "Its over-the-air JavaScript updates are logged in the binary transparency log before they go live; the store and sideload app binaries are signed but are not in the log."
+        "heading": "How do I know the app I downloaded hasn't been tampered with?",
+        "quote": "Mobile: over-the-air JavaScript updates are logged in the binary transparency log before they go live"
       },
-      "claim": "Its over-the-air JavaScript updates are logged in the binary transparency log before they go live; the store and sideload app binaries themselves are not logged yet.",
+      "claim": "Mobile OTA JS bundles are appended to the binaries transparency log before they go live; store builds are Apple/Google signed and the sideload APK certificate is pinned on /android.",
       "kind": "process",
       "anchors": [
         ".github/workflows/mobile-ota-release.yml",
-        ".github/workflows/mobile-apk-release.yml"
+        ".github/workflows/mobile-apk-release.yml",
+        "mobile/store/android-sideload-cert.sha256"
       ],
       "evidence": [
         ".github/workflows/mobile-ota-release.yml:20",
-        ".github/workflows/mobile-ota-release.yml:392"
+        ".github/workflows/mobile-ota-release.yml:453",
+        "website/android.html:86"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19651,7 +19666,7 @@
         "LICENSE.md:70"
       ],
       "status": "verified",
-      "verified_sha": "58e38e7bc2128724817e82b9389e811da1bc871f",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19674,7 +19689,7 @@
         "docs/signing-key-compromise-runbook.md:15"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19694,7 +19709,7 @@
         "scripts/attest-binaries.sh:186"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19713,7 +19728,7 @@
         ".github/workflows/desktop-release.yml:1369"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19734,7 +19749,7 @@
         ".github/workflows/desktop-release.yml:1727"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19754,7 +19769,7 @@
       ],
       "status": "verified",
       "note": "Protocol property of RFC 9420 (TreeKEM), not Pollis code.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19775,7 +19790,7 @@
       ],
       "fact": "mls-signature-ml-dsa-parameter",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19795,7 +19810,7 @@
         "src-tauri/src/lib.rs:591"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19818,7 +19833,7 @@
         "pollis-core/src/commands/dm.rs:54"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19838,7 +19853,7 @@
         "pollis-core/src/commands/ds_reads.rs:105"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19858,7 +19873,7 @@
         "pollis-core/src/commands/ds_reads.rs:105"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19880,7 +19895,7 @@
       ],
       "fact": "attachment-chunk-mib",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19900,7 +19915,7 @@
       ],
       "status": "unverifiable",
       "note": "A process record (#1091/#1102/#1113, #1161); not checkable against code.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19923,7 +19938,7 @@
         ".github/workflows/desktop-release.yml:1055"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19943,7 +19958,7 @@
         "pollis-core/src/commands/shared_files.rs:49"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19963,7 +19978,7 @@
         "pollis-core/src/commands/r2.rs:919"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -19984,7 +19999,285 @@
         "pollis-delivery/src/messages.rs:1818"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-38",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "Is it free?",
+        "quote": "The apps and the Pollis service are free to use."
+      },
+      "claim": "The hosted service and official apps cost nothing; running Pollis is free for people and informal groups, licensed for organizations.",
+      "kind": "process",
+      "anchors": [
+        "website/terms.html",
+        "LICENSE.md"
+      ],
+      "evidence": [
+        "website/terms.html:62",
+        "LICENSE.md:5"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-39",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "Is it safe against future quantum computers?",
+        "quote": "Every group and DM now uses a key exchange that combines a classic method with a post-quantum one"
+      },
+      "claim": "Every MLS group runs the hybrid X-Wing (X25519 + ML-KEM-768) / ML-DSA-44 suite; identity, device and log signatures are ML-DSA-44; TLS offers X25519MLKEM768 first.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/mls/provider.rs",
+        "pollis-tls/src/lib.rs",
+        "pollis-core/src/mldsa.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/mls/provider.rs:130",
+        "pollis-tls/src/lib.rs:178",
+        "docs/security-whitepaper.md:78"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-40",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "Is it safe against future quantum computers?",
+        "quote": "Every MLS group runs MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44"
+      },
+      "claim": "The one live MLS suite is 0x0052 (X-Wing, ChaCha20-Poly1305, SHA-384, ML-DSA-44); traffic sealed before a group's migration stays classic.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/mls/provider.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/mls/provider.rs:130",
+        "docs/security-whitepaper.md:353"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-41",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "Is it safe against future quantum computers?",
+        "quote": "Handing the account key to a new device, and device-to-device history transfer, use hybrid X25519 + ML-KEM-768."
+      },
+      "claim": "Enrollment key handover and history transfer are hybrid X25519 + ML-KEM-768; every client TLS connection offers X25519MLKEM768 first.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/seed_handover.rs",
+        "pollis-core/src/commands/history_transfer/crypto.rs",
+        "pollis-tls/src/lib.rs"
+      ],
+      "evidence": [
+        "pollis-tls/src/lib.rs:182",
+        "docs/security-whitepaper.md:268",
+        "docs/security-whitepaper.md:486"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-42",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "Does the server record who sent a message?",
+        "quote": "The server does see which account is sending at the moment a message goes out, because every request is signed by your device."
+      },
+      "claim": "The DS authenticates the sender of each send (signed X-Pollis-User/Device headers) but stores no sender on the envelope.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/mls/ds_client.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/mls/ds_client.rs:1"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-43",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "Do notifications leak who's messaging me?",
+        "quote": "Phone notifications go through Apple or Google carrying at most a generic \"New message\" and a random code"
+      },
+      "claim": "Pushes carry at most a fixed title/body and an opaque per-notification handle; no sender, conversation or content.",
+      "kind": "security",
+      "anchors": [
+        "pollis-delivery/src/push.rs"
+      ],
+      "evidence": [
+        "pollis-delivery/src/push.rs:1029",
+        "pollis-delivery/src/push.rs:1074"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-44",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "Do notifications leak who's messaging me?",
+        "quote": "Expo, Apple and Google see the device token, the time and the handle. Desktop registers no push token."
+      },
+      "claim": "Push providers see token, time and an unlinkable handle; the handle is resolved over a signed DS request.",
+      "kind": "security",
+      "anchors": [
+        "pollis-delivery/src/push.rs"
+      ],
+      "evidence": [
+        "pollis-delivery/src/push.rs:1074",
+        "docs/security-whitepaper.md:91"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-45",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "Which platforms are supported? Is there an iOS or Android app?",
+        "quote": "Android: Google Play, or the signed APK from pollis.com/android if you don't use Play."
+      },
+      "claim": "Mobile ships on the App Store (iPhone and iPad), Google Play and as a signed sideload APK; desktop on Mac/Windows/Linux incl. AUR; terminal client on all three.",
+      "kind": "behaviour",
+      "anchors": [
+        ".github/workflows/mobile-apk-release.yml",
+        ".github/workflows/desktop-release.yml",
+        ".github/workflows/cli-release.yml",
+        "mobile/package.json"
+      ],
+      "evidence": [
+        "website/index.html:124",
+        "website/index.html:135",
+        "website/index.html:152",
+        "website/index.html:214"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-46",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "What happens if someone's cryptographic key changes?",
+        "quote": "A key change clears it everywhere until you verify them again."
+      },
+      "claim": "A re-pinned key clears contact_verification.verified for that peer; desktop shields sit in the DM list and the group member list.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-core/src/commands/safety.rs",
+        "frontend/src/components/Layout/Sidebar.tsx",
+        "frontend/src/pages/Members.tsx"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/safety.rs:308",
+        "frontend/src/components/Layout/Sidebar.tsx:287",
+        "frontend/src/pages/Members.tsx:74"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-47",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "How do I know the app I downloaded hasn't been tampered with?",
+        "quote": "Pollis publishes a fingerprint of every desktop release to a public, tamper-evident log."
+      },
+      "claim": "Desktop release artifacts are logged in the binaries transparency log at release time; pollis-verify and the in-app button check inclusion.",
+      "kind": "process",
+      "anchors": [
+        ".github/workflows/desktop-release.yml",
+        "scripts/attest-binaries.sh",
+        "frontend/src/components/Security/BuildVerifyLine.tsx"
+      ],
+      "evidence": [
+        ".github/workflows/desktop-release.yml:242",
+        "frontend/src/pages/SecurityPage.tsx:334"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-48",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "How do I know the app I downloaded hasn't been tampered with?",
+        "quote": "the Android APK from our site is signed with a key whose fingerprint is published on pollis.com/android"
+      },
+      "claim": "The sideload APK's signing-certificate SHA-256 is published on /android and pinned in the repo.",
+      "kind": "process",
+      "anchors": [
+        ".github/workflows/mobile-apk-release.yml",
+        "mobile/store/android-sideload-cert.sha256"
+      ],
+      "evidence": [
+        "website/android.html:86"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-49",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "Can a group have bots, like alerts from our monitoring?",
+        "quote": "A bot is a member of one group that runs on a machine one of the group's admins controls, never on Pollis's servers."
+      },
+      "claim": "A bot is a user scoped to one group whose hosts are its devices running pollis-bot; alerts arrive on a local webhook.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-delivery/src/bots.rs",
+        "pollis-core/src/commands/bots/mod.rs",
+        "pollis-bot/src/webhook.rs"
+      ],
+      "evidence": [
+        "pollis-delivery/src/bots.rs:1",
+        "pollis-core/src/commands/bots/mod.rs:1",
+        "pollis-bot/src/webhook.rs:114"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-50",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "Do you store my email address?",
+        "quote": "Yes, we need it to send you sign-in codes. No phone number required."
+      },
+      "claim": "Email OTP is the sign-in primitive; no phone number is collected.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-delivery/src/otp.rs"
+      ],
+      "evidence": [
+        "pollis-delivery/src/otp.rs:1"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {

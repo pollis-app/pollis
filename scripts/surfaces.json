@@ -795,7 +795,7 @@
     },
     "website/faq": {
       "kind": "website-page",
-      "about": "FAQ",
+      "about": "FAQ: short answers in Plain and Dev modes, grouped by topic (about, privacy, devices, verification, using Pollis), one anchor per question",
       "source": "website/faq.html",
       "url": "https://pollis.com/faq.html",
       "checked_by": [
