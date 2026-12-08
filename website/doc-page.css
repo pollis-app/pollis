@@ -124,6 +124,11 @@
   margin-bottom: 0;
 }
 
+/* A card's primary button, with room before the note under it. */
+.doc-cta {
+  margin-bottom: 1rem;
+}
+
 /* ── Tables ───────────────────────────────────────────────────── */
 /* Wide tables scroll inside their own wrapper — the page body must never
    scroll sideways on a phone. */
