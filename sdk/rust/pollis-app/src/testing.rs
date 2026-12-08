@@ -332,12 +332,35 @@ pub enum Action {
     React { channel: String, message: String, emoji: String },
     EditOwn { channel: String, message: String, text: String },
     DeleteOwn { channel: String, message: String },
-    /// `ctx.forward`.
-    Forward { channel: String, text: String, origin: crate::Origin },
-    /// `ctx.edit_forwarded`.
-    EditForwarded { channel: String, source_message_id: String, text: String },
+    /// `ctx.forward`, or `ctx.forward_with_files` with its `files`.
+    Forward {
+        channel: String,
+        text: String,
+        origin: crate::Origin,
+        #[serde(default)]
+        files: Vec<ForwardedFile>,
+    },
+    /// `ctx.edit_forwarded`, or `ctx.edit_forwarded_keeping` with `keep`.
+    EditForwarded {
+        channel: String,
+        source_message_id: String,
+        text: String,
+        #[serde(default)]
+        keep: Option<Vec<crate::KeptFile>>,
+    },
     /// `ctx.delete_forwarded`.
     DeleteForwarded { channel: String, source_message_id: String },
+}
+
+/// A file a `forward` carries: its name, type, size and the SHA-256 of its
+/// bytes (hex).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForwardedFile {
+    pub name: String,
+    pub mime_type: String,
+    pub size: u64,
+    pub sha256: String,
 }
 
 /// A `forward` the App queued.
@@ -346,6 +369,8 @@ pub struct Forward {
     pub channel: String,
     pub text: String,
     pub origin: crate::Origin,
+    /// The files it attaches (often none).
+    pub files: Vec<ForwardedFile>,
 }
 
 /// Why a job failed.
@@ -449,10 +474,11 @@ impl From<WireResult> for JobResult {
                     text: text.clone(),
                 }),
                 Action::React { emoji, .. } => reactions.push(emoji.clone()),
-                Action::Forward { channel, text, origin } => forwards.push(Forward {
+                Action::Forward { channel, text, origin, files } => forwards.push(Forward {
                     channel: channel.clone(),
                     text: text.clone(),
                     origin: origin.clone(),
+                    files: files.clone(),
                 }),
                 Action::EditOwn { .. }
                 | Action::DeleteOwn { .. }

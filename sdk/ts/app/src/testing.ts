@@ -56,7 +56,7 @@ export interface Grants {
 export interface JobOptions {
   /** State before the job, by key. */
   state?: Record<string, string | Uint8Array>;
-  /** Answers for `ctx.fetch`. A request with no fixture fails, as an unreachable host would. */
+  /** Answers for `ctx.fetch` and `ctx.fetchFile`. A request with no fixture fails, as an unreachable host would. */
   http?: HttpFixture[];
   /** History `ctx.messages()` can return (still limited to what is granted). */
   messages?: MessageInput[];
@@ -96,9 +96,17 @@ export type Action =
   | { type: "react"; channel: string; message: string; emoji: string }
   | { type: "editOwn"; channel: string; message: string; text: string }
   | { type: "deleteOwn"; channel: string; message: string }
-  | { type: "forward"; channel: string; text: string; origin: Origin }
-  | { type: "editForwarded"; channel: string; sourceMessageId: string; text: string }
+  | { type: "forward"; channel: string; text: string; origin: Origin; files?: ForwardedFile[] }
+  | { type: "editForwarded"; channel: string; sourceMessageId: string; text: string; keep?: { name: string; size: number }[] }
   | { type: "deleteForwarded"; channel: string; sourceMessageId: string };
+
+/** A file a `forward` carries: its name, type, size and the SHA-256 of its bytes (hex). */
+export interface ForwardedFile {
+  name: string;
+  mimeType: string;
+  size: number;
+  sha256: string;
+}
 
 /** What one handler run produced. */
 export interface JobResult {
@@ -114,8 +122,8 @@ export interface JobResult {
   posts: { channel: string; text: string }[];
   /** Emoji of `react` actions. */
   reactions: string[];
-  /** `forward` actions (`ctx.forward`). */
-  forwards: { channel: string; text: string; origin: Origin }[];
+  /** `forward` actions (`ctx.forward`), each with the files it attaches (often none). */
+  forwards: { channel: string; text: string; origin: Origin; files: ForwardedFile[] }[];
   /** State written by the job, as text (`null`: deleted). */
   state: Record<string, string | null>;
   /** Every `ctx.log` line and console output. */
@@ -388,7 +396,9 @@ function toResult(wire: WireResult): JobResult {
     replies: actions.flatMap((a) => (a.type === "reply" ? [a.text] : [])),
     posts: actions.flatMap((a) => (a.type === "post" ? [{ channel: a.channel, text: a.text }] : [])),
     reactions: actions.flatMap((a) => (a.type === "react" ? [a.emoji] : [])),
-    forwards: actions.flatMap((a) => (a.type === "forward" ? [{ channel: a.channel, text: a.text, origin: a.origin }] : [])),
+    forwards: actions.flatMap((a) =>
+      a.type === "forward" ? [{ channel: a.channel, text: a.text, origin: a.origin, files: a.files ?? [] }] : [],
+    ),
     state: Object.fromEntries(
       wire.stateWrites.map((w) => [w.key, w.value === null ? null : decoder.decode(Uint8Array.from(w.value))]),
     ),
