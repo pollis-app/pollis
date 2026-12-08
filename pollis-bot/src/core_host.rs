@@ -332,12 +332,7 @@ async fn send_forward_with_files(
     let mut failed = None;
     for file in files {
         let content_type = if file.mime_type.is_empty() {
-            let ext = Path::new(&file.name)
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("")
-                .to_ascii_lowercase();
-            pollis_core::commands::r2::content_type_for_ext(&ext).to_string()
+            pollis_core::commands::r2::content_type_for_name(&file.name).to_string()
         } else {
             file.mime_type
         };

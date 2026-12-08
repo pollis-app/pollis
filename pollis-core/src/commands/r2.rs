@@ -249,6 +249,17 @@ pub fn content_type_for_ext(ext: &str) -> &'static str {
     }
 }
 
+/// The Content-Type a file is sent as when nothing else says: by its name's
+/// extension, any case ([`content_type_for_ext`]).
+pub fn content_type_for_name(name: &str) -> &'static str {
+    let ext = Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    content_type_for_ext(&ext)
+}
+
 /// Locate the encrypted cache file for a hash, with its inner extension.
 pub fn find_cached_file(content_hash: &str) -> Option<(PathBuf, String)> {
     let dir = media_cache_dir().ok()?;
