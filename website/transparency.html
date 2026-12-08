@@ -383,7 +383,7 @@
           publisher has stopped, or entries are being withheld. Polling the served log cannot tell them apart.
         </p>
         <p>The publisher's run history separates them, and anyone can read it without credentials:</p>
-        <code class="doc-cmd">gh run list --repo pollis-app/pollis --workflow=transparency-publish.yml --limit 5 --json conclusion,createdAt,url</code>
+        <div class="install-block"><code class="install-cmd" data-copy-label="Copy publish history command">gh run list --repo pollis-app/pollis --workflow=transparency-publish.yml --limit 5 --json conclusion,createdAt,url</code></div>
         <p><strong>How to read a stall:</strong></p>
         <ul>
           <li>A stalled publisher says nothing about honesty. The supported claim is "the log is not currently
@@ -443,6 +443,7 @@
   </footer>
 
   <script src="script.js"></script>
+  <script src="copy.js"></script>
   <script type="module" src="transparency.js"></script>
   <script>
     document.getElementById("year-copyright").textContent =
