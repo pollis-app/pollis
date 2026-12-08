@@ -275,6 +275,15 @@
       color: var(--c-text);
     }
 
+    /* One-sentence takeaway that opens each topic. */
+    .ln-prose .ln-takeaway {
+      font-size: 1.125rem;
+      font-weight: 600;
+      line-height: 1.6;
+      color: var(--c-text);
+      margin-bottom: 1.25rem;
+    }
+
     .ln-prose code {
       font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
       color: var(--c-accent);
@@ -968,15 +977,6 @@
           </ul>
         </div>
 
-        <div class="ln-toc-track">
-          <div class="ln-toc-head">
-            <span class="ln-track">In context</span>
-            <span class="ln-toc-desc">How Pollis sits next to apps you already use</span>
-          </div>
-          <ul class="ln-toc-list">
-          </ul>
-        </div>
-
         <p class="ln-toc-total">About an hour cover to cover. Each track stands on its own.</p>
       </div>
 
@@ -986,6 +986,7 @@
         <h2>The problem with most messaging apps</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">Most messaging apps keep a readable copy of your messages on their servers; Pollis is built so that its servers never have one.</p>
           <p>On Discord, Slack, or Telegram's default
             chats, your message goes from your phone to the company's servers, is stored there, and
             is then delivered. In that middle step the company holds a readable copy of what you
@@ -1078,6 +1079,7 @@
         <h2>Who can see what</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">Our servers carry your messages sealed and never hold the keys that open them, but they do see who is talking, when, and how much.</p>
           <p>On most messaging apps, your privacy rests on a company keeping a promise. A company can be hacked, bought, or handed a court order regardless of what it promised. Pollis is built so that we are unable to read your messages, rather than merely choosing not to. Here is who can see what.</p>
           <p><strong>Your device sees everything.</strong> You type and read there, so that is the only place messages are decrypted. Someone who gets into your unlocked device can read what is on it; no cryptography prevents that.</p>
           <p><strong>Our servers see the envelope, not the letter.</strong> They carry sealed messages they cannot open, because only your devices hold the keys that open them. They do see delivery information: that an account sent something, roughly when, roughly how big, and to which conversation. Our servers also hold your account details (email, username, display name and profile picture, including any per-group alias), the names of groups, channels and channel categories, who is in them, and emoji reactions. Under a court order, that is what a server can produce. Your messages, calls, and keys never exist on our side in readable form.</p>
@@ -1154,6 +1156,7 @@ A readable message, then a sealed one, then the delivery details on the outside 
         <h2>Keys, encryption, signatures, and hashes</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">Four ideas, keys, encryption, signatures and hashes, are all you need for the rest of this page.</p>
           <p><strong>Encryption</strong> is what removes the readable copy. It scrambles a message
             so that only someone with the right key can turn it back into text (see
             <a href="https://en.wikipedia.org/wiki/Encryption" target="_blank"
@@ -1216,7 +1219,9 @@ A readable message, then a sealed one, then the delivery details on the outside 
               rel="noopener noreferrer">ML-KEM-768</a>, a key exchange designed to resist quantum
             computers. The two are combined by a construction called X-Wing, so an attacker has to
             break both. Large quantum computers do not exist yet, but someone can record traffic
-            today and wait. For the same reason, Pollis signs with
+            today and wait. The apps' connections to our servers offer the same hybrid
+            (X25519 with ML-KEM-768) for TLS underneath, but that is an extra outer layer; your
+            messages are sealed by MLS whatever the connection uses. Looking just as far ahead, Pollis signs with
             <a href="https://en.wikipedia.org/wiki/Dilithium_(cryptography)" target="_blank"
               rel="noopener noreferrer">ML-DSA-44</a> rather than
             <a href="https://en.wikipedia.org/wiki/EdDSA" target="_blank"
@@ -1342,6 +1347,7 @@ Four short scenes, no formulas: the size of a key, a lock with no "almost", the 
         <h2>Group chats, made efficient</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">MLS keeps a whole group encrypted under one tree of keys, so a change in who is in it costs a few small updates instead of one per member.</p>
           <p>The obvious way to encrypt for a group is to encrypt each message separately for every member: four copies for five people, ninety-nine for a hundred. That gets slow and expensive, and when someone leaves, everyone needs fresh keys from everyone else.</p>
           <p>Pollis uses MLS, Messaging Layer Security (<a href="https://www.rfc-editor.org/rfc/rfc9420.html" target="_blank" rel="noopener noreferrer">RFC 9420</a>), which arranges the group as a tree. Every member is a box along the bottom. Boxes pair up into boxes above them, up to a single box at the top. Each box holds a key, and you know the keys on the line from your box to the top. The top key is shared by everyone and protects the group's messages.</p>
           <p>When something changes, whoever makes the change sends one small update along their line, and each part of the group derives the piece it needs from what it already knows. The cost drops from one message per member to about the height of the tree: roughly seven steps for a hundred people, about ten for a thousand.</p>
@@ -1431,17 +1437,18 @@ The copy-per-person approach piling up, then the tree being built, then one smal
         <h2>Joining, leaving, and your history</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">You can read a group from the moment you join, never before, and a new device starts empty unless you copy history from another of your devices.</p>
           <p>To add you to a group, someone has to lock the group's current keys so only you can open them, even while you are offline. So every Pollis device publishes small lockboxes in advance, called key packages: anyone can drop something in, only that device can open it. When someone adds you, they seal the group's current state into one and send you a welcome. You open it with your private key, and you are in.</p>
           <p>The welcome carries the keys as they are now, not the keys from before you joined. It cannot, because MLS is designed so that new keys reveal nothing about old ones; that is the same property that makes removal work. So <strong>you cannot read messages sent to a group before you joined.</strong> The app is not hiding them; the keys do not exist on your device. Every app built on this standard behaves the same way.</p>
           <p><strong>Leaving.</strong> When a member is removed, everyone else moves to fresh keys and the removed device cannot read anything new. What it already saw stays on it. Removal is enforced by the keys, not by a server setting you have to trust.</p>
           <p><strong>Your own devices work the same way.</strong> Your phone and laptop are separate members of each group, with their own keys. Their group keys are never copied between them, since a key in transit can be stolen. The one key that does travel is your account key, once, sealed end to end, when you link a new device. Adding your laptop is like adding a person.</p>
-          <p>That leads to the sharp edge: <strong>a new device starts empty. There is no history backup on our servers.</strong> Your old messages live on your own devices and nowhere else. Our servers only ever held sealed envelopes, and we do not make a backup. If you still have an old device, you can copy your history from it to the new one, directly and sealed end to end, after approving on the old device with your PIN.</p>
+          <p>That leads to the sharp edge: <strong>a new device starts empty. There is no history backup on our servers.</strong> Your old messages live on your own devices and nowhere else. Our servers only ever held sealed envelopes, and we do not make a backup. If you still have an old device, you can copy your history from it to the new one, directly and sealed end to end, once you approve it on the old device.</p>
           <p>The usual backup design stores your history on the server behind a PIN or passphrase. That puts a copy of your conversations on our infrastructure, guarded by something short and guessable, which is what Pollis exists to avoid. If you want your history on a new device, keep the old one.</p>
         </div>
 
         <div class="ln-limit">
           <div class="ln-limit-label">What we promise, and what we do not</div>
-          <p>Three kinds of loss are expected. Two come from the cryptography: messages sent before you joined, and a new device starting empty. The third is a policy choice: <strong>if one of your devices goes quiet for more than a year</strong>, messages still waiting to be delivered <em>only</em> to that device may be deleted before it comes back. Your other devices keep what they already received.</p>
+          <p>Three kinds of loss are expected. Two come from the cryptography: messages sent before you joined (if you were removed and later added back, that includes anything sent to you before the removal that your devices had not yet fetched), and a new device starting empty. The third is a policy choice: <strong>if one of your devices goes quiet for more than a year</strong>, messages still waiting to be delivered <em>only</em> to that device may be deleted before it comes back. Your other devices keep what they already received.</p>
           <p>That clock runs on when your device last checked in, not on the message's age. A device you still use keeps its pending mail however old it is, and opening the app again resets the clock. We set the window at twelve months rather than anything shorter, because a phone left in a drawer through a long trip, an illness, or parental leave should not cost you messages. Without some limit, mail waiting on devices that never return would pile up forever.</p>
           <p>Everything else should work: delivery to every current member, going offline and back, reconnecting, accepting a message request. A message lost for any other reason is a bug.</p>
         </div>
@@ -1516,9 +1523,10 @@ Lockboxes left in advance, a welcome that carries only today's keys, earlier mes
         <h2>A stolen key is a window, not a door</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">A stolen key opens no earlier messages, and once the thief no longer has your device it stops working at the group's next key change.</p>
           <p>Suppose someone copies a key off your device today. What do they get, looking backward in time and forward?</p>
           <p><strong>The past: forward secrecy.</strong> Nothing. Each new key is derived from the previous one by a one-way step that cannot be reversed, and used keys are deleted. A key stolen today opens today's messages; the material for yesterday's no longer exists. (To handle messages that arrive out of order, the protocol briefly keeps a small, bounded set of recent message keys, so the boundary is that window rather than a hard line.)</p>
-          <p>Forward secrecy protects <em>recorded network traffic</em>, not your device. Your messages are stored decrypted in a local database so the app can show them instantly, and that database is protected by a key in your operating system's keystore. Someone inside your unlocked device can read your history directly. What forward secrecy guarantees is that traffic recorded months ago stays sealed, even with a key stolen today. Shared files are sealed with a key that travels inside the message itself, so anyone who can read the message can open its file for as long as they keep it (<a href="#attachments">see Topic 6</a>).</p>
+          <p>Forward secrecy protects <em>recorded network traffic</em>, not your device. Your messages are stored decrypted inside an encrypted local database so the app can show them instantly, and that database's key is kept in your device's keystore. Someone inside your unlocked device can read your history directly. What forward secrecy guarantees is that traffic recorded months ago stays sealed, even with a key stolen today. Shared files are sealed with a key that travels inside the message itself, so anyone who can read the message can open its file for as long as they keep it (see <a href="#attachments">Photos and files</a>).</p>
           <p><strong>The future: post-compromise security.</strong> Normally a stolen key keeps working until you notice and start over. In MLS the group heals on its own. Ordinary updates, such as adding a member or a routine key refresh, replace keys along part of the tree. Once a member the attacker does not control makes an update, the stolen key stops working, without anyone having to notice the theft.</p>
           <p>This is the payoff of the tree from <a href="#mls-groups">Topic 3</a>: rekeying is cheap, so it happens often, and the window in which a stolen key is useful stays short. It does not open backward, and it closes on its own.</p>
         </div>
@@ -1597,6 +1605,7 @@ Time runs left to right: a one-way key chain, what an unlocked screen shows, a b
         <h2>Photos and files, encrypted before they leave</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">Files are encrypted on your device before they are uploaded, and each distinct file is stored once, however many times it is sent.</p>
           <p>Photos, voice clips, and PDFs follow the same rule as text: the operator never sees
             the contents. They take a slightly different path, though.</p>
           <p>Each distinct file is <strong>stored once</strong>, however many people send it and
@@ -1614,8 +1623,8 @@ Time runs left to right: a one-way key chain, what an unlocked screen shows, a b
             message, so MLS protects it along with the text (in your <strong>Vault</strong>, your
             account key does). Only people who can read the message can open the file. After
             decrypting, the app checks the hash, so nobody can quietly swap in different bytes.</p>
-          <p>Files sent before this change were sealed under a per-conversation key ring and still
-            open as before.</p>
+          <p>Files sent before Pollis began storing each file once were sealed under a
+            per-conversation key ring and still open as before.</p>
         </div>
 
         <dl class="ln-sees">
@@ -1664,10 +1673,11 @@ Time runs left to right: a one-way key chain, what an unlocked screen shows, a b
         <h2>Why search happens on your device</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">Search runs on your device, because our servers hold nothing they could search.</p>
           <p>Most chat apps search your messages on their servers. Pollis cannot: the server only
             holds ciphertext, so there is nothing for it to search. A server-side search box would
             prove the encryption did not work.</p>
-          <p>Search runs on your machine instead. Pollis keeps a full-text index inside the same
+          <p>Search runs on your device instead, in the desktop and mobile apps alike. Pollis keeps a full-text index inside the same
             encrypted local database that holds your decrypted messages, updates it as messages
             arrive, change, or are deleted, and queries it locally. What you searched for and what you
             found are never sent anywhere.</p>
@@ -1720,6 +1730,7 @@ Time runs left to right: a one-way key chain, what an unlocked screen shows, a b
         <h2>Making sure you have the right person's key</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">Safety numbers and a public key log let you confirm that the key your app uses really belongs to the person you meant.</p>
           <p>Encryption does not, on its own, tell you who is on the other end. When you first message someone, your app fetches their public key from our servers. If the wrong key were handed over, a message could be read in the middle while both sides still saw a padlock, because the encryption works perfectly on the wrong key. Every encrypted messenger has this gap. Pollis addresses it two ways.</p>
           <p><strong>Safety numbers.</strong> Your app combines your key and your contact's key into a 60-digit code, shown as twelve 5-digit blocks. You both compute the same code from the same pair of keys; different keys give different codes. Compare them over a channel an eavesdropper cannot touch (side by side, read aloud on a call, or by scanning a QR code) and a mismatch shows up immediately.</p>
           <p>That only helps if you compare, and most people never do. The second safeguard works even when nobody checks.</p>
@@ -1804,6 +1815,7 @@ A message read in the middle while both screens show a padlock, safety numbers m
         <h2>Losing a device, and getting back in</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">Your PIN unlocks one device and your Secret Key recovers your account; nobody, including us, can recover it for you.</p>
           <p>If no company can read your account, no company can open it for you either, including
             us. Recovery is built around two things only you hold.</p>
           <p><strong>Your PIN protects a device. Your Secret Key protects your account.</strong> The
@@ -1818,13 +1830,16 @@ A message read in the middle while both screens show a padlock, safety numbers m
             can open your account.</p>
           <p><strong>Adding a device.</strong> The easy path is approving it from a device you already
             have. The new device shows an eight-character code, you type it into the existing device,
-            and the two complete an X25519 key agreement (<a href="#vocabulary">Topic 2</a>) through
-            the server without revealing the key to it. The code is the human-checked part, so even a server that tampers with its own
+            and the two complete a hybrid X25519 + ML-KEM-768 key agreement (<a href="#vocabulary">Topic 2</a>)
+            through the server without revealing the key to it. The code is the human-checked part, so even a server that tampers with its own
             database cannot slip in a fake approval. The other path is your Secret Key, which needs no
             second device. Either way the new device joins your groups from today forward, without your old
             messages (<a href="#joining-leaving">Topic 4</a>), unless you copy them over from another of your
             devices: that copy goes device to device, sealed end to end, and you approve it on the device that has them.</p>
-          <p>With your Secret Key kept safe, losing a device just means signing in on a new one.</p>
+          <p>With your Secret Key kept safe, losing a device just means signing in on a new one. If a
+            device is lost or stolen, remove it from your account from any of your other devices;
+            <a href="device-security.html">Lost or stolen device</a> explains what that does and does not
+            protect.</p>
         </div>
 
         <div class="ln-limit">
@@ -1895,11 +1910,12 @@ A message read in the middle while both screens show a padlock, safety numbers m
         <h2>Merkle trees and append-only logs</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">A Merkle tree turns a whole list into one short fingerprint, so any change to the list shows.</p>
           <p>Suppose we publish a list, say every identity key we have ever issued, and promise only to add to it, never edit or delete. How could you confirm that without taking our word for it?</p>
           <p>Downloading the whole list every day and comparing does not scale, and it fails if you miss a day. The answer is a <strong>Merkle tree</strong>.</p>
           <p>Hash each entry in the list. Hash those hashes together in pairs, giving half as many. Repeat until a single hash is left.</p>
-          <p>That final hash is the <strong>root</strong>. When this page was written, the binaries log's root on our artifacts page was:</p>
-          <p><code class="ln-root">root: 37945cb2f61ee43782259a3893336b8ba8b8679d3af1612742deeec75e46cc0c</code></p>
+          <p>That final hash is the <strong>root</strong>. On 2026-12-08 the binaries log held 1,149 entries, and its root was:</p>
+          <p><code class="ln-root">root: 1c4c8e1ee290ed55847cb4fda6c136e142d0047c2dbb7fee74070e032b51861f</code></p>
           <p>The root depends on every entry. Change one character anywhere and that entry's hash changes, then its parent's, all the way up, and the root is completely different. Keeping the root the same after an edit would require two different inputs with the same hash, which is what hash functions are built to prevent.</p>
           <p>So the root fingerprints the whole list in sixty-four hex characters. Instead of downloading a list that grows forever, you compare one short root, and any claimed version of the list either matches it or does not.</p>
         </div>
@@ -1996,13 +2012,14 @@ Building the tree from the bottom up, then changing one entry and watching the r
         <h2>Proving an entry is really in the log</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">Small proofs show that an entry is in the log and that the log was only ever added to, under a signature checked against a key built into the apps.</p>
           <p>Given a root, two questions follow.</p>
           <p><strong>Is my entry in there?</strong> An inclusion proof answers this without the whole list. You get the hashes of the neighbours along the path from your entry to the root. Hash your entry, combine it with the first neighbour, hash again, and keep climbing. If you land on the published root, your entry is in the tree; if not, it is not.</p>
           <p>For a thousand entries that is about ten hashes; for a million, about twenty. Doubling the list adds one step, so proofs stay small as the log grows.</p>
           <p><strong>Is this the same list as before, only longer?</strong> A consistency proof answers this, and it is what makes "append-only" checkable. Given last week's root and today's, it is a small set of hashes showing last week's list sits unchanged inside today's, with new entries only at the end. If an old entry had been edited or removed, no such proof could exist.</p>
           <p><strong>Who says which root is the real one?</strong> We sign it. Each signed tree head covers the root, the number of entries, and a timestamp. The Pollis apps and the verifier carry the public half of the signing key built in. The scheme is <strong>ML-DSA-44</strong>, which is post-quantum, because a signature over history has to stay meaningful for as long as anyone might re-check the past.</p>
           <p>The key is built in, not downloaded, because a bad server could otherwise hand over its own key together with a self-consistent fake list, and everything would check out.</p>
-          <p>The key is 2,624 hex characters, built into every app and published on the <a href="artifacts.html">artifacts page</a>. An app with no pinned key reports that it <em>could not check</em> rather than trusting whatever the server sends. The current key is newly generated: the earlier key and its seed were retired, not re-encoded into the new format.</p>
+          <p>The key is 2,624 hex characters, built into every app and published on the <a href="artifacts.html">artifacts page</a>. An app with no pinned key reports that it <em>could not check</em> rather than trusting whatever the server sends.</p>
           <p class="learn-key-hex"><code>56ab128f3f10107382802e69d3de8659d0127c711feb9c849f5b213c6f2d0af3…</code></p>
           <p><strong>Could different people be shown different lists?</strong> This is called equivocation. A signed, append-only log could still show one list to auditors and a slightly different one to a single person, each internally consistent. Any two people who compare the signed heads they were shown will spot the difference, and because both heads are signed, the difference is proof of misbehaviour. Our publishing job checks what is actually being served for this.</p>
           <p>In sum: the root fingerprints the list, an inclusion proof puts your entry in it, a consistency proof shows it was not rewritten, the signature under a built-in key shows it is ours, and comparing heads catches two versions being served.</p>
@@ -2116,8 +2133,9 @@ Climbing an audit path, watching a made-up entry miss the root, a rewrite that c
         <h2>Pollis's three logs, and what each one protects</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">Three public logs record account keys, group changes and app releases, so tampering with any of them leaves permanent evidence.</p>
           <p>Three append-only logs, one signing key, one public site at <code>verify.pollis.com</code>. Each protects against a different problem.</p>
-          <p><strong>Log 1, account keys: the wrong key being used for you.</strong> Every identity key we list for an account goes in here, in order, with a version number. A swapped key would have to be published here, in a record your own device audits. Versions only move forward, so an older key cannot be slipped back in and history cannot be renumbered.</p>
+          <p><strong>Log 1, account keys: the wrong key being used for you.</strong> Every identity key we list for an account goes in here, in order, with a version number. A swapped key would have to be published here, in a record the desktop app checks against your own key and both apps check against the keys they hold for your contacts. Versions only move forward, so an older key cannot be slipped back in and history cannot be renumbered.</p>
           <p><strong>Log 2, commits: a group's history being rewritten.</strong> Every device must apply a group's updates in the same order, and that order is what a bad server might try to reorder or split. So every commit is logged, under one rule: each epoch of a conversation appears once, and two different commits can never claim the same epoch. The log refuses a split, and if one were recorded anyway, both entries would stay in the signed public log for anyone to find.</p>
           <p>This log never contains message <em>content</em>: each entry stores only the hash of a sealed commit the server cannot open. The entry is public, though, and carries some structure: a conversation pseudonym, a sender pseudonym, the epoch number, a sequence number, and (once a conversation has moved to a new cipher suite) a generation number. The pseudonyms are hashes of the real ids that change every 1,024 log entries, and the sender's is different in every group, so an outsider reading <code>verify.pollis.com/v1/commit-log-2/entries.json</code> cannot follow a person across groups or a conversation across windows. Within a window they can still see that some conversation had a burst of membership or key changes.</p>
           <p><strong>Log 3, binaries: a tampered app shipped to one person.</strong> The fingerprints of every desktop installer and every over-the-air mobile update go in here, and the same release and platform can never come to mean different files later. A version built for a single person would either appear in the public log or be missing from it. Either way it is detectable.</p>
@@ -2199,14 +2217,15 @@ Each log and the problem it protects against, an attempted split being refused, 
         <h2>Binary transparency, and reproducible builds</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">Every desktop release and over-the-air mobile update is fingerprinted in a public log, and the Linux build can be rebuilt from source to match.</p>
           <p>Everything else on these pages assumes the app on your machine is the app whose source you can read. A tampered app defeats everything else.</p>
           <p>Code signing, the check your operating system runs before starting an app, proves less than people assume. An Apple or Windows signature proves the holder of the signing key produced these bytes, not what the bytes do. A tampered build signed with the right key passes every check your system makes.</p>
           <p>So we publish the fingerprint of every desktop release, and of every over-the-air mobile update, into a public log. The question becomes "is this the same app Pollis published to everyone?" rather than "did Pollis sign this?"</p>
           <p>Each release is recorded at three levels, because "the app" is not one file. The <strong>payload</strong> is the program and its resources before any signature; an independent person can rebuild this from source and compare. The <strong>signed</strong> level is what you download after Apple or Windows wraps it; signing mixes in unique data, so two builds never produce an identical signed file. The <strong>installed program</strong> level is the fingerprint of the main program as it sits on your machine, which is what a running app can measure about itself. The app's "verify this build" check compares the running program against that fingerprint.</p>
-          <p><strong>What this buys you.</strong> If a different build were made for one person, its fingerprint would either be missing from the log, which that person's app would notice, or appear in the public log next to the normal release.</p>
+          <p><strong>What this buys you.</strong> If a different build were made for one person, its fingerprint would either be missing from the log, which that person's app would notice, or appear in the public log next to the normal release. The desktop app also checks every update against this log before installing it, and refuses one that is not there.</p>
           <p><strong>Reproducible builds.</strong> A logged fingerprint proves we published these bytes, not that they came from the source you can read. That needs reproducible builds, where anyone compiling the source at a given version gets a byte-for-byte identical result. Ordinary builds bake in timestamps, file paths, and ordering that vary between machines, so this is hard.</p>
           <p><strong>The Linux AppImage is reproducible.</strong> An independent rebuild from the public source and the published build recipe, with none of our secrets, produces the fingerprint we logged, and it runs automatically after every release. macOS and Windows builds are logged with build provenance. The signing wrapper is never reproducible on any platform.</p>
-          <p>Every release also carries a build provenance record in a public log we do not run, showing which automated workflow produced the bytes; checking it involves no Pollis key. Provenance says who built it; reproducibility says whether it matches the source. Having both means one compromised key does not undo everything.</p>
+          <p>Every desktop release and over-the-air update also carries a build provenance record in a public log we do not run, showing which automated workflow produced the bytes; checking it involves no Pollis key. Provenance says who built it; reproducibility says whether it matches the source. Having both means one compromised key does not undo everything.</p>
         </div>
 
         <div class="ln-limit">
@@ -2300,6 +2319,7 @@ A valid signature on a tampered app, the three levels a release is recorded at, 
         <h2>Verify it yourself</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">The logs are plain files, and a small program checks them on your own computer.</p>
           <p>
             This topic has you check the logs on your own machine, in about two
             minutes, two ways: reading the files directly, and running the verifier.
@@ -2361,7 +2381,7 @@ A valid signature on a tampered app, the three levels a release is recorded at, 
             changes the signed bytes and no edited log keeps a valid signature. The
             verifier takes the base URL first, then what to check:
           </p>
-          <p>Are the commit and account-key logs consistent and append-only?</p>
+          <p>Are all three logs consistent and append-only?</p>
           <div class="install-block"><code class="install-cmd" data-copy-label="Copy pollis-verify remote command">pollis-verify remote https://verify.pollis.com</code></div>
           <p>What keys have we published for this user, in what order? Replace
             <code>&lt;user-id&gt;</code> with the user's ID.</p>
@@ -2370,35 +2390,41 @@ A valid signature on a tampered app, the three levels a release is recorded at, 
             <code>&lt;conversation-id&gt;</code> with the conversation's ID.</p>
           <div class="install-block"><code class="install-cmd" data-copy-label="Copy pollis-verify group command">pollis-verify group https://verify.pollis.com <span class="cmd-ph">&lt;conversation-id&gt;</span></code></div>
           <p>Are this release's files in the log, with valid proofs?</p>
-          <div class="install-block"><code class="install-cmd" data-copy-label="Copy pollis-verify release command">pollis-verify release https://verify.pollis.com v1.5.3</code></div>
+          <div class="install-block"><code class="install-cmd" data-copy-label="Copy pollis-verify release command">pollis-verify release https://verify.pollis.com v1.19.26</code></div>
           <p>
             A real run of the last command against the live log, captured
-            2026-07-23:
+            2026-12-08 with <code>pollis-verify</code> 0.10.5:
           </p>
-          <div class="install-block"><code class="install-cmd" data-copy-label="Copy pollis-verify release command">pollis-verify release https://verify.pollis.com v1.5.3</code></div>
-          <pre class="cmd-output cmd-output--wide" aria-label="Output">Release: v1.5.3
+          <div class="install-block"><code class="install-cmd" data-copy-label="Copy pollis-verify release command">pollis-verify release https://verify.pollis.com v1.19.26</code></div>
+          <pre class="cmd-output cmd-output--wide" aria-label="Output">Release: v1.19.26
 Found:   yes
-STH:     tree_size 60  root 37945cb2f61ee43782259a3893336b8ba8b8679d3af1612742deeec75e46cc0c
+STH:     tree_size 1149  root 1c4c8e1ee290ed55847cb4fda6c136e142d0047c2dbb7fee74070e032b51861f
 Artifacts (publish order):
-  darwin   aarch64  dmg       payload  payload 774c8f&#8230;ea92  artifact 774c8f&#8230;ea92  [included &#10003;]
-  darwin   aarch64  dmg       signed   payload 774c8f&#8230;ea92  artifact eef7ae&#8230;c155  [included &#10003;]
-  darwin   aarch64  dmg       exe      payload 774c8f&#8230;ea92  artifact 77fc24&#8230;bea5  [included &#10003;]
-  windows  x86_64   nsis      payload  payload 88547f&#8230;7926  artifact 88547f&#8230;7926  [included &#10003;]
-  windows  x86_64   nsis      signed   payload 88547f&#8230;7926  artifact 16edeb&#8230;e92b  [included &#10003;]
-  windows  x86_64   nsis      exe      payload 88547f&#8230;7926  artifact 0f4c0f&#8230;73a6  [included &#10003;]
-  linux    x86_64   appimage  payload  payload 9b1ab1&#8230;e653  artifact 9b1ab1&#8230;e653  [included &#10003;]
-  linux    x86_64   deb       payload  payload 7f19ec&#8230;1a5a  artifact 7f19ec&#8230;1a5a  [included &#10003;]
-  linux    x86_64   deb       exe      payload 7f19ec&#8230;1a5a  artifact 5d9281&#8230;55b5  [included &#10003;]
-  linux    x86_64   rpm       payload  payload 586cfa&#8230;cbaa  artifact 586cfa&#8230;cbaa  [included &#10003;]
-  linux    x86_64   rpm       exe      payload 586cfa&#8230;cbaa  artifact e45d0c&#8230;400b  [included &#10003;]
+  darwin   aarch64  dmg       payload  payload b82539&#8230;a114  artifact b82539&#8230;a114  [included &#10003;]
+  darwin   aarch64  dmg       signed   payload b82539&#8230;a114  artifact bfd886&#8230;96f3  [included &#10003;]
+  darwin   aarch64  dmg       exe      payload b82539&#8230;a114  artifact 56520b&#8230;2294  [included &#10003;]
+  darwin   aarch64  app       signed   payload b82539&#8230;a114  artifact 072f1a&#8230;713a  [included &#10003;]
+  windows  x86_64   nsis      payload  payload 68ce22&#8230;eab7  artifact 68ce22&#8230;eab7  [included &#10003;]
+  windows  x86_64   nsis      signed   payload 68ce22&#8230;eab7  artifact 17546d&#8230;4f90  [included &#10003;]
+  windows  x86_64   nsis      exe      payload 68ce22&#8230;eab7  artifact 85fa38&#8230;0385  [included &#10003;]
+  linux    x86_64   appimage  payload  payload 3a780d&#8230;c9a7  artifact 3a780d&#8230;c9a7  [included &#10003;]
+  linux    x86_64   deb       payload  payload dc7b32&#8230;bbdb  artifact dc7b32&#8230;bbdb  [included &#10003;]
+  linux    x86_64   deb       exe      payload dc7b32&#8230;bbdb  artifact f6fcdf&#8230;1115  [included &#10003;]
+  linux    x86_64   rpm       payload  payload 41c65d&#8230;c662  artifact 41c65d&#8230;c662  [included &#10003;]
+  linux    x86_64   rpm       exe      payload 41c65d&#8230;c662  artifact cccd4b&#8230;7c68  [included &#10003;]
+Release documents:
+  sbom pollis-v1.19.26.cdx.json  sha256 2cea383f86bb30b66a6aaef32ca08b0e17882d49916abcd3173eedc1e0e7e688  [included &#10003;]
 
 PASS: release binaries tree is valid</pre>
           <p>
-            <code>tree_size 60</code> and the root are the signed statement from
-            Topic 8, the same one the <code>curl</code> above returns. Each
+            <code>tree_size</code> and the root are the signed statement from
+            Topic 8, the same one the <code>curl</code> above returns (the log keeps
+            growing, so yours will be larger than this capture's). Each
             <code>[included &#10003;]</code> is a proof your machine recomputed, not
             a stored status. The <code>payload</code> / <code>signed</code> /
-            <code>exe</code> levels are from Topic 10. <code>PASS</code> means the
+            <code>exe</code> levels are from Topic 10; the <code>app signed</code> row is
+            the macOS bundle the desktop app's updater downloads, and the
+            <code>sbom</code> row is the release's list of components. <code>PASS</code> means the
             whole tree replayed cleanly under the built-in key with every rule
             holding.
           </p>
@@ -2413,14 +2439,15 @@ PASS: release binaries tree is valid</pre>
           </p>
           <p>
             After every release, a separate workflow rebuilds the Linux payload from
-            public source and checks it against the log; each verdict, including three
-            releases that were never checked, is recorded on the
+            public source and checks it against the log; the result for every
+            release, including any whose check never ran, is recorded on the
             <a href="assurance.html">assurance page</a>. Your run of
             <code>pollis-verify</code> is the independent check.
           </p>
           <p>
             <strong>Where it comes from.</strong> <code>pollis-verify</code> ships as
-            a standalone binary with checksums, and its built-in key is printed in the
+            a standalone binary with checksums (GitHub releases tagged
+            <code>pollis-verify-v*</code>), and its built-in key is printed in the
             release notes. If you are auditing us seriously, build it from source and
             read what it does first.
           </p>
@@ -2500,12 +2527,13 @@ The folder of plain files, a command-line fetch, real verifier output ending in 
         <h2>Reading the artifacts page and the Security page</h2>
 
         <div class="ln-prose">
+          <p class="ln-takeaway">The artifacts page and the desktop app's Security page show these checks; green means what we published is consistent, not that nothing can go wrong.</p>
           <p><strong>On the website: the <a href="artifacts.html">artifacts page</a>.</strong> <em>Latest releases</em> shows the current version of each thing we ship, with download links.</p>
           <p><em>Release proofs</em> shows, for the current release, whether it was found in the binaries log, whether the tree checked out, and what is in it. Each row is one file: its name, platform, payload fingerprint, and an <em>In log</em> badge meaning "a proof was checked" (by our publish job; <code>pollis-verify release</code> shows every level and both fingerprints, and recomputes the proofs on your machine). The tree size and root are the signed statement from <a href="#proofs-and-equivocation">Topic 8</a>, the same root the command line and the verifier return. <strong>Not in log yet</strong> usually means the log has not been rebuilt since the release (<a href="#three-logs">Topic 9</a>).</p>
-          <p><em>Daily transparency self-audit</em> shows the current signed statement for all three logs. <em>The one key you trust</em> is the built-in signing key everything above depends on. The page notes that its in-browser key check is a convenience; real verification uses a key you obtained independently (<a href="#verify-it-yourself">Topic 11</a>).</p>
-          <p><strong>In the desktop app: the Security page.</strong> <em>This build</em> shows a version, a commit, and a verdict from the in-app check (<a href="#binary-transparency">Topic 10</a>), one of four. <strong>Build publicly verified</strong>: this exact app's fingerprint is in the public log for this release. <strong>Build publication pending</strong>: the release is not in the rebuilt log yet, which is normal right after a release. <strong>Verification unavailable</strong>: the check could not run, because the log was unreachable or this release predates the installed-program record. <strong>Build not in public log</strong>: the release is published with comparable fingerprints and this one is not among them, or the log itself failed its checks (a wrong key, a tree that does not verify).</p>
+          <p><em>Daily transparency self-audit</em> shows the current signed statement for all three logs. <em>The one key you trust</em> is the built-in signing key everything above depends on. The page notes that its in-browser key check is a convenience; real verification uses a key you obtained independently (<a href="#verify-it-yourself">Topic 11</a>). The last section covers the build provenance records from <a href="#binary-transparency">Topic 10</a>, which check out with no Pollis key at all.</p>
+          <p><strong>In the desktop app: the Security page.</strong> <em>Account key</em>, at the top, is your device confirming that the key the log shows for you matches the key you hold (Topics 6 and 9). <em>This build</em> shows a version, a commit, and a verdict from the in-app check (<a href="#binary-transparency">Topic 10</a>), one of four. <strong>Build publicly verified</strong>: this exact app's fingerprint is in the public log for this release. <strong>Build publication pending</strong>: the release is not in the rebuilt log yet, which is normal right after a release. <strong>Verification unavailable</strong>: the check could not run, because the log was unreachable or this release predates the installed-program record. <strong>Build not in public log</strong>: the release is published with comparable fingerprints and this one is not among them, or the log itself failed its checks (a wrong key, a tree that does not verify).</p>
           <p>The last two differ as "could not check" differs from "checked, and something is wrong."</p>
-          <p>Below that, <em>account key</em> is your device confirming that the key the log shows for you matches the key you hold (Topics 6 and 9). <em>Devices and security events</em> records enrollments and resets. <em>Safety numbers</em> per contact show the shield states from <a href="#identity-keys">Topic 6</a>, including the warning for a changed key.</p>
+          <p>Further down, <em>Devices</em> lists the devices signed in to your account, and <em>Security events</em> records enrollments and resets; the mobile app's Security screen has both too. Safety numbers are not on this page: they are on each contact, with the shield states from <a href="#identity-keys">Topic 6</a>, including the warning for a changed key.</p>
         </div>
 
         <div class="ln-limit">
