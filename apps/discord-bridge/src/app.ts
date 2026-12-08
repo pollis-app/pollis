@@ -1,15 +1,19 @@
-import { app, RefusedError, type Context } from "@pollis-inc/app";
+import { app, RefusedError, type Context, type StagedFile } from "@pollis-inc/app";
 
 import {
+  DISCORD_CDN,
   RELAYS,
   MAX_MESSAGES,
+  forwardText,
   parseCommand,
   planPull,
   statusText,
   type Installation,
   type PullResponse,
   type RelayLink,
+  type RelayAttachment,
   type RelayName,
+  type Step,
 } from "./bridge.ts";
 
 const STATE_INSTALLATION = "installation";
@@ -40,6 +44,37 @@ async function relay<T>(ctx: Context, relayName: RelayName, path: string, body: 
   return res.json<T>();
 }
 
+/**
+ * Forward one Discord message with its files (#2462): each one planned for
+ * copying is downloaded from Discord's CDN while its link is valid and
+ * attached as a member's file would be; one that is too large, or whose
+ * download fails, stays a line with its name and size.
+ */
+async function forwardWithFiles(ctx: Context, step: Extract<Step, { kind: "forward" }>): Promise<void> {
+  const files: StagedFile[] = [];
+  const notCopied: RelayAttachment[] = [];
+  for (const a of step.attachments) {
+    if (!step.copy.includes(a) || !a.url) {
+      notCopied.push(a);
+      continue;
+    }
+    try {
+      files.push(await ctx.fetchFile(a.url, { name: a.filename, mimeType: a.content_type }));
+    } catch (e) {
+      if (!(e instanceof RefusedError)) {
+        throw e;
+      }
+      ctx.log.warn(`kept ${a.filename} as a line: ${e.message}`);
+      notCopied.push(a);
+    }
+  }
+  const text = forwardText(step.body, notCopied, step.stickers);
+  if (!text && files.length === 0) {
+    return;
+  }
+  await ctx.forward(step.channel, text, step.origin, files);
+}
+
 /** The installation's relay registration, made on first use. */
 async function registration(ctx: Context, wanted: RelayName): Promise<Installation> {
   const current = await ctx.state.getJSON<Installation>(STATE_INSTALLATION);
@@ -64,8 +99,9 @@ export default app({
     actions: ["post", "reply", "edit_own", "delete_own"],
     // Sealed installation secret, one cursor per Discord channel, the edit/delete ack.
     state: { quota: 65536 },
-    // Only the Pollis-run Discord relay. It never sees anything from the group.
-    egress: [RELAYS.prod, RELAYS.dev],
+    // The Pollis-run Discord relay, which never sees anything from the group, and Discord's
+    // attachment host, for the files of forwarded messages (#2462).
+    egress: [RELAYS.prod, RELAYS.dev, DISCORD_CDN],
     commands: [
       {
         name: "discord",
@@ -136,9 +172,9 @@ export default app({
     for (const step of plan.steps) {
       try {
         if (step.kind === "forward") {
-          await ctx.forward(step.channel, step.text, step.origin);
+          await forwardWithFiles(ctx, step);
         } else if (step.kind === "edit") {
-          await ctx.editForwarded(step.channel, step.sourceMessageId, step.text);
+          await ctx.editForwarded(step.channel, step.sourceMessageId, step.text, step.keep ?? undefined);
         } else {
           await ctx.deleteForwarded(step.channel, step.sourceMessageId);
         }
