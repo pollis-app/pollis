@@ -336,12 +336,8 @@
   line-height: 1.55;
 }
 
-.doc-path .doc-cmd {
-  background: var(--c-bg);
-  border: 0;
-  font-size: 0.82rem;
+.doc-path .install-block {
   margin: 0;
-  overflow-wrap: break-word;
 }
 
 .doc-path-go {
