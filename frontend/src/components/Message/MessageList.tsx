@@ -707,6 +707,26 @@ export const MessageList: React.FC<MessageListProps> = observer(({
     [navigate],
   );
 
+  // #2465: claiming a forwarded Discord author's messages runs on its own page (no modals),
+  // posting the claim through this message's channel.
+  const groupIdRef = useRef(groupIdForNames);
+  groupIdRef.current = groupIdForNames;
+  const handleClaim = useCallback(
+    (messageId: string) => {
+      const message = sortedMessagesRef.current.find((m) => m.id === messageId);
+      const groupId = groupIdRef.current;
+      if (!message?.origin || !groupId || !message.conversation_id) {
+        return;
+      }
+      navigate({
+        to: "/groups/$groupId/discord-claims",
+        params: { groupId },
+        search: { channel: message.conversation_id, author: message.origin.author_id },
+      });
+    },
+    [navigate],
+  );
+
   // Read during render so this observer subscribes to the jump store.
   const requestedJumpMessageId = messageJumpStore.messageId;
   // Walking the log by keyboard, or a jump (a permalink, a saved message) on its way, is not the
@@ -996,6 +1016,7 @@ export const MessageList: React.FC<MessageListProps> = observer(({
         onTogglePin={pinsConversationId ? handleTogglePin : undefined}
         onCopyLink={handleCopyLink}
         onReport={handleReport}
+        onClaim={groupIdForNames ? handleClaim : undefined}
         copyLinkState={
           copyLinkState?.messageId === message.id ? copyLinkState.state : "idle"
         }

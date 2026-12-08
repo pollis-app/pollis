@@ -349,6 +349,8 @@ interface MockDiscordBridge {
 interface MockStore {
   /** #1180: each group's Discord bridge, by group id. */
   discordBridge: Record<string, MockDiscordBridge>;
+  /** #2465: each group's claim records, unrevoked, in the order posted. */
+  discordClaims: Record<string, MockDiscordClaim[]>;
   /** #1182: every bot, with its hosts; its member row lives in `groupMembers`. */
   bots: MockBot[];
   /** #2005: each bot's App, by bot user id. */
@@ -544,6 +546,7 @@ function readPreferences(raw: unknown): Record<string, unknown> {
 
 const store: MockStore = {
   discordBridge: (preload.discordBridge as Record<string, MockDiscordBridge> | undefined) ?? {},
+  discordClaims: (preload.discordClaims as Record<string, MockDiscordClaim[]> | undefined) ?? {},
   bots: (preload.bots as MockBot[] | undefined) ?? [],
   botApps: (preload.botApps as Record<string, MockBotApp> | undefined) ?? {},
   groupCommands: (preload.groupCommands as Record<string, unknown[]> | undefined) ?? {},
@@ -816,6 +819,34 @@ function findBotMock(botUserId: string): MockBot {
     throw `bot not found: ${botUserId}`;
   }
   return bot;
+}
+
+/** #2465: a claim record as the mock keeps it; `accepted` is computed on read, as the core does. */
+interface MockDiscordClaim {
+  claimId: string;
+  discordUserId: string;
+  userId: string;
+  claimedAt: number;
+}
+
+/** #2465: claims waiting on the browser, by nonce; a spec settles them with `__discordClaimReturns`. */
+const discordClaimWaits = new Map<
+  string,
+  { groupId: string; resolve: (v: unknown) => void; reject: (e: unknown) => void }
+>();
+const discordClaimStarted = new Map<string, string>();
+
+/** #2465: the core's `evaluate`: the earliest claim per Discord account is the accepted one. */
+function discordClaimsView(groupId: string) {
+  const list = [...(store.discordClaims[groupId] ?? [])].sort(
+    (a, b) => a.claimedAt - b.claimedAt || a.claimId.localeCompare(b.claimId),
+  );
+  const seen = new Set<string>();
+  return list.map((c) => {
+    const accepted = !seen.has(c.discordUserId);
+    seen.add(c.discordUserId);
+    return { ...c, accepted };
+  });
 }
 
 /** #1180: a group's Discord bridge, created empty (no bridge bot) on first use. */
@@ -2217,6 +2248,52 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     // `window.__discordRelayAvailable = false` (init script) to see the entry hidden.
     case 'discord_bridge_available':
       return (window as unknown as { __discordRelayAvailable?: boolean }).__discordRelayAvailable ?? true;
+
+    // #2465: claiming forwarded Discord messages.
+    case 'discord_claims': {
+      const { groupId } = args as { groupId: string };
+      return discordClaimsView(groupId);
+    }
+    case 'discord_claim_begin': {
+      const { groupId } = args as { groupId: string; conversationId: string };
+      const nonce = `n_${discordClaimStarted.size + 1}_${Date.now()}`;
+      discordClaimStarted.set(nonce, groupId);
+      return { nonce, url: `https://discord-relay-dev.pollis.com/claim/start?n=${nonce}&ret=49152` };
+    }
+    case 'discord_claim_wait': {
+      const { nonce } = args as { nonce: string };
+      const groupId = discordClaimStarted.get(nonce);
+      if (!groupId) {
+        throw 'core_error:discord_claim_failed: no claim started';
+      }
+      return new Promise((resolve, reject) => {
+        discordClaimWaits.set(nonce, { groupId, resolve, reject });
+      });
+    }
+    case 'discord_claim_cancel': {
+      const { nonce } = args as { nonce: string };
+      const wait = discordClaimWaits.get(nonce);
+      discordClaimWaits.delete(nonce);
+      wait?.reject('core_error:discord_claim_cancelled: cancelled');
+      return null;
+    }
+    case 'discord_claim_withdraw': {
+      const { groupId, claimId } = args as { groupId: string; claimId: string };
+      const list = store.discordClaims[groupId] ?? [];
+      const target = list.find((c) => c.claimId === claimId);
+      if (!target) {
+        throw 'core_error:discord_claim_failed: no such claim';
+      }
+      if (target.userId !== store.session?.id) {
+        try {
+          requireAdminMock(groupId);
+        } catch {
+          throw "core_error:group_admin_only: only group admins can revoke someone else's Discord claim";
+        }
+      }
+      store.discordClaims[groupId] = list.filter((c) => c.claimId !== claimId);
+      return null;
+    }
 
     // Discord forwarding (#1180): the setup page's commands, with the core's coded refusals.
     case 'discord_bridge_status':
@@ -3901,6 +3978,37 @@ const openChannels: Channel<unknown>[] = [];
     sender_id: bridge.bot.userId,
   });
   return true;
+};
+
+/**
+ * #2465: the browser comes back from Discord for every claim waiting on it: signed in as
+ * `discordUserId` (the claim is posted, or refused as taken), or with a Discord `error`.
+ */
+(window as any).__discordClaimReturns = (outcome: { discordUserId?: string; error?: string }) => {
+  let settled = 0;
+  for (const [nonce, wait] of [...discordClaimWaits]) {
+    discordClaimWaits.delete(nonce);
+    settled += 1;
+    if (outcome.error) {
+      wait.reject(`core_error:${outcome.error}: ${outcome.error}`);
+      continue;
+    }
+    const discordUserId = outcome.discordUserId ?? '';
+    const me = store.session?.id ?? '';
+    const held = discordClaimsView(wait.groupId).find((c) => c.accepted && c.discordUserId === discordUserId);
+    if (held && held.userId !== me) {
+      wait.reject('core_error:discord_claim_taken: already claimed');
+      continue;
+    }
+    if (held) {
+      wait.resolve(held);
+      continue;
+    }
+    const claim = { claimId: `claim_${Date.now()}_${settled}`, discordUserId, userId: me, claimedAt: Date.now() };
+    (store.discordClaims[wait.groupId] ??= []).push(claim);
+    wait.resolve({ ...claim, accepted: true });
+  }
+  return settled;
 };
 
 /** #1735: the open `run_history_transfer` calls, by transfer. */

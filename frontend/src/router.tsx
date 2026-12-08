@@ -46,6 +46,7 @@ import { BotPage } from "./pages/BotPage";
 import { AddBotHostPage } from "./pages/AddBotHostPage";
 import { DeleteBotPage } from "./pages/DeleteBotPage";
 import { DiscordBridgePage } from "./pages/DiscordBridgePage";
+import { DiscordClaimsPage, validateDiscordClaimsSearch } from "./pages/DiscordClaimsPage";
 import { SavedPage } from "./pages/SavedPage";
 
 export type { RouterContext };
@@ -186,6 +187,14 @@ const discordBridgeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/groups/$groupId/discord",
   component: DiscordBridgePage,
+});
+
+// Claiming forwarded Discord messages (#2465): any member, from a forwarded message or group settings.
+const discordClaimsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/$groupId/discord-claims",
+  component: DiscordClaimsPage,
+  validateSearch: validateDiscordClaimsSearch,
 });
 
 const joinRequestsRoute = createRoute({
@@ -465,6 +474,7 @@ const routeTree = rootRoute.addChildren([
   addBotHostRoute,
   deleteBotRoute,
   discordBridgeRoute,
+  discordClaimsRoute,
   inviteMemberRoute,
   leaveGroupRoute,
   voiceChannelRoute,

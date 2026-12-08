@@ -34,6 +34,7 @@ import {
   originViaKey,
   shownOnOtherDay,
 } from "../../utils/messageOrigin";
+import { canClaim, claimedMember } from "../../utils/discordClaim";
 
 interface MessageItemProps {
   message: Message;
@@ -58,6 +59,8 @@ interface MessageItemProps {
   onToggleSave?: (messageId: string) => void;
   onCopyLink?: (messageId: string) => void;
   onReport?: (messageId: string) => void;
+  /** "Claim your messages" on a forwarded Discord message (#2465); offered only when it applies. */
+  onClaim?: (messageId: string) => void;
   onTogglePin?: (messageId: string) => void;
   /** Outcome of this message's last copy-link click (#889). */
   copyLinkState?: "idle" | "copied" | "failed";
@@ -88,6 +91,7 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
   onTogglePin,
   onCopyLink,
   onReport,
+  onClaim,
   copyLinkState = "idle",
   isSaved = false,
   isPinned = false,
@@ -112,9 +116,19 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
   const posterName = aliasName(ctx.aliases, message.sender_id, authorUsername ?? t("message.unknownAuthor"));
   // A forwarded message is drawn as its source author (unclaimed), never as the bot or a member.
   const origin = message.origin ?? null;
-  const displayName = origin ? origin.author_name : posterName;
-  // Forwarded authors are keyed on their source id, so each keeps one colour of their own.
-  const authorColorKey = origin ? displayAuthorKey(message) : senderColorKey(message);
+  // A claimed Discord author (#2465) is drawn as the member who claimed them, still badged.
+  const claimer = origin ? claimedMember(origin, ctx.discordClaims, ctx.members) : null;
+  const claimerName = claimer
+    ? aliasName(ctx.aliases, claimer.user_id, claimer.display_name || claimer.username || claimer.user_id)
+    : null;
+  const displayName = origin ? (claimerName ?? origin.author_name) : posterName;
+  // Forwarded authors are keyed on their source id, so each keeps one colour of their own; a
+  // claimed one takes its member's colour.
+  const authorColorKey = claimer
+    ? senderColorKey({ sender_id: claimer.user_id, sender_username: claimer.username })
+    : origin
+      ? displayAuthorKey(message)
+      : senderColorKey(message);
   // The time the row shows: when it was sent at its source, for a forwarded message.
   const shownAt = origin ? displayTime(message) : toMs(message.created_at);
   // A backfilled message sent on another day shows that date too: the day divider is the posting day.
@@ -131,6 +145,9 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
           bot: posterName,
           time: formatFullTimestamp(toMs(message.created_at)),
         }),
+        claimer
+          ? t("discordClaim.claimedAs", { ...originLabels(origin), name: origin.author_name })
+          : null,
         origin.author_username
           ? t("forwarded.handle", { ...originLabels(origin), username: origin.author_username })
           : null,
@@ -269,6 +286,9 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
         onReport={isUnsent ? undefined : onReport}
         onEdit={onEdit}
         onDelete={onDelete}
+        onClaim={
+          onClaim && !isUnsent && canClaim(origin, ctx.discordClaims, currentUserId) ? onClaim : undefined
+        }
       />
     );
 
@@ -286,7 +306,15 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
       >
         <div className="flex justify-center pt-0.5 select-none">
           {isGroupStart ? (
-            origin ? (
+            claimer ? (
+              // Claimed (#2465): the member's own picture.
+              <MessageAvatar
+                userId={claimer.user_id}
+                username={displayName}
+                aliasKey={aliasAvatar(ctx.aliases, claimer.user_id, null)}
+                size={36}
+              />
+            ) : origin ? (
               // No Pollis account stands behind it: a neutral letter tile, never the bot's picture.
               <Avatar letter={displayName} alt={displayName} size={36} testId="message-source-avatar" />
             ) : (

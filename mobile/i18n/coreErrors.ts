@@ -150,6 +150,12 @@ function coreCodeText(code: string): string | null {
       return i18n.t("errors:core.discordLinkExpired");
     case "discord_link_not_found":
       return i18n.t("errors:core.discordLinkNotFound");
+    case "discord_claim_cancelled":
+      return i18n.t("errors:core.discordClaimCancelled");
+    case "discord_claim_failed":
+      return i18n.t("errors:core.discordClaimFailed");
+    case "discord_claim_taken":
+      return i18n.t("errors:core.discordClaimTaken");
     case "server_address_invalid":
       return i18n.t("errors:core.serverAddressInvalid");
     case "server_unreachable":
