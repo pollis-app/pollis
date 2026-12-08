@@ -101,6 +101,7 @@ export function MessageRow({
   isBot: isBotProp = false,
   botGroup,
   origin = null,
+  claimant = null,
   testID,
   messageId,
   entering,
@@ -169,6 +170,9 @@ export function MessageRow({
   // A forwarded message (#1180): drawn as its source author (`name`, `time` say who and when),
   // with a letter avatar and the source's tag, never as the bot that posted it or a member.
   origin?: MessageOrigin | null;
+  // A forwarded Discord message whose author claimed it (#2465): the member's picture is drawn,
+  // `name` is theirs, and the source's tag stays.
+  claimant?: { userId: string; avatarKey?: string | null; aliasKey?: string | null } | null;
   testID?: string;
   messageId?: string;
   /** A live arrival at the bottom of the log rises in (#2125); read only when the row mounts. */
@@ -288,6 +292,9 @@ export function MessageRow({
   const spokenName = [
     name,
     origin ? `(${t("forwarded.badge", originLabels(origin))})` : null,
+    origin && claimant
+      ? `(${t("discordClaim.claimedAs", { ...originLabels(origin), name: origin.author_name })})`
+      : null,
     // A source bot is not managed by this group's admins: just "Bot".
     isBot
       ? `(${botGroup && !origin ? t("mobile:bots.badgeA11y", { group: botGroup }) : t("mobile:bots.badge")})`
@@ -398,10 +405,11 @@ export function MessageRow({
               hitSlop={4}
             >
               <UserAvatar
-                // No Pollis account stands behind a forwarded author: the letter, never the bot's picture.
-                userId={origin ? null : senderId}
-                avatarKey={origin ? null : senderAvatarKey}
-                aliasKey={origin ? null : senderAliasKey}
+                // No Pollis account stands behind a forwarded author: the letter, never the bot's
+                // picture, unless a member claimed it (#2465): then that member's.
+                userId={origin ? (claimant?.userId ?? null) : senderId}
+                avatarKey={origin ? (claimant?.avatarKey ?? null) : senderAvatarKey}
+                aliasKey={origin ? (claimant?.aliasKey ?? null) : senderAliasKey}
                 label={av}
                 size={AVATAR}
                 variant={amber ? "self" : "default"}

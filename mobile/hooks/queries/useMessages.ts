@@ -886,6 +886,9 @@ export function useIngestConversation() {
         // covers rows stored by other paths (Android's push fetch).
         if (kind === "dm") {
           void refreshDMActivity(queryClient, userId, [conversationId]);
+        } else {
+          // A channel ingest covers the whole group, claim records (#2465) included.
+          queryClient.invalidateQueries({ queryKey: ["discordClaims"] });
         }
         // Any ingest may have re-pinned a changed key (#1605); the notices are local, so cheap.
         queryClient.invalidateQueries({ queryKey: keyChangeNoticeKeys.all });

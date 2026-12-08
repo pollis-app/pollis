@@ -592,7 +592,14 @@ naming Alice. Part 2 (`two-client/discord-forwarded/2-sheet.yaml`) uses the ids
 the peer printed: on Android Alice's second row continues her run and Bob's
 starts its own, with letter avatars and no photo; the long-press sheet says
 "Forwarded from Discord by <peer> · …" and "@alice_d on Discord"; the reply bar
-names Alice.
+names Alice. Part 3 (`two-client/discord-forwarded/3-claim.yaml`, #2465): a Discord bot's
+row offers no "Claim your messages", Bob's does; it opens the group's claims page
+(no claims yet), "Sign in with Discord" opens the browser and the page waits
+with Cancel, and `pollis://discord-claim?error=access_denied` (what the relay
+sends back after a cancelled sign-in) shows "Signing in with Discord was
+cancelled." before returning to the page. A real Discord sign-in cannot be
+driven on a device: the claim itself is covered by the flows test
+`discord_claim` and the relay's `worker-tests/claim.test.ts`.
 
 **A bot is an App (automated, #2383):** `NEAT_BIN=<file> mobile/scripts/maestro-neat.sh <device>`
 **A bot is an App (automated, #2383, #2391):** `NEAT_BIN=<file> NEAT_BIN_V2=<file> mobile/scripts/maestro-neat.sh <device>`

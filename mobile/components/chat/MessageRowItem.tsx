@@ -9,6 +9,7 @@ import { forwardedAuthorName } from "../../lib/messageOrigin";
 import { sentBeforeJoin } from "../../lib/replyQuote";
 import { isNewMemberMessage } from "../../lib/newMember";
 import { aliasAvatar, type AliasMap } from "../../lib/groupAlias";
+import { claimedMember, type ClaimLike } from "../../lib/discordClaim";
 import { retryTarget, unsentReason } from "../../hooks/queries/pendingMessages";
 import type { Reaction } from "../../hooks/queries/useReactions";
 import type { MessageReceipts } from "../../hooks/queries/useReceipts";
@@ -39,6 +40,16 @@ export interface RowContext {
   selfName: string | null | undefined;
   mentionLabels: ReadonlyMap<string, string> | undefined;
   viewerJoinedAtMs: number | null;
+  /** The group's Discord claims (#2465) and roster: a claimed Discord author shows as the member. */
+  claims: readonly ClaimLike[] | undefined;
+  members: readonly ClaimMember[] | undefined;
+}
+
+/** The roster fields a claimed row reads. */
+export interface ClaimMember {
+  user_id: string;
+  username?: string | null;
+  display_name?: string | null;
 }
 
 /**
@@ -93,8 +104,13 @@ export const MessageRowItem = memo(function MessageRowItem({
   entering: ComponentProps<typeof Animated.View>["entering"];
 }) {
   const mine = ctx.currentUserId === m.sender_id;
+  // A forwarded Discord message whose author a member claimed (#2465) is drawn as that member.
+  const claimant = claimedMember(m.origin, ctx.claims, ctx.members);
   // A forwarded message (#1180) is drawn as its source author, at the time it was sent there.
   const name =
+    (claimant
+      ? ctx.author(claimant.user_id, claimant.username ?? undefined, claimant.display_name)
+      : null) ??
     forwardedAuthorName(m) ??
     ctx.author(m.sender_id, m.sender_username, m.sender_display_name) ??
     ctx.unknownAuthor;
@@ -155,6 +171,15 @@ export const MessageRowItem = memo(function MessageRowItem({
       isBot={ctx.botSenders.has(m.sender_id)}
       botGroup={ctx.botGroup}
       origin={m.origin}
+      claimant={
+        claimant
+          ? {
+              userId: claimant.user_id,
+              avatarKey: ctx.avatarKeyById.get(claimant.user_id),
+              aliasKey: aliasAvatar(ctx.aliases, claimant.user_id, null),
+            }
+          : null
+      }
       botMentions={ctx.botMentions}
       threadCount={threadCount}
       threadLastReply={threadLastReplyAt ? timeLabel(new Date(threadLastReplyAt).getTime()) : undefined}

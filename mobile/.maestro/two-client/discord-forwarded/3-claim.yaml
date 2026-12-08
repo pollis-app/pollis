@@ -1,0 +1,113 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# CLAIMING FORWARDED MESSAGES (#2465), part 3 — driven by
+# scripts/maestro-discord-forwarded.sh, still in ${GROUP_NAME}'s #General after
+# part 2 (its reply bar open). A forwarded Discord message offers "Claim your
+# messages" (a Discord bot's does not); it opens the group's claims page with
+# nobody's claim yet. Signing in with Discord opens the browser and the page
+# waits, with Cancel; the relay's answer comes back through
+# pollis://discord-claim, here a cancelled sign-in, which the app link screen
+# reports in place before going back. A real Discord sign-in cannot be driven
+# on a device; the core's acceptance of a signed claim is the flows test
+# `discord_claim` and the relay's `worker-tests/claim.test.ts`.
+
+- tapOn:
+    id: "btn-reply-dismiss"
+
+# A Discord bot's message cannot be claimed: no one signs in to Discord as a bot.
+- longPressOn: "GitHub \\(Discord\\) \\(Bot\\): build passed.*"
+- extendedWaitUntil:
+    visible:
+      id: "btn-reply"
+    timeout: 4000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "btn-reply"
+    commands:
+      - longPressOn: "GitHub \\(Discord\\) \\(Bot\\): build passed.*"
+      - extendedWaitUntil:
+          visible:
+            id: "btn-reply"
+          timeout: 4000
+- assertNotVisible:
+    id: "btn-claim-discord"
+- tapOn:
+    id: "btn-action-cancel"
+- extendedWaitUntil:
+    notVisible:
+      id: "btn-reply"
+    timeout: 4000
+
+# Bob's message offers it.
+- longPressOn: "Bob \\(Discord\\): bob here.*"
+- extendedWaitUntil:
+    visible:
+      id: "btn-claim-discord"
+    timeout: 4000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "btn-claim-discord"
+    commands:
+      - longPressOn: "Bob \\(Discord\\): bob here.*"
+      - extendedWaitUntil:
+          visible:
+            id: "btn-claim-discord"
+          timeout: 4000
+- takeScreenshot: discord-claim-01-sheet
+- tapOn:
+    id: "btn-claim-discord"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-discord-claims"
+    timeout: 10000
+- assertVisible: "Claim your Discord messages"
+- extendedWaitUntil:
+    visible:
+      id: "text-discord-claims-empty"
+    timeout: 20000
+- takeScreenshot: discord-claim-02-page
+
+# Signing in opens the browser; back in Pollis the page waits for Discord, with Cancel.
+- tapOn:
+    id: "btn-discord-claim-start"
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "discord-claim-waiting"
+    timeout: 15000
+- assertVisible: "Waiting for Discord…"
+- takeScreenshot: discord-claim-03-waiting
+- tapOn:
+    id: "btn-discord-claim-cancel"
+- extendedWaitUntil:
+    visible:
+      id: "btn-discord-claim-start"
+    timeout: 5000
+
+# The relay sends the browser back with a cancelled sign-in: said in place, then back.
+- tapOn:
+    id: "btn-discord-claim-start"
+- openLink: "pollis://discord-claim?error=access_denied"
+- extendedWaitUntil:
+    visible:
+      id: "discord-claim-failed"
+    timeout: 15000
+- assertVisible: "Signing in with Discord was cancelled."
+- takeScreenshot: discord-claim-04-cancelled
+- tapOn:
+    id: "btn-discord-claim-done"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-discord-claims"
+    timeout: 10000
+- assertVisible:
+    id: "btn-discord-claim-start"
+- assertNotVisible:
+    id: "discord-claim-waiting"

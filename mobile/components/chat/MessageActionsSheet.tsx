@@ -42,6 +42,7 @@ export function MessageActionsSheet({
   onEdit,
   onDelete,
   onReport,
+  onClaim,
   onClose,
 }: {
   target: Message;
@@ -66,6 +67,8 @@ export function MessageActionsSheet({
   onEdit: () => void;
   onDelete: () => void;
   onReport?: () => void;
+  /** "Claim your messages" (#2465): only on a forwarded Discord message the viewer may claim. */
+  onClaim?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation("chat");
@@ -256,6 +259,17 @@ export function MessageActionsSheet({
             </>
           )}
         </Group>
+
+        {onClaim && !pending ? (
+          <Group surface="high">
+            <ListRow
+              testID="btn-claim-discord"
+              glyph={<Icon.userCheck size={GLYPH} color={semantic.text} />}
+              name={t("discordClaim.action")}
+              onPress={onClaim}
+            />
+          </Group>
+        ) : null}
 
         {isOwn ? (
           <Group surface="high">
