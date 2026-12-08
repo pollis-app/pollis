@@ -202,6 +202,14 @@ pub enum UserError {
     DiscordLinkExpired,
     /// Discord forwarding: no link started on this device for this group.
     DiscordLinkNotFound,
+    /// Choosing a server (#2399): the address is not a server address.
+    ServerAddressInvalid,
+    /// Choosing a server: nothing answered at the address.
+    ServerUnreachable,
+    /// Choosing a server: something answered, but not a Pollis server.
+    ServerNotPollis,
+    /// Choosing a server while signed in; switching server means signing out first.
+    ServerSwitchSignedIn,
 }
 
 impl UserError {
@@ -256,6 +264,10 @@ impl UserError {
             UserError::DiscordRelayUnreachable => "discord_relay_unreachable",
             UserError::DiscordLinkExpired => "discord_link_expired",
             UserError::DiscordLinkNotFound => "discord_link_not_found",
+            UserError::ServerAddressInvalid => "server_address_invalid",
+            UserError::ServerUnreachable => "server_unreachable",
+            UserError::ServerNotPollis => "server_not_pollis",
+            UserError::ServerSwitchSignedIn => "server_switch_signed_in",
         }
     }
 
@@ -323,6 +335,10 @@ impl UserError {
             UserError::DiscordRelayUnreachable => "Couldn't reach the Discord relay. Try again.",
             UserError::DiscordLinkExpired => "That Discord link expired. Start again.",
             UserError::DiscordLinkNotFound => "No Discord link was started on this device for this group",
+            UserError::ServerAddressInvalid => "That isn't a server address. Check it and try again.",
+            UserError::ServerUnreachable => "Couldn't reach that server. Check the address and your connection.",
+            UserError::ServerNotPollis => "That address isn't a Pollis server.",
+            UserError::ServerSwitchSignedIn => "Sign out before changing servers.",
         }
     }
 }
@@ -333,7 +349,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 49] = [
+    const ALL: [UserError; 53] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
@@ -383,6 +399,10 @@ mod user_error_tests {
         UserError::DiscordRelayUnreachable,
         UserError::DiscordLinkExpired,
         UserError::DiscordLinkNotFound,
+        UserError::ServerAddressInvalid,
+        UserError::ServerUnreachable,
+        UserError::ServerNotPollis,
+        UserError::ServerSwitchSignedIn,
     ];
 
     /// The renderer gets the code; the TUI and logs keep the English, unchanged.

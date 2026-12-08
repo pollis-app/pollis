@@ -58,7 +58,11 @@
     "discordBridgeNoBot": "دا ګروپ د Discord پل بوټ نه لري.",
     "discordRelayUnreachable": "د Pollis د Discord ریلې ته رسېدل ونه شول. یو شېبه وروسته بیا هڅه وکړئ.",
     "discordLinkExpired": "د Discord لینک پای ته ورسېد. د نوي لینک لپاره له سره پیل کړئ.",
-    "discordLinkNotFound": "له دې وسیلې د Discord هېڅ لینک نشته. له سره پیل کړئ."
+    "discordLinkNotFound": "له دې وسیلې د Discord هېڅ لینک نشته. له سره پیل کړئ.",
+    "serverAddressInvalid": "دا د سرور پته نه ده. وګورئ یې او بیا هڅه وکړئ.",
+    "serverUnreachable": "دې سرور ته لاسرسی ونه شو. پته او خپل اتصال وګورئ.",
+    "serverNotPollis": "دا پته د Pollis سرور نه دی.",
+    "serverSwitchSignedIn": "د سرور له بدلولو مخکې له حساب څخه ووځئ."
   },
   "server": {
     "invalidCode": "دا کوډ سم نه دی. وګورئ یې او بیا هڅه وکړئ.",

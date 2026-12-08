@@ -12,6 +12,9 @@
     "rebuild_search_index": "Mobile bridge arm kept for parity debt: desktop's Preferences offers the rebuild, mobile does not yet (scripts/feature-parity.json known_debt.desktop_only).",
     "e2e_voice_e2ee_snapshot": "Test-only (#1850): registered only under the debug-only `e2e-hooks` feature; called over IPC by e2e/voice-removal-frame-keys.js, never by a client.",
     "e2e_voice_adversary_reenter": "Test-only (#1850): registered only under the debug-only `e2e-hooks` feature; called over IPC by e2e/voice-removal-frame-keys.js, never by a client.",
-    "e2e_voice_adversary_leave": "Test-only (#1850): registered only under the debug-only `e2e-hooks` feature; called over IPC by e2e/voice-removal-frame-keys.js, never by a client."
+    "e2e_voice_adversary_leave": "Test-only (#1850): registered only under the debug-only `e2e-hooks` feature; called over IPC by e2e/voice-removal-frame-keys.js, never by a client.",
+    "choose_server": "Self-host v1 (#1451): registered on desktop and mobile ahead of the server-choice screens, which call it with #2410; the CLI uses it now (pollis server).",
+    "get_server": "Self-host v1 (#1451): registered on desktop and mobile ahead of the server-choice screens, which call it with #2410; the CLI uses it now (pollis server).",
+    "use_pollis_cloud": "Self-host v1 (#1451): registered on desktop and mobile ahead of the server-choice screens, which call it with #2410; the CLI uses it now (pollis server)."
   }
 }

@@ -18,6 +18,13 @@ fn namespace_prefix() -> String {
     #[cfg(not(debug_assertions))]
     let base = String::new();
 
+    // #2399: a self-hosted server's keys live in their own namespace, so its identity and the
+    // cloud's never collide, and the cloud's keys keep exactly the names they had.
+    let base = match crate::db::local::server_slug() {
+        Some(slug) => format!("srv.{slug}:{base}"),
+        None => base,
+    };
+
     match crate::db::local::explicit_data_dir() {
         Some(dir) => {
             let label = dir

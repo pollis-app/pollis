@@ -60,7 +60,11 @@
     "discordBridgeNoBot": "У цій групі немає бота-моста Discord.",
     "discordRelayUnreachable": "Не вдалося зв'язатися з ретранслятором Discord від Pollis. Спробуйте ще раз за мить.",
     "discordLinkExpired": "Термін дії посилання Discord минув. Почніть спочатку, щоб отримати нове.",
-    "discordLinkNotFound": "З цього пристрою немає посилання Discord. Почніть спочатку."
+    "discordLinkNotFound": "З цього пристрою немає посилання Discord. Почніть спочатку.",
+    "serverAddressInvalid": "Це не адреса сервера. Перевірте її та спробуйте ще раз.",
+    "serverUnreachable": "Не вдалося під'єднатися до цього сервера. Перевірте адресу та з'єднання.",
+    "serverNotPollis": "За цією адресою немає сервера Pollis.",
+    "serverSwitchSignedIn": "Виконайте вихід, перш ніж змінювати сервер."
   },
   "server": {
     "invalidCode": "Неправильний код. Перевірте його й спробуйте ще раз.",

@@ -58,7 +58,11 @@
     "discordBridgeNoBot": "ይህ ቡድን የDiscord ድልድይ ቦት የለውም።",
     "discordRelayUnreachable": "የPollis Discord ማስተላለፊያን ማግኘት አልተቻለም። ትንሽ ቆይተው እንደገና ይሞክሩ።",
     "discordLinkExpired": "የDiscord አገናኙ ጊዜው አልፏል። አዲስ ለማግኘት እንደገና ይጀምሩ።",
-    "discordLinkNotFound": "ከዚህ መሣሪያ የተጀመረ የDiscord አገናኝ የለም። እንደገና ይጀምሩ።"
+    "discordLinkNotFound": "ከዚህ መሣሪያ የተጀመረ የDiscord አገናኝ የለም። እንደገና ይጀምሩ።",
+    "serverAddressInvalid": "ይህ የአገልጋይ አድራሻ አይደለም። ያረጋግጡና እንደገና ይሞክሩ።",
+    "serverUnreachable": "ወደዚያ አገልጋይ መድረስ አልተቻለም። አድራሻውንና ግንኙነትዎን ያረጋግጡ።",
+    "serverNotPollis": "ያ አድራሻ የPollis አገልጋይ አይደለም።",
+    "serverSwitchSignedIn": "አገልጋይ ከመቀየርዎ በፊት ዘግተው ይውጡ።"
   },
   "server": {
     "invalidCode": "ይህ ኮድ ትክክል አይደለም። ያረጋግጡትና እንደገና ይሞክሩ።",

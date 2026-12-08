@@ -43,13 +43,16 @@ pub unsafe extern "C" fn pollis_share_open(data_dir: *const c_char) -> *mut c_ch
         crate::diag::ensure_init(&crate::diag::log_dir(&data_dir));
         // An extension never mints a keystore key (`keystore::forbid_key_creation`).
         crate::keystore::forbid_key_creation();
-        let Some(config) = crate::notify::host::load_config(&data_dir) else {
+        // #2399: the app's config lives in its server's data dir.
+        crate::server::activate_dirs();
+        let Some(config) = crate::notify::host::load_config(&crate::db::local::dirs_path()) else {
             return ok_with(&session::Status::SignedOut);
         };
         let status = session::open(Params {
             keystore: crate::keystore::default_os_keystore(),
             config,
-            data_dir,
+            // #2399: the user's database is in its server's data dir.
+            data_dir: crate::db::local::dirs_path(),
         })
         .await;
         crate::diag!("[share] open: {}", serde_json::to_value(&status).map(|v| v["state"].to_string()).unwrap_or_default());

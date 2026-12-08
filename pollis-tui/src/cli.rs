@@ -12,8 +12,21 @@ pub enum Command {
     Help,
     /// `-V` / `--version`.
     Version,
+    /// `pollis server [<address> | --cloud]` (#2399): show or change this install's server.
+    Server(ServerArg),
     /// Anything else. Carries the message for stderr.
     Invalid(String),
+}
+
+/// What `pollis server` was asked to do.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ServerArg {
+    /// No argument: print the server this install uses.
+    Show,
+    /// An address: use that self-hosted server from the next start.
+    Choose(String),
+    /// `--cloud`: go back to Pollis cloud.
+    Cloud,
 }
 
 /// Classify the arguments that follow the program name.
@@ -33,6 +46,17 @@ where
     match args.first().map(|a| a.as_ref()) {
         None => Command::Run,
         Some("-V" | "--version" | "version") if args.len() == 1 => Command::Version,
+        Some("server") => match args.get(1).map(|a| a.as_ref()) {
+            None => Command::Server(ServerArg::Show),
+            Some(_) if args.len() > 2 => Command::Invalid(
+                "'pollis server' takes one address, or --cloud\n\nRun 'pollis --help' for usage.".into(),
+            ),
+            Some("--cloud") => Command::Server(ServerArg::Cloud),
+            Some(flag) if flag.starts_with('-') => Command::Invalid(format!(
+                "unrecognized option '{flag}' for 'pollis server'\n\nRun 'pollis --help' for usage."
+            )),
+            Some(address) => Command::Server(ServerArg::Choose(address.to_string())),
+        },
         Some(other) => Command::Invalid(format!(
             "unrecognized argument '{other}'\n\nRun 'pollis --help' for usage."
         )),
@@ -64,6 +88,20 @@ pub fn upgrade_required_text(status: &pollis_core::client_policy::ClientPolicySt
     out
 }
 
+/// What `pollis server` prints: the server, and whether the change waits for the next start.
+pub fn server_text(info: &pollis_core::server::ServerInfo) -> String {
+    let what = match (info.url.as_deref(), info.name.as_deref()) {
+        (None, _) => "Pollis cloud".to_string(),
+        (Some(url), Some(name)) => format!("{name} ({url})"),
+        (Some(url), None) => url.to_string(),
+    };
+    if info.restart_required {
+        format!("Server: {what}. It takes effect the next time you start pollis.")
+    } else {
+        format!("Server: {what}")
+    }
+}
+
 /// `pollis --version`.
 pub fn version_text() -> String {
     format!("pollis {}", env!("CARGO_PKG_VERSION"))
@@ -79,6 +117,12 @@ USAGE:
     pollis              Start the interactive client (needs a terminal)
     pollis --help       Show this help
     pollis --version    Show the version
+    pollis server       Show the server this device uses
+    pollis server <address>
+                        Use a self-hosted Pollis server (e.g. chat.example.org)
+                        from the next start. Sign out first.
+    pollis server --cloud
+                        Go back to Pollis cloud. Sign out first.
 
 The client is full-screen and keyboard-driven. Sign in with your email and the
 one-time code it receives, then set a 4-digit PIN for this device. Press Tab to
@@ -143,6 +187,19 @@ mod tests {
             other => panic!("expected Invalid, got {other:?}"),
         }
         assert!(matches!(parse(["--version", "x"]), Command::Invalid(_)));
+    }
+
+    #[test]
+    fn server_shows_chooses_or_returns_to_cloud() {
+        assert_eq!(parse(["server"]), Command::Server(ServerArg::Show));
+        assert_eq!(
+            parse(["server", "chat.acme.lan"]),
+            Command::Server(ServerArg::Choose("chat.acme.lan".into()))
+        );
+        assert_eq!(parse(["server", "--cloud"]), Command::Server(ServerArg::Cloud));
+        assert!(matches!(parse(["server", "--bogus"]), Command::Invalid(_)));
+        assert!(matches!(parse(["server", "a", "b"]), Command::Invalid(_)));
+        assert_eq!(parse(["server", "--help"]), Command::Help);
     }
 
     #[test]

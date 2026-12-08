@@ -58,7 +58,11 @@
     "discordBridgeNoBot": "इस ग्रुप में कोई Discord ब्रिज बॉट नहीं है।",
     "discordRelayUnreachable": "Pollis के Discord रिले तक नहीं पहुंचा जा सका। थोड़ी देर में फिर से कोशिश करें।",
     "discordLinkExpired": "Discord लिंक की समय-सीमा खत्म हो गई। नया लिंक पाने के लिए फिर से शुरू करें।",
-    "discordLinkNotFound": "इस डिवाइस से कोई Discord लिंक नहीं है। फिर से शुरू करें।"
+    "discordLinkNotFound": "इस डिवाइस से कोई Discord लिंक नहीं है। फिर से शुरू करें।",
+    "serverAddressInvalid": "यह सर्वर का पता नहीं है। इसे जाँचें और फिर से कोशिश करें।",
+    "serverUnreachable": "उस सर्वर तक नहीं पहुँच सके। पता और अपना कनेक्शन जाँचें।",
+    "serverNotPollis": "यह पता Pollis सर्वर नहीं है।",
+    "serverSwitchSignedIn": "सर्वर बदलने से पहले साइन आउट करें।"
   },
   "server": {
     "invalidCode": "यह कोड सही नहीं है। इसे जाँचें और फिर से कोशिश करें।",
