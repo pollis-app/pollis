@@ -190,16 +190,14 @@
       <section class="doc-section">
         <h2 class="doc-section-title">How long things are kept</h2>
         <p>
-          Encrypted message envelopes are kept on the server <strong>until every current member device has
-          fetched them</strong>, then deleted. There is no time limit, because dropping undelivered mail is worse
-          than storing it. The one bound: a device that has not checked in for <strong>12 months</strong> stops
-          holding messages back, and resumes as soon as it checks in again. Messages you delete are removed from
-          the server immediately. Account and directory metadata lasts for the life of the account. Call
+          Encrypted messages wait on the server until every device in the conversation has fetched them, then are
+          deleted; a device that has not checked in for 12 months stops holding messages back. Messages you
+          delete are removed from the server immediately. Account data lasts until you delete your account. Call
           signalling is not written to any database.
         </p>
         <p>
-          Every category, its retention period, what deleting your account removes, and what the permanent
-          transparency ledger keeps are on the <a href="retention.html">retention page</a>.
+          The <a href="retention.html">retention page</a> is the full list: what we have, what we never have, how
+          long each thing is kept, and what deleting your account removes.
         </p>
       </section>
 

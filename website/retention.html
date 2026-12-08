@@ -6,12 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pollis — What We Keep</title>
   <meta name="description"
-    content="What Pollis's servers retain, for how long, what deletion actually removes, and what cannot be deleted." />
+    content="What Pollis has about you, what it never has, how long it keeps each thing, and what deleting your account removes." />
   <meta name="theme-color" content="#0f1117" />
 
   <meta property="og:title" content="Pollis — What We Keep" />
   <meta property="og:description"
-    content="Retention periods, what deleting your account removes, and what the permanent transparency ledger keeps anyway." />
+    content="What Pollis has about you, what it never has, and for how long." />
   <meta property="og:type" content="website" />
 
   <!-- Theme (dark by default): sets data-theme before first paint and adds the nav picker. -->
@@ -46,143 +46,107 @@
       <div class="doc-header">
         <h1 class="doc-title">What we keep</h1>
         <p class="doc-subtitle">
-          What Pollis's servers retain, for how long, what deleting removes, and what cannot be deleted.
+          What Pollis has about you, what it never has, and for how long.
         </p>
-      </div>
-
-      <div class="doc-explainer">
-        Pollis's servers store <strong>no message text</strong>. They hold routing metadata: which
-        conversations exist, who belongs to them, when envelopes were written, and how the encryption state
-        evolved.
-        <br /><br />
-        The main rule is not a timer. An encrypted message envelope is deleted once every current member device
-        has collected it, so the slowest device sets the pace. A time limit would delete mail belonging to someone
-        who was simply away.
       </div>
 
       <!-- ─────────────────────────────────────────────────────────── -->
       <section class="doc-section">
-        <h2 class="doc-section-title">Undelivered messages: bounded by devices, not by time</h2>
-        <p>
-          An encrypted envelope stays on the server until every current member device of the conversation has
-          reported collecting it, and is then deleted. There is <strong>no maximum age</strong>.
-        </p>
-        <p>
-          The one bound is on devices, not messages. A member device that has not checked in for
-          <strong>twelve months</strong> stops holding envelopes back for itself. A device that checked in
-          yesterday still holds every envelope below its cursor, however old. The bound lifts as soon as the
-          device checks in again; the device is not revoked or removed from anything.
-        </p>
-        <p>
-          The cost: a device left unused for more than a year may find gaps when it returns. This is one of the
-          three kinds of message loss Pollis accepts.
-        </p>
+        <h2 class="doc-section-title">What we never have</h2>
+        <ul>
+          <li>Your messages, files or calls in readable form.</li>
+          <li>Your encryption keys. Your key backup is locked with a Secret Key only you hold.</li>
+          <li>Your IP address. No Pollis server, log or database stores it.</li>
+          <li>Your contacts, phone number or address book.</li>
+          <li>A copy of your message history. There are no backups.</li>
+          <li>A record of who you called, or for how long.</li>
+        </ul>
       </section>
 
       <!-- ─────────────────────────────────────────────────────────── -->
       <section class="doc-section">
-        <h2 class="doc-section-title">Everything else, and how long it lasts</h2>
+        <h2 class="doc-section-title">What we have, and for how long</h2>
         <div class="doc-table-wrap">
-          <table class="doc-table">
-            <thead><tr><th>What</th><th>How long</th></tr></thead>
+          <table class="doc-table doc-table--stack">
+            <thead><tr><th>What</th><th>Why we need it</th><th>How long</th><th>Removed when you delete your account?</th></tr></thead>
             <tbody>
-              <tr><td>Encrypted message envelopes</td>
-                <td class="doc-td-dim">Until every current member device has collected them. No age limit.
-                  Removed immediately if you delete the message.</td></tr>
-              <tr><td>Reactions</td>
-                <td class="doc-td-dim">Life of the account; removed when the account is deleted</td></tr>
-              <tr><td>Accounts, group and DM membership, blocks</td>
-                <td class="doc-td-dim">Life of the account; removed when the account is deleted</td></tr>
-              <tr><td>Security events<br /><span class="doc-td-dim">device added, device rejected, identity
-                    reset</span></td>
-                <td class="doc-td-dim"><strong>90 days.</strong> Long enough to investigate something noticed
-                  late, short enough not to be a standing record of your device changes</td></tr>
-              <tr><td>Push notification tokens</td>
-                <td class="doc-td-dim"><strong>180 days</strong> since the device last refreshed, or until the
-                  device is removed or the account is deleted. Apps re-register on launch, so a device in use never reaches this</td></tr>
-              <tr><td>Per-device delivery cursors</td>
-                <td class="doc-td-dim"><strong>Kept.</strong> They stop undelivered mail being collected early,
-                  so aging them out would risk deleting messages. Removed with the device or the account</td></tr>
-              <tr><td>Attachments</td>
-                <td class="doc-td-dim">Reference-counted: an encrypted file stays while any message still
-                  refers to it. No timer</td></tr>
-              <tr><td>Encryption group state and commit history</td>
-                <td class="doc-td-dim">Pruned to what the slowest member still needs, with a per-conversation cap
-                  so one permanently absent device cannot grow it without limit</td></tr>
-              <tr><td>Your published identity-key history</td>
-                <td class="doc-td-dim"><strong>Never deleted.</strong> It lets your contacts prove your key did
-                  not change behind their back</td></tr>
-              <tr><td>Downloaded media on your own device</td>
-                <td class="doc-td-dim">Encrypted, capped at 500 MiB, least recently used evicted first</td></tr>
-              <tr><td>Messages on your own device</td>
-                <td class="doc-td-dim">Encrypted. Kept until you delete them, unless you set that device to keep
-                  only the last year, 90 days or 30 days. The setting is per device and affects no one else</td></tr>
+              <tr><td data-label="What">Your email address</td>
+                <td data-label="Why we need it" class="doc-td-dim">To send sign-in codes</td>
+                <td data-label="How long" class="doc-td-dim">Until you delete your account</td>
+                <td data-label="Removed if you delete your account" class="doc-td-dim">Yes</td></tr>
+              <tr><td data-label="What">Your account: profile, devices, groups and who is in them, reactions, blocks, settings</td>
+                <td data-label="Why we need it" class="doc-td-dim">So messages reach the right people</td>
+                <td data-label="How long" class="doc-td-dim">Until you delete your account</td>
+                <td data-label="Removed if you delete your account" class="doc-td-dim">Yes</td></tr>
+              <tr><td data-label="What">Encrypted messages waiting for delivery</td>
+                <td data-label="Why we need it" class="doc-td-dim">So every device gets them</td>
+                <td data-label="How long" class="doc-td-dim">Until every device has them, or you delete them</td>
+                <td data-label="Removed if you delete your account" class="doc-td-dim">Yes, yours</td></tr>
+              <tr><td data-label="What">Encrypted files</td>
+                <td data-label="Why we need it" class="doc-td-dim">So members can download them</td>
+                <td data-label="How long" class="doc-td-dim">While any message or Vault entry uses them</td>
+                <td data-label="Removed if you delete your account" class="doc-td-dim">When nothing uses them</td></tr>
+              <tr><td data-label="What">Security events, such as a device added</td>
+                <td data-label="Why we need it" class="doc-td-dim">So you can review your account</td>
+                <td data-label="How long" class="doc-td-dim">90 days</td>
+                <td data-label="Removed if you delete your account" class="doc-td-dim">Yes</td></tr>
+              <tr><td data-label="What">Notification tokens</td>
+                <td data-label="Why we need it" class="doc-td-dim">To wake your phone</td>
+                <td data-label="How long" class="doc-td-dim">Up to 180 days after the app last ran on that device</td>
+                <td data-label="Removed if you delete your account" class="doc-td-dim">Yes</td></tr>
+              <tr><td data-label="What">Sign-in limits, notification routing, failed-request logs</td>
+                <td data-label="Why we need it" class="doc-td-dim">To stop abuse and route notifications</td>
+                <td data-label="How long" class="doc-td-dim">Minutes to 7 days</td>
+                <td data-label="Removed if you delete your account" class="doc-td-dim">They expire</td></tr>
+              <tr><td data-label="What">A group's bots and their encrypted data</td>
+                <td data-label="Why we need it" class="doc-td-dim">So bots can run</td>
+                <td data-label="How long" class="doc-td-dim">Until the bot or group is deleted. Which messages or webhooks a bot handled: 7 days</td>
+                <td data-label="Removed if you delete your account" class="doc-td-dim">No, they belong to the group</td></tr>
+              <tr><td data-label="What">A linked Discord server: its name and chosen channels</td>
+                <td data-label="Why we need it" class="doc-td-dim">To bring its messages into a group</td>
+                <td data-label="How long" class="doc-td-dim">Until unlinked, or 30 days unused. Pending edits and deletions: 7 days</td>
+                <td data-label="Removed if you delete your account" class="doc-td-dim">No, it belongs to the group</td></tr>
+              <tr><td data-label="What">Your public key history</td>
+                <td data-label="Why we need it" class="doc-td-dim">It lets your contacts prove your key was never swapped</td>
+                <td data-label="How long" class="doc-td-dim">Permanently</td>
+                <td data-label="Removed if you delete your account" class="doc-td-dim">No</td></tr>
             </tbody>
           </table>
         </div>
-      </section>
-
-      <!-- ─────────────────────────────────────────────────────────── -->
-      <section class="doc-section">
-        <h2 class="doc-section-title">IP addresses</h2>
         <p>
-          <strong>No client IP address is written to any database, log or table.</strong> IPs are used for rate
-          limiting only, and even in memory they are held as a one-way keyed hash whose key is random, never
-          stored, and gone at the next restart. Our edge strips your IP before the request reaches our servers,
-          which receive only that hash. The relay and the call server work the same way: the relay keys its
-          limits on a hash, and the call server keeps no logs. Device names name the system ("macOS desktop"),
-          and any IP-shaped text in one is removed before it is stored.
-        </p>
-        <p>
-          Our edge provider still sees your IP, as does any network between you and us, and its account
-          administrators can view client IPs in its security dashboards. The optional
-          <a href="subprocessors.html">relay overlay</a> hides your IP from our own services and is off unless you
-          turn it on. This section covers what we retain, not what providers see.
+          Undelivered messages wait for your devices. A device unused for more than 12 months may miss messages
+          sent while it was away.
         </p>
       </section>
 
       <!-- ─────────────────────────────────────────────────────────── -->
       <section class="doc-section">
-        <h2 class="doc-section-title">What deleting your account removes</h2>
-        <p>
-          Deleting your account removes your user record, your devices and their delivery cursors, your
-          membership of every group and DM, your reactions, your invites and join requests, your blocks, your
-          settings, your account-recovery blob, your push tokens, your security events, your custom emoji and
-          your undelivered envelopes. Each table is deleted from explicitly, in one transaction, rather than left
-          to database cascades.
-        </p>
-        <p>
-          A group or DM you were the last member of is torn down with you: its channels, its stored envelopes,
-          its invites and its encryption state all go. A conversation with other members stays, minus everything
-          that identified you; if you were its last admin, someone else is promoted.
-        </p>
+        <h2 class="doc-section-title">What deleting your account does</h2>
+        <p><strong>Removed:</strong> everything marked "Yes" above, and any group or DM you were the last
+          member of.</p>
+        <p><strong>Can't be removed, and why:</strong></p>
+        <ul>
+          <li>Messages already on other people's devices. We can't reach them.</li>
+          <li>Your past entries in the public transparency log. It is permanent so nobody, including us, can
+            rewrite history.</li>
+          <li>Encrypted history in conversations that continue without you, with your name removed. Members need
+            it to stay in sync; it goes with the conversation.</li>
+          <li>Our providers' own logs. See <a href="subprocessors.html">subprocessors</a>.</li>
+        </ul>
+      </section>
 
-        <div class="doc-limit">
-          <span class="doc-limit-title">What deletion cannot reach</span>
-          <p>
-            <strong>Entries in the public transparency ledger.</strong> Pollis publishes append-only Merkle logs
-            so that nobody, including us, can rewrite history. That only works if entries are permanent, so
-            deleting an account cannot remove past entries. Instead the logs publish less: conversation and sender
-            identifiers in the commit log are rotating pseudonyms, so an outside observer cannot build a long-term
-            map of who talks to whom. Your identity-key history stays identifiable, because key transparency
-            depends on looking a person up.
-          </p>
-          <p>
-            <strong>Your encryption commits in a conversation that outlives you.</strong> A group's encryption
-            history is a chain that remaining members walk to catch up, and removing links from the middle would
-            strand them. Those entries last at most as long as the conversation (older ones are pruned once members have caught up) and are deleted with it. They contain no
-            message content and, in the published ledger, no lasting identifier for you.
-          </p>
-          <p>
-            <strong>Messages already delivered to other people's devices.</strong> They are in recipients' local
-            encrypted databases, which we cannot reach. There is no history backup anywhere.
-          </p>
-          <p>
-            <strong>Our providers' own operational records.</strong> Edge logs, platform logs and notification
-            delivery records are governed by those companies' policies. See
-            <a href="subprocessors.html">subprocessors</a>.
-          </p>
-        </div>
+      <!-- ─────────────────────────────────────────────────────────── -->
+      <section class="doc-section">
+        <h2 class="doc-section-title">On your own devices</h2>
+        <p>
+          Messages and downloaded media live encrypted on your device. You choose how long each device keeps
+          messages: everything, 1 year, 90 days or 30 days.
+        </p>
+        <p>
+          How this is enforced, for the technically curious:
+          <a href="https://github.com/pollis-app/pollis/blob/main/docs/metadata-retention-policy.md" target="_blank"
+            rel="noopener noreferrer">the metadata retention policy</a>.
+        </p>
       </section>
     </div>
   </main>

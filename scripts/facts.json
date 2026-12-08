@@ -32,7 +32,6 @@
       "unit": "accepted kinds of message loss",
       "asserted_in": [
         { "file": "website/learn.html", "pattern": "{value} kinds of loss are (?:expected|acceptable)" },
-        { "file": "website/retention.html", "pattern": "This is one of the {value} kinds of message loss Pollis accepts" },
         { "file": "learn/manim/scripts/joining-leaving.md", "pattern": "{value} kinds of loss are acceptable" },
         { "file": "learn/manim/scenes/joining_leaving.py", "pattern": "Exactly {value} kinds of loss are acceptable" },
         { "file": "docs/backend-core-invariants.md", "pattern": "the accepted losses stay exactly the {value} in" },
@@ -48,7 +47,7 @@
       "unit": "months",
       "asserted_in": [
         { "file": "CLAUDE.md", "pattern": "past `POLLIS_DS_WATERMARK_STALE_MONTHS` \\({value}\\)" },
-        { "file": "website/retention.html", "pattern": "A member device that has not checked in for {value} months stops holding envelopes" },
+        { "file": "website/retention.html", "pattern": "A device unused for more than {value} months may miss messages" },
         { "file": "website/privacy.html", "pattern": "a device that has not checked in for {value} months stops" },
         { "file": "website/learn.html", "pattern": "We set the window at {value} months" },
         { "file": "docs/metadata-retention-policy.md", "pattern": "\\(`POLLIS_DS_WATERMARK_STALE_MONTHS`, {value} months — the code default" },
@@ -65,7 +64,7 @@
       "value_from": { "file": "pollis-delivery/src/messages.rs", "pattern": "\"POLLIS_DS_SECURITY_EVENT_RETENTION_DAYS\"\\)[\\s\\S]*?unwrap_or\\((\\d+)\\)" },
       "unit": "days",
       "asserted_in": [
-        { "file": "website/retention.html", "pattern": "identity reset {value} days\\. Long enough to investigate" },
+        { "file": "website/retention.html", "pattern": "So you can review your account {value} days" },
         { "file": "docs/metadata-retention-policy.md", "pattern": "\\| {value} days \\(#762, `POLLIS_DS_SECURITY_EVENT_RETENTION" },
         { "file": "docs/metadata-retention-policy.md", "pattern": "`security_event` retention: {value} days" }
       ]
@@ -75,7 +74,7 @@
       "value_from": { "file": "pollis-delivery/src/messages.rs", "pattern": "\"POLLIS_DS_PUSH_TOKEN_RETENTION_DAYS\"\\)[\\s\\S]*?unwrap_or\\((\\d+)\\)" },
       "unit": "days",
       "asserted_in": [
-        { "file": "website/retention.html", "pattern": "{value} days since the device last refreshed" },
+        { "file": "website/retention.html", "pattern": "Up to {value} days after the app last ran on that device" },
         { "file": "docs/metadata-retention-policy.md", "pattern": "{value} days since last refresh \\(#762, `POLLIS_DS_PUSH_TOKEN" },
         { "file": "docs/metadata-retention-policy.md", "pattern": "`push_token` reap: {value} days since last refresh" }
       ]
@@ -85,7 +84,6 @@
       "value_from": { "file": "pollis-core/src/commands/r2.rs", "pattern": "MEDIA_CACHE_MAX_BYTES: u64 = ([\\d *]+);", "divide": 1048576 },
       "unit": "MiB",
       "asserted_in": [
-        { "file": "website/retention.html", "pattern": "Encrypted, capped at {value} MiB, least recently used evicted first" },
         { "file": "docs/metadata-retention-policy.md", "pattern": "is capped at {value} MiB, and is LRU-evicted" }
       ]
     },
@@ -129,6 +127,62 @@
       "asserted_in": [
         { "file": "docs/metadata-retention-policy.md", "pattern": "\\({value} bytes of the HMAC, hex\\)" },
         { "file": "docs/metadata-retention-policy.md", "pattern": "`IpKey` — {value} bytes of HMAC-SHA256" }
+      ]
+    },
+
+    "bot-trigger-claim-retention-days": {
+      "value_from": { "file": "pollis-delivery/src/bots.rs", "pattern": "TRIGGER_CLAIM_RETENTION_SECS: u64 = ([\\d *]+);", "divide": 86400 },
+      "unit": "days",
+      "asserted_in": [
+        { "file": "website/retention.html", "pattern": "Which messages or webhooks a bot handled: {value} days" },
+        { "file": "docs/metadata-retention-policy.md", "pattern": "\\| Bot trigger claims \\(#1182\\) \\|[^|]*\\| {value} days; older rows" }
+      ]
+    },
+
+    "discord-relay-idle-days": {
+      "value_from": { "file": "pollis-discord-relay/worker/installation.ts", "pattern": "IDLE_TTL_MS = ([\\d *]+);", "divide": 86400000 },
+      "unit": "days",
+      "asserted_in": [
+        { "file": "website/retention.html", "pattern": "Until unlinked, or {value} days unused" },
+        { "file": "docs/metadata-retention-policy.md", "pattern": "Until no pull for {value} days; then every link is unlinked" }
+      ]
+    },
+
+    "discord-relay-event-days": {
+      "value_from": { "file": "pollis-discord-relay/worker/installation.ts", "pattern": "EVENT_TTL_MS = ([\\d *]+);", "divide": 86400000 },
+      "unit": "days",
+      "asserted_in": [
+        { "file": "website/retention.html", "pattern": "Pending edits and deletions: {value} days" },
+        { "file": "docs/metadata-retention-policy.md", "pattern": "Until acknowledged; at most {value} days and" },
+        { "file": "pollis-discord-relay/README.md", "pattern": "buffered events {value} days or" }
+      ]
+    },
+
+    "discord-relay-event-cap": {
+      "value_from": { "file": "pollis-discord-relay/worker/installation.ts", "pattern": "EVENT_CAP = (\\d+);" },
+      "unit": "events",
+      "words": false,
+      "asserted_in": [
+        { "file": "docs/metadata-retention-policy.md", "pattern": "days and {value} per installation" },
+        { "file": "pollis-discord-relay/README.md", "pattern": "days or {value} per installation" }
+      ]
+    },
+
+    "discord-relay-pending-link-minutes": {
+      "value_from": { "file": "pollis-discord-relay/worker/installation.ts", "pattern": "PENDING_TTL_MS = ([\\d *]+);", "divide": 60000 },
+      "unit": "minutes",
+      "asserted_in": [
+        { "file": "docs/metadata-retention-policy.md", "pattern": "PKCE challenge\\) \\| {value} minutes" },
+        { "file": "pollis-discord-relay/README.md", "pattern": "a pending link {value} minutes" }
+      ]
+    },
+
+    "discord-relay-unconfigured-hours": {
+      "value_from": { "file": "pollis-discord-relay/worker/installation.ts", "pattern": "UNCONFIGURED_TTL_MS = ([\\d *]+);", "divide": 3600000 },
+      "unit": "hours",
+      "asserted_in": [
+        { "file": "docs/metadata-retention-policy.md", "pattern": "no channels chosen \\| {value} hours; then unlinked" },
+        { "file": "pollis-discord-relay/README.md", "pattern": "linked but not configured {value} hours" }
       ]
     },
 

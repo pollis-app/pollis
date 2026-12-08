@@ -854,7 +854,7 @@
     },
     "website/retention": {
       "kind": "website-page",
-      "about": "Message and metadata retention, the accepted losses",
+      "about": "What Pollis has, never has, and for how long (one table, incl. bots and the Discord relay); what account deletion removes",
       "source": "website/retention.html",
       "url": "https://pollis.com/retention.html",
       "checked_by": [

@@ -756,3 +756,43 @@
     margin-left: -4rem;
   }
 }
+
+/* A table that turns into one block per row on a phone: each cell shows its
+   column name (data-label) above its value, so nothing scrolls sideways. */
+@media (max-width: 640px) {
+  .doc-table--stack {
+    min-width: 0;
+  }
+
+  .doc-table--stack thead {
+    display: none;
+  }
+
+  .doc-table--stack tr,
+  .doc-table--stack td {
+    display: block;
+  }
+
+  .doc-table--stack tr {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--c-border);
+  }
+
+  .doc-table--stack tr:last-child {
+    border-bottom: none;
+  }
+
+  .doc-table--stack td {
+    border-bottom: none;
+    padding: 0.15rem 0;
+  }
+
+  .doc-table--stack td:first-child {
+    font-weight: 700;
+  }
+
+  .doc-table--stack td[data-label]:not(:first-child)::before {
+    content: attr(data-label) ": ";
+    color: var(--c-text);
+  }
+}
