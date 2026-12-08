@@ -297,8 +297,7 @@ pub fn current() -> ServerInfo {
 /// Fetch `url`'s deployment document. Nothing answering is [`UserError::ServerUnreachable`];
 /// an answer that is not a deployment document is [`UserError::ServerNotPollis`].
 pub async fn fetch_deployment(url: &ServerUrl, timeout: Duration) -> Result<Deployment> {
-    pollis_relay::tls::ensure_crypto_provider();
-    let client = reqwest::Client::builder()
+    let client = pollis_relay::http::http_client_builder(None)
         .timeout(timeout)
         .connect_timeout(timeout)
         .build()
