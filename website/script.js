@@ -14,13 +14,13 @@ const MIN_VISIBLE_OPACITY = 0.02;
 function createDotMatrix(options) {
   const dotSize = options.dotSize || 6;
   const spacing = options.spacing || 2;
-  const rgb = options.rgb || [253, 186, 116];
+  let rgb = options.rgb || [253, 186, 116];
   const speed = options.speed || 1.0;
   const kind = options.algorithm;
   const step = dotSize + spacing;
   const half = spacing / 2;
   // ImageData is RGBA in memory, which is ABGR when read as a little-endian u32.
-  const color = (rgb[2] << 16) | (rgb[1] << 8) | rgb[0];
+  let color = (rgb[2] << 16) | (rgb[1] << 8) | rgb[0];
 
   const container = document.createElement('div');
   container.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;overflow:hidden;';
@@ -220,22 +220,41 @@ function createDotMatrix(options) {
     ro.disconnect();
   }
 
-  return { element: container, start, stop };
+  // Repaint in a new colour (the theme changed); the animation state is kept.
+  function setRgb(next) {
+    rgb = next;
+    color = (rgb[2] << 16) | (rgb[1] << 8) | rgb[0];
+    dirty = true;
+  }
+
+  return { element: container, start, stop, setRgb };
 }
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 
+// The dot colour is the --c-dots token (#rrggbb), so it follows the theme.
+function dotsRgb() {
+  const hex = getComputedStyle(document.documentElement).getPropertyValue("--c-dots").trim();
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) {
+    return [253, 186, 116];
+  }
+  return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+}
+
 const bg = document.getElementById('dot-matrix-bg');
 
 if (bg) {
-  const { element, start } = createDotMatrix({
+  const { element, start, setRgb } = createDotMatrix({
     algorithm: ALGORITHMS[Math.floor(Math.random() * ALGORITHMS.length)],
     dotSize: 6,
     spacing: 2,
-    rgb: [253, 186, 116],
+    rgb: dotsRgb(),
     speed: 0.5,
   });
 
   bg.appendChild(element);
   start();
+  // theme.js announces Light / Dark switches; the dots take the new --c-dots.
+  document.addEventListener("pollis:themechange", () => setRgb(dotsRgb()));
 }

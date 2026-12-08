@@ -222,7 +222,7 @@ function renderReleaseProofs(report, tag) {
 
   // Violations, if any.
   if (report.violations && report.violations.length > 0) {
-    html += '<p class="art-note" style="color:#f1707b;">Violations:</p><ul class="art-note">';
+    html += '<p class="art-note" style="color:var(--c-danger);">Violations:</p><ul class="art-note">';
     report.violations.forEach(function (v) {
       html += "<li>" + esc(v) + "</li>";
     });

@@ -14,6 +14,8 @@
     content="From 'what is a key' to 'I verified the log myself': the cryptography behind Pollis, in plain language, with the limits of each mechanism stated plainly." />
   <meta property="og:type" content="website" />
 
+  <!-- Theme (dark by default): sets data-theme before first paint and adds the nav picker. -->
+  <script src="theme.js"></script>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -26,8 +28,8 @@
   <style>
     /* Verdict colours — same green/red the animations use. */
     :root {
-      --ln-ok: #7bd88f;
-      --ln-bad: #f1707b;
+      --ln-ok: var(--c-success);
+      --ln-bad: var(--c-danger);
     }
 
     .ln-main {
@@ -163,7 +165,7 @@
       border: 1px solid var(--c-border);
       border-radius: 6px;
       padding: 0.85rem 1rem;
-      background: rgba(255, 255, 255, 0.02);
+      background: var(--c-fill-subtle);
     }
 
     .ln-toc-head {
@@ -215,7 +217,7 @@
       padding: 0.9rem 1rem;
       border: 1px solid var(--c-border);
       border-radius: 6px;
-      background: rgba(255, 255, 255, 0.02);
+      background: var(--c-fill-subtle);
       display: grid;
       gap: 0.6rem;
     }
@@ -276,7 +278,7 @@
     .ln-prose code {
       font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
       color: var(--c-accent);
-      background: rgba(253, 186, 116, 0.08);
+      background: var(--c-accent-wash);
       padding: 0.05rem 0.3rem;
       border-radius: 4px;
       font-size: 0.88em;
@@ -289,7 +291,7 @@
       padding: 0.85rem 1rem;
       border: 1px solid var(--c-border);
       border-radius: 8px;
-      background: rgba(255, 255, 255, 0.02);
+      background: var(--c-fill-subtle);
       font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
       font-size: 0.8rem;
       color: var(--c-accent);
@@ -323,7 +325,7 @@
       padding: 0.9rem 1rem;
       border: 1px solid var(--c-border);
       border-radius: 6px;
-      background: rgba(255, 255, 255, 0.02);
+      background: var(--c-fill-subtle);
     }
 
     .ln-live-label {
@@ -367,7 +369,7 @@
       border-radius: 6px;
       padding: 1rem 1.25rem;
       margin: 1.75rem 0;
-      background: rgba(255, 255, 255, 0.02);
+      background: var(--c-fill-subtle);
     }
 
     .ln-limit-label {
@@ -431,7 +433,7 @@
       gap: 0.15rem;
       text-align: center;
       border-radius: 8px;
-      background: rgba(255, 255, 255, 0.015);
+      background: var(--c-fill-subtle);
       border: 1px solid var(--c-border);
     }
 
@@ -459,7 +461,7 @@
       margin: 1rem 0 0;
       border: 1px solid var(--c-border);
       border-radius: 6px;
-      background: rgba(255, 255, 255, 0.015);
+      background: var(--c-fill-subtle);
     }
 
     .ln-transcript summary {
@@ -501,7 +503,7 @@
       border: 1px solid var(--c-border);
       border-radius: 8px;
       padding: 1.25rem;
-      background: rgba(255, 255, 255, 0.015);
+      background: var(--c-fill-subtle);
     }
 
     .ln-widget-head {
@@ -606,8 +608,8 @@
     }
 
     .ln-proof-btn:hover {
-      background: var(--c-accent);
-      color: var(--c-bg);
+      background: var(--c-accent-fill);
+      color: var(--c-on-accent);
     }
 
     .ln-proof-btn--ghost {

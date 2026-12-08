@@ -14,6 +14,8 @@
     content="Verify a conversation's commit history against Pollis's public transparency log." />
   <meta property="og:type" content="website" />
 
+  <!-- Theme (dark by default): sets data-theme before first paint and adds the nav picker. -->
+  <script src="theme.js"></script>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -116,7 +118,7 @@
     .kt-explainer a {
       color: var(--c-accent);
       text-decoration: underline;
-      text-decoration-color: rgba(253, 186, 116, 0.4);
+      text-decoration-color: var(--c-accent-underline);
       text-underline-offset: 2px;
     }
 
@@ -147,7 +149,7 @@
       padding: 0.75rem 1rem;
       border: 1px solid var(--c-border);
       border-radius: 6px;
-      background: rgba(255, 255, 255, 0.02);
+      background: var(--c-fill-subtle);
       color: var(--c-text);
       font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
       font-size: 0.9rem;
@@ -190,15 +192,15 @@
 
     /* Solid pass/fail styling — no glow, per the repo UI rules. */
     .kt-badge--pass {
-      color: #0f1117;
-      background: #7bd88f;
-      border-color: #7bd88f;
+      color: var(--c-on-status);
+      background: var(--c-success-fill);
+      border-color: var(--c-success-fill);
     }
 
     .kt-badge--fail {
-      color: #0f1117;
-      background: #f1707b;
-      border-color: #f1707b;
+      color: var(--c-on-status);
+      background: var(--c-danger-fill);
+      border-color: var(--c-danger-fill);
     }
 
     .kt-badge--info {
@@ -245,7 +247,7 @@
     }
 
     .kt-commit--missing::before {
-      background: #f1707b;
+      background: var(--c-danger-fill);
     }
 
     .kt-commit-head {
@@ -267,11 +269,11 @@
     }
 
     .kt-inc--ok {
-      color: #7bd88f;
+      color: var(--c-success);
     }
 
     .kt-inc--no {
-      color: #f1707b;
+      color: var(--c-danger);
     }
 
     .kt-commit-detail {
@@ -284,7 +286,7 @@
 
     /* ── Violations ───────────────────────────────────────────── */
     .kt-violations {
-      border: 1px solid #f1707b;
+      border: 1px solid var(--c-danger);
       border-radius: 8px;
       padding: 1rem 1.25rem;
       margin-bottom: 1.5rem;
@@ -292,7 +294,7 @@
 
     .kt-violations h3 {
       font-size: 0.85rem;
-      color: #f1707b;
+      color: var(--c-danger);
       margin-bottom: 0.5rem;
     }
 
