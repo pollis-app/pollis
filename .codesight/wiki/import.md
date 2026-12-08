@@ -57,6 +57,25 @@ Discord ──bot token── pollis-discord-relay (Worker + DOs) ◀──HTTPS
   channels, and saves the map and the backfill choice on the relay; `discord_bridge_unlink`
   and `discord_bridge_reset`. Relay base: `discord-relay.pollis.com` with the prod DS, else
   `discord-relay-dev.pollis.com`; `POLLIS_DISCORD_RELAY_URL` overrides (tests).
+- **Claiming** (#2465, `pollis-core/src/commands/discord_claim.rs`, relay `worker/claim.ts`): a
+  member presses "Claim your messages" on a forwarded Discord message. The device picks a secret
+  `r`, computes `n = SHA-256("pollis-claim-v1", len‖group, len‖user, len‖r)` and opens the
+  relay's `GET /claim/start?n=…&ret=…`, which sends the browser to Discord's sign-in with
+  `identify` only. The shared `/oauth/callback` (a `state` of `claim.<n>.<ret>`) reads
+  `/users/@me`, drops the token, and returns `<payload>.<sig>`: Ed25519 over
+  `"pollis-discord-claim-attestation-v1\0" ‖ {v, kid, discord_user_id, n, iat}`, to
+  `pollis://discord-claim` (mobile) or the desktop's one-shot listener on
+  `http://127.0.0.1:<port>/discord-claim`, and to nothing else. The relay stores nothing; its
+  only limit is one global counter a minute (`CLAIMS_PER_MINUTE`). The device posts the
+  attestation and `r` as a `0xFB` **claim control frame** (no message row anywhere; clients from
+  before claims drop it at the UTF-8 check). Every client keeps a record only when the
+  signature verifies against `CLAIM_KEYS` (prod clients accept only prod keys) and `n`
+  recomputes from the group, the MLS author and `r` (`discord_claim_record`, local schema);
+  on read the earliest unrevoked claim per Discord id (by the signed `iat`) is accepted.
+  `discord_claim_withdraw` posts an `unclaim` (own claim) or an admin's `revoke`. Accepted
+  claims show the member's name and avatar on that id's forwarded messages, with the Discord
+  badge kept. A member who joins later sees a claim only if it reaches their device (claims
+  are group messages like any other).
 - **Visibility:** backfilled messages are ordinary bot posts, so a member who joins later
   doesn't see them unless history is copied to them (deliberate; said on the page and in the
   guide).

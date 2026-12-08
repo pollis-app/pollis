@@ -694,6 +694,10 @@ Slash commands (#2018), any member: `list_group_commands(groupId)` → `GroupCom
 
 Admins only (except `discord_bridge_status`, which any member may call). Args camelCase, results camelCase. `discord_bridge_available()` → `bool` (the relay's `GET /v1/health` answers 200; anything else is `false`, never an error; the entry points show only when true); `discord_bridge_status(groupId)` → `{bot: {userId, username, channels} | null, session: DiscordLinkSession | null}`; `discord_bridge_begin(groupId, channelId)` → `DiscordLinkSession` (sends `/discord @bot link <challenge>`); `discord_bridge_preview(groupId)` → `{status, guild, channels: DiscordPreviewChannel[], backfill}`; `discord_bridge_apply(groupId, input: {channels, backfill})` → `{categoriesCreated, channelsCreated, mapped, failures}`; `discord_bridge_unlink(groupId)`; `discord_bridge_reset(groupId)`. Errors: `discord_bridge_no_bot`, `discord_relay_unreachable`, `discord_link_expired`, `discord_link_not_found`, `group_admin_only`. See [Import](./import.md) "Discord forwarding".
 
+## discord_claim (`commands/discord_claim.rs`) — claiming forwarded Discord messages (#2465)
+
+Any member. Args camelCase, results camelCase. `discord_claim_begin(groupId, conversationId)` → `{nonce, url}` (desktop: the relay returns to a one-shot loopback listener; mobile's bridge arm: to `pollis://discord-claim`); `discord_claim_wait(nonce)` (desktop) waits up to 15 minutes for the browser and posts the claim; `discord_claim_complete(attestation?, error?)` (mobile, from the app link) does the same; `discord_claim_cancel(nonce)`; `discord_claims(groupId)` → `DiscordClaim[]` `{claimId, discordUserId, userId, claimedAt, accepted}` (unrevoked claims; `accepted` = the earliest for its Discord id); `discord_claim_withdraw(groupId, conversationId, claimId)` (an unclaim for one's own claim, else an admin's revoke). Errors: `discord_claim_cancelled`, `discord_claim_failed`, `discord_claim_taken`, `discord_relay_unreachable`, `group_admin_only`. See [Import](./import.md) "Discord forwarding" → "Claiming".
+
 ## device_link (`commands/device_link.rs`) — QR device link (#1207, #1361)
 
 Sign a new device in by QR instead of the email OTP plus a typed SAS, in either direction: v1, an enrolled device shows the QR and the new device scans it (desktop pastes its code, having no scanner), or v2, the NEW device shows the QR and a signed-in phone scans it. Protocol, threat model and guardrails: `docs/qr-device-link-design.md`. Mobile no longer shows a v1 code; its Security screen is the v2 scanner.
@@ -968,6 +972,8 @@ than hand-edit.
 **`bots`** (11) — `add_bot_host`, `approve_bot_app`, `create_bot`, `delete_bot`, `get_bot`, `get_bot_app`, `list_group_apps`, `list_group_bots`, `list_group_commands`, `revoke_bot_host`, `send_command_request`
 
 **`discord_bridge`** (7) — `discord_bridge_apply`, `discord_bridge_available`, `discord_bridge_begin`, `discord_bridge_preview`, `discord_bridge_reset`, `discord_bridge_status`, `discord_bridge_unlink`
+
+**`discord_claim`** (5 desktop, 5 mobile) — `discord_claim_begin`, `discord_claim_cancel`, `discord_claim_wait` (desktop), `discord_claim_complete` (mobile), `discord_claims`, `discord_claim_withdraw`
 
 **`device_enrollment`** (9) — `approve_device_enrollment`, `await_enrollment_approval`, `finalize_device_enrollment`, `list_pending_enrollment_requests`, `list_security_events`, `recover_with_secret_key`, `reject_device_enrollment`, `reset_identity_and_recover`, `start_device_enrollment`
 

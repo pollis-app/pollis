@@ -43,6 +43,20 @@ To change channels later, open the same page and choose **Change channels**. To 
 **Stop forwarding**: the bot leaves the Discord server and nothing new comes in. Messages already
 brought in stay.
 
+## Claim your messages
+
+If you wrote messages on Discord that were brought in, you can show them under your Pollis name.
+
+1. Open the menu on one of your forwarded messages and choose **Claim your messages**.
+2. Sign in to Discord in your browser. Pollis asks Discord only for your user id.
+3. Back in Pollis, every forwarded message from that Discord account shows your name and picture,
+   still with the **Discord** badge.
+
+Pollis's relay confirms which Discord account you signed in with. It never learns your Pollis
+account or group, and it keeps nothing. If someone else in the group already claimed that Discord
+account first, you're told so; an admin can remove a disputed claim. You can unclaim at any time,
+and admins can remove anyone's claim.
+
 ## Who sees what
 
 - **Pollis's relay** sees Discord messages while it passes them to the bridge bot, as any Discord
