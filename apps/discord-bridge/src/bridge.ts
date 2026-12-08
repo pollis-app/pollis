@@ -360,10 +360,11 @@ export function planPull(
         }
         continue;
       }
-      // The files still on the Discord message stay; one it dropped goes. A file never copied
-      // (too large) keeps its line.
-      const text = forwardText(body, remaining.filter((a) => a.size > MAX_FILE_BYTES), []);
-      const keep = remaining.filter((a) => a.size <= MAX_FILE_BYTES).map((a) => ({ name: a.filename, size: a.size }));
+      // Every file still on the Discord message is kept; one it dropped goes. The runtime
+      // names a kept file the message never carried (too large, or its download failed when it
+      // was forwarded) by its line, so an edit never loses one.
+      const text = fitText(body);
+      const keep = remaining.map((a) => ({ name: a.filename, size: a.size }));
       if (text || keep.length) {
         steps.push({ kind: "edit", channel: channel.pollis_channel_id, sourceMessageId: e.id, text, keep });
       }

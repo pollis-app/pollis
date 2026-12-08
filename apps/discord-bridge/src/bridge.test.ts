@@ -219,10 +219,34 @@ test("an edit keeps the files the Discord message still has (#2462)", () => {
     [
       ["901", "fixed", [{ name: "a.png", size: 4 }]],
       ["902", "no files left", []],
-      ["903", "Attachment: big.bin (104.0 MB)", []],
+      // Kept by name: the runtime writes the line of a file that was never attached.
+      ["903", "", [{ name: "big.bin", size: MAX_FILE_BYTES + 1 }]],
       ["904", "older relay", null],
     ],
   );
+});
+
+test("an edit names a file whose download failed at forward time, so its line survives (#2462)", () => {
+  // Forwarded earlier with map.png attached and notes.txt as a line (its download failed).
+  const event = {
+    seq: 1,
+    kind: "edit" as const,
+    channel_id: "11",
+    id: "905",
+    content: "typo fixed",
+    edited_timestamp: 1,
+    attachments: [file("map.png", 4, null), file("notes.txt", 12, null)],
+  };
+  const out = planPull(pull({ events: [event] }), {}, null);
+  const step = out.steps[0];
+  assert.ok(step.kind === "edit");
+  // Both are kept by name: the runtime keeps map.png attached and writes notes.txt's line
+  // again, as it never carried that file. The App never needs to remember which failed.
+  assert.deepEqual(step.keep, [
+    { name: "map.png", size: 4 },
+    { name: "notes.txt", size: 12 },
+  ]);
+  assert.equal(step.text, "typo fixed");
 });
 
 test("status says what is forwarded", () => {

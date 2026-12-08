@@ -140,11 +140,12 @@ pub use types::{
 };
 
 pub use send::{
-    send_imported_message, send_message, send_message_with_id, send_message_with_origin,
-    send_message_with_preview,
+    resend_rejected_forward, resend_rejected_forwards, send_forward_with_files, send_imported_message, send_message,
+    send_message_with_id, send_message_with_origin, send_message_with_preview,
 };
 pub use origin::{
-    edit_forwarded_message, find_forwarded_message, forwarded_edit_content, forwarded_message_id, KeptFile, MessageOrigin,
+    edit_forwarded_message, file_line, find_forwarded_message, forwarded_edit_content, forwarded_message_id, KeptFile,
+    MessageOrigin,
     OriginError, OriginReaction,
 };
 #[cfg(feature = "import")]

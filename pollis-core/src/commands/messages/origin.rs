@@ -135,6 +135,25 @@ pub async fn find_forwarded_message(
     )?)
 }
 
+/// The line a file a forward could not carry becomes (#2462): `Attachment:
+/// <name> (<size>)`, sizes as the Discord bridge App writes them ("512 B",
+/// "1.2 KB", "3.4 MB").
+pub fn file_line(name: &str, size: u64) -> String {
+    let size = if size < 1024 {
+        format!("{size} B")
+    } else {
+        let mut value = size as f64 / 1024.0;
+        let mut unit = 0;
+        let units = ["KB", "MB", "GB"];
+        while value >= 1024.0 && unit < units.len() - 1 {
+            value /= 1024.0;
+            unit += 1;
+        }
+        format!("{value:.1} {}", units[unit])
+    };
+    format!("Attachment: {name} ({size})")
+}
+
 /// A file a forwarded message keeps through an edit (#2462): named by the
 /// file name and size its source gave it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,7 +165,10 @@ pub struct KeptFile {
 /// The content an edit of a forwarded message gives it (#2462). `text`
 /// replaces the words; the message's files stay, all of them (`keep` absent)
 /// or only those `keep` names, each entry matching one file by name and size.
-/// With no file left it is plain text, as a forward with no files is.
+/// A file `keep` names that the message does not carry (it was never attached:
+/// too large, or its download failed) is named by a line ([`file_line`]) after
+/// the words, as when it was forwarded, so an edit never loses it. With no
+/// file left it is plain text, as a forward with no files is.
 pub fn forwarded_edit_content(current: &str, text: &str, keep: Option<&[KeptFile]>) -> String {
     use serde_json::{Map, Value};
     let files = current
@@ -159,15 +181,13 @@ pub fn forwarded_edit_content(current: &str, text: &str, keep: Option<&[KeptFile
                 _ => None,
             },
             _ => None,
-        });
-    let Some(files) = files else {
-        return text.to_string();
-    };
-    let kept: Vec<Value> = match keep {
-        None => files,
+        })
+        .unwrap_or_default();
+    let (kept, missing): (Vec<Value>, Vec<&KeptFile>) = match keep {
+        None => (files, Vec::new()),
         Some(keep) => {
             let mut wanted: Vec<&KeptFile> = keep.iter().collect();
-            files
+            let kept = files
                 .into_iter()
                 .filter(|f| {
                     let name = f.get("name").and_then(Value::as_str).unwrap_or_default();
@@ -180,17 +200,23 @@ pub fn forwarded_edit_content(current: &str, text: &str, keep: Option<&[KeptFile
                         None => false,
                     }
                 })
-                .collect()
+                .collect();
+            (kept, wanted)
         }
     };
+    let text = std::iter::once(text.to_string())
+        .chain(missing.iter().map(|k| file_line(&k.name, k.size)))
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
     if kept.is_empty() {
-        return text.to_string();
+        return text;
     }
     let mut env = Map::new();
     env.insert("_att".into(), Value::Array(kept));
     // Omitted, not `""`, when there is no caption, as a send writes it.
     if !text.is_empty() {
-        env.insert("_txt".into(), Value::String(text.to_string()));
+        env.insert("_txt".into(), Value::String(text));
     }
     Value::Object(env).to_string()
 }
@@ -235,6 +261,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_file_line_reads_as_the_bridge_writes_it() {
+        assert_eq!(file_line("a.png", 512), "Attachment: a.png (512 B)");
+        assert_eq!(file_line("a.png", 1234), "Attachment: a.png (1.2 KB)");
+        assert_eq!(file_line("film.mkv", 200 * 1024 * 1024), "Attachment: film.mkv (200.0 MB)");
+        assert_eq!(file_line("big", 3 * 1024 * 1024 * 1024), "Attachment: big (3.0 GB)");
+    }
+
+    #[test]
     fn an_edit_keeps_a_forwarded_messages_files_or_the_ones_it_names() {
         let current = r#"{"_att":[{"key":"k1","name":"a.png","size":4,"hash":"h1"},{"key":"k2","name":"a.png","size":4,"hash":"h2"},{"key":"k3","name":"b.txt","size":9,"hash":"h3"}],"_txt":"old"}"#;
         let parse = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
@@ -248,13 +282,17 @@ mod tests {
         // Each kept entry matches one file: one of the two same-named files goes.
         let keep = [KeptFile { name: "a.png".into(), size: 4 }, KeptFile { name: "b.txt".into(), size: 9 }];
         assert_eq!(hashes(&forwarded_edit_content(current, "new", Some(&keep))), ["h1", "h3"]);
-        // A name with another size is another file.
+        // A name with another size is another file: never attached, so it is a line.
         let other = [KeptFile { name: "b.txt".into(), size: 10 }];
-        assert_eq!(forwarded_edit_content(current, "new", Some(&other)), "new");
+        assert_eq!(forwarded_edit_content(current, "new", Some(&other)), "new\nAttachment: b.txt (10 B)");
         // No words: no `_txt`, as a send writes it.
         assert!(parse(&forwarded_edit_content(current, "", None)).get("_txt").is_none());
-        // A message without files is plain text whatever the list says.
-        assert_eq!(forwarded_edit_content("just words", "edited", Some(&keep)), "edited");
+        // A message whose files never came across keeps their lines through an edit.
+        assert_eq!(
+            forwarded_edit_content("just words\nAttachment: a.png (4 B)", "edited", Some(&keep)),
+            "edited\nAttachment: a.png (4 B)\nAttachment: b.txt (9 B)"
+        );
+        assert_eq!(forwarded_edit_content("just words", "edited", Some(&[])), "edited");
         assert_eq!(forwarded_edit_content("{not json", "edited", None), "edited");
     }
 

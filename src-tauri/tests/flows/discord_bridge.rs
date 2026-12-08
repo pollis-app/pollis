@@ -375,6 +375,25 @@ async fn a_discord_server_is_linked_by_its_admin_backfilled_and_forwarded_with_u
     assert_eq!(forwarded_from(&msgs, &first_id)["content"], "the map, page 10 (moved)");
     // The other message still holds its copy of the file.
     attachment(&forwarded_from(&msgs, &second_id));
+
+    // A file the DS refuses for good (an operator removed it) never loses the message: it is
+    // forwarded without the file, with the file's line in its place.
+    let remote = crate::harness::writable_remote().await;
+    let conn = remote.conn().await.expect("conn");
+    pollis_delivery::messages::remove_stored_object(&conn, &crate::attachment_dedup::OpsBucket, att["hash"].as_str().unwrap())
+        .await
+        .expect("operator removal");
+    let (_, third) = relay.call("POST", "/__test/message", &json!({ "content": "the map, page 30" }));
+    let third_id = serde_json::from_str::<serde_json::Value>(&third).unwrap()["id"].as_str().unwrap().to_string();
+    due_pull(&host, &bot, 6).await;
+    job.run_job(JobInput::Wake).await.expect("pull with a refused file");
+    alice.poll().await;
+    let msgs = alice.fetch_channel_messages(&forwarded_general).await;
+    assert_eq!(
+        forwarded_from(&msgs, &third_id)["content"],
+        "the map, page 30\nAttachment: a.png (1.2 KB)",
+        "forwarded without the refused file"
+    );
     set_shared_attachments(false);
 
     // 8. Stop forwarding: the relay forgets the link; the next pull forwards nothing new.

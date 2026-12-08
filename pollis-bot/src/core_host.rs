@@ -21,7 +21,7 @@ use async_trait::async_trait;
 use pollis_core::commands::bots::{self, BotSession, PairingOutcome};
 use pollis_core::commands::groups::list_group_channels;
 use pollis_core::commands::messages::{
-    edit_forwarded_message, find_forwarded_message, get_channel_messages, read_messages_after, send_imported_message,
+    edit_forwarded_message, find_forwarded_message, get_channel_messages, read_messages_after, send_forward_with_files,
     send_message_with_id, send_message_with_origin, KeptFile, MessageCursor, MessageOrigin, OutgoingAttachment,
 };
 use pollis_core::config::Config;
@@ -317,7 +317,7 @@ impl CoreInstallation {
 /// staged in memory only until the outbox has stored them (in the encrypted local store),
 /// then released whether or not the send went through: the outbox's copy is the one a retry
 /// uploads.
-async fn send_forward_with_files(
+async fn forward_with_files(
     state: &Arc<AppState>,
     message_id: &str,
     channel_id: &str,
@@ -360,14 +360,12 @@ async fn send_forward_with_files(
     }
     let result = match failed {
         Some(e) => Err(e),
-        None => send_imported_message(
+        None => send_forward_with_files(
             message_id.to_string(),
             channel_id.to_string(),
             user,
             text,
             attachments,
-            None,
-            None,
             origin,
             state,
         )
@@ -411,6 +409,15 @@ impl InstallationCore for CoreInstallation {
             crate::log::failure(
                 &crate::log::scope(&self.session.bot_user_id),
                 format!("delivering an earlier post: {e}"),
+                "nothing to do; it is retried at the next job",
+            );
+        }
+        // #2462: a forward whose file was refused for good (at that flush or earlier) goes out
+        // without the file, a line naming it in its place: the message itself is never lost.
+        if let Err(e) = pollis_core::commands::messages::resend_rejected_forwards(&state).await {
+            crate::log::failure(
+                &crate::log::scope(&self.session.bot_user_id),
+                format!("sending a forward without its refused files: {e}"),
                 "nothing to do; it is retried at the next job",
             );
         }
@@ -621,7 +628,7 @@ impl InstallationCore for CoreInstallation {
             // any network work, then uploads them encrypted and deduplicated. A failed upload
             // leaves the message queued under the same id, and the next job's flush retries it.
             CheckedAction::Forward { channel_id, text, origin, files } => (
-                send_forward_with_files(&state, message_id, &channel_id, user, text, origin, files).await,
+                forward_with_files(&state, message_id, &channel_id, user, text, origin, files).await,
                 wake::new_message_payload(Some(&channel_id), None),
             ),
             // #2462: an edit of a forwarded message keeps its files (all, or the ones named).

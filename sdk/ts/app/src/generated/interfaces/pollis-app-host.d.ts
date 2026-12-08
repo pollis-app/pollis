@@ -64,7 +64,10 @@ declare module 'pollis:app/host@0.1.0' {
   /**
    * `edit-forwarded` that also removes files (#2462): the message keeps
    * only the files `keep` names (by name and size; each entry matches one
-   * file). `edit-forwarded` keeps every file. Needs `edit_own`.
+   * file). Name every file the source message still has: one the message
+   * never carried (too large, or its download failed) is written as a line
+   * `Attachment: <name> (<size>)` after `text`, as when it was forwarded.
+   * `edit-forwarded` keeps every file. Needs `edit_own`.
    */
   export function editForwardedFiles(channel: ChannelId, sourceMessageId: string, text: string, keep: Array<Attachment>): void;
   /**

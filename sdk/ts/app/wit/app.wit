@@ -200,7 +200,10 @@ interface host {
     post-forwarded-files: func(channel: channel-id, text: string, origin: origin, files: list<string>) -> result<_, string>;
     /// `edit-forwarded` that also removes files (#2462): the message keeps
     /// only the files `keep` names (by name and size; each entry matches one
-    /// file). `edit-forwarded` keeps every file. Needs `edit_own`.
+    /// file). Name every file the source message still has: one the message
+    /// never carried (too large, or its download failed) is written as a line
+    /// `Attachment: <name> (<size>)` after `text`, as when it was forwarded.
+    /// `edit-forwarded` keeps every file. Needs `edit_own`.
     edit-forwarded-files: func(channel: channel-id, source-message-id: string, text: string, keep: list<attachment>) -> result<_, string>;
 
     /// Messages from granted channels inside the granted history window.
