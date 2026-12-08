@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pollis — Lost or Stolen Device</title>
   <meta name="description"
-    content="What to do if a device with Pollis on it is lost or stolen: how to revoke it, what that stops, and what someone holding it can still read." />
+    content="What to do if a device with Pollis on it is lost or stolen: revoke it, check your devices, and lock down the device itself." />
   <meta name="theme-color" content="#0f1117" />
 
   <meta property="og:title" content="Pollis — Lost or Stolen Device" />
@@ -43,175 +43,143 @@
 
       <div class="doc-header">
         <h1 class="doc-title">Lost or stolen device</h1>
-        <p class="doc-subtitle">
-          What to do, what it fixes, and what it does not.
-        </p>
-      </div>
-
-      <div class="doc-explainer">
-        <strong>Do this now, from another device you still have:</strong>
-        open Pollis, go to <strong>Security</strong> in the sidebar, find the missing device under
-        <strong>Devices</strong>, and press <strong>Revoke</strong>. You will be asked to type the device's name
-        to confirm.
-        <br /><br />
-        This removes the device from every conversation you are in and rotates the encryption keys, so it cannot
-        read anything sent afterwards. From its next request, our servers also refuse to talk to it.
-        <br /><br />
-        While you are there, check <strong>Devices</strong> for anything you don't recognise and revoke it too.
-        Someone holding your device unlocked who also knows its PIN can link a new device to your account
-        by QR code, without your email; the link shows up in <strong>Devices</strong> and in your security
-        events.
-        <br /><br />
-        If that was your only device, skip to
-        <a href="#only-device">"If it was your only device"</a>. The answer there is more drastic.
+        <p class="doc-subtitle">What to do right now.</p>
       </div>
 
       <!-- ─────────────────────────────────────────────────────────── -->
-      <section class="doc-section">
-        <h2 class="doc-section-title">What revoking actually does</h2>
-        <p>Four things happen:</p>
-        <ul>
+      <section class="doc-section doc-card" id="do-this-now" aria-labelledby="do-this-now-title">
+        <h2 class="doc-section-title" id="do-this-now-title">Do this now</h2>
+        <ol class="doc-steps">
           <li>
-            <strong>It is removed from every conversation's encryption group.</strong> Your device issues a
-            removal for each group and DM, and each removal rotates the group keys. The removed device cannot
-            derive the new keys, so it can never read messages sent after the removal lands.
+            <strong class="doc-step-title">Revoke it from another device.</strong>
+            Desktop: <strong>Account → Security → Devices → Revoke</strong>, then type the device's name.
+            Phone: <strong>Account → Security → Devices → Revoke → Confirm</strong>.
+            Our servers refuse it from its next request, and it can't read new messages.
           </li>
           <li>
-            <strong>It can no longer authenticate.</strong> Every request to our Delivery Service is signed by the
-            device, and the server checks for a revocation before accepting the signature. Its cached key is
-            evicted at revocation, so this applies from the next request, not after a timeout.
+            <strong class="doc-step-title">Revoke any device you don't recognise.</strong>
+            Someone with the device and its PIN could have linked another one.
           </li>
           <li>
-            <strong>Its leftover credentials are deleted.</strong> Its unclaimed key material and its delivery
-            cursor are removed in the same transaction, so it cannot be silently re-added to a group by material
-            it published earlier.
+            <strong class="doc-step-title">Lock down the lost device itself.</strong>
+            Change its password, lock or erase it with Find My or Find My Device, and make sure disk encryption
+            is on.
           </li>
           <li>
-            <strong>Other members enforce it too.</strong> If your removal never lands (say you go offline
-            mid-revocation), every other member's app re-checks the roster on launch and reconnect and performs the
-            removal itself.
+            <strong class="doc-step-title">Check it worked.</strong>
+            <strong>Security events</strong> shows <strong>Device revoked</strong>.
           </li>
-        </ul>
-        <p>
-          You cannot revoke the device you are using; log out instead. This is why a second device matters.
-        </p>
+          <li>
+            <strong class="doc-step-title">Tell your contacts if you want.</strong>
+            Revoking doesn't notify anyone.
+          </li>
+        </ol>
       </section>
 
       <!-- ─────────────────────────────────────────────────────────── -->
-      <section class="doc-section">
-        <h2 class="doc-section-title">What someone holding the device can still get</h2>
-
-        <h3 class="doc-sub-title">Your existing history on that device: yes, if they get past the PIN</h3>
-        <p>
-          Revocation only affects the future. It cannot delete anything on a machine you no longer hold. There is
-          <strong>no remote wipe you can force</strong>: if the device goes online with Pollis again, it learns it was revoked and
-          deletes its own local data, but someone holding it can simply keep it offline.
-        </p>
-        <p>
-          Messages on the device sit in a database encrypted with AES-256. Its key is sealed under a key derived
-          from your PIN with a deliberately slow function (Argon2id), and the sealed blob is kept in the operating
-          system's keychain. So the question is whether an attacker can read that keychain.
-        </p>
-        <p>
-          If they can (they know your login password, or found the computer unlocked), every four-digit PIN can be
-          tried in under an hour. The app's ten-attempt limit stops someone typing at the screen, not someone
-          working offline on a copy of the disk. If they cannot read the keychain, the database is just ciphertext
-          and the history is safe.
-        </p>
-        <p>
-          On a phone, rich notifications change this. While Notification content shows names or messages (the
-          default), the app keeps a copy of the database key that the PIN does not protect, so it can show previews
-          while locked; anyone who can run code as Pollis on the unlocked phone can open the history without the
-          PIN. Choose <strong>Nothing</strong> to make the PIN the only key again. A computer with no system keychain
-          keeps the sealed key in a file bound to that machine instead, which stops a copied file but not a full copy
-          of the disk.
-        </p>
-        <p>
-          So <strong>change your computer's login password and make sure full-disk encryption is on.</strong>
-        </p>
-
-        <h3 class="doc-sub-title">New messages: no</h3>
-        <p>
-          Once the removal commit lands, the device is outside the group and the keys have moved on. Until each
-          member's app processes the removal, the device still holds the previous keys and can read anything sent
-          under them. Online members close that window in seconds; an offline member closes it when they next open
-          the app.
-        </p>
-
-        <h3 class="doc-sub-title">Encrypted traffic: a revoked device stops being served at all</h3>
-        <p>
-          After revocation the device cannot fetch anything, messages or metadata. Every Delivery Service request,
-          reads included, is signed by the device&rsquo;s key, and a revoked device&rsquo;s signature is refused.
-          The app holds no database credential to fall back on.
-        </p>
-        <p>
-          It keeps whatever it had already downloaded, in its local encrypted database.
-        </p>
-
-        <div class="doc-limit">
-          <span class="doc-limit-title">Revocation does not notify your contacts</span>
+      <div class="doc-section doc-pair">
+        <section class="doc-card" id="only-device" aria-labelledby="only-device-title">
+          <h3 id="only-device-title">It was my only device</h3>
           <p>
-            Safety numbers in Pollis identify a <em>person</em>, not a device: every device chains to one account
-            identity, so you verify someone once rather than once per device. Revoking a device leaves that identity
-            unchanged, so no safety number changes and nobody sees a key-change warning. If you want your contacts
-            to know, tell them.
+            Sign in on a new device with your Secret Key (<strong>Use my Secret Key instead</strong>; on a
+            phone, <strong>Use recovery key</strong>), then revoke the lost one.
           </p>
-        </div>
-
-        <h3 class="doc-sub-title">Your own security log does record it</h3>
-        <p>
-          Revoking a device writes a <strong>Device revoked</strong> entry to
-          <strong>Account → Security</strong>, alongside the enrollments and rejections already logged there,
-          with the device name and time. That is how you confirm the revocation took effect, and it does not
-          depend on the revoked device ever coming back online.
-        </p>
-      </section>
-
-      <!-- ─────────────────────────────────────────────────────────── -->
-      <section class="doc-section" id="only-device">
-        <h2 class="doc-section-title">If it was your only device</h2>
-        <p>
-          There is no way to revoke a device from itself, and no second device to do it from. The only remaining
-          path is a full identity reset from a new device, via the sign-in screen link
-          <strong>"I've lost my Secret Key — reset my account"</strong>. You confirm by typing your email address.
-        </p>
-        <p>This is destructive:</p>
-        <ul>
-          <li><strong>Every other device is removed</strong>, including the lost one.</li>
-          <li>
-            <strong>You leave every group and DM.</strong> Admins can invite you back; you do not rejoin
-            automatically.
-          </li>
-          <li>
-            <strong>Your message history does not come with you.</strong> There is no key backup and no server-side
-            copy of your history, so a new device starts empty. By design, we never hold a key that could
-            restore it.
-          </li>
-          <li>
-            <strong>Your account identity changes</strong>, so your contacts <em>will</em> see a key-change
-            warning. Expect to re-verify with anyone who checks safety numbers.
-          </li>
-        </ul>
-        <p>
-          The reset is confirmed with a one-time code sent to your email address, so keep that mailbox secure.
-        </p>
-      </section>
+          <p>
+            No Secret Key? In the desktop app, choose
+            <strong>I've lost my Secret Key — reset my account</strong>. A reset:
+          </p>
+          <ul>
+            <li>removes every other device</li>
+            <li>takes you out of every group and DM</li>
+            <li>doesn't bring your message history back</li>
+            <li>shows your contacts a key-change warning</li>
+          </ul>
+        </section>
+        <section class="doc-card" id="someone-read" aria-labelledby="someone-read-title">
+          <h3 id="someone-read-title">I think someone read my messages</h3>
+          <p>
+            Revoking handles the device. If someone may have had your account itself, a reset gives you a new
+            account identity.
+          </p>
+          <p>
+            Found a flaw in Pollis? Report it privately through a
+            <a href="https://github.com/pollis-app/pollis/security/advisories/new" target="_blank"
+              rel="noopener noreferrer">GitHub security advisory</a>.
+          </p>
+        </section>
+      </div>
 
       <!-- ─────────────────────────────────────────────────────────── -->
-      <section class="doc-section">
-        <h2 class="doc-section-title">If you think someone read your messages</h2>
+      <section class="doc-section" id="what-revoking-does" aria-labelledby="what-revoking-does-title">
+        <h2 class="doc-section-title" id="what-revoking-does-title">What revoking does</h2>
         <p>
-          Revoking handles the device. If you suspect someone had your account, not just your hardware, the reset
-          above rotates your account identity. It is the stronger move, at the cost of your memberships and
-          history.
+          <strong>It does</strong> remove the device from every conversation and block it from our servers.
+          <strong>It doesn't</strong> erase what's already on it; your PIN and the device's own lock still
+          protect that.
         </p>
-        <p>
-          If you have found a weakness in Pollis itself rather than lost a laptop, please report it privately
-          through a
-          <a href="https://github.com/pollis-app/pollis/security/advisories/new" target="_blank"
-            rel="noopener noreferrer">GitHub security advisory</a>; the machine-readable policy is at
-          <a href="/.well-known/security.txt"><code>/.well-known/security.txt</code></a>.
-        </p>
+
+        <details class="doc-disclosure" id="how-it-works">
+          <summary>How revoking works</summary>
+          <div class="doc-disclosure-body">
+            <ul>
+              <li>
+                <strong>It is removed from every conversation's encryption group.</strong> Your device issues a
+                removal for each group and DM, and each removal rotates the group keys. Until each member's app
+                processes the removal, the device still holds the previous keys and can read anything sent under
+                them. Online members close that window in seconds; an offline member closes it when they next
+                open the app.
+              </li>
+              <li>
+                <strong>It can no longer reach our servers.</strong> Every request to our Delivery Service, reads
+                included, is signed by the device, and a revoked device's signature is refused. Its cached key is
+                evicted at revocation, so this applies from the next request, not after a timeout.
+              </li>
+              <li>
+                <strong>Its leftover credentials are deleted.</strong> Its unclaimed key material and its delivery
+                cursor are removed in the same transaction, so it cannot be silently re-added to a group by
+                material it published earlier.
+              </li>
+              <li>
+                <strong>Other members enforce it too.</strong> If your removal never lands, every other member's
+                app re-checks the roster on launch and reconnect and performs the removal itself.
+              </li>
+            </ul>
+            <p>
+              You cannot revoke the device you are using; sign out instead. If the lost device goes online with
+              Pollis again, it learns it was revoked and deletes its own local data, but someone holding it can
+              keep it offline, so there is no remote wipe you can force.
+            </p>
+            <p>
+              Safety numbers identify a person, not a device. Revoking a device leaves that identity unchanged, so
+              no safety number changes and nobody sees a key-change warning. A reset does change it.
+            </p>
+            <p>
+              Your security log records a <strong>Device revoked</strong> entry with the device name and time,
+              and it does not depend on the revoked device ever coming back online.
+            </p>
+          </div>
+        </details>
+
+        <details class="doc-disclosure" id="what-it-keeps">
+          <summary>What's on the device, and how it's protected</summary>
+          <div class="doc-disclosure-body">
+            <p>
+              Messages on a device are kept in an encrypted database, and its key is locked under your PIN. Someone
+              who can also sign in to the device itself, because they know its password or found it unlocked, is
+              in a far better position to get past the PIN, which is why step 3 matters.
+            </p>
+            <p>
+              On your other phones, choosing <strong>Nothing</strong> under <strong>Account → Preferences →
+              Notification content</strong> also keeps your PIN as the only key to that phone's messages.
+            </p>
+            <p>
+              After a reset there is no key backup and no server-side copy of your history, so a new device starts
+              empty. The reset is confirmed with a one-time code sent to your email address, so keep that mailbox
+              secure. More on how Pollis protects your devices is on the <a href="security.html">security
+              page</a> and in <a href="learn.html">Learn</a>.
+            </p>
+          </div>
+        </details>
       </section>
     </div>
   </main>

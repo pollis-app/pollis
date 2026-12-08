@@ -16963,31 +16963,53 @@
       "id": "site-device-01",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "Lost or stolen device",
-        "quote": "You will be asked to type the device's name to confirm."
+        "heading": "Do this now",
+        "quote": "Desktop: Account → Security → Devices → Revoke, then type the device's name."
       },
-      "claim": "Revoke is under Security → Devices and requires typing the device name.",
+      "claim": "Desktop revoke is under Account → Security → Devices and requires typing the device name.",
       "kind": "behaviour",
       "anchors": [
         "frontend/src/pages/SecurityPage.tsx",
         "frontend/src/components/Layout/Sidebar.tsx"
       ],
       "evidence": [
-        "frontend/src/pages/SecurityPage.tsx:496",
-        "frontend/src/components/Layout/Sidebar.tsx:152"
+        "frontend/src/pages/SecurityPage.tsx:486",
+        "frontend/src/components/Layout/Sidebar.tsx:127"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-device-21",
+      "doc": "website/device-security.html",
+      "locator": {
+        "heading": "Do this now",
+        "quote": "Phone: Account → Security → Devices → Revoke → Confirm."
+      },
+      "claim": "Mobile revoke is under Account → Security → Devices: tap Revoke, then Confirm.",
+      "kind": "behaviour",
+      "anchors": [
+        "mobile/app/self/security.tsx",
+        "mobile/app/(tabs)/self.tsx"
+      ],
+      "evidence": [
+        "mobile/app/self/security.tsx:99",
+        "mobile/app/self/security.tsx:273",
+        "mobile/app/(tabs)/self.tsx:220"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-device-02",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "Lost or stolen device",
-        "quote": "From its next request, our servers also refuse to talk to it."
+        "heading": "Do this now",
+        "quote": "Our servers refuse it from its next request, and it can't read new messages."
       },
-      "claim": "Revocation is enforced by the DS from the next request.",
+      "claim": "Revocation is enforced by the DS from the next request; a revoked device can fetch nothing, so it gets no new messages.",
       "kind": "security",
       "anchors": [
         "pollis-delivery/src/account.rs",
@@ -16998,15 +17020,15 @@
         "pollis-delivery/src/auth.rs:395"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-device-03",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "Lost or stolen device",
-        "quote": "can link a new device to your account by QR code, without your email"
+        "heading": "Do this now",
+        "quote": "Someone with the device and its PIN could have linked another one."
       },
       "claim": "QR linking needs an unlocked device plus its PIN and is logged as a device enrollment.",
       "kind": "security",
@@ -17019,14 +17041,128 @@
         "pollis-core/src/commands/device_enrollment.rs:676"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-device-16",
+      "doc": "website/device-security.html",
+      "locator": {
+        "heading": "Do this now",
+        "quote": "Security events shows Device revoked."
+      },
+      "claim": "Revoke writes a device_revoked security event, listed under Security events on desktop and mobile.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-core/src/commands/auth.rs",
+        "frontend/src/components/Security/securityEvents.ts",
+        "mobile/components/self/SecurityEventRow.tsx"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/auth.rs:1131",
+        "frontend/src/components/Security/securityEvents.ts:13",
+        "mobile/components/self/SecurityEventRow.tsx:60"
+      ],
+      "status": "verified",
+      "note": "The write is best-effort (auth.rs:1129-1139 logs and continues on failure).",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-device-22",
+      "doc": "website/device-security.html",
+      "locator": {
+        "heading": "It was my only device",
+        "quote": "Sign in on a new device with your Secret Key (Use my Secret Key instead; on a phone, Use recovery key), then revoke the lost one."
+      },
+      "claim": "A new device can enroll with the Secret Key on desktop and mobile, and can then revoke other devices.",
+      "kind": "behaviour",
+      "anchors": [
+        "frontend/src/components/Auth/EnrollmentGateScreen.tsx",
+        "frontend/src/i18n/locales/en/auth.json",
+        "mobile/app/(auth)/enrollment.tsx",
+        "pollis-core/src/commands/account_identity.rs"
+      ],
+      "evidence": [
+        "frontend/src/components/Auth/EnrollmentGateScreen.tsx:269",
+        "frontend/src/i18n/locales/en/auth.json:76",
+        "mobile/app/(auth)/enrollment.tsx:182"
+      ],
+      "status": "verified",
+      "note": "Mobile calls the same Secret Key 'recovery key' (frontend/src/i18n/glossary.json allows both).",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-device-17",
+      "doc": "website/device-security.html",
+      "locator": {
+        "heading": "It was my only device",
+        "quote": "I've lost my Secret Key — reset my account"
+      },
+      "claim": "Reset is reached from the desktop sign-in's Secret Key screen and confirmed by typing your email.",
+      "kind": "behaviour",
+      "anchors": [
+        "frontend/src/i18n/locales/en/auth.json",
+        "frontend/src/components/Auth/EnrollmentGateScreen.tsx"
+      ],
+      "evidence": [
+        "frontend/src/i18n/locales/en/auth.json:99",
+        "frontend/src/components/Auth/EnrollmentGateScreen.tsx:444",
+        "frontend/src/components/Auth/EnrollmentGateScreen.tsx:473"
+      ],
+      "status": "verified",
+      "note": "Desktop only today (reset_identity_and_recover is known parity debt in scripts/feature-parity.json), so the page says 'In the desktop app'.",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-device-19",
+      "doc": "website/device-security.html",
+      "locator": {
+        "heading": "It was my only device",
+        "quote": "shows your contacts a key-change warning"
+      },
+      "claim": "Reset rotates the account identity (changing safety numbers), signs out every other device and leaves every group.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/account_identity.rs",
+        "pollis-core/src/commands/safety.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/account_identity.rs:454",
+        "pollis-core/src/commands/safety.rs:25"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-device-23",
+      "doc": "website/device-security.html",
+      "locator": {
+        "heading": "What revoking does",
+        "quote": "It doesn't erase what's already on it; your PIN and the device's own lock still protect that."
+      },
+      "claim": "Revocation cannot delete data on a device kept offline; its local data stays in the PIN-keyed encrypted database.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/auth.rs",
+        "pollis-core/src/commands/pin.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/auth.rs:862",
+        "pollis-core/src/commands/pin.rs:1"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-device-04",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "What revoking actually does",
+        "heading": "How revoking works",
         "quote": "Your device issues a removal for each group and DM, and each removal rotates the group keys."
       },
       "claim": "Revoke triggers an MLS removal in every conversation.",
@@ -17039,14 +17175,54 @@
         "pollis-core/src/commands/auth.rs:1205"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-device-13",
+      "doc": "website/device-security.html",
+      "locator": {
+        "heading": "How revoking works",
+        "quote": "Until each member's app processes the removal, the device still holds the previous keys"
+      },
+      "claim": "A revoked device can read messages sent under the previous epoch until members process the removal.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/mls/sweep.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/mls/sweep.rs:9"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-device-14",
+      "doc": "website/device-security.html",
+      "locator": {
+        "heading": "How revoking works",
+        "quote": "Every request to our Delivery Service, reads included, is signed by the device, and a revoked device's signature is refused."
+      },
+      "claim": "Every DS request, reads included, is device-signed and refused for a revoked device; the app holds no DB credential.",
+      "kind": "security",
+      "anchors": [
+        "pollis-delivery/src/auth.rs",
+        "pollis-core/src/commands/mls/ds_client.rs"
+      ],
+      "evidence": [
+        "pollis-delivery/src/auth.rs:395",
+        "pollis-delivery/src/auth.rs:571"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-device-05",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "What revoking actually does",
+        "heading": "How revoking works",
         "quote": "Its cached key is evicted at revocation, so this applies from the next request, not after a timeout."
       },
       "claim": "The DS evicts the revoked device's cached key immediately.",
@@ -17059,14 +17235,14 @@
         "pollis-delivery/src/account.rs:412"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-device-06",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "What revoking actually does",
+        "heading": "How revoking works",
         "quote": "Its unclaimed key material and its delivery cursor are removed in the same transaction"
       },
       "claim": "Key packages and watermarks are deleted with the tombstone in one transaction.",
@@ -17079,14 +17255,14 @@
         "pollis-delivery/src/account.rs:590"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-device-07",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "What revoking actually does",
+        "heading": "How revoking works",
         "quote": "every other member's app re-checks the roster on launch and reconnect and performs the removal itself."
       },
       "claim": "Other members' sweeps evict revoked leaves on launch/reconnect.",
@@ -17100,15 +17276,15 @@
         "pollis-core/src/commands/mls/sweep.rs:7"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-device-08",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "What revoking actually does",
-        "quote": "You cannot revoke the device you are using; log out instead."
+        "heading": "How revoking works",
+        "quote": "You cannot revoke the device you are using; sign out instead."
       },
       "claim": "The current device cannot revoke itself.",
       "kind": "behaviour",
@@ -17119,17 +17295,17 @@
         "pollis-core/src/commands/auth.rs:1109"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-device-09",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "Your existing history on that device: yes, if they get past the PIN",
-        "quote": "no remote wipe you can force: if the device goes online with Pollis again, it learns it was revoked and deletes its"
+        "heading": "How revoking works",
+        "quote": "it learns it was revoked and deletes its own local data, but someone holding it can keep it offline, so there is no remote wipe you can force."
       },
-      "claim": "no remote wipe you can force: if the device goes online with Pollis again, it learns it was revoked and deletes its own local data, but someone holding it can simply keep it offline.",
+      "claim": "A revoked device wipes itself when it next reaches the DS; nothing can force that on a device kept offline.",
       "kind": "security",
       "anchors": [
         "pollis-core/src/commands/auth.rs",
@@ -17142,119 +17318,14 @@
         "mobile/app/_layout.tsx:168"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-device-10",
-      "doc": "website/device-security.html",
-      "locator": {
-        "heading": "Your existing history on that device: yes, if they get past the PIN",
-        "quote": "While Notification content shows names or messages (the default), the app keeps a copy of the database key that the PIN does"
-      },
-      "claim": "The DB key is sealed under an Argon2id PIN key and kept in the OS keychain, so history is safe unless the keychain is readable.",
-      "kind": "security",
-      "anchors": [
-        "pollis-core/src/notify/escrow.rs",
-        "pollis-core/src/keystore.rs",
-        "pollis-core/src/commands/pin.rs"
-      ],
-      "evidence": [
-        "pollis-core/src/notify/escrow.rs:6",
-        "pollis-core/src/notify/escrow.rs:71",
-        "pollis-core/src/keystore.rs:1820"
-      ],
-      "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-device-11",
-      "doc": "website/device-security.html",
-      "locator": {
-        "heading": "Your existing history on that device: yes, if they get past the PIN",
-        "quote": "every four-digit PIN can be tried in under an hour."
-      },
-      "claim": "All 10,000 PINs can be brute-forced in under an hour against Argon2id 64 MiB / t=3.",
-      "kind": "number",
-      "anchors": [
-        "pollis-core/src/commands/pin.rs"
-      ],
-      "evidence": [
-        "pollis-core/src/commands/pin.rs:32",
-        "pollis-core/src/commands/pin.rs:33"
-      ],
-      "fact": "pin-length-digits",
-      "status": "verified",
-      "note": "Argon2id m=64 MiB, t=3, p=1 costs roughly 0.1-0.3 s per guess on one core, so 10,000 guesses fit in under an hour; time is an estimate, not a registry fact.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-device-12",
-      "doc": "website/device-security.html",
-      "locator": {
-        "heading": "Your existing history on that device: yes, if they get past the PIN",
-        "quote": "The app's ten-attempt limit stops someone typing at the screen"
-      },
-      "claim": "Ten wrong PINs wipe the wrapped keys.",
-      "kind": "number",
-      "anchors": [
-        "pollis-core/src/commands/pin.rs"
-      ],
-      "evidence": [
-        "pollis-core/src/commands/pin.rs:40"
-      ],
-      "fact": "pin-max-failed-attempts",
-      "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-device-13",
-      "doc": "website/device-security.html",
-      "locator": {
-        "heading": "New messages: no",
-        "quote": "Until each member's app processes the removal, the device still holds the previous keys"
-      },
-      "claim": "A revoked device can read messages sent under the previous epoch until members process the removal.",
-      "kind": "security",
-      "anchors": [
-        "pollis-core/src/commands/mls/sweep.rs"
-      ],
-      "evidence": [
-        "pollis-core/src/commands/mls/sweep.rs:9"
-      ],
-      "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-device-14",
-      "doc": "website/device-security.html",
-      "locator": {
-        "heading": "Encrypted traffic: a revoked device stops being served at all",
-        "quote": "After revocation the device cannot fetch anything, messages or metadata."
-      },
-      "claim": "Every DS request, reads included, is device-signed and refused for a revoked device; the app holds no DB credential.",
-      "kind": "security",
-      "anchors": [
-        "pollis-delivery/src/auth.rs",
-        "pollis-core/src/commands/mls/ds_client.rs"
-      ],
-      "evidence": [
-        "pollis-delivery/src/auth.rs:395",
-        "pollis-delivery/src/auth.rs:571"
-      ],
-      "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-device-15",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "Encrypted traffic: a revoked device stops being served at all",
+        "heading": "How revoking works",
         "quote": "Revoking a device leaves that identity unchanged, so no safety number changes and nobody sees a key-change warning."
       },
       "claim": "Safety numbers derive from the account identity, not devices.",
@@ -17266,57 +17337,79 @@
         "pollis-core/src/commands/safety.rs:2"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
-      "id": "site-device-16",
+      "id": "site-device-24",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "Your own security log does record it",
-        "quote": "Revoking a device writes a Device revoked entry to Account → Security"
+        "heading": "How revoking works",
+        "quote": "Your security log records a Device revoked entry with the device name and time"
       },
-      "claim": "Revoke writes a device_revoked security event, readable in Account → Security.",
+      "claim": "The device_revoked event carries the device name and time and is written by the revoking device.",
       "kind": "behaviour",
       "anchors": [
-        "pollis-core/src/commands/auth.rs",
-        "frontend/src/components/Security/securityEvents.ts"
+        "pollis-core/src/commands/auth.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/auth.rs:1131",
-        "frontend/src/components/Security/securityEvents.ts:13"
+        "pollis-core/src/commands/auth.rs:1131"
       ],
       "status": "verified",
       "note": "The write is best-effort (auth.rs:1129-1139 logs and continues on failure).",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
-      "id": "site-device-17",
+      "id": "site-device-11",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "If it was your only device",
-        "quote": "I've lost my Secret Key — reset my account"
+        "heading": "What's on the device, and how it's protected",
+        "quote": "Messages on a device are kept in an encrypted database, and its key is locked under your PIN."
       },
-      "claim": "Reset is reached from the sign-in link and confirmed by typing your email.",
-      "kind": "behaviour",
+      "claim": "The local database is SQLCipher with its key sealed under the PIN (Argon2id) in the device keystore.",
+      "kind": "security",
       "anchors": [
-        "frontend/src/i18n/locales/en/auth.json"
+        "pollis-core/src/commands/pin.rs",
+        "pollis-core/src/keystore.rs"
       ],
       "evidence": [
-        "frontend/src/i18n/locales/en/auth.json:98",
-        "frontend/src/i18n/locales/en/auth.json:105"
+        "pollis-core/src/commands/pin.rs:1",
+        "pollis-core/src/keystore.rs:1820"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-device-10",
+      "doc": "website/device-security.html",
+      "locator": {
+        "heading": "What's on the device, and how it's protected",
+        "quote": "choosing Nothing under Account → Preferences → Notification content also keeps your PIN as the only key to that phone's messages."
+      },
+      "claim": "With previews on, the phone escrows a database key for the notification fetch; Nothing removes it, leaving the PIN as the only key.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/notify/escrow.rs",
+        "mobile/app/self/preferences.tsx",
+        "mobile/app/(tabs)/self.tsx"
+      ],
+      "evidence": [
+        "pollis-core/src/notify/escrow.rs:6",
+        "pollis-core/src/notify/escrow.rs:71",
+        "mobile/app/self/preferences.tsx:150"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-device-18",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "If it was your only device",
-        "quote": "There is no key backup and no server-side copy of your history, so a new device starts empty."
+        "heading": "What's on the device, and how it's protected",
+        "quote": "After a reset there is no key backup and no server-side copy of your history, so a new device starts empty."
       },
       "claim": "After an identity reset the new device starts empty; there is no key backup.",
       "kind": "security",
@@ -17330,35 +17423,14 @@
       ],
       "status": "verified",
       "note": "Correct here: history transfer (#1735) needs another enrolled device of the same account, and this path is for when none remains.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-device-19",
-      "doc": "website/device-security.html",
-      "locator": {
-        "heading": "If it was your only device",
-        "quote": "Your account identity changes, so your contacts will see a key-change warning."
-      },
-      "claim": "Reset rotates the account identity, changing safety numbers; you leave every group.",
-      "kind": "security",
-      "anchors": [
-        "pollis-core/src/commands/account_identity.rs",
-        "pollis-core/src/commands/safety.rs"
-      ],
-      "evidence": [
-        "pollis-core/src/commands/account_identity.rs:454",
-        "pollis-core/src/commands/safety.rs:25"
-      ],
-      "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-device-20",
       "doc": "website/device-security.html",
       "locator": {
-        "heading": "If it was your only device",
+        "heading": "What's on the device, and how it's protected",
         "quote": "The reset is confirmed with a one-time code sent to your email address"
       },
       "claim": "Identity reset requires an email-OTP session.",
@@ -17372,7 +17444,7 @@
         "pollis-delivery/src/account.rs:122"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {

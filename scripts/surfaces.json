@@ -785,7 +785,7 @@
     },
     "website/device-security": {
       "kind": "website-page",
-      "about": "What a device holds and how it is protected",
+      "about": "Lost or stolen device: what to do now, and what revoking does",
       "source": "website/device-security.html",
       "url": "https://pollis.com/device-security.html",
       "checked_by": [
