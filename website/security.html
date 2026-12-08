@@ -69,6 +69,8 @@
       color: var(--c-accent);
     }
 
+    /* Detail-level tabs: filled pills, never bordered. The chosen one takes the
+       accent fill with a dark glyph; a focus ring only for keyboard users. */
     .mode-toggle {
       display: flex;
       justify-content: flex-start;
@@ -79,25 +81,31 @@
     }
 
     .mode-toggle button {
-      background: transparent;
-      border: 1px solid var(--c-border);
-      color: var(--c-text-muted);
-      padding: 0.4rem 0.9rem;
+      background: var(--c-surface);
+      border: none;
+      color: var(--c-text-body);
+      padding: 0.45rem 1rem;
       border-radius: 999px;
       cursor: pointer;
       font-family: inherit;
       font-size: inherit;
-      transition: all 0.15s;
+      transition: background 0.15s, color 0.15s;
     }
 
     .mode-toggle button:hover {
+      background: var(--c-surface-raised);
       color: var(--c-text);
     }
 
-    .mode-toggle button.active {
-      border-color: var(--c-accent);
-      color: var(--c-accent);
-      background: var(--c-accent-wash-faint);
+    .mode-toggle button[aria-selected="true"] {
+      background: var(--c-accent-fill);
+      color: var(--c-on-accent);
+      font-weight: 700;
+    }
+
+    .mode-toggle button:focus-visible {
+      outline: 2px solid var(--c-accent);
+      outline-offset: 2px;
     }
 
     .security-tier {
@@ -121,23 +129,31 @@
       margin-top: 1rem;
     }
 
+    .security-tier h2 {
+      font-size: 1.15rem;
+      color: var(--c-text);
+      margin: 2.25rem 0 0.75rem;
+      line-height: 1.35;
+    }
+
     .security-tier code {
       font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
       font-size: 0.85em;
       padding: 0.1rem 0.35rem;
       background: var(--c-accent-wash);
       border-radius: 4px;
-      color: var(--c-accent);
+      color: var(--c-text);
+      overflow-wrap: anywhere;
     }
 
-    .security-tier a {
+    .security-tier a:not(.btn) {
       color: var(--c-accent);
-      text-decoration: none;
-      border-bottom: 1px solid var(--c-accent-line);
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
     }
 
-    .security-tier a:hover {
-      border-bottom-color: var(--c-accent);
+    .security-tier a:not(.btn):hover {
+      color: var(--c-accent-hover);
     }
 
     .security-tier strong {
@@ -159,22 +175,6 @@
     .whitepaper-cta {
       text-align: center;
       padding: 1.5rem 0 0.5rem;
-    }
-
-    .whitepaper-cta a.button {
-      display: inline-block;
-      margin-top: 1rem;
-      padding: 0.75rem 1.5rem;
-      border: 1px solid var(--c-accent);
-      border-radius: 999px;
-      color: var(--c-accent);
-      font-size: 0.9rem;
-      text-decoration: none;
-      transition: all 0.15s;
-    }
-
-    .whitepaper-cta a.button:hover {
-      background: var(--c-accent-wash);
     }
 
     .whitepaper-cta .meta {
@@ -207,86 +207,192 @@
       </div>
 
       <div class="mode-toggle" role="tablist" aria-label="Detail level">
-        <button type="button" data-tier="simple" class="active" aria-pressed="true">Simple</button>
-        <button type="button" data-tier="explained" aria-pressed="false">Explained</button>
-        <button type="button" data-tier="whitepaper" aria-pressed="false">Whitepaper</button>
+        <button type="button" role="tab" id="tab-simple" aria-controls="tier-simple" data-tier="simple" aria-selected="true">Simple</button>
+        <button type="button" role="tab" id="tab-explained" aria-controls="tier-explained" data-tier="explained" aria-selected="false" tabindex="-1">Explained</button>
+        <button type="button" role="tab" id="tab-whitepaper" aria-controls="tier-whitepaper" data-tier="whitepaper" aria-selected="false" tabindex="-1">Whitepaper</button>
       </div>
 
-      <article class="security-tier" data-tier="simple">
+      <article class="security-tier" data-tier="simple" id="tier-simple" role="tabpanel" aria-labelledby="tab-simple">
         <h1>For a friend</h1>
 
         <p>Pollis is an app for messaging: one-on-one, in small groups, or in larger spaces with channels. What makes it different is that we, the people running it, can't read what you write.</p>
 
-        <p>Before a message leaves your computer, it is sealed in a digital envelope that only the people you're writing to can open. We can't open it, and neither could anyone who broke into our servers. In a group, only current members can open its messages. Someone who joins later can read what's said from then on, but not what came before. That's on purpose.</p>
+        <h2>Only the people you write to can read it</h2>
 
-        <p>We also keep what's written on the outside of those envelopes to a minimum. The stored copy of a message doesn't record who sent it; only people in the conversation can tell, from the sealed contents. So a stolen or handed-over copy of our database wouldn't show who said what. Text messages are padded to a standard size before sealing, so their length gives nothing away.</p>
+        <p>Before a message leaves your device, it is sealed in a digital envelope that only the people you're writing to can open. We can't open it, and neither could anyone who broke into our servers. This works the same on computers and phones.</p>
 
-        <p>If someone's cryptographic key changes without explanation (the kind of swap an attacker on our servers would try), Pollis catches it. On a computer, a warning shield appears next to their name in your direct messages and member lists; on desktop and phone alike, a notice appears in your chat with them so you can check with them another way. You only need to verify a person once: the green shield then follows them across your account.</p>
+        <p>In a group, only current members can open its messages. Someone who joins later can read what's said from then on, and what the group has pinned, but not earlier messages. That's on purpose.</p>
 
-        <p>You sign in with your email (we send a one-time code) and pick a four-digit PIN. The PIN unlocks the app on your computer, and after ten wrong guesses the app deletes the keys to your messages on that device. You also get a long backup code, the Secret Key. Keep it somewhere safe, in a password manager or on paper in a drawer. If you lose your computer or forget your PIN, that code is the only way back in, and we don't keep a copy.</p>
+        <h2>Little on the outside of the envelope</h2>
 
-        <p>You can use Pollis on more than one device. Sign in on the new one, confirm a code on the old one, and the two set up trust privately. A new device starts empty unless you copy your history over from one of your other devices, which you approve on that device with your PIN. Either way, both devices receive everything from then on.</p>
+        <p>When you send a message, the stored copy doesn't record who sent it; only people in the conversation can tell, from the sealed contents. Text messages are padded before sealing, so every short message looks the same size and a longer one shows only a rough size.</p>
 
-        <p>Files (pictures, documents, voice notes) are sealed the same way, and so is voice chat: audio is encrypted on your computer before it reaches our voice servers, which route packets they can't listen to. The voice key comes from the same group keys that protect the channel's text, so only people in the channel can hear you.</p>
+        <h2>A swapped key gets noticed</h2>
 
-        <p>The trade-offs. Because we can't read your messages, we can't recover them if you lose everything. We can see which conversations exist, who's in them, and roughly when they're busy; routing needs that. Someone who steals your computer while it's unlocked can read your messages. And your privacy also depends on the people you're talking to.</p>
+        <p>If someone's cryptographic key changes without explanation (the kind of swap an attacker on our servers would try), Pollis catches it. A notice appears in your chat with them, on desktop and phone alike, so you can check with them another way. On a computer, a warning shield also appears next to their name in your direct messages and member lists.</p>
 
-        <p>You can also check the app itself. We publish a fingerprint of every release to a public list that can't be quietly edited, and a small tool lets anyone confirm the app they're running is on that list. So we can't secretly give one person a tampered copy: it would either appear in the list permanently or be missing from it. On Linux we also rebuild the app from the public source after every release and confirm it matches byte for byte. For macOS and Windows, the list proves you have the copy we published.</p>
+        <p>You verify a person once on each of your devices, and that device then treats them as verified in every conversation until their key changes.</p>
 
-        <p>In short, it works like a normal messaging app, except we can't read your messages even if we wanted to or were forced to. The cost is that you have to keep your PIN and Secret Key safe, because there's no help desk that can let you back in.</p>
+        <h2>Your PIN and your Secret Key</h2>
+
+        <p>You sign in with your email (we send a one-time code) and pick a four-digit PIN. The PIN unlocks the app on that device, and after ten wrong guesses the app deletes the keys to your messages on that device.</p>
+
+        <p>You also get a long backup code, the Secret Key. Keep it somewhere safe, in a password manager or on paper in a drawer. If you lose your devices, or forget your PIN with no other device still signed in, that code is how you get back in, and we don't keep a copy.</p>
+
+        <h2>More than one device</h2>
+
+        <p>Add a new device from one you're already signed in on, by scanning a QR code or typing in a short code, and the two set up trust privately. A new device starts empty unless you copy your history over from one of your other devices, which you approve on that device with your PIN. Either way, both devices receive everything from then on.</p>
+
+        <h2>Files and voice</h2>
+
+        <p>Files (pictures, documents, audio, video) are sealed the same way as messages. So is voice chat in the desktop app: audio is encrypted on your computer before it reaches our voice servers, which route packets they can't listen to. The voice key comes from the same group keys that protect the group's messages, so only members of the group can hear you.</p>
+
+        <h2>The trade-offs</h2>
+
+        <p>Because we can't read your messages, we can't recover them if you lose everything. We can see which conversations exist, what groups and channels are called, who's in them, and roughly when they're busy; running the service needs that. Someone who takes your computer or phone while Pollis is unlocked can read your messages. And your privacy also depends on the people you're talking to.</p>
+
+        <h2>You can check the app itself</h2>
+
+        <p>We publish a fingerprint of every desktop release, and of every over-the-air update to the phone apps, to a public list that can't be quietly edited. The desktop app can check for itself that the copy it's running is on that list. So we can't secretly give one person a tampered desktop app or update: it would either appear in the list permanently or be missing from it.</p>
+
+        <p>On Linux we also rebuild releases from the public source and publish whether each one matched byte for byte. For macOS and Windows, the list proves you have the copy we published.</p>
+
+        <h2>In short</h2>
+
+        <p>It works like a normal messaging app, except we can't read your messages even if we wanted to or were forced to. The cost is that you have to keep your PIN and Secret Key safe, because there's no help desk that can let you back in.</p>
       </article>
 
-      <article class="security-tier" data-tier="explained">
+      <article class="security-tier" data-tier="explained" id="tier-explained" role="tabpanel" aria-labelledby="tab-explained">
         <h1>How Pollis Keeps Your Conversations Private</h1>
 
         <p>Pollis is a chat app for groups, on desktop and on phones. If you have used Slack, Discord, or Microsoft Teams, you know the shape: groups, channels inside groups, direct messages, voice, and files. The difference is what happens to a message after it leaves your device. Slack, Teams, and Discord store messages in a form the operator can read. In Pollis, a message is already ciphertext when it reaches the server, and only the people you sent it to can open it. This page explains how, without assuming a computer-science background, but naming the specific cryptography so you can look it up.</p>
 
-        <p>Start with who you have to trust. With most messaging apps you trust your device, the company that built the app, and the company running the servers. With Pollis you trust your device and the build of the app you installed. The servers (the remote database, file storage, voice routing, and the email service that sends sign-in codes) are assumed to be watched by people you have never met. Everything sensitive happens on your device first: messages are encrypted there, and private keys are generated there and never leave it in readable form. The server sees who is in which group, who talks to whom, and how big messages are, the way a mail carrier sees addresses on envelopes. It also sees group and channel names, avatars, and emoji reactions (who reacted with which emoji). It does not see what is inside, and unlike a paper envelope, this one cannot be steamed open.</p>
+        <h2>Who you have to trust</h2>
 
-        <p>Pollis also limits what those addresses reveal. The server does not store the sender's user ID next to a message. The stored copy carries only a placeholder, and the recipient learns the real sender from a signature inside the sealed contents. A stolen or subpoenaed message database therefore does not show who sent what. This covers stored records, not the moment of sending: the delivery service still checks that you are a member of the conversation when you send, and that check names you. Two more measures limit what the server learns. Text messages are padded before sealing (the PADMÉ scheme, with a 256-byte floor and about 12% worst-case overhead), so the server cannot tell a one-word reply from a long paragraph by size. And the real-time "new message" ping does not carry the sender; it is a nudge to fetch the sealed message, and the recipient learns the sender only after opening it.</p>
+        <p>With most messaging apps you trust your device, the company that built the app, and the company running the servers. With Pollis you trust your device and the build of the app you installed. The servers (the remote database, file storage, voice routing, the email service that sends sign-in codes, and the services that deliver phone notifications) are assumed to be watched by people you have never met.</p>
 
-        <p>Group encryption in Pollis is <strong>MLS</strong> (Messaging Layer Security), a public internet standard, <a href="https://www.rfc-editor.org/rfc/rfc9420" target="_blank" rel="noopener noreferrer">RFC 9420</a>, finalized in 2023. It was designed for groups that change over time: people join and leave, use several devices, and groups can have thousands of members. Wire and Cisco Webex use it too. Pollis implements it with <code>openmls</code>, a Rust library. MLS lets each group pick a bundle of algorithms, called a cipher suite. Pollis runs exactly one, and every part of it is chosen to resist a future quantum computer. Key agreement is X25519 combined with ML-KEM-768, so two devices reach a shared secret without transmitting it. HKDF-SHA384 turns that secret into keys. ChaCha20-Poly1305 encrypts the message and detects tampering: if a single bit of ciphertext is altered in transit, the recipient refuses to decrypt. ML-DSA-44 is the signature scheme a device uses to prove a message came from it. An older classical suite ran alongside this one during the migration and has since been retired, so there is no non-quantum-resistant path left.</p>
+        <p>Everything sensitive happens on your device first: messages are encrypted there, and private keys are generated there and never leave it in readable form.</p>
 
-        <p>The suite is built this way because of <strong>harvest now, decrypt later</strong>. X25519 is secure against every computer that exists today, but a large enough quantum computer would break it. No such machine exists, and it may never. But an adversary with enough storage can record encrypted traffic now and keep it in case one arrives. So Pollis's key agreement also uses <strong>ML-KEM-768</strong>, which NIST standardized in 2024 as <a href="https://csrc.nist.gov/pubs/fips/203/final" target="_blank" rel="noopener noreferrer">FIPS 203</a>. Because ML-KEM is new, and new algorithms occasionally turn out to be flawed, Pollis does not replace X25519 with it. It combines both using a construction called <strong>X-Wing</strong>, so the shared secret stays safe as long as either algorithm holds. The cipher is ChaCha20-Poly1305 rather than AES-GCM; they are of equivalent strength, and ChaCha20-Poly1305 is what the vetted quantum-resistant code path provides. Signatures use <strong>ML-DSA-44</strong>, standardized in 2024 as <a href="https://csrc.nist.gov/pubs/fips/204/final" target="_blank" rel="noopener noreferrer">FIPS 204</a>. Signatures face a different threat: a forged signature only fools someone when the message is checked, so a quantum computer fifteen years from now cannot retroactively forge today's messages. It matters for things that must stay checkable for years: the identity keys that say which devices are yours, and the public transparency log, whose signed statements about history should be re-checkable indefinitely. The cost is size: an ML-DSA-44 signature is 2,420 bytes against Ed25519's 64, and a public key 1,312 bytes against 32.</p>
+        <h2>What the server sees, and what it doesn't</h2>
 
-        <p>MLS does not let a running group change cipher suite, so existing groups were not converted. Pollis created a successor group on the new suite, moved the whole membership across in one step, and retired the old group. Each conversation keeps a generation counter so every device agrees which group is current. The switch waited until no active device in the service was too old to speak the new suite, since a group cannot know who will be invited tomorrow; if that check failed, the group stayed on the older suite rather than risk getting stuck. This only protects traffic from the switch onward. Anything sealed under the classical suite before then stays that way.</p>
+        <p>The server sees who is in which group, who talks to whom, and how big messages are, the way a mail carrier sees addresses on envelopes. It also sees how conversations are organised: group and channel names and descriptions, avatars, custom emoji, emoji reactions (who reacted with which emoji), who pinned a message, and settings such as mutes and blocks. It does not see what is inside, and unlike a paper envelope, this one cannot be steamed open.</p>
 
-        <p>Pollis has three layers of identity. The first is your account identity: one long-lived ML-DSA-44 signing key per user, generated on the device where you signed up. Its public half is published by the server; its private half never leaves your devices. The second is the device identity: each computer you use has its own identifier and signing key. The third is what MLS calls a leaf, your device's position inside a particular group's encrypted state. Each leaf is signed by the device key, and the device key is signed by your account key. This chain is what stops a malicious server from inserting a fake device into your account: the fake device would have no signature from your account key, and other members would notice.</p>
+        <p>Pollis also limits what those addresses reveal. When you send a message, the server does not store your user ID next to it. The stored copy carries only a placeholder, and the recipient learns the real sender from a signature inside the sealed contents. This covers stored messages, not the moment of sending: the delivery service still checks that you are a member of the conversation when you send, and that check names you.</p>
 
-        <p>On top of cross-signing, Pollis has a person-level check borrowed from Signal: safety numbers. Each pair of users shares a sixty-digit number derived with SHA-512 from both account public keys, shown as twelve blocks of five digits. If you and your contact read the same number aloud or scan each other's QR code, you have confirmed that nobody, including someone with write access to the Pollis server, has swapped a key. Both sides compute the same number, so either can start the check. Until you verify, a contact's key is pinned the first time your device sees it (trust on first use). The pin is checked on every direct message and every group reconciliation involving that person, so if the server later swaps their key, the desktop app shows a warning shield next to that person in your direct messages and member lists, and both the desktop and mobile apps put a notice in your chat with them. Verification is per person, not per conversation: once you verify someone, the green shield follows them across DMs, member lists, and channels, and turns to a warning everywhere at once if their key changes.</p>
+        <p>Text messages are padded before sealing (the PADMÉ scheme, with a 256-byte floor and about 12% worst-case overhead), so every short message is the same size to the server and a longer one shows only a rough size band. The real-time "new message" ping does not carry the sender; it is a nudge to fetch the sealed message, and the recipient learns the sender only after opening it. Phone notifications carry no sender, no content, and not even the conversation: only a random one-time code that the app trades, over its own signed connection, for where to look.</p>
 
-        <p>Pollis has no password, because passwords get reused, phished, and leaked. The first sign-in on a device uses a six-digit code sent by email through a service called Resend, which proves you control the address. After that, on that device, you use a four-digit PIN instead. The PIN never leaves the device, and we cannot recover it because we never had it. It unlocks a small encrypted blob, kept in your operating system's keychain or, on phones and computers without a usable keychain, in an encrypted file sealed by a key the device holds, that holds the keys your device needs to open its local message database and sign on your behalf. Without the PIN, someone looking inside the keychain sees only ciphertext.</p>
+        <h2>The encryption: MLS, built to resist quantum computers</h2>
 
-        <p>The PIN is turned into a key with <strong>Argon2id</strong>, a deliberately slow, memory-hard function. Pollis tunes it to 64 MiB of memory and about a quarter of a second per attempt. Inside the app, ten wrong tries delete the encrypted keys from the device. That limit does not apply to an attacker who has copied the encrypted keystore and guesses offline: ten thousand PINs at a quarter second each is under an hour of computation. The PIN slows an attacker down; the keychain and your computer's own login and disk encryption are what keep the keystore out of their hands. The keys themselves are wrapped with <strong>XChaCha20-Poly1305</strong>, whose long random nonce rules out accidental nonce reuse.</p>
+        <p>Group encryption in Pollis is <strong>MLS</strong> (Messaging Layer Security), a public internet standard, <a href="https://www.rfc-editor.org/rfc/rfc9420" target="_blank" rel="noopener noreferrer">RFC 9420</a>, finalized in 2023. It was designed for groups that change over time: people join and leave, use several devices, and groups can have thousands of members. Wire and Cisco Webex use it too. Pollis implements it with <code>openmls</code>, a Rust library.</p>
 
-        <p>The PIN protects the device; the Secret Key protects the account. At sign-up the app shows a string like <code>A3-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX</code>: six groups of five characters from a 32-character alphabet (digits and letters, minus I, L, O, and U, which are easy to confuse). The thirty random characters give 150 bits of entropy, far beyond what anyone can guess. The Secret Key lets you recover your account on a new device when no other device is signed in. The server stores your account identity key encrypted under a key derived from the Secret Key (HKDF-SHA256, then AES-256-GCM), and never sees the Secret Key itself. Pollis shows it once. If you lose it and every device you were signed in on, your account is gone, and nobody can recover it for you.</p>
+        <p>MLS lets each group pick a bundle of algorithms, called a cipher suite. Pollis runs exactly one, and every part of it is chosen to resist a future quantum computer. Key agreement is X25519 combined with ML-KEM-768, so two devices reach a shared secret without transmitting it. HKDF-SHA384 turns that secret into keys. ChaCha20-Poly1305 encrypts the message and detects tampering: if a single bit of ciphertext is altered in transit, the recipient refuses to decrypt. ML-DSA-44 is the signature scheme a device uses to prove a message came from it. An older classical suite ran alongside this one during the migration and has since been retired, so there is no non-quantum-resistant path left.</p>
 
-        <p>A second device can be added in two ways. The usual one is approval from a device you already have. The new device generates a temporary key pair and asks the server to notify your other devices. Both screens show an eight-character code computed from that temporary public key, using the same alphabet as the Secret Key. When you confirm the codes match on an existing device, it runs an X25519 Diffie-Hellman exchange with the temporary key, and the two devices get a shared secret the server cannot compute. They use it (via HKDF-SHA256 and AES-256-GCM) to wrap your account identity key, which the new device then unwraps. Because the code is derived from the temporary key, an attacker who controls the server cannot substitute their own key without changing the code you see. Finding a substitute key that produces the same code means about a trillion attempts (eight characters from 32 symbols is 40 bits). The code is not secret, and the server can compute it too; its job is to bind what you compare by eye to the key being handed your account. The fallback is Secret Key recovery, which works the same way with the Secret Key in place of an existing device. Either way, the new device then sets its own PIN, publishes a device certificate signed by the account key, and joins each of your groups via an MLS external commit, using a public snapshot the group publishes for that purpose.</p>
+        <p>The suite is built this way because of <strong>harvest now, decrypt later</strong>. X25519 is secure against every computer that exists today, but a large enough quantum computer would break it. No such machine exists, and it may never. But an adversary with enough storage can record encrypted traffic now and keep it in case one arrives. So Pollis's key agreement also uses <strong>ML-KEM-768</strong>, which NIST standardized in 2024 as <a href="https://csrc.nist.gov/pubs/fips/203/final" target="_blank" rel="noopener noreferrer">FIPS 203</a>.</p>
 
-        <p>Data on your computer is encrypted too. The local database, which holds decrypted messages, group state, and caches, uses <strong>SQLCipher</strong>, a version of SQLite with page-level encryption: AES-256 in CBC mode, with HMAC-SHA512 on each page against tampering. Its key is a random 32-byte value generated at sign-up and stored only in the keystore, encrypted under the PIN-derived key. A copy of your disk taken while the app is locked yields a file indistinguishable from random noise. Your contact list and group list live on the server; the local database keeps only the names it needs to show your messages. The cryptography library underneath SQLCipher differs by platform: OpenSSL on Linux, Apple's CommonCrypto on macOS, and on Windows the Rust cryptography libraries the app already carries (OpenSSL there conflicts with the library the video stack uses). The database format and algorithms are the same on all three. A test runs on a real Linux, Windows, and macOS machine for every change that could affect this: it writes a message the way the app does, reads the file back byte by byte to confirm the message is not in it and that the file cannot be opened with the wrong key or with none, and checks that the build linked the expected cryptography library for that platform.</p>
+        <p>Because ML-KEM is new, and new algorithms occasionally turn out to be flawed, Pollis does not replace X25519 with it. It combines both using a construction called <strong>X-Wing</strong>, so the shared secret stays safe as long as either algorithm holds. The cipher is ChaCha20-Poly1305 rather than AES-GCM; they are of equivalent strength, and ChaCha20-Poly1305 is what the vetted quantum-resistant code path provides.</p>
 
-        <p>An app writes more than its database, and Pollis keeps the rest private too. Pasted or dragged-in files are held in memory, handed to the uploader, and released after upload, when you remove the attachment, or when you lock or sign out; no plain copy goes to the temporary folder. The local server that hands decrypted pictures and videos to the app window marks every response, including the partial responses used when seeking in a video, <em>do not store</em>, so the browser engine keeps no copy in its cache. The picture cache is cleared when you sign out, when you unlock, and by "wipe this computer". On Linux and macOS the app's files (the list of signed-in accounts, which includes your email address; the keystore; the database; the picture cache) are readable only by you; Windows already restricts files in your user profile to you, the system, and administrators. The terminal client's log file lives in the app's own data folder, is private to you, and records only the domain of your email address. None of this protects against someone already logged in as you. It protects against other users of a shared computer, and against leftover temp files or browser caches.</p>
+        <p>Signatures use <strong>ML-DSA-44</strong>, standardized in 2024 as <a href="https://csrc.nist.gov/pubs/fips/204/final" target="_blank" rel="noopener noreferrer">FIPS 204</a>. Signatures face a different threat: a forged signature only fools someone when the message is checked, so a quantum computer fifteen years from now cannot retroactively forge today's messages. It matters for things that must stay checkable for years: the identity keys that say which devices are yours, and the public transparency log, whose signed statements about history should be re-checkable indefinitely. The cost is size: an ML-DSA-44 signature is 2,420 bytes against Ed25519's 64, and a public key 1,312 bytes against 32.</p>
 
-        <p>Each distinct file is <strong>stored once</strong>, across all accounts, and every message or Vault entry that uses it holds a reference to that copy. The file's key comes from the file itself: the app takes the file's SHA-256 and derives the key and nonce from it with HKDF-SHA256 (label <code>pollis-file-key-v2</code>), so identical files encrypt to identical bytes. The file is encrypted with AES-256-GCM in 4 MiB chunks, each with its own nonce and authentication tag, and stored in Cloudflare R2 under a name that is the SHA-256 of the <em>encrypted</em> bytes, which reveals nothing about the key. The short-lived upload URL the Delivery Service issues makes R2 accept only bytes that match that name, and only once. If the file is already stored, nothing is uploaded and the new message simply references it. The file's SHA-256, the one input to its key, travels only inside the MLS-encrypted message (or your Vault entry), so only people who can read the message can open the file; recipients check the stored bytes against the name and the SHA-256 after decrypting. Neither Cloudflare nor Pollis can decrypt a file. The trade-off of storing each file once: anyone who already has a particular file can compute its stored name and so tell whether that exact file is stored, and Pollis can see that one stored file is referenced from more than one conversation. A stored file is deleted only when the last message or Vault entry using it is deleted, so deleting your message never removes a file someone else still has. Because each file is stored once, the operator can remove a stored file, which removes it everywhere and stops the identical file being stored again; the apps show "File removed". Files sent before this design were sealed under a per-conversation ring of file keys, wrapped under the conversation's MLS exporter (label <code>pollis-file-kek</code>), and still open exactly as before.</p>
+        <p>MLS does not let a running group change cipher suite, so existing groups were not converted. Pollis created a successor group on the new suite, moved the whole membership across in one step, and retired the old group. Each conversation keeps a generation counter so every device agrees which group is current. Before moving a group, Pollis made sure every one of its devices could join the successor; if any could not, the group stayed where it was rather than leave someone behind. This only protects traffic from the switch onward. Anything sealed under the classical suite before then stays that way.</p>
 
-        <p>Voice is end-to-end encrypted as well. The connection to our LiveKit server uses DTLS-SRTP, like every WebRTC app (Slack Huddles, Teams, Google Meet). That encryption ends at the server: LiveKit is a selective forwarding unit (SFU) that receives each participant's audio and forwards it, and in a normal deployment it sees the audio in plaintext. Pollis adds a second layer: each audio frame is encrypted with <strong>AES-128-GCM</strong> after Opus compression and before it leaves the device, using libwebrtc's <code>FrameCryptor</code> through the LiveKit Rust crate. The SFU can still route packets, since headers stay readable, but the payload is ciphertext. Discord's 2024 DAVE protocol and the LiveKit JavaScript SDK's <code>setupE2EE</code> use the same approach.</p>
+        <h2>Three layers of identity</h2>
 
-        <p>The voice key comes from the channel's MLS group, the same group that protects its text. Pollis takes the MLS exporter secret at the current epoch with the label <code>pollis/voice/v1</code> and the epoch number as context, and uses the resulting 32 bytes as the channel's voice key. Every group member already has the exporter secret, so every member derives the same key and the server never sees it. When membership changes, MLS advances the epoch and Pollis rotates the voice key on the live call without reconnecting: new members hear audio from the new epoch, and removed members cannot decrypt the next frame. The defaults match the LiveKit JavaScript SDK so other clients could interoperate. Voice encryption is always on and cannot be turned off.</p>
+        <p>The first is your account identity: one long-lived ML-DSA-44 signing key per user, generated on the device where you signed up. Its public half is published by the server; its private half never leaves your devices. The second is the device identity: each device you use, computer or phone, has its own identifier and signing key. The third is what MLS calls a leaf, your device's position inside a particular group's encrypted state.</p>
 
-        <p>A few more properties. The app holds no database credential at all: every read and write goes through the Delivery Service, signed by the device's own key. The credentials for Cloudflare R2, LiveKit, and Resend are not in the app either; the Delivery Service holds them and hands the app a short-lived URL or token for one action at a time. The Delivery Service refuses to store or hand out a key package, or to accept a commit, that would add a device not cross-signed by its account, and a device joining a group refuses a group that contains one. If an inbound MLS commit adds such a device anyway, the commit is still applied, because refusing it would leave this device stuck behind the rest of the group. Instead the device records it in your security log and removes that device with a normal removal commit, so the rogue device can read the group from the epoch it was added until that removal lands. A device rotates its own MLS keys in a group, which heals the group after a compromise, when it joins, and afterwards whenever the app opens and its keys in that group are more than about a week old, with some random spread so a large group does not rotate all at once. There is no backup of message history: MLS's forward secrecy means a new device cannot decrypt messages from before it joined, and Pollis deliberately keeps no server-side or key backup. The one way to bring old messages to a new device is to copy them from another of your own devices: you approve it on that device with your PIN, the history travels sealed end to end, and no key moves. If you forget your PIN and have lost your Secret Key, your account cannot be recovered. These are deliberate trade-offs of convenience for privacy.</p>
+        <p>Each leaf is signed by the device key, and the device key is signed by your account key. This chain is what stops a malicious server from inserting a fake device into your account: the fake device would have no signature from your account key, and other members would notice.</p>
 
-        <p>The app itself is also checkable. Everything above assumes the copy of Pollis on your computer matches the public source. A code signature only proves Pollis's signing key produced the file; it does not prove the file matches the source, and would not stop a build made to backdoor one person. Pollis publishes a fingerprint of every release to a public, append-only log at <code>verify.pollis.com</code>, the same kind of tamper-evident log used for account keys and group history. A command-line tool, <code>pollis-verify release</code>, confirms that your version is in that log, trusting only keys fixed in the tool: the log's signing key, and an offline root key that can authorise a replacement. That makes it hard for anyone, including a Pollis operator under legal compulsion, to quietly give one user a tampered build: its fingerprint is either in the public log permanently or missing from it.</p>
+        <h2>Catching a swapped key: safety numbers</h2>
 
-        <p>Three more checks back this up. After every release, an automated workflow rebuilds the Linux AppImage from public source and fails if its hash does not match the log. Release artifacts on all three platforms carry build provenance and a keyless signature anchored in Sigstore's public Rekor log, which Pollis does not operate and which needs no Pollis key to check. And the app's security screen has a "verify this build" button that hashes the running binary and checks it against the log.</p>
+        <p>On top of cross-signing, Pollis has a person-level check borrowed from Signal: safety numbers. Each pair of users shares a sixty-digit number derived with SHA-512 from both account public keys, shown as twelve blocks of five digits. If you and your contact compare the number, read aloud or side by side, and it matches, you have confirmed that nobody, including someone with write access to the Pollis server, has swapped a key. Both sides compute the same number, so either can start the check.</p>
 
-        <p>The macOS and Windows payloads are in the log too, and anyone can recompute their fingerprints from the installer. Reproducing the Linux build needs the published build recipe as well as the source, because one build-time value is baked into the binary. Each rebuild's verdict is recorded per release on the <a class="art-inline" href="assurance.html">assurance page</a>. The in-app check shows that the binary you are running is the one published in the log, and reports pending for the few minutes after a release until the log is republished with it.</p>
+        <p>Until you verify, a contact's key is pinned the first time your device sees it (trust on first use). The pin is checked on every direct message and every group reconciliation involving that person, so if the server later swaps their key, the desktop app shows a warning shield next to that person in your direct messages and member lists, and both the desktop and mobile apps put a notice in your chat with them. Verification is per person, not per conversation, and is kept on each of your devices: once you verify someone on a device, it treats them as verified everywhere until their key changes.</p>
 
-        <p>Compared with other apps: Signal and WhatsApp encrypt end to end using the Signal Protocol (X3DH and the Double Ratchet); Pollis uses MLS, which handles large groups and multiple devices better. Slack and Microsoft Teams do not encrypt end to end. Slack Enterprise Key Management and Microsoft 365 Customer Key let large customers control the keys used at rest, but the server still reads plaintext for search, indexing, and compliance. Discord's server reads chat, but its 2024 DAVE protocol encrypts voice and video end to end; Pollis's voice encryption is comparable. Element and Matrix encrypt group chat with Megolm, which gives up some of MLS's post-compromise security in exchange for server-side history backup, which Pollis does not offer. iMessage encrypts pairwise rather than per group, and by default backs up to iCloud with keys Apple holds unless you turn on Advanced Data Protection. Cryptographically, Pollis is closest to Wire, which also uses MLS via OpenMLS. As a product, it is closest to Slack, minus the server reading your messages.</p>
+        <h2>Signing in, and the PIN</h2>
 
-        <p>In summary: Pollis encrypts messages on your computer, with keys that exist only on your devices, using MLS. Local data is encrypted on disk under a key that is itself encrypted under your PIN. Your account can be moved to a new device only by an existing device of yours or by a 150-bit Secret Key that only you hold. Files and voice are encrypted before they leave your computer, and the voice key comes from the same MLS group as the channel's messages. The full technical writeup, with the RFCs and parameter choices, is on the Whitepaper tab.</p>
+        <p>Pollis has no password, because passwords get reused, phished, and leaked. The first sign-in on a device uses either a six-digit code sent by email through a service called Resend, which proves you control the address, or a QR code scanned between it and a device you are already signed in on. After that, on that device, you use a four-digit PIN instead; on phones, Face ID or a fingerprint can stand in for typing it. The PIN never leaves the device, and we cannot recover it because we never had it.</p>
+
+        <p>The PIN unlocks a small encrypted blob that holds the keys your device needs to open its local message database and sign on your behalf. On a computer the blob is kept in the operating system's keychain, or, where there is no usable keychain, in an encrypted file tied to that machine. On phones it is kept in an encrypted file sealed by a key held in the phone's own secure key store (the iOS Keychain or Android Keystore).</p>
+
+        <p>The PIN is turned into a key with <strong>Argon2id</strong>, a deliberately slow, memory-hard function. Pollis tunes it to 64 MiB of memory and about a quarter of a second per attempt on a typical computer. Inside the app, ten wrong tries delete the encrypted keys from the device. That limit does not apply to an attacker who has copied the encrypted keystore and guesses offline: ten thousand PINs at a quarter second each is under an hour of computation. The PIN slows an attacker down; the keychain and your device's own lock and disk encryption are what keep the keystore out of their hands. The keys themselves are wrapped with <strong>XChaCha20-Poly1305</strong>, whose long random nonce rules out accidental nonce reuse.</p>
+
+        <p>One trade-off applies to phones. So that a notification can show who wrote and what while the app is locked, the phone apps by default keep a copy of the database key in the phone's secure key store, outside the PIN. The PIN is then a lock on the app rather than on the data, the same model Signal and WhatsApp use. Setting notification content to show nothing removes that copy. The desktop apps never keep one.</p>
+
+        <h2>The Secret Key</h2>
+
+        <p>The PIN protects the device; the Secret Key protects the account. At sign-up the app shows a string like <code>A3-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX</code>: six groups of five characters from a 32-character alphabet (digits and letters, minus I, L, O, and U, which are easy to confuse). The thirty random characters give 150 bits of entropy, far beyond what anyone can guess.</p>
+
+        <p>The Secret Key lets you recover your account on a new device when no other device is signed in. The server stores your account identity key encrypted under a key derived from the Secret Key (HKDF-SHA256, then AES-256-GCM), and never sees the Secret Key itself. Pollis shows it once.</p>
+
+        <h2>Adding a device</h2>
+
+        <p>A new device can be added in three ways: by a QR code scanned between the new device and one you already have (either can show it), by approving it from that device with a typed code, or with your Secret Key.</p>
+
+        <p>With a typed code, the new device generates a temporary key pair and asks the server to notify your other devices. The new device shows an eight-character code computed from that temporary public key, using the same alphabet as the Secret Key, and you type it into a device you already have. That device then combines X25519 and ML-KEM-768 key agreement with the temporary keys, so the two devices get a shared secret the server cannot compute, even with a future quantum computer. They use it (via HKDF-SHA256 and AES-256-GCM) to wrap your account identity key, which the new device then unwraps.</p>
+
+        <p>Because the code is derived from the temporary key, an attacker who controls the server cannot substitute their own key without changing the code you see. Finding a substitute key that produces the same code means about a trillion attempts (eight characters from 32 symbols is 40 bits). The code is not secret, and the server can compute it too; its job is to bind what you compare by eye to the key being handed your account.</p>
+
+        <p>Secret Key recovery works the same way with the Secret Key in place of an existing device. Whichever way, the new device then sets its own PIN, publishes a device certificate signed by the account key, and joins each of your groups via an MLS external commit, using a public snapshot the group publishes for that purpose.</p>
+
+        <h2>Data on your device</h2>
+
+        <p>Data on your device is encrypted too. The local database, which holds decrypted messages, group state, and caches, uses <strong>SQLCipher</strong>, a version of SQLite with page-level encryption: AES-256 in CBC mode, with HMAC-SHA512 on each page against tampering. Its key is a random 32-byte value generated when the device is set up and kept in the keystore, encrypted under the PIN-derived key. The database file on its own is indistinguishable from random noise. Your contact list and group list live on the server; the local database keeps only the names it needs to show your messages.</p>
+
+        <p>The cryptography library underneath SQLCipher differs by platform: OpenSSL on Linux, Apple's CommonCrypto on macOS, iPhone and iPad, and on Windows and Android the Rust cryptography libraries the app already carries. The database format and algorithms are the same everywhere. A test runs on a real Linux, Windows, and macOS machine for every change that could affect this: it writes a message the way the app does, reads the file back byte by byte to confirm the message is not in it and that the file cannot be opened with the wrong key or with none, and checks that the build linked the expected cryptography library for that platform.</p>
+
+        <p>The desktop app writes more than its database, and keeps the rest private too. Pasted or dragged-in files are held in memory, handed to the uploader, and released after upload, when you remove the attachment, or when you lock or sign out; no plain copy goes to the temporary folder. The local server that hands decrypted pictures and videos to the app window marks every response, including the partial responses used when seeking in a video, <em>do not store</em>, so the browser engine keeps no copy in its cache. The picture cache is cleared when you sign out, when you unlock, when you delete your account, and by "Delete local profiles" on the sign-in screen.</p>
+
+        <p>On Linux and macOS the app's files (the list of signed-in accounts, the keystore, the database, the picture cache) are readable only by you; Windows already restricts files in your user profile to you, the system, and administrators. The terminal client's log file lives in the app's own data folder, is private to you, and records only the domain of your email address. None of this protects against someone already logged in as you. It protects against other users of a shared computer, and against leftover temp files or browser caches.</p>
+
+        <h2>Files and attachments</h2>
+
+        <p>Each distinct file is <strong>stored once</strong>, across all accounts, and every message or Vault entry that uses it holds a reference to that copy. The file's key comes from the file itself: the app takes the file's SHA-256 and derives the key and nonce from it with HKDF-SHA256 (label <code>pollis-file-key-v2</code>), so identical files encrypt to identical bytes. The file is encrypted with AES-256-GCM in 4 MiB chunks, each with its own nonce and authentication tag, and stored in Cloudflare R2 under a name that is the SHA-256 of the <em>encrypted</em> bytes, which reveals nothing about the key.</p>
+
+        <p>The short-lived upload URL the Delivery Service issues makes R2 accept only bytes that match that name, and only once. If the file is already stored, nothing is uploaded and the new message simply references it. The file's SHA-256, the one input to its key, travels only inside the MLS-encrypted message (or your Vault entry), so only people who can read the message can open the file; recipients check the stored bytes against the name and the SHA-256 after decrypting. Neither Cloudflare nor Pollis can decrypt a file.</p>
+
+        <p>The trade-off of storing each file once: anyone who already has a particular file can compute its stored name and so tell whether that exact file is stored, and Pollis can see that one stored file is referenced from more than one conversation. A stored file is deleted only when the last message or Vault entry using it is deleted, so deleting your message never removes a file someone else still has. Because each file is stored once, the operator can remove a stored file, which removes it everywhere and stops the identical file being stored again; the apps show "File removed". Files sent before this design were sealed under a per-conversation ring of file keys, wrapped under the conversation's MLS exporter (label <code>pollis-file-kek</code>), and still open exactly as before.</p>
+
+        <h2>Voice</h2>
+
+        <p>Voice chat, in the desktop app, is end-to-end encrypted as well. The connection to our LiveKit server uses DTLS-SRTP, like every WebRTC app (Slack Huddles, Teams, Google Meet). That encryption ends at the server: LiveKit is a selective forwarding unit (SFU) that receives each participant's audio and forwards it, and in a normal deployment it sees the audio in plaintext. Pollis adds a second layer: each audio frame is encrypted with <strong>AES-128-GCM</strong> after Opus compression and before it leaves the device, using libwebrtc's <code>FrameCryptor</code> through the LiveKit Rust crate. The SFU can still route packets, since headers stay readable, but the payload is ciphertext. Discord's 2024 DAVE protocol and the LiveKit JavaScript SDK's <code>setupE2EE</code> use the same approach.</p>
+
+        <p>The voice key comes from the MLS group that protects the group's text. Pollis takes the MLS exporter secret at the current epoch with the label <code>pollis/voice/v1</code> and the epoch number as context, and uses the resulting 32 bytes as the channel's voice key. Every group member already has the exporter secret, so every member derives the same key and the server never sees it. When membership changes, MLS advances the epoch and Pollis rotates the voice key on the live call without reconnecting: new members hear audio from the new epoch, and removed members cannot decrypt audio sent under the new key. The defaults match the LiveKit JavaScript SDK so other clients could interoperate. Voice encryption is always on and cannot be turned off.</p>
+
+        <h2>What the server can and can't do</h2>
+
+        <p>The app holds no database credential at all: every read and write goes through the Delivery Service, signed by the device's own key. The credentials for Cloudflare R2, LiveKit, and Resend are not in the app either; the Delivery Service holds them, sends sign-in email itself, and hands the app a short-lived URL or token for one action at a time.</p>
+
+        <p>The Delivery Service refuses to store or hand out a key package that would add a device not cross-signed by its account, and refuses a commit whose welcome or group snapshot would add one; a device joining a group refuses a group that contains a device its account never cross-signed. If an inbound MLS commit adds such a device anyway, the commit is still applied, because refusing it would leave this device stuck behind the rest of the group. Instead the device records it in your security log and removes that device with a normal removal commit, so the rogue device can read the group from the epoch it was added until that removal lands.</p>
+
+        <p>A device rotates its own MLS keys in a group, which heals the group after a compromise, when it joins, and afterwards whenever the app opens and its keys in that group are more than about a week old, with some random spread so a large group does not rotate all at once.</p>
+
+        <h2>No backup, on purpose</h2>
+
+        <p>There is no backup of message history: MLS's forward secrecy means a new device cannot decrypt messages from before it joined, and Pollis deliberately keeps no server-side or key backup. The one way to bring old messages to a new device is to copy them from another of your own devices: you approve it on that device with your PIN, the history travels sealed end to end, and no key moves.</p>
+
+        <p>If you forget your PIN and have lost your Secret Key and every other device, your messages and groups cannot be recovered; you can only start the account over. These are deliberate trade-offs of convenience for privacy.</p>
+
+        <h2>Checking the app itself</h2>
+
+        <p>Everything above assumes the copy of Pollis on your device matches the public source. A code signature only proves Pollis's signing key produced the file; it does not prove the file matches the source, and would not stop a build made to backdoor one person.</p>
+
+        <p>Pollis publishes a fingerprint of every desktop release and every over-the-air update to the phone apps to a public, append-only log at <code>verify.pollis.com</code>, the same kind of tamper-evident log used for account keys and group history. A command-line tool, <code>pollis-verify release</code>, confirms that a release is in that log, trusting only keys fixed in the tool: the log's signing key, and an offline root key that can authorise a replacement. That makes it hard for anyone, including a Pollis operator under legal compulsion, to quietly give one user a tampered build: its fingerprint is either in the public log permanently or missing from it.</p>
+
+        <p>Three more checks back this up. After each desktop release, an automated workflow rebuilds the Linux AppImage from public source and fails if its hash does not match the log. Desktop release artifacts for all three platforms carry build provenance and a keyless signature anchored in Sigstore's public Rekor log, which Pollis does not operate and which needs no Pollis key to check. And the desktop app's Security screen has a "verify this build" button that hashes the running binary and checks it against the log.</p>
+
+        <p>The macOS and Windows payloads are in the log too, and anyone can recompute their fingerprints from the installer. Reproducing the Linux build needs the published build recipe as well as the source, because a few published build-time settings, such as service addresses, are compiled into the binary. Each rebuild's verdict is recorded per release on the <a class="art-inline" href="assurance.html">assurance page</a>. The in-app check shows that the binary you are running is the one published in the log, and reports pending for the few minutes after a release until the log is republished with it.</p>
+
+        <h2>Compared with other apps</h2>
+
+        <p>Signal and WhatsApp encrypt end to end using the Signal Protocol; Pollis uses MLS, which handles large groups and multiple devices better. Slack and Microsoft Teams do not encrypt messages end to end. Slack Enterprise Key Management and Microsoft 365 Customer Key let large customers control the keys used at rest, but the server still reads plaintext for search, indexing, and compliance. Discord's server reads chat, but its 2024 DAVE protocol encrypts voice and video end to end; Pollis's voice encryption is comparable.</p>
+
+        <p>Element and Matrix encrypt group chat with Megolm, which gives up some of MLS's post-compromise security in exchange for server-side history backup, which Pollis does not offer. iMessage encrypts pairwise rather than per group, and by default backs up to iCloud with keys Apple holds unless you turn on Advanced Data Protection. Cryptographically, Pollis is closest to Wire, which also uses MLS via OpenMLS. As a product, it is closest to Slack, minus the server reading your messages.</p>
+
+        <h2>In summary</h2>
+
+        <p>Pollis encrypts messages on your devices, with keys that exist only on your devices, using MLS. Local data is encrypted on disk under a key protected by your PIN and the device's own key store. Your account can be moved to a new device only by an existing device of yours or by a 150-bit Secret Key that only you hold. Files are encrypted before they leave your device, and desktop voice is encrypted before it leaves your computer, with a key from the same MLS group as the group's messages. The full technical writeup, with the RFCs and parameter choices, is on the Whitepaper tab.</p>
       </article>
 
-      <article class="security-tier" data-tier="whitepaper">
+      <article class="security-tier" data-tier="whitepaper" id="tier-whitepaper" role="tabpanel" aria-labelledby="tab-whitepaper">
         <h1>Security Whitepaper</h1>
 
         <p>The whitepaper is the most detailed description of Pollis's security model, written for security engineers and reviewers who want to check the claims on the other two tabs against the implementation.</p>
@@ -296,7 +402,7 @@
         <p>It is on GitHub, alongside the source it describes:</p>
 
         <div class="whitepaper-cta">
-          <a class="button" href="https://github.com/pollis-app/pollis/blob/main/docs/security-whitepaper.md" target="_blank" rel="noopener noreferrer">Read the whitepaper on GitHub &rarr;</a>
+          <a class="btn btn-primary" href="https://github.com/pollis-app/pollis/blob/main/docs/security-whitepaper.md" target="_blank" rel="noopener noreferrer">Read the whitepaper on GitHub &rarr;</a>
           <p class="meta">Pinned to <code>main</code>. The repo's revision history captures every change.</p>
         </div>
 
@@ -304,11 +410,17 @@
 
         <p>Report privately through a <a href="https://github.com/pollis-app/pollis/security/advisories/new" target="_blank" rel="noopener noreferrer">GitHub security advisory</a> rather than a public issue. The machine-readable policy is published at <a href="/.well-known/security.txt"><code>/.well-known/security.txt</code></a>, and the terms — safe harbour, response times, what is out of scope — are in the <a href="https://github.com/pollis-app/pollis/security/policy" target="_blank" rel="noopener noreferrer">disclosure policy</a>.</p>
 
-        <p>Pollis is source-available, not open source. It is licensed under the Pollis License 1.0.0: anyone may read, build and audit it and publish what they find; people, alone or in informal groups, may run and modify it for their own noncommercial purposes; any organization that runs it needs a separate license.</p>
+        <h2>License</h2>
+
+        <p>Pollis is source-available, not open source. It is licensed under the Pollis License 1.0.0: anyone may read, build and audit it and publish what they find; anyone may use the unmodified official apps; people, alone or in informal groups, may run and modify it for their own noncommercial purposes; any organization that runs it otherwise needs a separate license.</p>
 
         <h2>What we check, and what it found</h2>
 
-        <p>The claims on this page are backed by checks that run continuously: an independent rebuild of every release, machine-checked proofs of the parts where a bug would lose messages, and a dependency policy enforced on every change. Their results, including the three releases that were never checked, are on the <a href="assurance.html">assurance page</a>. Who can see what, and where they run, is on the <a href="subprocessors.html">subprocessors page</a>. If a device has been lost or stolen, start at <a href="device-security.html">lost or stolen device</a>.</p>
+        <p>Several claims on this page are backed by automated checks: a rebuild of each desktop release's Linux build from public source, bounded machine-checked models and proofs of the decision functions where a bug would lose messages, and a dependency policy checked whenever dependencies change. Their results, release by release and with their limits stated, are on the <a href="assurance.html">assurance page</a>.</p>
+
+        <h2>Related pages</h2>
+
+        <p>Who can see what, and where they run, is on the <a href="subprocessors.html">subprocessors page</a>. Release files and their fingerprints are on <a href="artifacts.html">release artifacts</a>, and the public logs are on <a href="transparency.html">key transparency</a>. If a device has been lost or stolen, start at <a href="device-security.html">lost or stolen device</a>.</p>
       </article>
     </div>
   </main>
@@ -362,7 +474,10 @@
       var KEY = "pollis-security-tier";
       var TIERS = ["simple", "explained", "whitepaper"];
       var buttons = document.querySelectorAll(".mode-toggle button");
-      var saved = localStorage.getItem(KEY);
+      var saved = null;
+      try {
+        saved = localStorage.getItem(KEY);
+      } catch (e) {}
       if (TIERS.indexOf(saved) === -1) {
         saved = "simple";
       }
@@ -372,16 +487,31 @@
         });
         buttons.forEach(function (b) {
           var active = b.dataset.tier === tier;
-          b.classList.toggle("active", active);
-          b.setAttribute("aria-pressed", active ? "true" : "false");
+          b.setAttribute("aria-selected", active ? "true" : "false");
+          b.tabIndex = active ? 0 : -1;
         });
       }
-      applyTier(saved);
-      buttons.forEach(function (b) {
-        b.addEventListener("click", function () {
-          var tier = b.dataset.tier;
+      function choose(tier) {
+        try {
           localStorage.setItem(KEY, tier);
-          applyTier(tier);
+        } catch (e) {}
+        applyTier(tier);
+      }
+      applyTier(saved);
+      buttons.forEach(function (b, i) {
+        b.addEventListener("click", function () {
+          choose(b.dataset.tier);
+        });
+        // Arrow keys move between tabs, as in any tab list.
+        b.addEventListener("keydown", function (e) {
+          var step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+          if (!step) {
+            return;
+          }
+          e.preventDefault();
+          var next = buttons[(i + step + buttons.length) % buttons.length];
+          choose(next.dataset.tier);
+          next.focus();
         });
       });
     })();

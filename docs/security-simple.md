@@ -12,7 +12,7 @@ To use Pollis you sign in with your email (we send you a one-time code) and pick
 
 You can use Pollis on more than one device. Sign in on the new one, type the code it shows into the old one, and the two agree privately to trust each other. New devices start empty, but you can copy your old messages across from the old device: they go straight from one of your devices to the other, sealed so we can't read them, once you approve it there with your PIN. Both receive everything from then on.
 
-Files like pictures, documents and voice notes are sealed the same way. So is voice chat on desktop: your audio is sealed on your computer before it reaches our voice servers, which pass along sound they can't listen to. The same group keys that protect your messages produce the voice key, so the people in the channel can hear you and nobody else can.
+Files like pictures, documents, audio and video are sealed the same way. So is voice chat on desktop: your audio is sealed on your computer before it reaches our voice servers, which pass along sound they can't listen to. The same group keys that protect your messages produce the voice key, so the people in the channel can hear you and nobody else can.
 
 Some trade-offs. Because we can't read your messages, we can't recover them if you lose everything. We can still see which conversations exist, who's in them, and roughly when they're busy; delivering messages requires that. If someone takes your device while it's unlocked, they can read your messages. And your privacy is only as strong as the people you're talking to.
 
