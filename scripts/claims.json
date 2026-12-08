@@ -17452,7 +17452,7 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "For a friend",
-        "quote": "Before a message leaves your computer, it is sealed in a digital envelope that only the people you're writing to can open."
+        "quote": "Before a message leaves your device, it is sealed in a digital envelope that only the people you're writing to can open."
       },
       "claim": "Messages are end-to-end encrypted on the device with MLS; the servers cannot decrypt them.",
       "kind": "security",
@@ -17461,11 +17461,11 @@
         "pollis-core/src/commands/messages/framing.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/mls/provider.rs:129",
+        "pollis-core/src/commands/mls/provider.rs:121-130",
         "CLAUDE.md:3"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17473,19 +17473,22 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "For a friend",
-        "quote": "Someone who joins later can read what's said from then on, but not what came before."
+        "quote": "Someone who joins later can read what's said from then on, and what the group has pinned, but not earlier messages."
       },
-      "claim": "A member who joins a group cannot read messages sent before they joined (accepted loss 1).",
+      "claim": "A member who joins a group cannot read messages sent before they joined (accepted loss 1); pinned messages are a sealed snapshot under a per-conversation pin key that joiners adopt, so pins stay readable.",
       "kind": "behaviour",
       "anchors": [
         "CLAUDE.md",
-        "pollis-core/src/commands/mls/welcomes.rs"
+        "pollis-core/src/commands/mls/welcomes.rs",
+        "pollis-core/src/commands/pinned_messages.rs"
       ],
       "evidence": [
-        "CLAUDE.md:34"
+        "CLAUDE.md:34",
+        "pollis-core/src/commands/pinned_messages.rs:4-5",
+        "pollis-core/src/commands/pinned_messages.rs:435-447"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17493,41 +17496,42 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "For a friend",
-        "quote": "The stored copy of a message doesn't record who sent it; only people in the conversation can tell, from the sealed contents."
+        "quote": "When you send a message, the stored copy doesn't record who sent it; only people in the conversation can tell, from the sealed contents."
       },
       "also_rendered_in": [],
-      "claim": "Sealed sender: the stored message envelope carries no sender id; recipients learn the sender from the MLS credential; the DS still sees the sender at submit time.",
+      "claim": "Sealed sender for sent messages: the stored message envelope carries the 'sealed' sentinel instead of a sender id; recipients learn the sender from the MLS credential.",
       "kind": "security",
       "anchors": [
         "pollis-schema/migrations/000008_message_envelope_sealed_sender.sql",
-        "pollis-delivery/src/messages.rs"
+        "pollis-delivery/src/messages.rs",
+        "pollis-core/src/commands/messages/send.rs"
       ],
       "evidence": [
-        "pollis-schema/migrations/000008_message_envelope_sealed_sender.sql:1",
-        "pollis-core/src/commands/mls/ds_client.rs:68"
+        "pollis-core/src/commands/messages/send.rs:435-441",
+        "pollis-delivery/src/messages.rs:496-507"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "site-security-04",
       "doc": "website/security.html",
       "locator": {
         "heading": "For a friend",
-        "quote": "Text messages are padded to a standard size before sealing, so their length gives nothing away."
+        "quote": "Text messages are padded before sealing, so every short message looks the same size and a longer one shows only a rough size."
       },
-      "claim": "Text plaintext is padded (PADME, 256-byte floor) before MLS encryption.",
+      "claim": "Text plaintext is padded (PADME) before MLS encryption: everything up to the 256-byte floor shares one size; larger messages fall into PADME buckets.",
       "kind": "security",
       "anchors": [
         "pollis-core/src/commands/messages/framing.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/messages/framing.rs:94",
-        "pollis-core/src/commands/messages/framing.rs:76"
+        "pollis-core/src/commands/messages/framing.rs:107",
+        "pollis-core/src/commands/messages/framing.rs:117-131"
       ],
       "status": "verified",
       "note": "Simple-tier wording; padding leaks a coarse size bucket above the 256-byte floor, which the Explained tier states.",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17535,23 +17539,22 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "For a friend",
-        "quote": "On a computer, a warning shield appears next to their name in your direct messages and member lists; on desktop and phone"
+        "quote": "A notice appears in your chat with them, on desktop and phone alike, so you can check with them another way."
       },
-      "claim": "On a computer, a red shield appears next to their name in your direct messages and member lists; on desktop and phone alike, a notice appears in your chat with them so you can check with them another way.",
+      "claim": "On a contact key change both the desktop and mobile apps show a key-change notice in the DM timeline.",
       "kind": "behaviour",
       "anchors": [
-        "frontend/src/components/Layout/Sidebar.tsx",
-        "frontend/src/pages/Members.tsx",
+        "frontend/src/components/Message/MessageList.tsx",
         "mobile/app/chat/[id].tsx",
         "mobile/components/chat/KeyChangeNoticeRow.tsx"
       ],
       "evidence": [
-        "frontend/src/components/Layout/Sidebar.tsx:276",
-        "frontend/src/pages/DMs.tsx:70",
-        "mobile/app/chat/[id].tsx:818"
+        "frontend/src/components/Message/MessageList.tsx:926",
+        "mobile/app/chat/[id].tsx:250-258",
+        "mobile/app/chat/[id].tsx:658"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17567,11 +17570,11 @@
         "pollis-core/src/commands/pin.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/pin.rs:40"
+        "pollis-core/src/commands/pin.rs:198-200"
       ],
       "fact": "pin-length-digits",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17593,28 +17596,27 @@
       ],
       "fact": "pin-max-failed-attempts",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "site-security-08",
       "doc": "website/security.html",
       "locator": {
         "heading": "For a friend",
-        "quote": "If you lose your computer or forget your PIN, that code is the only way back in, and we don't keep a copy."
+        "quote": "If you lose your devices, or forget your PIN with no other device still signed in, that code is how you get back in, and we don't keep a copy."
       },
-      "claim": "The Secret Key is the recovery path after a lost device or forgotten PIN; the server never holds it.",
+      "claim": "The Secret Key is the recovery path when no other enrolled device can approve; the server holds only the account key wrapped under a Secret-Key-derived key, never the Secret Key.",
       "kind": "security",
       "anchors": [
         "pollis-core/src/commands/account_identity.rs",
         "frontend/src/components/Auth/PinEntryScreen.tsx"
       ],
       "evidence": [
-        "pollis-core/src/commands/account_identity.rs:118",
-        "frontend/src/components/Auth/PinEntryScreen.tsx:13"
+        "pollis-core/src/commands/account_identity.rs:117-126"
       ],
       "status": "verified",
       "note": "Forgot-PIN leads to Secret-Key recovery (PinEntryScreen.tsx:14). Someone who still has another enrolled device can also approve a new one, which the Explained tier states; the simple tier's 'only way back in' slightly overstates the limit but misleads nobody toward weaker security.",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17637,7 +17639,7 @@
         "CLAUDE.md:34"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17657,7 +17659,7 @@
         "pollis-core/src/commands/voice_e2ee.rs:239"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17665,19 +17667,20 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "For a friend",
-        "quote": "We can see which conversations exist, who's in them, and roughly when they're busy; routing needs that."
+        "quote": "We can see which conversations exist, what groups and channels are called, who's in them, and roughly when they're busy; running the service needs that."
       },
-      "claim": "The server sees conversation existence, membership and timing metadata.",
+      "claim": "The server holds conversation/group/channel rows with names, membership and message timestamps in the clear.",
       "kind": "security",
       "anchors": [
         "pollis-schema/migrations/000000_baseline.sql"
       ],
       "evidence": [
-        "pollis-schema/migrations/000000_baseline.sql:98"
+        "pollis-schema/migrations/000000_baseline.sql:15-22",
+        "pollis-schema/migrations/000000_baseline.sql:81-88"
       ],
       "status": "verified",
       "note": "True as far as it goes; emoji reactions (who reacted with which emoji) are also stored unencrypted (baseline.sql:98-105), which the FAQ discloses; see the incomplete finding on the Explained tier's version of this list.",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17685,20 +17688,22 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "For a friend",
-        "quote": "On Linux we also rebuild the app from the public source after every release and confirm it matches byte for byte."
+        "quote": "On Linux we also rebuild releases from the public source and publish whether each one matched byte for byte."
       },
-      "claim": "After every release CI rebuilds the Linux app from public source and compares it with the logged hash; macOS/Windows have no such step.",
+      "claim": "After each successful desktop release CI rebuilds the Linux AppImage from public source, compares it with the logged payload hash, and every verdict is published in the rebuild ledger.",
       "kind": "process",
       "anchors": [
-        ".github/workflows/rebuild-verify.yml"
+        ".github/workflows/rebuild-verify.yml",
+        "scripts/rebuild-ledger.sh",
+        "website/rebuild-ledger.json"
       ],
       "evidence": [
-        ".github/workflows/rebuild-verify.yml:67",
-        ".github/workflows/rebuild-verify.yml:103"
+        ".github/workflows/rebuild-verify.yml:62-77",
+        ".github/workflows/rebuild-verify.yml:700-757"
       ],
       "status": "verified",
       "note": "AppImage only, and only after a successful release run; inconclusive runs are recorded on the assurance page (Explained tier states these limits).",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17718,7 +17723,7 @@
         "CLAUDE.md:3"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17728,17 +17733,23 @@
         "heading": "How Pollis Keeps Your Conversations Private",
         "quote": "The server sees who is in which group, who talks to whom, and how big messages are, the way a mail carrier"
       },
-      "claim": "The server sees who is in which group, who talks to whom, and how big messages are, the way a mail carrier sees addresses on envelopes. It also sees group and channel names, avatars, and emoji reactions (who reacted with which emoji), which are not encrypted.",
+      "claim": "The server sees group membership, DM pairs, envelope sizes, and organisational metadata in the clear: group/channel names and descriptions, avatars, custom emoji, reactions, pins (pinned_by), mutes and blocks.",
       "kind": "security",
       "anchors": [
         "pollis-schema/migrations/000000_baseline.sql",
-        "pollis-schema/migrations/000039_message_reaction_conversation.sql"
+        "pollis-schema/migrations/000039_message_reaction_conversation.sql",
+        "pollis-schema/migrations/000015_custom_emoji.sql",
+        "pollis-schema/migrations/000019_pinned_messages.sql",
+        "pollis-schema/migrations/000038_channel_mute.sql"
       ],
       "evidence": [
-        "pollis-schema/migrations/000000_baseline.sql:98"
+        "pollis-schema/migrations/000000_baseline.sql:15-22",
+        "pollis-schema/migrations/000000_baseline.sql:98-105",
+        "pollis-schema/migrations/000000_baseline.sql:144-149",
+        "pollis-delivery/src/profile.rs:448"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17755,10 +17766,11 @@
         "pollis-core/src/commands/mls/ds_client.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/mls/ds_client.rs:68"
+        "pollis-core/src/commands/mls/ds_client.rs:147-148",
+        "pollis-delivery/src/messages.rs:496-507"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "site-security-16",
@@ -17767,18 +17779,19 @@
         "heading": "How Pollis Keeps Your Conversations Private",
         "quote": "Text messages are padded before sealing (the PADMÉ scheme, with a 256-byte floor and about 12% worst-case overhead)"
       },
-      "claim": "Text padding uses PADME with a 256-byte floor and ~12% worst-case overhead.",
+      "claim": "Text padding uses PADME with a 256-byte floor and ~12% worst-case overhead; short messages share the floor bucket, longer ones a PADME size band.",
       "kind": "number",
       "anchors": [
         "pollis-core/src/commands/messages/framing.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/messages/framing.rs:76"
+        "pollis-core/src/commands/messages/framing.rs:107",
+        "pollis-core/src/commands/messages/framing.rs:115-131"
       ],
       "fact": "message-padding-floor-bytes",
       "status": "verified",
       "note": "Overhead percent is covered by fact message-padding-overhead-percent.",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17786,7 +17799,7 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "the real-time \"new message\" ping does not carry the sender; it is a nudge to fetch the sealed message"
+        "quote": "The real-time \"new message\" ping does not carry the sender; it is a nudge to fetch the sealed message"
       },
       "claim": "The realtime new_message payload carries no sender id.",
       "kind": "security",
@@ -17794,11 +17807,11 @@
         "pollis-delivery/src/broker.rs"
       ],
       "evidence": [
-        "pollis-delivery/src/broker.rs:524",
-        "pollis-delivery/src/broker.rs:602"
+        "pollis-delivery/src/broker.rs:607",
+        "pollis-delivery/src/broker.rs:692-700"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17819,7 +17832,7 @@
       "fact": "mls-kem-ml-kem-parameter",
       "status": "verified",
       "note": "AEAD, hash and signature parameters are covered by facts mls-aead, mls-hash, mls-signature-ml-dsa-parameter.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17843,7 +17856,7 @@
       ],
       "status": "verified",
       "note": "No build mints classic-suite groups or KeyPackages (#669). Groups stored on an older suite stay readable until migrated (provider.rs:164-167); whether any such group remains live is runtime state.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17864,7 +17877,7 @@
       "fact": "ml-dsa-44-signature-bytes",
       "status": "verified",
       "note": "Public key size covered by fact ml-dsa-44-public-key-bytes.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17872,20 +17885,20 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "Pollis created a successor group on the new suite, moved the whole membership across in one step, and retired the old group."
+        "quote": "Before moving a group, Pollis made sure every one of its devices could join the successor; if any could not, the group stayed where it was rather than leave someone behind."
       },
-      "claim": "Suite migration stands up a successor group per conversation, moves everyone or nobody, guarded by a generation counter and a CAS.",
+      "claim": "Suite migration claims a target-suite KeyPackage for every roster device first and aborts (defers) on any miss: move everyone or nobody.",
       "kind": "behaviour",
       "anchors": [
         "pollis-core/src/commands/mls/migrate.rs",
         "pollis-core/src/commands/mls/generation.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/mls/migrate.rs:1",
-        "pollis-core/src/commands/mls/migrate.rs:15"
+        "pollis-core/src/commands/mls/migrate.rs:13-15",
+        "pollis-core/src/commands/mls/migrate.rs:100-139"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17906,7 +17919,7 @@
         "pollis-core/src/commands/mls/reconcile.rs:724"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17923,12 +17936,12 @@
       ],
       "evidence": [
         "pollis-core/src/commands/safety.rs:14",
-        "pollis-core/src/commands/safety.rs:33"
+        "pollis-core/src/commands/safety.rs:31-73"
       ],
       "fact": "safety-number-digits",
       "status": "verified",
       "note": "Block count covered by fact safety-number-blocks.",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17936,23 +17949,24 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "the desktop app shows a warning shield next to that person in your direct messages and member lists, and both the desktop and mobile apps put a notice in"
+        "quote": "the desktop app shows a warning shield next to that person in your direct messages and member lists, and both the desktop and mobile apps put a notice in your chat with them."
       },
       "claim": "the desktop app shows a red shield wherever that person appears, and both the desktop and mobile apps put a notice in your chat with them.",
       "kind": "behaviour",
       "anchors": [
         "frontend/src/pages/Members.tsx",
+        "frontend/src/pages/DMs.tsx",
         "frontend/src/components/Layout/Sidebar.tsx",
         "mobile/app/chat/[id].tsx",
         "pollis-core/src/commands/safety.rs"
       ],
       "evidence": [
-        "frontend/src/components/Layout/Sidebar.tsx:276",
-        "frontend/src/pages/DMs.tsx:70",
-        "mobile/app/chat/[id].tsx:818"
+        "frontend/src/pages/DMs.tsx:70-74",
+        "frontend/src/pages/Members.tsx:74-80",
+        "mobile/app/chat/[id].tsx:250-258"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17960,19 +17974,22 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "The first sign-in on a device uses a six-digit code sent by email through a service called Resend"
+        "quote": "The first sign-in on a device uses either a six-digit code sent by email through a service called Resend, which proves you control the address, or a QR code scanned between it and a device you are already signed in on."
       },
-      "claim": "First sign-in uses a 6-digit emailed OTP via Resend.",
+      "claim": "First sign-in on a device uses a 6-digit emailed OTP via Resend, or a QR device link from an enrolled device (no OTP).",
       "kind": "number",
       "anchors": [
-        "pollis-delivery/src/otp.rs"
+        "pollis-delivery/src/otp.rs",
+        "pollis-core/src/commands/device_link.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/auth.rs:1"
+        "pollis-delivery/src/otp.rs:1",
+        "pollis-delivery/src/otp.rs:741",
+        "pollis-core/src/commands/device_link.rs:1-6"
       ],
       "fact": "otp-length-digits",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -17980,19 +17997,20 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "It unlocks a small encrypted blob, kept in your operating system's keychain or, on phones and computers without a usable keychain, in"
+        "quote": "On a computer the blob is kept in the operating system's keychain, or, where there is no usable keychain, in an encrypted file tied to that machine."
       },
-      "claim": "It unlocks a small encrypted blob, kept in your operating system's keychain or, on phones and computers without a usable keychain, in an encrypted file sealed by a key the device holds, that holds the keys",
+      "claim": "Desktop keystore uses the OS keychain, falling back to a machine-bound encrypted file; mobile keeps an encrypted file sealed by an iOS Keychain (ThisDeviceOnly) / Android Keystore key.",
       "kind": "security",
       "anchors": [
         "pollis-core/src/keystore.rs"
       ],
       "evidence": [
-        "pollis-core/src/keystore.rs:1786",
-        "pollis-core/src/keystore.rs:1818"
+        "pollis-core/src/keystore.rs:62",
+        "pollis-core/src/keystore.rs:264",
+        "pollis-core/src/keystore.rs:668-730"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18000,7 +18018,7 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "Pollis tunes it to 64 MiB of memory and about a quarter of a second per attempt."
+        "quote": "Pollis tunes it to 64 MiB of memory and about a quarter of a second per attempt on a typical computer."
       },
       "claim": "PIN KDF is Argon2id at 64 MiB, ~250 ms per attempt; wrapping is XChaCha20-Poly1305.",
       "kind": "number",
@@ -18008,13 +18026,13 @@
         "pollis-core/src/commands/pin.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/pin.rs:5",
-        "pollis-core/src/commands/pin.rs:144"
+        "pollis-core/src/commands/pin.rs:30-34",
+        "pollis-core/src/commands/pin.rs:5"
       ],
       "fact": "pin-argon2-memory-mib",
       "status": "verified",
       "note": "~250 ms is stated in pin.rs:5 as a tuning target; wall time depends on hardware.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18034,7 +18052,7 @@
         "pollis-core/src/commands/pin.rs:39"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18057,7 +18075,7 @@
       "fact": "secret-key-length",
       "status": "verified",
       "note": "Bits covered by fact secret-key-bits.",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18065,22 +18083,23 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "When you confirm the codes match on an existing device, it runs an X25519 Diffie-Hellman exchange with the temporary key"
+        "quote": "That device then combines X25519 and ML-KEM-768 key agreement with the temporary keys, so the two devices get a shared secret the server cannot compute, even with a future quantum computer."
       },
-      "claim": "Device approval: ephemeral X25519 key, 8-character SAS derived from it (40 bits), account key wrapped with HKDF-SHA256 + AES-256-GCM.",
+      "claim": "Approval enrollment: the new device shows an 8-character SAS (40 bits) derived from its ephemeral key, typed into the approver and checked in constant time; the account key is wrapped with HKDF-SHA256 + AES-256-GCM over hybrid X25519 + ML-KEM-768 (X25519 alone for pre-#2314 requesters).",
       "kind": "security",
       "anchors": [
-        "pollis-core/src/commands/device_enrollment.rs"
+        "pollis-core/src/commands/device_enrollment.rs",
+        "pollis-core/src/commands/seed_handover.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/device_enrollment.rs:3",
-        "pollis-core/src/commands/device_enrollment.rs:143",
-        "pollis-core/src/commands/device_enrollment.rs:174"
+        "pollis-core/src/commands/device_enrollment.rs:1-5",
+        "pollis-core/src/commands/device_enrollment.rs:584-594",
+        "pollis-core/src/commands/seed_handover.rs:1-27"
       ],
       "fact": "enrollment-code-length",
       "status": "verified",
       "note": "Code bits covered by fact enrollment-code-bits.",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18088,20 +18107,20 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "Its key is a random 32-byte value generated at sign-up and stored only in the keystore, encrypted under the PIN-derived key."
+        "quote": "Its key is a random 32-byte value generated when the device is set up and kept in the keystore, encrypted under the PIN-derived key."
       },
-      "claim": "Local DB is SQLCipher keyed by a random 32-byte key wrapped under the PIN KEK.",
+      "claim": "Local DB is SQLCipher keyed by a random 32-byte key generated per device at set-up and wrapped under the PIN KEK (mobile notification escrow is stated separately).",
       "kind": "security",
       "anchors": [
         "pollis-core/src/commands/pin.rs",
         "pollis-core/src/db/**"
       ],
       "evidence": [
-        "pollis-core/src/commands/pin.rs:23",
-        "pollis-core/src/commands/pin.rs:281"
+        "pollis-core/src/commands/account_identity.rs:240",
+        "pollis-core/src/db/local.rs:437"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18109,9 +18128,9 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "OpenSSL on Linux, Apple's CommonCrypto on macOS, and on Windows the Rust cryptography libraries the app already carries"
+        "quote": "OpenSSL on Linux, Apple's CommonCrypto on macOS, iPhone and iPad, and on Windows and Android the Rust cryptography libraries the app already carries."
       },
-      "claim": "SQLCipher crypto provider per desktop platform, tested on real Linux, Windows and macOS runners.",
+      "claim": "SQLCipher crypto provider: OpenSSL on Linux, CommonCrypto on macOS/iOS, RustCrypto on Windows/Android; at-rest tests on real Linux, Windows and macOS runners.",
       "kind": "security",
       "anchors": [
         "pollis-core/Cargo.toml",
@@ -18119,11 +18138,13 @@
         ".github/workflows/windows-link.yml"
       ],
       "evidence": [
-        "pollis-core/Cargo.toml:77",
-        ".github/workflows/mls-tests.yml:394"
+        "pollis-core/Cargo.toml:104-126",
+        ".github/workflows/mls-tests.yml:427-512",
+        ".github/workflows/windows-link.yml:205-222",
+        "pollis-core/src/db/local.rs:1529-1585"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18139,10 +18160,10 @@
         "pollis-core/src/media_server.rs"
       ],
       "evidence": [
-        "pollis-core/src/media_server.rs:245"
+        "pollis-core/src/media_server.rs:296-302"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18150,7 +18171,7 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "On Linux and macOS the app's files (the list of signed-in accounts, which includes your email address; the keystore; the database; the picture cache) are readable only by you"
+        "quote": "On Linux and macOS the app's files (the list of signed-in accounts, the keystore, the database, the picture cache) are readable only by you"
       },
       "claim": "App files are created owner-only (0600/0700) on Unix.",
       "kind": "security",
@@ -18158,11 +18179,11 @@
         "pollis-core/src/private_fs.rs"
       ],
       "evidence": [
-        "pollis-core/src/private_fs.rs:17",
-        "pollis-core/src/private_fs.rs:21"
+        "pollis-core/src/private_fs.rs:1-21",
+        "pollis-core/src/accounts.rs:100-109"
       ],
       "status": "verified",
-      "verified_sha": "fbaae5847f318425a2e87a1ed5030fb58e4e8b9f",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18179,11 +18200,11 @@
         "pollis-core/src/util.rs"
       ],
       "evidence": [
-        "pollis-tui/src/main.rs:209",
-        "pollis-core/src/util.rs:56"
+        "pollis-tui/src/main.rs:255-288",
+        "pollis-core/src/util.rs:56-61"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18200,12 +18221,12 @@
         "pollis-core/src/commands/r2.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/shared_files.rs:50",
-        "pollis-core/src/commands/shared_files.rs:62"
+        "pollis-core/src/commands/shared_files.rs:36-67",
+        "pollis-core/src/commands/r2.rs:1358-1380"
       ],
       "fact": "attachment-chunk-mib",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18224,7 +18245,7 @@
         "pollis-core/src/commands/shared_files.rs:62"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18241,13 +18262,13 @@
         "pollis-core/src/commands/voice_key_ring.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/voice_e2ee.rs:28",
-        "pollis-core/src/commands/voice_e2ee.rs:239",
-        "pollis-core/src/commands/voice_e2ee.rs:260"
+        "pollis-core/src/commands/voice_e2ee.rs:27-28",
+        "pollis-core/src/commands/voice_e2ee.rs:239-243",
+        "pollis-core/src/commands/voice_e2ee.rs:264"
       ],
       "status": "verified",
       "note": "AES-128 key length is the LiveKit/libwebrtc FrameCryptor default for EncryptionType::Gcm; not set in Pollis code.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18264,11 +18285,10 @@
         "pollis-core/Cargo.toml"
       ],
       "evidence": [
-        "pollis-core/src/commands/mls/ds_client.rs:68",
-        "CLAUDE.md:22"
+        "pollis-core/src/commands/mls/ds_client.rs:62-76"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18284,11 +18304,11 @@
         "pollis-core/src/commands/mls/reconcile.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/mls/reconcile.rs:366",
-        "pollis-core/src/commands/mls/reconcile.rs:393"
+        "pollis-core/src/commands/mls/reconcile.rs:433-482",
+        "pollis-core/src/commands/mls/group_state.rs:2553-2574"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18309,7 +18329,7 @@
       ],
       "fact": "mls-self-update-interval-days",
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18331,7 +18351,7 @@
         "CLAUDE.md:34"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18339,7 +18359,7 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "confirms that your version is in that log, trusting only keys fixed in the tool: the log's signing key, and an offline"
+        "quote": "confirms that a release is in that log, trusting only keys fixed in the tool: the log's signing key, and an offline root key that can authorise a replacement."
       },
       "claim": "confirms that your version is in that log, trusting only keys fixed in the tool: the log's signing key, and an offline root key that can authorise a replacement.",
       "kind": "security",
@@ -18350,11 +18370,11 @@
         "verifiable-log-serve/src/verdict.rs"
       ],
       "evidence": [
-        "verifiable-log-serve/src/release.rs:101",
-        "docs/signing-key-compromise-runbook.md:15"
+        "verifiable-log-serve/src/pinned.rs:1-20",
+        "verifiable-log-serve/src/release.rs:105-118"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18362,7 +18382,7 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "After every release, an automated workflow rebuilds the Linux AppImage from public source and fails if its hash does not match the log."
+        "quote": "After each desktop release, an automated workflow rebuilds the Linux AppImage from public source and fails if its hash does not match the log."
       },
       "claim": "rebuild-verify.yml runs after each successful release, rebuilds the AppImage and fails on mismatch.",
       "kind": "process",
@@ -18370,11 +18390,11 @@
         ".github/workflows/rebuild-verify.yml"
       ],
       "evidence": [
-        ".github/workflows/rebuild-verify.yml:67",
-        ".github/workflows/rebuild-verify.yml:692"
+        ".github/workflows/rebuild-verify.yml:72-74",
+        ".github/workflows/rebuild-verify.yml:704"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18382,7 +18402,7 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "Release artifacts on all three platforms carry build provenance and a keyless signature anchored in Sigstore's public Rekor log"
+        "quote": "Desktop release artifacts for all three platforms carry build provenance and a keyless signature anchored in Sigstore's public Rekor log"
       },
       "claim": "Desktop release artifacts carry SLSA provenance and cosign keyless signatures in Rekor.",
       "kind": "process",
@@ -18390,11 +18410,11 @@
         ".github/workflows/desktop-release.yml"
       ],
       "evidence": [
-        ".github/workflows/desktop-release.yml:1369",
-        ".github/workflows/desktop-release.yml:1383"
+        ".github/workflows/desktop-release.yml:1425",
+        ".github/workflows/desktop-release.yml:1461"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18402,20 +18422,21 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "the app's security screen has a \"verify this build\" button that hashes the running binary and checks it against the log."
+        "quote": "the desktop app's Security screen has a \"verify this build\" button that hashes the running binary and checks it against the log."
       },
       "claim": "In-app 'verify this build' hashes the running binary and checks log inclusion.",
       "kind": "behaviour",
       "anchors": [
         "frontend/src/components/Security/BuildVerifyLine.tsx",
+        "frontend/src/pages/SecurityPage.tsx",
         "pollis-core/src/commands/transparency.rs"
       ],
       "evidence": [
-        "frontend/src/components/Security/BuildVerifyLine.tsx:30",
-        "pollis-core/src/commands/transparency.rs:332"
+        "frontend/src/pages/SecurityPage.tsx:356-358",
+        "pollis-core/src/commands/transparency.rs:334"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18436,7 +18457,7 @@
         "website/rebuild-ledger.json:720"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18449,15 +18470,14 @@
       "claim": "and reports pending for the few minutes after a release until the log is republished with it.",
       "kind": "behaviour",
       "anchors": [
-        ".github/workflows/desktop-release.yml",
-        ".github/workflows/transparency-publish.yml"
+        ".github/workflows/transparency-publish.yml",
+        "pollis-core/src/commands/transparency.rs"
       ],
       "evidence": [
-        ".github/workflows/desktop-release.yml:1714",
-        ".github/workflows/desktop-release.yml:1727"
+        "pollis-core/src/commands/transparency.rs:996"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18465,9 +18485,9 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "Slack and Microsoft Teams do not encrypt end to end."
+        "quote": "Slack and Microsoft Teams do not encrypt messages end to end."
       },
-      "claim": "Comparison with other messengers (Signal, Slack, Teams, Discord, Element, iMessage, Wire).",
+      "claim": "Comparison with other messengers (Signal, Slack, Teams, Discord, Element, iMessage, Wire); external facts, mirrored in the whitepaper.",
       "kind": "security",
       "anchors": [
         "docs/security-whitepaper.md"
@@ -18477,7 +18497,7 @@
       ],
       "status": "unverifiable",
       "note": "Claims about third-party products; not falsifiable against Pollis code.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18500,7 +18520,7 @@
       ],
       "fact": "secret-key-bits",
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18516,11 +18536,10 @@
         "docs/security-whitepaper.md"
       ],
       "evidence": [
-        "docs/security-whitepaper.md:9",
-        "docs/security-whitepaper.md:760"
+        "docs/security-whitepaper.md:759"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18540,7 +18559,7 @@
         "website/.well-known/security.txt:22"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18554,39 +18573,41 @@
         "website/assurance.html",
         "website/faq.html"
       ],
-      "claim": "License is the Pollis License 1.0.0; source-available; auditing open to anyone; organizations need a separate license.",
+      "claim": "License is the Pollis License 1.0.0; source-available; auditing and the unmodified official apps open to anyone; people may run/modify for noncommercial purposes; organizations otherwise need a separate license.",
       "kind": "process",
       "anchors": [
         "LICENSE.md"
       ],
       "evidence": [
-        "LICENSE.md:3",
-        "LICENSE.md:23",
-        "LICENSE.md:66",
-        "LICENSE.md:72"
+        "LICENSE.md:3-12",
+        "LICENSE.md:66-74"
       ],
       "status": "verified",
-      "verified_sha": "58e38e7bc2128724817e82b9389e811da1bc871f"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "site-security-56",
       "doc": "website/security.html",
       "locator": {
         "heading": "Security Whitepaper",
-        "quote": "Their results, including the three releases that were never checked, are on"
+        "quote": "Their results, release by release and with their limits stated, are on the assurance page."
       },
-      "claim": "Their results, including the three releases that were never checked, are on",
+      "claim": "Rebuild verdicts per release (website/rebuild-ledger.json), the TLA+/Kani checks and the supply-chain policy are all presented, with their limits, on /assurance.",
       "kind": "number",
       "anchors": [
-        "website/rebuild-ledger.json"
+        "website/rebuild-ledger.json",
+        "website/assurance.html",
+        ".github/workflows/kani.yml",
+        ".github/workflows/tla.yml",
+        ".github/workflows/supply-chain.yml"
       ],
       "evidence": [
-        "website/rebuild-ledger.json:710",
-        "website/rebuild-ledger.json:810",
-        "website/rebuild-ledger.json:820"
+        "website/assurance.html:115",
+        "website/assurance.html:159-183",
+        ".github/workflows/supply-chain.yml"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -18634,19 +18655,21 @@
       "doc": "website/assurance.html",
       "locator": {
         "heading": "Where this guarantee ends",
-        "quote": "Reproduction needs the published build recipe as well as the source, because one build-time value is compiled in."
+        "quote": "Reproduction needs the published build recipe as well as the source, because a few published build-time settings, such as service addresses, are compiled in."
       },
-      "claim": "Reproduction requires the published build recipe sidecar.",
+      "claim": "Reproduction requires the published build recipe: the client compiles in several publishable build-time values (service URLs and overlay directory keys).",
       "kind": "process",
       "anchors": [
         ".github/workflows/rebuild-verify.yml",
-        "docs/reproducible-builds-residuals.md"
+        "docs/reproducible-builds-residuals.md",
+        "pollis-core/src/config.rs"
       ],
       "evidence": [
-        ".github/workflows/rebuild-verify.yml:735"
+        ".github/workflows/rebuild-verify.yml:29-33",
+        "pollis-core/src/config.rs:94-118"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -22110,9 +22133,9 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "Devices and accounts",
-        "quote": "The Delivery Service refuses to store or hand out a key package, or to accept a commit, that would add a device not cross-signed by its account, and a device joining a group refuses a group that contains one."
+        "quote": "The Delivery Service refuses to store or hand out a key package that would add a device not cross-signed by its account, and refuses a commit whose welcome or group snapshot would add one; a device joining a group refuses a group that contains a device its account never cross-signed."
       },
-      "claim": "The DS refuses key packages and commits that would add a device not cross-signed by its account, and a joining device refuses a group containing one.",
+      "claim": "DS refuses uncertified key packages at publish and claim, and commits whose Welcome/GroupInfo add an uncertified leaf; a joining device refuses a group containing a never-certified leaf.",
       "kind": "security",
       "anchors": [
         "pollis-delivery/src/leaf_cert.rs",
@@ -22121,13 +22144,14 @@
         "pollis-core/src/commands/mls/welcomes.rs"
       ],
       "evidence": [
-        "pollis-delivery/src/leaf_cert.rs:1",
-        "pollis-delivery/src/devices.rs:68",
-        "pollis-delivery/src/commit.rs:208",
-        "pollis-core/src/commands/mls/welcomes.rs:400"
+        "pollis-delivery/src/leaf_cert.rs:1-29",
+        "pollis-delivery/src/commit.rs:217-227",
+        "pollis-delivery/src/commit.rs:274-295",
+        "pollis-delivery/src/devices.rs:108-125",
+        "pollis-core/src/commands/mls/welcomes.rs:261-313"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -22150,7 +22174,7 @@
         "pollis-delivery/wrangler.prod.jsonc:66"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -22170,7 +22194,7 @@
         "pollis-api/src/messages.rs:255"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -22187,11 +22211,11 @@
         "pollis-delivery/src/messages.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/r2.rs:919",
-        "pollis-delivery/src/messages.rs:2145"
+        "pollis-core/src/commands/r2.rs:919-927",
+        "pollis-delivery/src/messages.rs:2254-2305"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -22212,7 +22236,7 @@
         "pollis-delivery/src/messages.rs:1795"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -22230,11 +22254,11 @@
         "scripts/remove-stored-file.sh"
       ],
       "evidence": [
-        "pollis-delivery/src/messages.rs:2199",
-        "pollis-core/src/commands/r2.rs:926"
+        "pollis-delivery/src/messages.rs:2308",
+        "pollis-delivery/src/messages.rs:2325-2395"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -22255,7 +22279,7 @@
         "pollis-core/src/commands/file_keys.rs:157"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -22275,7 +22299,548 @@
         "pollis-core/src/db/local_schema.sql:265"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-65",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Who you have to trust",
+        "quote": "the email service that sends sign-in codes, and the services that deliver phone notifications) are assumed to be watched by people you have never met."
+      },
+      "claim": "Servers, object storage, voice SFU, Resend and push relays (Expo/APNs/FCM) are outside the trust boundary.",
+      "kind": "security",
+      "anchors": [
+        "docs/security-whitepaper.md",
+        "pollis-delivery/src/push.rs"
+      ],
+      "evidence": [
+        "docs/security-whitepaper.md:11",
+        "docs/security-whitepaper.md:91"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-66",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "What the server sees, and what it doesn't",
+        "quote": "Phone notifications carry no sender, no content, and not even the conversation: only a random one-time code that the app trades, over its own signed connection, for where to look."
+      },
+      "claim": "Push payloads carry only an opaque per-recipient handle resolved over the device-signed channel.",
+      "kind": "security",
+      "anchors": [
+        "pollis-delivery/src/push.rs",
+        "docs/security-whitepaper.md"
+      ],
+      "evidence": [
+        "docs/security-whitepaper.md:91"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-67",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Three layers of identity",
+        "quote": "each device you use, computer or phone, has its own identifier and signing key."
+      },
+      "claim": "Each device (desktop or mobile) has its own device id and ML-DSA-44 signing key.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/device_enrollment.rs",
+        "docs/security-whitepaper.md"
+      ],
+      "evidence": [
+        "docs/security-whitepaper.md:108-116"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-68",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Catching a swapped key: safety numbers",
+        "quote": "If you and your contact compare the number, read aloud or side by side, and it matches, you have confirmed that nobody, including someone with write access to the Pollis server, has swapped a key."
+      },
+      "claim": "Safety numbers are compared by the users (both apps show the digits and a QR of them); there is no automatic scan-compare.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-core/src/commands/safety.rs",
+        "frontend/src/components/Layout/RightPanel/SafetyNumberPanel.tsx",
+        "mobile/app/dm/safety.tsx"
+      ],
+      "evidence": [
+        "frontend/src/components/Layout/RightPanel/SafetyNumberPanel.tsx:69-73",
+        "mobile/app/dm/safety.tsx:85-89"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-69",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Catching a swapped key: safety numbers",
+        "quote": "The pin is checked on every direct message and every group reconciliation involving that person"
+      },
+      "claim": "TOFU pin of each contact's account key, checked on DM ingest and group reconcile.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/messages/ingest.rs",
+        "pollis-core/src/commands/dm.rs",
+        "pollis-core/src/commands/mls/reconcile.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/messages/ingest.rs:1441",
+        "pollis-core/src/commands/dm.rs:137",
+        "pollis-core/src/commands/mls/reconcile.rs:1002"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-70",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Catching a swapped key: safety numbers",
+        "quote": "Verification is per person, not per conversation, and is kept on each of your devices: once you verify someone on a device, it treats them as verified everywhere until their key changes."
+      },
+      "claim": "Verification is stored per contact in each device's local contact_verification table.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-core/src/commands/safety.rs",
+        "pollis-core/src/db/local_schema.sql"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/safety.rs:247-270"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-71",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Signing in, and the PIN",
+        "quote": "on phones, Face ID or a fingerprint can stand in for typing it."
+      },
+      "claim": "Mobile biometric unlock wraps the same keys under a biometric-gated device unlock key.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-core/src/commands/device_unlock.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/device_unlock.rs:1-20",
+        "docs/security-whitepaper.md:209-215"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-72",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Signing in, and the PIN",
+        "quote": "On phones it is kept in an encrypted file sealed by a key held in the phone's own secure key store (the iOS Keychain or Android Keystore)."
+      },
+      "claim": "Mobile keystore file sealed by an iOS Keychain ThisDeviceOnly / Android Keystore key.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/keystore.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/keystore.rs:62",
+        "pollis-core/src/keystore.rs:264"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-73",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Signing in, and the PIN",
+        "quote": "Inside the app, ten wrong tries delete the encrypted keys from the device."
+      },
+      "claim": "MAX_FAILED_ATTEMPTS = 10 nukes the wrapped slots, biometric slots and notification escrow.",
+      "kind": "number",
+      "anchors": [
+        "pollis-core/src/commands/pin.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/pin.rs:40",
+        "pollis-core/src/commands/pin.rs:225-239"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-74",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Signing in, and the PIN",
+        "quote": "So that a notification can show who wrote and what while the app is locked, the phone apps by default keep a copy of the database key in the phone's secure key store, outside the PIN."
+      },
+      "claim": "Mobile notification escrow: while notification content is not 'Nothing' (default full) an unwrapped db_key copy sits in the sealed keystore; 'Nothing' deletes it; desktop never escrows.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/notify/escrow.rs",
+        "mobile/lib/notificationContent.ts"
+      ],
+      "evidence": [
+        "pollis-core/src/notify/escrow.rs:1-14",
+        "mobile/lib/notificationContent.ts:11"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-75",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Adding a device",
+        "quote": "A new device can be added in three ways: by a QR code scanned between the new device and one you already have (either can show it), by approving it from that device with a typed code, or with your Secret Key."
+      },
+      "claim": "Enrollment paths: QR link (both directions), typed-code approval, Secret Key recovery.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-core/src/commands/device_link.rs",
+        "pollis-core/src/commands/device_enrollment.rs",
+        "pollis-core/src/commands/account_identity.rs"
+      ],
+      "evidence": [
+        "docs/security-whitepaper.md:279-285",
+        "pollis-core/src/commands/device_link.rs:1-6"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-76",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Adding a device",
+        "quote": "The new device shows an eight-character code computed from that temporary public key, using the same alphabet as the Secret Key, and you type it into a device you already have."
+      },
+      "claim": "SAS is shown on the new device and typed into the approver, which recomputes it from the fetched key.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/device_enrollment.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/device_enrollment.rs:41-51",
+        "pollis-core/src/commands/device_enrollment.rs:584-594"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-77",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Adding a device",
+        "quote": "Whichever way, the new device then sets its own PIN, publishes a device certificate signed by the account key, and joins each of your groups via an MLS external commit"
+      },
+      "claim": "After enrollment the device certifies itself and joins groups by external commit.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-core/src/commands/device_enrollment.rs",
+        "pollis-core/src/commands/mls/join_branch.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/device_enrollment.rs:915-970"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-78",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Data on your device",
+        "quote": "AES-256 in CBC mode, with HMAC-SHA512 on each page against tampering."
+      },
+      "claim": "SQLCipher 4 defaults (AES-256-CBC, HMAC-SHA512) are used unmodified.",
+      "kind": "security",
+      "anchors": [
+        "pollis-sqlcipher/tests/sqlcipher.rs",
+        "pollis-core/src/db/local.rs"
+      ],
+      "evidence": [
+        "pollis-sqlcipher/tests/sqlcipher.rs:277",
+        "pollis-core/src/db/local.rs:437"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-79",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Data on your device",
+        "quote": "Pasted or dragged-in files are held in memory, handed to the uploader, and released after upload, when you remove the attachment, or when you lock or sign out; no plain copy goes to the temporary folder."
+      },
+      "claim": "Desktop staged attachments live in memory and are released on upload, removal, lock, logout or wipe.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/staging.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/staging.rs:1-4",
+        "pollis-core/src/commands/pin.rs:875-876"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-80",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Data on your device",
+        "quote": "The picture cache is cleared when you sign out, when you unlock, when you delete your account, and by \"Delete local profiles\" on the sign-in screen."
+      },
+      "claim": "Desktop image cache clearing triggers.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-core/src/commands/auth.rs",
+        "pollis-core/src/commands/pin.rs",
+        "frontend/src/i18n/locales/en/auth.json"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/auth.rs:931",
+        "pollis-core/src/commands/auth.rs:1020",
+        "pollis-core/src/commands/auth.rs:1117",
+        "pollis-core/src/commands/pin.rs:391"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-81",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Voice",
+        "quote": "removed members cannot decrypt audio sent under the new key."
+      },
+      "claim": "Voice key rotates per MLS epoch on the live call (old slot kept briefly for in-flight frames).",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/voice_e2ee.rs",
+        "pollis-core/src/commands/voice_key_ring.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/voice_e2ee.rs:352-434",
+        "pollis-core/src/commands/voice_key_ring.rs:9"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-82",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Voice",
+        "quote": "Voice encryption is always on and cannot be turned off."
+      },
+      "claim": "Room options always set frame encryption; there is no toggle. Voice is desktop-only by product decision.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/voice/lifecycle.rs",
+        "CLAUDE.md"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/voice/lifecycle.rs:525-530"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-83",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "What the server can and can't do",
+        "quote": "the Delivery Service holds them, sends sign-in email itself, and hands the app a short-lived URL or token for one action at a time."
+      },
+      "claim": "R2/LiveKit/Resend credentials only on the DS; the DS sends OTP mail itself and issues presigned URLs / LiveKit tokens.",
+      "kind": "security",
+      "anchors": [
+        "pollis-delivery/src/otp.rs",
+        "pollis-delivery/src/broker.rs"
+      ],
+      "evidence": [
+        "pollis-delivery/src/otp.rs:741",
+        "pollis-delivery/src/broker.rs:1795-1802"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-84",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "No backup, on purpose",
+        "quote": "If you forget your PIN and have lost your Secret Key and every other device, your messages and groups cannot be recovered; you can only start the account over."
+      },
+      "claim": "Without PIN, Secret Key or another device, the only path is an identity reset that starts the account over.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-core/src/commands/account_identity.rs",
+        "docs/security-whitepaper.md"
+      ],
+      "evidence": [
+        "docs/security-whitepaper.md:703-724"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-85",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Checking the app itself",
+        "quote": "Pollis publishes a fingerprint of every desktop release and every over-the-air update to the phone apps to a public, append-only log"
+      },
+      "claim": "Desktop releases and mobile OTA bundles are logged in the binary transparency log.",
+      "kind": "process",
+      "anchors": [
+        ".github/workflows/desktop-release.yml",
+        ".github/workflows/mobile-ota-release.yml"
+      ],
+      "evidence": [
+        ".github/workflows/mobile-ota-release.yml:22-25",
+        ".github/workflows/mobile-ota-release.yml:453-486"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-86",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Checking the app itself",
+        "quote": "The macOS and Windows payloads are in the log too, and anyone can recompute their fingerprints from the installer."
+      },
+      "claim": "Binary log covers macOS and Windows payloads.",
+      "kind": "process",
+      "anchors": [
+        "verifiable-log-builder/src/binaries.rs"
+      ],
+      "evidence": [
+        "verifiable-log-builder/src/binaries.rs:21",
+        "verifiable-log-builder/src/binaries.rs:309-324"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-87",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Checking the app itself",
+        "quote": "because a few published build-time settings, such as service addresses, are compiled into the binary."
+      },
+      "claim": "The client compiles in several publishable build-time values recorded in the build recipe.",
+      "kind": "process",
+      "anchors": [
+        ".github/workflows/rebuild-verify.yml",
+        "pollis-core/src/config.rs"
+      ],
+      "evidence": [
+        ".github/workflows/rebuild-verify.yml:29-33",
+        "pollis-core/src/config.rs:94-118"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-88",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "You can check the app itself",
+        "quote": "The desktop app can check for itself that the copy it's running is on that list."
+      },
+      "claim": "Desktop in-app build verification against the log.",
+      "kind": "behaviour",
+      "anchors": [
+        "frontend/src/pages/SecurityPage.tsx",
+        "pollis-core/src/commands/transparency.rs"
+      ],
+      "evidence": [
+        "frontend/src/pages/SecurityPage.tsx:356-358",
+        "pollis-core/src/commands/transparency.rs:334"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-89",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "Files and voice",
+        "quote": "So is voice chat in the desktop app: audio is encrypted on your computer before it reaches our voice servers, which route packets they can't listen to."
+      },
+      "claim": "Desktop voice is frame-encrypted with an MLS-derived key; mobile has no voice.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/voice_e2ee.rs",
+        "pollis-core/src/commands/voice_e2ee_stub.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/voice_e2ee.rs:1-3",
+        "pollis-core/src/commands/voice_e2ee_stub.rs:3"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-security-90",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "What we check, and what it found",
+        "quote": "bounded machine-checked models and proofs of the decision functions where a bug would lose messages, and a dependency policy checked whenever dependencies change."
+      },
+      "claim": "TLA+ models and Kani harnesses (bounded); supply-chain policy (cargo-deny, cargo-vet, npm licences) runs on dependency-manifest changes and weekly.",
+      "kind": "process",
+      "anchors": [
+        ".github/workflows/kani.yml",
+        ".github/workflows/tla.yml",
+        ".github/workflows/supply-chain.yml"
+      ],
+      "evidence": [
+        "website/assurance.html:159-183"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
