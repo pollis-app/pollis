@@ -13,6 +13,7 @@ import { userActivityStore } from '../stores/userActivityStore';
 import { useTauriReady } from './useTauriReady';
 import { flushOutbox, lastMessageQueryKeys, messageQueryKeys, useDMConversations, markIngested, refreshDMActivity } from './queries/useMessages';
 import { receiptQueryKeys } from './queries/useReceipts';
+import { discordClaimQueryKeys } from './queries/useDiscordClaims';
 import { invalidateVoiceRoom, voiceQueryKeys } from './queries/useVoiceParticipants';
 import { usePreferences } from './queries/usePreferences';
 import { groupQueryKeys, useMutedChannels, useUserGroupsWithChannels } from './queries/useGroups';
@@ -364,6 +365,8 @@ export function useLiveKitRealtime() {
           queryClientRef.current.invalidateQueries({ queryKey: unreadQueryKeys.all });
           if (channelId) {
             queryClientRef.current.invalidateQueries({ queryKey: messageQueryKeys.channel(channelId) });
+            // A channel ingest covers the whole group, claim records (#2465) included.
+            queryClientRef.current.invalidateQueries({ queryKey: discordClaimQueryKeys.all });
           } else if (conversationId) {
             queryClientRef.current.invalidateQueries({ queryKey: messageQueryKeys.conversation(conversationId) });
             // Receipts (#857) arrive on this path as MLS control envelopes.

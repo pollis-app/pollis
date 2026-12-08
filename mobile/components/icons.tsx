@@ -14,6 +14,7 @@ import SendHorizontal from "lucide-react-native/icons/send-horizontal";
 import AtSign from "lucide-react-native/icons/at-sign";
 import Users from "lucide-react-native/icons/users";
 import UserPlus from "lucide-react-native/icons/user-plus";
+import UserCheck from "lucide-react-native/icons/user-check";
 import Bell from "lucide-react-native/icons/bell";
 import BellOff from "lucide-react-native/icons/bell-off";
 import Inbox from "lucide-react-native/icons/inbox";
@@ -165,6 +166,7 @@ export const Icon = {
   logOut: wrap(LogOut),
   exit: wrap(LogOut, 14),
   userPlus: wrap(UserPlus),
+  userCheck: wrap(UserCheck),
   attach: wrap(Paperclip),
   more: wrap(Ellipsis),
   kebab: wrap(MoreVertical, 14),

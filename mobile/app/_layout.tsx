@@ -302,6 +302,8 @@ export default function RootLayout() {
               <Stack.Screen name="group/bot" />
               <Stack.Screen name="group/add-bot" />
               <Stack.Screen name="group/discord" />
+              <Stack.Screen name="group/discord-claims" />
+              <Stack.Screen name="discord-claim" />
               <Stack.Screen name="group/requests" />
               <Stack.Screen name="group/discover" />
               <Stack.Screen name="dm/new" />

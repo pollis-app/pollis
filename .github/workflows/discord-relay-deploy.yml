@@ -1,6 +1,6 @@
 # Deploy the Discord relay Worker (#1180) — dev or prod, manual only.
 #
-# Doppler stays the source of truth: this copies the relay's two secrets from
+# Doppler stays the source of truth: this copies the relay's three secrets from
 # the environment's Doppler config into the account Secrets Store, then runs
 # `wrangler deploy` against that environment's own config (dev and prod are
 # separate configs, so a dev deploy cannot touch prod) and checks /v1/health.
@@ -61,7 +61,7 @@ jobs:
         working-directory: pollis-discord-relay
         run: pnpm typecheck && pnpm test
 
-      # The relay reads DISCORD_RELAY_{DEV,PROD}_{BOT_TOKEN,CLIENT_SECRET} from
+      # The relay reads DISCORD_RELAY_{DEV,PROD}_{BOT_TOKEN,CLIENT_SECRET,CLAIM_KEY} from
       # the Secrets Store; Doppler holds them under the same names. A key unset
       # in Doppler is skipped, so it never blanks an existing store entry.
       - name: Sync secrets Doppler -> Secrets Store
@@ -71,7 +71,7 @@ jobs:
           prefix="DISCORD_RELAY_${TARGET^^}_"
           existing="$(curl -fsS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
             "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/secrets_store/stores/${STORE_ID}/secrets?per_page=100")"
-          for key in BOT_TOKEN CLIENT_SECRET; do
+          for key in BOT_TOKEN CLIENT_SECRET CLAIM_KEY; do
             name="${prefix}${key}"
             value="$(doppler secrets get "$name" --plain 2>/dev/null || true)"
             if [ -z "$value" ]; then echo "skip $name (unset in Doppler)"; continue; fi

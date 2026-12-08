@@ -44,6 +44,7 @@ import { EditBar } from "../../components/chat/EditBar";
 import { ReplyBar } from "../../components/chat/ReplyBar";
 import { replySnippet, replyTargets } from "../../lib/replyPreview";
 import { forwardedAuthorName, originLabels, originViaKey } from "../../lib/messageOrigin";
+import { canClaim, claimedMember } from "../../lib/discordClaim";
 import { MessageActionsSheet } from "../../components/chat/MessageActionsSheet";
 import { ChannelMenuSheet } from "../../components/chat/ChannelMenuSheet";
 import { EmojiPickerSheet } from "../../components/emoji/EmojiPickerSheet";
@@ -70,6 +71,7 @@ import {
   useTogglePinnedMessage,
   useUserGroupsWithChannels,
   useGroupMembers,
+  useDiscordClaims,
   useDMChannel,
   useIsDmRequest,
   useLinkPreviewsEnabled,
@@ -800,6 +802,9 @@ function TextChat(props: ChatViewProps = {}) {
     [groupMembers, group?.owner_id],
   );
 
+  // Discord claims (#2465): a claimed Discord author's forwarded messages show as the member.
+  const { data: discordClaims } = useDiscordClaims(kind === "channel" ? groupId ?? null : null);
+
   // Bots (#1182): the roster says who is one; their rows and mentions carry the Bot badge.
   const botSenders = useMemo(() => botIds(groupMembers ?? []), [groupMembers]);
 
@@ -973,6 +978,8 @@ function TextChat(props: ChatViewProps = {}) {
       selfName,
       mentionLabels: aliasMentionLabels,
       viewerJoinedAtMs,
+      claims: discordClaims,
+      members: groupMembers,
     }),
     [
       currentUser?.id,
@@ -992,6 +999,8 @@ function TextChat(props: ChatViewProps = {}) {
       selfName,
       aliasMentionLabels,
       viewerJoinedAtMs,
+      discordClaims,
+      groupMembers,
     ],
   );
   const latest = useRef({
@@ -1358,6 +1367,12 @@ function TextChat(props: ChatViewProps = {}) {
         <MessageActionsSheet
           target={actionTarget}
           quoteName={
+            (() => {
+              const claimant = claimedMember(actionTarget.origin, discordClaims, groupMembers);
+              return claimant
+                ? groupAuthor(claimant.user_id, claimant.username ?? undefined, claimant.display_name)
+                : null;
+            })() ??
             forwardedAuthorName(actionTarget) ??
             groupAuthor(actionTarget.sender_id, actionTarget.sender_username, actionTarget.sender_display_name) ??
             t("chat:list.unknownAuthor")
@@ -1373,6 +1388,15 @@ function TextChat(props: ChatViewProps = {}) {
                       t("chat:list.unknownAuthor"),
                     time: timeLabel(actionTarget.created_at),
                   }),
+                  // Claimed (#2465): the row shows the member; say who it was on Discord.
+                  ...(claimedMember(actionTarget.origin, discordClaims, groupMembers)
+                    ? [
+                        t("chat:discordClaim.claimedAs", {
+                          ...originLabels(actionTarget.origin),
+                          name: actionTarget.origin.author_name,
+                        }),
+                      ]
+                    : []),
                   ...(actionTarget.origin.author_username
                     ? [
                         t("chat:forwarded.handle", {
@@ -1478,6 +1502,24 @@ function TextChat(props: ChatViewProps = {}) {
               }),
             );
           }}
+          onClaim={
+            kind === "channel" && groupId && canClaim(actionTarget.origin, discordClaims, currentUser?.id)
+              ? () => {
+                  const m = actionTarget;
+                  setActionTarget(null);
+                  afterSheetClose(() =>
+                    router.push({
+                      pathname: "/group/discord-claims",
+                      params: {
+                        groupId,
+                        channel: m.conversation_id,
+                        ...(m.origin ? { author: m.origin.author_id } : {}),
+                      },
+                    }),
+                  );
+                }
+              : undefined
+          }
           onClose={() => setActionTarget(null)}
         />
       ) : null}

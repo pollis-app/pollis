@@ -20,8 +20,9 @@ buffered events 7 days or 1,000 per installation, oldest first.
 
 Never stored: message content (apart from buffered edits, which name the files a message still
 has, without links), attachments or their URLs, member lists, user OAuth tokens, client IPs,
-request headers. A pull passes each attachment's signed `cdn.discordapp.com` link through for the
-App to download the file while it is valid (#2462); links on any other host are dropped. Nothing logs; Workers Logs and Logpush are
+request headers, anything about a claim (#2465) beyond one global per-minute counter. A pull
+passes each attachment's signed `cdn.discordapp.com` link through for the App to download the
+file while it is valid (#2462); links on any other host are dropped. Nothing logs; Workers Logs and Logpush are
 off in both configs.
 
 ## Endpoints
@@ -42,6 +43,18 @@ Admin device (auth = the PKCE verifier):
 
 Discord: `GET /oauth/callback` (the application's redirect URL).
 
+Claiming forwarded messages (#2465, `worker/claim.ts`; no auth, nothing stored):
+
+- `GET /claim/start?n=<nonce>&ret=<app|port>` → 302 to Discord's sign-in, `scope=identify` only,
+  with `state=claim.<n>.<ret>` and the same redirect URL as linking.
+- `/oauth/callback` with a `claim.` state reads `/users/@me` with the user token, drops it, and
+  302s to `pollis://discord-claim?attestation=…` (`ret=app`) or
+  `http://127.0.0.1:<port>/discord-claim?attestation=…`; `?error=access_denied|failed|rate_limited`
+  instead on failure. The attestation is `<payload b64url>.<Ed25519 signature b64url>` over
+  `"pollis-discord-claim-attestation-v1\0" ‖ {"v":1,"kid","discord_user_id","n","iat"}`. The
+  apps hold the public keys (`pollis-core/src/commands/discord_claim.rs`, `CLAIM_KEYS`). Limit:
+  120 claim sign-ins a minute over everyone (`DiscordApi` object), nothing per client.
+
 Errors are `{ "error": "<code>", "message": "<plain English>" }`; a `rate_limited` error also
 carries `retry_after_ms`.
 
@@ -51,6 +64,8 @@ carries `retry_after_ms`.
 |---|---|---|
 | `DISCORD_BOT_TOKEN` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_BOT_TOKEN` |
 | `DISCORD_CLIENT_SECRET` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_CLIENT_SECRET` |
+| `DISCORD_CLAIM_KEY` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_CLAIM_KEY`: Ed25519, PKCS#8 DER in base64 |
+| `DISCORD_CLAIM_KID` | var | `dev-1` / `prod-1`, as the apps' `CLAIM_KEYS` name it |
 | `DISCORD_CLIENT_ID` | var | the application's id (placeholder `__DISCORD_CLIENT_ID__` until it exists) |
 | `PUBLIC_ORIGIN` | var | `https://discord-relay-dev.pollis.com` / `https://discord-relay.pollis.com` |
 | `DISCORD_API` | var | `https://discord.com/api/v10` |

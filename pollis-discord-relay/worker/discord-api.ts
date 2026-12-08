@@ -6,7 +6,9 @@
 // - A wait of up to ~1 s is slept out. Anything longer is returned as `rate_limited` with the
 //   wait, so `/v1/pull` can answer with what it has and `retry_after_ms`.
 //
-// The same object also holds the global creation quota for `POST /v1/installations`.
+// The same object also holds the global quotas for `POST /v1/installations` and for claim
+// sign-ins (#2465). Both are one counter per minute over everyone: no per-client anything, so
+// nothing about a client (an address, a header) is ever looked at or kept.
 
 import { type DoState, type Env, discordApiBase, now, readSecret, sleep, SINGLETON } from "./env.ts";
 import { callDoJson, json, opOf } from "./http.ts";
@@ -15,6 +17,7 @@ export const GLOBAL_PER_SECOND = 45;
 export const MAX_WAIT_MS = 1000;
 export const USER_AGENT = "DiscordBot (https://pollis.com, 1)";
 export const INSTALLATIONS_PER_MINUTE = 60;
+export const CLAIMS_PER_MINUTE = 120;
 
 export interface DiscordCall {
   method: "GET" | "POST" | "DELETE" | "PATCH" | "PUT";
@@ -143,25 +146,28 @@ export class DiscordApi {
       return json(await this.call(body as unknown as DiscordCall));
     }
     if (op === "installation_quota") {
-      return json(await this.installationQuota());
+      return json(await this.quota("installations", INSTALLATIONS_PER_MINUTE));
+    }
+    if (op === "claim_quota") {
+      return json(await this.quota("claims", CLAIMS_PER_MINUTE));
     }
     return json({ error: "not_found" }, 404);
   }
 
-  /** A fixed one-minute window over every installation created, no per-client anything. */
-  async installationQuota(): Promise<{ ok: boolean; retry_after_ms: number }> {
+  /** A fixed one-minute window over everyone (`key` names the counter), no per-client anything. */
+  async quota(key: string, perMinute: number): Promise<{ ok: boolean; retry_after_ms: number }> {
     const t = now(this.env);
     const window = Math.floor(t / 60000);
-    const rec = (await this.state.storage.get<{ window: number; count: number }>("installations")) ?? {
+    const rec = (await this.state.storage.get<{ window: number; count: number }>(key)) ?? {
       window,
       count: 0,
     };
     const current = rec.window === window ? rec : { window, count: 0 };
-    if (current.count >= INSTALLATIONS_PER_MINUTE) {
+    if (current.count >= perMinute) {
       return { ok: false, retry_after_ms: (window + 1) * 60000 - t };
     }
     current.count += 1;
-    await this.state.storage.put("installations", current);
+    await this.state.storage.put(key, current);
     return { ok: true, retry_after_ms: 0 };
   }
 

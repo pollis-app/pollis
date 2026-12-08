@@ -824,3 +824,24 @@ FOR EACH ROW
 BEGIN
     SELECT RAISE(ABORT, 'accepted App hashes are append-only');
 END;
+
+-- Discord claim records (#2465): a member's claim of the Discord messages forwarded
+-- for them, an unclaim, or an admin's revocation, from `0xFB` claim frames. A claim
+-- row is written only once its attestation verified against a built-in claim key and
+-- its nonce recomputed from the group, the poster and `r`
+-- (`discord_claim::record_received`). Which claim wins is decided on read.
+CREATE TABLE IF NOT EXISTS discord_claim_record (
+    id              TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64),
+    group_id        TEXT NOT NULL CHECK (length(group_id) BETWEEN 1 AND 128),
+    poster_id       TEXT NOT NULL CHECK (length(poster_id) BETWEEN 1 AND 128),
+    op              TEXT NOT NULL CHECK (op IN ('claim', 'unclaim', 'revoke')),
+    discord_user_id TEXT CHECK (discord_user_id IS NULL OR length(discord_user_id) BETWEEN 1 AND 20),
+    kid             TEXT,
+    iat             INTEGER,
+    target_id       TEXT,
+    CHECK (
+        (op = 'claim' AND discord_user_id IS NOT NULL AND kid IS NOT NULL AND iat IS NOT NULL AND target_id IS NULL)
+        OR (op <> 'claim' AND target_id IS NOT NULL AND discord_user_id IS NULL AND kid IS NULL AND iat IS NULL)
+    )
+);
+CREATE INDEX IF NOT EXISTS idx_discord_claim_record_group ON discord_claim_record(group_id);

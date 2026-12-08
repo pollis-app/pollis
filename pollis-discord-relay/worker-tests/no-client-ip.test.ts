@@ -51,7 +51,7 @@ for (const env of ["dev", "prod"]) {
     const migrations = config.migrations as { new_sqlite_classes: string[] }[];
     assert.deepEqual([...migrations[0].new_sqlite_classes].sort(), ["DiscordApi", "Gateway", "Guild", "Installation"]);
     const secrets = (config.secrets_store_secrets as { binding: string }[]).map((s) => s.binding).sort();
-    assert.deepEqual(secrets, ["DISCORD_BOT_TOKEN", "DISCORD_CLIENT_SECRET"]);
+    assert.deepEqual(secrets, ["DISCORD_BOT_TOKEN", "DISCORD_CLAIM_KEY", "DISCORD_CLIENT_SECRET"]);
   });
 }
 

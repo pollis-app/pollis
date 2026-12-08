@@ -1,0 +1,170 @@
+// Claiming forwarded Discord messages (#2465). A Pollis member proves which Discord account is
+// theirs by signing in with Discord (`identify` only); the relay answers with an attestation
+// `{kid, discord_user_id, n, iat}` signed with its claim key (Ed25519).
+//
+// - `n` is a blinded nonce the app computed from the group, the member and a secret it keeps
+//   (`pollis-core/src/commands/discord_claim.rs`), so the relay never learns the Pollis account
+//   or group. It carries `n` through Discord's `state` and stores nothing: no table, no token,
+//   no Discord id. The user token is used once to read `/users/@me` and dropped.
+// - The browser is sent back to the app: `pollis://discord-claim` (mobile) or the desktop app's
+//   one-shot listener on `http://127.0.0.1:<port>/discord-claim`. Nothing else is accepted as a
+//   return target, so an attestation never goes to a third-party site.
+// - Rate limit: one global counter a minute in the `DiscordApi` object (no per-client anything,
+//   so no client address or header is read).
+//
+// Claims reuse the application's one redirect URL (`/oauth/callback`); a `state` starting with
+// `claim.` is a claim, anything else a server link.
+
+import { base64url } from "./crypto.ts";
+import { discord } from "./discord-api.ts";
+import { isSnowflake } from "./discord.ts";
+import { type Env, now, readSecret, SINGLETON } from "./env.ts";
+import { callDoJson } from "./http.ts";
+import { redirectUri } from "./installation.ts";
+import { page } from "./page.ts";
+
+export const CLAIM_STATE_PREFIX = "claim.";
+/** What the claim key signs: this tag, then the payload's bytes. Pinned in pollis-core. */
+export const ATTESTATION_DOMAIN = "pollis-discord-claim-attestation-v1\0";
+export const RETURN_PATH = "/discord-claim";
+
+const N_RE = /^[A-Za-z0-9_-]{43}$/;
+const RET_RE = /^(app|[0-9]{4,5})$/;
+
+/** Where the browser goes back to: the app's link, or the desktop's loopback listener. */
+export function returnTarget(ret: string): string | null {
+  if (ret === "app") {
+    return `pollis:/${RETURN_PATH}`;
+  }
+  if (!/^[0-9]{4,5}$/.test(ret)) {
+    return null;
+  }
+  const port = Number(ret);
+  if (port < 1024 || port > 65535) {
+    return null;
+  }
+  return `http://127.0.0.1:${port}${RETURN_PATH}`;
+}
+
+function back(ret: string, params: Record<string, string>): Response {
+  const target = returnTarget(ret);
+  if (!target) {
+    return page(400, "This link is not valid", "Start again from Pollis.");
+  }
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: `${target}?${new URLSearchParams(params)}`,
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+    },
+  });
+}
+
+/** `GET /claim/start?n=<nonce>&ret=<app|port>`: on to Discord's sign-in, `identify` only. */
+export function claimStart(url: URL, env: Env): Response {
+  const n = url.searchParams.get("n") ?? "";
+  const ret = url.searchParams.get("ret") ?? "";
+  if (!N_RE.test(n) || !RET_RE.test(ret) || !returnTarget(ret)) {
+    return page(400, "This link is not valid", "Start claiming your messages again from Pollis.");
+  }
+  if (!/^\d{17,20}$/.test(env.DISCORD_CLIENT_ID ?? "")) {
+    return page(503, "Not available yet", "Claiming Discord messages is not available yet.");
+  }
+  const location =
+    "https://discord.com/oauth2/authorize" +
+    `?client_id=${encodeURIComponent(env.DISCORD_CLIENT_ID)}` +
+    "&scope=identify" +
+    "&response_type=code" +
+    `&redirect_uri=${encodeURIComponent(redirectUri(env))}` +
+    `&state=${CLAIM_STATE_PREFIX}${n}.${ret}`;
+  return new Response(null, {
+    status: 302,
+    headers: { location, "cache-control": "no-store", "referrer-policy": "no-referrer" },
+  });
+}
+
+let keyCache: { raw: string; key: CryptoKey } | null = null;
+
+async function claimKey(env: Env): Promise<CryptoKey | null> {
+  const raw = await readSecret(env.DISCORD_CLAIM_KEY);
+  if (!raw) {
+    return null;
+  }
+  if (keyCache?.raw === raw) {
+    return keyCache.key;
+  }
+  try {
+    const der = Uint8Array.from(atob(raw.trim()), (c) => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey("pkcs8", der, { name: "Ed25519" }, false, ["sign"]);
+    keyCache = { raw, key };
+    return key;
+  } catch {
+    return null;
+  }
+}
+
+/** The attestation: `<payload b64url>.<signature b64url>`. */
+export async function attest(env: Env, discordUserId: string, n: string): Promise<string | null> {
+  const key = await claimKey(env);
+  const kid = env.DISCORD_CLAIM_KID ?? "";
+  if (!key || !kid) {
+    return null;
+  }
+  const payload = new TextEncoder().encode(
+    JSON.stringify({ v: 1, kid, discord_user_id: discordUserId, n, iat: now(env) }),
+  );
+  const domain = new TextEncoder().encode(ATTESTATION_DOMAIN);
+  const msg = new Uint8Array(domain.length + payload.length);
+  msg.set(domain);
+  msg.set(payload, domain.length);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, key, msg));
+  return `${base64url(payload)}.${base64url(sig)}`;
+}
+
+/** Discord's redirect for a claim (`state` = `claim.<n>.<ret>`). */
+export async function claimCallback(url: URL, env: Env, state: string): Promise<Response> {
+  const [n, ret, extra] = state.slice(CLAIM_STATE_PREFIX.length).split(".");
+  if (extra !== undefined || !N_RE.test(n ?? "") || !RET_RE.test(ret ?? "") || !returnTarget(ret)) {
+    return page(400, "This link is not valid", "Start claiming your messages again from Pollis.");
+  }
+  const err = url.searchParams.get("error");
+  if (err) {
+    return back(ret, { error: err === "access_denied" ? "access_denied" : "failed" });
+  }
+  const code = url.searchParams.get("code");
+  if (!code) {
+    return back(ret, { error: "failed" });
+  }
+  const quota = await callDoJson<{ ok: boolean }>(env.DISCORD_API_DO, SINGLETON, "claim_quota", {});
+  if (!quota.body.ok) {
+    return back(ret, { error: "rate_limited" });
+  }
+  const token = await discord(env, {
+    method: "POST",
+    path: "/oauth2/token",
+    auth: "client",
+    form: { grant_type: "authorization_code", code, redirect_uri: redirectUri(env) },
+  });
+  if (token.kind === "rate_limited") {
+    return back(ret, { error: "rate_limited" });
+  }
+  const accessToken = token.kind === "ok" ? (token.body as { access_token?: unknown }).access_token : undefined;
+  if (typeof accessToken !== "string") {
+    return back(ret, { error: "failed" });
+  }
+  // The signed-in Discord user, read with their token, which is then dropped.
+  const me = await discord(env, { method: "GET", path: "/users/@me", auth: "bearer", bearer: accessToken });
+  if (me.kind === "rate_limited") {
+    return back(ret, { error: "rate_limited" });
+  }
+  const user = me.kind === "ok" ? (me.body as { id?: unknown; bot?: unknown }) : null;
+  if (!user || !isSnowflake(user.id) || user.bot === true) {
+    return back(ret, { error: "failed" });
+  }
+  const attestation = await attest(env, user.id, n);
+  if (!attestation) {
+    return back(ret, { error: "failed" });
+  }
+  return back(ret, { attestation });
+}

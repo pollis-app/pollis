@@ -13,6 +13,7 @@ import {
   AlertCircle,
   Trash2,
   Flag,
+  UserCheck,
 } from "lucide-react";
 import { ReactionAddButton } from "./ReactionAddButton";
 import { PressButton } from "../ui/PressButton";
@@ -39,6 +40,8 @@ interface MessageActionsProps {
   onEdit?: (messageId: string) => void;
   onDelete?: (messageId: string) => void;
   onReport?: (messageId: string) => void;
+  /** "Claim your messages" (#2465): only on a forwarded Discord message the viewer may claim. */
+  onClaim?: (messageId: string) => void;
 }
 
 const MENU_CLEARANCE_PX = 220;
@@ -61,6 +64,7 @@ export const MessageActions: React.FC<MessageActionsProps> = ({
   onEdit,
   onDelete,
   onReport,
+  onClaim,
 }) => {
   const t = useRowT("chat");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -97,7 +101,7 @@ export const MessageActions: React.FC<MessageActionsProps> = ({
   const canDelete = (isOwn || canModerate) && !!onDelete;
   const canReport = !isOwn && !!onReport;
   const hasMenu =
-    !!onOpenThread || !!onToggleSave || !!onTogglePin || !!onCopyLink || canDelete || canReport;
+    !!onOpenThread || !!onToggleSave || !!onTogglePin || !!onCopyLink || !!onClaim || canDelete || canReport;
 
   const copyLinkIcon =
     copyLinkState === "copied" ? Check : copyLinkState === "failed" ? AlertCircle : Link;
@@ -268,6 +272,18 @@ export const MessageActions: React.FC<MessageActionsProps> = ({
                     <Pin size={16} className="shrink-0" />
                   )}
                   {isPinned ? t("actions.unpin") : t("actions.pin")}
+                </PressButton>
+              )}
+              {onClaim && (
+                <PressButton
+                  activateOn="click"
+                  role="menuitem"
+                  data-testid="claim-discord-button"
+                  onClick={closeAnd(() => onClaim(messageId))}
+                  className={`${menuRowClass} ${menuRowFocusClass} text-dim hover:text-fg`}
+                >
+                  <UserCheck size={16} className="shrink-0" />
+                  {t("discordClaim.action")}
                 </PressButton>
               )}
               {canReport && onReport && (

@@ -1,5 +1,7 @@
 import type { Skin } from "../../utils/colorUtils";
 import type { AliasMap } from "../../utils/groupAlias";
+import type { GroupMember } from "../../types";
+import type { DiscordClaim } from "../../types/discordClaim";
 
 /** Render inputs shared by every row (#874). Build with `useMemo`: a fresh object defeats the row memo. */
 export interface MessageRenderContext {
@@ -23,4 +25,8 @@ export interface MessageRenderContext {
   botHandles?: ReadonlySet<string>;
   /** The open group's name, for the Bot badge's "Managed by the admins of …". */
   groupName?: string;
+  /** The group's standing Discord claims (#2465): an accepted one shows its member on the messages. */
+  discordClaims?: readonly DiscordClaim[];
+  /** The group's members, to draw a claimed Discord author as the member who claimed it. */
+  members?: readonly GroupMember[];
 }

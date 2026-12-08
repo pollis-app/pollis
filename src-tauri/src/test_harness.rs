@@ -212,6 +212,10 @@ pub fn build_client_app(state: Arc<AppState>) -> Result<(App<MockRuntime>, Webvi
             crate::commands::discord_bridge::discord_bridge_apply,
             crate::commands::discord_bridge::discord_bridge_unlink,
             crate::commands::discord_bridge::discord_bridge_reset,
+            crate::commands::discord_claim::discord_claim_begin,
+            crate::commands::discord_claim::discord_claim_complete,
+            crate::commands::discord_claim::discord_claims,
+            crate::commands::discord_claim::discord_claim_withdraw,
             crate::commands::overlay::get_overlay_mode,
             crate::commands::overlay::set_overlay_mode,
         ])

@@ -13,7 +13,7 @@
 use arbitrary::Arbitrary;
 use libfuzzer_sys::fuzz_target;
 use pollis_core::commands::messages::fuzz_surface::{
-    classify, pad, pad_receipt, pad_redaction, pad_threaded, strip, thread_of, Frame, ReceiptKind,
+    classify, pad, pad_claim, pad_receipt, pad_redaction, pad_threaded, strip, thread_of, Frame, ReceiptKind,
 };
 
 #[derive(Debug, Arbitrary)]
@@ -72,6 +72,15 @@ fuzz_target!(|input: Input| {
                     assert!(
                         buf.len() >= n && buf[..n] == enc[..n],
                         "a buffer read as a receipt is not that receipt's encoding"
+                    );
+                }
+                // #2465: a buffer read as a claim record is that record's encoding.
+                Frame::Claim(record) => {
+                    let enc = pad_claim(&record);
+                    let n = HEADER + record.len();
+                    assert!(
+                        buf.len() >= n && buf[..n] == enc[..n],
+                        "a buffer read as a claim record is not that record's encoding"
                     );
                 }
                 Frame::Text { .. } => {}

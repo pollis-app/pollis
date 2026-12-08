@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useGroupMembers, useUserGroupsWithChannels } from "../../hooks/queries/useGroups";
 import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
+import { useDiscordClaims } from "../../hooks/queries/useDiscordClaims";
 import { useMentionCandidates } from "../../hooks/queries/useMentionCandidates";
 import { useSkin } from "../../hooks/queries/usePreferences";
 import { appStore } from "../../stores/appStore";
@@ -35,6 +36,9 @@ export function useMessageRenderContext(
   const botIds = useMemo(() => botIdSet(groupMembers), [groupMembers]);
   const botHandles = useMemo(() => botHandleSet(groupMembers), [groupMembers]);
 
+  // Claimed Discord authors (#2465), drawn as the member who claimed them.
+  const { data: discordClaims } = useDiscordClaims(groupIdForNames);
+
   const mentionCandidates = useMentionCandidates();
   const selfName = currentUser?.username?.toLowerCase();
   const mentionNames = useMemo(() => {
@@ -68,6 +72,8 @@ export function useMessageRenderContext(
       botIds,
       botHandles,
       groupName,
+      discordClaims,
+      members: groupMembers,
     }),
     [
       skin,
@@ -82,6 +88,8 @@ export function useMessageRenderContext(
       botIds,
       botHandles,
       groupName,
+      discordClaims,
+      groupMembers,
     ],
   );
 }

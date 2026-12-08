@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useGroupAliases } from "../hooks/queries/useGroupAliases";
 import { useDiscordBridgeAvailable } from "../hooks/queries/useDiscordBridge";
-import { BellOff, Bot, Hash, MessagesSquare, Plus, Volume2, Users, UserPlus, Inbox, LogOut, Pencil, Smile } from "lucide-react";
+import { BellOff, Bot, Hash, MessagesSquare, Plus, Volume2, Users, UserPlus, UserCheck, Inbox, LogOut, Pencil, Smile } from "lucide-react";
 import { TerminalMenu, type TerminalMenuItem } from "../components/ui/TerminalMenu";
 import { BackMenu } from "../components/ui/BackMenu";
 import { appStore } from "../stores/appStore";
@@ -24,8 +24,9 @@ export const GroupPage: React.FC = observer(() => {
   const { data: groupsWithChannels, isLoading } = useUserGroupsWithChannels();
   const group = groupsWithChannels?.find((g) => g.id === groupId);
   const isAdmin = group?.current_user_role === 'admin';
-  // Discord forwarding (#1180) is offered only once its relay is live.
-  const { data: discordAvailable = false } = useDiscordBridgeAvailable(isAdmin);
+  // Discord forwarding (#1180) is offered only once its relay is live; so is claiming (#2465),
+  // which any member may do.
+  const { data: discordAvailable = false } = useDiscordBridgeAvailable(!!group);
   const { data: mutedChannels } = useMutedChannels();
 
   const voiceChannelIds = useMemo(
@@ -169,6 +170,16 @@ export const GroupPage: React.FC = observer(() => {
         activateOn: "press" as const,
       },
     ] : []),
+    // Any member may claim their forwarded Discord messages (#2465), once the relay is live.
+    ...(discordAvailable ? [{
+      id: "discord-claims",
+      label: t("chat:discordClaim.menuRow"),
+      icon: <UserCheck size={14} />,
+      action: () => navigate({ to: "/groups/$groupId/discord-claims", params: { groupId }, search: {} }),
+      type: "system" as const,
+      testId: "menu-item-discord-claims",
+      activateOn: "press" as const,
+    }] : []),
     // Any member may add emoji (#848), so outside the admin block.
     {
       id: "group-emoji",

@@ -41,8 +41,9 @@ function GroupSettings() {
   const id = groupId ?? null;
 
   const { group, iAmAdmin } = useGroupAccess(id);
-  // Discord forwarding (#1180) is offered only once its relay is live.
-  const { data: discordAvailable = false } = useDiscordBridgeAvailable(iAmAdmin);
+  // Discord forwarding (#1180) is offered only once its relay is live; so is claiming (#2465),
+  // which any member may do.
+  const { data: discordAvailable = false } = useDiscordBridgeAvailable(!!group);
   const { data: channels = [] } = useGroupChannels(id);
   const updateGroup = useUpdateGroup(id);
   const deleteGroup = useDeleteGroup();
@@ -254,6 +255,26 @@ function GroupSettings() {
             }
           />
         </Group>
+
+        {/* Any member may claim their forwarded Discord messages (#2465), once the relay is live. */}
+        {discordAvailable ? (
+          <Group>
+            <ListRow
+              testID="row-group-discord-claims"
+              glyph={<Icon.userCheck size={20} color={semantic.dim} />}
+              name={t("chat:discordClaim.menuRow")}
+              chevron
+              onPress={() =>
+                id
+                  ? router.push({
+                      pathname: "/group/discord-claims",
+                      params: { groupId: id },
+                    })
+                  : undefined
+              }
+            />
+          </Group>
+        ) : null}
 
         {iAmAdmin ? (
           <>

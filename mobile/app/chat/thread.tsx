@@ -20,6 +20,7 @@ import { aliasAvatar, aliasName } from "../../lib/groupAlias";
 import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
 import { outgoingText } from "../../lib/messageText";
 import { botIds } from "../../lib/bots";
+import { claimedMember } from "../../lib/discordClaim";
 import { useMessageBodyContext } from "../../hooks/useMessageBodyContext";
 import {
   useMessages,
@@ -28,6 +29,7 @@ import {
   useDiscardUnsent,
   useThreadMessages,
   useGroupMembers,
+  useDiscordClaims,
   useUserGroupsWithChannels,
   useLinkPreviewsEnabled,
   useIsDmRequest,
@@ -103,6 +105,12 @@ function ThreadScreen() {
   const { data: groupsWithChannels } = useUserGroupsWithChannels();
   const botGroup = groupsWithChannels?.find((g) => g.id === mentionGroupId)?.name;
   const botSenders = useMemo(() => botIds(threadMembers ?? []), [threadMembers]);
+  // Discord claims (#2465): a claimed Discord author's forwarded messages show as the member.
+  const { data: discordClaims } = useDiscordClaims(mentionGroupId);
+  const claimantOf = useCallback(
+    (m: Message) => claimedMember(m.origin, discordClaims, threadMembers),
+    [discordClaims, threadMembers],
+  );
   // Bodies draw as the conversation draws them (#2143): mentions with alias labels, bots, links.
   const {
     mentionNames,
@@ -189,7 +197,11 @@ function ThreadScreen() {
       const continued = !!prev && continuesRun(prev, m, GROUP_WINDOW_MS);
       const retryId = retryTarget(m);
       const mine = currentUser?.id === m.sender_id;
+      const claimant = claimantOf(m);
       const name =
+        (claimant
+          ? aliasName(aliases, claimant.user_id, authorName(claimant.user_id, claimant.username ?? undefined, currentUser, claimant.display_name))
+          : null) ??
         forwardedAuthorName(m) ??
         aliasName(aliases, m.sender_id, authorName(m.sender_id, m.sender_username, currentUser, m.sender_display_name)) ??
         t("chat:list.unknownAuthor");
@@ -219,6 +231,11 @@ function ThreadScreen() {
           isBot={botSenders.has(m.sender_id)}
           botGroup={botGroup}
           origin={m.origin}
+          claimant={
+            claimant
+              ? { userId: claimant.user_id, avatarKey: claimant.avatar_url, aliasKey: aliasAvatar(aliases, claimant.user_id, null) }
+              : null
+          }
           mentionNames={mentionNames}
           botMentions={botMentions}
           mentionLabels={aliasMentionLabels}
@@ -236,11 +253,15 @@ function ThreadScreen() {
         />
       );
     },
-    [currentUser, router, t, replies, mentionNames, selfName, openMedia, retrySend, discardSend, aliases, botSenders, botGroup, botMentions, aliasMentionLabels, isPendingRequest, rising, riseIn],
+    [currentUser, router, t, replies, claimantOf, mentionNames, selfName, openMedia, retrySend, discardSend, aliases, botSenders, botGroup, botMentions, aliasMentionLabels, isPendingRequest, rising, riseIn],
   );
 
+  const rootClaimant = root ? claimantOf(root) : null;
   const rootName = root
-    ? (forwardedAuthorName(root) ??
+    ? ((rootClaimant
+        ? aliasName(aliases, rootClaimant.user_id, authorName(rootClaimant.user_id, rootClaimant.username ?? undefined, currentUser, rootClaimant.display_name))
+        : null) ??
+      forwardedAuthorName(root) ??
       aliasName(aliases, root.sender_id, authorName(root.sender_id, root.sender_username, currentUser, root.sender_display_name)))
     : null;
   const header = (
@@ -264,6 +285,11 @@ function ThreadScreen() {
           isBot={botSenders.has(root.sender_id)}
           botGroup={botGroup}
           origin={root.origin}
+          claimant={
+            rootClaimant
+              ? { userId: rootClaimant.user_id, avatarKey: rootClaimant.avatar_url, aliasKey: aliasAvatar(aliases, rootClaimant.user_id, null) }
+              : null
+          }
           mentionNames={mentionNames}
           botMentions={botMentions}
           mentionLabels={aliasMentionLabels}

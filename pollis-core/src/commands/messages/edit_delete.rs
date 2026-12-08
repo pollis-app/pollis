@@ -45,7 +45,7 @@ pub(super) async fn retract_for_everyone(
 
 /// The MLS group behind a conversation, and whether it is a channel (#2141): resolved once per
 /// delete, by the redaction's read, and reused for the realtime hint.
-pub(super) struct Resolved {
+pub(crate) struct Resolved {
     pub mls_group_id: String,
     pub is_channel: bool,
 }
@@ -330,11 +330,26 @@ async fn send_redaction_message(
     target_message_id: &str,
     user_id: &str,
 ) -> Result<Resolved> {
+    let plaintext = super::framing::pad_redaction(target_message_id);
+    send_control_frame(state, conversation_id, user_id, &plaintext, "send_redaction")
+        .await
+        .map(|(_, resolved)| resolved)
+}
+
+/// Send an already framed control message (a redaction, a claim record #2465) as an ordinary
+/// envelope, which leaves no message row on either side. Returns its envelope id.
+pub(crate) async fn send_control_frame(
+    state: &Arc<AppState>,
+    conversation_id: &str,
+    user_id: &str,
+    plaintext: &[u8],
+    site: &'static str,
+) -> Result<(String, Resolved)> {
     let envelope_id = Ulid::new().to_string();
     // Catch up before encrypting (#440), as send and edit do: the one pre-seal catch-up
     // (#2160), Welcomes drained first when pending, with the membership version (#1874).
     let super::send::SealContext { mls_group_id, meta } =
-        super::send::catch_up_before_seal(state, conversation_id, user_id, "send_redaction").await?;
+        super::send::catch_up_before_seal(state, conversation_id, user_id, site).await?;
     let is_channel = meta.kind != pollis_api::directory::ConversationKind::Dm;
     let membership_version = meta.membership_version;
 
@@ -357,10 +372,9 @@ async fn send_redaction_message(
     ))
     .await;
 
-    let plaintext = super::framing::pad_redaction(target_message_id);
     // #1079: serialize behind any committer before sealing (see `seal::seal_under_lock`).
     let sealed =
-        super::seal::seal_holding_lock(state, &mls_group_id, conversation_id, &plaintext).await?;
+        super::seal::seal_holding_lock(state, &mls_group_id, conversation_id, plaintext).await?;
 
     // A deletion capability like every envelope (#1086).
     let delete_token_hash =
@@ -373,7 +387,7 @@ async fn send_redaction_message(
             mls_group_id: &mls_group_id,
             conversation_id,
             user_id,
-            plaintext: &plaintext,
+            plaintext,
             envelope_id: &envelope_id,
         },
         sealed,
@@ -384,7 +398,7 @@ async fn send_redaction_message(
     )
     .await?;
 
-    Ok(Resolved { mls_group_id, is_channel })
+    Ok((envelope_id, Resolved { mls_group_id, is_channel }))
 }
 
 /// Attachment identifier extracted from a message's plaintext JSON payload.

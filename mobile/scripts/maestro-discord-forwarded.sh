@@ -12,7 +12,7 @@
 # to check the run grouping. Part 1, `.maestro/flows/discord-forwarded.yaml`,
 # accepts and checks the rows name the Discord authors with the Discord tag;
 # part 2, `two-client/discord-forwarded/2-sheet.yaml`, the grouping by id, the
-# long-press sheet and the reply bar.
+# long-press sheet and the reply bar; part 3, `3-claim.yaml`, claiming (#2465).
 #
 # Needs: a Release build against the dev DS on the device, .maestro/.env filled
 # in, and POLLIS_DEV_ACCESS_KEY for the dev gate (read from Doppler
@@ -80,7 +80,7 @@ await_peer PEER_ID= 60
 HANDLE="$(sed -n 's/^PEER_HANDLE=//p' "$PEER_OUT")"
 echo "    peer handle: $HANDLE"
 
-echo "==> 1/2 device accepts; the peer forwards once it sees the join"
+echo "==> 1/3 device accepts; the peer forwards once it sees the join"
 # Part 1 waits for the forwarded messages itself, so it may start before PEER_READY.
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e MAESTRO_EMAIL="$PRIMARY_EMAIL" \
   -e GROUP_NAME="$GROUP_NAME" -e MAESTRO_PEER_HANDLE="$HANDLE" "$HERE/.maestro/flows/discord-forwarded.yaml"
@@ -92,9 +92,13 @@ for key in A1_ID A2_ID B1_ID GH_ID C1_ID; do
   IDS+=(-e "$key=$(sed -n "s/^$key=//p" "$PEER_OUT")")
 done
 
-echo "==> 2/2 run grouping, the long-press sheet and the reply bar"
+echo "==> 2/3 run grouping, the long-press sheet and the reply bar"
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e GROUP_NAME="$GROUP_NAME" \
   -e MAESTRO_PEER_HANDLE="$HANDLE" "${IDS[@]}" "$FLOWS/2-sheet.yaml"
+
+echo "==> 3/3 claiming (#2465): the entry point, the claims page, waiting and a cancelled sign-in"
+maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e GROUP_NAME="$GROUP_NAME" \
+  -e MAESTRO_PEER_HANDLE="$HANDLE" "$FLOWS/3-claim.yaml"
 
 wait "$PEER_PID" || { cat "$PEER_DIR/peer.err" >&2; exit 1; }
 PEER_PID=""

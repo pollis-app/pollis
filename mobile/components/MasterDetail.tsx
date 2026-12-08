@@ -25,6 +25,7 @@ import GroupBots from "../app/group/bots";
 import BotPage from "../app/group/bot";
 import AddBot from "../app/group/add-bot";
 import DiscordBridge from "../app/group/discord";
+import DiscordClaims from "../app/group/discord-claims";
 
 // Two-pane master-detail primitives for the regular (iPad) layout (#622).
 
@@ -46,6 +47,7 @@ const PANE_SCREENS: Record<PanePath, ComponentType> = {
   "/group/bot": BotPage,
   "/group/add-bot": AddBot,
   "/group/discord": DiscordBridge,
+  "/group/discord-claims": DiscordClaims,
 };
 
 export function DetailPlaceholder() {
