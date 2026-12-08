@@ -12,8 +12,10 @@ pub async fn get_server(_state: &Arc<AppState>) -> Result<ServerInfo> {
 }
 
 /// Make `url` this install's server from the next start. Signed out only; the server must answer.
-pub async fn choose_server(state: &Arc<AppState>, url: &str) -> Result<ServerInfo> {
-    crate::server::choose(state, url).await
+/// `cert_sha256` pins its certificate (from a join link, #2400), trusted alongside what the OS
+/// trusts.
+pub async fn choose_server(state: &Arc<AppState>, url: &str, cert_sha256: Option<&str>) -> Result<ServerInfo> {
+    crate::server::choose(state, url, cert_sha256).await
 }
 
 /// Make Pollis cloud this install's server from the next start. Signed out only.

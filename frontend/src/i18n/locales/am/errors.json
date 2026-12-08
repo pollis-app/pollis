@@ -62,7 +62,10 @@
     "serverAddressInvalid": "ይህ የአገልጋይ አድራሻ አይደለም። ያረጋግጡና እንደገና ይሞክሩ።",
     "serverUnreachable": "ወደዚያ አገልጋይ መድረስ አልተቻለም። አድራሻውንና ግንኙነትዎን ያረጋግጡ።",
     "serverNotPollis": "ያ አድራሻ የPollis አገልጋይ አይደለም።",
-    "serverSwitchSignedIn": "አገልጋይ ከመቀየርዎ በፊት ዘግተው ይውጡ።"
+    "serverSwitchSignedIn": "አገልጋይ ከመቀየርዎ በፊት ዘግተው ይውጡ።",
+    "serverCertificateFingerprintInvalid": "ያ የሰርቲፊኬት አሻራ ትክክል አይደለም። የመቀላቀያ አገናኙን ያረጋግጡና እንደገና ይሞክሩ።",
+    "serverCertificateUntrusted": "ይህ መሣሪያ የዚያን አገልጋይ ሰርቲፊኬት አያምንም። የአገልጋዩን የመቀላቀያ አገናኝ ይጠቀሙ፣ ወይም አስተዳዳሪዎን ይጠይቁ።",
+    "serverIdentityChanged": "ይህ አገልጋይ የተቀላቀሉት አይደለም፣ ስለዚህ Pollis ከእሱ ጋር መገናኘት አቁሟል። አስተዳዳሪዎን ይጠይቁ።"
   },
   "server": {
     "invalidCode": "ይህ ኮድ ትክክል አይደለም። ያረጋግጡትና እንደገና ይሞክሩ።",

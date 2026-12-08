@@ -8,7 +8,8 @@
 //!
 //! * **TLS.** The QUIC handshake uses `pollis-tls`'s provider, so it offers the hybrid
 //!   post-quantum X25519MLKEM768 first, as every TCP connection does (#2310), and trusts the same
-//!   Mozilla roots as reqwest. TLS 1.3 only (QUIC has nothing else).
+//!   Mozilla roots as reqwest; for a self-hosted server, the same certificate check as every TCP
+//!   connection to it (#2400, [`crate::server_trust`]). TLS 1.3 only (QUIC has nothing else).
 //! * **Where.** An origin gets QUIC when the caller knows it speaks HTTP/3 (the DS) or it has
 //!   said so in `Alt-Svc` over TCP (anything else, e.g. the media host). `http://` never does.
 //! * **Race.** A request waits a short head start for the origin's QUIC connection; if it is not
@@ -236,6 +237,8 @@ pub(crate) struct Options {
     pub read_timeout: Duration,
     pub enabled: bool,
     pub roots: rustls::RootCertStore,
+    /// A self-hosted server's certificate check (#2400), used in place of `roots` when set.
+    pub verifier: Option<Arc<crate::server_trust::ServerVerifier>>,
     pub overrides: Overrides,
 }
 
@@ -248,6 +251,7 @@ impl Default for Options {
             // `POLLIS_HTTP3=0` keeps everything on TCP: an escape hatch, not a setting.
             enabled: std::env::var("POLLIS_HTTP3").map_or(true, |v| v != "0"),
             roots: pollis_tls::webpki_roots(),
+            verifier: crate::server::tls_verifier(),
             overrides: Overrides::default(),
         }
     }
@@ -293,7 +297,7 @@ impl Transport {
     pub(crate) fn new(opts: Options, memory: PathMemory) -> Transport {
         pollis_relay::tls::ensure_crypto_provider();
         Transport {
-            client_config: quic_client_config(opts.roots.clone()),
+            client_config: quic_client_config(opts.roots.clone(), opts.verifier.clone()),
             endpoints: StdMutex::new([None, None]),
             conns: StdMutex::new(HashMap::new()),
             memory: StdMutex::new(memory),
@@ -767,8 +771,11 @@ async fn usable(phase: &mut watch::Receiver<Phase>, class: Class) -> Option<Arc<
 
 /// The QUIC client config: `pollis-tls`'s provider (hybrid X25519MLKEM768 first), TLS 1.3,
 /// `roots`, ALPN h3, and session resumption with early data (used only for reads, above).
-fn quic_client_config(roots: rustls::RootCertStore) -> quinn::ClientConfig {
-    let mut tls = rustls_client_config(roots);
+fn quic_client_config(
+    roots: rustls::RootCertStore,
+    verifier: Option<Arc<crate::server_trust::ServerVerifier>>,
+) -> quinn::ClientConfig {
+    let mut tls = rustls_client_config(roots, verifier);
     tls.alpn_protocols = vec![ALPN_H3.to_vec()];
     tls.enable_early_data = true;
     let crypto = QuicClientConfig::try_from(tls).expect("a TLS 1.3 config with the ring provider is QUIC-capable");
@@ -780,8 +787,13 @@ fn quic_client_config(roots: rustls::RootCertStore) -> quinn::ClientConfig {
     config
 }
 
-fn rustls_client_config(roots: rustls::RootCertStore) -> rustls::ClientConfig {
-    pollis_tls::client_config_builder_with_versions(&[&rustls::version::TLS13])
-        .with_root_certificates(roots)
-        .with_no_client_auth()
+fn rustls_client_config(
+    roots: rustls::RootCertStore,
+    verifier: Option<Arc<crate::server_trust::ServerVerifier>>,
+) -> rustls::ClientConfig {
+    let builder = pollis_tls::client_config_builder_with_versions(&[&rustls::version::TLS13]);
+    match verifier {
+        Some(verifier) => builder.dangerous().with_custom_certificate_verifier(verifier).with_no_client_auth(),
+        None => builder.with_root_certificates(roots).with_no_client_auth(),
+    }
 }

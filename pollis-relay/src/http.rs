@@ -20,6 +20,19 @@ pub const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(
 pub const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 static DIRECT_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+/// A self-hosted server's TLS trust (#2400); unset (Pollis cloud) keeps reqwest's own roots.
+static SERVER_TLS: OnceLock<rustls::ClientConfig> = OnceLock::new();
+
+/// Make `config` the TLS config of every client [`http_client_builder`] builds from now on: a
+/// self-hosted server's trust (its pinned certificate, or what the OS trusts), set once at
+/// startup before any client exists. Returns false, changing nothing, when one is already set or
+/// the direct client was built before it, which would leave that client on the old trust.
+pub fn set_server_tls(config: rustls::ClientConfig) -> bool {
+    if DIRECT_CLIENT.get().is_some() {
+        return false;
+    }
+    SERVER_TLS.set(config).is_ok()
+}
 // Keyed by socks_addr, which survives a Prefer/Strict flip.
 static OVERLAY_CLIENT: Mutex<Option<(SocketAddr, reqwest::Client)>> = Mutex::new(None);
 
@@ -32,6 +45,9 @@ pub fn http_client_builder(overlay: Option<&OverlayHandle>) -> reqwest::ClientBu
     let mut builder = reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .read_timeout(READ_TIMEOUT);
+    if let Some(tls) = SERVER_TLS.get() {
+        builder = builder.use_preconfigured_tls(tls.clone());
+    }
     if let Some(handle) = overlay {
         // socks5h:// = proxy-side DNS: the hostname travels to the relay, not a
         // pre-resolved IP, so allowlisting and inner-TLS SNI both see the real

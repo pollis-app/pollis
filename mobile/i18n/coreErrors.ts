@@ -158,6 +158,12 @@ function coreCodeText(code: string): string | null {
       return i18n.t("errors:core.serverNotPollis");
     case "server_switch_signed_in":
       return i18n.t("errors:core.serverSwitchSignedIn");
+    case "server_certificate_fingerprint_invalid":
+      return i18n.t("errors:core.serverCertificateFingerprintInvalid");
+    case "server_certificate_untrusted":
+      return i18n.t("errors:core.serverCertificateUntrusted");
+    case "server_identity_changed":
+      return i18n.t("errors:core.serverIdentityChanged");
     default:
       return null;
   }

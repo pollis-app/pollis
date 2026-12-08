@@ -35,6 +35,7 @@ fn rig(pki: &Pki, quic_to: Option<SocketAddr>, head_start: Duration) -> Rig {
         read_timeout: Duration::from_secs(10),
         enabled: true,
         roots: pki.roots.clone(),
+        verifier: None,
         overrides,
     };
     Rig { transport: Arc::new(Transport::new(opts, PathMemory::ephemeral())), client: pki.tcp_client(), local }
@@ -76,7 +77,7 @@ async fn settle() {
 #[tokio::test]
 async fn quic_offers_the_hybrid_first_and_negotiates_it() {
     let pki = Pki::new();
-    let config = super::rustls_client_config(pki.roots.clone());
+    let config = super::rustls_client_config(pki.roots.clone(), None);
     let offered: Vec<NamedGroup> = config.crypto_provider().kx_groups.iter().map(|g| g.name()).collect();
     let pollis: Vec<NamedGroup> = pollis_tls::provider().kx_groups.iter().map(|g| g.name()).collect();
     assert_eq!(offered, pollis);

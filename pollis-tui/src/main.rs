@@ -141,9 +141,9 @@ fn server_command(arg: cli::ServerArg) -> ExitCode {
         let state = Arc::new(AppState::new(config).await?);
         match arg {
             cli::ServerArg::Show => pollis_core::commands::server::get_server(&state).await,
-            cli::ServerArg::Choose(address) => {
+            cli::ServerArg::Choose { address, cert_sha256 } => {
                 println!("Checking {address}…");
-                pollis_core::commands::server::choose_server(&state, &address).await
+                pollis_core::commands::server::choose_server(&state, &address, cert_sha256.as_deref()).await
             }
             cli::ServerArg::Cloud => pollis_core::commands::server::use_pollis_cloud(&state).await,
         }

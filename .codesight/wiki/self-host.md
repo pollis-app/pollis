@@ -14,10 +14,11 @@ A Delivery Service describes itself, so an app needs only the server's address t
 | `livekit_url` | `ws://`/`wss://` address apps connect to; only when the token endpoint can sign | `LIVEKIT_URL` |
 | `storage_origins` | Origins a presigned storage URL may point at (`Origin`: lowercase `scheme://host[:port]`) | `R2_S3_ENDPOINT`/`R2_ENDPOINT` (only when presign can sign), `R2_PUBLIC_URL` |
 | `transparency_url` | Base URL of the server's account-key transparency log | `POLLIS_TRANSPARENCY_URL` |
+| `identity_key` | The server's ML-DSA-44 identity key, standard base64 (`IdentityKey`: exactly 1312 bytes), #2400 | public half of `POLLIS_SERVER_IDENTITY_SEED` |
 
 A configured value that does not parse is left out and logged as an error; it is never served. The document only grows: new fields are optional or defaulted, readers ignore unknown fields, so any app reads any server. `Origin` and `ServerName` refuse invalid values on deserialize too, so a client never holds a malformed one. `origin_of` (the one origin rule) is shared with the client's `PresignedUrl` check in `pollis-core/src/commands/r2.rs`.
 
-The three new vars are `optional_container_vars` in `pollis-delivery/ds-config-manifest.json`; the cloud sets none of them today, and cloud apps keep their compiled-in LiveKit, storage and transparency values. The server identity (signature over this document, #2400), the log's pins (#2407) and the version-skew rules (#2402) arrive as additive changes.
+The three new vars are `optional_container_vars` in `pollis-delivery/ds-config-manifest.json`; the cloud sets none of them today, and cloud apps keep their compiled-in LiveKit, storage and transparency values. `POLLIS_SERVER_IDENTITY_SEED` is in the manifest's `self_host_only` list: `check-ds-config-chain.py` fails if the sync script, a wrangler config or the Worker ever hands it to the cloud. The log's pins (#2407) and the version-skew rules (#2402) arrive as additive changes.
 
 ## Choosing the server (#2399)
 
@@ -25,13 +26,31 @@ The three new vars are `optional_container_vars` in `pollis-delivery/ds-config-m
 
 | File | Where | What |
 |---|---|---|
-| `server.json` | the install's base data dir (`db::local::base_dirs_path()`) | `{"v":1,"url":"https://chat.acme.lan"}`. Absent (or unparseable) is Pollis cloud. |
+| `server.json` | the install's base data dir (`db::local::base_dirs_path()`) | `{"v":1,"url":"https://chat.acme.lan"}`, plus the optional pins `cert_sha256` and `identity_key` (#2400). Absent (or unparseable) is Pollis cloud. |
 | `deployment.json` | the server's own data dir | its last `GET /v1/deployment` document |
 
 - **Startup.** Every host calls `server::activate(&mut config)` right after building its config and before reading any data path: desktop (`src-tauri/src/lib.rs` setup), mobile (`bridge.rs` `init_pollis`), the CLI (`pollis-tui/src/main.rs`). The notification and share extensions call `server::activate_dirs()` and read the app's saved config from the moved dir. Pollis cloud changes nothing: no path, keystore name or config value moves.
 - **A self-hosted server** moves `db::local::dirs_path()` to `<base>/servers/<slug>` (accounts, databases, keystore file, logs, client-policy cache, media cache) and prefixes every keystore name with `srv.<slug>:` (`keystore::namespace_prefix`), so its identity never meets the cloud's. `server::apply` points the config at it: the DS URL is the server's, LiveKit and the storage origins (`r2_endpoint` = first origin, `r2_public_url` = second, else the first, which is what `PresignedUrl::parse` allows) come from the cached document, and the cloud-only settings go: the dev gate key (never sent to a server we do not run), the policy-URL override and the relay overlay. Mobile skips the "both R2 origins" startup refusal for a self-hosted server, which may run without storage.
 - **`ServerUrl`** is an origin only: `https://host[:port]`, lowercase; a bare host means `https://`; plain `http://` only on loopback; no path, query, fragment or credentials. `slug()` is the origin without `://` with anything outside `[a-z0-9.-]` as `_` (`https_chat.acme.lan`).
-- **Switching = signing out.** `choose_server({ url })` and `use_pollis_cloud()` refuse with `server_switch_signed_in` while an account is open or would be restored at the next start (accounts index has a `last_active_user`). `choose_server` fetches the document first (10 s), so an address that is not a Pollis server is never recorded (`server_address_invalid`, `server_unreachable`, `server_not_pollis`; translated in every locale's `errors.core`). Both write the choice and return `ServerInfo { kind: "cloud" | "self_hosted", url, name, restart_required }`; the change applies at the next start, and each server's data stays in place for a switch back. Choosing `api.pollis.com` is `use_pollis_cloud`.
+- **Switching = signing out.** `choose_server({ url, certSha256? })` and `use_pollis_cloud()` refuse with `server_switch_signed_in` while an account is open or would be restored at the next start (accounts index has a `last_active_user`). `choose_server` fetches the document first (10 s), so an address that is not a Pollis server is never recorded (`server_address_invalid`, `server_unreachable`, `server_not_pollis`; translated in every locale's `errors.core`). Both write the choice and return `ServerInfo { kind: "cloud" | "self_hosted", url, name, restart_required }`; the change applies at the next start, and each server's data stays in place for a switch back. Choosing `api.pollis.com` is `use_pollis_cloud`.
 - **Refresh.** After startup each host spawns `server::refresh_deployment_cache()`, which re-fetches the document and rewrites the cache when it changed; a new LiveKit or storage address applies from the next start.
-- **CLI.** `pollis server` shows the server, `pollis server <address>` chooses one, `pollis server --cloud` goes back.
-- **Related.** The app screens (#2410), trusting the server's identity (#2400), join links (#2401) and the per-server transparency log (#2407, which will read `transparency_url` from the cached document).
+- **CLI.** `pollis server` shows the server, `pollis server <address> [--cert-sha256 <fingerprint>]` chooses one, `pollis server --cloud` goes back.
+- **Related.** The app screens (#2410), join links (#2401) and the per-server transparency log (#2407, which will read `transparency_url` from the cached document).
+
+## Trusting the server (#2400)
+
+Applied only to a self-hosted server; Pollis cloud keeps the bundled Mozilla roots and never asks for an identity.
+
+**Certificates** (`pollis-core/src/server_trust/`). `ServerVerifier` accepts the leaf whose SHA-256 matches the pin a join link carried (`CertFingerprint`, `server.json` `cert_sha256`; an exact pin, so the name and dates on that one certificate are not checked, as with an SSH host key), and otherwise whatever the OS trusts, an organisation's CA included: `rustls-platform-verifier` on macOS, iOS, Windows and Linux; on Android `server_trust/android.rs`, which asks `AndroidCAStore` (system and user-installed CAs) through JNI system classes and checks the name itself. A pin adds one certificate and never narrows the OS's trust, so a server moving to a public or company certificate keeps working. `server::activate_dirs` installs it once per process for every first-party connection:
+- the shared reqwest client (`pollis_relay::http::set_server_tls`, set before any client exists): DS requests over TCP, storage, the deployment document and identity proof;
+- HTTP/3 (`net/quic`, `Options::verifier`);
+- LiveKit signalling on desktop (`commands/livekit/transport.rs` registers a `livekit_net` WebSocket and HTTP transport; media itself is DTLS and untouched).
+
+`choose_server` checks a candidate with its own verifier (the pin passed in), so a refused certificate there is `server_certificate_untrusted` and a malformed pin `server_certificate_fingerprint_invalid`.
+
+**Identity.** The DS holds an ML-DSA-44 key (`POLLIS_SERVER_IDENTITY_SEED`, 32-byte seed in base64; `ServerIdentity` in `pollis-delivery/src/deployment.rs`) and signs `"pollis-server-identity-v1\0" || nonce` at `GET /v1/deployment/identity?nonce=<32 bytes, base64url>` (open; 404 without a key, 400 for a bad nonce). The app:
+- **at `choose_server`**, when the document names a key, asks for a proof over a fresh nonce and pins the key only if it proves it (else `server_not_pollis`);
+- **before the first DS request of each process** (`server::ensure_identity`, called by both `ds_client` senders), asks again. Same key: verified for the process. Pinned key not proved (another key, a bad signature, or no key any more): every DS request from then on fails with `server_identity_changed`, a hard stop. Nothing pinned yet and it proves one: that key is pinned (trust on first use). No answer: that request fails as it would anyway and the next one asks again; nothing is remembered;
+- **clears the stop** only by choosing the server again while signed out, which re-pins what it proves then. The deployment-document refresh runs only after the identity check passes.
+
+The proof is not bound to the TLS session, so it tells a different server at the address apart (a reinstall, a DNS takeover, a look-alike with a trusted certificate) but not a live relay to the real one; message content stays end-to-end encrypted either way, and the key directory is the transparency log's job (#2407).

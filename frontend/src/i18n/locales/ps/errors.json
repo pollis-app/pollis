@@ -62,7 +62,10 @@
     "serverAddressInvalid": "دا د سرور پته نه ده. وګورئ یې او بیا هڅه وکړئ.",
     "serverUnreachable": "دې سرور ته لاسرسی ونه شو. پته او خپل اتصال وګورئ.",
     "serverNotPollis": "دا پته د Pollis سرور نه دی.",
-    "serverSwitchSignedIn": "د سرور له بدلولو مخکې له حساب څخه ووځئ."
+    "serverSwitchSignedIn": "د سرور له بدلولو مخکې له حساب څخه ووځئ.",
+    "serverCertificateFingerprintInvalid": "د دې سند ګوتنښه سمه نه ده. د یوځای کېدو لینک وګورئ او بیا هڅه وکړئ.",
+    "serverCertificateUntrusted": "دا وسیله د هغه سرور پر سند باور نه لري. د سرور د یوځای کېدو لینک وکاروئ، یا له خپل مدیر وپوښتئ.",
+    "serverIdentityChanged": "دا هغه سرور نه دی چې تاسو ورسره یوځای شوي وئ، نو Pollis ورسره نښلېدل ودرول. له خپل مدیر وپوښتئ."
   },
   "server": {
     "invalidCode": "دا کوډ سم نه دی. وګورئ یې او بیا هڅه وکړئ.",
