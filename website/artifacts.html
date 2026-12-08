@@ -14,6 +14,8 @@
     content="Every public Pollis output and its append-only transparency-log proof, in one live dashboard." />
   <meta property="og:type" content="website" />
 
+  <!-- Theme (dark by default): sets data-theme before first paint and adds the nav picker. -->
+  <script src="theme.js"></script>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -93,7 +95,7 @@
     .art-key-block a {
       color: var(--c-accent);
       text-decoration: underline;
-      text-decoration-color: rgba(253, 186, 116, 0.4);
+      text-decoration-color: var(--c-accent-underline);
       text-underline-offset: 2px;
     }
 
@@ -196,15 +198,15 @@
     }
 
     .art-badge--pass {
-      color: #0f1117;
-      background: #7bd88f;
-      border-color: #7bd88f;
+      color: var(--c-on-status);
+      background: var(--c-success-fill);
+      border-color: var(--c-success-fill);
     }
 
     .art-badge--fail {
-      color: #0f1117;
-      background: #f1707b;
-      border-color: #f1707b;
+      color: var(--c-on-status);
+      background: var(--c-danger-fill);
+      border-color: var(--c-danger-fill);
     }
 
     .art-badge--info {
@@ -291,8 +293,8 @@
     }
 
     .art-copy[data-copied] {
-      border-color: #7bd88f;
-      color: #7bd88f;
+      border-color: var(--c-success);
+      color: var(--c-success);
     }
 
     /* ── Tree rows ────────────────────────────────────────────── */
@@ -374,7 +376,7 @@
       font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
       font-size: 0.8rem;
       color: var(--c-text);
-      background: rgba(255, 255, 255, 0.02);
+      background: var(--c-fill-subtle);
       border: 1px solid var(--c-border);
       border-radius: 6px;
       padding: 0.5rem 0.75rem;

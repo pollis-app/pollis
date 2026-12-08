@@ -234,21 +234,21 @@
 }
 
 .doc-badge--pass {
-  color: #0f1117;
-  background: #7bd88f;
-  border-color: #7bd88f;
+  color: var(--c-on-status);
+  background: var(--c-success-fill);
+  border-color: var(--c-success-fill);
 }
 
 .doc-badge--fail {
-  color: #0f1117;
-  background: #f1707b;
-  border-color: #f1707b;
+  color: var(--c-on-status);
+  background: var(--c-danger-fill);
+  border-color: var(--c-danger-fill);
 }
 
 .doc-badge--warn {
-  color: #0f1117;
-  background: var(--c-accent);
-  border-color: var(--c-accent);
+  color: var(--c-on-accent);
+  background: var(--c-accent-fill);
+  border-color: var(--c-accent-fill);
 }
 
 .doc-badge--info {
@@ -292,7 +292,6 @@
 .doc-table a {
   color: var(--c-accent);
   text-decoration: underline;
-  text-decoration-color: rgba(253, 186, 116, 0.4);
   text-decoration-color: color-mix(in srgb, var(--c-accent) 40%, transparent);
   text-underline-offset: 2px;
 }

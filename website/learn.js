@@ -111,7 +111,7 @@
         var x1 = xFrac(cl, ci) * w, y1 = rowY(cl) - 10;
         var x2 = xFrac(pl, pi) * w, y2 = rowY(pl) + 10;
         lines += '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' +
-          y2 + '" stroke="#3f3f46" stroke-width="1.5" />';
+          y2 + '" style="stroke:var(--c-border-strong)" stroke-width="1.5" />';
       }
       for (var i = 0; i < 8; i++) { edge(3, i, 2, i >> 1); }
       for (var k = 0; k < 4; k++) { edge(2, k, 1, k >> 1); }

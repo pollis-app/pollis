@@ -13,6 +13,8 @@
   <meta property="og:description" content="How Pollis keeps your conversations private, at three levels of detail." />
   <meta property="og:type" content="website" />
 
+  <!-- Theme (dark by default): sets data-theme before first paint and adds the nav picker. -->
+  <script src="theme.js"></script>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -95,7 +97,7 @@
     .mode-toggle button.active {
       border-color: var(--c-accent);
       color: var(--c-accent);
-      background: rgba(253, 186, 116, 0.06);
+      background: var(--c-accent-wash-faint);
     }
 
     .security-tier {
@@ -123,7 +125,7 @@
       font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
       font-size: 0.85em;
       padding: 0.1rem 0.35rem;
-      background: rgba(253, 186, 116, 0.08);
+      background: var(--c-accent-wash);
       border-radius: 4px;
       color: var(--c-accent);
     }
@@ -131,7 +133,7 @@
     .security-tier a {
       color: var(--c-accent);
       text-decoration: none;
-      border-bottom: 1px solid rgba(253, 186, 116, 0.3);
+      border-bottom: 1px solid var(--c-accent-line);
     }
 
     .security-tier a:hover {
@@ -172,7 +174,7 @@
     }
 
     .whitepaper-cta a.button:hover {
-      background: rgba(253, 186, 116, 0.08);
+      background: var(--c-accent-wash);
     }
 
     .whitepaper-cta .meta {
