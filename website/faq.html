@@ -6,11 +6,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pollis — FAQ</title>
   <meta name="description"
-    content="Frequently asked questions about Pollis, a privacy-first end-to-end encrypted desktop messenger." />
+    content="Frequently asked questions about Pollis, a privacy-first end-to-end encrypted messenger for desktop, iPhone, iPad and Android." />
   <meta name="theme-color" content="#0f1117" />
 
   <meta property="og:title" content="Pollis — FAQ" />
-  <meta property="og:description" content="Frequently asked questions about Pollis." />
+  <meta property="og:description" content="Short answers about Pollis, the end-to-end encrypted messenger for desktop and mobile: privacy, platforms, verification and everyday use." />
   <meta property="og:type" content="website" />
 
   <!-- Theme (dark by default): sets data-theme before first paint and adds the nav picker. -->
@@ -34,10 +34,9 @@
     }
 
     .faq-header {
-      margin-bottom: 2rem;
       padding-bottom: 2rem;
       border-bottom: 1px solid var(--c-border);
-      margin-bottom: 2rem;
+      margin-bottom: 1.5rem;
     }
 
     .faq-title {
@@ -54,49 +53,73 @@
       line-height: 1.6;
     }
 
-    .faq-back {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      color: var(--c-text-muted);
-      text-decoration: none;
-      font-size: 0.85rem;
-      margin-bottom: 2rem;
-      transition: color 0.15s;
-    }
-
-    .faq-back:hover {
+    .faq-subtitle a {
       color: var(--c-accent);
     }
 
+    /* Plain / Dev: two filled pills, no outlines; the chosen one takes the
+       accent fill with a dark glyph. */
     .mode-toggle {
       display: flex;
-      justify-content: flex-start;
+      flex-wrap: wrap;
       gap: 0.5rem;
       margin-bottom: 1rem;
       font-size: 0.95rem;
     }
 
     .mode-toggle button {
-      background: transparent;
-      border: 1px solid var(--c-border);
-      color: var(--c-text-muted);
-      padding: 0.4rem 0.9rem;
+      background: var(--c-surface-raised);
+      border: none;
+      color: var(--c-text-body);
+      padding: 0.45rem 1rem;
       border-radius: 999px;
       cursor: pointer;
       font-family: inherit;
       font-size: inherit;
-      transition: all 0.15s;
+      transition: background 0.15s, color 0.15s;
     }
 
     .mode-toggle button:hover {
       color: var(--c-text);
     }
 
-    .mode-toggle button.active {
-      border-color: var(--c-accent);
+    .mode-toggle button[aria-pressed="true"] {
+      background: var(--c-accent-fill);
+      color: var(--c-on-accent);
+    }
+
+    .faq-topics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 1.25rem;
+      margin: 0 0 1rem;
+      padding: 0;
+      list-style: none;
+      font-size: 0.95rem;
+    }
+
+    .faq-topics a {
+      color: var(--c-text-muted);
+      text-decoration: none;
+    }
+
+    .faq-topics a:hover {
       color: var(--c-accent);
-      background: var(--c-accent-wash-faint);
+    }
+
+    .faq-group {
+      padding-top: 2.5rem;
+      scroll-margin-top: calc(var(--nav-h) + 1rem);
+    }
+
+    .faq-group-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--c-text-muted);
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--c-border);
     }
 
     /* A divided list, not a stack of boxes: thirty framed cards in a row read
@@ -104,10 +127,7 @@
     .faq-item {
       padding: 1.75rem 0;
       border-bottom: 1px solid var(--c-border);
-    }
-
-    .faq-item:first-of-type {
-      padding-top: 0.5rem;
+      scroll-margin-top: calc(var(--nav-h) + 1rem);
     }
 
     .faq-question {
@@ -118,33 +138,65 @@
       line-height: 1.35;
     }
 
+    /* Each question links to itself so an answer can be shared. */
+    .faq-question a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .faq-question a:hover {
+      color: var(--c-accent);
+    }
+
+    .faq-question a::after {
+      content: "#";
+      margin-left: 0.4rem;
+      color: var(--c-text-muted);
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    .faq-question a:hover::after,
+    .faq-question a:focus-visible::after,
+    .faq-item:target .faq-question a::after {
+      opacity: 1;
+    }
+
     .faq-answer {
       font-size: 1.0625rem;
       color: var(--c-text-body);
       line-height: 1.7;
+      overflow-wrap: anywhere;
     }
 
-    .faq-answer p + p {
+    .faq-answer p + p,
+    .faq-answer p + ul,
+    .faq-answer ul + p {
       margin-top: 0.75rem;
     }
 
+    .faq-answer ul {
+      padding-left: 1.25rem;
+    }
+
     .faq-answer code {
-      font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
+      font-family: var(--mono);
       font-size: 0.85em;
       padding: 0.1rem 0.35rem;
-      background: var(--c-accent-wash);
+      background: var(--c-surface-raised);
       border-radius: 4px;
-      color: var(--c-accent);
+      color: var(--c-text);
     }
 
     .faq-answer a {
       color: var(--c-accent);
-      text-decoration: none;
-      border-bottom: 1px solid var(--c-accent-line);
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+      text-decoration-color: var(--c-accent-underline);
     }
 
     .faq-answer a:hover {
-      border-bottom-color: var(--c-accent);
+      color: var(--c-accent-hover);
     }
 
     .faq-answer strong {
@@ -176,272 +228,316 @@
 
       <div class="faq-header">
         <h1 class="faq-title">Frequently Asked Questions</h1>
-        <p class="faq-subtitle">Short answers. Flip to dev mode if you want the technical version.</p>
+        <p class="faq-subtitle">Short answers. Switch to Dev for the technical version. How the encryption works is on <a href="security.html">Security</a>; short videos are on <a href="learn.html">Learn</a>.</p>
       </div>
 
-      <div class="mode-toggle" role="tablist" aria-label="Answer detail level">
-        <button type="button" data-mode="plain" class="active" aria-pressed="true">Plain</button>
+      <div class="mode-toggle" role="group" aria-label="Answer detail level">
+        <button type="button" data-mode="plain" aria-pressed="true">Plain</button>
         <button type="button" data-mode="dev" aria-pressed="false">Dev</button>
       </div>
 
-      <div class="faq-item">
-        <div class="faq-question">What is Pollis?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>A messaging app with group channels and direct messages, like Slack, for Mac, Windows, Linux, iPhone, iPad and Android. Your messages are encrypted on your device before they leave it, so the people running Pollis can't read them.</p>
-          </div>
-          <div class="dev">
-            <p>Tauri desktop client with a React UI, an Expo / React Native mobile app, and a terminal client, all on one Rust core (<code>pollis-core</code>; mobile reaches it through uniffi) for cryptography and MLS group state. Every database read and write goes through the Delivery Service (an in-repo axum server); the client holds no database credential, and <code>pollis-core</code> links no remote database driver, only SQLCipher for its local store. Attachment bytes go straight to R2 on presigned URLs the Delivery Service issues. Messages are end-to-end encrypted with MLS (RFC 9420) via <code>openmls</code>. The database and Delivery Service see ciphertext envelopes and routing metadata, never plaintext.</p>
-          </div>
-        </div>
-      </div>
+      <nav aria-label="FAQ topics">
+        <ul class="faq-topics">
+          <li><a href="#about">About Pollis</a></li>
+          <li><a href="#privacy">Privacy</a></li>
+          <li><a href="#devices">Devices &amp; platforms</a></li>
+          <li><a href="#verification">Verification</a></li>
+          <li><a href="#using">Using Pollis</a></li>
+        </ul>
+      </nav>
 
-      <div class="faq-item">
-        <div class="faq-question">How is it different from Slack, Signal, or Discord?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>Slack and Discord can read your messages. Signal can't read yours either, but it's phone-number based and built for personal chats. Pollis is built for group workspaces like Slack, but with Signal-style privacy.</p>
-          </div>
-          <div class="dev">
-            <p>Slack/Discord: plaintext server storage. Signal: Double Ratchet, phone-number identity, optimized for 1:1 + small groups. Pollis: MLS-based group ratchet, username + email identity, Slack-style multi-channel workspaces, native desktop and mobile apps plus a terminal client.</p>
-          </div>
-        </div>
-      </div>
+      <section class="faq-group" id="about" aria-labelledby="about-title">
+        <h2 class="faq-group-title" id="about-title">About Pollis</h2>
 
-      <div class="faq-item">
-        <div class="faq-question">Is it really end-to-end encrypted?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>Yes, for what you say. Messages and calls are encrypted on your device, and your private keys never leave your devices unencrypted.</p>
-            <p>What the server can still see: your email and username, which groups and DMs you're in and what they're called, when each message was sent and to which conversation, and emoji reactions, avatars and group icons. Stored messages don't record who sent them, but at the moment you hit send the server does know it's you (see the next question).</p>
-          </div>
-          <div class="dev">
-            <p>Client-side MLS encryption (RFC 9420) via <code>openmls</code>. On desktop, private keys live in the OS keystore (macOS Keychain / Windows Credential Manager / Linux Secret Service) via the <code>keyring</code> crate. On mobile they sit in an encrypted file whose key is held by the iOS Keychain (this-device-only) or a non-exportable Android Keystore key. Where no keystore is available, they go in an encrypted file bound to the machine, never in plaintext. They are never sent anywhere.</p>
-            <p>Voice: audio frames are AES-GCM encrypted by libwebrtc's <code>FrameCryptor</code> after Opus and before SRTP, keyed by a 32-byte secret from <code>MlsGroup::export_secret("pollis/voice/v1", epoch, 32)</code> on the channel's MLS group. The LiveKit SFU forwards ciphertext only, and the key rotates with every MLS epoch.</p>
-            <p>Voice and video are desktop-only. Server sees: email and username; group and channel names, descriptions and membership; full-precision message timestamps and per-conversation sequence numbers; padded ciphertext sizes; the sending account and device at submit time (every request carries signed <code>X-Pollis-User</code> / <code>X-Pollis-Device</code> headers); reactions as <code>(message_id, user_id, emoji)</code>; avatars and group icons; public keys and device registrations; IP addresses, used for in-memory rate limiting and not logged. The stored message row does not record its sender (sealed sender). LiveKit sees per-room HMAC pseudonyms, not account IDs or room names. Server does not see: message text, voice or video, private keys.</p>
+        <div class="faq-item" id="what-is-pollis">
+          <h3 class="faq-question"><a href="#what-is-pollis">What is Pollis?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>A messaging app with group channels and direct messages, like Slack, for Mac, Windows, Linux, iPhone, iPad and Android. Your messages are encrypted on your device before they leave it, so the people running Pollis can't read them.</p>
+            </div>
+            <div class="dev">
+              <p>Tauri desktop client with a React UI, an Expo / React Native mobile app, and a terminal client, all on one Rust core (<code>pollis-core</code>; mobile reaches it through uniffi) for cryptography and MLS group state. Every database read and write goes through the Delivery Service (an in-repo axum server); the client holds no database credential, and <code>pollis-core</code> links no remote database driver, only SQLCipher for its local store. Attachment bytes go straight to R2 on presigned URLs the Delivery Service issues. Messages are end-to-end encrypted with MLS (RFC 9420) via <code>openmls</code>. The database and Delivery Service see ciphertext envelopes and routing metadata, never plaintext.</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="faq-item">
-        <div class="faq-question">Does the server record who sent a message?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>No. The stored message does not say who sent it; only people in the conversation can tell, from the sealed contents. A database breach or a legal demand for stored data can't reveal who said what.</p>
-          </div>
-          <div class="dev">
-            <p>Sealed sender (shipped). MLS already authenticates the sender inside the ciphertext via the message's <code>BasicCredential</code> (<code>{user_id}:{device_id}</code>), so the server needs no plaintext <code>sender_id</code>. The stored envelope is sealed (migration <code>000008_message_envelope_sealed_sender.sql</code>), and the recipient attributes the message from the MLS credential on decrypt.</p>
-            <p>This covers data at rest only. The Delivery Service authenticates the send with an <code>X-Pollis-User</code> header, so it sees the sender at send time.</p>
+        <div class="faq-item" id="compared">
+          <h3 class="faq-question"><a href="#compared">How is it different from Slack, Signal, or Discord?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Slack and Discord can read your messages. Signal can't read yours either, but it's phone-number based and built for personal chats. Pollis is built for group workspaces like Slack, but with Signal-style privacy.</p>
+            </div>
+            <div class="dev">
+              <p>Slack/Discord: plaintext server storage. Signal: Double Ratchet, phone-number identity, optimized for 1:1 + small groups. Pollis: MLS-based group ratchet, username + email identity, Slack-style multi-channel workspaces, native desktop and mobile apps plus a terminal client.</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="faq-item">
-        <div class="faq-question">Does the length of my messages give anything away?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>Very little. Every text message is padded before it's sealed: short messages all come out the same size, and longer ones are rounded up, so the server only learns a rough size range.</p>
-          </div>
-          <div class="dev">
-            <p>Text plaintext is padded before MLS encryption (<code>pollis-core/src/commands/messages/framing.rs</code>): everything up to 256 bytes collapses to one size, and above that lengths are rounded up with PADMÉ (worst-case overhead about 12%). Redactions, read receipts and thread replies are padded the same way.</p>
+        <div class="faq-item" id="free">
+          <h3 class="faq-question"><a href="#free">Is it free?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Yes. The apps and the Pollis service are free to use. Running your own copy of Pollis is free for people and informal groups of people; an organization that runs Pollis needs a license (see <a href="#open-source">the next question</a>).</p>
+            </div>
+            <div class="dev">
+              <p>The hosted service is offered free of charge under the <a href="terms.html">terms</a>. The source is under the Pollis License 1.0.0: free for individuals and informal groups for their own noncommercial purposes, a separate license for any organization (see <a href="#open-source">the licensing question</a>).</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="faq-item">
-        <div class="faq-question">Do notifications leak who's messaging me?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>No. The real-time "new message" ping that tells your app to fetch doesn't say who sent it. Your device learns the sender only when it opens the sealed message.</p>
-          </div>
-          <div class="dev">
-            <p>The realtime <code>new_message</code> payload carries no <code>sender_id</code>; it is a wake-up ping, and the recipient takes the sender from the decrypted MLS envelope.</p>
+        <div class="faq-item" id="open-source">
+          <h3 class="faq-question"><a href="#open-source">Is Pollis open source?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Not strictly. It is <strong>source-available</strong>: the whole source is public on <a href="https://github.com/pollis-app/pollis" target="_blank" rel="noopener noreferrer">GitHub</a>, and you can read it, build it, and check our work, which is what the verification claims on this site rely on. People use it free: one person, or an informal group such as a family, housemates or a gaming group, may run it for themselves. Any organization that runs Pollis, including on its own server, needs a license from us. Anyone may use the official apps.</p>
+            </div>
+            <div class="dev">
+              <p>No. It is source-available, not OSI open source.</p>
+              <p>The repo at <a href="https://github.com/pollis-app/pollis" target="_blank" rel="noopener noreferrer">github.com/pollis-app/pollis</a> is published under the <a href="https://github.com/pollis-app/pollis/blob/main/LICENSE.md" target="_blank" rel="noopener noreferrer">Pollis License 1.0.0</a>, which is based on PolyForm Noncommercial 1.0.0. Individuals, and informal groups of individuals, may run, modify and redistribute it for their own noncommercial purposes, provided they pass the license terms along. Any organization (a company, charity, nonprofit, school, university, religious body or government) needs a separate license to run it, including running its own server; contact <a href="mailto:dan@pollis.com">dan@pollis.com</a>. Anyone, organizations included, may use the unmodified official apps. Releases published before this license was adopted remain under PolyForm Noncommercial 1.0.0. The canonical text is <a href="https://github.com/pollis-app/pollis/blob/main/LICENSE.md" target="_blank" rel="noopener noreferrer"><code>LICENSE.md</code></a> in the repo.</p>
+              <p>The license does not restrict auditing: reading the source, rebuilding a release to compare against the transparency log, or building and running <code>pollis-verify</code> yourself.</p>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div class="faq-item">
-        <div class="faq-question">What happens if someone's cryptographic key changes?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>Pollis warns you. On desktop, a warning shield appears next to that person's name in your DM list and in group member lists, and a notice appears in your DM with them so you can re-verify them another way, in person or by phone.</p>
-            <p>You verify a person once, and the green shield follows them across your account. If their key changes, all those shields turn to a warning together. On mobile, a notice appears in your DM with them when their key changes, and you compare and verify safety numbers from the notice or the person's profile.</p>
-          </div>
-          <div class="dev">
-            <p>Signal-style 60-digit safety numbers derived from both parties' <code>account_id_pub</code> (SHA-512^5200, see <code>pollis-core/src/commands/safety.rs</code>). First-seen keys are pinned silently (TOFU) and surfaced on mismatch via a <code>KeyChanged</code> realtime event. Pinning runs on every DM ingest <em>and</em> on every group-reconcile commit (<code>batch_check_and_pin_account_keys</code>), so a server-side key swap is caught in any conversation type. Verification state lives in <code>contact_verification</code>, keyed by <code>peer_user_id</code> rather than per conversation, which is why the shield follows the contact. UI surfaces: desktop shows shields in the DM list and member lists and a <code>KeyChangeNoticeRow</code> in the DM timeline (persisted in the local <code>key_change_notice</code> table); mobile shows the same notice row in DMs, a verified shield in the DM header, and the safety number and verify action on the user profile.</p>
-          </div>
-        </div>
-      </div>
+      <section class="faq-group" id="privacy" aria-labelledby="privacy-title">
+        <h2 class="faq-group-title" id="privacy-title">Privacy</h2>
 
-      <div class="faq-item">
-        <div class="faq-question">What happens to my messages if I get a new device or reset my account?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>If you still have another device signed in, you can copy your history to the new one. Otherwise, you will lose your old messages, on purpose.</p>
-            <p>A new device starts empty unless you copy history to it from one of your other devices, which you approve there with your PIN; the messages travel sealed end to end and no key moves. Resetting your account wipes prior messages. We don't back up your history to the cloud, because a backup would be a target for attackers and subpoenas.</p>
-            <p>If you need a permanent archive of everything you've ever said, Pollis isn't the right tool.</p>
-          </div>
-          <div class="dev">
-            <p>A new device joining an MLS group gets keys for the current epoch only, so MLS gives it no history. The one backfill is device to device (#1735): a sibling device the user approves with the PIN sends its decrypted message rows in chunks sealed end to end through the Delivery Service; no MLS state or keys move. Identity reset wipes local message storage. There is no encrypted cloud backup (no Megolm-style key backup), and none is planned: no key escrow, smaller attack surface.</p>
+        <div class="faq-item" id="end-to-end">
+          <h3 class="faq-question"><a href="#end-to-end">Is it really end-to-end encrypted?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Yes, for what you say. Messages and calls are encrypted on your device, and your private keys never leave your devices unencrypted.</p>
+              <p>What the server can still see: your email and username, which groups and DMs you're in and what they're called, when each message was sent and to which conversation, and emoji reactions, avatars and group icons. Stored messages don't record who sent them, but at the moment you hit send the server does know it's you (see <a href="#sealed-sender">who sent a message</a>).</p>
+            </div>
+            <div class="dev">
+              <p>Client-side MLS encryption (RFC 9420) via <code>openmls</code>. On desktop, private keys live in the OS keystore (macOS Keychain / Windows Credential Manager / Linux Secret Service) via the <code>keyring</code> crate. On mobile they sit in an encrypted file whose key is held by the iOS Keychain (this-device-only) or a non-exportable Android Keystore key. Where no keystore is available, they go in an encrypted file bound to the machine, never in plaintext. They are never sent anywhere.</p>
+              <p>Voice: audio frames are AES-GCM encrypted by libwebrtc's <code>FrameCryptor</code> after Opus and before SRTP, keyed by a 32-byte secret from <code>MlsGroup::export_secret("pollis/voice/v1", epoch, 32)</code> on the channel's MLS group. The LiveKit SFU forwards ciphertext only, and the key rotates with every MLS epoch.</p>
+              <p>Voice and video are desktop-only. Server sees: email and username; group and channel names, descriptions and membership; full-precision message timestamps and per-conversation sequence numbers; padded ciphertext sizes; the sending account and device at submit time (every request carries signed <code>X-Pollis-User</code> / <code>X-Pollis-Device</code> headers); reactions as <code>(message_id, user_id, emoji)</code>; avatars and group icons; public keys and device registrations; IP addresses, used for in-memory rate limiting and not logged. The stored message row does not record its sender (sealed sender). LiveKit sees per-room HMAC pseudonyms, not account IDs or room names. Server does not see: message text, voice or video, private keys.</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="faq-item">
-        <div class="faq-question">Which platforms are supported?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>macOS, Windows, Linux, iPhone, iPad and Android. There is also a terminal client for macOS, Linux and Windows.</p>
-          </div>
-          <div class="dev">
-            <p>macOS (Apple Silicon), Windows x64, Linux (<code>.deb</code>, <code>.rpm</code>, <code>.AppImage</code>, AUR). Binaries are code-signed: Apple Developer ID (notarized) on macOS, Azure Trusted Signing on Windows. Android: a sideload APK per ABI (<code>arm64-v8a</code>, <code>armeabi-v7a</code>, <code>x86_64</code>) on <a href="android.html">pollis.com/android</a>, signed with a pinned key. Terminal client (<code>pollis</code>): Linux, macOS (Apple Silicon), Windows.</p>
+        <div class="faq-item" id="post-quantum">
+          <h3 class="faq-question"><a href="#post-quantum">Is it safe against future quantum computers?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Messages you send today are. Every group and DM now uses a key exchange that combines a classic method with a post-quantum one, so a recording of today's traffic stays sealed even against a future quantum computer. The signatures that prove who an account, a device or our public log belongs to are post-quantum too, and the apps ask for a post-quantum key exchange when they connect to our servers.</p>
+            </div>
+            <div class="dev">
+              <p>Every MLS group runs <code>MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44</code> (provisional code point <code>0x0052</code>, from the IETF draft on post-quantum MLS ciphersuites): the X-Wing KEM (X25519 + ML-KEM-768) for HPKE, ChaCha20-Poly1305, HKDF-SHA384, and ML-DSA-44 leaf signatures. Groups created on the classic suite <code>0x0001</code> were migrated, and traffic sealed before a group's migration stays under the classic suite.</p>
+              <p>ML-DSA-44 also signs account identity keys, device certificates, every Delivery Service request and the transparency-log tree heads. Handing the account key to a new device, and device-to-device history transfer, use hybrid X25519 + ML-KEM-768. On the wire, every TLS connection the apps make offers the hybrid <code>X25519MLKEM768</code> group first (<code>pollis-tls</code>). Attachments are AES-256-GCM under keys that travel inside the MLS message. Details: <a href="https://github.com/pollis-app/pollis/blob/main/docs/security-whitepaper.md" target="_blank" rel="noopener noreferrer">security whitepaper</a> §6.1.</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="faq-item">
-        <div class="faq-question">Is there an iOS or Android app?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>Yes. iPhone and iPad: get it <a href="https://apps.apple.com/us/app/pollis/id6827840396" target="_blank" rel="noopener noreferrer">on the App Store</a>. Android: get it <a href="https://play.google.com/store/apps/details?id=com.pollis.mobile" target="_blank" rel="noopener noreferrer">on Google Play</a>, or download the signed APK from <a href="android.html">pollis.com/android</a> if you do not use Play.</p>
-          </div>
-          <div class="dev">
-            <p>A React Native / Expo app in <code>mobile/</code> on the same Rust core (<code>pollis-core</code>) through uniffi bindings. Android ships on Google Play and as a signed sideload APK (<code>mobile-apk-release.yml</code>, certificate SHA-256 pinned on <a href="android.html">the Android page</a>); Google re-signs the Play build, so Play and sideload installs can't update each other. iOS ships on the App Store (iPhone and iPad, one universal app). Mobile has no voice or video (by design). Its over-the-air JavaScript updates are logged in the binary transparency log before they go live; the store and sideload app binaries are signed but are not in the log.</p>
+        <div class="faq-item" id="why-mls">
+          <h3 class="faq-question"><a href="#why-mls">Why MLS instead of Signal Protocol?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Pollis is built around group chats. MLS is a newer standard designed for groups; Signal's protocol is built for 1:1 and gets expensive in large groups.</p>
+            </div>
+            <div class="dev">
+              <p>MLS (RFC 9420) gives a group a single shared key schedule with O(log n) membership changes. Signal groups build on pairwise Double Ratchet sessions (sender keys distributed pairwise), so adding or removing a member costs O(N) pairwise messages per sender. For Slack-style channels with many members, MLS scales better.</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="faq-item">
-        <div class="faq-question">Is Pollis open source?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>Not strictly. It is <strong>source-available</strong>: the whole source is public on <a href="https://github.com/pollis-app/pollis" target="_blank" rel="noopener noreferrer">GitHub</a>, and you can read it, build it, and check our work, which is what the verification claims on this site rely on. People use it free: one person, or an informal group such as a family, housemates or a gaming group, may run it for themselves. Any organization that runs Pollis, including on its own server, needs a license from us. Anyone may use the official apps.</p>
-          </div>
-          <div class="dev">
-            <p>No. It is source-available, not OSI open source.</p>
-            <p>The repo at <a href="https://github.com/pollis-app/pollis" target="_blank" rel="noopener noreferrer">github.com/pollis-app/pollis</a> is published under the <a href="https://github.com/pollis-app/pollis/blob/main/LICENSE.md" target="_blank" rel="noopener noreferrer">Pollis License 1.0.0</a>, which is based on PolyForm Noncommercial 1.0.0. Individuals, and informal groups of individuals, may run, modify and redistribute it for their own noncommercial purposes, provided they pass the license terms along. Any organization (a company, charity, nonprofit, school, university, religious body or government) needs a separate license to run it, including running its own server; contact <a href="mailto:dan@pollis.com">dan@pollis.com</a>. Anyone, organizations included, may use the unmodified official apps. Releases published before this license was adopted remain under PolyForm Noncommercial 1.0.0. The canonical text is <a href="https://github.com/pollis-app/pollis/blob/main/LICENSE.md" target="_blank" rel="noopener noreferrer"><code>LICENSE.md</code></a> in the repo.</p>
-            <p>The license does not restrict auditing: reading the source, rebuilding a release to compare against the transparency log, or building and running <code>pollis-verify</code> yourself.</p>
+        <div class="faq-item" id="sealed-sender">
+          <h3 class="faq-question"><a href="#sealed-sender">Does the server record who sent a message?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>No. The stored message does not say who sent it; only people in the conversation can tell, from the sealed contents. A database breach or a legal demand for stored data can't reveal who said what.</p>
+              <p>The server does see which account is sending at the moment a message goes out, because every request is signed by your device. It doesn't keep that with the message.</p>
+            </div>
+            <div class="dev">
+              <p>Sealed sender (shipped). MLS already authenticates the sender inside the ciphertext via the message's <code>BasicCredential</code> (<code>{user_id}:{device_id}</code>), so the server needs no plaintext <code>sender_id</code>. The stored envelope is sealed (migration <code>000008_message_envelope_sealed_sender.sql</code>), and the recipient attributes the message from the MLS credential on decrypt.</p>
+              <p>This covers data at rest only. The Delivery Service authenticates the send with an <code>X-Pollis-User</code> header, so it sees the sender at send time.</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="faq-item">
-        <div class="faq-question">How do I know the app I downloaded hasn't been tampered with?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>Pollis publishes a fingerprint of every release to a public, tamper-evident log. A small tool, <code>pollis-verify</code>, lets anyone confirm that the app they're running is one Pollis published. A tampered build given to one person would either appear in the public log permanently or be missing from it, and either is detectable.</p>
-            <p>On Linux, an automated rebuild from the public source after every release also confirms the released app matches byte for byte. On macOS and Windows, the log proves the app matches what Pollis published.</p>
-          </div>
-          <div class="dev">
-            <p>Binary transparency (shipped). Each released artifact's hashes are appended to an append-only log at <code>verify.pollis.com/v1/binaries</code>, anchored to a single pinned log key (post-quantum ML-DSA-44, published on the <a href="artifacts.html">artifacts page</a>). <code>pollis-verify release https://verify.pollis.com &lt;tag&gt;</code> checks a build against the log, trusting only that key and any successor signed by the pinned offline root key (<code>/v1/key-set.json</code>).</p>
-            <p>Leaves for current releases record the build recipe in a <code>toolchain</code> field; the release workflow fails rather than record an unknown recipe.</p>
-            <p>Each release from then on also publishes a CycloneDX SBOM (<code>pollis-&lt;tag&gt;.cdx.json</code>) listing the Rust crates and JavaScript packages that ship in the app, taken from the release's lockfiles (build-time-only tools such as build scripts, proc-macros and dev dependencies are left out), with a build-recipe sidecar per platform. The SBOM is itself a provenance subject, so its digest is anchored in Sigstore's public log and a swapped SBOM would be detectable.</p>
-            <p>Also shipped:</p>
-            <ul>
-              <li>a post-release workflow that rebuilds the Linux AppImage from public source and fails on any hash mismatch with the log;</li>
-              <li>SLSA build provenance and keyless <code>cosign</code> signatures on desktop artifacts for all three platforms, anchored in Sigstore's Rekor log, so verification needs no Pollis-held key;</li>
-              <li>an in-app "verify this build" button on the security screen, which hashes the running binary and runs the same release check as the CLI.</li>
-            </ul>
-            <p>The rebuild covers the Linux AppImage, and it needs the published build recipe as well as the source, because a build-time value is baked in. Every release's verdict is recorded on the <a href="assurance.html">assurance page</a>. The in-app check proves log inclusion, and reports <code>pending</code> for the few minutes after a release until the log is republished with it.</p>
+        <div class="faq-item" id="message-length">
+          <h3 class="faq-question"><a href="#message-length">Does the length of my messages give anything away?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Very little. Every text message is padded before it's sealed: short messages all come out the same size, and longer ones are rounded up, so the server only learns a rough size range. Files aren't padded, so an encrypted file is about the size of the original.</p>
+            </div>
+            <div class="dev">
+              <p>Text plaintext is padded before MLS encryption (<code>pollis-core/src/commands/messages/framing.rs</code>): everything up to 256 bytes collapses to one size, and above that lengths are rounded up with PADMÉ (worst-case overhead about 12%). Edits, redactions, read receipts and thread replies are padded the same way. Attachments are not padded: the stored object is the plaintext size plus a 16-byte tag per 4 MiB chunk.</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="faq-item">
-        <div class="faq-question">Is it free?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>The apps and the Pollis service are free, with no paid tier. Running Pollis yourself is free for people and informal groups of people; an organization that runs its own Pollis needs a license.</p>
-          </div>
-          <div class="dev">
-            <p>The hosted service is offered free of charge under the <a href="terms.html">terms</a>. The source is under the Pollis License 1.0.0: free for individuals and informal groups for their own noncommercial purposes, a separate license for any organization (see the licensing question above).</p>
+        <div class="faq-item" id="notifications">
+          <h3 class="faq-question"><a href="#notifications">Do notifications leak who's messaging me?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>No. The real-time "new message" ping that tells your app to fetch doesn't say who sent it. Phone notifications go through Apple or Google carrying at most a generic "New message" and a random code; your phone uses the code to fetch the message from Pollis and opens it on the device. Apple and Google never see the sender, the conversation or the text.</p>
+            </div>
+            <div class="dev">
+              <p>The realtime <code>new_message</code> payload carries no <code>sender_id</code>; it is a wake-up ping, and the recipient takes the sender from the decrypted MLS envelope. <code>typing</code> and voice presence events carry no user id either.</p>
+              <p>Mobile push goes Delivery Service → Expo → APNs / FCM (<code>pollis-delivery/src/push.rs</code>). Each push carries at most the fixed title "New message" and body "You have a new message", and a <code>data</code> blob holding only an opaque handle: 128 random bits, minted per recipient per notification. The app trades the handle for the conversation over its own signed request (<code>/v1/push/resolve</code> or <code>/v1/push/fetch</code>), which answers only the user it was minted for. Expo, Apple and Google see the device token, the time and the handle. Desktop registers no push token.</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="faq-item">
-        <div class="faq-question">Why MLS instead of Signal Protocol?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>Pollis is built around group chats. MLS is a newer standard designed for groups; Signal's protocol is built for 1:1 and gets expensive in large groups.</p>
-          </div>
-          <div class="dev">
-            <p>MLS (RFC 9420) gives a group a single shared key schedule with O(log n) membership changes. Signal groups build on pairwise Double Ratchet sessions (sender keys distributed pairwise), so adding or removing a member costs O(N) pairwise messages per sender. For Slack-style channels with many members, MLS scales better.</p>
+        <div class="faq-item" id="files">
+          <h3 class="faq-question"><a href="#files">Where do my files go when I attach something?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Files are encrypted on your device before they're uploaded. The key to open a file travels inside the encrypted message that carries it, so only people who can read that message can open the file. The storage provider and Pollis hold only encrypted bytes and can't decrypt them.</p>
+              <p>Each distinct file is stored once: if the same file is sent again, by you or anyone else, nothing new is uploaded and the new message points at the copy already stored. Deleting your message removes only your use of it; the stored copy is deleted once no message or Vault entry uses it. One consequence: someone who already has a particular file can tell whether that exact file is stored. Files in your Vault work the same way, with the key inside your Vault entry, which only your devices can read.</p>
+            </div>
+            <div class="dev">
+              <p>Convergent encryption with separated derivations. With <code>h</code> = SHA-256 of the plaintext, the file's AES-256-GCM key and base nonce are HKDF-SHA256 of <code>h</code> under their own labels (<code>pollis-file-key-v2</code>, <code>pollis-file-nonce-v2</code>), and the file is sealed in 4 MiB chunks. The object is stored in Cloudflare R2 as <code>media/v2-&lt;SHA-256 of the ciphertext&gt;.enc</code>, a name that yields nothing about <code>h</code> or the key; the presigned upload signs that digest as the body checksum and <code>If-None-Match: *</code>, so R2 stores only matching bytes, once. Before uploading, the client claims the object at the Delivery Service, which says whether it is stored and holds it until the sender's reference lands. <code>h</code> travels only inside the MLS-encrypted message (or the Vault entry); recipients fetch, check the bytes against the name, decrypt and check the digest.</p>
+              <p>Objects are reference-counted per message and Vault entry across all accounts and deleted with their last reference. Files stored before this scheme (#1382: a random file id under a per-conversation key ring) keep opening as before. Trade-off: anyone holding a file can compute its object name and test whether it is stored. Source: <code>pollis-core/src/commands/shared_files.rs</code>, <code>r2.rs</code>.</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="faq-item">
-        <div class="faq-question">Do you store my email address?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>Yes, we need it to send you sign-in codes. No phone number required.</p>
-          </div>
-          <div class="dev">
-            <p>Yes. Email OTP is the auth primitive, so the email is stored server-side to deliver the OTP and bind it to the account. There are no server-side sessions: every request is signed with the device's ML-DSA-44 key, which is what the keystore holds. A short-lived one-time-code token is used only while enrolling a device.</p>
+        <div class="faq-item" id="email">
+          <h3 class="faq-question"><a href="#email">Do you store my email address?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Yes, we need it to send you sign-in codes. No phone number required. The <a href="privacy.html">privacy policy</a> lists everything we keep.</p>
+            </div>
+            <div class="dev">
+              <p>Yes. Email OTP is the auth primitive, so the email is stored server-side to deliver the OTP and bind it to the account. There are no server-side sessions: every request is signed with the device's ML-DSA-44 key, which is what the keystore holds. A short-lived one-time-code token is used only while enrolling a device.</p>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div class="faq-item">
-        <div class="faq-question">How do I create or join a group?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>Anyone can create a group inside the app. To add someone, invite them by their Pollis username or send them an invite link; people can also ask to join, and an admin approves. Everyone needs a Pollis account. Direct messages start as a request the other person accepts, and can include more than two people.</p>
-          </div>
-          <div class="dev">
-            <p>Groups are created via the <code>create_group</code> backend command; members are added by username via <code>send_group_invite</code>, by invite link (<code>create_group_invite_link</code> / <code>redeem_group_invite_link</code>), or by an approved join request (<code>request_group_access</code> / <code>approve_join_request</code>). Adding someone generates an MLS Welcome that seeds their device into the group ratchet at the current epoch. Each DM is its own MLS group: one per pair for 1:1, with 3+ member DMs supported (<code>create_dm_channel</code> with several <code>member_ids</code>), gated by <code>accept_dm_request</code>.</p>
-          </div>
-        </div>
-      </div>
+      <section class="faq-group" id="devices" aria-labelledby="devices-title">
+        <h2 class="faq-group-title" id="devices-title">Devices &amp; platforms</h2>
 
-      <div class="faq-item">
-        <div class="faq-question">Can a group have bots, like alerts from our monitoring?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>Yes. A bot is a member of one group that runs on a machine one of the group's admins controls, never on Pollis's servers. It posts alerts from your monitoring or scripts into a channel, and carries a Bot badge. No developer and no Pollis server holds its keys. See <a href="bots.html">Bots</a>.</p>
-          </div>
-          <div class="dev">
-            <p>A bot is its own user (<code>kind = bot</code>), a full MLS member of exactly one group; its hosts are its devices, each running <code>pollis-bot</code>. The bot's keys are generated on the host and reach a further host only wrapped by an existing host, after it verifies an admin's signed approval. Alerts arrive on a local webhook (<code>POST /hooks/&lt;installation id&gt;</code>, bearer secret or HMAC). See <a href="bots.html#build">Build an App</a>.</p>
+        <div class="faq-item" id="platforms">
+          <h3 class="faq-question"><a href="#platforms">Which platforms are supported? Is there an iOS or Android app?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Yes, Pollis runs on phones and computers:</p>
+              <ul>
+                <li>iPhone and iPad: <a href="https://apps.apple.com/us/app/pollis/id6827840396" target="_blank" rel="noopener noreferrer">App Store</a>.</li>
+                <li>Android: <a href="https://play.google.com/store/apps/details?id=com.pollis.mobile" target="_blank" rel="noopener noreferrer">Google Play</a>, or the signed APK from <a href="android.html">pollis.com/android</a> if you don't use Play.</li>
+                <li>Mac, Windows and Linux: <a href="index.html#download">download page</a>; on Arch Linux, also the <a href="https://aur.archlinux.org/packages/pollis" target="_blank" rel="noopener noreferrer">AUR</a>.</li>
+                <li>Terminal: a <a href="index.html#terminal">terminal client</a> for Mac, Windows and Linux.</li>
+              </ul>
+            </div>
+            <div class="dev">
+              <p>Desktop: macOS (Apple Silicon), Windows x64, Linux (<code>.deb</code>, <code>.rpm</code>, <code>.AppImage</code>, AUR). Binaries are code-signed: Apple Developer ID (notarized) on macOS, Azure Trusted Signing on Windows. Terminal client (<code>pollis</code>): Linux, macOS (Apple Silicon), Windows.</p>
+              <p>Mobile: a React Native / Expo app in <code>mobile/</code> on the same Rust core (<code>pollis-core</code>) through uniffi bindings. iOS ships on the App Store (iPhone and iPad, one universal app). Android ships on Google Play and as a sideload APK per ABI (<code>arm64-v8a</code>, <code>armeabi-v7a</code>, <code>x86_64</code>) on <a href="android.html">pollis.com/android</a>, signed with a pinned key; Google re-signs the Play build, so Play and sideload installs can't update each other. Mobile has no voice or video (by design).</p>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="faq-item">
-        <div class="faq-question">What happens if the server goes down?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>You can't send or receive messages until it's back. Unlocking the app and on-device search work offline; the conversation list and message pages load from the server. An outage doesn't affect privacy.</p>
-          </div>
-          <div class="dev">
-            <p>The server is required for message delivery, MLS commit routing, and R2 uploads. Unlock and on-device search work offline against the local encrypted store, but the group list and message pages call the Delivery Service before reading locally (<code>ds_reads::bootstrap</code>, <code>catch_up</code>), so they fail during an outage instead of falling back to local data. Because the server can't decrypt, downtime has no confidentiality impact.</p>
+        <div class="faq-item" id="new-device">
+          <h3 class="faq-question"><a href="#new-device">What happens to my messages if I get a new device or reset my account?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>If you still have another device signed in, you can copy your history to the new one. Otherwise, you will lose your old messages, on purpose.</p>
+              <p>A new device starts empty unless you copy history to it from one of your other devices, which you approve there with your PIN; the messages travel sealed end to end and no key moves. Resetting your account wipes prior messages. We don't back up your history to the cloud, because a backup would be a target for attackers and subpoenas.</p>
+              <p>If you need a permanent archive of everything you've ever said, Pollis isn't the right tool.</p>
+            </div>
+            <div class="dev">
+              <p>A new device joining an MLS group gets keys for the current epoch only, so MLS gives it no history. The one backfill is device to device (#1735): a sibling device the user approves with the PIN sends its decrypted message rows in chunks sealed end to end through the Delivery Service; no MLS state or keys move. Identity reset wipes local message storage. There is no encrypted cloud backup (no Megolm-style key backup), and none is planned: no key escrow, smaller attack surface.</p>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div class="faq-item">
-        <div class="faq-question">Where do my files go when I attach something?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>Files are encrypted on your device before they're uploaded. The key to open a file travels inside the encrypted message that carries it, so only people who can read that message can open the file. The storage provider and Pollis hold only encrypted bytes and can't decrypt them. Each distinct file is stored once: if the same file is sent again, by you or anyone else, nothing new is uploaded and the new message points at the copy already stored. Deleting your message removes only your use of it; the stored copy is deleted once no message or Vault entry uses it. One consequence: someone who already has a particular file can tell whether that exact file is stored. Files in your Vault work the same way, with the key inside your Vault entry, which only your devices can read.</p>
-          </div>
-          <div class="dev">
-            <p>Convergent encryption with separated derivations. With <code>h</code> = SHA-256 of the plaintext, the file's AES-256-GCM key and base nonce are HKDF-SHA256 of <code>h</code> under their own labels (<code>pollis-file-key-v2</code>, <code>pollis-file-nonce-v2</code>), and the file is sealed in 4 MiB chunks. The object is stored in Cloudflare R2 as <code>media/v2-&lt;SHA-256 of the ciphertext&gt;.enc</code>, a name that yields nothing about <code>h</code> or the key; the presigned upload signs that digest as the body checksum and <code>If-None-Match: *</code>, so R2 stores only matching bytes, once. Before uploading, the client claims the object at the Delivery Service, which says whether it is stored and holds it until the sender's reference lands. <code>h</code> travels only inside the MLS-encrypted message (or the Vault entry); recipients fetch, check the bytes against the name, decrypt and check the digest. Objects are reference-counted per message and Vault entry across all accounts and deleted with their last reference. Files stored before this scheme (#1382: a random file id under a per-conversation key ring) keep opening as before. Trade-off: anyone holding a file can compute its object name and test whether it is stored. Source: <code>pollis-core/src/commands/shared_files.rs</code>, <code>r2.rs</code>.</p>
-          </div>
-        </div>
-      </div>
+      <section class="faq-group" id="verification" aria-labelledby="verification-title">
+        <h2 class="faq-group-title" id="verification-title">Verification</h2>
 
-      <div class="faq-item">
-        <div class="faq-question">Should I trust Pollis with my life?</div>
-        <div class="faq-answer">
-          <div class="plain">
-            <p>Pollis is in open preview. It has had two full adversarial security reviews, described on the <a href="assurance.html">assurance page</a>. If your physical safety depends on unbreakable communication, use a mature tool built for that threat model.</p>
-          </div>
-          <div class="dev">
-            <p>Open preview status. Pollis has had two full adversarial security reviews by teams of AI agents, summarised on the <a href="assurance.html">assurance page</a>. Protocol choices (MLS, keystore-backed identity, client-side encryption) target a Slack-style workspace threat model, not a nation-state adversary. For high-risk use, pick a tool built for that threat model.</p>
+        <div class="faq-item" id="key-change">
+          <h3 class="faq-question"><a href="#key-change">What happens if someone's cryptographic key changes?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Pollis warns you, on desktop and on mobile. A notice appears in your DM with that person so you can re-verify them another way, in person or by phone, by comparing safety numbers.</p>
+              <p>You verify a person once, and the green shield follows them across your account. A key change clears it everywhere until you verify them again. On desktop, a warning shield also appears next to their name in your DM list and in group member lists. On mobile, you compare and verify safety numbers from the notice or the conversation's info screen.</p>
+            </div>
+            <div class="dev">
+              <p>Signal-style 60-digit safety numbers derived from both parties' <code>account_id_pub</code> (SHA-512^5200, see <code>pollis-core/src/commands/safety.rs</code>). First-seen keys are pinned silently (TOFU) and surfaced on mismatch via a <code>KeyChanged</code> realtime event. Pinning runs on every DM ingest <em>and</em> on every group-reconcile commit (<code>batch_check_and_pin_account_keys</code>), so a server-side key swap is caught in any conversation type. Verification state lives in <code>contact_verification</code>, keyed by <code>peer_user_id</code> rather than per conversation, which is why the shield follows the contact; a key change clears <code>verified</code>. UI surfaces: desktop shows shields in the DM list and member lists and a <code>KeyChangeNoticeRow</code> in the DM timeline (persisted in the local <code>key_change_notice</code> table); mobile shows the same notice row in DMs, a verified shield in the DM header, and the safety number and verify action on the conversation's info screen.</p>
+            </div>
           </div>
         </div>
-      </div>
+
+        <div class="faq-item" id="tampering">
+          <h3 class="faq-question"><a href="#tampering">How do I know the app I downloaded hasn't been tampered with?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>For the desktop app, check it against our public log. Pollis publishes a fingerprint of every desktop release to a public, tamper-evident log. A small tool, <code>pollis-verify</code>, or the "verify this build" button on the app's security screen, confirms that the app you're running is one Pollis published. A tampered build given to one person would either appear in the public log permanently or be missing from it, and either is detectable.</p>
+              <p>On Linux, an automated rebuild from the public source after every release also confirms the released app matches byte for byte. On macOS and Windows, the log proves the app matches what Pollis published.</p>
+              <p>On phones, Apple and Google sign the store apps, the Android APK from our site is signed with a key whose fingerprint is published on <a href="android.html">pollis.com/android</a>, and the app updates Pollis sends over the air go into the same public log before they're released. The <a href="artifacts.html">artifacts page</a> shows every release and its proof.</p>
+            </div>
+            <div class="dev">
+              <p>Binary transparency (shipped). Each released artifact's hashes are appended to an append-only log at <code>verify.pollis.com/v1/binaries</code>, anchored to a single pinned log key (post-quantum ML-DSA-44, published on the <a href="artifacts.html">artifacts page</a>). <code>pollis-verify release https://verify.pollis.com &lt;tag&gt;</code> checks a build against the log, trusting only that key and any successor signed by the pinned offline root key (<code>/v1/key-set.json</code>).</p>
+              <p>Leaves for current releases record the build recipe in a <code>toolchain</code> field; the release workflow fails rather than record an unknown recipe.</p>
+              <p>Each release from then on also publishes a CycloneDX SBOM (<code>pollis-&lt;tag&gt;.cdx.json</code>) listing the Rust crates and JavaScript packages that ship in the app, taken from the release's lockfiles (build-time-only tools such as build scripts, proc-macros and dev dependencies are left out), with a build-recipe sidecar per platform. The SBOM is itself a provenance subject, so its digest is anchored in Sigstore's public log and a swapped SBOM would be detectable.</p>
+              <p>Also shipped:</p>
+              <ul>
+                <li>a post-release workflow that rebuilds the Linux AppImage from public source and fails on any hash mismatch with the log;</li>
+                <li>SLSA build provenance and keyless <code>cosign</code> signatures on desktop artifacts for all three platforms, anchored in Sigstore's Rekor log, so verification needs no Pollis-held key;</li>
+                <li>an in-app "verify this build" button on the security screen, which hashes the running binary and runs the same release check as the CLI.</li>
+              </ul>
+              <p>The rebuild covers the Linux AppImage, and it needs the published build recipe as well as the source, because a build-time value is baked in. Every release's verdict is recorded on the <a href="assurance.html">assurance page</a>. The in-app check proves log inclusion, and reports <code>pending</code> for the few minutes after a release until the log is republished with it.</p>
+              <p>Mobile: over-the-air JavaScript updates are logged in the binary transparency log before they go live (<code>mobile-ota-release.yml</code>). Store builds are signed by Apple and Google; the sideload APK's signing-certificate SHA-256 is pinned on <a href="android.html">the Android page</a>.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="faq-item" id="trust">
+          <h3 class="faq-question"><a href="#trust">Should I trust Pollis with my life?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Pollis is in open preview. It has had two full adversarial security reviews, described on the <a href="assurance.html">assurance page</a>. If your physical safety depends on unbreakable communication, use a mature tool built for that threat model.</p>
+            </div>
+            <div class="dev">
+              <p>Open preview status. Pollis has had two full adversarial security reviews by teams of AI agents, summarised on the <a href="assurance.html">assurance page</a>. Protocol choices (MLS, keystore-backed identity, client-side encryption) target a Slack-style workspace threat model, not a nation-state adversary. For high-risk use, pick a tool built for that threat model. The design properties that matter when weighing it against yours are listed in the <a href="https://github.com/pollis-app/pollis/blob/main/docs/security-whitepaper.md#13-design-properties" target="_blank" rel="noopener noreferrer">security whitepaper</a> (§13).</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="faq-group" id="using" aria-labelledby="using-title">
+        <h2 class="faq-group-title" id="using-title">Using Pollis</h2>
+
+        <div class="faq-item" id="groups">
+          <h3 class="faq-question"><a href="#groups">How do I create or join a group?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Anyone can create a group inside the app. To add someone, invite them by their Pollis username or send them an invite link; people can also ask to join, and an admin approves. Everyone needs a Pollis account. Direct messages start as a request the other person accepts, and can include more than two people.</p>
+            </div>
+            <div class="dev">
+              <p>Groups are created via the <code>create_group</code> backend command; members are added by username via <code>send_group_invite</code>, by invite link (<code>create_group_invite_link</code> / <code>redeem_group_invite_link</code>), or by an approved join request (<code>request_group_access</code> / <code>approve_join_request</code>). Adding someone generates an MLS Welcome that seeds their device into the group ratchet at the current epoch. Each DM is its own MLS group: one per pair for 1:1, with 3+ member DMs supported (<code>create_dm_channel</code> with several <code>member_ids</code>), gated by <code>accept_dm_request</code>.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="faq-item" id="bots">
+          <h3 class="faq-question"><a href="#bots">Can a group have bots, like alerts from our monitoring?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Yes. A bot is a member of one group that runs on a machine one of the group's admins controls, never on Pollis's servers. It posts alerts from your monitoring or scripts into a channel, and carries a Bot badge. No developer and no Pollis server holds its keys. See <a href="bots.html">Bots</a>.</p>
+            </div>
+            <div class="dev">
+              <p>A bot is its own user (<code>kind = bot</code>), a full MLS member of exactly one group; its hosts are its devices, each running <code>pollis-bot</code>. The bot's keys are generated on the host and reach a further host only wrapped by an existing host, after it verifies an admin's signed approval. Alerts arrive on a local webhook (<code>POST /hooks/&lt;installation id&gt;</code>, bearer secret or HMAC). See <a href="bots.html#build">Build an App</a>.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="faq-item" id="server-down">
+          <h3 class="faq-question"><a href="#server-down">What happens if the server goes down?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>You can't send or receive messages until it's back. Unlocking the app and on-device search work offline; the conversation list and message pages load from the server. An outage doesn't affect privacy.</p>
+            </div>
+            <div class="dev">
+              <p>The server is required for message delivery, MLS commit routing, and R2 uploads. Unlock and on-device search work offline against the local encrypted store, but the group list and message pages call the Delivery Service before reading locally (<code>ds_reads::bootstrap</code>, <code>catch_up</code>), so they fail during an outage instead of falling back to local data. Because the server can't decrypt, downtime has no confidentiality impact.</p>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
 
