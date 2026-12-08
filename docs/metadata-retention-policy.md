@@ -11,7 +11,7 @@ document, then `website/retention.html`, in that order, and deploy the site (`we
 manual by design) — a public page that outlives the behaviour it describes is the defect this document
 exists to prevent.
 **Scope:** what the *first-party services* retain — Turso (the Delivery Service database), Cloudflare R2,
-LiveKit, the Expo/APNs/FCM push path, the relay overlay, and the public transparency ledger. Message
+LiveKit, the Expo/APNs/FCM push path, the relay overlay, the Discord relay (§7.1), and the public transparency ledger. Message
 *content* is out of scope: it is end-to-end encrypted under MLS and no first-party service can read it.
 
 This document is written from the code, not from intent. Every retention claim below cites the
@@ -278,6 +278,9 @@ either, operators included.** IPs are used for rate limiting only, and only as k
   `logpush: false`; `pollis-delivery/worker-tests/updates-no-client-ip.test.ts` fails the build
   otherwise. It keeps no per-client state at all — the `ota/` prefix of the release bucket holds
   only the published updates.
+- **Discord relay (#1180).** `pollis-discord-relay` reads no client address and exactly one request
+  header (`Authorization`); it logs nothing, and Workers Logs, Logpush and tail consumers are off in
+  both configs (`pollis-discord-relay/worker-tests/no-client-ip.test.ts`). See §7.1.
 - **LiveKit (calls).** The media server must see the client IP to route media; it keeps no logs of it:
   nginx access and error logs are off, the PROXY-protocol hop that carried the client address to nginx is
   gone, LiveKit logs at `warn`, and both containers run with docker `logging: driver: none`
@@ -458,6 +461,30 @@ does not carry the sender (`docs/metadata-minimization-design.md` v2).
 
 A pseudonym is stable within a room for the lifetime of the signing secret, so the SFU sees which
 pseudonyms share a call, without being able to name them.
+
+### 7.1 The Discord relay (#1180)
+
+`pollis-discord-relay` (a Cloudflare Worker with Durable Objects, `discord-relay.pollis.com`) passes a
+linked Discord server's messages, edits and deletes to the group's Discord bridge App. It holds the
+Discord application's credentials, never Pollis content or a Pollis key, and has no Turso, R2 or KV
+binding. What it stores, and for how long, is enforced by Durable Object alarms
+(`pollis-discord-relay/worker/installation.ts`, `PENDING_TTL_MS`, `UNCONFIGURED_TTL_MS`, `IDLE_TTL_MS`,
+`EVENT_TTL_MS`, `EVENT_CAP`; `worker-tests/retention.test.ts`):
+
+| Data | Retention |
+|---|---|
+| Installation: a SHA-256 of its secret, creation and last-pull times | Until no pull for **30 days**; then every link is unlinked (the bot leaves the Discord server) and the installation is deleted |
+| A pending link (Discord authorization not finished; its PKCE challenge) | **15 minutes** |
+| A linked server with no channels chosen | **24 hours**; then unlinked and the bot leaves |
+| A configured link: Discord server id and name, chosen channels and their Pollis channel ids, the backfill choice; the `Guild` binding | Until the admin unlinks it, or the installation's 30-day idle limit |
+| Discord edits (with their new text) and deletes not yet acknowledged by the bridge | Until acknowledged; at most **7 days** and **1,000** per installation, oldest dropped first; deleted with their link |
+| Discord rate-limit buckets; the Gateway session id, resume URL and sequence number | In memory / overwritten; no history |
+
+Never stored: Discord message content other than a pending edit's new text, attachments or their URLs,
+member lists, user OAuth tokens, client IPs, request headers. Messages are read from Discord when the
+bridge pulls and passed straight through. The relay belongs to the group's bridge, not to an account:
+deleting an account does not touch it. It goes when an admin unlinks the server, or by the 30-day idle
+limit once the bridge stops pulling.
 
 ---
 

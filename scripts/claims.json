@@ -16469,10 +16469,10 @@
       "id": "site-retention-01",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "What we keep",
-        "quote": "Pollis's servers store no message text."
+        "heading": "What we never have",
+        "quote": "Your messages, files or calls in readable form."
       },
-      "claim": "Pollis's servers store no message text. They hold",
+      "claim": "Servers hold only ciphertext of messages, files and call media; no first-party service can read content.",
       "kind": "security",
       "anchors": [
         "pollis-delivery/src/messages.rs",
@@ -16483,117 +16483,147 @@
         "pollis-core/src/db/local.rs:68"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-retention-02",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "Undelivered messages: bounded by devices, not by time",
-        "quote": "An encrypted envelope stays on the server until every current member device of the conversation has reported collecting it"
+        "heading": "What we never have",
+        "quote": "Your key backup is locked with a Secret Key only you hold."
       },
-      "claim": "Envelopes are deleted once every current (non-revoked) member device's watermark passes them; no age limit.",
-      "kind": "behaviour",
+      "claim": "The server's only copy of the account key is wrapped under the Secret Key, which Pollis shows once and never stores.",
+      "kind": "security",
       "anchors": [
-        "pollis-delivery/src/messages.rs"
+        "pollis-delivery/src/teardown.rs",
+        "pollis-schema/migrations/000000_baseline.sql"
       ],
       "evidence": [
-        "pollis-delivery/src/messages.rs:40",
-        "pollis-delivery/src/messages.rs:95"
+        "pollis-schema/migrations/000000_baseline.sql:1",
+        "pollis-delivery/src/teardown.rs:342"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-retention-03",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "Undelivered messages: bounded by devices, not by time",
-        "quote": "A member device that has not checked in for twelve months stops holding envelopes back for itself."
+        "heading": "What we never have",
+        "quote": "No Pollis server, log or database stores it."
       },
-      "claim": "A device silent for 12 months stops pinning retention, reversibly.",
-      "kind": "number",
+      "claim": "No first-party service (DS, Worker, relay, Discord relay, LiveKit, OTA) stores or logs client IPs.",
+      "kind": "security",
       "anchors": [
-        "pollis-delivery/src/messages.rs",
-        "pollis-delivery/wrangler.prod.jsonc"
+        "pollis-delivery/src/ratelimit.rs",
+        "pollis-delivery/worker/index.ts",
+        "pollis-relay/src/ratelimit.rs",
+        "livekit/docker-compose.yml",
+        "livekit/livekit.yml",
+        "pollis-discord-relay/worker/index.ts",
+        "pollis-discord-relay/worker-tests/no-client-ip.test.ts"
       ],
       "evidence": [
-        "pollis-delivery/src/messages.rs:44",
-        "pollis-delivery/wrangler.prod.jsonc:43"
+        "pollis-delivery/src/ratelimit.rs:10",
+        "pollis-delivery/worker/index.ts:187",
+        "pollis-relay/src/ratelimit.rs:14",
+        "livekit/docker-compose.yml:84",
+        "livekit/livekit.yml:7",
+        "pollis-discord-relay/worker/index.ts:4"
       ],
-      "fact": "watermark-stale-months",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-retention-04",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "Undelivered messages: bounded by devices, not by time",
-        "quote": "This is one of the three kinds of message loss Pollis accepts."
+        "heading": "What we never have",
+        "quote": "A copy of your message history. There are no backups."
       },
-      "claim": "Pollis accepts three kinds of message loss.",
-      "kind": "number",
+      "claim": "No server-side backup of message history exists.",
+      "kind": "security",
       "anchors": [
         "pollis-delivery/src/messages.rs"
       ],
       "evidence": [
-        "pollis-delivery/src/messages.rs:44"
+        "pollis-delivery/src/messages.rs:40"
       ],
-      "fact": "accepted-loss-count",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-retention-05",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "Everything else, and how long it lasts",
-        "quote": "Removed immediately if you delete the message."
+        "heading": "What we never have",
+        "quote": "A record of who you called, or for how long."
       },
-      "claim": "Deleting a message deletes its envelope at once.",
+      "claim": "No call record, participant list or duration is written to any first-party database.",
       "kind": "behaviour",
       "anchors": [
-        "pollis-delivery/src/messages.rs"
+        "pollis-core/src/commands/livekit/realtime.rs",
+        "livekit/docker-compose.yml"
       ],
       "evidence": [
-        "pollis-delivery/src/messages.rs:936",
-        "pollis-delivery/src/messages.rs:971"
+        "livekit/docker-compose.yml:84"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-retention-06",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "Everything else, and how long it lasts",
-        "quote": "Life of the account; removed when the account is deleted"
+        "heading": "What we have, and for how long",
+        "quote": "Until every device has them, or you delete them"
       },
-      "claim": "Reactions, accounts, memberships and blocks last for the life of the account and go with it.",
+      "claim": "Envelopes are kept until every current live member device has collected them, or removed on user delete.",
       "kind": "behaviour",
       "anchors": [
-        "pollis-delivery/src/teardown.rs"
+        "pollis-delivery/src/messages.rs"
       ],
       "evidence": [
-        "pollis-delivery/src/teardown.rs:213",
-        "pollis-delivery/src/teardown.rs:219"
+        "pollis-delivery/src/messages.rs:40",
+        "pollis-delivery/src/messages.rs:95",
+        "pollis-delivery/src/messages.rs:936",
+        "pollis-delivery/src/messages.rs:971"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-retention-07",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "Everything else, and how long it lasts",
-        "quote": "90 days. Long enough to investigate something noticed late"
+        "heading": "What we have, and for how long",
+        "quote": "While any message or Vault entry uses them"
+      },
+      "claim": "Attachments are reference-counted: kept while any message or Vault entry references them.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-delivery/src/messages.rs"
+      ],
+      "evidence": [
+        "pollis-delivery/src/messages.rs:1027",
+        "pollis-delivery/src/messages.rs:1578"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-retention-08",
+      "doc": "website/retention.html",
+      "locator": {
+        "heading": "What we have, and for how long",
+        "quote": "So you can review your account 90 days"
       },
       "claim": "Security events are kept 90 days.",
       "kind": "number",
@@ -16605,17 +16635,17 @@
       ],
       "fact": "security-event-retention-days",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
-      "id": "site-retention-08",
+      "id": "site-retention-09",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "Everything else, and how long it lasts",
-        "quote": "180 days since the device last refreshed, or until the device is removed or the account is deleted."
+        "heading": "What we have, and for how long",
+        "quote": "Up to 180 days after the app last ran on that device"
       },
-      "claim": "Push tokens are reaped after 180 days without refresh, or deleted with their device or account.",
+      "claim": "Push tokens are reaped 180 days after the last refresh; apps re-register on launch.",
       "kind": "number",
       "anchors": [
         "pollis-delivery/src/messages.rs",
@@ -16627,76 +16657,78 @@
       ],
       "fact": "push-token-retention-days",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-retention-09",
-      "doc": "website/retention.html",
-      "locator": {
-        "heading": "Everything else, and how long it lasts",
-        "quote": "Kept. They stop undelivered mail being collected early, so aging them out would risk deleting messages."
-      },
-      "claim": "Delivery cursors are not aged out; removed with the device or account.",
-      "kind": "behaviour",
-      "anchors": [
-        "pollis-delivery/src/messages.rs",
-        "pollis-delivery/src/account.rs"
-      ],
-      "evidence": [
-        "pollis-delivery/src/messages.rs:1315",
-        "pollis-delivery/src/account.rs:536"
-      ],
-      "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-retention-10",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "Everything else, and how long it lasts",
-        "quote": "Reference-counted: an encrypted file stays while any message still refers to it."
+        "heading": "What we have, and for how long",
+        "quote": "Which messages or webhooks a bot handled: 7 days"
       },
-      "claim": "Attachments are reference-counted with no timer: a file stays while any message refers to it.",
-      "kind": "behaviour",
+      "claim": "Bot trigger claims are swept after 7 days.",
+      "kind": "number",
       "anchors": [
-        "pollis-delivery/src/messages.rs"
+        "pollis-delivery/src/bots.rs"
       ],
       "evidence": [
-        "pollis-delivery/src/messages.rs:1027",
-        "pollis-delivery/src/messages.rs:1578"
+        "pollis-delivery/src/bots.rs:61",
+        "pollis-delivery/src/bots.rs:1505"
       ],
+      "fact": "bot-trigger-claim-retention-days",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-retention-11",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "Everything else, and how long it lasts",
-        "quote": "Pruned to what the slowest member still needs, with a per-conversation cap"
+        "heading": "What we have, and for how long",
+        "quote": "Until unlinked, or 30 days unused."
       },
-      "claim": "Commit history is pruned to the slowest member with a hard per-conversation cap.",
-      "kind": "behaviour",
+      "claim": "A Discord relay installation with no pull for 30 days is unlinked everywhere and deleted.",
+      "kind": "number",
       "anchors": [
-        "pollis-delivery/src/commit.rs"
+        "pollis-discord-relay/worker/installation.ts"
       ],
       "evidence": [
-        "pollis-delivery/src/commit.rs:426",
-        "pollis-delivery/src/commit.rs:429"
+        "pollis-discord-relay/worker/installation.ts:29",
+        "pollis-discord-relay/worker/installation.ts:700"
       ],
+      "fact": "discord-relay-idle-days",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-retention-12",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "Everything else, and how long it lasts",
-        "quote": "Never deleted. It lets your contacts prove your key did not change behind their back"
+        "heading": "What we have, and for how long",
+        "quote": "Pending edits and deletions: 7 days"
+      },
+      "claim": "Unacknowledged Discord edits/deletes are dropped after 7 days.",
+      "kind": "number",
+      "anchors": [
+        "pollis-discord-relay/worker/installation.ts"
+      ],
+      "evidence": [
+        "pollis-discord-relay/worker/installation.ts:30",
+        "pollis-discord-relay/worker/installation.ts:717"
+      ],
+      "fact": "discord-relay-event-days",
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-retention-13",
+      "doc": "website/retention.html",
+      "locator": {
+        "heading": "What we have, and for how long",
+        "quote": "It lets your contacts prove your key was never swapped"
       },
       "claim": "Identity-key history (account_key_log) is never deleted.",
       "kind": "behaviour",
@@ -16707,142 +16739,39 @@
         "pollis-delivery/src/teardown.rs:96"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-retention-13",
-      "doc": "website/retention.html",
-      "locator": {
-        "heading": "Everything else, and how long it lasts",
-        "quote": "Encrypted, capped at 500 MiB, least recently used evicted first"
-      },
-      "claim": "The on-device media cache is encrypted, capped at 500 MiB, LRU.",
-      "kind": "number",
-      "anchors": [
-        "pollis-core/src/commands/r2.rs"
-      ],
-      "evidence": [
-        "pollis-core/src/commands/r2.rs:13"
-      ],
-      "fact": "media-cache-cap-mib",
-      "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-retention-14",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "IP addresses",
-        "quote": "No client IP address is written to any database, log or table."
+        "heading": "What we have, and for how long",
+        "quote": "A device unused for more than 12 months may miss messages"
       },
-      "claim": "IPs are used only for rate limiting, as a keyed hash with a random per-process key.",
-      "kind": "security",
+      "claim": "A device silent past 12 months stops pinning envelope retention.",
+      "kind": "number",
       "anchors": [
-        "pollis-delivery/src/ratelimit.rs",
-        "pollis-delivery/worker/index.ts"
+        "pollis-delivery/src/messages.rs",
+        "pollis-delivery/wrangler.prod.jsonc"
       ],
       "evidence": [
-        "pollis-delivery/src/ratelimit.rs:10",
-        "pollis-delivery/worker/index.ts:187"
+        "pollis-delivery/src/messages.rs:44",
+        "pollis-delivery/wrangler.prod.jsonc:43"
       ],
+      "fact": "watermark-stale-months",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
       "id": "site-retention-15",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "IP addresses",
-        "quote": "Our edge strips your IP before the request reaches our servers, which receive only that hash."
+        "heading": "What deleting your account does",
+        "quote": "any group or DM you were the last member of."
       },
-      "claim": "The Worker strips client-IP headers and forwards only an HMAC bucket.",
-      "kind": "security",
-      "anchors": [
-        "pollis-delivery/worker/index.ts"
-      ],
-      "evidence": [
-        "pollis-delivery/worker/index.ts:81",
-        "pollis-delivery/worker/index.ts:91"
-      ],
-      "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-retention-16",
-      "doc": "website/retention.html",
-      "locator": {
-        "heading": "IP addresses",
-        "quote": "the relay keys its limits on a hash, and the call server keeps no logs."
-      },
-      "claim": "The relay rate-limits on an IP HMAC; the LiveKit server discards logs.",
-      "kind": "security",
-      "anchors": [
-        "pollis-relay/src/ratelimit.rs",
-        "livekit/docker-compose.yml",
-        "livekit/livekit.yml"
-      ],
-      "evidence": [
-        "pollis-relay/src/ratelimit.rs:14",
-        "livekit/docker-compose.yml:84",
-        "livekit/livekit.yml:7"
-      ],
-      "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-retention-17",
-      "doc": "website/retention.html",
-      "locator": {
-        "heading": "IP addresses",
-        "quote": "any IP-shaped text in one is removed before it is stored."
-      },
-      "claim": "Device names have IP-shaped text redacted before storage.",
-      "kind": "security",
-      "anchors": [
-        "pollis-delivery/src/bootstrap.rs",
-        "pollis-delivery/src/links.rs"
-      ],
-      "evidence": [
-        "pollis-delivery/src/bootstrap.rs:171",
-        "pollis-delivery/src/links.rs:390"
-      ],
-      "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-retention-18",
-      "doc": "website/retention.html",
-      "locator": {
-        "heading": "IP addresses",
-        "quote": "relay overlay hides your IP from our own services and is off unless you turn it on."
-      },
-      "claim": "The relay overlay is off by default.",
-      "kind": "behaviour",
-      "anchors": [
-        "pollis-relay/src/policy.rs"
-      ],
-      "evidence": [
-        "pollis-relay/src/policy.rs:24",
-        "pollis-relay/src/policy.rs:46"
-      ],
-      "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-retention-19",
-      "doc": "website/retention.html",
-      "locator": {
-        "heading": "What deleting your account removes",
-        "quote": "Each table is deleted from explicitly, in one transaction, rather than left to database cascades."
-      },
-      "claim": "Account deletion explicitly deletes every user row in one transaction.",
+      "claim": "Account deletion tears down conversations where the account was the last member.",
       "kind": "behaviour",
       "anchors": [
         "pollis-delivery/src/account.rs",
@@ -16853,58 +16782,37 @@
         "pollis-delivery/src/account.rs:796"
       ],
       "status": "verified",
-      "note": "Main-DB rows are one transaction; commit-log-DB rows are purged right after the commit (account.rs:753).",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
-      "id": "site-retention-20",
+      "id": "site-retention-16",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "What deleting your account removes",
-        "quote": "if you were its last admin, someone else is promoted."
+        "heading": "What deleting your account does",
+        "quote": "It is permanent so nobody, including us, can rewrite history."
       },
-      "claim": "Account deletion tears down conversations you were the last member of and promotes a successor admin.",
+      "claim": "Transparency-log entries are append-only and survive account deletion.",
       "kind": "behaviour",
       "anchors": [
-        "pollis-delivery/src/account.rs"
+        "verifiable-log-builder/src/commit_log.rs",
+        "pollis-delivery/src/teardown.rs"
       ],
       "evidence": [
-        "pollis-delivery/src/account.rs:743",
-        "pollis-delivery/src/account.rs:796"
+        "pollis-delivery/src/teardown.rs:120"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
-      "id": "site-retention-21",
+      "id": "site-retention-17",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "What deleting your account removes",
-        "quote": "conversation and sender identifiers in the commit log are rotating pseudonyms"
+        "heading": "What deleting your account does",
+        "quote": "Encrypted history in conversations that continue without you, with your name removed."
       },
-      "claim": "The published commit log uses windowed pseudonyms for conversation and sender.",
-      "kind": "security",
-      "anchors": [
-        "verifiable-log-builder/src/commit_log.rs"
-      ],
-      "evidence": [
-        "verifiable-log-builder/src/commit_log.rs:44",
-        "verifiable-log-builder/src/commit_log.rs:53"
-      ],
-      "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-retention-22",
-      "doc": "website/retention.html",
-      "locator": {
-        "heading": "What deleting your account removes",
-        "quote": "Those entries last at most as long as the conversation (older ones are pruned once members have caught up) and are deleted with it."
-      },
-      "claim": "Those entries last at most as long as the conversation (older ones are pruned once members have caught up) and are deleted with it.",
+      "claim": "Commit-log rows of surviving conversations stay with the account's ids blanked.",
       "kind": "behaviour",
       "anchors": [
         "pollis-delivery/src/commit.rs",
@@ -16912,39 +16820,42 @@
       ],
       "evidence": [
         "pollis-delivery/src/commit.rs:429",
-        "pollis-delivery/src/teardown.rs:105"
+        "pollis-delivery/src/teardown.rs:105",
+        "pollis-delivery/src/teardown.rs:136"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
-      "id": "site-retention-23",
+      "id": "site-retention-18",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "What deleting your account removes",
-        "quote": "They are in recipients' local encrypted databases, which we cannot reach."
+        "heading": "On your own devices",
+        "quote": "Messages and downloaded media live encrypted on your device."
       },
-      "claim": "Delivered messages live in recipients' encrypted local DBs; there is no history backup.",
+      "claim": "The local DB is SQLCipher and the media cache is encrypted.",
       "kind": "security",
       "anchors": [
-        "pollis-core/src/db/local.rs"
+        "pollis-core/src/db/local.rs",
+        "pollis-core/src/commands/r2.rs"
       ],
       "evidence": [
-        "pollis-core/src/db/local.rs:68"
+        "pollis-core/src/db/local.rs:68",
+        "pollis-core/src/commands/r2.rs:13"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
-      "id": "site-retention-24",
+      "id": "site-retention-19",
       "doc": "website/retention.html",
       "locator": {
-        "heading": "Everything else, and how long it lasts",
-        "quote": "The setting is per device and affects no one else"
+        "heading": "On your own devices",
+        "quote": "You choose how long each device keeps messages: everything, 1 year, 90 days or 30 days."
       },
-      "claim": "Local message retention (forever, 1 year, 90 or 30 days) is a per-device setting that deletes only that device's copies.",
+      "claim": "Local message retention (forever, 1 year, 90 or 30 days) is a per-device setting.",
       "kind": "behaviour",
       "anchors": [
         "pollis-core/src/db/local.rs",
@@ -16956,7 +16867,7 @@
         "pollis-core/src/db/local.rs:970"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -21498,6 +21409,49 @@
       ],
       "status": "verified",
       "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "also_rendered_in": []
+    },
+    {
+      "id": "policy-retention-25",
+      "doc": "docs/metadata-retention-policy.md",
+      "locator": {
+        "heading": "7.1 The Discord relay (#1180)",
+        "quote": "Never stored: Discord message content other than a pending edit's new text, attachments or their URLs, member lists, user OAuth tokens, client IPs, request headers."
+      },
+      "claim": "The Discord relay stores no Discord content beyond pending edits, no attachments, member lists, OAuth tokens, client IPs or headers.",
+      "kind": "security",
+      "anchors": [
+        "pollis-discord-relay/worker/installation.ts",
+        "pollis-discord-relay/worker/index.ts",
+        "pollis-discord-relay/worker-tests/no-client-ip.test.ts"
+      ],
+      "evidence": [
+        "pollis-discord-relay/worker/installation.ts:606",
+        "pollis-discord-relay/worker/index.ts:4"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "policy-retention-26",
+      "doc": "docs/metadata-retention-policy.md",
+      "locator": {
+        "heading": "7.1 The Discord relay (#1180)",
+        "quote": "Until no pull for 30 days; then every link is unlinked (the bot leaves the Discord server) and the installation is deleted"
+      },
+      "claim": "A Discord relay installation idle for 30 days is unlinked and deleted.",
+      "kind": "number",
+      "anchors": [
+        "pollis-discord-relay/worker/installation.ts"
+      ],
+      "evidence": [
+        "pollis-discord-relay/worker/installation.ts:29",
+        "pollis-discord-relay/worker/installation.ts:700"
+      ],
+      "fact": "discord-relay-idle-days",
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
