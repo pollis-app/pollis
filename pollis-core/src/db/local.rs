@@ -40,9 +40,10 @@ pub fn apply_local_schema(conn: &Connection) -> Result<()> {
 
 /// The message indexes the read paths are built around (#2171, #2172), in build order.
 ///
-/// - `idx_message_conversation_order`: the message list's order (`sent_at, id`) plus `sender_id`
-///   and `deleted_at`, so unread counts, the newest message per conversation and page reads are
-///   answered from the index alone. Every SQLCipher table lookup is a page decrypt; the narrower
+/// - `idx_message_conversation_order_v2`: the message list's order (`sent_at, id`) plus
+///   `sender_id`, `deleted_at` and `origin_source_id`, so unread counts (which skip messages from
+///   another platform, #2429), the newest message per conversation and page reads are answered
+///   from the index alone. Every SQLCipher table lookup is a page decrypt; the narrower
 ///   index it replaces made the unread count read every stored message.
 /// - `idx_message_conversation_thread`: thread replies only, with every column
 ///   `list_thread_summaries` reads.
@@ -54,9 +55,9 @@ pub fn apply_local_schema(conn: &Connection) -> Result<()> {
 /// Correctness never depends on them, only speed.
 pub(crate) const MESSAGE_INDEXES: [(&str, &str); 3] = [
     (
-        "idx_message_conversation_order",
-        "CREATE INDEX IF NOT EXISTS idx_message_conversation_order
-             ON message(conversation_id, sent_at, id, sender_id, deleted_at)",
+        "idx_message_conversation_order_v2",
+        "CREATE INDEX IF NOT EXISTS idx_message_conversation_order_v2
+             ON message(conversation_id, sent_at, id, sender_id, deleted_at, origin_source_id)",
     ),
     (
         "idx_message_conversation_thread",
@@ -76,14 +77,20 @@ pub(crate) const MESSAGE_INDEXES: [(&str, &str); 3] = [
 /// exists; an older build that opens the file recreates it and reads the same results.
 pub(crate) const RETIRED_MESSAGE_INDEX: &str = "idx_message_conversation";
 
-/// Create [`MESSAGE_INDEXES`], then drop [`RETIRED_MESSAGE_INDEX`]: separate statements, the
+/// Every index [`MESSAGE_INDEXES`] replaces: the conversation index, and the order index before
+/// it carried `origin_source_id` (#2429). Dropped the same way, once the set exists.
+pub(crate) const RETIRED_MESSAGE_INDEXES: [&str; 2] = [RETIRED_MESSAGE_INDEX, "idx_message_conversation_order"];
+
+/// Create [`MESSAGE_INDEXES`], then drop [`RETIRED_MESSAGE_INDEXES`]: separate statements, the
 /// drop last, so a failure or a kill at any point leaves a usable index set (the old one is
 /// kept until its replacement exists). No lock: callers decide that.
 pub(crate) fn apply_message_indexes(conn: &Connection) -> Result<()> {
     for (_, create) in MESSAGE_INDEXES {
         conn.execute_batch(create)?;
     }
-    conn.execute_batch(&format!("DROP INDEX IF EXISTS {RETIRED_MESSAGE_INDEX}"))?;
+    for retired in RETIRED_MESSAGE_INDEXES {
+        conn.execute_batch(&format!("DROP INDEX IF EXISTS {retired}"))?;
+    }
     Ok(())
 }
 
@@ -94,7 +101,7 @@ fn message_indexes_current(conn: &Connection) -> Result<bool> {
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<std::result::Result<_, _>>()?;
     Ok(MESSAGE_INDEXES.iter().all(|(name, _)| names.iter().any(|n| n == name))
-        && !names.iter().any(|n| n == RETIRED_MESSAGE_INDEX))
+        && !names.iter().any(|n| RETIRED_MESSAGE_INDEXES.contains(&n.as_str())))
 }
 
 #[cfg(test)]
@@ -1125,6 +1132,8 @@ pub(crate) fn kv_get(conn: &Connection, key: &str) -> Result<Option<String>> {
 }
 
 /// Write one `kv` value, replacing any earlier one.
+// Only the Slack history import writes here; a build without `import` has no caller.
+#[cfg_attr(not(feature = "import"), allow(dead_code))]
 pub(crate) fn kv_set(conn: &Connection, key: &str, value: &str) -> Result<()> {
     conn.execute(
         "INSERT OR REPLACE INTO kv (key, value) VALUES (?1, ?2)",
@@ -1229,7 +1238,39 @@ pub(crate) fn explicit_data_dir() -> Option<std::path::PathBuf> {
     }
 }
 
+/// The data dir of the server this install talks to (#2399): [`base_dirs_path`] for Pollis cloud,
+/// `<base>/servers/<slug>` once [`set_server_slug`] has named a self-hosted one. Every
+/// per-install file (accounts, databases, keystore file, logs) lives under it, so a self-hosted
+/// server's data never mixes with the cloud's and the cloud's paths never change.
 pub fn dirs_path() -> std::path::PathBuf {
+    let base = base_dirs_path();
+    match SERVER_SLUG.read().expect("server-slug lock").as_deref() {
+        Some(slug) => base.join(SERVERS_DIR).join(slug),
+        None => base,
+    }
+}
+
+/// Where self-hosted servers' data dirs live, under [`base_dirs_path`].
+pub const SERVERS_DIR: &str = "servers";
+
+/// The self-hosted server this process talks to (#2399), as a directory-safe slug; `None` is
+/// Pollis cloud. Set once at startup by [`crate::server::activate`], before any path is read.
+static SERVER_SLUG: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+/// Move every data-dir-derived path, and the keystore namespace, to a self-hosted server's own.
+/// Only [`crate::server`] calls it, with a slug from [`crate::server::ServerUrl::slug`].
+pub(crate) fn set_server_slug(slug: Option<String>) {
+    *SERVER_SLUG.write().expect("server-slug lock") = slug;
+}
+
+/// The active self-hosted server's slug, `None` for Pollis cloud.
+pub(crate) fn server_slug() -> Option<String> {
+    SERVER_SLUG.read().expect("server-slug lock").clone()
+}
+
+/// The install's own data dir, whichever server it talks to: where `server.json` lives, and the
+/// Pollis cloud data dir. Everything else should use [`dirs_path`].
+pub fn base_dirs_path() -> std::path::PathBuf {
     if let Some(dir) = explicit_data_dir() {
         return dir;
     }
@@ -2846,7 +2887,9 @@ mod message_index_tests {
     }
 
     fn assert_upgraded(db: &LocalDb) {
-        assert!(!has(db, RETIRED_MESSAGE_INDEX), "{:?}", names(db));
+        for retired in RETIRED_MESSAGE_INDEXES {
+            assert!(!has(db, retired), "{retired} kept: {:?}", names(db));
+        }
         for (name, _) in MESSAGE_INDEXES {
             assert!(has(db, name), "{name} missing: {:?}", names(db));
         }
@@ -2938,6 +2981,26 @@ mod message_index_tests {
             let db = LocalDb::open_for_user_in(dir.path(), USER, KEY).unwrap();
             assert_upgraded(&db);
         }
+    }
+
+    /// A database the previous build upgraded (#2171's order index, without `origin_source_id`)
+    /// gets the #2429 order index on the next open, and the old one is dropped after it.
+    #[test]
+    fn the_order_index_without_the_origin_column_is_replaced() {
+        let _serial = GATE_TESTS.blocking_lock();
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let db = LocalDb::open_for_user_in(dir.path(), USER, KEY).unwrap();
+            let conn = db.conn();
+            conn.execute_batch("DROP INDEX IF EXISTS idx_message_conversation_order_v2").unwrap();
+            conn.execute_batch(
+                "CREATE INDEX idx_message_conversation_order
+                     ON message(conversation_id, sent_at, id, sender_id, deleted_at)",
+            )
+            .unwrap();
+        }
+        let db = LocalDb::open_for_user_in(dir.path(), USER, KEY).unwrap();
+        assert_upgraded(&db);
     }
 
     /// Killed after a CREATE and before the DROP (or between the two CREATEs): the old index is

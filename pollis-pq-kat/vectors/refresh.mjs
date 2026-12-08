@@ -8,7 +8,7 @@
  * its SHA-256 matches the one recorded here, keeps the subset `pollis-pq-kat`
  * runs (ML-DSA-44 / ML-KEM-768 / X25519 / X-Wing only; each entry's `subset`
  * says what), writes it under this directory and rewrites `sources.json`: per
- * file, where it came from, under which licence, and the SHA-256 of both the
+ * file, where it came from, under which license, and the SHA-256 of both the
  * upstream file and the vendored one. `tests/integrity.rs` checks the vendored
  * files against `sources.json`, so a hand edit is caught.
  *
@@ -28,17 +28,17 @@ const ACVP = "c719d09ba78c58c8a2083f0967c23fafb2e088bc";
 const WYCHEPROOF = "c0cfeee0654850a5f407628a00381e6e685227cd";
 const XWING = "984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd";
 
-const ACVP_LICENCE = {
+const ACVP_LICENSE = {
   spdx: "NIST-PD",
   note: "NIST ACVP-Server (usnistgov/ACVP-Server): a work of the US Government, not subject to copyright in the US (17 U.S.C. 105).",
 };
-const WYCHEPROOF_LICENCE = {
+const WYCHEPROOF_LICENSE = {
   spdx: "Apache-2.0",
   note: "Project Wycheproof (C2SP/wycheproof), Copyright Google LLC and the Wycheproof authors.",
 };
-const XWING_LICENCE = {
+const XWING_LICENSE = {
   spdx: "BSD-3-Clause",
-  note: "Test vectors of draft-connolly-cfrg-xwing-kem (dconnolly/draft-connolly-cfrg-xwing-kem): IETF Trust Legal Provisions, which license code components under the Revised BSD licence.",
+  note: "Test vectors of draft-connolly-cfrg-xwing-kem (dconnolly/draft-connolly-cfrg-xwing-kem): IETF Trust Legal Provisions, which license code components under the Revised BSD license.",
 };
 
 const acvpUrl = (dir) =>
@@ -56,7 +56,7 @@ const SOURCES = [
     file: "acvp/ML-DSA-keyGen-FIPS204.json",
     url: acvpUrl("ML-DSA-keyGen-FIPS204"),
     upstream_sha256: "d4f2771fcb883f8cb77503b6e10416b0e2d4f7c20f5cd4998fa387a3b8ac9c8c",
-    licence: ACVP_LICENCE,
+    license: ACVP_LICENSE,
     subset: "ML-DSA-44 group, first 10 tests",
     groups: (g) => g.parameterSet === "ML-DSA-44",
     tests: first(10),
@@ -65,7 +65,7 @@ const SOURCES = [
     file: "acvp/ML-DSA-sigGen-FIPS204.json",
     url: acvpUrl("ML-DSA-sigGen-FIPS204"),
     upstream_sha256: "ba88872cab864233a00a440bd8702fc6592ab28c46f556d608c82e36a6b0d3b6",
-    licence: ACVP_LICENCE,
+    license: ACVP_LICENSE,
     subset: "ML-DSA-44 pure (not HashML-DSA) groups: external, internal, external-mu; deterministic and hedged; first 5 tests each",
     groups: (g) => g.parameterSet === "ML-DSA-44" && g.preHash !== "preHash",
     tests: first(5),
@@ -74,7 +74,7 @@ const SOURCES = [
     file: "acvp/ML-DSA-sigVer-FIPS204.json",
     url: acvpUrl("ML-DSA-sigVer-FIPS204"),
     upstream_sha256: "4854f7925098fab1a5d934ad9d18c7173588257fded326749977630d5fe9173a",
-    licence: ACVP_LICENCE,
+    license: ACVP_LICENSE,
     subset: "ML-DSA-44 pure groups, every test",
     groups: (g) => g.parameterSet === "ML-DSA-44" && g.preHash !== "preHash",
     tests: all,
@@ -83,7 +83,7 @@ const SOURCES = [
     file: "acvp/ML-KEM-keyGen-FIPS203.json",
     url: acvpUrl("ML-KEM-keyGen-FIPS203"),
     upstream_sha256: "1708c2d54d17a53577cd56694c002ef7a6687baaf05d567a077fee770a56d713",
-    licence: ACVP_LICENCE,
+    license: ACVP_LICENSE,
     subset: "ML-KEM-768 group, first 10 tests",
     groups: (g) => g.parameterSet === "ML-KEM-768",
     tests: first(10),
@@ -92,7 +92,7 @@ const SOURCES = [
     file: "acvp/ML-KEM-encapDecap-FIPS203.json",
     url: acvpUrl("ML-KEM-encapDecap-FIPS203"),
     upstream_sha256: "42d4cf0816c9998fd43259ffd28773944be096a94dff2140346fa3f6de75f055",
-    licence: ACVP_LICENCE,
+    license: ACVP_LICENSE,
     subset: "ML-KEM-768 groups (encapsulation, decapsulation, both key checks), first 10 tests each",
     groups: (g) => g.parameterSet === "ML-KEM-768",
     tests: first(10),
@@ -101,7 +101,7 @@ const SOURCES = [
     file: "wycheproof/mldsa_44_verify_test.json",
     url: wycheproofUrl("mldsa_44_verify_test.json"),
     upstream_sha256: "f70759c95146ff3057ae9708438f6e8d25ba822e3af11d2e87bb20d9a9c39d0e",
-    licence: WYCHEPROOF_LICENCE,
+    license: WYCHEPROOF_LICENSE,
     subset: "every test; publicKeyDer dropped",
     groups: () => true,
     tests: all,
@@ -111,7 +111,7 @@ const SOURCES = [
     file: "wycheproof/mldsa_44_sign_seed_test.json",
     url: wycheproofUrl("mldsa_44_sign_seed_test.json"),
     upstream_sha256: "cc12df1c6c7dd5591195151ed2ae98708bf5de2df24bb06dc00b031f7c60b8cd",
-    licence: WYCHEPROOF_LICENCE,
+    license: WYCHEPROOF_LICENSE,
     subset: "every test; privateKeyPkcs8 dropped",
     groups: () => true,
     tests: all,
@@ -121,7 +121,7 @@ const SOURCES = [
     file: "wycheproof/mlkem_768_test.json",
     url: wycheproofUrl("mlkem_768_test.json"),
     upstream_sha256: "c59c067ae794c343df575dd90f6f7458f51881b11a22d6e9d8677c8d9ee21e90",
-    licence: WYCHEPROOF_LICENCE,
+    license: WYCHEPROOF_LICENSE,
     subset: "every edge-case group whole; the plain FIPS 203 group's first 20 tests",
     groups: () => true,
     tests: (tests, g) => (g.source?.name === "FIPS 203" ? tests.slice(0, 20) : tests),
@@ -130,7 +130,7 @@ const SOURCES = [
     file: "wycheproof/mlkem_768_encaps_test.json",
     url: wycheproofUrl("mlkem_768_encaps_test.json"),
     upstream_sha256: "9d4381f94c40853bba430245b94968b7390d9175aacd9f1ae4e250a71c78b713",
-    licence: WYCHEPROOF_LICENCE,
+    license: WYCHEPROOF_LICENSE,
     subset: "the modulus-overflow group whole; the plain FIPS 203 group's first 20 tests",
     groups: () => true,
     tests: (tests, g) => (g.source?.name === "FIPS 203" ? tests.slice(0, 20) : tests),
@@ -139,7 +139,7 @@ const SOURCES = [
     file: "wycheproof/x25519_test.json",
     url: wycheproofUrl("x25519_test.json"),
     upstream_sha256: "35c3f5231cf25cc640b524d403461deee9e49441d5d915a3a25b2c8ff5adbe7d",
-    licence: WYCHEPROOF_LICENCE,
+    license: WYCHEPROOF_LICENSE,
     subset: "every test",
     groups: () => true,
     tests: all,
@@ -148,7 +148,7 @@ const SOURCES = [
     file: "xwing/test-vectors.json",
     url: `https://raw.githubusercontent.com/dconnolly/draft-connolly-cfrg-xwing-kem/${XWING}/spec/test-vectors.json`,
     upstream_sha256: "409efe197550b22985b4a0419418a0c5f2c2b193426c55bd998399ec8d3e614d",
-    licence: XWING_LICENCE,
+    license: XWING_LICENSE,
     subset: "byte for byte",
   },
 ];
@@ -190,8 +190,8 @@ for (const s of SOURCES) {
     upstream_sha256: s.upstream_sha256,
     subset: s.subset,
     sha256: sha256(out),
-    licence: s.licence.spdx,
-    licence_note: s.licence.note,
+    license: s.license.spdx,
+    license_note: s.license.note,
   });
   console.log(`${s.file}: ${out.length} bytes`);
 }

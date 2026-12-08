@@ -180,6 +180,8 @@ interface MockPin {
   sent_at: string;
   /** #2127: the message's preview, sealed with the snapshot. */
   link_preview?: Record<string, unknown> | null;
+  /** #2430: an imported or forwarded message's origin, sealed with the snapshot. */
+  origin?: unknown;
 }
 
 /** One custom emoji (#848). Mirrors `CustomEmoji` in `frontend/src/types`. */
@@ -3196,6 +3198,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         sender_username: sender?.username ?? null,
         sent_at: String(message.sent_at),
         link_preview: message.link_preview ?? null,
+        origin: message.origin ?? null,
       });
       return null;
     }

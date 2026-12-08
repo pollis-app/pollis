@@ -49,6 +49,8 @@
     "groupsNewKeywords": "جديدة إنشاء new create",
     "groupsSearchName": "البحث عن مجموعات",
     "groupsSearchKeywords": "استكشاف بحث عامة discover search public",
+    "groupsImportName": "استيراد من تطبيق آخر",
+    "groupsImportKeywords": "استيراد مجموعة تصدير قنوات رسائل سجل دعوة نقل ترحيل غرفة import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "الرسائل المحفوظة",
     "savedKeywords": "محفوظ إشارة مرجعية مفضلة مثبتة لاحقًا رابط دائم saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "الأركيد",

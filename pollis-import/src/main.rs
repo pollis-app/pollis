@@ -1,7 +1,7 @@
-//! `pollis-import plan [--slack | --telegram] <export> [--json | --sheet] [--include-archived]`
+//! `pollis-import plan [--slack | --telegram | --matrix] <export>... [--json | --sheet] [--include-archived]`
 //!
-//! Reads a DiscordChatExporter JSON export, a Slack workspace export or a
-//! Telegram Desktop JSON export and
+//! Reads a DiscordChatExporter JSON export, a Slack workspace export, a
+//! Telegram Desktop JSON export or Element room exports (Matrix) and
 //! prints what an import would create and drop. Read-only: it writes nothing
 //! and makes no network calls, so it is safe to point at a real export before
 //! any Pollis import exists.
@@ -12,7 +12,7 @@ use std::process::ExitCode;
 use pollis_import::plan::{plan, ImportOptions};
 use pollis_import::{read_export, report, SourceKind};
 
-const USAGE: &str = "usage: pollis-import plan [--slack | --telegram] <export> [--json | --sheet] [--include-archived]
+const USAGE: &str = "usage: pollis-import plan [--slack | --telegram | --matrix] <export>... [--json | --sheet] [--include-archived]
 
 Reads an export and prints a dry-run import plan (--json: the plan as JSON;
 --sheet: the invite sheet as CSV). Nothing is written and nothing leaves this
@@ -30,7 +30,11 @@ beside it if there is one. Archived channels are left out unless
 
 Telegram (--telegram, or a folder holding result.json): <export> is the
 folder Telegram Desktop writes with Export chat history, Machine-readable
-JSON, or its result.json.";
+JSON, or its result.json.
+
+Matrix (--matrix): each <export> is a room exported from Element (Room info,
+Export chat, JSON, with attachments): the .json, the .zip, or a folder of
+them. Several rooms make one group with a channel per room.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -38,7 +42,8 @@ fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     }
-    let mut path: Option<PathBuf> = None;
+    let mut paths: Vec<PathBuf> = Vec::new();
+    let mut matrix = false;
     let mut json = false;
     let mut sheet = false;
     let mut slack = false;
@@ -50,6 +55,7 @@ fn main() -> ExitCode {
             "--sheet" => sheet = true,
             "--slack" => slack = true,
             "--telegram" => telegram = true,
+            "--matrix" => matrix = true,
             "--include-archived" => options.include_archived = true,
             "-h" | "--help" => {
                 println!("{USAGE}");
@@ -59,10 +65,10 @@ fn main() -> ExitCode {
                 eprintln!("unknown option {other}\n\n{USAGE}");
                 return ExitCode::from(2);
             }
-            other => path = Some(PathBuf::from(other)),
+            other => paths.push(PathBuf::from(other)),
         }
     }
-    let Some(path) = path else {
+    let Some(path) = paths.first().cloned() else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
@@ -70,15 +76,26 @@ fn main() -> ExitCode {
     let telegram = telegram
         || path.join(pollis_import::telegram::RESULT_FILE).is_file()
         || path.file_name().is_some_and(|f| f == pollis_import::telegram::RESULT_FILE);
-    let kind = if telegram {
+    let kind = if matrix {
+        SourceKind::Matrix
+    } else if telegram {
         SourceKind::Telegram
     } else if slack || zipped {
         SourceKind::Slack
     } else {
         SourceKind::Discord
     };
+    if paths.len() > 1 && kind != SourceKind::Matrix {
+        eprintln!("only Matrix takes several exports\n\n{USAGE}");
+        return ExitCode::from(2);
+    }
 
-    let export = match read_export(kind, &path) {
+    let read = if paths.len() > 1 {
+        pollis_import::matrix::read_rooms(&paths, None)
+    } else {
+        read_export(kind, &path)
+    };
+    let export = match read {
         Ok(e) => e,
         Err(e) => {
             eprintln!("could not read {}: {e}", path.display());

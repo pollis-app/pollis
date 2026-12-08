@@ -12,7 +12,7 @@
 #   FUZZ_TARGETS="framing outbox" ./scripts/fuzz-check.sh   # a subset
 #
 # The `fuzz/` crate is DETACHED from the workspace (its own [workspace] table +
-# root `exclude`) because it needs nightly while the repo pins Rust 1.96.0 stable
+# root `exclude`) because it needs nightly while the repo pins Rust 1.97.0 stable
 # for reproducible release builds. This script therefore never touches the
 # release path.
 set -euo pipefail

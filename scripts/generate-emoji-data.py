@@ -32,7 +32,7 @@ Where the emoji set comes from
 ------------------------------
 ``scripts/emoji-test.txt`` is Unicode's ``emoji-test.txt`` for Emoji 16.0, byte
 for byte. ``scripts/emoji-test.json`` records where it came from (URL, version,
-sha256) and the licence it is used under (Unicode-3.0), and the generator
+sha256) and the license it is used under (Unicode-3.0), and the generator
 refuses to run when the file's sha256 no longer matches. Refresh both with::
 
     python3.14 scripts/generate-emoji-data.py --refresh-emoji-test
@@ -103,7 +103,7 @@ or npm dependency would rewrite the frozen lockfile and drag a supply-chain
 review into a self-contained UI feature, while a checked-in table is static,
 diffable, auditable and has no install step. The JSON carries its own
 provenance header (source, pinned version, sha256 of the upstream file, and the
-MIT licence it is used under: Copyright (c) 2019 GitHub, Inc.).
+MIT license it is used under: Copyright (c) 2019 GitHub, Inc.).
 
 Its shape is ``alias -> hyphen-joined uppercase codepoints``, e.g.
 ``"joy": "1F602"`` and ``"gb": "1F1EC-1F1E7"``, with U+FE0F stripped, the key form
@@ -154,7 +154,7 @@ They are vendored, trimmed, in ``scripts/emoji-annotations.json`` for the same
 reasons the shortcodes are: the full CLDR files run to several MB per locale
 and cover thousands of sequences this table does not emit, while the trimmed
 JSON is static, diffable, and needs no install step. The JSON carries its own
-provenance (release tag, per-file sha256, licence) and is keyed
+provenance (release tag, per-file sha256, license) and is keyed
 ``locale -> hyphen-joined uppercase codepoints -> [name, keyword, ...]``,
 lowercased, with U+FE0F stripped as CLDR's own ``cp`` attribute is; the emitted
 modules carry each entry's ``char``. Entries CLDR marks ``draft="provisional"`` / ``"unconfirmed"`` are
@@ -209,7 +209,7 @@ OUTPUT_PATH = REPO_ROOT / "frontend" / "src" / "components" / "Emoji" / "emojiDa
 MOBILE_OUTPUT_PATH = REPO_ROOT / "mobile" / "components" / "emoji" / "emojiData.ts"
 
 # The vendored gemoji alias table. See "Where the shortcodes come from" above
-# for its provenance, licence and refresh recipe.
+# for its provenance, license and refresh recipe.
 SHORTCODES_PATH = REPO_ROOT / "scripts" / "emoji-shortcodes.json"
 
 # Unicode's emoji-test.txt, vendored verbatim, plus its provenance. See "Where
@@ -410,7 +410,7 @@ def refresh_emoji_test() -> None:
         "_source": EMOJI_TEST_URL,
         "_version": EMOJI_TEST_VERSION,
         "_sha256": hashlib.sha256(raw).hexdigest(),
-        "_licence": "Unicode-3.0 — Copyright © 1991-2024 Unicode, Inc. (https://www.unicode.org/license.txt)",
+        "_license": "Unicode-3.0 — Copyright © 1991-2024 Unicode, Inc. (https://www.unicode.org/license.txt)",
         "_file": "scripts/emoji-test.txt, vendored byte for byte",
         "_regenerate": "python3.14 scripts/generate-emoji-data.py --refresh-emoji-test",
     }
@@ -659,7 +659,7 @@ def refresh_annotations(entries: list[dict[str, object]]) -> None:
     doc = {
         "_source": "https://github.com/unicode-org/cldr — common/annotations/<lang>.xml + common/annotationsDerived/<lang>.xml (flags)",
         "_release": CLDR_RELEASE,
-        "_licence": "Unicode-3.0 — Copyright © 1991-2025 Unicode, Inc.",
+        "_license": "Unicode-3.0 — Copyright © 1991-2025 Unicode, Inc.",
         "_shape": "locale -> hyphen-joined uppercase codepoints of the base emoji (U+FE0F stripped) -> [name, keyword, ...], lowercased; only the codepoints emojiData.ts carries",
         "_regenerate": "python3 scripts/generate-emoji-data.py --refresh-annotations (locales come from frontend/src/i18n/languages.ts)",
         "_sha256": digests,

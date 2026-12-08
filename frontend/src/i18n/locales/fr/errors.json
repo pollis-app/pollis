@@ -58,7 +58,14 @@
     "discordBridgeNoBot": "Ce groupe n'a pas de bot de passerelle Discord.",
     "discordRelayUnreachable": "Impossible de joindre le relais Discord de Pollis. Réessayez dans un instant.",
     "discordLinkExpired": "Le lien Discord a expiré. Recommencez pour en obtenir un nouveau.",
-    "discordLinkNotFound": "Aucun lien Discord n'existe depuis cet appareil. Recommencez."
+    "discordLinkNotFound": "Aucun lien Discord n'existe depuis cet appareil. Recommencez.",
+    "serverAddressInvalid": "Ce n'est pas une adresse de serveur. Vérifiez-la et réessayez.",
+    "serverUnreachable": "Impossible de joindre ce serveur. Vérifiez l'adresse et votre connexion.",
+    "serverNotPollis": "Cette adresse n'est pas un serveur Pollis.",
+    "serverSwitchSignedIn": "Déconnectez-vous avant de changer de serveur.",
+    "serverCertificateFingerprintInvalid": "Cette empreinte de certificat n'est pas valide. Vérifiez le lien d'accès et réessayez.",
+    "serverCertificateUntrusted": "Cet appareil ne fait pas confiance au certificat de ce serveur. Utilisez le lien d'accès du serveur ou demandez à votre administrateur.",
+    "serverIdentityChanged": "Ce serveur n'est pas celui que vous avez rejoint : Pollis a donc cessé de s'y connecter. Demandez à votre administrateur."
   },
   "server": {
     "invalidCode": "Ce code n'est pas le bon. Vérifiez-le et réessayez.",

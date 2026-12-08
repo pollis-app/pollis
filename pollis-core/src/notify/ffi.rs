@@ -177,7 +177,9 @@ fn fetch_json(data_dir: Option<String>, handle: Option<String>, budget_ms: u32) 
     if !crate::bridge::is_initialized() {
         crate::keystore::forbid_key_creation();
     }
-    let Some(config) = super::host::load_config(&data_dir) else {
+    // #2399: the app's config lives in its server's data dir.
+    crate::server::activate_dirs();
+    let Some(config) = super::host::load_config(&crate::db::local::dirs_path()) else {
         // The app has never started on this build: nothing is set up for a headless fetch.
         return super::fetch::Outcome::Failed(super::fetch::Reason::NotLoggedIn).to_json();
     };

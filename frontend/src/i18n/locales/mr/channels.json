@@ -7,6 +7,7 @@
   "groups": {
     "create": "ग्रुप तयार करा",
     "find": "ग्रुप शोधा",
+    "import": "दुसऱ्या ॲपमधून इम्पोर्ट करा",
     "loadFailed": "लोड करता आले नाही",
     "loadError": "एरर: {{message}}",
     "joinRequestsPending_one": "सामील होण्याची {{count}} विनंती प्रलंबित",

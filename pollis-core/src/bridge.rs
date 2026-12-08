@@ -165,26 +165,9 @@ async fn init_pollis_inner(config_json: String) -> Result<(), BridgeError> {
             android_bootstrap(parsed.data_dir.as_deref())?;
             #[cfg(target_os = "ios")]
             ios_bootstrap()?;
-            // A failure leaves logging on stderr only (#1305).
-            let log_dir = crate::diag::log_dir(&crate::db::local::dirs_path());
-            if let Err(e) = crate::diag::init(&log_dir) {
-                crate::diag!("[diag] could not open the diagnostics log: {e}");
-            }
-            // The encrypted media cache (#2166), as desktop keeps it: per user, sealed under the
-            // PIN-sealed DB key, inside the data dir (excluded from backup on iOS).
-            crate::commands::r2::set_media_cache_dir(crate::db::local::dirs_path().join("media-cache"));
-            // #2233: a build whose sqlite3 is not SQLCipher would keep an unencrypted database.
-            crate::db::local::require_sqlcipher()?;
-            // Without both R2 origins every attachment is unavailable; refuse by name.
-            if let Some(problem) =
-                crate::commands::r2::r2_config_problem(&parsed.r2_endpoint, &parsed.r2_public_url)
-            {
-                crate::diag!("[init] {problem}");
-                return Err(BridgeError::Bridge(problem));
-            }
-            let config = Config {
-                r2_endpoint: parsed.r2_endpoint,
-                r2_public_url: parsed.r2_public_url,
+            let mut config = Config {
+                r2_endpoint: parsed.r2_endpoint.clone(),
+                r2_public_url: parsed.r2_public_url.clone(),
                 livekit_url: parsed.livekit_url,
                 pollis_delivery_url: parsed.pollis_delivery_url.filter(|s| !s.is_empty()),
                 // Overlay is desktop-first; mobile opt-in waits for the relay pool.
@@ -200,9 +183,35 @@ async fn init_pollis_inner(config_json: String) -> Result<(), BridgeError> {
                 ),
                 client_policy_url: None,
             };
+            // #2399: before any data path is read. Pollis cloud changes nothing.
+            let server = crate::server::activate(&mut config);
+            // A failure leaves logging on stderr only (#1305).
+            let log_dir = crate::diag::log_dir(&crate::db::local::dirs_path());
+            if let Err(e) = crate::diag::init(&log_dir) {
+                crate::diag!("[diag] could not open the diagnostics log: {e}");
+            }
+            // The encrypted media cache (#2166), as desktop keeps it: per user, sealed under the
+            // PIN-sealed DB key, inside the data dir (excluded from backup on iOS).
+            crate::commands::r2::set_media_cache_dir(crate::db::local::dirs_path().join("media-cache"));
+            // #2233: a build whose sqlite3 is not SQLCipher would keep an unencrypted database.
+            crate::db::local::require_sqlcipher()?;
+            // Without both R2 origins every attachment is unavailable; refuse by name. Pollis cloud
+            // only: a self-hosted server names its own storage, or none (#2399).
+            let r2_problem = match server {
+                crate::server::ActiveServer::Cloud => {
+                    crate::commands::r2::r2_config_problem(&parsed.r2_endpoint, &parsed.r2_public_url)
+                }
+                crate::server::ActiveServer::SelfHosted { .. } => None,
+            };
+            if let Some(problem) = r2_problem {
+                crate::diag!("[init] {problem}");
+                return Err(BridgeError::Bridge(problem));
+            }
             // What a notification extension needs to reach the DS (#1599).
             crate::notify::host::save_config(&crate::db::local::dirs_path(), &config);
             let state = AppState::new(config).await?;
+            // #2399: keep a self-hosted server's deployment document current for next start.
+            tokio::spawn(crate::server::refresh_deployment_cache());
             Ok::<Arc<AppState>, BridgeError>(Arc::new(state))
         })
         .await?;
@@ -558,6 +567,13 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
         "peek_client_policy" => {
             ok(crate::commands::client_policy::peek_client_policy(&state()?).await?)
         }
+        "get_server" => ok(crate::commands::server::get_server(&state()?).await?),
+        "choose_server" => {
+            let url: String = arg(&args, "url")?;
+            let cert_sha256: Option<String> = arg_opt(&args, "certSha256")?;
+            ok(crate::commands::server::choose_server(&state()?, &url, cert_sha256.as_deref()).await?)
+        }
+        "use_pollis_cloud" => ok(crate::commands::server::use_pollis_cloud(&state()?).await?),
         "get_client_policy_status" => {
             ok(crate::commands::client_policy::get_client_policy_status(&state()?).await?)
         }
@@ -1905,6 +1921,10 @@ mod tests {
             "get_client_policy_status",
             "peek_client_policy",
             "set_client_policy_override",
+            // #2399
+            "get_server",
+            "choose_server",
+            "use_pollis_cloud",
             "revoke_group_invite_link",
             "redeem_group_invite_link",
             // #1972

@@ -292,6 +292,9 @@ async fn a_channel_s_history_arrives_once_as_unclaimed_slack_messages() {
     .expect("pins");
     let pinned: Vec<&str> = pins.iter().map(|p| p.message_id.as_str()).collect();
     assert_eq!(pinned, [welcome["id"].as_str().unwrap()]);
+    // #2430: the pin names the Slack author, as the message does, not the importing admin.
+    assert_eq!(pins[0].origin.as_ref().map(|o| o.author_id.as_str()), Some("U01ANA"));
+    assert_eq!(pins[0].origin.as_ref().map(|o| o.author_name.clone()), welcome["origin"]["author_name"].as_str().map(str::to_string));
 
     // A bot's message carries the bot's name and flag.
     let eng = history(&admin, &group_id, "C04ENG", 25).await;

@@ -1,7 +1,7 @@
 {
   "_source": "https://github.com/unicode-org/cldr — common/annotations/<lang>.xml + common/annotationsDerived/<lang>.xml (flags)",
   "_release": "release-48",
-  "_licence": "Unicode-3.0 — Copyright © 1991-2025 Unicode, Inc.",
+  "_license": "Unicode-3.0 — Copyright © 1991-2025 Unicode, Inc.",
   "_shape": "locale -> hyphen-joined uppercase codepoints of the base emoji (U+FE0F stripped) -> [name, keyword, ...], lowercased; only the codepoints emojiData.ts carries",
   "_regenerate": "python3 scripts/generate-emoji-data.py --refresh-annotations (locales come from frontend/src/i18n/languages.ts)",
   "_sha256": {

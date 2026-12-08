@@ -255,7 +255,7 @@ mod tests {
         assert_eq!(decapsulate(&r.secret, &[0u8; 32], &e.mlkem_ct).err(), Some(CryptoError::NonContributory));
     }
 
-    /// A vendored vector file of `pollis-pq-kat` (sources and licences in its `vectors/sources.json`).
+    /// A vendored vector file of `pollis-pq-kat` (sources and licenses in its `vectors/sources.json`).
     fn vectors(rel: &str) -> serde_json::Value {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../pollis-pq-kat/vectors").join(rel);
         serde_json::from_slice(&std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))).unwrap()

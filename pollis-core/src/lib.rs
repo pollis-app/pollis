@@ -24,6 +24,9 @@ pub mod downloads;
 pub mod private_fs;
 pub mod realtime;
 pub mod signal;
+pub mod server;
+// Which certificates a self-hosted server may present (#2400).
+pub mod server_trust;
 pub mod sink;
 pub mod state;
 pub mod util;

@@ -54,6 +54,11 @@ pub struct PinnedMessage {
     /// they do in the timeline.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link_preview: Option<LinkPreview>,
+    /// #2430: who wrote it on another platform, for an imported or forwarded message: the pin
+    /// shows that author, as the message does. This device's current copy of the message wins
+    /// (so the pin follows whatever the message shows), else the origin sealed at pin time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<crate::commands::messages::MessageOrigin>,
 }
 
 /// The sealed snapshot; ids sit inside the ciphertext so a server reshuffle shows as a mismatch.
@@ -69,6 +74,32 @@ struct PinSnapshot {
     /// Absent in pins sealed before it existed; older readers ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     link_preview: Option<String>,
+    /// #2430: the message's origin JSON at pin time (`message.forward_origin`'s shape), for an
+    /// imported or forwarded message. Absent otherwise and in pins sealed before it; older
+    /// readers ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    origin: Option<String>,
+}
+
+/// The origin a pin shows (#2430): this device's copy of the message, when it holds one, so the
+/// pin names whoever the message itself names; else the origin sealed with the pin. Validated
+/// like every stored origin; an invalid one is no origin.
+fn pin_origin(conn: &Connection, snapshot: &PinSnapshot) -> Option<crate::commands::messages::MessageOrigin> {
+    let current: Option<Option<String>> = conn
+        .query_row(
+            "SELECT forward_origin FROM message \
+             WHERE id = ?1 AND conversation_id = ?2 AND deleted_at IS NULL",
+            rusqlite::params![snapshot.message_id, snapshot.conversation_id],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .optional()
+        .ok()
+        .flatten();
+    let json = match current {
+        Some(row) => row,
+        None => snapshot.origin.clone(),
+    }?;
+    crate::commands::messages::MessageOrigin::from_json(json.as_bytes())
 }
 
 /// The preview a pin shows: the sealed one, else (a pin sealed before #2127) this device's copy
@@ -439,18 +470,18 @@ pub async fn pin_message(
 
     // The snapshot comes from this device's own decrypted copy — a message
     // this device cannot read is a message it cannot pin.
-    let (content, sender_id, sent_at, link_preview): (String, String, String, Option<String>) = {
+    let (content, sender_id, sent_at, link_preview, origin): (String, String, String, Option<String>, Option<String>) = {
         let guard = state.local_db.lock().await;
         let db = guard
             .as_ref()
             .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
         db.conn()
             .query_row(
-                "SELECT content, sender_id, sent_at, link_preview FROM message \
+                "SELECT content, sender_id, sent_at, link_preview, forward_origin FROM message \
                  WHERE id = ?1 AND conversation_id = ?2 AND deleted_at IS NULL \
                    AND content IS NOT NULL",
                 rusqlite::params![message_id, conversation_id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
             )
             .optional()
             .map_err(|e| Error::Other(anyhow::anyhow!("pin snapshot lookup: {e}")))?
@@ -474,6 +505,7 @@ pub async fn pin_message(
         sent_at,
         content,
         link_preview,
+        origin,
     };
     let json = serde_json::to_vec(&snapshot)
         .map_err(|e| Error::Other(anyhow::anyhow!("serialize pin snapshot: {e}")))?;
@@ -569,6 +601,7 @@ pub async fn list_pinned_messages(
         let sender_username = sender.as_ref().map(|n| n.username.clone());
         let sender_display_name = sender.and_then(|n| n.display_name);
         let link_preview = pin_link_preview(db.conn(), &snapshot);
+        let origin = pin_origin(db.conn(), &snapshot);
         out.push(PinnedMessage {
             id: pin.id,
             conversation_id: pin.conversation_id,
@@ -581,6 +614,7 @@ pub async fn list_pinned_messages(
             sender_display_name,
             sent_at: snapshot.sent_at,
             link_preview,
+            origin,
         });
     }
     Ok(out)
@@ -602,7 +636,46 @@ mod tests {
             sent_at: "2026-01-01T00:00:00Z".into(),
             content: "the pinned words".into(),
             link_preview: None,
+            origin: None,
         }
+    }
+
+    const ORIGIN_JSON: &str =
+        r#"{"source":"discord","author_id":"1","author_name":"Ash","message_id":"9","sent_at":1764000000000}"#;
+
+    fn conn_with_origin(origin: Option<&str>) -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE message (id TEXT, conversation_id TEXT, deleted_at TEXT, forward_origin TEXT)")
+            .unwrap();
+        if let Some(origin) = origin {
+            conn.execute(
+                "INSERT INTO message VALUES (?1, ?2, NULL, ?3)",
+                rusqlite::params!["msg-01M2PINNEDSNAPSHOT", "conv-01M2PINNEDSNAPSHOT", origin],
+            )
+            .unwrap();
+        }
+        conn
+    }
+
+    /// #2430: the pin names whoever the message names: this device's copy when it has one,
+    /// else the origin sealed with the pin; an invalid origin is none.
+    #[test]
+    fn a_pin_takes_the_message_s_origin_else_the_sealed_one() {
+        let sealed = PinSnapshot { origin: Some(ORIGIN_JSON.into()), ..snapshot() };
+        let none = conn_with_origin(None);
+        assert_eq!(pin_origin(&none, &sealed).map(|o| o.author_name), Some("Ash".to_string()), "no local copy");
+        let relabelled = ORIGIN_JSON.replace("Ash", "Ash K");
+        assert_eq!(
+            pin_origin(&conn_with_origin(Some(&relabelled)), &sealed).map(|o| o.author_name),
+            Some("Ash K".to_string()),
+            "the message's current origin wins"
+        );
+        let bad = PinSnapshot { origin: Some(r#"{"source":"irc"}"#.into()), ..snapshot() };
+        assert!(pin_origin(&none, &bad).is_none());
+        // Older readers ignore the field; a snapshot without it serializes without it.
+        let back: PinSnapshot = serde_json::from_str(&serde_json::to_string(&sealed).unwrap()).unwrap();
+        assert_eq!(back.origin.as_deref(), Some(ORIGIN_JSON));
+        assert!(!serde_json::to_string(&snapshot()).unwrap().contains("origin"));
     }
 
     const PREVIEW_JSON: &str = r#"{"url":"https://example.com/page","title":"Example page"}"#;

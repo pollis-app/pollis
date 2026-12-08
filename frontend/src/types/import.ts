@@ -1,7 +1,7 @@
 // Mirrors `pollis_import::plan` and `pollis_core::commands::import` (#1180 Discord, #1179 Slack). Keep in sync.
 
 /** `pollis_import::SourceKind`: which platform an export comes from. */
-export type ImportSource = "discord" | "slack" | "telegram";
+export type ImportSource = "discord" | "slack" | "telegram" | "matrix";
 
 type Media = { Local: string } | { Remote: string };
 
@@ -35,7 +35,9 @@ export type PlanNote =
   | { kind: "private_channels"; count: number }
   | { kind: "roles_collapsed"; discarded: number }
   | { kind: "history_not_imported"; messages: number }
-  | { kind: "history_importable"; messages: number; files: number; bytes: number };
+  | { kind: "history_importable"; messages: number; files: number; bytes: number }
+  | { kind: "undecryptable"; count: number }
+  | { kind: "files_not_in_export"; count: number };
 
 type Permission =
   | "view"
@@ -230,10 +232,10 @@ export interface ImportResult {
 }
 
 /** The sources the import page offers, in its order. Discord's folder path has no page (its live path is the bridge). */
-export const IMPORT_SOURCES: readonly ImportSource[] = ["slack", "telegram"];
+export const IMPORT_SOURCES: readonly ImportSource[] = ["slack", "telegram", "matrix"];
 
 /** Sources whose history follows the structure (`pollis_import::SourceKind::imports_history`). */
-export const HISTORY_SOURCES: ReadonlySet<ImportSource> = new Set<ImportSource>(["slack", "telegram"]);
+export const HISTORY_SOURCES: ReadonlySet<ImportSource> = new Set<ImportSource>(["slack", "telegram", "matrix"]);
 
 /** One way to pick an export: a folder, a ZIP or another file. `labelKey` is under `import:<source>.`. */
 export interface ImportPick {
@@ -253,6 +255,10 @@ export const IMPORT_PICKS: Record<ImportSource, ImportPick[]> = {
   telegram: [
     { kind: "folder", labelKey: "chooseFolder" },
     { kind: "file", labelKey: "chooseFile", extensions: ["json"] },
+  ],
+  matrix: [
+    { kind: "file", labelKey: "chooseFile", extensions: ["zip", "json"] },
+    { kind: "folder", labelKey: "chooseFolder" },
   ],
 };
 

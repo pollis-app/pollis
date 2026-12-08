@@ -217,7 +217,9 @@ are `frontend/src/utils/linkPreview.ts`, a byte copy at
   Not in an unaccepted DM request, the Terminal look, search, reply quotes,
   notifications or thread previews. `MediaLinkUnfurl` skips a URL the card
   already shows.
-- **Pinned messages (#2127).** A pin draws its body and card exactly as the
+- **Pinned messages (#2127, #2430).** A pin of an imported or forwarded message is listed under its
+  original author and time (`PinnedMessage.origin`; desktop `PinnedPanel`, mobile `lib/pins.ts`
+  `pinAuthorAndTime`), as the message itself is. A pin draws its body and card exactly as the
   timeline does, through the same components: desktop's `PinnedPanel` renders
   `MessageBody` + `MessageUnfurls` (the card and media tiles `MessageItem` also
   uses) with a `MessageRenderContext` from `useMessageRenderContext`, the hook
@@ -1143,7 +1145,7 @@ The table is **every fully-qualified emoji in Unicode's `emoji-test.txt`**
 styles (🦰 🦱 🦳 🦲, components the table has always carried): **1,910 entries**,
 where the old hand-drawn codepoint ranges gave 1,581 and skipped whole blocks
 (🫡 🫠) and every sequence. The file is vendored byte for byte as
-`scripts/emoji-test.txt`, with its URL, version, sha256 and Unicode-3.0 licence in
+`scripts/emoji-test.txt`, with its URL, version, sha256 and Unicode-3.0 license in
 `scripts/emoji-test.json`; the generator refuses a file whose sha256 differs and
 refreshes both with `python3.14 scripts/generate-emoji-data.py --refresh-emoji-test`
 (network; a plain run stays offline). Categories are the file's CLDR groups

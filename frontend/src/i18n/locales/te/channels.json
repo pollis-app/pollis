@@ -7,6 +7,7 @@
   "groups": {
     "create": "గ్రూప్ సృష్టించు",
     "find": "గ్రూప్‌ను కనుగొను",
+    "import": "వేరే యాప్ నుండి దిగుమతి",
     "loadFailed": "లోడ్ చేయడం విఫలమైంది",
     "loadError": "ఎర్రర్: {{message}}",
     "joinRequestsPending_one": "{{count}} చేరిక అభ్యర్థన పెండింగ్‌లో ఉంది",

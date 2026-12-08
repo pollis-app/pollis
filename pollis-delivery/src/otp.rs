@@ -1684,7 +1684,7 @@ mod tests {
             VerifyOtpResult::Ok { user_id, username, .. } => {
                 assert_eq!(
                     username,
-                    format!("alice_{}", &user_id[user_id.len() - 4..].to_ascii_lowercase())
+                    format!("alice_{}", user_id[user_id.len() - 4..].to_ascii_lowercase())
                 );
             }
             _ => panic!("expected Ok"),
@@ -1694,7 +1694,7 @@ mod tests {
             VerifyOtpResult::Ok { user_id, username, .. } => {
                 assert_eq!(
                     username,
-                    format!("_{}", &user_id[user_id.len() - 4..].to_ascii_lowercase())
+                    format!("_{}", user_id[user_id.len() - 4..].to_ascii_lowercase())
                 );
             }
             _ => panic!("expected Ok"),

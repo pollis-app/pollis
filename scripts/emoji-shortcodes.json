@@ -3,7 +3,7 @@
   "_version": "v4.1.0",
   "_commit": "5476a66d2794e0d1551b1f96e449afc72e9f7bec",
   "_sha256": "b174ae2aeb321b52f64adb9ff412f966a7f338839d780784dd15dcad702c2dd6",
-  "_licence": "MIT — Copyright (c) 2019 GitHub, Inc.",
+  "_license": "MIT — Copyright (c) 2019 GitHub, Inc.",
   "_shape": "alias -> hyphen-joined uppercase codepoints of the base emoji, U+FE0F stripped",
   "_regenerate": "see the 'Where the shortcodes come from' section of scripts/generate-emoji-data.py",
   "shortcodes": {

@@ -49,6 +49,8 @@
     "groupsNewKeywords": "አዲስ ፍጠር new create",
     "groupsSearchName": "ቡድኖችን ፈልግ",
     "groupsSearchKeywords": "ያግኙ ፍለጋ ይፋዊ discover search public",
+    "groupsImportName": "ከሌላ መተግበሪያ አስገባ",
+    "groupsImportKeywords": "አስገባ ቡድን ወደ ውጭ መላክ ቻናሎች መልዕክቶች ታሪክ ግብዣ ማዛወር import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "የተቀመጡ መልዕክቶች",
     "savedKeywords": "የተቀመጡ ዕልባት ዕልባቶች ኮከብ የተደረገባቸው የተሰኩ በኋላ ቋሚ አገናኝ አገናኝ saved bookmark bookmarks starred pinned later permalink link",
     "arcadeName": "የመጫወቻ አዳራሽ",

@@ -58,7 +58,14 @@
     "discordBridgeNoBot": "Este grupo no tiene un bot de puente de Discord.",
     "discordRelayUnreachable": "No se pudo conectar con el relé de Discord de Pollis. Inténtalo de nuevo en un momento.",
     "discordLinkExpired": "El enlace de Discord caducó. Empieza de nuevo para obtener uno nuevo.",
-    "discordLinkNotFound": "No hay ningún enlace de Discord desde este dispositivo. Empieza de nuevo."
+    "discordLinkNotFound": "No hay ningún enlace de Discord desde este dispositivo. Empieza de nuevo.",
+    "serverAddressInvalid": "Eso no es una dirección de servidor. Revísala e inténtalo de nuevo.",
+    "serverUnreachable": "No se pudo conectar con ese servidor. Revisa la dirección y tu conexión.",
+    "serverNotPollis": "Esa dirección no es un servidor de Pollis.",
+    "serverSwitchSignedIn": "Cierra sesión antes de cambiar de servidor.",
+    "serverCertificateFingerprintInvalid": "Esa huella del certificado no es válida. Revisa el enlace para unirte y vuelve a intentarlo.",
+    "serverCertificateUntrusted": "Este dispositivo no confía en el certificado de ese servidor. Usa el enlace para unirte del servidor o pregunta a tu administrador.",
+    "serverIdentityChanged": "Este servidor no es al que te uniste, así que Pollis ha dejado de conectarse a él. Pregunta a tu administrador."
   },
   "server": {
     "invalidCode": "Ese código no es correcto. Revísalo e inténtalo de nuevo.",

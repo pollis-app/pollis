@@ -202,6 +202,21 @@ pub enum UserError {
     DiscordLinkExpired,
     /// Discord forwarding: no link started on this device for this group.
     DiscordLinkNotFound,
+    /// Choosing a server (#2399): the address is not a server address.
+    ServerAddressInvalid,
+    /// Choosing a server: nothing answered at the address.
+    ServerUnreachable,
+    /// Choosing a server: something answered, but not a Pollis server.
+    ServerNotPollis,
+    /// Choosing a server while signed in; switching server means signing out first.
+    ServerSwitchSignedIn,
+    /// Choosing a server (#2400): the certificate fingerprint is not a SHA-256 in hex.
+    ServerCertificateFingerprintInvalid,
+    /// Choosing a server: its certificate is neither trusted by this device nor the pinned one.
+    ServerCertificateUntrusted,
+    /// The self-hosted server no longer proves the identity pinned at first contact: a different
+    /// server at the same address. A hard stop until the user signs out and joins again.
+    ServerIdentityChanged,
 }
 
 impl UserError {
@@ -256,6 +271,13 @@ impl UserError {
             UserError::DiscordRelayUnreachable => "discord_relay_unreachable",
             UserError::DiscordLinkExpired => "discord_link_expired",
             UserError::DiscordLinkNotFound => "discord_link_not_found",
+            UserError::ServerAddressInvalid => "server_address_invalid",
+            UserError::ServerUnreachable => "server_unreachable",
+            UserError::ServerNotPollis => "server_not_pollis",
+            UserError::ServerSwitchSignedIn => "server_switch_signed_in",
+            UserError::ServerCertificateFingerprintInvalid => "server_certificate_fingerprint_invalid",
+            UserError::ServerCertificateUntrusted => "server_certificate_untrusted",
+            UserError::ServerIdentityChanged => "server_identity_changed",
         }
     }
 
@@ -323,6 +345,19 @@ impl UserError {
             UserError::DiscordRelayUnreachable => "Couldn't reach the Discord relay. Try again.",
             UserError::DiscordLinkExpired => "That Discord link expired. Start again.",
             UserError::DiscordLinkNotFound => "No Discord link was started on this device for this group",
+            UserError::ServerAddressInvalid => "That isn't a server address. Check it and try again.",
+            UserError::ServerUnreachable => "Couldn't reach that server. Check the address and your connection.",
+            UserError::ServerNotPollis => "That address isn't a Pollis server.",
+            UserError::ServerSwitchSignedIn => "Sign out before changing servers.",
+            UserError::ServerCertificateFingerprintInvalid => {
+                "That certificate fingerprint isn't valid. Check the join link and try again."
+            }
+            UserError::ServerCertificateUntrusted => {
+                "This device doesn't trust that server's certificate. Use the server's join link, or ask your administrator."
+            }
+            UserError::ServerIdentityChanged => {
+                "This server isn't the one you joined, so Pollis has stopped connecting to it. Ask your administrator."
+            }
         }
     }
 }
@@ -333,7 +368,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 49] = [
+    const ALL: [UserError; 56] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
@@ -383,6 +418,13 @@ mod user_error_tests {
         UserError::DiscordRelayUnreachable,
         UserError::DiscordLinkExpired,
         UserError::DiscordLinkNotFound,
+        UserError::ServerAddressInvalid,
+        UserError::ServerUnreachable,
+        UserError::ServerNotPollis,
+        UserError::ServerSwitchSignedIn,
+        UserError::ServerCertificateFingerprintInvalid,
+        UserError::ServerCertificateUntrusted,
+        UserError::ServerIdentityChanged,
     ];
 
     /// The renderer gets the code; the TUI and logs keep the English, unchanged.

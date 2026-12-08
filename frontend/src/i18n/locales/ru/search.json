@@ -49,6 +49,8 @@
     "groupsNewKeywords": "новая создать",
     "groupsSearchName": "Найти группы",
     "groupsSearchKeywords": "поиск найти публичные",
+    "groupsImportName": "Импорт из другого приложения",
+    "groupsImportKeywords": "импорт группа экспорт каналы сообщения история приглашение перенос переезд комната import slack telegram matrix element room workspace group export zip json migrate move channels topics messages history emoji invite",
     "savedName": "Сохранённые сообщения",
     "savedKeywords": "сохранённое закладка закладки избранное закреплённое позже постоянная ссылка ссылка",
     "arcadeName": "Аркада",

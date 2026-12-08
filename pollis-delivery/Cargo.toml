@@ -63,6 +63,9 @@ pollis-schema = { path = "../pollis-schema" }
 # canonical message that binds sha256(body). The DS request credential is
 # `user_device.mls_signature_pub_pq`. Also the device-cert signature scheme.
 ml-dsa = { version = "0.1", default-features = false, features = ["alloc"] }
+# #2400: the identity key's seed is wiped once the key is derived. Already in the
+# lockfile (pollis-tls, pollis-core).
+zeroize = "1"
 # #1851: the DS reads the PUBLIC parts of the MLS objects it stores — a
 # KeyPackage's leaf (credential + signature key), a Welcome's KeyPackageRefs and
 # a GroupInfo's ratchet tree — to refuse any that would put a leaf in a group

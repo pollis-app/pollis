@@ -314,7 +314,7 @@ tree can never stand in for another:
   the same reviewed commit as their caller. `.github/dependabot.yml` bumps the pins
   weekly so pinning does not mean rotting — a dependabot PR rewrites both the SHA
   and its comment. The three `dtolnay/rust-toolchain` pins are branch heads
-  (`stable`, `1.96.0`, `master`), which dependabot cannot bump; those are refreshed
+  (`stable`, `1.97.0`, `master`), which dependabot cannot bump; those are refreshed
   by hand. Repository/organization settings the pins cannot cover — rulesets,
   release environments, dispatch restrictions — are listed in `docs/ci-trust.md`.
 

@@ -15,6 +15,39 @@ pub use pollis_app_manifest::origin::{MessageOrigin, OriginError, OriginReaction
 use crate::error::Result;
 use crate::state::AppState;
 
+/// A message id derived from where its content came from: a ULID with the
+/// source message's time and 80 bits of `SHA-256(tag, parts…)`, each part
+/// length-prefixed. The same parts always give the same id, so a repeat send
+/// answers the earlier delivery instead of posting again.
+pub(crate) fn derived_message_id(tag: &[u8], parts: &[&str], sent_at_ms: u64) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(tag);
+    for part in parts {
+        h.update((part.len() as u64).to_be_bytes());
+        h.update(part.as_bytes());
+    }
+    let digest = h.finalize();
+    let mut random = [0u8; 16];
+    random[6..].copy_from_slice(&digest[..10]);
+    // A ULID's time is 48 bits; anything beyond it is not a real time.
+    let ms = sent_at_ms.min((1 << 48) - 1);
+    ulid::Ulid::from_parts(ms, u128::from_be_bytes(random)).to_string()
+}
+
+/// The id of the message `sender_id` forwards into `conversation_id` from
+/// `origin` (#2432): derived from the source message alone, never from the
+/// job that forwards it, so forwarding the same source message again (a
+/// second pull that sees it, a re-run of a schedule slot, another host of the
+/// bot) answers the earlier delivery instead of posting a second copy.
+pub fn forwarded_message_id(sender_id: &str, conversation_id: &str, origin: &MessageOrigin) -> String {
+    derived_message_id(
+        b"pollis-forward-v1",
+        &[sender_id, conversation_id, &origin.source, &origin.message_id],
+        origin.sent_at.max(0) as u64,
+    )
+}
+
 /// The source message id of a stored origin's JSON, if it is a valid origin.
 pub(super) fn source_id_of(origin_json: Option<&str>) -> Option<String> {
     origin_json
@@ -100,4 +133,52 @@ pub async fn find_forwarded_message(
         &origin_source_id,
         Some(&sender_id),
     )?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn origin(message_id: &str) -> MessageOrigin {
+        MessageOrigin {
+            source: "discord".into(),
+            author_id: "1".into(),
+            author_name: "Ash".into(),
+            author_username: None,
+            author_is_bot: false,
+            message_id: message_id.into(),
+            sent_at: 1_793_491_200_000,
+            edited_at: None,
+            reply_to: None,
+            thread_parent: None,
+            reactions: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_forwards_id_is_its_source_message_per_bot_and_channel() {
+        let a = forwarded_message_id("BOT", "C1", &origin("1001"));
+        // Whatever else the forward carries, the same source message is the same id.
+        let mut edited = origin("1001");
+        edited.author_name = "Ash K".into();
+        edited.edited_at = Some(1_793_491_260_000);
+        assert_eq!(a, forwarded_message_id("BOT", "C1", &edited));
+        assert_ne!(a, forwarded_message_id("BOT", "C2", &origin("1001")));
+        assert_ne!(a, forwarded_message_id("BOT2", "C1", &origin("1001")));
+        assert_ne!(a, forwarded_message_id("BOT", "C1", &origin("1002")));
+        let parsed = ulid::Ulid::from_string(&a).expect("a ULID the outbox accepts");
+        assert_eq!(parsed.timestamp_ms(), 1_793_491_200_000);
+    }
+
+    #[test]
+    fn an_imported_messages_id_is_unchanged_by_the_shared_helper() {
+        // Pinned from the importer's own derivation before it moved here: a different id
+        // would post an already imported history a second time.
+        let id = derived_message_id(
+            b"pollis-import-history-v1",
+            &["slack", "G1", "C1", "1704704400.000200"],
+            1_704_704_400_000,
+        );
+        assert_eq!(id, "01HKM4SPM0P5WV8SFDYBBA9QGD");
+    }
 }

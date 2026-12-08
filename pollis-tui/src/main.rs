@@ -40,6 +40,7 @@ fn main() -> ExitCode {
             eprintln!("pollis: {msg}");
             return ExitCode::from(2);
         }
+        cli::Command::Server(arg) => return server_command(arg),
         cli::Command::Run => {}
     }
 
@@ -113,7 +114,50 @@ impl std::error::Error for UpgradeRequired {}
 fn policy_config() -> Option<Config> {
     let mut config = Config::from_env().ok()?;
     config.client = Some(ClientIdentity::cli());
+    // #2399: the chosen server, before any data path is read.
+    pollis_core::server::activate(&mut config);
     Some(config)
+}
+
+/// `pollis server [<address> | --cloud]` (#2399).
+fn server_command(arg: cli::ServerArg) -> ExitCode {
+    let mut config = match Config::from_env() {
+        Ok(config) => config,
+        Err(e) => {
+            eprintln!("pollis: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    config.client = Some(ClientIdentity::cli());
+    pollis_core::server::activate(&mut config);
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("pollis: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let result = runtime.block_on(async move {
+        let state = Arc::new(AppState::new(config).await?);
+        match arg {
+            cli::ServerArg::Show => pollis_core::commands::server::get_server(&state).await,
+            cli::ServerArg::Choose { address, cert_sha256 } => {
+                println!("Checking {address}…");
+                pollis_core::commands::server::choose_server(&state, &address, cert_sha256.as_deref()).await
+            }
+            cli::ServerArg::Cloud => pollis_core::commands::server::use_pollis_cloud(&state).await,
+        }
+    });
+    match result {
+        Ok(info) => {
+            println!("{}", cli::server_text(&info));
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("pollis: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// What launch does about the minimum version.
@@ -157,11 +201,16 @@ async fn run_client(refresh_policy: bool) -> Result<()> {
         .context("loading config from env (need POLLIS_DELIVERY_URL, R2_* placeholders)")?;
     // #1611: every DS request names this build, so the DS can refuse a too-old one.
     config.client = Some(ClientIdentity::cli());
+    // #2399: the chosen server; Pollis cloud changes nothing.
+    pollis_core::server::activate(&mut config);
     let state = Arc::new(
         AppState::new(config)
             .await
             .context("connecting AppState (local DB + keystore)")?,
     );
+
+    // #2399: keep a self-hosted server's deployment document current for next start.
+    tokio::spawn(pollis_core::server::refresh_deployment_cache());
 
     // Apply POLLIS_OVERLAY at boot; on failure stay direct.
     let boot_mode = state.config.overlay_mode;

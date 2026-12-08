@@ -61,6 +61,9 @@ pub fn render(plan: &ImportPlan) -> String {
         if c.history.messages > 0 {
             if plan.source.imports_history() {
                 let _ = writeln!(out, "      history to post: {}", history(&c.history));
+                for t in &c.threads {
+                    let _ = writeln!(out, "        thread \"{}\": {}", t.name, history(&t.history));
+                }
             } else {
                 let _ = writeln!(out, "      history left on {source}: {}", history(&c.history));
             }
@@ -68,6 +71,18 @@ pub fn render(plan: &ImportPlan) -> String {
         for missing in &c.history.media.local_missing {
             let name = missing.file_name().map_or_else(|| missing.display().to_string(), |n| n.to_string_lossy().into_owned());
             let _ = writeln!(out, "      file not in the export: {name}");
+        }
+        if c.history.undecryptable > 0 {
+            let _ = writeln!(out, "      could not be decrypted by the exporting device, skipped: {}", c.history.undecryptable);
+        }
+        if plan.source.imports_history() && !plan.source.fetches_file_links() {
+            let names: Vec<&str> = std::iter::once(&c.history)
+                .chain(c.threads.iter().map(|t| &t.history))
+                .flat_map(|h| h.media.remote_names.iter().map(String::as_str))
+                .collect();
+            if !names.is_empty() {
+                let _ = writeln!(out, "      files not in the export: {}", names.join(", "));
+            }
         }
     }
     for k in &plan.categories {
@@ -210,6 +225,8 @@ fn note(n: &Note, source: &str) -> String {
         Note::PrivateChannels { count } => format!("{count} channel(s) were private on {source}. Every member of a Pollis group can see every channel."),
         Note::RolesCollapsed { discarded } => format!("{discarded} role(s) have no Pollis equivalent and are dropped; their holders join as members."),
         Note::HistoryNotImported { messages } => format!("Structure only: {messages} message(s) stay on {source}."),
+        Note::Undecryptable { count } => format!("{count} message(s) could not be decrypted by the device that made the export and are skipped."),
+        Note::FilesNotInExport { count } => format!("{count} file(s) are not in the export (its size limit was reached, or it was made without attachments); each message names its file instead."),
         Note::HistoryImportable { messages, files, bytes } => format!("History: {messages} message(s) and {files} file(s) ({bytes} bytes) can be imported as unclaimed messages once the channels exist. Members who join later see them only if history is copied to them."),
     }
 }

@@ -59,9 +59,9 @@ jobs:
       - name: Free disk space (only if short)
         run: bash scripts/ci-free-disk.sh
 
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
-          toolchain: 1.96.0
+          toolchain: 1.97.0
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -105,9 +105,9 @@ jobs:
             libpipewire-0.3-dev libva-dev libdbus-1-dev cmake clang ninja-build \
             ffmpeg
 
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
-          toolchain: 1.96.0
+          toolchain: 1.97.0
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:

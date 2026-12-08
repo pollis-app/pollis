@@ -14080,9 +14080,9 @@
       "doc": "docs/reproducible-builds-residuals.md",
       "locator": {
         "heading": "The one reproducible unit, stated plainly",
-        "quote": "the toolchain pinned (`rust-toolchain.toml` → `1.96.0`, `dtolnay/rust-toolchain@1.96.0` in CI)"
+        "quote": "the toolchain pinned (`rust-toolchain.toml` → `1.97.0`, `dtolnay/rust-toolchain@1.97.0` in CI)"
       },
-      "claim": "The release toolchain is pinned to rustc 1.96.0 both in rust-toolchain.toml and in the CI toolchain action.",
+      "claim": "The release toolchain is pinned to rustc 1.97.0 both in rust-toolchain.toml and in the CI toolchain action.",
       "kind": "process",
       "anchors": [
         "rust-toolchain.toml",
@@ -15093,18 +15093,19 @@
       "doc": "website/artifacts.html",
       "locator": {
         "heading": "Latest releases",
-        "quote": "The licence is PolyForm Noncommercial 1.0.0."
+        "quote": "The license is the Pollis License 1.0.0."
       },
-      "claim": "pollis-verify is licensed PolyForm Noncommercial 1.0.0.",
+      "claim": "pollis-verify is licensed under the Pollis License 1.0.0, which permits anyone to audit it.",
       "kind": "process",
       "anchors": [
         "LICENSE.md"
       ],
       "evidence": [
-        "LICENSE.md:12"
+        "LICENSE.md:23",
+        "LICENSE.md:72"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "58e38e7bc2128724817e82b9389e811da1bc871f",
       "also_rendered_in": []
     },
     {
@@ -15419,9 +15420,9 @@
       "doc": "website/artifacts.html",
       "locator": {
         "heading": "The second anchor: Sigstore, SLSA and the SBOM",
-        "quote": "has the same file for the mobile app, terminal client and Delivery Service, and each product's licences."
+        "quote": "has the same file for the mobile app, terminal client and Delivery Service, and each product's licenses."
       },
-      "claim": "The open source page links the SBOM and licences for mobile, CLI and DS too.",
+      "claim": "The open source page links the SBOM and licenses for mobile, CLI and DS too.",
       "kind": "process",
       "anchors": [
         "website/open-source.html",
@@ -18475,22 +18476,25 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "Security Whitepaper",
-        "quote": "It is licensed under PolyForm Noncommercial 1.0.0"
+        "quote": "It is licensed under the Pollis License 1.0.0"
       },
       "also_rendered_in": [
         "website/assurance.html",
         "website/faq.html"
       ],
-      "claim": "Licence is PolyForm Noncommercial 1.0.0; source-available.",
+      "claim": "License is the Pollis License 1.0.0; source-available; auditing open to anyone; organizations need a separate license.",
       "kind": "process",
       "anchors": [
         "LICENSE.md"
       ],
       "evidence": [
-        "LICENSE.md:3"
+        "LICENSE.md:3",
+        "LICENSE.md:23",
+        "LICENSE.md:66",
+        "LICENSE.md:72"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "58e38e7bc2128724817e82b9389e811da1bc871f"
     },
     {
       "id": "site-security-56",
@@ -18843,7 +18847,7 @@
         "heading": "3 · Supply chain",
         "quote": "An allow-list of 17 identifiers, each one actually present in the graph."
       },
-      "claim": "The licence allow-list has 17 SPDX identifiers.",
+      "claim": "The license allow-list has 17 SPDX identifiers.",
       "kind": "number",
       "anchors": [
         "deny.toml"
@@ -19561,19 +19565,21 @@
       "doc": "website/faq.html",
       "locator": {
         "heading": "Is Pollis open source?",
-        "quote": "The repo at github.com/pollis-app/pollis is published under the PolyForm Noncommercial License 1.0.0."
+        "quote": "is published under the Pollis License 1.0.0, which is based on PolyForm Noncommercial 1.0.0."
       },
-      "claim": "Licence is PolyForm Noncommercial 1.0.0; commercial use needs a separate licence.",
+      "claim": "License is the Pollis License 1.0.0 (PolyForm Noncommercial base); individuals and informal groups free, every organization needs a separate license, official apps usable by anyone.",
       "kind": "process",
       "anchors": [
         "LICENSE.md"
       ],
       "evidence": [
-        "LICENSE.md:1",
-        "LICENSE.md:3"
+        "LICENSE.md:23",
+        "LICENSE.md:60",
+        "LICENSE.md:66",
+        "LICENSE.md:70"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "58e38e7bc2128724817e82b9389e811da1bc871f",
       "also_rendered_in": []
     },
     {
@@ -21142,9 +21148,9 @@
       "doc": "website/open-source.html",
       "locator": {
         "heading": "How it is kept current",
-        "quote": "A pull request that adds a Rust crate or an npm package under a licence not on the allow-list fails CI."
+        "quote": "A pull request that adds a Rust crate or an npm package under a license not on the allow-list fails CI."
       },
-      "claim": "CI fails a PR that adds a Rust crate or a shipped npm package whose licence is not on the allow-list.",
+      "claim": "CI fails a PR that adds a Rust crate or a shipped npm package whose license is not on the allow-list.",
       "kind": "process",
       "anchors": [
         ".github/workflows/supply-chain.yml",
@@ -21183,9 +21189,9 @@
       "doc": "website/open-source.html",
       "locator": {
         "heading": "Open source",
-        "quote": "The desktop and mobile apps also list every package with its full licence text under Account → Open source licenses."
+        "quote": "The desktop and mobile apps also list every package with its full license text under Account → Open source licenses."
       },
-      "claim": "Desktop (Settings) and mobile (Self tab) have an in-app open-source licences screen.",
+      "claim": "Desktop (Settings) and mobile (Self tab) have an in-app open-source licenses screen.",
       "kind": "behaviour",
       "anchors": [
         "mobile/app/(tabs)/self.tsx",
@@ -21206,9 +21212,9 @@
       "doc": "website/open-source.html",
       "locator": {
         "heading": "How it is kept current",
-        "quote": "The list is permissive licences, plus MPL-2.0, which applies per file, and the SIL Open Font License for bundled fonts. Strong copyleft licences such as the GPL are not on it."
+        "quote": "The list is permissive licenses, plus MPL-2.0, which applies per file, and the SIL Open Font License for bundled fonts. Strong copyleft licenses such as the GPL are not on it."
       },
-      "claim": "The licence allow-list is permissive licences plus MPL-2.0 and OFL-1.1, with no strong copyleft.",
+      "claim": "The license allow-list is permissive licenses plus MPL-2.0 and OFL-1.1, with no strong copyleft.",
       "kind": "process",
       "anchors": [
         "deny.toml",
@@ -21272,7 +21278,7 @@
         "heading": "Open source",
         "quote": "listing each third-party Rust crate and npm package the product ships, with"
       },
-      "claim": "Each product's SBOM lists the crates and npm packages it ships, with version, licence, purl and (for crates) checksum.",
+      "claim": "Each product's SBOM lists the crates and npm packages it ships, with version, license, purl and (for crates) checksum.",
       "kind": "process",
       "anchors": [
         "scripts/oss-inventory.mjs"

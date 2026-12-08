@@ -541,7 +541,7 @@ mod index_equivalence {
         crate::db::local::apply_message_indexes(&conn).unwrap();
         let names = index_names(&conn);
         assert!(!names.iter().any(|n| n == "idx_message_conversation"), "{names:?}");
-        assert!(names.iter().any(|n| n == "idx_message_conversation_order"), "{names:?}");
+        assert!(names.iter().any(|n| n == "idx_message_conversation_order_v2"), "{names:?}");
         assert!(names.iter().any(|n| n == "idx_message_conversation_thread"), "{names:?}");
         assert_same_results(&conn);
 
@@ -581,7 +581,7 @@ mod index_equivalence {
         for step in &reads {
             assert!(
                 step.starts_with("SEARCH")
-                    && step.contains("COVERING INDEX idx_message_conversation_order"),
+                    && step.contains("COVERING INDEX idx_message_conversation_order_v2"),
                 "unread reads `message` without a covering index range: {step}\n{unread:?}"
             );
         }
@@ -593,7 +593,7 @@ mod index_equivalence {
         );
 
         let last = plan(&conn, LAST_MESSAGE_SQL);
-        assert!(last.iter().any(|s| s.contains("idx_message_conversation_order")), "{last:?}");
+        assert!(last.iter().any(|s| s.contains("idx_message_conversation_order_v2")), "{last:?}");
         assert!(!last.iter().any(|s| s.contains("TEMP B-TREE")), "the index gives the order: {last:?}");
 
         let threads = plan(&conn, THREAD_SUMMARIES_SQL);

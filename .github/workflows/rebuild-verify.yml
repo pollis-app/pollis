@@ -110,10 +110,10 @@ jobs:
         with:
           ref: ${{ env.TAG }}
 
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
           # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
-          toolchain: 1.96.0
+          toolchain: 1.97.0
 
       # Build pollis-verify FROM THE TAG'S OWN SOURCE (no prebuilt binary to
       # trust) so the verifier code is itself part of what is being verified.
@@ -282,10 +282,10 @@ jobs:
         with:
           ref: ${{ env.TAG }}
 
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
           # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
-          toolchain: 1.96.0
+          toolchain: 1.97.0
 
       - name: Install PipeWire build dependencies
         run: |
@@ -399,15 +399,15 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "20"
           cache: "pnpm"
 
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
           # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
-          toolchain: 1.96.0
+          toolchain: 1.97.0
 
       # Mirror the release's "Stamp version from git tag" (desktop-release.yml,
       # scripts/bump-version.sh): the committed Cargo.toml / package.json /

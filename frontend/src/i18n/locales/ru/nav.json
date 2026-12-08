@@ -37,6 +37,7 @@
     "groups": "Группы",
     "createGroup": "Создать группу",
     "findGroup": "Найти группу",
+    "import": "Импорт",
     "newChannel": "Новый канал",
     "voice": "голос",
     "joinRequests": "Запросы на вступление",

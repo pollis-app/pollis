@@ -7,6 +7,7 @@
   "groups": {
     "create": "グループを作成",
     "find": "グループを探す",
+    "import": "他のアプリからインポート",
     "loadFailed": "読み込みに失敗しました",
     "loadError": "エラー：{{message}}",
     "joinRequestsPending_other": "保留中の参加リクエストが{{count}}件あります"

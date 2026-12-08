@@ -14,7 +14,7 @@
 #     targets drive (#1537) proves the targets still build and run.
 #   * workflow_dispatch — the weekly soak shape, on demand.
 #
-# cargo-fuzz needs NIGHTLY while the repo pins 1.96.0 stable for reproducible
+# cargo-fuzz needs NIGHTLY while the repo pins 1.97.0 stable for reproducible
 # release builds; the fuzz crate is a detached workspace so this job's
 # toolchain never touches the release path. The nightly is PINNED (not
 # @nightly) so a broken upstream nightly cannot turn the weekly run red on

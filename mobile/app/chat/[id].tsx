@@ -1409,6 +1409,7 @@ function TextChat(props: ChatViewProps = {}) {
                         sender_username: actionTarget.sender_username,
                         sender_display_name: actionTarget.sender_display_name,
                         sent_at: new Date(actionTarget.created_at).toISOString(),
+                        origin: actionTarget.origin ?? null,
                       },
                     },
                     { onSettled: () => perfConfirmed("pin") },

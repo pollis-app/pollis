@@ -149,7 +149,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "{{bot}} ya tura daga {{source}} · {{time}}",
-    "handle": "@{{username}} a {{source}}"
+    "handle": "@{{username}} a {{source}}",
+    "importedVia": "{{bot}} ya shigo da shi daga {{source}} · {{time}}",
+    "reactionsLabel": "Martani kan ainihin saƙon",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "Ana loda samfoti…",

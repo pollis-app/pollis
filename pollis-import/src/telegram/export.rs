@@ -477,7 +477,7 @@ fn is_still_image(media: &Media) -> bool {
                     matches!(e.as_str(), "webp" | "png" | "jpg" | "jpeg")
                 })
         }
-        Media::Remote(_) => false,
+        Media::Remote(_) | Media::InArchive { .. } => false,
     }
 }
 

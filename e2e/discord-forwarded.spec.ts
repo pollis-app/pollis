@@ -181,5 +181,18 @@ for (const skin of SKINS) {
       await expect(page.getByTestId("reply-preview")).toContainText("Bob");
       await expect(page.getByTestId("reply-preview")).not.toContainText("Bridge");
     });
+
+    test("a pinned forwarded message is listed under its Discord author and time (#2430)", async ({ page }) => {
+      await boot(page, skin);
+      const bob = page.getByTestId("message-m_b1");
+      await bob.hover();
+      await bob.getByTestId("message-actions-more").click();
+      await page.getByTestId("pin-button").click();
+      await page.getByTestId("channel-pins-trigger").click();
+      await expect(page.getByTestId("pinned-panel-row")).toHaveCount(1);
+      await expect(page.getByTestId("pinned-panel-author")).toHaveText("Bob");
+      await expect(page.getByTestId("pinned-panel-row")).toContainText(await timeOfDay(page, SENT + 60_000));
+      await expect(page.getByTestId("pinned-panel-row")).not.toContainText("Bridge");
+    });
   });
 }

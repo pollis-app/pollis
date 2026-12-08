@@ -18,6 +18,13 @@ fn namespace_prefix() -> String {
     #[cfg(not(debug_assertions))]
     let base = String::new();
 
+    // #2399: a self-hosted server's keys live in their own namespace, so its identity and the
+    // cloud's never collide, and the cloud's keys keep exactly the names they had.
+    let base = match crate::db::local::server_slug() {
+        Some(slug) => format!("srv.{slug}:{base}"),
+        None => base,
+    };
+
     match crate::db::local::explicit_data_dir() {
         Some(dir) => {
             let label = dir
@@ -47,6 +54,10 @@ fn key_is_in_namespace(prefix: &str, stored_key: &str) -> bool {
         None => false,
     }
 }
+
+/// The process's JavaVM, captured by `JNI_OnLoad`.
+#[cfg(target_os = "android")]
+pub(crate) use android_kek::vm as android_vm;
 
 // Android: seal the keystore file with AES-256-GCM under a non-exportable Android Keystore key (#185 A). JVM system classes only.
 #[cfg(target_os = "android")]
@@ -195,7 +206,8 @@ mod android_kek {
         .map_err(|x| e("Cipher.getInstance", x))
     }
 
-    fn vm() -> Result<&'static JavaVM> {
+    /// The JavaVM captured at load; also used by `server_trust`'s Android verifier (#2400).
+    pub(crate) fn vm() -> Result<&'static JavaVM> {
         VM.get().ok_or_else(|| Error::Keystore("JNI_OnLoad not called (no JavaVM)".into()))
     }
 

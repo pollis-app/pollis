@@ -225,15 +225,15 @@ jobs:
       # The PINNED toolchain, not `@stable`. The action exports
       # `RUSTUP_TOOLCHAIN`, which OVERRIDES `rust-toolchain.toml` — so this job
       # was silently testing on whatever stable happened to be that week while
-      # releases build on 1.96.0, and it would ignore the pin's new `clippy`
+      # releases build on 1.97.0, and it would ignore the pin's new `clippy`
       # component. Pinning here makes the lint gate below deterministic (a new
       # stable's new lints cannot turn an untouched PR red on their own) and
       # makes the gate test what actually ships. Bump in lockstep with
       # rust-toolchain.toml and the desktop-release refs.
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
           # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
-          toolchain: 1.96.0
+          toolchain: 1.97.0
           components: clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -442,10 +442,10 @@ jobs:
 
       # The PINNED toolchain, like every other Rust job here: a gate that tests
       # on a different rustc than the release builds with is not a gate.
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
           # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
-          toolchain: 1.96.0
+          toolchain: 1.97.0
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:

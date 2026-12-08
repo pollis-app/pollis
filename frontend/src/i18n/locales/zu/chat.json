@@ -149,7 +149,10 @@
     "badge": "{{source}}",
     "badgeTerminal": "[{{tag}}]",
     "via": "Kudluliselwe kusuka ku-{{source}} ngu-{{bot}} · {{time}}",
-    "handle": "@{{username}} ku-{{source}}"
+    "handle": "@{{username}} ku-{{source}}",
+    "importedVia": "Kungeniswe kusuka ku-{{source}} ngu-{{bot}} · {{time}}",
+    "reactionsLabel": "Ukusabela kumlayezo wokuqala",
+    "reactionCount": "{{emoji}} {{count}}"
   },
   "linkPreview": {
     "loading": "Ilayisha ukubuka kuqala…",

@@ -35,10 +35,10 @@ function renderLicenses(licenses) {
   const rest = licenses.slice(TOP_LICENSES).reduce((n, l) => n + l.count, 0);
   const rows = top.map((l) => `<tr><td><code>${esc(l.license)}</code></td><td>${esc(l.count)}</td></tr>`);
   if (rest > 0) {
-    rows.push(`<tr><td class="doc-td-dim">${esc(licenses.length - TOP_LICENSES)} other licence expressions</td><td>${esc(rest)}</td></tr>`);
+    rows.push(`<tr><td class="doc-td-dim">${esc(licenses.length - TOP_LICENSES)} other license expressions</td><td>${esc(rest)}</td></tr>`);
   }
   return `<div class="doc-table-wrap"><table class="doc-table">
-    <thead><tr><th>Licence</th><th>Packages</th></tr></thead>
+    <thead><tr><th>License</th><th>Packages</th></tr></thead>
     <tbody>${rows.join("")}</tbody></table></div>`;
 }
 

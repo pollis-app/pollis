@@ -1,4 +1,4 @@
-// One package's licence notice (#1832); desktop's OpenSourceLicensePage twin.
+// One package's license notice (#1832); desktop's OpenSourceLicensePage twin.
 
 import { useEffect, useState } from "react";
 import { ActivityIndicator, InteractionManager, View } from "react-native";

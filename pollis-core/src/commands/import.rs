@@ -404,6 +404,7 @@ async fn read_export(source: SourceKind, path: &str) -> Result<pollis_import::mo
                 "no Discord export found in that folder (DiscordChatExporter JSON files or discord-guild.json)",
             SourceKind::Slack => "no Slack workspace export found there (channels.json, users.json)",
             SourceKind::Telegram => "no Telegram group export found there (result.json)",
+            SourceKind::Matrix => "no Matrix room export found there (an Element chat export: .json or .zip)",
         })));
     }
     Ok(export)

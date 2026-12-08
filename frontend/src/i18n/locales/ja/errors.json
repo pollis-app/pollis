@@ -57,7 +57,14 @@
     "discordBridgeNoBot": "このグループには Discord ブリッジボットがありません。",
     "discordRelayUnreachable": "Pollis の Discord リレーに接続できませんでした。しばらくしてからもう一度お試しください。",
     "discordLinkExpired": "Discord のリンクの有効期限が切れました。最初からやり直して、新しいリンクを取得してください。",
-    "discordLinkNotFound": "このデバイスからの Discord リンクはありません。最初からやり直してください。"
+    "discordLinkNotFound": "このデバイスからの Discord リンクはありません。最初からやり直してください。",
+    "serverAddressInvalid": "サーバーのアドレスではありません。確認してもう一度お試しください。",
+    "serverUnreachable": "そのサーバーに接続できませんでした。アドレスと接続を確認してください。",
+    "serverNotPollis": "そのアドレスは Pollis サーバーではありません。",
+    "serverSwitchSignedIn": "サーバーを変更する前にログアウトしてください。",
+    "serverCertificateFingerprintInvalid": "その証明書のフィンガープリントは無効です。参加リンクを確認して、もう一度お試しください。",
+    "serverCertificateUntrusted": "このデバイスはそのサーバーの証明書を信頼していません。サーバーの参加リンクを使うか、管理者に問い合わせてください。",
+    "serverIdentityChanged": "このサーバーは参加したサーバーではないため、Pollis は接続を停止しました。管理者に問い合わせてください。"
   },
   "server": {
     "invalidCode": "コードが正しくありません。確認してもう一度お試しください。",

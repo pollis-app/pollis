@@ -58,7 +58,14 @@
     "discordBridgeNoBot": "Leli qembu alinayo i-bot yebhuloho le-Discord.",
     "discordRelayUnreachable": "Ayikwazanga ukufinyelela isidlulisi se-Discord se-Pollis. Zama futhi emzuzwini.",
     "discordLinkExpired": "Isixhumanisi se-Discord siphelelwe yisikhathi. Qala kabusha ukuze uthole esisha.",
-    "discordLinkNotFound": "Asikho isixhumanisi se-Discord kule divayisi. Qala kabusha."
+    "discordLinkNotFound": "Asikho isixhumanisi se-Discord kule divayisi. Qala kabusha.",
+    "serverAddressInvalid": "Lokho akulona ikheli leseva. Lihlole bese uzama futhi.",
+    "serverUnreachable": "Ayikwazanga ukufinyelela kuleyo seva. Hlola ikheli nokuxhumana kwakho.",
+    "serverNotPollis": "Lelo kheli akuyona iseva ye-Pollis.",
+    "serverSwitchSignedIn": "Phuma ngaphambi kokushintsha iseva.",
+    "serverCertificateFingerprintInvalid": "Lowo munwe wesitifiketi awulona iqiniso. Hlola isixhumanisi sokujoyina bese uzama futhi.",
+    "serverCertificateUntrusted": "Le divayisi ayisethembi isitifiketi saleyo seva. Sebenzisa isixhumanisi sokujoyina seva, noma ubuze umlawuli wakho.",
+    "serverIdentityChanged": "Le seva akuyona leyo owajoyina kuyo, ngakho i-Pollis iyekile ukuxhuma kuyo. Buza umlawuli wakho."
   },
   "server": {
     "invalidCode": "Leyo khodi ayilungile. Yihlole bese uzama futhi.",
