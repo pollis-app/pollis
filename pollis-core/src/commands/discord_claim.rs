@@ -800,6 +800,22 @@ mod tests {
         assert_eq!(rx.await.unwrap(), Ok("x.y".to_string()));
     }
 
+    /// Signed by the relay's own code (`pollis-discord-relay/worker-tests/claim.test.ts`, same
+    /// vector) with the test key and a fixed clock: the two implementations agree.
+    #[test]
+    fn the_relays_attestation_verifies() {
+        const VECTOR: &str = "eyJ2IjoxLCJraWQiOiJ0ZXN0LTEiLCJkaXNjb3JkX3VzZXJfaWQiOiIxMDAxIiwibiI6IkFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUEiLCJpYXQiOjE4MDAwMDAwMDAwMDB9.M5NCHRCIH8Hkmg5hWfcICmDQLPHbggAgF-LtmybIQ8WXCuD5eB8B0ObqnEbYw2bRhx4G1ef5UB-cHKkeM5sMDg";
+        assert_eq!(
+            verify_attestation(VECTOR),
+            Some(Attestation {
+                kid: "test-1".into(),
+                discord_user_id: "1001".into(),
+                n: "A".repeat(43),
+                iat: 1_800_000_000_000,
+            })
+        );
+    }
+
     #[test]
     fn the_nonce_is_pinned() {
         // The relay never computes it, but every client must agree on it.

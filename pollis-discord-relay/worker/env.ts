@@ -36,6 +36,10 @@ export interface Env {
   // A plain wrangler secret (string) or a Secrets Store binding.
   DISCORD_BOT_TOKEN?: string | SecretStoreBinding;
   DISCORD_CLIENT_SECRET?: string | SecretStoreBinding;
+  // The claim key (#2465): an Ed25519 private key, PKCS#8 DER in base64, and its key id, which
+  // the apps' built-in key list names (`pollis-core/src/commands/discord_claim.rs`).
+  DISCORD_CLAIM_KEY?: string | SecretStoreBinding;
+  DISCORD_CLAIM_KID?: string;
 
   // Test hooks; never settable from config.
   DISCORD_FETCH?: (input: Request) => Promise<Response>;

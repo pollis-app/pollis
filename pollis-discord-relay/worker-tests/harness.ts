@@ -253,6 +253,11 @@ export class MockDiscord {
   }
 
   /** The user authorizes the bot for a guild on Discord's screen; returns the code. */
+  /** A sign-in with `identify` only (a claim, #2465). */
+  identify(userId: string): string {
+    return this.authorize(userId, "");
+  }
+
   authorize(userId: string, guildId: string): string {
     const code = `code-${this.codes.size + 1}`;
     this.codes.set(code, { user_id: userId, guild_id: guildId });
@@ -308,10 +313,14 @@ export class MockDiscord {
         return this.respond(400, { error: "invalid_grant" }, route);
       }
       this.codes.delete(form.get("code") ?? "");
-      // With "Requires OAuth2 Code Grant", the bot joins when the code is exchanged.
-      this.botGuilds.add(grant.guild_id);
       const token = `user-token-${this.tokens.size + 1}`;
       this.tokens.set(token, grant.user_id);
+      // A claim's sign-in (#2465): `identify` only, no server.
+      if (grant.guild_id === "") {
+        return this.respond(200, { access_token: token, token_type: "Bearer", expires_in: 604800, scope: "identify" }, route);
+      }
+      // With "Requires OAuth2 Code Grant", the bot joins when the code is exchanged.
+      this.botGuilds.add(grant.guild_id);
       const g = this.guilds.get(grant.guild_id) as MockGuild;
       return this.respond(200, {
         access_token: token,
@@ -405,6 +414,13 @@ export interface Relay {
   advance(ms: number): Promise<void>;
 }
 
+/** The claim key the relay under test signs with (#2465): Ed25519, PKCS#8 in base64. */
+export const CLAIM_KEY_PAIR = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+export const CLAIM_KEY_PKCS8 = btoa(
+  String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("pkcs8", CLAIM_KEY_PAIR.privateKey))),
+);
+export const CLAIM_KID = "test-1";
+
 export function makeRelay(): Relay {
   const clock = { t: T0 + 365 * 86_400_000 };
   const mock = new MockDiscord(clock);
@@ -415,6 +431,8 @@ export function makeRelay(): Relay {
     DISCORD_BOT_TOKEN: BOT_TOKEN,
     // A Secrets Store-shaped binding, as deployed.
     DISCORD_CLIENT_SECRET: { get: async () => CLIENT_SECRET },
+    DISCORD_CLAIM_KEY: { get: async () => CLAIM_KEY_PKCS8 },
+    DISCORD_CLAIM_KID: CLAIM_KID,
     DISCORD_FETCH: mock.fetch,
     CLOCK: () => clock.t,
     SLEEP: async (ms: number) => {

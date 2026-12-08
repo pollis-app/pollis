@@ -4,6 +4,7 @@
 // Nothing here logs: no console output, no request headers, no client address. Workers Logs and
 // Logpush are off in both configs (worker-tests/no-client-ip.test.ts).
 
+import { CLAIM_STATE_PREFIX, claimCallback, claimStart } from "./claim.ts";
 import { ID_RE, installationIdFor, newInstallationSecret, SECRET_RE, sha256b64url } from "./crypto.ts";
 import { DiscordApi } from "./discord-api.ts";
 import { type Env, SINGLETON } from "./env.ts";
@@ -54,6 +55,10 @@ async function createInstallation(env: Env): Promise<Response> {
 
 async function oauthCallback(url: URL, env: Env): Promise<Response> {
   const state = url.searchParams.get("state") ?? "";
+  // Claims (#2465) share the application's one redirect URL.
+  if (state.startsWith(CLAIM_STATE_PREFIX)) {
+    return claimCallback(url, env, state);
+  }
   const [installationId, linkId, extra] = state.split(".");
   if (extra !== undefined || !ID_RE.test(installationId ?? "") || !ID_RE.test(linkId ?? "")) {
     return page(400, "This link has expired", "Start linking again from Pollis.");
@@ -75,6 +80,12 @@ async function route(request: Request, env: Env): Promise<Response> {
       throw new HttpError(405, "method_not_allowed", "Use GET.");
     }
     return oauthCallback(url, env);
+  }
+  if (path === "/claim/start") {
+    if (request.method !== "GET") {
+      throw new HttpError(405, "method_not_allowed", "Use GET.");
+    }
+    return claimStart(url, env);
   }
   // The apps show "Bring in a Discord server" only when this answers 200: a relay
   // without its Discord application (the placeholder id) is not ready for anyone.

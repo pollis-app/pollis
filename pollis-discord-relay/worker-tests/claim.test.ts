@@ -1,0 +1,125 @@
+/*
+ * Claiming forwarded Discord messages (#2465): `/claim/start` sends the browser to Discord with
+ * `identify` only; the shared `/oauth/callback` signs `{kid, discord_user_id, n, iat}` and sends
+ * the browser back to the app. Nothing is stored.
+ *
+ *   node --test worker-tests/*.test.ts
+ */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { ATTESTATION_DOMAIN, attest, returnTarget } from "../worker/claim.ts";
+import { CLAIMS_PER_MINUTE } from "../worker/discord-api.ts";
+import type { Env } from "../worker/env.ts";
+import { CLAIM_KEY_PAIR, CLAIM_KID, CLIENT_ID, makeRelay, ORIGIN, U_PLAIN } from "./harness.ts";
+
+const N = "A".repeat(43);
+const VECTOR =
+  "eyJ2IjoxLCJraWQiOiJ0ZXN0LTEiLCJkaXNjb3JkX3VzZXJfaWQiOiIxMDAxIiwibiI6IkFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUEiLCJpYXQiOjE4MDAwMDAwMDAwMDB9.M5NCHRCIH8Hkmg5hWfcICmDQLPHbggAgF-LtmybIQ8WXCuD5eB8B0ObqnEbYw2bRhx4G1ef5UB-cHKkeM5sMDg";
+
+function b64urlDecode(s: string): Uint8Array {
+  const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4);
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+}
+
+async function verify(token: string, key: CryptoKey): Promise<Record<string, unknown> | null> {
+  const [p, s] = token.split(".");
+  const payload = b64urlDecode(p);
+  const domain = new TextEncoder().encode(ATTESTATION_DOMAIN);
+  const msg = new Uint8Array(domain.length + payload.length);
+  msg.set(domain);
+  msg.set(payload, domain.length);
+  const ok = await crypto.subtle.verify({ name: "Ed25519" }, key, b64urlDecode(s), msg);
+  return ok ? JSON.parse(new TextDecoder().decode(payload)) : null;
+}
+
+test("start: sends the browser to Discord with identify only and the nonce in state", async () => {
+  const relay = makeRelay();
+  const r = await relay.call("GET", `/claim/start?n=${N}&ret=app`);
+  assert.equal(r.status, 302);
+  const loc = new URL(r.headers.get("location") as string);
+  assert.equal(loc.origin + loc.pathname, "https://discord.com/oauth2/authorize");
+  assert.equal(loc.searchParams.get("scope"), "identify");
+  assert.equal(loc.searchParams.get("client_id"), CLIENT_ID);
+  assert.equal(loc.searchParams.get("redirect_uri"), `${ORIGIN}/oauth/callback`);
+  assert.equal(loc.searchParams.get("state"), `claim.${N}.app`);
+  assert.equal(loc.searchParams.get("permissions"), null);
+});
+
+test("start: refuses a bad nonce or return target", async () => {
+  const relay = makeRelay();
+  for (const q of [`n=short&ret=app`, `n=${N}&ret=https://evil.test`, `n=${N}&ret=80`, `n=${N}&ret=99999`, `n=${N}`]) {
+    const r = await relay.call("GET", `/claim/start?${q}`);
+    assert.equal(r.status, 400, q);
+  }
+});
+
+test("only the app link and a loopback port are return targets", () => {
+  assert.equal(returnTarget("app"), "pollis://discord-claim");
+  assert.equal(returnTarget("51234"), "http://127.0.0.1:51234/discord-claim");
+  assert.equal(returnTarget("80"), null);
+  assert.equal(returnTarget("70000"), null);
+  assert.equal(returnTarget("evil.test"), null);
+});
+
+test("callback: signs the Discord user id with the nonce and sends it back; stores nothing", async () => {
+  const relay = makeRelay();
+  const code = relay.mock.identify(U_PLAIN);
+  const r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state: `claim.${N}.51234` })}`);
+  assert.equal(r.status, 302);
+  const loc = new URL(r.headers.get("location") as string);
+  assert.equal(loc.origin + loc.pathname, "http://127.0.0.1:51234/discord-claim");
+  const token = loc.searchParams.get("attestation") as string;
+  const payload = await verify(token, CLAIM_KEY_PAIR.publicKey);
+  assert.deepEqual(payload, { v: 1, kid: CLAIM_KID, discord_user_id: U_PLAIN, n: N, iat: relay.clock.t });
+  // No Installation or Guild object was touched, and the DiscordApi object keeps only its
+  // per-minute counter.
+  assert.equal(relay.installations.instances.size, 0);
+  assert.equal(relay.guilds.instances.size, 0);
+  const kept = [...relay.api.storage("singleton").data.keys()];
+  assert.deepEqual(kept, ["claims"]);
+  assert.deepEqual(Object.keys(relay.api.storage("singleton").data.get("claims") as object).sort(), ["count", "window"]);
+});
+
+test("callback: a cancelled or failed sign-in goes back as an error", async () => {
+  const relay = makeRelay();
+  let r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ error: "access_denied", state: `claim.${N}.app` })}`);
+  assert.equal(r.headers.get("location"), "pollis://discord-claim?error=access_denied");
+  r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code: "bogus", state: `claim.${N}.app` })}`);
+  assert.equal(r.headers.get("location"), "pollis://discord-claim?error=failed");
+  r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code: "x", state: `claim.${N}.https:` })}`);
+  assert.equal(r.status, 400);
+});
+
+test("callback: one global limit a minute, no per-client anything", async () => {
+  const relay = makeRelay();
+  await relay.api.storage("singleton").put("claims", { window: Math.floor(relay.clock.t / 60000), count: CLAIMS_PER_MINUTE });
+  const code = relay.mock.identify(U_PLAIN);
+  const r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state: `claim.${N}.app` })}`);
+  assert.equal(r.headers.get("location"), "pollis://discord-claim?error=rate_limited");
+  await relay.advance(60_000);
+  const again = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state: `claim.${N}.app` })}`);
+  assert.match(again.headers.get("location") as string, /^pollis:\/\/discord-claim\?attestation=/);
+});
+
+test("without a claim key nothing is signed", async () => {
+  const env = { CLOCK: () => 1 } as unknown as Env;
+  assert.equal(await attest(env, U_PLAIN, N), null);
+});
+
+// The vector pinned in pollis-core (`discord_claim::tests::the_relays_attestation_verifies`): the
+// relay's signing, with the core's test key (seed [7; 32]) and a fixed clock, verifies there.
+test("cross-check vector for pollis-core", async () => {
+  const seed = new Uint8Array(32).fill(7);
+  const prefix = Uint8Array.from([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20]);
+  const der = new Uint8Array(prefix.length + 32);
+  der.set(prefix);
+  der.set(seed, prefix.length);
+  const env = {
+    DISCORD_CLAIM_KEY: btoa(String.fromCharCode(...der)),
+    DISCORD_CLAIM_KID: "test-1",
+    CLOCK: () => 1_800_000_000_000,
+  } as unknown as Env;
+  assert.equal(await attest(env, "1001", N), VECTOR);
+});

@@ -19,13 +19,16 @@
     // The dev Discord application's client id (public). Filled in when the application exists.
     "DISCORD_CLIENT_ID": "1579358722453405696",
     "PUBLIC_ORIGIN": "https://discord-relay-dev.pollis.com",
-    "DISCORD_API": "https://discord.com/api/v10"
+    "DISCORD_API": "https://discord.com/api/v10",
+    // The claim key's id (#2465); the apps' built-in claim key list names it.
+    "DISCORD_CLAIM_KID": "dev-1"
   },
   // Doppler is the source of truth; the deploy syncs each key into the account's single Secrets
   // Store under a DISCORD_RELAY_DEV_ prefix, as the DS does with DS_DEV_.
   "secrets_store_secrets": [
     { "binding": "DISCORD_BOT_TOKEN", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DISCORD_RELAY_DEV_BOT_TOKEN" },
-    { "binding": "DISCORD_CLIENT_SECRET", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DISCORD_RELAY_DEV_CLIENT_SECRET" }
+    { "binding": "DISCORD_CLIENT_SECRET", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DISCORD_RELAY_DEV_CLIENT_SECRET" },
+    { "binding": "DISCORD_CLAIM_KEY", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DISCORD_RELAY_DEV_CLAIM_KEY" }
   ],
   // Starts the Gateway object after a deploy, before any App pulls. Its own alarm keeps it alive.
   "triggers": { "crons": ["*/5 * * * *"] },
