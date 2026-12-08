@@ -184,23 +184,61 @@ pub enum WireAction {
         channel: String,
         message: String,
     },
-    /// #1180: `post-forwarded`.
+    /// #1180: `post-forwarded`, or #2462's `post-forwarded-files` with `files`.
     Forward {
         channel: String,
         text: String,
         origin: WireOrigin,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        files: Vec<WireFile>,
     },
     /// #1180: `edit-forwarded`. The runtime finds the message by `source_message_id`.
+    /// #2462: `edit-forwarded-files` names the files it keeps in `keep`.
     EditForwarded {
         channel: String,
         source_message_id: String,
         text: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        keep: Option<Vec<WireKept>>,
     },
     /// #1180: `delete-forwarded`.
     DeleteForwarded {
         channel: String,
         source_message_id: String,
     },
+}
+
+/// #2462: a file an edited forward keeps (`edit-forwarded-files`).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WireKept {
+    pub name: String,
+    pub size: u64,
+}
+
+/// #2462: a file a forward carries, as a test sees it: its name, type, size and
+/// the SHA-256 of its bytes (hex), never the bytes themselves.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WireFile {
+    pub name: String,
+    pub mime_type: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+impl From<host::FileUpload> for WireFile {
+    fn from(f: host::FileUpload) -> Self {
+        WireFile {
+            name: f.name,
+            mime_type: f.mime_type,
+            size: f.bytes.len() as u64,
+            sha256: Sha256::digest(f.bytes.as_slice())
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect(),
+        }
+    }
 }
 
 /// A forwarded message's origin as the SDKs spell it (camelCase, absent = null).
@@ -554,19 +592,30 @@ fn action(a: host::Action) -> WireAction {
             channel,
             text,
             origin,
+            files,
         } => WireAction::Forward {
             channel,
             text,
             origin: origin.into(),
+            files: files.into_iter().map(WireFile::from).collect(),
         },
         host::Action::EditForwarded {
             channel,
             source_message_id,
             text,
+            keep_files,
         } => WireAction::EditForwarded {
             channel,
             source_message_id,
             text,
+            keep: keep_files.map(|kept| {
+                kept.into_iter()
+                    .map(|k| WireKept {
+                        name: k.name,
+                        size: k.size,
+                    })
+                    .collect()
+            }),
         },
         host::Action::DeleteForwarded {
             channel,

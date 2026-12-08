@@ -21,8 +21,8 @@ use async_trait::async_trait;
 use pollis_core::commands::bots::{self, BotSession, PairingOutcome};
 use pollis_core::commands::groups::list_group_channels;
 use pollis_core::commands::messages::{
-    find_forwarded_message, get_channel_messages, read_messages_after, send_message_with_id, send_message_with_origin,
-    MessageCursor,
+    edit_forwarded_message, find_forwarded_message, get_channel_messages, read_messages_after, send_forward_with_files,
+    send_message_with_id, send_message_with_origin, KeptFile, MessageCursor, MessageOrigin, OutgoingAttachment,
 };
 use pollis_core::config::Config;
 use pollis_core::keystore::Keystore;
@@ -313,6 +313,71 @@ impl CoreInstallation {
     }
 }
 
+/// #2462: forward a message with files through a member's attachment send. The bytes are
+/// staged in memory only until the outbox has stored them (in the encrypted local store),
+/// then released whether or not the send went through: the outbox's copy is the one a retry
+/// uploads.
+async fn forward_with_files(
+    state: &Arc<AppState>,
+    message_id: &str,
+    channel_id: &str,
+    user: String,
+    text: String,
+    origin: MessageOrigin,
+    files: Vec<pollis_app_host::FileUpload>,
+) -> pollis_core::error::Result<()> {
+    use pollis_core::commands::staging;
+    let mut staged = Vec::with_capacity(files.len());
+    let mut attachments = Vec::with_capacity(files.len());
+    let mut failed = None;
+    for file in files {
+        let content_type = if file.mime_type.is_empty() {
+            pollis_core::commands::r2::content_type_for_name(&file.name).to_string()
+        } else {
+            file.mime_type
+        };
+        let bytes = Arc::try_unwrap(file.bytes).unwrap_or_else(|shared| (*shared).clone());
+        match staging::stage_attachment(bytes) {
+            Ok(s) => {
+                staged.push(s.id.clone());
+                attachments.push(OutgoingAttachment {
+                    path: None,
+                    staged_id: Some(s.id),
+                    filename: file.name,
+                    content_type,
+                    blurhash: None,
+                    width: None,
+                    height: None,
+                    sensitive: false,
+                    poster: None,
+                });
+            }
+            Err(e) => {
+                failed = Some(e);
+                break;
+            }
+        }
+    }
+    let result = match failed {
+        Some(e) => Err(e),
+        None => send_forward_with_files(
+            message_id.to_string(),
+            channel_id.to_string(),
+            user,
+            text,
+            attachments,
+            origin,
+            state,
+        )
+        .await
+        .map(|_| ()),
+    };
+    for id in staged {
+        staging::discard_staged(&id);
+    }
+    result
+}
+
 fn core_err(e: impl std::fmt::Display) -> CoreError {
     CoreError(e.to_string())
 }
@@ -344,6 +409,15 @@ impl InstallationCore for CoreInstallation {
             crate::log::failure(
                 &crate::log::scope(&self.session.bot_user_id),
                 format!("delivering an earlier post: {e}"),
+                "nothing to do; it is retried at the next job",
+            );
+        }
+        // #2462: a forward whose file was refused for good (at that flush or earlier) goes out
+        // without the file, a line naming it in its place: the message itself is never lost.
+        if let Err(e) = pollis_core::commands::messages::resend_rejected_forwards(&state).await {
+            crate::log::failure(
+                &crate::log::scope(&self.session.bot_user_id),
+                format!("sending a forward without its refused files: {e}"),
                 "nothing to do; it is retried at the next job",
             );
         }
@@ -544,13 +618,40 @@ impl InstallationCore for CoreInstallation {
                 wake::deleted_message_payload(Some(&channel_id), None, &target),
             ),
             // #1180: the same durable send as a post, under the same deterministic id.
-            CheckedAction::Forward { channel_id, text, origin } => (
+            CheckedAction::Forward { channel_id, text, origin, files } if files.is_empty() => (
                 send_message_with_origin(Some(message_id.to_string()), channel_id.clone(), user, text, origin, &state)
                     .await
                     .map(|_| ()),
                 wake::new_message_payload(Some(&channel_id), None),
             ),
-            // The job loop resolves these to EditOwn / DeleteOwn first (`job::resolve_forwarded`).
+            // #2462: with files, a member's attachment send: the outbox stores the bytes before
+            // any network work, then uploads them encrypted and deduplicated. A failed upload
+            // leaves the message queued under the same id, and the next job's flush retries it.
+            CheckedAction::Forward { channel_id, text, origin, files } => (
+                forward_with_files(&state, message_id, &channel_id, user, text, origin, files).await,
+                wake::new_message_payload(Some(&channel_id), None),
+            ),
+            // #2462: an edit of a forwarded message keeps its files (all, or the ones named).
+            CheckedAction::EditOwnForward {
+                channel_id,
+                message_id: target,
+                text,
+                keep_files,
+            } => (
+                edit_forwarded_message(
+                    channel_id.clone(),
+                    target.clone(),
+                    user,
+                    text,
+                    keep_files.map(|kept| {
+                        kept.into_iter().map(|k| KeptFile { name: k.name, size: k.size }).collect()
+                    }),
+                    &state,
+                )
+                .await,
+                wake::edited_message_payload(Some(&channel_id), None, &target),
+            ),
+            // The job loop resolves these to EditOwnForward / DeleteOwn first (`job::resolve_forwarded`).
             other @ (CheckedAction::EditForwarded { .. } | CheckedAction::DeleteForwarded { .. }) => {
                 return Err(CoreError(format!("{other:?} reached the core unresolved")));
             }

@@ -638,16 +638,11 @@ async fn gather_files(source: SourceKind, m: &SourceMessage) -> (Vec<OutgoingAtt
 
 /// An outbox attachment for a file on disk, typed by its name.
 fn attachment(path: PathBuf, file_name: &str) -> OutgoingAttachment {
-    let ext = std::path::Path::new(file_name)
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
     OutgoingAttachment {
         path: Some(path.to_string_lossy().into_owned()),
         staged_id: None,
         filename: file_name.to_string(),
-        content_type: crate::commands::r2::content_type_for_ext(&ext).to_string(),
+        content_type: crate::commands::r2::content_type_for_name(file_name).to_string(),
         blurhash: None,
         width: None,
         height: None,

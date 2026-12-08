@@ -14,7 +14,11 @@ It is a Pollis App that the group runs itself, as a bot, on a machine one of its
 - Brings in earlier messages too, if you choose: all history, history from a date, or none.
 - Shows each message under its Discord author's name, with a **Discord** badge. The message itself
   is posted by the bridge bot.
-- Forwards edits and deletions of messages it has already brought in.
+- Brings in each message's files as real attachments, up to the size a member can upload
+  (104 MiB). A larger file, or one Discord no longer serves, arrives as a line with its name and
+  size.
+- Forwards edits and deletions of messages it has already brought in, including a file removed
+  from a message.
 
 ## Set it up
 
@@ -44,7 +48,8 @@ brought in stay.
 - **Pollis's relay** sees Discord messages while it passes them to the bridge bot, as any Discord
   bot would. It does not store them, and it never sees Pollis messages or holds a Pollis key.
 - **The bridge bot** runs on your admin's machine. It reads the Discord messages and posts them
-  into the group with its own keys, like any Pollis message.
+  into the group with its own keys, like any Pollis message. It downloads each file straight from
+  Discord's file servers, and uploads it encrypted, as a member's file is.
 - **Group members** see every forwarded channel. A channel that is private on Discord is visible to
   every member of the Pollis group once it is forwarded; the setup page warns you about these.
 
@@ -59,7 +64,6 @@ its backfill has caught up.
 
 ## Not forwarded yet
 
-- Attachments arrive as a line with the file's name and size, not the file.
 - Reactions and replies made in Pollis are not sent back to Discord.
 
 ## Stop forwarding

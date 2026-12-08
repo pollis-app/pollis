@@ -16,6 +16,7 @@ extern crate alloc;
 
 use alloc::format;
 use alloc::string::{String, ToString};
+use alloc::vec;
 use alloc::vec::Vec;
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::UnsafeCell;
@@ -26,7 +27,7 @@ wit_bindgen::generate!({
 });
 
 use pollis::app::host;
-use pollis::app::types::{HttpRequest, LogLevel, MessageFilter, Origin};
+use pollis::app::types::{Attachment, HttpRequest, LogLevel, MessageFilter, Origin};
 
 struct Bump {
     next: UnsafeCell<usize>,
@@ -191,6 +192,60 @@ fn run_on(trigger: &str, message: Option<&Message>, script: &str) -> Result<(), 
             }
             // `fwd-del <channel> <source-message-id>`.
             "fwd-del" => report(step, host::delete_forwarded(a, b), |_| String::new()),
+            // `fetch-file <url> <name>` (#2462): reports the staged file's id and size.
+            "fetch-file" => {
+                let request = HttpRequest {
+                    method: "GET".to_string(),
+                    url: a.to_string(),
+                    headers: Vec::new(),
+                    body: None,
+                };
+                report(step, host::fetch_file(&request, b, ""), |f| format!("{} {}", f.id, f.size));
+            }
+            // `stage-file <name> <n>`: n bytes of `x`.
+            "stage-file" => {
+                let n: usize = b.parse().unwrap_or(0);
+                report(step, host::stage_file(a, "text/plain", &vec![b'x'; n]), |f| {
+                    format!("{} {}", f.id, f.size)
+                });
+            }
+            // `fwd-files <channel> <message-id>,<id+id…>,<text>`.
+            "fwd-files" => {
+                let mut f = b.splitn(3, ',');
+                let mut next = || f.next().unwrap_or("").to_string();
+                let (message_id, ids, text) = (next(), next(), next());
+                let ids: Vec<String> = ids.split('+').filter(|s| !s.is_empty()).map(str::to_string).collect();
+                let origin = Origin {
+                    source: "discord".to_string(),
+                    author_id: "80351110224678912".to_string(),
+                    author_name: "Ash".to_string(),
+                    author_username: None,
+                    author_is_bot: false,
+                    message_id,
+                    sent_at: 1_764_000_000_000,
+                    edited_at: None,
+                    reply_to: None,
+                };
+                report(step, host::post_forwarded_files(a, &text, &origin, &ids), |_| String::new());
+            }
+            // `fwd-keep <channel> <source-message-id> <name:size+name:size…>,<text>`.
+            "fwd-keep" => {
+                let (source, rest) = b.split_once(' ').unwrap_or((b, ""));
+                let (kept, text) = rest.split_once(',').unwrap_or((rest, ""));
+                let keep: Vec<Attachment> = kept
+                    .split('+')
+                    .filter(|s| !s.is_empty())
+                    .map(|k| {
+                        let (name, size) = k.split_once(':').unwrap_or((k, "0"));
+                        Attachment {
+                            name: name.to_string(),
+                            mime_type: String::new(),
+                            size: size.parse().unwrap_or(0),
+                        }
+                    })
+                    .collect();
+                report(step, host::edit_forwarded_files(a, source, text, &keep), |_| String::new());
+            }
             "query" => {
                 let filter = MessageFilter {
                     channel: if a.is_empty() { None } else { Some(a.to_string()) },

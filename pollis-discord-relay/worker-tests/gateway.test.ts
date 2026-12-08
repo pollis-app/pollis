@@ -112,7 +112,22 @@ test("dispatch filtering: edits with content, deletes, bulk deletes, removals; n
   assert.deepEqual(d("MESSAGE_UPDATE", { id: "1", channel_id: "2", guild_id: "3", embeds: [] }), []);
   assert.deepEqual(d("MESSAGE_UPDATE", { id: "1", channel_id: "2", content: "dm, no guild" }), []);
   assert.deepEqual(d("MESSAGE_UPDATE", { id: "1", channel_id: "2", guild_id: "3", content: "new", edited_timestamp: "2026-12-01T00:00:00.000Z" }), [
-    { type: "dispatch", event: { kind: "edit", guild_id: "3", channel_id: "2", id: "1", content: "new", edited_timestamp: Date.UTC(2026, 11, 1) } },
+    { type: "dispatch", event: { kind: "edit", guild_id: "3", channel_id: "2", id: "1", content: "new", edited_timestamp: Date.UTC(2026, 11, 1), attachments: null } },
+  ]);
+  // #2462: an edit names the files the message still has, never their links.
+  const withFiles = d("MESSAGE_UPDATE", {
+    id: "1",
+    channel_id: "2",
+    guild_id: "3",
+    content: "",
+    edited_timestamp: null,
+    attachments: [{ id: "9", filename: "a.png", size: 4, url: "https://cdn.discordapp.com/x?ex=1", proxy_url: "https://media/x", content_type: "image/png" }],
+  });
+  assert.deepEqual(withFiles, [
+    {
+      type: "dispatch",
+      event: { kind: "edit", guild_id: "3", channel_id: "2", id: "1", content: "", edited_timestamp: null, attachments: [{ filename: "a.png", size: 4, content_type: "image/png" }] },
+    },
   ]);
   assert.deepEqual(d("MESSAGE_DELETE", { id: "1", channel_id: "2", guild_id: "3" }), [
     { type: "dispatch", event: { kind: "delete", guild_id: "3", channel_id: "2", id: "1" } },
@@ -186,7 +201,7 @@ test("Gateway object: connects on its alarm, identifies, and routes an edit to t
 
   const r = await relay.call("POST", "/v1/pull", { secret: inst.secret, body: { max: 1 } });
   assert.deepEqual(r.json.events, [
-    { seq: 1, kind: "edit", channel_id: CH.GENERAL, id, content: "fixed typo", edited_timestamp: Date.UTC(2026, 11, 2) },
+    { seq: 1, kind: "edit", channel_id: CH.GENERAL, id, content: "fixed typo", edited_timestamp: Date.UTC(2026, 11, 2), attachments: null },
   ]);
   const everything = JSON.stringify([...relay.installations.storage(inst.installation_id).data.values()]);
   assert.ok(!everything.includes("never stored"));

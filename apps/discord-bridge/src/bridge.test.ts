@@ -2,10 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  copiable,
   fitText,
+  forwardText,
   humanSize,
   isChallenge,
   MAX_ACTIONS,
+  MAX_FILE_BYTES,
+  MAX_FILE_BYTES_PER_RUN,
+  MAX_FILES_PER_RUN,
   MAX_TEXT,
   messageText,
   parseCommand,
@@ -93,7 +98,7 @@ test("a pull forwards oldest first, with the unclaimed author, and moves each cu
     null,
   );
   assert.deepEqual(
-    out.steps.map((s) => (s.kind === "forward" ? [s.channel, s.text, s.origin.messageId] : s.kind)),
+    out.steps.map((s) => (s.kind === "forward" ? [s.channel, forwardText(s.body, [], s.stickers), s.origin.messageId] : s.kind)),
     [
       ["p-general", "hello", "1001"],
       ["p-lore", "reply", "1003"],
@@ -153,6 +158,95 @@ test("edits and deletes follow messages, within the action budget, and the ack s
     ["edit", "delete"],
   );
   assert.equal(again.ack, 40);
+});
+
+const CDN = "https://cdn.discordapp.com/attachments/11/";
+
+function file(name: string, size: number, url: string | null = `${CDN}${name}?ex=1`) {
+  return { filename: name, size, content_type: null, url };
+}
+
+test("a file is copied only from Discord's CDN and within a member's upload limit (#2462)", () => {
+  assert.ok(copiable(file("a.png", 4)));
+  assert.ok(copiable(file("max.bin", MAX_FILE_BYTES)));
+  assert.ok(!copiable(file("big.bin", MAX_FILE_BYTES + 1)));
+  assert.ok(!copiable(file("none.png", 4, null)));
+  assert.ok(!copiable(file("proxy.png", 4, "https://media.discordapp.net/x.png")));
+  assert.ok(!copiable(file("plain.png", 4, "http://cdn.discordapp.com/x.png")));
+  assert.ok(!copiable(file("empty.txt", 0)));
+});
+
+test("a forward copies its files and keeps a line for the rest (#2462)", () => {
+  const big = file("film.mkv", MAX_FILE_BYTES + 1);
+  const out = planPull(pull({ messages: [msg({ id: "1001", content: "", attachments: [file("map.png", 1024), big], sticker_names: ["Wave"] })] }), {}, null);
+  const step = out.steps[0];
+  assert.ok(step.kind === "forward");
+  assert.deepEqual(step.copy.map((a) => a.filename), ["map.png"]);
+  // The text names what is not attached: here the file over the limit, and the sticker.
+  assert.equal(forwardText(step.body, step.attachments.filter((a) => !step.copy.includes(a)), step.stickers), "Attachment: film.mkv (104.0 MB)\nSticker: Wave");
+});
+
+test("a run's file budget holds later messages for the next run, never drops their files (#2462)", () => {
+  // Four largest files fill a run.
+  const per = MAX_FILE_BYTES_PER_RUN / 4;
+  const messages = [1, 2, 3, 4, 5].map((n) => msg({ id: `100${n}`, attachments: [file(`part${n}.bin`, per)] }));
+  const out = planPull(pull({ messages }), {}, null);
+  assert.deepEqual(out.steps.map((s) => (s.kind === "forward" ? s.origin.messageId : "")), ["1001", "1002", "1003", "1004"]);
+  // The fifth waits: the cursor stays before it, so the next pull returns it.
+  assert.equal(out.cursors["11"], "1004");
+  // By count too.
+  const many = Array.from({ length: MAX_FILES_PER_RUN + 1 }, (_, i) => file(`f${i}.png`, 10));
+  const counted = planPull(pull({ messages: [msg({ id: "2001", attachments: many.slice(0, 20) }), msg({ id: "2002", attachments: many.slice(20) })] }), {}, null);
+  assert.deepEqual(counted.steps.map((s) => (s.kind === "forward" ? s.origin.messageId : "")), ["2001"]);
+  // One message alone over the budget still goes; its extra files are lines.
+  const alone = planPull(pull({ messages: [msg({ id: "3001", attachments: many })] }), {}, null);
+  const only = alone.steps[0];
+  assert.ok(only.kind === "forward");
+  assert.equal(only.copy.length, MAX_FILES_PER_RUN);
+  assert.equal(alone.cursors["11"], "3001");
+});
+
+test("an edit keeps the files the Discord message still has (#2462)", () => {
+  const events = [
+    { seq: 1, kind: "edit" as const, channel_id: "11", id: "901", content: "fixed", edited_timestamp: 1, attachments: [file("a.png", 4, null)] },
+    { seq: 2, kind: "edit" as const, channel_id: "11", id: "902", content: "no files left", edited_timestamp: 1, attachments: [] },
+    { seq: 3, kind: "edit" as const, channel_id: "11", id: "903", content: "", edited_timestamp: 1, attachments: [file("big.bin", MAX_FILE_BYTES + 1, null)] },
+    { seq: 4, kind: "edit" as const, channel_id: "11", id: "904", content: "older relay", edited_timestamp: 1 },
+  ];
+  const out = planPull(pull({ events }), {}, null);
+  assert.deepEqual(
+    out.steps.map((s) => (s.kind === "edit" ? [s.sourceMessageId, s.text, s.keep] : [])),
+    [
+      ["901", "fixed", [{ name: "a.png", size: 4 }]],
+      ["902", "no files left", []],
+      // Kept by name: the runtime writes the line of a file that was never attached.
+      ["903", "", [{ name: "big.bin", size: MAX_FILE_BYTES + 1 }]],
+      ["904", "older relay", null],
+    ],
+  );
+});
+
+test("an edit names a file whose download failed at forward time, so its line survives (#2462)", () => {
+  // Forwarded earlier with map.png attached and notes.txt as a line (its download failed).
+  const event = {
+    seq: 1,
+    kind: "edit" as const,
+    channel_id: "11",
+    id: "905",
+    content: "typo fixed",
+    edited_timestamp: 1,
+    attachments: [file("map.png", 4, null), file("notes.txt", 12, null)],
+  };
+  const out = planPull(pull({ events: [event] }), {}, null);
+  const step = out.steps[0];
+  assert.ok(step.kind === "edit");
+  // Both are kept by name: the runtime keeps map.png attached and writes notes.txt's line
+  // again, as it never carried that file. The App never needs to remember which failed.
+  assert.deepEqual(step.keep, [
+    { name: "map.png", size: 4 },
+    { name: "notes.txt", size: 12 },
+  ]);
+  assert.equal(step.text, "typo fixed");
 });
 
 test("status says what is forwarded", () => {

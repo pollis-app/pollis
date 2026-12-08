@@ -60,7 +60,20 @@ Discord ──bot token── pollis-discord-relay (Worker + DOs) ◀──HTTPS
 - **Visibility:** backfilled messages are ordinary bot posts, so a member who joins later
   doesn't see them unless history is copied to them (deliberate; said on the page and in the
   guide).
-- **Not forwarded:** attachment bytes (a line with name and size instead), reactions and
+- **Files** (#2462): the relay passes each attachment's signed `cdn.discordapp.com` link on a
+  pull (never stores it); the App downloads it with `fetch-file` (egress `cdn.discordapp.com`)
+  and posts with `post-forwarded-files`, which the bot runtime sends through the member upload
+  path (`send_imported_message`: outbox first, then a shared deduplicated object). Over 104 MiB or
+  a failed download: the old name-and-size line. A run copies at most 30 files / 416 MiB and
+  holds later messages back past that. Gateway edits carry the files the message still has
+  (names and sizes); the App passes them all as `keep` to `edit-forwarded-files`; the runtime
+  keeps the ones the message carries, writes the line of any it never carried (a failed or
+  oversized file, `origin::file_line`), and the confirmed edit releases the removed files'
+  references (`edit_outbox::confirm_edit_on`). A file the DS refuses for good never loses the
+  message: `messages::send_forward_with_files` (and `resend_rejected_forwards`, run when a bot
+  job opens its store) discards the rejected row and sends it again under the same id without
+  its files, with their lines.
+- **Not forwarded:** reactions and
   replies back to Discord, threads' own history beyond what lands in a forwarded channel.
 
 ## Pipeline

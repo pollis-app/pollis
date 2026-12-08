@@ -13,7 +13,9 @@ declare module 'pollis:app/types@0.1.0' {
     isBot: boolean,
   }
   /**
-   * Attachment metadata only. Attachment bytes are a later capability.
+   * Attachment metadata. An App never receives a member's attachment bytes;
+   * it can attach files to a message it forwards (`fetch-file`,
+   * `stage-file`, `post-forwarded-files`).
    */
   export interface Attachment {
     name: string,
@@ -160,6 +162,21 @@ declare module 'pollis:app/types@0.1.0' {
      * reply to that message when it was forwarded too.
      */
     replyTo?: string,
+  }
+  /**
+   * A file the runtime holds for this job (#2462), from `fetch-file` or
+   * `stage-file`, to attach with `post-forwarded-files`. Its bytes stay
+   * in the runtime, never in the App's memory.
+   */
+  export interface StagedFile {
+    /**
+     * Opaque; valid in this job only, and used by one post at most.
+     */
+    id: string,
+    /**
+     * Bytes.
+     */
+    size: bigint,
   }
   /**
    * # Variants

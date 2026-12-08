@@ -361,7 +361,7 @@ async fn an_operator_removed_file_stays_removed() {
 }
 
 /// The DS's own bucket handle, for the removal: it deletes from the flows' R2.
-struct OpsBucket;
+pub(crate) struct OpsBucket;
 
 impl pollis_delivery::broker::ObjectStore for OpsBucket {
     async fn delete_object(&self, key: &str) -> anyhow::Result<()> {

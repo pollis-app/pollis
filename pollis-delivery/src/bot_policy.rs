@@ -7,8 +7,9 @@
 //!
 //! - **Bot-level rights, deny by default.** A bot may call only the endpoints in
 //!   [`bot_may_call`]: the MLS control plane, its own messages and reactions,
-//!   the reads a member's client makes, and its own bot endpoints. Everything
-//!   else (calls, attachments, the Vault, pins, emoji, profile, history
+//!   the reads a member's client makes, its own bot endpoints, and (#2462)
+//!   uploading the files of messages it forwards as shared objects. Everything
+//!   else (calls, downloads, the Vault, pins, emoji, profile, history
 //!   transfer, …) answers 403, including endpoints added later.
 //! - **One budget per bot.** Requests are counted per bot, across all of its
 //!   hosts, on top of the per-client tiers ([`BotLimits`]); adding hosts adds no
@@ -265,9 +266,20 @@ pub fn bot_may_call(path: &str) -> Option<BotCall> {
         // #2394: keeping the group's pin and file keys current. A member whose
         // commit moves the epoch re-wraps them for the new one (and settles a
         // rotation it owes), so every member can still open pins and files.
-        // Never a mint: a bot creates no group, pins nothing and sends no file
-        // ([`bot_may_write_keystate`]).
+        // Never a mint: a bot creates no group and pins nothing, and its files
+        // are shared objects, which need no file key ([`bot_may_write_keystate`]).
         "/v1/pins/keystate" | "/v1/file-keys/keystate" => Write,
+        // #2462: files on the messages it forwards, through a member's upload path:
+        // a shared object, stored once across every account (#2109). The format
+        // switch, the claim, the PUT ([`bot_may_presign`]: a shared object's PUT
+        // only), its registration and each message's references, and releasing
+        // them when an edit or a delete drops a file. Never a download.
+        "/v1/attachments/format" => Read,
+        "/v1/attachments/claim"
+        | "/v1/attachments/register"
+        | "/v1/attachments/release"
+        | "/v1/attachments/delete"
+        | "/v1/r2/presign" => Write,
         // The reads a member's client makes about its group and the people in it.
         "/v1/read/account-keys"
         | "/v1/read/account-status"
@@ -304,6 +316,26 @@ pub fn bot_may_write_keystate(path: &str, body: &[u8]) -> bool {
     }
 }
 
+/// A bot's R2 presign (#2462) is the PUT of a shared object (`media/v2-….enc`,
+/// sized, so R2 holds it to the length and the digest the id names): the one
+/// R2 call a member's upload makes. No GET, no DELETE, no other key. `true`
+/// for every other path; a body that does not parse is let through, as the
+/// endpoint refuses it with the same parse.
+pub fn bot_may_presign(path: &str, body: &[u8]) -> bool {
+    if path != "/v1/r2/presign" {
+        return true;
+    }
+    let Ok(b) = serde_json::from_slice::<pollis_api::broker::R2PresignBody>(body) else {
+        return true;
+    };
+    let shared = b
+        .key
+        .strip_prefix("media/v2-")
+        .and_then(|rest| rest.strip_suffix(".enc"))
+        .is_some_and(|hex| !hex.is_empty() && hex.bytes().all(|c| c.is_ascii_hexdigit()));
+    b.operation == "put" && shared && b.content_length.is_some()
+}
+
 /// Admit or refuse a verified bot request. `Ok(())` lets it through.
 pub async fn admit(state: &AppState, bot_user_id: &str, path: &str, body: &[u8]) -> Result<(), AuthRejection> {
     let body_len = body.len();
@@ -316,6 +348,10 @@ pub async fn admit(state: &AppState, bot_user_id: &str, path: &str, body: &[u8])
     }
     if !bot_may_write_keystate(path, body) {
         tracing::info!(path, "bot request refused: a bot mints no group key");
+        return Err(AuthRejection::Forbidden);
+    }
+    if !bot_may_presign(path, body) {
+        tracing::info!(path, "bot request refused: a bot only uploads shared objects");
         return Err(AuthRejection::Forbidden);
     }
     if call == BotCall::Message
@@ -379,8 +415,6 @@ mod tests {
     #[test]
     fn a_bot_is_refused_everything_not_named() {
         for path in [
-            "/v1/r2/presign",
-            "/v1/attachments/register",
             "/v1/vault/save",
             "/v1/read/vault",
             "/v1/pins/pin",
@@ -442,6 +476,31 @@ mod tests {
         assert!(bot_may_write_keystate("/v1/file-keys/keystate", ring("rewrap").as_bytes()));
         assert!(bot_may_write_keystate("/v1/file-keys/keystate", ring("rotate").as_bytes()));
         assert!(!bot_may_write_keystate("/v1/file-keys/keystate", ring("mint").as_bytes()));
+    }
+
+    /// #2462: a bot uploads its forwarded messages' files as a member does, and
+    /// only that: a shared object's sized PUT, never a GET, a DELETE or a key of
+    /// any other kind.
+    #[test]
+    fn a_bot_presigns_only_a_shared_objects_put() {
+        let hex = "ab".repeat(32);
+        let presign = |op: &str, key: &str, len: Option<u64>| {
+            serde_json::json!({ "operation": op, "key": key, "content_length": len }).to_string()
+        };
+        let ok = |body: String| bot_may_presign("/v1/r2/presign", body.as_bytes());
+        assert!(ok(presign("put", &format!("media/v2-{hex}.enc"), Some(10))));
+        assert!(!ok(presign("get", &format!("media/v2-{hex}.enc"), Some(10))));
+        assert!(!ok(presign("delete", &format!("media/v2-{hex}.enc"), None)));
+        assert!(!ok(presign("put", &format!("media/v2-{hex}.enc"), None)));
+        assert!(!ok(presign("put", &format!("media/{hex}.enc"), Some(10))));
+        assert!(!ok(presign("put", "emoji/abc.png", Some(10))));
+        assert!(!ok(presign("put", "media/v2-../x.enc", Some(10))));
+        assert!(!ok(presign("put", &format!("avatars/v2-{hex}.enc"), Some(10))));
+        assert!(bot_may_presign("/v1/messages/send", b"{}"));
+        for path in ["/v1/attachments/claim", "/v1/attachments/register", "/v1/attachments/release", "/v1/attachments/delete", "/v1/r2/presign"] {
+            assert_eq!(bot_may_call(path), Some(BotCall::Write), "{path}");
+        }
+        assert_eq!(bot_may_call("/v1/attachments/format"), Some(BotCall::Read));
     }
 
     #[test]

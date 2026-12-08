@@ -91,6 +91,8 @@ The actions a handler can return:
 | `delete_own` | message | A message this bot sent |
 | `post-forwarded` (grant `post`) | `channel`, `text`, origin | As `post`; the origin (who wrote it on Discord, when, its id there) must pass its checks |
 | `edit-forwarded`, `delete-forwarded` (grants `edit_own`, `delete_own`) | `channel`, source message id | A message this bot forwarded from that source message; refused if none |
+| `post-forwarded-files` (grant `post`) | as `post-forwarded`, plus files from `fetch-file` / `stage-file` | As `post-forwarded`; the text may be empty; files within a member's upload limits (104 MiB each, 416 MiB a message), uploaded as a member's are |
+| `edit-forwarded-files` (grant `edit_own`) | as `edit-forwarded`, plus the files to keep | As `edit-forwarded`; the message keeps only the files named |
 
 There are no actions for deleting other people's messages, removing members or changing roles. Bots never moderate.
 

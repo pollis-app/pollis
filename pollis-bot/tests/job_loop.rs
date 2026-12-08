@@ -201,6 +201,128 @@ async fn a_failed_send_does_not_stop_the_rest_of_the_jobs_posts() {
     assert_eq!(texts, ["post 1", "post 2", "post 3", "post 4", "post 5"]);
 }
 
+/// #2462: an App that forwards three Discord messages, the second with a file, and commits a
+/// cursor; once the cursor moved it forwards nothing more, except that `again` forwards the
+/// second message, file and all, once more (as a re-run of a pull that saw it again would).
+struct ForwardFilesHandler;
+
+fn discord_origin(id: &str) -> pollis_app_manifest::MessageOrigin {
+    pollis_app_manifest::MessageOrigin {
+        source: "discord".into(),
+        author_id: "80351110224678912".into(),
+        author_name: "Ash".into(),
+        author_username: None,
+        author_is_bot: false,
+        message_id: id.into(),
+        sent_at: 1_764_000_000_000,
+        edited_at: None,
+        reply_to: None,
+        thread_parent: None,
+        reactions: Vec::new(),
+    }
+}
+
+fn forward(channel: &str, id: &str, files: &[&str]) -> pollis_bot::action::Action {
+    pollis_bot::action::Action::Forward {
+        channel: channel.into(),
+        text: if files.is_empty() { format!("message {id}") } else { String::new() },
+        origin: discord_origin(id),
+        files: files
+            .iter()
+            .map(|name| pollis_bot::action::FileUpload {
+                name: (*name).into(),
+                mime_type: "image/png".into(),
+                bytes: Arc::new(vec![7; 16]),
+            })
+            .collect(),
+    }
+}
+
+#[async_trait::async_trait]
+impl pollis_bot::handler::Handler for ForwardFilesHandler {
+    fn kind(&self) -> &'static str {
+        "forward-files"
+    }
+
+    async fn handle(&self, _trigger: &Trigger) -> Result<Vec<pollis_bot::action::Action>, pollis_bot::handler::HandlerError> {
+        Ok(Vec::new())
+    }
+
+    async fn handle_job(
+        &self,
+        trigger: &Trigger,
+        ctx: &pollis_bot::handler::HandlerContext,
+    ) -> Result<pollis_bot::handler::HandlerOutput, pollis_bot::handler::HandlerError> {
+        let Trigger::Message(m) = trigger else {
+            return Ok(Default::default());
+        };
+        if m.text.as_deref() == Some("again") {
+            return Ok(pollis_bot::handler::HandlerOutput {
+                actions: vec![forward(&m.channel_id, "1002", &["cat.png"])],
+                state: Vec::new(),
+            });
+        }
+        let read = ctx.core.state_read("cursor").await.map_err(|e| pollis_bot::handler::HandlerError(e.0))?;
+        if read.0.version > 0 {
+            return Ok(Default::default());
+        }
+        Ok(pollis_bot::handler::HandlerOutput {
+            actions: vec![
+                forward(&m.channel_id, "1001", &[]),
+                forward(&m.channel_id, "1002", &["cat.png"]),
+                forward(&m.channel_id, "1003", &[]),
+            ],
+            state: vec![pollis_bot::core::StateWrite {
+                key: "cursor".into(),
+                expected_version: 0,
+                value: Some(b"1003".to_vec()),
+            }],
+        })
+    }
+}
+
+/// #2462: a forward whose file fails to upload is neither lost nor posted twice. The App's
+/// cursor is committed before anything is sent, so its re-run asks for nothing: the other
+/// forwards go out in the same job, the failed one stays stored (files and all) and goes out
+/// when the next job opens the store, and forwarding the same Discord message again is the
+/// same message.
+#[tokio::test]
+async fn a_failed_file_upload_neither_loses_nor_duplicates_the_forward() {
+    let ds = Arc::new(FakeDs::default());
+    let core = FakeCore::new("01HOSTA", ds.clone());
+    let inst = Installation::new(core.clone(), Arc::new(ForwardFilesHandler));
+    ds.deliver("01MSG1", "01ALICE", "go");
+    core.fail_upload_once.store(true, Ordering::SeqCst);
+
+    let report = inst.run_job(JobInput::Wake).await.unwrap();
+    assert!(matches!(&report.triggers[0].result, Err(JobError::Post(e)) if e.0.contains("R2 PUT")), "{:?}", report.triggers);
+    let sources = |ds: &FakeDs| -> Vec<String> {
+        let mut ids: Vec<String> = ds.forwards.lock().unwrap().iter().map(|f| f.3.message_id.clone()).collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(sources(&ds), ["1001", "1003"], "the other forwards were not held up");
+    assert_eq!(core.unsent_forwards.lock().unwrap().len(), 1, "the failed forward is kept");
+
+    // The next job flushes it, with its file; the App itself asks for nothing again.
+    let report = inst.run_job(JobInput::Wake).await.unwrap();
+    assert_eq!(report.triggers[0].result, Ok(TriggerOutcome::NoActions));
+    assert_eq!(sources(&ds), ["1001", "1002", "1003"]);
+    let forwards = ds.forwards.lock().unwrap().clone();
+    let with_file = forwards.iter().find(|f| f.3.message_id == "1002").unwrap();
+    assert_eq!(ds.forward_files.lock().unwrap()[&with_file.0], ["cat.png"]);
+    assert_eq!(
+        with_file.0,
+        pollis_core::commands::messages::forwarded_message_id(BOT, CHANNEL, &discord_origin("1002"))
+    );
+
+    // Forwarded again from another trigger: the same message, not a second one.
+    ds.deliver("01MSG2", "01ALICE", "again");
+    let report = inst.run_job(JobInput::Wake).await.unwrap();
+    assert_eq!(report.triggers[0].result, Ok(TriggerOutcome::Applied { posted: 1, refused: vec![] }));
+    assert_eq!(sources(&ds), ["1001", "1002", "1003"]);
+}
+
 /// #2394: the DS refusing a post as outside the approved grant (say an admin
 /// narrowed it after this job checked it) is final: reported with the DS's
 /// reason, never retried, and the messages behind it still run.

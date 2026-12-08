@@ -5,7 +5,22 @@ use serde::Serialize;
 
 use crate::bindings::pollis::app::{host, types as wit};
 use crate::error::{Error, Result};
-use crate::types::{Attachment, Author, Message, MessageRef, Origin};
+use crate::types::{Attachment, Author, KeptFile, Message, MessageRef, Origin, StagedFile};
+
+/// An origin as the host takes it.
+fn wit_origin(origin: &Origin) -> wit::Origin {
+    wit::Origin {
+        source: origin.source.clone(),
+        author_id: origin.author_id.clone(),
+        author_name: origin.author_name.clone(),
+        author_username: origin.author_username.clone(),
+        author_is_bot: origin.author_is_bot,
+        message_id: origin.message_id.clone(),
+        sent_at: origin.sent_at,
+        edited_at: origin.edited_at,
+        reply_to: origin.reply_to.clone(),
+    }
+}
 
 fn refused<T>(result: std::result::Result<T, String>) -> Result<T> {
     result.map_err(Error::refused)
@@ -290,22 +305,27 @@ impl Context {
     /// author and forwarded by this bot. Channel as for [`Context::post`].
     /// Needs `Action::Post`.
     pub fn forward(&self, channel: impl AsRef<str>, text: impl AsRef<str>, origin: &Origin) -> Result {
-        let origin = wit::Origin {
-            source: origin.source.clone(),
-            author_id: origin.author_id.clone(),
-            author_name: origin.author_name.clone(),
-            author_username: origin.author_username.clone(),
-            author_is_bot: origin.author_is_bot,
-            message_id: origin.message_id.clone(),
-            sent_at: origin.sent_at,
-            edited_at: origin.edited_at,
-            reply_to: origin.reply_to.clone(),
-        };
-        refused(host::post_forwarded(channel.as_ref(), text.as_ref(), &origin))
+        refused(host::post_forwarded(channel.as_ref(), text.as_ref(), &wit_origin(origin)))
+    }
+
+    /// [`Context::forward`] with files attached (from [`Context::fetch_file`]
+    /// or [`Context::stage_file`]), uploaded the way a member's are: encrypted,
+    /// and stored once however many messages carry the same file. `text` is
+    /// the caption and may be empty. Needs `Action::Post`.
+    pub fn forward_with_files(
+        &self,
+        channel: impl AsRef<str>,
+        text: impl AsRef<str>,
+        origin: &Origin,
+        files: &[StagedFile],
+    ) -> Result {
+        let ids: Vec<String> = files.iter().map(|f| f.id.clone()).collect();
+        refused(host::post_forwarded_files(channel.as_ref(), text.as_ref(), &wit_origin(origin), &ids))
     }
 
     /// Edit the message this bot forwarded from `source_message_id` (an
-    /// [`Origin::message_id`]) into `channel`. Needs `Action::EditOwn`.
+    /// [`Origin::message_id`]) into `channel`. It keeps its files. Needs
+    /// `Action::EditOwn`.
     pub fn edit_forwarded(
         &self,
         channel: impl AsRef<str>,
@@ -313,6 +333,61 @@ impl Context {
         text: impl AsRef<str>,
     ) -> Result {
         refused(host::edit_forwarded(channel.as_ref(), source_message_id.as_ref(), text.as_ref()))
+    }
+
+    /// [`Context::edit_forwarded`] keeping only the files `keep` names (by
+    /// name and size): the rest are removed from the message.
+    pub fn edit_forwarded_keeping(
+        &self,
+        channel: impl AsRef<str>,
+        source_message_id: impl AsRef<str>,
+        text: impl AsRef<str>,
+        keep: &[KeptFile],
+    ) -> Result {
+        let keep: Vec<wit::Attachment> = keep
+            .iter()
+            .map(|k| wit::Attachment {
+                name: k.name.clone(),
+                mime_type: String::new(),
+                size: k.size,
+            })
+            .collect();
+        refused(host::edit_forwarded_files(
+            channel.as_ref(),
+            source_message_id.as_ref(),
+            text.as_ref(),
+            &keep,
+        ))
+    }
+
+    /// Download a file from a host listed in `egress`, for
+    /// [`Context::forward_with_files`]. The runtime keeps the bytes; you get
+    /// a handle. Refused when the file is over [`crate::MAX_FILE_BYTES`], the
+    /// job's file budget is spent, or the download fails: forward a line
+    /// naming the file instead. `mime_type` may be empty (typed by the name).
+    /// Needs `Action::Post`.
+    pub fn fetch_file(
+        &self,
+        url: impl AsRef<str>,
+        name: impl AsRef<str>,
+        mime_type: impl AsRef<str>,
+        headers: Vec<(String, String)>,
+    ) -> Result<StagedFile> {
+        let request = wit::HttpRequest {
+            method: "GET".to_string(),
+            url: url.as_ref().to_string(),
+            headers,
+            body: None,
+        };
+        let f = refused(host::fetch_file(&request, name.as_ref(), mime_type.as_ref()))?;
+        Ok(StagedFile { id: f.id, size: f.size })
+    }
+
+    /// Hand the runtime bytes the App made, for [`Context::forward_with_files`].
+    /// Needs `Action::Post`.
+    pub fn stage_file(&self, name: impl AsRef<str>, mime_type: impl AsRef<str>, bytes: &[u8]) -> Result<StagedFile> {
+        let f = refused(host::stage_file(name.as_ref(), mime_type.as_ref(), bytes))?;
+        Ok(StagedFile { id: f.id, size: f.size })
     }
 
     /// Delete the message this bot forwarded from `source_message_id` into

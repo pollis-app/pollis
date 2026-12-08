@@ -122,6 +122,39 @@ When `reply-to` names a message your bot forwarded too, members' apps show the n
 
 Applied by the runtime, after the job: if your bot forwarded no such message into that channel (or it was deleted), the action is refused with ``"`edit-forwarded` of `<id>` in `<channel>` refused: this bot forwarded no such message (or it was deleted)"`` and not retried.
 
+### Files on forwarded messages: `fetch-file` · `stage-file` · `post-forwarded-files` · `edit-forwarded-files`
+
+A forwarded message can carry the files its source had (#2462). In the SDKs: `ctx.fetchFile` and `ctx.stageFile`, then `ctx.forward(channel, text, origin, files)`, and `ctx.editForwarded(channel, id, text, keep)` (Rust: `ctx.fetch_file`, `ctx.stage_file`, `ctx.forward_with_files`, `ctx.edit_forwarded_keeping`).
+
+```wit
+fetch-file: func(request: http-request, name: string, mime-type: string) -> result<staged-file, string>;
+stage-file: func(name: string, mime-type: string, bytes: list<u8>) -> result<staged-file, string>;
+post-forwarded-files: func(channel: channel-id, text: string, origin: origin, files: list<string>) -> result<_, string>;
+edit-forwarded-files: func(channel: channel-id, source-message-id: string, text: string, keep: list<attachment>) -> result<_, string>;
+
+record staged-file { id: string, size: u64 }
+```
+
+- `fetch-file` downloads one file with a `GET` to a host in `egress` (same-host redirects only, a 2xx answer required) and keeps the bytes in the runtime; your App gets a handle, never the bytes. `stage-file` hands over bytes your App made. Both need `post`. `name` is the file name members see (1 to 255 bytes, no path separators); `mime-type` is a media type, or empty for "type it by the name's extension".
+- `post-forwarded-files` is `post-forwarded` with those files attached. Each handle is used once, in the job that made it. `text` is the caption and may be empty. The files are uploaded the way a member's are: encrypted, and stored once however many messages carry the same file. If the upload fails, the message stays queued under the same id and goes out at the bot's next job; it is never posted twice.
+- `edit-forwarded` keeps a message's files. `edit-forwarded-files` keeps only the ones `keep` names, by `name` and `size` (each entry matches one file); the rest leave the message. Name every file the source message still has: one the message never carried (too large, or its download failed) comes back as an `Attachment: <name> (<size>)` line after the text, so an edit never loses it.
+- If the DS refuses a file for good (an operator removed it, an upload refusal no retry fixes), the message still goes out, without its files, with an `Attachment: <name> (<size>)` line for each.
+- The limits are a member's: one file at most 104 MiB, one message's files at most 416 MiB. A job holds at most 416 MiB of files and makes at most 32 file calls (past that it traps, like the other caps). Download time is not counted against the job's 10 s deadline; downloads have their own 300 s per job.
+
+When a file is refused (too large, the job's file budget spent, a failed download), keep it as a line of text, as the Discord bridge does.
+
+| Refusal | When |
+|---|---|
+| ``"`fetch-file` to `<host>` refused: not in `egress`"`` | the host is not granted (the other `http-fetch` URL rules apply too) |
+| ``"`fetch-file` refused: only GET fetches a file"`` | another method |
+| ``"`fetch-file` to `<host>` failed: answered 404"`` | a non-2xx answer, or ``failed: <network error>`` |
+| ``"`fetch-file` to `<host>` refused: response exceeds <n> bytes"`` | over the per-file limit, or what is left of the job's file bytes |
+| ``"`fetch-file` refused: this job's 300s of file downloads is spent"`` | the download budget is used up |
+| ``"`stage-file` refused: the file is <n> bytes, the limit is 109051904"`` | over the per-file limit; ``this job's files would pass <n> bytes`` past the job's |
+| ``"`fetch-file` refused: a file name has no path separators or control characters"`` | a bad `name` (also `stage-file`; ``a file name is 1 to 255 bytes``, ``` `mime-type` must be a media type like `image/png`, or empty```) |
+| ``"`post-forwarded-files` refused: no staged file `<id>` (each is used once, in the job that staged it)"`` | an unknown or used handle; ``file `<id>` is listed twice`` |
+| ``"`post-forwarded-files` refused: the files add up to <n> bytes, the limit for one message is 436207616"`` | over the per-message limit |
+
 ### `query-messages(filter) -> result<list<message>, string>`
 
 ```
@@ -354,6 +387,11 @@ The admin's grants come from their signed approval and nothing else: an admin ch
 | Text per action | 16 KiB | that call refused |
 | kv key | 256 bytes | that call refused |
 | Log line | 4 KiB | truncated |
+| `fetch-file` and `stage-file` calls | 32 | job ends |
+| One file | 104 MiB (a member's upload limit) | that call refused |
+| One forwarded message's files | 416 MiB | that call refused |
+| Files a job holds | 416 MiB | that call refused |
+| `fetch-file` download time | 300 s (not counted in the deadline) | that call refused |
 
 "Job ends" means the same as an `err` return: nothing queued is applied and no state is written.
 

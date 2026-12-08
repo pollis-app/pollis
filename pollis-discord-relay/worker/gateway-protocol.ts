@@ -4,7 +4,7 @@
 // Only edits, deletes and "the bot was removed from a server" leave this module. MESSAGE_CREATE
 // and everything else is ignored: new messages come through REST pulls.
 
-import { isoToMs } from "./discord.ts";
+import { attachmentMeta, type EditAttachment, isoToMs } from "./discord.ts";
 
 export const INTENTS = (1 << 0) | (1 << 9) | (1 << 15);
 
@@ -50,7 +50,16 @@ export function initialState(): GatewayState {
 }
 
 export type RelayGatewayEvent =
-  | { kind: "edit"; guild_id: string; channel_id: string; id: string; content: string; edited_timestamp: number | null }
+  | {
+      kind: "edit";
+      guild_id: string;
+      channel_id: string;
+      id: string;
+      content: string;
+      edited_timestamp: number | null;
+      /** The files the message still has (#2462); null when the update did not say. */
+      attachments: EditAttachment[] | null;
+    }
   | { kind: "delete"; guild_id: string; channel_id: string; id: string }
   | { kind: "guild_removed"; guild_id: string };
 
@@ -225,6 +234,7 @@ function dispatch(state: GatewayState, t: string | null, d: unknown, actions: Ga
             id,
             content: data.content,
             edited_timestamp: isoToMs(data.edited_timestamp),
+            attachments: Array.isArray(data.attachments) ? attachmentMeta(data.attachments) : null,
           },
         });
       }

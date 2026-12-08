@@ -1120,8 +1120,6 @@ async fn a_bot_is_refused_every_endpoint_outside_bot_rights() {
     let host = bot_host(&w, &bot, &host).await;
     for path in [
         "/v1/vault/save",
-        "/v1/r2/presign",
-        "/v1/attachments/register",
         "/v1/profile/update",
         "/v1/pins/pin",
         "/v1/emoji/create",
@@ -1135,6 +1133,15 @@ async fn a_bot_is_refused_every_endpoint_outside_bot_rights() {
         // A body every one of them parses, for the endpoints that parse before they authenticate.
         let (s, _) = call(&w, &host, path, serde_json::json!({ "slug": "one", "user_id": bot })).await;
         assert_eq!(s, StatusCode::FORBIDDEN, "{path}");
+    }
+    // #2462: a bot uploads files only as shared objects: no download, no other key.
+    for body in [
+        serde_json::json!({ "operation": "get", "key": format!("media/v2-{}.enc", "ab".repeat(32)) }),
+        serde_json::json!({ "operation": "put", "key": format!("media/{}.enc", "ab".repeat(32)), "content_length": 4 }),
+        serde_json::json!({ "operation": "put", "key": "emoji/x.png", "content_length": 4 }),
+    ] {
+        let (s, _) = call(&w, &host, "/v1/r2/presign", body.clone()).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{body}");
     }
     // A person's request to the same endpoint is not refused by this rule.
     let (s, _) = call(&w, &w.bob, "/v1/read/vault", serde_json::json!({ "user_id": "bob" })).await;

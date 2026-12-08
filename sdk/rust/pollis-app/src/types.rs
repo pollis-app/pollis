@@ -68,6 +68,28 @@ pub struct Origin {
     pub reply_to: Option<String>,
 }
 
+/// The most one file may hold, as for a member's upload (104 MiB).
+pub const MAX_FILE_BYTES: u64 = 104 * 1024 * 1024;
+/// The most one forwarded message's files may hold together.
+pub const MAX_MESSAGE_FILE_BYTES: u64 = 4 * MAX_FILE_BYTES;
+
+/// A file the runtime holds for this job, from [`crate::Context::fetch_file`]
+/// or [`crate::Context::stage_file`]; attached by one
+/// [`crate::Context::forward_with_files`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StagedFile {
+    pub id: String,
+    /// Bytes.
+    pub size: u64,
+}
+
+/// A file an edited forwarded message keeps, by its name and size.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct KeptFile {
+    pub name: String,
+    pub size: u64,
+}
+
 /// A slash command addressed to this App: `/name args`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Command {

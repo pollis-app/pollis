@@ -140,10 +140,14 @@ pub use types::{
 };
 
 pub use send::{
-    send_imported_message, send_message, send_message_with_id, send_message_with_origin,
-    send_message_with_preview,
+    resend_rejected_forward, resend_rejected_forwards, send_forward_with_files, send_imported_message, send_message,
+    send_message_with_id, send_message_with_origin, send_message_with_preview,
 };
-pub use origin::{find_forwarded_message, forwarded_message_id, MessageOrigin, OriginError, OriginReaction};
+pub use origin::{
+    edit_forwarded_message, file_line, find_forwarded_message, forwarded_edit_content, forwarded_message_id, KeptFile,
+    MessageOrigin,
+    OriginError, OriginReaction,
+};
 #[cfg(feature = "import")]
 pub(crate) use origin::derived_message_id;
 pub use send::test_hooks;
@@ -173,7 +177,7 @@ pub(crate) async fn claim_outbox_key(
 ) -> Option<outbox::claim::Claim> {
     outbox::claim::Claim::take(state, key).await
 }
-pub use outbox::OutgoingAttachment;
+pub use outbox::{OutgoingAttachment, MAX_OUTBOX_BYTES_PER_MESSAGE};
 pub use outbox::{Enqueuing, Retrying};
 
 pub use read::{

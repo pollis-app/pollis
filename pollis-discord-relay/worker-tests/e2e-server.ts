@@ -9,6 +9,7 @@
  * Durable Objects). Test-only routes under `/__test/` stand in for Discord itself:
  *   POST /__test/authorize { state, user?, guild? }  the admin finishes Discord's "Add to server"
  *   POST /__test/message   { channel?, content, author? }  someone writes in a Discord channel
+ *   POST /__test/edit      { id, content, attachments? }   the Gateway reports an edit in #general
  *   GET  /__test/ids                                 the mock's guild, channel and user ids
  * Never deployed: it lives under worker-tests/ and binds 127.0.0.1 only.
  */
@@ -47,6 +48,18 @@ const server = createServer(async (req, res) => {
       const code = relay.mock.authorize(input.user ?? U_OWNER, guild);
       const page = await callback(relay, input.state, { code, guild_id: guild, permissions: "66560" });
       send(res, page.status, "text/html", page.text);
+      return;
+    }
+    if (url.pathname === "/__test/edit") {
+      // As the Gateway's MESSAGE_UPDATE would deliver it (#2462: with the files the message still has).
+      const input = JSON.parse(text || "{}") as Record<string, unknown>;
+      const r = await relay.guilds.get(G1).fetch(
+        new Request("https://do/gateway_event", {
+          method: "POST",
+          body: JSON.stringify({ guild_id: G1, kind: "edit", channel_id: CH.GENERAL, edited_timestamp: relay.clock.t, ...input }),
+        }),
+      );
+      send(res, r.status, "application/json", await r.text());
       return;
     }
     if (url.pathname === "/__test/message") {

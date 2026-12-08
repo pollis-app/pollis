@@ -217,19 +217,23 @@ fn to_action(a: host::Action) -> Action {
             channel,
             text,
             origin,
+            files,
         } => Action::Forward {
             channel,
             text,
             origin,
+            files,
         },
         host::Action::EditForwarded {
             channel,
             source_message_id,
             text,
+            keep_files,
         } => Action::EditForwarded {
             channel,
             source_message_id,
             text,
+            keep_files,
         },
         host::Action::DeleteForwarded {
             channel,

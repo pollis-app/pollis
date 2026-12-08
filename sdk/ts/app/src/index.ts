@@ -93,6 +93,33 @@ export interface Origin {
   replyTo: string | null;
 }
 
+/** The most one file may hold, as for a member's upload (104 MiB). */
+export const MAX_FILE_BYTES = 104 * 1024 * 1024;
+/** The most one forwarded message's files may hold together. */
+export const MAX_MESSAGE_FILE_BYTES = 4 * MAX_FILE_BYTES;
+
+/** A file the runtime holds for this job, from `ctx.fetchFile` or `ctx.stageFile`. Used by one `ctx.forward`. */
+export interface StagedFile {
+  id: string;
+  /** Bytes. */
+  size: number;
+}
+
+/** A file an edited forwarded message keeps, by its name and size. */
+export interface KeptFile {
+  name: string;
+  size: number;
+}
+
+/** What `ctx.fetchFile` downloads, and as what. */
+export interface FetchFileInit {
+  /** The file name members see. */
+  name: string;
+  /** Its media type; absent, the runtime types it by the name's extension. */
+  mimeType?: string | null;
+  headers?: FetchInit["headers"];
+}
+
 /** A slash command addressed to this App: `/name args`. */
 export interface Command {
   /** The command name, without the slash. */
@@ -218,10 +245,27 @@ export interface Context {
   /**
    * Post a message written outside Pollis, shown as written by `origin`'s
    * author and forwarded by this bot. Channel as for `post`. Needs `post`.
+   *
+   * `files` (from `ctx.fetchFile` or `ctx.stageFile`) are attached the way a
+   * member's are: encrypted, and stored once however many messages carry the
+   * same file. With files, `text` is the caption and may be empty.
    */
-  forward(channel: string, text: string, origin: Origin): Promise<void>;
-  /** Edit the message this bot forwarded from `sourceMessageId` (an `origin.messageId`). Needs `edit_own`. */
-  editForwarded(channel: string, sourceMessageId: string, text: string): Promise<void>;
+  forward(channel: string, text: string, origin: Origin, files?: StagedFile[]): Promise<void>;
+  /**
+   * Edit the message this bot forwarded from `sourceMessageId` (an
+   * `origin.messageId`). Needs `edit_own`. The message keeps its files, or,
+   * given `keep`, only the files it names (by name and size).
+   */
+  editForwarded(channel: string, sourceMessageId: string, text: string, keep?: KeptFile[]): Promise<void>;
+  /**
+   * Download a file from a host listed in `egress`, for `ctx.forward`. The
+   * runtime keeps the bytes; you get a handle. Rejects (`RefusedError`) when
+   * the file is over {@link MAX_FILE_BYTES}, the job's file budget is spent,
+   * or the download fails: forward a line naming the file instead. Needs `post`.
+   */
+  fetchFile(url: string | URL, init: FetchFileInit): Promise<StagedFile>;
+  /** Hand the runtime bytes the App made, for `ctx.forward`. Needs `post`. */
+  stageFile(name: string, mimeType: string, bytes: Uint8Array): Promise<StagedFile>;
   /** Delete the message this bot forwarded from `sourceMessageId`. Needs `delete_own`. */
   deleteForwarded(channel: string, sourceMessageId: string): Promise<void>;
   /** Messages from granted channels within the granted history window (`read.history`). */

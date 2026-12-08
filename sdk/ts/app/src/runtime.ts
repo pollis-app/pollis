@@ -28,6 +28,7 @@ import {
   type Origin,
   type Request,
   type Schedule,
+  type StagedFile,
   type Webhook,
 } from "./index.js";
 
@@ -92,6 +93,10 @@ function toWitOrigin(o: Origin): wit.Origin {
     editedAt: o.editedAt == null ? undefined : BigInt(Math.floor(o.editedAt)),
     replyTo: o.replyTo ?? undefined,
   };
+}
+
+function toStaged(f: wit.StagedFile): StagedFile {
+  return { id: f.id, size: Number(f.size) };
 }
 
 function idOf(target: Message | string): string {
@@ -190,8 +195,31 @@ export function createContext(): Context {
     react: (to, emoji) => call(() => host.react(idOf(to), emoji)),
     editOwn: (message, text) => call(() => host.editOwn(idOf(message), text)),
     deleteOwn: (message) => call(() => host.deleteOwn(idOf(message))),
-    forward: (channel, text, origin) => call(() => host.postForwarded(channel, text, toWitOrigin(origin))),
-    editForwarded: (channel, sourceMessageId, text) => call(() => host.editForwarded(channel, sourceMessageId, text)),
+    forward: (channel, text, origin, files) =>
+      files && files.length
+        ? call(() => host.postForwardedFiles(channel, text, toWitOrigin(origin), files.map((f) => f.id)))
+        : call(() => host.postForwarded(channel, text, toWitOrigin(origin))),
+    editForwarded: (channel, sourceMessageId, text, keep) =>
+      keep === undefined
+        ? call(() => host.editForwarded(channel, sourceMessageId, text))
+        : call(() =>
+            host.editForwardedFiles(
+              channel,
+              sourceMessageId,
+              text,
+              keep.map((k) => ({ name: k.name, mimeType: "", size: BigInt(Math.max(0, Math.floor(k.size))) })),
+            ),
+          ),
+    fetchFile: (url, init) => {
+      let request: wit.HttpRequest;
+      try {
+        request = { method: "GET", url: String(url), headers: headerList(init.headers), body: undefined };
+      } catch (e) {
+        return Promise.reject(e);
+      }
+      return call(() => toStaged(host.fetchFile(request, init.name, init.mimeType ?? "")));
+    },
+    stageFile: (name, mimeType, bytes) => call(() => toStaged(host.stageFile(name, mimeType, bytes))),
     deleteForwarded: (channel, sourceMessageId) => call(() => host.deleteForwarded(channel, sourceMessageId)),
     messages: (query: MessageQuery = {}) =>
       call(() =>

@@ -9,6 +9,16 @@ export const RELAYS = {
 } as const;
 export type RelayName = keyof typeof RELAYS;
 
+/** Discord's attachment host: the bridge downloads each file from here, while its signed link is valid. Listed in `egress`. */
+export const DISCORD_CDN = "cdn.discordapp.com";
+
+/** The most one file may hold, as for a member's upload. A larger one stays a line of text. */
+export const MAX_FILE_BYTES = 104 * 1024 * 1024;
+/** Files a run copies at most: the runtime allows 32 file downloads a job. */
+export const MAX_FILES_PER_RUN = 30;
+/** Bytes a run copies at most: what the runtime holds for one job, and one message's limit. */
+export const MAX_FILE_BYTES_PER_RUN = 4 * MAX_FILE_BYTES;
+
 /** At most this many messages a run: the runtime allows 32 queued actions a job. */
 export const MAX_MESSAGES = 24;
 /** Every action a run may queue, messages and edits/deletes together. */
@@ -34,6 +44,8 @@ export interface RelayAttachment {
   filename: string;
   size: number;
   content_type: string | null;
+  /** Discord's signed CDN link, valid for a while after the pull; absent from an older relay. */
+  url?: string | null;
 }
 
 export interface RelayMessage {
@@ -50,7 +62,16 @@ export interface RelayMessage {
 }
 
 export type RelayEvent =
-  | { seq: number; kind: "edit"; channel_id: string; id: string; content: string; edited_timestamp: number | null }
+  | {
+      seq: number;
+      kind: "edit";
+      channel_id: string;
+      id: string;
+      content: string;
+      edited_timestamp: number | null;
+      /** The files the message still has (names and sizes); null or absent when the edit did not say. */
+      attachments?: RelayAttachment[] | null;
+    }
   | { seq: number; kind: "delete"; channel_id: string; id: string };
 
 export interface RelayChannel {
@@ -89,10 +110,29 @@ export interface Origin {
   replyTo: string | null;
 }
 
-/** One thing a pull asks the bot to do, in order. */
+/** A file an edited forwarded message keeps. */
+export interface Kept {
+  name: string;
+  size: number;
+}
+
+/**
+ * One thing a pull asks the bot to do, in order. A forward's `copy` are the
+ * attachments to download and attach; the rest of its `attachments` become
+ * lines of text, as does any of `copy` whose download fails
+ * ({@link forwardText}).
+ */
 export type Step =
-  | { kind: "forward"; channel: string; text: string; origin: Origin }
-  | { kind: "edit"; channel: string; sourceMessageId: string; text: string }
+  | {
+      kind: "forward";
+      channel: string;
+      body: string;
+      attachments: RelayAttachment[];
+      copy: RelayAttachment[];
+      stickers: string[];
+      origin: Origin;
+    }
+  | { kind: "edit"; channel: string; sourceMessageId: string; text: string; keep: Kept[] | null }
   | { kind: "delete"; channel: string; sourceMessageId: string };
 
 /** Discord message types that carry something a person wrote: DEFAULT and REPLY. */
@@ -166,20 +206,42 @@ export function fitText(text: string): string {
   return chars.slice(0, MAX_TEXT - 1).join("") + "…";
 }
 
-/** The text a Discord message becomes: its words, then a line per attachment and sticker. */
-export function messageText(m: RelayMessage, channelNames: Map<string, string>): string {
+/** The line a file that is not copied becomes. */
+export function attachmentLine(a: RelayAttachment): string {
+  return `Attachment: ${a.filename} (${humanSize(a.size)})`;
+}
+
+/** The text a forward carries: its words, then a line per file not attached and per sticker. */
+export function forwardText(body: string, notCopied: RelayAttachment[], stickers: string[]): string {
   const lines: string[] = [];
-  const body = plainMarkup(m.content ?? "", channelNames).trim();
   if (body) {
     lines.push(body);
   }
-  for (const a of m.attachments ?? []) {
-    lines.push(`Attachment: ${a.filename} (${humanSize(a.size)})`);
+  for (const a of notCopied) {
+    lines.push(attachmentLine(a));
   }
-  for (const s of m.sticker_names ?? []) {
+  for (const s of stickers) {
     lines.push(`Sticker: ${s}`);
   }
   return fitText(lines.join("\n"));
+}
+
+/** The text a Discord message becomes when none of its files are attached. */
+export function messageText(m: RelayMessage, channelNames: Map<string, string>): string {
+  return forwardText(plainMarkup(m.content ?? "", channelNames).trim(), m.attachments ?? [], m.sticker_names ?? []);
+}
+
+/** Whether a file can be copied at all: a Discord CDN link, and within a member's upload limit. */
+export function copiable(a: RelayAttachment): boolean {
+  if (!a.url || !(a.size > 0) || a.size > MAX_FILE_BYTES) {
+    return false;
+  }
+  try {
+    const u = new URL(a.url);
+    return u.protocol === "https:" && u.hostname === DISCORD_CDN;
+  } catch {
+    return false;
+  }
 }
 
 export function originOf(m: RelayMessage): Origin {
@@ -226,6 +288,8 @@ export function planPull(
     }
   }
   const steps: Step[] = [];
+  let files = 0;
+  let bytes = 0;
   for (const m of pull.messages.slice(0, MAX_MESSAGES)) {
     const channel = byDiscord.get(m.channel_id);
     if (!channel) {
@@ -236,15 +300,41 @@ export function planPull(
       // Already forwarded (a relay that answered twice): never post it again.
       continue;
     }
+    const attachments = m.attachments ?? [];
+    const wanted = FORWARDED_TYPES.has(m.type) ? attachments.filter(copiable) : [];
+    const wantedBytes = wanted.reduce((sum, a) => sum + a.size, 0);
+    const forwarding = steps.some((s) => s.kind === "forward");
+    if (forwarding && (files + wanted.length > MAX_FILES_PER_RUN || bytes + wantedBytes > MAX_FILE_BYTES_PER_RUN)) {
+      // This run's file budget is spent: the message waits for the next run (its cursor stays).
+      break;
+    }
     next[m.channel_id] = m.id;
     if (!FORWARDED_TYPES.has(m.type)) {
       continue;
     }
-    const text = messageText(m, channelNames);
-    if (!text) {
+    // The first message of a run always goes; past the budget its extra files are lines.
+    const copy: RelayAttachment[] = [];
+    for (const a of wanted) {
+      if (files + 1 <= MAX_FILES_PER_RUN && bytes + a.size <= MAX_FILE_BYTES_PER_RUN) {
+        copy.push(a);
+        files += 1;
+        bytes += a.size;
+      }
+    }
+    const body = plainMarkup(m.content ?? "", channelNames).trim();
+    const stickers = m.sticker_names ?? [];
+    if (!body && attachments.length === 0 && stickers.length === 0) {
       continue;
     }
-    steps.push({ kind: "forward", channel: channel.pollis_channel_id, text, origin: originOf(m) });
+    steps.push({
+      kind: "forward",
+      channel: channel.pollis_channel_id,
+      body,
+      attachments,
+      copy,
+      stickers,
+      origin: originOf(m),
+    });
   }
   let lastAck = ack;
   for (const e of [...pull.events].sort((a, b) => a.seq - b.seq)) {
@@ -260,9 +350,23 @@ export function planPull(
       continue;
     }
     if (e.kind === "edit") {
-      const text = fitText(plainMarkup(e.content ?? "", channelNames).trim());
-      if (text) {
-        steps.push({ kind: "edit", channel: channel.pollis_channel_id, sourceMessageId: e.id, text });
+      const body = plainMarkup(e.content ?? "", channelNames).trim();
+      const remaining = e.attachments ?? null;
+      if (remaining === null) {
+        // The edit did not say which files remain: the message keeps them all.
+        const text = fitText(body);
+        if (text) {
+          steps.push({ kind: "edit", channel: channel.pollis_channel_id, sourceMessageId: e.id, text, keep: null });
+        }
+        continue;
+      }
+      // Every file still on the Discord message is kept; one it dropped goes. The runtime
+      // names a kept file the message never carried (too large, or its download failed when it
+      // was forwarded) by its line, so an edit never loses one.
+      const text = fitText(body);
+      const keep = remaining.map((a) => ({ name: a.filename, size: a.size }));
+      if (text || keep.length) {
+        steps.push({ kind: "edit", channel: channel.pollis_channel_id, sourceMessageId: e.id, text, keep });
       }
     } else {
       steps.push({ kind: "delete", channel: channel.pollis_channel_id, sourceMessageId: e.id });

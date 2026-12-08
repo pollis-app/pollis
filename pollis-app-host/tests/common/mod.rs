@@ -52,6 +52,8 @@ pub struct Fake {
     /// Responses by exact URL.
     pub http: Mutex<HashMap<String, HttpResponse>>,
     pub fetched: Mutex<Vec<OutboundRequest>>,
+    /// How long each `http_fetch` takes.
+    pub http_delay: Mutex<std::time::Duration>,
     pub queries: Mutex<Vec<MessageQuery>>,
     pub logs: Mutex<Vec<(String, String)>>,
 }
@@ -110,6 +112,7 @@ impl HostServices for Fake {
         _timeout: std::time::Duration,
     ) -> Result<HttpResponse, ServiceError> {
         self.fetched.lock().unwrap().push(request.clone());
+        std::thread::sleep(*self.http_delay.lock().unwrap());
         self.http
             .lock()
             .unwrap()

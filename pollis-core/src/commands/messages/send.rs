@@ -158,10 +158,13 @@ pub async fn send_message_with_origin(
     deliver_enqueued(queued, None, state).await
 }
 
-/// Post one message of an imported history (#1179, #2416, #2417):
-/// [`send_message_with_origin`] with its files, its reply link and its place
-/// in a thread. `message_id` is derived from the source message, so a repeat
-/// call answers the earlier delivery instead of posting again.
+/// Post one message of an imported history (#1179, #2416, #2417), or a bot's
+/// forward with files (#2462): [`send_message_with_origin`] with its files,
+/// its reply link and its place in a thread. The files take a member's
+/// upload path: stored in the outbox first, then encrypted and uploaded as
+/// shared, deduplicated objects, so a failed upload is retried from the
+/// outbox under the same id. `message_id` is derived from the source message,
+/// so a repeat call answers the earlier delivery instead of posting again.
 #[allow(clippy::too_many_arguments)]
 pub async fn send_imported_message(
     message_id: String,
@@ -191,6 +194,109 @@ pub async fn send_imported_message(
     )
     .await?;
     deliver_enqueued(queued, None, state).await
+}
+
+/// A bot's forward with files (#2462): [`send_imported_message`] with no reply
+/// link or thread. Messages must work: when the DS refuses a file for good (an
+/// operator removed it, an upload refusal no retry fixes), the message is not
+/// lost but goes out without its files, each named by a line in its text
+/// ([`resend_rejected_forward`]).
+pub async fn send_forward_with_files(
+    message_id: String,
+    conversation_id: String,
+    sender_id: String,
+    content: String,
+    attachments: Vec<OutgoingAttachment>,
+    origin: super::MessageOrigin,
+    state: &Arc<AppState>,
+) -> Result<Message> {
+    let sent = send_imported_message(
+        message_id.clone(),
+        conversation_id,
+        sender_id,
+        content,
+        attachments,
+        None,
+        None,
+        origin,
+        state,
+    )
+    .await;
+    match sent {
+        Ok(m) => Ok(m),
+        Err(e) => match resend_rejected_forward(state, &message_id).await? {
+            Some(m) => Ok(m),
+            None => Err(e),
+        },
+    }
+}
+
+/// Every forward with files this device's outbox holds as `rejected`, sent
+/// again without its files ([`resend_rejected_forward`]). The bot runtime runs
+/// it when a job opens the store, after the outbox flush, so a forward whose
+/// upload was refused at that flush is not lost either. Returns how many went out.
+pub async fn resend_rejected_forwards(state: &Arc<AppState>) -> Result<usize> {
+    let ids: Vec<String> = {
+        let guard = state.local_db.lock().await;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
+        let mut stmt = db.conn().prepare(
+            "SELECT m.id FROM message m
+             WHERE m.send_state = ?1 AND m.forward_origin IS NOT NULL
+               AND EXISTS (SELECT 1 FROM outbox_attachment a WHERE a.message_id = m.id AND a.link_preview = 0)
+             ORDER BY m.sent_at, m.id",
+        )?;
+        let rows = stmt.query_map(rusqlite::params![super::outbox::REJECTED], |row| row.get(0))?;
+        rows.collect::<std::result::Result<_, _>>()?
+    };
+    let mut sent = 0;
+    for id in ids {
+        if resend_rejected_forward(state, &id).await?.is_some() {
+            sent += 1;
+        }
+    }
+    Ok(sent)
+}
+
+/// A forward with files whose delivery the DS refused for good (`rejected`),
+/// sent again under the same id without its files: its caption, then
+/// `Attachment: <name> (<size>)` per file (`origin::file_line`). `None` when
+/// `message_id` is not such a message. A refusal of the text-only send is
+/// returned as it is.
+pub async fn resend_rejected_forward(state: &Arc<AppState>, message_id: &str) -> Result<Option<Message>> {
+    let row = {
+        let guard = state.local_db.lock().await;
+        let db = guard.as_ref().ok_or_else(|| crate::error::Error::User(crate::error::UserError::NotSignedIn))?;
+        let row: Option<(String, String, Option<String>, Option<String>)> = rusqlite::OptionalExtension::optional(
+            db.conn().query_row(
+                "SELECT conversation_id, sender_id, content, forward_origin FROM message
+                 WHERE id = ?1 AND send_state = ?2",
+                rusqlite::params![message_id, super::outbox::REJECTED],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            ),
+        )?;
+        match row {
+            Some(r) => Some((r, super::outbox::attachment_metas_on(db.conn(), message_id)?)),
+            None => None,
+        }
+    };
+    let Some(((conversation_id, sender_id, content, origin), files)) = row else {
+        return Ok(None);
+    };
+    let origin = origin.and_then(|json| super::MessageOrigin::from_json(json.as_bytes()));
+    let (Some(origin), false) = (origin, files.is_empty()) else {
+        return Ok(None);
+    };
+    let caption = super::outbox::caption_of(content.as_deref().unwrap_or_default());
+    let text = std::iter::once(caption)
+        .chain(files.iter().map(|f| super::origin::file_line(&f.filename, f.size as u64)))
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    crate::diag!("[outbox] forward {message_id}: a file was refused for good; sending it with a line per file");
+    super::outbox::discard_unsent_message(message_id.to_string(), state).await?;
+    send_message_with_origin(Some(message_id.to_string()), conversation_id, sender_id, text, origin, state)
+        .await
+        .map(Some)
 }
 
 /// What [`enqueue_message`] left in the outbox.

@@ -7,6 +7,7 @@
 //! channels; the App sandbox has already held every action to the grants the
 //! admin approved (#2004, #2005).
 
+pub use pollis_app_host::{FileUpload, KeptFile};
 use pollis_app_manifest::MessageOrigin;
 use serde::Serialize;
 
@@ -24,11 +25,14 @@ pub enum Action {
     React { channel: String, message: String, emoji: String },
     EditOwn { channel: String, message: String, text: String },
     DeleteOwn { channel: String, message: String },
-    /// #1180: post `text` as written by `origin`'s author, forwarded by the bot.
-    Forward { channel: String, text: String, origin: MessageOrigin },
+    /// #1180: post `text` as written by `origin`'s author, forwarded by the bot,
+    /// with `files` (#2462) uploaded as a member's are. With files, `text` is
+    /// the caption and may be empty.
+    Forward { channel: String, text: String, origin: MessageOrigin, files: Vec<FileUpload> },
     /// #1180: edit or delete the message the bot forwarded from
-    /// `source_message_id` (an origin's `message_id`) into `channel`.
-    EditForwarded { channel: String, source_message_id: String, text: String },
+    /// `source_message_id` (an origin's `message_id`) into `channel`. An edit
+    /// keeps the message's files, or only `keep_files` (#2462).
+    EditForwarded { channel: String, source_message_id: String, text: String, keep_files: Option<Vec<KeptFile>> },
     DeleteForwarded { channel: String, source_message_id: String },
 }
 
@@ -40,12 +44,17 @@ pub enum CheckedAction {
     React { channel_id: String, message_id: String, emoji: String },
     EditOwn { channel_id: String, message_id: String, text: String },
     DeleteOwn { channel_id: String, message_id: String },
-    /// #1180: applied through the client's `send_message_with_origin`.
-    Forward { channel_id: String, text: String, origin: MessageOrigin },
-    /// #1180: the job loop resolves these to [`CheckedAction::EditOwn`] and
-    /// [`CheckedAction::DeleteOwn`] through the bot's own store before applying
-    /// them; one whose message is not found is a [`Refusal::ForwardNotFound`].
-    EditForwarded { channel_id: String, source_message_id: String, text: String },
+    /// #1180: applied through the client's `send_message_with_origin`, or with
+    /// `files` (#2462) through the same durable send a member's files take.
+    Forward { channel_id: String, text: String, origin: MessageOrigin, files: Vec<FileUpload> },
+    /// #1180: the job loop resolves these to [`CheckedAction::EditOwnForward`]
+    /// and [`CheckedAction::DeleteOwn`] through the bot's own store before
+    /// applying them; one whose message is not found is a
+    /// [`Refusal::ForwardNotFound`].
+    EditForwarded { channel_id: String, source_message_id: String, text: String, keep_files: Option<Vec<KeptFile>> },
+    /// #2462: a resolved `edit-forwarded`: the bot's own message, whose files
+    /// it keeps (all, or `keep_files`).
+    EditOwnForward { channel_id: String, message_id: String, text: String, keep_files: Option<Vec<KeptFile>> },
     DeleteForwarded { channel_id: String, source_message_id: String },
 }
 
@@ -59,7 +68,9 @@ impl CheckedAction {
             CheckedAction::EditOwn { channel_id, .. } => ("edit-own", channel_id),
             CheckedAction::DeleteOwn { channel_id, .. } => ("delete-own", channel_id),
             CheckedAction::Forward { channel_id, .. } => ("post-forwarded", channel_id),
-            CheckedAction::EditForwarded { channel_id, .. } => ("edit-forwarded", channel_id),
+            CheckedAction::EditForwarded { channel_id, .. } | CheckedAction::EditOwnForward { channel_id, .. } => {
+                ("edit-forwarded", channel_id)
+            }
             CheckedAction::DeleteForwarded { channel_id, .. } => ("delete-forwarded", channel_id),
         }
     }
@@ -77,6 +88,8 @@ pub enum Refusal {
     NotInGroup { action: &'static str, channel: String },
     /// #1180: a forwarded message's origin that does not pass its checks.
     BadOrigin { detail: String },
+    /// #2462: a forward's files over a member's upload limits.
+    FilesTooLarge { detail: String },
     /// #1180: no message this bot forwarded from `source_message_id` into
     /// `channel` (never forwarded, already deleted, or older than this host's
     /// store). Final: a retry would find nothing either.
@@ -102,6 +115,7 @@ impl std::fmt::Display for Refusal {
                 write!(f, "`{action}` in `{channel}` refused: not a text channel of this bot's group")
             }
             Refusal::BadOrigin { detail } => write!(f, "`post-forwarded` refused: {detail}"),
+            Refusal::FilesTooLarge { detail } => write!(f, "`post-forwarded-files` refused: {detail}"),
             Refusal::ForwardNotFound { action, channel, source_message_id } => write!(
                 f,
                 "`{action}` of `{source_message_id}` in `{channel}` refused: this bot forwarded no such message (or it was deleted)"
@@ -117,9 +131,36 @@ fn check_text(text: &str) -> Result<(), Refusal> {
     if text.trim().is_empty() {
         return Err(Refusal::EmptyText);
     }
+    check_length(text)
+}
+
+fn check_length(text: &str) -> Result<(), Refusal> {
     let chars = text.chars().count();
     if chars > MAX_POST_CHARS {
         return Err(Refusal::TextTooLong { chars, max: MAX_POST_CHARS });
+    }
+    Ok(())
+}
+
+/// #2462: a forward's files within a member's upload limits, checked again
+/// here against the client's own bounds (the sandbox already held them to its).
+fn check_files(files: &[FileUpload]) -> Result<(), Refusal> {
+    let max = pollis_api::broker::R2_MEDIA_MAX_BYTES;
+    let mut total: u64 = 0;
+    for f in files {
+        let size = f.bytes.len() as u64;
+        if size > max {
+            return Err(Refusal::FilesTooLarge {
+                detail: format!("`{}` is {size} bytes, the limit is {max}", f.name),
+            });
+        }
+        total = total.saturating_add(size);
+    }
+    let max_total = pollis_app_host::MAX_POST_FILE_BYTES;
+    if total > max_total {
+        return Err(Refusal::FilesTooLarge {
+            detail: format!("the files add up to {total} bytes, the limit for one message is {max_total}"),
+        });
     }
     Ok(())
 }
@@ -175,19 +216,37 @@ impl Grants {
                 let channel_id = self.exact(channel, "delete-own")?;
                 Ok(CheckedAction::DeleteOwn { channel_id, message_id: message.clone() })
             }
-            Action::Forward { channel, text, origin } => {
+            Action::Forward { channel, text, origin, files } => {
                 let channel_id = self.exact(channel, "post-forwarded")?;
-                check_text(text)?;
+                // #2462: with files the text is a caption, and may be empty.
+                if files.is_empty() {
+                    check_text(text)?;
+                } else {
+                    check_length(text)?;
+                    check_files(files)?;
+                }
                 origin.validate().map_err(|e| Refusal::BadOrigin { detail: e.0 })?;
-                Ok(CheckedAction::Forward { channel_id, text: text.clone(), origin: origin.clone() })
+                Ok(CheckedAction::Forward {
+                    channel_id,
+                    text: text.clone(),
+                    origin: origin.clone(),
+                    files: files.clone(),
+                })
             }
-            Action::EditForwarded { channel, source_message_id, text } => {
+            Action::EditForwarded { channel, source_message_id, text, keep_files } => {
                 let channel_id = self.exact(channel, "edit-forwarded")?;
-                check_text(text)?;
+                // #2462: a message that keeps files may lose its words; one
+                // that keeps none needs them (the core refuses an edit that
+                // would leave nothing).
+                match keep_files {
+                    Some(kept) if kept.is_empty() => check_text(text)?,
+                    _ => check_length(text)?,
+                }
                 Ok(CheckedAction::EditForwarded {
                     channel_id,
                     source_message_id: source_message_id.clone(),
                     text: text.clone(),
+                    keep_files: keep_files.clone(),
                 })
             }
             Action::DeleteForwarded { channel, source_message_id } => {
@@ -289,20 +348,62 @@ mod tests {
             channel: channel.into(),
             text: "hi".into(),
             origin: origin.clone(),
+            files: Vec::new(),
         };
         assert_eq!(
             g.check(&forward("01CHAN", &origin)),
-            Ok(CheckedAction::Forward { channel_id: "01CHAN".into(), text: "hi".into(), origin: origin.clone() })
+            Ok(CheckedAction::Forward {
+                channel_id: "01CHAN".into(),
+                text: "hi".into(),
+                origin: origin.clone(),
+                files: Vec::new()
+            })
         );
         // By id only, as every App action.
         assert!(matches!(g.check(&forward("alerts", &origin)), Err(Refusal::NotInGroup { .. })));
         let mut bad = origin.clone();
         bad.source = "irc".into();
         assert!(matches!(g.check(&forward("01CHAN", &bad)), Err(Refusal::BadOrigin { .. })));
-        let edit = Action::EditForwarded { channel: "01CHAN".into(), source_message_id: "2".into(), text: " ".into() };
+        let edit = Action::EditForwarded {
+            channel: "01CHAN".into(),
+            source_message_id: "2".into(),
+            text: " ".into(),
+            keep_files: Some(Vec::new()),
+        };
         assert_eq!(g.check(&edit), Err(Refusal::EmptyText));
+        // #2462: an edit that keeps files may leave no words.
+        let keeps = Action::EditForwarded {
+            channel: "01CHAN".into(),
+            source_message_id: "2".into(),
+            text: String::new(),
+            keep_files: Some(vec![KeptFile { name: "a.png".into(), size: 4 }]),
+        };
+        assert!(g.check(&keeps).is_ok());
+        // A forward with files may have no words; without, it needs them.
+        let file = FileUpload { name: "a.png".into(), mime_type: String::new(), bytes: std::sync::Arc::new(vec![1, 2]) };
+        let with_files = Action::Forward { channel: "01CHAN".into(), text: String::new(), origin: origin.clone(), files: vec![file] };
+        assert!(g.check(&with_files).is_ok());
+        let bare = Action::Forward { channel: "01CHAN".into(), text: String::new(), origin: origin.clone(), files: Vec::new() };
+        assert_eq!(g.check(&bare), Err(Refusal::EmptyText));
+        // A file over a member's upload limit is refused here too.
+        let huge = FileUpload {
+            name: "huge.bin".into(),
+            mime_type: String::new(),
+            bytes: std::sync::Arc::new(vec![0; pollis_api::broker::R2_MEDIA_MAX_BYTES as usize + 1]),
+        };
+        let too_big = Action::Forward { channel: "01CHAN".into(), text: String::new(), origin: origin.clone(), files: vec![huge] };
+        assert!(matches!(g.check(&too_big), Err(Refusal::FilesTooLarge { .. })));
         let delete = Action::DeleteForwarded { channel: "01VOICE".into(), source_message_id: "2".into() };
         assert!(matches!(g.check(&delete), Err(Refusal::NotInGroup { .. })));
+    }
+
+    #[test]
+    fn the_sandbox_file_limits_are_a_members_upload_limits() {
+        assert_eq!(pollis_app_host::MAX_FILE_BYTES, pollis_api::broker::R2_MEDIA_MAX_BYTES);
+        assert_eq!(
+            pollis_app_host::MAX_POST_FILE_BYTES,
+            pollis_core::commands::messages::MAX_OUTBOX_BYTES_PER_MESSAGE
+        );
     }
 
     #[test]

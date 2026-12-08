@@ -116,8 +116,11 @@ pub enum Action {
     /// forwarded by the bot. Needs `post`; the origin is already validated.
     PostForwarded {
         channel: String,
+        /// The caption when `files` is not empty; may then be empty.
         text: String,
         origin: pollis_app_manifest::MessageOrigin,
+        /// #2462: files to upload with it, within the member upload limits.
+        files: Vec<FileUpload>,
     },
     /// #1180: edit the message the bot forwarded from `source_message_id`
     /// into `channel`. Needs `edit_own`; the runtime finds the message.
@@ -125,6 +128,9 @@ pub enum Action {
         channel: String,
         source_message_id: String,
         text: String,
+        /// #2462: the files the message keeps (`edit-forwarded-files`);
+        /// `None` keeps every one (`edit-forwarded`).
+        keep_files: Option<Vec<KeptFile>>,
     },
     /// #1180: delete the message the bot forwarded from `source_message_id`
     /// into `channel`. Needs `delete_own`; the runtime finds the message.
@@ -133,6 +139,41 @@ pub enum Action {
         source_message_id: String,
     },
 }
+
+/// A file a forwarded message carries (#2462): bytes the runtime fetched or
+/// was handed, already within the member upload limits. Shared, so cloning
+/// an action never copies the bytes.
+#[derive(Clone, PartialEq, Eq)]
+pub struct FileUpload {
+    pub name: String,
+    /// Empty: the runtime types it by the name's extension.
+    pub mime_type: String,
+    pub bytes: std::sync::Arc<Vec<u8>>,
+}
+
+impl std::fmt::Debug for FileUpload {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileUpload")
+            .field("name", &self.name)
+            .field("mime_type", &self.mime_type)
+            .field("size", &self.bytes.len())
+            .finish()
+    }
+}
+
+/// A file an edited forwarded message keeps (#2462), by name and size.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptFile {
+    pub name: String,
+    pub size: u64,
+}
+
+/// The most one file may hold, as for a member's upload (the DS's
+/// `R2_MEDIA_MAX_BYTES`; `pollis-bot` checks the two agree).
+pub const MAX_FILE_BYTES: u64 = 104 * 1024 * 1024;
+/// The most one message's files may hold together, as for a member's
+/// message (the client outbox's per-message cap).
+pub const MAX_POST_FILE_BYTES: u64 = 4 * MAX_FILE_BYTES;
 
 /// A write to the installation's key-value state, to be committed (sealed)
 /// by the runtime together with the actions. `None` deletes.
@@ -318,6 +359,17 @@ pub struct JobLimits {
     pub max_text_bytes: usize,
     pub max_kv_key_bytes: usize,
     pub max_log_bytes: usize,
+    /// #2462: `fetch-file` and `stage-file` calls a job may make.
+    pub max_files: u32,
+    /// #2462: one file's bytes (a member's upload limit).
+    pub max_file_bytes: u64,
+    /// #2462: one forwarded message's files together.
+    pub max_post_file_bytes: u64,
+    /// #2462: every file a job holds at once.
+    pub max_job_file_bytes: u64,
+    /// #2462: the time a job's `fetch-file` calls may spend downloading.
+    /// Not counted against `deadline`, which bounds the App's own work.
+    pub file_fetch_time: Duration,
 }
 
 impl Default for JobLimits {
@@ -335,6 +387,11 @@ impl Default for JobLimits {
             max_text_bytes: 16 << 10,
             max_kv_key_bytes: 256,
             max_log_bytes: 4 << 10,
+            max_files: 32,
+            max_file_bytes: MAX_FILE_BYTES,
+            max_post_file_bytes: MAX_POST_FILE_BYTES,
+            max_job_file_bytes: MAX_POST_FILE_BYTES,
+            file_fetch_time: Duration::from_secs(300),
         }
     }
 }

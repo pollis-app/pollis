@@ -7,7 +7,7 @@ const app = await testApp({
   grants: {
     channels: { general: "general", "p-general": "p-general", "p-lore": "p-lore" },
     actions: ["post", "reply", "edit_own", "delete_own"],
-    egress: ["discord-relay.pollis.com", "discord-relay-dev.pollis.com"],
+    egress: ["discord-relay.pollis.com", "discord-relay-dev.pollis.com", "cdn.discordapp.com"],
   },
 });
 
@@ -17,8 +17,8 @@ const CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 const AUTHORIZE = "https://discord.com/oauth2/authorize?client_id=1&scope=bot%20identify&permissions=66560&response_type=code&state=INST.LINK";
 const INSTALLATION = JSON.stringify({ id: "INST", secret: "prs_secret", relay: "prod" });
 
-test("the manifest asks for the relay, a pull a minute and nothing else outside the group", () => {
-  assert.deepEqual(app.manifest.egress, ["discord-relay.pollis.com", "discord-relay-dev.pollis.com"]);
+test("the manifest asks for the relay, Discord's file host, a pull a minute and nothing else outside the group", () => {
+  assert.deepEqual(app.manifest.egress, ["discord-relay.pollis.com", "discord-relay-dev.pollis.com", "cdn.discordapp.com"]);
   assert.deepEqual(app.manifest.schedules, [{ name: "pull", every: 60, offset: 0 }]);
   assert.deepEqual([...app.manifest.actions].sort(), ["delete_own", "edit_own", "post", "reply"]);
 });
@@ -118,10 +118,83 @@ test("a scheduled pull forwards new Discord messages with their author and advan
     },
     { type: "editForwarded", channel: "p-general", sourceMessageId: "990", text: "typo fixed" },
   ]);
+  for (const f of result.forwards) {
+    assert.deepEqual(f.files, []);
+  }
   assert.deepEqual(JSON.parse(result.state.cursors ?? "{}"), { "11": "1001", "12": "1002" });
   assert.equal(result.state.ack, "3");
   const sent = JSON.parse(result.fetches[0]?.body ?? "{}");
   assert.deepEqual(sent, { cursors: { "11": "1000" }, max: 24, ack_events: null });
+});
+
+function pullWith(messages: unknown[], events: unknown[] = []) {
+  return {
+    url: `${RELAY}/v1/pull`,
+    method: "POST",
+    body: {
+      links: [{ link_id: "LINK", guild_id: "100", guild_name: "Dragon's Den", status: "configured" }],
+      channels: [{ discord_channel_id: "11", name: "general", pollis_channel_id: "p-general", start_after: "0" }],
+      messages,
+      events,
+      more: false,
+      retry_after_ms: null,
+    },
+  };
+}
+
+const CDN = "https://cdn.discordapp.com/attachments/11/1001";
+
+test("a forwarded message carries its files, downloaded from Discord's CDN (#2462)", async () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+  const result = await app.schedule("pull", {
+    state: { installation: INSTALLATION },
+    http: [
+      pullWith([
+        {
+          channel_id: "11", id: "1001", type: 0,
+          author: { id: "501", username: "ash", global_name: "Ash", bot: false },
+          content: "the map", timestamp: 1600000000000, edited_timestamp: null,
+          attachments: [
+            { filename: "map.png", size: png.length, content_type: "image/png", url: `${CDN}/map.png?ex=1` },
+            { filename: "gone.txt", size: 12, content_type: "text/plain", url: `${CDN}/gone.txt?ex=1` },
+            { filename: "film.mkv", size: 200 * 1024 * 1024, content_type: "video/x-matroska", url: `${CDN}/film.mkv?ex=1` },
+          ],
+          reply_to: null, sticker_names: [],
+        },
+      ]),
+      { url: `${CDN}/map.png?ex=1`, method: "GET", body: png },
+      { url: `${CDN}/gone.txt?ex=1`, method: "GET", status: 404, body: "expired" },
+    ],
+  });
+  assert.ok(result.ok, result.error?.message);
+  assert.equal(result.forwards.length, 1);
+  const [forward] = result.forwards;
+  // The file that downloaded is attached; the one that failed and the one over the limit
+  // (never fetched) stay as lines.
+  assert.deepEqual(
+    forward.files.map((f) => [f.name, f.mimeType, f.size]),
+    [["map.png", "image/png", png.length]],
+  );
+  assert.equal(forward.text, "the map\nAttachment: gone.txt (12 B)\nAttachment: film.mkv (200.0 MB)");
+  assert.deepEqual(result.fetches.map((f) => f.url).filter((u) => u.startsWith(CDN)), [`${CDN}/map.png?ex=1`, `${CDN}/gone.txt?ex=1`]);
+});
+
+test("an edit that drops a file on Discord drops it here (#2462)", async () => {
+  const result = await app.schedule("pull", {
+    state: { installation: INSTALLATION },
+    http: [
+      pullWith([], [
+        {
+          seq: 7, kind: "edit", channel_id: "11", id: "990", content: "one left", edited_timestamp: 1,
+          attachments: [{ filename: "map.png", size: 8, content_type: "image/png" }],
+        },
+      ]),
+    ],
+  });
+  assert.ok(result.ok, result.error?.message);
+  assert.deepEqual(result.actions, [
+    { type: "editForwarded", channel: "p-general", sourceMessageId: "990", text: "one left", keep: [{ name: "map.png", size: 8 }] },
+  ]);
 });
 
 test("an unregistered bot pulls nothing", async () => {
