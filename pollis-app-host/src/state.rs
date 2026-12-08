@@ -14,7 +14,7 @@ use crate::types::*;
 
 /// Every function the host imports into an App. `tests/enforcement.rs`
 /// checks this against the WIT and that none of them moderates.
-pub const HOST_IMPORTS: [&str; 16] = [
+pub const HOST_IMPORTS: [&str; 20] = [
     "post",
     "reply",
     "react",
@@ -23,6 +23,10 @@ pub const HOST_IMPORTS: [&str; 16] = [
     "post-forwarded",
     "edit-forwarded",
     "delete-forwarded",
+    "fetch-file",
+    "stage-file",
+    "post-forwarded-files",
+    "edit-forwarded-files",
     "query-messages",
     "kv-get",
     "kv-set",
@@ -112,11 +116,109 @@ impl ResourceLimiter for Limiter {
     }
 }
 
+/// A job's deadline. Only `fetch-file` moves it, by the time it spent
+/// downloading (#2462): the deadline bounds the App's own work, and file
+/// downloads have their own budget (`JobLimits::file_fetch_time`). Shared
+/// with the epoch callback and the watchdog.
+#[derive(Debug)]
+pub struct Deadline(std::sync::Mutex<Instant>);
+
+impl Deadline {
+    pub fn new(at: Instant) -> Arc<Deadline> {
+        Arc::new(Deadline(std::sync::Mutex::new(at)))
+    }
+
+    pub fn get(&self) -> Instant {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn extend(&self, by: std::time::Duration) {
+        let mut at = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        *at += by;
+    }
+}
+
 #[derive(Default)]
 struct Counters {
     host: u32,
     http: u32,
     queries: u32,
+    /// #2462: `fetch-file` and `stage-file` calls.
+    files: u32,
+}
+
+/// What a fetch is for.
+#[derive(Clone, Copy)]
+enum FetchMode {
+    /// `http-fetch`: the response goes to the App.
+    Http,
+    /// `fetch-file` (#2462): the body is held for a post, up to `max` bytes.
+    File { max: usize },
+}
+
+impl FetchMode {
+    fn op(&self) -> &'static str {
+        match self {
+            FetchMode::Http => "http-fetch",
+            FetchMode::File { .. } => "fetch-file",
+        }
+    }
+}
+
+/// The longest file name a file may carry, in bytes.
+pub const MAX_FILE_NAME_BYTES: usize = 255;
+
+/// A file name members will see: 1 to 255 bytes, no path and no control
+/// characters.
+fn check_file_name(op: &str, name: &str) -> Result<(), String> {
+    if name.trim().is_empty() || name.len() > MAX_FILE_NAME_BYTES {
+        return Err(format!(
+            "`{op}` refused: a file name is 1 to {MAX_FILE_NAME_BYTES} bytes"
+        ));
+    }
+    if name.chars().any(|c| c.is_control() || c == '/' || c == '\\') || name == "." || name == ".." {
+        return Err(format!(
+            "`{op}` refused: a file name has no path separators or control characters"
+        ));
+    }
+    Ok(())
+}
+
+/// A media type `type/subtype` (parameters allowed), or empty for "type it
+/// by the name".
+fn check_mime_type(op: &str, mime: &str) -> Result<(), String> {
+    if mime.is_empty() {
+        return Ok(());
+    }
+    let essence = mime.split(';').next().unwrap_or("").trim();
+    let token = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"!#$&-^_.+".contains(&b))
+    };
+    let ok = mime.len() <= 127
+        && mime.is_ascii()
+        && !mime.chars().any(|c| c.is_control())
+        && essence
+            .split_once('/')
+            .is_some_and(|(t, s)| token(t) && token(s));
+    if ok {
+        Ok(())
+    } else {
+        Err(format!(
+            "`{op}` refused: `mime-type` must be a media type like `image/png`, or empty"
+        ))
+    }
+}
+
+/// #2462: the files this job holds for `post-forwarded-files`, by handle.
+#[derive(Default)]
+struct Files {
+    staged: HashMap<String, FileUpload>,
+    /// Bytes of every file staged in this job, used or not.
+    bytes: u64,
+    /// Time `fetch-file` has spent downloading.
+    fetch_time: std::time::Duration,
 }
 
 struct Kv {
@@ -133,10 +235,11 @@ pub struct JobState {
     grants: EffectiveGrants,
     pub(crate) limits: JobLimits,
     pub(crate) services: Arc<dyn HostServices>,
-    pub(crate) deadline: Instant,
+    pub(crate) deadline: Arc<Deadline>,
     /// WASI stub state (see `crate::wasi`).
     pub(crate) wasi: crate::wasi::WasiState,
     counters: Counters,
+    files: Files,
     actions: Vec<Action>,
     kv: Kv,
     /// Messages this job has been shown, by id: the trigger's and query
@@ -154,7 +257,7 @@ impl JobState {
         grants: EffectiveGrants,
         limits: JobLimits,
         services: Arc<dyn HostServices>,
-        deadline: Instant,
+        deadline: Arc<Deadline>,
         trigger: &Trigger,
     ) -> JobState {
         let mut seen = HashMap::new();
@@ -176,6 +279,7 @@ impl JobState {
             deadline,
             wasi: crate::wasi::WasiState::new(),
             counters: Counters::default(),
+            files: Files::default(),
             actions: Vec::new(),
             kv: Kv {
                 base_usage: None,
@@ -202,7 +306,7 @@ impl JobState {
 
     /// Every host call starts here: the deadline and the total call cap.
     pub(crate) fn enter(&mut self, op: &str) -> wasmtime::Result<()> {
-        if Instant::now() >= self.deadline {
+        if Instant::now() >= self.deadline.get() {
             return Err(wasmtime::Error::new(DeadlineHit));
         }
         self.counters.host += 1;
@@ -332,6 +436,27 @@ impl JobState {
         &mut self,
         request: wit::HttpRequest,
     ) -> wasmtime::Result<Result<wit::HttpResponse, String>> {
+        self.fetch_as(FetchMode::Http, request)
+    }
+
+    /// One request and its same-host redirects, for `http-fetch` or, with
+    /// [`FetchMode::File`], `fetch-file` (#2462): a file's own size cap, its
+    /// own time budget (which moves the deadline by the time spent), GET only,
+    /// and a 2xx answer required. Refusals name the calling function.
+    fn fetch_as(
+        &mut self,
+        mode: FetchMode,
+        request: wit::HttpRequest,
+    ) -> wasmtime::Result<Result<wit::HttpResponse, String>> {
+        let op = mode.op();
+        let is_file = matches!(mode, FetchMode::File { .. });
+        let named = |e: String| {
+            if is_file {
+                e.replacen("`http-fetch`", "`fetch-file`", 1)
+            } else {
+                e
+            }
+        };
         let checked = (|| {
             let method = egress::check_method(&request.method)?;
             egress::check_headers(&request.headers)?;
@@ -340,52 +465,85 @@ impl JobState {
         })();
         let (mut method, checked) = match checked {
             Ok(v) => v,
-            Err(e) => return Ok(Err(e)),
+            Err(e) => return Ok(Err(named(e))),
         };
+        if is_file && method != "GET" {
+            return Ok(Err(format!("`{op}` refused: only GET fetches a file")));
+        }
         let host = checked.host.clone();
         let mut url = checked.url;
         let mut body = request.body;
         for _ in 0..=self.limits.max_redirects {
-            self.counters.http += 1;
-            if self.counters.http > self.limits.max_http_fetches {
-                return Err(cap_hit(
-                    "http-fetch",
-                    "HTTP fetches",
-                    self.limits.max_http_fetches,
-                ));
-            }
+            let (max, timeout) = match mode {
+                FetchMode::Http => {
+                    self.counters.http += 1;
+                    if self.counters.http > self.limits.max_http_fetches {
+                        return Err(cap_hit(
+                            "http-fetch",
+                            "HTTP fetches",
+                            self.limits.max_http_fetches,
+                        ));
+                    }
+                    (
+                        self.limits.max_http_response_bytes,
+                        self.deadline.get().saturating_duration_since(Instant::now()),
+                    )
+                }
+                FetchMode::File { max } => {
+                    let left = self
+                        .limits
+                        .file_fetch_time
+                        .saturating_sub(self.files.fetch_time);
+                    if left.is_zero() {
+                        return Ok(Err(format!(
+                            "`{op}` refused: this job's {:?} of file downloads is spent",
+                            self.limits.file_fetch_time
+                        )));
+                    }
+                    (max, left)
+                }
+            };
             let outbound = OutboundRequest {
                 method: method.clone(),
                 url: url.to_string(),
                 headers: request.headers.clone(),
                 body: body.clone(),
             };
-            let max = self.limits.max_http_response_bytes;
-            let response = match self.services.http_fetch(
-                &outbound,
-                max,
-                self.deadline.saturating_duration_since(Instant::now()),
-            ) {
+            let started = Instant::now();
+            let response = self.services.http_fetch(&outbound, max, timeout);
+            if is_file {
+                // Download time is the file budget's, not the App's deadline's.
+                let spent = started.elapsed();
+                self.files.fetch_time += spent;
+                self.deadline.extend(spent);
+            }
+            let response = match response {
                 Ok(r) => r,
-                Err(e) => return Ok(Err(format!("`http-fetch` to `{host}` failed: {}", e.0))),
+                Err(e) => return Ok(Err(format!("`{op}` to `{host}` failed: {}", e.0))),
             };
-            if Instant::now() >= self.deadline {
+            if Instant::now() >= self.deadline.get() {
                 return Err(wasmtime::Error::new(DeadlineHit));
             }
             if response.body.len() > max {
                 return Ok(Err(format!(
-                    "`http-fetch` to `{host}` refused: response exceeds {max} bytes"
+                    "`{op}` to `{host}` refused: response exceeds {max} bytes"
                 )));
             }
             let next = match egress::redirect_target(&url, response.status, &response.headers) {
                 None => {
+                    if is_file && !(200..300).contains(&response.status) {
+                        return Ok(Err(format!(
+                            "`{op}` to `{host}` failed: answered {}",
+                            response.status
+                        )));
+                    }
                     return Ok(Ok(wit::HttpResponse {
                         status: response.status,
                         headers: response.headers,
                         body: response.body,
-                    }))
+                    }));
                 }
-                Some(Err(e)) => return Ok(Err(e)),
+                Some(Err(e)) => return Ok(Err(named(e))),
                 Some(Ok(next)) => next,
             };
             let next_host = url::Url::parse(&next)
@@ -394,12 +552,12 @@ impl JobState {
             if next_host.as_deref() != Some(host.as_str()) {
                 let shown = next_host.unwrap_or_else(|| next.clone());
                 return Ok(Err(format!(
-                    "`http-fetch` redirect from `{host}` to `{shown}` refused: redirects may not leave the requested host"
+                    "`{op}` redirect from `{host}` to `{shown}` refused: redirects may not leave the requested host"
                 )));
             }
             url = match egress::check_url(&next, &self.grants.egress) {
                 Ok(c) => c.url,
-                Err(e) => return Ok(Err(e)),
+                Err(e) => return Ok(Err(named(e))),
             };
             if response.status == 303 {
                 method = "GET".to_string();
@@ -407,9 +565,86 @@ impl JobState {
             }
         }
         Ok(Err(format!(
-            "`http-fetch` to `{host}` refused: more than {} redirects",
+            "`{op}` to `{host}` refused: more than {} redirects",
             self.limits.max_redirects
         )))
+    }
+
+    /// The checks `fetch-file` and `stage-file` share (#2462): the `post`
+    /// grant, the name and type, and the job's file count. The count is a cap
+    /// like the others: past it the job traps.
+    fn file_checks(&mut self, op: &str, name: &str, mime_type: &str) -> wasmtime::Result<Result<(), String>> {
+        self.counters.files += 1;
+        if self.counters.files > self.limits.max_files {
+            return Err(cap_hit(op, "files", self.limits.max_files));
+        }
+        Ok(self
+            .require_action(op, ActionKind::Post)
+            .and_then(|_| check_file_name(op, name))
+            .and_then(|_| check_mime_type(op, mime_type)))
+    }
+
+    /// The most the next file may hold: a member's per-file limit, and what
+    /// is left of the job's file bytes.
+    fn file_room(&self) -> u64 {
+        self.limits
+            .max_file_bytes
+            .min(self.limits.max_job_file_bytes.saturating_sub(self.files.bytes))
+    }
+
+    /// Hold `bytes` for a later `post-forwarded-files`, refusing them past
+    /// the per-file limit or the job's file bytes.
+    fn stage(&mut self, op: &str, name: String, mime_type: String, bytes: Vec<u8>) -> Result<wit::StagedFile, String> {
+        let size = bytes.len() as u64;
+        if size > self.limits.max_file_bytes {
+            return Err(format!(
+                "`{op}` refused: the file is {size} bytes, the limit is {}",
+                self.limits.max_file_bytes
+            ));
+        }
+        if size > self.file_room() {
+            return Err(format!(
+                "`{op}` refused: this job's files would pass {} bytes",
+                self.limits.max_job_file_bytes
+            ));
+        }
+        self.files.bytes += size;
+        let id = format!("file-{}", self.counters.files);
+        self.files.staged.insert(
+            id.clone(),
+            FileUpload {
+                name,
+                mime_type,
+                bytes: Arc::new(bytes),
+            },
+        );
+        Ok(wit::StagedFile { id, size })
+    }
+
+    /// Take the staged files `ids` names for one post: each once, together
+    /// within a member's per-message limit. Nothing is taken on a refusal.
+    fn take_files(&mut self, op: &str, ids: &[String]) -> Result<Vec<FileUpload>, String> {
+        let mut seen = HashSet::new();
+        let mut total: u64 = 0;
+        for id in ids {
+            if !seen.insert(id.as_str()) {
+                return Err(format!("`{op}` refused: file `{id}` is listed twice"));
+            }
+            let file = self.files.staged.get(id).ok_or_else(|| {
+                format!("`{op}` refused: no staged file `{id}` (each is used once, in the job that staged it)")
+            })?;
+            total = total.saturating_add(file.bytes.len() as u64);
+        }
+        if total > self.limits.max_post_file_bytes {
+            return Err(format!(
+                "`{op}` refused: the files add up to {total} bytes, the limit for one message is {}",
+                self.limits.max_post_file_bytes
+            ));
+        }
+        Ok(ids
+            .iter()
+            .filter_map(|id| self.files.staged.remove(id))
+            .collect())
     }
 
     fn query(&mut self, filter: wit::MessageFilter) -> Result<Vec<wit::Message>, String> {
@@ -652,6 +887,7 @@ impl host::Host for JobState {
                     channel,
                     text,
                     origin,
+                    files: Vec::new(),
                 },
             ),
             Err(e) => Ok(Err(e)),
@@ -676,6 +912,116 @@ impl host::Host for JobState {
                     channel,
                     source_message_id,
                     text,
+                    keep_files: None,
+                },
+            ),
+            Err(e) => Ok(Err(e)),
+        }
+    }
+
+    fn fetch_file(
+        &mut self,
+        request: wit::HttpRequest,
+        name: String,
+        mime_type: String,
+    ) -> wasmtime::Result<Result<wit::StagedFile, String>> {
+        const OP: &str = "fetch-file";
+        self.enter(OP)?;
+        if let Err(e) = self.file_checks(OP, &name, &mime_type)? {
+            return Ok(Err(e));
+        }
+        let room = self.file_room();
+        if room == 0 {
+            return Ok(Err(format!(
+                "`{OP}` refused: this job's files already hold {} bytes",
+                self.limits.max_job_file_bytes
+            )));
+        }
+        let max = usize::try_from(room).unwrap_or(usize::MAX);
+        match self.fetch_as(FetchMode::File { max }, request)? {
+            Ok(response) => Ok(self.stage(OP, name, mime_type, response.body)),
+            Err(e) => Ok(Err(e)),
+        }
+    }
+
+    fn stage_file(
+        &mut self,
+        name: String,
+        mime_type: String,
+        bytes: Vec<u8>,
+    ) -> wasmtime::Result<Result<wit::StagedFile, String>> {
+        const OP: &str = "stage-file";
+        self.enter(OP)?;
+        if let Err(e) = self.file_checks(OP, &name, &mime_type)? {
+            return Ok(Err(e));
+        }
+        Ok(self.stage(OP, name, mime_type, bytes))
+    }
+
+    fn post_forwarded_files(
+        &mut self,
+        channel: String,
+        text: String,
+        origin: wit::Origin,
+        files: Vec<String>,
+    ) -> wasmtime::Result<Result<(), String>> {
+        const OP: &str = "post-forwarded-files";
+        self.enter(OP)?;
+        let checked = self
+            .forward_checks(OP, ActionKind::Post, &channel, Some(&text))
+            .and_then(|channel| Ok((channel, to_origin(OP, origin)?)))
+            .and_then(|(channel, origin)| Ok((channel, origin, self.take_files(OP, &files)?)));
+        match checked {
+            Ok((channel, origin, files)) => self.queue(
+                OP,
+                Action::PostForwarded {
+                    channel,
+                    text,
+                    origin,
+                    files,
+                },
+            ),
+            Err(e) => Ok(Err(e)),
+        }
+    }
+
+    fn edit_forwarded_files(
+        &mut self,
+        channel: String,
+        source_message_id: String,
+        text: String,
+        keep: Vec<wit::Attachment>,
+    ) -> wasmtime::Result<Result<(), String>> {
+        const OP: &str = "edit-forwarded-files";
+        self.enter(OP)?;
+        let max_keep = self.limits.max_files as usize;
+        let checked = self
+            .forward_checks(OP, ActionKind::EditOwn, &channel, Some(&text))
+            .and_then(|channel| check_source_id(OP, &source_message_id).map(|_| channel))
+            .and_then(|channel| {
+                if keep.len() > max_keep {
+                    return Err(format!("`{OP}` refused: `keep` lists more than {max_keep} files"));
+                }
+                for k in &keep {
+                    check_file_name(OP, &k.name)?;
+                }
+                Ok(channel)
+            });
+        match checked {
+            Ok(channel) => self.queue(
+                OP,
+                Action::EditForwarded {
+                    channel,
+                    source_message_id,
+                    text,
+                    keep_files: Some(
+                        keep.into_iter()
+                            .map(|k| KeptFile {
+                                name: k.name,
+                                size: k.size,
+                            })
+                            .collect(),
+                    ),
                 },
             ),
             Err(e) => Ok(Err(e)),

@@ -59,7 +59,7 @@ mod bindings {
 }
 
 use bindings::{App, AppPre};
-use state::{DeadlineHit, HostCallLimitHit, JobState, MemoryCapHit};
+use state::{Deadline, DeadlineHit, HostCallLimitHit, JobState, MemoryCapHit};
 
 /// An App's hash (#2005 defines how it is computed). The cache key for its
 /// compiled component.
@@ -272,20 +272,22 @@ impl AppHost {
         let pre = self.pre(job.app_hash, job.component)?;
 
         let limits = self.config.limits.clone();
-        let deadline = Instant::now() + limits.deadline;
+        // Moved only by `fetch-file`, by its download time (#2462).
+        let deadline = Deadline::new(Instant::now() + limits.deadline);
         let state = JobState::new(
             job.installation.clone(),
             grants,
             limits.clone(),
             job.services,
-            deadline,
+            deadline.clone(),
             &job.trigger,
         );
         let mut store = Store::new(&self.engine, state);
         store.limiter(|s| &mut s.limiter);
         store.set_epoch_deadline(1);
+        let at = deadline.clone();
         store.epoch_deadline_callback(move |_| {
-            if Instant::now() >= deadline {
+            if Instant::now() >= at.get() {
                 Err(wasmtime::Error::new(DeadlineHit))
             } else {
                 // Another job's deadline bumped the shared epoch; keep going.
@@ -293,14 +295,20 @@ impl AppHost {
             }
         });
 
-        // One-shot watchdog: bumps the engine epoch once, at this job's
-        // deadline, unless the job finishes first. No periodic ticker.
+        // Watchdog: bumps the engine epoch once, at this job's deadline (later
+        // if a file download moved it), unless the job finishes first. No
+        // periodic ticker: it wakes only at the deadline it last read.
         let (done, wait) = mpsc::channel::<()>();
         let engine = self.engine.clone();
-        let watchdog = std::thread::spawn(move || {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if let Err(RecvTimeoutError::Timeout) = wait.recv_timeout(remaining) {
-                engine.increment_epoch();
+        let watchdog = std::thread::spawn(move || loop {
+            let remaining = deadline.get().saturating_duration_since(Instant::now());
+            match wait.recv_timeout(remaining) {
+                Err(RecvTimeoutError::Timeout) if Instant::now() >= deadline.get() => {
+                    engine.increment_epoch();
+                    break;
+                }
+                Err(RecvTimeoutError::Timeout) => continue,
+                _ => break,
             }
         });
 

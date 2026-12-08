@@ -171,8 +171,8 @@ impl JobState {
 
     /// Sleep until `until`, never past the job deadline.
     fn sleep_until(&self, until: Instant) -> wasmtime::Result<()> {
-        if until >= self.deadline {
-            std::thread::sleep(self.deadline.saturating_duration_since(Instant::now()));
+        if until >= self.deadline.get() {
+            std::thread::sleep(self.deadline.get().saturating_duration_since(Instant::now()));
             return Err(wasmtime::Error::new(DeadlineHit));
         }
         std::thread::sleep(until.saturating_duration_since(Instant::now()));
@@ -227,7 +227,7 @@ impl JobState {
     /// must never panic the host).
     fn later(&self, from: Instant, nanos: u64) -> Instant {
         from.checked_add(Duration::from_nanos(nanos))
-            .unwrap_or(self.deadline + Duration::from_secs(1))
+            .unwrap_or(self.deadline.get() + Duration::from_secs(1))
     }
 
     fn pollable_ready(&self, p: &Pollable) -> bool {

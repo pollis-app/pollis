@@ -25,7 +25,9 @@ interface types {
         is-bot: bool,
     }
 
-    /// Attachment metadata only. Attachment bytes are a later capability.
+    /// Attachment metadata. An App never receives a member's attachment bytes;
+    /// it can attach files to a message it forwards (`fetch-file`,
+    /// `stage-file`, `post-forwarded-files`).
     record attachment {
         name: string,
         mime-type: string,
@@ -130,6 +132,16 @@ interface types {
         reply-to: option<string>,
     }
 
+    /// A file the runtime holds for this job (#2462), from `fetch-file` or
+    /// `stage-file`, to attach with `post-forwarded-files`. Its bytes stay
+    /// in the runtime, never in the App's memory.
+    record staged-file {
+        /// Opaque; valid in this job only, and used by one post at most.
+        id: string,
+        /// Bytes.
+        size: u64,
+    }
+
     enum log-level {
         trace,
         debug,
@@ -143,7 +155,7 @@ interface types {
 /// `result`; the error string names the manifest field that refused it, e.g.
 /// "`http-fetch` to `api.x.com` refused: not in `egress`".
 interface host {
-    use types.{message-id, channel-id, message, message-filter, http-request, http-response, log-level, origin};
+    use types.{message-id, channel-id, message, message-filter, http-request, http-response, log-level, origin, attachment, staged-file};
 
     /// Queue a new message in a granted channel. Applied only if the handler
     /// returns ok.
@@ -168,6 +180,28 @@ interface host {
     /// Queue deletion of the message this bot forwarded from
     /// `source-message-id` into `channel`. Needs `delete_own`.
     delete-forwarded: func(channel: channel-id, source-message-id: string) -> result<_, string>;
+
+    /// Fetch one file for a forwarded message (#2462): a `GET` to a host in
+    /// the granted egress list, redirects only within that host, answered
+    /// 2xx. The runtime keeps the bytes; the App gets a handle. Needs `post`.
+    /// Refused over a member's upload limit per file, or past the job's file
+    /// budget (count, bytes, or download time, which does not count against
+    /// the job's deadline); the App then keeps the file as a line of text.
+    /// `name` is the file name members see; `mime-type` may be empty (the
+    /// runtime then types it by the name's extension).
+    fetch-file: func(request: http-request, name: string, mime-type: string) -> result<staged-file, string>;
+    /// Hand the runtime file bytes the App made, for `post-forwarded-files`.
+    /// Needs `post`; the same limits as `fetch-file`.
+    stage-file: func(name: string, mime-type: string, bytes: list<u8>) -> result<staged-file, string>;
+    /// `post-forwarded` with files attached (#2462), uploaded the way a
+    /// member's are: encrypted, and stored once however many messages carry
+    /// the same file. `text` is the caption and may be empty when there are
+    /// files. Each staged file is used once. Needs `post`.
+    post-forwarded-files: func(channel: channel-id, text: string, origin: origin, files: list<string>) -> result<_, string>;
+    /// `edit-forwarded` that also removes files (#2462): the message keeps
+    /// only the files `keep` names (by name and size; each entry matches one
+    /// file). `edit-forwarded` keeps every file. Needs `edit_own`.
+    edit-forwarded-files: func(channel: channel-id, source-message-id: string, text: string, keep: list<attachment>) -> result<_, string>;
 
     /// Messages from granted channels inside the granted history window.
     query-messages: func(filter: message-filter) -> result<list<message>, string>;

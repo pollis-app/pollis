@@ -778,10 +778,11 @@ fn there_is_no_moderation_host_function() {
             );
         }
         // kv-delete touches only the installation's own state; the
-        // `-forwarded` pair finds only messages this bot forwarded (#1180).
+        // `-forwarded` pair (and #2462's `-forwarded-files` edit) finds only
+        // messages this bot forwarded (#1180).
         if (f.contains("delete") || f.contains("edit")) && !f.starts_with("kv-") {
             assert!(
-                f.ends_with("-own") || f.ends_with("-forwarded"),
+                f.ends_with("-own") || f.ends_with("-forwarded") || f.ends_with("-forwarded-files"),
                 "`{f}` must be limited to the bot's own messages"
             );
         }
@@ -947,16 +948,19 @@ fn forwarded_messages_queue_with_their_origin() {
                 channel: "c-ops".into(),
                 text: "hello from discord".into(),
                 origin: ash("1001", None),
+                files: Vec::new(),
             },
             Action::PostForwarded {
                 channel: "c-general".into(),
                 text: "a reply, with a comma".into(),
                 origin: ash("1002", Some("1001")),
+                files: Vec::new(),
             },
             Action::EditForwarded {
                 channel: "c-ops".into(),
                 source_message_id: "1001".into(),
                 text: "hello again".into(),
+                keep_files: None,
             },
             Action::DeleteForwarded {
                 channel: "c-general".into(),
@@ -1012,7 +1016,168 @@ fn forwarded_actions_outside_the_grants_or_with_a_bad_origin_are_refused() {
             channel: "c-ops".into(),
             source_message_id: "1".into(),
             text: String::new(),
+            keep_files: None,
         }]
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Files on forwarded messages (#2462): `fetch-file` downloads over `egress`
+// into the runtime, `stage-file` takes the App's bytes, and
+// `post-forwarded-files` attaches them once each, within a member's limits.
+// ---------------------------------------------------------------------------
+
+fn file_response(status: u16, body: &[u8]) -> HttpResponse {
+    HttpResponse { status, headers: Vec::new(), body: body.to_vec() }
+}
+
+#[test]
+fn a_fetched_file_is_attached_to_a_forwarded_message() {
+    let fake = Arc::new(Fake::default());
+    fake.http.lock().unwrap().insert("https://api.x.com/cat.png".into(), file_response(200, b"meow"));
+    let r = run_on(
+        &host(),
+        fake.clone(),
+        "inst-a",
+        &manifest(),
+        &admin(),
+        on_message(
+            "fetch-file https://api.x.com/cat.png cat.png; stage-file notes.txt 3; \
+             fwd-files c-ops 1001,file-1+file-2,look; fwd-files c-ops 1002,file-1,again",
+        ),
+    );
+    assert_eq!(r.line("ok fetch-file"), "ok fetch-file https://api.x.com/cat.png cat.png: file-1 4");
+    assert_eq!(r.line("ok stage-file"), "ok stage-file notes.txt 3: file-2 3");
+    // A staged file goes with one post only.
+    assert!(r
+        .line("err fwd-files c-ops 1002")
+        .ends_with("`post-forwarded-files` refused: no staged file `file-1` (each is used once, in the job that staged it)"));
+    let actions = &r.ok().actions;
+    assert_eq!(actions.len(), 1, "{actions:?}");
+    let Action::PostForwarded { channel, text, files, origin } = &actions[0] else {
+        panic!("{actions:?}");
+    };
+    assert_eq!((channel.as_str(), text.as_str(), origin.message_id.as_str()), ("c-ops", "look", "1001"));
+    let got: Vec<(&str, &str, &[u8])> =
+        files.iter().map(|f| (f.name.as_str(), f.mime_type.as_str(), f.bytes.as_slice())).collect();
+    assert_eq!(got, vec![("cat.png", "", &b"meow"[..]), ("notes.txt", "text/plain", &b"xxx"[..])]);
+    // A file download is an ordinary GET over the egress list.
+    let fetched = fake.fetched.lock().unwrap();
+    assert_eq!(fetched.len(), 1);
+    assert_eq!((fetched[0].method.as_str(), fetched[0].url.as_str()), ("GET", "https://api.x.com/cat.png"));
+}
+
+#[test]
+fn file_calls_outside_the_grants_or_the_limits_are_refused() {
+    let fake = Arc::new(Fake::default());
+    fake.http.lock().unwrap().insert("https://api.x.com/gone".into(), file_response(404, b"nope"));
+    fake.http.lock().unwrap().insert("https://api.x.com/big".into(), file_response(200, &[0u8; 11]));
+    let limits = JobLimits { max_file_bytes: 10, max_post_file_bytes: 12, max_job_file_bytes: 20, ..JobLimits::default() };
+    let r = run_on(
+        &host_with(limits),
+        fake.clone(),
+        "inst-a",
+        &manifest(),
+        &admin(),
+        on_message(
+            "fetch-file https://api.y.com/a a.png; fetch-file https://api.x.com/gone gone.png; \
+             fetch-file https://api.x.com/big big.bin; fetch-file https://api.x.com/big ../etc; \
+             stage-file one 8; stage-file two 8; stage-file three 8; \
+             fwd-files c-ops 1,file-5+file-6,both; fwd-files c-ops 1,file-5+file-5,twice; fwd-files c-secret 1,file-5,x",
+        ),
+    );
+    for (step, want) in [
+        ("err fetch-file https://api.y.com", "`fetch-file` to `api.y.com` refused: not in `egress`"),
+        ("err fetch-file https://api.x.com/gone", "`fetch-file` to `api.x.com` failed: answered 404"),
+        ("err fetch-file https://api.x.com/big big", "`fetch-file` to `api.x.com` refused: response exceeds 10 bytes"),
+        ("err fetch-file https://api.x.com/big ../", "`fetch-file` refused: a file name has no path separators or control characters"),
+        ("err stage-file three", "`stage-file` refused: this job's files would pass 20 bytes"),
+        ("err fwd-files c-ops 1,file-5+file-6", "the files add up to 16 bytes, the limit for one message is 12"),
+        ("err fwd-files c-ops 1,file-5+file-5", "`post-forwarded-files` refused: file `file-5` is listed twice"),
+        ("err fwd-files c-secret", "`post-forwarded-files` to `c-secret` refused: not in `read.channels`"),
+    ] {
+        assert!(r.line(step).ends_with(want), "{step}: {}", r.line(step));
+    }
+    assert!(r.ok().actions.is_empty());
+
+    // Files are posted under `post`.
+    let mut admin = admin();
+    admin.actions.remove(&ActionKind::Post);
+    let r = run_on(&host(), Arc::new(Fake::default()), "inst-a", &manifest(), &admin, on_message("stage-file a.txt 1"));
+    assert!(r.line("err stage-file").ends_with("`stage-file` refused: not in `actions`"));
+
+    // The file count is a cap like the others: past it the job traps.
+    let limits = JobLimits { max_files: 2, ..JobLimits::default() };
+    let r = run_on(
+        &host_with(limits),
+        Arc::new(Fake::default()),
+        "inst-a",
+        &manifest(),
+        &common::admin(),
+        on_message("stage-file a 1; stage-file b 1; stage-file c 1"),
+    );
+    assert!(matches!(&r.result, Err(JobError::HostCallLimit(m)) if m.contains("2 files")), "{:?}", r.result);
+}
+
+#[test]
+fn file_downloads_have_their_own_time_budget_outside_the_deadline() {
+    let fake = Arc::new(Fake::default());
+    fake.http.lock().unwrap().insert("https://api.x.com/slow".into(), file_response(200, b"zz"));
+    *fake.http_delay.lock().unwrap() = std::time::Duration::from_millis(400);
+    // A 300 ms deadline: two 400 ms downloads still finish, and the job with them.
+    let limits = JobLimits { file_fetch_time: std::time::Duration::from_millis(1000), ..short_deadline() };
+    let r = run_on(
+        &host_with(limits.clone()),
+        fake.clone(),
+        "inst-a",
+        &manifest(),
+        &admin(),
+        on_message("fetch-file https://api.x.com/slow a.bin; fetch-file https://api.x.com/slow b.bin; fwd-files c-ops 1,file-1+file-2,"),
+    );
+    assert_eq!(r.ok().actions.len(), 1);
+    // Past the file budget a download is refused (the App keeps a line instead), not trapped.
+    let limits = JobLimits { file_fetch_time: std::time::Duration::from_millis(300), ..limits };
+    let r = run_on(
+        &host_with(limits),
+        fake.clone(),
+        "inst-a",
+        &manifest(),
+        &admin(),
+        on_message("fetch-file https://api.x.com/slow a.bin; fetch-file https://api.x.com/slow b.bin"),
+    );
+    r.ok();
+    assert!(r.line("err fetch-file https://api.x.com/slow b.bin").ends_with("of file downloads is spent"));
+    // An ordinary `http-fetch` that slow is the App's time: the deadline holds.
+    let r = run_on(
+        &host_with(short_deadline()),
+        fake,
+        "inst-a",
+        &manifest(),
+        &admin(),
+        on_message("fetch https://api.x.com/slow; fetch https://api.x.com/slow"),
+    );
+    assert!(matches!(r.result, Err(JobError::Timeout(_))), "{:?}", r.result);
+}
+
+#[test]
+fn an_edit_can_keep_some_of_a_forwarded_messages_files() {
+    let r = run(on_message("fwd-keep c-ops 1001 cat.png:4,still here; fwd-keep c-ops 1002 ,no files"));
+    assert_eq!(
+        r.ok().actions,
+        vec![
+            Action::EditForwarded {
+                channel: "c-ops".into(),
+                source_message_id: "1001".into(),
+                text: "still here".into(),
+                keep_files: Some(vec![KeptFile { name: "cat.png".into(), size: 4 }]),
+            },
+            Action::EditForwarded {
+                channel: "c-ops".into(),
+                source_message_id: "1002".into(),
+                text: "no files".into(),
+                keep_files: Some(Vec::new()),
+            },
+        ]
     );
 }
 
