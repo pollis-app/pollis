@@ -80,7 +80,7 @@
       ],
       "status": "unverifiable",
       "note": "A claim about other companies' apps, not Pollis code; general and widely documented for non-E2EE services. Not checkable against the repo.",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-the-problem-02",
@@ -104,7 +104,7 @@
         "pollis-core/src/commands/messages/send.rs:249"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-threat-model-01",
@@ -128,7 +128,7 @@
         "pollis-core/src/commands/messages/send.rs:249"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-threat-model-02",
@@ -155,7 +155,7 @@
       ],
       "status": "verified",
       "note": "True as far as it goes (signed POST headers name user+device; text padded to size buckets). The server also holds account email/username, group and channel names, membership and reaction emoji; that omission is recorded on the page claim learn-page-threat-model-02, which states the list is exhaustive.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-threat-model-03",
@@ -179,7 +179,7 @@
       ],
       "status": "verified",
       "note": "The account-key directory logs every account identity-key version; device keys are certified by the account key rather than logged individually.",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-threat-model-04",
@@ -199,7 +199,7 @@
         "docs/history-transfer-design.md:3"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -222,7 +222,7 @@
         "pollis-core/src/commands/mls/ds_client.rs:14"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-vocabulary-02",
@@ -244,7 +244,7 @@
         "verifiable-log/src/merkle.rs:1"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-vocabulary-03",
@@ -265,7 +265,7 @@
         "verifiable-log/src/bundle.rs:14"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -287,7 +287,7 @@
       ],
       "status": "verified",
       "note": "Bootstrap writes before a device key exists use an OTP session bearer instead (ds_client.rs:748); every other write is signed.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -310,7 +310,7 @@
         "pollis-core/src/commands/mls/provider.rs:130"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-mls-groups-02",
@@ -333,7 +333,7 @@
       ],
       "status": "verified",
       "note": "ceil(log2(100)) = 7; matches the RFC 9420 path-update cost for a full tree.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-mls-groups-03",
@@ -355,7 +355,7 @@
         "pollis-core/src/commands/mls/provider.rs:130"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-mls-groups-04",
@@ -381,7 +381,7 @@
       ],
       "status": "verified",
       "note": "Since #1579 the log continues as commit-log-2, built from persisted leaves; v1 was retired and frozen.",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-joining-leaving-01",
@@ -404,7 +404,7 @@
         "pollis-schema/migrations/000000_baseline.sql:121"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-joining-leaving-02",
@@ -427,7 +427,7 @@
         "pollis-schema/migrations/000000_baseline.sql:128"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-joining-leaving-03",
@@ -452,7 +452,7 @@
       ],
       "status": "verified",
       "note": "Cryptographic loss (1) in CLAUDE.md. A user's NEW device can now receive older history from a sibling device (#1735), but that copies decrypted rows, not keys; the statement about the group keys stays true.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-joining-leaving-04",
@@ -474,7 +474,7 @@
         "pollis-core/src/commands/mls/provider.rs:130"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-joining-leaving-05",
@@ -497,7 +497,7 @@
         "pollis-core/src/commands/device_enrollment.rs:614"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-joining-leaving-06",
@@ -523,7 +523,7 @@
         "docs/history-transfer-design.md:3"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-joining-leaving-07",
@@ -551,7 +551,7 @@
       ],
       "fact": "watermark-stale-months",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-joining-leaving-08",
@@ -574,7 +574,7 @@
       ],
       "fact": "accepted-loss-count",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-page-intro-01",
@@ -594,7 +594,7 @@
         "pollis-core/src/commands/voice_e2ee.rs:239"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -615,7 +615,7 @@
         "docs/transparency.md:62"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -635,7 +635,7 @@
         "pollis-core/src/commands/account_identity.rs:146"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -654,7 +654,7 @@
         "website/learn.html:1008"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -676,7 +676,7 @@
       ],
       "status": "verified",
       "note": "Mobile rich notifications also decrypt on the device (#1599), consistent with the claim.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -699,7 +699,7 @@
         "pollis-delivery/src/messages.rs:1102"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -723,7 +723,7 @@
       ],
       "status": "verified",
       "note": "The account identity key is stored server-side only wrapped under the user's Secret Key.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -744,7 +744,7 @@
         "pollis-core/src/commands/voice_e2ee.rs:239"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -765,7 +765,7 @@
         "docs/history-transfer-design.md:3"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -787,7 +787,7 @@
         "pollis-core/src/commands/device_enrollment.rs:3"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -807,7 +807,7 @@
       ],
       "fact": "mls-aead",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -827,7 +827,7 @@
       ],
       "fact": "mls-kem-ml-kem-parameter",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -847,7 +847,7 @@
       ],
       "fact": "mls-signature-ml-dsa-parameter",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -871,7 +871,7 @@
       ],
       "fact": "mls-hash",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -890,7 +890,7 @@
         "website/learn.js:36"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -910,7 +910,7 @@
       ],
       "status": "verified",
       "note": "log2 arithmetic.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -931,7 +931,7 @@
         "pollis-delivery/src/messages.rs:66"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -950,7 +950,7 @@
         "pollis-core/src/commands/voice_e2ee.rs:89"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -970,7 +970,7 @@
         "pollis-core/src/commands/device_enrollment.rs:614"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -980,7 +980,7 @@
         "heading": "Joining, leaving, and your history",
         "quote": "If you still have an old device, you can copy your history from it to the new one, directly and sealed end"
       },
-      "claim": "That leads to the sharp edge: a new device starts empty. There is no history backup on our servers. Your old messages live on your own devices and nowhere else. Our servers only ever held sealed envelopes, and we do not make a backup. If you still have an old device, you can copy your history from it to the new one, directly and sealed end to end, after approving on the old device with your PIN.",
+      "claim": "That leads to the sharp edge: a new device starts empty. There is no history backup on our servers. Your old messages live on your own devices and nowhere else. Our servers only ever held sealed envelopes, and we do not make a backup. If you still have an old device, you can copy your history from it to the new one, directly and sealed end to end, once you approve it on the old device.",
       "kind": "behaviour",
       "anchors": [
         "pollis-core/src/commands/history_transfer/**",
@@ -993,7 +993,7 @@
         "docs/history-transfer-design.md:3"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1015,7 +1015,7 @@
         "pollis-delivery/wrangler.prod.jsonc:43"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1037,7 +1037,7 @@
       ],
       "fact": "watermark-stale-months",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1057,7 +1057,7 @@
       ],
       "fact": "accepted-loss-count",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1077,7 +1077,7 @@
         "pollis-delivery/src/messages.rs:44"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1096,7 +1096,7 @@
         "pollis-core/src/commands/mls/provider.rs:130"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1121,7 +1121,7 @@
         "pollis-core/src/commands/mls/group_state.rs:1195"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-window-not-door-02",
@@ -1146,7 +1146,7 @@
       ],
       "status": "verified",
       "note": "max_past_epochs = 0 drops each epoch's keys when the group leaves it; within an epoch the sender ratchet keeps at most OUT_OF_ORDER_TOLERANCE (100) skipped keys. The page prose states that out-of-order window.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-window-not-door-03",
@@ -1171,7 +1171,7 @@
         "pollis-core/src/commands/messages/outbox.rs:527"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-window-not-door-04",
@@ -1195,7 +1195,7 @@
         "pollis-core/src/commands/mls/reconcile.rs:3"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-window-not-door-05",
@@ -1219,7 +1219,7 @@
         "pollis-core/src/commands/mls/sweep.rs:171"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-window-not-door-06",
@@ -1241,7 +1241,7 @@
         "pollis-core/src/commands/mls/self_update.rs:18"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-page-window-not-door-01",
@@ -1259,7 +1259,7 @@
         "pollis-core/src/commands/mls/provider.rs:20"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1267,21 +1267,23 @@
       "doc": "website/learn.html",
       "locator": {
         "heading": "A stolen key is a window, not a door",
-        "quote": "that database is protected by a key in your operating system's keystore."
+        "quote": "inside an encrypted local database so the app can show them instantly, and that database's key is kept in your device's keystore."
       },
-      "claim": "The local message DB key is held in the OS keystore.",
+      "claim": "Decrypted messages live inside the encrypted local DB, whose key is kept in the device keystore.",
       "kind": "security",
       "anchors": [
         "pollis-core/src/commands/pin.rs",
-        "pollis-core/src/keystore.rs"
+        "pollis-core/src/keystore.rs",
+        "pollis-core/src/notify/escrow.rs"
       ],
       "evidence": [
         "pollis-core/src/commands/pin.rs:23",
-        "pollis-core/src/commands/pin.rs:6"
+        "pollis-core/src/commands/pin.rs:6",
+        "pollis-core/src/notify/escrow.rs:1"
       ],
       "status": "verified",
-      "note": "The DB key sits in the keystore wrapped under the PIN-derived KEK (db_key_wrapped); the sentence is accurate at this reading level.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "note": "The DB key sits in the keystore wrapped under the PIN-derived KEK (db_key_wrapped, pin.rs:23); on mobile, while notifications show content, an unwrapped copy is also kept in the keystore (notify/escrow.rs:1). Either way the key is in the device keystore.",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1303,7 +1305,7 @@
         "pollis-core/src/commands/messages/outbox.rs:256"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1326,7 +1328,7 @@
         "pollis-core/src/commands/mls/welcomes.rs:607"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1347,7 +1349,7 @@
         "pollis-delivery/src/messages.rs:2035"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1369,7 +1371,7 @@
         "pollis-core/src/commands/shared_files.rs:71"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1391,7 +1393,7 @@
         "pollis-core/src/commands/r2.rs:1594"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1412,7 +1414,7 @@
         "pollis-core/src/commands/r2.rs:912"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1433,7 +1435,7 @@
         "pollis-core/src/commands/shared_files.rs:50"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1453,7 +1455,7 @@
         "pollis-core/src/commands/shared_files.rs:62"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1474,7 +1476,7 @@
         "pollis-delivery/src/messages.rs:1756"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1494,7 +1496,7 @@
         "pollis-delivery/src/messages.rs:1618"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1513,7 +1515,7 @@
         "pollis-core/src/commands/shared_files.rs:62"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1536,7 +1538,7 @@
         "pollis-core/src/commands/r2/media_cache.rs:45"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1555,7 +1557,7 @@
         "pollis-core/src/commands/messages/search.rs:3"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1576,7 +1578,7 @@
         "pollis-core/src/db/local_schema.sql:430"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1597,7 +1599,7 @@
         "docs/history-transfer-design.md:1"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1620,7 +1622,7 @@
         "mobile/hooks/useInboxRealtime.ts:236"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1640,7 +1642,7 @@
       ],
       "fact": "local-retention-options-days",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1661,7 +1663,7 @@
         "pollis-core/src/db/local_schema.sql:430"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1681,7 +1683,7 @@
         "pollis-core/src/db/local_schema.sql:386"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1701,7 +1703,7 @@
       ],
       "status": "unverifiable",
       "note": "The only figure in code is ~11 MB per 100k messages (local_schema.sql:371); the 40% ratio depends on average message size. A measurement on a representative DB (index pages vs message table pages) would settle it.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1722,7 +1724,7 @@
         "pollis-core/src/commands/messages/search.rs:1240"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1746,7 +1748,7 @@
         "pollis-core/src/commands/safety.rs:102"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-identity-keys-02",
@@ -1769,7 +1771,7 @@
         "pollis-core/src/commands/safety.rs:111"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-identity-keys-03",
@@ -1793,7 +1795,7 @@
         ".github/workflows/transparency-publish.yml:62"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-identity-keys-04",
@@ -1819,7 +1821,7 @@
         "src-tauri/src/commands/transparency.rs:12"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-identity-keys-05",
@@ -1845,7 +1847,7 @@
       ],
       "status": "verified",
       "note": "The flag is an indicator (ShieldAlert icon in the sidebar/DM list, a warning in the safety panel) rather than a banner; misleads nobody.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-page-identity-keys-01",
@@ -1865,7 +1867,7 @@
       "fact": "safety-number-digits",
       "status": "verified",
       "note": "Also matches fact safety-number-blocks (12).",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1888,7 +1890,7 @@
         "src-tauri/src/commands/transparency.rs:12"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1907,7 +1909,7 @@
         ".github/workflows/transparency-publish.yml:62"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1929,7 +1931,7 @@
         "pollis-core/src/commands/safety.rs:128"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1948,7 +1950,7 @@
         "pollis-core/src/commands/transparency.rs:10"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -1971,7 +1973,7 @@
         "pollis-core/src/commands/pin.rs:3"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-recovery-02",
@@ -1995,7 +1997,7 @@
         "frontend/src/App.tsx:713"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-recovery-03",
@@ -2018,7 +2020,7 @@
         "pollis-core/src/commands/account_identity.rs:147"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-recovery-04",
@@ -2042,7 +2044,7 @@
       ],
       "fact": "enrollment-code-length",
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-recovery-05",
@@ -2067,7 +2069,7 @@
         "pollis-core/src/commands/mls/reconcile.rs:3"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-recovery-06",
@@ -2091,7 +2093,7 @@
         "pollis-core/src/commands/account_identity.rs:446"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-recovery-07",
@@ -2114,7 +2116,7 @@
         "pollis-core/src/commands/account_identity.rs:57"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-page-recovery-01",
@@ -2133,7 +2135,7 @@
         "pollis-core/src/commands/pin.rs:6"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2153,7 +2155,7 @@
         "pollis-core/src/commands/account_identity.rs:139"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2174,7 +2176,7 @@
       ],
       "fact": "enrollment-code-length",
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2194,7 +2196,7 @@
         "pollis-core/src/commands/device_enrollment.rs:577"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2215,7 +2217,7 @@
         "docs/history-transfer-design.md:4"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2236,7 +2238,7 @@
         "pollis-core/src/commands/account_identity.rs:446"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2261,7 +2263,7 @@
         "verifiable-log/src/merkle.rs:23"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-merkle-trees-02",
@@ -2286,7 +2288,7 @@
         "learn/manim/scenes/merkle_trees.py:53"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-merkle-trees-03",
@@ -2308,7 +2310,7 @@
         "verifiable-log/src/merkle.rs:23"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-merkle-trees-04",
@@ -2331,7 +2333,7 @@
         "verifiable-log/src/hash.rs:31"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-merkle-trees-05",
@@ -2354,7 +2356,7 @@
         "verifiable-log/src/hash.rs:40"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-merkle-trees-06",
@@ -2376,7 +2378,7 @@
         "verifiable-log/src/log.rs:1"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-merkle-trees-07",
@@ -2400,16 +2402,16 @@
         "verifiable-log/src/proof.rs:57"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-page-merkle-trees-01",
       "doc": "website/learn.html",
       "locator": {
         "heading": "Merkle trees and append-only logs",
-        "quote": "When this page was written, the binaries log's root on our artifacts page was:"
+        "quote": "On 2026-12-08 the binaries log held 1,149 entries, and its root was:"
       },
-      "claim": "The quoted root 37945cb2… was the binaries root at time of writing.",
+      "claim": "On 2026-12-08 the binaries tree was size 1149 with root 1c4c8e1e…861f.",
       "kind": "number",
       "anchors": [
         "learn/manim/scenes/merkle_trees.py"
@@ -2418,8 +2420,8 @@
         "learn/manim/scenes/merkle_trees.py:52"
       ],
       "status": "unverifiable",
-      "note": "Historical live value (July 2026); needs the archived /v1/binaries/sth/60.json to confirm. Correctly framed as a snapshot.",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "note": "A dated snapshot of the live log (https://verify.pollis.com/v1/binaries/sth/latest.json on 2026-12-08: tree_size 1149, root 1c4c8e1ee290…861f). The log grows; the sentence is dated so it stays true.",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2438,7 +2440,7 @@
         "verifiable-log/src/sth.rs:196"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2458,7 +2460,7 @@
         "website/learn.js:142"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2480,7 +2482,7 @@
         "verifiable-log/src/hash.rs:31"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2500,7 +2502,7 @@
       ],
       "status": "verified",
       "note": "The Topic 11 live-STH box does fetch verify.pollis.com (learn.js:389) but sends nothing the reader typed; the widget hashing is local.",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2525,7 +2527,7 @@
         "verifiable-log/src/merkle.rs:87"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-proofs-and-equivocation-02",
@@ -2547,7 +2549,7 @@
         "verifiable-log/src/merkle.rs:38"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-proofs-and-equivocation-03",
@@ -2571,7 +2573,7 @@
         "verifiable-log/src/merkle.rs:124"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-proofs-and-equivocation-04",
@@ -2593,7 +2595,7 @@
         "verifiable-log/src/sth.rs:96"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-proofs-and-equivocation-05",
@@ -2620,7 +2622,7 @@
       ],
       "status": "verified",
       "note": "The scene's 'Not configurable.' (proofs_and_equivocation.py:380) is loose for the CLI: pollis-verify accepts extra keys from the user's own POLLIS_VERIFY_PINNED_KEYS_HEX env (pinned.rs:19); the server cannot set it, so not flagged.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-proofs-and-equivocation-06",
@@ -2644,7 +2646,7 @@
         "pollis-core/src/commands/transparency.rs:334"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-proofs-and-equivocation-07",
@@ -2666,7 +2668,7 @@
         "verifiable-log/src/sth.rs:196"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-page-proofs-and-equivocation-01",
@@ -2685,7 +2687,7 @@
         "verifiable-log/src/sth.rs:20"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2707,7 +2709,7 @@
       ],
       "fact": "ml-dsa-44-public-key-hex-chars",
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2726,28 +2728,8 @@
         "pollis-core/src/commands/transparency.rs:41"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
-    },
-    {
-      "id": "learn-page-proofs-and-equivocation-04",
-      "doc": "website/learn.html",
-      "locator": {
-        "heading": "Proving an entry is really in the log",
-        "quote": "The current key is newly generated: the earlier key and its seed were retired, not re-encoded into the new format."
-      },
-      "claim": "The ML-DSA-44 key is new key material, not a re-encoding.",
-      "kind": "process",
-      "anchors": [
-        "docs/transparency.md"
-      ],
-      "evidence": [
-        "docs/sth-signing-key-custody.md:258"
-      ],
-      "status": "unverifiable",
-      "verified_sha": "fbaae5847f318425a2e87a1ed5030fb58e4e8b9f",
-      "also_rendered_in": [],
-      "note": "A key-ceremony fact. The repo records the generation procedure (docs/sth-signing-key-custody.md §9), not the ceremony itself."
     },
     {
       "id": "learn-page-proofs-and-equivocation-05",
@@ -2766,7 +2748,7 @@
         ".github/workflows/transparency-publish.yml:705"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2785,7 +2767,7 @@
         ".github/workflows/transparency-publish.yml:718"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -2810,7 +2792,7 @@
         ".github/workflows/transparency-publish.yml:4"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-three-logs-02",
@@ -2835,7 +2817,7 @@
         "src-tauri/src/lib.rs:547"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-three-logs-03",
@@ -2857,7 +2839,7 @@
         "verifiable-log-builder/src/account_key.rs:55"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-three-logs-04",
@@ -2880,7 +2862,7 @@
       ],
       "status": "verified",
       "note": "The key is (conversation pseudonym, generation, epoch) since hybrid-suite migrations; 'one epoch, one commit' holds per lineage.",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-three-logs-05",
@@ -2902,7 +2884,7 @@
         "verifiable-log-builder/src/commit_log.rs:69"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-three-logs-06",
@@ -2927,7 +2909,7 @@
         ".github/workflows/mobile-ota-release.yml:20"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-three-logs-07",
@@ -2952,7 +2934,7 @@
         "learn/manim/scenes/three_logs.py:58"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-three-logs-08",
@@ -2974,7 +2956,7 @@
         "verifiable-log/src/sth.rs:196"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-three-logs-09",
@@ -2998,7 +2980,7 @@
         ".github/workflows/desktop-release.yml:1728"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-three-logs-10",
@@ -3020,7 +3002,7 @@
         "pollis-core/src/commands/transparency.rs:781"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-page-three-logs-01",
@@ -3038,7 +3020,7 @@
         "verifiable-log-builder/src/account_key.rs:55"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3057,7 +3039,7 @@
         "verifiable-log-builder/src/commit_log.rs:69"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3077,7 +3059,7 @@
         "verifiable-log-builder/src/commit_log.rs:78"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3097,7 +3079,7 @@
         "verifiable-log-builder/src/commit_log.rs:53"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3117,7 +3099,7 @@
         "verifiable-log-serve/src/layout.rs:14"
       ],
       "status": "verified",
-      "verified_sha": "7aee6cc496920231a45cc988b9b78e25236a5c73",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3138,7 +3120,7 @@
         ".github/workflows/desktop-release.yml:1568"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3158,7 +3140,7 @@
         "verifiable-log/src/sth.rs:182"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3177,7 +3159,7 @@
         "verifiable-log-builder/src/commit_leaves.rs:17"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3198,7 +3180,7 @@
         ".github/workflows/desktop-release.yml:1728"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3224,7 +3206,7 @@
         ".github/workflows/mobile-ota-release.yml:20"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-binary-transparency-02",
@@ -3247,7 +3229,7 @@
       ],
       "status": "verified",
       "note": "Linux bundles have no signed layer (the July v1.5.3 run shows payload+exe only).",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-binary-transparency-03",
@@ -3269,7 +3251,7 @@
         "verifiable-log-builder/src/binaries.rs:114"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-binary-transparency-05",
@@ -3291,7 +3273,7 @@
         "pollis-core/src/commands/transparency.rs:803"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-binary-transparency-06",
@@ -3316,7 +3298,7 @@
       ],
       "status": "verified",
       "note": "Desktop only: verify_own_build is not exposed to the mobile app; covered by the 'every release' finding (learn-binary-transparency-01).",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-binary-transparency-07",
@@ -3339,7 +3321,7 @@
         ".github/workflows/rebuild-verify.yml:67"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-binary-transparency-08",
@@ -3362,7 +3344,7 @@
         "website/assurance.html:85"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-binary-transparency-09",
@@ -3387,7 +3369,7 @@
       ],
       "status": "verified",
       "note": "Desktop releases and mobile OTA updates only; the mobile store builds and sideload APK carry none (see learn-binary-transparency-01).",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-page-binary-transparency-01",
@@ -3407,7 +3389,7 @@
         ".github/workflows/mobile-ota-release.yml:20"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3427,7 +3409,7 @@
       ],
       "status": "verified",
       "note": "Except a Linux AppImage, which compares $APPIMAGE to the payload leaf (transparency.rs:518-523); desktop app only.",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3448,7 +3430,7 @@
       ],
       "status": "verified",
       "note": "Runs after every SUCCESSFUL release workflow; three releases have no verdict (assurance.html:95), which the limit callout points to.",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3468,7 +3450,7 @@
         "website/assurance.html:85"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3487,7 +3469,7 @@
         ".github/workflows/desktop-release.yml:1378"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3512,7 +3494,7 @@
         "verifiable-log-serve/src/layout.rs:4"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-verify-it-yourself-02",
@@ -3536,7 +3518,7 @@
         "verifiable-log-serve/src/pinned.rs:10"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-verify-it-yourself-03",
@@ -3559,7 +3541,7 @@
         "verifiable-log-serve/src/release.rs:119"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-verify-it-yourself-04",
@@ -3582,7 +3564,7 @@
         "verifiable-log-serve/src/remote.rs:193"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-verify-it-yourself-05",
@@ -3604,7 +3586,7 @@
         "verifiable-log/src/sth.rs:196"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-page-verify-it-yourself-01",
@@ -3623,7 +3605,7 @@
         ".github/workflows/transparency-publish.yml:713"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3643,7 +3625,7 @@
         "verifiable-log-serve/src/layout.rs:160"
       ],
       "status": "verified",
-      "verified_sha": "7aee6cc496920231a45cc988b9b78e25236a5c73",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3665,7 +3647,7 @@
         "verifiable-log-serve/src/layout.rs:124"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3684,7 +3666,7 @@
         "verifiable-log-serve/src/layout.rs:49"
       ],
       "status": "verified",
-      "verified_sha": "7aee6cc496920231a45cc988b9b78e25236a5c73",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3704,7 +3686,7 @@
         "pollis-core/src/commands/transparency.rs:17"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3724,7 +3706,7 @@
         "website/transparency.js:70"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3744,7 +3726,7 @@
       ],
       "status": "unverifiable",
       "note": "Version pinning + SRI is verified (transparency.html:24-36). Whether @noble/post-quantum 0.7.1 has had an independent audit is outside the repo; settle with the library's published audit report.",
-      "verified_sha": "7aee6cc496920231a45cc988b9b78e25236a5c73",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3754,18 +3736,17 @@
         "heading": "Verify it yourself",
         "quote": "pollis-verify remote https://verify.pollis.com"
       },
-      "claim": "pollis-verify remote checks the commit and account-key logs.",
+      "claim": "pollis-verify remote checks the commit, account-key and binaries trees.",
       "kind": "cli",
       "anchors": [
-        "verifiable-log-serve/src/remote.rs",
-        "verifiable-log-serve/src/cli.rs"
+        "verifiable-log-serve/src/remote.rs"
       ],
       "evidence": [
-        "verifiable-log-serve/src/remote.rs:161",
-        "verifiable-log-serve/src/remote.rs:164"
+        "verifiable-log-serve/src/remote.rs:160",
+        "verifiable-log-serve/src/remote.rs:163"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3773,7 +3754,7 @@
       "doc": "website/learn.html",
       "locator": {
         "heading": "Verify it yourself",
-        "quote": "pollis-verify release https://verify.pollis.com v1.5.3"
+        "quote": "pollis-verify release https://verify.pollis.com v1.19.26"
       },
       "claim": "pollis-verify release <base> <tag> verifies one release.",
       "kind": "cli",
@@ -3784,8 +3765,8 @@
         "verifiable-log-serve/src/cli.rs:75"
       ],
       "status": "verified",
-      "note": "Invocations parsed by verifiable-log-serve/tests/doc_invocations.rs (#1721).",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "note": "Invocations parsed by verifiable-log-serve/tests/doc_invocations.rs (#1721); the concrete one is in tests/doc_invocations.live.txt. Ran PASS against the live log on 2026-12-08 with the released pollis-verify 0.10.5.",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3793,9 +3774,9 @@
       "doc": "website/learn.html",
       "locator": {
         "heading": "Verify it yourself",
-        "quote": "A real run of the last command against the live log, captured 2026-07-23:"
+        "quote": "A real run of the last command against the live log, captured 2026-12-08 with pollis-verify 0.10.5:"
       },
-      "claim": "The shown output is a real 2026-07-23 run.",
+      "claim": "The shown output is a real pollis-verify 0.10.5 run against the live log on 2026-12-08.",
       "kind": "cli",
       "anchors": [
         "verifiable-log-serve/src/release.rs",
@@ -3805,8 +3786,8 @@
         "verifiable-log-serve/src/release.rs:89"
       ],
       "status": "unverifiable",
-      "note": "Historical capture; dated, so fine as a snapshot.",
-      "verified_sha": "7aee6cc496920231a45cc988b9b78e25236a5c73",
+      "note": "Captured 2026-12-08 by running the published pollis-verify-v0.10.5 macos-arm64 binary (sha256 checked against the release's .sha256) as `release https://verify.pollis.com v1.19.26`; output pasted verbatim (hashes shortened as the tool prints them).",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3814,19 +3795,22 @@
       "doc": "website/learn.html",
       "locator": {
         "heading": "Verify it yourself",
-        "quote": "including three releases that were never checked"
+        "quote": "the result for every release, including any whose check never ran, is recorded on the assurance page."
       },
-      "claim": "including three releases that were never checked",
+      "claim": "The assurance page lists a rebuild result per release, including releases never checked.",
       "kind": "number",
       "anchors": [
-        "website/assurance.html"
-      ],
-      "evidence": [
-        "website/assurance.html:95",
+        "website/assurance.js",
+        "website/assurance.html",
         "website/rebuild-ledger.json"
       ],
+      "evidence": [
+        "website/assurance.js:73",
+        "website/assurance.js:196",
+        "website/assurance.html:94"
+      ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3834,7 +3818,7 @@
       "doc": "website/learn.html",
       "locator": {
         "heading": "Verify it yourself",
-        "quote": "ships as a standalone binary with checksums, and its built-in key is printed in the release notes."
+        "quote": "ships as a standalone binary with checksums (GitHub releases tagged pollis-verify-v*), and its built-in key is printed in the release notes."
       },
       "claim": "Verifier releases attach .sha256 files and print the pinned key.",
       "kind": "process",
@@ -3842,11 +3826,11 @@
         ".github/workflows/verifier-release.yml"
       ],
       "evidence": [
-        ".github/workflows/verifier-release.yml:106",
-        ".github/workflows/verifier-release.yml:149"
+        ".github/workflows/verifier-release.yml:8",
+        ".github/workflows/verifier-release.yml:107"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3865,7 +3849,7 @@
         "verifiable-log/src/sth.rs:196"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -3892,7 +3876,7 @@
         "learn/manim/scenes/reading_the_dashboards.py:125"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-reading-the-dashboards-02",
@@ -3915,7 +3899,7 @@
         "website/artifacts.js:259"
       ],
       "status": "verified",
-      "verified_sha": "7aee6cc496920231a45cc988b9b78e25236a5c73"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-reading-the-dashboards-03",
@@ -3940,7 +3924,7 @@
         "website/artifacts.html:536"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-reading-the-dashboards-04",
@@ -3963,7 +3947,7 @@
         "website/artifacts.html:549"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-reading-the-dashboards-05",
@@ -3988,7 +3972,7 @@
         "frontend/src/components/Security/BuildVerifyLine.tsx:27"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-reading-the-dashboards-06",
@@ -4012,7 +3996,7 @@
       ],
       "status": "verified",
       "note": "Unavailable also covers a key rotation in progress (transparency.rs:344).",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-reading-the-dashboards-07",
@@ -4036,7 +4020,7 @@
         "pollis-core/src/commands/transparency.rs:832"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-reading-the-dashboards-08",
@@ -4058,7 +4042,7 @@
         "pollis-core/src/commands/transparency.rs:10"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9"
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
       "id": "learn-page-reading-the-dashboards-01",
@@ -4077,7 +4061,7 @@
         "website/artifacts.js:259"
       ],
       "status": "verified",
-      "verified_sha": "7aee6cc496920231a45cc988b9b78e25236a5c73",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -4097,7 +4081,7 @@
         "website/artifacts.html:549"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -4119,7 +4103,7 @@
         "frontend/src/i18n/locales/en/settings.json:229"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -4139,7 +4123,7 @@
         "pollis-core/src/commands/transparency.rs:771"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -4159,7 +4143,7 @@
         "frontend/src/i18n/locales/en/settings.json:232"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -4178,7 +4162,7 @@
         "pollis-core/src/commands/transparency.rs:10"
       ],
       "status": "verified",
-      "verified_sha": "20c861a9e90fa42742a0ec34c032c615c800f8a9",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -4200,7 +4184,7 @@
         "pollis-core/src/commands/r2.rs:495"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -4220,7 +4204,7 @@
         "pollis-core/src/commands/r2.rs:881"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -4239,7 +4223,7 @@
         "pollis-delivery/src/messages.rs:1611"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -4259,7 +4243,7 @@
         "pollis-delivery/src/messages.rs:2227"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -4267,7 +4251,7 @@
       "doc": "website/learn.html",
       "locator": {
         "heading": "Photos and files, encrypted before they leave",
-        "quote": "Files sent before this change were sealed under a per-conversation key ring and still open as before."
+        "quote": "Files sent before Pollis began storing each file once were sealed under a per-conversation key ring and still open as before."
       },
       "claim": "Pre-#2109 files still open through the per-conversation key ring.",
       "kind": "behaviour",
@@ -4279,7 +4263,7 @@
         "pollis-core/src/commands/shared_files.rs:19"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -4302,7 +4286,7 @@
         "frontend/src/pages/UserProfile.tsx:215"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
     {
@@ -22997,6 +22981,632 @@
       ],
       "status": "verified",
       "verified_sha": "0f7f6f6e9",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-verify-it-yourself-14",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Verify it yourself",
+        "quote": "Are all three logs consistent and append-only?"
+      },
+      "claim": "pollis-verify remote checks all three trees for consistency.",
+      "kind": "cli",
+      "anchors": [
+        "verifiable-log-serve/src/remote.rs"
+      ],
+      "evidence": [
+        "verifiable-log-serve/src/remote.rs:144",
+        "verifiable-log-serve/src/remote.rs:160",
+        "verifiable-log-serve/src/remote.rs:163"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-verify-it-yourself-15",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Verify it yourself",
+        "quote": "the app signed row is the macOS bundle the desktop app's updater downloads, and the sbom row is the release's list of components."
+      },
+      "claim": "Each release logs a signed leaf for the macOS updater bundle and a leaf for the SBOM.",
+      "kind": "process",
+      "anchors": [
+        "scripts/attest-binaries.sh"
+      ],
+      "evidence": [
+        "scripts/attest-binaries.sh:36",
+        "scripts/attest-binaries.sh:41",
+        "scripts/attest-binaries.sh:381"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-joining-leaving-08",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Joining, leaving, and your history",
+        "quote": "if you were removed and later added back, that includes anything sent to you before the removal that your devices had not yet fetched"
+      },
+      "claim": "Removed members stop pinning envelope retention, so unfetched mail from before a removal may be collected.",
+      "kind": "behaviour",
+      "anchors": [
+        "CLAUDE.md",
+        "pollis-delivery/src/messages.rs"
+      ],
+      "evidence": [
+        "CLAUDE.md:34",
+        "pollis-delivery/src/messages.rs:14"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-vocabulary-07",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Keys, encryption, signatures, and hashes",
+        "quote": "The apps' connections to our servers offer the same hybrid (X25519 with ML-KEM-768) for TLS underneath"
+      },
+      "claim": "Every rustls connection the core makes offers X25519MLKEM768 first.",
+      "kind": "security",
+      "anchors": [
+        "pollis-tls/src/lib.rs",
+        "pollis-core/src/net/quic/mod.rs"
+      ],
+      "evidence": [
+        "pollis-tls/src/lib.rs:1",
+        "pollis-tls/src/lib.rs:24",
+        "pollis-core/src/net/quic/mod.rs:794"
+      ],
+      "status": "verified",
+      "note": "Offered by the client; Cloudflare, which fronts the DS, agrees to it (pollis-tls/src/lib.rs:6). Message confidentiality comes from MLS regardless.",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-recovery-07",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Losing a device, and getting back in",
+        "quote": "complete a hybrid X25519 + ML-KEM-768 key agreement"
+      },
+      "claim": "Device enrollment uses hybrid X25519 + ML-KEM-768 ephemeral keys (X25519 alone only for a requester from before #2314).",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/device_enrollment.rs",
+        "pollis-core/src/commands/seed_handover.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/device_enrollment.rs:4",
+        "pollis-core/src/commands/device_enrollment.rs:5"
+      ],
+      "status": "verified",
+      "note": "A requester built before #2314 falls back to X25519 alone; every current build advertises the hybrid.",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-recovery-08",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Losing a device, and getting back in",
+        "quote": "If a device is lost or stolen, remove it from your account from any of your other devices;"
+      },
+      "claim": "Any enrolled device can revoke another, on desktop and mobile.",
+      "kind": "behaviour",
+      "anchors": [
+        "frontend/src/pages/SecurityPage.tsx",
+        "mobile/hooks/queries/useDevices.ts",
+        "website/device-security.html"
+      ],
+      "evidence": [
+        "frontend/src/pages/SecurityPage.tsx:451",
+        "mobile/hooks/queries/useDevices.ts:38",
+        "website/device-security.html:116"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-binary-transparency-06",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Binary transparency, and reproducible builds",
+        "quote": "The desktop app also checks every update against this log before installing it, and refuses one that is not there."
+      },
+      "claim": "The desktop updater refuses an update whose hash is not in the binaries log (fail-closed).",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/transparency.rs",
+        "docs/verifiable-builds-design.md"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/transparency.rs:484",
+        "pollis-core/src/commands/transparency.rs:1660",
+        "docs/verifiable-builds-design.md:563"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-binary-transparency-07",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Binary transparency, and reproducible builds",
+        "quote": "Every desktop release and over-the-air update also carries a build provenance record in a public log we do not run,"
+      },
+      "claim": "Desktop releases and OTA updates carry keyless Sigstore SLSA provenance.",
+      "kind": "process",
+      "anchors": [
+        ".github/workflows/desktop-release.yml",
+        ".github/workflows/mobile-ota-release.yml"
+      ],
+      "evidence": [
+        ".github/workflows/desktop-release.yml:1425",
+        ".github/workflows/mobile-ota-release.yml:414"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-three-logs-10",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Pollis's three logs, and what each one protects",
+        "quote": "in a record the desktop app checks against your own key and both apps check against the keys they hold for your contacts."
+      },
+      "claim": "Desktop audits the user's own account key; desktop and mobile audit contacts' keys on their profiles.",
+      "kind": "security",
+      "anchors": [
+        "frontend/src/pages/SecurityPage.tsx",
+        "mobile/components/AccountKeyAuditLine.tsx",
+        "mobile/app/user/[id].tsx"
+      ],
+      "evidence": [
+        "frontend/src/pages/SecurityPage.tsx:274",
+        "mobile/app/user/[id].tsx:160",
+        "mobile/components/AccountKeyAuditLine.tsx:2"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-on-device-search-10",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Why search happens on your device",
+        "quote": "Search runs on your device instead, in the desktop and mobile apps alike."
+      },
+      "claim": "Desktop and mobile both search through the core's local search_messages.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-core/src/commands/messages/search.rs",
+        "mobile/hooks/queries/useSearch.ts"
+      ],
+      "evidence": [
+        "mobile/hooks/queries/useSearch.ts:75",
+        "pollis-core/src/commands/messages/search.rs:1"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-reading-the-dashboards-07",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Reading the artifacts page and the Security page",
+        "quote": "Account key, at the top, is your device confirming that the key the log shows for you matches the key you hold"
+      },
+      "claim": "The desktop Security page opens with the account-key self-audit.",
+      "kind": "behaviour",
+      "anchors": [
+        "frontend/src/pages/SecurityPage.tsx"
+      ],
+      "evidence": [
+        "frontend/src/pages/SecurityPage.tsx:274"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-reading-the-dashboards-08",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Reading the artifacts page and the Security page",
+        "quote": "Devices lists the devices signed in to your account, and Security events records enrollments and resets; the mobile app's Security screen has both too."
+      },
+      "claim": "Desktop Security page and mobile Security screen both list devices and security events.",
+      "kind": "behaviour",
+      "anchors": [
+        "frontend/src/pages/SecurityPage.tsx",
+        "mobile/app/self/security.tsx"
+      ],
+      "evidence": [
+        "frontend/src/pages/SecurityPage.tsx:451",
+        "frontend/src/pages/SecurityPage.tsx:542",
+        "mobile/app/self/security.tsx:25",
+        "mobile/app/self/security.tsx:294"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-reading-the-dashboards-09",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Reading the artifacts page and the Security page",
+        "quote": "Safety numbers are not on this page: they are on each contact,"
+      },
+      "claim": "Safety numbers live on a contact (desktop right panel, mobile DM safety screen), not the Security page.",
+      "kind": "behaviour",
+      "anchors": [
+        "frontend/src/components/Layout/RightPanel/SafetyNumberPanel.tsx",
+        "mobile/app/dm/safety.tsx"
+      ],
+      "evidence": [
+        "frontend/src/components/Layout/RightPanel/RightPanel.tsx:89",
+        "mobile/app/dm/safety.tsx:85"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-reading-the-dashboards-10",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Reading the artifacts page and the Security page",
+        "quote": "The last section covers the build provenance records from Topic 10, which check out with no Pollis key at all."
+      },
+      "claim": "The artifacts page's last section explains keyless Sigstore/SLSA verification.",
+      "kind": "process",
+      "anchors": [
+        "website/artifacts.html"
+      ],
+      "evidence": [
+        "website/artifacts.html:584"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-the-problem-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "The problem with most messaging apps",
+        "quote": "Pollis is built so that its servers never have one."
+      },
+      "claim": "Servers never hold a readable copy of messages.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/mls/provider.rs",
+        "CLAUDE.md"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/mls/provider.rs:122",
+        "CLAUDE.md:25"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-threat-model-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Who can see what",
+        "quote": "Our servers carry your messages sealed and never hold the keys that open them, but they do see who is talking, when, and how much."
+      },
+      "claim": "Servers relay MLS ciphertext without keys and see delivery metadata.",
+      "kind": "security",
+      "anchors": [
+        "pollis-delivery/src/messages.rs",
+        "CLAUDE.md"
+      ],
+      "evidence": [
+        "pollis-delivery/src/messages.rs:14",
+        "CLAUDE.md:25"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-vocabulary-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Keys, encryption, signatures, and hashes",
+        "quote": "Four ideas, keys, encryption, signatures and hashes, are all you need for the rest of this page."
+      },
+      "claim": "Editorial framing of the section; no product behaviour.",
+      "kind": "behaviour",
+      "anchors": [
+        "website/learn.html"
+      ],
+      "evidence": [
+        "website/learn.html:1"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-mls-groups-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Group chats, made efficient",
+        "quote": "MLS keeps a whole group encrypted under one tree of keys, so a change in who is in it costs a few small updates instead of one per member."
+      },
+      "claim": "Groups use MLS (RFC 9420) ratchet trees.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/mls/provider.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/mls/provider.rs:122"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-joining-leaving-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Joining, leaving, and your history",
+        "quote": "You can read a group from the moment you join, never before, and a new device starts empty unless you copy history from another of your devices."
+      },
+      "claim": "Accepted losses (1) and (2): pre-join messages; new device empty unless history transfer.",
+      "kind": "behaviour",
+      "anchors": [
+        "CLAUDE.md",
+        "pollis-core/src/commands/history_transfer/mod.rs"
+      ],
+      "evidence": [
+        "CLAUDE.md:34",
+        "pollis-core/src/commands/history_transfer/mod.rs:1"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-window-not-door-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "A stolen key is a window, not a door",
+        "quote": "A stolen key opens no earlier messages, and once the thief no longer has your device it stops working at the group's next key change."
+      },
+      "claim": "MLS forward secrecy and post-compromise security at the next commit.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/mls/provider.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/mls/provider.rs:122"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-attachments-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Photos and files, encrypted before they leave",
+        "quote": "Files are encrypted on your device before they are uploaded, and each distinct file is stored once, however many times it is sent."
+      },
+      "claim": "Client-side AES-256-GCM under a content-derived key; global dedup of stored objects.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/shared_files.rs",
+        "pollis-core/src/commands/r2.rs",
+        "CLAUDE.md"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/shared_files.rs:1",
+        "CLAUDE.md:71"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-on-device-search-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Why search happens on your device",
+        "quote": "Search runs on your device, because our servers hold nothing they could search."
+      },
+      "claim": "Search is local FTS5 only; no server-side search.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/messages/search.rs",
+        "pollis-core/src/db/local_schema.sql"
+      ],
+      "evidence": [
+        "pollis-core/src/db/local_schema.sql:450"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-identity-keys-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Making sure you have the right person's key",
+        "quote": "Safety numbers and a public key log let you confirm that the key your app uses really belongs to the person you meant."
+      },
+      "claim": "Safety numbers plus the account-key transparency log.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/safety.rs",
+        "pollis-core/src/commands/transparency.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/safety.rs:21"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-recovery-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Losing a device, and getting back in",
+        "quote": "Your PIN unlocks one device and your Secret Key recovers your account; nobody, including us, can recover it for you."
+      },
+      "claim": "PIN is local; Secret Key wraps the account key; no escrow.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/commands/pin.rs",
+        "pollis-core/src/commands/account_identity.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/pin.rs:3",
+        "pollis-core/src/commands/account_identity.rs:1"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-merkle-trees-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Merkle trees and append-only logs",
+        "quote": "A Merkle tree turns a whole list into one short fingerprint, so any change to the list shows."
+      },
+      "claim": "RFC 6962 Merkle root over the log.",
+      "kind": "security",
+      "anchors": [
+        "verifiable-log/src/merkle.rs"
+      ],
+      "evidence": [
+        "verifiable-log/src/merkle.rs:1"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-proofs-and-equivocation-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Proving an entry is really in the log",
+        "quote": "Small proofs show that an entry is in the log and that the log was only ever added to, under a signature checked against a key built into the apps."
+      },
+      "claim": "Inclusion and consistency proofs; STH signed with a pinned ML-DSA-44 key.",
+      "kind": "security",
+      "anchors": [
+        "verifiable-log/src/proof.rs",
+        "verifiable-log/src/sth.rs",
+        "pollis-core/src/commands/transparency.rs"
+      ],
+      "evidence": [
+        "verifiable-log/src/proof.rs:1",
+        "verifiable-log/src/sth.rs:1"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-three-logs-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Pollis's three logs, and what each one protects",
+        "quote": "Three public logs record account keys, group changes and app releases, so tampering with any of them leaves permanent evidence."
+      },
+      "claim": "Three trees: account-keys, commit-log-2, binaries.",
+      "kind": "security",
+      "anchors": [
+        "verifiable-log-serve/src/remote.rs",
+        "verifiable-log-builder/src/commit_log.rs"
+      ],
+      "evidence": [
+        "verifiable-log-serve/src/remote.rs:144",
+        "verifiable-log-serve/src/remote.rs:160",
+        "verifiable-log-serve/src/remote.rs:163"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-binary-transparency-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Binary transparency, and reproducible builds",
+        "quote": "Every desktop release and over-the-air mobile update is fingerprinted in a public log, and the Linux build can be rebuilt from source to match."
+      },
+      "claim": "Desktop and OTA artifacts are logged; rebuild-verify reproduces the AppImage.",
+      "kind": "process",
+      "anchors": [
+        "scripts/attest-binaries.sh",
+        ".github/workflows/mobile-ota-release.yml",
+        ".github/workflows/rebuild-verify.yml"
+      ],
+      "evidence": [
+        "scripts/attest-binaries.sh:28",
+        ".github/workflows/mobile-ota-release.yml:485"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-verify-it-yourself-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Verify it yourself",
+        "quote": "The logs are plain files, and a small program checks them on your own computer."
+      },
+      "claim": "verify.pollis.com serves static files; pollis-verify checks them.",
+      "kind": "cli",
+      "anchors": [
+        "verifiable-log-serve/src/bin/pollis-verify.rs"
+      ],
+      "evidence": [
+        "verifiable-log-serve/src/bin/pollis-verify.rs:1"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "also_rendered_in": []
+    },
+    {
+      "id": "learn-page-reading-the-dashboards-takeaway",
+      "doc": "website/learn.html",
+      "locator": {
+        "heading": "Reading the artifacts page and the Security page",
+        "quote": "green means what we published is consistent, not that nothing can go wrong."
+      },
+      "claim": "Green verdicts are publication checks, not bug-free/device-safety claims.",
+      "kind": "behaviour",
+      "anchors": [
+        "frontend/src/components/Security/BuildVerifyLine.tsx"
+      ],
+      "evidence": [
+        "frontend/src/components/Security/BuildVerifyLine.tsx:20"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     }
   ]
