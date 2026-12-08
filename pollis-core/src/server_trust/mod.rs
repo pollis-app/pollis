@@ -83,11 +83,39 @@ impl From<CertFingerprint> for String {
     }
 }
 
+/// The chain half of a certificate check: does this leaf, with these intermediates, lead to
+/// something trusted for this name? [`ServerVerifier`] does the handshake-signature half itself,
+/// once, whichever check answers this.
+pub trait ChainVerifier: fmt::Debug + Send + Sync {
+    fn verify_chain(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> std::result::Result<ServerCertVerified, rustls::Error>;
+}
+
+/// Any rustls verifier (the platform verifier, Mozilla's roots) answers the chain question.
+impl<T: ServerCertVerifier> ChainVerifier for T {
+    fn verify_chain(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> std::result::Result<ServerCertVerified, rustls::Error> {
+        self.verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+    }
+}
+
 /// A self-hosted server's certificate check: the pinned leaf, or else whatever the OS trusts.
 #[derive(Debug)]
 pub struct ServerVerifier {
     pin: Option<CertFingerprint>,
-    os: Arc<dyn ServerCertVerifier>,
+    os: Arc<dyn ChainVerifier>,
     provider: Arc<CryptoProvider>,
 }
 
@@ -100,7 +128,7 @@ impl ServerVerifier {
 
     /// The same check with `os` in place of the OS's trust; for tests.
     #[cfg(test)]
-    pub(crate) fn with_os(pin: Option<CertFingerprint>, os: Arc<dyn ServerCertVerifier>) -> Arc<Self> {
+    pub(crate) fn with_os(pin: Option<CertFingerprint>, os: Arc<dyn ChainVerifier>) -> Arc<Self> {
         Arc::new(Self { pin, os, provider: pollis_tls::provider_arc() })
     }
 }
@@ -117,7 +145,7 @@ impl ServerCertVerifier for ServerVerifier {
         if self.pin.is_some_and(|pin| pin.matches(end_entity)) {
             return Ok(ServerCertVerified::assertion());
         }
-        self.os.verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+        self.os.verify_chain(end_entity, intermediates, server_name, ocsp_response, now)
     }
 
     fn verify_tls12_signature(
@@ -145,7 +173,7 @@ impl ServerCertVerifier for ServerVerifier {
 
 /// What the device's operating system trusts.
 #[cfg(not(target_os = "android"))]
-fn os_verifier(provider: Arc<CryptoProvider>) -> Arc<dyn ServerCertVerifier> {
+fn os_verifier(provider: Arc<CryptoProvider>) -> Arc<dyn ChainVerifier> {
     match rustls_platform_verifier::Verifier::new(provider.clone()) {
         Ok(verifier) => Arc::new(verifier),
         Err(e) => {
@@ -159,13 +187,13 @@ fn os_verifier(provider: Arc<CryptoProvider>) -> Arc<dyn ServerCertVerifier> {
 
 /// What the device's operating system trusts: Android's system and user CA store.
 #[cfg(target_os = "android")]
-fn os_verifier(provider: Arc<CryptoProvider>) -> Arc<dyn ServerCertVerifier> {
-    Arc::new(android::AndroidVerifier::new(provider))
+fn os_verifier(_provider: Arc<CryptoProvider>) -> Arc<dyn ChainVerifier> {
+    Arc::new(android::AndroidVerifier)
 }
 
 /// Mozilla's roots: what Pollis cloud trusts.
 #[cfg(not(target_os = "android"))]
-fn webpki_verifier(provider: Arc<CryptoProvider>) -> Arc<dyn ServerCertVerifier> {
+fn webpki_verifier(provider: Arc<CryptoProvider>) -> Arc<dyn ChainVerifier> {
     rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(pollis_tls::webpki_roots()), provider)
         .build()
         .expect("Mozilla's roots are a non-empty root store")

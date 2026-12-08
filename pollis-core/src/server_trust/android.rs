@@ -8,29 +8,22 @@
 //! `X509TrustManagerExtensions.checkServerTrusted` (path building, validity, key usage); the
 //! certificate's name is checked here, by rustls, since that call does not.
 
-use std::sync::Arc;
-
 use jni::objects::{JObject, JObjectArray, JValue};
 use jni::JNIEnv;
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::crypto::CryptoProvider;
+use rustls::client::danger::ServerCertVerified;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{CertificateError, DigitallySignedStruct, SignatureScheme};
+use rustls::CertificateError;
+
+use super::ChainVerifier;
 
 /// Conscrypt requires an auth type but does not act on it for a server chain; rustls-platform-
 /// verifier passes the same value.
 const AUTH_TYPE: &str = "RSA";
 
+/// The chain check against Android's trust store; the handshake signature is
+/// [`super::ServerVerifier`]'s.
 #[derive(Debug)]
-pub(super) struct AndroidVerifier {
-    provider: Arc<CryptoProvider>,
-}
-
-impl AndroidVerifier {
-    pub(super) fn new(provider: Arc<CryptoProvider>) -> Self {
-        Self { provider }
-    }
-}
+pub(super) struct AndroidVerifier;
 
 /// Why the platform refused, or could not be asked.
 enum Refusal {
@@ -168,8 +161,8 @@ fn check_in_frame(env: &mut JNIEnv, chain: &[&[u8]], host: &str) -> Result<(), R
     }
 }
 
-impl ServerCertVerifier for AndroidVerifier {
-    fn verify_server_cert(
+impl ChainVerifier for AndroidVerifier {
+    fn verify_chain(
         &self,
         end_entity: &CertificateDer<'_>,
         intermediates: &[CertificateDer<'_>],
@@ -192,27 +185,5 @@ impl ServerCertVerifier for AndroidVerifier {
                 Err(rustls::Error::General("Android trust store unavailable".into()))
             }
         }
-    }
-
-    fn verify_tls12_signature(
-        &self,
-        message: &[u8],
-        cert: &CertificateDer<'_>,
-        dss: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls12_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
-    }
-
-    fn verify_tls13_signature(
-        &self,
-        message: &[u8],
-        cert: &CertificateDer<'_>,
-        dss: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
-    }
-
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.provider.signature_verification_algorithms.supported_schemes()
     }
 }

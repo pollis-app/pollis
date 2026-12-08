@@ -78,7 +78,7 @@ impl TestPki {
     }
 
     /// An "OS" that trusts this CA.
-    pub(crate) fn os(&self) -> Arc<dyn ServerCertVerifier> {
+    pub(crate) fn os(&self) -> Arc<dyn ChainVerifier> {
         let mut roots = rustls::RootCertStore::empty();
         roots.add(self.ca.clone()).expect("test CA");
         rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(roots), pollis_tls::provider_arc())
@@ -88,7 +88,7 @@ impl TestPki {
 }
 
 /// An "OS" that trusts only Mozilla's roots, so it trusts no test certificate.
-pub(crate) fn os_trusting_nothing_local() -> Arc<dyn ServerCertVerifier> {
+pub(crate) fn os_trusting_nothing_local() -> Arc<dyn ChainVerifier> {
     rustls::client::WebPkiServerVerifier::builder_with_provider(
         Arc::new(pollis_tls::webpki_roots()),
         pollis_tls::provider_arc(),
