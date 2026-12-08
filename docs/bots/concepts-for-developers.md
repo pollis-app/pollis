@@ -115,7 +115,7 @@ Each message trigger ends in one of these outcomes:
 
 Once a message has one of these outcomes, the runtime moves past it and never handles it again, even after a restart.
 
-If a step fails because the Delivery Service could not be reached (the claim or the send), the job stops at that message and does **not** move past it. The next wake-up retries it, in order, under the same trigger key. The message a job posts has an id derived from the installation, the trigger key and the action's position, so a retry re-sends the same message instead of posting a second one.
+If a step fails because the Delivery Service could not be reached (the claim or the send), the job stops at that message and does **not** move past it. The next wake-up retries it, in order, under the same trigger key. A failed send does not hold back the trigger's other actions: they are all applied first, because the App's state is already saved and a re-run would not ask for them again, and the failed one stays queued for the next job. The message a job posts has an id derived from the installation, the trigger key and the action's position, so a retry re-sends the same message instead of posting a second one.
 
 ## App state
 
