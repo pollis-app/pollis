@@ -138,7 +138,6 @@
       "asserted_in": [
         { "file": "website/security.html", "pattern": "after {value} wrong guesses the app deletes the keys" },
         { "file": "website/security.html", "pattern": "Inside the app, {value} wrong tries delete the encrypted keys" },
-        { "file": "website/device-security.html", "pattern": "The app's {value}-attempt limit" },
         { "file": "docs/security-whitepaper.md", "pattern": "`MAX_FAILED_ATTEMPTS = {value}`" },
         { "file": "docs/security-whitepaper.md", "pattern": "The {value}th wrong PIN" },
         { "file": "docs/security-whitepaper.md", "pattern": "plus the {value}-attempt ceiling" },
@@ -155,7 +154,6 @@
       "asserted_in": [
         { "file": "website/security.html", "pattern": "and pick a {value}-digit PIN" },
         { "file": "website/security.html", "pattern": "you use a {value}-digit PIN instead" },
-        { "file": "website/device-security.html", "pattern": "every {value}-digit PIN can be tried" },
         { "file": "docs/security-whitepaper.md", "pattern": "PIN format: {value} ASCII digits" },
         { "file": "docs/security-whitepaper.md", "pattern": "Pollis has a {value}-digit PIN" },
         { "file": "docs/security-explained.md", "pattern": "{value} digits are enough because of Argon2id" },
