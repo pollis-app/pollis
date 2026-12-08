@@ -23108,7 +23108,7 @@
       "evidence": [
         "frontend/src/pages/SecurityPage.tsx:451",
         "mobile/hooks/queries/useDevices.ts:38",
-        "website/device-security.html:45"
+        "website/device-security.html:116"
       ],
       "status": "verified",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
