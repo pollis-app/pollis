@@ -111,6 +111,19 @@
     }
   },
 
+  "self_host_only": {
+    "$comment": [
+      "Read by the DS only on a self-hosted server (#1451), set by its operator or its container.",
+      "Pollis cloud never carries them: no Secrets Store binding, no wrangler var, no Worker",
+      "forward. The checker refuses any of those, so a cloud deploy cannot pick one up by accident.",
+      "",
+      "POLLIS_SERVER_IDENTITY_SEED (#2400): the server's ML-DSA-44 identity key, as its 32-byte",
+      "seed in standard base64. Apps pin its public half at first contact."
+    ],
+    "keys": [
+      "POLLIS_SERVER_IDENTITY_SEED"
+    ]
+  },
   "code_default_only": {
     "$comment": [
       "Read by the DS with a compiled-in default and NOT settable in any environment — there",

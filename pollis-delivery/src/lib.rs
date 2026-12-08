@@ -7,7 +7,7 @@
 //!
 //! ## Write authentication ([`auth`])
 //!
-//! Every write is device-signed; only `/health`, `/version`, `/v1/client-policy`, `/v1/deployment` and two operator-token GETs are open.
+//! Every write is device-signed; only `/health`, `/version`, `/v1/client-policy`, `/v1/deployment` (and its `/identity`) and two operator-token GETs are open.
 //!
 //! Enforcement is **ON by default** (#921); see [`require_auth_from_value`]. Off is for local dev only.
 
@@ -140,6 +140,8 @@ pub struct AppState {
     pub shared_attachments: Arc<std::sync::atomic::AtomicBool>,
     /// What `GET /v1/deployment` serves (#2398), built once at startup.
     pub deployment: Arc<pollis_api::deployment::Deployment>,
+    /// The key `GET /v1/deployment/identity` proves (#2400); `None` serves 404 there.
+    pub server_identity: Option<Arc<deployment::ServerIdentity>>,
 }
 
 impl AppState {
@@ -180,6 +182,7 @@ impl AppState {
             avatar_reclaim: util::SingleFlight::default(),
             shared_attachments: Arc::default(),
             deployment: Arc::new(pollis_api::deployment::Deployment::bare()),
+            server_identity: None,
         }
     }
 
@@ -216,6 +219,13 @@ impl AppState {
     /// Turn shared attachment uploads (#2109) on or off.
     pub fn with_shared_attachments(self, on: bool) -> Self {
         self.shared_attachments.store(on, std::sync::atomic::Ordering::SeqCst);
+        self
+    }
+
+    /// Prove `identity` on `GET /v1/deployment/identity` (#2400). The document names its key
+    /// when built with [`deployment::from_env`]; tests set both.
+    pub fn with_server_identity(mut self, identity: Option<Arc<deployment::ServerIdentity>>) -> Self {
+        self.server_identity = identity;
         self
     }
 
@@ -321,9 +331,11 @@ pub fn build_app_state(db: Arc<Db>, log_db: Arc<Db>) -> AppState {
     );
     let broker_config = broker::BrokerConfig::from_env();
     log_pseudonym_keys(&broker_config);
-    let deployment = deployment::from_env(&broker_config);
+    let server_identity = deployment::ServerIdentity::from_env().map(Arc::new);
+    let deployment = deployment::from_env(&broker_config, server_identity.as_deref());
     AppState::new_with_log_db(db, log_db, require_auth)
         .with_deployment(deployment)
+        .with_server_identity(server_identity)
         .with_client_policy(client_policy)
         .with_otp_config(otp::OtpConfig::from_env())
         .with_broker_config(broker_config)
@@ -390,6 +402,8 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(pollis_api::client_policy::CLIENT_POLICY_PATH, get(client_policy::get_policy))
         // #2398: the server describes itself. Open, like `/version`.
         .route(pollis_api::deployment::DEPLOYMENT_PATH, get(deployment::get_deployment))
+        // #2400: the server proves its identity key over an app's nonce. Open, like the document.
+        .route(pollis_api::deployment::IDENTITY_PATH, get(deployment::get_identity))
         .route(<SubmitBody as DsRequest>::PATH, post(submit))
         .route(<CommitSinceReport as DsRequest>::PATH, post(report_commit_since))
         .route(<writes::GroupInfoBody as DsRequest>::PATH, post(writes::group_info))

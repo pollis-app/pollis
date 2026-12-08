@@ -189,8 +189,9 @@ def main() -> int:
     dev_worker_secrets = set(man["dev_only_worker_secrets"]["keys"])
     aliases = man["aliases"]["keys"]
     code_defaults = set(man["code_default_only"]["keys"])
+    self_host_only = set(man["self_host_only"]["keys"])
 
-    declared = all_secrets | container_vars | optional_vars | worker_vars | set(aliases) | code_defaults
+    declared = all_secrets | container_vars | optional_vars | worker_vars | set(aliases) | code_defaults | self_host_only
     # Read by the Worker alone; the DS never reads them, so link 5 skips them.
     worker_only = worker_vars | dev_worker_vars | dev_worker_secrets
 
@@ -244,6 +245,14 @@ def main() -> int:
         fail(f"link 4: {WORKER.name} lists {k} in TUNABLE_VAR_KEYS, which the manifest does not declare as an optional container var")
     for k in sorted((worker_vars | dev_worker_vars) & (fwd | tun)):
         fail(f"link 4: {k} is declared worker-only but IS forwarded to the container in {WORKER.name} — declare it a container var or stop forwarding it")
+    for k in sorted(self_host_only & (wsk | fwd | tun)):
+        fail(f"link 4: {k} is self-host-only but {WORKER.name} hands it to the cloud container — Pollis cloud must never carry it")
+    for env in ("dev", "prod"):
+        bound, variables = wrangler_bindings(env)
+        for k in sorted(self_host_only & (bound | variables)):
+            fail(f"link 3 [{env}]: wrangler.{env}.jsonc carries {k}, which is self-host-only — Pollis cloud must never carry it")
+    for k in sorted(self_host_only & sk):
+        fail(f"link 2: {SYNC.name} pushes {k}, which is self-host-only — Pollis cloud must never carry it")
     for k in sorted(dev_worker_secrets & wsk):
         fail(f"link 4: {k} is a Worker-only secret but is in SECRET_KEYS in {WORKER.name} — the container must never be given it")
 
