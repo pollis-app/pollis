@@ -1145,7 +1145,7 @@ The table is **every fully-qualified emoji in Unicode's `emoji-test.txt`**
 styles (🦰 🦱 🦳 🦲, components the table has always carried): **1,910 entries**,
 where the old hand-drawn codepoint ranges gave 1,581 and skipped whole blocks
 (🫡 🫠) and every sequence. The file is vendored byte for byte as
-`scripts/emoji-test.txt`, with its URL, version, sha256 and Unicode-3.0 licence in
+`scripts/emoji-test.txt`, with its URL, version, sha256 and Unicode-3.0 license in
 `scripts/emoji-test.json`; the generator refuses a file whose sha256 differs and
 refreshes both with `python3.14 scripts/generate-emoji-data.py --refresh-emoji-test`
 (network; a plain run stays offline). Categories are the file's CLDR groups

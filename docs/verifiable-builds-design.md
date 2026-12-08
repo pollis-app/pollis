@@ -165,7 +165,7 @@ reproducible, and the residual list says exactly what is not.
 
 > **Shipped status (P5, #484).** The Linux AppImage payload is now hardened to
 > be reproducible *modulo a documented residual list*: the toolchain is pinned
-> (`rust-toolchain.toml` → `1.96.0`, `dtolnay/rust-toolchain@1.96.0` in CI),
+> (`rust-toolchain.toml` → `1.97.0`, `dtolnay/rust-toolchain@1.97.0` in CI),
 > absolute build paths are remapped (`--remap-path-prefix` for `$HOME`, cargo
 > home, workspace root), `SOURCE_DATE_EPOCH` is the tag commit's seconds, JS
 > inputs are frozen (`--frozen-lockfile`), and the desktop build runs `cargo
@@ -807,8 +807,8 @@ needs the **release runners** (macOS/Windows/Linux signing hardware).
   installed app on every other platform against its `exe` leaf (§4.2).
 
 ### Phase 5 — Full reproducibility hardening + independent rebuilder (mixed) — **shipped for Linux (#484)**
-- **Shipped:** exact toolchain pin (`rust-toolchain.toml` 1.96.0 +
-  `dtolnay/rust-toolchain@1.96.0` across every release job), `--remap-path-prefix`
+- **Shipped:** exact toolchain pin (`rust-toolchain.toml` 1.97.0 +
+  `dtolnay/rust-toolchain@1.97.0` across every release job), `--remap-path-prefix`
   for `$HOME`/cargo-home/workspace on the Linux build, `SOURCE_DATE_EPOCH` from
   the tag commit on the Linux compile/bundle steps, `pnpm install
   --frozen-lockfile` + `cargo build --locked` on the desktop build, Vite bundle

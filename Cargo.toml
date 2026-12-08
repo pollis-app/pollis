@@ -27,7 +27,7 @@ members = [
     "patches/device-info",
 ]
 # Detached from this workspace on purpose: `fuzz/` is the Track-B cargo-fuzz crate
-# (#481). cargo-fuzz needs nightly, but this repo pins Rust 1.96.0 STABLE for
+# (#481). cargo-fuzz needs nightly, but this repo pins Rust 1.97.0 STABLE for
 # reproducible release builds, so the fuzz crate must never affect `cargo build`
 # or the pinned-stable release path. It also carries its own `[workspace]` table.
 exclude = [
@@ -57,7 +57,7 @@ edition = "2021"
 # nothing caught it because clippy — the thing that checks a declared MSRV —
 # was not installed (#912).
 #
-# NOT the pinned 1.96 from rust-toolchain.toml, even though that is the only
+# NOT the pinned 1.97 from rust-toolchain.toml, even though that is the only
 # rustc anything ships with: Kani builds these crates with its OWN pinned
 # nightly (1.93 today), and cargo refuses outright to build a package whose
 # `rust-version` is above the compiler in hand. Declaring the true API floor

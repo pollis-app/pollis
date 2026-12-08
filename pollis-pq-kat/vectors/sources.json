@@ -7,8 +7,8 @@
       "upstream_sha256": "d4f2771fcb883f8cb77503b6e10416b0e2d4f7c20f5cd4998fa387a3b8ac9c8c",
       "subset": "ML-DSA-44 group, first 10 tests",
       "sha256": "c441d2367308a066a3cd2d015989b006f1bfd2b7332468b13621bc096449cd68",
-      "licence": "NIST-PD",
-      "licence_note": "NIST ACVP-Server (usnistgov/ACVP-Server): a work of the US Government, not subject to copyright in the US (17 U.S.C. 105)."
+      "license": "NIST-PD",
+      "license_note": "NIST ACVP-Server (usnistgov/ACVP-Server): a work of the US Government, not subject to copyright in the US (17 U.S.C. 105)."
     },
     {
       "file": "acvp/ML-DSA-sigGen-FIPS204.json",
@@ -16,8 +16,8 @@
       "upstream_sha256": "ba88872cab864233a00a440bd8702fc6592ab28c46f556d608c82e36a6b0d3b6",
       "subset": "ML-DSA-44 pure (not HashML-DSA) groups: external, internal, external-mu; deterministic and hedged; first 5 tests each",
       "sha256": "7c453f55dbb104db1b74aba4b45227ff50c4ad260df6ce14cfb3081b2f8f94ec",
-      "licence": "NIST-PD",
-      "licence_note": "NIST ACVP-Server (usnistgov/ACVP-Server): a work of the US Government, not subject to copyright in the US (17 U.S.C. 105)."
+      "license": "NIST-PD",
+      "license_note": "NIST ACVP-Server (usnistgov/ACVP-Server): a work of the US Government, not subject to copyright in the US (17 U.S.C. 105)."
     },
     {
       "file": "acvp/ML-DSA-sigVer-FIPS204.json",
@@ -25,8 +25,8 @@
       "upstream_sha256": "4854f7925098fab1a5d934ad9d18c7173588257fded326749977630d5fe9173a",
       "subset": "ML-DSA-44 pure groups, every test",
       "sha256": "98203ee0cfd9c2bb183befcfaad137b957e12cd8be81ea43630638e2748a4a0b",
-      "licence": "NIST-PD",
-      "licence_note": "NIST ACVP-Server (usnistgov/ACVP-Server): a work of the US Government, not subject to copyright in the US (17 U.S.C. 105)."
+      "license": "NIST-PD",
+      "license_note": "NIST ACVP-Server (usnistgov/ACVP-Server): a work of the US Government, not subject to copyright in the US (17 U.S.C. 105)."
     },
     {
       "file": "acvp/ML-KEM-keyGen-FIPS203.json",
@@ -34,8 +34,8 @@
       "upstream_sha256": "1708c2d54d17a53577cd56694c002ef7a6687baaf05d567a077fee770a56d713",
       "subset": "ML-KEM-768 group, first 10 tests",
       "sha256": "0e288703fe3e6e2fa724246a2321b6ed488cac98667b6c2d0f7bfe02cb7c0892",
-      "licence": "NIST-PD",
-      "licence_note": "NIST ACVP-Server (usnistgov/ACVP-Server): a work of the US Government, not subject to copyright in the US (17 U.S.C. 105)."
+      "license": "NIST-PD",
+      "license_note": "NIST ACVP-Server (usnistgov/ACVP-Server): a work of the US Government, not subject to copyright in the US (17 U.S.C. 105)."
     },
     {
       "file": "acvp/ML-KEM-encapDecap-FIPS203.json",
@@ -43,8 +43,8 @@
       "upstream_sha256": "42d4cf0816c9998fd43259ffd28773944be096a94dff2140346fa3f6de75f055",
       "subset": "ML-KEM-768 groups (encapsulation, decapsulation, both key checks), first 10 tests each",
       "sha256": "ba3da70ae1f2f8e96bc8793f385333a7749a53761b4742da0f6499767b86e2ad",
-      "licence": "NIST-PD",
-      "licence_note": "NIST ACVP-Server (usnistgov/ACVP-Server): a work of the US Government, not subject to copyright in the US (17 U.S.C. 105)."
+      "license": "NIST-PD",
+      "license_note": "NIST ACVP-Server (usnistgov/ACVP-Server): a work of the US Government, not subject to copyright in the US (17 U.S.C. 105)."
     },
     {
       "file": "wycheproof/mldsa_44_verify_test.json",
@@ -52,8 +52,8 @@
       "upstream_sha256": "f70759c95146ff3057ae9708438f6e8d25ba822e3af11d2e87bb20d9a9c39d0e",
       "subset": "every test; publicKeyDer dropped",
       "sha256": "113cd1d28302a929b64855f3b141863f5f07a8e11b935428b66a2b2b640aa5b3",
-      "licence": "Apache-2.0",
-      "licence_note": "Project Wycheproof (C2SP/wycheproof), Copyright Google LLC and the Wycheproof authors."
+      "license": "Apache-2.0",
+      "license_note": "Project Wycheproof (C2SP/wycheproof), Copyright Google LLC and the Wycheproof authors."
     },
     {
       "file": "wycheproof/mldsa_44_sign_seed_test.json",
@@ -61,8 +61,8 @@
       "upstream_sha256": "cc12df1c6c7dd5591195151ed2ae98708bf5de2df24bb06dc00b031f7c60b8cd",
       "subset": "every test; privateKeyPkcs8 dropped",
       "sha256": "0cb6dd57dde23bf93b55be9a95e64cff947220415c83dcf6f2be4175bbbc74ba",
-      "licence": "Apache-2.0",
-      "licence_note": "Project Wycheproof (C2SP/wycheproof), Copyright Google LLC and the Wycheproof authors."
+      "license": "Apache-2.0",
+      "license_note": "Project Wycheproof (C2SP/wycheproof), Copyright Google LLC and the Wycheproof authors."
     },
     {
       "file": "wycheproof/mlkem_768_test.json",
@@ -70,8 +70,8 @@
       "upstream_sha256": "c59c067ae794c343df575dd90f6f7458f51881b11a22d6e9d8677c8d9ee21e90",
       "subset": "every edge-case group whole; the plain FIPS 203 group's first 20 tests",
       "sha256": "53112ee0a1d92c2c30603dc3c894e199db16ff0ee32f70f46abb9d6c04c917ff",
-      "licence": "Apache-2.0",
-      "licence_note": "Project Wycheproof (C2SP/wycheproof), Copyright Google LLC and the Wycheproof authors."
+      "license": "Apache-2.0",
+      "license_note": "Project Wycheproof (C2SP/wycheproof), Copyright Google LLC and the Wycheproof authors."
     },
     {
       "file": "wycheproof/mlkem_768_encaps_test.json",
@@ -79,8 +79,8 @@
       "upstream_sha256": "9d4381f94c40853bba430245b94968b7390d9175aacd9f1ae4e250a71c78b713",
       "subset": "the modulus-overflow group whole; the plain FIPS 203 group's first 20 tests",
       "sha256": "79058b85019b659d9d7dc4a407218c12f92b037b1396be57ef0f5a946f684229",
-      "licence": "Apache-2.0",
-      "licence_note": "Project Wycheproof (C2SP/wycheproof), Copyright Google LLC and the Wycheproof authors."
+      "license": "Apache-2.0",
+      "license_note": "Project Wycheproof (C2SP/wycheproof), Copyright Google LLC and the Wycheproof authors."
     },
     {
       "file": "wycheproof/x25519_test.json",
@@ -88,8 +88,8 @@
       "upstream_sha256": "35c3f5231cf25cc640b524d403461deee9e49441d5d915a3a25b2c8ff5adbe7d",
       "subset": "every test",
       "sha256": "cd15f5bab8898d1db8717ac146898b33354e41e6653f319c6124d589f739360c",
-      "licence": "Apache-2.0",
-      "licence_note": "Project Wycheproof (C2SP/wycheproof), Copyright Google LLC and the Wycheproof authors."
+      "license": "Apache-2.0",
+      "license_note": "Project Wycheproof (C2SP/wycheproof), Copyright Google LLC and the Wycheproof authors."
     },
     {
       "file": "xwing/test-vectors.json",
@@ -97,8 +97,8 @@
       "upstream_sha256": "409efe197550b22985b4a0419418a0c5f2c2b193426c55bd998399ec8d3e614d",
       "subset": "byte for byte",
       "sha256": "409efe197550b22985b4a0419418a0c5f2c2b193426c55bd998399ec8d3e614d",
-      "licence": "BSD-3-Clause",
-      "licence_note": "Test vectors of draft-connolly-cfrg-xwing-kem (dconnolly/draft-connolly-cfrg-xwing-kem): IETF Trust Legal Provisions, which license code components under the Revised BSD licence."
+      "license": "BSD-3-Clause",
+      "license_note": "Test vectors of draft-connolly-cfrg-xwing-kem (dconnolly/draft-connolly-cfrg-xwing-kem): IETF Trust Legal Provisions, which license code components under the Revised BSD license."
     }
   ]
 }

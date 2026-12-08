@@ -1,17 +1,35 @@
 Copyright 2026 Pollis Inc. (dan@pollis.com)
 
-Pollis is **source-available**, not OSI "open source." It is free to use for
-noncommercial and personal purposes under the PolyForm Noncommercial License
-1.0.0 reproduced below. Any commercial or business use requires a separate
-commercial license — contact dan@pollis.com.
+Pollis is **source-available**, not OSI "open source." In short:
+
+- **People use it free.** One person, or an informal group of people (a family,
+  friends, housemates, students who set it up themselves, a gaming group), may
+  run, change and share it for their own noncommercial purposes.
+- **Organizations need a license.** Any company, charity, nonprofit, school,
+  university, religious body or government that runs Pollis, including its own
+  server, needs a separate license: contact dan@pollis.com.
+- **Anyone may use the official apps**, unmodified, and anyone may read, build
+  and audit the source and publish what they find.
+
+The terms below are what counts. Versions published before these terms were
+adopted remain available under the PolyForm Noncommercial License 1.0.0 they
+were released with; the history of this file shows which terms applied to each
+commit.
 
 Required Notice: Copyright 2026 Pollis Inc. (dan@pollis.com)
 
 ---
 
-# PolyForm Noncommercial License 1.0.0
+# Pollis License 1.0.0
 
-<https://polyformproject.org/licenses/noncommercial/1.0.0>
+<https://github.com/pollis-app/pollis/blob/main/LICENSE.md>
+
+These terms are based on the PolyForm Noncommercial License 1.0.0
+(<https://polyformproject.org/licenses/noncommercial/1.0.0>), with its sections
+on noncommercial purposes, personal uses and noncommercial organizations
+replaced by [People](#people), [Organizations](#organizations),
+[Official Apps](#official-apps) and [Auditing](#auditing). They are not a
+PolyForm license.
 
 ## Acceptance
 
@@ -39,17 +57,21 @@ The licensor grants you an additional copyright license to make changes and new 
 
 The licensor grants you a patent license for the software that covers patent claims the licensor can license, or becomes able to license, that you would infringe by using the software.
 
-## Noncommercial Purposes
+## People
 
-Any noncommercial purpose is a permitted purpose.
+Use by an individual, or by an informal group of individuals, for their own noncommercial purposes is use for a permitted purpose.  For example: a family, friends, housemates or the tenants of a building, students who set it up for themselves, or a hobby or gaming group.  This includes personal use for research, experiment, testing, personal study, private entertainment, hobby projects, amateur pursuits, or religious observance, without any anticipated commercial application.
 
-## Personal Uses
+## Organizations
 
-Personal use for research, experiment, and testing for the benefit of public knowledge, personal study, private entertainment, hobby projects, amateur pursuits, or religious observance, without any anticipated commercial application, is use for a permitted purpose.
+Except as [Official Apps](#official-apps) and [Auditing](#auditing) allow, use by, for, or on behalf of an organization is not use for a permitted purpose, whatever the organization's purpose, size, or funding, and requires a separate license from the licensor.  An **organization** is any company, partnership, business, charity, nonprofit, school, university, religious body, government, government agency, military, or other legal entity.  Anyone acting for an organization counts as that organization.
 
-## Noncommercial Organizations
+## Official Apps
 
-Use by any charitable organization, educational institution, public research organization, public safety or health organization, environmental protection organization, or government institution is use for a permitted purpose regardless of the source of funding or obligations resulting from the funding.
+Anyone may install and use the unmodified apps the licensor publishes, to connect to a service the licensor runs, on that service's terms, or to a server whose operator is permitted to run it under these terms or a separate license from the licensor.  That use is use for a permitted purpose.
+
+## Auditing
+
+Anyone may read, build, and run the software to examine or verify it, for example to check a release against the licensor's transparency log, and may publish what they find.  That use is use for a permitted purpose.  It does not cover using the software for anything else.
 
 ## Fair Use
 

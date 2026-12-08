@@ -409,7 +409,7 @@ fn a_migrated_group_still_verifies() {
     server.shutdown();
 }
 
-/// …and the widened key still has teeth: a generation bump is not a licence to
+/// …and the widened key still has teeth: a generation bump is not a license to
 /// pick an arbitrary epoch.
 #[test]
 fn a_forged_migration_fails() {

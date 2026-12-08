@@ -156,10 +156,10 @@ jobs:
       # The PINNED toolchain, matching rust-toolchain.toml and the
       # desktop-release Windows job. A gate that links on a different rustc
       # than the release does is not a gate.
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.96.0
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
         with:
           # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
-          toolchain: 1.96.0
+          toolchain: 1.97.0
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
