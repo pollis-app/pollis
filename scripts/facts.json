@@ -637,7 +637,7 @@
       "value_from": { "file": "docs/operational-continuity.md", "pattern": "Owner, publisher red or absent > (\\d+)h:" },
       "unit": "hours",
       "asserted_in": [
-        { "file": "website/continuity.html", "pattern": "treats a publisher stall longer than {value} hours as a correctness incident" }
+        { "file": "website/transparency.html", "pattern": "treats a publisher stall longer than {value} hours as a correctness incident" }
       ]
     },
 
@@ -645,7 +645,7 @@
       "value_from": { "file": "docs/operational-continuity.md", "pattern": "Owner, cannot be fixed within (\\d+) days:" },
       "unit": "days",
       "asserted_in": [
-        { "file": "website/continuity.html", "pattern": "any stall not fixed within {value} days on" }
+        { "file": "website/transparency.html", "pattern": "any stall not fixed within {value} days on" }
       ]
     },
 

@@ -537,6 +537,22 @@
             </div>
           </div>
         </div>
+
+        <div class="faq-item" id="shutdown">
+          <h3 class="faq-question"><a href="#shutdown">What happens to my messages if Pollis shuts down?</a></h3>
+          <div class="faq-answer">
+            <div class="plain">
+              <p>Your message history is stored on your own devices, encrypted, so it isn't lost with the servers. Sending and receiving would stop, and so would signing in on a new device. Without the server the app can't open your conversations (see <a href="#server-down">the question above</a>), but you can still export them.</p>
+              <p>You can export your history to a file from the app at any time: from your security settings, or from any conversation's settings. The export reads only what is on your device and doesn't need the server, so it works even when the servers are gone. If the service is ever going to close, notice will be given on this site, as the <a href="terms.html">terms</a> say.</p>
+              <p>The whole source code is public on <a href="https://github.com/pollis-app/pollis" target="_blank" rel="noopener noreferrer">GitHub</a>, so the work behind Pollis doesn't disappear with the company.</p>
+            </div>
+            <div class="dev">
+              <p>Delivery, MLS commit routing, sign-in (email OTP) and attachment uploads all go through the Delivery Service, so they stop with it. History lives in the client's local SQLCipher store, encrypted under a key sealed by the PIN, and nothing in it depends on the server to stay readable.</p>
+              <p>The export (<code>export_archive</code>, <code>pollis-core/src/commands/export.rs</code>) writes a conversation or the whole account as a JSON archive from the local store with no network call. Desktop: the Security page and each conversation's settings. Mobile: Security, and each conversation's info screen.</p>
+              <p>The source is public under the <a href="https://github.com/pollis-app/pollis/blob/main/LICENSE.md" target="_blank" rel="noopener noreferrer">Pollis License 1.0.0</a>.</p>
+            </div>
+          </div>
+        </div>
       </section>
     </div>
   </main>
@@ -574,7 +590,6 @@
           <li><a href="retention.html">Retention</a></li>
           <li><a href="subprocessors.html">Subprocessors</a></li>
           <li><a href="legal-requests.html">Legal requests</a></li>
-          <li><a href="continuity.html">Continuity</a></li>
           <li><a href="device-security.html">Lost device</a></li>
         </ul>
       </div>

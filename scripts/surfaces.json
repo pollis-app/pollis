@@ -224,7 +224,7 @@
     },
     "docs/operational-continuity": {
       "kind": "doc",
-      "about": "Operational continuity (source for website/continuity.html)",
+      "about": "Operational continuity (source for the stalled-log section of website/transparency.html and the signing keys on website/artifacts.html)",
       "source": "docs/operational-continuity.md",
       "checked_by": [
         "claims",
@@ -772,17 +772,6 @@
         "facts"
       ]
     },
-    "website/continuity": {
-      "kind": "website-page",
-      "about": "Operational continuity: what happens if the operator disappears",
-      "source": "website/continuity.html",
-      "url": "https://pollis.com/continuity.html",
-      "checked_by": [
-        "claims",
-        "facts",
-        "cli"
-      ]
-    },
     "website/device-security": {
       "kind": "website-page",
       "about": "Lost or stolen device: what to do now, and what revoking does",
@@ -935,6 +924,7 @@
       "url": "https://pollis.com/transparency.html",
       "checked_by": [
         "claims",
+        "facts",
         "cli"
       ]
     }

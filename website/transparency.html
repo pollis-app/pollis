@@ -54,6 +54,7 @@
   </script>
 
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="doc-page.css" />
 
   <style>
     .kt-main {
@@ -306,6 +307,13 @@
       line-height: 1.6;
     }
 
+    /* "If the log stops updating" (moved here from the retired /continuity, #2459)
+       uses the shared doc-page.css section and command styles. */
+    #stalled-log {
+      margin-top: 3.5rem;
+      scroll-margin-top: 5rem;
+    }
+
     .kt-note {
       font-size: 0.85rem;
       color: var(--c-text-muted);
@@ -366,6 +374,31 @@
       </form>
 
       <section class="kt-result" id="kt-result" aria-live="polite"></section>
+
+      <section class="doc-section" id="stalled-log">
+        <h2 class="doc-section-title">If the log stops updating</h2>
+        <p>
+          The transparency trees are republished daily, and the signed tree head for a given size stays
+          byte-identical forever. From outside, three situations look the same: the log is healthy and idle, the
+          publisher has stopped, or entries are being withheld. Polling the served log cannot tell them apart.
+        </p>
+        <p>The publisher's run history separates them, and anyone can read it without credentials:</p>
+        <code class="doc-cmd">gh run list --repo pollis-app/pollis --workflow=transparency-publish.yml --limit 5 --json conclusion,createdAt,url</code>
+        <p><strong>How to read a stall:</strong></p>
+        <ul>
+          <li>A stalled publisher says nothing about honesty. The supported claim is "the log is not currently
+            being published", not "Pollis is withholding entries".</li>
+          <li>A stale head with a stopped publisher is not "healthy" either.</li>
+          <li>What resolves it is to <strong>keep the heads you were served and compare them later and with
+            other people</strong>. Two signed heads that disagree are permanent proof. That is what
+            <a href="artifacts.html">pollis-verify</a> is for.</li>
+        </ul>
+        <p>
+          The operator treats a publisher stall longer than 48 hours as a correctness incident, and
+          acknowledges publicly any stall not fixed within seven days on
+          <a href="https://status.pollis.com/" target="_blank" rel="noopener noreferrer">status.pollis.com</a>.
+        </p>
+      </section>
     </div>
   </main>
 
@@ -402,7 +435,6 @@
           <li><a href="retention.html">Retention</a></li>
           <li><a href="subprocessors.html">Subprocessors</a></li>
           <li><a href="legal-requests.html">Legal requests</a></li>
-          <li><a href="continuity.html">Continuity</a></li>
           <li><a href="device-security.html">Lost device</a></li>
         </ul>
       </div>

@@ -79,7 +79,7 @@ fine; forgetting is the bug. Rules that change the decision:
   means "the next run picks it up". If the last runs failed, that is a bug to
   fix, not a deploy to defer.
 - **Public docs.** If a merged feature or fix changes something a public page
-  states (`website/*.html`: security, retention, continuity, faq, learn,
+  states (`website/*.html`: security, retention, transparency, faq, learn,
   android), reconcile the page in the same cycle, then deploy the website.
   `website-verify.yml` checks the pinned key, the cert and the ledger, but not
   prose.
