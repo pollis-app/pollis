@@ -9,3 +9,9 @@
 /bots-developers.html    /bots#build  301
 /bots-self-hosting       /bots#run    301
 /bots-self-hosting.html  /bots#run    301
+
+# /continuity was retired (#2459): what happens if Pollis stops is a FAQ answer,
+# the stalled-log advice moved to /transparency#stalled-log and the signing keys
+# to /artifacts#signing-keys.
+/continuity              /faq#shutdown  301
+/continuity.html         /faq#shutdown  301

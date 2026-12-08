@@ -551,6 +551,48 @@
         </div>
       </section>
 
+      <!-- The signing keys (moved here from the retired /continuity, #2459) -->
+      <section class="art-section" id="signing-keys">
+        <h2 class="art-section-title">The signing keys</h2>
+        <p class="art-section-lede">
+          No key below can read a message: the servers never hold plaintext or private message keys. They matter
+          because they decide which app builds, updates and log heads your devices accept. How they are held is
+          in the <a class="art-inline"
+            href="https://github.com/pollis-app/pollis/blob/main/docs/sth-signing-key-custody.md" target="_blank"
+            rel="noopener noreferrer">custody design</a>, and what happens if one is lost or leaked is in the
+          <a class="art-inline"
+            href="https://github.com/pollis-app/pollis/blob/main/docs/signing-key-compromise-runbook.md"
+            target="_blank" rel="noopener noreferrer">compromise runbook</a>.
+        </p>
+        <div class="art-card">
+          <p class="art-key-label">TRANSPARENCY LOG SIGNING KEY</p>
+          <p class="art-note">
+            Signs all three transparency trees: the pinned key above. An offline root key can name a successor,
+            which installed apps accept without an update.
+          </p>
+          <p class="art-key-label" style="margin-top: 1.25rem;">DESKTOP UPDATER KEY</p>
+          <p class="art-note">
+            Signs the auto-update manifests. Its public half is compiled into every desktop build, so an
+            installed app only accepts updates signed with it.
+          </p>
+          <p class="art-key-label" style="margin-top: 1.25rem;">APPLE AND AZURE SIGNING</p>
+          <p class="art-note">
+            macOS signing and notarization, and Windows installer signing.
+          </p>
+          <p class="art-key-label" style="margin-top: 1.25rem;">ANDROID SIDELOAD KEY</p>
+          <p class="art-note">
+            Signs the APK pollis.com offers outside Google Play. Its certificate fingerprint is pinned on
+            <a class="art-inline" href="android.html">the Android page</a>. Google holds the signing key for Play
+            installs.
+          </p>
+          <p class="art-key-label" style="margin-top: 1.25rem;">MOBILE UPDATE KEY</p>
+          <p class="art-note">
+            Signs every over-the-air JavaScript update to the mobile app. Its certificate is compiled into the
+            app, and each update is also recorded in the binaries log above.
+          </p>
+        </div>
+      </section>
+
       <!-- E. The second anchor: Sigstore / SLSA -->
       <section class="art-section">
         <h2 class="art-section-title">The second anchor: Sigstore, SLSA and the SBOM</h2>
@@ -718,7 +760,6 @@ curl -sSLO "$BASE/$ART.intoto.jsonl"</code>
           <li><a href="retention.html">Retention</a></li>
           <li><a href="subprocessors.html">Subprocessors</a></li>
           <li><a href="legal-requests.html">Legal requests</a></li>
-          <li><a href="continuity.html">Continuity</a></li>
           <li><a href="device-security.html">Lost device</a></li>
         </ul>
       </div>

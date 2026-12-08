@@ -43,7 +43,6 @@
     "website/assurance.html",
     "website/assurance.js",
     "website/bots.html",
-    "website/continuity.html",
     "website/device-security.html",
     "website/faq.html",
     "website/index.html",
@@ -16135,9 +16134,7 @@
         "heading": "3. Degradation ladder — what breaks, in what order",
         "quote": "| From its first failure | The daily transparency publish runs unattended until a run first fails (an expired token, a database"
       },
-      "also_rendered_in": [
-        "website/continuity.html"
-      ],
+      "also_rendered_in": [],
       "claim": "| From its first failure | The daily transparency publish runs unattended until a run first fails (an expired token, a database or toolchain error); nobody re-runs it, so from then on new account keys and commits stop being anchored |",
       "kind": "process",
       "anchors": [
@@ -16157,9 +16154,7 @@
         "heading": "3. Degradation ladder — what breaks, in what order",
         "quote": "GitHub disables scheduled workflows on an inactive repository."
       },
-      "also_rendered_in": [
-        "website/continuity.html"
-      ],
+      "also_rendered_in": [],
       "claim": "GitHub disables cron workflows on an inactive repository after ~60 days.",
       "kind": "process",
       "anchors": [
@@ -16222,7 +16217,7 @@
         "quote": "the publisher reuses the frozen timestamp from the published head for a given tree size unless the tree has grown"
       },
       "also_rendered_in": [
-        "website/continuity.html"
+        "website/transparency.html"
       ],
       "claim": "A Signed Tree Head for a given size is byte-stable: the publisher reuses its frozen timestamp unless the tree grows.",
       "kind": "behaviour",
@@ -16244,7 +16239,7 @@
         "quote": "The three transparency trees are republished by a daily cron"
       },
       "also_rendered_in": [
-        "website/continuity.html"
+        "website/transparency.html"
       ],
       "claim": "The three transparency trees are republished daily by transparency-publish.yml.",
       "kind": "process",
@@ -16265,7 +16260,7 @@
         "quote": "gh run list --workflow=transparency-publish.yml --limit 5"
       },
       "also_rendered_in": [
-        "website/continuity.html"
+        "website/transparency.html"
       ],
       "claim": "Anyone can read the publisher's run history with gh, without credentials from Pollis.",
       "kind": "cli",
@@ -16287,7 +16282,7 @@
         "quote": "Owner, publisher red or absent > 48h:"
       },
       "also_rendered_in": [
-        "website/continuity.html"
+        "website/transparency.html"
       ],
       "claim": "The owner re-dispatches the publisher when it is red or absent for more than 48 hours.",
       "kind": "number",
@@ -16309,7 +16304,7 @@
         "quote": "Owner, cannot be fixed within 7 days:"
       },
       "also_rendered_in": [
-        "website/continuity.html"
+        "website/transparency.html"
       ],
       "claim": "A stall not fixed within 7 days is acknowledged on status.pollis.com.",
       "kind": "number",
@@ -16331,7 +16326,7 @@
         "quote": "That is what `pollis-verify` is released for."
       },
       "also_rendered_in": [
-        "website/continuity.html"
+        "website/transparency.html"
       ],
       "claim": "pollis-verify is released so third parties can keep and compare signed heads.",
       "kind": "process",
@@ -16364,13 +16359,13 @@
       "also_rendered_in": []
     },
     {
-      "id": "site-continuity-02",
-      "doc": "website/continuity.html",
+      "id": "site-artifacts-keys-01",
+      "doc": "website/artifacts.html",
       "locator": {
-        "heading": "If the operator stops",
-        "quote": "No asset below can read a message, because the servers never hold plaintext or private message keys."
+        "heading": "The signing keys",
+        "quote": "No key below can read a message: the servers never hold plaintext or private message keys."
       },
-      "claim": "No operational asset can read a message: servers never hold plaintext or private message keys.",
+      "claim": "No signing key can read a message: servers never hold plaintext or private message keys.",
       "kind": "security",
       "anchors": [
         "src-tauri/tauri.conf.json",
@@ -16381,15 +16376,15 @@
         ".github/workflows/mobile-ota-release.yml:323"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e9",
       "also_rendered_in": []
     },
     {
-      "id": "site-continuity-04",
-      "doc": "website/continuity.html",
+      "id": "site-artifacts-keys-02",
+      "doc": "website/artifacts.html",
       "locator": {
-        "heading": "What is singly held",
-        "quote": "An offline root key can name a successor, which installed apps accept without an update"
+        "heading": "The signing keys",
+        "quote": "An offline root key can name a successor, which installed apps accept without an update."
       },
       "claim": "An offline root key can authorise a successor log signing key that installed apps accept without an update (#754).",
       "kind": "security",
@@ -16403,53 +16398,35 @@
         "docs/signing-key-compromise-runbook.md:22"
       ],
       "status": "verified",
-      "verified_sha": "fbaae5847f318425a2e87a1ed5030fb58e4e8b9f",
+      "verified_sha": "0f7f6f6e9",
       "also_rendered_in": []
     },
     {
-      "id": "site-continuity-06",
-      "doc": "website/continuity.html",
+      "id": "policy-subprocessors-pages-01",
+      "doc": "website/subprocessors.html",
       "locator": {
-        "heading": "What is singly held",
-        "quote": "DNS, website, Delivery Service, CDN"
+        "heading": "Who sees what",
+        "quote": "Hosts this website and answers DNS for Pollis's domains"
       },
-      "claim": "Cloudflare runs DNS, the website, the Delivery Service and the CDN.",
+      "claim": "Cloudflare Pages hosts pollis.com and Cloudflare answers DNS for Pollis's domains.",
       "kind": "process",
       "anchors": [
-        "pollis-delivery/wrangler.prod.jsonc"
+        ".github/workflows/website-deploy.yml",
+        "docs/deployments.md"
       ],
       "evidence": [
-        "pollis-delivery/wrangler.prod.jsonc:90"
+        "docs/deployments.md:106",
+        "docs/operational-continuity.md:27"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "0f7f6f6e9",
       "also_rendered_in": []
     },
     {
-      "id": "site-continuity-07",
-      "doc": "website/continuity.html",
+      "id": "site-transparency-stall-01",
+      "doc": "website/transparency.html",
       "locator": {
-        "heading": "What is singly held",
-        "quote": "Message plaintext is never stored there"
-      },
-      "claim": "Turso holds metadata, end-to-end encrypted message envelopes and the commit log; message plaintext is never stored there.",
-      "kind": "security",
-      "anchors": [
-        "pollis-delivery/src/messages.rs"
-      ],
-      "evidence": [
-        "pollis-delivery/src/messages.rs:1",
-        "pollis-delivery/src/messages.rs:439"
-      ],
-      "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
-      "also_rendered_in": []
-    },
-    {
-      "id": "site-continuity-11",
-      "doc": "website/continuity.html",
-      "locator": {
-        "heading": "A stalled log looks exactly like a withheld one",
+        "heading": "If the log stops updating",
         "quote": "The operator treats a publisher stall longer than 48 hours as a correctness incident"
       },
       "claim": "Publisher stalls over 48 hours are treated as correctness incidents.",
@@ -16458,11 +16435,11 @@
         "docs/operational-continuity.md"
       ],
       "evidence": [
-        "docs/operational-continuity.md:124"
+        "docs/operational-continuity.md:88"
       ],
       "fact": "transparency-publisher-stall-hours",
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "0f7f6f6e9",
       "also_rendered_in": []
     },
     {
@@ -22817,6 +22794,209 @@
       "status": "disputed",
       "note": "The page describes the relay pool's configuration (first-party nodes, four US regions, control plane us-west-2). infra/relay-hydra/variables.tf (hydra_enabled, default false) and docs/deployments.md record the pool as switched off, with no nodes running. The owner decides which the page should say.",
       "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-shutdown-01",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "What happens to my messages if Pollis shuts down?",
+        "quote": "Your message history is stored on your own devices, encrypted, so it isn't lost with the servers."
+      },
+      "claim": "Message history lives in the client's local SQLCipher store, not on the servers.",
+      "kind": "security",
+      "anchors": [
+        "pollis-core/src/db/local.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/db/local.rs:282"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e9",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-shutdown-02",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "What happens to my messages if Pollis shuts down?",
+        "quote": "The export reads only what is on your device and doesn't need the server"
+      },
+      "claim": "The history export is built from the local store with no network call.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-core/src/commands/export.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/export.rs:3",
+        "pollis-core/src/commands/export.rs:565"
+      ],
+      "status": "verified",
+      "note": "The opt-in attachment fetch after an export is a separate step; the export itself makes no request.",
+      "verified_sha": "0f7f6f6e9",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-shutdown-03",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "What happens to my messages if Pollis shuts down?",
+        "quote": "from your security settings, or from any conversation's settings."
+      },
+      "claim": "The export is offered on the security screen and in each conversation's settings, on desktop and mobile.",
+      "kind": "behaviour",
+      "anchors": [
+        "frontend/src/pages/SecurityPage.tsx",
+        "frontend/src/pages/DMSettings.tsx",
+        "frontend/src/pages/Channel.tsx",
+        "mobile/app/self/security.tsx",
+        "mobile/app/dm/info.tsx",
+        "mobile/app/conversation/info.tsx"
+      ],
+      "evidence": [
+        "frontend/src/pages/SecurityPage.tsx:726",
+        "mobile/app/self/security.tsx:399",
+        "mobile/app/dm/info.tsx:120"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e9",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-shutdown-04",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "What happens to my messages if Pollis shuts down?",
+        "quote": "If the service is ever going to close, notice will be given on this site, as the terms say."
+      },
+      "claim": "The terms promise reasonable notice on pollis.com before the service shuts down.",
+      "kind": "process",
+      "anchors": [
+        "website/terms.html"
+      ],
+      "evidence": [
+        "website/terms.html:118"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e9",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-faq-shutdown-05",
+      "doc": "website/faq.html",
+      "locator": {
+        "heading": "What happens to my messages if Pollis shuts down?",
+        "quote": "writes a conversation or the whole account as a JSON archive from the local store with no network call."
+      },
+      "claim": "export_archive writes one conversation or the account as JSON from the local DB without network access.",
+      "kind": "behaviour",
+      "anchors": [
+        "pollis-core/src/commands/export.rs"
+      ],
+      "evidence": [
+        "pollis-core/src/commands/export.rs:563"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e9",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-transparency-stall-02",
+      "doc": "website/transparency.html",
+      "locator": {
+        "heading": "If the log stops updating",
+        "quote": "acknowledges publicly any stall not fixed within seven days on"
+      },
+      "claim": "A publisher stall not fixed within 7 days is acknowledged on status.pollis.com.",
+      "kind": "number",
+      "anchors": [
+        "docs/operational-continuity.md"
+      ],
+      "evidence": [
+        "docs/operational-continuity.md:91"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e9",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-transparency-stall-03",
+      "doc": "website/transparency.html",
+      "locator": {
+        "heading": "If the log stops updating",
+        "quote": "gh run list --repo pollis-app/pollis --workflow=transparency-publish.yml --limit 5 --json conclusion,createdAt,url"
+      },
+      "claim": "Anyone can read the transparency publisher's run history with gh, without Pollis credentials.",
+      "kind": "cli",
+      "anchors": [
+        ".github/workflows/transparency-publish.yml"
+      ],
+      "evidence": [
+        ".github/workflows/transparency-publish.yml:1"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e9",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-artifacts-keys-03",
+      "doc": "website/artifacts.html",
+      "locator": {
+        "heading": "The signing keys",
+        "quote": "Its public half is compiled into every desktop build, so an installed app only accepts updates signed with it."
+      },
+      "claim": "The updater public key is pinned in the desktop build config.",
+      "kind": "security",
+      "anchors": [
+        "src-tauri/tauri.conf.json"
+      ],
+      "evidence": [
+        "src-tauri/tauri.conf.json:113"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e9",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-artifacts-keys-04",
+      "doc": "website/artifacts.html",
+      "locator": {
+        "heading": "The signing keys",
+        "quote": "Its certificate fingerprint is pinned on the Android page."
+      },
+      "claim": "The sideload APK certificate SHA-256 is pinned in the repo and shown on /android.",
+      "kind": "security",
+      "anchors": [
+        "mobile/store/android-sideload-cert.sha256",
+        "website/android.html"
+      ],
+      "evidence": [
+        "mobile/store/android-sideload-cert.sha256:1"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e9",
+      "also_rendered_in": []
+    },
+    {
+      "id": "site-artifacts-keys-05",
+      "doc": "website/artifacts.html",
+      "locator": {
+        "heading": "The signing keys",
+        "quote": "Its certificate is compiled into the app, and each update is also recorded in the binaries log above."
+      },
+      "claim": "OTA updates are code-signed against a certificate embedded in the build, and appended to the binaries log before going live.",
+      "kind": "security",
+      "anchors": [
+        "mobile/app.config.js",
+        "mobile/store/ota-signing-keys.json",
+        ".github/workflows/mobile-ota-release.yml"
+      ],
+      "evidence": [
+        "mobile/app.config.js:10",
+        ".github/workflows/mobile-ota-release.yml:450"
+      ],
+      "status": "verified",
+      "verified_sha": "0f7f6f6e9",
       "also_rendered_in": []
     }
   ]

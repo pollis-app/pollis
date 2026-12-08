@@ -122,12 +122,15 @@ stop someone moving the tag that fires it.
   - `retention.html` — the public retention and deletion policy, derived from
     `docs/metadata-retention-policy.md` (owner sign-off given 2026-08-28), including §6's answer to
     "what happens to the permanent append-only ledger when I delete my account".
-  - `continuity.html` — the public rendering of `docs/operational-continuity.md`: singly held assets,
-    degradation order, and how to read a stalled transparency log. Edit the doc first, then the page.
   - `legal-requests.html` — the transparency report (legal demands received / complied with),
     updated by hand every six months: bump the coverage dates and the report table.
   - `assurance.html` §5 publishes both security reviews (#1091/#1102, #1161) with per-finding status.
   - `doc-page.css` — the shared long-form page shell these pages use, so the layout lives once.
+  - `docs/operational-continuity.md` has no page of its own (`/continuity` was retired in #2459 and
+    redirects to the FAQ's "if Pollis shuts down" answer). Its public parts live where a visitor looks
+    for them: how to read a stalled log on `transparency.html#stalled-log`, the signing keys on
+    `artifacts.html#signing-keys`, the providers on `subprocessors.html`. The handover order stays
+    internal.
 - **`website/rebuild-ledger.json` is regenerated after every rebuild-verify run — by a bot PR.**
   `scripts/rebuild-ledger.sh` rebuilds it from the public Actions API. `rebuild-ledger.yml` (#1041) runs
   that script when `rebuild-verify.yml` completes and opens (or force-updates) a PR from the fixed

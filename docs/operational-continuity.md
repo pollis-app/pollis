@@ -1,7 +1,9 @@
 # Operational Continuity
 
-**Status:** Live, and published at pollis.com/continuity (`website/continuity.html`, derived from this
-document; edit here first). Pollis is operated by Pollis Inc.
+**Status:** Live. Internal; it has no website page of its own (pollis.com/continuity was retired in
+#2459). Its public parts are rendered elsewhere, so edit here first and then the page: §4 (a stalled
+log) on `website/transparency.html#stalled-log`, the signing keys on `website/artifacts.html#signing-keys`,
+the service providers on `website/subprocessors.html`. Pollis is operated by Pollis Inc.
 **Audience:** the operator; anyone taking the service over; and a security researcher or auditor
 reading the transparency log.
 **Scope:** the accounts and keys the service depends on, what each one does, what happens in what
