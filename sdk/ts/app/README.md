@@ -29,14 +29,15 @@ Each call needs the manifest field shown, and the admin's approval of it; otherw
 | `ctx.post(channel, text)` | `"post"` |
 | `ctx.react(message, emoji)` | `"react"` |
 | `ctx.editOwn(message, text)` · `ctx.deleteOwn(message)` | `"edit_own"` · `"delete_own"` |
-| `ctx.forward(channel, text, origin)` | `"post"` |
-| `ctx.editForwarded(channel, sourceMessageId, text)` · `ctx.deleteForwarded(channel, sourceMessageId)` | `"edit_own"` · `"delete_own"` |
+| `ctx.forward(channel, text, origin, files?)` | `"post"` |
+| `ctx.editForwarded(channel, sourceMessageId, text, keep?)` · `ctx.deleteForwarded(channel, sourceMessageId)` | `"edit_own"` · `"delete_own"` |
+| `ctx.fetchFile(url, { name, mimeType? })` · `ctx.stageFile(name, mimeType, bytes)` | `"post"` (and the host in `egress`) |
 | `ctx.messages({ channel?, since?, until?, limit? })` | `read.channels` |
 | `ctx.state.get/getText/getJSON/set/setJSON/delete(key)` | `state.quota` above 0 |
 | `ctx.fetch(url, init)` | the host in `egress` |
 | `ctx.log.*`, `ctx.now()` | nothing |
 
-**Forwarding** (new in 0.2). An App that brings in messages from another platform (Discord today) posts them with `ctx.forward`, naming who wrote each one there as an `Origin`; members see that author, marked with the platform and "via" the bot. `ctx.editForwarded` and `ctx.deleteForwarded` find a forwarded message by its id on that platform (`origin.messageId`), so the App never has to remember Pollis ids.
+**Forwarding** (new in 0.2). An App that brings in messages from another platform (Discord today) posts them with `ctx.forward`, naming who wrote each one there as an `Origin`; members see that author, marked with the platform and "via" the bot. `ctx.editForwarded` and `ctx.deleteForwarded` find a forwarded message by its id on that platform (`origin.messageId`), so the App never has to remember Pollis ids. A forward can carry its files: `ctx.fetchFile` downloads one from a host in `egress` into the runtime (never your App's memory), and `ctx.forward(channel, text, origin, files)` attaches them, uploaded as a member's files are, within a member's limits (`MAX_FILE_BYTES`, 104 MiB; 416 MiB a message). A refused file (too large, failed download) is yours to keep as a line of text.
 
 ```ts
 await ctx.forward(channelId, text, {

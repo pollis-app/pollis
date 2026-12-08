@@ -234,8 +234,9 @@ Every call returns a promise. A call your manifest (or the admin) does not allow
 | `ctx.react(message, emoji)` | React to a message | `"react"` |
 | `ctx.editOwn(message, text)` | Edit a message your bot sent | `"edit_own"` |
 | `ctx.deleteOwn(message)` | Delete a message your bot sent | `"delete_own"` |
-| `ctx.forward(channel, text, origin)` | Post a message written on another platform, shown as its author's (see below) | `"post"` |
-| `ctx.editForwarded(channel, sourceMessageId, text)` · `ctx.deleteForwarded(channel, sourceMessageId)` | Edit or delete what your bot forwarded, found by the source's message id | `"edit_own"` · `"delete_own"` |
+| `ctx.forward(channel, text, origin, files?)` | Post a message written on another platform, shown as its author's, with its files (see below) | `"post"` |
+| `ctx.editForwarded(channel, sourceMessageId, text, keep?)` · `ctx.deleteForwarded(channel, sourceMessageId)` | Edit or delete what your bot forwarded, found by the source's message id | `"edit_own"` · `"delete_own"` |
+| `ctx.fetchFile(url, { name, mimeType? })` · `ctx.stageFile(name, mimeType, bytes)` | Download (or hand over) a file for `ctx.forward` | `"post"` (and the host in `egress`) |
 | `ctx.messages({ channel?, since?, until?, limit? })` | Messages from granted channels, at most `read.history` days old (see below) | `read.channels` |
 | `ctx.state.get/getText/getJSON(key)` | Read your App's saved state | `state.quota` above 0 |
 | `ctx.state.set/setJSON(key, value)`, `ctx.state.delete(key)` | Change it | `state.quota` above 0 |
@@ -284,7 +285,22 @@ await ctx.forward(channelId, msg.content, {
 });
 ```
 
-In tests, `result.forwards` lists them, and `result.actions` has `forward`, `editForwarded` and `deleteForwarded` entries. The Rust SDK has the same calls (`ctx.forward`, `ctx.edit_forwarded`, `ctx.delete_forwarded`, `pollis_app::Origin`, and `result.forwards` in tests). They need `@pollis-inc/app` 0.2 or `pollis-app` 0.2 or later. The rules on each field are in the [App reference](app-reference.md#post-forwardedchannel-text-origin--edit-forwardedchannel-source-message-id-text--delete-forwardedchannel-source-message-id).
+**Files.** A forwarded message can carry its files. `ctx.fetchFile` downloads one from a host in `egress` and keeps it in the runtime (your App's memory never holds it); pass the handles to `ctx.forward`. The files are uploaded the way a member's are, encrypted and stored once however many messages carry them. The limits are a member's: 104 MiB a file, 416 MiB a message. When a file is refused (too large, a failed download, the job's file budget spent), forward a line naming it instead:
+
+```ts
+const files = [];
+const lines = [];
+for (const a of msg.attachments) {
+  try {
+    files.push(await ctx.fetchFile(a.url, { name: a.filename, mimeType: a.content_type }));
+  } catch (e) {
+    lines.push(`Attachment: ${a.filename}`);
+  }
+}
+await ctx.forward(channelId, [msg.content, ...lines].filter(Boolean).join("\n"), origin, files);
+```
+
+`ctx.editForwarded` keeps the message's files; pass `keep` (`{ name, size }[]`) to keep only those. In tests, `result.forwards` lists them (each with its `files`: name, type, size and SHA-256), answered from your `http` fixtures, and `result.actions` has `forward`, `editForwarded` and `deleteForwarded` entries. The Rust SDK has the same calls (`ctx.forward`, `ctx.edit_forwarded`, `ctx.delete_forwarded`, `pollis_app::Origin`, and `result.forwards` in tests). They need `@pollis-inc/app` 0.2 or `pollis-app` 0.2 or later. The rules on each field are in the [App reference](app-reference.md#post-forwardedchannel-text-origin--edit-forwardedchannel-source-message-id-text--delete-forwardedchannel-source-message-id).
 
 **Handling a refusal** is ordinary error handling:
 
@@ -541,6 +557,8 @@ pollis_app::app! {
 | `await ctx.deleteOwn(message)` | `ctx.delete_own(&message)?` |
 | `await ctx.forward(channelId, text, origin)` | `ctx.forward(&channel_id, text, &origin)?` |
 | `await ctx.editForwarded(channelId, sourceId, text)`, `deleteForwarded(channelId, sourceId)` | `ctx.edit_forwarded(&channel_id, source_id, text)?`, `delete_forwarded` |
+| `await ctx.fetchFile(url, { name, mimeType })`, `ctx.stageFile(name, type, bytes)` | `ctx.fetch_file(url, name, mime_type, headers)?`, `ctx.stage_file(name, mime_type, &bytes)?` |
+| `await ctx.forward(channelId, text, origin, files)`, `ctx.editForwarded(.., keep)` | `ctx.forward_with_files(&channel_id, text, &origin, &files)?`, `ctx.edit_forwarded_keeping(.., &keep)?` |
 | `await ctx.messages({ limit: 10 })` | `ctx.messages(MessageQuery { limit: Some(10), ..Default::default() })?` |
 | `await ctx.state.getJSON<number>("n")` | `ctx.state.get_json::<u64>("n")?` (an `Option`) |
 | `await ctx.state.setJSON("n", 1)` | `ctx.state.set_json("n", &1)?` |

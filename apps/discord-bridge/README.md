@@ -9,7 +9,8 @@ How it works:
 - **Forwarding.** Once a minute (`schedules: pull`, every 60 s) it asks the relay for Discord messages after its cursor, one cursor per Discord channel, and posts each one with `ctx.forward`. That carries the Discord author, so members see it as an **unclaimed** Discord author (Discord badge, "via" the bot). Backfill and live forwarding are the same walk: a backfill simply starts the cursor further back.
 - Edits and deletes on Discord arrive as events and become `ctx.editForwarded` / `ctx.deleteForwarded` on the bot's own forwarded messages.
 - At most 24 messages and 30 actions per run: about 34,000 messages a day, so a large backfill takes a while. Live messages wait behind it.
-- **What is not forwarded:** attachments become a line with the file name and size (Discord's links expire, and Apps cannot upload files yet). Reactions and replies never go back to Discord.
+- **Files** (#2462): each attachment is downloaded from Discord's CDN (`cdn.discordapp.com`, in `egress`) while its signed link is valid, with `ctx.fetchFile`, and attached to the forwarded message, uploaded as a member's file is. A file over a member's upload limit (104 MiB), or one whose download fails, stays a line with its name and size. A run copies at most 30 files and 416 MiB; a message past that waits for the next run. An edit on Discord that removes a file removes it here (`ctx.editForwarded` with `keep`).
+- **What is not forwarded:** reactions and replies never go back to Discord.
 - Backfilled messages are ordinary group messages posted by the bot. Like any Pollis message, people who join the group later don't see them unless someone copies history to them.
 
 Commands: `/discord status` (what is forwarded), `/discord unlink` (stop; the bot leaves the Discord server).
