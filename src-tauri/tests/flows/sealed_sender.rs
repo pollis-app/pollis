@@ -131,6 +131,9 @@ async fn every_send_is_sealed_attributed_and_membership_gated() {
     // #2478: an edit is stored sealed too, and still lands, attributed to its
     // author by the MLS credential.
     alice.edit_message(&channel_id, &msg_id, "sealed hello, edited").await;
+    // A fresh connection: the one above still holds an unfinished read, so
+    // it sees the table as it was then.
+    let conn = remote.conn().await.expect("remote conn");
     let (sealed, envelope_sender) = {
         let mut rows = conn
             .query(
