@@ -1527,6 +1527,8 @@ mod tests {
     fn the_local_database_file_is_encrypted_at_rest() {
         const USER: &str = "encrypted-at-rest";
         const MARKER: &str = "TOP-SECRET-PLAINTEXT-MARKER-4f2a91";
+        // Before the open: run alone (one process per test), nothing else has set the data dir yet.
+        scratch_data_dir();
 
         {
             let db = LocalDb::open_for_user(USER, TEST_KEY).expect("open");
@@ -2711,6 +2713,8 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
 
         const USER: &str = "owner-only-db";
+        // Before the open: run alone (one process per test), nothing else has set the data dir yet.
+        scratch_data_dir();
         let db = LocalDb::open_for_user(USER, TEST_KEY).expect("open");
         db.conn()
             .execute(

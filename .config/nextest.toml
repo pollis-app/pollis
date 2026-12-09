@@ -1,0 +1,27 @@
+# cargo-nextest, the Rust test runner (#2511). `cargo nextest run` runs every
+# test in its own process, in parallel across all test binaries, where
+# `cargo test` runs the binaries one after another. Install it with
+# `cargo install cargo-nextest --locked` (or `brew install cargo-nextest`).
+#
+# Two things it does not do, so they stay on `cargo test`:
+# - Doctests. Run `cargo test --doc -p <crate>` beside it; pollis-api's
+#   `compile_fail` doctests are its wire-contract guarantee.
+# - The flows marathon soak (`--ignored ... model_marathon_convergence`), a
+#   single long test with nothing to parallelise.
+#
+# One process per test means process-wide state (a `OnceCell`, `set_data_dir`)
+# starts empty in every test. A test that only passed because another test in
+# the same binary had already set something up fails here: fix the test.
+
+[profile.default]
+# Never retry. A test that passes on its second try has a bug worth seeing, and
+# a retry would report it green.
+retries = 0
+# Report (never kill) a test still running after a minute; the slowest flows
+# tests take two.
+slow-timeout = { period = "60s" }
+
+# CI: run everything and report every failure, the way the workflows' separate
+# `if: !cancelled()` steps already do.
+[profile.ci]
+fail-fast = false
