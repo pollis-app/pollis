@@ -115,7 +115,9 @@
     "discord_claim_begin": "Claiming forwarded Discord messages (#2465) needs a browser sign-in with Discord and shows members' names on forwarded messages; the terminal client draws no forwarded-message attribution and opens no browser.",
     "discord_claim_cancel": "Claiming forwarded Discord messages (#2465) needs a browser sign-in with Discord and shows members' names on forwarded messages; the terminal client draws no forwarded-message attribution and opens no browser.",
     "discord_claims": "Claiming forwarded Discord messages (#2465) needs a browser sign-in with Discord and shows members' names on forwarded messages; the terminal client draws no forwarded-message attribution and opens no browser.",
-    "discord_claim_withdraw": "Claiming forwarded Discord messages (#2465) needs a browser sign-in with Discord and shows members' names on forwarded messages; the terminal client draws no forwarded-message attribution and opens no browser."
+    "discord_claim_withdraw": "Claiming forwarded Discord messages (#2465) needs a browser sign-in with Discord and shows members' names on forwarded messages; the terminal client draws no forwarded-message attribution and opens no browser.",
+    "refresh_verifications": "Pulls the verification decisions the user's other devices made (#2482) into the safety-number surface; the terminal client has no safety-number surface yet (get_safety_number / list_peer_verifications / set_contact_verified are known debt below), and the call belongs with it when it lands.",
+    "self_audit_account_key": "The account-key self-audit (#2476) is a line on the desktop and mobile Security pages; the terminal client has no Security page (see verify_own_build), and a terminal user can check their key with pollis-verify account (docs/verify-transparency-log.md)."
   },
   "patterns": [
     {
@@ -221,7 +223,6 @@
       "save_preferences",
       "search_group_by_slug",
       "search_messages",
-      "self_audit_account_key",
       "send_vault_message",
       "set_contact_verified",
       "set_member_role",
