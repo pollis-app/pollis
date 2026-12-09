@@ -13,7 +13,7 @@ export interface JoinLinkInfo {
   cert_pinned: boolean;
 }
 
-export interface ReceivedJoinLink {
+interface ReceivedJoinLink {
   link: string;
   info: JoinLinkInfo;
 }
