@@ -130,7 +130,7 @@ win wherever the wall time is many binaries or tests that wait:
 `-p pollis-delivery` (~90 binaries) and the flows harness, whose tests share a
 per-process world and are `#[serial]` under `cargo test`, but under nextest each
 gets its own world and they run side by side. Measured on an 18-core Mac, median
-of 3: pollis-delivery 116 s → 27 s, flows 782 s → 199 s.
+of 3: pollis-delivery 116 s → 27 s, flows 762 s → 279 s; on CI's Linux runners pollis-delivery went from ~2 min to ~1 min.
 
 What to know:
 
