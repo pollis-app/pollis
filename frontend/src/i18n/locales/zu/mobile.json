@@ -703,7 +703,9 @@
       "codeMismatch": "Leyo khodi ayifani. Yihlole emshinini we-bot bese uyithayipha futhi.",
       "capReached": "Leli qembu selinama-bot amaningi ngangokusemandleni alo. Susa elilodwa kuqala.",
       "failed": "Ayikwazanga ukwengeza i-bot.",
-      "hostFailed": "Ayikwazanga ukwengeza umshini."
+      "hostFailed": "Ayikwazanga ukwengeza umshini.",
+      "needsApp": "Lolo hlelo lwe-bot ludala kakhulu ukuthi lusho ukuthi iyiphi i-App olusebenzisayo. Lubuyekeze, bese uluqhuba futhi ukuze uthole ikhodi entsha.",
+      "notApproved": "I-bot yengeziwe, kodwa i-App yayo ayivunywanga. Yivume ekhasini le-bot."
     },
     "notFound": "Le bot ayisekho.",
     "hostsSection": "Imishini",
@@ -812,7 +814,12 @@
       },
       "runningAuto": "Isebenzisa inguqulo {{version}}, ibuyekezwe ngokuzenzakalela emthonjeni ovunyiwe",
       "runningHashLabel": "I-hash ye-App esebenzayo"
-    }
+    },
+    "stepRunApp": "Qhuba i-App ye-bot emshinini ozoyibamba",
+    "stepRunAppHint": "Yichofoze kabili, noma uyiqhube ku-terminal. Okokuqala uma isebenza, iphrinta ikhodi yokubhangqa.",
+    "continue": "Qhubeka",
+    "checkingCode": "Ihlola ikhodi…",
+    "otherCode": "Sebenzisa enye ikhodi"
   },
   "share": {
     "title": "Thumela ku",

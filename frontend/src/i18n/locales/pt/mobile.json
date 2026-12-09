@@ -703,7 +703,9 @@
       "codeMismatch": "Esse código não corresponde. Verifique-o na máquina do bot e escreva-o novamente.",
       "capReached": "Este grupo já tem o máximo de bots que pode ter. Elimine um primeiro.",
       "failed": "Não foi possível adicionar o bot.",
-      "hostFailed": "Não foi possível adicionar o anfitrião."
+      "hostFailed": "Não foi possível adicionar o anfitrião.",
+      "needsApp": "Esse programa do bot é demasiado antigo para indicar que App executa. Atualize-o e volte a executá-lo para obter um código novo.",
+      "notApproved": "O bot foi adicionado, mas a sua App não foi aprovada. Aprove-a na página do bot."
     },
     "notFound": "Este bot já não existe.",
     "hostsSection": "Anfitriões",
@@ -812,7 +814,12 @@
       },
       "runningAuto": "Executa a versão {{version}}, atualizada automaticamente a partir da origem aprovada",
       "runningHashLabel": "Hash da App em execução"
-    }
+    },
+    "stepRunApp": "Execute a App do bot na máquina que vai ser a sua anfitriã",
+    "stepRunAppHint": "Faça duplo clique nela ou execute-a num terminal. Na primeira execução, mostra um código de emparelhamento.",
+    "continue": "Continuar",
+    "checkingCode": "A verificar o código…",
+    "otherCode": "Usar outro código"
   },
   "share": {
     "title": "Enviar para",

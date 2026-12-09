@@ -703,7 +703,9 @@
       "codeMismatch": "Ese código no coincide. Compruébalo en la máquina del bot y vuelve a escribirlo.",
       "capReached": "Este grupo ya tiene tantos bots como admite. Elimina uno primero.",
       "failed": "No se pudo añadir el bot.",
-      "hostFailed": "No se pudo añadir el equipo."
+      "hostFailed": "No se pudo añadir el equipo.",
+      "needsApp": "Ese programa del bot es demasiado antiguo para indicar qué App ejecuta. Actualízalo y vuelve a ejecutarlo para obtener un código nuevo.",
+      "notApproved": "El bot se añadió, pero su App no se aprobó. Apruébala en la página del bot."
     },
     "notFound": "Este bot ya no existe.",
     "hostsSection": "Equipos",
@@ -812,7 +814,12 @@
       },
       "runningAuto": "Ejecuta la versión {{version}}, actualizada automáticamente desde el origen aprobado",
       "runningHashLabel": "Hash de la App en ejecución"
-    }
+    },
+    "stepRunApp": "Ejecuta la App del bot en el equipo que lo alojará",
+    "stepRunAppHint": "Haz doble clic en ella o ejecútala en un terminal. La primera vez que se ejecuta, muestra un código de emparejamiento.",
+    "continue": "Continuar",
+    "checkingCode": "Comprobando el código…",
+    "otherCode": "Usar otro código"
   },
   "share": {
     "title": "Enviar a",

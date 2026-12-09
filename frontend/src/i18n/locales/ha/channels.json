@@ -258,7 +258,13 @@
       "nameLabel": "Sunan bot",
       "submit": "Ƙara bot",
       "submitting": "Ana ƙarawa…",
-      "failed": "Ba a iya ƙara bot ɗin ba."
+      "failed": "Ba a iya ƙara bot ɗin ba.",
+      "continue": "Ci gaba",
+      "checking": "Ana dubawa…",
+      "back": "Yi amfani da wata lamba",
+      "reviewHeading": "Wannan bot zai gudanar da {{app}}",
+      "reviewIntro": "Ƙara bot ɗin yana amincewa da {{app}} tare da abin da kuka bari a kunne a ƙasa. Duk abin da ya nema daga baya zai sake buƙatar amincewarku.",
+      "developerNote": "Wannan ginin gwaji ne daga mai haɓakawa da ke gudanar da pollis app dev. Ƙara shi yana barin bot ɗin ya gudanar da duk ginin da aka sa hannu da maɓallinsa {{key}} wanda bai nemi fiye da abin da kuka ba da izini a nan ba. Ƙara shi a rukunin gwaji kaɗai."
     },
     "addHost": {
       "pageTitle": "Ƙara kwamfuta — {{bot}}",
@@ -283,7 +289,20 @@
       "revokeFailed": "Ba a iya janye izinin kwamfutar ba.",
       "deleteHeading": "Goge wannan bot",
       "deleteDescription": "Zai bar rukunin kuma ya daina aiki a kan kowace kwamfuta.",
-      "delete": "Goge bot"
+      "delete": "Goge bot",
+      "unnamedHost": "Kwamfuta marar suna",
+      "hostMeta": "{{platform}} · {{seen}}",
+      "hostAdded": "An ƙara {{date}}",
+      "platforms": {
+        "linux": "Linux",
+        "macos": "macOS",
+        "windows": "Windows",
+        "freebsd": "FreeBSD",
+        "openbsd": "OpenBSD",
+        "netbsd": "NetBSD",
+        "android": "Android",
+        "ios": "iOS"
+      }
     },
     "delete": {
       "pageTitle": "Goge bot",
@@ -296,7 +315,9 @@
     "errors": {
       "codeMismatch": "Wannan lambar ba ta dace ba. Sake karanta ta daga kwamfutar bot ɗin sannan a rubuta ta.",
       "capReached": "Wannan rukuni ya riga ya kai iyakar bot da zai iya samu. Goge ɗaya don ƙara wani.",
-      "requestExpired": "Wannan lambar ta ƙare. Sake gudanar da umarnin don samun sabuwa."
+      "requestExpired": "Wannan lambar ta ƙare. Sake gudanar da umarnin don samun sabuwa.",
+      "needsApp": "Shirin bot ɗin ya tsufa sosai don faɗin wace App yake gudanarwa. Sabunta shi, sannan sake gudanar da shi don samun sabuwar lamba.",
+      "appNotApproved": "An ƙara bot ɗin, amma amincewa da App ɗinsa bai kammala ba. Amince da shi a shafin bot ɗin."
     },
     "app": {
       "loadFailed": "An kasa loda App ɗin wannan bot.",
@@ -389,7 +410,13 @@
         "approveUpdate": "Amince da sabuntawa",
         "approving": "Ana amincewa…",
         "autoUpdate": "Amince kai tsaye a gaba",
-        "autoUpdateHint": "Bot ɗin yana gudanar da sabuwar siga daga tushe ɗaya da kansa idan ba ta nemi ƙari ba, ba tare da mai gudanarwa ba. Duk abin da ya nemi ƙari yana jiran amincewa har yanzu."
+        "autoUpdateHint": "Bot ɗin yana gudanar da sabuwar siga daga tushe ɗaya da kansa idan ba ta nemi ƙari ba, ba tare da mai gudanarwa ba. Duk abin da ya nemi ƙari yana jiran amincewa har yanzu.",
+        "approveHeading": "Amince {{app}} ya yi aiki a matsayin wannan bot",
+        "approveLead": "Babu abin da zai yi aiki har sai mai gudanarwa ya amince da shi.",
+        "updateTitle": "Amince da sabuntawar {{app}} {{version}}",
+        "updateIntro": "Kwamfutocin wannan bot suna da sabuwar sigar {{app}}. Za ta yi aiki da zarar mai gudanarwa ya amince, don haka a duba abin da ya canza da farko.",
+        "developerLabel": "Gudanar da ginin gwaji na mai haɓakawa",
+        "developerHint": "Wannan buƙata ta fito ne daga mai haɓakawa da ke gwada App ɗinsa da pollis app dev. Idan an kunna wannan, bot ɗin zai gudanar da duk ginin da aka sa hannu da maɓallinsa {{key}} wanda bai nemi fiye da abin da kuka ba da izini a nan ba, ba tare da sake tambayarku ba. Yi amfani da shi a rukunin gwaji kaɗai."
       },
       "edit": {
         "save": "Ajiye damar shiga",
@@ -398,13 +425,53 @@
       "errors": {
         "stale": "Wani mai gudanarwa ya amince da wannan bot yanzu. Sake duba kafin ka amince.",
         "changed": "App ta canza tun da aka buɗe wannan shafi. Sake duba kafin ka amince.",
-        "failed": "An kasa ajiye amincewar."
+        "failed": "An kasa ajiye amincewar.",
+        "notAvailable": "Pollis ta toshe wannan App, don haka ba za a iya ƙara ta ko a amince da ita ba."
       },
       "commandKinds": {
         "command": "umarnin da ake wallafawa a tasha",
         "request": "buƙata ta sirri"
       },
-      "runningAutoUpdated": "Yana gudanar da siga {{version}}, an sabunta ta kai tsaye daga tushen da aka amince"
+      "runningAutoUpdated": "Yana gudanar da siga {{version}}, an sabunta ta kai tsaye daga tushen da aka amince",
+      "trustNote": "Wasu mutane ne ke yin App, ba Pollis ba. Pollis ba ta duba su kuma ba ta da alhakin abin da App ke yi wa rukuninku ko kwamfutar da take aiki a kai. Bot mamba ne na rukuni, don haka duk wanda ke gudanar da shi zai iya karanta saƙonnin rukunin. Ƙara App daga mutanen da kuka amince da su kaɗai.",
+      "appHeading": "App",
+      "runsLead": "Wannan bot yana gudanar da {{app}}.",
+      "downloadedFrom": "An sauke daga",
+      "access": {
+        "heading": "Abin da zai iya yi",
+        "editHint": "Cire duk abin da ba ya buƙata. Ba zai taɓa samun fiye da abin da App ɗinsa ke nema ba.",
+        "reads": "Yana karanta saƙonni a",
+        "readsNothing": "Babu tashoshi",
+        "noChannels": "Wannan rukuni ba shi da tashar da yake nema.",
+        "history": "Kwanakin tsofaffin saƙonni da zai iya karantawa (0 zuwa {{max}})",
+        "historyNone": "Sababbin saƙonni kaɗai",
+        "historyDays_one": "Sababbin saƙonni, da tsofaffi daga ranar {{count}} da ta wuce",
+        "historyDays_other": "Sababbin saƙonni, da tsofaffi daga kwanaki {{count}} da suka wuce",
+        "edited": "Har da saƙonnin da aka gyara",
+        "wakes": "Yana farkawa a kan",
+        "can": "Zai iya",
+        "canNothing": "Babu komai: ba zai iya wallafa ko canza komai ba",
+        "contacts": "Zai iya tuntuɓa",
+        "internet": "Intanet",
+        "storage": "Ma'aji",
+        "keeps": "Yana ajiye har zuwa {{size}} na bayanansa"
+      },
+      "triggerLines": {
+        "messages": "Sababbin saƙonni",
+        "mentions": "Ambaton bot ɗin",
+        "commands": "Umarnin slash ɗinsa",
+        "schedule": "Jadawali",
+        "requests": "Buƙatun sirri da aka aika masa",
+        "webhook": "Kiran webhook"
+      },
+      "actionLines": {
+        "post": "Wallafa saƙonni",
+        "reply": "Ba da amsa ga saƙonni",
+        "react": "Nuna martani ga saƙonni",
+        "edit_own": "Gyara saƙonninsa",
+        "delete_own": "Goge saƙonninsa",
+        "transfer_history": "Miƙa tarihin saƙonni"
+      }
     }
   },
   "categories": {

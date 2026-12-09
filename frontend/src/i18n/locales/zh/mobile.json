@@ -682,7 +682,9 @@
       "codeMismatch": "配对码不匹配。请在机器人所在的机器上核对后重新输入。",
       "capReached": "本群组的机器人数量已达上限。请先删除一个。",
       "failed": "无法添加机器人。",
-      "hostFailed": "无法添加主机。"
+      "hostFailed": "无法添加主机。",
+      "needsApp": "该机器人程序版本过旧，无法说明它运行哪个应用。请更新它，然后重新运行以获取新的配对码。",
+      "notApproved": "机器人已添加，但其应用未获批准。请在机器人页面上批准。"
     },
     "notFound": "此机器人已不存在。",
     "hostsSection": "主机",
@@ -790,7 +792,12 @@
       },
       "runningAuto": "正在运行版本 {{version}}，已从批准的来源自动更新",
       "runningHashLabel": "正在运行的应用哈希"
-    }
+    },
+    "stepRunApp": "在将作为机器人主机的机器上运行机器人的应用",
+    "stepRunAppHint": "双击它，或在终端中运行。首次运行时，它会显示配对码。",
+    "continue": "继续",
+    "checkingCode": "正在检查配对码…",
+    "otherCode": "使用其他配对码"
   },
   "share": {
     "title": "发送到",
