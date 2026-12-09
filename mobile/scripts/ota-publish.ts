@@ -760,7 +760,7 @@ function cmdAttest(opts: Record<string, string>): void {
 function cmdLogAppend(opts: Record<string, string>): void {
   const r2 = r2From(opts);
   const records = JSON.parse(readFileSync(resolve(need(opts, "records")), "utf8")) as BinaryRecord[];
-  // Optimistic concurrency: desktop releases append to the same object.
+  // Optimistic concurrency: desktop releases and the sideload APK (mobile-apk-release.yml) append to the same object.
   for (let attempt = 1; attempt <= 5; attempt++) {
     const tmp = join(mkdtempSync(join(tmpdir(), "ota-")), "acc.json");
     const got = spawnSync(
@@ -780,9 +780,14 @@ function cmdLogAppend(opts: Record<string, string>): void {
     } else {
       fail(`reading the accumulator failed: ${got.stderr.trim()}`);
     }
-    const merged = mergeRecords(accumulator, records);
+    let merged: BinaryRecord[] | null;
+    try {
+      merged = mergeRecords(accumulator, records);
+    } catch (e) {
+      fail((e as Error).message);
+    }
     if (merged === null) {
-      console.log(`${records[0].release_tag} already in the accumulator — nothing to append`);
+      console.log(`${records[0].release_tag} already in the accumulator with these exact leaves — nothing to append`);
       return;
     }
     const body = writeTemp(JSON.stringify(merged));

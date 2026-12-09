@@ -965,6 +965,15 @@ install and crash loading the core.
   `assets/app.config` embeds `extra.installChannel: "sideload"` (#1443 — Account →
   App → Update then opens this page, not Play). After
   upload it re-downloads both CDN URLs and `latest.json` and compares hashes.
+- **Transparency log (#2470).** Before the APKs reach the CDN the publish job
+  appends their binaries-tree leaves (tag `mobile-v<version>`, per ABI a `payload`
+  leaf over the APK minus its APK Signing Block and a `signed` leaf over the file;
+  `scripts/apk/lib.ts`, `scripts/apk-attest.ts`, appended by `ota-publish.ts
+  log-append`), with SLSA provenance beside each APK, then dispatches the log
+  publish. The build job computes the leaves, so a dry run shows them. Re-run a
+  failed publish with `gh run rerun <id> --failed` (a fresh run rebuilds, and
+  bytes that differ from the logged leaves are refused). Store builds are not
+  logged (Apple and Google re-sign; `docs/transparency.md`).
 - **No native auto-update.** Nothing in the app checks for a newer APK; users
   come back to the page for native changes. JS-only changes reach sideloaded
   installs over the air like any other prod build (the workflow builds with

@@ -109,8 +109,12 @@ one APK per ABI (`POLLIS_ABI_SPLITS=true` → `mobile/plugins/withAbiSplits.js`;
 a universal APK is >2x the size), signs each with the dedicated **sideload** key (`POLLIS_RELEASE_KEY=sideload` selects it in
 `mobile/plugins/withReleaseSigning.js`; it has no debug fallback), and refuses to
 publish unless the signing cert matches `mobile/store/android-sideload-cert.sha256`
-and the Hermes bundle names `api.pollis.com` and not api-dev. Ships to
-`cdn.pollis.com/releases/android/` + a GitHub Release. Store builds (iOS →
+and the Hermes bundle names `api.pollis.com` and not api-dev. Before the APKs go
+live it appends their binaries-tree leaves (#2470: per ABI a `payload` leaf over
+the APK minus its signing block and a `signed` leaf over the shipped file, tag
+`mobile-v<version>`; `mobile/scripts/apk/lib.ts`), the way OTA updates are logged.
+Ships to `cdn.pollis.com/releases/android/` + a GitHub Release. Store builds are
+not logged: Apple and Google re-sign (Play also regenerates) what phones run. Store builds (iOS →
 TestFlight; Android → Play internal + closed `alpha`, with the Play upload key)
 are built and uploaded by hand on a workstation. See `docs/deployments.md` and
 `mobile/CLAUDE.md`.

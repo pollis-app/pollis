@@ -351,6 +351,36 @@ the same for everyone, and every group is one tag). What it does not prevent: th
 update server withholding an update from someone — that is availability, and the
 app's code-signing check, not the log, is what stops a forged one.
 
+### The Android sideload APK in the binaries tree (#2470)
+
+`mobile-apk-release.yml` logs every APK it publishes (from 1.0.47), appending the
+leaves **before** the APKs reach the CDN and then dispatching the publish, the
+same order as OTA updates. Each APK is two leaves, the desktop installers' shape:
+
+| field | value |
+|---|---|
+| `release_tag` | `mobile-v<version>` |
+| `platform` | `android` |
+| `arch` | the ABI: `arm64-v8a`, `armeabi-v7a` or `x86_64` |
+| `bundle` | `apk` |
+| `artifact_name` | `pollis-v<version>-android-<abi>.apk`, as published at `cdn.pollis.com/releases/android/v<version>/` |
+| `layer` | `payload`: the APK with its APK Signing Block removed and the end-of-central-directory offset pointed back at the central directory, i.e. the exact zip the signer was given (`apkPayload` in `mobile/scripts/apk/lib.ts`; anyone holding the APK can recompute it, and an unsigned rebuild can be compared with it). Then `signed`: the shipped file, `payload_sha256` binding it to the payload leaf |
+| `toolchain` | the build job's recipe (`write_toolchain_manifest`) |
+| `provenance_uri` | `cdn.pollis.com/releases/android/v<version>/<artifact_name>.intoto.jsonl` (SLSA, keyless) |
+
+The `signed` leaf's `artifact_sha256` is what `sha256sum` of a downloaded APK
+gives, and what the installed app reads back from its own APK. A JAR (v1) signed
+APK is refused: its signature files would sit inside the payload.
+
+App Store and Google Play builds are not logged. Apple re-signs and encrypts
+what the App Store delivers, and Google Play generates and signs the APKs it
+delivers from the uploaded bundle, so nothing hashed at release time is the file
+a phone runs. Android's code transparency (a developer-signed list of DEX and
+native-library hashes that survives Play's re-signing) leaves out the app's JS
+bundle and resources, where most of the app's code lives, and iOS code-directory
+hashes cannot be read on an unmodified iPhone; neither would let a user check
+the app they run. The OTA JS, which every install runs once it updates, is logged.
+
 ## The static read API
 
 Every artifact is fixed once written: the STH for `tree_size = N` never changes, and

@@ -406,8 +406,8 @@
       <div class="art-header">
         <h1 class="art-title">Artifacts &amp; Proofs</h1>
         <p class="art-subtitle">
-          Everything Pollis ships publicly (desktop app, terminal client, verifier), with the transparency-log
-          proof that the bytes you download are the bytes we published.
+          Everything Pollis ships publicly (desktop app, Android APK, terminal client, verifier), with the
+          transparency-log proof that the bytes you download are the bytes we published.
         </p>
       </div>
 
@@ -430,8 +430,8 @@
       <section class="art-section">
         <h2 class="art-section-title">Latest releases</h2>
         <p class="art-section-lede">
-          The current version of each output and where to get it. For the desktop app, the table lists every
-          installer and whether its bytes are committed to the public binaries transparency log.
+          The current version of each output and where to get it. For the desktop app and the Android APK, the
+          tables list every file and whether its bytes are committed to the public binaries transparency log.
         </p>
 
         <!-- Desktop app card -->
@@ -442,6 +442,16 @@
         <!-- Desktop artifact proofs -->
         <div class="art-card" id="art-release-proofs">
           <p class="art-loading">Loading release proofs…</p>
+        </div>
+
+        <!-- Android APK card (#2470) -->
+        <div class="art-card" id="art-android">
+          <p class="art-loading">Loading Android release…</p>
+        </div>
+
+        <!-- Android APK proofs -->
+        <div class="art-card" id="art-android-proofs">
+          <p class="art-loading">Loading Android APK proofs…</p>
         </div>
 
         <!-- CLI card -->
@@ -529,7 +539,9 @@
               <code class="install-cmd" data-copy-label="Copy pollis-verify release command">pollis-verify release https://verify.pollis.com <span class="cmd-ph">&lt;tag&gt;</span></code>
             </div>
             <span class="cmd-note">Verifies one release's shipped binaries are in the log. Replace
-              <code>&lt;tag&gt;</code> with a release tag, such as <code>v1.17.4</code>.</span>
+              <code>&lt;tag&gt;</code> with a release tag, such as <code>v1.17.4</code>, or
+              <code>mobile-v1.0.47</code> for an Android APK (add <code>--json</code> for full hashes to compare
+              with <code>sha256sum</code>).</span>
             <div class="install-block">
               <code class="install-cmd" data-copy-label="Copy pollis-verify group command">pollis-verify group https://verify.pollis.com <span class="cmd-ph">&lt;conversation_id&gt;</span></code>
             </div>

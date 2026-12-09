@@ -48,11 +48,11 @@ pub use binaries::Toolchain;
 /// key structural fields of a [`BinaryRecord`] plus whether its inclusion proof verified.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReleaseArtifact {
-    /// `darwin` | `windows` | `linux`.
+    /// `darwin` | `windows` | `linux`; `android` | `ios` for mobile leaves.
     pub platform: String,
     /// `aarch64` | `x86_64`.
     pub arch: String,
-    /// `dmg` | `app` | `nsis` | `appimage` | `deb` | `rpm`, or `sbom` for
+    /// `dmg` | `app` | `nsis` | `appimage` | `deb` | `rpm` | `apk` | `ota-*`, or `sbom` for
     /// a logged release document (#1848, platform and arch `any`).
     pub bundle: String,
     /// The reproducible payload vs the signed wrapper.
@@ -315,7 +315,7 @@ impl ReleaseReport {
             println!("Artifacts (publish order):");
             for a in &binaries {
                 println!(
-                    "  {:<8} {:<8} {:<9} {:<8} payload {}  artifact {}  {}",
+                    "  {:<8} {:<11} {:<9} {:<8} payload {}  artifact {}  {}",
                     a.platform,
                     a.arch,
                     a.bundle,
