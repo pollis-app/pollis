@@ -1,11 +1,21 @@
 {
-  "generated_at": "2026-12-09T10:31:01Z",
+  "generated_at": "2026-12-09T15:40:24Z",
   "workflow": "rebuild-verify.yml",
   "false_red_fix": {
     "commit": "8df524ba",
     "date": "2026-08-16"
   },
   "runs": [
+    {
+      "tag": "v1.19.28",
+      "conclusion": "success",
+      "created_at": "2026-12-09T15:16:37Z",
+      "event": "workflow_run",
+      "run_id": "48334236102",
+      "run_url": "https://github.com/pollis-app/pollis/actions/runs/48334236102",
+      "classification": null,
+      "evidence": null
+    },
     {
       "tag": "v1.19.27",
       "conclusion": "success",
