@@ -978,13 +978,8 @@ pub async fn apply_verify_otp(
         }
         None => {
             let user_id = Ulid::new().to_string();
-            let default_username = default_username(email, &user_id);
-            conn.execute(
-                "INSERT INTO users (id, email, username) VALUES (?1, ?2, ?3)",
-                libsql::params![user_id.clone(), email.to_string(), default_username.clone()],
-            )
-            .await?;
-            (user_id, default_username, None, true)
+            let username = insert_new_user(conn, &user_id, email).await?;
+            (user_id, username, None, true)
         }
     };
     let has_identity = account_id_pub.is_some();
@@ -1034,16 +1029,50 @@ pub fn verify_otp_response(result: VerifyOtpResult) -> Response {
     }
 }
 
+/// Suffix lengths a new account's default username tries, shortest first.
+///
+/// Four characters is 20 bits, and every address whose local part matches
+/// (`john@a.com`, `john@b.com`, or long addresses cut to the same prefix)
+/// shares that space, so a clash is rare but certain at scale. Each retry
+/// adds a character; twelve is 60 bits, inside the ULID's 80 random ones.
+const DEFAULT_USERNAME_SUFFIX_LENS: std::ops::RangeInclusive<usize> = 4..=12;
+
+/// Insert a brand-new account under the shortest free default username.
+///
+/// `users.username` is UNIQUE, so a taken name inserts nothing and the next,
+/// longer suffix is tried. Any other conflict (the same email signing up
+/// twice at once) is still an error.
+async fn insert_new_user(
+    conn: &libsql::Connection,
+    user_id: &str,
+    email: &str,
+) -> anyhow::Result<String> {
+    for suffix_len in DEFAULT_USERNAME_SUFFIX_LENS {
+        let username = default_username(email, user_id, suffix_len);
+        let inserted = conn
+            .execute(
+                "INSERT INTO users (id, email, username) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT(username) DO NOTHING",
+                libsql::params![user_id.to_string(), email.to_string(), username.clone()],
+            )
+            .await?;
+        if inserted == 1 {
+            return Ok(username);
+        }
+    }
+    anyhow::bail!("every default username for a new account is taken")
+}
+
 /// The username a brand-new account starts with: the email's local part, an
-/// underscore, and the last four characters of the account's ULID, squeezed
-/// into the shape `profile::is_valid_username` accepts.
+/// underscore, and the last `suffix_len` characters of the account's ULID,
+/// squeezed into the shape `profile::is_valid_username` accepts.
 ///
 /// It must pass `/v1/profile/update`'s rule: lowercased, `[a-z0-9_.-]`, length-capped, never `@`.
 ///
-/// Uniqueness still rides on the ULID suffix; lower-casing it is a bijection
-/// on the Crockford alphabet, so it loses nothing.
-pub fn default_username(email: &str, user_id: &str) -> String {
-    let suffix = &user_id[user_id.len().saturating_sub(4)..];
+/// Uniqueness rides on the ULID suffix, lengthened by [`insert_new_user`] on a
+/// clash; lower-casing it is a bijection on the Crockford alphabet, so it loses nothing.
+pub fn default_username(email: &str, user_id: &str, suffix_len: usize) -> String {
+    let suffix = &user_id[user_id.len().saturating_sub(suffix_len)..];
     let suffix = suffix.to_ascii_lowercase();
     let room = crate::profile::USERNAME_MAX_LEN - 1 - suffix.len();
     let local: String = email
@@ -1719,7 +1748,7 @@ mod tests {
             "x@x.com",
             "an-extremely-long-local-part-that-runs-past-the-limit-by-a-mile@x.com",
         ] {
-            let name = default_username(email, ulid);
+            let name = default_username(email, ulid, 4);
             assert!(
                 is_valid_username(&name),
                 "{email:?} produced {name:?}, which the profile rule refuses"
@@ -1727,8 +1756,47 @@ mod tests {
             assert!(name.len() <= USERNAME_MAX_LEN, "{name:?} is over the cap");
             assert!(name.ends_with("_8wxy"), "{name:?} lost its suffix");
         }
-        assert_eq!(default_username("alice+work@gmail.com", ulid), "alice_work_8wxy");
-        assert_eq!(default_username("Alice.Smith@x.com", ulid), "alice.smith_8wxy");
+        assert_eq!(default_username("alice+work@gmail.com", ulid, 4), "alice_work_8wxy");
+        assert_eq!(default_username("Alice.Smith@x.com", ulid, 4), "alice.smith_8wxy");
+    }
+
+    /// A taken default username never fails a sign-up: the next, longer
+    /// suffix is used, and the account still gets exactly one row. Seen on
+    /// api-dev, where hundreds of test addresses cut to one 27-char prefix.
+    #[tokio::test]
+    async fn a_taken_default_username_falls_through_to_a_longer_suffix() {
+        let (_dir, _db, conn) = db().await;
+        let id = "01J8ZK2M4N6P8Q0R2S4T6V8WXY";
+        let email = "john@b.com";
+        let taken = [default_username(email, id, 4), default_username(email, id, 5)];
+        for (n, taken) in taken.iter().enumerate() {
+            conn.execute(
+                "INSERT INTO users (id, email, username) VALUES (?1, ?2, ?3)",
+                libsql::params![format!("other{n}"), format!("john{n}@a.com"), taken.clone()],
+            )
+            .await
+            .unwrap();
+        }
+
+        let got = insert_new_user(&conn, id, email).await.expect("a free name exists");
+        assert_eq!(got, default_username(email, id, 6));
+        assert_eq!(got, "john_6v8wxy");
+        let mut rows = conn
+            .query("SELECT username FROM users WHERE id = ?1", libsql::params![id])
+            .await
+            .unwrap();
+        let row = rows.next().await.unwrap().expect("the account was created");
+        assert_eq!(row.get::<String>(0).unwrap(), got);
+        assert!(rows.next().await.unwrap().is_none());
+    }
+
+    /// The fall-through is for the username only: the same email arriving
+    /// twice is still refused, never written as a second account.
+    #[tokio::test]
+    async fn a_second_insert_for_one_email_is_still_an_error() {
+        let (_dir, _db, conn) = db().await;
+        insert_new_user(&conn, "01J8ZK2M4N6P8Q0R2S4T6V8WXY", "john@b.com").await.unwrap();
+        assert!(insert_new_user(&conn, "01J8ZK2M4N6P8Q0R2S4T6V8AAA", "john@b.com").await.is_err());
     }
 
     /// A returning account reports whether it has published an identity key —
