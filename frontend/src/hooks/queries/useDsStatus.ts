@@ -7,9 +7,9 @@ import { groupQueryKeys } from "./useGroups";
 import { lastMessageQueryKeys, messageQueryKeys, resetIngestDebounce } from "./useMessages";
 
 /** Mirror of `pollis_core::commands::offline::DsStatus` (#2469). */
-export type DsStatus = { offline: boolean };
+type DsStatus = { offline: boolean };
 
-export const dsStatusQueryKey = ["ds-status"] as const;
+const dsStatusQueryKey = ["ds-status"] as const;
 
 /**
  * Whether the last conversation-list or message read could not reach the Delivery Service, so
