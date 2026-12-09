@@ -33,6 +33,7 @@ import { useHistoryTransferService } from "../hooks/useHistoryTransferService";
 import { useUnreadSync } from "../hooks/queries/useUnread";
 import { AutoLockProvider } from "../lib/autolock";
 import { LinkSheetHost } from "../components/chat/LinkSheet";
+import { JoinLinkProbe } from "../components/JoinLinkProbe";
 import i18n, { adoptUserLanguage, hydrateLanguage } from "../i18n";
 import { appStore } from "../stores/appStore";
 import { endSession, sweepStalePlaintext } from "../lib/session";
@@ -415,6 +416,7 @@ export default function RootLayout() {
             </RootStack>
             {/* A message link's Copy / Open sheet and the IDN confirm. */}
             <LinkSheetHost />
+            <JoinLinkProbe />
             {resetBoot ? <BootReset /> : null}
             </AutoLockProvider>
             </>
