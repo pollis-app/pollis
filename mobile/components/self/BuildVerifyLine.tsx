@@ -11,7 +11,7 @@ import { openInBrowser } from "../../lib/openLink";
 import type { BuildVerifyStatus } from "../../hooks/queries/useTransparency";
 
 // The in-app check proves inclusion + hash match, not reproducibility; that's for rebuilders.
-export const VERIFY_DOCS_URL = "https://pollis.com/artifacts.html";
+const VERIFY_DOCS_URL = "https://pollis.com/artifacts.html";
 
 const LABEL_KEYS: Record<BuildVerifyStatus, string> = {
   verified: "security.buildStatusVerified",
