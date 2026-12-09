@@ -253,7 +253,7 @@
 
         <h2>You can check the app itself</h2>
 
-        <p>We publish a fingerprint of every desktop release, and of every over-the-air update to the phone apps, to a public list that can't be quietly edited. The desktop app can check for itself that the copy it's running is on that list, and the phone apps can check the update they are running. So we can't secretly give one person a tampered desktop app or update: it would either appear in the list permanently or be missing from it.</p>
+        <p>We publish a fingerprint of every desktop release, of every Android APK from our site, and of every over-the-air update to the phone apps, to a public list that can't be quietly edited. The desktop app can check for itself that the copy it's running is on that list, the Android app from our site can check the APK it was installed from, and the phone apps can check the update they are running. So we can't secretly give one person a tampered desktop app or update: it would either appear in the list permanently or be missing from it.</p>
 
         <p>On Linux we also rebuild releases from the public source and publish whether each one matched byte for byte. For macOS and Windows, the list proves you have the copy we published.</p>
 
@@ -375,7 +375,7 @@
 
         <p>Everything above assumes the copy of Pollis on your device matches the public source. A code signature only proves Pollis's signing key produced the file; it does not prove the file matches the source, and would not stop a build made to backdoor one person.</p>
 
-        <p>Pollis publishes a fingerprint of every desktop release and every over-the-air update to the phone apps to a public, append-only log at <code>verify.pollis.com</code>, the same kind of tamper-evident log used for account keys and group history. A command-line tool, <code>pollis-verify release</code>, confirms that a release is in that log, trusting only keys fixed in the tool: the log's signing key, and an offline root key that can authorise a replacement. That makes it hard for anyone, including a Pollis operator under legal compulsion, to quietly give one user a tampered build: its fingerprint is either in the public log permanently or missing from it.</p>
+        <p>Pollis publishes a fingerprint of every desktop release, every Android APK from pollis.com and every over-the-air update to the phone apps to a public, append-only log at <code>verify.pollis.com</code>, the same kind of tamper-evident log used for account keys and group history. A command-line tool, <code>pollis-verify release</code>, confirms that a release is in that log, trusting only keys fixed in the tool: the log's signing key, and an offline root key that can authorise a replacement. That makes it hard for anyone, including a Pollis operator under legal compulsion, to quietly give one user a tampered build: its fingerprint is either in the public log permanently or missing from it.</p>
 
         <p>Three more checks back this up. After each desktop release, an automated workflow rebuilds the Linux AppImage from public source and fails if its hash does not match the log. Desktop release artifacts for all three platforms carry build provenance and a keyless signature anchored in Sigstore's public Rekor log, which Pollis does not operate and which needs no Pollis key to check. And the desktop app's Security screen has a "verify this build" button that hashes the running binary and checks it against the log.</p>
 

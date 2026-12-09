@@ -3297,7 +3297,7 @@
         "src-tauri/src/lib.rs:547"
       ],
       "status": "verified",
-      "note": "Desktop checks its binary; mobile (#2480) checks its running over-the-air update with the same core verdict (verify_own_build on the mobile bridge). Store binaries: see the 'every release' finding (learn-binary-transparency-01).",
+      "note": "Desktop checks its binary; mobile (#2480) checks its running over-the-air update with the same core verdict (verify_own_build on the mobile bridge). The pollis.com APK also checks its installed APK against its mobile-v<version> signed leaves (#2470). Store binaries are not logged (re-signed by Apple and Google; docs/transparency.md).",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
@@ -3368,7 +3368,7 @@
         ".github/workflows/mobile-ota-release.yml:407"
       ],
       "status": "verified",
-      "note": "Desktop releases and mobile OTA updates only; the mobile store builds and sideload APK carry none (see learn-binary-transparency-01).",
+      "note": "Desktop releases, mobile OTA updates and (from 1.0.47, #2470) the sideload APK's SLSA provenance; the mobile store builds carry none (see learn-binary-transparency-01).",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
@@ -19560,16 +19560,18 @@
         "heading": "How do I know the app I downloaded hasn't been tampered with?",
         "quote": "Mobile: over-the-air JavaScript updates are logged in the binary transparency log before they go live"
       },
-      "claim": "Mobile OTA JS bundles are appended to the binaries transparency log before they go live; store builds are Apple/Google signed and the sideload APK certificate is pinned on /android.",
+      "claim": "Mobile OTA JS bundles and (from 1.0.47) the sideload APKs are appended to the binaries transparency log before they go live; store builds are re-signed by Apple/Google and not logged; the sideload APK certificate is pinned on /android.",
       "kind": "process",
       "anchors": [
         ".github/workflows/mobile-ota-release.yml",
         ".github/workflows/mobile-apk-release.yml",
+        "mobile/scripts/apk/lib.ts",
         "mobile/store/android-sideload-cert.sha256"
       ],
       "evidence": [
         ".github/workflows/mobile-ota-release.yml:20",
         ".github/workflows/mobile-ota-release.yml:453",
+        ".github/workflows/mobile-apk-release.yml",
         "website/android.html:86"
       ],
       "status": "verified",
@@ -20137,21 +20139,24 @@
       "doc": "website/faq.html",
       "locator": {
         "heading": "How do I know the app I downloaded hasn't been tampered with?",
-        "quote": "Pollis publishes a fingerprint of every desktop release to a public, tamper-evident log."
+        "quote": "Pollis publishes a fingerprint of every desktop release, and of every APK from version 1.0.47 on, to a public, tamper-evident log."
       },
-      "claim": "Desktop release artifacts are logged in the binaries transparency log at release time; pollis-verify and the in-app button check inclusion.",
+      "claim": "Desktop release artifacts and (from 1.0.47, #2470) the sideload APKs are logged in the binaries transparency log at release time; pollis-verify and the in-app button check inclusion.",
       "kind": "process",
       "anchors": [
         ".github/workflows/desktop-release.yml",
         "scripts/attest-binaries.sh",
+        ".github/workflows/mobile-apk-release.yml",
+        "mobile/scripts/apk/lib.ts",
         "frontend/src/components/Security/BuildVerifyLine.tsx"
       ],
       "evidence": [
         ".github/workflows/desktop-release.yml:242",
+        ".github/workflows/mobile-apk-release.yml",
         "frontend/src/pages/SecurityPage.tsx:334"
       ],
       "status": "verified",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "verified_sha": "0a407b15af00d891f36e4a82c50433a6a448d57e",
       "also_rendered_in": []
     },
     {
@@ -22679,20 +22684,22 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "Checking the app itself",
-        "quote": "Pollis publishes a fingerprint of every desktop release and every over-the-air update to the phone apps to a public, append-only log"
+        "quote": "Pollis publishes a fingerprint of every desktop release, every Android APK from pollis.com and every over-the-air update to the phone apps to a public, append-only log"
       },
-      "claim": "Desktop releases and mobile OTA bundles are logged in the binary transparency log.",
+      "claim": "Desktop releases, the sideload APKs (from 1.0.47, #2470) and mobile OTA bundles are logged in the binary transparency log.",
       "kind": "process",
       "anchors": [
         ".github/workflows/desktop-release.yml",
+        ".github/workflows/mobile-apk-release.yml",
         ".github/workflows/mobile-ota-release.yml"
       ],
       "evidence": [
+        ".github/workflows/mobile-apk-release.yml",
         ".github/workflows/mobile-ota-release.yml:22-25",
         ".github/workflows/mobile-ota-release.yml:453-486"
       ],
       "status": "verified",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "verified_sha": "0a407b15af00d891f36e4a82c50433a6a448d57e",
       "also_rendered_in": []
     },
     {
@@ -22741,9 +22748,9 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "You can check the app itself",
-        "quote": "The desktop app can check for itself that the copy it's running is on that list, and the phone apps can check the update they are running."
+        "quote": "The desktop app can check for itself that the copy it's running is on that list, the Android app from our site can check the APK it was installed from, and the phone apps can check the update they are running."
       },
-      "claim": "In-app build verification against the log: desktop checks its binary, mobile its running over-the-air update (#2480).",
+      "claim": "In-app build verification against the log: desktop checks its binary, mobile its running over-the-air update (#2480), and the sideload APK the APK it was installed from (#2470, verify_sideload_apk).",
       "kind": "behaviour",
       "anchors": [
         "frontend/src/pages/SecurityPage.tsx",
