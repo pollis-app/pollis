@@ -527,8 +527,8 @@ mod tests {
     #[test]
     fn ahead_only_when_local_holds_something_remote_lacks() {
         let a = rec(K1, true, "2026-12-08T10:00:00.000Z");
-        assert!(!is_ahead_of(&[a.clone()], &[a.clone()]));
-        assert!(is_ahead_of(&[a.clone()], &[]));
+        assert!(!is_ahead_of(std::slice::from_ref(&a), std::slice::from_ref(&a)));
+        assert!(is_ahead_of(std::slice::from_ref(&a), &[]));
         let b = rec(K1, false, "2026-12-08T10:00:01.000Z");
         assert!(is_ahead_of(&[b], &[a]));
     }
