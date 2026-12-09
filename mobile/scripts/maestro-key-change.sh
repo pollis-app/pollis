@@ -32,6 +32,11 @@ while IFS= read -r line; do
   case "$line" in ''|\#*|MAESTRO_EMAIL=*|MAESTRO_PEER_HANDLE=*) continue;; esac
   ENV_ARGS+=(-e "$line")
 done < "$ENV_FILE"
+# An iPad shows the DM in the two-pane's right pane, which has no back button
+# (subflows/back-on-phone.yaml), as maestro-run.sh tells its flows.
+if xcrun simctl list devices 2>/dev/null | grep -F "($DEVICE)" | grep -q 'iPad'; then
+  ENV_ARGS+=(-e "IPAD=1")
+fi
 BASE="$(sed -n 's/^MAESTRO_EMAIL=//p' "$ENV_FILE" | head -1)"
 BASE="${BASE:-pollis-e2e+primary@example.com}"
 STAMP="$(date +%Y%m%d%H%M%S)"
@@ -50,7 +55,7 @@ export LIVEKIT_URL="${LIVEKIT_URL:-wss://unused.invalid}"
 
 echo "==> building the peer"
 (cd "$REPO" && cargo build -q -p pollis-tui --example key_change_peer)
-PEER_BIN="$REPO/target/debug/examples/key_change_peer"
+PEER_BIN="${CARGO_TARGET_DIR:-$REPO/target}/debug/examples/key_change_peer"
 PEER_DIR="$(mktemp -d)"
 PEER_OUT="$PEER_DIR/peer.out"
 export KEY_CHANGE_PEER_SIGNAL_DIR="$PEER_DIR/signals"
