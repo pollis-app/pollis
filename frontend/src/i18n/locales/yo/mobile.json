@@ -682,7 +682,9 @@
       "codeMismatch": "Kóòdù yẹn kò bá a mu. Ṣàyẹ̀wò rẹ̀ lórí ẹ̀rọ bọ́ọ̀tì náà kí o sì tún un tẹ̀.",
       "capReached": "Ẹgbẹ́ yìí ti ní iye bọ́ọ̀tì tí ó lè gbà. Pa ọ̀kan rẹ́ ná.",
       "failed": "A kò lè fi bọ́ọ̀tì náà kún.",
-      "hostFailed": "A kò lè fi ẹ̀rọ agbàlejò náà kún."
+      "hostFailed": "A kò lè fi ẹ̀rọ agbàlejò náà kún.",
+      "needsApp": "Ètò bọ́ọ̀tì yẹn ti pẹ́ jù láti sọ App tí ó ń ṣiṣẹ́. Mú un dójú ìwọ̀n, lẹ́yìn náà tún un ṣiṣẹ́ láti gba kóòdù tuntun.",
+      "notApproved": "A ti fi bọ́ọ̀tì náà kún, ṣùgbọ́n a kò fọwọ́ sí App rẹ̀. Fọwọ́ sí i lójú-ìwé bọ́ọ̀tì náà."
     },
     "notFound": "Bọ́ọ̀tì yìí kò sí mọ́.",
     "hostsSection": "Àwọn ẹ̀rọ agbàlejò",
@@ -790,7 +792,12 @@
       },
       "runningAuto": "Ó ń ṣiṣẹ́ ẹ̀dà {{version}}, tí a mú dójúìwọ̀n fúnra rẹ̀ láti orísun tí a fọwọ́ sí",
       "runningHashLabel": "Hash App tó ń ṣiṣẹ́"
-    }
+    },
+    "stepRunApp": "Ṣiṣẹ́ App bọ́ọ̀tì náà lórí ẹ̀rọ tí yóò jẹ́ agbàlejò rẹ̀",
+    "stepRunAppHint": "Tẹ̀ ẹ́ lẹ́ẹ̀mejì, tàbí ṣiṣẹ́ rẹ̀ nínú terminal. Ní ìgbà àkọ́kọ́ tí ó bá ṣiṣẹ́, yóò tẹ kóòdù ìsopọ̀ jáde.",
+    "continue": "Tẹ̀síwájú",
+    "checkingCode": "Ó ń ṣàyẹ̀wò kóòdù…",
+    "otherCode": "Lo kóòdù míì"
   },
   "share": {
     "title": "Fi ránṣẹ́ sí",

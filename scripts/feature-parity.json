@@ -84,6 +84,8 @@
     "add_bot_host": "The terminal client renders the Bot badge but cannot create or manage bots (#1182): bots are managed from the desktop and mobile Bots pages.",
     "revoke_bot_host": "The terminal client renders the Bot badge but cannot create or manage bots (#1182): bots are managed from the desktop and mobile Bots pages.",
     "delete_bot": "The terminal client renders the Bot badge but cannot create or manage bots (#1182): bots are managed from the desktop and mobile Bots pages.",
+    "preview_bot_pairing": "The terminal client renders the Bot badge but cannot create or manage bots (#1182): adding a bot, and previewing the App its host filed (#2383), is done from the desktop and mobile Bots pages.",
+    "verify_own_build": "The desktop and mobile Security pages check the running build against the binaries log (#2480). The terminal client has no Security page; a CLI release is checked with the published pollis-verify (docs/verify-transparency-log.md).",
     "approve_bot_app": "The terminal client has no group admin pages; approving and inspecting bot Apps is done in the desktop or mobile app, or with the `pollis` bot CLI.",
     "get_bot_app": "The terminal client has no group admin pages; approving and inspecting bot Apps is done in the desktop or mobile app, or with the `pollis` bot CLI.",
     "list_group_apps": "The terminal client has no group admin pages; approving and inspecting bot Apps is done in the desktop or mobile app, or with the `pollis` bot CLI.",
@@ -103,6 +105,7 @@
     "refresh_read_cursors": "The terminal client shows no unread counts and reports no reads (get_unread_counts / mark_conversation_read are known debt below); syncing read cursors belongs with that surface.",
     "retry_vault_message": "The terminal client has no Vault view (#2100: the Vault's queue, Retry and Discard live in the apps' Vault screens).",
     "discard_unsent_vault_message": "The terminal client has no Vault view (#2100: the Vault's queue, Retry and Discard live in the apps' Vault screens).",
+    "discord_bridge_available": "Discord forwarding setup (#1180) is a group admin page on desktop and mobile (Bring in a Discord server); this call only decides whether to offer it there, and the terminal client has no group admin pages.",
     "discord_bridge_status": "Discord forwarding setup (#1180) is a group admin page on desktop and mobile (Bring in a Discord server); the terminal client has no group admin pages.",
     "discord_bridge_begin": "Discord forwarding setup (#1180) is a group admin page on desktop and mobile (Bring in a Discord server); the terminal client has no group admin pages.",
     "discord_bridge_preview": "Discord forwarding setup (#1180) is a group admin page on desktop and mobile (Bring in a Discord server); the terminal client has no group admin pages.",
@@ -112,7 +115,9 @@
     "discord_claim_begin": "Claiming forwarded Discord messages (#2465) needs a browser sign-in with Discord and shows members' names on forwarded messages; the terminal client draws no forwarded-message attribution and opens no browser.",
     "discord_claim_cancel": "Claiming forwarded Discord messages (#2465) needs a browser sign-in with Discord and shows members' names on forwarded messages; the terminal client draws no forwarded-message attribution and opens no browser.",
     "discord_claims": "Claiming forwarded Discord messages (#2465) needs a browser sign-in with Discord and shows members' names on forwarded messages; the terminal client draws no forwarded-message attribution and opens no browser.",
-    "discord_claim_withdraw": "Claiming forwarded Discord messages (#2465) needs a browser sign-in with Discord and shows members' names on forwarded messages; the terminal client draws no forwarded-message attribution and opens no browser."
+    "discord_claim_withdraw": "Claiming forwarded Discord messages (#2465) needs a browser sign-in with Discord and shows members' names on forwarded messages; the terminal client draws no forwarded-message attribution and opens no browser.",
+    "refresh_verifications": "Pulls the verification decisions the user's other devices made (#2482) into the safety-number surface; the terminal client has no safety-number surface yet (get_safety_number / list_peer_verifications / set_contact_verified are known debt below), and the call belongs with it when it lands.",
+    "self_audit_account_key": "The account-key self-audit (#2476) is a line on the desktop and mobile Security pages; the terminal client has no Security page (see verify_own_build), and a terminal user can check their key with pollis-verify account (docs/verify-transparency-log.md)."
   },
   "patterns": [
     {
@@ -218,7 +223,6 @@
       "save_preferences",
       "search_group_by_slug",
       "search_messages",
-      "self_audit_account_key",
       "send_vault_message",
       "set_contact_verified",
       "set_member_role",

@@ -703,7 +703,9 @@
       "codeMismatch": "Ce code ne correspond pas. Vérifiez-le sur la machine du bot et saisissez-le à nouveau.",
       "capReached": "Ce groupe a déjà autant de bots qu'il peut en contenir. Supprimez-en un d'abord.",
       "failed": "Impossible d'ajouter le bot.",
-      "hostFailed": "Impossible d'ajouter l'hôte."
+      "hostFailed": "Impossible d'ajouter l'hôte.",
+      "needsApp": "Ce programme de bot est trop ancien pour indiquer quelle App il exécute. Mettez-le à jour, puis relancez-le pour obtenir un nouveau code.",
+      "notApproved": "Le bot a été ajouté, mais son App n'a pas été approuvée. Approuvez-la sur la page du bot."
     },
     "notFound": "Ce bot n'existe plus.",
     "hostsSection": "Hôtes",
@@ -812,7 +814,12 @@
       },
       "runningAuto": "Exécute la version {{version}}, mise à jour automatiquement depuis la source approuvée",
       "runningHashLabel": "Empreinte de l'App en cours"
-    }
+    },
+    "stepRunApp": "Lancez l'App du bot sur la machine qui en sera l'hôte",
+    "stepRunAppHint": "Double-cliquez dessus ou lancez-la dans un terminal. À son premier lancement, elle affiche un code d'appairage.",
+    "continue": "Continuer",
+    "checkingCode": "Vérification du code…",
+    "otherCode": "Utiliser un autre code"
   },
   "share": {
     "title": "Envoyer à",

@@ -210,8 +210,9 @@ non-reproducible signed-wrapper layer.
 The client bakes build-configuration values into the binary at compile time via
 `option_env!` (`pollis-core/src/config.rs`). As of #987 that recipe is
 `R2_S3_ENDPOINT`, `R2_PUBLIC_URL`, `LIVEKIT_URL`, `POLLIS_DELIVERY_URL`,
-`POLLIS_OVERLAY_DIRECTORY_URL` and `POLLIS_OVERLAY_DIRECTORY_KEY` — **every one
-of them a public endpoint URL or a public verification key.** These bytes are part
+`POLLIS_OVERLAY_DIRECTORY_URL`, `POLLIS_OVERLAY_DIRECTORY_KEY` and
+`POLLIS_OVERLAY_DIRECTORY_MLDSA_KEY` (#2308) — **every one of them a public endpoint
+URL or a public verification key.** These bytes are part
 of the reproducible payload, so a reproducer must bake the identical values or its
 hash legitimately diverges; the point is that all of them are publishable, so a
 zero-secret third party can.
@@ -235,9 +236,9 @@ not link `libsql`, so there is nothing for a token to authenticate.)
   recipe, and every recipe entry must be an `option_env!` key in `config.rs` — so the
   gap cannot silently reopen. (`config.rs` also reads `POLLIS_OVERLAY`,
   `POLLIS_OVERLAY_RELAY` and `POLLIS_OVERLAY_RELAY_CERT`; the release leaves them unset,
-  so they bake as absent on both sides.) Both directory values are
-  public by construction (the key is the *verification* half; the private half never
-  leaves the minting script), so publishing them in the recipe costs nothing.
+  so they bake as absent on both sides.) All three directory values are
+  public by construction (each key is the *verification* half; the private halves never
+  leave the minting script), so publishing them in the recipe costs nothing.
 - **The recipe is also the ceiling of a build job's environment.** The same
   checker refuses any `$GITHUB_ENV` export in a `build-*` job of
   `desktop-release.yml` / `cli-release.yml` whose name is not an `option_env!` key

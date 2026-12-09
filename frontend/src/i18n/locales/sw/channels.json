@@ -258,7 +258,13 @@
       "nameLabel": "Jina la boti",
       "submit": "Ongeza boti",
       "submitting": "Inaongeza…",
-      "failed": "Imeshindwa kuongeza boti."
+      "failed": "Imeshindwa kuongeza boti.",
+      "continue": "Endelea",
+      "checking": "Inakagua…",
+      "back": "Tumia msimbo mwingine",
+      "reviewHeading": "Boti hii itaendesha {{app}}",
+      "reviewIntro": "Kuongeza boti kunaidhinisha {{app}} pamoja na unachoacha kimewashwa hapa chini. Chochote itakachoomba baadaye kinahitaji idhini yako tena.",
+      "developerNote": "Hili ni toleo la majaribio kutoka kwa msanidi anayeendesha pollis app dev. Kuliongeza kunairuhusu boti kuendesha kila toleo lililotiwa sahihi kwa ufunguo wake {{key}} lisiloomba zaidi ya unachoruhusu hapa. Liongeze tu kwenye kikundi cha majaribio."
     },
     "addHost": {
       "pageTitle": "Ongeza mashine — {{bot}}",
@@ -283,7 +289,20 @@
       "revokeFailed": "Imeshindwa kubatilisha mashine.",
       "deleteHeading": "Futa boti hii",
       "deleteDescription": "Itaondoka kwenye kikundi na kuacha kuendeshwa kwenye kila mashine.",
-      "delete": "Futa boti"
+      "delete": "Futa boti",
+      "unnamedHost": "Mashine isiyo na jina",
+      "hostMeta": "{{platform}} · {{seen}}",
+      "hostAdded": "Iliongezwa {{date}}",
+      "platforms": {
+        "linux": "Linux",
+        "macos": "macOS",
+        "windows": "Windows",
+        "freebsd": "FreeBSD",
+        "openbsd": "OpenBSD",
+        "netbsd": "NetBSD",
+        "android": "Android",
+        "ios": "iOS"
+      }
     },
     "delete": {
       "pageTitle": "Futa boti",
@@ -296,7 +315,9 @@
     "errors": {
       "codeMismatch": "Msimbo huo haulingani. Usome tena kwenye mashine ya boti na uuandike.",
       "capReached": "Kikundi hiki tayari kina boti nyingi kadri kinavyoweza. Futa moja ili kuongeza nyingine.",
-      "requestExpired": "Msimbo huo umeisha muda. Endesha amri tena upate msimbo mpya."
+      "requestExpired": "Msimbo huo umeisha muda. Endesha amri tena upate msimbo mpya.",
+      "needsApp": "Programu hiyo ya boti ni ya zamani mno kusema inaendesha App gani. Isasishe, kisha iendeshe tena upate msimbo mpya.",
+      "appNotApproved": "Boti iliongezwa, lakini kuidhinisha App yake hakukukamilika. Iidhinishe kwenye ukurasa wa boti."
     },
     "app": {
       "loadFailed": "Imeshindikana kupakia App ya boti hii.",
@@ -389,7 +410,13 @@
         "approveUpdate": "Idhinisha sasisho",
         "approving": "Inaidhinisha…",
         "autoUpdate": "Idhinisha kiotomatiki wakati ujao",
-        "autoUpdateHint": "Boti huendesha yenyewe toleo jipya kutoka chanzo kilekile lisipoomba zaidi, bila kuhitaji msimamizi. Chochote kinachoomba zaidi bado husubiri idhini."
+        "autoUpdateHint": "Boti huendesha yenyewe toleo jipya kutoka chanzo kilekile lisipoomba zaidi, bila kuhitaji msimamizi. Chochote kinachoomba zaidi bado husubiri idhini.",
+        "approveHeading": "Idhinisha {{app}} iendeshwe kama boti hii",
+        "approveLead": "Hakuna kinachoendeshwa hadi msimamizi akiidhinishe.",
+        "updateTitle": "Idhinisha sasisho la {{app}} {{version}}",
+        "updateIntro": "Mashine za boti hii zina toleo jipya la {{app}}. Huendeshwa baada ya msimamizi kuliidhinisha, kwa hivyo angalia kwanza kilichobadilika.",
+        "developerLabel": "Endesha matoleo ya majaribio ya msanidi",
+        "developerHint": "Ombi hili linatoka kwa msanidi anayejaribu App yake kwa pollis app dev. Hili likiwashwa, boti huendesha kila toleo lililotiwa sahihi kwa ufunguo wake {{key}} lisiloomba zaidi ya unachoruhusu hapa, bila kukuuliza tena. Litumie tu katika kikundi cha majaribio."
       },
       "edit": {
         "save": "Hifadhi ufikiaji",
@@ -398,13 +425,53 @@
       "errors": {
         "stale": "Msimamizi mwingine ameidhinisha boti hii sasa hivi. Angalia tena kabla ya kuidhinisha.",
         "changed": "App imebadilika tangu ukurasa huu ufunguliwe. Angalia tena kabla ya kuidhinisha.",
-        "failed": "Imeshindikana kuhifadhi idhini."
+        "failed": "Imeshindikana kuhifadhi idhini.",
+        "notAvailable": "Pollis imeizuia App hii, kwa hivyo haiwezi kuongezwa wala kuidhinishwa."
       },
       "commandKinds": {
         "command": "amri inayochapishwa kwenye chaneli",
         "request": "ombi la faragha"
       },
-      "runningAutoUpdated": "Inaendesha toleo {{version}}, lililosasishwa kiotomatiki kutoka chanzo kilichoidhinishwa"
+      "runningAutoUpdated": "Inaendesha toleo {{version}}, lililosasishwa kiotomatiki kutoka chanzo kilichoidhinishwa",
+      "trustNote": "App hutengenezwa na watu wengine, si na Pollis. Pollis haizikagui na haiwajibiki kwa kile App inachofanya kwa kikundi chako au kwa kompyuta inayoiendesha. Boti ni mwanachama wa kikundi, kwa hivyo yeyote anayeiendesha anaweza kusoma ujumbe wa kikundi. Ongeza App kutoka kwa watu unaowaamini pekee.",
+      "appHeading": "App",
+      "runsLead": "Boti hii huendesha {{app}}.",
+      "downloadedFrom": "Imepakuliwa kutoka",
+      "access": {
+        "heading": "Inachoweza kufanya",
+        "editHint": "Ondoa chochote isichohitaji. Haipati kamwe zaidi ya kile App yake inachoomba.",
+        "reads": "Husoma ujumbe katika",
+        "readsNothing": "Hakuna chaneli",
+        "noChannels": "Kikundi hiki hakina chaneli inayoiomba.",
+        "history": "Siku za ujumbe wa awali inazoweza kusoma (0 hadi {{max}})",
+        "historyNone": "Ujumbe mpya pekee",
+        "historyDays_one": "Ujumbe mpya, na wa awali kutoka siku {{count}} iliyopita",
+        "historyDays_other": "Ujumbe mpya, na wa awali kutoka siku {{count}} zilizopita",
+        "edited": "Ujumbe uliohaririwa pia",
+        "wakes": "Huamka kwa",
+        "can": "Inaweza",
+        "canNothing": "Hakuna: haiwezi kuchapisha wala kubadilisha chochote",
+        "contacts": "Inaweza kuwasiliana na",
+        "internet": "Intaneti",
+        "storage": "Hifadhi",
+        "keeps": "Huhifadhi hadi {{size}} ya data yake"
+      },
+      "triggerLines": {
+        "messages": "Ujumbe mpya",
+        "mentions": "Kutajwa kwa boti",
+        "commands": "Amri zake za mkwaju",
+        "schedule": "Ratiba",
+        "requests": "Maombi ya faragha yanayotumwa kwake",
+        "webhook": "Miito ya webhook"
+      },
+      "actionLines": {
+        "post": "Kuchapisha ujumbe",
+        "reply": "Kujibu ujumbe",
+        "react": "Kutoa hisia kwenye ujumbe",
+        "edit_own": "Kuhariri ujumbe wake",
+        "delete_own": "Kufuta ujumbe wake",
+        "transfer_history": "Kukabidhi historia ya ujumbe"
+      }
     }
   },
   "categories": {

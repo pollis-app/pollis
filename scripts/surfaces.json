@@ -126,7 +126,8 @@
       "about": "Bots: index, what a bot is, the four terms (App, Installation, Bot, Runtime); linked from README",
       "source": "docs/bots/README.md",
       "checked_by": [
-        "claims"
+        "claims",
+        "facts"
       ]
     },
     "docs/bots/using-bots": {
@@ -140,7 +141,8 @@
       "about": "Bots admin guide (source for website/bots.html#add)",
       "source": "docs/bots/admin-guide.md",
       "checked_by": [
-        "claims"
+        "claims",
+        "facts"
       ]
     },
     "docs/bots/app-approval": {
@@ -164,7 +166,8 @@
       "about": "Bots self-hosting: install, pair and run pollis-bot (source for website/bots.html#run)",
       "source": "docs/bots/self-hosting.md",
       "checked_by": [
-        "claims"
+        "claims",
+        "facts"
       ]
     },
     "docs/bots/alerts-webhook": {
@@ -179,7 +182,9 @@
       "kind": "doc",
       "about": "Bots for developers: the job loop, triggers, claims, grants (source for website/bots.html#build)",
       "source": "docs/bots/concepts-for-developers.md",
-      "checked_by": []
+      "checked_by": [
+        "facts"
+      ]
     },
     "docs/bots/developer-guide": {
       "kind": "doc",
@@ -202,7 +207,9 @@
       "about": "Bots and Apps threat model: trust boundaries and the guarantee each gives, with the test that pins it",
       "source": "docs/bots-threat-model.md",
       "audience": "linked-design",
-      "checked_by": []
+      "checked_by": [
+        "facts"
+      ]
     },
     "docs/machine-checked-correctness-design": {
       "kind": "doc",
@@ -635,10 +642,24 @@
       "source": "pollis-bot/README.md",
       "checked_by": []
     },
+    "readme/pollis-discord-relay": {
+      "kind": "readme",
+      "about": "pollis-discord-relay README: the Pollis-run Discord relay Worker, what it holds and for how long",
+      "source": "pollis-discord-relay/README.md",
+      "checked_by": [
+        "facts"
+      ]
+    },
     "readme/apps-alerts": {
       "kind": "readme",
       "about": "The alerts App README: what it posts and what it asks for",
       "source": "apps/alerts/README.md",
+      "checked_by": []
+    },
+    "readme/apps-discord-bridge": {
+      "kind": "readme",
+      "about": "The discord-bridge App README: how it forwards a Discord server into a group, what it forwards, its limits and commands",
+      "source": "apps/discord-bridge/README.md",
       "checked_by": []
     },
     "readme/apps-neat": {
@@ -657,6 +678,18 @@
       "kind": "readme",
       "about": "pollis-app crate README: write a Pollis App in Rust",
       "source": "sdk/rust/pollis-app/README.md",
+      "checked_by": []
+    },
+    "readme/sdk-ts-app": {
+      "kind": "readme",
+      "about": "@pollis-inc/app npm package README: write a Pollis App in TypeScript",
+      "source": "sdk/ts/app/README.md",
+      "checked_by": []
+    },
+    "readme/sdk-ts-cli": {
+      "kind": "readme",
+      "about": "@pollis-inc/cli npm package README: the pollis app command (new, build, test, dev, package)",
+      "source": "sdk/ts/cli/README.md",
       "checked_by": []
     },
     "readme/sdk-ts-pollis": {
@@ -778,8 +811,7 @@
       "source": "website/device-security.html",
       "url": "https://pollis.com/device-security.html",
       "checked_by": [
-        "claims",
-        "facts"
+        "claims"
       ]
     },
     "website/faq": {
@@ -861,6 +893,12 @@
       "kind": "website-asset",
       "about": "Shared page script on every website page (the DotMatrix background animation)",
       "source": "website/script.js",
+      "checked_by": []
+    },
+    "website/theme.js": {
+      "kind": "website-asset",
+      "about": "The site theme (#2457): Light / Dark / System picker in every page nav, applied before first paint",
+      "source": "website/theme.js",
       "checked_by": []
     },
     "website/security": {

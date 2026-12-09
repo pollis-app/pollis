@@ -703,7 +703,9 @@
       "codeMismatch": "Wannan lambar ba ta dace ba. Duba ta a kwamfutar bot ɗin ka sake rubuta ta.",
       "capReached": "Wannan rukuni ya riga ya kai iyakar bot da zai iya ɗauka. Ka goge ɗaya da farko.",
       "failed": "Ba a iya ƙara bot ɗin ba.",
-      "hostFailed": "Ba a iya ƙara kwamfutar ba."
+      "hostFailed": "Ba a iya ƙara kwamfutar ba.",
+      "needsApp": "Shirin bot ɗin ya tsufa sosai don faɗin wace App yake gudanarwa. Sabunta shi, sannan sake gudanar da shi don samun sabuwar lamba.",
+      "notApproved": "An ƙara bot ɗin, amma ba a amince da App ɗinsa ba. Amince da shi a shafin bot ɗin."
     },
     "notFound": "Wannan bot ɗin ba ya nan kuma.",
     "hostsSection": "Kwamfutoci",
@@ -812,7 +814,12 @@
       },
       "runningAuto": "Tana gudanar da siga {{version}}, an sabunta ta kai tsaye daga tushen da aka amince",
       "runningHashLabel": "Hash na App da ke aiki"
-    }
+    },
+    "stepRunApp": "Gudanar da App ɗin bot a kwamfutar da za ta riƙe shi",
+    "stepRunAppHint": "Danna shi sau biyu, ko gudanar da shi a terminal. A karon farko da ya fara aiki, zai buga lambar haɗawa.",
+    "continue": "Ci gaba",
+    "checkingCode": "Ana duba lambar…",
+    "otherCode": "Yi amfani da wata lamba"
   },
   "share": {
     "title": "Aika zuwa",

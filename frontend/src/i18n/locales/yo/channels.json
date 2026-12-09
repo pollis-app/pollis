@@ -249,7 +249,13 @@
       "nameLabel": "Orúkọ bọ́ọ̀tì",
       "submit": "Fi bọ́ọ̀tì kún",
       "submitting": "Ó ń fi kún…",
-      "failed": "A kò lè fi bọ́ọ̀tì náà kún."
+      "failed": "A kò lè fi bọ́ọ̀tì náà kún.",
+      "continue": "Tẹ̀síwájú",
+      "checking": "Ó ń ṣàyẹ̀wò…",
+      "back": "Lo kóòdù míì",
+      "reviewHeading": "Bọ́ọ̀tì yìí yóò ṣiṣẹ́ {{app}}",
+      "reviewIntro": "Fífi bọ́ọ̀tì náà kún yóò fọwọ́ sí {{app}} pẹ̀lú ohun tí o fi sílẹ̀ ní títàn nísàlẹ̀. Ohunkóhun tí ó bá béèrè lẹ́yìn náà yóò tún nílò ìfọwọ́sí rẹ.",
+      "developerNote": "Èyí jẹ́ àkọ́kọ́ ìdánwò láti ọ̀dọ̀ olùgbéjáde kan tí ń ṣiṣẹ́ pollis app dev. Fífi kún un yóò jẹ́ kí bọ́ọ̀tì náà ṣiṣẹ́ gbogbo àkọ́kọ́ tí a fi kọ́kọ́rọ́ rẹ̀ {{key}} buwọ́lù tí kò béèrè ju ohun tí o gbà láàyè níbí lọ. Fi kún ẹgbẹ́ ìdánwò nìkan."
     },
     "addHost": {
       "pageTitle": "Fi ẹ̀rọ agbàlejò kún — {{bot}}",
@@ -274,7 +280,20 @@
       "revokeFailed": "A kò lè fagilé ẹ̀rọ agbàlejò náà.",
       "deleteHeading": "Pa bọ́ọ̀tì yìí rẹ́",
       "deleteDescription": "Yóò kúrò nínú ẹgbẹ́ náà, yóò sì dáwọ́ iṣẹ́ dúró lórí gbogbo ẹ̀rọ agbàlejò.",
-      "delete": "Pa bọ́ọ̀tì rẹ́"
+      "delete": "Pa bọ́ọ̀tì rẹ́",
+      "unnamedHost": "Ẹ̀rọ agbàlejò aláìlórúkọ",
+      "hostMeta": "{{platform}} · {{seen}}",
+      "hostAdded": "A fi kún un ní {{date}}",
+      "platforms": {
+        "linux": "Linux",
+        "macos": "macOS",
+        "windows": "Windows",
+        "freebsd": "FreeBSD",
+        "openbsd": "OpenBSD",
+        "netbsd": "NetBSD",
+        "android": "Android",
+        "ios": "iOS"
+      }
     },
     "delete": {
       "pageTitle": "Pa bọ́ọ̀tì rẹ́",
@@ -287,7 +306,9 @@
     "errors": {
       "codeMismatch": "Kóòdù yẹn kò bá a mu. Tún un kà lórí ẹ̀rọ bọ́ọ̀tì náà kí o sì tẹ̀ ẹ́.",
       "capReached": "Ẹgbẹ́ yìí ti ní iye bọ́ọ̀tì tí ó pọ̀ jù tí ó lè ní. Pa ọ̀kan rẹ́ kí o tó lè fi òmíràn kún.",
-      "requestExpired": "Kóòdù yẹn ti parí àkókò. Tún àṣẹ náà ṣiṣẹ́ láti gba tuntun."
+      "requestExpired": "Kóòdù yẹn ti parí àkókò. Tún àṣẹ náà ṣiṣẹ́ láti gba tuntun.",
+      "needsApp": "Ètò bọ́ọ̀tì yẹn ti pẹ́ jù láti sọ App tí ó ń ṣiṣẹ́. Mú un dójú ìwọ̀n, lẹ́yìn náà tún un ṣiṣẹ́ láti gba kóòdù tuntun.",
+      "appNotApproved": "A ti fi bọ́ọ̀tì náà kún, ṣùgbọ́n ìfọwọ́sí App rẹ̀ kò parí. Fọwọ́ sí i lójú-ìwé bọ́ọ̀tì náà."
     },
     "app": {
       "loadFailed": "A kò lè gbé App bọ́ọ̀tì yìí wọlé.",
@@ -380,7 +401,13 @@
         "approveUpdate": "Fọwọ́ sí àtúnṣe",
         "approving": "Ó ń fọwọ́ sí i…",
         "autoUpdate": "Fọwọ́ sí i fúnra rẹ̀ nígbà míì",
-        "autoUpdateHint": "Bọ́ọ̀tì náà ń ṣiṣẹ́ ẹ̀dà tuntun láti orísun kan náà fúnra rẹ̀ nígbà tí kò bá béèrè ohunkóhun mọ́, láìsí alábòójútó. Ohunkóhun tó bá béèrè jù bẹ́ẹ̀ lọ ṣì ń dúró de ìfọwọ́sí."
+        "autoUpdateHint": "Bọ́ọ̀tì náà ń ṣiṣẹ́ ẹ̀dà tuntun láti orísun kan náà fúnra rẹ̀ nígbà tí kò bá béèrè ohunkóhun mọ́, láìsí alábòójútó. Ohunkóhun tó bá béèrè jù bẹ́ẹ̀ lọ ṣì ń dúró de ìfọwọ́sí.",
+        "approveHeading": "Fọwọ́ sí {{app}} láti ṣiṣẹ́ bí bọ́ọ̀tì yìí",
+        "approveLead": "Kò sí ohun tí yóò ṣiṣẹ́ títí alábòójútó kan yóò fi fọwọ́ sí i.",
+        "updateTitle": "Fọwọ́ sí àtúnṣe {{app}} {{version}}",
+        "updateIntro": "Àwọn ẹ̀rọ agbàlejò bọ́ọ̀tì yìí ní ẹ̀dà tuntun {{app}}. Yóò ṣiṣẹ́ nígbà tí alábòójútó kan bá fọwọ́ sí i, nítorí náà ṣàyẹ̀wò ohun tó yí padà ná.",
+        "developerLabel": "Ṣiṣẹ́ àwọn àkọ́kọ́ ìdánwò olùgbéjáde náà",
+        "developerHint": "Ìbéèrè yìí wá láti ọ̀dọ̀ olùgbéjáde kan tí ń dán App rẹ̀ wò pẹ̀lú pollis app dev. Tí èyí bá wà ní títàn, bọ́ọ̀tì náà yóò ṣiṣẹ́ gbogbo àkọ́kọ́ tí a fi kọ́kọ́rọ́ rẹ̀ {{key}} buwọ́lù tí kò béèrè ju ohun tí o gbà láàyè níbí lọ, láìtún béèrè lọ́wọ́ rẹ. Lò ó nínú ẹgbẹ́ ìdánwò nìkan."
       },
       "edit": {
         "save": "Fi ààyè pamọ́",
@@ -389,13 +416,52 @@
       "errors": {
         "stale": "Alábòójútó míì ṣẹ̀ṣẹ̀ fọwọ́ sí bọ́ọ̀tì yìí. Tún wò ó kí o tó fọwọ́ sí i.",
         "changed": "App ti yí padà láti ìgbà tí a ti ṣí ojú-ìwé yìí. Tún wò ó kí o tó fọwọ́ sí i.",
-        "failed": "A kò lè fi ìfọwọ́sí náà pamọ́."
+        "failed": "A kò lè fi ìfọwọ́sí náà pamọ́.",
+        "notAvailable": "Pollis ti dènà App yìí, nítorí náà a kò lè fi kún un tàbí fọwọ́ sí i."
       },
       "commandKinds": {
         "command": "àṣẹ tí a fi ránṣẹ́ sí ìkànnì",
         "request": "ìbéèrè àdáni"
       },
-      "runningAutoUpdated": "Ó ń ṣiṣẹ́ ẹ̀dà {{version}}, tí a ṣàtúnṣe fúnra rẹ̀ láti orísun tí a fọwọ́ sí"
+      "runningAutoUpdated": "Ó ń ṣiṣẹ́ ẹ̀dà {{version}}, tí a ṣàtúnṣe fúnra rẹ̀ láti orísun tí a fọwọ́ sí",
+      "trustNote": "Àwọn ẹlòmíràn ló ń ṣe àwọn App, kì í ṣe Pollis. Pollis kì í ṣàyẹ̀wò wọn, kò sì ní ojúṣe fún ohun tí App kan bá ṣe sí ẹgbẹ́ rẹ tàbí sí kọ̀ǹpútà tí ó ń ṣiṣẹ́ lórí rẹ̀. Bọ́ọ̀tì jẹ́ ọmọ ẹgbẹ́, nítorí náà ẹnikẹ́ni tí ó bá ń ṣiṣẹ́ rẹ̀ lè ka àwọn ìfiránṣẹ́ ẹgbẹ́ náà. Fi App kún láti ọ̀dọ̀ àwọn ènìyàn tí o fọkàn tán nìkan.",
+      "appHeading": "App",
+      "runsLead": "Bọ́ọ̀tì yìí ń ṣiṣẹ́ {{app}}.",
+      "downloadedFrom": "A ṣe ìgbàsílẹ̀ rẹ̀ láti",
+      "access": {
+        "heading": "Ohun tí ó lè ṣe",
+        "editHint": "Yọ ohunkóhun tí kò nílò kúrò. Kò ní gba ju ohun tí App rẹ̀ béèrè lọ láéláé.",
+        "reads": "Ó ń ka ìfiránṣẹ́ nínú",
+        "readsNothing": "Kò sí ìkànnì",
+        "noChannels": "Ẹgbẹ́ yìí kò ní ìkànnì kankan tí ó béèrè fún.",
+        "history": "Ọjọ́ àwọn ìfiránṣẹ́ àtẹ̀yìnwá tí ó lè kà (0 sí {{max}})",
+        "historyNone": "Àwọn ìfiránṣẹ́ tuntun nìkan",
+        "historyDays_other": "Àwọn ìfiránṣẹ́ tuntun, àti àwọn àtẹ̀yìnwá láti ọjọ́ {{count}} tó kọjá",
+        "edited": "Àwọn ìfiránṣẹ́ tí a ṣàtúnṣe pẹ̀lú",
+        "wakes": "Ó ń jí sí",
+        "can": "Ó lè",
+        "canNothing": "Kò sí nǹkan: kò lè fi ohunkóhun síta tàbí yí ohunkóhun padà",
+        "contacts": "Ó lè kàn sí",
+        "internet": "Íńtánẹ́ẹ̀tì",
+        "storage": "Ibi ìpamọ́",
+        "keeps": "Ó ń tọ́jú tó {{size}} lára dátà tirẹ̀"
+      },
+      "triggerLines": {
+        "messages": "Àwọn ìfiránṣẹ́ tuntun",
+        "mentions": "Ìdárúkọ bọ́ọ̀tì náà",
+        "commands": "Àwọn àṣẹ slash rẹ̀",
+        "schedule": "Ètò àkókò",
+        "requests": "Àwọn ìbéèrè àdáni tí a fi ránṣẹ́ sí i",
+        "webhook": "Àwọn ìpè webhook"
+      },
+      "actionLines": {
+        "post": "Fi ìfiránṣẹ́ síta",
+        "reply": "Fèsì sí ìfiránṣẹ́",
+        "react": "Fi àmì ìmọ̀lára sí ìfiránṣẹ́",
+        "edit_own": "Ṣàtúnṣe àwọn ìfiránṣẹ́ tirẹ̀",
+        "delete_own": "Pa àwọn ìfiránṣẹ́ tirẹ̀ rẹ́",
+        "transfer_history": "Fi ìtàn ìfiránṣẹ́ lé lọ́wọ́"
+      }
     }
   },
   "categories": {

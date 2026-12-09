@@ -258,7 +258,13 @@
       "nameLabel": "Igama le-bot",
       "submit": "Engeza i-bot",
       "submitting": "Iyengeza…",
-      "failed": "Ayikwazanga ukwengeza i-bot."
+      "failed": "Ayikwazanga ukwengeza i-bot.",
+      "continue": "Qhubeka",
+      "checking": "Iyahlola…",
+      "back": "Sebenzisa enye ikhodi",
+      "reviewHeading": "Le bot izosebenzisa i-{{app}}",
+      "reviewIntro": "Ukwengeza i-bot kuvuma i-{{app}} nalokho okushiya kuvuliwe ngezansi. Noma yini ekucelayo kamuva izodinga imvume yakho futhi.",
+      "developerNote": "Lokhu ukwakhiwa kokuhlola kukanjiniyela oqhuba i-pollis app dev. Ukukwengeza kuvumela i-bot ukuthi isebenzise konke ukwakhiwa okusayinwe ngokhiye wakhe {{key}} okungaceli okungaphezu kwalokho okuvumela lapha. Kwengeze eqenjini lokuhlola kuphela."
     },
     "addHost": {
       "pageTitle": "Engeza umshini — {{bot}}",
@@ -283,7 +289,20 @@
       "revokeFailed": "Ayikwazanga ukuhoxisa umshini.",
       "deleteHeading": "Susa le bot",
       "deleteDescription": "Iyaphuma eqenjini futhi iyeke ukusebenza kuyo yonke imishini.",
-      "delete": "Susa i-bot"
+      "delete": "Susa i-bot",
+      "unnamedHost": "Umshini ongenagama",
+      "hostMeta": "{{platform}} · {{seen}}",
+      "hostAdded": "Kwengezwe ngo-{{date}}",
+      "platforms": {
+        "linux": "Linux",
+        "macos": "macOS",
+        "windows": "Windows",
+        "freebsd": "FreeBSD",
+        "openbsd": "OpenBSD",
+        "netbsd": "NetBSD",
+        "android": "Android",
+        "ios": "iOS"
+      }
     },
     "delete": {
       "pageTitle": "Susa i-bot",
@@ -296,7 +315,9 @@
     "errors": {
       "codeMismatch": "Leyo khodi ayifani. Phinda uyifunde emshinini we-bot bese uyithayipha.",
       "capReached": "Leli qembu selinama-bot amaningi ngangokusemandleni alo. Susa elilodwa ukuze ungeze elinye.",
-      "requestExpired": "Leyo khodi iphelelwe yisikhathi. Qhuba umyalo futhi ukuze uthole entsha."
+      "requestExpired": "Leyo khodi iphelelwe yisikhathi. Qhuba umyalo futhi ukuze uthole entsha.",
+      "needsApp": "Lolo hlelo lwe-bot ludala kakhulu ukuthi lusho ukuthi iyiphi i-App olusebenzisayo. Lubuyekeze, bese uluqhuba futhi ukuze uthole ikhodi entsha.",
+      "appNotApproved": "I-bot yengeziwe, kodwa ukuvuma i-App yayo akuqedanga. Yivume ekhasini le-bot."
     },
     "app": {
       "loadFailed": "Asikwazanga ukulayisha i-App yale bot.",
@@ -389,7 +410,13 @@
         "approveUpdate": "Vuma isibuyekezo",
         "approving": "Iyavuma…",
         "autoUpdate": "Vuma ngokuzenzakalelayo ngokuzayo",
-        "autoUpdateHint": "I-bot isebenzisa ngokwayo inguqulo entsha evela emthonjeni ofanayo uma ingaceli lutho olwengeziwe, ngaphandle komphathi. Noma yini ecela okwengeziwe isalinde imvume."
+        "autoUpdateHint": "I-bot isebenzisa ngokwayo inguqulo entsha evela emthonjeni ofanayo uma ingaceli lutho olwengeziwe, ngaphandle komphathi. Noma yini ecela okwengeziwe isalinde imvume.",
+        "approveHeading": "Vumela i-{{app}} ukuthi isebenze njengale bot",
+        "approveLead": "Akukho okusebenzayo kuze kube umphathi ekuvumile.",
+        "updateTitle": "Vuma isibuyekezo se-{{app}} {{version}}",
+        "updateIntro": "Imishini yale bot inenguqulo entsha ye-{{app}}. Isebenza uma umphathi eseyivumile, ngakho qala ubheke okushintshile.",
+        "developerLabel": "Qhuba ukwakhiwa kokuhlola kukanjiniyela",
+        "developerHint": "Lesi sicelo sivela kunjiniyela ohlola i-App yakhe nge-pollis app dev. Uma lokhu kuvuliwe, i-bot isebenzisa konke ukwakhiwa okusayinwe ngokhiye wakhe {{key}} okungaceli okungaphezu kwalokho okuvumela lapha, ngaphandle kokuphinde ikubuze. Kusebenzise eqenjini lokuhlola kuphela."
       },
       "edit": {
         "save": "Londoloza ukufinyelela",
@@ -398,13 +425,53 @@
       "errors": {
         "stale": "Omunye umphathi usanda kuvuma le bot. Phinda ubheke ngaphambi kokuthi uvume.",
         "changed": "I-App ishintshile selokhu leli khasi lavulwa. Phinda ubheke ngaphambi kokuthi uvume.",
-        "failed": "Asikwazanga ukulondoloza imvume."
+        "failed": "Asikwazanga ukulondoloza imvume.",
+        "notAvailable": "I-Pollis ivimbe le App, ngakho ayikwazi ukwengezwa noma ukuvunywa."
       },
       "commandKinds": {
         "command": "umyalo othunyelwa eteshini",
         "request": "isicelo esiyimfihlo"
       },
-      "runningAutoUpdated": "Isebenzisa inguqulo {{version}}, ebuyekezwe ngokuzenzakalelayo emthonjeni ovunyiwe"
+      "runningAutoUpdated": "Isebenzisa inguqulo {{version}}, ebuyekezwe ngokuzenzakalelayo emthonjeni ovunyiwe",
+      "trustNote": "Ama-App enziwa abanye abantu, hhayi i-Pollis. I-Pollis ayiwahloli futhi ayinasibopho ngalokho i-App ekwenzayo eqenjini lakho noma kukhompyutha esebenza kuyo. I-bot iyilungu leqembu, ngakho noma ubani oyiqhubayo angafunda imilayezo yeqembu. Engeza ama-App avela kubantu obathembayo kuphela.",
+      "appHeading": "I-App",
+      "runsLead": "Le bot isebenzisa i-{{app}}.",
+      "downloadedFrom": "Ilandwe kusuka",
+      "access": {
+        "heading": "Engakwenza",
+        "editHint": "Susa noma yini engayidingi. Ayisoze yathola okungaphezu kwalokho i-App yayo ekucelayo.",
+        "reads": "Ifunda imilayezo eziteshini",
+        "readsNothing": "Azikho iziteshi",
+        "noChannels": "Leli qembu alinaso isiteshi esicelwa yiyo.",
+        "history": "Izinsuku zemilayezo yangaphambili engayifunda (0 kuya ku-{{max}})",
+        "historyNone": "Imilayezo emisha kuphela",
+        "historyDays_one": "Imilayezo emisha, neyangaphambili yosuku olu-{{count}} lokugcina",
+        "historyDays_other": "Imilayezo emisha, neyangaphambili yezinsuku ezi-{{count}} zokugcina",
+        "edited": "Nemilayezo ehleliwe",
+        "wakes": "Ivuswa yilokhu",
+        "can": "Ingakwazi",
+        "canNothing": "Lutho: ayikwazi ukuthumela noma ukushintsha lutho",
+        "contacts": "Ingaxhumana nabo",
+        "internet": "I-inthanethi",
+        "storage": "Isitoreji",
+        "keeps": "Igcina kuze kufike ku-{{size}} wedatha yayo"
+      },
+      "triggerLines": {
+        "messages": "Imilayezo emisha",
+        "mentions": "Ukubalulwa kwe-bot",
+        "commands": "Imiyalo yayo ye-slash",
+        "schedule": "Isheduli",
+        "requests": "Izicelo eziyimfihlo ezithunyelwe kuyo",
+        "webhook": "Izingcingo ze-webhook"
+      },
+      "actionLines": {
+        "post": "Ukuthumela imilayezo",
+        "reply": "Ukuphendula imilayezo",
+        "react": "Ukusabela emilayezweni",
+        "edit_own": "Ukuhlela imilayezo yayo",
+        "delete_own": "Ukususa imilayezo yayo",
+        "transfer_history": "Ukudlulisa umlando wemilayezo"
+      }
     }
   },
   "categories": {

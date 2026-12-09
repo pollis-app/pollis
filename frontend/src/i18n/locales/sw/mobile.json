@@ -703,7 +703,9 @@
       "codeMismatch": "Msimbo huo haulingani. Uangalie kwenye mashine ya boti na uuandike tena.",
       "capReached": "Kikundi hiki tayari kina boti nyingi kadri kinavyoweza. Futa moja kwanza.",
       "failed": "Imeshindwa kuongeza boti.",
-      "hostFailed": "Imeshindwa kuongeza mashine."
+      "hostFailed": "Imeshindwa kuongeza mashine.",
+      "needsApp": "Programu hiyo ya boti ni ya zamani mno kusema inaendesha App gani. Isasishe, kisha iendeshe tena upate msimbo mpya.",
+      "notApproved": "Boti iliongezwa, lakini App yake haikuidhinishwa. Iidhinishe kwenye ukurasa wa boti."
     },
     "notFound": "Boti hii haipo tena.",
     "hostsSection": "Mashine",
@@ -812,7 +814,12 @@
       },
       "runningAuto": "Inaendesha toleo {{version}}, lililosasishwa kiotomatiki kutoka chanzo kilichoidhinishwa",
       "runningHashLabel": "Hash ya App inayoendeshwa"
-    }
+    },
+    "stepRunApp": "Endesha App ya boti kwenye mashine itakayoiendesha",
+    "stepRunAppHint": "Ibofye mara mbili, au iendeshe kwenye terminal. Mara ya kwanza inapoendeshwa, huchapisha msimbo wa kuoanisha.",
+    "continue": "Endelea",
+    "checkingCode": "Inakagua msimbo…",
+    "otherCode": "Tumia msimbo mwingine"
   },
   "share": {
     "title": "Tuma kwa",

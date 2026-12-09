@@ -258,7 +258,13 @@
       "nameLabel": "Nombre del bot",
       "submit": "Añadir bot",
       "submitting": "Añadiendo…",
-      "failed": "No se pudo añadir el bot."
+      "failed": "No se pudo añadir el bot.",
+      "continue": "Continuar",
+      "checking": "Comprobando…",
+      "back": "Usar otro código",
+      "reviewHeading": "Este bot ejecutará {{app}}",
+      "reviewIntro": "Al añadir el bot apruebas {{app}} con lo que dejes activado abajo. Todo lo que pida más adelante necesitará de nuevo tu aprobación.",
+      "developerNote": "Esta es una compilación de prueba de un desarrollador que ejecuta pollis app dev. Al añadirla, el bot podrá ejecutar cada compilación firmada con su clave {{key}} que no pida más de lo que permites aquí. Añádela solo a un grupo de prueba."
     },
     "addHost": {
       "pageTitle": "Añadir un equipo — {{bot}}",
@@ -283,7 +289,20 @@
       "revokeFailed": "No se pudo revocar el equipo.",
       "deleteHeading": "Eliminar este bot",
       "deleteDescription": "Sale del grupo y deja de ejecutarse en todos sus equipos.",
-      "delete": "Eliminar bot"
+      "delete": "Eliminar bot",
+      "unnamedHost": "Equipo sin nombre",
+      "hostMeta": "{{platform}} · {{seen}}",
+      "hostAdded": "Añadido el {{date}}",
+      "platforms": {
+        "linux": "Linux",
+        "macos": "macOS",
+        "windows": "Windows",
+        "freebsd": "FreeBSD",
+        "openbsd": "OpenBSD",
+        "netbsd": "NetBSD",
+        "android": "Android",
+        "ios": "iOS"
+      }
     },
     "delete": {
       "pageTitle": "Eliminar bot",
@@ -296,7 +315,9 @@
     "errors": {
       "codeMismatch": "Ese código no coincide. Vuelve a leerlo en la máquina del bot y escríbelo.",
       "capReached": "Este grupo ya tiene tantos bots como admite. Elimina uno para añadir otro.",
-      "requestExpired": "Ese código ha caducado. Vuelve a ejecutar el comando para obtener uno nuevo."
+      "requestExpired": "Ese código ha caducado. Vuelve a ejecutar el comando para obtener uno nuevo.",
+      "needsApp": "Ese programa del bot es demasiado antiguo para indicar qué App ejecuta. Actualízalo y vuelve a ejecutarlo para obtener un código nuevo.",
+      "appNotApproved": "El bot se añadió, pero la aprobación de su App no terminó. Apruébala en la página del bot."
     },
     "app": {
       "loadFailed": "No se pudo cargar la App de este bot.",
@@ -389,7 +410,13 @@
         "approveUpdate": "Aprobar actualización",
         "approving": "Aprobando…",
         "autoUpdate": "Aprobar automáticamente la próxima vez",
-        "autoUpdateHint": "El bot ejecuta por sí solo una versión más nueva del mismo origen cuando no pide nada más, sin necesidad de un administrador. Lo que pida más sigue esperando aprobación."
+        "autoUpdateHint": "El bot ejecuta por sí solo una versión más nueva del mismo origen cuando no pide nada más, sin necesidad de un administrador. Lo que pida más sigue esperando aprobación.",
+        "approveHeading": "Aprobar que {{app}} se ejecute como este bot",
+        "approveLead": "No se ejecuta nada hasta que un administrador lo apruebe.",
+        "updateTitle": "Aprobar la actualización a {{app}} {{version}}",
+        "updateIntro": "Los equipos de este bot tienen una nueva versión de {{app}}. Se ejecuta cuando un administrador la aprueba, así que revisa antes qué cambió.",
+        "developerLabel": "Ejecutar las compilaciones de prueba del desarrollador",
+        "developerHint": "Esta solicitud viene de un desarrollador que prueba su App con pollis app dev. Con esto activado, el bot ejecuta cada compilación firmada con su clave {{key}} que no pida más de lo que permites aquí, sin volver a preguntarte. Úsalo solo en un grupo de prueba."
       },
       "edit": {
         "save": "Guardar acceso",
@@ -398,13 +425,53 @@
       "errors": {
         "stale": "Otro administrador acaba de aprobar este bot. Vuelve a revisarlo antes de aprobar.",
         "changed": "La App cambió desde que se abrió esta página. Vuelve a revisarla antes de aprobar.",
-        "failed": "No se pudo guardar la aprobación."
+        "failed": "No se pudo guardar la aprobación.",
+        "notAvailable": "Pollis ha bloqueado esta App, así que no se puede añadir ni aprobar."
       },
       "commandKinds": {
         "command": "un comando publicado en el canal",
         "request": "una solicitud privada"
       },
-      "runningAutoUpdated": "Ejecuta la versión {{version}}, actualizada automáticamente desde el origen aprobado"
+      "runningAutoUpdated": "Ejecuta la versión {{version}}, actualizada automáticamente desde el origen aprobado",
+      "trustNote": "Las Apps las crean otras personas, no Pollis. Pollis no las revisa y no se hace responsable de lo que una App haga a tu grupo o al ordenador donde se ejecuta. Un bot es un miembro del grupo, así que quien lo ejecute puede leer los mensajes del grupo. Añade solo Apps de personas en las que confíes.",
+      "appHeading": "App",
+      "runsLead": "Este bot ejecuta {{app}}.",
+      "downloadedFrom": "Descargada de",
+      "access": {
+        "heading": "Qué puede hacer",
+        "editHint": "Quita todo lo que no necesite. Nunca recibe más de lo que pide su App.",
+        "reads": "Lee mensajes en",
+        "readsNothing": "Ningún canal",
+        "noChannels": "Este grupo no tiene ninguno de los canales que pide.",
+        "history": "Días de mensajes anteriores que puede leer (de 0 a {{max}})",
+        "historyNone": "Solo mensajes nuevos",
+        "historyDays_one": "Mensajes nuevos y los anteriores del último {{count}} día",
+        "historyDays_other": "Mensajes nuevos y los anteriores de los últimos {{count}} días",
+        "edited": "También los mensajes editados",
+        "wakes": "Se activa con",
+        "can": "Puede",
+        "canNothing": "Nada: no puede publicar ni cambiar nada",
+        "contacts": "Puede conectar con",
+        "internet": "Internet",
+        "storage": "Almacenamiento",
+        "keeps": "Guarda hasta {{size}} de sus propios datos"
+      },
+      "triggerLines": {
+        "messages": "Mensajes nuevos",
+        "mentions": "Menciones del bot",
+        "commands": "Sus comandos con barra",
+        "schedule": "Un horario",
+        "requests": "Solicitudes privadas que se le envían",
+        "webhook": "Llamadas de webhook"
+      },
+      "actionLines": {
+        "post": "Publicar mensajes",
+        "reply": "Responder a mensajes",
+        "react": "Reaccionar a mensajes",
+        "edit_own": "Editar sus propios mensajes",
+        "delete_own": "Eliminar sus propios mensajes",
+        "transfer_history": "Entregar el historial de mensajes"
+      }
     }
   },
   "categories": {

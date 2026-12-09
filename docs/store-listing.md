@@ -395,7 +395,7 @@ Slack (groups with channels, plus direct messages), for people and small teams w
 chat where the service operator cannot read their messages. It uses the MLS standard (RFC
 9420) with post-quantum signatures, so messages, attachments and reactions are encrypted on
 the device and our servers store only ciphertext. The value: team-style chat with the privacy
-of Signal, open source, with no ads, tracking or data sale.
+of Signal, with public source code, no ads, tracking or data sale.
 
 **3. Setup and main features.** Sign in with the review account below (email + fixed code; no
 email is sent). If asked to approve a new device, choose "Use my Secret Key instead" and enter the key

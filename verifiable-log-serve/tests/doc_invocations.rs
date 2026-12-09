@@ -192,8 +192,8 @@ fn normalise(raw: &str) -> (Vec<String>, bool) {
             break;
         }
         let stop_after = trimmed.len() < word[..end].len();
-        // `vX`, `vX.Y.Z` are placeholder tags in prose.
-        let w = if w.starts_with('$') || matches!(w, "vX" | "vX.Y" | "vX.Y.Z" | "X") {
+        // `vX`, `vX.Y.Z`, `mobile-vX.Y.Z` are placeholder tags in prose.
+        let w = if w.starts_with('$') || matches!(w, "vX" | "vX.Y" | "vX.Y.Z" | "mobile-vX.Y.Z" | "X") {
             substituted = true;
             "X".to_string()
         } else {

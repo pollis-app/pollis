@@ -135,7 +135,9 @@
       "unit": "days",
       "asserted_in": [
         { "file": "website/retention.html", "pattern": "Which messages or webhooks a bot handled: {value} days" },
-        { "file": "docs/metadata-retention-policy.md", "pattern": "\\| Bot trigger claims \\(#1182\\) \\|[^|]*\\| {value} days; older rows" }
+        { "file": "docs/metadata-retention-policy.md", "pattern": "\\| Bot trigger claims \\(#1182\\) \\|[^|]*\\| {value} days; older rows" },
+        { "file": "docs/metadata-retention-policy.md", "pattern": "\\| {value} days; older rows are deleted" },
+        { "file": ".codesight/wiki/database.md", "pattern": "the first host to claim a trigger wins\\. Pruned after {value} days" }
       ]
     },
 
@@ -245,7 +247,6 @@
       "value_from": { "file": "pollis-delivery/src/otp.rs", "pattern": "format!\\(\"\\{:0(\\d+)\\}\", OsRng\\.gen_range" },
       "unit": "digits",
       "asserted_in": [
-        { "file": "website/security.html", "pattern": "uses a {value}-digit code sent by email" },
         { "file": "website/privacy.html", "pattern": "Signing in emails you a {value}-digit one-time" },
         { "file": "docs/security-whitepaper.md", "pattern": "{value} digits from `OsRng`" },
         { "file": "docs/security-whitepaper.md", "pattern": "\\| OTP \\| {value} digits \\|" },
@@ -319,7 +320,7 @@
       "value_from": { "file": "pollis-core/src/commands/device_enrollment.rs", "pattern": "^const SAS_LEN: usize = (\\d+);" },
       "unit": "characters",
       "asserted_in": [
-        { "file": "website/security.html", "pattern": "Both screens show an {value}-character code" },
+        { "file": "website/security.html", "pattern": "The new device shows an {value}-character code" },
         { "file": "website/security.html", "pattern": "\\({value} characters from 32 symbols is" },
         { "file": "website/learn.html", "pattern": "The new device shows an {value}-character code" },
         { "file": "website/learn.html", "pattern": "the new device shows an {value}-character code, you type it" },
@@ -589,7 +590,7 @@
         { "file": "docs/security-whitepaper.md", "pattern": "hybrid X25519 \\+ ML-KEM-{value} KEM" },
         { "file": "docs/security-whitepaper.md", "pattern": "\\| KEM \\| X-Wing: X25519 \\+ ML-KEM-{value} \\(FIPS 203\\) \\|" },
         { "file": "README.md", "pattern": "plus ML-KEM-{value} \\(FIPS 203\\)" },
-        { "file": "docs/store-listing.md", "pattern": "X25519 \\+ ML-KEM-{value} hybrid key agreement" }
+        { "file": "docs/store-listing.md", "pattern": "X-Wing \\(ML-KEM-{value} \\+ X25519\\)" }
       ]
     },
 
@@ -600,7 +601,7 @@
         { "file": "website/learn.html", "pattern": "Pollis's group messages use {value}\\." },
         { "file": "docs/security-whitepaper.md", "pattern": "\\| AEAD \\| {value} \\|" },
         { "file": "README.md", "pattern": "MLS for channels \\({value} AEAD\\)" },
-        { "file": "docs/store-listing.md", "pattern": "MLS \\(RFC 9420 — {value}, HKDF-SHA-" }
+        { "file": "docs/store-listing.md", "pattern": "\\+ X25519\\), {value}, SHA-384/HKDF" }
       ]
     },
 
@@ -611,7 +612,7 @@
         { "file": "website/security.html", "pattern": "HKDF-SHA{value} turns that secret into keys" },
         { "file": "website/learn.html", "pattern": "SHA-{value} inside MLS" },
         { "file": "docs/security-whitepaper.md", "pattern": "\\| Hash / KDF \\| SHA-{value} / HKDF-SHA\\d+ \\|" },
-        { "file": "docs/store-listing.md", "pattern": "ChaCha20-Poly1305, HKDF-SHA-{value}, X25519" }
+        { "file": "docs/store-listing.md", "pattern": "ChaCha20-Poly1305, SHA-{value}/HKDF" }
       ]
     },
 
@@ -623,7 +624,7 @@
         { "file": "website/learn.html", "pattern": "ML-DSA-{value} rather than" },
         { "file": "website/faq.html", "pattern": "signed with the device's ML-DSA-{value} key" },
         { "file": "docs/security-explained.md", "pattern": "So Pollis signs with ML-DSA-{value}, NIST's FIPS 204" },
-        { "file": "docs/store-listing.md", "pattern": "hybrid key agreement, ML-DSA-{value} signatures" },
+        { "file": "docs/store-listing.md", "pattern": "SHA-384/HKDF, ML-DSA-{value};" },
         { "file": "CLAUDE.md", "pattern": "`ds_post\\*` = device-signed ML-DSA-{value} `X-Pollis-\\*` headers" }
       ]
     },
@@ -820,15 +821,6 @@
       ]
     },
 
-    "bot-trigger-claim-retention-days": {
-      "value_from": { "file": "pollis-delivery/src/bots.rs", "pattern": "pub const TRIGGER_CLAIM_RETENTION_SECS: u64 = ([\\d *]+);", "divide": 86400 },
-      "unit": "days",
-      "asserted_in": [
-        { "file": "docs/metadata-retention-policy.md", "pattern": "\\| {value} days; older rows are deleted" },
-        { "file": ".codesight/wiki/database.md", "pattern": "the first host to claim a trigger wins\\. Pruned after {value} days" }
-      ]
-    },
-
     "bot-app-state-max-mib": {
       "value_from": { "file": "pollis-delivery/src/bots.rs", "pattern": "pub const BOT_APP_STATE_MAX_BYTES: u64 = 1 << (\\d+);", "map": {"20": 1} },
       "unit": "MiB",
@@ -997,6 +989,219 @@
         { "file": "docs/bots/alerts-webhook.md", "pattern": "refilled at {value} calls a minute" },
         { "file": "docs/bots/alerts-webhook.md", "pattern": "then {value} a minute \\(configurable\\)" },
         { "file": "website/bots.html", "pattern": "refilled at {value} a minute" }
+      ]
+    },
+
+    "bots-per-group": {
+      "value_from": { "file": "pollis-api/src/bots.rs", "pattern": "pub const MAX_BOTS_PER_GROUP: u32 = (\\d+);" },
+      "unit": "bots",
+      "asserted_in": [
+        { "file": "website/bots.html", "pattern": "{value} bots per group\\. Delete one to add another" },
+        { "file": "docs/bots/admin-guide.md", "pattern": "{value} bots per group\\. When a group has" },
+        { "file": "docs/bots/admin-guide.md", "pattern": "When a group has {value}, the Bots page says so" },
+        { "file": "docs/bots/README.md", "pattern": "A group has at most {value} bots" },
+        { "file": "docs/bots-threat-model.md", "pattern": "`MAX_BOTS_PER_GROUP` \\({value}\\) bots per group" }
+      ]
+    },
+
+    "hosts-per-bot": {
+      "value_from": { "file": "pollis-api/src/bots.rs", "pattern": "pub const MAX_HOSTS_PER_BOT: u32 = (\\d+);" },
+      "unit": "hosts",
+      "asserted_in": [
+        { "file": "website/bots.html", "pattern": "{value} hosts per bot\\. Revoke one to add another" },
+        { "file": "docs/bots/admin-guide.md", "pattern": "{value} machines \\(hosts\\) per bot" },
+        { "file": "docs/bots/README.md", "pattern": "a bot at most {value} machines" },
+        { "file": "docs/bots-threat-model.md", "pattern": "`MAX_HOSTS_PER_BOT` \\({value}\\) live hosts per bot" }
+      ]
+    },
+
+    "bot-runtime-default-installations": {
+      "value_from": { "file": "pollis-bot/src/config.rs", "pattern": "pub const DEFAULT_MAX_INSTALLATIONS: usize = (\\d+);" },
+      "unit": "bots per data directory",
+      "asserted_in": [
+        { "file": "website/bots.html", "pattern": "set by whoever runs it, {value} by default" },
+        { "file": "website/bots.html", "pattern": "at most {value} bots by default" },
+        { "file": "docs/bots/self-hosting.md", "pattern": "`max_installations` \\(default {value}\\) per data directory" },
+        { "file": "docs/bots/concepts-for-developers.md", "pattern": "\\(`max_installations`, default {value}\\)" }
+      ]
+    },
+
+    "bot-pairing-code-length": {
+      "value_from": [
+        { "file": "pollis-core/src/commands/device_enrollment.rs", "pattern": "^const SAS_LEN: usize = (\\d+);" },
+        { "file": "pollis-core/src/commands/bots/code.rs", "pattern": "pub const PAIRING_CODE_LEN: usize = (ENROLLMENT_SAS_LEN);", "map": {"ENROLLMENT_SAS_LEN": 8} }
+      ],
+      "unit": "characters",
+      "asserted_in": [
+        { "file": "website/bots.html", "pattern": "Type the {value}-character code the bot shows" },
+        { "file": "website/bots.html", "pattern": "It prints an {value}-character pairing code" },
+        { "file": "docs/bots/admin-guide.md", "pattern": "it prints an {value}-character pairing code" },
+        { "file": "docs/bots/README.md", "pattern": "it prints an {value}-character code\\." }
+      ]
+    },
+
+    "bot-pairing-ttl-minutes": {
+      "value_from": { "file": "pollis-delivery/src/bots.rs", "pattern": "pub const PAIRING_TTL_SECS: u64 = ([\\d *]+);", "divide": 60 },
+      "unit": "minutes",
+      "asserted_in": [
+        { "file": "website/bots.html", "pattern": "pairing code, valid for {value} minutes" },
+        { "file": "website/bots.html", "pattern": "type the new code within {value} minutes" },
+        { "file": "docs/bots/admin-guide.md", "pattern": "the time it expires \\({value} minutes later\\)" },
+        { "file": "docs/bots/self-hosting.md", "pattern": "The code expires {value} minutes after it is printed" },
+        { "file": "docs/bots/self-hosting.md", "pattern": "type the new code within {value} minutes" }
+      ]
+    },
+
+    "bot-webhook-default-port": {
+      "value_from": { "file": "pollis-bot/src/config.rs", "pattern": "pub const DEFAULT_WEBHOOK_BIND: &str = \"127\\.0\\.0\\.1:(\\d+)\";" },
+      "unit": "(TCP port)",
+      "words": false,
+      "asserted_in": [
+        { "file": "website/bots.html", "pattern": "Also takes webhook calls on 127\\.0\\.0\\.1:{value}\\." },
+        { "file": "website/bots.html", "pattern": "It binds to 127\\.0\\.0\\.1:{value} by default" },
+        { "file": "docs/bots/self-hosting.md", "pattern": "also listen for webhook calls on 127\\.0\\.0\\.1:{value}" },
+        { "file": "docs/bots/alerts-webhook.md", "pattern": "By default the listener binds to `127\\.0\\.0\\.1:{value}`" }
+      ]
+    },
+
+    "alerts-webhook-delivery-id-chars": {
+      "value_from": { "file": "pollis-bot/src/webhook.rs", "pattern": "&& id\\.len\\(\\) <= (\\d+)" },
+      "unit": "characters",
+      "words": false,
+      "asserted_in": [
+        { "file": "website/bots.html", "pattern": "X-Pollis-Delivery header \\(1 to {value} characters" },
+        { "file": "docs/bots/alerts-webhook.md", "pattern": "The delivery id is 1 to {value} characters" }
+      ]
+    },
+
+    "app-max-commands": {
+      "value_from": { "file": "pollis-app-manifest/src/commands.rs", "pattern": "pub const MAX_COMMANDS: usize = (\\d+);" },
+      "unit": "commands",
+      "words": false,
+      "asserted_in": [
+        { "file": "website/bots.html", "pattern": "Slash commands: \\{ name, description, arg_hint\\? \\}, up to {value}" },
+        { "file": "docs/bots/developer-guide.md", "pattern": "request\\? \\}`, up to {value} \\|" },
+        { "file": "docs/bots/app-reference.md", "pattern": "A manifest may declare up to {value} commands" }
+      ]
+    },
+
+    "app-command-name-chars": {
+      "value_from": { "file": "pollis-app-manifest/src/commands.rs", "pattern": "pub const MAX_COMMAND_NAME_LEN: usize = (\\d+);" },
+      "unit": "characters",
+      "words": false,
+      "asserted_in": [
+        { "file": "docs/bots/developer-guide.md", "pattern": "starting with a letter, up to {value} characters, unique" },
+        { "file": "docs/bots/app-reference.md", "pattern": "starting with a letter, up to {value} characters\\. Unique" }
+      ]
+    },
+
+    "app-command-description-chars": {
+      "value_from": { "file": "pollis-app-manifest/src/commands.rs", "pattern": "pub const MAX_COMMAND_DESCRIPTION_LEN: usize = (\\d+);" },
+      "unit": "characters",
+      "words": false,
+      "asserted_in": [
+        { "file": "docs/bots/developer-guide.md", "pattern": "a one-line `description` \\(up to {value} characters\\)" },
+        { "file": "docs/bots/app-reference.md", "pattern": "One line, up to {value} characters, shown beside the name" }
+      ]
+    },
+
+    "app-command-arg-hint-chars": {
+      "value_from": { "file": "pollis-app-manifest/src/commands.rs", "pattern": "pub const MAX_COMMAND_ARG_HINT_LEN: usize = (\\d+);" },
+      "unit": "characters",
+      "words": false,
+      "asserted_in": [
+        { "file": "docs/bots/developer-guide.md", "pattern": "an `arg_hint` \\(up to {value} characters" }
+      ]
+    },
+
+    "app-origin-id-digits": {
+      "value_from": { "file": "pollis-app-manifest/src/origin.rs", "pattern": "pub const MAX_ORIGIN_ID_DIGITS: usize = (\\d+);" },
+      "unit": "digits",
+      "words": false,
+      "asserted_in": [
+        { "file": "docs/bots/app-reference.md", "pattern": "the author's id there: 1 to {value} digits" },
+        { "file": "docs/bots/app-reference.md", "pattern": "the message's id there: 1 to {value} digits" },
+        { "file": "docs/bots/app-reference.md", "pattern": "origin `author-id` must be 1 to {value} digits" },
+        { "file": "docs/bots/app-reference.md", "pattern": "`source-message-id` must be 1 to {value} digits" }
+      ]
+    },
+
+    "app-origin-name-chars": {
+      "value_from": { "file": "pollis-app-manifest/src/origin.rs", "pattern": "pub const MAX_ORIGIN_NAME_CHARS: usize = (\\d+);" },
+      "unit": "characters",
+      "words": false,
+      "asserted_in": [
+        { "file": "docs/bots/app-reference.md", "pattern": "display name at the time: 1 to {value} characters" },
+        { "file": "docs/bots/app-reference.md", "pattern": "`author-name` is longer than {value} characters" }
+      ]
+    },
+
+    "app-file-mib": {
+      "value_from": [
+        { "file": "pollis-app-host/src/types.rs", "pattern": "pub const MAX_FILE_BYTES: u64 = ([\\d *]+);", "divide": 1048576 },
+        { "file": "pollis-api/src/broker.rs", "pattern": "pub const R2_MEDIA_MAX_BYTES: u64 = ([\\d *]+);", "divide": 1048576 }
+      ],
+      "unit": "MiB",
+      "words": false,
+      "asserted_in": [
+        { "file": "docs/bots/app-reference.md", "pattern": "one file at most {value} MiB" },
+        { "file": "docs/bots/app-reference.md", "pattern": "\\| One file \\| {value} MiB \\(a member's upload limit\\)" },
+        { "file": "docs/bots/developer-guide.md", "pattern": "The limits are a member's: {value} MiB a file" },
+        { "file": "docs/bots/concepts-for-developers.md", "pattern": "member's upload limits \\({value} MiB each" }
+      ]
+    },
+
+    "app-message-files-mib": {
+      "value_from": { "file": "pollis-app-host/src/types.rs", "pattern": "pub const MAX_FILE_BYTES: u64 = ([\\d *]+);[\\s\\S]*?pub const MAX_POST_FILE_BYTES: u64 = 4 \\* MAX_FILE_BYTES;", "divide": 262144 },
+      "unit": "MiB",
+      "words": false,
+      "asserted_in": [
+        { "file": "docs/bots/app-reference.md", "pattern": "one message's files at most {value} MiB" },
+        { "file": "docs/bots/app-reference.md", "pattern": "\\| One forwarded message's files \\| {value} MiB" },
+        { "file": "docs/bots/developer-guide.md", "pattern": "MiB a file, {value} MiB a message" },
+        { "file": "docs/bots/concepts-for-developers.md", "pattern": "MiB each, {value} MiB a message" }
+      ]
+    },
+
+    "app-job-files-mib": {
+      "value_from": [
+        { "file": "pollis-app-host/src/types.rs", "pattern": "pub const MAX_FILE_BYTES: u64 = ([\\d *]+);[\\s\\S]*?pub const MAX_POST_FILE_BYTES: u64 = 4 \\* MAX_FILE_BYTES;", "divide": 262144 },
+        { "file": "pollis-app-host/src/types.rs", "pattern": "max_job_file_bytes: (MAX_POST_FILE_BYTES),", "map": {"MAX_POST_FILE_BYTES": 416} }
+      ],
+      "unit": "MiB",
+      "words": false,
+      "asserted_in": [
+        { "file": "docs/bots/app-reference.md", "pattern": "A job holds at most {value} MiB of files" },
+        { "file": "docs/bots/app-reference.md", "pattern": "\\| Files a job holds \\| {value} MiB" }
+      ]
+    },
+
+    "app-job-file-calls": {
+      "value_from": { "file": "pollis-app-host/src/types.rs", "pattern": "max_files: (\\d+)," },
+      "unit": "calls",
+      "words": false,
+      "asserted_in": [
+        { "file": "docs/bots/app-reference.md", "pattern": "makes at most {value} file calls" },
+        { "file": "docs/bots/app-reference.md", "pattern": "`fetch-file` and `stage-file` calls \\| {value} \\| job ends" }
+      ]
+    },
+
+    "app-job-file-fetch-seconds": {
+      "value_from": { "file": "pollis-app-host/src/types.rs", "pattern": "file_fetch_time: Duration::from_secs\\((\\d+)\\)," },
+      "unit": "seconds",
+      "words": false,
+      "asserted_in": [
+        { "file": "docs/bots/app-reference.md", "pattern": "`fetch-file` download time \\| {value} s" },
+        { "file": "docs/bots/app-reference.md", "pattern": "this job's {value}s of file downloads is spent" }
+      ]
+    },
+
+    "cargo-deny-license-allow-count": {
+      "value_from": { "file": "deny.toml", "pattern": "^allow = \\[\\n([\\s\\S]*?)^\\]", "count": "\"(?!LicenseRef-)[^\"\\n]+\"," },
+      "unit": "SPDX license identifiers (LicenseRef-proprietary, our own crates, not counted)",
+      "words": false,
+      "asserted_in": [
+        { "file": "website/assurance.html", "pattern": "An allow-list of {value} identifiers" }
       ]
     },
 
