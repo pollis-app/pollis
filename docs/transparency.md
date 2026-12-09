@@ -155,7 +155,11 @@ So the commit log works like the binaries tree, whose records live in
   (its size and root). A missing, shrunk or rewritten file, a live row below the
   head that was never logged or that has changed, or a served per-size head with a
   different root stops the commit-log publish. The account-key and binaries trees
-  still publish, and the job fails.
+  still publish, and the job fails. One change is expected and accepted: account
+  deletion blanks `sender_id` in the rows of conversations that outlive the account
+  (`scrub_commit_log`), so a row whose `sender_id` is now empty matches its leaf
+  when every other field is unchanged, and the leaf keeps the sender pseudonym it
+  was published with (#2501).
 - Both invariant passes run on the whole appended stream: the public,
   within-window check on the pseudonymous leaves, and the full-strength check on
   real ids. For the full-strength check, a persisted leaf is matched back to its

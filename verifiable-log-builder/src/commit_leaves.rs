@@ -10,7 +10,9 @@
 //!   tree;
 //! * a live row at or below the last persisted `seq` must equal the leaf
 //!   already published for it, and must have one. A row that appears or
-//!   changes below the head is refused, never skipped;
+//!   changes below the head is refused, never skipped. The one change allowed
+//!   is account deletion blanking `sender_id` (#2501): the published leaf keeps
+//!   its sender pseudonym;
 //! * only rows above the last persisted `seq` are appended. A pruned row simply
 //!   is not read again; its leaf stays where it was published.
 //!
@@ -143,7 +145,7 @@ pub fn append_rows(
                         row.seq
                     )));
                 };
-                if row.to_leaf().to_entry()? != persisted[i] {
+                if !matches_published(row, &persisted_leaves[i], &persisted[i])? {
                     return Err(refuse(format!(
                         "live row seq {} no longer matches the leaf published for it (persisted leaf {i}): the source row changed",
                         row.seq
@@ -197,6 +199,26 @@ pub fn append_rows(
         appended: new_rows.len(),
         leaves,
     })
+}
+
+/// Does the live `row` still describe the leaf published for it?
+///
+/// Exact equality, with one allowance: account deletion blanks `sender_id` in
+/// the rows of conversations that outlive the account (`scrub_commit_log` in
+/// `pollis-delivery/src/teardown.rs`). The published leaf keeps the sender
+/// pseudonym it was logged with, so a row whose `sender_id` is now `''` matches
+/// when every other field (conversation, generation, epoch, seq, commit hash)
+/// is unchanged. Any other change is still refused.
+fn matches_published(row: &CommitRow, published: &CommitLeaf, entry: &Entry) -> Result<bool> {
+    let mut live = row.to_leaf();
+    if live.to_entry()? == *entry {
+        return Ok(true);
+    }
+    if !row.sender_id.is_empty() {
+        return Ok(false);
+    }
+    live.sender_pseudonym = published.sender_pseudonym.clone();
+    Ok(live.to_entry()? == *entry)
 }
 
 /// Replay `leaves` through the public [`CommitLogInvariant`].
