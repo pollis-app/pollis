@@ -4663,7 +4663,7 @@
         "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql"
       ],
       "evidence": [
-        "pollis-delivery/src/messages.rs:1140",
+        "pollis-delivery/src/messages.rs:1135",
         "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql:30"
       ],
       "status": "verified",
@@ -17380,7 +17380,7 @@
         "pollis-core/src/commands/messages/ingest.rs"
       ],
       "evidence": [
-        "pollis-delivery/src/messages.rs:1140",
+        "pollis-delivery/src/messages.rs:1135",
         "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql:30",
         "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql:38",
         "pollis-core/src/commands/messages/ingest.rs:1374"
@@ -17643,7 +17643,7 @@
         "pollis-core/src/commands/messages/ingest.rs"
       ],
       "evidence": [
-        "pollis-delivery/src/messages.rs:1140",
+        "pollis-delivery/src/messages.rs:1135",
         "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql:30",
         "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql:38",
         "pollis-core/src/commands/messages/ingest.rs:1374"
