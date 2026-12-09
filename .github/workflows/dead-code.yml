@@ -60,7 +60,7 @@ jobs:
 
       # mobile/ is its own pnpm project outside the root workspace.
       - name: Install mobile dependencies
-        run: pnpm install --frozen-lockfile --ignore-workspace
+        run: pnpm install --frozen-lockfile
         working-directory: mobile
 
       # Registered commands that nothing calls. Pure Node, reads the repo.

@@ -49,7 +49,7 @@ CODE=$(node -e "const [a,b,c]=process.argv[1].split('.').map(Number);console.log
 echo "store build: $PLATFORM $VERSION ($CODE) from ${COMMIT:0:8}; logs in $L"
 
 cd "$W/mobile"
-npx -y pnpm@10.25.0 install --ignore-workspace --frozen-lockfile > "$L/pnpm.log" 2>&1 || fail "pnpm install"
+npx -y pnpm@10.25.0 install --frozen-lockfile > "$L/pnpm.log" 2>&1 || fail "pnpm install"
 
 if [ "$PLATFORM" = ios ]; then
   KID="$(doppler secrets get ASC_KEY_ID -p pollis -c prd_prod --plain)"

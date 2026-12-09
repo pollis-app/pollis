@@ -47,7 +47,7 @@ YEARS="${POLLIS_OTA_CERT_YEARS:-10}"
 BITS="${POLLIS_OTA_KEY_BITS:-4096}"
 
 if [ ! -d "${MOBILE}/node_modules/@expo/code-signing-certificates" ]; then
-  echo "error: mobile dependencies are not installed — run 'npx -y pnpm@10.25.0 install --ignore-workspace' in mobile/ first" >&2
+  echo "error: mobile dependencies are not installed — run 'npx -y pnpm@10.25.0 install' in mobile/ first" >&2
   exit 1
 fi
 

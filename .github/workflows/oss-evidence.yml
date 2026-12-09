@@ -113,7 +113,15 @@ jobs:
           case "$PRODUCT" in
             desktop) pnpm install --frozen-lockfile --ignore-scripts --filter ./frontend... ;;
             ds) pnpm install --frozen-lockfile --ignore-scripts --filter ./pollis-delivery... ;;
-            mobile) (cd mobile && pnpm install --ignore-workspace --frozen-lockfile --ignore-scripts) ;;
+            # A ref from before #2515 has no mobile/pnpm-workspace.yaml and
+            # needs --ignore-workspace; on a later one that flag would skip
+            # the file's overrides.
+            mobile)
+              if [ -f mobile/pnpm-workspace.yaml ]; then
+                (cd mobile && pnpm install --frozen-lockfile --ignore-scripts)
+              else
+                (cd mobile && pnpm install --ignore-workspace --frozen-lockfile --ignore-scripts)
+              fi ;;
             cli) ;;
           esac
 

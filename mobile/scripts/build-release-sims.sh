@@ -38,7 +38,7 @@ IOS_APP_ID="com.pollis.ios"
 ANDROID_APP_ID="com.pollis.mobile"
 LAUNCH="${LAUNCH:-1}"
 EXPO="$MOBILE/node_modules/.bin/expo"
-[ -x "$EXPO" ] || { echo "no $EXPO — run: npx -y pnpm@10.25.0 install --ignore-workspace" >&2; exit 1; }
+[ -x "$EXPO" ] || { echo "no $EXPO — run: npx -y pnpm@10.25.0 install" >&2; exit 1; }
 
 DS_URL="$(sed -n 's/^EXPO_PUBLIC_POLLIS_DELIVERY_URL=//p' .env 2>/dev/null | head -1)"
 echo "==> DS baked into the bundle: ${DS_URL:-<unset in mobile/.env>}"

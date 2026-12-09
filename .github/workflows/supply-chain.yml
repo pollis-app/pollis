@@ -28,6 +28,7 @@ on:
       - 'pollis-delivery/package.json'
       - 'mobile/package.json'
       - 'mobile/pnpm-lock.yaml'
+      - 'mobile/pnpm-workspace.yaml'
       - 'scripts/oss-inventory.mjs'
   push:
     branches: [main]
@@ -46,6 +47,7 @@ on:
       - 'pollis-delivery/package.json'
       - 'mobile/package.json'
       - 'mobile/pnpm-lock.yaml'
+      - 'mobile/pnpm-workspace.yaml'
       - 'scripts/oss-inventory.mjs'
   schedule:
     - cron: '17 6 * * 1'
@@ -105,7 +107,7 @@ jobs:
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile --ignore-scripts --filter ./frontend... --filter ./pollis-delivery...
-          (cd mobile && pnpm install --ignore-workspace --frozen-lockfile --ignore-scripts)
+          (cd mobile && pnpm install --frozen-lockfile --ignore-scripts)
 
       - name: JS license gate
         run: node scripts/oss-inventory.mjs check-licenses
