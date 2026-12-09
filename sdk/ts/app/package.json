@@ -45,6 +45,6 @@
   "devDependencies": {
     "@bytecodealliance/jco": "1.40.0",
     "@types/node": "^22.19.0",
-    "typescript": "5.9.3"
+    "typescript": "7.0.2"
   }
 }

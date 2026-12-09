@@ -1,6 +1,6 @@
 // Unit tests for #1724's i18n coverage checks and #1725's glossary check: the hardcoded-copy lint and its ratchet
 // (scripts/i18n-hardcoded.mjs) and the surface registry (scripts/i18n-report.mjs).
-// Needs the `typescript` package (frontend/ or mobile/ installed); run in frontend-check.yml.
+// Needs the `@typescript/typescript6` parser package (frontend/ or mobile/ installed); run in frontend-check.yml.
 // Run: node --test scripts/test-i18n-coverage.mjs
 
 import { test } from "node:test";

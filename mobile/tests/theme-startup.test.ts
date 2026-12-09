@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
+// The JS parser API: `typescript` 7 is the native compiler and has none (#2507).
+import ts from "@typescript/typescript6";
 
 import {
   ACCENT_STORE_KEY,

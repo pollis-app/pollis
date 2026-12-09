@@ -16,6 +16,6 @@
   "devDependencies": {
     "@pollis-inc/cli": "link:../../sdk/ts/cli",
     "@types/node": "^22.19.0",
-    "typescript": "5.9.3"
+    "typescript": "7.1.1-rc"
   }
 }
