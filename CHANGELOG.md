@@ -23,6 +23,12 @@ tag date, UTC.
 
 ---
 
+## v1.19.28 — 2026-12-09
+
+- **No changes to the app.** This version is the same as v1.19.27. It is
+  released again so the Pollis command-line tool, which ships with each
+  desktop version, catches up with it.
+
 ## v1.19.27 — 2026-12-09
 
 - **Bring your history in.** Groups → Import takes a Slack workspace export, a
