@@ -144,6 +144,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: android-apk-release
+          # Never from a tag (#2512): a tag-scoped cache can be restored only by
+          # a re-run of that same tag, so each release saved ~860 MB nothing
+          # else could read. A main dispatch still saves one later runs restore.
+          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
       # Same toolchain install as mobile-core-check.yml's android-build job (see
       # the comments there): RN 0.83.6 pins NDK 27.1.12297006 + CMake 3.22.1, and
