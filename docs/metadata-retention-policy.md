@@ -203,7 +203,8 @@ a deleted account the capability belonged to somebody who can never authenticate
 reason string next to the code.
 
 **Sealed sender.** `message_envelope.sender_id` (#607, migration `000008`) holds a sentinel rather
-than the real sender; the true sender is authenticated inside the MLS ciphertext and recoverable only by
+than the real sender, for every envelope kind: messages, edits, deletions and receipts (#2478,
+migration `000065`, which also makes any other value unstorable); the true sender is authenticated inside the MLS ciphertext and recoverable only by
 members. The stored row therefore does not show who sent what. The DS still observes the sender *live*
 on the authenticated write, via the `X-Pollis-User` header — that is an at-rest guarantee, not an
 in-flight one, and `docs/metadata-minimization-design.md` says so.

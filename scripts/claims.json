@@ -4653,20 +4653,21 @@
       "doc": "docs/security-whitepaper.md",
       "locator": {
         "heading": "1.2 What the server can and cannot see",
-        "quote": "The `message_envelope` row stores a non-identifying sentinel with `sealed = 1` instead of the sender."
+        "quote": "Every `message_envelope` row, of every kind (message, edit, deletion, receipt), stores a non-identifying sentinel with `sealed = 1` instead of the sender; the schema rewrites any other value (migration `000065`)."
       },
       "claim": "Sealed sender: envelopes store a sentinel instead of the sender, but the DS still authenticates the sender's device on send.",
       "kind": "security",
       "anchors": [
+        "pollis-core/src/commands/messages/send.rs",
         "pollis-delivery/src/messages.rs",
-        "pollis-core/src/commands/messages/send.rs"
+        "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql"
       ],
       "evidence": [
-        "pollis-delivery/src/messages.rs:379",
-        "pollis-core/src/commands/messages/send.rs:249"
+        "pollis-delivery/src/messages.rs:1135",
+        "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql:30"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "9da5a87b3569be5816402f9884fcaf8291093645",
       "also_rendered_in": []
     },
     {
@@ -17372,22 +17373,24 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "For a friend",
-        "quote": "When you send a message, the stored copy doesn't record who sent it; only people in the conversation can tell, from the sealed contents."
+        "quote": "Stored message records never name their author: not your messages, and not your edits, deletions or read receipts either."
       },
       "also_rendered_in": [],
-      "claim": "Sealed sender for sent messages: the stored message envelope carries the 'sealed' sentinel instead of a sender id; recipients learn the sender from the MLS credential.",
+      "claim": "Sealed sender for every envelope kind (#2478): every stored message_envelope row (message, edit, delete tombstone, redaction, receipt) holds the 'sealed' sentinel instead of a sender id, enforced by migration 000065's triggers and the DS's single insert path; recipients learn the author from the MLS credential.",
       "kind": "security",
       "anchors": [
-        "pollis-schema/migrations/000008_message_envelope_sealed_sender.sql",
+        "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql",
         "pollis-delivery/src/messages.rs",
-        "pollis-core/src/commands/messages/send.rs"
+        "pollis-core/src/commands/messages/ingest.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/messages/send.rs:435-441",
-        "pollis-delivery/src/messages.rs:496-507"
+        "pollis-delivery/src/messages.rs:1135",
+        "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql:30",
+        "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql:38",
+        "pollis-core/src/commands/messages/ingest.rs:1374"
       ],
       "status": "verified",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
+      "verified_sha": "9da5a87b3569be5816402f9884fcaf8291093645"
     },
     {
       "id": "site-security-04",
@@ -17627,6 +17630,30 @@
       "status": "verified",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
+    },
+    {
+      "id": "site-security-91",
+      "doc": "website/security.html",
+      "locator": {
+        "heading": "How Pollis Keeps Your Conversations Private",
+        "quote": "Stored message records never name their author: messages, edits, deletions and read receipts are all stored with a placeholder where the sender would be, and the recipient learns who wrote each one from a signature inside the sealed contents."
+      },
+      "also_rendered_in": [],
+      "claim": "Sealed sender for every envelope kind (#2478): every stored message_envelope row (message, edit, delete tombstone, redaction, receipt) holds the 'sealed' sentinel instead of a sender id, enforced by migration 000065's triggers and the DS's single insert path; recipients learn the author from the MLS credential.",
+      "kind": "security",
+      "anchors": [
+        "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql",
+        "pollis-delivery/src/messages.rs",
+        "pollis-core/src/commands/messages/ingest.rs"
+      ],
+      "evidence": [
+        "pollis-delivery/src/messages.rs:1135",
+        "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql:30",
+        "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql:38",
+        "pollis-core/src/commands/messages/ingest.rs:1374"
+      ],
+      "status": "verified",
+      "verified_sha": "9da5a87b3569be5816402f9884fcaf8291093645"
     },
     {
       "id": "site-security-15",

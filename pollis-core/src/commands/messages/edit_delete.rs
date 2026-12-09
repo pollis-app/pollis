@@ -294,7 +294,8 @@ pub async fn edit_message_as(
     let delete_token =
         super::delete_capability::envelope_delete_token(state, target_message_id).await;
 
-    // Edit envelopes are not sealed; the recipient's author check reads the MLS credential.
+    // `sender_id` names the actor for the DS's signer check; the stored edit
+    // names nobody (#2478) and the recipient's author check reads the MLS credential.
     super::seal::post_resealing(
         state,
         super::seal::Target {

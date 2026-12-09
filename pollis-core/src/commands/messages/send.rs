@@ -8,7 +8,7 @@ use super::outbox::{OutgoingAttachment, Queued};
 use super::types::Message;
 
 /// Placeholder for the NOT NULL `message_envelope.sender_id` under sealed sender (#331).
-pub const SEALED_SENDER_SENTINEL: &str = "sealed";
+pub use pollis_api::messages::SEALED_SENDER_SENTINEL;
 
 /// Send a message under a fresh id. See [`send_message_with_id`].
 pub async fn send_message(

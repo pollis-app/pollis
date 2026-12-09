@@ -1730,8 +1730,10 @@ send path writes self-attribution directly rather than re-deriving from the
 credential). The DS drops the "send-as-yourself" equality check for these sends
 but keeps the membership authz unchanged — it still verifies the *authenticated*
 writer is a member (`apply_send_message` in `pollis-delivery/src/messages.rs`).
-Edit envelopes (`type='edit'`) are the one exception: they keep the real
-`sender_id` so the DS can membership-gate on the authenticated editor.
+Edit envelopes and admin-delete tombstones are sealed too (#2478): the DS stores
+the sentinel for every envelope kind (`insert_envelope`, migration 000065), while
+still membership-gating an edit on the authenticated editor, whose id the edit
+body carries as the actor claim but which is never stored.
 
 **Edit/delete authorization is now client-side (Solution A, #607).** Because the
 stored `sender_id` is always the sentinel, the DS can no longer prove who authored

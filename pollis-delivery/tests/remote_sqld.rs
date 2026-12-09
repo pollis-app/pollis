@@ -21,11 +21,10 @@ use pollis_delivery::commit::{
 use pollis_delivery::leaf_cert::LeafCheck;
 
 mod common;
+use common::FIXTURE_CAPABILITY_HASH as CAP;
 #[path = "support/seq_invariants.rs"]
 mod seq_invariants;
 use common::sqld::RemoteDb;
-
-const CAP: &str = "MB8lyVjsEQamFuSzLTRZBVKGFQQ8nXoBjHFF7kvNuAo=";
 
 fn b64(b: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(b)

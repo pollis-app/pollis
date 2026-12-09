@@ -128,11 +128,51 @@ async fn every_send_is_sealed_attributed_and_membership_gated() {
     let doomed_id = alice.send_channel_message_id(&channel_id, "doomed message").await;
     alice.delete_message(&doomed_id).await;
 
-    // Load-bearing: no `type='message'` row in the whole table is unsealed.
+    // #2478: an edit is stored sealed too, and still lands, attributed to its
+    // author by the MLS credential.
+    alice.edit_message(&channel_id, &msg_id, "sealed hello, edited").await;
+    // A fresh connection: the one above still holds an unfinished read, so
+    // it sees the table as it was then.
+    let conn = remote.conn().await.expect("remote conn");
+    let (sealed, envelope_sender) = {
+        let mut rows = conn
+            .query(
+                "SELECT sealed, sender_id FROM message_envelope \
+                 WHERE type = 'edit' AND target_message_id = ?1",
+                libsql::params![msg_id.clone()],
+            )
+            .await
+            .expect("edit envelope query");
+        let row = rows.next().await.expect("row").expect("the edit envelope is stored");
+        (row.get::<i64>(0).expect("sealed"), row.get::<String>(1).expect("sender_id"))
+    };
+    assert_eq!((sealed, envelope_sender.as_str()), (1, "sealed"), "the edit envelope names its author");
+    let bob_msgs = bob.fetch_channel_messages(&channel_id).await;
+    let edited = bob_msgs.iter().find(|m| m["id"] == msg_id).expect("bob still has the message");
+    assert_eq!(edited["content"].as_str(), Some("sealed hello, edited"), "bob applies the sealed edit");
+    assert_eq!(edited["sender_id"].as_str(), Some(alice_profile.id.as_str()));
+
+    // #2478: an admin's delete of someone else's message writes a tombstone,
+    // stored sealed like everything else.
+    let bobs_id = bob.send_channel_message_id(&channel_id, "bob's message").await;
+    alice.poll().await;
+    alice.fetch_channel_messages(&channel_id).await;
+    alice.delete_message(&bobs_id).await;
+    let mut rows = conn
+        .query(
+            "SELECT COUNT(*) FROM message_envelope WHERE type = 'delete' AND target_message_id = ?1",
+            libsql::params![bobs_id.clone()],
+        )
+        .await
+        .expect("tombstone query");
+    let tombstones: i64 = rows.next().await.expect("row").expect("some row").get(0).expect("count");
+    assert_eq!(tombstones, 1, "the admin delete stored a tombstone");
+
+    // Load-bearing: no row of ANY kind in the whole table names an author.
     let mut rows = conn
         .query(
             "SELECT COUNT(*) FROM message_envelope \
-             WHERE type = 'message' AND (sealed <> 1 OR sender_id <> 'sealed')",
+             WHERE sealed <> 1 OR sender_id <> 'sealed'",
             libsql::params![],
         )
         .await

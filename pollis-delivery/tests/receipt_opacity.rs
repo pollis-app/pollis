@@ -9,10 +9,9 @@ use pollis_delivery::writes::WriteOutcome;
 use pollis_delivery::{build_router_with_state, AppState};
 use tower::ServiceExt as _;
 
-/// A capability hash with known preimage (#1135): `base64(SHA-256("fixture-capability"))`.
-const FIXTURE_CAPABILITY_HASH: &str = "MB8lyVjsEQamFuSzLTRZBVKGFQQ8nXoBjHFF7kvNuAo=";
 
 mod common;
+use common::FIXTURE_CAPABILITY_HASH;
 
 
 const SEALED_SENTINEL: &str = "sealed";

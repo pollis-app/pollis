@@ -225,7 +225,7 @@
 
         <h2>Little on the outside of the envelope</h2>
 
-        <p>When you send a message, the stored copy doesn't record who sent it; only people in the conversation can tell, from the sealed contents. Text messages are padded before sealing, so every short message looks the same size and a longer one shows only a rough size.</p>
+        <p>Stored message records never name their author: not your messages, and not your edits, deletions or read receipts either. Only people in the conversation can tell who wrote what, from the sealed contents. Text messages are padded before sealing, so every short message looks the same size and a longer one shows only a rough size.</p>
 
         <h2>A swapped key gets noticed</h2>
 
@@ -277,7 +277,7 @@
 
         <p>The server sees who is in which group, who talks to whom, and how big messages are, the way a mail carrier sees addresses on envelopes. It also sees how conversations are organised: group and channel names and descriptions, avatars, custom emoji, emoji reactions (who reacted with which emoji), who pinned a message, and settings such as mutes and blocks. It does not see what is inside, and unlike a paper envelope, this one cannot be steamed open.</p>
 
-        <p>Pollis also limits what those addresses reveal. When you send a message, the server does not store your user ID next to it. The stored copy carries only a placeholder, and the recipient learns the real sender from a signature inside the sealed contents. This covers stored messages, not the moment of sending: the delivery service still checks that you are a member of the conversation when you send, and that check names you.</p>
+        <p>Pollis also limits what those addresses reveal. Stored message records never name their author: messages, edits, deletions and read receipts are all stored with a placeholder where the sender would be, and the recipient learns who wrote each one from a signature inside the sealed contents. This covers stored records, not the moment of sending: the delivery service still checks that you are a member of the conversation when you send, and that check names you.</p>
 
         <p>Text messages are padded before sealing (the PADMÉ scheme, with a 256-byte floor and about 12% worst-case overhead), so every short message is the same size to the server and a longer one shows only a rough size band. The real-time "new message" ping does not carry the sender; it is a nudge to fetch the sealed message, and the recipient learns the sender only after opening it. Phone notifications carry no sender, no content, and not even the conversation: only a random one-time code that the app trades, over its own signed connection, for where to look.</p>
 

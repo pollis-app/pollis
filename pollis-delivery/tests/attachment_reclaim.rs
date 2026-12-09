@@ -800,10 +800,12 @@ async fn a_legacy_reference_without_a_capability_is_never_released() {
     user(&c, "alice").await;
     group(&c, "ga", "ca", &["alice"]).await;
     exec(&c, "INSERT INTO message_envelope (id, conversation_id, sender_id, ciphertext, sent_at) \
-              VALUES ('old', 'ca', 'alice', 'ct', '2026-01-01')").await;
+              VALUES ('old', 'ca', 'sealed', 'ct', '2026-01-01')").await;
+    // Registered when no proof was asked (no-auth stands in for the
+    // pre-#1165 DS): today an uncapable envelope accepts no reference.
     let out = apply_register_attachment(
         &c,
-        Some("alice"),
+        None,
         &AttachmentRegisterBody::ForMessage {
             content_hash: FILE.into(),
             r2_key: key(),
