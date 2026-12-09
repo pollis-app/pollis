@@ -97,6 +97,16 @@ opt-level = 3
 [profile.test.package."*"]
 opt-level = 2
 
+# Test builds keep file and line numbers (panic backtraces still point at the
+# source) but not full DWARF, which no test reads (#2508). Measured on an M5 Max:
+# a cold build of the flows harness 185 s -> 153 s, a rebuild after a
+# pollis-core edit 12.4 s -> 9.8 s, a cold `cargo test -p pollis-delivery --no-run`
+# 68 s -> 58 s. CI already builds tests with `CARGO_PROFILE_TEST_DEBUG=0`.
+# For a debugger session on a test, override it:
+# `CARGO_PROFILE_TEST_DEBUG=2 cargo test …`.
+[profile.test]
+debug = "line-tables-only"
+
 [profile.release]
 panic = "abort"
 codegen-units = 1
