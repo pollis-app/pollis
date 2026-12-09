@@ -42,24 +42,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The flows harness, sharded across runners. Serially it is ~29 minutes, and
-  # it is a suite whose wall time is test EXECUTION, not compilation (the
-  # binary builds in ~1 min on a warm cache).
+  # The flows harness, sharded across runners. Its wall time is test
+  # EXECUTION, not compilation (the binary builds in ~2 min on a warm cache):
+  # ~20 minutes of tests run one at a time.
   #
   # Why sharding is sound: every test in the binary shares ONE process-wide
   # world — one in-process DS, one pair of libsql files, one armed-fault slot —
   # which is why the tests are `#[serial]`. That world is per PROCESS
   # (`OnceCell` in harness.rs, a fresh tempdir, the DS on an ephemeral port), so
   # separate runners are as isolated from each other as two `cargo test`
-  # invocations on a laptop. Within a shard nothing changes: same binary, same
-  # features, same libtest scheduling.
+  # invocations on a laptop.
   #
-  # Completeness is by construction: each shard asks the BUILT binary for its
-  # full test list and takes a disjoint slice of it — shard 0 the `model::`
-  # module (its property test alone is ~9 of the 29 minutes), shards 1-3 the
-  # rest round-robin — then runs those names with `--exact`. A new test lands
-  # in some shard automatically; a renamed `model` module fails shard 0 loudly
-  # (empty slice) rather than silently dropping anything.
+  # Each shard runs under cargo-nextest (#2511), which gives every test its own
+  # process and runs them in parallel: the per-process world above is exactly
+  # what makes that sound, and `#[serial]` only matters to `cargo test`.
+  # Completeness is by construction: `--partition slice:N/4` deals the built
+  # binary's own test list into four disjoint slices, so a new test lands in
+  # some shard automatically, and a shard left with nothing fails (nextest
+  # refuses to run zero tests).
   flows:
     if: ${{ inputs.flows }}
     name: flows (shard ${{ matrix.shard }})
@@ -111,6 +111,12 @@ jobs:
       - name: Native build dependencies
         uses: ./.github/actions/native-build-deps
 
+      # Config and caveats: .config/nextest.toml.
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-nextest@0.9.152
+
       - name: Build the flows harness
         working-directory: src-tauri
         run: cargo test --features test-harness --test flows --no-run
@@ -119,30 +125,7 @@ jobs:
         working-directory: src-tauri
         env:
           SHARD: ${{ matrix.shard }}
-        run: |
-          set -euo pipefail
-          # The binary's own inventory, not a hand-kept list.
-          cargo test --features test-harness --test flows -- --list --format terse 2>/dev/null \
-            | sed -n 's/: test$//p' | sort > "$RUNNER_TEMP/all-tests.txt"
-          total=$(wc -l < "$RUNNER_TEMP/all-tests.txt")
-          if [ "$total" -eq 0 ]; then
-            echo "::error::The flows binary listed no tests."
-            exit 1
-          fi
-          if [ "$SHARD" -eq 0 ]; then
-            grep '^model::' "$RUNNER_TEMP/all-tests.txt" > "$RUNNER_TEMP/mine.txt" || true
-          else
-            grep -v '^model::' "$RUNNER_TEMP/all-tests.txt" \
-              | awk -v n=3 -v s=$((SHARD - 1)) '(NR - 1) % n == s' > "$RUNNER_TEMP/mine.txt" || true
-          fi
-          mine=$(wc -l < "$RUNNER_TEMP/mine.txt")
-          echo "shard $SHARD: $mine of $total tests"
-          if [ "$mine" -eq 0 ]; then
-            echo "::error::Shard $SHARD selected no tests (was the model:: module renamed? update the partition in mls-flows.yml)."
-            exit 1
-          fi
-          mapfile -t names < "$RUNNER_TEMP/mine.txt"
-          cargo test --features test-harness --test flows -- --exact "${names[@]}"
+        run: cargo nextest run --profile ci --features test-harness --test flows --partition "slice:$((SHARD + 1))/4"
 
   # Marathon soak: ONE long generated sequence (hundreds of ops, a larger actor
   # pool, messages + churn + faults) through the shadow-oracle convergence

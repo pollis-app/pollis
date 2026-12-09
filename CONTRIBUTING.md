@@ -129,6 +129,13 @@ signing env vars are set — CI sets all of them.
 | `cargo test --features test-harness --test flows` | Integration harness only |
 | `cargo test -p pollis-delivery` | Delivery Service endpoint tests |
 
+The multi-binary suites (the flows harness, `pollis-delivery`) run several
+times faster as `cargo nextest run` with the same arguments
+(`cargo install cargo-nextest --locked`), which is what CI uses: it runs every
+test as its own process, in parallel across test binaries. It skips doctests,
+so add `cargo test --doc` when you touch documentation examples. Details:
+[`.codesight/wiki/testing.md`](.codesight/wiki/testing.md) → "cargo-nextest".
+
 The integration harness (`src-tauri/tests/flows.rs`) is gated behind the
 `test-harness` Cargo feature because it takes ~3–4 minutes, serializes on a
 process-wide mutex, and runs an in-process Delivery Service over process-local

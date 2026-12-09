@@ -56,7 +56,8 @@ Design constraints:
 ## Running
 
 ```bash
-cargo test --features test-harness --test flows
+cargo nextest run --features test-harness --test flows   # parallel: one process per test
+cargo test --features test-harness --test flows          # the same suite, one test at a time
 ```
 
 The `test-harness` feature:
@@ -117,6 +118,42 @@ real data directory and inspects the resulting file. It is its own test binary
 because pointing the process at a directory is a whole-process act (see [the
 data-dir section](#the-process-wide-data-dir--never-set_var)).
 
+### cargo-nextest (#2511)
+
+`cargo nextest run` is the test runner for the Rust suites, locally and in CI
+(`mls-tests.yml`, the `mls-flows.yml` shards). Install it once with
+`cargo install cargo-nextest --locked` (or `brew install cargo-nextest`); its
+config is `.config/nextest.toml`. Where `cargo test` runs a crate's test binaries
+one after another, each with its tests on threads in one process, nextest runs
+every test as its own process, in parallel across all binaries. That is a large
+win wherever the wall time is many binaries or tests that wait:
+`-p pollis-delivery` (~90 binaries) and the flows harness, whose tests share a
+per-process world and are `#[serial]` under `cargo test`, but under nextest each
+gets its own world and they run side by side. Measured on an 18-core Mac, median
+of 3: pollis-delivery 116 s → 27 s, flows 782 s → 199 s.
+
+What to know:
+
+- **Doctests don't run under nextest.** CI runs `cargo test --doc -p <crate>`
+  after each nextest step; pollis-api's `compile_fail` doctests are its
+  wire-contract guarantee. Locally, add `cargo test --doc` when you touch docs
+  with examples.
+- **Every test starts with empty process-wide state.** A test that only passed
+  because an earlier test in the same binary had set something up (a
+  `OnceLock`, `set_data_dir`) fails under nextest. Fix the test; don't group it.
+  Two `db::local` at-rest tests were like this and wrote into the real data dir
+  when run alone (fixed in #2511).
+- **No retries** (`retries = 0`): a pass on a second try is a bug report, not a
+  green run. Tests still running after 60 s are reported as SLOW, never killed.
+- **`--test-threads=1`, `--ignored`, `--nocapture`** become nextest flags:
+  `-j 1`, `--run-ignored only`, `--no-capture`. The marathon soak and the
+  ignored perf/sqld runs stay on `cargo test`, which needs no change.
+- **On a Mac, run pollis-core with `cargo test`.** Its unit-test binary
+  (~1,600 tests) links the macOS media frameworks, and on macOS each start of
+  it costs seconds, which nextest pays once per test: 40 s under `cargo test`,
+  170-330 s under nextest. Its tests already run threaded in one process, so
+  `cargo test -p pollis-core` loses nothing there.
+
 ### `cargo test --workspace` (#2213)
 
 A workspace test build compiles every member's dev-dependencies into one feature
@@ -136,6 +173,8 @@ build and names the cause. The flows binary is not part of it: it needs
 
 ### What `mls-tests.yml` runs, in order
 
+Each `cargo test -p <crate>` below runs in CI as `cargo nextest run --profile ci -p <crate>` followed by `cargo test --doc -p <crate>` (see [cargo-nextest](#cargo-nextest-2511)).
+
 1. `cargo test -p pollis-schema` — the remote schema itself (#924). Seconds-cheap, no system deps, and it is the definition every other job stamps its databases from: it is the only automatic check that every migration file on disk is *listed*, that versions are unique and ascending, and that `single_db_scripts()` keeps main-then-log order (what a single-DB deploy depends on).
 2. `cargo test -p pollis-api` — the client/server wire contract (#875, #922), whose `compile_fail` doctests are the guarantee that a mistyped request **or response** body cannot compile.
 3. `cargo test -p pollis-pq-kat` — known-answer vectors for the post-quantum primitives (#2321): NIST ACVP (ML-DSA-44 keyGen / sigGen deterministic and hedged / sigVer; ML-KEM-768 keyGen / encaps / decaps / key checks), Wycheproof (ML-DSA-44 verify + sign-from-seed, ML-KEM-768 decaps + encaps incl. modulus-overflow keys, X25519 edge cases through both x25519-dalek versions) and the X-Wing draft-06 vectors, through the MLS provider, credential and HPKE backend the apps use. The vectors are a pinned subset in `pollis-pq-kat/vectors/` whose `sources.json` records upstream commit, sha256 and license; `refresh.mjs` rebuilds them and `tests/integrity.rs` refuses a hand edit or a second locked version of `ml-dsa` / `ml-kem` / `x-wing`. pollis-core's history-transfer tests run the same ML-KEM / ML-DSA files through its own wrapper.
@@ -151,7 +190,7 @@ build and names the cause. The flows binary is not part of it: it needs
    PRNG assertions get the same treatment: `fortuna_writes_every_byte_it_reports` pre-fills a sentinel and proves every reported byte was written (a partial fill leaves a non-zero prefix that carries the older, weaker assertions), and `fortuna_does_not_merely_count` scores each byte *position* across 64 reads, because a counter varies only in its low-order bytes.
 7. `cargo test -p pollis-tui` — see below.
    - `cd mobile && pnpm test` — Node's own runner over the pure modules in the Expo app (`mobile/tests/`). Mobile is a standalone project, not a workspace member, so it is its own command; it runs in CI inside `mobile-core-check.yml`'s cheap `expo-doctor` job rather than behind the 3-ABI `android-build`, on any PR touching `mobile/**`, the native closure, or a file outside `mobile/` the tests read (`tests/ci-paths.test.ts` fails when a test starts reading one the workflow's `changes` filters miss). Today it covers `applyReactionToggle`, the optimistic reaction reducer — whose whole job is to predict what `useConversationReactions` will report, so the cases that matter are the ones where the two could disagree (pill ordering, a message dropping out of the map, `count` tracking `user_ids`, an already-true toggle).
-8. `cargo test --features test-harness --test flows` — the integration harness. **Not in this workflow:** it is on demand in `mls-flows.yml` (#2022), sharded four ways across runners (shard 0 = the `model::` module, shards 1-3 = every other test round-robin, each taken from the built binary's own `--list` and run with `--exact`, so the union is the whole suite by construction). Sharding is sound because the harness's shared world is per process. `tests` still builds (does not run) the flows binary on `main`, as the single writer of the cache those dispatched jobs restore. Run it locally before merging a change it covers.
+8. `cargo test --features test-harness --test flows` — the integration harness. **Not in this workflow:** it is on demand in `mls-flows.yml` (#2022), sharded four ways across runners, each running `cargo nextest run --partition slice:N/4` (four disjoint slices of the built binary's own test list, so the union is the whole suite by construction). Sharding and nextest's process-per-test parallelism are both sound because the harness's shared world is per process. `tests` still builds (does not run) the flows binary on `main`, as the single writer of the cache those dispatched jobs restore. Run it locally before merging a change it covers.
 9. `cargo clippy --workspace --all-targets --features pollis/import,pollis-tui/import-peer,pollis/vault-soak -- -D warnings` — the Rust lint gate (#912). `pollis/vault-soak` (which implies `test-harness`) is there so the flows harness and the vault soak, both behind `required-features`, are linted as well (#2214). Runs in its own `clippy` job, in parallel with the tests (#2508). `rust-toolchain.toml` lists `components = ["clippy"]`, so `cargo clippy` works on a dev box with no extra step; the job pins `dtolnay/rust-toolchain@1.97.0` (the action exports `RUSTUP_TOOLCHAIN` and would otherwise override the pin) so a new stable's new lints cannot turn an untouched PR red.
 
 Every step after the first carries `if: ${{ !cancelled() }}`, so one failure still lets the rest report.

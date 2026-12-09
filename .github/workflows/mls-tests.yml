@@ -271,6 +271,14 @@ jobs:
       - name: Native build dependencies
         uses: ./.github/actions/native-build-deps
 
+      # cargo-nextest (#2511): runs the test binaries in parallel instead of one
+      # after another; config and caveats in .config/nextest.toml. It skips
+      # doctests, so each step below also runs `cargo test --doc`.
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-nextest@0.9.152
+
       # #987 removed the "Provision .env.test" step that used to sit here. The
       # flows harness has backed "remote Turso" with LOCAL libsql files since
       # #420, so the two values it wrote were literal placeholders — present
@@ -301,7 +309,9 @@ jobs:
       # shipped build enables, so it keeps building here.
       - name: MLS unit tests (pollis-core)
         if: ${{ !cancelled() }}
-        run: cargo test -p pollis-core --features test-harness,import
+        run: |
+          cargo nextest run --profile ci -p pollis-core --features test-harness,import
+          cargo test --doc -p pollis-core --features test-harness,import
 
       # The Windows crypto provider (#992), exercised on Linux. `pollis-sqlcipher`
       # only SHIPS on Windows, but it compiles its SQLCipher amalgamation on
@@ -311,7 +321,9 @@ jobs:
       # seconds instead of surviving until the Windows job runs.
       - name: SQLCipher crypto provider (pollis-sqlcipher)
         if: ${{ !cancelled() }}
-        run: cargo test -p pollis-sqlcipher
+        run: |
+          cargo nextest run --profile ci -p pollis-sqlcipher
+          cargo test --doc -p pollis-sqlcipher
 
       # The multi-client flows harness RUNS on demand in mls-flows.yml (#2022).
       # It is still BUILT (not run) here on `main`, because this job is the only
@@ -366,6 +378,14 @@ jobs:
       - name: Native build dependencies
         uses: ./.github/actions/native-build-deps
 
+      # cargo-nextest (#2511): runs the test binaries in parallel instead of one
+      # after another; config and caveats in .config/nextest.toml. It skips
+      # doctests, so each step below also runs `cargo test --doc`.
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-nextest@0.9.152
+
       # The remote schema itself (#924). Runs FIRST — it is seconds-cheap, it has
       # no system deps, and it is the definition every other job here stamps its
       # databases from. Its tests are the only automatic check that a migration
@@ -377,7 +397,9 @@ jobs:
       # Nothing ran these before, so the constraint every deployment relies on was
       # pinned only by a test nobody executed.
       - name: Remote schema + migration ordering (pollis-schema)
-        run: cargo test -p pollis-schema
+        run: |
+          cargo nextest run --profile ci -p pollis-schema
+          cargo test --doc -p pollis-schema
 
       # The client/server wire contract (#875). Runs early because it is a cheap
       # signal and the most load-bearing: its `compile_fail` doctests ARE
@@ -385,7 +407,9 @@ jobs:
       # compile, so a contract that CI never exercises would be worth nothing.
       - name: DS write-API contract (pollis-api)
         if: ${{ !cancelled() }}
-        run: cargo test -p pollis-api
+        run: |
+          cargo nextest run --profile ci -p pollis-api
+          cargo test --doc -p pollis-api
 
       # Known-answer vectors for the post-quantum primitives every signature and
       # MLS key exchange rests on (NIST ACVP, Wycheproof, the X-Wing draft), run
@@ -393,14 +417,18 @@ jobs:
       # HPKE backend Pollis uses. Media-free and a few seconds.
       - name: PQ known-answer vectors (pollis-pq-kat)
         if: ${{ !cancelled() }}
-        run: cargo test -p pollis-pq-kat
+        run: |
+          cargo nextest run --profile ci -p pollis-pq-kat
+          cargo test --doc -p pollis-pq-kat
 
       # Cheap and media-free — fast signal that the DS serializer holds. Includes
       # the route-coverage test: every endpoint declared in `pollis-api` must be
       # served by the real router (#918).
       - name: DS serializer + route coverage (pollis-delivery)
         if: ${{ !cancelled() }}
-        run: cargo test -p pollis-delivery
+        run: |
+          cargo nextest run --profile ci -p pollis-delivery
+          cargo test --doc -p pollis-delivery
 
   client-tests:
     # The headless clients: TUI and bot. Both build pollis-core without `media`,
@@ -443,19 +471,31 @@ jobs:
       - name: Native build dependencies
         uses: ./.github/actions/native-build-deps
 
+      # cargo-nextest (#2511): runs the test binaries in parallel instead of one
+      # after another; config and caveats in .config/nextest.toml. It skips
+      # doctests, so each step below also runs `cargo test --doc`.
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-nextest@0.9.152
+
       # pollis-tui unit + smoke tests (the headless in-process-DS rig — no
       # webkit/ALSA). Nothing ran these before, so DS-spine changes could regress
       # the TUI's sync path unnoticed (#487). The smoke rig applies the same
       # baseline + post-baseline log migrations as production.
       - name: TUI unit + smoke tests (pollis-tui)
         if: ${{ !cancelled() }}
-        run: cargo test -p pollis-tui
+        run: |
+          cargo nextest run --profile ci -p pollis-tui
+          cargo test --doc -p pollis-tui
 
       # #1182: the bot runtime's job loop, webhook and subcommands, plus its
       # in-process-DS flows test (two hosts, one post). Headless like the TUI.
       - name: Bot runtime tests (pollis-bot)
         if: ${{ !cancelled() }}
-        run: cargo test -p pollis-bot
+        run: |
+          cargo nextest run --profile ci -p pollis-bot
+          cargo test --doc -p pollis-bot
 
   clippy:
     # The lint gate in its own job (#2508). Clippy builds check metadata in the
