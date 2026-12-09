@@ -21,7 +21,7 @@ The `mobile/` directory is **NOT** a pnpm workspace member. It is a standalone E
 
 ## Stack
 
-- Expo SDK 57, React Native 0.86.3, React 19.2.3, TypeScript 6.0
+- Expo SDK 57, React Native 0.86.3, React 19.2.3, TypeScript 7.1 (the native compiler; `@typescript/typescript6` beside it for code that parses source, #2507)
 - Hermes V1 — the default engine since RN 0.84 / SDK 56; nothing configures it
 - `expo-router` 57 (file-based routing in `app/`). Since SDK 56 it carries its own fork of react-navigation, so it versions with the SDK rather than as "Router v6"
 - Reanimated 4.5, `react-native-worklets` 0.10, Gesture Handler 2.32, Screens 4.26, Safe Area Context 5.7, `react-native-svg` 15.15
@@ -348,10 +348,15 @@ Expo template generates (no signing secret); real upload signing is blocked
 **`expo-doctor` is a required, clean gate** (21/21 on SDK 57). The dependency
 set is pinned to the Expo SDK 57 canonical versions (`bundledNativeModules.json`
 in the installed `expo` package), so doctor's version, duplicate-native-module,
-and missing-peer checks all pass — including TypeScript, which doctor now
-expects at `~6.0.3`. Things worth knowing:
+and missing-peer checks all pass. Things worth knowing:
 
-- **Nothing is excluded from doctor's version check.** `react-native` used to be
+- **Only `typescript` is excluded from doctor's version check** (`expo.install.exclude`
+  in `package.json`, #2507). Doctor expects `~6.0.3`; we run TypeScript 7 (the native
+  compiler) because `pnpm typecheck` is several times faster. It is a dev tool only:
+  Metro compiles with Babel, and the Expo CLI's own TypeScript use (`@expo/require-utils`
+  loading `.ts` config) supports 7. TypeScript 7 has no JS parser API, so code that
+  parses source (`tests/theme-startup.test.ts`, `scripts/i18n-hardcoded.mjs`) imports
+  `@typescript/typescript6`. Nothing else is excluded. `react-native` used to be
   held back via `expo.install.exclude` on the theory that ubrn generates C++
   against RN's headers, so moving RN caused `no member named 'string_to_buffer'`.
   That diagnosis was wrong: `string_to_buffer` is ubrn's *own* helper

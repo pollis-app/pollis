@@ -7,5 +7,10 @@
     // Swapped in for the real @tauri-apps modules by the Playwright alias in vite.config.ts.
     "src/__mocks__/*.ts"
   ],
-  "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.ts"]
+  "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.ts"],
+  "ignoreDependencies": [
+    // The TypeScript parser API for scripts/i18n-hardcoded.mjs (outside this package), which
+    // resolves it from frontend's install; `typescript` 7 has no parser API (#2507).
+    "@typescript/typescript6"
+  ]
 }

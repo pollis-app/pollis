@@ -54,21 +54,25 @@ const LETTER = /\p{L}/u;
 const ENTITY = /&(#\d+|#x[0-9a-f]+|[a-z]+);/gi;
 
 let tsModule;
-/** The TypeScript compiler, from whichever app's node_modules is installed (CI installs one of them). */
+/**
+ * The TypeScript parser API, from whichever app's node_modules is installed (CI installs one of them).
+ * `typescript` 7 is the native compiler and has no `createSourceFile`, so the apps carry
+ * `@typescript/typescript6` beside it for this script and the tests that parse source (#2507).
+ */
 export function typescript() {
   if (tsModule) {
     return tsModule;
   }
   for (const pkg of ["frontend/package.json", "mobile/package.json", "package.json"]) {
     try {
-      tsModule = createRequire(join(ROOT, pkg))("typescript");
+      tsModule = createRequire(join(ROOT, pkg))("@typescript/typescript6");
       return tsModule;
     } catch {
       // Try the next install.
     }
   }
   throw new Error(
-    "i18n-hardcoded: the `typescript` package is not installed — run `pnpm install --filter ./frontend...` (or install mobile/)",
+    "i18n-hardcoded: the `@typescript/typescript6` package is not installed — run `pnpm install --filter ./frontend...` (or install mobile/)",
   );
 }
 
