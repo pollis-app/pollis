@@ -13,6 +13,7 @@ import { StatusBarSummary } from "./StatusBarSummary";
 import { VoiceBar } from "../Voice/VoiceBar";
 import { useSkin } from "../../hooks/queries/usePreferences";
 import { useHydrateUnread, useSyncReadCursors } from "../../hooks/queries/useUnread";
+import { useSyncVerifications } from "../../hooks/queries/useUserProfile";
 import { screenShareSession } from "../../screenshare/screenShareSession";
 import { cameraSession } from "../../camera/cameraSession";
 import { LoadingSpinner } from "../ui/LoaderSpinner";
@@ -61,6 +62,8 @@ export const AppShell: React.FC = observer(() => {
   useHydrateUnread(appStore.currentUser?.id ?? null);
   // Converge with other devices' reads at startup and on focus (#844, #1628).
   useSyncReadCursors(appStore.currentUser?.id ?? null);
+  // The same for safety-number verifications (#2482).
+  useSyncVerifications(appStore.currentUser?.id ?? null);
   // Hold the account's phone pushes while the user is at this window (#2056).
   useActivityReport(appStore.currentUser?.id ?? null);
   const { t } = useTranslation("nav");

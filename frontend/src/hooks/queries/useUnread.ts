@@ -2,6 +2,7 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { invoke } from "../../bridge";
+import { createCoalescedSync } from "../../utils/coalescedSync";
 import { appStore } from "../../stores/appStore";
 
 /** Mirrors `pollis_core::commands::messages::UnreadCount`. */
@@ -40,8 +41,20 @@ export function useHydrateUnread(userId: string | null) {
   }, [data]);
 }
 
-let inFlight: Promise<string[]> | null = null;
-let again = false;
+const readCursorSync = createCoalescedSync<{ queryClient: QueryClient; userId: string }>({
+  refresh: ({ userId }) => invoke<string[]>("refresh_read_cursors", { userId }),
+  onChanged: async (moved, { queryClient, userId }) => {
+    const counts = await queryClient.fetchQuery({
+      queryKey: unreadQueryKeys.counts(userId),
+      queryFn: () => readUnreadCounts(userId),
+      staleTime: 0,
+    });
+    appStore.hydrateUnread(counts);
+    appStore.clearAlertIfRead(moved);
+  },
+  // Offline or locked; the next focus, reconnect or nudge retries.
+  warn: (e) => console.warn("read-cursor sync skipped", e),
+});
 
 /**
  * Converge read cursors with the account's other devices (pull, merge, push only if ahead) and
@@ -50,35 +63,7 @@ let again = false;
  * whose cursor moved here.
  */
 export function refreshReadCursors(queryClient: QueryClient, userId: string): Promise<string[]> {
-  if (inFlight) {
-    again = true;
-    return inFlight;
-  }
-  inFlight = (async () => {
-    const moved: string[] = [];
-    do {
-      again = false;
-      try {
-        moved.push(...((await invoke<string[]>("refresh_read_cursors", { userId })) ?? []));
-      } catch (e) {
-        // Offline or locked; the next focus, reconnect or nudge retries.
-        console.warn("read-cursor sync skipped", e);
-      }
-    } while (again);
-    if (moved.length > 0) {
-      const counts = await queryClient.fetchQuery({
-        queryKey: unreadQueryKeys.counts(userId),
-        queryFn: () => readUnreadCounts(userId),
-        staleTime: 0,
-      });
-      appStore.hydrateUnread(counts);
-      appStore.clearAlertIfRead(moved);
-    }
-    return moved;
-  })().finally(() => {
-    inFlight = null;
-  });
-  return inFlight;
+  return readCursorSync({ queryClient, userId });
 }
 
 /** Learn reads made on the account's other devices: at startup and on every window focus (#1628). */

@@ -28,7 +28,7 @@ import { runMessageWake, type WakeFresh } from '../utils/messageWake';
 import { refreshReadCursors, unreadQueryKeys } from './queries/useUnread';
 import { typingStore, typingRoomKey } from '../stores/typingStore';
 import { presenceStore } from '../stores/presenceStore';
-import { keyChangeNoticeKeys, onProfileChanged, peerVerificationKeys } from './queries/useUserProfile';
+import { keyChangeNoticeKeys, onProfileChanged, peerVerificationKeys, refreshVerifications } from './queries/useUserProfile';
 import { listPendingEnrollmentRequests } from '../services/api';
 import { onHistoryTransferHint, type HistoryTransferHint } from './queries/useHistoryTransfers';
 import { isTypedCodeRequest } from '../utils/enrollmentPrompt';
@@ -145,6 +145,10 @@ type RealtimeEvent =
   | {
     // #1628: another of our devices pushed read cursors; converge (DS-originated, content-free).
     type: 'read_cursors_changed';
+  }
+  | {
+    // #2482: another of our devices pushed verification decisions; converge (DS-originated, content-free).
+    type: 'verifications_changed';
   }
   | {
     // #2084: this user's public profile changed (DS-originated, content-free); re-read it.
@@ -537,6 +541,8 @@ export function useLiveKitRealtime() {
         retryDsIfOffline(queryClientRef.current);
         // #1628: reads made elsewhere during the outage; the nudge for them was lost too.
         void refreshReadCursors(queryClientRef.current, currentUser.id);
+        // #2482: verifications made elsewhere during the outage.
+        void refreshVerifications(queryClientRef.current, currentUser.id);
         // Catch up welcomes and commits missed during the outage (#371). Inbox rooms have no MLS group.
         try {
           await invoke('poll_mls_welcomes', { userId: currentUser.id });
@@ -562,6 +568,11 @@ export function useLiveKitRealtime() {
 
       if (event.type === 'read_cursors_changed') {
         void refreshReadCursors(queryClientRef.current, currentUser.id);
+        return;
+      }
+
+      if (event.type === 'verifications_changed') {
+        void refreshVerifications(queryClientRef.current, currentUser.id);
         return;
       }
 
