@@ -245,7 +245,6 @@
       "value_from": { "file": "pollis-delivery/src/otp.rs", "pattern": "format!\\(\"\\{:0(\\d+)\\}\", OsRng\\.gen_range" },
       "unit": "digits",
       "asserted_in": [
-        { "file": "website/security.html", "pattern": "uses a {value}-digit code sent by email" },
         { "file": "website/privacy.html", "pattern": "Signing in emails you a {value}-digit one-time" },
         { "file": "docs/security-whitepaper.md", "pattern": "{value} digits from `OsRng`" },
         { "file": "docs/security-whitepaper.md", "pattern": "\\| OTP \\| {value} digits \\|" },
@@ -319,7 +318,7 @@
       "value_from": { "file": "pollis-core/src/commands/device_enrollment.rs", "pattern": "^const SAS_LEN: usize = (\\d+);" },
       "unit": "characters",
       "asserted_in": [
-        { "file": "website/security.html", "pattern": "Both screens show an {value}-character code" },
+        { "file": "website/security.html", "pattern": "The new device shows an {value}-character code" },
         { "file": "website/security.html", "pattern": "\\({value} characters from 32 symbols is" },
         { "file": "website/learn.html", "pattern": "The new device shows an {value}-character code" },
         { "file": "website/learn.html", "pattern": "the new device shows an {value}-character code, you type it" },
@@ -589,7 +588,7 @@
         { "file": "docs/security-whitepaper.md", "pattern": "hybrid X25519 \\+ ML-KEM-{value} KEM" },
         { "file": "docs/security-whitepaper.md", "pattern": "\\| KEM \\| X-Wing: X25519 \\+ ML-KEM-{value} \\(FIPS 203\\) \\|" },
         { "file": "README.md", "pattern": "plus ML-KEM-{value} \\(FIPS 203\\)" },
-        { "file": "docs/store-listing.md", "pattern": "X25519 \\+ ML-KEM-{value} hybrid key agreement" }
+        { "file": "docs/store-listing.md", "pattern": "X-Wing \\(ML-KEM-{value} \\+ X25519\\)" }
       ]
     },
 
@@ -600,7 +599,7 @@
         { "file": "website/learn.html", "pattern": "Pollis's group messages use {value}\\." },
         { "file": "docs/security-whitepaper.md", "pattern": "\\| AEAD \\| {value} \\|" },
         { "file": "README.md", "pattern": "MLS for channels \\({value} AEAD\\)" },
-        { "file": "docs/store-listing.md", "pattern": "MLS \\(RFC 9420 — {value}, HKDF-SHA-" }
+        { "file": "docs/store-listing.md", "pattern": "\\+ X25519\\), {value}, SHA-384/HKDF" }
       ]
     },
 
@@ -611,7 +610,7 @@
         { "file": "website/security.html", "pattern": "HKDF-SHA{value} turns that secret into keys" },
         { "file": "website/learn.html", "pattern": "SHA-{value} inside MLS" },
         { "file": "docs/security-whitepaper.md", "pattern": "\\| Hash / KDF \\| SHA-{value} / HKDF-SHA\\d+ \\|" },
-        { "file": "docs/store-listing.md", "pattern": "ChaCha20-Poly1305, HKDF-SHA-{value}, X25519" }
+        { "file": "docs/store-listing.md", "pattern": "ChaCha20-Poly1305, SHA-{value}/HKDF" }
       ]
     },
 
@@ -623,7 +622,7 @@
         { "file": "website/learn.html", "pattern": "ML-DSA-{value} rather than" },
         { "file": "website/faq.html", "pattern": "signed with the device's ML-DSA-{value} key" },
         { "file": "docs/security-explained.md", "pattern": "So Pollis signs with ML-DSA-{value}, NIST's FIPS 204" },
-        { "file": "docs/store-listing.md", "pattern": "hybrid key agreement, ML-DSA-{value} signatures" },
+        { "file": "docs/store-listing.md", "pattern": "SHA-384/HKDF, ML-DSA-{value};" },
         { "file": "CLAUDE.md", "pattern": "`ds_post\\*` = device-signed ML-DSA-{value} `X-Pollis-\\*` headers" }
       ]
     },
