@@ -8,15 +8,15 @@ The `mobile/` directory is **NOT** a pnpm workspace member. It is a standalone E
 
 - Root `pnpm-workspace.yaml` lists only `frontend`. **Never add `mobile`** — doing so hoists mobile packages into the root `node_modules` and destroys the Expo install. (We already hit this once; recovering takes a full clean reinstall.)
 - `mobile/.npmrc` sets `node-linker=hoisted` — Metro requires a flat `node_modules`.
-- All pnpm commands run from inside `mobile/` with `--ignore-workspace`:
+- `mobile/pnpm-workspace.yaml` makes `mobile/` a workspace root of its own (it lists no packages), so pnpm run from inside `mobile/` stops there and never reaches the root workspace. Run every pnpm command from inside `mobile/`, **without** `--ignore-workspace`: that flag skips `mobile/pnpm-workspace.yaml`, so a frozen install fails (`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`) and a plain one rewrites the lockfile without the overrides and patches (#2515):
   ```bash
-  cd mobile && pnpm install --ignore-workspace
-  cd mobile && pnpm add <pkg> --ignore-workspace
+  cd mobile && pnpm install
+  cd mobile && pnpm add <pkg>
   ```
 - `mobile/pnpm-lock.yaml` is independent of the root lock.
-- **Use pnpm 10.25.0 here, the version CI uses.** The root `packageManager: pnpm@10.25.0` does not apply under `--ignore-workspace`, so a bare `pnpm` in `mobile/` runs whatever is on `PATH` — Homebrew's is 12.x, which rewrites the lockfile differently from CI and makes `--frozen-lockfile` fail there. Install with `npx -y pnpm@10.25.0 install --ignore-workspace` (or a corepack-pinned pnpm).
+- **pnpm 10.25.0 here, the version CI uses**, pinned by `packageManager` in `mobile/package.json` (the same pin as the root and `sdk/ts`). A newer pnpm on `PATH` (Homebrew's is 12.x) hands off to it, so a bare `pnpm` works; `npx -y pnpm@10.25.0 …` does the same without any pnpm installed. Move the pin with the root's and CI's `pnpm/action-setup` version.
 - If Expo complains about missing packages, first check that `node_modules` is inside `mobile/` and not at the repo root.
-- `patches/` holds pnpm patches, registered in `package.json` → `pnpm.patchedDependencies` (not a `mobile/pnpm-workspace.yaml`, which would make `mobile/` look like a workspace root). Today there are two: `decode-uri-component@0.2.2`, which backports 0.5.1's linear decoder (GHSA-vcc3-ghjq-m6fr, GHSA-qr28-fpjm-wq7f) because every `pollis://` link runs through it and 0.5.x is ESM-only (#1296; `tests/deep-link-decode.test.ts`, which also diffs it against 0.5.1 itself, installed as the `decode-uri-component-upstream` devDependency). Drop both once expo-router stops pulling query-string 7. And `react-native-keyboard-controller@1.21.9`, which replays a keyboard hide the library never reported to JS — on Android one applied without an animation, on iOS one after the app returns to the foreground or a stray KVO "interactive" move (#1641, see "Keyboard" below; `tests/keyboard.test.ts`). It is native, so it reaches phones only with a store build, and a keyboard-controller bump must carry it forward or drop it once upstream does the same. `pnpm.overrides` raises vulnerable transitive build-time deps to a patched floor inside the parent's major (today `node-forge`, `glob`, `minimatch`, `cross-spawn` and `ws` via the Expo CLI, Metro and RN's dev middleware, and `terser` via Metro's minifier — all Node-side tooling; none is in the app's JS bundle); drop an entry once the parent's own range excludes the bad versions. Make or change a patch with `pnpm patch <pkg>@<ver> --ignore-workspace`, then `pnpm patch-commit <dir> --ignore-workspace` and `pnpm install --ignore-workspace` (which writes the lockfile's `patchedDependencies` hash).
+- `patches/` holds pnpm patches, registered in `pnpm-workspace.yaml` → `patchedDependencies` (newer pnpm, 12 included, no longer reads the `pnpm` field of `package.json`, so overrides and patches live only in that file). Today there are two: `decode-uri-component@0.2.2`, which backports 0.5.1's linear decoder (GHSA-vcc3-ghjq-m6fr, GHSA-qr28-fpjm-wq7f) because every `pollis://` link runs through it and 0.5.x is ESM-only (#1296; `tests/deep-link-decode.test.ts`, which also diffs it against 0.5.1 itself, installed as the `decode-uri-component-upstream` devDependency). Drop both once expo-router stops pulling query-string 7. And `react-native-keyboard-controller@1.21.9`, which replays a keyboard hide the library never reported to JS — on Android one applied without an animation, on iOS one after the app returns to the foreground or a stray KVO "interactive" move (#1641, see "Keyboard" below; `tests/keyboard.test.ts`). It is native, so it reaches phones only with a store build, and a keyboard-controller bump must carry it forward or drop it once upstream does the same. `overrides` (same file) raises vulnerable transitive build-time deps to a patched floor inside the parent's major (today `node-forge`, `glob`, `minimatch`, `cross-spawn` and `ws` via the Expo CLI, Metro and RN's dev middleware, and `terser` via Metro's minifier — all Node-side tooling; none is in the app's JS bundle); drop an entry once the parent's own range excludes the bad versions. Make or change a patch with `pnpm patch <pkg>@<ver>`, then `pnpm patch-commit <dir>` and `pnpm install` (which writes the lockfile's `patchedDependencies` hash).
 - Mobile imports **no frontend TypeScript**. Generated data is copied across by its generator (`emojiData.ts`, `emoji/annotations/`). Two shared directories are reached through `watchFolders` in `metro.config.js`: the translation catalogues, `frontend/src/i18n/locales/` (see [Localization](#localization-i18n-1074)), and the repo-root `design/`: the colour source (see [Design tokens](#design-tokens)) and the message-formatting parser, `design/messageFormat.ts` (#2142); `.codesight/wiki/code-boundaries.md`. Do not widen that list.
 
 ## Stack
@@ -231,7 +231,7 @@ uniffi-bindgen-react-native build ios --config ubrn.config.yaml --and-generate
 # Per build (also after ubrn regen). Xcode 27 has no Simulator.app, so
 # `pnpm expo run:ios` cannot boot or find a simulator; do its steps by hand.
 cd mobile
-pnpm expo prebuild -p ios --no-install   # cleans ios/ by default since SDK 57; --no-install so it can't run a workspace-blind pnpm install
+pnpm expo prebuild -p ios --no-install   # cleans ios/ by default since SDK 57; --no-install so it doesn't run its own pnpm install
 (cd ios && pod install)
 xcrun simctl list devices available   # pick a UDID (e.g. iPhone 18 Pro)
 xcrun simctl boot <udid>
@@ -375,11 +375,11 @@ and missing-peer checks all pass. Things worth knowing:
   continuously, so a set of packages that passed last month goes stale and fails
   the gate on **every** PR regardless of content (this happened: 10 packages at
   once). The fix is to re-pin to the versions doctor names, as a standalone PR.
-  Do **not** reach for `expo install --fix` to do it — the Expo CLI shells out to
-  `pnpm` without `--ignore-workspace`, which hoists mobile's tree into the root
-  `node_modules` and destroys the install (see "Project isolation" above). Edit
-  the versions in `package.json` by hand, then
-  `npx -y pnpm@10.25.0 install --ignore-workspace`.
+  Do **not** reach for `expo install --fix` to do it — the Expo CLI runs its own
+  `pnpm` install, which before `mobile/pnpm-workspace.yaml` existed hoisted
+  mobile's tree into the root `node_modules` and destroyed the install (see
+  "Project isolation" above). Edit the versions in `package.json` by hand, then
+  `pnpm install`.
 - **The doctor itself is pinned** (`pnpm dlx expo-doctor@<version>` in
   `mobile-core-check.yml`). Unpinned, the job ran whatever `latest` was that
   minute, and expo-doctor 1.21.7 shipped without its `@expo/env` dependency
@@ -504,11 +504,10 @@ uniffi-bindgen-react-native build ios --config ubrn.config.yaml --and-generate \
 # the xcframework without simulator slices, so re-run without it before going
 # back to a simulator build.
 
-# 2. Native project + pods (`--ignore-workspace`: from mobile/ a bare
-#    `pnpm install` installs the ROOT workspace instead, and the archive then
-#    dies in Metro on a missing module such as react-i18next)
+# 2. Native project + pods (from mobile/, never with --ignore-workspace: see
+#    "Project isolation")
 cd ../..
-pnpm install --ignore-workspace --frozen-lockfile
+pnpm install --frozen-lockfile
 export POLLIS_OTA=production   # OTA updates on; also needed by the archive's build phase
 pnpm expo prebuild -p ios --no-install
 cd ios && pod install && cd ..
@@ -841,7 +840,7 @@ and is superseded.
 ```bash
 cd mobile
 source android-env.sh
-pnpm install --ignore-workspace --frozen-lockfile
+pnpm install --frozen-lockfile
 # Rust core for every Android ABI, release profile
 (cd modules/pollis-native && uniffi-bindgen-react-native build android \
   --config ubrn.config.yaml --and-generate --release)
@@ -996,7 +995,7 @@ Local build, same steps as the workflow (no `mobile/.env` needed — the
 ```bash
 cd mobile
 source android-env.sh
-pnpm install --ignore-workspace --frozen-lockfile
+pnpm install --frozen-lockfile
 (cd modules/pollis-native && uniffi-bindgen-react-native build android \
   --config ubrn.config.yaml --and-generate --release)
 export POLLIS_OTA=production
@@ -1298,7 +1297,7 @@ Redo if you reinstall the AUR package.
 
 ### 7. Expo SDK upgrade = re-pin every sibling package by hand
 
-Expo packages version independently but their `latest` dist-tag tracks the current SDK. Bumping `expo` alone leaves sibling packages at the old SDK's versions, producing weird Kotlin compile errors in `expo-dev-menu` et al. **Do not use `expo install --fix` (or `expo install <pkg>`) to fix it** — the Expo CLI shells out to `pnpm` without `--ignore-workspace`, which hoists mobile's tree into the root `node_modules` (see "Project isolation"). Instead, read the SDK's version map from the new `expo` package and copy it into `package.json` by hand:
+Expo packages version independently but their `latest` dist-tag tracks the current SDK. Bumping `expo` alone leaves sibling packages at the old SDK's versions, producing weird Kotlin compile errors in `expo-dev-menu` et al. **Do not use `expo install --fix` (or `expo install <pkg>`) to fix it** — the Expo CLI runs its own `pnpm` install, which once hoisted mobile's tree into the root `node_modules` (see "Project isolation"). Instead, read the SDK's version map from the new `expo` package and copy it into `package.json` by hand:
 
 ```bash
 cd mobile && cat node_modules/expo/bundledNativeModules.json
@@ -1311,7 +1310,7 @@ then reinstall (#8). `pnpm dlx expo-doctor` afterwards names anything still off.
 pnpm treats whatever is already in `node_modules` as preferred versions, so after an SDK bump stale old-SDK peers survive the reinstall — on the 55 → 57 bump `@expo/metro-runtime` 55 and `@expo/dom-webview` 55 survived **even a deleted lockfile**, because `node_modules` still had them. Remove both, and reinstall with CI's pnpm (see "Project isolation"):
 
 ```bash
-cd mobile && rm -rf node_modules pnpm-lock.yaml && npx -y pnpm@10.25.0 install --ignore-workspace
+cd mobile && rm -rf node_modules pnpm-lock.yaml && npx -y pnpm@10.25.0 install
 ```
 
 ### 9. Bridge commands MUST run off the JS thread (small-stack overflow)

@@ -184,7 +184,7 @@ jobs:
       # mobile/ is a standalone Expo project, not a workspace member.
       - name: Install JS dependencies
         working-directory: mobile
-        run: pnpm install --ignore-workspace --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       # `--release`: the store recipe's profile (the debug staticlibs are ~5x
       # larger and unoptimised).

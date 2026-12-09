@@ -97,7 +97,9 @@ test("keyboard-controller is patched to keep JS in step with the real keyboard, 
   const pkg = JSON.parse(read("package.json"));
   const version = pkg.dependencies["react-native-keyboard-controller"];
   const key = `react-native-keyboard-controller@${version}`;
-  const patchPath = pkg.pnpm.patchedDependencies[key];
+  // pnpm-workspace.yaml → patchedDependencies, one `name@version: path` line per patch.
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const patchPath = new RegExp(`^ {2}${escaped}: (\\S+)$`, "m").exec(read("pnpm-workspace.yaml"))?.[1];
   assert.equal(
     patchPath,
     `patches/${key}.patch`,

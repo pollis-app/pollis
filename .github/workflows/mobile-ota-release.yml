@@ -193,7 +193,7 @@ jobs:
 
       - name: Install JS dependencies
         working-directory: mobile
-        run: pnpm install --ignore-workspace --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       # `--targets` makes ubrn rewrite the abiFilters in the TRACKED
       # android/build.gradle, and the build step refuses a dirty tree (the

@@ -79,7 +79,8 @@ CLI=(pollis-tui "${CORE[@]}")
 # can never ride an OTA. JS = what an OTA can carry.
 MOBILE_NATIVE=("${CORE[@]}" mobile/modules mobile/plugins mobile/patches
                mobile/app.config.js mobile/app.json mobile/package.json
-               mobile/pnpm-lock.yaml 'mobile/store/ota-code-signing*.pem'
+               mobile/pnpm-lock.yaml mobile/pnpm-workspace.yaml
+               'mobile/store/ota-code-signing*.pem'
                mobile/fingerprint.config.js)
 MOBILE_ALL=(mobile frontend/src/i18n/locales "${CORE[@]}")
 VERIFIER=(verifiable-log-serve verifiable-log-builder verifiable-log pollis-relay
@@ -272,7 +273,7 @@ if [ "$MODE" != brief ] && [ -n "$store_sha" ]; then
   native="$(pending "$store_sha" "${MOBILE_NATIVE[@]}" | grep -c . || true)"
   [ "$native" -gt 0 ] && echo "                        ($native native change(s) since $store_tag: these need a store build, an OTA cannot carry them)"
 fi
-row "mobile OTA (JS)"  "$ota_label"        "$ota_base_sha" "OTA publish (mobile-ota-*) if JS-only, else store build" mobile frontend/src/i18n/locales ":(exclude)mobile/modules" ":(exclude)mobile/plugins" ":(exclude)mobile/patches" ":(exclude)mobile/package.json" ":(exclude)mobile/pnpm-lock.yaml" ":(exclude)mobile/app.config.js" ":(exclude)mobile/app.json" ":(exclude)mobile/tests" ":(exclude)mobile/.maestro" ":(exclude)mobile/scripts"
+row "mobile OTA (JS)"  "$ota_label"        "$ota_base_sha" "OTA publish (mobile-ota-*) if JS-only, else store build" mobile frontend/src/i18n/locales ":(exclude)mobile/modules" ":(exclude)mobile/plugins" ":(exclude)mobile/patches" ":(exclude)mobile/package.json" ":(exclude)mobile/pnpm-lock.yaml" ":(exclude)mobile/pnpm-workspace.yaml" ":(exclude)mobile/app.config.js" ":(exclude)mobile/app.json" ":(exclude)mobile/tests" ":(exclude)mobile/.maestro" ":(exclude)mobile/scripts"
 row "pollis-verify"    "${verify_tag:-?}"  "$verify_sha"  "tag pollis-verify-v* (verifier-release.yml)"             "${VERIFIER[@]}"
 row "transparency log" "last publish run"  "$tlog_sha"    "transparency-publish.yml (daily cron also picks it up)"  "${TLOG[@]}"
 row "LiveKit"          "livekit-prod deployment" "$livekit_sha" "gh workflow run livekit-deploy.yml -f environment=prod" "${LIVEKIT[@]}"

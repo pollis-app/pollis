@@ -168,6 +168,7 @@ jobs:
             mobile_native:
               - 'mobile/package.json'
               - 'mobile/pnpm-lock.yaml'
+              - 'mobile/pnpm-workspace.yaml'
               - 'mobile/.npmrc'
               - 'mobile/.gitignore'
               - 'mobile/app.json'
@@ -431,11 +432,12 @@ jobs:
         with:
           version: 10.25.0
 
-      # mobile/ is a standalone Expo project, NOT a workspace member (see
-      # mobile/CLAUDE.md) — every pnpm command runs with --ignore-workspace.
+      # mobile/ is a standalone Expo project, NOT a member of the root
+      # workspace: its own pnpm-workspace.yaml makes it a root of its own (see
+      # mobile/CLAUDE.md). Never --ignore-workspace, which skips its overrides.
       - name: Install JS dependencies
         working-directory: mobile
-        run: pnpm install --ignore-workspace --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       # Pinned: an unpinned `dlx` takes whatever `latest` is that minute, and
       # expo-doctor 1.21.7 (2026-11-11) shipped without its @expo/env
@@ -578,7 +580,7 @@ jobs:
 
       - name: Install JS dependencies
         working-directory: mobile
-        run: pnpm install --ignore-workspace --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       # Cross-compiles pollis-core for the 3 ABIs (--no-default-features, via
       # cargo-ndk) into jniLibs AND generates the TS bindings + C++ JSI glue +
