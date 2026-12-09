@@ -177,7 +177,7 @@
       ],
       "status": "verified",
       "note": "The account-key directory logs every account identity-key version; device keys are certified by the account key rather than logged individually.",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-threat-model-04",
@@ -379,7 +379,7 @@
       ],
       "status": "verified",
       "note": "Since #1579 the log continues as commit-log-2, built from persisted leaves; v1 was retired and frozen.",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-joining-leaving-01",
@@ -613,7 +613,7 @@
         "docs/transparency.md:62"
       ],
       "status": "verified",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -652,7 +652,7 @@
         "website/learn.html:1008"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -1576,7 +1576,7 @@
         "pollis-core/src/db/local_schema.sql:430"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -1620,7 +1620,7 @@
         "mobile/hooks/useInboxRealtime.ts:236"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -1661,7 +1661,7 @@
         "pollis-core/src/db/local_schema.sql:430"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -1681,7 +1681,7 @@
         "pollis-core/src/db/local_schema.sql:386"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -1746,7 +1746,7 @@
         "pollis-core/src/commands/safety.rs:102"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-identity-keys-02",
@@ -1769,7 +1769,7 @@
         "pollis-core/src/commands/safety.rs:111"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-identity-keys-03",
@@ -1793,7 +1793,7 @@
         ".github/workflows/transparency-publish.yml:62"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-identity-keys-04",
@@ -1819,7 +1819,7 @@
         "src-tauri/src/commands/transparency.rs:12"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-identity-keys-05",
@@ -1846,7 +1846,7 @@
       ],
       "status": "verified",
       "note": "The flag is an indicator (ShieldAlert icon in the sidebar/DM list, a warning in the safety panel) rather than a banner; misleads nobody.",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-page-identity-keys-01",
@@ -1866,7 +1866,7 @@
       "fact": "safety-number-digits",
       "status": "verified",
       "note": "Also matches fact safety-number-blocks (12).",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -1894,7 +1894,7 @@
         "pollis-core/src/bridge.rs:1730"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -1936,7 +1936,7 @@
         "frontend/src/components/Layout/Sidebar.tsx:287"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -1955,7 +1955,7 @@
         "pollis-core/src/commands/transparency.rs:10"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -2627,7 +2627,7 @@
       ],
       "status": "verified",
       "note": "The scene's 'Not configurable.' (proofs_and_equivocation.py:380) is loose for the CLI: pollis-verify accepts extra keys from the user's own POLLIS_VERIFY_PINNED_KEYS_HEX env (pinned.rs:19); the server cannot set it, so not flagged.",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-proofs-and-equivocation-06",
@@ -2650,7 +2650,7 @@
         "pollis-core/src/commands/transparency.rs:340"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-proofs-and-equivocation-07",
@@ -2732,7 +2732,7 @@
         "pollis-core/src/commands/transparency.rs:41"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -2821,7 +2821,7 @@
         "src-tauri/src/lib.rs:547"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-three-logs-03",
@@ -2913,7 +2913,7 @@
         ".github/workflows/mobile-ota-release.yml:20"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-three-logs-07",
@@ -3006,7 +3006,7 @@
         "pollis-core/src/commands/transparency.rs:1124-1126"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-page-three-logs-01",
@@ -3124,7 +3124,7 @@
         ".github/workflows/desktop-release.yml:1568"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -3210,7 +3210,7 @@
         ".github/workflows/mobile-ota-release.yml:20"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-binary-transparency-02",
@@ -3233,7 +3233,7 @@
       ],
       "status": "verified",
       "note": "Linux bundles have no signed layer (the July v1.5.3 run shows payload+exe only).",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-binary-transparency-03",
@@ -3255,7 +3255,7 @@
         "verifiable-log-builder/src/binaries.rs:114"
       ],
       "status": "verified",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-binary-transparency-05",
@@ -3277,7 +3277,7 @@
         "pollis-core/src/commands/transparency.rs:1151-1160"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-binary-transparency-06",
@@ -3302,7 +3302,7 @@
       ],
       "status": "verified",
       "note": "Desktop checks its binary; mobile (#2480) checks its running over-the-air update with the same core verdict (verify_own_build on the mobile bridge). The pollis.com APK also checks its installed APK against its mobile-v<version> signed leaves (#2470). Store binaries are not logged (re-signed by Apple and Google; docs/transparency.md).",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-binary-transparency-07",
@@ -3393,7 +3393,7 @@
         ".github/workflows/mobile-ota-release.yml:20"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -3415,7 +3415,7 @@
       ],
       "status": "verified",
       "note": "Except a Linux AppImage, which compares $APPIMAGE to the payload leaf (transparency.rs:518-523); desktop app only.",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -3547,7 +3547,7 @@
         "verifiable-log-serve/src/release.rs:119"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-verify-it-yourself-04",
@@ -3653,7 +3653,7 @@
         "verifiable-log-serve/src/layout.rs:124"
       ],
       "status": "verified",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -3691,7 +3691,7 @@
         "pollis-core/src/commands/transparency.rs:17-20"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -3880,7 +3880,7 @@
         "website/artifacts.html:504"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-reading-the-dashboards-02",
@@ -3903,7 +3903,7 @@
         "website/artifacts.js:259"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-reading-the-dashboards-03",
@@ -3928,7 +3928,7 @@
         "website/artifacts.html:536"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-reading-the-dashboards-04",
@@ -3951,7 +3951,7 @@
         "website/artifacts.html:517"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-reading-the-dashboards-05",
@@ -3976,7 +3976,7 @@
         "frontend/src/components/Security/BuildVerifyLine.tsx:27"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-reading-the-dashboards-06",
@@ -4000,7 +4000,7 @@
       ],
       "status": "verified",
       "note": "Unavailable also covers a key rotation in progress (transparency.rs:344).",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-reading-the-dashboards-07",
@@ -4024,7 +4024,7 @@
         "pollis-core/src/commands/transparency.rs:1180"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-reading-the-dashboards-08",
@@ -4046,7 +4046,7 @@
         "pollis-core/src/commands/transparency.rs:10"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "learn-page-reading-the-dashboards-01",
@@ -4065,7 +4065,7 @@
         "website/artifacts.js:259"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -4085,7 +4085,7 @@
         "website/artifacts.html:517"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -4107,7 +4107,7 @@
         "frontend/src/i18n/locales/en/settings.json:229"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -4128,7 +4128,7 @@
         "pollis-core/src/commands/transparency.rs:1180"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -4167,7 +4167,7 @@
         "pollis-core/src/commands/transparency.rs:10"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -4291,7 +4291,7 @@
         "frontend/src/pages/UserProfile.tsx:215"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -6491,7 +6491,7 @@
         "pollis-core/src/db/local_schema.sql:359"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -6513,7 +6513,7 @@
       ],
       "fact": "safety-number-digits",
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -7457,7 +7457,7 @@
         "pollis-core/src/commands/mls/welcomes.rs:616"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -7730,7 +7730,7 @@
         "pollis-core/src/commands/transparency.rs:298"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -7750,7 +7750,7 @@
         "pollis-core/src/commands/transparency.rs:148"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -7770,7 +7770,7 @@
         "pollis-core/src/commands/transparency.rs:68"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -8081,7 +8081,7 @@
         "pollis-delivery/src/account.rs:633"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -8313,7 +8313,7 @@
         "pollis-core/src/db/local_schema.sql:186"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -8382,7 +8382,7 @@
         "pollis-core/src/commands/r2.rs:404"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": [],
       "fact": "media-cache-chunk-kib"
     },
@@ -8489,7 +8489,7 @@
         "pollis-core/src/db/local_schema.sql:496"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -8535,7 +8535,7 @@
         "pollis-delivery/src/main.rs:48"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -8576,7 +8576,7 @@
         "pollis-delivery/src/groups.rs:55"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -8619,7 +8619,7 @@
         "pollis-delivery/src/ratelimit.rs:549"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -8639,7 +8639,7 @@
         "pollis-delivery/src/account_reads.rs:363"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -8660,7 +8660,7 @@
         "pollis-delivery/src/account_reads.rs:578"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -8680,7 +8680,7 @@
         "pollis-delivery/src/account_reads.rs:610"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -8909,7 +8909,7 @@
         "pollis-core/src/db/local_schema.sql:501"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -8954,7 +8954,7 @@
         "pollis-delivery/src/messages.rs:1763"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -9527,7 +9527,7 @@
         "pollis-core/src/commands/messages/send.rs:431"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -9630,7 +9630,7 @@
         "pollis-delivery/src/teardown.rs:4"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -9944,7 +9944,7 @@
         "pollis-core/src/db/local_schema.sql:501"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -10043,7 +10043,7 @@
         "pollis-core/src/commands/safety.rs:345"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -10533,7 +10533,7 @@
         "pollis-core/src/bridge.rs:195"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -10554,7 +10554,7 @@
         "pollis-core/src/commands/messages/outbox.rs:269"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -10762,7 +10762,7 @@
       ],
       "fact": "safety-number-digits",
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -10783,7 +10783,7 @@
         "frontend/src/components/Layout/Sidebar.tsx:276"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -11229,7 +11229,7 @@
         ".github/workflows/rebuild-verify.yml:9"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -11271,7 +11271,7 @@
         "pollis-core/src/commands/offline.rs:1-11"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -11429,7 +11429,7 @@
         "mobile/app/chat/[id].tsx:818"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -11615,7 +11615,7 @@
         "pollis-core/src/commands/messages/outbox.rs:269"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -11656,7 +11656,7 @@
         "mobile/app/self/security.tsx:215-220"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -11698,7 +11698,7 @@
         "pollis-core/src/commands/transparency.rs:247"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -11839,7 +11839,7 @@
         "mobile/app/self/security.tsx:490"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -11947,7 +11947,7 @@
         "mobile/app/self/security.tsx:490"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -11969,7 +11969,7 @@
         "mobile/app/self/security.tsx:490"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -12012,7 +12012,7 @@
         "pollis-core/src/commands/messages/outbox.rs:269"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -12256,7 +12256,7 @@
         ".github/workflows/mobile-apk-release.yml:1"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -12644,7 +12644,7 @@
         "frontend/src/pages/UserProfile.tsx:23"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -12665,7 +12665,7 @@
         "scripts/attest-binaries.sh:28"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -12687,7 +12687,7 @@
         "verifiable-log-serve/src/verdict.rs:104"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -12709,7 +12709,7 @@
         "verifiable-log-serve/src/layout.rs:333"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -12748,7 +12748,7 @@
         "mobile/scripts/ota/lib.ts:512"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -12770,7 +12770,7 @@
         "pollis-delivery/worker/updates.ts:180"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -13103,7 +13103,7 @@
         ".github/workflows/mobile-apk-release.yml:1"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -13147,7 +13147,7 @@
         "pollis-core/src/commands/transparency.rs:93"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -13191,7 +13191,7 @@
         "pollis-core/src/commands/transparency.rs:43"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -13233,7 +13233,7 @@
         "pollis-core/src/commands/transparency.rs:730"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -13252,7 +13252,7 @@
         "verifiable-log-builder/src/binaries.rs:68"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -13646,7 +13646,7 @@
         "verifiable-log-builder/src/binaries.rs:180"
       ],
       "status": "verified",
-      "verified_sha": "8d12eb22a41903fcc25536096803e4b1033fdc39",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -13688,7 +13688,7 @@
         "mobile/scripts/ota/lib.ts:497"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -13709,7 +13709,7 @@
         "mobile/scripts/ota-publish.ts:845"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -14004,7 +14004,7 @@
       ],
       "status": "verified",
       "note": "Compiled into every build via pollis-core (mobile included), though only the desktop app uses it.",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -14900,7 +14900,7 @@
         ".github/workflows/rebuild-verify.yml:198"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15042,7 +15042,7 @@
         "website/artifacts.js:508"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15064,7 +15064,7 @@
         "pollis-core/src/commands/transparency.rs:45"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15165,7 +15165,7 @@
         ".github/workflows/transparency-publish.yml:7"
       ],
       "status": "verified",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15186,7 +15186,7 @@
         "website/artifacts.js:30"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15390,7 +15390,7 @@
         "pollis-delivery/src/lib.rs:635"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15494,7 +15494,7 @@
       ],
       "fact": "android-sideload-cert-sha256",
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15535,7 +15535,7 @@
         ".github/workflows/mobile-apk-release.yml:329"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15556,7 +15556,7 @@
         ".github/workflows/mobile-apk-release.yml:512"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15663,7 +15663,7 @@
         "mobile/CLAUDE.md:936"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15706,7 +15706,7 @@
         "frontend/src/i18n/locales/en/settings.json:254"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15730,7 +15730,7 @@
         ".github/workflows/mobile-apk-release.yml:215"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15750,7 +15750,7 @@
         ".github/workflows/mobile-apk-release.yml:471"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15790,7 +15790,7 @@
         "docs/operational-continuity.md:21"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -15852,7 +15852,7 @@
         "docs/signing-key-compromise-runbook.md:22-26"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -16078,7 +16078,7 @@
         "pollis-core/src/commands/transparency.rs:68"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -16099,7 +16099,7 @@
         "pollis-core/src/commands/transparency.rs:65"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -16331,7 +16331,7 @@
         "docs/deployments.md:23"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -16374,7 +16374,7 @@
         "docs/signing-key-compromise-runbook.md:22"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -16395,7 +16395,7 @@
         "docs/operational-continuity.md:27"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -16456,7 +16456,7 @@
         "pollis-delivery/src/teardown.rs:331"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -16688,7 +16688,7 @@
         "pollis-delivery/src/teardown.rs:120"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -16731,7 +16731,7 @@
         "pollis-delivery/src/account.rs:796"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -16751,7 +16751,7 @@
         "pollis-delivery/src/teardown.rs:120"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -16772,7 +16772,7 @@
         "pollis-delivery/src/teardown.rs:617"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -16858,7 +16858,7 @@
         "mobile/app/(tabs)/self.tsx:220"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -16993,7 +16993,7 @@
         "pollis-core/src/commands/safety.rs:25"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -17177,7 +17177,7 @@
         "mobile/app/_layout.tsx:168"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -17196,7 +17196,7 @@
         "pollis-core/src/commands/safety.rs:2"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -17820,7 +17820,7 @@
       "fact": "safety-number-digits",
       "status": "verified",
       "note": "Block count covered by fact safety-number-blocks.",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -17851,7 +17851,7 @@
         "mobile/app/chat/[id].tsx:254-266"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -18003,7 +18003,7 @@
         "pollis-core/src/db/local.rs:437"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -18254,7 +18254,7 @@
         "verifiable-log-serve/src/release.rs:111-124"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -18316,7 +18316,7 @@
         "pollis-core/src/commands/transparency.rs:450"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -18357,7 +18357,7 @@
         "pollis-core/src/commands/transparency.rs:1126"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -18914,7 +18914,7 @@
         "pollis-core/src/commands/transparency.rs:68"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -18957,7 +18957,7 @@
         "pollis-core/src/commands/transparency.rs:68"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -19286,7 +19286,7 @@
         "pollis-core/src/commands/livekit_identity.rs:3"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -19444,7 +19444,7 @@
       ],
       "fact": "safety-number-iterations",
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -19511,7 +19511,7 @@
         ".github/workflows/cli-release.yml:221"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -19536,7 +19536,7 @@
         "website/android.html:86"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -19580,7 +19580,7 @@
         "verifiable-log-serve/src/release.rs:107"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -19723,7 +19723,7 @@
         "src-tauri/src/lib.rs:596"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -19770,7 +19770,7 @@
         "mobile/.maestro/flows/offline-reading.yaml:1"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -20066,7 +20066,7 @@
         "website/index.html:214"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -20088,7 +20088,7 @@
         "frontend/src/pages/Members.tsx:75"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -20113,7 +20113,7 @@
         "frontend/src/pages/SecurityPage.tsx:334"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -20133,7 +20133,7 @@
         "website/android.html:86"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -20237,7 +20237,7 @@
         "pollis-delivery/src/teardown.rs:261"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -20387,7 +20387,7 @@
       ],
       "status": "verified",
       "note": "No call/signalling table exists in pollis-schema/migrations; signalling packets are in-memory LiveKit data messages.",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -20410,7 +20410,7 @@
       ],
       "status": "disputed",
       "note": "Settings shows email, username, display name, devices and memberships. The server also holds, in the clear, abuse reports filed by or about the account (user_report, counted server-side at pollis-delivery/src/reports.rs:107), push tokens, and key-package claim records (mls_key_package_claim); settings does not list these.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -20440,7 +20440,7 @@
         "pollis-delivery/src/messages.rs:2134"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -20464,7 +20464,7 @@
         "pollis-delivery/src/teardown.rs:281"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -20546,7 +20546,7 @@
         "pollis-schema/migrations/000065_envelope_sender_always_sealed.sql:27-44"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -20610,7 +20610,7 @@
       ],
       "status": "verified",
       "note": "Consistent with privacy.html today; if the owner accepts policy-privacy-13's page option, 'two limits' must change too.",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -20776,7 +20776,7 @@
       ],
       "status": "verified",
       "note": "The host is a Hostinger KVM 2 in Boston (livekit/DEPLOY.md:433); the DS reaches LiveKit's server API through a Cloudflare Tunnel whose connector runs on the same box (#1824).",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -20879,7 +20879,7 @@
         "pollis-delivery/src/teardown.rs:192"
       ],
       "status": "disputed",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": [],
       "note": "The page lists what can be disclosed as the metadata the server holds (account email, username and display name, public keys, device list, ...). The DS also holds group names and descriptions, channel and category names, per-group aliases, bot records, custom emoji, push handles and held pushes, and Vault and history-transfer records (pollis-schema/migrations/), which the list does not name. The owner decides whether the list should name them."
     },
@@ -21051,7 +21051,7 @@
         "pollis-delivery/tests/teardown.rs:742"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -21073,7 +21073,7 @@
         "pollis-delivery/src/teardown.rs:633"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -21095,8 +21095,8 @@
         "pollis-delivery/src/history_transfer.rs:985"
       ],
       "status": "disputed",
-      "note": "The §2 table, which store privacy forms are answered from, omits tables the DS now holds: vault_message / vault_attachment_ref (#107), history_transfer / history_transfer_chunk / history_transfer_budget (#1735, expired by expires_at at pollis-delivery/src/history_transfer.rs:985), read_cursor_sync, pinned_message / pin_keystate, custom_emoji_object, directory_lookup_budget, conversation / conversation_seq, push_held (000056_push_hold.sql) and channel_category (000052_channel_categories.sql). §4 describes push_handle as handle → (user_id, conversation_id, kind); 000056 added message_id and message_sent_at. §4's stored fields for push_token omit device_id (000024). Also not in §2: bot_block (000063), bot_pairing_request.kem_pub / app / platform (000061, 000062, 000064), user_device.platform (000064) and device_enrollment_request.new_device_kem_pub (000061, a public key).",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "note": "The §2 table, which store privacy forms are answered from, omits tables the DS now holds: vault_message / vault_attachment_ref (#107), history_transfer / history_transfer_chunk / history_transfer_budget (#1735, expired by expires_at at pollis-delivery/src/history_transfer.rs:985), read_cursor_sync, pinned_message / pin_keystate, custom_emoji_object, directory_lookup_budget, conversation / conversation_seq, push_held (000056_push_hold.sql) and channel_category (000052_channel_categories.sql). §4 describes push_handle as handle → (user_id, conversation_id, kind); 000056 added message_id and message_sent_at. §4's stored fields for push_token omit device_id (000024). Also not in §2: bot_block (000063), bot_pairing_request.kem_pub / app / platform (000061, 000062, 000064), user_device.platform (000064) and device_enrollment_request.new_device_kem_pub (000061, a public key). Also not in §2: verification_sync (000066, #2482: one sealed blob per account, purged by teardown at pollis-delivery/src/teardown.rs:337).",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -21443,7 +21443,7 @@
       ],
       "status": "verified",
       "note": "An iOS-only App Store release has no mobile-v tag and is published by dispatching oss-evidence.yml (mobile-release skill step 6).",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "website-open-source-02",
@@ -21892,7 +21892,7 @@
         "pollis-core/src/commands/bots/apps.rs:112-120"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0"
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1"
     },
     {
       "id": "bots-app-approval-04",
@@ -22204,7 +22204,7 @@
         "pollis-core/src/commands/offline.rs:72-113"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -22287,7 +22287,7 @@
         "mobile/app/dm/safety.tsx:85-89"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -22331,7 +22331,7 @@
         "src-tauri/tests/flows/verification_sync.rs"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -22643,7 +22643,7 @@
         ".github/workflows/mobile-ota-release.yml:453-486"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -22663,7 +22663,7 @@
         "verifiable-log-builder/src/binaries.rs:309-324"
       ],
       "status": "verified",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -22706,7 +22706,7 @@
         "pollis-core/src/commands/transparency.rs:450"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -22770,7 +22770,7 @@
       ],
       "status": "disputed",
       "note": "The page describes the relay pool's configuration (first-party nodes, four US regions, control plane us-west-2). infra/relay-hydra/variables.tf (hydra_enabled, default false) and docs/deployments.md record the pool as switched off, with no nodes running. The owner decides which the page should say.",
-      "verified_sha": "cecf6c112df54c4c75e9a94607f7e1cca9089f91",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -22836,7 +22836,7 @@
         "mobile/app/conversation/info.tsx:240"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -22951,7 +22951,7 @@
         "mobile/store/android-sideload-cert.sha256:1"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -23123,7 +23123,7 @@
         "pollis-core/src/commands/transparency.rs:1848"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -23169,7 +23169,7 @@
         "mobile/app/self/security.tsx:213"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -23211,7 +23211,7 @@
         "mobile/app/self/security.tsx:204"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -23234,7 +23234,7 @@
         "mobile/app/self/security.tsx:294"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -23274,7 +23274,7 @@
         "website/artifacts.html:584"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -23335,7 +23335,7 @@
         "website/learn.html:1"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -23436,7 +23436,7 @@
         "pollis-core/src/db/local_schema.sql:450"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -23456,7 +23456,7 @@
         "pollis-core/src/commands/safety.rs:21"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
@@ -23518,7 +23518,7 @@
         "verifiable-log/src/sth.rs:1"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "9e669ba64516e7682cb818985126c6651eec85d1",
       "also_rendered_in": []
     },
     {
