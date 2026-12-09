@@ -747,7 +747,7 @@ Every other device the user enrolled is cryptographically orphaned: its account 
 | Attachment key | HKDF-SHA256(ikm = SHA-256 of the plaintext, `pollis-file-key-v2`) → 32 B; its input travels only inside the end-to-end encrypted reference | Derived on demand | Persisted; sent to R2 or the DS |
 | File key ring (per conversation, files stored before #2109) | Random 32 B keys, wrapped under MLS exporter `pollis-file-kek` | Local `file_key_cache` (SQLCipher); DS `file_keystate` wrapped only | Unwrapped off a member's device |
 | Voice frame key | MLS exporter (32 B) → PBKDF2 → AES-128-GCM | LiveKit key provider ring, in memory | Off-device; the SFU |
-| Database credentials (`TURSO_TOKEN`, `LOG_DB_TOKEN`) | bearer | DS environment only (§8) | The client binary |
+| Database credentials (`TURSO_TOKEN`, `LOG_DB_ADMIN_TOKEN`) | bearer | DS environment only (§8) | The client binary |
 | `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | SigV4 | DS environment only | The client binary |
 | `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | JWT signing | DS environment only | The client binary |
 | `POLLIS_PSEUDONYM_KEY` | DS-only derivation root: HKDF-SHA256 → separate HMAC keys for LiveKit room names, participant identities and the sign-in code limit table (`otp_mailbox`) | DS environment only | The client binary; the LiveKit server |
