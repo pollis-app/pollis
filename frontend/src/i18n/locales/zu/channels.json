@@ -117,8 +117,6 @@
     },
     "adminToggle": "umphathi",
     "kick": "Susa",
-    "verified": "Oxhumana naye oqinisekisiwe",
-    "keyChanged": "Ukhiye womazisi ushintshile — qinisekisa futhi",
     "invited": {
       "heading": "Abamenyiwe",
       "by": "umenywe ngu-{{name}} · {{date}}",

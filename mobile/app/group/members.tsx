@@ -19,7 +19,9 @@ import {
   useUserGroupsWithChannels,
   useGroupApps,
   sortMembersByRole,
+  usePeerVerificationMap,
 } from "../../hooks/queries";
+import { PeerShield, peerShieldLabel } from "../../components/PeerShield";
 import { personName } from "../../lib/personName";
 import { aliasAvatar, hasAlias } from "../../lib/groupAlias";
 import { useGroupAliases, useResetGroupAlias } from "../../hooks/queries/useGroupAliases";
@@ -47,6 +49,7 @@ function Members() {
   const { data: apps = [] } = useGroupApps(id);
   const devBots = useMemo(() => new Set(apps.filter((a) => a.development).map((a) => a.botUserId)), [apps]);
   const setRole = useSetMemberRole(id);
+  const verificationByPeer = usePeerVerificationMap();
   // Pending invites (#1506); the inviter and admins can revoke.
   const { data: invites = [] } = useGroupInvites(id);
   const revokeInvite = useRevokeGroupInvite(id);
@@ -141,6 +144,14 @@ function Members() {
                   : t("mobile:group.members.joined", {
                       date: new Date(m.joined_at).toLocaleDateString(activeLocale()),
                     });
+              const sub = isBot
+                ? managedBy
+                : aliasDisplay && m.username
+                  ? `@${m.username} · ${role}`
+                  : role;
+              // Key changed / verified (#2481), as desktop's Members page; never on yourself.
+              const verification = isMe ? undefined : verificationByPeer.get(m.user_id);
+              const shieldLabel = peerShieldLabel(verification, t);
               return (
                 <View key={m.user_id}>
                   <ListRow
@@ -159,13 +170,7 @@ function Members() {
                     }
                     name={name}
                     nameIsHandle={label.isHandle}
-                    sub={
-                      isBot
-                        ? managedBy
-                        : aliasDisplay && m.username
-                          ? `@${m.username} · ${role}`
-                          : role
-                    }
+                    sub={sub}
                     end={
                       isBot ? (
                         <>
@@ -174,6 +179,8 @@ function Members() {
                             <AppMark kind="development" testID={`mark-bot-dev-${m.user_id}`} />
                           ) : null}
                         </>
+                      ) : shieldLabel ? (
+                        <PeerShield flags={verification} testIDPrefix="icon-member" id={m.user_id} />
                       ) : undefined
                     }
                     accessibilityLabel={
@@ -181,7 +188,9 @@ function Members() {
                         ? devBots.has(m.user_id)
                           ? joinList(name, t("mobile:bots.badgeA11y", { group: groupName }), t("mobile:bots.app.devMark"))
                           : joinList(name, t("mobile:bots.badgeA11y", { group: groupName }))
-                        : undefined
+                        : shieldLabel
+                          ? joinList(name, shieldLabel, sub)
+                          : undefined
                     }
                     chevron={!isMe}
                     onPress={

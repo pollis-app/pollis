@@ -1,6 +1,8 @@
 // Safety-number hooks for the DM's "You & <name>" screen (#1563); never the own user's number.
 
+import { useEffect, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { flagsPredateNotice } from "../../lib/peerShield";
 import { invoke } from "../../lib/native";
 import { appStore } from "../../stores/appStore";
 import { useObserver } from "mobx-react-lite";
@@ -126,6 +128,41 @@ export function usePeerAuditAccountKey(peerUserId: string | null) {
   });
 }
 
+/**
+ * `usePeerVerifications` indexed by peer id, for the shields in the DM list and member lists
+ * (#2481; desktop's `usePeerVerificationMap`). Desktop re-reads the flags on the core's
+ * `KeyChanged` event, which has no sink on mobile; here a key-change notice recorded after the
+ * flags were read (any re-pin writes one, and every ingest refreshes the notices) does the same.
+ */
+export function usePeerVerificationMap(): Map<string, PeerVerification> {
+  const queryClient = useQueryClient();
+  const currentUser = useObserver(() => appStore.currentUser);
+  const { data: entries, dataUpdatedAt } = usePeerVerifications();
+  const peerIds = useMemo(() => (entries ?? []).map((e) => e.peer_user_id), [entries]);
+  const { data: notices } = useKeyChangeNotices(peerIds);
+  const newestDetectedAt = useMemo(() => {
+    let newest: string | null = null;
+    for (const n of notices ?? []) {
+      if (newest === null || Date.parse(n.detected_at) > Date.parse(newest)) {
+        newest = n.detected_at;
+      }
+    }
+    return newest;
+  }, [notices]);
+  useEffect(() => {
+    if (flagsPredateNotice(flagsReadStartedAt, newestDetectedAt)) {
+      queryClient.invalidateQueries({ queryKey: safetyQueryKeys.list(currentUser?.id ?? null) });
+    }
+  }, [dataUpdatedAt, newestDetectedAt, queryClient, currentUser?.id]);
+  return useMemo(() => {
+    const map = new Map<string, PeerVerification>();
+    for (const entry of entries ?? []) {
+      map.set(entry.peer_user_id, entry);
+    }
+    return map;
+  }, [entries]);
+}
+
 export function usePeerVerifications() {
   const currentUser = useObserver(() => appStore.currentUser);
   return useQuery({
@@ -134,9 +171,16 @@ export function usePeerVerifications() {
       if (!currentUser) {
         return [];
       }
-      return await invoke<PeerVerification[]>("list_peer_verifications");
+      // When the read STARTED: a re-pin while it is in flight must still count as after it.
+      const startedAt = Date.now();
+      const entries = await invoke<PeerVerification[]>("list_peer_verifications");
+      flagsReadStartedAt = startedAt;
+      return entries;
     },
     enabled: !!currentUser,
     staleTime: 1000 * 60,
   });
 }
+
+// Start of the last `list_peer_verifications` read that landed; see `usePeerVerificationMap`.
+let flagsReadStartedAt = 0;

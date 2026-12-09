@@ -30,6 +30,8 @@ export function ConversationRow({
   onPressIn,
   testID,
   unreadTestID,
+  shield,
+  shieldLabel,
 }: {
   name: string;
   // A handle is truncated in the middle, a display name at the end (#1971).
@@ -46,6 +48,9 @@ export function ConversationRow({
   onPressIn?: () => void;
   testID?: string;
   unreadTestID?: string;
+  // The peer's verification shield (#2481), beside the name; `shieldLabel` is what it says.
+  shield?: React.ReactNode;
+  shieldLabel?: string | null;
 }) {
   const { t } = useTranslation("mobile");
   const isUnread = unread > 0;
@@ -57,6 +62,7 @@ export function ConversationRow({
     : null;
   const spoken = joinList(
     isUnread ? t("tabs.withUnread", { label: name, count: unread }) : name,
+    shieldLabel,
     shownPreview,
     time,
   );
@@ -106,6 +112,7 @@ export function ConversationRow({
           >
             {name}
           </Text>
+          {shield}
           {time ? (
             <Text
               style={[

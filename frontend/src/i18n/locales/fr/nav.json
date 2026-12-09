@@ -13,8 +13,6 @@
     "softwareUpdate": "Mise à jour",
     "expandGroup": "Développer {{name}}",
     "collapseGroup": "Réduire {{name}}",
-    "keyChanged": "Clé d'identité modifiée — à revérifier",
-    "verified": "Contact vérifié",
     "dmAvatarAlt": "Avatar de {{name}}",
     "close": "Fermer la barre latérale ({{shortcut}})",
     "resize": "Redimensionner la barre latérale (glisser ; double-clic pour réinitialiser)",

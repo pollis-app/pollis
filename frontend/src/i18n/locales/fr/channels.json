@@ -117,8 +117,6 @@
     },
     "adminToggle": "admin",
     "kick": "Exclure",
-    "verified": "Contact vérifié",
-    "keyChanged": "Clé d'identité modifiée — à revérifier",
     "invited": {
       "heading": "Invités",
       "by": "invité par {{name}} · {{date}}",

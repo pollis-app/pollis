@@ -117,8 +117,6 @@
     },
     "adminToggle": "mai gudanarwa",
     "kick": "Kora",
-    "verified": "Abokin hulɗa da aka tantance",
-    "keyChanged": "Maɓallin shaida ya canja — sake tantancewa",
     "invited": {
       "heading": "Waɗanda aka gayyata",
       "by": "gayyata daga {{name}} · {{date}}",

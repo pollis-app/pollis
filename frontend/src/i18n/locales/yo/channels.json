@@ -115,8 +115,6 @@
     },
     "adminToggle": "alábòójútó",
     "kick": "Lé jáde",
-    "verified": "Olùbásọ̀rọ̀ tí a ti jẹ́rìísí",
-    "keyChanged": "Kọ́kọ́rọ́ ìdánimọ̀ ti yí padà — tún jẹ́rìísí",
     "invited": {
       "heading": "Àwọn tí a ké sí",
       "by": "{{name}} ló ké sí i · {{date}}",

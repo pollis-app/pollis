@@ -115,8 +115,6 @@
     },
     "adminToggle": "管理者",
     "kick": "削除",
-    "verified": "検証済みの連絡先",
-    "keyChanged": "IDキーが変更されました — 再検証してください",
     "invited": {
       "heading": "招待済み",
       "by": "{{name}}が招待 · {{date}}",

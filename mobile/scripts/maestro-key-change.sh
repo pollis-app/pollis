@@ -6,11 +6,13 @@
 # The peer is `pollis-tui`'s `key_change_peer` example (a test-harness build
 # that never ships):
 #   1. it signs up, accepts the device's DM and sends a message; the device
-#      verifies the peer's safety number (1-verify.yaml);
+#      verifies the peer's safety number, and the verified shield shows in the
+#      DM header, the DM's member list and the Direct list (1-verify.yaml);
 #   2. on this script's signal it rotates its account identity in place (a NEW
 #      account key, same user id, the DM kept); after a cold start the device
 #      must show one durable key-change line in the DM, lose the verified
-#      shield, and open the safety number from the line (2-changed.yaml).
+#      shield in the header and both lists (#2481), and open the safety number
+#      from the line (2-changed.yaml).
 #
 # Needs: a Release build against the dev DS on the device, .maestro/.env filled
 # in, and POLLIS_DEV_ACCESS_KEY for the dev gate (read from Doppler

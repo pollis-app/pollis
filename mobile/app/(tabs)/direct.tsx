@@ -28,7 +28,9 @@ import {
   previewText,
   markConversationRead,
   usePrefetchConversation,
+  usePeerVerificationMap,
 } from "../../hooks/queries";
+import { PeerShield, peerShieldLabel } from "../../components/PeerShield";
 import { personName } from "../../lib/personName";
 import { appStore } from "../../stores/appStore";
 import { observer } from "mobx-react-lite";
@@ -51,6 +53,8 @@ function Direct() {
   const { t } = useTranslation("mobile");
   const { data: dms = [], isLoading, isError } = useDMChannels();
   const { data: requests = [] } = useDMRequests();
+  // The peer's shield on each row (#2481), the same flags as desktop's DM list.
+  const verificationByPeer = usePeerVerificationMap();
   const setSelectedConversationId = appStore.setSelectedConversationId;
   const selectedConversationId = appStore.selectedConversationId;
   const unreadCounts = appStore.unreadCounts;
@@ -211,11 +215,14 @@ function Direct() {
           const last = lastMessages[d.id];
           const preview = previewText(last);
           const unread = unreadCounts[d.id] ?? 0;
+          const verification = d.user2_id ? verificationByPeer.get(d.user2_id) : undefined;
           return (
             <ConversationRow
               key={d.id}
               testID={`row-dm-${d.id}`}
               unreadTestID={`unread-${d.id}`}
+              shield={<PeerShield flags={verification} testIDPrefix="icon-dm" id={d.id} />}
+              shieldLabel={peerShieldLabel(verification, t)}
               name={label.name}
               nameIsHandle={label.isHandle}
               avatars={[{ label: label.name, userId: d.user2_id, avatarKey: d.user2_avatar_url }]}

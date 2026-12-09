@@ -125,8 +125,6 @@
     },
     "adminToggle": "مشرف",
     "kick": "طرد",
-    "verified": "جهة اتصال موثَّقة",
-    "keyChanged": "تغيّر مفتاح الهوية — أعد التحقق",
     "invited": {
       "heading": "المدعوون",
       "by": "دعاه {{name}} · {{date}}",

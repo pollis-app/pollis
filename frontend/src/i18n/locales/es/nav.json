@@ -13,8 +13,6 @@
     "softwareUpdate": "Actualización de software",
     "expandGroup": "Expandir {{name}}",
     "collapseGroup": "Contraer {{name}}",
-    "keyChanged": "La clave de identidad ha cambiado: vuelve a verificar",
-    "verified": "Contacto verificado",
     "dmAvatarAlt": "Avatar de {{name}}",
     "close": "Cerrar la barra lateral ({{shortcut}})",
     "resize": "Redimensionar la barra lateral (arrastra; doble clic para restablecer)",

@@ -7,6 +7,8 @@ import { PresenceAvatar } from "../../ui/PresenceAvatar";
 import { PresenceDot } from "../../ui/PresenceDot";
 import { PressButton } from "../../ui/PressButton";
 import { BotBadge } from "../../ui/BotBadge";
+import { PeerShield } from "../../ui/PeerShield";
+import type { PeerVerificationState } from "../../../hooks/queries/useUserProfile";
 
 interface MemberRowProps {
   userId: string;
@@ -19,11 +21,13 @@ interface MemberRowProps {
   groupName?: string;
   /** Set in a group: the profile opens as that group shows the member (#2003). */
   groupId?: string;
+  /** The peer's verification flags (#2481); never passed for yourself. */
+  verification?: PeerVerificationState;
 }
 
 /** One member; opens their profile. Modern shows the avatar, terminal a bare dot. */
 export const MemberRow: React.FC<MemberRowProps> = observer(
-  ({ userId, label, avatarKey, isAdmin, isBot = false, groupName, groupId }) => {
+  ({ userId, label, avatarKey, isAdmin, isBot = false, groupName, groupId, verification }) => {
     const { t } = useTranslation("nav");
     const navigate = useNavigate();
     const isTerminal = useSkin() === "terminal";
@@ -64,6 +68,7 @@ export const MemberRow: React.FC<MemberRowProps> = observer(
         >
           {label}
         </bdi>
+        <PeerShield state={verification} testIdPrefix="right-panel-verification" id={userId} />
         {isBot && <BotBadge groupName={groupName} data-testid={`right-panel-bot-badge-${userId}`} />}
         {isAdmin && (
           <span

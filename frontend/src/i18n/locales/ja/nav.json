@@ -13,8 +13,6 @@
     "softwareUpdate": "ソフトウェア・アップデート",
     "expandGroup": "{{name}}を展開",
     "collapseGroup": "{{name}}を折りたたむ",
-    "keyChanged": "IDキーが変更されました — 再検証してください",
-    "verified": "検証済みの連絡先",
     "dmAvatarAlt": "{{name}}のアバター",
     "close": "サイドバーを閉じる（{{shortcut}}）",
     "resize": "サイドバーのサイズを変更（ドラッグ、ダブルクリックでリセット）",

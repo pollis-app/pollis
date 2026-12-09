@@ -1297,7 +1297,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 > there or in a section above.
 
 <!-- BEGIN GENERATED: component inventory (scripts/ui-inventory.mjs) -->
-**276 `.tsx` files** under `frontend/src`, by directory. Regenerate with
+**277 `.tsx` files** under `frontend/src`, by directory. Regenerate with
 `node scripts/ui-inventory.mjs`; `--check` fails if this is stale.
 
 ### `(root)` (3)
@@ -1413,7 +1413,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 ### `components/Layout/RightPanel` (8)
 
 - **MediaGrid** — props: attachments — `frontend/src/components/Layout/RightPanel/MediaGrid.tsx`
-- **MemberRow** — props: userId, label, avatarKey, isAdmin, isBot, groupName, groupId — `frontend/src/components/Layout/RightPanel/MemberRow.tsx`
+- **MemberRow** — props: userId, label, avatarKey, isAdmin, isBot, groupName, groupId, verification — `frontend/src/components/Layout/RightPanel/MemberRow.tsx`
 - **MembersPanel** — props: groupId, channelId, conversationId — `frontend/src/components/Layout/RightPanel/MembersPanel.tsx`
 - **PinnedPanel** — props: channelId, conversationId — `frontend/src/components/Layout/RightPanel/PinnedPanel.tsx`. Mobile counterpart (#1315): `mobile/app/conversation/pins.tsx`, a pushed page (iPad: a detail-pane page) behind the chat header's pin button — same rows (author, time, snapshot text + attachments, Unpin), plus a row tap that returns to the conversation scrolled to the message via `resolve_message_permalink` + `mobile/stores/messageJumpStore.ts`. The snapshot text renders through the timeline's body and link-preview components on both (#2127, "Link previews" above); `e2e/pinned-links.spec.ts`, `mobile/.maestro/flows/pinned-links.yaml`.
 - **RightPanel** — `frontend/src/components/Layout/RightPanel/RightPanel.tsx`. The generic slot.
@@ -1490,7 +1490,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SecurityEventRow** — `frontend/src/components/Security/SecurityEventRow.tsx`. One read-only audit row (heading, detail, time read as UTC); copy per kind from `describeSecurityEvent` in `securityEvents.ts`, which also holds the quick-filter table. Mobile twin: `mobile/components/self/SecurityEventRow.tsx`, whose relative time never shrinks or wraps (#1548: "just now" lost "now").
 - **SecurityStatusLine** — props: testId, status, icon, label, color, reason, singleLine, children — `frontend/src/components/Security/SecurityStatusLine.tsx`. Icon + label + reason layout shared by `AccountKeyAuditLine` and `BuildVerifyLine` (#1731).
 
-### `components/ui` (57)
+### `components/ui` (58)
 
 - **AudioPlayer** — props: src, title, className, autoPlay, loop, preload — `frontend/src/components/ui/AudioPlayer.tsx`
 - **Avatar** — props: avatarKey, size, alt, testId, variant, presence, letter — `frontend/src/components/ui/Avatar.tsx`
@@ -1530,6 +1530,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **NavRow** — props: children, onClick, lang, textId — `frontend/src/components/ui/NavRow.tsx`. A filled, unbordered row with a trailing chevron (mirrored under RTL) that opens another page; acts on press (#1529). Styled as an unselected `RadioList` row so a setting's row and its page's list read as one family.
 - **PageColumn** — props: children, as, spacing, paneTestId, onSubmit, className — `frontend/src/components/ui/PageColumn.tsx`. The one page column (#1968): a scrolling pane with a top-aligned column at most 420px (`max-w-md`), centred, no card. `as="form"` when the column is the form; `spacing` `fields` (gap-5) or `sections` (gap-8). Every form, settings and confirmation page.
 - **PanelCloseRow** — props: label, shortcut, ariaLabel, onClick, activateOn — `frontend/src/components/ui/PanelCloseRow.tsx`
+- **PeerShield** — props: state, testIdPrefix, id, size, iconClassName — `frontend/src/components/ui/PeerShield.tsx`. The peer's shield in the DM lists and member lists (#2481): `text-warning` alert while their key changed, `text-accent` check while verified. Mobile twin: `mobile/components/PeerShield.tsx`. Rules: `safety.md` → "Verification UX".
 - **PillButton** — props: accent, onClick, title, square, children — `frontend/src/components/ui/PillButton.tsx`
 - **PollisLogo** — props: size, color — `frontend/src/components/ui/PollisLogo.tsx`
 - **PresenceAvatar** — props: userId, avatarKey, size, alt, testId, variant — `frontend/src/components/ui/PresenceAvatar.tsx`

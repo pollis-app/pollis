@@ -1,7 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
-import { ShieldCheck, ShieldAlert } from "lucide-react";
+import { PeerShield } from "../components/ui/PeerShield";
 import { appStore } from "../stores/appStore";
 import { observer } from "mobx-react-lite";
 import {
@@ -71,24 +71,9 @@ export const Members: React.FC<MembersProps> = observer(({ groupId, groupName, i
         renderRow={(m) => {
           const isSelf = m.user_id === currentUser?.id;
           const verification = verificationByPeer.get(m.user_id);
-          const badge = isSelf ? null : verification?.key_changed ? (
-            <span
-              data-testid={`member-verification-changed-${m.user_id}`}
-              title={t("members.keyChanged")}
-              style={{ display: "inline-flex", color: "#f0b429", flexShrink: 0 }}
-            >
-              <ShieldAlert size={14} />
-            </span>
-          ) : verification?.verified ? (
-            <span
-              data-testid={`member-verification-verified-${m.user_id}`}
-              title={t("members.verified")}
-              className="text-accent"
-              style={{ display: "inline-flex", flexShrink: 0 }}
-            >
-              <ShieldCheck size={14} />
-            </span>
-          ) : null;
+          const badge = isSelf ? null : (
+            <PeerShield state={verification} testIdPrefix="member-verification" id={m.user_id} />
+          );
           return (
             <span
               className="flex-1 truncate flex items-center gap-2 text-fg"

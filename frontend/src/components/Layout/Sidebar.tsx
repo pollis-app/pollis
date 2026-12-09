@@ -14,7 +14,6 @@ import {
   ShieldCheck,
   ScrollText,
   History,
-  ShieldAlert,
   Keyboard,
   Download,
   Bookmark,
@@ -27,6 +26,7 @@ import { usePeerVerificationMap } from "../../hooks/queries/useUserProfile";
 import { observer } from "mobx-react-lite";
 import { appStore } from "../../stores/appStore";
 import { PresenceDot } from "../ui/PresenceDot";
+import { PeerShield } from "../ui/PeerShield";
 import { useShortcutLabel } from "../../keyboard";
 import { useSkin } from "../../hooks/queries/usePreferences";
 import { probeRender } from "../../utils/renderProbe";
@@ -283,24 +283,15 @@ export const Sidebar: React.FC<SidebarProps> = observer(({ isOpen, onToggle }) =
           {dmConversations.map((c) => {
             const unread = unreadCounts[c.id] ?? 0;
             const verification = c.user2_id ? verificationByPeer.get(c.user2_id) : undefined;
-            // key_changed overrides verified.
-            const trailing = verification?.key_changed ? (
-              <span
-                data-testid={`dm-verification-changed-${c.id}`}
-                title={t("sidebar.keyChanged")}
-                className="inline-flex shrink-0 text-[#f0b429]"
-              >
-                <ShieldAlert {...iconProps} />
-              </span>
-            ) : verification?.verified ? (
-              <span
-                data-testid={`dm-verification-verified-${c.id}`}
-                title={t("sidebar.verified")}
-                className="inline-flex shrink-0 text-accent"
-              >
-                <ShieldCheck {...iconProps} />
-              </span>
-            ) : null;
+            const trailing = (
+              <PeerShield
+                state={verification}
+                testIdPrefix="dm-verification"
+                id={c.id}
+                size={iconProps.size}
+                iconClassName={iconProps.className}
+              />
+            );
             return (
               <Row
                 activateOn="press"

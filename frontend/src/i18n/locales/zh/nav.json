@@ -13,8 +13,6 @@
     "softwareUpdate": "软件更新",
     "expandGroup": "展开 {{name}}",
     "collapseGroup": "折叠 {{name}}",
-    "keyChanged": "身份密钥已更改 — 请重新验证",
-    "verified": "已验证的联系人",
     "dmAvatarAlt": "{{name}} 的头像",
     "close": "关闭侧边栏（{{shortcut}}）",
     "resize": "调整侧边栏宽度（拖动；双击重置）",

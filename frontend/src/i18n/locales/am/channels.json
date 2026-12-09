@@ -117,8 +117,6 @@
     },
     "adminToggle": "አስተዳዳሪ",
     "kick": "አስወጣ",
-    "verified": "የተረጋገጠ እውቂያ",
-    "keyChanged": "የማንነት ቁልፉ ተቀይሯል — እንደገና ያረጋግጡ",
     "invited": {
       "heading": "የተጋበዙ",
       "by": "በ{{name}} የተጋበዘ · {{date}}",

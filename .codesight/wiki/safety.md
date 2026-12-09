@@ -149,13 +149,31 @@ flag and the notice are what persist as evidence the swap happened.
     `flows/dm-safety.yaml`.
   - The QR encodes the 60 digits, not `qr_payload`: two ML-DSA-44 keys in hex
     are ~5 KB, past what a QR code can hold.
-- Shield-check (verified) / shield-alert (key changed) badges render in the
-  same component shape across surfaces:
-  - DM sidebar (`Sidebar.tsx`)
-  - Group member roster (`Members.tsx`)
-  - Channel author labels — wherever a peer's name appears
-- All three read from the same `usePeerVerifications` query so the cache is
-  one source of truth.
+- Shield-check (verified, accent) / shield-alert (key changed, `warning`)
+  badges beside a peer in the DM lists and member lists, on both apps (#2481).
+  Key changed overrides verified; nothing for yourself or a peer that is
+  neither. One component per app, one rule:
+  - Desktop `components/ui/PeerShield.tsx`: the sidebar's DM rows
+    (`Sidebar.tsx`, `dm-verification-*-<dmId>`), the DMs hub (`DMs.tsx`, same
+    ids), a group's Members page (`Members.tsx`, `member-verification-*-<userId>`)
+    and the right panel's member rows (`MemberRow.tsx`,
+    `right-panel-verification-*-<userId>`); `*` is `changed` / `verified`.
+    All read `usePeerVerificationMap`. Playwright `e2e/peer-shield.spec.ts`
+    (the mock's `keyChangedPeers` preload stands in for a stale pin).
+  - Mobile `components/PeerShield.tsx` (rule in `lib/peerShield.ts`,
+    `tests/peer-shield.test.ts`): Direct rows (`icon-dm-{key-changed,verified}-<dmId>`),
+    `group/members`, `conversation/info` and `dm/info`
+    (`icon-member-{key-changed,verified}-<userId>`). The row's spoken label
+    names the state (`dms:list.keyChanged` / `dms:list.verified`). Reads
+    `usePeerVerificationMap` in `hooks/queries/useSafety.ts`. Mobile has no
+    `KeyChanged` sink, so that hook re-reads the flags when a key-change notice
+    is newer than the start of the last read (every ingest refreshes the
+    notices); desktop re-reads on the event. Maestro
+    `scripts/maestro-key-change.sh` asserts the verified shield in both lists
+    and that it clears with the change.
+  - The alert is short-lived by design (see the `key_changed` note above): it
+    shows only until this device re-pins, which the next DM ingest or group
+    reconcile does, and launch catch-ups run both.
 
 ## Membership changes are never announced (#1506)
 

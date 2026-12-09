@@ -396,7 +396,7 @@ primitive cannot do what a screen needs, extend it in its own file and use it ev
   `SettingsSection` (a settings page's section: the heading with its separator line, a sentence,
   the rows, and the room under it; `SETTINGS_SECTION_HEADING` for a heading drawn alone),
   `Card`, `EmptyState`, `Avatar`, `PresenceAvatar`, `PresenceDot`, `PillButton`, `PressButton`,
-  `BotBadge`, `NameTag` (the Bot badge's shell, any tag beside a name), `SasCodeInput` (a code typed off another screen; never pre-filled),
+  `BotBadge`, `NameTag` (the Bot badge's shell, any tag beside a name), `PeerShield` (a peer's key-changed / verified shield; mobile twin `components/PeerShield.tsx`), `SasCodeInput` (a code typed off another screen; never pre-filled),
   `NavigableList`, `NavigableGrid`, `TerminalMenu` (Terminal hub pages), `LoaderSpinner`,
   `IconSpinner`, `ChatInput`, `EditMessageBar`, `SuggestList`, `Fold` (a list that folds open and shut).
 - **Mobile** (`mobile/components/ui.tsx`): `Screen`, `Header`, `Body`, `BottomAction`, `Txt`,

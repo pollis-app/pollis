@@ -229,7 +229,7 @@
 
         <h2>A swapped key gets noticed</h2>
 
-        <p>If someone's cryptographic key changes without explanation (the kind of swap an attacker on our servers would try), Pollis catches it. A notice appears in your chat with them, on desktop and phone alike, so you can check with them another way. On a computer, a warning shield also appears next to their name in your direct messages and member lists.</p>
+        <p>If someone's cryptographic key changes without explanation (the kind of swap an attacker on our servers would try), Pollis catches it. A notice appears in your chat with them, on desktop and phone alike, so you can check with them another way. A warning shield also appears next to their name in your direct messages and member lists, in both apps.</p>
 
         <p>You verify a person once on each of your devices, and that device then treats them as verified in every conversation until their key changes.</p>
 
@@ -305,7 +305,7 @@
 
         <p>On top of cross-signing, Pollis has a person-level check borrowed from Signal: safety numbers. Each pair of users shares a sixty-digit number derived with SHA-512 from both account public keys, shown as twelve blocks of five digits. If you and your contact compare the number, read aloud or side by side, and it matches, you have confirmed that nobody, including someone with write access to the Pollis server, has swapped a key. Both sides compute the same number, so either can start the check.</p>
 
-        <p>Until you verify, a contact's key is pinned the first time your device sees it (trust on first use). The pin is checked on every direct message and every group reconciliation involving that person, so if the server later swaps their key, the desktop app shows a warning shield next to that person in your direct messages and member lists, and both the desktop and mobile apps put a notice in your chat with them. Verification is per person, not per conversation, and is kept on each of your devices: once you verify someone on a device, it treats them as verified everywhere until their key changes.</p>
+        <p>Until you verify, a contact's key is pinned the first time your device sees it (trust on first use). The pin is checked on every direct message and every group reconciliation involving that person, so if the server later swaps their key, the desktop and mobile apps show a warning shield next to that person in your direct messages and member lists and put a notice in your chat with them. Verification is per person, not per conversation, and is kept on each of your devices: once you verify someone on a device, it treats them as verified everywhere until their key changes.</p>
 
         <h2>Signing in, and the PIN</h2>
 

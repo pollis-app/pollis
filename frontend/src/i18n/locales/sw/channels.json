@@ -117,8 +117,6 @@
     },
     "adminToggle": "msimamizi",
     "kick": "Ondoa",
-    "verified": "Mwasiliani aliyethibitishwa",
-    "keyChanged": "Ufunguo wa utambulisho umebadilika — thibitisha tena",
     "invited": {
       "heading": "Walioalikwa",
       "by": "amealikwa na {{name}} · {{date}}",
