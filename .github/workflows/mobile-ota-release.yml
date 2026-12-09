@@ -165,6 +165,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: mobile-ota-bindings
+          # Never from a tag (#2512): only a re-run of that same tag could read
+          # it. A dry run dispatched on main still saves one later runs restore.
+          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
       - name: Install the RN-pinned Android NDK
         run: |

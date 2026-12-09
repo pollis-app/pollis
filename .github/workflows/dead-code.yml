@@ -113,7 +113,9 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # No rust-cache (#2512): cargo-machete reads manifests and builds nothing,
+      # and this workflow never runs on main, so each PR saved its own ~275 MB
+      # cache that no other PR could restore.
 
       # --locked --version: the tool is a build input of this job, so it is pinned.
       # Ignores belong in [package.metadata.cargo-machete] in the crate's Cargo.toml,

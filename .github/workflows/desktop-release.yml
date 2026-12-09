@@ -63,10 +63,12 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
+      # No pnpm store cache (#2512). setup-node's `cache:` also saves, and this job
+      # runs only on a tag: no main job writes a macOS store for the root lockfile,
+      # so it never restored anything and each release saved ~120 MB nothing reads.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "20"
-          cache: "pnpm"
 
       # Pinned to the EXACT version in rust-toolchain.toml (1.97.0), not `@stable`,
       # which floats: the recorded build recipe has to name one compiler, or the
@@ -266,10 +268,11 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
+      # No pnpm store cache, for the macOS job's reason: no main job writes a
+      # Windows store, so a tag run could only save one nothing reads (#2512).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "20"
-          cache: "pnpm"
 
       # Pinned to rust-toolchain.toml's 1.97.0 (see the macOS job note) — never
       # float on @stable, or the same commit can produce different bytes.
