@@ -169,12 +169,15 @@ mobile/components/UserAvatar.tsx               profile-photo presence group-alia
 mobile/lib/avatar*                             profile-photo presence
 mobile/lib/presence.ts                         presence
 mobile/lib/realtime/*                          presence
-mobile/app/self/security.tsx                   security security-events export
+mobile/app/self/security.tsx                   security security-events export build-verify
+mobile/components/self/BuildVerifyLine.tsx     build-verify
+mobile/hooks/queries/useTransparency.ts        build-verify
+mobile/lib/otaBundlePath.ts                    build-verify
 mobile/app/self/security-events.tsx            security-events
 mobile/app/self/diagnostics.tsx                diagnostics
 mobile/components/self/CopyDiagnostics*        diagnostics
 mobile/app/self/open-source/*                  open-source
-mobile/components/self/BuildRows.tsx           app-update
+mobile/components/self/BuildRows.tsx           app-update build-verify
 mobile/lib/installChannel*                     app-update
 mobile/lib/buildInfo*                          app-update
 mobile/components/ExportArchive.tsx            export

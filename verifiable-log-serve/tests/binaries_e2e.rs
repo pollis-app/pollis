@@ -433,6 +433,46 @@ fn ota_update_groups_verify_alongside_desktop_releases() {
     assert!(err.to_string().contains("out of publish order"), "got: {err}");
 }
 
+/// #2480: a phone knows its update's bytes, not the group tag that logged them. The release
+/// is picked from the served records, then verified exactly as a tag would be.
+#[test]
+fn a_release_picked_from_its_records_verifies_like_a_tag() {
+    let rv = "376466c81d9428da79f80525da44567b98aa4e4a";
+    let group = "11111111-1111-4111-8111-111111111111";
+    let mut records = fixture_records();
+    records.push(ota_record(group, "ios", rv, "ota-manifest", 0x40));
+    records.push(ota_record(group, "ios", rv, "ota-bundle", 0x41));
+    let dir = tempfile::tempdir().unwrap();
+    generate_commit_tree(dir.path());
+    let builder_bundle = build_binaries_bundle(&records, &signing_key(), TS).unwrap();
+    layout::generate_binaries(&to_serve_bundle(&builder_bundle), dir.path()).unwrap();
+    let server = DevServer::spawn(dir.path().to_path_buf(), 0).unwrap();
+    let base = server.base_url();
+    let trust = verifiable_log_serve::key_set_trust_via(
+        &base,
+        None,
+        verifiable_log::STH_CONTEXT_BINARIES,
+    )
+    .unwrap();
+
+    let want = hex::encode([0x41u8; 32]);
+    let report = release::verify_release_holding_via_trusting(&base, None, &trust, |rs| {
+        assert_eq!(rs.len(), records.len(), "the picker sees every record");
+        rs.iter().find(|r| r.artifact_sha256 == want).map(|r| r.release_tag.clone())
+    })
+    .unwrap();
+    assert!(report.chain_valid, "violations: {:?}", report.violations);
+    assert!(report.found);
+    assert_eq!(report.release_tag, format!("mobile-ota-{group}"));
+    assert_eq!(report.artifacts.len(), 2);
+    assert!(report.artifacts.iter().all(|a| a.included));
+
+    // Nothing picked: not found, but the head and the replay still checked.
+    let none = release::verify_release_holding_via_trusting(&base, None, &trust, |_| None).unwrap();
+    assert!(!none.found && none.chain_valid && none.artifacts.is_empty());
+    assert_eq!(none.sth_tree_size, records.len() as u64);
+}
+
 /// One release-document leaf (#1848), in the exact shape `scripts/attest-binaries.sh` emits.
 fn document_record(tag: &str, doc: ReleaseDocument, digest: u8) -> BinaryRecord {
     let artifact_name = format!("pollis-{tag}{}", doc.suffix());

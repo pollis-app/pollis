@@ -23,6 +23,7 @@ export * from "./useReceipts";
 export * from "./useBookmarks";
 export * from "./usePins";
 export * from "./useExport";
+export * from "./useTransparency";
 export * from "./useVault";
 export * from "./useUnread";
 export * from "./useNotificationContent";

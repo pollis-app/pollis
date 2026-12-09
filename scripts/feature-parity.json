@@ -146,8 +146,7 @@
       "set_overlay_mode",
       "set_relay_serving",
       "subscribe_realtime",
-      "upload_public_file",
-      "verify_own_build"
+      "upload_public_file"
     ],
     "mobile_only": [
       "delete_group",

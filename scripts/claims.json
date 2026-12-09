@@ -3297,7 +3297,7 @@
         "src-tauri/src/lib.rs:547"
       ],
       "status": "verified",
-      "note": "Desktop only: verify_own_build is not exposed to the mobile app; covered by the 'every release' finding (learn-binary-transparency-01).",
+      "note": "Desktop checks its binary; mobile (#2480) checks its running over-the-air update with the same core verdict (verify_own_build on the mobile bridge). Store binaries: see the 'every release' finding (learn-binary-transparency-01).",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e"
     },
     {
@@ -22700,12 +22700,13 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "You can check the app itself",
-        "quote": "The desktop app can check for itself that the copy it's running is on that list."
+        "quote": "The desktop app can check for itself that the copy it's running is on that list, and the phone apps can check the update they are running."
       },
-      "claim": "Desktop in-app build verification against the log.",
+      "claim": "In-app build verification against the log: desktop checks its binary, mobile its running over-the-air update (#2480).",
       "kind": "behaviour",
       "anchors": [
         "frontend/src/pages/SecurityPage.tsx",
+        "mobile/app/self/security.tsx",
         "pollis-core/src/commands/transparency.rs"
       ],
       "evidence": [

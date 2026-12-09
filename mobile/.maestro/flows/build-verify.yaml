@@ -1,0 +1,55 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - parity
+---
+# VERIFY THIS BUILD (#2480) — Security -> This build, desktop's on-demand check
+# against the binaries transparency log. A test build runs the JS it shipped
+# with (OTA updates are off outside production builds), so the verdict here is
+# the neutral "couldn't check" line with its reason and the guide link; a
+# phone on an over-the-air update gets verified / pending / mismatch from the
+# same core code, covered by the pollis-core and verifiable-log-serve tests.
+
+- runFlow: ../subflows/home.yaml
+- tapOn:
+    id: "tab-self"
+- tapOn:
+    id: "row-self-security"
+- assertVisible:
+    id: "screen-self-security"
+- scrollUntilVisible:
+    element:
+      id: "btn-verify-build"
+    direction: DOWN
+- assertVisible:
+    id: "this-build-section"
+- assertVisible:
+    id: "text-build-version"
+# Never run on mount: no verdict until asked.
+- assertNotVisible:
+    id: "own-build-verify"
+- tapOn:
+    id: "btn-verify-build"
+- scrollUntilVisible:
+    element:
+      id: "own-build-verify-unavailable"
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: "own-build-verify-reason"
+- assertVisible:
+    id: "own-build-verify-learn-more"
+- assertNotVisible:
+    id: "text-build-verify-error"
+- takeScreenshot: build-verify-01-unavailable
+# A second run gives the same answer and the button is usable again.
+- scrollUntilVisible:
+    element:
+      id: "btn-verify-build"
+    direction: DOWN
+- tapOn:
+    id: "btn-verify-build"
+- scrollUntilVisible:
+    element:
+      id: "own-build-verify-unavailable"
+    direction: DOWN
+    timeout: 15000

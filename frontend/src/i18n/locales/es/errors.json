@@ -97,6 +97,7 @@
     "logKeyUnpinned": "Esta versión no confía en ninguna clave del registro de transparencia, así que no se puede comprobar el registro.",
     "logUnreachable": "No se pudo conectar con el registro de transparencia. Inténtalo más tarde.",
     "buildUnreadable": "No se pudieron leer los archivos de la app para comprobarlos.",
-    "buildNoFingerprint": "{{release}} está publicada, pero no incluye ninguna huella con la que esta instalación pueda compararse. Verifica esta versión por tu cuenta."
+    "buildNoFingerprint": "{{release}} está publicada, pero no incluye ninguna huella con la que esta instalación pueda compararse. Verifica esta versión por tu cuenta.",
+    "buildEmbedded": "Esta instalación ejecuta el código con el que se distribuyó, que no incluye ninguna huella con la que pueda compararse. Verifica esta versión por tu cuenta."
   }
 }

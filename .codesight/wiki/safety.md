@@ -367,6 +367,24 @@ makes every user's full history auditable by anyone.
   (`pollis-core/build.rs`, commit omitted if absent). On-demand only (a mutation,
   never auto-run) and advisory — it never gates launch or update.
 
+  **Mobile (#2480).** The same command name on the bridge (`verify_own_build`
+  with a `build` argument) runs `verify_mobile_build`: the JS passes what is
+  running (`hooks/queries/useTransparency.ts` `runningMobileBuild`: platform, the
+  native app version, and the launched OTA update's id plus its bundle path from
+  `lib/otaBundlePath.ts`, expo-updates' own `.expo-internal/<key>.bundle`
+  layout). The core hashes that file, then — through the same pin and key-set
+  checks (`fetch_trusted_release_with`) — runs
+  `verify_release_holding_via_trusting`, which picks the release from the served
+  records instead of a tag: `ota_bundle_leaf` takes the newest `ota-bundle` leaf
+  for the platform with the bundle's hash, else the newest named for the update
+  id (so other bytes under a logged update are a `mismatch`, not `pending`). The
+  verdict is `derive_build_verify`'s against that group (`derive_ota_verify`;
+  `pending` reworded for an update not yet republished; the commit is the picked
+  leaf's, shown only once verified). An install running the JS it shipped with
+  answers `unavailable` with `CheckReason::BuildEmbedded`. UI:
+  `mobile/app/self/security.tsx` "This build", `components/self/BuildVerifyLine.tsx`;
+  Maestro `flows/build-verify.yaml`.
+
   **The `exe` layer is what makes this work off Linux.** Originally the app
   compared `sha256(current_exe())` against `payload` leaves — but the `payload`
   leaf is a `sha_tree` of a directory (macOS: the shipped `.app` with Apple's

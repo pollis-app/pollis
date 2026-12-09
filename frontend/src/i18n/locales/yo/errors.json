@@ -96,6 +96,7 @@
     "logKeyUnpinned": "Ẹ̀yà yìí kò gbẹ́kẹ̀lé kọ́kọ́rọ́ àkọsílẹ̀ gbangba kankan, nítorí náà a kò lè ṣàyẹ̀wò àkọsílẹ̀ náà.",
     "logUnreachable": "A kò lè dé àkọsílẹ̀ gbangba náà. Tún gbìyànjú nígbà mìíràn.",
     "buildUnreadable": "A kò lè ka àwọn fáìlì áàpù láti ṣàyẹ̀wò wọn.",
-    "buildNoFingerprint": "A ti tẹ {{release}} jáde, ṣùgbọ́n kò ní àmì ìdánimọ̀ kankan tí ìfisórí yìí lè fi ara rẹ̀ wé. Jẹ́rìísí ẹ̀yà yìí fúnra rẹ."
+    "buildNoFingerprint": "A ti tẹ {{release}} jáde, ṣùgbọ́n kò ní àmì ìdánimọ̀ kankan tí ìfisórí yìí lè fi ara rẹ̀ wé. Jẹ́rìísí ẹ̀yà yìí fúnra rẹ.",
+    "buildEmbedded": "Ìfisórí yìí ń lo kóòdù tí ó bá a wá, èyí tí kò ní àmì ìdánimọ̀ kankan tí ó lè fi ara rẹ̀ wé. Jẹ́rìísí ẹ̀yà yìí fúnra rẹ."
   }
 }

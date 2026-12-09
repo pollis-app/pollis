@@ -97,6 +97,7 @@
     "logKeyUnpinned": "Wannan sigar ba ta amince da kowane maɓallin rajistar bayyana gaskiya ba, don haka ba za a iya duba rajistar ba.",
     "logUnreachable": "An kasa isa ga rajistar bayyana gaskiya. Ku sake gwadawa daga baya.",
     "buildUnreadable": "An kasa karanta fayilolin manhajar don a duba su.",
-    "buildNoFingerprint": "An wallafa {{release}}, amma ba ta da zanen yatsa da wannan shigarwar za ta iya kwatanta kanta da shi. Ku tantance wannan sigar da kanku."
+    "buildNoFingerprint": "An wallafa {{release}}, amma ba ta da zanen yatsa da wannan shigarwar za ta iya kwatanta kanta da shi. Ku tantance wannan sigar da kanku.",
+    "buildEmbedded": "Wannan shigarwar tana gudanar da lambar da ta zo da ita, wadda ba ta da zanen yatsa da za ta iya kwatanta kanta da shi. Ku tantance wannan sigar da kanku."
   }
 }

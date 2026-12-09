@@ -96,6 +96,7 @@
     "logKeyUnpinned": "此版本不信任任何透明度日志密钥，因此无法检查日志。",
     "logUnreachable": "无法连接透明度日志。请稍后再试。",
     "buildUnreadable": "无法读取此应用的文件进行检查。",
-    "buildNoFingerprint": "{{release}} 已发布，但没有可供此安装进行比对的指纹。请另行验证此版本。"
+    "buildNoFingerprint": "{{release}} 已发布，但没有可供此安装进行比对的指纹。请另行验证此版本。",
+    "buildEmbedded": "此安装运行的是随附的代码，其中没有可供比对的指纹。请另行验证此版本。"
   }
 }

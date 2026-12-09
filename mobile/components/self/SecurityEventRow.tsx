@@ -6,7 +6,7 @@ import type { SecurityEvent } from "../../lib/securityEvents";
 import { formatRelative } from "../../lib/relativeTime";
 import { semantic, type as ty, fonts, space, typeSize } from "../../theme/tokens";
 
-function shortId(id: string): string {
+export function shortId(id: string): string {
   if (id.length <= 10) {
     return id;
   }
