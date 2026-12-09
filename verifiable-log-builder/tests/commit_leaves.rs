@@ -324,6 +324,46 @@ fn a_live_row_that_changed_below_the_head_is_refused() {
     assert!(err.to_string().contains("no longer matches"), "got: {err}");
 }
 
+/// #2501: account deletion blanks `sender_id` in surviving rows. The published
+/// leaf (and its sender pseudonym) stays, and the log keeps moving.
+#[test]
+fn a_sender_blanked_by_account_deletion_keeps_its_published_leaf() {
+    let logged = vec![row(1, "a", 0), row(2, "a", 1)];
+    let leaves = leaves_of(&logged);
+    let published = head_over(&leaves);
+
+    let mut scrubbed = row(2, "a", 1);
+    scrubbed.sender_id = String::new();
+    let live = vec![row(1, "a", 0), scrubbed, row(3, "a", 2)];
+    let out = append_rows(&leaves, &live, Some(&published)).unwrap();
+
+    assert_eq!(out.appended, 1);
+    assert_eq!(&out.leaves[..2], &leaves[..], "published leaves are kept as logged");
+    let head = head_over(&out.leaves);
+    let log = verifiable_log_builder::commit_leaves::replay_public(&out.leaves).unwrap();
+    let proof = log.consistency_proof(2, 3).unwrap();
+    assert!(verify_consistency_proof(&published, &head, &proof), "2 -> 3 must be consistent");
+}
+
+#[test]
+fn a_blanked_sender_does_not_excuse_any_other_change() {
+    let leaves = leaves_of(&[row(1, "a", 0), row(2, "a", 1)]);
+    let mut changed = row(2, "a", 1);
+    changed.sender_id = String::new();
+    changed.commit_sha256 = source::sha256_hex(b"different bytes");
+    let err = append_rows(&leaves, &[row(1, "a", 0), changed], None).unwrap_err();
+    assert!(err.to_string().contains("no longer matches"), "got: {err}");
+}
+
+#[test]
+fn a_sender_changed_to_another_account_is_refused() {
+    let leaves = leaves_of(&[row(1, "a", 0), row(2, "a", 1)]);
+    let mut changed = row(2, "a", 1);
+    changed.sender_id = "u-other".to_string();
+    let err = append_rows(&leaves, &[row(1, "a", 0), changed], None).unwrap_err();
+    assert!(err.to_string().contains("no longer matches"), "got: {err}");
+}
+
 #[test]
 fn a_live_row_that_appears_below_the_head_is_refused() {
     let leaves = leaves_of(&[row(1, "a", 0), row(3, "a", 1)]);

@@ -609,6 +609,8 @@ pub async fn purge_user_log_rows(
 ///   compares it to an authenticated (never empty) actor, and echoed in
 ///   `CommitWire`, which clients do not consult. The immutability trigger
 ///   (log migration 000005) guards the chain identity and payload, not this.
+///   The transparency publisher accepts this one change to a logged row and
+///   keeps the sender pseudonym it already published (#2501).
 /// * `added_user_id` / `added_device_ids` → the account and its devices are
 ///   dropped from the lists (both NULL once no other user is named). They are a
 ///   prefetch hint (`reads::added_identities`) and a re-add hint for the named

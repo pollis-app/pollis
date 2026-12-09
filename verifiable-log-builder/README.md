@@ -26,7 +26,8 @@ to append the rows above the last persisted `seq` to the persisted leaves
 --commit-tree commit-log-2` to sign over those leaves under the `commit-log-2` STH
 context. `append-commit-log` fails closed on a missing, shrunk or rewritten leaves
 file, on a file that does not reproduce `--published-sth`, and on a live row below
-the head that was never logged or has changed. It runs both invariant passes over
+the head that was never logged or has changed (other than account deletion
+blanking its `sender_id`, which keeps the published leaf, #2501). It runs both invariant passes over
 the whole appended stream. See [`src/commit_leaves.rs`](src/commit_leaves.rs) and
 `docs/transparency.md`.
 

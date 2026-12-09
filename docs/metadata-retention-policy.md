@@ -494,7 +494,8 @@ limit once the bridge stops pulling.
 Being specific here is what makes the rest of the document credible:
 
 1. **Transparency-ledger entries.** Permanent and public by construction. An account deletion does not
-   and cannot remove past commit-log or account-key leaves.
+   and cannot remove past commit-log or account-key leaves; a commit-log leaf published before the
+   deletion keeps the windowed sender pseudonym it was published with.
 2. **Your commits in a conversation that outlives you.** `mls_commit_log` is an append-only MLS epoch
    chain shared by every member. Deleting a departed member's commits from the middle of it would leave
    permanent epoch gaps that stop the *remaining* members from advancing, so those rows stay for as long
