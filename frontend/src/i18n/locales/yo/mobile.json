@@ -846,5 +846,10 @@
   },
   "a11y": {
     "listSeparator": ", "
+  },
+  "offline": {
+    "notice": "Kò sí lórí ayélujára. Àwọn ìfiránṣẹ́ tí a fipamọ́ sórí ẹ̀rọ yìí ló ń hàn.",
+    "retry": "Tún gbìyànjú",
+    "retrying": "Ó ń tún so pọ̀…"
   }
 }

@@ -87,7 +87,10 @@
     "dismissVoiceError": "بستن خطای صدا",
     "dismissScreenShareError": "بستن خطای اشتراک‌گذاری صفحه",
     "dismissCameraError": "بستن خطای دوربین",
-    "syncing": "در حال همگام‌سازی…"
+    "syncing": "در حال همگام‌سازی…",
+    "offline": "آفلاین: نمایش پیام‌های ذخیره‌شده",
+    "offlineRetry": "تلاش دوباره",
+    "offlineRetryLabel": "تلاش دوباره برای دسترسی به سرور"
   },
   "shell": {
     "dropFiles": "برای ارسال، فایل‌ها را رها کنید",

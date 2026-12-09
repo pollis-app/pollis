@@ -871,5 +871,10 @@
   },
   "a11y": {
     "listSeparator": ", "
+  },
+  "offline": {
+    "notice": "Offline. A mostrar as mensagens guardadas neste dispositivo.",
+    "retry": "Tentar de novo",
+    "retrying": "A restabelecer a ligação…"
   }
 }

@@ -51,6 +51,7 @@ pub mod update;
 // The desktop auto-update, with the transparency-log check before install (#2315).
 pub mod verified_update;
 pub mod client_policy;
+pub mod offline;
 pub mod user;
 pub mod vault;
 

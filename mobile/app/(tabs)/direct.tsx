@@ -32,6 +32,7 @@ import {
 import { personName } from "../../lib/personName";
 import { appStore } from "../../stores/appStore";
 import { observer } from "mobx-react-lite";
+import { OfflineNotice } from "../../components/OfflineNotice";
 import { useLayoutClass } from "../../hooks/useLayoutClass";
 import {
   TwoPane,
@@ -130,6 +131,7 @@ function Direct() {
           />
         }
       />
+      <OfflineNotice />
       {dms.length > 0 ? (
         <View style={{ paddingHorizontal: space.xxl, paddingBottom: space.lg }}>
           <Field

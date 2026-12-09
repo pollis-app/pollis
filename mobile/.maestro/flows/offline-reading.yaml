@@ -1,0 +1,129 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - parity
+# Back online whatever happened: a failure while offline must not leave the
+# device in airplane mode for the flows after this one (#2029).
+onFlowComplete:
+  - runFlow:
+      when:
+        platform: Android
+      commands:
+        - setAirplaneMode: disabled
+---
+# OFFLINE READING (#2469) — with the Delivery Service out of reach, the
+# conversation list and the history this device holds still show, with a
+# visible offline line, and the app catches up once the DS answers again.
+#
+# Part 1 (both platforms): online, no offline line anywhere.
+#
+# Part 2 (Android only — Maestro can switch airplane mode only there): a cold
+# launch in airplane mode lists the group from the copy the core saved at the
+# last listing, opens its channel on the stored history, and says it is
+# offline on both screens. Back online, "Try again" catches up and the line
+# goes; the message is still there.
+#
+# Self-contained, like outbox.yaml: creates its own group.
+
+- runFlow: ../subflows/home.yaml
+- tapOn:
+    id: "tab-groups"
+- assertVisible:
+    id: "screen-groups"
+- runFlow: ../subflows/open-create-group.yaml
+- tapOn:
+    id: "toggle-general-channel"
+- tapOn:
+    id: "input-group-name"
+- inputText: "E2E Offline Group"
+- tapOn:
+    id: "btn-submit-group"
+- runFlow:
+    file: ../subflows/group-created.yaml
+    env:
+      GROUP: "E2E Offline Group"
+- tapOn:
+    text: "General"
+    optional: true
+- assertVisible:
+    id: "screen-chat"
+- tapOn:
+    id: "input-composer"
+- inputText: "ob2469 stored"
+- tapOn:
+    id: "btn-send"
+- extendedWaitUntil:
+    notVisible: ".*: ob2469 stored, sending"
+    timeout: 120000
+- assertVisible: ".*ob2469 stored.*"
+
+# ── Part 1: online, nothing says offline ────────────────────────────────────
+- assertNotVisible:
+    id: "offline-notice-chat"
+- takeScreenshot: offline-01-online-chat
+
+# ── Part 2: cold launch with no network (Android) ───────────────────────────
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - setAirplaneMode: enabled
+      # Not subflows/home.yaml: it turns airplane mode off first.
+      - launchApp:
+          stopApp: true
+      - runFlow: ../subflows/unlock-if-locked.yaml
+      - extendedWaitUntil:
+          visible:
+            id: "tab-groups"
+          timeout: 30000
+      - tapOn:
+          id: "tab-groups"
+      # The list, from the saved copy, and the line saying where it came from.
+      - extendedWaitUntil:
+          visible:
+            id: "offline-notice"
+          timeout: 60000
+      - assertVisible:
+          id: "offline-notice-text"
+          text: "Offline. Showing messages saved on this device."
+      - runFlow:
+          file: ../subflows/open-group.yaml
+          env:
+            GROUP: "E2E Offline Group"
+      - takeScreenshot: offline-02-groups-offline
+      - tapOn:
+          text: "General"
+      - assertVisible:
+          id: "screen-chat"
+      # The stored history, never an error.
+      - extendedWaitUntil:
+          visible: ".*ob2469 stored.*"
+          timeout: 30000
+      - assertVisible:
+          id: "offline-notice-chat"
+      - takeScreenshot: offline-03-chat-offline
+      # Back online: no timer brings it back; "Try again" does.
+      - setAirplaneMode: disabled
+      - extendedWaitUntil:
+          visible:
+            id: "offline-notice-chat-retry"
+          timeout: 10000
+      # Android takes a moment to bring the network back after airplane mode;
+      # tap until a retry lands (each tap is one attempt, held busy until it settles).
+      - repeat:
+          times: 6
+          while:
+            visible:
+              id: "offline-notice-chat"
+          commands:
+            - tapOn:
+                id: "offline-notice-chat-retry"
+                optional: true
+            - extendedWaitUntil:
+                notVisible:
+                  id: "offline-notice-chat"
+                timeout: 10000
+                optional: true
+      - assertNotVisible:
+          id: "offline-notice-chat"
+      - assertVisible: ".*ob2469 stored.*"
+      - takeScreenshot: offline-04-caught-up

@@ -11,6 +11,7 @@ import { useObserver } from 'mobx-react-lite';
 import { appStore } from '../stores/appStore';
 import { userActivityStore } from '../stores/userActivityStore';
 import { useTauriReady } from './useTauriReady';
+import { retryDsIfOffline } from './queries/useDsStatus';
 import { flushOutbox, lastMessageQueryKeys, messageQueryKeys, useDMConversations, markIngested, refreshDMActivity } from './queries/useMessages';
 import { receiptQueryKeys } from './queries/useReceipts';
 import { discordClaimQueryKeys } from './queries/useDiscordClaims';
@@ -532,6 +533,8 @@ export function useLiveKitRealtime() {
         presenceStore.resetRoom(event.room_id);
         // #1335: flush sends that failed while the link was down.
         void flushOutbox(queryClientRef.current);
+        // #2469: lists and pages served offline catch up now.
+        retryDsIfOffline(queryClientRef.current);
         // #1628: reads made elsewhere during the outage; the nudge for them was lost too.
         void refreshReadCursors(queryClientRef.current, currentUser.id);
         // Catch up welcomes and commits missed during the outage (#371). Inbox rooms have no MLS group.

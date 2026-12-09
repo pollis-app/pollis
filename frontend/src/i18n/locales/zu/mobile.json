@@ -871,5 +871,10 @@
   },
   "a11y": {
     "listSeparator": ", "
+  },
+  "offline": {
+    "notice": "Awuxhunyiwe. Kuboniswa imilayezo egcinwe kule divayisi.",
+    "retry": "Zama futhi",
+    "retrying": "Iyaphinda ixhume…"
   }
 }

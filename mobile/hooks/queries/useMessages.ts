@@ -24,6 +24,7 @@ import { searchQueryKeys } from "./useSearch";
 import { refreshUnread } from "./useUnread";
 import { keyChangeNoticeKeys } from "./useSafety";
 import { bumpDMActivity, refreshDMActivity } from "./useDMChannels";
+import { noteDsRead } from "./useDsStatus";
 import { aliasAttachment } from "../../lib/media/viewer";
 import {
   outgoingAttachments,
@@ -896,6 +897,9 @@ export function useIngestConversation() {
         refreshUnread(queryClient);
       } catch (e) {
         console.warn("[useIngestConversation] ingest failed:", e);
+      } finally {
+        // Whether the DS answered (#2469): offline, the screen shows the stored history.
+        noteDsRead(queryClient);
       }
     },
     [currentUser, queryClient],

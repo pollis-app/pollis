@@ -87,7 +87,10 @@
     "dismissVoiceError": "د غږ تېروتنه لرې کړئ",
     "dismissScreenShareError": "د سکرین شریکولو تېروتنه لرې کړئ",
     "dismissCameraError": "د کمرې تېروتنه لرې کړئ",
-    "syncing": "همغږي کېږي…"
+    "syncing": "همغږي کېږي…",
+    "offline": "آفلاین: خوندي شوي پیغامونه ښودل کېږي",
+    "offlineRetry": "بیا هڅه",
+    "offlineRetryLabel": "سرور ته د بیا رسېدو هڅه وکړئ"
   },
   "shell": {
     "dropFiles": "د لېږلو لپاره فایلونه دلته پرېږدئ",

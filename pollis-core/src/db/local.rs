@@ -1132,8 +1132,6 @@ pub(crate) fn kv_get(conn: &Connection, key: &str) -> Result<Option<String>> {
 }
 
 /// Write one `kv` value, replacing any earlier one.
-// Only the Slack history import writes here; a build without `import` has no caller.
-#[cfg_attr(not(feature = "import"), allow(dead_code))]
 pub(crate) fn kv_set(conn: &Connection, key: &str, value: &str) -> Result<()> {
     conn.execute(
         "INSERT OR REPLACE INTO kv (key, value) VALUES (?1, ?2)",

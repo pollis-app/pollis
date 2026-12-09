@@ -87,7 +87,10 @@
     "dismissVoiceError": "Ignorar erro de voz",
     "dismissScreenShareError": "Ignorar erro de partilha de ecrã",
     "dismissCameraError": "Ignorar erro da câmara",
-    "syncing": "a sincronizar…"
+    "syncing": "a sincronizar…",
+    "offline": "offline: a mostrar mensagens guardadas",
+    "offlineRetry": "tentar de novo",
+    "offlineRetryLabel": "Tentar contactar o servidor de novo"
   },
   "shell": {
     "dropFiles": "largue ficheiros para enviar",

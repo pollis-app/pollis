@@ -87,7 +87,10 @@
     "dismissVoiceError": "ভয়েস ত্রুটি সরান",
     "dismissScreenShareError": "স্ক্রিন শেয়ার ত্রুটি সরান",
     "dismissCameraError": "ক্যামেরা ত্রুটি সরান",
-    "syncing": "সিঙ্ক হচ্ছে…"
+    "syncing": "সিঙ্ক হচ্ছে…",
+    "offline": "অফলাইন: সংরক্ষিত বার্তা দেখানো হচ্ছে",
+    "offlineRetry": "আবার চেষ্টা",
+    "offlineRetryLabel": "সার্ভারে আবার পৌঁছানোর চেষ্টা করুন"
   },
   "shell": {
     "dropFiles": "পাঠাতে ফাইল এখানে ছেড়ে দিন",

@@ -871,5 +871,10 @@
   },
   "a11y": {
     "listSeparator": ", "
+  },
+  "offline": {
+    "notice": "Hors ligne. Affichage des messages enregistrés sur cet appareil.",
+    "retry": "Réessayer",
+    "retrying": "Reconnexion…"
   }
 }

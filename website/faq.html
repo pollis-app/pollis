@@ -530,10 +530,10 @@
           <h3 class="faq-question"><a href="#server-down">What happens if the server goes down?</a></h3>
           <div class="faq-answer">
             <div class="plain">
-              <p>You can't send or receive messages until it's back. Unlocking the app and on-device search work offline; the conversation list and message pages load from the server. An outage doesn't affect privacy.</p>
+              <p>New messages can't be delivered until it's back, but what's already on your device stays readable. The app unlocks, your conversation list and message history show from the encrypted store on your device with a note that you're offline, and on-device search works. Messages you write in the meantime wait on your device and go out once the server is reachable, and the app then catches up on what you missed. An outage doesn't affect privacy.</p>
             </div>
             <div class="dev">
-              <p>The server is required for message delivery, MLS commit routing, and R2 uploads. Unlock and on-device search work offline against the local encrypted store, but the group list and message pages call the Delivery Service before reading locally (<code>ds_reads::bootstrap</code>, <code>catch_up</code>), so they fail during an outage instead of falling back to local data. Because the server can't decrypt, downtime has no confidentiality impact.</p>
+              <p>The server is required for message delivery, MLS commit routing, and R2 uploads. When the Delivery Service can't be reached, the conversation list is served from the last listing the device saved in its encrypted local store (<code>commands::offline::directory_lists</code>), message pages read the history already stored there, and <code>ds_status</code> reports the offline state that both apps show. Unlock and on-device search work offline too, and sends wait in the durable outbox. The next read that reaches the DS (Retry, the network returning, a realtime reconnect) catches up; there is no polling. Because the server can't decrypt, downtime has no confidentiality impact.</p>
             </div>
           </div>
         </div>

@@ -19736,16 +19736,19 @@
       "doc": "website/faq.html",
       "locator": {
         "heading": "What happens if the server goes down?",
-        "quote": "the group list and message pages call the Delivery Service before reading locally (ds_reads::bootstrap, catch_up)"
+        "quote": "When the Delivery Service can't be reached, the conversation list is served from the last listing the device saved in its encrypted local store (commands::offline::directory_lists)"
       },
-      "claim": "Outage blocks delivery and browsing; unlock and on-device search work offline.",
+      "claim": "With the Delivery Service unreachable, the conversation list comes from the last saved listing in the encrypted local store, message pages read stored history, ds_status reports offline, and the next read that reaches the DS catches up without polling.",
       "kind": "behaviour",
       "anchors": [
-        "pollis-core/src/commands/ds_reads.rs"
+        "pollis-core/src/commands/offline.rs",
+        "pollis-core/src/commands/messages/read.rs"
       ],
       "evidence": [
-        "pollis-core/src/commands/ds_reads.rs:47",
-        "pollis-core/src/commands/ds_reads.rs:105"
+        "pollis-core/src/commands/offline.rs:52",
+        "pollis-core/src/commands/offline.rs:75",
+        "pollis-core/src/commands/messages/read.rs:80",
+        "src-tauri/tests/flows/offline_reading.rs:38"
       ],
       "status": "verified",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
@@ -19756,16 +19759,20 @@
       "doc": "website/faq.html",
       "locator": {
         "heading": "What happens if the server goes down?",
-        "quote": "Unlocking the app and on-device search work offline; the conversation list and message pages load from the server."
+        "quote": "The app unlocks, your conversation list and message history show from the encrypted store on your device with a note that you're offline, and on-device search works."
       },
-      "claim": "Unlock and on-device search work offline; the group list and message pages need the Delivery Service.",
+      "claim": "During an outage the app unlocks, shows the conversation list and stored history from the encrypted local store with an offline notice on desktop and mobile, search works, sends wait in the outbox, and the app catches up when the server is back.",
       "kind": "behaviour",
       "anchors": [
-        "pollis-core/src/commands/ds_reads.rs"
+        "pollis-core/src/commands/offline.rs",
+        "frontend/src/components/Layout/AppShell.tsx",
+        "mobile/components/OfflineNotice.tsx"
       ],
       "evidence": [
-        "pollis-core/src/commands/ds_reads.rs:47",
-        "pollis-core/src/commands/ds_reads.rs:105"
+        "pollis-core/src/commands/offline.rs:75",
+        "src-tauri/tests/flows/offline_reading.rs:38",
+        "e2e/offline-reading.spec.ts:1",
+        "mobile/.maestro/flows/offline-reading.yaml:1"
       ],
       "status": "verified",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",

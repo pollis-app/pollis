@@ -87,7 +87,10 @@
     "dismissVoiceError": "Dismiss voice error",
     "dismissScreenShareError": "Dismiss screen share error",
     "dismissCameraError": "Dismiss camera error",
-    "syncing": "syncing…"
+    "syncing": "syncing…",
+    "offline": "offline: showing saved messages",
+    "offlineRetry": "retry",
+    "offlineRetryLabel": "Try reaching the server again"
   },
   "shell": {
     "dropFiles": "drop files to send",

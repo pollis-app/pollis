@@ -87,7 +87,10 @@
     "dismissVoiceError": "Ondoa hitilafu ya sauti",
     "dismissScreenShareError": "Ondoa hitilafu ya kushiriki skrini",
     "dismissCameraError": "Ondoa hitilafu ya kamera",
-    "syncing": "inasawazisha…"
+    "syncing": "inasawazisha…",
+    "offline": "nje ya mtandao: inaonyesha ujumbe uliohifadhiwa",
+    "offlineRetry": "jaribu tena",
+    "offlineRetryLabel": "Jaribu kufikia seva tena"
   },
   "shell": {
     "dropFiles": "achilia faili ili kuzituma",

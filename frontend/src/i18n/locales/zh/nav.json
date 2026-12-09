@@ -83,7 +83,10 @@
     "dismissVoiceError": "忽略语音错误",
     "dismissScreenShareError": "忽略屏幕共享错误",
     "dismissCameraError": "忽略摄像头错误",
-    "syncing": "同步中…"
+    "syncing": "同步中…",
+    "offline": "离线：正在显示已保存的消息",
+    "offlineRetry": "重试",
+    "offlineRetryLabel": "再次尝试连接服务器"
   },
   "shell": {
     "dropFiles": "拖放文件即可发送",

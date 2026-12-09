@@ -87,7 +87,10 @@
     "dismissVoiceError": "वॉइस गड़बड़ी हटाएं",
     "dismissScreenShareError": "स्क्रीन शेयर गड़बड़ी हटाएं",
     "dismissCameraError": "कैमरा गड़बड़ी हटाएं",
-    "syncing": "सिंक हो रहा है…"
+    "syncing": "सिंक हो रहा है…",
+    "offline": "ऑफ़लाइन: सहेजे गए संदेश दिखाए जा रहे हैं",
+    "offlineRetry": "फिर कोशिश करें",
+    "offlineRetryLabel": "सर्वर तक फिर से पहुँचने की कोशिश करें"
   },
   "shell": {
     "dropFiles": "भेजने के लिए फ़ाइलें यहां छोड़ें",

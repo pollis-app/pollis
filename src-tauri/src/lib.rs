@@ -783,6 +783,7 @@ pub fn run() {
             commands::release_notes::get_latest_release_notes,
             commands::client_policy::check_client_policy,
             commands::client_policy::get_client_policy_status,
+            commands::offline::ds_status,
             commands::client_policy::peek_client_policy,
             commands::server::get_server,
             commands::server::choose_server,

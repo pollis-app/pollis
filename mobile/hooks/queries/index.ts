@@ -4,6 +4,7 @@ export * from "./useUserProfile";
 export * from "./useUserGroups";
 export * from "./useChannelCategories";
 export * from "./useDMChannels";
+export * from "./useDsStatus";
 export * from "./useMessages";
 export * from "./useAuth";
 export * from "./useUserSearch";

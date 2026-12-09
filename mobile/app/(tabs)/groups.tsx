@@ -5,6 +5,7 @@ import { useFocusEffect, useIsFocused, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { FadeInAfterLoad } from "../../components/FadeInAfterLoad";
 import { observer } from "mobx-react-lite";
+import { OfflineNotice } from "../../components/OfflineNotice";
 import { Screen, Header, Body, Button, EmptyState } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { semantic, type as ty, space } from "../../theme/tokens";
@@ -149,6 +150,7 @@ function Groups() {
   if (current) {
     column = (
       <View style={{ flex: 1 }}>
+        <OfflineNotice />
         <GroupPills
           groups={pills}
           selectedId={current.id}
@@ -189,6 +191,7 @@ function Groups() {
     column = (
       <>
         <Header variant="large" title={t("groups.title")} />
+        <OfflineNotice />
         <Body contentContainerStyle={{ paddingHorizontal: space.xxl, gap: space.xxl }}>
           {isLoading ? (
             <Text style={ty.secondary}>{t("groups.loading")}</Text>

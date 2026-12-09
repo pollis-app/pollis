@@ -83,7 +83,10 @@
     "dismissVoiceError": "음성 오류 닫기",
     "dismissScreenShareError": "화면 공유 오류 닫기",
     "dismissCameraError": "카메라 오류 닫기",
-    "syncing": "동기화 중…"
+    "syncing": "동기화 중…",
+    "offline": "오프라인: 저장된 메시지 표시 중",
+    "offlineRetry": "다시 시도",
+    "offlineRetryLabel": "서버에 다시 연결 시도"
   },
   "shell": {
     "dropFiles": "보낼 파일을 여기에 놓으세요",

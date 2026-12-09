@@ -881,5 +881,10 @@
   },
   "a11y": {
     "listSeparator": ", "
+  },
+  "offline": {
+    "notice": "Offline. Showing messages saved on this device.",
+    "retry": "Try again",
+    "retrying": "Reconnecting…"
   }
 }
