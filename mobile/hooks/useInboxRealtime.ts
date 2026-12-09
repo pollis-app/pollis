@@ -29,6 +29,7 @@ import { isInSignedInApp, noticeEnrollmentRequested } from "../lib/enrollmentPro
 import { catchUpThenBackstop } from "../lib/mlsBackstop";
 import { noticeHistoryTransfer } from "../lib/historyTransferPrompt";
 import { vaultQueryKeys } from "./queries/useVault";
+import { retryDsIfOffline, useDsStatusFollowsLists } from "./queries/useDsStatus";
 
 /**
  * Re-subscribe every room whose subscription no longer hears it (its connect failed). Asked of the
@@ -66,6 +67,8 @@ export function useInboxRealtime() {
   }, [signedInId, inApp]);
   const queryClient = useQueryClient();
   const ingest = useIngestConversation();
+  // #2469: the offline line follows every conversation-list read.
+  useDsStatusFollowsLists();
   // The lists double as the realtime room list. No polling.
   const {
     data: groups = [],
@@ -119,6 +122,8 @@ export function useInboxRealtime() {
           break;
         }
         case "realtime_reconnected": {
+          // #2469: lists and pages served offline catch up now.
+          retryDsIfOffline(qc);
           const target = roomCatchUpTarget(event.room, groupsRef.current, dmsRef.current);
           if (target) {
             void ingestRef.current(target.id, target.kind);
@@ -270,6 +275,8 @@ export function useInboxRealtime() {
         () => invoke("reconcile_backstop_all", { userId: resumedUser }),
       );
       void flushOutbox(qcRef.current);
+      // #2469: lists and pages served offline while away try the DS again.
+      retryDsIfOffline(qcRef.current);
       // #2084: a rename made on another device while we were away.
       void refreshProfile(resumedUser);
     });

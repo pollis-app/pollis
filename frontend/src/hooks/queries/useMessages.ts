@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { invoke } from "../../bridge";
 import { appStore } from "../../stores/appStore";
 import { unreadQueryKeys } from "./useUnread";
+import { noteDsRead, useDsOffline } from "./useDsStatus";
 import { useObserver } from "mobx-react-lite";
 import type {
   Message,
@@ -41,12 +42,18 @@ const lastIngestAt = new Map<string, number>();
 const INGEST_DEBOUNCE_MS = 5_000;
 
 function shouldIngest(conversationId: string): boolean {
-  const last = lastIngestAt.get(conversationId) ?? 0;
-  return performance.now() - last >= INGEST_DEBOUNCE_MS;
+  const last = lastIngestAt.get(conversationId);
+  // Never ingested here: go. (Defaulting to 0 skipped every open in the first 5 s after launch.)
+  return last === undefined || performance.now() - last >= INGEST_DEBOUNCE_MS;
 }
 
 export function markIngested(conversationId: string): void {
   lastIngestAt.set(conversationId, performance.now());
+}
+
+/** Let every conversation ingest again at once: the DS may be back (#2469). */
+export function resetIngestDebounce(): void {
+  lastIngestAt.clear();
 }
 
 export const messageQueryKeys = {
@@ -154,7 +161,9 @@ export function useMessages(channelId: string | null, conversationId: string | n
     structuralSharing: sharePage,
   });
 
-  // Background ingest after the local read, skipped if one just ran.
+  // Background ingest after the local read, skipped if one just ran. Offline (#2469) the page
+  // is the stored history; the ingest runs again when the DS answers once more.
+  const dsOffline = useDsOffline();
   const ingestInflight = useRef<string | null>(null);
   useEffect(() => {
     if (!currentUser || !targetId) {
@@ -183,8 +192,9 @@ export function useMessages(channelId: string | null, conversationId: string | n
         queryClient.invalidateQueries({ queryKey });
         // A channel ingest stores its siblings' messages too; their badges come from Rust (#1628).
         queryClient.invalidateQueries({ queryKey: unreadQueryKeys.all });
+        noteDsRead(queryClient);
       });
-  }, [targetId, isChannel, currentUser?.id]);
+  }, [targetId, isChannel, currentUser?.id, dsOffline]);
 
   return {
     messages: query.data?.messages ?? [],

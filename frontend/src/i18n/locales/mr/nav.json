@@ -87,7 +87,10 @@
     "dismissVoiceError": "व्हॉइस एरर डिसमिस करा",
     "dismissScreenShareError": "स्क्रीन शेअर एरर डिसमिस करा",
     "dismissCameraError": "कॅमेरा एरर डिसमिस करा",
-    "syncing": "सिंक होत आहे…"
+    "syncing": "सिंक होत आहे…",
+    "offline": "ऑफलाइन: जतन केलेले संदेश दाखवत आहे",
+    "offlineRetry": "पुन्हा प्रयत्न",
+    "offlineRetryLabel": "सर्व्हरपर्यंत पुन्हा पोहोचण्याचा प्रयत्न करा"
   },
   "shell": {
     "dropFiles": "पाठवण्यासाठी फाइल इथे सोडा",

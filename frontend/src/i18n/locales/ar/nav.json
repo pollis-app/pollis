@@ -103,7 +103,10 @@
     "dismissVoiceError": "إخفاء خطأ الصوت",
     "dismissScreenShareError": "إخفاء خطأ مشاركة الشاشة",
     "dismissCameraError": "إخفاء خطأ الكاميرا",
-    "syncing": "جارٍ المزامنة…"
+    "syncing": "جارٍ المزامنة…",
+    "offline": "غير متصل: عرض الرسائل المحفوظة",
+    "offlineRetry": "إعادة المحاولة",
+    "offlineRetryLabel": "محاولة الوصول إلى الخادم مجددًا"
   },
   "shell": {
     "dropFiles": "أفلت الملفات لإرسالها",

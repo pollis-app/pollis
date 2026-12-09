@@ -87,7 +87,10 @@
     "dismissVoiceError": "የድምፅ ስህተቱን አሰናብት",
     "dismissScreenShareError": "የስክሪን ማጋራት ስህተቱን አሰናብት",
     "dismissCameraError": "የካሜራ ስህተቱን አሰናብት",
-    "syncing": "በማመሳሰል ላይ…"
+    "syncing": "በማመሳሰል ላይ…",
+    "offline": "ከመስመር ውጭ፦ የተቀመጡ መልዕክቶች እየታዩ ነው",
+    "offlineRetry": "እንደገና ሞክር",
+    "offlineRetryLabel": "አገልጋዩን እንደገና ለመድረስ ይሞክሩ"
   },
   "shell": {
     "dropFiles": "ለመላክ ፋይሎችን እዚህ ይጣሉ",

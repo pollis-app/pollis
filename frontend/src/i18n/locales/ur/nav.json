@@ -87,7 +87,10 @@
     "dismissVoiceError": "وائس کی خرابی ختم کریں",
     "dismissScreenShareError": "اسکرین شیئر کی خرابی ختم کریں",
     "dismissCameraError": "کیمرے کی خرابی ختم کریں",
-    "syncing": "سنک ہو رہا ہے…"
+    "syncing": "سنک ہو رہا ہے…",
+    "offline": "آف لائن: محفوظ پیغامات دکھائے جا رہے ہیں",
+    "offlineRetry": "دوبارہ کوشش",
+    "offlineRetryLabel": "سرور تک دوبارہ پہنچنے کی کوشش کریں"
   },
   "shell": {
     "dropFiles": "بھیجنے کے لیے فائلیں چھوڑیں",

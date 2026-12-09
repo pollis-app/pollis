@@ -594,6 +594,11 @@ async fn record_requests(
         .unwrap_or_default()
         .to_string();
     DS_REQUESTS.lock().expect("request log").push((device.clone(), path.clone()));
+    if !device.is_empty() && DS_CUT_DEVICES.lock().expect("cut devices").contains(&device) {
+        // The DS is out of reach for this device (#2469): what its front door answers when the
+        // origin is down. Nothing reaches the real router.
+        return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     let fetch_path = <pollis_api::devices::PushFetchBody as pollis_api::DsRequest>::PATH;
     if path == fetch_path && PUSH_FETCH_UNROUTED.load(std::sync::atomic::Ordering::SeqCst) {
         return axum::http::StatusCode::NOT_FOUND.into_response();
@@ -610,6 +615,27 @@ async fn record_requests(
         .expect("span log")
         .push((device, started, std::time::Instant::now()));
     response
+}
+
+/// Devices the in-process DS is out of reach for, while a [`DsCut`] is held (#2469).
+static DS_CUT_DEVICES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Cut one device off from the DS until dropped (#2469): every signed request it makes is
+/// answered 503, as the front door answers when the origin is down. Other devices are untouched.
+pub(crate) struct DsCut(String);
+
+impl DsCut {
+    pub(crate) async fn device(client: &TestClient) -> Self {
+        let device = client.state.device_id.lock().await.clone().expect("client device_id set");
+        DS_CUT_DEVICES.lock().expect("cut devices").push(device.clone());
+        Self(device)
+    }
+}
+
+impl Drop for DsCut {
+    fn drop(&mut self) {
+        DS_CUT_DEVICES.lock().expect("cut devices").retain(|d| d != &self.0);
+    }
 }
 
 /// Benches only: a round trip added to every DS request while a [`DsLatency`] is held (#2161).

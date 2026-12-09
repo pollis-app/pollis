@@ -87,7 +87,10 @@
     "dismissVoiceError": "Chitha iphutha lezwi",
     "dismissScreenShareError": "Chitha iphutha lokwabelana ngesikrini",
     "dismissCameraError": "Chitha iphutha lekhamera",
-    "syncing": "iyavumelanisa…"
+    "syncing": "iyavumelanisa…",
+    "offline": "awuxhunyiwe: kuboniswa imilayezo egciniwe",
+    "offlineRetry": "zama futhi",
+    "offlineRetryLabel": "Zama ukufinyelela iseva futhi"
   },
   "shell": {
     "dropFiles": "faka amafayela ukuze uwathumele",

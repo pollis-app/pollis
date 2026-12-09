@@ -167,6 +167,7 @@ pub fn build_client_app(state: Arc<AppState>) -> Result<(App<MockRuntime>, Webvi
             crate::commands::messages::flush_outbox,
             crate::commands::messages::get_channel_messages,
             crate::commands::messages::get_dm_messages,
+            crate::commands::offline::ds_status,
             crate::commands::messages::ingest_channel_envelopes,
             crate::commands::messages::ingest_dm_envelopes,
             crate::commands::messages::read_channel_messages,

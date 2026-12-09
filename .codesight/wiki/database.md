@@ -1586,6 +1586,7 @@ Full reasoning: the rusqlite note in `pollis-core/Cargo.toml` and `docs/security
 ### kv
 - `key` TEXT PK
 - `value` TEXT NOT NULL
+- `offline_directory_v1` _(#2469)_: the last successful directory listing (`/v1/directory/bootstrap`'s groups, with their channels and categories, and accepted DMs) as one JSON value with the user id it belongs to, replaced whole by the next one (`commands::offline`). Served only when the DS cannot be reached, so the conversation list still shows offline. Groups, channels and DMs stay remote-only: this is a read-only copy of the last answer, never queried or edited on its own, so it cannot become a second source of truth.
 
 ### identity_key
 - `id` INTEGER PK CHECK (id = 1) _(single row)_

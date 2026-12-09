@@ -866,5 +866,10 @@
   },
   "a11y": {
     "listSeparator": ", "
+  },
+  "offline": {
+    "notice": "Ba a kan layi. Ana nuna saƙonnin da aka adana a wannan na'urar.",
+    "retry": "Sake gwadawa",
+    "retrying": "Ana sake haɗawa…"
   }
 }

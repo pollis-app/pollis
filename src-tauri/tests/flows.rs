@@ -74,6 +74,8 @@ mod messages;
 mod message_retention;
 #[path = "flows/model.rs"]
 mod model;
+#[path = "flows/offline_reading.rs"]
+mod offline_reading;
 #[path = "flows/outbox.rs"]
 mod outbox;
 #[path = "flows/own_envelopes.rs"]

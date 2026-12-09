@@ -577,6 +577,8 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
         "get_client_policy_status" => {
             ok(crate::commands::client_policy::get_client_policy_status(&state()?).await?)
         }
+        // #2469: whether the last list or message read reached the DS.
+        "ds_status" => ok(crate::commands::offline::ds_status(&state()?).await?),
         "set_client_policy_override" => {
             let url: Option<String> = arg_opt(&args, "url")?;
             let policy: Option<String> = arg_opt(&args, "policy")?;
@@ -1955,6 +1957,8 @@ mod tests {
             // #1611
             "check_client_policy",
             "get_client_policy_status",
+            // #2469
+            "ds_status",
             "peek_client_policy",
             "set_client_policy_override",
             // #2399

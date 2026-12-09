@@ -87,7 +87,10 @@
     "dismissVoiceError": "ਵੌਇਸ ਗੜਬੜ ਹਟਾਓ",
     "dismissScreenShareError": "ਸਕ੍ਰੀਨ ਸ਼ੇਅਰ ਗੜਬੜ ਹਟਾਓ",
     "dismissCameraError": "ਕੈਮਰਾ ਗੜਬੜ ਹਟਾਓ",
-    "syncing": "ਸਿੰਕ ਹੋ ਰਿਹਾ ਹੈ…"
+    "syncing": "ਸਿੰਕ ਹੋ ਰਿਹਾ ਹੈ…",
+    "offline": "ਆਫ਼ਲਾਈਨ: ਸੰਭਾਲੇ ਸੁਨੇਹੇ ਦਿਖਾਏ ਜਾ ਰਹੇ ਹਨ",
+    "offlineRetry": "ਮੁੜ ਕੋਸ਼ਿਸ਼",
+    "offlineRetryLabel": "ਸਰਵਰ ਤੱਕ ਮੁੜ ਪਹੁੰਚਣ ਦੀ ਕੋਸ਼ਿਸ਼ ਕਰੋ"
   },
   "shell": {
     "dropFiles": "ਭੇਜਣ ਲਈ ਫ਼ਾਈਲਾਂ ਇੱਥੇ ਛੱਡੋ",

@@ -1412,7 +1412,10 @@ pub async fn ingest_channel_envelopes(
     state: &Arc<AppState>,
 ) -> Result<Vec<super::types::ChannelMessage>> {
     let mark = super::news::mark(state);
-    ingest_channel_envelopes_inner(state, &user_id, &channel_id).await?;
+    let ingested = ingest_channel_envelopes_inner(state, &user_id, &channel_id).await;
+    // Whether the DS answered, for the offline state the UI shows (#2469).
+    crate::commands::offline::note(state, &ingested);
+    ingested?;
     let Some(group) = cached_channel_group(&channel_id) else {
         // Not resolved means not a member: nothing was stored.
         return Ok(Vec::new());
@@ -1473,7 +1476,10 @@ pub async fn ingest_dm_envelopes(
     state: &Arc<AppState>,
 ) -> Result<Vec<super::types::ChannelMessage>> {
     let mark = super::news::mark(state);
-    ingest_dm_envelopes_inner(state, &user_id, &dm_channel_id).await?;
+    let ingested = ingest_dm_envelopes_inner(state, &user_id, &dm_channel_id).await;
+    // Whether the DS answered, for the offline state the UI shows (#2469).
+    crate::commands::offline::note(state, &ingested);
+    ingested?;
     super::news::take(state, &user_id, &dm_channel_id, mark).await
 }
 

@@ -61,6 +61,9 @@ pub struct AppState {
     #[cfg(feature = "media")]
     pub camera: Arc<Mutex<CameraState>>,
     pub update_required: Arc<AtomicBool>,
+    /// The last conversation-list or message read could not reach the Delivery Service and was
+    /// served from this device's store (#2469); see `commands::offline`.
+    pub ds_unreachable: Arc<AtomicBool>,
     /// The minimum-version policy's last verdict for this build (#1611); a blocked one makes every
     /// DS request fail locally with [`crate::error::Error::UpgradeRequired`].
     pub client_policy: Arc<std::sync::Mutex<crate::client_policy::PolicyRuntime>>,
@@ -226,6 +229,7 @@ impl AppState {
             #[cfg(feature = "media")]
             camera: Arc::new(Mutex::new(CameraState::new())),
             update_required: Arc::new(AtomicBool::new(false)),
+            ds_unreachable: Arc::new(AtomicBool::new(false)),
             client_policy: Arc::default(),
             revoked_device: Arc::new(std::sync::Mutex::new(None)),
             device_id: Arc::new(Mutex::new(None)),

@@ -866,5 +866,10 @@
   },
   "a11y": {
     "listSeparator": ", "
+  },
+  "offline": {
+    "notice": "Nje ya mtandao. Inaonyesha ujumbe uliohifadhiwa kwenye kifaa hiki.",
+    "retry": "Jaribu tena",
+    "retrying": "Inaunganisha upya…"
   }
 }

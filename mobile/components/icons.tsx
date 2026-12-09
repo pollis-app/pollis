@@ -57,6 +57,7 @@ import ArrowRight from "lucide-react-native/icons/arrow-right";
 import ArrowUp from "lucide-react-native/icons/arrow-up";
 import Volume2 from "lucide-react-native/icons/volume-2";
 import Info from "lucide-react-native/icons/info";
+import CloudOff from "lucide-react-native/icons/cloud-off";
 import MessagesSquare from "lucide-react-native/icons/messages-square";
 import MessageCircle from "lucide-react-native/icons/message-circle";
 import Flag from "lucide-react-native/icons/flag";
@@ -218,6 +219,8 @@ export const Icon = {
   thread: wrap(MessagesSquare, 14),
   flag: wrap(Flag, 14),
   info: wrap(Info, 16),
+  // #2469: the Delivery Service is out of reach; what shows is this device's store.
+  cloudOff: wrap(CloudOff, 16),
   alert: wrap(AlertCircle, 14),
   diagnostics: wrap(Stethoscope, 14),
   openSource: wrap(Scale, 14),

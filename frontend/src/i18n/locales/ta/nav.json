@@ -87,7 +87,10 @@
     "dismissVoiceError": "குரல் பிழையை மூடு",
     "dismissScreenShareError": "திரைப் பகிர்வுப் பிழையை மூடு",
     "dismissCameraError": "கேமரா பிழையை மூடு",
-    "syncing": "ஒத்திசைக்கிறது…"
+    "syncing": "ஒத்திசைக்கிறது…",
+    "offline": "ஆஃப்லைன்: சேமித்த செய்திகள் காட்டப்படுகின்றன",
+    "offlineRetry": "மீண்டும் முயல்",
+    "offlineRetryLabel": "சேவையகத்தை மீண்டும் அடைய முயலவும்"
   },
   "shell": {
     "dropFiles": "அனுப்ப கோப்புகளை விடவும்",

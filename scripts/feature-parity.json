@@ -62,6 +62,7 @@
     "discord_claim_complete": "Claiming forwarded Discord messages (#2465): mobile finishes the claim from the pollis://discord-claim app link; desktop's counterpart is discord_claim_wait (a loopback listener, as desktop registers no app link)."
   },
   "missing_from_cli": {
+    "ds_status": "Offline reading (#2469): the terminal client reads pages through get_channel_messages / get_dm_messages and lists through list_user_groups_with_channels, which fall back to the local store in the core, so it reads offline already; it has no status bar for the offline line the two apps draw from ds_status.",
     "audit_peer_account_key": "The account-key line sits on a user's profile (#2114); the terminal client has no profile view, and its other key surfaces (safety numbers) are known debt below. It belongs with that surface when it lands.",
     "preview_group_invite_link": "The terminal client cannot join by invite link yet (redeem_group_invite_link is known debt below); naming the group before joining (#1972) belongs with that flow when it lands.",
     "get_local_video_poster": "The terminal client draws no video tiles, so it has no poster to read (#1894).",

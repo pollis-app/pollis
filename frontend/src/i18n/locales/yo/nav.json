@@ -83,7 +83,10 @@
     "dismissVoiceError": "Pa àṣìṣe ohùn tì",
     "dismissScreenShareError": "Pa àṣìṣe pín ojú ẹ̀rọ tì",
     "dismissCameraError": "Pa àṣìṣe kámẹ́rà tì",
-    "syncing": "ó ń ṣe ìmúṣọ̀kan…"
+    "syncing": "ó ń ṣe ìmúṣọ̀kan…",
+    "offline": "kò sí lórí ayélujára: àwọn ìfiránṣẹ́ tí a fipamọ́ ń hàn",
+    "offlineRetry": "tún gbìyànjú",
+    "offlineRetryLabel": "Tún gbìyànjú láti dé ọ̀dọ̀ sáfà"
   },
   "shell": {
     "dropFiles": "ju fáìlì sílẹ̀ láti fi ránṣẹ́",

@@ -83,7 +83,10 @@
     "dismissVoiceError": "ボイスのエラーを閉じる",
     "dismissScreenShareError": "画面共有のエラーを閉じる",
     "dismissCameraError": "カメラのエラーを閉じる",
-    "syncing": "同期中…"
+    "syncing": "同期中…",
+    "offline": "オフライン：保存済みのメッセージを表示中",
+    "offlineRetry": "再試行",
+    "offlineRetryLabel": "サーバーへの接続を再試行"
   },
   "shell": {
     "dropFiles": "ドロップしてファイルを送信",

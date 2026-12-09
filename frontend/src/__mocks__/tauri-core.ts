@@ -428,6 +428,10 @@ interface MockStore {
   failVaultSaves: boolean;
   /** #2055: the OS says there is no network, so a failed send is not retried in place; `window.__tauriSetOffline`. */
   knownOffline: boolean;
+  /** #2469: the Delivery Service cannot be reached; `window.__tauriSetDsDown`. Lists come from the saved copy, ingests fail. */
+  dsDown: boolean;
+  /** #2469: the core's `ds_unreachable`: whether the last list or ingest read was served offline. */
+  dsUnreachable: boolean;
   /** #2055: the core's in-place retry delays (2 s / 5 s / 15 s); specs shorten them. */
   outboxRetryDelaysMs: number[];
   /** Per-channel mute (#1431). */
@@ -606,6 +610,8 @@ const store: MockStore = {
   failSends: preload.failSends === true,
   failVaultSaves: preload.failVaultSaves === true,
   knownOffline: preload.knownOffline === true,
+  dsDown: preload.dsDown === true,
+  dsUnreachable: false,
   outboxRetryDelaysMs: (preload.outboxRetryDelaysMs as number[] | undefined) ?? [2_000, 5_000, 15_000],
   mutedChannels: (preload.mutedChannels as string[] | undefined) ?? [],
   categories: (preload.categories as Record<string, MockCategory[]> | undefined) ?? {},
@@ -651,6 +657,9 @@ const store: MockStore = {
 };
 (window as any).__tauriSetOffline = (offline: boolean) => {
   store.knownOffline = offline;
+};
+(window as any).__tauriSetDsDown = (down: boolean) => {
+  store.dsDown = down;
 };
 
 /** Every unsent message in the store, oldest first — what `flush_outbox` walks. */
@@ -2082,6 +2091,11 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     // #1628: report the newest newly-seen message from someone else past the read cursor.
     case 'ingest_channel_envelopes':
     case 'ingest_dm_envelopes': {
+      // #2469: as the core does, an unreachable DS fails the ingest and marks the state offline.
+      store.dsUnreachable = store.dsDown;
+      if (store.dsDown) {
+        throw new Error('ds_post /v1/messages/catch-up: error sending request (mock DS down)');
+      }
       const target = (args.channelId ?? args.dmChannelId) as string;
       const msgs = store.messages[target] ?? [];
       const fresh = msgs.filter((m) => !store.ingested.includes(m.id));
@@ -2752,7 +2766,12 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'list_user_groups':
       return store.groups;
 
+    case 'ds_status':
+      return { offline: store.dsUnreachable };
+
     case 'list_user_groups_with_channels':
+      // #2469: with the DS down the core serves the listing it saved; the mock's store is that copy.
+      store.dsUnreachable = store.dsDown;
       return store.groups.map((g) => ({
         ...g,
         channels: flattenBlocks(channelBlocks(store.channels[g.id] ?? [], store.categories[g.id] ?? [])),
@@ -2907,6 +2926,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
 
     // #1838: the core's order — newest local message, else creation time; ties by id.
     case 'list_dm_channels': {
+      store.dsUnreachable = store.dsDown;
       const stamped = store.dmChannels.map((dm) => {
         const msgs = store.messages[dm.id] ?? [];
         const stamp = (v: string | number) =>

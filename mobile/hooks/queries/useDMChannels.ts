@@ -98,6 +98,7 @@ export function useDMChannels() {
       if (!currentUser) {
         return [];
       }
+      // Offline, the core answers with the last listing it saved (#2469).
       const channels = await invoke<RawDmChannel[]>("list_dm_channels", {
         userId: currentUser.id,
       });

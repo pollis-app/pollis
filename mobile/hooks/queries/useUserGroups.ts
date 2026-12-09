@@ -114,6 +114,7 @@ export function useUserGroupsWithChannels() {
       if (!currentUser) {
         throw new Error("No current user");
       }
+      // Offline, the core answers with the last listing it saved (#2469).
       const groups = await invoke<GroupWithChannels[]>(
         "list_user_groups_with_channels",
         { userId: currentUser.id },

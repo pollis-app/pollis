@@ -104,6 +104,7 @@ export function useUserGroupsWithChannels() {
       if (!currentUser) {
         throw new Error("No current user");
       }
+      // Offline, the core answers with the last listing it saved (#2469).
       return await api.listUserGroupsWithChannels(currentUser.id);
     },
     enabled: !!currentUser,

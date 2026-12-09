@@ -183,11 +183,12 @@ async fn notify_own_devices_of_dm(
 /// The caller's ACCEPTED DMs.
 ///
 /// The DS block filter is deliberately asymmetric: a blocked user still sees the DM, so a block is unobservable.
+/// When the DS cannot be reached, the last listing this device saved (#2469).
 pub async fn list_dm_channels(
     user_id: String,
     state: &Arc<AppState>,
 ) -> Result<Vec<DmChannel>> {
-    let dms: Vec<DmChannel> = crate::commands::ds_reads::bootstrap(state, &user_id)
+    let dms: Vec<DmChannel> = crate::commands::offline::directory_lists(state, &user_id)
         .await?
         .dms
         .into_iter()

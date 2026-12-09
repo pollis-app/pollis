@@ -87,7 +87,10 @@
     "dismissVoiceError": "Watsar da kuskuren murya",
     "dismissScreenShareError": "Watsar da kuskuren raba allo",
     "dismissCameraError": "Watsar da kuskuren kyamara",
-    "syncing": "ana daidaitawa…"
+    "syncing": "ana daidaitawa…",
+    "offline": "ba a kan layi: ana nuna saƙonnin da aka adana",
+    "offlineRetry": "sake gwadawa",
+    "offlineRetryLabel": "Sake ƙoƙarin isa ga sabar"
   },
   "shell": {
     "dropFiles": "saki fayiloli don aikawa",

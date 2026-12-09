@@ -60,6 +60,7 @@ pub async fn list_messages(
 /// Fetch a page of messages for a channel the user is a member of.
 ///
 /// Omit `cursor` for the newest page; pass `next_cursor` back to walk older. Newest-first.
+/// When the DS cannot be reached, the stored page (#2469).
 pub async fn get_channel_messages(
     user_id: String,
     channel_id: String,
@@ -69,9 +70,22 @@ pub async fn get_channel_messages(
 ) -> Result<MessagePage> {
     let limit = limit.unwrap_or(50);
 
-    ingest_channel_envelopes_inner(state, &user_id, &channel_id).await?;
+    catch_up_or_read_stored(state, ingest_channel_envelopes_inner(state, &user_id, &channel_id).await)?;
 
     read_local_page(state, &channel_id, &cursor, limit).await
+}
+
+/// The ingest before a page read: a DS that cannot be reached leaves the stored history to be
+/// read as it is (#2469); any other failure is the read's.
+fn catch_up_or_read_stored(state: &Arc<AppState>, ingested: Result<()>) -> Result<()> {
+    crate::commands::offline::note(state, &ingested);
+    match ingested {
+        Err(e) if crate::commands::offline::is_unreachable(&e) => {
+            crate::diag!("[offline] DS unreachable; reading the stored page");
+            Ok(())
+        }
+        other => other,
+    }
 }
 
 /// A local page of `conversation_id` with sender names hydrated, plus the cursor to the
@@ -352,7 +366,7 @@ pub async fn get_dm_messages(
 ) -> Result<MessagePage> {
     let limit = limit.unwrap_or(50);
 
-    ingest_dm_envelopes_inner(state, &user_id, &dm_channel_id).await?;
+    catch_up_or_read_stored(state, ingest_dm_envelopes_inner(state, &user_id, &dm_channel_id).await)?;
 
     read_local_page(state, &dm_channel_id, &cursor, limit).await
 }

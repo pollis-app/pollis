@@ -10,11 +10,12 @@ use super::authz;
 /// The sidebar tree: every group the user belongs to, each carrying its
 /// channels and the user's role in it.
 /// Derived from `group_member`, not the stale `user_groups` table (#540).
+/// When the DS cannot be reached, the last listing this device saved (#2469).
 pub async fn list_user_groups_with_channels(
     user_id: String,
     state: &Arc<AppState>,
 ) -> Result<Vec<GroupWithChannels>> {
-    let groups: Vec<GroupWithChannels> = crate::commands::ds_reads::bootstrap(state, &user_id)
+    let groups: Vec<GroupWithChannels> = crate::commands::offline::directory_lists(state, &user_id)
         .await?
         .groups
         .into_iter()
@@ -55,9 +56,9 @@ async fn cache_channels(state: &Arc<AppState>, groups: &[GroupWithChannels]) {
     crate::commands::messages::cache_conversations(state, &entries).await;
 }
 
-/// Every group the user belongs to, without their channels.
+/// Every group the user belongs to, without their channels; offline, as last listed (#2469).
 pub async fn list_user_groups(user_id: String, state: &Arc<AppState>) -> Result<Vec<Group>> {
-    Ok(crate::commands::ds_reads::bootstrap(state, &user_id)
+    Ok(crate::commands::offline::directory_lists(state, &user_id)
         .await?
         .groups
         .into_iter()

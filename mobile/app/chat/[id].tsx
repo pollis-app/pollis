@@ -106,6 +106,8 @@ import { pickedFromAssets } from "../../lib/composerAttachments";
 import { ensurePushRegistration } from "../../lib/push";
 import { appStore } from "../../stores/appStore";
 import { observer } from "mobx-react-lite";
+import { OfflineNotice } from "../../components/OfflineNotice";
+import { useDsOffline } from "../../hooks/queries/useDsStatus";
 import { useNav } from "../../components/pane/paneContext";
 import { useOpenMediaViewer } from "../../hooks/useOpenMediaViewer";
 import { useIsRegular } from "../../hooks/useLayoutClass";
@@ -351,6 +353,16 @@ function TextChat(props: ChatViewProps = {}) {
       }
     }, [conversationId, kind, ingest]),
   );
+
+  // #2469: shown from the store while the DS was out of reach; once it answers again, catch up.
+  const dsOffline = useDsOffline();
+  const wasOffline = useRef(dsOffline);
+  useEffect(() => {
+    if (wasOffline.current && !dsOffline && conversationId && kind) {
+      void ingest(conversationId, kind);
+    }
+    wasOffline.current = dsOffline;
+  }, [dsOffline, conversationId, kind, ingest]);
 
   // Unread (#1422): on screen it never badges; the cursor advances on arrival and on leaving.
   useFocusEffect(
@@ -1232,6 +1244,8 @@ function TextChat(props: ChatViewProps = {}) {
           </>
         }
       />
+      {/* Embedded beside a list, the list column already says it (#2469). */}
+      {embedded ? null : <OfflineNotice testID="offline-notice-chat" />}
       {isLoading && messages.length === 0 ? (
         <Text
           style={[

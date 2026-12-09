@@ -841,5 +841,10 @@
   },
   "a11y": {
     "listSeparator": "，"
+  },
+  "offline": {
+    "notice": "离线。正在显示保存在此设备上的消息。",
+    "retry": "重试",
+    "retrying": "正在重新连接…"
   }
 }

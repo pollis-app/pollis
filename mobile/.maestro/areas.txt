@@ -65,7 +65,7 @@ mobile/lib/clientPolicy*                       client-policy
 mobile/lib/resetConfirm.ts                     secret-key-reset
 
 # --- groups and channels ---
-mobile/app/(tabs)/groups.tsx                   groups ipad-two-pane empty-states channel-menu group-header-pinned
+mobile/app/(tabs)/groups.tsx                   groups ipad-two-pane empty-states channel-menu group-header-pinned offline-reading
 mobile/components/groups/*                     groups ipad-two-pane channel-menu channel-mute copy-state group-aliases channel-categories group-header-pinned
 mobile/lib/channelLayout.ts                    groups channel-categories
 mobile/lib/categoryCollapse.ts                 channel-categories
@@ -81,7 +81,7 @@ mobile/lib/discordBridge.ts                    discord-setup
 mobile/hooks/queries/useDiscordBridge.ts       discord-setup
 
 # --- conversations ---
-mobile/app/chat/*                              messaging reply outbox composer-draft composer-double-send long-history message-links message-actions-keyboard rapid-send channel-menu reaction-layout
+mobile/app/chat/*                              messaging reply outbox offline-reading composer-draft composer-double-send long-history message-links message-actions-keyboard rapid-send channel-menu reaction-layout
 mobile/components/chat/*                       messaging reply outbox composer-attachments composer-draft composer-double-send message-links message-actions-keyboard message-media-grid sensitive-media pins pinned-links channel-menu message-formatting
 mobile/app/chat/thread.tsx                     thread-links keyboard-back
 mobile/components/chat/*Link*                  link-previews message-links thread-links
@@ -121,7 +121,7 @@ mobile/components/emoji/*                      custom-emoji copy-state messaging
 mobile/lib/emoji*                              custom-emoji
 
 # --- DMs and people ---
-mobile/app/(tabs)/direct.tsx                   dms empty-states ipad-two-pane
+mobile/app/(tabs)/direct.tsx                   dms empty-states ipad-two-pane offline-reading
 mobile/components/direct/*                     dms dm-safety empty-states
 mobile/app/dm/*                                dms dm-safety
 mobile/app/user/*                              report
@@ -186,3 +186,8 @@ mobile/app/m/*                                 deep-link
 mobile/lib/push/*                              notification-content push-account-switch push-sign-out-release
 mobile/lib/outbox*                             outbox rapid-send
 mobile/hooks/queries/pendingMessages.ts        outbox rapid-send messaging
+
+# --- offline reading (#2469) ---
+mobile/components/OfflineNotice.tsx            offline-reading
+mobile/hooks/queries/useDsStatus.ts            offline-reading
+pollis-core/src/commands/offline.rs            offline-reading

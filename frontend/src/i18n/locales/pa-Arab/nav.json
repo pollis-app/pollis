@@ -87,7 +87,10 @@
     "dismissVoiceError": "آواز دی غلطی ہٹاؤ",
     "dismissScreenShareError": "سکرین شیئر دی غلطی ہٹاؤ",
     "dismissCameraError": "کیمرے دی غلطی ہٹاؤ",
-    "syncing": "سنک ہو رہیا اے…"
+    "syncing": "سنک ہو رہیا اے…",
+    "offline": "آف لائن: سانبھے سنیہے وکھائے جا رہے نیں",
+    "offlineRetry": "فیر کوشش",
+    "offlineRetryLabel": "سرور تیکر فیر اپڑن دی کوشش کرو"
   },
   "shell": {
     "dropFiles": "بھیجن لئی فائلاں ایتھے سٹو",

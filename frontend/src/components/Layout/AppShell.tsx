@@ -31,10 +31,11 @@ import { useCallRingback } from "../../hooks/useCallRingback";
 import { useHistoryTransferRuntime } from "../../hooks/useHistoryTransferRuntime";
 import { acceptIncomingCall, declineIncomingCall } from "../../voice/incomingCall";
 import { flushOutbox } from "../../hooks/queries/useMessages";
+import { retryDs, useDsOffline, useDsStatusFollowsLists } from "../../hooks/queries/useDsStatus";
 import { useBadge } from "../../hooks/useBadge";
 import { useActivityReport } from "../../hooks/useActivityReport";
 import { useAutoLock } from "../../hooks/useAutoLock";
-import { AlertTriangle, Download, Mail, Phone } from "lucide-react";
+import { AlertTriangle, CloudOff, Download, Mail, Phone } from "lucide-react";
 import { startUpdatePolling, stopUpdatePolling } from "../../services/updatePoller";
 import { loadDeviceCallRingtone } from "../../utils/notify";
 import { logIgnored } from "../../utils/log";
@@ -247,6 +248,32 @@ export const AppShell: React.FC = observer(() => {
       window.removeEventListener("online", onOnline);
     };
   }, [currentUser?.id, queryClient]);
+
+  // Offline reading (#2469): while what is shown came from this device, try the DS again on the
+  // next event that can bring it back — the network returning or the window regaining focus.
+  useDsStatusFollowsLists();
+  const dsOffline = useDsOffline();
+  const [retryingDs, setRetryingDs] = useState(false);
+  useEffect(() => {
+    if (!dsOffline) {
+      return;
+    }
+    const onBack = () => {
+      void retryDs(queryClient);
+    };
+    window.addEventListener("online", onBack);
+    window.addEventListener("focus", onBack);
+    return () => {
+      window.removeEventListener("online", onBack);
+      window.removeEventListener("focus", onBack);
+    };
+  }, [dsOffline, queryClient]);
+  const retryNow = useCallback(() => {
+    setRetryingDs(true);
+    void retryDs(queryClient).finally(() => {
+      setRetryingDs(false);
+    });
+  }, [queryClient]);
 
   // Screen-share event + frame Channels; idempotent.
   useEffect(() => {
@@ -749,6 +776,30 @@ export const AppShell: React.FC = observer(() => {
           >
             <Mail className="w-4 h-4" />: <bdi>@{statusBarAlert.senderUsername}</bdi>
           </PressButton>
+        ) : dsOffline ? (
+          <div
+            data-testid="status-bar-offline"
+            className="flex items-center gap-2 min-w-0"
+            style={{ color: barInk }}
+          >
+            <span className="text-secondary font-mono flex items-center gap-1 min-w-0 truncate">
+              <CloudOff className="w-4 h-4 flex-shrink-0 text-warning" />
+              <span className="truncate">{t("statusBar.offline")}</span>
+            </span>
+            {retryingDs ? (
+              <LoadingSpinner size="sm" />
+            ) : (
+              <PressButton
+                data-testid="status-bar-offline-retry"
+                activateOn="click"
+                className={`text-secondary font-mono underline cursor-pointer border-0 bg-transparent p-0 text-inherit rounded-chip ${FOCUS_RING}`}
+                onClick={retryNow}
+                aria-label={t("statusBar.offlineRetryLabel")}
+              >
+                {t("statusBar.offlineRetry")}
+              </PressButton>
+            )}
+          </div>
         ) : isSyncing ? (
           <div
             data-testid="status-bar-syncing"
