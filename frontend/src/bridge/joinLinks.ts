@@ -4,7 +4,7 @@ import { invoke, subscribe } from "./invoke";
 import { hasTauri } from "./runtime";
 
 /** What a join link names, before joining (`parse_join_link`). */
-export interface JoinLinkInfo {
+interface JoinLinkInfo {
   /** The server's address, `https://host[:port]`. */
   url: string;
   /** The link carries a sign-up pass (an invite). */
