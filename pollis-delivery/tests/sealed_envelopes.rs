@@ -14,10 +14,7 @@ use pollis_delivery::messages::{
 use pollis_delivery::writes::WriteOutcome;
 
 mod common;
-
-/// `base64(SHA-256("fixture-capability"))`, and its preimage (#1135).
-const CAPABILITY_HASH: &str = "MB8lyVjsEQamFuSzLTRZBVKGFQQ8nXoBjHFF7kvNuAo=";
-const CAPABILITY_TOKEN: &str = "fixture-capability";
+use common::{FIXTURE_CAPABILITY_HASH as CAPABILITY_HASH, FIXTURE_CAPABILITY_TOKEN as CAPABILITY_TOKEN};
 
 const DM: &str = "dm-sealed";
 

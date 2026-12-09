@@ -8,11 +8,9 @@ use pollis_delivery::messages::{
 };
 use pollis_delivery::writes::WriteOutcome;
 
-/// A capability hash with known preimage (#1135): `base64(SHA-256("fixture-capability"))`.
-const FIXTURE_CAPABILITY_HASH: &str = "MB8lyVjsEQamFuSzLTRZBVKGFQQ8nXoBjHFF7kvNuAo=";
-const FIXTURE_CAPABILITY_TOKEN: &str = "fixture-capability";
 
 mod common;
+use common::{FIXTURE_CAPABILITY_HASH, FIXTURE_CAPABILITY_TOKEN};
 
 const POISON: &str = "9999-12-31T23:59:59.000000000+00:00";
 

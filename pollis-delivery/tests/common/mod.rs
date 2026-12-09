@@ -14,6 +14,13 @@ use std::ops::Deref;
 use std::sync::Arc;
 use tempfile::TempDir;
 
+/// A deletion-capability hash with a known preimage (#1135):
+/// `base64(SHA-256(FIXTURE_CAPABILITY_TOKEN))`, so a fixture can write an
+/// envelope that requires a capability and then present the token.
+pub const FIXTURE_CAPABILITY_HASH: &str = "MB8lyVjsEQamFuSzLTRZBVKGFQQ8nXoBjHFF7kvNuAo=";
+/// The preimage of [`FIXTURE_CAPABILITY_HASH`].
+pub const FIXTURE_CAPABILITY_TOKEN: &str = "fixture-capability";
+
 /// A libsql database in a temp directory removed on drop.
 pub struct TempDb {
     db: Arc<Db>,
