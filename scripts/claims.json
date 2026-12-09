@@ -22369,16 +22369,19 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "Catching a swapped key: safety numbers",
-        "quote": "Verification is per person, not per conversation, and is kept on each of your devices: once you verify someone on a device, it treats them as verified everywhere until their key changes."
+        "quote": "Verification is per person, not per conversation, and it follows you to all your devices: verify someone once, on any of them, and every device you are signed in on treats that person as verified until their key changes. Your devices share that decision end-to-end encrypted, the same way they sync what you have read, so our server stores it without being able to read who you verified."
       },
-      "claim": "Verification is stored per contact in each device's local contact_verification table.",
+      "claim": "Verification is stored per contact and synced between the account's devices as a blob sealed under a key derived from the account identity key; the DS stores ciphertext only (#2482).",
       "kind": "behaviour",
       "anchors": [
         "pollis-core/src/commands/safety.rs",
-        "pollis-core/src/db/local_schema.sql"
+        "pollis-core/src/commands/verification_sync.rs",
+        "pollis-core/src/db/local_schema.sql",
+        "pollis-schema/migrations/000065_verification_sync.sql"
       ],
       "evidence": [
-        "pollis-core/src/commands/safety.rs:247-270"
+        "pollis-core/src/commands/verification_sync.rs",
+        "src-tauri/tests/flows/verification_sync.rs"
       ],
       "status": "verified",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
