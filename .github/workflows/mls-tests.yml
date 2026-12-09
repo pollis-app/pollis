@@ -16,21 +16,25 @@
 # to be exempted with a job-level `paths-ignore`, but a path-filtered workflow
 # does not run AT ALL on an exempt PR — so a *required* status check would sit
 # pending forever and wedge every frontend-only PR. This workflow therefore
-# ALWAYS triggers and ALWAYS reports, in four jobs:
+# ALWAYS triggers and ALWAYS reports:
 #   1. `changes` — a seconds-cheap decision job (no checkout, no toolchain, no
 #      apt) that asks the PR's changed-file list whether any NON-exempt file was
 #      touched. Ignore-list, not allow-list: the exemptions are exactly the old
 #      `paths-ignore` (frontend/website/docs/markdown), so any Rust/workspace
 #      change still trips it. Non-PR triggers (push/dispatch) always say yes.
-#   2. `tests`   — the heavy native build+test job, gated on that decision. On
-#      an exempt PR it is simply skipped.
+#   2. The heavy Linux jobs, gated on that decision and skipped on an exempt
+#      PR: `tests` (pollis-core, pollis-sqlcipher), `ds-tests` (schema, wire
+#      contract, PQ vectors, the DS), `client-tests` (TUI, bot) and `clippy`.
+#      They used to be one job that ran everything in sequence (~35 min cold);
+#      they build different feature sets and profiles anyway, so in parallel
+#      the slowest of them sets the time (#2508).
 #   3. `macos-at-rest` — the local-database at-rest tests on `macos-latest`,
 #      gated on the same decision. macOS is the third desktop platform and the
 #      only one whose SQLCipher crypto provider is CommonCrypto, and nothing
 #      ran these tests there until #998.
-#   4. `gate`    — `needs: [tests, macos-at-rest]`, `if: always()`.
-#      Green when both heavy jobs passed OR were legitimately skipped as
-#      exempt; red when either failed, was cancelled, or the decision job
+#   4. `gate`    — needs every job above, `if: always()`.
+#      Green when every heavy job passed OR all were legitimately skipped as
+#      exempt; red when any failed, was cancelled, or the decision job
 #      itself failed (fail-closed). Because it always runs it always reports,
 #      so it — NOT the heavy jobs — is the check to mark required in branch
 #      protection.
@@ -200,7 +204,11 @@ jobs:
     # workflow's build-capture-helper job runs on 24.04). No AppImage is built
     # here, so the 22.04 glibc-floor concern doesn't apply.
     runs-on: ubuntu-24.04
-    # A cold build is ~28 min; nothing legitimate needs the default six hours.
+    # Nothing legitimate needs the default six hours. On `main` this job also
+    # builds the flows harness; with the DS, client and clippy work moved to
+    # their own jobs (#2508) a cold run of both fits well inside 50 min, which
+    # the old single job (~35 min cold + ~16 min flows build) did not: it hit the
+    # limit on `main`, was cancelled, and so never saved the cache PRs restore.
     timeout-minutes: 50
     env:
       # The flows test binary links the whole native stack (Tauri + libwebrtc +
@@ -272,6 +280,92 @@ jobs:
       # variable unset. That is the property #987 claims, and this job is where
       # it is exercised.
 
+      # openmls-level MLS state-machine tests (mls/tests.rs, reconcile, etc.).
+      #
+      # `--features test-harness` (#914): the feature exists so integration
+      # tests can reach constructors and overrides that are `#[cfg(any(test,
+      # feature = "test-harness"))]` — the in-memory MLS storage
+      # (`signal/mls_storage.rs`), the config overrides (`config.rs`), the R2
+      # stubs (`commands/r2.rs`) and the message test helpers. Without it those
+      # tests do not fail, they silently compile to nothing here while passing
+      # locally, which is the failure mode worth guarding against. The feature
+      # only ADDS test-only items; it changes no production behaviour, and the
+      # flows harness (mls-flows.yml) already runs with it.
+      #
+      # It used to be justified here by `RemoteDb::connect_local` and
+      # `tests/remote_with_retry.rs`. #987/#988 deleted `RemoteDb` and the
+      # client's database handle outright, so both are gone — the feature is
+      # still load-bearing for the reasons above.
+      #
+      # `import` compiles the shelved structure importer (#1180/#1179), which no
+      # shipped build enables, so it keeps building here.
+      - name: MLS unit tests (pollis-core)
+        if: ${{ !cancelled() }}
+        run: cargo test -p pollis-core --features test-harness,import
+
+      # The Windows crypto provider (#992), exercised on Linux. `pollis-sqlcipher`
+      # only SHIPS on Windows, but it compiles its SQLCipher amalgamation on
+      # every target precisely so this step exists: the known-answer vectors for
+      # AES-256-CBC / HMAC / PBKDF2, and a real encrypted database whose bytes
+      # are read back off the disk. A provider mistake therefore fails here in
+      # seconds instead of surviving until the Windows job runs.
+      - name: SQLCipher crypto provider (pollis-sqlcipher)
+        if: ${{ !cancelled() }}
+        run: cargo test -p pollis-sqlcipher
+
+      # The multi-client flows harness RUNS on demand in mls-flows.yml (#2022).
+      # It is still BUILT (not run) here on `main`, because this job is the only
+      # writer of the `tests` cache those jobs restore (`shared-key: tests`),
+      # and rust-cache saves only the dependencies a job actually compiled —
+      # without this step the cache would stop carrying the Tauri/test-harness
+      # half of the graph and every dispatched run would rebuild it cold. PR
+      # runs never save the cache, so they skip it.
+      - name: Build the flows harness (cache warm-up for mls-flows.yml)
+        if: ${{ github.ref == 'refs/heads/main' && !cancelled() }}
+        working-directory: src-tauri
+        run: cargo test --features test-harness --test flows --no-run
+
+  ds-tests:
+    # The Delivery Service side: remote schema, wire contract, PQ vectors and the
+    # DS itself. Its own job (#2508) so it builds in parallel with the client
+    # crates instead of before them.
+    needs: changes
+    if: ${{ needs.changes.outputs.run_tests == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # No debuginfo, as in the `tests` job.
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Setup as in the `tests` job; see the comments there.
+      - name: Free disk space (only if short)
+        run: bash scripts/ci-free-disk.sh
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
+        with:
+          # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
+          toolchain: 1.97.0
+          components: clippy
+
+      # Restores the `tests` job's cache when `main` has one (shared deps), never
+      # writes one: a cache per job would push the repo over GitHub's 10 GiB
+      # budget again (#759) and evict the caches other workflows rely on.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: tests
+          workspaces: |
+            .
+            src-tauri
+          add-rust-environment-hash-key: false
+          save-if: false
+
+      # apt packages, clang 21 and meson (see the action for the why of each).
+      - name: Native build dependencies
+        uses: ./.github/actions/native-build-deps
+
       # The remote schema itself (#924). Runs FIRST — it is seconds-cheap, it has
       # no system deps, and it is the definition every other job here stamps its
       # databases from. Its tests are the only automatic check that a migration
@@ -308,38 +402,46 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo test -p pollis-delivery
 
-      # openmls-level MLS state-machine tests (mls/tests.rs, reconcile, etc.).
-      #
-      # `--features test-harness` (#914): the feature exists so integration
-      # tests can reach constructors and overrides that are `#[cfg(any(test,
-      # feature = "test-harness"))]` — the in-memory MLS storage
-      # (`signal/mls_storage.rs`), the config overrides (`config.rs`), the R2
-      # stubs (`commands/r2.rs`) and the message test helpers. Without it those
-      # tests do not fail, they silently compile to nothing here while passing
-      # locally, which is the failure mode worth guarding against. The feature
-      # only ADDS test-only items; it changes no production behaviour, and the
-      # flows harness (mls-flows.yml) already runs with it.
-      #
-      # It used to be justified here by `RemoteDb::connect_local` and
-      # `tests/remote_with_retry.rs`. #987/#988 deleted `RemoteDb` and the
-      # client's database handle outright, so both are gone — the feature is
-      # still load-bearing for the reasons above.
-      #
-      # `import` compiles the shelved structure importer (#1180/#1179), which no
-      # shipped build enables, so it keeps building here.
-      - name: MLS unit tests (pollis-core)
-        if: ${{ !cancelled() }}
-        run: cargo test -p pollis-core --features test-harness,import
+  client-tests:
+    # The headless clients: TUI and bot. Both build pollis-core without `media`,
+    # a different feature set from the `tests` job, so they gain nothing from
+    # sharing its runner and run in parallel with it (#2508).
+    needs: changes
+    if: ${{ needs.changes.outputs.run_tests == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      # No debuginfo, as in the `tests` job.
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The Windows crypto provider (#992), exercised on Linux. `pollis-sqlcipher`
-      # only SHIPS on Windows, but it compiles its SQLCipher amalgamation on
-      # every target precisely so this step exists: the known-answer vectors for
-      # AES-256-CBC / HMAC / PBKDF2, and a real encrypted database whose bytes
-      # are read back off the disk. A provider mistake therefore fails here in
-      # seconds instead of surviving until the Windows job runs.
-      - name: SQLCipher crypto provider (pollis-sqlcipher)
-        if: ${{ !cancelled() }}
-        run: cargo test -p pollis-sqlcipher
+      # Setup as in the `tests` job; see the comments there.
+      - name: Free disk space (only if short)
+        run: bash scripts/ci-free-disk.sh
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
+        with:
+          # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
+          toolchain: 1.97.0
+          components: clippy
+
+      # Restores the `tests` job's cache when `main` has one (shared deps), never
+      # writes one: a cache per job would push the repo over GitHub's 10 GiB
+      # budget again (#759) and evict the caches other workflows rely on.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: tests
+          workspaces: |
+            .
+            src-tauri
+          add-rust-environment-hash-key: false
+          save-if: false
+
+      # apt packages, clang 21 and meson (see the action for the why of each).
+      - name: Native build dependencies
+        uses: ./.github/actions/native-build-deps
 
       # pollis-tui unit + smoke tests (the headless in-process-DS rig — no
       # webkit/ALSA). Nothing ran these before, so DS-spine changes could regress
@@ -355,17 +457,34 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo test -p pollis-bot
 
-      # The multi-client flows harness RUNS on demand in mls-flows.yml (#2022).
-      # It is still BUILT (not run) here on `main`, because this job is the only
-      # writer of the `tests` cache those jobs restore (`shared-key: tests`),
-      # and rust-cache saves only the dependencies a job actually compiled —
-      # without this step the cache would stop carrying the Tauri/test-harness
-      # half of the graph and every dispatched run would rebuild it cold. PR
-      # runs never save the cache, so they skip it.
-      - name: Build the flows harness (cache warm-up for mls-flows.yml)
-        if: ${{ github.ref == 'refs/heads/main' && !cancelled() }}
-        working-directory: src-tauri
-        run: cargo test --features test-harness --test flows --no-run
+  clippy:
+    # The lint gate in its own job (#2508). Clippy builds check metadata in the
+    # `dev` profile, which shares no artifacts with the `test` builds above, so
+    # running it after them on one runner only added its ~7 min to theirs.
+    needs: changes
+    if: ${{ needs.changes.outputs.run_tests == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # No debuginfo, as in the `tests` job.
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Setup as in the `tests` job; see the comments there.
+      - name: Free disk space (only if short)
+        run: bash scripts/ci-free-disk.sh
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # 1.97.0
+        with:
+          # Explicit, so the toolchain does not depend on which branch the pinned SHA is (#1353).
+          toolchain: 1.97.0
+          components: clippy
+
+      # apt packages, clang 21 and meson (see the action for the why of each).
+      - name: Native build dependencies
+        uses: ./.github/actions/native-build-deps
 
       # The Rust lint gate (#912). Until now `cargo clippy` was not even
       # installed for the pinned toolchain, so thousands of lines merged without
@@ -373,13 +492,8 @@ jobs:
       # duplication drifting into divergence, which is exactly what these lints
       # catch. `rust-toolchain.toml` now lists the component, so nothing has to
       # install it here.
-      #
-      # It lives in THIS job rather than its own: the toolchain, the ~10 apt
-      # packages pollis-core/src-tauri need, and the warm cargo cache are already
-      # here, and a separate job would duplicate all three plus a cache entry
-      # (the repo has been over GitHub's 10 GiB budget before — #759). Placed
-      # last so the merge-blocking test signal lands first; `-D warnings` makes a
-      # new lint fail the job, which the `gate` check below already reports.
+      # `-D warnings` makes a new lint fail the job, which the `gate` check
+      # below reports.
       - name: Rust lints (clippy)
         if: ${{ !cancelled() }}
         # The two import features lint the shelved importer (#1180/#1179), which no
@@ -513,7 +627,7 @@ jobs:
   # Fail-closed: the only way to green is a genuine pass or a genuine exemption.
   # The flows harness is not in it: it is on demand in mls-flows.yml (#2022).
   gate:
-    needs: [changes, tests, macos-at-rest]
+    needs: [changes, tests, ds-tests, client-tests, clippy, macos-at-rest]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -521,42 +635,54 @@ jobs:
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           RUN_TESTS: ${{ needs.changes.outputs.run_tests }}
-          TESTS_RESULT: ${{ needs.tests.result }}
-          MACOS_RESULT: ${{ needs.macos-at-rest.result }}
+          HEAVY: >-
+            tests=${{ needs.tests.result }}
+            ds-tests=${{ needs.ds-tests.result }}
+            client-tests=${{ needs.client-tests.result }}
+            clippy=${{ needs.clippy.result }}
+            macos-at-rest=${{ needs.macos-at-rest.result }}
         run: |
-          echo "changes=$CHANGES_RESULT run_tests=$RUN_TESTS tests=$TESTS_RESULT macos=$MACOS_RESULT"
+          echo "changes=$CHANGES_RESULT run_tests=$RUN_TESTS $HEAVY"
           # The decision must have completed cleanly; if it failed or was
           # cancelled we cannot trust the exemption verdict, so fail closed.
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "::error::Decision job did not succeed ($CHANGES_RESULT) — failing closed."
             exit 1
           fi
-          if [ "$RUN_TESTS" = "true" ]; then
-            # A Rust/workspace change: BOTH heavy jobs MUST have run and passed.
+          all_success=true
+          all_skipped=true
+          for pair in $HEAVY; do
+            job="${pair%%=*}"
+            result="${pair#*=}"
+            if [ "$result" != "success" ]; then
+              all_success=false
+            fi
+            if [ "$result" != "skipped" ]; then
+              all_skipped=false
+            fi
+            # A Rust/workspace change: EVERY heavy job MUST have run and passed.
             # Anything else (failure / cancelled / skipped) is a hard fail — this
             # is the one outcome we must never let go green.
-            if [ "$TESTS_RESULT" != "success" ]; then
-              echo "::error::Heavy MLS tests were required but their result was '$TESTS_RESULT' — failing."
+            if [ "$RUN_TESTS" = "true" ] && [ "$result" != "success" ]; then
+              echo "::error::$job was required but its result was '$result' — failing."
               exit 1
             fi
-            if [ "$MACOS_RESULT" != "success" ]; then
-              echo "::error::macOS at-rest tests were required but their result was '$MACOS_RESULT' — failing."
-              exit 1
-            fi
-            echo "Heavy MLS tests and macOS at-rest tests passed."
+          done
+          if [ "$RUN_TESTS" = "true" ]; then
+            echo "Every heavy job passed."
             exit 0
           fi
           # Exempt PR (frontend/website/docs/markdown only): the heavy jobs were
           # legitimately not run.
-          if [ "$TESTS_RESULT" = "skipped" ] && [ "$MACOS_RESULT" = "skipped" ]; then
+          if [ "$all_skipped" = "true" ]; then
             echo "Exempt PR — no Rust/workspace change, heavy jobs correctly skipped."
             exit 0
           fi
           # Defensive: exemption said skip but the jobs somehow ran — honour
           # their actual results rather than assuming.
-          if [ "$TESTS_RESULT" = "success" ] && [ "$MACOS_RESULT" = "success" ]; then
+          if [ "$all_success" = "true" ]; then
             echo "Heavy jobs ran and passed."
             exit 0
           fi
-          echo "::error::Unexpected state (run_tests=$RUN_TESTS tests=$TESTS_RESULT macos=$MACOS_RESULT) — failing closed."
+          echo "::error::Unexpected state (run_tests=$RUN_TESTS $HEAVY) — failing closed."
           exit 1
