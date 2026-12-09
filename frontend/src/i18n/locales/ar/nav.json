@@ -13,8 +13,6 @@
     "softwareUpdate": "تحديث البرنامج",
     "expandGroup": "توسيع {{name}}",
     "collapseGroup": "طي {{name}}",
-    "keyChanged": "تغيّر مفتاح الهوية — أعد التحقق",
-    "verified": "جهة اتصال موثَّقة",
     "dmAvatarAlt": "الصورة الرمزية لـ {{name}}",
     "close": "إغلاق الشريط الجانبي ({{shortcut}})",
     "resize": "تغيير عرض الشريط الجانبي (اسحب؛ نقر مزدوج لإعادة الضبط)",

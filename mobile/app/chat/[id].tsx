@@ -76,7 +76,7 @@ import {
   useIsDmRequest,
   useLinkPreviewsEnabled,
   useKeyChangeNotices,
-  usePeerVerifications,
+  usePeerVerificationMap,
   type KeyChangeNotice,
   flattenPages,
   markConversationRead,
@@ -259,24 +259,11 @@ function TextChat(props: ChatViewProps = {}) {
   );
   const dmPeerIds = useMemo(() => dmPeers.map((p) => p.user_id), [dmPeers]);
   const { data: keyChangeNotices } = useKeyChangeNotices(dmPeerIds);
-  const { data: peerVerifications } = usePeerVerifications();
+  // The same flags as the lists' shields; a re-pin's notice re-reads them (#1605, #2481).
+  const verificationByPeer = usePeerVerificationMap();
   const queryClient = useQueryClient();
-  // A new notice means a key was just re-pinned and `verified` cleared: refresh the badge.
-  const newestNoticeId = keyChangeNotices?.length
-    ? keyChangeNotices[keyChangeNotices.length - 1].id
-    : null;
-  useEffect(() => {
-    if (newestNoticeId === null) {
-      return;
-    }
-    queryClient.invalidateQueries({ queryKey: ["safety", "list"] });
-  }, [newestNoticeId, queryClient]);
   const onePeer = dmPeers.length === 1 ? dmPeers[0] : null;
-  const peerVerified =
-    !!onePeer &&
-    (peerVerifications ?? []).some(
-      (v) => v.peer_user_id === onePeer.user_id && v.verified,
-    );
+  const peerVerified = !!onePeer && !!verificationByPeer.get(onePeer.user_id)?.verified;
   const peerCount = Math.max(dmPeers.length, 1);
   // A one-to-one DM: the read-up-to rail instead (#2140). Never placed while receipts are off
   // (#892); then the receipts query is empty too.

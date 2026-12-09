@@ -13,8 +13,6 @@
     "softwareUpdate": "소프트웨어 업데이트",
     "expandGroup": "{{name}} 펼치기",
     "collapseGroup": "{{name}} 접기",
-    "keyChanged": "신원 키 변경됨 — 다시 인증하세요",
-    "verified": "인증된 연락처",
     "dmAvatarAlt": "{{name}} 아바타",
     "close": "사이드바 닫기 ({{shortcut}})",
     "resize": "사이드바 크기 조절 (드래그, 더블 클릭하면 초기화)",

@@ -117,8 +117,6 @@
     },
     "adminToggle": "admin",
     "kick": "Kick",
-    "verified": "Verified contact",
-    "keyChanged": "Identity key changed — re-verify",
     "invited": {
       "heading": "Invited",
       "by": "invited by {{name}} · {{date}}",

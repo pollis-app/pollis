@@ -686,13 +686,19 @@ with nothing unread (`6-resume.yaml`).
 **A peer's safety number changes (automated, #1605):** `mobile/scripts/maestro-key-change.sh <device>`
 — `pollis-tui`'s `key_change_peer` example, run as two devices of one account.
 `first` signs up, accepts the device's DM and sends a message; the device
-verifies its safety number and the DM header shows `icon-dm-verified`, with no
-key-change line (`two-client/key-change/1-verify.yaml`). `reset` then signs in
+verifies its safety number and the DM header shows `icon-dm-verified`, the DM's
+member list `icon-member-verified-<peer>` and the Direct row
+`icon-dm-verified-<dm>` (#2481), with no key-change line
+(`two-client/key-change/1-verify.yaml`). `reset` then signs in
 to the same account on a new device and recovers it with a NEW account key
 (same user id) and opens a new DM. Accepting and opening it must show ONE
 `row-key-change-<id>` ("Your safety number with @peer changed. Verify it"),
 no verified shield, and the line opens `dm/safety` reading "Mark verified";
-after a cold start the line is still there, once (`2-changed.yaml`). The
+the re-pinned peer then wears no shield in the member list or the Direct list,
+neither the check nor `icon-*-key-changed-*` (which shows only while the
+server's key differs from the pin, so it is recorded on launch, not asserted;
+desktop's Playwright `e2e/peer-shield.spec.ts` asserts it with a mocked stale
+pin); after a cold start the line is still there, once (`2-changed.yaml`). The
 headless path (Notification Service Extension / FCM) writes the same row
 through the same trigger; `simctl push` cannot start an extension, so that path
 is pinned by the flows test `rich_push::a_key_change_seen_headless_shows_once_in_the_app`.

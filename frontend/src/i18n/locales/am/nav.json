@@ -13,8 +13,6 @@
     "softwareUpdate": "የሶፍትዌር ዝማኔ",
     "expandGroup": "{{name}}ን ዘርጋ",
     "collapseGroup": "{{name}}ን ሰብስብ",
-    "keyChanged": "የማንነት ቁልፉ ተቀይሯል — እንደገና ያረጋግጡ",
-    "verified": "የተረጋገጠ እውቂያ",
     "dmAvatarAlt": "የ{{name}} አምሳያ",
     "close": "የጎን አሞሌውን ዝጋ ({{shortcut}})",
     "resize": "የጎን አሞሌውን መጠን ቀይር (ይጎትቱ፤ ዳግም ለማስጀመር ሁለቴ ጠቅ ያድርጉ)",

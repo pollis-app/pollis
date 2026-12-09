@@ -124,6 +124,8 @@ mobile/lib/emoji*                              custom-emoji
 mobile/app/(tabs)/direct.tsx                   dms empty-states ipad-two-pane offline-reading
 mobile/components/direct/*                     dms dm-safety empty-states
 mobile/app/dm/*                                dms dm-safety
+mobile/components/PeerShield.tsx               dms dm-safety groups
+mobile/lib/peerShield.ts                       dms dm-safety groups
 mobile/app/user/*                              report
 mobile/components/AccountKeyAuditLine.tsx      report
 mobile/lib/accountKeyAuditStatus.ts            report

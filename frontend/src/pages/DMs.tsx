@@ -1,7 +1,8 @@
 import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
-import { Inbox, Ban, Plus, ShieldCheck, ShieldAlert } from "lucide-react";
+import { Inbox, Ban, Plus } from "lucide-react";
+import { PeerShield } from "../components/ui/PeerShield";
 import type { TerminalMenuItem } from "../components/ui/TerminalMenu";
 import { BackMenu } from "../components/ui/BackMenu";
 import { appStore } from "../stores/appStore";
@@ -67,21 +68,10 @@ export const DMsPage: React.FC = observer(() => {
     items = items.concat(
       conversations.map((c) => {
         const verification = c.user2_id ? verificationByPeer.get(c.user2_id) : undefined;
-        const trailingIndicator = verification?.key_changed ? (
-          <ShieldAlert
-            size={14}
-            aria-label={t("list.keyChanged")}
-            data-testid={`dm-verification-changed-${c.id}`}
-            style={{ color: "#f0b429" }}
-          />
-        ) : verification?.verified ? (
-          <ShieldCheck
-            size={14}
-            aria-label={t("list.verified")}
-            data-testid={`dm-verification-verified-${c.id}`}
-            className="text-accent"
-          />
-        ) : undefined;
+        const trailingIndicator =
+          verification?.key_changed || verification?.verified ? (
+            <PeerShield state={verification} testIdPrefix="dm-verification" id={c.id} />
+          ) : undefined;
         return {
           id: c.id,
           label: c.user2_identifier,

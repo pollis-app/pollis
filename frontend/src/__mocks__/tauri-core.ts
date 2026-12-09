@@ -1823,10 +1823,10 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     }
 
     case 'list_peer_verifications':
-      return [...verifiedPeers].map((id) => ({
+      return [...new Set([...verifiedPeers, ...keyChangedPeers])].map((id) => ({
         peer_user_id: id,
-        verified: true,
-        key_changed: false,
+        verified: verifiedPeers.has(id),
+        key_changed: keyChangedPeers.has(id),
       }));
 
     case 'list_key_change_notices': {
@@ -2961,7 +2961,11 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       );
       return {
         safety_number: blocks.join(' '),
-        status: verifiedPeers.has(peerUserId) ? 'verified' : 'unverified',
+        status: keyChangedPeers.has(peerUserId)
+          ? 'changed'
+          : verifiedPeers.has(peerUserId)
+            ? 'verified'
+            : 'unverified',
         peer_identity_version: 1,
         qr_payload: `pollis-key:v1:mock:${peerUserId}`,
       };
@@ -2974,6 +2978,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       } else {
         verifiedPeers.delete(peerUserId);
       }
+      keyChangedPeers.delete(peerUserId);
       return null;
     }
 
@@ -3910,6 +3915,8 @@ function mockWirePreview(draft: unknown): Record<string, unknown> | null {
 let linkPreviewsEnabled = true;
 
 const verifiedPeers = new Set<string>((preload.verifiedPeers as string[] | undefined) ?? []);
+// Peers whose server key moved past the local pin (`key_changed`, #2481); verifying re-pins.
+const keyChangedPeers = new Set<string>((preload.keyChangedPeers as string[] | undefined) ?? []);
 
 function updaterMode(): 'none' | 'succeed' | 'fail' {
   return (window as unknown as { __POLLIS_UPDATER__?: 'none' | 'succeed' | 'fail' }).__POLLIS_UPDATER__ ?? 'none';

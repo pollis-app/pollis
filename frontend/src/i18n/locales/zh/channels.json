@@ -115,8 +115,6 @@
     },
     "adminToggle": "管理员",
     "kick": "移除",
-    "verified": "已验证的联系人",
-    "keyChanged": "身份密钥已更改 — 请重新验证",
     "invited": {
       "heading": "已邀请",
       "by": "由 {{name}} 邀请 · {{date}}",

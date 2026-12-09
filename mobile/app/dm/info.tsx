@@ -17,7 +17,9 @@ import { ExportArchive } from "../../components/ExportArchive";
 import { SafetyNumberRows } from "../../components/direct/SafetyNumberRows";
 import { Icon } from "../../components/icons";
 import { semantic, space, layout } from "../../theme/tokens";
-import { useDMChannel, useLeaveDM } from "../../hooks/queries";
+import { useDMChannel, useLeaveDM, usePeerVerificationMap } from "../../hooks/queries";
+import { PeerShield, peerShieldLabel } from "../../components/PeerShield";
+import { joinList } from "../../i18n/list";
 import { appStore } from "../../stores/appStore";
 import { observer } from "mobx-react-lite";
 import { haptic } from "../../lib/haptics";
@@ -36,6 +38,7 @@ function DMInfo() {
   const channel = useDMChannel(channelId);
 
   const leave = useLeaveDM();
+  const verificationByPeer = usePeerVerificationMap();
 
   const onLeave = () => {
     if (!confirmLeave) {
@@ -78,6 +81,9 @@ function DMInfo() {
               {members.map((m) => {
                 const isMe = m.user_id === currentUser?.id;
                 const handle = m.username ?? m.user_id.slice(0, 8);
+                const name = isMe ? t("conversationInfo.memberSelf", { handle }) : `@${handle}`;
+                // Key changed / verified (#2481); never on yourself.
+                const verification = isMe ? undefined : verificationByPeer.get(m.user_id);
                 return (
                   <ListRow
                     key={m.user_id}
@@ -93,11 +99,9 @@ function DMInfo() {
                         on="raised"
                       />
                     }
-                    name={
-                      isMe
-                        ? t("conversationInfo.memberSelf", { handle })
-                        : `@${handle}`
-                    }
+                    name={name}
+                    end={<PeerShield flags={verification} testIDPrefix="icon-member" id={m.user_id} />}
+                    accessibilityLabel={joinList(name, peerShieldLabel(verification, t))}
                     onPress={
                       isMe
                         ? undefined

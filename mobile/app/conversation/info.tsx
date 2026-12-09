@@ -25,8 +25,10 @@ import {
   useMessages,
   flattenPages,
   sortMembersByRole,
+  usePeerVerificationMap,
   type ConversationKind,
 } from "../../hooks/queries";
+import { PeerShield, peerShieldLabel } from "../../components/PeerShield";
 import { MediaImage } from "../../components/Media";
 import { useOpenMediaViewer } from "../../hooks/useOpenMediaViewer";
 import { appStore } from "../../stores/appStore";
@@ -60,6 +62,7 @@ function ConversationInfo() {
 
   const { data: groupMembers = [] } = useGroupMembers(groupId);
   const dmChannel = useDMChannel(kind === "dm" ? conversationId : null);
+  const verificationByPeer = usePeerVerificationMap();
 
   // Role then alphabetical (no presence source on mobile).
   const roster = useMemo(() => {
@@ -146,6 +149,8 @@ function ConversationInfo() {
                   : m.role === "admin"
                     ? t("conversationInfo.roleAdmin")
                     : undefined;
+              // Key changed / verified (#2481), as desktop's member lists; never on yourself.
+              const verification = isMe ? undefined : verificationByPeer.get(m.userId);
               return (
                 <ListRow
                   key={m.userId}
@@ -176,8 +181,9 @@ function ConversationInfo() {
                     </Text>
                   }
                   sub={roleLabel}
+                  end={<PeerShield flags={verification} testIDPrefix="icon-member" id={m.userId} />}
                   accessibilityLabel={
-                    joinList(memberName, roleLabel)
+                    joinList(memberName, peerShieldLabel(verification, t), roleLabel)
                   }
                   chevron={!isMe}
                   onPress={

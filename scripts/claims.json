@@ -10781,7 +10781,7 @@
       "doc": "docs/security-explained.md",
       "locator": {
         "heading": "(single body, no headings)",
-        "quote": "If the key later changes, a warning shield appears next to that person in your direct messages and member lists on a computer"
+        "quote": "If the key later changes, a warning shield appears next to that person in your direct messages and member lists, along with a notice in the chat, on every device"
       },
       "claim": "Peer account keys are TOFU-pinned locally and a key change is flagged.",
       "kind": "security",
@@ -11429,7 +11429,7 @@
       "doc": "docs/security-simple.md",
       "locator": {
         "heading": "(single body, no headings)",
-        "quote": "On a computer, a warning shield appears next to their name in your direct messages and member lists, and on every device a notice appears in the chat"
+        "quote": "On every device, a warning shield appears next to their name in your direct messages and member lists, and a notice appears in the chat"
       },
       "claim": "A peer key change is flagged; verification is per person.",
       "kind": "security",
@@ -17852,15 +17852,18 @@
       "doc": "website/security.html",
       "locator": {
         "heading": "How Pollis Keeps Your Conversations Private",
-        "quote": "the desktop app shows a warning shield next to that person in your direct messages and member lists, and both the desktop and mobile apps put a notice in your chat with them."
+        "quote": "the desktop and mobile apps show a warning shield next to that person in your direct messages and member lists and put a notice in your chat with them."
       },
-      "claim": "the desktop app shows a red shield wherever that person appears, and both the desktop and mobile apps put a notice in your chat with them.",
+      "claim": "the desktop and mobile apps show a warning shield next to that person in the DM list and member lists, and put a notice in your chat with them.",
       "kind": "behaviour",
       "anchors": [
         "frontend/src/pages/Members.tsx",
         "frontend/src/pages/DMs.tsx",
         "frontend/src/components/Layout/Sidebar.tsx",
         "mobile/app/chat/[id].tsx",
+        "mobile/app/(tabs)/direct.tsx",
+        "mobile/app/group/members.tsx",
+        "mobile/components/PeerShield.tsx",
         "pollis-core/src/commands/safety.rs"
       ],
       "evidence": [

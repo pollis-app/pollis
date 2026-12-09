@@ -9,7 +9,8 @@ tags:
 # ONE "Your safety number with @peer changed. Verify it" line, the header must
 # lose its verified shield (verified = 0), and the line must open "You & @peer"
 # reading "Mark verified". The line is durable: after another cold start it is
-# still there, once.
+# still there, once. Once re-pinned, the peer's row in the member list and in
+# the Direct list carries no shield either (#2481), exactly as on desktop.
 
 - stopApp
 - launchApp
@@ -25,13 +26,17 @@ tags:
     visible:
       id: "row-dm-${MAESTRO_DM}"
     timeout: 30000
+# The list as the cold start drew it: until the landing catch-up re-pins the key, the row may
+# still wear the key-changed alert (#2481); a race, so recorded, not asserted.
+- takeScreenshot: key-change-02-list-on-launch
 - tapOn:
     id: "row-dm-${MAESTRO_DM}"
 
 - extendedWaitUntil:
     visible:
       id: "row-key-change-.*"
-      text: "Your safety number with @${MAESTRO_PEER_HANDLE} changed\\. Verify it.*"
+      # The row speaks its parts through joinList since #2324: "changed., Verify it, <time>".
+      text: "Your safety number with @${MAESTRO_PEER_HANDLE} changed\\.,? Verify it.*"
     timeout: 60000
 - assertNotVisible:
     id: "row-key-change-.*"
@@ -59,6 +64,42 @@ tags:
 - takeScreenshot: key-change-03-safety
 - tapOn:
     id: "btn-back"
+
+# #2481: the shields in the member list and the Direct list follow the same flags as
+# desktop's. The ingest re-pinned the new key and cleared `verified`, so the peer wears no
+# shield in either list now: no check, and no key-changed alert (that one shows only while
+# the server's key differs from the pin, i.e. until this device re-pins).
+- tapOn:
+    id: "btn-chat-menu"
+- extendedWaitUntil:
+    visible:
+      id: "screen-dm-info"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "row-member-.*"
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible:
+      id: "icon-member-verified-.*"
+    timeout: 15000
+- assertNotVisible:
+    id: "icon-member-key-changed-.*"
+- takeScreenshot: key-change-03b-members-cleared
+- tapOn:
+    id: "btn-back"
+- runFlow: ../../subflows/back-on-phone.yaml
+- extendedWaitUntil:
+    visible:
+      id: "row-dm-${MAESTRO_DM}"
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible:
+      id: "icon-dm-verified-${MAESTRO_DM}"
+    timeout: 15000
+- assertNotVisible:
+    id: "icon-dm-key-changed-${MAESTRO_DM}"
+- takeScreenshot: key-change-03c-list-cleared
 
 # Durable: a cold start re-reads it from the local DB, still exactly once.
 - stopApp

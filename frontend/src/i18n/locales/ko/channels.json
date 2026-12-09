@@ -115,8 +115,6 @@
     },
     "adminToggle": "관리자",
     "kick": "내보내기",
-    "verified": "인증된 연락처",
-    "keyChanged": "신원 키가 변경됨 — 다시 인증하세요",
     "invited": {
       "heading": "초대됨",
       "by": "{{name}} 님이 초대함 · {{date}}",

@@ -60,6 +60,14 @@ tags:
     timeout: 15000
 - tapOn:
     id: "btn-back"
+# #2481: the DM's member list now carries the verified shield on the peer, never on us.
+- extendedWaitUntil:
+    visible:
+      id: "icon-member-verified-.*"
+    timeout: 15000
+- assertNotVisible:
+    id: "icon-member-key-changed-.*"
+- takeScreenshot: key-change-01-members-verified
 - tapOn:
     id: "btn-back"
 - extendedWaitUntil:
@@ -69,3 +77,13 @@ tags:
 - assertNotVisible:
     id: "row-key-change-.*"
 - takeScreenshot: key-change-01-verified
+
+# #2481: and so does the peer's row in the Direct list.
+- runFlow: ../../subflows/back-on-phone.yaml
+- extendedWaitUntil:
+    visible:
+      id: "icon-dm-verified-.*"
+    timeout: 15000
+- assertNotVisible:
+    id: "icon-dm-key-changed-.*"
+- takeScreenshot: key-change-01-list-verified

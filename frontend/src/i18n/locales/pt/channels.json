@@ -117,8 +117,6 @@
     },
     "adminToggle": "administrador",
     "kick": "Expulsar",
-    "verified": "Contacto verificado",
-    "keyChanged": "A chave de identidade mudou — verifique novamente",
     "invited": {
       "heading": "Convidados",
       "by": "convidado por {{name}} · {{date}}",

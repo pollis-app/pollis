@@ -9,6 +9,7 @@ import { useGroupAliases } from "../../../hooks/queries/useGroupAliases";
 import { aliasAvatar, aliasName } from "../../../utils/groupAlias";
 import { isBotUser } from "../../../utils/bots";
 import { useMessages, useDMConversations } from "../../../hooks/queries/useMessages";
+import { usePeerVerificationMap } from "../../../hooks/queries/useUserProfile";
 import { MemberRow } from "./MemberRow";
 import { MediaGrid } from "./MediaGrid";
 import { useRightPanel } from "./useRightPanel";
@@ -53,6 +54,8 @@ export const MembersPanel: React.FC<MembersPanelProps> = observer(
     const currentUser = appStore.currentUser;
     // React Query, not `appStore.dmConversations` (never written, #906).
     const { data: dmConversations = [] } = useDMConversations();
+    // The same flags as the DM list and Members (#2481), so the shields agree.
+    const verificationByPeer = usePeerVerificationMap();
     // Only a DM lists everyone; a group and the default list who is online.
     const listsEveryone = Boolean(conversationId);
     // Media needs a message log: a channel or a DM.
@@ -194,6 +197,9 @@ export const MembersPanel: React.FC<MembersPanelProps> = observer(
                 isBot={person.isBot}
                 groupName={groupName}
                 groupId={conversationId ? undefined : groupId ?? undefined}
+                verification={
+                  person.userId === currentUser?.id ? undefined : verificationByPeer.get(person.userId)
+                }
               />
             ))
           )}
