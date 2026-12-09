@@ -22377,7 +22377,7 @@
         "pollis-core/src/commands/safety.rs",
         "pollis-core/src/commands/verification_sync.rs",
         "pollis-core/src/db/local_schema.sql",
-        "pollis-schema/migrations/000065_verification_sync.sql"
+        "pollis-schema/migrations/000066_verification_sync.sql"
       ],
       "evidence": [
         "pollis-core/src/commands/verification_sync.rs",

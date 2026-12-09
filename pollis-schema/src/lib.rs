@@ -382,7 +382,7 @@ pub const POST_BASELINE_MIGRATIONS: &[(u32, &str, &str)] = &[
     (
         66,
         "verification_sync",
-        include_str!("../migrations/000065_verification_sync.sql"),
+        include_str!("../migrations/000066_verification_sync.sql"),
     ),
 ];
 

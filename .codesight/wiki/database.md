@@ -799,7 +799,7 @@ check). Last-writer-wins is safe because the merge is a client-side `max()` over
 per-conversation positions that only move forward. What the server still learns:
 that the blob changed, its size bucket, and when.
 
-### verification_sync _(migration 000065, #2482)_
+### verification_sync _(migration 000066, #2482)_
 - `user_id` TEXT PK
 - `nonce` BLOB NOT NULL _(12-byte AES-256-GCM nonce, fresh per push)_
 - `blob` BLOB NOT NULL _(AES-256-GCM ciphertext + tag over the padded record JSON)_
