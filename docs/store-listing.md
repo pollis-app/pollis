@@ -352,8 +352,8 @@ are unchanged, and the fixed code signs in no other address (`pollis-delivery/sr
 `doppler secrets get APP_REVIEW_LOGIN -p pollis -c prd_prod --plain` — never commit it.
 
 A new device on an account that already has an identity must enroll (sibling approval or
-recovery key). Apple and Google review on different devices, and a re-review may be on yet
-another, so the review notes carry the account's **recovery key** too. Generate it once by
+Secret Key). Apple and Google review on different devices, and a re-review may be on yet
+another, so the review notes carry the account's **Secret Key** too. Generate it once by
 signing in on a device you own, keeping the emergency kit, and leave that account free of any
 real data.
 
@@ -361,8 +361,8 @@ real data.
 
 > Sign-in: tap "Continue", enter `[review email]`, then enter the code `[code]`. No email is
 > sent to that address; the code is fixed for review.
-> If the app asks to approve this new device, choose "Use recovery key" and enter
-> `[recovery key]`.
+> If the app asks to approve this new device, choose "Use my Secret Key instead" and enter
+> `[Secret Key]`.
 > Pollis is end-to-end encrypted messaging. To try it: create a group, open its channel, and
 > send a message; or open Account → Security to see devices and account deletion, or a direct message's info → "You & <name>" for its safety number.
 > To report or block: long-press any message from another person → Report, or open a person's
@@ -385,7 +385,7 @@ reused on every submission.
 
 **1. Screen recording** (physical iPhone, latest iOS, starting from launch). Record from a
 TestFlight build, in this order: launch → Sign in (email + code; the terms line is visible) →
-PIN → recovery key screen → create a group (optionally with #General) → send a message → a
+PIN → Secret Key screen → create a group (optionally with #General) → send a message → a
 second account's message: long-press → Report → pick a reason → Report and block → their
 profile shows Unblock → Account → Security → Delete account (show the confirm screen; cancel or
 complete on a throwaway account). There is no paid content.
@@ -398,7 +398,7 @@ the device and our servers store only ciphertext. The value: team-style chat wit
 of Signal, open source, with no ads, tracking or data sale.
 
 **3. Setup and main features.** Sign in with the review account below (email + fixed code; no
-email is sent). If asked to approve a new device, choose "Use recovery key" and enter the key
+email is sent). If asked to approve a new device, choose "Use my Secret Key instead" and enter the key
 in the notes. Then: Groups → Create Group → open a channel → send a message; DMs → New
 message; Account → search, Preferences / Security (devices, export, account
 deletion); a DM's info → "You & <name>" (safety numbers). Report: long-press another person's message → Report, or their profile → Report;

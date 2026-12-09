@@ -140,7 +140,6 @@
       "read_messages_around",
       "rebuild_search_index",
       "report_user_activity",
-      "reset_identity_and_recover",
       "self_audit_account_key",
       "set_auto_lock_timeout",
       "set_overlay_mode",

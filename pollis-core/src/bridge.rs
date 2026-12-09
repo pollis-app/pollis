@@ -747,6 +747,11 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             device_enrollment::recover_with_secret_key(&state()?, user_id, secret_key).await?;
             ok(())
         }
+        "reset_identity_and_recover" => {
+            let user_id: String = arg(&args, "userId")?;
+            let confirm_email: String = arg(&args, "confirmEmail")?;
+            ok(device_enrollment::reset_identity_and_recover(&state()?, user_id, confirm_email).await?)
+        }
         "list_pending_enrollment_requests" => {
             let user_id: String = arg(&args, "userId")?;
             ok(device_enrollment::list_pending_enrollment_requests(&state()?, user_id).await?)

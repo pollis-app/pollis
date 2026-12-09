@@ -59,7 +59,7 @@ delete/remove/revoke), the record id is appended to keep the selector unique
 | `(auth)/initializing` | `screen-auth-initializing` | `btn-continue` |
 | _any `<Button loading>`_ | | `<testID>-busy` — the spinner inside a submit button while its call is in flight (e.g. `btn-submit-otp-busy`) |
 | `(auth)/emergency-kit` | `screen-auth-emergency-kit` | `btn-copy-recovery-key`, `btn-share-recovery-key`, `toggle-recovery-ack`, `btn-continue` |
-| `(auth)/enrollment` | `screen-auth-enrollment` | `btn-enroll-approve-device`, `linked-awaiting-approval` (QR-linked device waiting), `btn-enroll-recovery`, `input-recovery-key`, `btn-submit-recovery`, `btn-enroll-back`, `btn-enroll-cancel` |
+| `(auth)/enrollment` | `screen-auth-enrollment` | `btn-enroll-approve-device`, `linked-awaiting-approval` (QR-linked device waiting), `btn-enroll-recovery`, `input-recovery-key`, `btn-submit-recovery`, `btn-enroll-back`, `btn-enroll-want-reset` (lost Secret Key → reset, #2466), reset step: `toggle-reset-ack`, `input-reset-email`, `btn-confirm-reset` (off until both), `btn-reset-back`, `btn-enroll-cancel` |
 
 ### Tabs
 

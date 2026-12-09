@@ -6,11 +6,10 @@
       "title": "Ingia"
     },
     "emergencyKit": {
-      "ackLabel": "Nimehifadhi ufunguo wa urejeshaji",
-      "ackText": "Nimehifadhi ufunguo wa urejeshaji wangu mahali salama.",
+      "ackLabel": "Nimehifadhi Ufunguo wa Siri wangu",
+      "ackText": "Nimehifadhi Ufunguo wa Siri wangu mahali salama.",
       "copyFailed": "Imeshindwa kunakili",
       "intro": "Ukipoteza kifaa hiki, ufunguo huu ndio utakaokuwezesha kuingia kwenye kifaa kipya. Hatuwezi kukurejeshea, kwa hivyo uandike au uuhifadhi kwenye kidhibiti cha manenosiri.",
-      "title": "Hifadhi ufunguo wa urejeshaji wako",
       "warning": "Yeyote mwenye ufunguo huu anaweza kuingia kama wewe."
     },
     "enrollment": {
@@ -21,12 +20,8 @@
       "pollingIntro": "Kwenye kifaa ambacho tayari umeingia nacho, fungua Mimi → Usalama na uidhinishe ombi kwa msimbo ulio hapa chini.",
       "pollingTitle": "Idhinisha kwenye kifaa chako kingine",
       "recover": "Rejesha",
-      "recoveryIntro": "Bandika ufunguo wa urejeshaji uliouhifadhi ulipojisajili mara ya kwanza. Unaonekana kama mfuatano mrefu wa herufi na nambari.",
-      "recoveryKeyLabel": "Ufunguo wa urejeshaji",
-      "recoveryTitle": "Weka ufunguo wa urejeshaji",
       "rejected": "Kifaa hicho kingine kimekataa ombi hili.",
       "starting": "Inaanzisha…",
-      "useRecoveryKey": "Tumia ufunguo wa urejeshaji",
       "verificationCode": "Msimbo wa uthibitisho",
       "waitFailed": "Imeshindwa kuangalia idhini. Angalia muunganisho wako, kisha ujaribu tena.",
       "waiting": "Inasubiri idhini…"

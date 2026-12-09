@@ -45,7 +45,7 @@ function EmergencyKit() {
   // VERIFIED copy (#897): a false or rejected write shows as failure. Never read back (iOS paste banner).
   const onCopy = () => copy(pendingSecretKey);
 
-  // Passed as `message`, never a file: the recovery key must not touch disk (#1001).
+  // Passed as `message`, never a file: the Secret Key must not touch disk (#1001).
   const onShare = () => {
     Share.share({ message: emergencyKitDocument(pendingSecretKey) }).catch(
       () => {},
@@ -63,7 +63,7 @@ function EmergencyKit() {
     <Screen testID="screen-auth-emergency-kit" centered>
       <Body contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 52, gap: 24 }}>
         <Heading
-          title={t("mobile:auth.emergencyKit.title")}
+          title={t("secretKey.showTitle")}
           subtitle={t("mobile:auth.emergencyKit.intro")}
         />
 

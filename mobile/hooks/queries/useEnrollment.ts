@@ -107,6 +107,28 @@ export function useRecoverWithSecretKey() {
   });
 }
 
+/**
+ * Lost Secret Key, no other device (desktop's `reset_identity_and_recover`): rotate the account
+ * identity, leave every group and wipe this device's local data. Resolves to the new Secret Key,
+ * which the Emergency Kit shows once after PIN creation. The core re-checks the typed email.
+ */
+export function useResetIdentityAndRecover() {
+  const currentUser = useObserver(() => appStore.currentUser);
+  return useMutation({
+    // Tactile feedback (#1286): lib/queryClient.ts plays it.
+    meta: { haptic: { success: "destructive" } },
+    mutationFn: async (confirmEmail: string): Promise<string> => {
+      if (!currentUser) {
+        throw new Error("No current user");
+      }
+      return await invoke<string>("reset_identity_and_recover", {
+        userId: currentUser.id,
+        confirmEmail,
+      });
+    },
+  });
+}
+
 export function usePendingEnrollmentRequests() {
   const currentUser = useObserver(() => appStore.currentUser);
   return useQuery({

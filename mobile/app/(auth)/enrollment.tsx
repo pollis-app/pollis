@@ -3,7 +3,7 @@ import { ActivityIndicator, View } from "react-native";
 import { Text } from "../../components/Text";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Screen, Body, Card, Field, Button, BottomAction } from "../../components/ui";
+import { Screen, Body, Card, Field, Button, BottomAction, CheckRow } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { Heading } from "../../components/auth/Heading";
 import { AuthError } from "../../components/auth/AuthError";
@@ -12,14 +12,17 @@ import {
   useStartEnrollment,
   useAwaitEnrollmentApproval,
   useRecoverWithSecretKey,
+  useResetIdentityAndRecover,
   type EnrollmentHandle,
   noteEnrollmentApprover,
 } from "../../hooks/queries";
 import { useSubmitLock } from "../../hooks/useSubmitLock";
 import { isEnrollmentRequestLive } from "../../lib/enrollmentWait";
 import { useThemeRerender } from "../../components/theme";
+import { appStore } from "../../stores/appStore";
+import { resetConfirmMatches } from "../../lib/resetConfirm";
 
-type Mode = "chooser" | "waiting" | "recovery";
+type Mode = "chooser" | "waiting" | "recovery" | "reset";
 
 export default function Enrollment() {
   useThemeRerender();
@@ -33,9 +36,16 @@ export default function Enrollment() {
   const [handle, setHandle] = useState<EnrollmentHandle | null>(null);
   const [secretKey, setSecretKey] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Reset confirmation, as desktop: the acknowledgement plus the account's email typed back.
+  const [resetAcknowledged, setResetAcknowledged] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
 
   const start = useStartEnrollment();
   const recover = useRecoverWithSecretKey();
+  const reset = useResetIdentityAndRecover();
+  const resetting = useSubmitLock();
+  const accountEmail = appStore.currentUser?.email ?? "";
+  const canReset = resetAcknowledged && resetConfirmMatches(resetEmail, accountEmail);
   // Slow, and must not run twice.
   const recovering = useSubmitLock();
   const starting = useSubmitLock();
@@ -123,22 +133,51 @@ export default function Enrollment() {
     });
   };
 
+  const openReset = () => {
+    setError(null);
+    setResetAcknowledged(false);
+    setResetEmail("");
+    setMode("reset");
+  };
+
+  // On success the new Secret Key waits in the store: PIN creation, then the Emergency Kit shows it once.
+  const onReset = () => {
+    setError(null);
+    if (!canReset || !resetting.begin()) {
+      return;
+    }
+    reset.mutate(resetEmail.trim(), {
+      onSuccess: (newKey) => {
+        appStore.setPendingSecretKey(newKey);
+        router.replace("/(auth)/pin");
+      },
+      onError: (e) => {
+        resetting.end();
+        setError((e as Error).message || t("auth:reset.failed"));
+      },
+    });
+  };
+
   const title =
     mode === "waiting" && isLinked
       ? t("auth:link.awaitingTitle")
       : mode === "waiting"
         ? t("auth.enrollment.pollingTitle")
         : mode === "recovery"
-          ? t("auth.enrollment.recoveryTitle")
-          : t("auth.enrollment.chooserTitle");
+          ? t("auth:recover.submit")
+          : mode === "reset"
+            ? t("auth:reset.title")
+            : t("auth.enrollment.chooserTitle");
   const intro =
     mode === "waiting" && isLinked
       ? t("auth:link.awaitingIntro")
       : mode === "waiting"
         ? t("auth.enrollment.pollingIntro")
         : mode === "recovery"
-          ? t("auth.enrollment.recoveryIntro")
-          : t("auth.enrollment.chooserIntro");
+          ? t("auth:recover.intro")
+          : mode === "reset"
+            ? t("auth:reset.body")
+            : t("auth.enrollment.chooserIntro");
 
   // One text element: the device-link flow waits for it by its text.
   const waiting = (testID?: string) => (
@@ -179,7 +218,7 @@ export default function Enrollment() {
               onPress={() => setMode("recovery")}
               icon={<Icon.key size={18} color={semantic.text} />}
             >
-              {t("auth.enrollment.useRecoveryKey")}
+              {t("auth:enroll.useSecretKey")}
             </Button>
           </View>
         ) : null}
@@ -219,16 +258,47 @@ export default function Enrollment() {
 
         {mode === "recovery" ? (
           <View style={{ gap: 8 }}>
-            <Text style={ty.section}>{t("auth.enrollment.recoveryKeyLabel")}</Text>
+            <Text style={ty.section}>{t("auth:recover.inputLabel")}</Text>
             <Field
               testID="input-recovery-key"
-              accessibilityLabel={t("auth.enrollment.recoveryKeyLabel")}
+              accessibilityLabel={t("auth:recover.inputLabel")}
               value={secretKey}
               onChangeText={setSecretKey}
               autoCorrect={false}
               icon={<Icon.key size={18} color={semantic.muted} />}
               style={{ fontFamily: fonts.mono400 }}
             />
+          </View>
+        ) : null}
+
+        {mode === "reset" ? (
+          <View style={{ gap: 16 }}>
+            <Text style={ty.secondary}>{t("auth:reset.keepNote")}</Text>
+            <CheckRow
+              testID="toggle-reset-ack"
+              checked={resetAcknowledged}
+              disabled={resetting.busy}
+              onPress={() => setResetAcknowledged((v) => !v)}
+              label={t("auth:reset.acknowledge")}
+            />
+            <View style={{ gap: 8 }}>
+              <Text style={ty.section}>{t("auth:reset.emailLabel")}</Text>
+              <Field
+                testID="input-reset-email"
+                accessibilityLabel={t("auth:reset.emailLabel")}
+                value={resetEmail}
+                onChangeText={(v) => {
+                  setResetEmail(v);
+                  setError(null);
+                }}
+                editable={!resetting.busy}
+                keyboardType="email-address"
+                autoComplete="off"
+                autoCorrect={false}
+                placeholder={accountEmail}
+                icon={<Icon.mail size={18} color={semantic.muted} />}
+              />
+            </View>
           </View>
         ) : null}
 
@@ -255,6 +325,40 @@ export default function Enrollment() {
             full
             disabled={recovering.busy}
             onPress={() => setMode("chooser")}
+          >
+            {t("common:actions.back")}
+          </Button>
+          <Button
+            testID="btn-enroll-want-reset"
+            variant="subtle"
+            full
+            disabled={recovering.busy}
+            onPress={openReset}
+          >
+            {t("auth:recover.wantReset")}
+          </Button>
+        </BottomAction>
+      ) : mode === "reset" ? (
+        <BottomAction>
+          <Button
+            testID="btn-confirm-reset"
+            full
+            variant="danger"
+            onPress={onReset}
+            disabled={!canReset}
+            loading={resetting.busy}
+          >
+            {resetting.busy ? t("auth:reset.resetting") : t("auth:reset.submit")}
+          </Button>
+          <Button
+            testID="btn-reset-back"
+            variant="subtle"
+            full
+            disabled={resetting.busy}
+            onPress={() => {
+              setError(null);
+              setMode("recovery");
+            }}
           >
             {t("common:actions.back")}
           </Button>

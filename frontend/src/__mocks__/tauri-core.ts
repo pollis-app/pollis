@@ -393,6 +393,8 @@ interface MockStore {
   pendingEnrollments: MockPendingEnrollment[];
   /** What the UI actually submitted to `approve_device_enrollment`. */
   enrollmentApprovals: { requestId: string; verificationCode: string }[];
+  /** Every `reset_identity_and_recover` call that got past the email check (#2466). */
+  identityResets: { userId: string; confirmEmail: string }[];
   /** QR device link (#1207): accepted PIN, scripted `await_device_link` statuses, approvals. */
   deviceLinkPin: string;
   deviceLinkScript: unknown[];
@@ -573,6 +575,7 @@ const store: MockStore = {
   pendingInvites: preload.pendingInvites ?? [],
   pendingEnrollments: preload.pendingEnrollments ?? [],
   enrollmentApprovals: [],
+  identityResets: [],
   deviceLinkPin: (preload.deviceLinkPin as string | undefined) ?? '1234',
   deviceLinkScript: (preload.deviceLinkScript as unknown[] | undefined) ?? [],
   deviceLinkApprovals: [],
@@ -1763,6 +1766,17 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'initialize_identity':
     case 'finalize_device_enrollment':
       return null;
+
+    // Lost Secret Key (#2466): the core re-checks the typed email against the account's.
+    case 'reset_identity_and_recover': {
+      const { userId, confirmEmail } = args as { userId: string; confirmEmail: string };
+      const stored = store.session?.email ?? '';
+      if (confirmEmail.trim().toLowerCase() !== stored.trim().toLowerCase()) {
+        throw 'email confirmation does not match';
+      }
+      store.identityResets.push({ userId, confirmEmail });
+      return MOCK_NEW_SECRET_KEY;
+    }
 
     // A falsy answer signs the app out at startup.
     case 'is_current_device_registered':
@@ -3740,6 +3754,10 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       // `newAccount` (#1924): a first-device signup, which hands back a Secret Key to save once.
       if (preload.newAccount) {
         return { ...user, new_secret_key: MOCK_NEW_SECRET_KEY };
+      }
+      // `enrollmentRequired` (#2466): a known account on a new device, which lands on enrollment.
+      if (preload.enrollmentRequired) {
+        return { ...user, enrollment_required: true };
       }
       return user;
     }

@@ -70,7 +70,7 @@ export function useVerifyOtp() {
       const user = profileToUser(profile);
       setCurrentUser(user);
       setUsername(profile.username);
-      // The recovery key (first-device signup only), for the Emergency Kit.
+      // The Secret Key (first-device signup only), for the Emergency Kit.
       if (profile.new_secret_key) {
         setPendingSecretKey(profile.new_secret_key);
       }

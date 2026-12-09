@@ -6,11 +6,10 @@
       "title": "Iniciar sessão"
     },
     "emergencyKit": {
-      "ackLabel": "Guardei a minha chave de recuperação",
-      "ackText": "Guardei a minha chave de recuperação num local seguro.",
+      "ackLabel": "Guardei a minha Chave Secreta",
+      "ackText": "Guardei a minha Chave Secreta num local seguro.",
       "copyFailed": "Não foi possível copiar",
       "intro": "Se perder este dispositivo, é com esta chave que inicia sessão num novo. Não a podemos recuperar por si, por isso anote-a ou guarde-a num gestor de palavras-passe.",
-      "title": "Guarde a sua chave de recuperação",
       "warning": "Qualquer pessoa com esta chave pode iniciar sessão fazendo-se passar por si."
     },
     "enrollment": {
@@ -21,12 +20,8 @@
       "pollingIntro": "Num dispositivo que já tenha sessão iniciada, abra Eu → Segurança e aprove o pedido com o código abaixo.",
       "pollingTitle": "Aprove no seu outro dispositivo",
       "recover": "Recuperar",
-      "recoveryIntro": "Cole a chave de recuperação que guardou quando criou a conta. Parece uma longa sequência de letras e números.",
-      "recoveryKeyLabel": "Chave de recuperação",
-      "recoveryTitle": "Introduza a chave de recuperação",
       "rejected": "O outro dispositivo rejeitou este pedido.",
       "starting": "A iniciar…",
-      "useRecoveryKey": "Usar chave de recuperação",
       "verificationCode": "Código de verificação",
       "waitFailed": "Não foi possível verificar a aprovação. Verifique a ligação e tente novamente.",
       "waiting": "A aguardar aprovação…"
