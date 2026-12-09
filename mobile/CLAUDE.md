@@ -1581,7 +1581,10 @@ Current state:
   `lib/autolock.tsx` — RN-layer deadline against the plain `lock` arm, since
   core's autolock Tauri event can't reach mobile; device-local window in
   expo-secure-store, Off/1/5/15/60 min, plus a manual "Lock now" row);
-  the **security-event audit list** (`list_security_events`). There is no
+  the **security-event audit list** (`list_security_events`); and, at the top,
+  the **account-key line** (#2476, `self_audit_account_key`: the public log
+  checked against this account's key, the same `AccountKeyAuditLine` as a
+  contact's profile). It shows a verdict, never the key itself: there is no
   public-key line: the ML-DSA-44 account key is 2,624 hex characters, and the
   stub that once fed one (`get_identity`) always answered "none". `bridge.rs` covers ~every
   command the hooks call.

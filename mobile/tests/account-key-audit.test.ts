@@ -49,3 +49,11 @@ test("the profile renders the line for a peer from the first frame, not only onc
   assert.match(screen, /<AccountKeyAuditLine[\s\S]*?status=\{accountKeyDisplayStatus\(peerAudit\)\}/);
   assert.doesNotMatch(screen, /peerAudit\.data\s*&&\s*\(?\s*<AccountKeyAuditLine/);
 });
+
+test("Security renders the own-key line from the first frame, through the core's self-audit (#2476)", () => {
+  const screen = readFileSync(join(here, "../app/self/security.tsx"), "utf8");
+  assert.match(screen, /<AccountKeyAuditLine[\s\S]*?status=\{accountKeyDisplayStatus\(selfAudit\)\}/);
+  assert.doesNotMatch(screen, /selfAudit\.data\s*&&\s*\(?\s*<AccountKeyAuditLine/);
+  const hooks = readFileSync(join(here, "../hooks/queries/useSafety.ts"), "utf8");
+  assert.match(hooks, /invoke<SelfAuditReport>\("self_audit_account_key", \{\s*myUserId: currentUser\.id,/);
+});

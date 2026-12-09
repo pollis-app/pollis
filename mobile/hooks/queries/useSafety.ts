@@ -168,6 +168,36 @@ export function usePeerVerificationMap(): Map<string, PeerVerification> {
   }, [entries]);
 }
 
+/** Mirrors `SelfAuditReport` in `pollis-core/src/commands/transparency.rs` (#330); the fields the app reads. */
+export interface SelfAuditReport {
+  status: AuditVerdict;
+  /** One line, shown as the reason on `alarm` (English). */
+  detail: string;
+  /** The same as a code the app words (#2340). */
+  reason?: CheckReason | null;
+  my_identity_version: number;
+  my_account_id_pub: string;
+}
+
+/** Audit this account's own published key against the public log (#2476; desktop's `useSelfAuditAccountKey`). Advisory. */
+export function useSelfAuditAccountKey() {
+  const currentUser = useObserver(() => appStore.currentUser);
+  return useQuery({
+    queryKey: ["safety", "self-audit", currentUser?.id ?? null] as const,
+    queryFn: async (): Promise<SelfAuditReport | null> => {
+      if (!currentUser) {
+        return null;
+      }
+      return await invoke<SelfAuditReport>("self_audit_account_key", {
+        myUserId: currentUser.id,
+      });
+    },
+    enabled: !!currentUser,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+  });
+}
+
 export function usePeerVerifications() {
   const currentUser = useObserver(() => appStore.currentUser);
   return useQuery({

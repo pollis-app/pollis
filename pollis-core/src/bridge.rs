@@ -1746,6 +1746,12 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let build: crate::commands::transparency::MobileBuild = arg(&args, "build")?;
             ok(crate::commands::transparency::verify_mobile_build(&state()?, build).await?)
         }
+        // The own-key line on Security (#330, #2476): advisory, never blocking.
+        "self_audit_account_key" => {
+            let my_user_id: String = arg(&args, "myUserId")?;
+            ok(crate::commands::transparency::self_audit_account_key(&state()?, my_user_id)
+                .await?)
+        }
         "list_key_change_notices" => {
             let peer_user_ids: Vec<String> = arg(&args, "peerUserIds")?;
             ok(safety::list_key_change_notices(peer_user_ids, &state()?).await?)

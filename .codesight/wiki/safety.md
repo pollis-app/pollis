@@ -409,7 +409,9 @@ makes every user's full history auditable by anyone.
 - `self_audit_account_key` — verifies OWN published key history, reusing the same
   `verifiable_log_serve::account::verify_account` the `pollis-verify` CLI runs
   (no re-implementation), and compares the chain's latest version to this
-  device's current key.
+  device's current key. Shown as one line under "Account key" on the Security page of
+  both apps (desktop `SecurityPage`, mobile `app/self/security.tsx` through the
+  bridge arm, #2476), with the same states as the peer line below.
 - `audit_peer_account_key` — the same against a TOFU-pinned peer's pinned key:
   pinned key present in the published history → `ok` (notes a newer version as a
   rotation); pinned key absent from a verifying history → `alarm` (the server
@@ -505,7 +507,10 @@ never block a send, the same policy as the key-change line above.
 the report's reason). The **peer** audit shows on the user profile page
 (`pages/UserProfile.tsx`, `/user/$userId`); the
 **self** audit shows in its own "Account key" section on the security page
-(`pages/SecurityPage.tsx`).
+(`pages/SecurityPage.tsx`). Mobile mirrors both with `hooks/queries/useSafety.ts`
+(`usePeerAuditAccountKey`, `useSelfAuditAccountKey`) and its own
+`components/AccountKeyAuditLine.tsx`: the peer line on `app/user/[id].tsx`, the
+self line in the "Account key" group on `app/self/security.tsx` (#2476).
 
 ### Which key verifies a head (rotation overlap, #875)
 
