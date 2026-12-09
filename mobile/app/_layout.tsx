@@ -31,6 +31,7 @@ import { useInboxRealtime } from "../hooks/useInboxRealtime";
 import { useEnrollmentApprovals } from "../hooks/useEnrollmentApprovals";
 import { useHistoryTransferService } from "../hooks/useHistoryTransferService";
 import { useUnreadSync } from "../hooks/queries/useUnread";
+import { useVerificationSync } from "../hooks/queries/useSafety";
 import { AutoLockProvider } from "../lib/autolock";
 import { LinkSheetHost } from "../components/chat/LinkSheet";
 import { JoinLinkProbe } from "../components/JoinLinkProbe";
@@ -111,6 +112,8 @@ function SignedInServicesGate() {
   useEnrollmentApprovals();
   useHistoryTransferService();
   useUnreadSync();
+  // #2482: safety-number verifications made on the account's other devices.
+  useVerificationSync();
   const userId = useObserver(() => appStore.currentUser?.id ?? null);
   usePersistedFeed(userId);
   useEffect(() => {

@@ -612,6 +612,7 @@ pub fn run() {
             commands::safety::set_contact_verified,
             commands::safety::list_peer_verifications,
             commands::safety::list_key_change_notices,
+            commands::safety::refresh_verifications,
             commands::bots::list_group_bots,
             commands::bots::get_bot,
             commands::bots::preview_bot_pairing,

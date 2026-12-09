@@ -122,3 +122,17 @@ test("a reconnected room maps to the ingest that covers it", () => {
   assert.equal(roomCatchUpTarget("g2", groups, dms), null);
   assert.equal(roomCatchUpTarget("unknown", groups, dms), null);
 });
+
+// #2482: safety-number verifications converge the same way as read cursors.
+test("the DS verification nudge decodes, only from the DS, and converges verifications", () => {
+  const event = decodeRealtimeEvent(JSON.stringify({ type: "verifications_changed" }));
+  assert.ok(event, "verifications_changed must decode");
+  assert.equal(isTrustedOrigin(event, false), true);
+  assert.equal(isTrustedOrigin(event, true), false);
+  const realtime = read("hooks/useInboxRealtime.ts");
+  assert.match(realtime, /case "verifications_changed":\s*\/\/[^\n]*\n\s*void refreshVerifications\(userId, qc\);/);
+  assert.match(realtime, /case "realtime_reconnected":[\s\S]*?refreshVerifications\(userId, qc\)/);
+  const hook = read("hooks/queries/useSafety.ts");
+  assert.match(hook, /invoke<string\[\]>\("refresh_verifications", \{ userId \}\)/);
+  assert.match(read("app/_layout.tsx"), /useVerificationSync\(\);/);
+});

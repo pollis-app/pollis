@@ -177,6 +177,19 @@ pub struct SaveReadCursorsBody {
     pub blob: String,
 }
 
+/// The caller's safety-number verification decisions, encrypted, for the other
+/// devices on the account (#2482). Same envelope as [`SaveReadCursorsBody`]: the
+/// DS learns that it changed, never who was verified.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SaveVerificationsBody {
+    /// The owner; when signed it must equal the authenticated user.
+    pub user_id: String,
+    /// base64 — the 12-byte AES-256-GCM nonce.
+    pub nonce: String,
+    /// base64 — AES-256-GCM ciphertext + tag over the padded record list.
+    pub blob: String,
+}
+
 /// `POST /v1/channel-mutes/set` — mute or unmute one group channel for the
 /// caller's whole account.
 ///

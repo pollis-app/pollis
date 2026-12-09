@@ -1,0 +1,37 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# CROSS-DEVICE VERIFICATION (#2482), part 3 of 5. The owner device marked the sender verified;
+# its sealed push made the DS nudge this phone's inbox. With no navigation, the chat header gains
+# the shield, and the pair's safety number here reads Verified.
+
+- extendedWaitUntil:
+    visible:
+      id: "icon-dm-verified"
+    timeout: 45000
+- takeScreenshot: cross-device-verification-03-header-verified
+- tapOn:
+    id: "btn-chat-menu"
+- extendedWaitUntil:
+    visible:
+      id: "screen-dm-info"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "row-verify-safety-.*"
+    timeout: 20000
+- tapOn:
+    id: "row-verify-safety-.*"
+- extendedWaitUntil:
+    visible:
+      id: "screen-dm-safety"
+    timeout: 10000
+# Verified: the chip reads "Verified" and its spoken label is "Remove verification"
+# (iOS matches the label, Android the text).
+- extendedWaitUntil:
+    visible:
+      id: "btn-verify"
+      text: "Verified|Remove verification"
+    timeout: 20000
+- takeScreenshot: cross-device-verification-03-safety-verified

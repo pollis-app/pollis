@@ -684,6 +684,17 @@ app to the background: the sender writes once, the notification arrives, the
 owner device reads it, and the tray must empty (#1508) before the app resumes
 with nothing unread (`6-resume.yaml`).
 
+**A contact verified on the account's other device (automated, #2482):**
+`mobile/scripts/maestro-cross-device-verification.sh <device>` — the same
+`cross_read_peer` peers (`owner` enrolls the phone with its recovery key,
+`sender` opens a DM). The phone opens the DM (no shield); the owner device marks
+the sender verified and the DS's `verifications_changed` nudge puts the shield
+in the open chat's header and "Verified" on the pair's safety number with no
+navigation; the owner removes it and the open safety number drops to "Mark
+verified"; then, with the app in the background, the owner verifies again and
+the shield is there on return (`two-client/cross-device-verification/2…5`;
+part 1 is `cross-device-unread/1-enroll.yaml`).
+
 **A peer's safety number changes (automated, #1605):** `mobile/scripts/maestro-key-change.sh <device>`
 — `pollis-tui`'s `key_change_peer` example, run as two devices of one account.
 `first` signs up, accepts the device's DM and sends a message; the device

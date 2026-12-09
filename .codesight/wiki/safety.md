@@ -56,7 +56,7 @@ Local DB table `contact_verification`:
 | `peer_user_id` (PK) | Pin is per-USER, not per-conversation. Verifying once propagates everywhere. |
 | `account_id_pub` (BLOB) | The pinned key — what we compare future server values against. |
 | `identity_version` (INTEGER) | Server's claimed version at pin time. Bumps on account reset. |
-| `verified` (INTEGER 0/1) | User explicitly compared safety numbers out-of-band. |
+| `verified` (INTEGER 0/1) | User explicitly compared safety numbers out-of-band. Derived from the account's synced decision once one exists (#2482, below). |
 | `updated_at` | Touched on every pin/update for audit. |
 
 The local user's own row is never inserted — `batch_check_and_pin_account_keys`
@@ -128,6 +128,49 @@ The `key_changed` boolean from `list_peer_verifications` only fires when the
 local pin is *stale* (server moved, local hasn't synced yet); after the helper
 runs, both sides match and the boolean returns to false. The cleared verified
 flag and the notice are what persist as evidence the swap happened.
+
+## Across your own devices (#2482)
+
+Verifying is a decision about one KEY, and it belongs to the person, not the
+device. Each device keeps the account's decisions in the local
+`verification_record` table (one per contact: `key_fp` = SHA-256 of the account
+key compared, `verified`, `decided_at`), and they sync through the same channel
+as read cursors: one blob per account on the DS (`verification_sync`), sealed
+with AES-256-GCM under an HKDF key from the account identity key (`info`
+`pollis-verification-sync-v1`), padded to the framing buckets. The DS stores and
+serves ciphertext only; it learns that the blob changed, its size bucket and
+when, never who was verified. `commands/verification_sync.rs`:
+
+- **Merge**, per contact: the later `decided_at` wins; an exact tie goes to "not
+  verified". A decision made here is stamped now, or 1 ms after the record it
+  replaces if that one is later (a device whose clock runs ahead), so it always
+  supersedes what this device last knew.
+- **Apply**: `contact_verification.verified` = the record says verified AND its
+  `key_fp` is the pinned key's. So a key change un-verifies on every device even
+  while the synced record still says verified, and a device whose pin is stale
+  never shows a verification of a key it has not seen.
+- **Key change**: the TOFU re-pin (`check_and_pin_account_key`,
+  `batch_check_and_pin_account_keys`, the headless fetch included) records
+  "not verified" for the new key when the account had verified the contact,
+  unless the record already verifies exactly that key (the user verified it on
+  another device first). The other devices drop the shield on their next
+  converge, before they see the new key themselves.
+- **New device / first sight**: every first pin (ingest, reconcile, and now
+  `get_safety_number`, which pins a contact it has no pin for) applies the
+  record, so a device linked later shows the contact verified only if the key
+  the DS serves is the one the user verified elsewhere. Pins verified before the
+  sync existed get a record on the first converge (`backfill`).
+- **Sync**: `refresh_verifications` (pull, merge, push only if ahead) on startup
+  / landing, focus / foreground, `realtime_reconnected` and the DS's
+  `verifications_changed` nudge; `set_contact_verified` converges in the
+  background after recording. A headless fetch only records; the app pushes it
+  on its next converge.
+
+Tests: `commands::verification_sync::tests` (rules and seal),
+`src-tauri/tests/flows/verification_sync.rs` (two and three devices of one
+account through the real DS), `pollis-delivery/tests/verification_sync.rs`
+(custody, authz), Playwright `e2e/cross-device-verification.spec.ts`, Maestro
+`scripts/maestro-cross-device-verification.sh` (peer `cross_read_peer`).
 
 ## Verification UX
 

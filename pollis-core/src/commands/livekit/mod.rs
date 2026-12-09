@@ -331,6 +331,13 @@ pub(super) fn dispatch_data(
             }
             let _ = channel.send(RealtimeEvent::ReadCursorsChanged);
         }
+        Some("verifications_changed") => {
+            // DS-originated only (#2482), like `read_cursors_changed`.
+            if sender.is_some() {
+                return None;
+            }
+            let _ = channel.send(RealtimeEvent::VerificationsChanged);
+        }
         Some("call_invite") => {
             // The caller is the attributed actor — a ring with no attributable
             // caller is dropped, never shown as "from" whoever the body names.
@@ -656,6 +663,19 @@ mod tests {
         let payload = serde_json::json!({ "type": "read_cursors_changed" });
         let events = run(payload.clone(), None);
         assert!(matches!(events[..], [RealtimeEvent::ReadCursorsChanged]));
+        let someone = PacketSender {
+            user_id: "alice".into(),
+            username: None,
+        };
+        assert!(run(payload, Some(&someone)).is_empty());
+    }
+
+    /// #2482: the verification nudge is forwarded from the DS, dropped from a participant.
+    #[test]
+    fn verifications_changed_is_honoured_only_from_the_ds() {
+        let payload = serde_json::json!({ "type": "verifications_changed" });
+        let events = run(payload.clone(), None);
+        assert!(matches!(events[..], [RealtimeEvent::VerificationsChanged]));
         let someone = PacketSender {
             user_id: "alice".into(),
             username: None,

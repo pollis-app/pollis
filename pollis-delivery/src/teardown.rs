@@ -64,6 +64,7 @@ pub const USER_PURGED_TABLES: &[&str] = &[
     "push_ticket",
     "push_token",
     "read_cursor_sync",
+    "verification_sync",
     "security_event",
     "user_block",
     "user_device",
@@ -332,6 +333,8 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
     conn.execute("DELETE FROM user_preferences WHERE user_id = ?1", uid()).await?;
     // The encrypted read-cursor blob (#844).
     conn.execute("DELETE FROM read_cursor_sync WHERE user_id = ?1", uid()).await?;
+    // The encrypted verification blob (#2482).
+    conn.execute("DELETE FROM verification_sync WHERE user_id = ?1", uid()).await?;
     // Channel mutes (#1431).
     conn.execute("DELETE FROM channel_mute WHERE user_id = ?1", uid()).await?;
     // Per-group aliases (#2003), in every group, and the profile picture: their

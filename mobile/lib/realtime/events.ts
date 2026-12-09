@@ -89,6 +89,10 @@ export type RealtimeEvent =
       type: "read_cursors_changed";
     }
   | {
+      // DS-only (#2482): another of this account's devices pushed verification decisions; converge.
+      type: "verifications_changed";
+    }
+  | {
       // DS-only (#2084): `user_id`'s public profile changed; re-read it and what names them.
       type: "profile_changed";
       user_id: string;
@@ -131,6 +135,7 @@ const KNOWN_TYPES = new Set<RealtimeEvent["type"]>([
   "group_aliases_changed",
   "bots_changed",
   "read_cursors_changed",
+  "verifications_changed",
   "profile_changed",
   "typing",
   "history_transfer",
@@ -201,6 +206,7 @@ export function isTrustedOrigin(event: RealtimeEvent, fromParticipant: boolean):
     event.type === "group_aliases_changed" ||
     event.type === "bots_changed" ||
     event.type === "read_cursors_changed" ||
+    event.type === "verifications_changed" ||
     event.type === "profile_changed" ||
     event.type === "history_transfer"
   ) {

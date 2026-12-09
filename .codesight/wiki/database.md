@@ -799,6 +799,24 @@ check). Last-writer-wins is safe because the merge is a client-side `max()` over
 per-conversation positions that only move forward. What the server still learns:
 that the blob changed, its size bucket, and when.
 
+### verification_sync _(migration 000066, #2482)_
+- `user_id` TEXT PK
+- `nonce` BLOB NOT NULL _(12-byte AES-256-GCM nonce, fresh per push)_
+- `blob` BLOB NOT NULL _(AES-256-GCM ciphertext + tag over the padded record JSON)_
+- `updated_at` TEXT NOT NULL DEFAULT now
+
+One row per account: the user's safety-number decisions (per contact: SHA-256 of
+the key compared, verified or not, when), so a contact verified on one device is
+verified on all of them. `read_cursor_sync`'s construction with its own HKDF
+`info` (`pollis-verification-sync-v1`) and its own row: a client that shipped
+before #2482 would read a changed read-cursor payload as corrupt and overwrite
+it. Endpoints `POST /v1/verifications/save` and `POST /v1/read/verifications`
+(own row only; envelope checks as for read cursors); every accepted save sends
+the content-free `verifications_changed` nudge to `inbox-<user>`. Deleted with
+the account (`teardown.rs`). `pollis-delivery/tests/verification_sync.rs` pins
+custody and authz. The server learns that the blob changed, its size bucket and
+when, never who was verified.
+
 ### pin_keystate _(migration 000019, #99)_
 - `conversation_id` TEXT PK _(the MLS conversation — group id or DM id, same key as `mls_group_info`)_
 - `wrapped_kpin` BLOB NOT NULL _(AES-256-GCM ciphertext of the 32-byte pin master key under the epoch's exporter-derived KEK)_
@@ -1777,6 +1795,14 @@ ciphertext — see [`read_cursor_sync`](#read_cursor_sync-migration-000018-844).
 - `first_seen_at`, `updated_at` TEXT NOT NULL DEFAULT now
 - **Why it is local.** This is the pin that makes a malicious Turso write to `users.account_id_pub` *detectable*. Storing it remotely would let the same attacker rewrite the evidence. Written by `batch_check_and_pin_account_keys` (`commands/safety.rs`) on every group reconcile and DM ingest; a mismatch clears `verified`, and the `contact_verification_key_change` trigger records a `key_change_notice` row (#1605; see safety.md).
 - The pin is per **user**, not per conversation, so verifying a peer once shields them everywhere they appear.
+- `verified` is derived from `verification_record` once a record exists (#2482): 1 only while the record says verified AND names this pin's key.
+
+### verification_record _(the account's verification decisions, #2482)_
+- `peer_user_id` TEXT PK
+- `key_fp` TEXT NOT NULL _(lowercase hex SHA-256 of the account key the decision is about; CHECK length 64)_
+- `verified` INTEGER NOT NULL _(0/1)_
+- `decided_at` TEXT NOT NULL _(UTC ISO 8601 with milliseconds; ordered as text)_
+- The human's decision about one key, synced between the account's devices through `verification_sync` (`commands/verification_sync.rs`). The later `decided_at` wins; a tie goes to "not verified". Never deleted, so a decision keeps beating an older one from another device. See safety.md → "Across your own devices".
 
 ### mls_generation _(suite-migration lineage, #454 P4)_
 - `conversation_id` TEXT PK

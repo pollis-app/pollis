@@ -292,6 +292,10 @@ Idle auto-lock (#851) — the timer that was missing from `pin::lock`. Rust owns
 - **The nudge.** After every accepted `POST /v1/read-cursors/save` the DS sends a content-free `{"type":"read_cursors_changed"}` to the owner's `inbox-<user>` room (DS-originated, like `channel_mutes_changed`; a participant-published copy is dropped by `dispatch_data` and by mobile's `isTrustedOrigin`). It tells the LiveKit server only what the save already told the DS: that this account's read state changed, and when. Old clients ignore the unknown type, and since the DS sends it, a read on an old phone still nudges a new desktop.
 - **Mobile (#1422):** these are bridge arms (same camelCase args), driven by `mobile/hooks/queries/useUnread.ts`. `get_unread_counts` is re-read on landing in the app (sign-in, unlock, cold start), on every return to the foreground and after every ingest (push receipt, live wake, resume / reconnect catch-up) and replaces `appStore.unreadCounts` whole; `mark_conversation_read` runs wherever a badge is cleared and from the chat screen itself (on focus, on blur, and as messages arrive while it is open); `refresh_read_cursors` runs as listed above, and each conversation it moved gets `dismissConversationNotifications` (#1508's tray clear, for a running app).
 
+### Verification sync (#2482, `commands/verification_sync.rs`)
+- `refresh_verifications(user_id)` → `string[]` — converge the account's safety-number decisions with its other devices, exactly as `refresh_read_cursors` does for reads: pull the sealed blob (`POST /v1/read/verifications`), merge per contact (later `decided_at` wins, a tie goes to "not verified"), apply to the pins, and push the merged set (`POST /v1/verifications/save`) only if this device holds a decision the blob lacks. Returns the contacts whose verified flag changed here, so the caller re-reads shields and safety numbers. Same triggers on both apps as `refresh_read_cursors` (startup / landing, focus / foreground, `realtime_reconnected`) plus the DS's `verifications_changed` nudge; `set_contact_verified` records the decision and converges in the background itself. Mobile bridge arm with the same camelCase args (`mobile/hooks/queries/useSafety.ts`). Full rules: safety.md → "Across your own devices".
+- The blob reuses the read-cursor seal (`messages::seal_account_blob` / `open_account_blob`, account-key HKDF with `info` `pollis-verification-sync-v1`).
+
 **The cursor syncs as ciphertext, unlike preferences.** `save_preferences` puts plaintext JSON in Turso's `user_preferences`; a read cursor must not go the same way, because `(conversation_id, last_read_at)` rewritten on every open is a timestamped log of which conversations a human reads and when. So the payload is padded to a size bucket (`commands::messages::framing::pad`, reused rather than reinvented) and sealed with AES-256-GCM under a key derived by HKDF-SHA256 from the **account identity key** — the key that represents the human, that every device of the account already holds, and that the DS has never seen in the clear. Same construction as the `account_recovery` wrap, different `info` string (`pollis-read-cursor-sync-v1`) so the one key cannot be repurposed across the two uses. Transport is `POST /v1/read-cursors/save` + `POST /v1/read/read-cursors`; the DS validates the blob's envelope (base64, 12-byte nonce, ≤ 256 KiB) and nothing about its contents, because it holds no key for it. Residual leak, stated plainly: the server sees that the blob changed, its size bucket, and when.
 
 ## dm (`commands/dm.rs`)
@@ -939,7 +943,7 @@ sed -n '/generate_handler!\[/,/^\s*\]) *$/p' src-tauri/src/lib.rs
 - **`r2`** — `download_file`, `download_media`, `get_media_url`, `get_public_file_url`, `save_media_to_path`, `upload_media`, `upload_media_staged`, `upload_public_file`
 - **`staging`** — `discard_staged_attachment`, `stage_attachment`
 - **`relay_serving`** — `get_relay_serving_status`, `set_relay_serving`
-- **`safety`** — `get_safety_number`, `list_key_change_notices`, `list_peer_verifications`, `set_contact_verified`
+- **`safety`** — `get_safety_number`, `list_key_change_notices`, `list_peer_verifications`, `refresh_verifications`, `set_contact_verified`
 - **`screenshare`** — `cancel_screen_share_picker`, `enumerate_screen_sources`, `screenshare_ws_url`, `set_screen_share_max_height`, `set_video_wants`, `start_screen_share`, `stop_screen_share`, `subscribe_screen_share_events`
 - **`sfx`** — `play_sfx`, `start_ring`, `start_ringback`, `stop_ring`, `stop_ringback`
 - **`terminal`** — `get_terminal_enabled`, `set_terminal_enabled`, `terminal_ack`, `terminal_close`, `terminal_open`, `terminal_resize`, `terminal_write`
@@ -988,7 +992,7 @@ than hand-edit.
 
 **`device_link`** (8) — `approve_device_link`, `await_device_link`, `await_device_offer`, `cancel_device_link`, `cancel_device_offer`, `claim_device_link`, `create_device_link`, `create_device_offer`
 
-**`safety`** (4) — `get_safety_number`, `list_key_change_notices`, `list_peer_verifications`, `set_contact_verified`
+**`safety`** (5) — `get_safety_number`, `list_key_change_notices`, `list_peer_verifications`, `refresh_verifications`, `set_contact_verified`
 
 **`transparency`** (3) — `audit_peer_account_key`, `self_audit_account_key`, `verify_own_build`
 

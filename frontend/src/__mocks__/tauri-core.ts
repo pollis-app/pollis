@@ -440,6 +440,8 @@ interface MockStore {
   readCursors: Record<string, string>;
   /** #1628: positions another device read and pushed; `refresh_read_cursors` merges them. */
   readElsewhere: Record<string, string>;
+  /** #2482: verification decisions another device pushed (peer id → verified); `refresh_verifications` merges them. */
+  verifiedElsewhere: Record<string, boolean>;
   /** #2056: every `report_push_activity` this device sent, in order (true = in use). */
   pushActivity: boolean[];
   /** #2110: every `set_presence_active` this device sent, in order (true = in use). */
@@ -624,6 +626,7 @@ const store: MockStore = {
         .map(([id, msgs]) => [id, msgs[msgs.length - 1].id]),
     ),
   readElsewhere: {},
+  verifiedElsewhere: {},
   pushActivity: [],
   presenceActivity: [],
   ingested: Object.values((preload.messages ?? {}) as Record<string, MockMessage[]>).flatMap((msgs) =>
@@ -2129,6 +2132,22 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     case 'set_presence_active':
       store.presenceActivity.push(Boolean(args.active));
       return null;
+
+    case 'refresh_verifications': {
+      const changed: string[] = [];
+      for (const [peer, verified] of Object.entries(store.verifiedElsewhere)) {
+        if (verifiedPeers.has(peer) !== verified) {
+          if (verified) {
+            verifiedPeers.add(peer);
+          } else {
+            verifiedPeers.delete(peer);
+          }
+          changed.push(peer);
+        }
+      }
+      store.verifiedElsewhere = {};
+      return changed;
+    }
 
     case 'refresh_read_cursors': {
       const moved: string[] = [];

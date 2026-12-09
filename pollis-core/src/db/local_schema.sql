@@ -375,6 +375,27 @@ BEGIN
     VALUES (NEW.peer_user_id, OLD.account_id_pub, NEW.account_id_pub);
 END;
 
+-- The account's verification decisions, one per contact (#2482), as synced
+-- between this user's own devices (`commands::verification_sync`). A pin in
+-- `contact_verification` is this device's view of a peer's key; a record here
+-- is the HUMAN's decision about one key: "I compared the key with this
+-- SHA-256 fingerprint and it matched" (verified = 1) or "not verified" (0).
+--
+-- `contact_verification.verified` is derived from it: a pin shows verified
+-- only when the record says verified AND its fingerprint is the pinned key's,
+-- so a later key change un-verifies even while the record still says verified.
+--
+-- Merge: the later `decided_at` wins; on a tie "not verified" wins. Rows are
+-- never deleted: a decision must keep beating an older one on another device.
+CREATE TABLE IF NOT EXISTS verification_record (
+    peer_user_id TEXT PRIMARY KEY,
+    -- Lowercase hex SHA-256 of the account key the decision is about.
+    key_fp       TEXT NOT NULL CHECK (length(key_fp) = 64),
+    verified     INTEGER NOT NULL CHECK (verified IN (0, 1)),
+    -- UTC, ISO 8601 with milliseconds; ordered as text.
+    decided_at   TEXT NOT NULL
+);
+
 
 -- Saved / bookmarked messages (#854).
 --

@@ -7,6 +7,7 @@ import { useObserver } from "mobx-react-lite";
 import { lastMessageQueryKeys, messageQueryKeys } from "./useMessages";
 import { groupQueryKeys } from "./useGroups";
 import { isBotUser, type MaybeBot } from "../../utils/bots";
+import { createCoalescedSync } from "../../utils/coalescedSync";
 
 /** The signed-in user's own profile; no `phone` here (#929). */
 export interface ServiceUserData {
@@ -236,6 +237,43 @@ export function useSetContactVerified(peerUserId: string | null | undefined) {
       });
     },
   });
+}
+
+const verificationSync = createCoalescedSync<{ queryClient: QueryClient; userId: string }>({
+  refresh: ({ userId }) => invoke<string[]>("refresh_verifications", { userId }),
+  onChanged: (_changed, { queryClient }) => {
+    void queryClient.invalidateQueries({ queryKey: peerVerificationKeys.all });
+    void queryClient.invalidateQueries({ queryKey: ["safety", "number"] });
+  },
+  // Offline or locked; the next focus, reconnect or nudge retries.
+  warn: (e) => console.warn("verification sync skipped", e),
+});
+
+/**
+ * Converge safety-number verifications with the account's other devices (#2482): pull, merge,
+ * push only if ahead. Redraws every shield and open safety number when a contact's flag changed
+ * here. Concurrent callers share one run plus at most one trailing run.
+ */
+export function refreshVerifications(queryClient: QueryClient, userId: string): Promise<string[]> {
+  return verificationSync({ queryClient, userId });
+}
+
+/** Learn verifications made on the account's other devices: at startup and on every window focus. */
+export function useSyncVerifications(userId: string | null) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!userId) {
+      return;
+    }
+    void refreshVerifications(queryClient, userId);
+    const onFocus = () => {
+      void refreshVerifications(queryClient, userId);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [userId, queryClient]);
 }
 
 export function useUserProfile() {

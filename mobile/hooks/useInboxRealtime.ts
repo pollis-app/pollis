@@ -23,6 +23,7 @@ import {
   useIngestConversation,
 } from "./queries/useMessages";
 import { refreshReadCursors } from "./queries/useUnread";
+import { refreshVerifications } from "./queries/useSafety";
 import { onProfileChanged, refreshProfile } from "./queries/useUserProfile";
 import { deviceWasRevoked } from "../lib/deviceRevoked";
 import { isInSignedInApp, noticeEnrollmentRequested } from "../lib/enrollmentPrompt";
@@ -131,6 +132,8 @@ export function useInboxRealtime() {
           void flushOutbox(qc);
           // #1628: reads made elsewhere during the outage; their nudge was lost too.
           void refreshReadCursors(userId, qc);
+          // #2482: verifications made elsewhere during the outage.
+          void refreshVerifications(userId, qc);
           break;
         }
         case "edited_message":
@@ -202,6 +205,10 @@ export function useInboxRealtime() {
         case "read_cursors_changed":
           // #1628: another device read something; converge, re-badge, clear its notifications.
           void refreshReadCursors(userId, qc);
+          break;
+        case "verifications_changed":
+          // #2482: a contact was verified or un-verified on another device; converge, redraw shields.
+          void refreshVerifications(userId, qc);
           break;
         case "profile_changed":
           // #2084: someone in these rooms (or another of our devices) renamed; re-read and redraw.

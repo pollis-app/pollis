@@ -32,3 +32,9 @@ pub async fn list_key_change_notices(
 ) -> Result<Vec<pollis_core::commands::safety::KeyChangeNotice>> {
     pollis_core::commands::safety::list_key_change_notices(peer_user_ids, &state).await
 }
+
+/// #2482: converge the account's verification decisions; returns the contacts whose shield changed.
+#[tauri::command]
+pub async fn refresh_verifications(user_id: String, state: State<'_, Arc<AppState>>) -> Result<Vec<String>> {
+    pollis_core::commands::verification_sync::refresh_verifications(user_id, &state).await
+}
