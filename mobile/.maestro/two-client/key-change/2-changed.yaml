@@ -35,7 +35,8 @@ tags:
 - extendedWaitUntil:
     visible:
       id: "row-key-change-.*"
-      text: "Your safety number with @${MAESTRO_PEER_HANDLE} changed\\. Verify it.*"
+      # The row speaks its parts through joinList since #2324: "changed., Verify it, <time>".
+      text: "Your safety number with @${MAESTRO_PEER_HANDLE} changed\\.,? Verify it.*"
     timeout: 60000
 - assertNotVisible:
     id: "row-key-change-.*"
