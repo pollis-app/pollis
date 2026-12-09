@@ -9,47 +9,47 @@
     "facts, cli, installers, surfaces, platform-matrix: the baselines that landed with #1722, #1721 and #1728."
   ],
   "claims": {
-    "sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
     "date": "2026-12-09",
     "by": "sweep-claims"
   },
   "facts": {
-    "sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
     "date": "2026-12-09",
     "by": "pre-release-sweeps"
   },
   "cli": {
-    "sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
     "date": "2026-12-09",
     "by": "pre-release-sweeps"
   },
   "installers": {
-    "sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
     "date": "2026-12-09",
     "by": "pre-release-sweeps"
   },
   "surfaces": {
-    "sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
     "date": "2026-12-09",
     "by": "pre-release-sweeps"
   },
   "platform-matrix": {
-    "sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
     "date": "2026-12-09",
     "by": "pre-release-sweeps"
   },
   "feature-parity": {
-    "sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
     "date": "2026-12-09",
     "by": "pre-release-sweeps"
   },
   "i18n": {
-    "sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
     "date": "2026-12-09",
     "by": "pre-release-sweeps"
   },
   "i18n-surfaces": {
-    "sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+    "sha": "9e669ba64516e7682cb818985126c6651eec85d1",
     "date": "2026-12-09",
     "by": "pre-release-sweeps"
   }
