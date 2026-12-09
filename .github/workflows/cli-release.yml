@@ -136,6 +136,13 @@ jobs:
           VERSION: ${{ needs.resolve-version.outputs.version }}
         run: ./scripts/bump-version.sh "$VERSION"
 
+      # The bot runtime links pollis-core with its default features, so this
+      # build compiles webrtc-sys, which rejects any clang older than 21 (#1303).
+      # Same step as desktop-release.yml's Linux build: a clang/clang++ shim
+      # first on PATH via $GITHUB_PATH, nothing exported to $GITHUB_ENV.
+      - name: Install clang 21 (webrtc-sys)
+        run: bash scripts/install-clang.sh
+
       # #2383: the bot runtime ships beside the CLI, with the same recipe, so
       # `pollis app package` embeds Apps in a runtime that defaults to Pollis cloud.
       - name: Build CLI and bot runtime (Linux)
