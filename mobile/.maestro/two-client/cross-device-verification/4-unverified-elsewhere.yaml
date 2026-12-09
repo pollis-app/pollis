@@ -1,0 +1,28 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# CROSS-DEVICE VERIFICATION (#2482), part 4 of 5. Still on the safety number: the owner device
+# removed the verification. The later decision wins, so the open screen drops to "Mark verified"
+# on the nudge, and back in the chat the header shield is gone.
+
+- extendedWaitUntil:
+    visible:
+      id: "btn-verify"
+      text: "Mark verified"
+    timeout: 45000
+- takeScreenshot: cross-device-verification-04-safety-unverified
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "btn-back"
+- extendedWaitUntil:
+    visible:
+      id: "input-composer"
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible:
+      id: "icon-dm-verified"
+    timeout: 15000
+# Into the background: the next decision is made while this phone is away.
+- pressKey: Home

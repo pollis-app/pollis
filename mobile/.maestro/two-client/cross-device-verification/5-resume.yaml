@@ -1,0 +1,20 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# CROSS-DEVICE VERIFICATION (#2482), part 5 of 5. While the app was in the background the owner
+# device verified the sender again. Back in the foreground (the resume converge, or the nudge if
+# the inbox stayed connected) the chat header carries the shield.
+
+- launchApp:
+    stopApp: false
+- runFlow: ../../subflows/unlock-if-locked.yaml
+- extendedWaitUntil:
+    visible:
+      id: "input-composer"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "icon-dm-verified"
+    timeout: 45000
+- takeScreenshot: cross-device-verification-05-resumed-verified

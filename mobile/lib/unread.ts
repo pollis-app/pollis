@@ -38,15 +38,15 @@ export function readsOnArrival(
 }
 
 /**
- * One cross-device converge (#1628), with its effects injected: ask the core which conversations
- * were read elsewhere, then re-read the badges and clear those conversations' notifications.
- * Concurrent callers share one run plus at most one trailing run.
+ * One coalesced cross-device sync: `refresh` asks the core what changed here, `onChanged` shows
+ * it. Concurrent callers share one run plus at most one trailing run; a failed refresh is only
+ * warned about, since the next unlock, foreground, reconnect or nudge retries. Shared by read
+ * cursors (#1628) and safety-number verifications (#2482).
  */
-export function createReadCursorConverge(deps: {
+export function createCoalescedSync(deps: {
   refresh: () => Promise<string[] | null | undefined>;
-  refreshUnread: () => void;
-  dismiss: (conversationId: string) => Promise<void>;
-  warn: (message: string, error: unknown) => void;
+  onChanged: (ids: string[]) => Promise<void> | void;
+  warn: (error: unknown) => void;
 }): () => Promise<string[]> {
   let inFlight: Promise<string[]> | null = null;
   let again = false;
@@ -56,24 +56,42 @@ export function createReadCursorConverge(deps: {
       return inFlight;
     }
     inFlight = (async () => {
-      const moved: string[] = [];
+      const changed: string[] = [];
       do {
         again = false;
         try {
-          moved.push(...((await deps.refresh()) ?? []));
+          changed.push(...((await deps.refresh()) ?? []));
         } catch (e) {
-          // Nothing is lost: retried on the next unlock, foreground, reconnect or nudge.
-          deps.warn("[unread] read-cursor sync skipped:", e);
+          deps.warn(e);
         }
       } while (again);
-      if (moved.length > 0) {
-        deps.refreshUnread();
-        await Promise.all([...new Set(moved)].map((id) => deps.dismiss(id)));
+      if (changed.length > 0) {
+        await deps.onChanged([...new Set(changed)]);
       }
-      return moved;
+      return changed;
     })().finally(() => {
       inFlight = null;
     });
     return inFlight;
   };
+}
+
+/**
+ * One cross-device converge (#1628), with its effects injected: ask the core which conversations
+ * were read elsewhere, then re-read the badges and clear those conversations' notifications.
+ */
+export function createReadCursorConverge(deps: {
+  refresh: () => Promise<string[] | null | undefined>;
+  refreshUnread: () => void;
+  dismiss: (conversationId: string) => Promise<void>;
+  warn: (message: string, error: unknown) => void;
+}): () => Promise<string[]> {
+  return createCoalescedSync({
+    refresh: deps.refresh,
+    onChanged: async (moved) => {
+      deps.refreshUnread();
+      await Promise.all(moved.map((id) => deps.dismiss(id)));
+    },
+    warn: (e) => deps.warn("[unread] read-cursor sync skipped:", e),
+  });
 }

@@ -1,9 +1,14 @@
 // Safety-number hooks for the DM's "You & <name>" screen (#1563); never the own user's number.
 
 import { useEffect, useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AppState, type AppStateStatus } from "react-native";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useSegments } from "expo-router";
 import { flagsPredateNotice } from "../../lib/peerShield";
 import { invoke } from "../../lib/native";
+import { queryClient as sharedQueryClient } from "../../lib/queryClient";
+import { isInSignedInApp } from "../../lib/enrollmentPrompt";
+import { createCoalescedSync, resumedToForeground } from "../../lib/unread";
 import { appStore } from "../../stores/appStore";
 import { useObserver } from "mobx-react-lite";
 import type { AuditVerdict } from "../../lib/accountKeyAuditStatus";
@@ -184,3 +189,57 @@ export function usePeerVerifications() {
 
 // Start of the last `list_peer_verifications` read that landed; see `usePeerVerificationMap`.
 let flagsReadStartedAt = 0;
+
+const verificationSyncs = new Map<string, () => Promise<string[]>>();
+
+/**
+ * Converge safety-number verifications with the account's other devices (#2482): pull, merge,
+ * push only if ahead. When a contact's shield changed here, every safety number and shield
+ * re-reads. Resolves to the contacts whose verified flag changed.
+ */
+export function refreshVerifications(
+  userId: string,
+  qc: QueryClient = sharedQueryClient,
+): Promise<string[]> {
+  let run = verificationSyncs.get(userId);
+  if (!run) {
+    run = createCoalescedSync({
+      refresh: () => invoke<string[]>("refresh_verifications", { userId }),
+      onChanged: () => {
+        void qc.invalidateQueries({ queryKey: ["safety", "number"] });
+        void qc.invalidateQueries({ queryKey: ["safety", "list"] });
+      },
+      warn: (e) => console.warn("[safety] verification sync skipped:", e),
+    });
+    verificationSyncs.set(userId, run);
+  }
+  return run();
+}
+
+/** Learn verifications made on the account's other devices: on landing past the PIN and on every return to the foreground. */
+export function useVerificationSync() {
+  const signedInId = useObserver(() => appStore.currentUser?.id ?? null);
+  const isLocked = useObserver(() => appStore.isLocked);
+  const segments = useSegments();
+  // Only past the PIN: the local DB is closed before it.
+  const userId = signedInId && isInSignedInApp(segments, isLocked) ? signedInId : null;
+  const qc = useQueryClient();
+
+  useEffect(() => {
+    if (!userId) {
+      return;
+    }
+    void refreshVerifications(userId, qc);
+    let previous: AppStateStatus = AppState.currentState;
+    const sub = AppState.addEventListener("change", (next) => {
+      const resumed = resumedToForeground(previous, next);
+      previous = next;
+      if (resumed) {
+        void refreshVerifications(userId, qc);
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [userId, qc]);
+}
