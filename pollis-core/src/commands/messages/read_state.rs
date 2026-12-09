@@ -372,6 +372,7 @@ impl Drop for PushSlot {
 }
 
 /// Derive this account's cursor-sync key.
+#[cfg(test)]
 fn derive_cursor_key(account_seed: &[u8], user_id: &str) -> Zeroizing<[u8; 32]> {
     derive_account_sync_key(account_seed, user_id, READ_CURSOR_HKDF_INFO)
 }
