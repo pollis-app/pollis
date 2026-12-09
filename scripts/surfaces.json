@@ -126,7 +126,8 @@
       "about": "Bots: index, what a bot is, the four terms (App, Installation, Bot, Runtime); linked from README",
       "source": "docs/bots/README.md",
       "checked_by": [
-        "claims"
+        "claims",
+        "facts"
       ]
     },
     "docs/bots/using-bots": {
@@ -140,7 +141,8 @@
       "about": "Bots admin guide (source for website/bots.html#add)",
       "source": "docs/bots/admin-guide.md",
       "checked_by": [
-        "claims"
+        "claims",
+        "facts"
       ]
     },
     "docs/bots/app-approval": {
@@ -164,7 +166,8 @@
       "about": "Bots self-hosting: install, pair and run pollis-bot (source for website/bots.html#run)",
       "source": "docs/bots/self-hosting.md",
       "checked_by": [
-        "claims"
+        "claims",
+        "facts"
       ]
     },
     "docs/bots/alerts-webhook": {
@@ -179,7 +182,9 @@
       "kind": "doc",
       "about": "Bots for developers: the job loop, triggers, claims, grants (source for website/bots.html#build)",
       "source": "docs/bots/concepts-for-developers.md",
-      "checked_by": []
+      "checked_by": [
+        "facts"
+      ]
     },
     "docs/bots/developer-guide": {
       "kind": "doc",
@@ -202,7 +207,9 @@
       "about": "Bots and Apps threat model: trust boundaries and the guarantee each gives, with the test that pins it",
       "source": "docs/bots-threat-model.md",
       "audience": "linked-design",
-      "checked_by": []
+      "checked_by": [
+        "facts"
+      ]
     },
     "docs/machine-checked-correctness-design": {
       "kind": "doc",
