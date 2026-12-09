@@ -95,7 +95,7 @@ async fn register_ref(db: &Db, hash: &str, key: &str, msg: &str) {
         content_hash: hash.into(),
         r2_key: key.into(),
         message_id: msg.into(),
-        delete_token: None,
+        delete_token: Some(token_of(msg)),
     };
     let out = apply_register_attachment(&db.conn().await.unwrap(), Some("sender"), &body)
         .await
@@ -409,7 +409,7 @@ async fn r2_presign_get_is_not_gated_but_put_of_a_referenced_object_is() {
     );
 }
 
-/// M5: a declaration is bound to `message_envelope.sender_id`.
+/// M5: a declaration is bound to the message's author, by its capability.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_reference_cannot_be_declared_for_another_users_message() {
     let db = fresh().await;
@@ -438,6 +438,14 @@ async fn a_reference_cannot_be_declared_for_another_users_message() {
         "a refused registration writes nothing at all"
     );
 
+    // The author proves it with the message's capability (#1086): no envelope
+    // names its author (#2478).
+    let body = AttachmentRegisterBody::ForMessage {
+        content_hash: hash.clone(),
+        r2_key: format!("media/{hash}.enc"),
+        message_id: "m-owned-by-sender".into(),
+        delete_token: Some(token_of("m-owned-by-sender")),
+    };
     let out = apply_register_attachment(&db.conn().await.unwrap(), Some("sender"), &body)
         .await
         .unwrap();
@@ -561,7 +569,7 @@ async fn register_ref_as(db: &Db, hash: &str, key: &str, msg: &str, actor: &str)
         content_hash: hash.into(),
         r2_key: key.into(),
         message_id: msg.into(),
-        delete_token: None,
+        delete_token: Some(token_of(msg)),
     };
     let out = apply_register_attachment(&db.conn().await.unwrap(), Some(actor), &body)
         .await

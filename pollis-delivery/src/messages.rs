@@ -477,7 +477,9 @@ pub async fn send_message(
 /// INSERT a `type='message'` envelope (the send). Authz: the authenticated user
 /// is a current member of the conversation.
 ///
-/// Unsealed: `sender_id` is bound to the signer. Sealed (#331): a blinded sentinel is stored; membership still checked.
+/// The stored row names no author, sealed flag or not (#331, #2478): see
+/// [`insert_envelope`]. An unsealed body's `sender_id` is still held to the
+/// signer, as the actor it claims to be.
 pub async fn apply_send_message(
     conn: &Connection,
     authed: Option<&str>,
@@ -488,25 +490,22 @@ pub async fn apply_send_message(
     apply_send_probed(conn, authed, body, actor, &probe).await
 }
 
-/// `(member_check_user, stored_sender)` of a send: whose membership is
-/// verified, and what lands in the `sender_id` column. `Err` is the refusal
-/// [`resolve_actor`] gives an unsealed send signed by someone else.
-type SendActor = Result<(String, String), WriteOutcome>;
+/// The member-check user of a send: whose membership is verified. Never
+/// stored (#2478). `Err` is the refusal [`resolve_actor`] gives an unsealed
+/// send signed by someone else.
+type SendActor = Result<String, WriteOutcome>;
 
 fn send_actor(authed: Option<&str>, body: &SendMessageBody) -> SendActor {
     if body.sealed != 0 {
         return Ok(match authed {
-            // Verify the authenticated writer's membership; store the blinded
-            // sentinel the client sent (never bind it to the auth user).
-            Some(u) => (u.to_string(), body.sender_id.clone().unwrap_or_default()),
-            // No-auth fallback: keep the body's sender for both.
-            None => {
-                let s = body.sender_id.clone().unwrap_or_default();
-                (s.clone(), s)
-            }
+            // The authenticated writer; a sealed body's `sender_id` is the
+            // sentinel, so it names nobody to hold to the signer.
+            Some(u) => u.to_string(),
+            // No-auth fallback: the body's claim is all there is.
+            None => body.sender_id.clone().unwrap_or_default(),
         });
     }
-    resolve_actor(authed, body.sender_id.as_deref()).map(|s| (s.clone(), s))
+    resolve_actor(authed, body.sender_id.as_deref())
 }
 
 /// Everything a send reads before it decides, in ONE round trip (#2180): the
@@ -541,7 +540,7 @@ async fn send_probe(
     );
     // A refused actor checks nobody's membership; the refusal decides first.
     let member_user = match actor {
-        Ok((user, _)) => libsql::Value::from(user.clone()),
+        Ok(user) => libsql::Value::from(user.clone()),
         Err(_) => libsql::Value::Null,
     };
     let mut rows = conn
@@ -578,10 +577,9 @@ async fn apply_send_probed(
     actor: SendActor,
     probe: &SendProbe,
 ) -> anyhow::Result<WriteOutcome> {
-    let (_, stored_sender) = match actor {
-        Ok(actor) => actor,
-        Err(o) => return Ok(o),
-    };
+    if let Err(o) = actor {
+        return Ok(o);
+    }
     if authed.is_some() && !probe.member {
         return Ok(WriteOutcome::Forbidden);
     }
@@ -604,15 +602,13 @@ async fn apply_send_probed(
         conn,
         &body.conversation_id,
         // Deletion capability (#1086): an HMAC only the author's devices can compute; stored as sent.
-        "id, sender_id, ciphertext, reply_to_id, sent_at, sealed, delete_token_hash",
-        "?2, ?3, ?4, ?5, ?6, ?7, ?8",
+        "id, ciphertext, reply_to_id, sent_at, delete_token_hash",
+        "?2, ?3, ?4, ?5, ?6",
         vec![
             body.id.clone().into(),
-            stored_sender.into(),
             body.ciphertext.clone().into(),
             body.reply_to_id.clone().into(),
             body.sent_at.clone().into(),
-            body.sealed.into(),
             body.delete_token_hash.clone().into(),
         ],
     )
@@ -864,11 +860,11 @@ pub async fn apply_edit_message(
     authed: Option<&str>,
     body: &EditMessageBody,
 ) -> anyhow::Result<WriteOutcome> {
-    let sender = match resolve_actor(authed, body.sender_id.as_deref()) {
+    let editor = match resolve_actor(authed, body.sender_id.as_deref()) {
         Ok(s) => s,
         Err(o) => return Ok(o),
     };
-    if authed.is_some() && !is_member(conn, &body.conversation_id, &sender).await? {
+    if authed.is_some() && !is_member(conn, &body.conversation_id, &editor).await? {
         return Ok(WriteOutcome::Forbidden);
     }
     // Same bound as a send, and checked BEFORE the DELETE below: a refused edit
@@ -906,11 +902,10 @@ pub async fn apply_edit_message(
     insert_envelope(
         &tx,
         &body.conversation_id,
-        "id, sender_id, ciphertext, sent_at, type, target_message_id, delete_token_hash",
-        "?2, ?3, ?4, ?5, 'edit', ?6, ?7",
+        "id, ciphertext, sent_at, type, target_message_id, delete_token_hash",
+        "?2, ?3, ?4, 'edit', ?5, ?6",
         vec![
             body.envelope_id.clone().into(),
-            sender.into(),
             body.ciphertext.clone().into(),
             body.sent_at.clone().into(),
             body.target_message_id.clone().into(),
@@ -1120,6 +1115,13 @@ const SEQ_TRIGGERS_PRESENT: &str = "(SELECT COUNT(*) FROM sqlite_schema \
 /// stores nothing and errors, so the client keeps the message and retries,
 /// rather than an envelope without a seq being acknowledged and lost.
 ///
+/// **Names no author, whatever the kind (#2478).** `sender_id` is always
+/// [`SEALED_SENDER_SENTINEL`] and `sealed` always 1, written here and nowhere
+/// else: a caller cannot pass either (naming one in `columns` is a duplicate
+/// column, which SQLite refuses). The author is the MLS credential inside the
+/// ciphertext; recipients attribute by that alone. Migration 000065 enforces
+/// the same rule in the schema.
+///
 /// `columns` names the columns AFTER `conversation_id`; `placeholders`
 /// supplies them starting at `?2`, and `params` binds them in that order.
 async fn insert_envelope(
@@ -1130,8 +1132,8 @@ async fn insert_envelope(
     params: Vec<libsql::Value>,
 ) -> anyhow::Result<()> {
     let sql = format!(
-        "INSERT INTO message_envelope (conversation_id, {columns}) \
-         SELECT ?1, {placeholders} WHERE {SEQ_TRIGGERS_PRESENT}"
+        "INSERT INTO message_envelope (conversation_id, sender_id, sealed, {columns}) \
+         SELECT ?1, '{SEALED_SENDER_SENTINEL}', 1, {placeholders} WHERE {SEQ_TRIGGERS_PRESENT}"
     );
     let mut bound: Vec<libsql::Value> = Vec::with_capacity(params.len() + 1);
     bound.push(conversation_id.into());
@@ -1170,7 +1172,8 @@ pub async fn require_seq_triggers(conn: &Connection) -> anyhow::Result<()> {
 ///
 /// **Self-branch** (`msg_sender_id == actor`): membership (+ capability); removes envelope and pending edit, no tombstone.
 ///
-/// **Admin-branch**: a re-derived group admin; also writes a `type='delete'` tombstone.
+/// **Admin-branch**: a re-derived group admin; also writes a `type='delete'` tombstone,
+/// which, like every envelope, names no author (#2478).
 pub async fn apply_delete_message(
     conn: &Connection,
     authed: Option<&str>,
@@ -1237,11 +1240,10 @@ pub async fn apply_delete_message(
     insert_envelope(
         &tx,
         &body.conversation_id,
-        "id, sender_id, ciphertext, sent_at, type, target_message_id",
-        "?2, ?3, '', ?4, 'delete', ?5",
+        "id, ciphertext, sent_at, type, target_message_id",
+        "?2, '', ?3, 'delete', ?4",
         vec![
             tombstone_id.into(),
-            actor.into(),
             now.into(),
             body.message_id.clone().into(),
         ],
@@ -2076,28 +2078,25 @@ pub fn spawn_attachment_reclaim(state: &crate::AppState) {
 ///
 /// A deleted or GC'd envelope answers `false`.
 ///
-/// Unsealed: `sender_id == user_id`. Sealed (#331): its deletion capability (#1086); no stored hash → refused.
+/// Proof is the envelope's deletion capability (#1086); no stored hash →
+/// refused. No envelope names its author (#2478), so there is nothing else to
+/// prove it by.
 async fn envelope_is_authored_by(
     conn: &Connection,
     message_id: &str,
-    user_id: &str,
     delete_token: Option<&str>,
 ) -> anyhow::Result<bool> {
     let mut rows = conn
         .query(
-            "SELECT sender_id, delete_token_hash FROM message_envelope WHERE id = ?1 LIMIT 1",
+            "SELECT delete_token_hash FROM message_envelope WHERE id = ?1 LIMIT 1",
             libsql::params![message_id.to_string()],
         )
         .await?;
     let Some(row) = rows.next().await? else {
         return Ok(false);
     };
-    let sender: String = row.get(0)?;
     // TEXT, as in `check_delete_capability`.
-    let stored: Option<String> = row.get::<Option<String>>(1).ok().flatten();
-    if sender == user_id {
-        return Ok(true);
-    }
+    let stored: Option<String> = row.get::<Option<String>>(0).ok().flatten();
     Ok(match (stored, delete_token) {
         (Some(stored), Some(token)) => capability_matches(&stored, token),
         _ => false,
@@ -2535,8 +2534,8 @@ pub async fn apply_register_attachment(
     body: &AttachmentRegisterBody,
 ) -> anyhow::Result<WriteOutcome> {
     // Decided BEFORE the tx, so a refusal writes nothing.
-    if let (Some(actor), Some(message_id)) = (authed, body.message_id()) {
-        if !envelope_is_authored_by(conn, message_id, actor, body.delete_token()).await? {
+    if let (Some(_), Some(message_id)) = (authed, body.message_id()) {
+        if !envelope_is_authored_by(conn, message_id, body.delete_token()).await? {
             return Ok(WriteOutcome::Forbidden);
         }
     }
@@ -5628,11 +5627,10 @@ mod delivery_sequence_tests {
         insert_envelope(
             &tx,
             "c1",
-            "id, sender_id, ciphertext, sent_at, sealed",
-            "?2, ?3, ?4, ?5, 1",
+            "id, ciphertext, sent_at",
+            "?2, ?3, ?4",
             vec![
                 "m2".into(),
-                "sealed".into(),
                 "mls:00".into(),
                 chrono::Utc::now().to_rfc3339().into(),
             ],
@@ -5899,8 +5897,8 @@ mod delivery_sequence_backfill_tests {
         insert_envelope(
             &conn,
             "c1",
-            "id, sender_id, ciphertext, sent_at",
-            "?2, 'sender', 'ct', ?3",
+            "id, ciphertext, sent_at",
+            "?2, 'ct', ?3",
             vec!["m3".into(), "2026-01-01T00:00:03+00:00".into()],
         )
         .await

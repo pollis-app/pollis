@@ -240,20 +240,9 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
     let uid = || libsql::params![user_id.to_string()];
     let uid2 = || libsql::params![user_id.to_string(), user_id.to_string()];
 
-    // Rows hanging off this user's envelopes go BEFORE those envelopes, or they're orphaned (#690).
-    // Attachment references stay: the messages stay in their recipients'
-    // history, and their files with them (#1881).
-    conn.execute(
-        "DELETE FROM message_reaction WHERE message_id IN \
-         (SELECT id FROM message_envelope WHERE sender_id = ?1)",
-        uid(),
-    )
-    .await?;
-
-    // Unsealed (legacy) envelopes. Sealed ones (#607) carry no sender id; account
-    // deletion withdraws them by capability first (`messages::withdraw_envelopes`).
-    conn.execute("DELETE FROM message_envelope WHERE sender_id = ?1", uid()).await?;
-
+    // No envelope names its author (#2478, migration 000065), so none is found
+    // by this id: account deletion withdraws the user's own envelopes by
+    // capability first (`messages::withdraw_envelopes`).
     conn.execute("DELETE FROM message_reaction WHERE user_id = ?1", uid()).await?;
 
     // The lookup budget (#1089): a recreated account gets a new id, so nothing to keep.

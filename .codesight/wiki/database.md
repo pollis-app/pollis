@@ -382,7 +382,7 @@ credentials live.
 - `reply_to_id` TEXT
 - `sent_at` TEXT NOT NULL
 - `delivered` INTEGER NOT NULL DEFAULT 0
-- `sealed` INTEGER NOT NULL DEFAULT 0 _(migration 000008; sealed sender, #331)_
+- `sealed` INTEGER NOT NULL DEFAULT 0 _(migration 000008; sealed sender, #331)_ — always 1, and `sender_id` always `'sealed'`, for every row of every kind since migration 000065 (#2478)
 - `type` TEXT NOT NULL DEFAULT 'message' — `'message'` | `'edit'` | `'delete'`
 - `target_message_id` TEXT _(the message an `edit`/`delete` envelope acts on)_
 - `delete_token_hash` TEXT _(migration `000027`; the per-envelope deletion capability, #1086 — **required on every new envelope since #1135**, see below)_
@@ -676,9 +676,22 @@ server policy on this column. `sender_id` stays `NOT NULL` and the sentinel is a
 valid value, so the previously-shipped app keeps working (see migration 000008's
 backward-compat note; version 000007 is deliberately skipped). **No data
 migration** was needed for the cutover — sealing was never previously on, so there
-are no pre-existing unsealed rows to convert; new sends simply start sealing. Edit
-envelopes (`type='edit'`) keep the real `sender_id` so the DS can membership-gate
-on the authenticated editor.
+are no pre-existing unsealed rows to convert; new sends simply start sealing.
+
+**Every kind is sealed (#2478, migration 000065).** Edits and admin-delete
+tombstones used to store the acting account's id. Now no envelope of any kind
+names its author, enforced at two layers: the DS's one insert path
+(`insert_envelope`) writes `sender_id = 'sealed'`, `sealed = 1` itself and takes
+no sender from its callers, and the schema holds the rule — trigger
+`message_envelope_sender_sealed` (AFTER INSERT) rewrites any other value to the
+sentinel inside the inserting statement, and `message_envelope_sender_stays_sealed`
+(BEFORE UPDATE) refuses writing one back. The migration scrubbed existing rows.
+It rewrites rather than refuses so a pre-#2478 DS still works against the
+migrated database. The DS still membership-gates the edit on the authenticated
+editor (the body's `sender_id` is the actor claim, held to the signer, never
+stored). Tests: `pollis-delivery/tests/sealed_envelopes.rs`. Account deletion no
+longer looks envelopes up by `sender_id` (nothing matches); it withdraws the
+user's own by capability.
 
 Honest scope: this is an **at-rest** defense only. The DS still authenticates
 every write with an `X-Pollis-User` header and gates on membership, so a *live* DS
@@ -957,7 +970,7 @@ One row = "message `message_id` carries the file with `content_hash`". Because t
 
 **A declaration is bound to its message's author (#1161 M5, fixed in #1165).** `apply_register_attachment` refuses a `(content_hash, message_id)` unless `message_id` names a still-existing envelope whose `sender_id` is the verified caller, so you cannot declare a reference for somebody else's message and pin their blob. The binding is enforced at write time and nothing downstream re-checks it — every stored row joined to a live envelope was written by that envelope's own author, which is why the liveness predicate needs no identity of its own.
 
-**Sealed envelopes prove authorship by capability (#1330).** Every envelope a current client writes is sealed, so its `sender_id` is the sentinel `"sealed"` and the name check alone refused every real declaration: from #331 until #1330 no sent attachment was counted, and any delete of the same bytes could collect the blob ("Image unavailable" everywhere else it was sent). The body now carries the envelope's #1086 deletion capability (`delete_token`, optional on the wire); for an envelope whose `sender_id` is not the caller, `envelope_is_authored_by` accepts the declaration only when the token hashes to the stored `delete_token_hash`. A sealed envelope from before #1086 has no hash and is refused, as before. Sends made before the fix are re-declared once per device in the background after a PIN unlock (`spawn_attachment_ref_backfill`, kv key `attachment_ref_backfill`, at most three passes).
+**Sealed envelopes prove authorship by capability (#1330).** Every envelope a current client writes is sealed, so its `sender_id` is the sentinel `"sealed"` and the name check alone refused every real declaration: from #331 until #1330 no sent attachment was counted, and any delete of the same bytes could collect the blob ("Image unavailable" everywhere else it was sent). The body now carries the envelope's #1086 deletion capability (`delete_token`, optional on the wire); `envelope_is_authored_by` accepts the declaration only when the token hashes to the stored `delete_token_hash`. An envelope from before #1086 has no hash and is refused. Since #2478 the capability is the only proof: no envelope names its author, so the old `sender_id == caller` branch was removed. Sends made before the fix are re-declared once per device in the background after a PIN unlock (`spawn_attachment_ref_backfill`, kv key `attachment_ref_backfill`, at most three passes).
 
 **Metadata-exposure trade-off (chosen deliberately; see `docs/metadata-retention-policy.md` §2/§5).** Storing `message_id` in the clear moves the attachment↔message linkage that previously lived only inside the MLS-encrypted payload out to the operator: joining `attachment_ref` to `message_envelope.conversation_id` reveals which messages carry which stored object. Before #1382 that id was the convergent content hash, so it also revealed which conversations shared the same file; between #1382 and #2109 ids were random per upload. Since #2109 one object per distinct file is the requirement, so the operator again sees which messages share a stored file (never what it is: the id is a hash of ciphertext under a key it never holds), and anyone holding a file can test whether it is stored. That is the stated cost of dedup. It does **not** reveal the file (plaintext is never seen, and nothing here is key material) or the sender (sealed, #607). The opaque-`ref_token` alternative would hide that graph but leaks references forever when a device loses local state and cannot release a token an admin never held — i.e. it fails deletion, the very thing #690 exists to make correct. We chose the counted, robust option; the incremental exposure is the message→object graph over ids the operator already stores.
 

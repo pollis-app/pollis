@@ -67,7 +67,7 @@ Turso cannot recover message plaintext, any private key, MLS group state or secr
 
 **Metadata minimization** (design and threat model: `docs/metadata-minimization-design.md`):
 
-- **Sealed sender.** The `message_envelope` row stores a non-identifying sentinel with `sealed = 1` instead of the sender. Recipients attribute each message from the MLS-authenticated `{user_id}:{device_id}` credential inside the ciphertext (§2.3, §6.6). Stored rows carry no sender, so a breach, subpoena or dump of `message_envelope` does not show who sent what.
+- **Sealed sender.** Every `message_envelope` row, of every kind (message, edit, deletion, receipt), stores a non-identifying sentinel with `sealed = 1` instead of the sender; the schema rewrites any other value (migration `000065`). Recipients attribute each message from the MLS-authenticated `{user_id}:{device_id}` credential inside the ciphertext (§2.3, §6.6). Stored rows carry no sender, so a breach, subpoena or dump of `message_envelope` does not show who sent what.
 - **Size padding.** Text plaintext is padded to PADMÉ buckets (≈12% worst-case overhead, 256 B floor) inside the MLS ciphertext (`pollis-core/src/commands/messages/framing.rs`).
 - **Signalling minimization.** See LiveKit below.
 

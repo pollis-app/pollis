@@ -5,14 +5,20 @@
 
 use serde::{Deserialize, Serialize};
 
+/// What `message_envelope.sender_id` holds for every stored envelope, of every
+/// kind (#331, #607, #2478): a non-identifying sentinel. The author is the MLS
+/// credential inside the ciphertext, and recipients attribute by that alone.
+/// The DS writes nothing else, and migration 000065 rewrites anything else.
+pub const SEALED_SENDER_SENTINEL: &str = "sealed";
+
 #[derive(Serialize, Deserialize)]
 pub struct SendMessageBody {
     pub id: String,
     pub conversation_id: String,
-    /// Unsealed: bound to the authenticated user when signed (the no-auth
-    /// fallback only). Sealed (issue #331): a non-identifying sentinel the client
-    /// chose (e.g. the string `"sealed"`) — persisted as-is, NOT bound to the
-    /// auth user (see `apply_send_message`).
+    /// Sealed (issue #331): [`SEALED_SENDER_SENTINEL`], naming nobody.
+    /// Unsealed (no current client): the acting user, held to the signer.
+    /// Never stored either way: the envelope row always holds the sentinel
+    /// (#2478, see `insert_envelope` in pollis-delivery).
     #[serde(default)]
     pub sender_id: Option<String>,
     /// The `"mls:<hex>"` ciphertext string the client persists — plain text, not
@@ -57,6 +63,9 @@ pub struct EditMessageBody {
     pub envelope_id: String,
     pub conversation_id: String,
     pub target_message_id: String,
+    /// The acting user: held to the signer, or the no-auth fallback. Never
+    /// stored: the edit envelope's row holds [`SEALED_SENDER_SENTINEL`]
+    /// (#2478); recipients authorize the edit by its MLS credential.
     #[serde(default)]
     pub sender_id: Option<String>,
     pub ciphertext: String,

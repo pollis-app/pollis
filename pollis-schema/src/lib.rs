@@ -374,6 +374,11 @@ pub const POST_BASELINE_MIGRATIONS: &[(u32, &str, &str)] = &[
         "bot_host_platform",
         include_str!("../migrations/000064_bot_host_platform.sql"),
     ),
+    (
+        65,
+        "envelope_sender_always_sealed",
+        include_str!("../migrations/000065_envelope_sender_always_sealed.sql"),
+    ),
 ];
 
 /// Every main-DB script in apply order, one per file: trigger bodies break a `;` split.
