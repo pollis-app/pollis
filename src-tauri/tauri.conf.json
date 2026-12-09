@@ -67,6 +67,7 @@
     },
     "linux": {
       "deb": {
+        "desktopTemplate": "pollis.desktop",
         "depends": [
           "libasound2",
           "libpulse0",
@@ -78,6 +79,7 @@
         ]
       },
       "rpm": {
+        "desktopTemplate": "pollis.desktop",
         "depends": [
           "libasound.so.2()(64bit)",
           "libpulse.so.0()(64bit)",
@@ -104,6 +106,11 @@
     "createUpdaterArtifacts": true
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["pollis"]
+      }
+    },
     "updater": {
       "endpoints": [
         "https://cdn.pollis.com/releases/update-{{bundle_type}}.json",

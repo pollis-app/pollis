@@ -170,6 +170,10 @@ function coreCodeText(code: string): string | null {
       return i18n.t("errors:core.serverCertificateUntrusted");
     case "server_identity_changed":
       return i18n.t("errors:core.serverIdentityChanged");
+    case "join_link_invalid":
+      return i18n.t("errors:core.joinLinkInvalid");
+    case "join_link_server_mismatch":
+      return i18n.t("errors:core.joinLinkServerMismatch");
     default:
       return null;
   }

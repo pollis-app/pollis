@@ -35,7 +35,7 @@ The three new vars are `optional_container_vars` in `pollis-delivery/ds-config-m
 - **Switching = signing out.** `choose_server({ url, certSha256? })` and `use_pollis_cloud()` refuse with `server_switch_signed_in` while an account is open or would be restored at the next start (accounts index has a `last_active_user`). `choose_server` fetches the document first (10 s), so an address that is not a Pollis server is never recorded (`server_address_invalid`, `server_unreachable`, `server_not_pollis`; translated in every locale's `errors.core`). Both write the choice and return `ServerInfo { kind: "cloud" | "self_hosted", url, name, restart_required }`; the change applies at the next start, and each server's data stays in place for a switch back. Choosing `api.pollis.com` is `use_pollis_cloud`.
 - **Refresh.** After startup each host spawns `server::refresh_deployment_cache()`, which re-fetches the document and rewrites the cache when it changed; a new LiveKit or storage address applies from the next start.
 - **CLI.** `pollis server` shows the server, `pollis server <address> [--cert-sha256 <fingerprint>]` chooses one, `pollis server --cloud` goes back.
-- **Related.** The app screens (#2410), join links (#2401) and the per-server transparency log (#2407, which will read `transparency_url` from the cached document).
+- **Related.** The app screens (#2410), join links (#2401, below) and the per-server transparency log (#2407, which will read `transparency_url` from the cached document).
 
 ## Trusting the server (#2400)
 
@@ -54,3 +54,23 @@ Applied only to a self-hosted server; Pollis cloud keeps the bundled Mozilla roo
 - **clears the stop** only by choosing the server again while signed out, which re-pins what it proves then. The deployment-document refresh runs only after the identity check passes.
 
 The proof is not bound to the TLS session, so it tells a different server at the address apart (a reinstall, a DNS takeover, a look-alike with a trusted certificate) but not a live relay to the real one; message content stays end-to-end encrypted either way, and the key directory is the transparency log's job (#2407).
+
+## Join links (#2401)
+
+`https://<server>/join#<secret>` is the one way into a self-hosted server: the server's join page, a QR code, a paste into the app, or `pollis join <link>`. The secret rides in the fragment, which a browser never sends to the server.
+
+**Format** (`pollis-api/src/join_link.rs`, shared by the server that makes links and the apps that read them). The secret is unpadded base64url of: format byte `1`; flags (`0b01` certificate pin, `0b10` sign-up pass; any other bit refuses the link); the 32-byte `IdentityDigest` (SHA-256 of `"pollis-server-identity-digest-v1\0"` and the server's ML-DSA-44 identity key); the 32-byte SHA-256 of the TLS leaf certificate when flagged; and the sign-up pass when flagged (`InvitePass`, 16–64 bytes, the rest of the secret, never printed). A short read, bytes no flag accounts for, or another format refuse it. With every part it is ~130 characters, small enough for a QR code. The app-link form is `pollis://join/<host[:port]>#<secret>` (HTTPS only), what an "Open in Pollis" button opens: no app can claim universal links on every organization's own domain.
+
+**Reading one** (`pollis-core/src/join_link.rs`, `JoinLink::parse`). The server is the link's origin and nothing more: `https://` (or `http://` on loopback), path exactly `/join` (one trailing `/` allowed), no query, no credentials; for the app link, a bare `host[:port]`. Anything else is `join_link_invalid`, never trimmed into something that parses, so what the user was shown is what is joined.
+
+**Joining** (`server::join`, the `join_server` command). Signed out only, like `choose_server`; it is `choose_server` with two differences:
+- the server's document must name the identity key the link's digest names (`check_link_identity`), and that key must then prove itself over a fresh nonce. Another key, or none, is `join_link_server_mismatch`. So a server joined by link is pinned to the right key from the first request, not trust on first use;
+- the link's certificate pin is the one recorded (`CertFingerprint::from_bytes`).
+An invite's pass is kept in the server's data dir as `invite.json` (`private_fs`, this user only) until signing up spends it (`server::pending_invite` / `spend_invite`, #2403); a link without one clears any kept from an earlier link.
+
+**Reaching the app.**
+- **CLI:** `pollis join <link>` prints the server it is checking, then the same result as `pollis server`.
+- **Desktop:** the bundler registers the `pollis` scheme from `plugins > deep-link > desktop` in `tauri.conf.json` (no plugin crate): `CFBundleURLTypes` on macOS, the registry on Windows, `x-scheme-handler/pollis` plus `Exec=… %u` (`src-tauri/pollis.desktop`, the deb/rpm `desktopTemplate`) on Linux; `website/install.sh` writes the same into the AppImage's launcher. A link arrives as a launch argument (first instance, or handed over by a second launch through `single_instance`) or, on macOS, as `RunEvent::Opened`. `src-tauri/src/join_links.rs` keeps only what the core parses as a join app link, raises the window, emits `join-link:received`, and the renderer takes it once with `take_join_link` into `joinLinkStore` (`frontend/src/utils/joinLinkIntake.ts`, wired in `main.tsx`).
+- **Mobile:** Expo's `pollis` scheme already reaches the app; the root layout hands every opened URL (`Linking.getInitialURL`, the `url` event) to `lib/joinLinks.ts`, which asks the core (`parse_join_link`) and keeps a good one in `stores/joinLinkStore.ts`. The route `app/join/[...authority].tsx` only lands the router and redirects to `/`.
+- Holding a link joins nothing. The screens that show it and call `join_server` are #2410.
+

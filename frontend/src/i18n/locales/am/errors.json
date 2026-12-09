@@ -68,7 +68,9 @@
     "serverSwitchSignedIn": "አገልጋይ ከመቀየርዎ በፊት ዘግተው ይውጡ።",
     "serverCertificateFingerprintInvalid": "ያ የሰርቲፊኬት አሻራ ትክክል አይደለም። የመቀላቀያ አገናኙን ያረጋግጡና እንደገና ይሞክሩ።",
     "serverCertificateUntrusted": "ይህ መሣሪያ የዚያን አገልጋይ ሰርቲፊኬት አያምንም። የአገልጋዩን የመቀላቀያ አገናኝ ይጠቀሙ፣ ወይም አስተዳዳሪዎን ይጠይቁ።",
-    "serverIdentityChanged": "ይህ አገልጋይ የተቀላቀሉት አይደለም፣ ስለዚህ Pollis ከእሱ ጋር መገናኘት አቁሟል። አስተዳዳሪዎን ይጠይቁ።"
+    "serverIdentityChanged": "ይህ አገልጋይ የተቀላቀሉት አይደለም፣ ስለዚህ Pollis ከእሱ ጋር መገናኘት አቁሟል። አስተዳዳሪዎን ይጠይቁ።",
+    "joinLinkInvalid": "ያ የPollis መቀላቀያ አገናኝ አይደለም። ያረጋግጡት፣ ወይም አዲስ ይጠይቁ።",
+    "joinLinkServerMismatch": "በዚያ አድራሻ ያለው አገልጋይ የመቀላቀያ አገናኙ የተሠራለት አይደለም። አስተዳዳሪዎን አዲስ አገናኝ ይጠይቁ።"
   },
   "server": {
     "invalidCode": "ይህ ኮድ ትክክል አይደለም። ያረጋግጡትና እንደገና ይሞክሩ።",

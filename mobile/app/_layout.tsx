@@ -23,6 +23,8 @@ import { useReduceMotion } from "../hooks/useReduceMotion";
 import { ThemeProvider, useThemeRerender } from "../components/theme";
 import { queryClient } from "../lib/queryClient";
 import { initializeNativeBridge, invoke } from "../lib/native";
+import { receiveJoinLink } from "../lib/joinLinks";
+import type { JoinLinkInfo } from "../stores/joinLinkStore";
 import { usePushNotifications } from "../hooks/usePushNotifications";
 import { useShareIntake } from "../hooks/useShareIntake";
 import { useInboxRealtime } from "../hooks/useInboxRealtime";
@@ -64,6 +66,12 @@ async function checkClientPolicy(force: boolean): Promise<void> {
   } catch (e) {
     console.warn("[client-policy] check failed:", e);
   }
+}
+
+// #2401: a pollis://join/… link the app was opened with, checked by the core and held for the
+// join screens.
+function keepJoinLink(url: string | null): Promise<boolean> {
+  return receiveJoinLink(url, (link) => invoke<JoinLinkInfo>("parse_join_link", { link }));
 }
 
 // Dev builds only (Maestro): pollis://dev/client-policy?policy=…|url=…|clear=1.
@@ -229,7 +237,9 @@ export default function RootLayout() {
         } else {
           void checkClientPolicy(true);
         }
-        await applyDevPolicyLink(await Linking.getInitialURL().catch(() => null));
+        const initialUrl = await Linking.getInitialURL().catch(() => null);
+        await applyDevPolicyLink(initialUrl);
+        await keepJoinLink(initialUrl);
       })
       .then(() => setBridgeReady(true))
       .catch((e) => {
@@ -250,7 +260,10 @@ export default function RootLayout() {
         void checkClientPolicy(false);
       }
     });
-    const links = Linking.addEventListener("url", ({ url }) => void applyDevPolicyLink(url));
+    const links = Linking.addEventListener("url", ({ url }) => {
+      void applyDevPolicyLink(url);
+      void keepJoinLink(url);
+    });
     return () => {
       sub.remove();
       links.remove();
@@ -384,6 +397,7 @@ export default function RootLayout() {
                 options={push}
               />
               <Stack.Screen name="m/[...permalink]" />
+              <Stack.Screen name="join/[...authority]" />
               <Stack.Screen name="dev/client-policy" options={{ animation: "none" }} />
               <Stack.Screen name="dev/background" options={{ animation: "none" }} />
               <Stack.Screen name="approve-device" options={push} />

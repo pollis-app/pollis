@@ -67,7 +67,9 @@
     "serverSwitchSignedIn": "Jáde kúrò nínú àkáǹtì kí o tó yí sáfà padà.",
     "serverCertificateFingerprintInvalid": "Ìtẹ̀ka ìwé-ẹ̀rí yẹn kò tọ́. Ṣàyẹ̀wò ìjápọ̀ ìdarapọ̀ náà kí o sì tún gbìyànjú.",
     "serverCertificateUntrusted": "Ẹ̀rọ yìí kò gbẹ́kẹ̀lé ìwé-ẹ̀rí sáfà yẹn. Lo ìjápọ̀ ìdarapọ̀ sáfà náà, tàbí béèrè lọ́wọ́ alábòójútó rẹ.",
-    "serverIdentityChanged": "Sáfà yìí kì í ṣe èyí tí o darapọ̀ mọ́, nítorí náà Pollis ti dáwọ́ ìsopọ̀ mọ́ ọn dúró. Béèrè lọ́wọ́ alábòójútó rẹ."
+    "serverIdentityChanged": "Sáfà yìí kì í ṣe èyí tí o darapọ̀ mọ́, nítorí náà Pollis ti dáwọ́ ìsopọ̀ mọ́ ọn dúró. Béèrè lọ́wọ́ alábòójútó rẹ.",
+    "joinLinkInvalid": "Ìyẹn kì í ṣe ìjápọ̀ ìdarapọ̀ Pollis. Ṣàyẹ̀wò rẹ̀, tàbí béèrè fún tuntun.",
+    "joinLinkServerMismatch": "Sáfà tó wà ní àdírẹ́sì yẹn kì í ṣe èyí tí wọ́n ṣe ìjápọ̀ ìdarapọ̀ náà fún. Béèrè ìjápọ̀ tuntun lọ́wọ́ alábòójútó rẹ."
   },
   "server": {
     "invalidCode": "Kóòdù yẹn kò tọ̀nà. Ṣàyẹ̀wò rẹ̀ kí o sì tún gbìyànjú.",

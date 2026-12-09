@@ -27,6 +27,7 @@ use pollis_api::deployment::{
     encode_identity_nonce, identity_signed_message, Deployment, IdentityKey, IdentityProof, DEPLOYMENT_PATH,
     IDENTITY_NONCE_LEN, IDENTITY_NONCE_PARAM, IDENTITY_PATH,
 };
+use pollis_api::join_link::{IdentityDigest, InvitePass};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{Config, PROD_DS_HOST};
@@ -39,6 +40,10 @@ pub const SERVER_FILE: &str = "server.json";
 
 /// The server's last `/v1/deployment` document, in its own data dir.
 pub const DEPLOYMENT_CACHE_FILE: &str = "deployment.json";
+
+/// The sign-up pass from the invite link the server was joined with (#2401), in its own data
+/// dir, until signing up spends it (#2403).
+pub const INVITE_FILE: &str = "invite.json";
 
 /// How long [`choose`] waits for the server to answer.
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
@@ -451,11 +456,53 @@ fn write_choice(base: &Path, file: &ServerFile) -> Result<()> {
 }
 
 fn forget_choice(base: &Path) -> Result<()> {
-    match std::fs::remove_file(server_file(base)) {
+    remove_if_present(&server_file(base))
+}
+
+fn remove_if_present(path: &Path) -> Result<()> {
+    match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(io(e)),
     }
+}
+
+/// [`INVITE_FILE`].
+#[derive(Serialize, Deserialize)]
+struct InviteFile {
+    v: u32,
+    /// [`InvitePass::to_wire`].
+    pass: String,
+}
+
+fn write_invite(dir: &Path, pass: &InvitePass) -> Result<()> {
+    crate::private_fs::create_dir_all(dir).map_err(io)?;
+    let file = InviteFile { v: 1, pass: pass.to_wire() };
+    crate::private_fs::write(&dir.join(INVITE_FILE), serde_json::to_vec(&file)?).map_err(io)?;
+    Ok(())
+}
+
+fn read_invite(dir: &Path) -> Option<InvitePass> {
+    let raw = std::fs::read(dir.join(INVITE_FILE)).ok()?;
+    let file: InviteFile = serde_json::from_slice(&raw).ok()?;
+    InvitePass::from_wire(&file.pass).ok()
+}
+
+fn forget_invite(dir: &Path) -> Result<()> {
+    remove_if_present(&dir.join(INVITE_FILE))
+}
+
+/// The sign-up pass the active self-hosted server was joined with, until [`spend_invite`].
+pub fn pending_invite() -> Option<InvitePass> {
+    if !is_self_hosted() {
+        return None;
+    }
+    read_invite(&crate::db::local::dirs_path())
+}
+
+/// Forget the active server's sign-up pass, once signing up has used it (#2403).
+pub fn spend_invite() -> Result<()> {
+    forget_invite(&crate::db::local::dirs_path())
 }
 
 /// What a server answered when asked to prove its identity over a fresh nonce.
@@ -636,8 +683,49 @@ pub async fn choose(state: &AppState, raw: &str, cert_sha256: Option<&str>) -> R
         .filter(|s| !s.trim().is_empty())
         .map(CertFingerprint::parse)
         .transpose()?;
+    choose_pinned(&url, cert_sha256, None).await
+}
+
+/// Join the server a join link names (#2401): [`choose`], held from the first request to the
+/// identity the link names (not merely the first one the address shows), with the certificate it
+/// pins. An invite's sign-up pass is kept for signing up (#2403); a link without one clears any
+/// kept from an earlier link.
+pub async fn join(state: &AppState, raw_link: &str) -> Result<ServerInfo> {
+    require_signed_out(state).await?;
+    let link = crate::join_link::JoinLink::parse(raw_link)?;
+    let cert_sha256 = link.secret.cert_sha256.map(CertFingerprint::from_bytes);
+    let info = choose_pinned(&link.server, cert_sha256, Some(link.secret.identity)).await?;
+    let dir = server_dir(&crate::db::local::base_dirs_path(), &link.server);
+    match &link.secret.invite {
+        Some(pass) => write_invite(&dir, pass)?,
+        None => forget_invite(&dir)?,
+    }
+    Ok(info)
+}
+
+/// Refuse a server whose document does not name the identity a join link was made for. The key
+/// it names must still prove itself; this only says it is the right key to ask for.
+fn check_link_identity(doc: &Deployment, want: Option<IdentityDigest>) -> Result<()> {
+    let Some(want) = want else {
+        return Ok(());
+    };
+    match &doc.identity_key {
+        Some(key) if IdentityDigest::of(key) == want => Ok(()),
+        _ => Err(Error::User(UserError::JoinLinkServerMismatch)),
+    }
+}
+
+/// [`choose`] after the address and certificate pin are settled: `identity`, from a join link,
+/// is the identity the server must prove.
+async fn choose_pinned(
+    url: &ServerUrl,
+    cert_sha256: Option<CertFingerprint>,
+    identity: Option<IdentityDigest>,
+) -> Result<ServerInfo> {
+    let url = url.clone();
     let client = candidate_client(ServerVerifier::new(cert_sha256), FETCH_TIMEOUT)?;
     let doc = fetch_deployment(&client, &url).await?;
+    check_link_identity(&doc, identity)?;
     let identity_key = match &doc.identity_key {
         None => None,
         Some(named) => match ask_identity(&client, &url).await {
@@ -929,6 +1017,41 @@ mod tests {
         forged.key = public(&key(2));
         assert_eq!(verify_proof(&nonce, &serde_json::to_vec(&forged).unwrap()), IdentityAnswer::Invalid);
         assert_eq!(verify_proof(&nonce, b"<html>"), IdentityAnswer::Invalid);
+    }
+
+    #[test]
+    fn a_join_link_holds_the_server_to_the_identity_it_names() {
+        let named = Deployment { identity_key: Some(public(&key(1))), ..acme() };
+        let link_for = |seed: u8| Some(IdentityDigest::of(&public(&key(seed))));
+        assert!(check_link_identity(&named, link_for(1)).is_ok());
+        assert!(check_link_identity(&named, None).is_ok(), "choosing by address checks no link");
+        for (doc, want, what) in [
+            (named.clone(), link_for(2), "another server's key"),
+            (acme(), link_for(1), "a server naming no key"),
+        ] {
+            assert!(
+                matches!(check_link_identity(&doc, want), Err(Error::User(UserError::JoinLinkServerMismatch))),
+                "{what}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_invite_pass_is_kept_privately_until_spent() {
+        let dir = tempfile::tempdir().unwrap();
+        let pass = InvitePass::from_bytes(&[4; 32]).unwrap();
+        assert_eq!(read_invite(dir.path()), None);
+        write_invite(dir.path(), &pass).unwrap();
+        assert_eq!(read_invite(dir.path()), Some(pass));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(dir.path().join(INVITE_FILE)).unwrap().permissions().mode();
+            assert_eq!(mode & 0o077, 0, "only this user reads the pass");
+        }
+        forget_invite(dir.path()).unwrap();
+        forget_invite(dir.path()).unwrap();
+        assert_eq!(read_invite(dir.path()), None);
     }
 
     #[test]

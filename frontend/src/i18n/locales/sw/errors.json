@@ -68,7 +68,9 @@
     "serverSwitchSignedIn": "Ondoka kabla ya kubadilisha seva.",
     "serverCertificateFingerprintInvalid": "Alama hiyo ya cheti si sahihi. Angalia kiungo cha kujiunga kisha ujaribu tena.",
     "serverCertificateUntrusted": "Kifaa hiki hakiamini cheti cha seva hiyo. Tumia kiungo cha kujiunga cha seva, au muulize msimamizi wako.",
-    "serverIdentityChanged": "Seva hii si ile uliyojiunga nayo, kwa hivyo Pollis imeacha kuunganisha nayo. Muulize msimamizi wako."
+    "serverIdentityChanged": "Seva hii si ile uliyojiunga nayo, kwa hivyo Pollis imeacha kuunganisha nayo. Muulize msimamizi wako.",
+    "joinLinkInvalid": "Hicho si kiungo cha kujiunga na Pollis. Kiangalie, au omba kipya.",
+    "joinLinkServerMismatch": "Seva iliyo kwenye anwani hiyo si ile ambayo kiungo cha kujiunga kiliundiwa. Muombe msimamizi wako kiungo kipya."
   },
   "server": {
     "invalidCode": "Msimbo huo si sahihi. Uangalie kisha ujaribu tena.",

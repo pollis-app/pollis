@@ -119,7 +119,7 @@ fn policy_config() -> Option<Config> {
     Some(config)
 }
 
-/// `pollis server [<address> | --cloud]` (#2399).
+/// `pollis server [<address> | --cloud]` (#2399) and `pollis join <link>` (#2401).
 fn server_command(arg: cli::ServerArg) -> ExitCode {
     let mut config = match Config::from_env() {
         Ok(config) => config,
@@ -146,6 +146,11 @@ fn server_command(arg: cli::ServerArg) -> ExitCode {
                 pollis_core::commands::server::choose_server(&state, &address, cert_sha256.as_deref()).await
             }
             cli::ServerArg::Cloud => pollis_core::commands::server::use_pollis_cloud(&state).await,
+            cli::ServerArg::Join { link } => {
+                let server = pollis_core::commands::server::parse_join_link(&link)?;
+                println!("Checking {}…", server.url);
+                pollis_core::commands::server::join_server(&state, &link).await
+            }
         }
     });
     match result {

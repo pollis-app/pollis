@@ -11,6 +11,8 @@ pub mod clipboard;
 pub mod tray;
 #[cfg(feature = "native-shell")]
 pub mod single_instance;
+#[cfg(feature = "native-shell")]
+pub mod join_links;
 #[cfg(all(feature = "native-shell", target_os = "windows"))]
 mod webview_form_data;
 
@@ -403,12 +405,18 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::verified_update::PendingUpdate::default())
+        .manage(join_links::PendingJoinLink::default())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(move |app| {
+            // #2401: a join link this process was launched with (Windows, Linux).
+            join_links::receive(app.handle(), std::env::args().skip(1));
             if let Some(guard) = instance {
                 let handle = app.handle().clone();
-                // Arguments are accepted but unused: the app takes none today (no deep links).
-                guard.on_launch(move |_args| tray::show_main_window(&handle));
+                // A later launch: raise the window, and keep a join link it carried (#2401).
+                guard.on_launch(move |args| {
+                    tray::show_main_window(&handle);
+                    join_links::receive(&handle, args);
+                });
                 // In the resources table so `cleanup_before_exit` releases it before a relaunch.
                 app.resources_table().add(guard);
             }
@@ -787,6 +795,9 @@ pub fn run() {
             commands::server::get_server,
             commands::server::choose_server,
             commands::server::use_pollis_cloud,
+            commands::server::parse_join_link,
+            commands::server::join_server,
+            commands::server::take_join_link,
             commands::install_kind::detect_managed_install,
             commands::install_kind::detect_read_only_location,
             commands::voice::subscribe_voice_events,
@@ -903,6 +914,11 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event {
                 tray::show_main_window(_app);
+            }
+            // #2401: a `pollis://join/…` link opened on macOS arrives as an Apple Event.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &_event {
+                join_links::receive(_app, urls.iter().map(|u| u.to_string()));
             }
             // Wipe the whole media cache on exit; readers treat a missing file as a miss.
             if let tauri::RunEvent::ExitRequested { .. } = _event {
