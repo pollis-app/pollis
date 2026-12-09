@@ -23,6 +23,25 @@ tag date, UTC.
 
 ---
 
+## v1.19.27 — 2026-12-09
+
+- **Bring your history in.** Groups → Import takes a Slack workspace export, a
+  Telegram Desktop group export or an Element (Matrix) room export and posts
+  its channels and messages into a group. Imported messages show where they
+  came from, never send notifications, and pins of them show the original
+  author.
+- **Discord forwarding.** A group can bring a Discord server's messages in
+  through the Discord bridge App, attachments included. Members claim the
+  Discord messages they wrote, so those show under their own name.
+- **Verification follows you.** Marking someone's safety number as verified on
+  one of your devices now carries to all of them, and a change of their key
+  clears it everywhere.
+- **Reading offline.** When the Pollis server can't be reached, your
+  conversation list and message history still open, the status bar says you
+  are offline, and the app catches up as soon as the server answers.
+- **Bots.** The bot page and the Add a bot review are clearer. A removed bot
+  stops cleanly, and running its App again pairs it anew.
+
 ## v1.19.26 — 2026-12-05
 
 - **Adding a bot is one step.** A bot is now an App you run on your own

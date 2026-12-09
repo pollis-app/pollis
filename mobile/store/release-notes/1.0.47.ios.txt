@@ -1,0 +1,14 @@
+New
+• Marking someone's safety number as verified now carries to all your devices, and a change of their key clears it everywhere.
+• A shield in the Direct list and in member lists shows who you have verified, and a changed key shows there too.
+• Security checks your account key against the public log, and can check that this build of the app is the one published in the public log.
+• When the server can't be reached, your conversations and message history still open, and the app catches up when it is back.
+• Lost your Secret Key? You can reset your account from the sign-in screen.
+• Messages forwarded from a group's Discord server keep their attachments, and you can claim the Discord messages you wrote so they show under your name.
+
+Fixes
+• Messages imported from another chat app show where they came from, and pins of them show the original author.
+• The bot page and the Add a bot review are clearer.
+• Groups load and update faster.
+• The setup screen shows which version of the app is installed.
+• More of the app is translated.

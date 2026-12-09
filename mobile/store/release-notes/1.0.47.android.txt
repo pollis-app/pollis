@@ -1,0 +1,10 @@
+New
+• Verifying someone's safety number now carries to all your devices.
+• Shields in the Direct list and member lists show who you verified.
+• Conversations and history still open when the server can't be reached.
+• Lost your Secret Key? Reset your account from the sign-in screen.
+• Claim the Discord messages you wrote in a forwarded Discord server.
+
+Fixes
+• A share you closed the app on no longer comes back on every launch.
+• Other fixes and improvements.
