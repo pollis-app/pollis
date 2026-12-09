@@ -344,53 +344,80 @@ pub async fn verify_own_build(state: &Arc<AppState>) -> Result<BuildVerifyReport
     // Leaves are tagged with the git tag (`v1.1.0`); the package version drops the `v`.
     let release_tag = format!("v{version}");
 
-    let mk_unavailable = |detail: String, reason: CheckReason, my_hash: String| BuildVerifyReport {
-        status: BuildVerifyStatus::Unavailable,
-        detail,
-        reason: Some(reason),
-        version: version.clone(),
-        commit: commit.clone(),
-        my_payload_sha256: my_hash,
-        report: None,
-    };
-
-    let my_payload = match tokio::task::spawn_blocking(compute_my_payload).await {
-        Ok(Ok(payload)) => payload,
-        Ok(Err(detail)) => {
-            return Ok(mk_unavailable(detail, CheckReason::BuildUnreadable, String::new()))
-        }
-        Err(e) => {
-            return Ok(mk_unavailable(
-                format!("hashing this build failed: {e}"),
-                CheckReason::BuildUnreadable,
-                String::new(),
-            ))
+    let my_payload = match hash_off_thread(compute_my_payload).await {
+        Ok(payload) => payload,
+        Err(detail) => {
+            return Ok(unread_verdict(detail, &version, commit.as_deref()));
         }
     };
-    let my_hash = my_payload.sha256().to_string();
 
     let base = transparency_base_url();
     let overlay = state.overlay_handle();
-    match fetch_trusted_release(overlay.as_deref(), &base, &release_tag, PINNED_LOG_PUBLIC_KEYS).await {
-        Ok(report) => Ok(derive_build_verify(
-            &report,
-            &my_payload,
-            &version,
-            commit.as_deref(),
-        )),
-        Err(ReleaseFetchError::Untrusted(detail, reason)) => Ok(BuildVerifyReport {
-            status: BuildVerifyStatus::Mismatch,
-            detail,
-            reason: Some(reason),
-            version,
-            commit,
-            my_payload_sha256: my_hash,
-            report: None,
-        }),
-        Err(ReleaseFetchError::Unavailable(detail, reason)) => {
-            Ok(mk_unavailable(detail, reason, my_hash))
-        }
+    Ok(
+        match fetch_trusted_release(overlay.as_deref(), &base, &release_tag, PINNED_LOG_PUBLIC_KEYS)
+            .await
+        {
+            Ok(report) => derive_build_verify(&report, &my_payload, &version, commit.as_deref()),
+            Err(e) => fetch_error_verdict(e, &version, commit.as_deref(), my_payload.sha256()),
+        },
+    )
+}
+
+/// Run a hashing step on the blocking pool; a failed task is a failed hash.
+async fn hash_off_thread<T, F>(hash: F) -> std::result::Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> std::result::Result<T, String> + Send + 'static,
+{
+    tokio::task::spawn_blocking(hash)
+        .await
+        .unwrap_or_else(|e| Err(format!("hashing this build failed: {e}")))
+}
+
+/// A verdict without a release report: the check did not get as far as comparing.
+fn verdict_without_report(
+    status: BuildVerifyStatus,
+    detail: String,
+    reason: CheckReason,
+    version: &str,
+    commit: Option<&str>,
+    my_hash: &str,
+) -> BuildVerifyReport {
+    BuildVerifyReport {
+        status,
+        detail,
+        reason: Some(reason),
+        version: version.to_string(),
+        commit: commit.map(str::to_string),
+        my_payload_sha256: my_hash.to_string(),
+        report: None,
     }
+}
+
+/// The running build could not be read to hash it.
+fn unread_verdict(detail: String, version: &str, commit: Option<&str>) -> BuildVerifyReport {
+    verdict_without_report(
+        BuildVerifyStatus::Unavailable,
+        detail,
+        CheckReason::BuildUnreadable,
+        version,
+        commit,
+        "",
+    )
+}
+
+/// No report from the log: an untrusted log is loud, an unreachable one "couldn't check".
+fn fetch_error_verdict(
+    err: ReleaseFetchError,
+    version: &str,
+    commit: Option<&str>,
+    my_hash: &str,
+) -> BuildVerifyReport {
+    let (status, detail, reason) = match err {
+        ReleaseFetchError::Untrusted(d, r) => (BuildVerifyStatus::Mismatch, d, r),
+        ReleaseFetchError::Unavailable(d, r) => (BuildVerifyStatus::Unavailable, d, r),
+    };
+    verdict_without_report(status, detail, reason, version, commit, my_hash)
 }
 
 /// What a mobile app is running, as its JS knows it (#2480): the app's own version and,
@@ -425,39 +452,23 @@ pub async fn verify_mobile_build(
     build: MobileBuild,
 ) -> Result<BuildVerifyReport> {
     let version = build.app_version.clone();
-    let mk_unavailable = |detail: String, reason: CheckReason, my_hash: String| BuildVerifyReport {
-        status: BuildVerifyStatus::Unavailable,
-        detail,
-        reason: Some(reason),
-        version: version.clone(),
-        commit: None,
-        my_payload_sha256: my_hash,
-        report: None,
-    };
-
     let Some(update) = build.update else {
-        return Ok(mk_unavailable(
+        return Ok(verdict_without_report(
+            BuildVerifyStatus::Unavailable,
             "this install runs the code it shipped with, which carries no fingerprint it can \
-             compare itself against here"
+             compare itself against"
                 .to_string(),
             CheckReason::BuildEmbedded,
-            String::new(),
+            &version,
+            None,
+            "",
         ));
     };
 
     let path = std::path::PathBuf::from(&update.bundle_path);
-    let my_hash = match tokio::task::spawn_blocking(move || sha256_file(&path)).await {
-        Ok(Ok(hash)) => hash,
-        Ok(Err(detail)) => {
-            return Ok(mk_unavailable(detail, CheckReason::BuildUnreadable, String::new()))
-        }
-        Err(e) => {
-            return Ok(mk_unavailable(
-                format!("hashing this build failed: {e}"),
-                CheckReason::BuildUnreadable,
-                String::new(),
-            ))
-        }
+    let my_hash = match hash_off_thread(move || sha256_file(&path)).await {
+        Ok(hash) => hash,
+        Err(detail) => return Ok(unread_verdict(detail, &version, None)),
     };
 
     let base = transparency_base_url();
@@ -480,27 +491,12 @@ pub async fn verify_mobile_build(
     let fetched =
         fetch_trusted_release_with(overlay.as_deref(), &base, PINNED_LOG_PUBLIC_KEYS, verify).await;
     let commit = picked_commit.lock().ok().and_then(|c| c.clone());
-    match fetched {
-        Ok(report) => Ok(derive_ota_verify(
-            &report,
-            &my_hash,
-            &update.id,
-            &version,
-            commit.as_deref(),
-        )),
-        Err(ReleaseFetchError::Untrusted(detail, reason)) => Ok(BuildVerifyReport {
-            status: BuildVerifyStatus::Mismatch,
-            detail,
-            reason: Some(reason),
-            version,
-            commit: None,
-            my_payload_sha256: my_hash,
-            report: None,
-        }),
-        Err(ReleaseFetchError::Unavailable(detail, reason)) => {
-            Ok(mk_unavailable(detail, reason, my_hash))
+    Ok(match fetched {
+        Ok(report) => {
+            derive_ota_verify(&report, &my_hash, &update.id, &version, commit.as_deref())
         }
-    }
+        Err(e) => fetch_error_verdict(e, &version, None, &my_hash),
+    })
 }
 
 /// Why [`fetch_trusted_release`] produced no report.
