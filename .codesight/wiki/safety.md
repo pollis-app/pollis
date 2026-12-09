@@ -399,7 +399,16 @@ makes every user's full history auditable by anyone.
   verdict is `derive_build_verify`'s against that group (`derive_ota_verify`;
   `pending` reworded for an update not yet republished; the commit is the picked
   leaf's, shown only once verified). An install running the JS it shipped with
-  answers `unavailable` with `CheckReason::BuildEmbedded`. UI:
+  answers `unavailable` with `CheckReason::BuildEmbedded`. **The pollis.com APK
+  (#2470)** also sends its embedded install channel (`installChannel`, read from
+  the native build, never `Constants.expoConfig`); on Android with `sideload` the
+  core first checks the APK itself (`verify_sideload_apk`): it finds the installed
+  `base.apk` in `/proc/self/maps` (`apk_path_from_maps`, package
+  `com.pollis.mobile`; Android keeps it byte-for-byte), hashes it and compares it
+  with the `signed` `apk` leaves of `mobile-v<version>` (`MyPayload::Signed`,
+  `derive_apk_verify`; the commit comes from `sideload_apk_leaf`). A verified APK
+  running an update then checks the update too, and the verdict is the update's.
+  Store builds (Play, App Store) are not logged and keep the OTA-only check. UI:
   `mobile/app/self/security.tsx` "This build", `components/self/BuildVerifyLine.tsx`;
   Maestro `flows/build-verify.yaml`.
 

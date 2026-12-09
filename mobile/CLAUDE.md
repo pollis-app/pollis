@@ -973,7 +973,11 @@ install and crash loading the core.
   publish. The build job computes the leaves, so a dry run shows them. Re-run a
   failed publish with `gh run rerun <id> --failed` (a fresh run rebuilds, and
   bytes that differ from the logged leaves are refused). Store builds are not
-  logged (Apple and Google re-sign; `docs/transparency.md`).
+  logged (Apple and Google re-sign; `docs/transparency.md`). The installed APK
+  checks itself: Security → This build on a `sideload` build hashes its own
+  `base.apk` (byte-for-byte the download) against those `signed` leaves before
+  checking any OTA it runs (`verify_sideload_apk`, `.codesight/wiki/safety.md`);
+  device proof `scripts/maestro-apk-verify.sh <apk>`.
 - **No native auto-update.** Nothing in the app checks for a newer APK; users
   come back to the page for native changes. JS-only changes reach sideloaded
   installs over the air like any other prod build (the workflow builds with
