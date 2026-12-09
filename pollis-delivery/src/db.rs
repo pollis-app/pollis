@@ -295,6 +295,30 @@ pub async fn read_tx(conn: &Connection) -> Result<libsql::Transaction> {
         .await?)
 }
 
+/// Run a write with `RETURNING`, `read` its first row, and read the reply to its end.
+///
+/// Every `RETURNING` statement in the DS goes through here (a test holds it to that). Turso
+/// hands a connection its next stream id at the end of a write's reply; read only as far as
+/// the first row, the connection keeps the old id, and its next statement fails with "stream
+/// not found". That broke every new account's sign-in on api-dev (`verify-otp` writes the user
+/// right after accepting the code), and a connection parked that way failed whoever drew it
+/// next. `read` runs before the rest of the reply is read because a local libsql row reads
+/// its statement's current step, which reading on moves past.
+pub async fn returning_row<T>(
+    conn: &Connection,
+    sql: &str,
+    params: impl libsql::params::IntoParams,
+    read: impl FnOnce(&libsql::Row) -> Result<T>,
+) -> Result<Option<T>> {
+    let mut rows = conn.query(sql, params).await?;
+    let first = match rows.next().await? {
+        Some(row) => Some(read(&row)?),
+        None => None,
+    };
+    while rows.next().await?.is_some() {}
+    Ok(first)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -484,5 +508,39 @@ pub mod apply_schema {
                 }
             }
         }
+    }
+
+    /// A `RETURNING` write read short of its end breaks its connection on Turso (see
+    /// [`returning_row`]), and a local libsql file never shows it, so no other test can catch a
+    /// new one. Every source file names `returning_row` at least as often as it has a
+    /// `RETURNING` statement.
+    #[test]
+    fn every_returning_statement_is_read_through_returning_row() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut stack = vec![src];
+        let mut unread = Vec::new();
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                if path.extension().is_none_or(|e| e != "rs") || path.ends_with("db.rs") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                let code = text.lines().filter(|l| !l.trim_start().starts_with("//"));
+                let (mut statements, mut reads) = (0, 0);
+                for line in code {
+                    statements += line.matches("RETURNING ").count() + line.matches("RETURNING\"").count();
+                    reads += line.matches("returning_row(").count();
+                }
+                if statements > reads {
+                    unread.push(format!("{}: {statements} RETURNING, {reads} returning_row", path.display()));
+                }
+            }
+        }
+        assert!(unread.is_empty(), "read RETURNING statements with db::returning_row: {unread:?}");
     }
 }

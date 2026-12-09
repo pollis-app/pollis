@@ -1022,20 +1022,15 @@ async fn remove_envelope_and_edit(
     // One statement, so the hash is the one on the row this delete removed, and
     // the transaction's first act is a write (a read first would make the later
     // write's lock upgrade fail at once under contention instead of waiting).
-    let removed: Option<String> = {
-        let mut rows = tx
-            .query(
-                "DELETE FROM message_envelope WHERE id = ?1 AND conversation_id = ?2 \
-                 RETURNING delete_token_hash",
-                params(),
-            )
-            .await?;
-        let mut hash = None;
-        while let Some(row) = rows.next().await? {
-            hash = row.get::<Option<String>>(0).ok().flatten();
-        }
-        hash
-    };
+    let removed: Option<String> = crate::db::returning_row(
+        tx,
+        "DELETE FROM message_envelope WHERE id = ?1 AND conversation_id = ?2 \
+         RETURNING delete_token_hash",
+        params(),
+        |row| Ok(row.get::<Option<String>>(0).ok().flatten()),
+    )
+    .await?
+    .flatten();
     tx.execute(
         "DELETE FROM message_envelope \
          WHERE target_message_id = ?1 AND type = 'edit' AND conversation_id = ?2",
