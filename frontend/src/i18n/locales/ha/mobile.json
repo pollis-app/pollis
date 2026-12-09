@@ -6,11 +6,10 @@
       "title": "Shiga"
     },
     "emergencyKit": {
-      "ackLabel": "Na adana maɓallin maidowa",
-      "ackText": "Na adana maɓallin maidowa a wuri mai tsaro.",
+      "ackLabel": "Na adana Maɓallin Sirri na",
+      "ackText": "Na adana Maɓallin Sirri na a wuri mai tsaro.",
       "copyFailed": "Kwafa bai yi nasara ba",
       "intro": "Idan aka rasa wannan na'ura, da wannan maɓalli ne ake shiga a sabuwa. Ba za mu iya dawo da shi ba, don haka a rubuta shi ko a adana shi a manhajar adana kalmomin sirri.",
-      "title": "Adana maɓallin maidowa",
       "warning": "Duk wanda ke da wannan maɓalli zai iya shiga a matsayinku."
     },
     "enrollment": {
@@ -21,12 +20,8 @@
       "pollingIntro": "A na'urar da aka riga aka shiga, buɗe Ni → Tsaro sannan a amince da buƙatar da lambar da ke ƙasa.",
       "pollingTitle": "Amince a ɗayan na'urar",
       "recover": "Dawo da asusu",
-      "recoveryIntro": "Liƙa maɓallin maidowa da aka adana lokacin da aka fara yin rajista. Yana kama da dogon jerin haruffa da lambobi.",
-      "recoveryKeyLabel": "Maɓallin maidowa",
-      "recoveryTitle": "Shigar da maɓallin maidowa",
       "rejected": "Ɗayan na'urar ta ƙi wannan buƙata.",
       "starting": "Ana farawa…",
-      "useRecoveryKey": "Yi amfani da maɓallin maidowa",
       "verificationCode": "Lambar tantancewa",
       "waitFailed": "Ba a iya duba amincewa ba. Duba haɗin intanet, sannan a sake gwadawa.",
       "waiting": "Ana jiran amincewa…"

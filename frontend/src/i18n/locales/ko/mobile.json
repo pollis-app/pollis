@@ -6,11 +6,10 @@
       "title": "로그인"
     },
     "emergencyKit": {
-      "ackLabel": "복구 키를 저장했습니다",
-      "ackText": "복구 키를 안전한 곳에 저장했습니다.",
+      "ackLabel": "비밀 키를 저장했습니다",
+      "ackText": "비밀 키를 안전한 곳에 저장했습니다.",
       "copyFailed": "복사 실패",
       "intro": "이 기기를 잃어버리면 이 키로 새 기기에 로그인해야 합니다. 저희가 대신 복구해 드릴 수 없으니 적어 두거나 비밀번호 관리자에 저장하세요.",
-      "title": "복구 키 저장",
       "warning": "이 키가 있으면 누구나 내 계정으로 로그인할 수 있습니다."
     },
     "enrollment": {
@@ -21,12 +20,8 @@
       "pollingIntro": "이미 로그인된 기기에서 나 → 보안을 열고 아래 코드로 요청을 승인하세요.",
       "pollingTitle": "다른 기기에서 승인",
       "recover": "복구",
-      "recoveryIntro": "처음 가입할 때 저장한 복구 키를 붙여 넣으세요. 문자와 숫자로 된 긴 문자열입니다.",
-      "recoveryKeyLabel": "복구 키",
-      "recoveryTitle": "복구 키 입력",
       "rejected": "다른 기기에서 이 요청을 거부했습니다.",
       "starting": "시작하는 중…",
-      "useRecoveryKey": "복구 키 사용",
       "verificationCode": "인증 코드",
       "waitFailed": "승인 여부를 확인하지 못했습니다. 연결을 확인한 후 다시 시도하세요.",
       "waiting": "승인을 기다리는 중…"

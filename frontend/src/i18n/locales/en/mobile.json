@@ -6,11 +6,10 @@
       "title": "Sign in"
     },
     "emergencyKit": {
-      "ackLabel": "I've saved my recovery key",
-      "ackText": "I've saved my recovery key in a safe place.",
+      "ackLabel": "I've saved my Secret Key",
+      "ackText": "I've saved my Secret Key in a safe place.",
       "copyFailed": "Copy failed",
       "intro": "If you lose this device, this key is how you sign in on a new one. We can't recover it for you, so write it down or save it in a password manager.",
-      "title": "Save your recovery key",
       "warning": "Anyone with this key can sign in as you."
     },
     "enrollment": {
@@ -21,12 +20,8 @@
       "pollingIntro": "On a device that's already signed in, open Self → Security and approve the request with the code below.",
       "pollingTitle": "Approve on your other device",
       "recover": "Recover",
-      "recoveryIntro": "Paste the recovery key you saved when you first signed up. It looks like a long string of letters and numbers.",
-      "recoveryKeyLabel": "Recovery key",
-      "recoveryTitle": "Enter recovery key",
       "rejected": "The other device rejected this request.",
       "starting": "Starting…",
-      "useRecoveryKey": "Use recovery key",
       "verificationCode": "Verification code",
       "waitFailed": "Couldn't check for approval. Check your connection, then try again.",
       "waiting": "Waiting for approval…"

@@ -6,11 +6,10 @@
       "title": "Wọlé"
     },
     "emergencyKit": {
-      "ackLabel": "Mo ti fi kọ́kọ́rọ́ ìmúpadà mi pamọ́",
-      "ackText": "Mo ti fi kọ́kọ́rọ́ ìmúpadà mi pamọ́ sí ibi tó láàbò.",
+      "ackLabel": "Mo ti fi Kọ́kọ́rọ́ Àṣírí mi pamọ́",
+      "ackText": "Mo ti fi Kọ́kọ́rọ́ Àṣírí mi pamọ́ sí ibi tó láàbò.",
       "copyFailed": "Àdàkọ kùnà",
       "intro": "Tí ẹ̀rọ yìí bá sọnù, kọ́kọ́rọ́ yìí ni ìwọ yóò fi wọlé lórí ẹ̀rọ tuntun. A kò lè gbà á padà fún ọ, nítorí náà kọ ọ́ sílẹ̀ tàbí fi pamọ́ sínú áàpù ìṣàkóso ọ̀rọ̀ aṣínà.",
-      "title": "Fi kọ́kọ́rọ́ ìmúpadà rẹ pamọ́",
       "warning": "Ẹnikẹ́ni tó bá ní kọ́kọ́rọ́ yìí lè wọlé bí ìwọ."
     },
     "enrollment": {
@@ -21,12 +20,8 @@
       "pollingIntro": "Lórí ẹ̀rọ kan tí ó ti wọlé tẹ́lẹ̀, ṣí Èmi → Ààbò kí o sì fọwọ́ sí ìbéèrè náà pẹ̀lú kóòdù tó wà nísàlẹ̀.",
       "pollingTitle": "Fọwọ́ sí i lórí ẹ̀rọ rẹ míì",
       "recover": "Gbà á padà",
-      "recoveryIntro": "Lẹ̀ kọ́kọ́rọ́ ìmúpadà tí o fi pamọ́ nígbà tí o kọ́kọ́ forúkọ sílẹ̀. Ó dà bí ọ̀wọ́ gígùn ti lẹ́tà àti nọ́mbà.",
-      "recoveryKeyLabel": "Kọ́kọ́rọ́ ìmúpadà",
-      "recoveryTitle": "Tẹ kọ́kọ́rọ́ ìmúpadà",
       "rejected": "Ẹ̀rọ kejì kọ̀ ìbéèrè yìí.",
       "starting": "Ó ń bẹ̀rẹ̀…",
-      "useRecoveryKey": "Lo kọ́kọ́rọ́ ìmúpadà",
       "verificationCode": "Kóòdù ìjẹ́rìísí",
       "waitFailed": "A kò lè ṣàyẹ̀wò ìfọwọ́sí. Ṣàyẹ̀wò ìsopọ̀ rẹ, lẹ́yìn náà tún gbìyànjú.",
       "waiting": "Ó ń dúró de ìfọwọ́sí…"

@@ -217,7 +217,7 @@ function AuthPIN() {
             } catch (e) {
               console.error("[pin] finalize_device_enrollment failed:", e);
             }
-            // First-device signup: show the one-time recovery key before initializing.
+            // First-device signup or an account reset: show the one-time Secret Key before initializing.
             const pendingSecretKey =
               appStore.pendingSecretKey;
             // #1735: a device added to an existing account is offered its history after setup.

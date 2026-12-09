@@ -6,11 +6,10 @@
       "title": "Ngena"
     },
     "emergencyKit": {
-      "ackLabel": "Ngiwulondolozile ukhiye wokubuyisela",
-      "ackText": "Ngiwulondoloze endaweni ephephile ukhiye wokubuyisela.",
+      "ackLabel": "Ngiwulondolozile Ukhiye Oyimfihlo wami",
+      "ackText": "Ngiwulondoloze endaweni ephephile Ukhiye Oyimfihlo wami.",
       "copyFailed": "Ukukopisha kwehlulekile",
       "intro": "Uma ulahlekelwa yile divayisi, lo khiye uyindlela ongena ngayo kwentsha. Ngeke sikwazi ukukubuyisela wona, ngakho wubhale phansi noma uwulondoloze esiphathini samaphasiwedi.",
-      "title": "Londoloza ukhiye wokubuyisela",
       "warning": "Noma ubani onalo khiye angangena njengawe."
     },
     "enrollment": {
@@ -21,12 +20,8 @@
       "pollingIntro": "Kudivayisi esivele ingenile, vula okuthi Mina → Ukuphepha bese uvuma isicelo ngekhodi engezansi.",
       "pollingTitle": "Vuma kwenye idivayisi yakho",
       "recover": "Buyisa",
-      "recoveryIntro": "Namathisela ukhiye wokubuyisela owawulondoloza ngesikhathi uqala ukubhalisa. Ubukeka njengochungechunge olude lwezinhlamvu nezinombolo.",
-      "recoveryKeyLabel": "Ukhiye wokubuyisela",
-      "recoveryTitle": "Faka ukhiye wokubuyisela",
       "rejected": "Enye idivayisi yenqabe lesi sicelo.",
       "starting": "Iyaqala…",
-      "useRecoveryKey": "Sebenzisa ukhiye wokubuyisela",
       "verificationCode": "Ikhodi yokuqinisekisa",
       "waitFailed": "Ayikwazanga ukuhlola imvume. Hlola uxhumano lwakho, bese uzama futhi.",
       "waiting": "Ilinde imvume…"

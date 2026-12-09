@@ -16945,7 +16945,7 @@
       "doc": "website/device-security.html",
       "locator": {
         "heading": "It was my only device",
-        "quote": "Sign in on a new device with your Secret Key (Use my Secret Key instead; on a phone, Use recovery key), then revoke the lost one."
+        "quote": "Sign in on a new device with your Secret Key (Use my Secret Key instead), then revoke the lost one."
       },
       "claim": "A new device can enroll with the Secret Key on desktop and mobile, and can then revoke other devices.",
       "kind": "behaviour",
@@ -16958,10 +16958,10 @@
       "evidence": [
         "frontend/src/components/Auth/EnrollmentGateScreen.tsx:269",
         "frontend/src/i18n/locales/en/auth.json:76",
-        "mobile/app/(auth)/enrollment.tsx:182"
+        "mobile/app/(auth)/enrollment.tsx:221"
       ],
       "status": "verified",
-      "note": "Mobile calls the same Secret Key 'recovery key' (frontend/src/i18n/glossary.json allows both).",
+      "note": "Both apps call it the Secret Key and label the button 'Use my Secret Key instead' (auth:enroll.useSecretKey, #2466).",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },
@@ -16972,19 +16972,23 @@
         "heading": "It was my only device",
         "quote": "I've lost my Secret Key — reset my account"
       },
-      "claim": "Reset is reached from the desktop sign-in's Secret Key screen and confirmed by typing your email.",
+      "claim": "Reset is reached from the Secret Key step of sign-in, on desktop and mobile, and confirmed by an acknowledgement and typing your email.",
       "kind": "behaviour",
       "anchors": [
         "frontend/src/i18n/locales/en/auth.json",
-        "frontend/src/components/Auth/EnrollmentGateScreen.tsx"
+        "frontend/src/components/Auth/EnrollmentGateScreen.tsx",
+        "mobile/app/(auth)/enrollment.tsx"
       ],
       "evidence": [
         "frontend/src/i18n/locales/en/auth.json:99",
         "frontend/src/components/Auth/EnrollmentGateScreen.tsx:444",
-        "frontend/src/components/Auth/EnrollmentGateScreen.tsx:473"
+        "frontend/src/components/Auth/EnrollmentGateScreen.tsx:473",
+        "mobile/app/(auth)/enrollment.tsx:48",
+        "mobile/app/(auth)/enrollment.tsx:332",
+        "mobile/hooks/queries/useEnrollment.ts:124"
       ],
       "status": "verified",
-      "note": "Desktop only today (reset_identity_and_recover is known parity debt in scripts/feature-parity.json), so the page says 'In the desktop app'.",
+      "note": "Both apps since #2466 (mobile reaches reset_identity_and_recover through its bridge arm), so the page says 'in the desktop or mobile app'.",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
       "also_rendered_in": []
     },

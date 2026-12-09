@@ -10,7 +10,6 @@
       "ackText": "He guardado mi clave secreta en un sitio seguro.",
       "copyFailed": "No se pudo copiar",
       "intro": "Si pierdes este dispositivo, esta clave es la forma de iniciar sesión en uno nuevo. No podemos recuperarla por ti, así que anótala o guárdala en un gestor de contraseñas.",
-      "title": "Guarda tu clave secreta",
       "warning": "Cualquiera con esta clave puede iniciar sesión como tú."
     },
     "enrollment": {
@@ -21,12 +20,8 @@
       "pollingIntro": "En un dispositivo que ya tenga la sesión iniciada, abre Tú → Seguridad y aprueba la solicitud con el código de abajo.",
       "pollingTitle": "Aprueba desde tu otro dispositivo",
       "recover": "Recuperar",
-      "recoveryIntro": "Pega la clave secreta que guardaste al registrarte. Es una cadena larga de letras y números.",
-      "recoveryKeyLabel": "Clave secreta",
-      "recoveryTitle": "Introduce la clave secreta",
       "rejected": "El otro dispositivo rechazó esta solicitud.",
       "starting": "Iniciando…",
-      "useRecoveryKey": "Usar la clave secreta",
       "verificationCode": "Código de verificación",
       "waitFailed": "No se pudo comprobar la aprobación. Revisa tu conexión y vuelve a intentarlo.",
       "waiting": "Esperando aprobación…"

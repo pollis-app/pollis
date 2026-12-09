@@ -10,7 +10,6 @@
       "ackText": "我已把安全密钥保存在安全的地方。",
       "copyFailed": "复制失败",
       "intro": "如果丢失这台设备，你需要用这个密钥在新设备上登录。我们无法替你找回，请把它写下来或存进密码管理器。",
-      "title": "保存你的安全密钥",
       "warning": "任何拿到这个密钥的人都能以你的身份登录。"
     },
     "enrollment": {
@@ -21,12 +20,8 @@
       "pollingIntro": "在已登录的设备上打开「我的 → 安全」，用下方验证码批准此请求。",
       "pollingTitle": "在你的另一台设备上批准",
       "recover": "恢复",
-      "recoveryIntro": "粘贴你首次注册时保存的安全密钥。它是一长串字母和数字。",
-      "recoveryKeyLabel": "安全密钥",
-      "recoveryTitle": "输入安全密钥",
       "rejected": "另一台设备拒绝了此请求。",
       "starting": "正在开始…",
-      "useRecoveryKey": "使用安全密钥",
       "verificationCode": "验证码",
       "waitFailed": "无法检查批准状态。请检查网络连接，然后重试。",
       "waiting": "等待批准…"

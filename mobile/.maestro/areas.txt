@@ -53,7 +53,7 @@ mobile/components/ui.tsx                       gate empty-states tour
 mobile/components/Text.tsx                     gate locale-smoke
 
 # --- sign-in, PIN, device linking ---
-mobile/app/(auth)/*                            auth sign-in-device diagnostics client-policy locale-smoke tour
+mobile/app/(auth)/*                            auth sign-in-device diagnostics client-policy locale-smoke tour secret-key-reset
 mobile/components/auth/*                       auth sign-in-device keyboard-recovery
 mobile/app/self/link-device.tsx                sign-in-device keyboard-recovery
 mobile/components/TabBar.tsx                   sign-in-device ipad-two-pane groups
@@ -62,6 +62,7 @@ mobile/lib/keyboard*                           keyboard-recovery keyboard-back m
 mobile/app/dev/*                               client-policy
 mobile/components/ClientBlockedScreen.tsx      client-policy
 mobile/lib/clientPolicy*                       client-policy
+mobile/lib/resetConfirm.ts                     secret-key-reset
 
 # --- groups and channels ---
 mobile/app/(tabs)/groups.tsx                   groups ipad-two-pane empty-states channel-menu group-header-pinned

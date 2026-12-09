@@ -10,7 +10,6 @@
       "ackText": "J'ai enregistré ma Clé secrète en lieu sûr.",
       "copyFailed": "Échec de la copie",
       "intro": "Si vous perdez cet appareil, cette clé vous permet de vous connecter sur un nouveau. Nous ne pouvons pas la récupérer pour vous : notez-la ou gardez-la dans un gestionnaire de mots de passe.",
-      "title": "Enregistrez votre Clé secrète",
       "warning": "Toute personne qui a cette clé peut se connecter à votre place."
     },
     "enrollment": {
@@ -21,12 +20,8 @@
       "pollingIntro": "Sur un appareil déjà connecté, ouvrez Moi → Sécurité et approuvez la demande avec le code ci-dessous.",
       "pollingTitle": "Approuvez sur votre autre appareil",
       "recover": "Récupérer",
-      "recoveryIntro": "Collez la Clé secrète que vous avez enregistrée lors de votre inscription. Elle ressemble à une longue suite de lettres et de chiffres.",
-      "recoveryKeyLabel": "Clé secrète",
-      "recoveryTitle": "Saisir la Clé secrète",
       "rejected": "L'autre appareil a refusé cette demande.",
       "starting": "Démarrage…",
-      "useRecoveryKey": "Utiliser la Clé secrète",
       "verificationCode": "Code de vérification",
       "waitFailed": "Impossible de vérifier l'approbation. Vérifiez votre connexion, puis réessayez.",
       "waiting": "En attente d'approbation…"
