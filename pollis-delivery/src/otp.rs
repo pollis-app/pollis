@@ -342,16 +342,17 @@ pub enum VerifyOutcome {
 }
 
 /// A correct code's outcome, carrying whatever the accept statement returned.
-enum Verified {
-    Accepted(libsql::Row),
+enum Verified<T> {
+    Accepted(T),
     Rejected(VerifyOutcome),
 }
 
-/// The statement that accepts a correct code: an [`accept_sql!`] and the
-/// parameters it binds from `?3`.
-struct Accept {
+/// The statement that accepts a correct code: an [`accept_sql!`], the
+/// parameters it binds from `?3`, and what to take from its row.
+struct Accept<R> {
     sql: &'static str,
     extra: Vec<libsql::Value>,
+    read: R,
 }
 
 /// What this process's codes say about a submitted code.
@@ -459,20 +460,20 @@ impl OtpStore {
     ) -> anyhow::Result<PrepareOutcome> {
         let mailbox = cfg.mailbox_key.mailbox(self.scope, email);
         self.adopt_previous_row(conn, cfg, email, &mailbox, now).await?;
-        let mut rows = conn
-            .query(
-                PREPARE_SQL,
-                libsql::params![
-                    mailbox.clone(),
-                    now as i64,
-                    cfg.ttl_secs as i64,
-                    cfg.resend_throttle_secs as i64,
-                    i64::from(cfg.max_sends_per_window),
-                ],
-            )
-            .await?;
-        let allowed = rows.next().await?.is_some();
-        drop(rows);
+        let allowed = crate::db::returning_row(
+            conn,
+            PREPARE_SQL,
+            libsql::params![
+                mailbox.clone(),
+                now as i64,
+                cfg.ttl_secs as i64,
+                cfg.resend_throttle_secs as i64,
+                i64::from(cfg.max_sends_per_window),
+            ],
+            |_| Ok(()),
+        )
+        .await?
+        .is_some();
         if !allowed {
             return Ok(PrepareOutcome::Refused);
         }
@@ -507,7 +508,7 @@ impl OtpStore {
         now: u64,
     ) -> anyhow::Result<VerifyOutcome> {
         let verified = self
-            .verify(conn, email, code, cfg, now, Accept { sql: accept_sql!("1"), extra: Vec::new() })
+            .verify(conn, email, code, cfg, now, Accept { sql: accept_sql!("1"), extra: Vec::new(), read: |_: &libsql::Row| Ok(()) })
             .await?;
         Ok(match verified {
             Verified::Accepted(_) => VerifyOutcome::Ok,
@@ -515,27 +516,26 @@ impl OtpStore {
         })
     }
 
-    /// [`Self::check`], running `accept` when the code is right; its row comes
-    /// back with the acceptance.
+    /// [`Self::check`], running `accept` when the code is right; what `read` takes from its
+    /// row comes back with the acceptance.
     ///
     /// A correct code costs that one statement; a wrong one costs one too.
-    async fn verify(
+    async fn verify<T>(
         &self,
         conn: &libsql::Connection,
         email: &str,
         code: &str,
         cfg: &OtpConfig,
         now: u64,
-        accept: Accept,
-    ) -> anyhow::Result<Verified> {
+        accept: Accept<impl FnOnce(&libsql::Row) -> anyhow::Result<T>>,
+    ) -> anyhow::Result<Verified<T>> {
         let mailbox = cfg.mailbox_key.mailbox(self.scope, email);
         self.adopt_previous_row(conn, cfg, email, &mailbox, now).await?;
         match self.match_code(&mailbox, code, now) {
             CodeMatch::Matched => {
                 let mut params: Vec<libsql::Value> = vec![mailbox.clone().into(), (now as i64).into()];
                 params.extend(accept.extra);
-                let mut rows = conn.query(accept.sql, params).await?;
-                match rows.next().await? {
+                match crate::db::returning_row(conn, accept.sql, params, accept.read).await? {
                     Some(row) => Ok(Verified::Accepted(row)),
                     None => {
                         self.drop_codes(&mailbox);
@@ -544,23 +544,20 @@ impl OtpStore {
                 }
             }
             CodeMatch::Wrong => {
-                let mut rows = conn
-                    .query(
-                        WRONG_GUESS_SQL,
-                        libsql::params![
-                            mailbox.clone(),
-                            now as i64,
-                            cfg.ttl_secs as i64,
-                            i64::from(cfg.max_attempts),
-                            cfg.lockout_secs as i64,
-                        ],
-                    )
-                    .await?;
-                let locked = match rows.next().await? {
-                    Some(row) => row.get::<Option<i64>>(0)?.is_some(),
-                    None => true,
-                };
-                drop(rows);
+                let row = crate::db::returning_row(
+                    conn,
+                    WRONG_GUESS_SQL,
+                    libsql::params![
+                        mailbox.clone(),
+                        now as i64,
+                        cfg.ttl_secs as i64,
+                        i64::from(cfg.max_attempts),
+                        cfg.lockout_secs as i64,
+                    ],
+                    |row| Ok(row.get::<Option<i64>>(0)?.is_some()),
+                )
+                .await?;
+                let locked = row.unwrap_or(true);
                 if !locked {
                     return Ok(Verified::Rejected(VerifyOutcome::Invalid));
                 }
@@ -954,24 +951,27 @@ pub async fn apply_verify_otp(
                      (SELECT account_id_pub FROM users WHERE email = ?3)"
                 ),
                 extra: vec![email.to_string().into()],
+                read: |row: &libsql::Row| {
+                    Ok((
+                        row.get::<Option<String>>(0)?,
+                        row.get::<Option<String>>(1).ok().flatten(),
+                        row.get::<Option<Vec<u8>>>(2).ok().flatten(),
+                    ))
+                },
             },
         )
         .await?;
-    let row = match verified {
+    let (existing_id, existing_username, pub_bytes) = match verified {
         Verified::Accepted(row) => row,
         Verified::Rejected(VerifyOutcome::LockedOut) => return Ok(VerifyOtpResult::LockedOut),
         Verified::Rejected(_) => return Ok(VerifyOtpResult::InvalidCode),
     };
 
     // Create or load the account; an error here is a 5xx WITHOUT consuming the code.
-    let (user_id, username, account_id_pub, is_new_account) = match row.get::<Option<String>>(0)? {
+    let (user_id, username, account_id_pub, is_new_account) = match existing_id {
         Some(id) => {
-            let uname: String = row
-                .get::<Option<String>>(1)
-                .ok()
-                .flatten()
+            let uname: String = existing_username
                 .unwrap_or_else(|| email.split('@').next().unwrap_or("user").to_string());
-            let pub_bytes: Option<Vec<u8>> = row.get::<Option<Vec<u8>>>(2).ok().flatten();
             // Returned for the caller's orphan check (#987).
             let encoded = pub_bytes.as_deref().map(crate::util::b64);
             (id, uname, encoded, false)
