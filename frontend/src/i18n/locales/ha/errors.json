@@ -68,7 +68,9 @@
     "serverSwitchSignedIn": "Fita daga asusu kafin ka canza sabar.",
     "serverCertificateFingerprintInvalid": "Wannan sawun takardar shaida ba daidai ba ne. Duba hanyar haɗin shiga sannan ka sake gwadawa.",
     "serverCertificateUntrusted": "Wannan na'ura ba ta amince da takardar shaidar wannan sabar ba. Yi amfani da hanyar haɗin shiga ta sabar, ko ka tambayi mai gudanarwa.",
-    "serverIdentityChanged": "Wannan sabar ba ita ce wadda ka shiga ba, don haka Pollis ya daina haɗawa da ita. Tambayi mai gudanarwa."
+    "serverIdentityChanged": "Wannan sabar ba ita ce wadda ka shiga ba, don haka Pollis ya daina haɗawa da ita. Tambayi mai gudanarwa.",
+    "joinLinkInvalid": "Wannan ba hanyar haɗin shiga Pollis ba ce. Duba ta, ko ka nemi sabuwa.",
+    "joinLinkServerMismatch": "Sabar da ke wannan adireshi ba ita ce aka yi hanyar haɗin shiga dominta ba. Nemi sabuwar hanyar haɗi daga mai gudanarwa."
   },
   "server": {
     "invalidCode": "Wannan lambar ba daidai ba ce. Ku duba ta sannan ku sake gwadawa.",

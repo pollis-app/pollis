@@ -68,7 +68,9 @@
     "serverSwitchSignedIn": "Phuma ngaphambi kokushintsha iseva.",
     "serverCertificateFingerprintInvalid": "Lowo munwe wesitifiketi awulona iqiniso. Hlola isixhumanisi sokujoyina bese uzama futhi.",
     "serverCertificateUntrusted": "Le divayisi ayisethembi isitifiketi saleyo seva. Sebenzisa isixhumanisi sokujoyina seva, noma ubuze umlawuli wakho.",
-    "serverIdentityChanged": "Le seva akuyona leyo owajoyina kuyo, ngakho i-Pollis iyekile ukuxhuma kuyo. Buza umlawuli wakho."
+    "serverIdentityChanged": "Le seva akuyona leyo owajoyina kuyo, ngakho i-Pollis iyekile ukuxhuma kuyo. Buza umlawuli wakho.",
+    "joinLinkInvalid": "Lokho akusona isixhumanisi sokujoyina i-Pollis. Sihlole, noma ucele esisha.",
+    "joinLinkServerMismatch": "Iseva ekuleli kheli akuyona leyo isixhumanisi sokujoyina esenzelwe yona. Cela umlawuli wakho isixhumanisi esisha."
   },
   "server": {
     "invalidCode": "Leyo khodi ayilungile. Yihlole bese uzama futhi.",

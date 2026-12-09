@@ -13,7 +13,10 @@ import { presenceStore } from "./stores/presenceStore";
 import { voiceSession } from "./voice";
 import { audioLevels } from "./voice/audioLevels";
 import { appHandlesPaste, readClipboardText } from "./bridge";
+import { onJoinLinkReceived, takeJoinLink } from "./bridge/joinLinks";
 import { installAppPaste } from "./utils/appPaste";
+import { installJoinLinkIntake } from "./utils/joinLinkIntake";
+import { joinLinkStore } from "./stores/joinLinkStore";
 import { initTheme } from "./utils/colorUtils";
 import { initMotion } from "./utils/motion";
 
@@ -41,7 +44,11 @@ appHandlesPaste()
   })
   .catch(() => {});
 
+// A pollis://join/… link the app was opened with (#2401), held for the join screens.
+installJoinLinkIntake(takeJoinLink, onJoinLinkReceived);
+
 if (import.meta.env.VITE_PLAYWRIGHT === 'true') {
+  (window as any).__pollisJoinLinks = joinLinkStore;
   (window as any).__pollisStore = appStore;
   (window as any).__pollisVoice = voiceSession;
   (window as any).__pollisAudioLevels = audioLevels;

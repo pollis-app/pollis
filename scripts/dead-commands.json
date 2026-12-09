@@ -15,6 +15,8 @@
     "e2e_voice_adversary_leave": "Test-only (#1850): registered only under the debug-only `e2e-hooks` feature; called over IPC by e2e/voice-removal-frame-keys.js, never by a client.",
     "choose_server": "Self-host v1 (#1451): registered on desktop and mobile ahead of the server-choice screens, which call it with #2410; the CLI uses it now (pollis server).",
     "get_server": "Self-host v1 (#1451): registered on desktop and mobile ahead of the server-choice screens, which call it with #2410; the CLI uses it now (pollis server).",
-    "use_pollis_cloud": "Self-host v1 (#1451): registered on desktop and mobile ahead of the server-choice screens, which call it with #2410; the CLI uses it now (pollis server)."
+    "use_pollis_cloud": "Self-host v1 (#1451): registered on desktop and mobile ahead of the server-choice screens, which call it with #2410; the CLI uses it now (pollis server).",
+    "join_server": "Self-host v1 (#2401): registered on desktop and mobile ahead of the join screens, which call it with #2410; the CLI uses it now (pollis join).",
+    "parse_join_link": "Self-host v1 (#2401): mobile names it for links the app is opened with; desktop parses those in the shell (join_links.rs) and its join screens call it for pasted links with #2410; the CLI uses it now (pollis join)."
   }
 }

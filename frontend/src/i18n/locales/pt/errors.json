@@ -68,7 +68,9 @@
     "serverSwitchSignedIn": "Termine sessão antes de trocar de servidor.",
     "serverCertificateFingerprintInvalid": "Essa impressão digital do certificado não é válida. Verifique o link de entrada e tente novamente.",
     "serverCertificateUntrusted": "Este dispositivo não confia no certificado desse servidor. Use o link de entrada do servidor ou fale com seu administrador.",
-    "serverIdentityChanged": "Este não é o servidor em que você entrou, por isso o Pollis parou de se conectar a ele. Fale com seu administrador."
+    "serverIdentityChanged": "Este não é o servidor em que você entrou, por isso o Pollis parou de se conectar a ele. Fale com seu administrador.",
+    "joinLinkInvalid": "Isso não é um link de entrada do Pollis. Verifique-o ou peça um novo.",
+    "joinLinkServerMismatch": "O servidor nesse endereço não é aquele para o qual o link de entrada foi criado. Peça um novo link ao seu administrador."
   },
   "server": {
     "invalidCode": "Esse código não está correto. Verifique-o e tente novamente.",

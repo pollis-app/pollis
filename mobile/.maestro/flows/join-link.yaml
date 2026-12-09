@@ -1,0 +1,49 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - parity
+  - fresh-account
+---
+# JOIN LINKS (#2401) — a self-hosted server's "Open in Pollis" button opens
+# pollis://join/<host>#<secret>. The app hands the link to the core
+# (parse_join_link) and keeps it for the join screens (#2410), which do not
+# exist yet, so the probe `join-link-pending-<server url>` is what shows it
+# landed. Joining needs the user's say-so, so the app stays on sign-in.
+# A link the core refuses is dropped and keeps nothing. Desktop's equivalent
+# is the shell's join_links.rs tests and frontend/tests/join-link-intake.test.ts.
+# No sign-in, no server: parsing contacts nothing.
+
+- clearState
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "screen-auth-email"
+    timeout: 30000
+- assertVisible:
+    id: "join-link-none"
+
+# --- Not a join link (the secret is not one): dropped, nothing kept ---
+- openLink: "pollis://join/chat.acme.lan#not-a-secret"
+- runFlow:
+    file: ../subflows/after-open-link.yaml
+    env:
+      SCREEN: "screen-auth-email"
+- extendedWaitUntil:
+    visible:
+      id: "screen-auth-email"
+    timeout: 15000
+- assertVisible:
+    id: "join-link-none"
+
+# --- A join link (identity digest of 0x07 bytes, no pins): kept, still on sign-in ---
+- openLink: "pollis://join/chat.acme.lan:8443#AQAHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+- runFlow:
+    file: ../subflows/after-open-link.yaml
+    env:
+      SCREEN: "join-link-pending-.*"
+- extendedWaitUntil:
+    visible:
+      id: "join-link-pending-https://chat\\.acme\\.lan:8443"
+    timeout: 15000
+- assertVisible:
+    id: "screen-auth-email"
+- takeScreenshot: join-link-01-kept-on-sign-in

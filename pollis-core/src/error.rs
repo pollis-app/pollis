@@ -223,6 +223,11 @@ pub enum UserError {
     /// The self-hosted server no longer proves the identity pinned at first contact: a different
     /// server at the same address. A hard stop until the user signs out and joins again.
     ServerIdentityChanged,
+    /// Joining (#2401): the text is not a join link.
+    JoinLinkInvalid,
+    /// Joining: the server at the link's address is not the one the link was made for (it
+    /// proves no identity key, or another one).
+    JoinLinkServerMismatch,
 }
 
 impl UserError {
@@ -287,6 +292,8 @@ impl UserError {
             UserError::ServerCertificateFingerprintInvalid => "server_certificate_fingerprint_invalid",
             UserError::ServerCertificateUntrusted => "server_certificate_untrusted",
             UserError::ServerIdentityChanged => "server_identity_changed",
+            UserError::JoinLinkInvalid => "join_link_invalid",
+            UserError::JoinLinkServerMismatch => "join_link_server_mismatch",
         }
     }
 
@@ -370,6 +377,10 @@ impl UserError {
             UserError::ServerIdentityChanged => {
                 "This server isn't the one you joined, so Pollis has stopped connecting to it. Ask your administrator."
             }
+            UserError::JoinLinkInvalid => "That isn't a Pollis join link. Check it, or ask for a new one.",
+            UserError::JoinLinkServerMismatch => {
+                "The server at that address isn't the one the join link was made for. Ask your administrator for a new link."
+            }
         }
     }
 }
@@ -380,7 +391,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 59] = [
+    const ALL: [UserError; 61] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
@@ -440,6 +451,8 @@ mod user_error_tests {
         UserError::ServerCertificateFingerprintInvalid,
         UserError::ServerCertificateUntrusted,
         UserError::ServerIdentityChanged,
+        UserError::JoinLinkInvalid,
+        UserError::JoinLinkServerMismatch,
     ];
 
     /// The renderer gets the code; the TUI and logs keep the English, unchanged.

@@ -574,6 +574,14 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             ok(crate::commands::server::choose_server(&state()?, &url, cert_sha256.as_deref()).await?)
         }
         "use_pollis_cloud" => ok(crate::commands::server::use_pollis_cloud(&state()?).await?),
+        "parse_join_link" => {
+            let link: String = arg(&args, "link")?;
+            ok(crate::commands::server::parse_join_link(&link)?)
+        }
+        "join_server" => {
+            let link: String = arg(&args, "link")?;
+            ok(crate::commands::server::join_server(&state()?, &link).await?)
+        }
         "get_client_policy_status" => {
             ok(crate::commands::client_policy::get_client_policy_status(&state()?).await?)
         }
@@ -1970,6 +1978,9 @@ mod tests {
             "get_server",
             "choose_server",
             "use_pollis_cloud",
+            // #2401
+            "parse_join_link",
+            "join_server",
             "revoke_group_invite_link",
             "redeem_group_invite_link",
             // #1972

@@ -25,7 +25,8 @@
     "save_diagnostics": "Desktop writes the diagnostics report to a path picked in the native save dialog (#1305); mobile writes get_diagnostics output to a file itself and hands it to the OS share sheet.",
     "set_video_wants": "Real-time media: which video tracks the desktop's tiles want decoded. Video is desktop-only by product decision (mobile is LiveKit data-only).",
     "get_reactions": "Desktop rows keep a per-message cache key, so a row whose cache is cold and that no page batch covered reads its one message (#2115). Mobile holds one map per conversation and reads only through get_reactions_for_messages.",
-    "discord_claim_wait": "Claiming forwarded Discord messages (#2465): desktop gets Discord's sign-in back on a one-shot loopback listener and waits for it here; mobile gets it through the pollis://discord-claim app link and finishes with discord_claim_complete."
+    "discord_claim_wait": "Claiming forwarded Discord messages (#2465): desktop gets Discord's sign-in back on a one-shot loopback listener and waits for it here; mobile gets it through the pollis://discord-claim app link and finishes with discord_claim_complete.",
+    "take_join_link": "Join links (#2401): the desktop shell receives pollis://join/… links itself (launch arguments, a second launch's hand-off, macOS Apple Events) and the renderer takes them with this. Mobile gets the same links from Expo's Linking and checks them with parse_join_link, so it has no shell command to call."
   },
   "mobile_only": {
     "version": "uniffi build/version probe used by the mobile diagnostics screen; desktop reads its version from Tauri.",
@@ -59,7 +60,8 @@
     "share_targets": "Share into Pollis from another app's share sheet (#2100) is mobile-only: a Tauri bundle cannot carry a macOS share extension, Windows offers share targets only to packaged (MSIX) apps, and Linux has none; desktop takes the same files by drag-and-drop and paste.",
     "share_enqueue": "Share into Pollis from another app's share sheet (#2100) is mobile-only: a Tauri bundle cannot carry a macOS share extension, Windows offers share targets only to packaged (MSIX) apps, and Linux has none; desktop takes the same files by drag-and-drop and paste.",
     "share_deliver": "Share into Pollis from another app's share sheet (#2100) is mobile-only: a Tauri bundle cannot carry a macOS share extension, Windows offers share targets only to packaged (MSIX) apps, and Linux has none; desktop takes the same files by drag-and-drop and paste.",
-    "discord_claim_complete": "Claiming forwarded Discord messages (#2465): mobile finishes the claim from the pollis://discord-claim app link; desktop's counterpart is discord_claim_wait (a loopback listener, as desktop registers no app link)."
+    "discord_claim_complete": "Claiming forwarded Discord messages (#2465): mobile finishes the claim from the pollis://discord-claim app link; desktop's counterpart is discord_claim_wait (a loopback listener, as desktop registers no app link).",
+    "parse_join_link": "Join links (#2401): mobile checks links the app is opened with through this; desktop does the same check in the shell (join_links.rs), and its join screens call it for pasted links with #2410."
   },
   "missing_from_cli": {
     "ds_status": "Offline reading (#2469): the terminal client reads pages through get_channel_messages / get_dm_messages and lists through list_user_groups_with_channels, which fall back to the local store in the core, so it reads offline already; it has no status bar for the offline line the two apps draw from ds_status.",

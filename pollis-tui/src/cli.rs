@@ -13,7 +13,7 @@ pub enum Command {
     /// `-V` / `--version`.
     Version,
     /// `pollis server [<address> [--cert-sha256 <hex>] | --cloud]` (#2399, #2400): show or change
-    /// this install's server.
+    /// this install's server. `pollis join <link>` (#2401) is a change too.
     Server(ServerArg),
     /// Anything else. Carries the message for stderr.
     Invalid(String),
@@ -29,6 +29,9 @@ pub enum ServerArg {
     Choose { address: String, cert_sha256: Option<String> },
     /// `--cloud`: go back to Pollis cloud.
     Cloud,
+    /// `pollis join <link>`: use the server a join link names, held to the identity and
+    /// certificate it pins (#2401).
+    Join { link: String },
 }
 
 /// Classify the arguments that follow the program name.
@@ -67,6 +70,12 @@ where
                 ),
             }
         }
+        Some("join") => match &args[1..] {
+            [link] if !link.as_ref().starts_with('-') => Command::Server(ServerArg::Join { link: link.as_ref().to_string() }),
+            _ => Command::Invalid(
+                "'pollis join' takes one join link (https://<server>/join#…)\n\nRun 'pollis --help' for usage.".into(),
+            ),
+        },
         Some(other) => Command::Invalid(format!(
             "unrecognized argument '{other}'\n\nRun 'pollis --help' for usage."
         )),
@@ -136,6 +145,9 @@ USAGE:
                         SHA-256 fingerprint (from its join link).
     pollis server --cloud
                         Go back to Pollis cloud. Sign out first.
+    pollis join <link>  Join the self-hosted server a join link names
+                        (https://<server>/join#…) from the next start, trusting
+                        only the server it was made for. Sign out first.
 
 The client is full-screen and keyboard-driven. Sign in with your email and the
 one-time code it receives, then set a 4-digit PIN for this device. Press Tab to
@@ -222,6 +234,18 @@ mod tests {
         assert!(matches!(parse(["server", "--bogus"]), Command::Invalid(_)));
         assert!(matches!(parse(["server", "a", "b"]), Command::Invalid(_)));
         assert_eq!(parse(["server", "--help"]), Command::Help);
+    }
+
+    #[test]
+    fn join_takes_exactly_one_link() {
+        assert_eq!(
+            parse(["join", "https://chat.acme.lan/join#AQ"]),
+            Command::Server(ServerArg::Join { link: "https://chat.acme.lan/join#AQ".into() })
+        );
+        assert!(matches!(parse(["join"]), Command::Invalid(_)));
+        assert!(matches!(parse(["join", "a", "b"]), Command::Invalid(_)));
+        assert!(matches!(parse(["join", "--cloud"]), Command::Invalid(_)));
+        assert_eq!(parse(["join", "--help"]), Command::Help);
     }
 
     #[test]

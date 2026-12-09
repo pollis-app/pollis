@@ -164,3 +164,22 @@ export function listen<T>(
 ): Promise<UnlistenFn> {
   return tauriListen<T>(event, (e) => handler(e.payload));
 }
+
+/** `listen`, returning a synchronous unsubscribe that also covers an unsubscribe racing `listen()`. */
+export function subscribe<T>(event: string, handler: (payload: T) => void): () => void {
+  let unlisten: UnlistenFn | null = null;
+  let cancelled = false;
+  void listen<T>(event, handler).then((u) => {
+    if (cancelled) {
+      u();
+    } else {
+      unlisten = u;
+    }
+  });
+  return () => {
+    cancelled = true;
+    if (unlisten) {
+      unlisten();
+    }
+  };
+}

@@ -51,6 +51,7 @@ pub mod emoji;
 pub mod file_keys;
 pub mod groups;
 pub mod history_transfer;
+pub mod join_link;
 pub mod links;
 pub mod messages;
 pub mod otp;

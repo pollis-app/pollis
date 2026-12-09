@@ -1,6 +1,6 @@
 /** Tray / menu-bar bridge over `src-tauri/src/tray.rs`; macOS is opt-in. */
 
-import { invoke, listen } from "./invoke";
+import { invoke, subscribe } from "./invoke";
 
 /** Mirror the unread count into the tray icon + tooltip (Linux/Windows); `tooltip` is the translated text. */
 export async function setTrayUnread(count: number, tooltip?: string): Promise<void> {
@@ -39,21 +39,7 @@ export async function setTrayVoiceState(
   await invoke("tray_set_voice_state", { inCall, muted });
 }
 
-/** Subscribe to the tray's "Mute mic"; guards an unsubscribe racing `listen()`. */
+/** Subscribe to the tray's "Mute mic". */
 export function onTrayRequestToggleMute(cb: () => void): () => void {
-  let unlisten: (() => void) | null = null;
-  let cancelled = false;
-  void listen("tray:requestToggleMute", () => cb()).then((u) => {
-    if (cancelled) {
-      u();
-    } else {
-      unlisten = u;
-    }
-  });
-  return () => {
-    cancelled = true;
-    if (unlisten) {
-      unlisten();
-    }
-  };
+  return subscribe("tray:requestToggleMute", () => cb());
 }

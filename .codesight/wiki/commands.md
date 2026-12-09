@@ -852,11 +852,14 @@ Runtime application of the closed-overlay relay mode (design `docs/relay-overlay
 
 ## server (`commands/server.rs`, #2399)
 
-Which server this install talks to; the logic is `pollis-core/src/server.rs` (`.codesight/wiki/self-host.md`). Registered on desktop, the mobile bridge, and the CLI (`pollis server`). No app screen calls them yet (#2410).
+Which server this install talks to; the logic is `pollis-core/src/server.rs` (`.codesight/wiki/self-host.md`). Registered on desktop, the mobile bridge, and the CLI (`pollis server`, `pollis join`). No app screen calls them yet (#2410).
 
 - `get_server()` → `ServerInfo { kind: "cloud" | "self_hosted", url, name, restart_required }` — the server this process runs against.
 - `choose_server({ url, certSha256? })` → `ServerInfo` — signed out only; fetches the server's `/v1/deployment` (trusting what the OS trusts, plus the certificate whose SHA-256 is `certSha256`, from a join link), has it prove the identity key the document names, and records the server and its pins as this install's server from the next start (#2400). Choosing the server already running, with the same certificate pin, applies at once and re-pins its identity, which clears `server_identity_changed`.
 - `use_pollis_cloud()` → `ServerInfo` — signed out only; back to Pollis cloud from the next start.
+- `parse_join_link({ link })` → `JoinLinkInfo { url, invite, cert_pinned }` — what a join link names, for a screen to show before joining; anything else is `join_link_invalid`. Contacts nothing (#2401).
+- `join_server({ link })` → `ServerInfo` — signed out only; `choose_server` for the server a join link names, held to the certificate it pins and to the identity it names from the first request (`join_link_server_mismatch` when the server names or proves another key). An invite's sign-up pass is kept for signing up (#2403) (#2401).
+- `take_join_link()` → `{ link, info } | null` — desktop shell only: the `pollis://join/…` link the app was opened with, once (`src-tauri/src/join_links.rs`, #2401).
 
 ## offline (`commands/offline.rs`, #2469)
 Offline reading: with the DS out of reach, the conversation list and message pages come from this device's store.

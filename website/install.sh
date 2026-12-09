@@ -405,16 +405,24 @@ exec env WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 "$ap
 LAUNCHER
     chmod +x "$launcher_path"
 
-    # Write a .desktop entry so the app appears in application launchers
+    # Write a .desktop entry so the app appears in application launchers, and
+    # opens pollis:// links (a self-hosted server's "Open in Pollis" button).
     cat > "$desktop_file" <<EOF
 [Desktop Entry]
 Name=Pollis
-Exec=$launcher_path
+Exec=$launcher_path %u
 Icon=pollis
 Type=Application
 Categories=Network;InstantMessaging;Chat;
 StartupNotify=true
+MimeType=x-scheme-handler/pollis;
 EOF
+    if command -v xdg-mime >/dev/null 2>&1; then
+        xdg-mime default pollis.desktop x-scheme-handler/pollis 2>/dev/null || true
+    fi
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$desktop_dir" 2>/dev/null || true
+    fi
 
     success "$APP_NAME installed to $launcher_path"
 

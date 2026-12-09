@@ -19,3 +19,6 @@ serde_json = "1"
 # The checksum header of a shared attachment PUT (#2109), computed identically by
 # the DS that signs it and the client that sends it.
 base64 = "0.22"
+# Join links (#2401): the identity digest a link carries, computed identically by the
+# server that makes the link and the app that reads it.
+sha2 = "0.10"

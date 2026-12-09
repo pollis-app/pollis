@@ -48,6 +48,11 @@ impl CertFingerprint {
         Ok(Self(bytes))
     }
 
+    /// The fingerprint whose SHA-256 is `bytes`, as a join link carries it (#2401).
+    pub fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
     /// The fingerprint of `cert`.
     pub fn of(cert: &[u8]) -> Self {
         Self(Sha256::digest(cert).into())

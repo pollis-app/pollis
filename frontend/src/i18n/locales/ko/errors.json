@@ -67,7 +67,9 @@
     "serverSwitchSignedIn": "서버를 변경하기 전에 로그아웃하세요.",
     "serverCertificateFingerprintInvalid": "해당 인증서 지문이 올바르지 않습니다. 참여 링크를 확인하고 다시 시도하세요.",
     "serverCertificateUntrusted": "이 기기는 해당 서버의 인증서를 신뢰하지 않습니다. 서버의 참여 링크를 사용하거나 관리자에게 문의하세요.",
-    "serverIdentityChanged": "이 서버는 참여했던 서버가 아니므로 Pollis가 연결을 중단했습니다. 관리자에게 문의하세요."
+    "serverIdentityChanged": "이 서버는 참여했던 서버가 아니므로 Pollis가 연결을 중단했습니다. 관리자에게 문의하세요.",
+    "joinLinkInvalid": "Pollis 참여 링크가 아닙니다. 확인하거나 새 링크를 요청하세요.",
+    "joinLinkServerMismatch": "해당 주소의 서버는 참여 링크가 만들어진 서버가 아닙니다. 관리자에게 새 링크를 요청하세요."
   },
   "server": {
     "invalidCode": "코드가 올바르지 않습니다. 확인하고 다시 시도하세요.",

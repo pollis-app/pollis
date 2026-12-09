@@ -5,6 +5,7 @@ use tauri::State;
 
 use crate::error::Result;
 use crate::state::AppState;
+use pollis_core::join_link::JoinLinkInfo;
 use pollis_core::server::ServerInfo;
 
 /// The server this install runs against (#2399).
@@ -28,4 +29,25 @@ pub async fn choose_server(
 #[tauri::command]
 pub async fn use_pollis_cloud(state: State<'_, Arc<AppState>>) -> Result<ServerInfo> {
     pollis_core::commands::server::use_pollis_cloud(&state).await
+}
+
+/// What a join link names, before joining (#2401).
+#[tauri::command]
+pub async fn parse_join_link(link: String) -> Result<JoinLinkInfo> {
+    pollis_core::commands::server::parse_join_link(&link)
+}
+
+/// Join the server a join link names, from the next start; signed out only (#2401).
+#[tauri::command]
+pub async fn join_server(state: State<'_, Arc<AppState>>, link: String) -> Result<ServerInfo> {
+    pollis_core::commands::server::join_server(&state, &link).await
+}
+
+/// The join link the app was opened with, once (#2401); `None` when there is none waiting.
+#[cfg(feature = "native-shell")]
+#[tauri::command]
+pub fn take_join_link(
+    pending: State<'_, crate::join_links::PendingJoinLink>,
+) -> Option<crate::join_links::ReceivedJoinLink> {
+    pending.take()
 }
