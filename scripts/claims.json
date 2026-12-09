@@ -1875,19 +1875,24 @@
       "doc": "website/learn.html",
       "locator": {
         "heading": "Making sure you have the right person's key",
-        "quote": "The desktop app's Security page checks that the key the log shows for you matches the key you hold, and warns you"
+        "quote": "The Security page in the desktop and mobile apps checks that the key the log shows for you matches the key you hold"
       },
-      "claim": "The desktop app's Security page checks that the key the log shows for you matches the key you hold, and warns you if they disagree. A substituted key would sit in a permanent public record, where the real owner, or anyone auditing the log, can find it.",
+      "claim": "The Security page in the desktop and mobile apps checks that the key the log shows for you matches the key you hold, and warns you if they disagree. A substituted key would sit in a permanent public record, where the real owner, or anyone auditing the log, can find it.",
       "kind": "security",
       "anchors": [
         "pollis-core/src/commands/transparency.rs",
         "frontend/src/hooks/queries/useTransparency.ts",
-        "frontend/src/pages/SecurityPage.tsx"
+        "frontend/src/pages/SecurityPage.tsx",
+        "mobile/app/self/security.tsx",
+        "mobile/hooks/queries/useSafety.ts"
       ],
       "evidence": [
         "frontend/src/pages/SecurityPage.tsx:82",
         "frontend/src/hooks/queries/useTransparency.ts:26",
-        "src-tauri/src/commands/transparency.rs:12"
+        "src-tauri/src/commands/transparency.rs:12",
+        "mobile/app/self/security.tsx:213",
+        "mobile/hooks/queries/useSafety.ts:149",
+        "pollis-core/src/bridge.rs:1730"
       ],
       "status": "verified",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
@@ -4271,7 +4276,7 @@
       "doc": "website/learn.html",
       "locator": {
         "heading": "Making sure you have the right person's key",
-        "quote": "On a contact's profile, the desktop and mobile apps both check the key you hold for them against the log in the same way."
+        "quote": "On a contact's profile, both apps check the key you hold for them against the log in the same way."
       },
       "claim": "Desktop and mobile audit a contact's account key against the log on their profile.",
       "kind": "security",
@@ -23207,19 +23212,21 @@
       "doc": "website/learn.html",
       "locator": {
         "heading": "Pollis's three logs, and what each one protects",
-        "quote": "in a record the desktop app checks against your own key and both apps check against the keys they hold for your contacts."
+        "quote": "in a record both apps check against your own key and against the keys they hold for your contacts."
       },
-      "claim": "Desktop audits the user's own account key; desktop and mobile audit contacts' keys on their profiles.",
+      "claim": "Desktop and mobile audit the user's own account key on their Security pages and contacts' keys on their profiles.",
       "kind": "security",
       "anchors": [
         "frontend/src/pages/SecurityPage.tsx",
         "mobile/components/AccountKeyAuditLine.tsx",
-        "mobile/app/user/[id].tsx"
+        "mobile/app/user/[id].tsx",
+        "mobile/app/self/security.tsx"
       ],
       "evidence": [
         "frontend/src/pages/SecurityPage.tsx:274",
         "mobile/app/user/[id].tsx:160",
-        "mobile/components/AccountKeyAuditLine.tsx:2"
+        "mobile/components/AccountKeyAuditLine.tsx:2",
+        "mobile/app/self/security.tsx:213"
       ],
       "status": "verified",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
@@ -23253,13 +23260,15 @@
         "heading": "Reading the artifacts page and the Security page",
         "quote": "Account key, at the top, is your device confirming that the key the log shows for you matches the key you hold"
       },
-      "claim": "The desktop Security page opens with the account-key self-audit.",
+      "claim": "The desktop Security page and the mobile Security screen open with the account-key self-audit.",
       "kind": "behaviour",
       "anchors": [
-        "frontend/src/pages/SecurityPage.tsx"
+        "frontend/src/pages/SecurityPage.tsx",
+        "mobile/app/self/security.tsx"
       ],
       "evidence": [
-        "frontend/src/pages/SecurityPage.tsx:274"
+        "frontend/src/pages/SecurityPage.tsx:274",
+        "mobile/app/self/security.tsx:204"
       ],
       "status": "verified",
       "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",

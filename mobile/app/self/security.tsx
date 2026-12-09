@@ -33,7 +33,10 @@ import {
   usePendingTransferRequests,
   useDeviceUnlock,
   useVerifyOwnBuild,
+  useSelfAuditAccountKey,
 } from "../../hooks/queries";
+import { AccountKeyAuditLine } from "../../components/AccountKeyAuditLine";
+import { accountKeyDisplayStatus } from "../../lib/accountKeyAuditStatus";
 import { ToggleRow } from "../../components/self/ToggleRow";
 import { biometricMethod, deviceUnlockSupported } from "../../lib/deviceUnlock";
 import { showSwitch } from "../../lib/deviceUnlockRules";
@@ -104,6 +107,7 @@ export default function Security() {
     isError: eventsError,
     isPending: eventsLoading,
   } = useSecurityEventsPreview();
+  const selfAudit = useSelfAuditAccountKey();
 
   const onRevoke = (deviceId: string) => {
     if (confirmRevoke !== deviceId) {
@@ -208,6 +212,21 @@ export default function Security() {
             ) : null}
           </View>
         ) : null}
+
+        {/* Account key (#330, #2476): this device checks the public log against its own key.
+            One line from the first frame, "Checking key…" until the verdict (#2114). */}
+        <View onLayout={sectionLayout("account-key")}>
+          <Group title={t("security.accountKeyHeading")} testID="account-key-section">
+            <View style={{ padding: space.xxl, gap: space.md }}>
+              <Text style={ty.secondary}>{t("security.accountKeyDescription")}</Text>
+              <AccountKeyAuditLine
+                status={accountKeyDisplayStatus(selfAudit)}
+                detail={checkReasonText(selfAudit.data?.reason, selfAudit.data?.detail ?? "")}
+                testID="self-account-key-audit"
+              />
+            </View>
+          </Group>
+        </View>
 
         <View style={sectionGap} onLayout={sectionLayout("devices")}>
           <Group title={t("security.devicesHeading")}>

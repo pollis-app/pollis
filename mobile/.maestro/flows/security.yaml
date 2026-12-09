@@ -2,7 +2,7 @@ appId: ${MAESTRO_APP_ID}
 tags:
   - parity
 ---
-# SECURITY — device list + blocked-users entry point. Self-contained
+# SECURITY — own account-key line, device list + blocked-users entry point. Self-contained
 # (revoke needs a second device; captured visually here). Safety numbers are
 # per pair and live in the DM since #1563, not here: flows/dm-safety.yaml.
 
@@ -13,6 +13,19 @@ tags:
     id: "row-self-security"
 - assertVisible:
     id: "screen-self-security"
+# The account-key line (#2476, desktop's Security page): it holds its slot from the
+# first frame, "Checking key…" (or a verdict already cached), then one of the four
+# verdicts on the same line. Advisory, so the screen never waits on it.
+- assertVisible:
+    id: "account-key-section"
+- assertVisible:
+    id: "self-account-key-audit"
+- takeScreenshot: security-00-account-key-first-frame
+- extendedWaitUntil:
+    visible:
+      id: "self-account-key-audit-(ok|pending|alarm|unavailable)"
+    timeout: 30000
+- takeScreenshot: security-00-account-key-settled
 - takeScreenshot: security-01-devices
 # Blocked-users list.
 - tapOn:
