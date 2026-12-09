@@ -947,7 +947,7 @@ sed -n '/generate_handler!\[/,/^\s*\]) *$/p' src-tauri/src/lib.rs
 - **`screenshare`** — `cancel_screen_share_picker`, `enumerate_screen_sources`, `screenshare_ws_url`, `set_screen_share_max_height`, `set_video_wants`, `start_screen_share`, `stop_screen_share`, `subscribe_screen_share_events`
 - **`sfx`** — `play_sfx`, `start_ring`, `start_ringback`, `stop_ring`, `stop_ringback`
 - **`terminal`** — `get_terminal_enabled`, `set_terminal_enabled`, `terminal_ack`, `terminal_close`, `terminal_open`, `terminal_resize`, `terminal_write`
-- **`transparency`** — `audit_peer_account_key`, `self_audit_account_key`, `verify_own_build` (mobile's bridge arm of the same name takes a `build` argument, the running OTA bundle, and runs `verify_mobile_build`, #2480)
+- **`transparency`** — `audit_peer_account_key`, `self_audit_account_key`, `verify_own_build` (mobile's bridge arm of the same name takes a `build` argument, the running OTA bundle and the install channel, and runs `verify_mobile_build`, #2480; the pollis.com APK also checks its installed APK, #2470)
 - **`tray`** — `tray_set_close_to_tray`, `tray_set_enabled`, `tray_set_unread`, `tray_set_voice_state`
 - **`update`** — `clear_update_required`, `mark_update_required`
 - **`verified_update`** — `check_for_update`, `install_verified_update` (#2315; desktop shell only, see below)

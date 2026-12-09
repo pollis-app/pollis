@@ -103,11 +103,13 @@ pub struct BinaryRecord {
     pub release_tag: String,
     /// The exact source revision (40-hex git sha).
     pub commit: String,
-    /// `darwin` | `windows` | `linux`.
+    /// `darwin` | `windows` | `linux`; `android` | `ios` for mobile leaves.
     pub platform: String,
-    /// `aarch64` | `x86_64`.
+    /// `aarch64` | `x86_64`; the Android ABI for an APK (#2470), the runtime
+    /// version for an OTA leaf (#1250).
     pub arch: String,
-    /// `dmg` | `app` | `nsis` | `appimage` | `deb` | `rpm`.
+    /// `dmg` | `app` | `nsis` | `appimage` | `deb` | `rpm`; `apk` (#2470);
+    /// `ota-*` (#1250).
     pub bundle: String,
     /// The shipped file name, e.g. `"pollis-v1.3.0-macos.dmg"`.
     pub artifact_name: String,

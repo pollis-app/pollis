@@ -124,6 +124,23 @@
             rel="noopener noreferrer">GitHub release</a>.
         </span>
 
+        <h3 class="doc-sub-title">Check it against the public log</h3>
+        <p>
+          From version 1.0.47 on, every APK's SHA-256 is recorded in Pollis's public, append-only transparency
+          log before the file goes up for download, so a file given only to you would either be in the log for
+          everyone to see or be missing from it. The <a href="artifacts.html">artifacts page</a> shows the current
+          release's entries. To check without trusting our servers, run <code>pollis-verify</code> (built from
+          source, see the artifacts page) in the folder holding the APK:
+        </p>
+        <div class="install-block">
+          <code class="install-cmd">pollis-verify release https://verify.pollis.com mobile-v<span data-apk-version>X.Y.Z</span> --json | jq -r 'select(.chain_valid) | .artifacts[] | select(.layer == "signed" and .included) | "\(.artifact_sha256)  \(.artifact_name)"' | sha256sum -c --ignore-missing</code>
+        </div>
+        <span class="cmd-note">
+          It prints <code>OK</code> for your APK when its bytes are the ones in the log. If the log does not
+          verify, or your file is not in it, there is no <code>OK</code> line and the command fails. On macOS,
+          use <code>shasum -a 256 -c --ignore-missing</code> in place of <code>sha256sum -c --ignore-missing</code>.
+        </span>
+
         <div class="doc-limit">
           <span class="doc-limit-title">Why the first install is the one to check</span>
           <p>

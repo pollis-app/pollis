@@ -431,6 +431,11 @@ pub struct MobileBuild {
     pub app_version: String,
     /// The update it launched; `None` when it runs the JS it shipped with.
     pub update: Option<RunningUpdate>,
+    /// The install channel the native build embedded (`sideload` | `store` | `dev`).
+    /// `sideload` on Android means this is the pollis.com APK, which is itself logged
+    /// (#2470). Absent from JS older than #2470, which then checks only its update.
+    #[serde(default)]
+    pub install_channel: Option<String>,
 }
 
 /// One launched over-the-air update.
@@ -452,6 +457,24 @@ pub async fn verify_mobile_build(
     build: MobileBuild,
 ) -> Result<BuildVerifyReport> {
     let version = build.app_version.clone();
+    // The pollis.com APK is logged whole (#2470), so it checks the file it was installed
+    // from first. Store builds are re-signed by Apple and Google and are not logged.
+    if build.platform == "android" && build.install_channel.as_deref() == Some(SIDELOAD_CHANNEL) {
+        let apk = verify_sideload_apk(state, &version).await;
+        let Some(update) = build.update else {
+            return Ok(apk);
+        };
+        if apk.status != BuildVerifyStatus::Verified {
+            return Ok(apk);
+        }
+        let mut ota = verify_ota_update(state, &build.platform, update, &version).await;
+        if ota.status == BuildVerifyStatus::Verified {
+            ota.detail = "this APK and the update it runs are both published in the public \
+                          binaries transparency log"
+                .to_string();
+        }
+        return Ok(ota);
+    }
     let Some(update) = build.update else {
         return Ok(verdict_without_report(
             BuildVerifyStatus::Unavailable,
@@ -464,24 +487,33 @@ pub async fn verify_mobile_build(
             "",
         ));
     };
+    Ok(verify_ota_update(state, &build.platform, update, &version).await)
+}
 
+/// [`verify_mobile_build`]'s check of one running over-the-air update.
+async fn verify_ota_update(
+    state: &Arc<AppState>,
+    platform: &str,
+    update: RunningUpdate,
+    version: &str,
+) -> BuildVerifyReport {
     let path = std::path::PathBuf::from(&update.bundle_path);
     let my_hash = match hash_off_thread(move || sha256_file(&path)).await {
         Ok(hash) => hash,
-        Err(detail) => return Ok(unread_verdict(detail, &version, None)),
+        Err(detail) => return unread_verdict(detail, version, None),
     };
-
     let base = transparency_base_url();
     let overlay = state.overlay_handle();
-    let platform = build.platform.clone();
-    let update_id = update.id.clone();
+    let platform = platform.to_string();
+    let update_id = update.id;
+    let update_id_for_pick = update_id.clone();
     let hash_for_pick = my_hash.clone();
     // The picked leaf's source commit, shown once the verdict proves that leaf.
     let picked_commit = Arc::new(std::sync::Mutex::new(None::<String>));
     let commit_slot = Arc::clone(&picked_commit);
     let verify = move |base: &str, proxy: Option<&str>, key_set: &KeySetTrust| {
         verify_release_holding_via_trusting(base, proxy, key_set, |records| {
-            let leaf = ota_bundle_leaf(records, &platform, &update_id, &hash_for_pick)?;
+            let leaf = ota_bundle_leaf(records, &platform, &update_id_for_pick, &hash_for_pick)?;
             if let Ok(mut slot) = commit_slot.lock() {
                 *slot = Some(leaf.commit.clone());
             }
@@ -491,12 +523,114 @@ pub async fn verify_mobile_build(
     let fetched =
         fetch_trusted_release_with(overlay.as_deref(), &base, PINNED_LOG_PUBLIC_KEYS, verify).await;
     let commit = picked_commit.lock().ok().and_then(|c| c.clone());
-    Ok(match fetched {
-        Ok(report) => {
-            derive_ota_verify(&report, &my_hash, &update.id, &version, commit.as_deref())
-        }
-        Err(e) => fetch_error_verdict(e, &version, None, &my_hash),
+    match fetched {
+        Ok(report) => derive_ota_verify(&report, &my_hash, &update_id, version, commit.as_deref()),
+        Err(e) => fetch_error_verdict(e, version, None, &my_hash),
+    }
+}
+
+/// The install channel the pollis.com APK embeds (`mobile/app.config.js`, #1443).
+const SIDELOAD_CHANNEL: &str = "sideload";
+
+/// The Android package the APK installs as.
+const ANDROID_PACKAGE: &str = "com.pollis.mobile";
+
+/// The pollis.com APK this app was installed from, against its `mobile-v<version>` release
+/// (#2470). Android keeps the installed APK byte-for-byte as `base.apk`, so its hash is the
+/// release's `signed` leaf, the same one `sha256sum` of the download gives.
+async fn verify_sideload_apk(state: &Arc<AppState>, version: &str) -> BuildVerifyReport {
+    let my_hash = match hash_off_thread(|| sha256_file(&installed_apk_path()?)).await {
+        Ok(hash) => hash,
+        Err(detail) => return unread_verdict(detail, version, None),
+    };
+    let release_tag = format!("mobile-v{version}");
+    let base = transparency_base_url();
+    let overlay = state.overlay_handle();
+    let hash_for_pick = my_hash.clone();
+    let picked_commit = Arc::new(std::sync::Mutex::new(None::<String>));
+    let commit_slot = Arc::clone(&picked_commit);
+    let tag = release_tag.clone();
+    let verify = move |base: &str, proxy: Option<&str>, key_set: &KeySetTrust| {
+        verify_release_holding_via_trusting(base, proxy, key_set, |records| {
+            if let Some(leaf) = sideload_apk_leaf(records, &tag, &hash_for_pick) {
+                if let Ok(mut slot) = commit_slot.lock() {
+                    *slot = Some(leaf.commit.clone());
+                }
+            }
+            Some(tag)
+        })
+    };
+    let fetched =
+        fetch_trusted_release_with(overlay.as_deref(), &base, PINNED_LOG_PUBLIC_KEYS, verify).await;
+    let commit = picked_commit.lock().ok().and_then(|c| c.clone());
+    match fetched {
+        Ok(report) => derive_apk_verify(&report, &my_hash, version, commit.as_deref()),
+        Err(e) => fetch_error_verdict(e, version, None, &my_hash),
+    }
+}
+
+/// The `signed` APK leaf of `release_tag` hashing to `apk_sha256`, if logged. Pure.
+pub fn sideload_apk_leaf<'a>(
+    records: &'a [ReleaseRecord],
+    release_tag: &str,
+    apk_sha256: &str,
+) -> Option<&'a ReleaseRecord> {
+    records.iter().find(|r| {
+        r.release_tag == release_tag
+            && r.platform == "android"
+            && r.bundle == APK_LEAF
+            && r.layer == Layer::Signed
+            && r.artifact_sha256.eq_ignore_ascii_case(apk_sha256)
     })
+}
+
+/// The `bundle` of the sideload APK's leaves (#2470, `mobile/scripts/apk/lib.ts`).
+const APK_LEAF: &str = "apk";
+
+/// Derive the verdict for the sideload APK. Pure; [`derive_build_verify`]'s wording, with
+/// the APK compared against its release's `signed` leaves.
+pub fn derive_apk_verify(
+    report: &ReleaseReport,
+    apk_sha256: &str,
+    version: &str,
+    commit: Option<&str>,
+) -> BuildVerifyReport {
+    let mut verdict =
+        derive_build_verify(report, &MyPayload::Signed(apk_sha256.to_string()), version, None);
+    if verdict.status == BuildVerifyStatus::Verified {
+        verdict.commit = commit.map(str::to_string);
+        verdict.detail = format!(
+            "this APK is published in the public binaries transparency log for {}",
+            report.release_tag
+        );
+    }
+    verdict
+}
+
+/// Where Android installed this app's APK. Read from `/proc/self/maps`: the runtime maps
+/// `base.apk` into every app process (its code and resources), and the path names the
+/// package, so no Java call is needed.
+fn installed_apk_path() -> std::result::Result<std::path::PathBuf, String> {
+    if !cfg!(target_os = "android") {
+        return Err("only an Android install has an APK to check".to_string());
+    }
+    let maps = std::fs::read_to_string("/proc/self/maps")
+        .map_err(|e| format!("could not read this process's mappings: {e}"))?;
+    apk_path_from_maps(&maps, ANDROID_PACKAGE)
+        .map(std::path::PathBuf::from)
+        .ok_or_else(|| "could not find this app's installed APK".to_string())
+}
+
+/// The installed `base.apk` of `package` in a `/proc/<pid>/maps` listing. Pure.
+///
+/// Android installs to `/data/app/[~~<random>/]<package>-<random>/base.apk`; anything
+/// elsewhere (another app's APK, a split) is ignored.
+pub fn apk_path_from_maps(maps: &str, package: &str) -> Option<String> {
+    let dir = format!("/{package}-");
+    maps.lines()
+        .filter_map(|line| line.split_whitespace().nth(5))
+        .find(|path| path.starts_with("/data/app/") && path.ends_with("/base.apk") && path.contains(&dir))
+        .map(str::to_string)
 }
 
 /// Why [`fetch_trusted_release`] produced no report.
@@ -800,13 +934,16 @@ pub enum MyPayload {
     /// Compare against `exe` leaves: the sha256 of the executable this process
     /// is running, which `scripts/attest-binaries.sh` logs per bundle.
     Exe(String),
+    /// Compare against `signed` leaves' shipped-file hash: the sideload APK, which
+    /// Android keeps byte-for-byte as the installed `base.apk` (#2470).
+    Signed(String),
 }
 
 impl MyPayload {
     /// The hex digest, for display in the report either way.
     fn sha256(&self) -> &str {
         match self {
-            MyPayload::Payload(h) | MyPayload::Exe(h) => h,
+            MyPayload::Payload(h) | MyPayload::Exe(h) | MyPayload::Signed(h) => h,
         }
     }
 
@@ -815,6 +952,7 @@ impl MyPayload {
         match self {
             MyPayload::Payload(_) => Layer::Payload,
             MyPayload::Exe(_) => Layer::Exe,
+            MyPayload::Signed(_) => Layer::Signed,
         }
     }
 }
@@ -1141,8 +1279,8 @@ pub fn derive_build_verify(
         .iter()
         .filter(|a| a.layer == want)
         .map(|a| match want {
-            Layer::Exe => a.artifact_sha256.as_str(),
-            _ => a.payload_sha256.as_str(),
+            Layer::Exe | Layer::Signed => a.artifact_sha256.as_str(),
+            Layer::Payload => a.payload_sha256.as_str(),
         })
         .collect();
 
@@ -2122,6 +2260,128 @@ mod tests {
             serde_json::to_value(CheckReason::BuildEmbedded).unwrap(),
             serde_json::json!({ "kind": "build_embedded" })
         );
+    }
+
+    // #2470: a `mobile-v<version>` release, a payload + signed leaf per ABI.
+    fn apk_release(tag: &str, found: bool, chain_valid: bool, signed: &[&str]) -> ReleaseReport {
+        let mut artifacts = Vec::new();
+        for (i, h) in signed.iter().enumerate() {
+            let abi = ["arm64-v8a", "armeabi-v7a", "x86_64"][i % 3];
+            let payload = format!("{:064x}", i + 1);
+            for (layer, artifact) in [("payload", payload.as_str()), ("signed", *h)] {
+                artifacts.push(serde_json::json!({
+                    "platform": "android", "arch": abi, "bundle": "apk",
+                    "layer": layer, "artifact_name": format!("pollis-v1.0.47-android-{abi}.apk"),
+                    "payload_sha256": payload, "artifact_sha256": artifact,
+                    "provenance_uri": "cdn.pollis.com/releases/android/v1.0.47/x.intoto.jsonl",
+                    "toolchain": fixture_toolchain(), "included": true,
+                }));
+            }
+        }
+        serde_json::from_value(serde_json::json!({
+            "release_tag": tag, "found": found, "sth_tree_size": 10, "root_hex": "deadbeef",
+            "artifacts": artifacts, "chain_valid": chain_valid,
+            "violations": if chain_valid { Vec::<String>::new() } else { vec!["bad".to_string()] },
+        }))
+        .expect("fixture ReleaseReport deserializes")
+    }
+
+    #[test]
+    fn apk_verdicts_compare_the_installed_file_with_the_signed_leaves() {
+        // The installed APK is one of the release's shipped files.
+        let r = apk_release("mobile-v1.0.47", true, true, &[HASH_OTHER, HASH_MINE, HASH_SIGNED]);
+        let out = derive_apk_verify(&r, &HASH_MINE.to_uppercase(), "1.0.47", Some("abc1234"));
+        assert_eq!(out.status, BuildVerifyStatus::Verified);
+        assert_eq!(out.commit.as_deref(), Some("abc1234"));
+        assert!(out.detail.contains("mobile-v1.0.47"), "{}", out.detail);
+
+        // A payload hash (the APK minus its signature) is never the installed file's.
+        let r = apk_release("mobile-v1.0.47", true, true, &[HASH_OTHER]);
+        let payload_of_first = format!("{:064x}", 1);
+        let out = derive_apk_verify(&r, &payload_of_first, "1.0.47", Some("abc1234"));
+        assert_eq!(out.status, BuildVerifyStatus::Mismatch);
+        assert_eq!(out.commit, None);
+        assert_eq!(
+            out.reason,
+            Some(CheckReason::BuildNotAttested { release: "mobile-v1.0.47".into() })
+        );
+
+        // Not logged yet: pending, not an alarm.
+        let r = apk_release("mobile-v1.0.47", false, true, &[]);
+        assert_eq!(derive_apk_verify(&r, HASH_MINE, "1.0.47", None).status, BuildVerifyStatus::Pending);
+
+        // A tree that does not verify is loud.
+        let r = apk_release("mobile-v1.0.47", true, false, &[HASH_MINE]);
+        let out = derive_apk_verify(&r, HASH_MINE, "1.0.47", None);
+        assert_eq!(out.status, BuildVerifyStatus::Mismatch);
+        assert_eq!(out.reason, Some(CheckReason::ReleaseLogInvalid));
+    }
+
+    #[test]
+    fn apk_leaf_is_the_signed_leaf_of_the_release_with_this_hash() {
+        let mut records: Vec<ReleaseRecord> = vec![
+            ota_record("g1", "android", "ota-bundle", UPDATE, HASH_MINE),
+        ];
+        for (layer, hash) in [("payload", HASH_OTHER), ("signed", HASH_MINE)] {
+            records.push(
+                serde_json::from_value(serde_json::json!({
+                    "release_tag": "mobile-v1.0.47", "commit": "f".repeat(40),
+                    "platform": "android", "arch": "arm64-v8a", "bundle": "apk",
+                    "artifact_name": "pollis-v1.0.47-android-arm64-v8a.apk", "layer": layer,
+                    "payload_sha256": HASH_OTHER, "artifact_sha256": hash,
+                    "toolchain": fixture_toolchain(),
+                    "provenance_uri": "cdn.pollis.com/releases/android/v1.0.47/x.intoto.jsonl",
+                }))
+                .unwrap(),
+            );
+        }
+        let leaf = sideload_apk_leaf(&records, "mobile-v1.0.47", HASH_MINE).expect("signed leaf");
+        assert_eq!(leaf.layer, Layer::Signed);
+        assert_eq!(leaf.commit, "f".repeat(40));
+        // The OTA leaf with the same hash, another tag, or the payload hash never match.
+        assert!(sideload_apk_leaf(&records, "mobile-v1.0.48", HASH_MINE).is_none());
+        assert!(sideload_apk_leaf(&records, "mobile-v1.0.47", HASH_OTHER).is_none());
+    }
+
+    #[test]
+    fn installed_apk_is_found_in_the_process_maps() {
+        let maps = "\
+7f00000000-7f00001000 r--p 00000000 fd:05 1 /system/framework/framework.jar
+7f10000000-7f10400000 r--p 00000000 fd:05 2 /data/app/~~Zx1==/com.other.app-Ab==/base.apk
+7f20000000-7f20800000 r--p 00000000 fd:05 3 /data/app/~~Q9w==/com.pollis.mobile-Hk2==/split_config.en.apk
+7f30000000-7f39000000 r-xp 01d4c000 fd:05 4 /data/app/~~Q9w==/com.pollis.mobile-Hk2==/base.apk
+7f40000000-7f40001000 rw-p 00000000 00:00 0 [anon:dalvik]
+";
+        assert_eq!(
+            apk_path_from_maps(maps, "com.pollis.mobile").as_deref(),
+            Some("/data/app/~~Q9w==/com.pollis.mobile-Hk2==/base.apk")
+        );
+        // Older layout, no random parent directory.
+        let old = "7f00-7f01 r--p 0 fd:05 1 /data/app/com.pollis.mobile-1/base.apk\n";
+        assert_eq!(
+            apk_path_from_maps(old, "com.pollis.mobile").as_deref(),
+            Some("/data/app/com.pollis.mobile-1/base.apk")
+        );
+        // A package whose name only starts with ours is not ours.
+        let other = "7f00-7f01 r--p 0 fd:05 1 /data/app/com.pollis.mobilex-1/base.apk\n";
+        assert!(apk_path_from_maps(other, "com.pollis.mobile").is_none());
+        assert!(apk_path_from_maps("", "com.pollis.mobile").is_none());
+    }
+
+    #[test]
+    fn mobile_build_reads_the_install_channel() {
+        let b: MobileBuild = serde_json::from_value(serde_json::json!({
+            "platform": "android", "appVersion": "1.0.47", "update": null,
+            "installChannel": "sideload",
+        }))
+        .unwrap();
+        assert_eq!(b.install_channel.as_deref(), Some("sideload"));
+        // JS from before #2470 sends none.
+        let old: MobileBuild = serde_json::from_value(serde_json::json!({
+            "platform": "android", "appVersion": "1.0.47", "update": null,
+        }))
+        .unwrap();
+        assert!(old.install_channel.is_none());
     }
 
     #[test]

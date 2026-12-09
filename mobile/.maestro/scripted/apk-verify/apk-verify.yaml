@@ -1,0 +1,35 @@
+appId: ${MAESTRO_APP_ID}
+---
+# VERIFY THIS BUILD, the pollis.com APK (#2470). Driven by
+# scripts/maestro-apk-verify.sh, which installs a SIDELOAD-channel Release APK,
+# checks Android kept it byte-for-byte, and works out from the public log what
+# the verdict must be (EXPECT_VERDICT): `pending` while `mobile-v<version>` is not
+# logged, `verified` when the installed APK is one of its `signed` leaves,
+# `mismatch` when the release is logged and this APK is not in it (any local
+# build of a released version). Never `unavailable`: that would mean the app did
+# not find or could not hash the APK it was installed from.
+- runFlow: ../../subflows/sign-in.yaml
+- tapOn:
+    id: "tab-self"
+- tapOn:
+    id: "row-self-security"
+- assertVisible:
+    id: "screen-self-security"
+- scrollUntilVisible:
+    element:
+      id: "btn-verify-build"
+    direction: DOWN
+- assertVisible:
+    id: "this-build-section"
+- tapOn:
+    id: "btn-verify-build"
+- scrollUntilVisible:
+    element:
+      id: "own-build-verify-${EXPECT_VERDICT}"
+    direction: DOWN
+    timeout: 30000
+- assertNotVisible:
+    id: "own-build-verify-unavailable"
+- assertNotVisible:
+    id: "text-build-verify-error"
+- takeScreenshot: apk-verify-01-${EXPECT_VERDICT}

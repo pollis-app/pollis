@@ -249,13 +249,13 @@ Release: v1.3.6
 Found:   yes
 STH:     tree_size 21  root e7f84a0edc5c8ccf4cec6140d474040ad83eb9e0cb8de43336eaa870c7e1a761
 Artifacts (publish order):
-  darwin   aarch64  dmg       payload  payload fa863e…f4f2  artifact fa863e…f4f2  [included ✓]
-  darwin   aarch64  dmg       signed   payload fa863e…f4f2  artifact e0f762…653f  [included ✓]
-  windows  x86_64   nsis      payload  payload dcdc72…d469  artifact dcdc72…d469  [included ✓]
-  windows  x86_64   nsis      signed   payload dcdc72…d469  artifact 9266ef…d2b7  [included ✓]
-  linux    x86_64   appimage  payload  payload dccae0…6d82  artifact dccae0…6d82  [included ✓]
-  linux    x86_64   deb       payload  payload 3273d6…5885  artifact 3273d6…5885  [included ✓]
-  linux    x86_64   rpm       payload  payload ae3d9c…ae86  artifact ae3d9c…ae86  [included ✓]
+  darwin   aarch64     dmg       payload  payload fa863e…f4f2  artifact fa863e…f4f2  [included ✓]
+  darwin   aarch64     dmg       signed   payload fa863e…f4f2  artifact e0f762…653f  [included ✓]
+  windows  x86_64      nsis      payload  payload dcdc72…d469  artifact dcdc72…d469  [included ✓]
+  windows  x86_64      nsis      signed   payload dcdc72…d469  artifact 9266ef…d2b7  [included ✓]
+  linux    x86_64      appimage  payload  payload dccae0…6d82  artifact dccae0…6d82  [included ✓]
+  linux    x86_64      deb       payload  payload 3273d6…5885  artifact 3273d6…5885  [included ✓]
+  linux    x86_64      rpm       payload  payload ae3d9c…ae86  artifact ae3d9c…ae86  [included ✓]
 
 PASS: release binaries tree is valid
 ```
@@ -315,6 +315,25 @@ cd mobile && node scripts/ota-publish.ts verify --platform ios --runtime-version
 
 The runtime version is the native fingerprint of the build you run; a build with
 no update published for it gets `204 No Content` and has nothing to check.
+
+### The Android APK
+
+Every APK from pollis.com/android (from 1.0.47) is a release in this tree, tagged
+`mobile-v<version>`, with a `payload` and a `signed` leaf per CPU type. The
+`signed` leaf's `artifact_sha256` is the APK file's SHA-256, so in the folder
+holding the APK:
+
+```bash
+pollis-verify release https://verify.pollis.com mobile-v<version> --json \
+  | jq -r 'select(.chain_valid) | .artifacts[] | select(.layer == "signed" and .included)
+           | "\(.artifact_sha256)  \(.artifact_name)"' \
+  | sha256sum -c --ignore-missing      # macOS: shasum -a 256 -c --ignore-missing
+# pollis-v<version>-android-arm64-v8a.apk: OK
+```
+
+No `OK` line (and a non-zero exit) means the tree did not verify or your file is
+not the logged one. The `payload` leaf is the APK with its signing block removed;
+to recompute it, `apkPayload` in `mobile/scripts/apk/lib.ts`.
 
 ## 6. Fully offline: `monitor verify`
 

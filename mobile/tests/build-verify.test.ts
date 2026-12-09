@@ -60,10 +60,10 @@ test("the hook's command and argument shape are the core's", () => {
   assert.match(hook, /invoke<BuildVerifyReport>\("verify_own_build", \{ build: /);
   assert.match(bridge, /"verify_own_build" => \{\s*let build: crate::commands::transparency::MobileBuild = arg\(&args, "build"\)\?;/);
   // MobileBuild/RunningUpdate are camelCase on the wire; the hook sends exactly these fields.
-  for (const field of ["platform", "app_version", "update", "id", "bundle_path"]) {
+  for (const field of ["platform", "app_version", "update", "id", "bundle_path", "install_channel"]) {
     assert.match(core, new RegExp(`pub ${field}: `), field);
   }
-  for (const field of ["platform:", "appVersion:", "update:", "id:", "bundlePath:"]) {
+  for (const field of ["platform:", "appVersion:", "update:", "id:", "bundlePath:", "installChannel:"]) {
     assert.ok(hook.includes(field), field);
   }
 });
@@ -81,4 +81,14 @@ test("every string the section shows is in the English catalogue", () => {
     assert.equal(typeof settings.security[item], "string", key);
   }
   assert.equal(typeof errors.transparency.buildEmbedded, "string");
+});
+
+test("the pollis.com APK checks itself; the core keys that on the embedded channel (#2470)", () => {
+  const hook = read("../hooks/queries/useTransparency.ts");
+  const core = read("../../pollis-core/src/commands/transparency.rs");
+  // The channel sent is the one the native build embedded, never Constants.expoConfig.
+  assert.match(hook, /installChannel: info\.channel/);
+  assert.match(core, /const SIDELOAD_CHANNEL: &str = "sideload";/);
+  // The same value app.config.js bakes for the APK workflow.
+  assert.match(read("../app.config.js"), /"sideload"/);
 });

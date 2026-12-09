@@ -19,9 +19,16 @@ name: Mobile APK Release (Android sideload)
 #   * Tag push `mobile-v<package.json version>` (e.g. `git tag mobile-v1.0.0 &&
 #     git push origin mobile-v1.0.0`) — builds, verifies and publishes to
 #     cdn.pollis.com/releases/android/ and a GitHub Release.
-#   * workflow_dispatch — on a branch: builds and verifies, uploads the APK as a
-#     run artifact only (a dry run of the whole pipeline). Dispatched on a
-#     `mobile-v*` tag ref it publishes, which is how a failed publish is re-run.
+#   * workflow_dispatch — on a branch: builds and verifies, uploads the APK and
+#     the transparency leaves it would log as run artifacts only (a dry run of
+#     the whole pipeline). Dispatched on a `mobile-v*` tag ref it rebuilds and
+#     publishes, which re-runs a publish that failed BEFORE the transparency
+#     append. After the append, the logged leaves name that run's APKs, so
+#     re-run that run's failed jobs instead (`gh run rerun <id> --failed`); a
+#     rebuild's different bytes are refused at the append (#2470).
+#
+# Every APK is appended to the binaries transparency log (tag
+# `mobile-v<version>`) before it reaches the CDN (#2470, docs/transparency.md).
 #
 # Mobile and desktop do NOT version together. The prefix is `mobile-v`, which
 # desktop-release.yml / cli-release.yml's `v*` glob cannot match (a glob
@@ -401,6 +408,39 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+      # #2470: the binaries-tree leaves for these APKs, computed here because
+      # this job ran the toolchain the leaves record (the publish job has none
+      # of it). Per APK, a `payload` leaf over the APK with its signing block
+      # removed (anyone holding the APK can recompute it) and a `signed` leaf
+      # over the shipped bytes, which is what `sha256sum` of the download and
+      # the installed app hashing its own APK both produce. A dry run computes
+      # them too, under the tag a release of this version would use, so the
+      # run shows exactly what a release would log. Nothing is written
+      # anywhere from this job.
+      - name: Compute the transparency leaves
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          . scripts/lib/attest-helpers.sh
+          mkdir -p "$RUNNER_TEMP/transparency"
+          write_toolchain_manifest "$RUNNER_TEMP/transparency/toolchain.json"
+          node mobile/scripts/apk-attest.ts \
+            --tag "mobile-v${VERSION}" \
+            --commit "$GITHUB_SHA" \
+            --source-date-epoch "$(git log -1 --format=%ct)" \
+            --toolchain "$RUNNER_TEMP/transparency/toolchain.json" \
+            --dir dist \
+            --out "$RUNNER_TEMP/transparency/records.json"
+          jq '.' "$RUNNER_TEMP/transparency/records.json"
+
+      - name: Upload the transparency leaves
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-transparency-records
+          path: ${{ runner.temp }}/transparency/
+          if-no-files-found: error
+
   # Only this job writes anywhere, and only on a `mobile-v*` tag. Split from
   # `build` for the same reason as verifier-release.yml: the build compiles a
   # large third-party tree and has no business holding a write token or the R2
@@ -411,8 +451,17 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # Keyless SLSA provenance (Fulcio/Rekor) at each leaf's provenance_uri.
+      id-token: write
+      attestations: write
+      # Only to dispatch transparency-publish once the leaves are appended.
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
 
       - name: Download the verified APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -420,7 +469,87 @@ jobs:
           name: pollis-android-sideload-apk
           path: dist
 
-      # Same bucket and mechanics as desktop-release.yml, under a dedicated
+      - name: Download the transparency leaves
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk-transparency-records
+          path: ${{ runner.temp }}/transparency
+
+      # The leaves were computed in the build job; the bytes about to go live
+      # are these. Each `signed` leaf must name exactly one of them.
+      - name: Check the leaves name these APKs
+        run: |
+          set -euo pipefail
+          records="$RUNNER_TEMP/transparency/records.json"
+          test "$(jq 'map(select(.layer == "signed")) | length' "$records")" -eq 3
+          while IFS=$'\t' read -r name want; do
+            got="$(sha256sum "dist/${name}" | cut -d' ' -f1)"
+            if [ "$got" != "$want" ]; then
+              echo "::error::${name} hashes ${got}, but its signed leaf says ${want}"
+              exit 1
+            fi
+            echo "ok ${name} ${got}"
+          done < <(jq -r '.[] | select(.layer == "signed") | [.artifact_name, .artifact_sha256] | @tsv' "$records")
+
+      # 1. SLSA provenance at each leaf's provenance_uri, before the leaves
+      #    exist: a leaf is permanent, and one naming a 404 can never be
+      #    repaired (desktop-release.yml, v1.9.0/1). Nothing a downloader sees
+      #    changes yet.
+      - name: Generate SLSA build provenance (keyless, Fulcio/Rekor)
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.apk
+
+      - name: Publish provenance to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_KEY }}
+          AWS_DEFAULT_REGION: auto
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VERSION: ${{ needs.build.outputs.version }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          ENDPOINT="https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          for f in dist/*.apk; do
+            base="$(basename "$f")"
+            aws s3 cp "$BUNDLE" "s3://pollis/releases/android/v${VERSION}/${base}.intoto.jsonl" \
+              --endpoint-url "${ENDPOINT}" --content-type "application/json" --only-show-errors
+          done
+
+      - name: Assert every provenance_uri resolves
+        run: |
+          set -euo pipefail
+          rc=0
+          while IFS= read -r uri; do
+            if curl -fsIL --max-time 20 "https://${uri}" >/dev/null 2>&1; then
+              echo "  ok   ${uri}"
+            else
+              echo "::error::provenance_uri does not resolve: https://${uri}"
+              rc=1
+            fi
+          done < <(jq -r '[.[].provenance_uri] | unique | .[]' "$RUNNER_TEMP/transparency/records.json")
+          exit "$rc"
+
+      # 2. Append BEFORE going live, as mobile-ota-release.yml does: no APK is
+      #    on the CDN that the log does not hold. Conditional on the shared
+      #    accumulator's ETag (desktop and OTA releases append to the same
+      #    object). A re-run whose APKs differ from the leaves already logged
+      #    for this tag is refused here, before anything goes live; re-run
+      #    only the failed jobs (`gh run rerun <id> --failed`), which reuses
+      #    this run's APKs.
+      - name: Append to the transparency log
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_TRANSPARENCY_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_TRANSPARENCY_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_TRANSPARENCY_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_TRANSPARENCY_BUCKET }}
+        run: |
+          node mobile/scripts/ota-publish.ts log-append --records "$RUNNER_TEMP/transparency/records.json" \
+            --bucket "$R2_BUCKET" --endpoint "$R2_ENDPOINT"
+
+      # 3. Live. Same bucket and mechanics as desktop-release.yml, under a dedicated
       # `releases/android/` prefix. The desktop prune only considers prefixes
       # matching `releases/v[0-9]*/`, so it can never touch these. Versioned
       # objects are immutable; the `latest` aliases and manifest are no-cache,
@@ -499,6 +628,16 @@ jobs:
             fi
           done
 
+      # The leaves become checkable once transparency-publish signs a head
+      # over them (minutes, not the next daily cron).
+      - name: Publish the transparency tree with the new leaves
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run transparency-publish.yml --repo "$GITHUB_REPOSITORY"
+          echo "dispatched transparency-publish; the binaries tree will carry mobile-v${{ needs.build.outputs.version }} shortly"
+
       - name: Read the signing-cert fingerprint
         id: cert
         run: echo "sha256=$(tr -d '[:space:]' < dist/pollis-android-signing-cert.sha256)" >> "$GITHUB_OUTPUT"
@@ -533,6 +672,14 @@ jobs:
             The `Signer #1 certificate SHA-256 digest` must equal the value
             above, which is also on <https://pollis.com/android> and committed
             in `mobile/store/android-sideload-cert.sha256`.
+
+            Every APK is in the public binaries transparency log under
+            `mobile-v${{ needs.build.outputs.version }}`. Its `sha256sum` must
+            equal the `signed` artifact hash for its CPU type:
+
+            ```
+            pollis-verify release https://verify.pollis.com mobile-v${{ needs.build.outputs.version }} --json
+            ```
 
             - A Play install and this APK cannot update each other (different
               signatures). Switching means uninstalling, and a new install

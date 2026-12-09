@@ -1,6 +1,7 @@
 // "Verify this build" (#2480): desktop's `useVerifyOwnBuild`, for what a phone runs. The core
 // hashes the over-the-air JS bundle expo-updates launched and checks it against the binaries
-// transparency log with desktop's own pin and verdict code.
+// transparency log with desktop's own pin and verdict code. The pollis.com APK also checks the
+// APK it was installed from (#2470); store builds are re-signed by Apple and Google, unlogged.
 
 import { Platform } from "react-native";
 import { useMutation } from "@tanstack/react-query";
@@ -30,6 +31,8 @@ export interface MobileBuild {
   platform: "ios" | "android";
   appVersion: string;
   update: { id: string; bundlePath: string } | null;
+  /** The embedded install channel: `sideload` makes the core also check the APK (#2470). */
+  installChannel: string | null;
 }
 
 /** What this install is running, for the core. Native values only, so an OTA cannot fake them. */
@@ -48,6 +51,7 @@ export function runningMobileBuild(): MobileBuild {
           bundlePath: otaBundlePath(os, FileSystem.documentDirectory, launchAsset) ?? "",
         }
       : null,
+    installChannel: info.channel,
   };
 }
 

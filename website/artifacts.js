@@ -180,11 +180,46 @@ function renderDesktopUnavailable() {
 }
 
 // ── B2. Release artifact proofs (binaries transparency) ─────────────────────
-function renderReleaseProofs(report, tag) {
+// Two cards use this: the desktop release (each installer's payload hash) and the
+// Android APK (#2470: the `signed` leaf, which is what `sha256sum` of the download
+// gives). `view` names the card, its lede, and which leaves and hash it lists.
+const DESKTOP_PROOFS = {
+  el: "art-release-proofs",
+  title: "Release proofs",
+  desc:
+    "Each shipped installer's payload hash, and whether it is provably " +
+    "included in the signed binaries log. This proves the <strong>published bytes match</strong> — " +
+    "not that every platform is byte-for-byte reproducible from source.",
+  hashLabel: "Payload SHA-256",
+  hashOf: function (a) {
+    return a.payload_sha256;
+  },
+  show: function () {
+    return true;
+  },
+};
+const ANDROID_PROOFS = {
+  el: "art-android-proofs",
+  title: "Android APK proofs",
+  desc:
+    "Each APK's SHA-256, and whether it is provably included in the signed binaries log. " +
+    "Compare it with <code>sha256sum</code> of the APK you downloaded.",
+  hashLabel: "APK SHA-256",
+  hashOf: function (a) {
+    return a.artifact_sha256;
+  },
+  show: function (a) {
+    return a.layer === "signed";
+  },
+};
+
+function renderReleaseProofs(report, tag, view) {
   if (!report || !report.found) {
-    byId("art-release-proofs").innerHTML =
+    byId(view.el).innerHTML =
       '<div class="art-card-head">' +
-      '<span class="art-card-name">Release proofs · ' +
+      '<span class="art-card-name">' +
+      esc(view.title) +
+      " · " +
       esc(tag) +
       "</span>" +
       '<span class="art-badge art-badge--info">not in log yet</span>' +
@@ -199,7 +234,9 @@ function renderReleaseProofs(report, tag) {
   const pass = report.chain_valid === true;
   let html =
     '<div class="art-card-head">' +
-    '<span class="art-card-name">Release proofs · ' +
+    '<span class="art-card-name">' +
+    esc(view.title) +
+    " · " +
     esc(tag) +
     "</span>" +
     '<span class="art-badge ' +
@@ -208,9 +245,9 @@ function renderReleaseProofs(report, tag) {
     (pass ? "✓ in transparency log" : "✗ chain INVALID") +
     "</span>" +
     "</div>" +
-    '<p class="art-card-desc">Each shipped installer\'s payload hash, and whether it is provably ' +
-    "included in the signed binaries log. This proves the <strong>published bytes match</strong> — " +
-    "not that every platform is byte-for-byte reproducible from source.</p>" +
+    '<p class="art-card-desc">' +
+    view.desc +
+    "</p>" +
     '<div class="art-meta">' +
     "<div>binaries tree size: " +
     esc(report.sth_tree_size) +
@@ -229,13 +266,15 @@ function renderReleaseProofs(report, tag) {
     html += "</ul>";
   }
 
-  const artifacts = report.artifacts || [];
+  const artifacts = (report.artifacts || []).filter(view.show);
   if (artifacts.length === 0) {
     html += '<p class="art-note">No individual artifacts reported for this tag.</p>';
   } else {
     html +=
       '<div class="art-table-wrap"><table class="art-table"><thead><tr>' +
-      "<th>Artifact</th><th>Platform</th><th>Payload SHA-256</th><th>In log</th>" +
+      "<th>Artifact</th><th>Platform</th><th>" +
+      esc(view.hashLabel) +
+      "</th><th>In log</th>" +
       "</tr></thead><tbody>";
     artifacts.forEach(function (a) {
       const included = pass && a.included === true;
@@ -252,7 +291,7 @@ function renderReleaseProofs(report, tag) {
         esc(platform) +
         "</td>" +
         "<td>" +
-        copyChip(a.payload_sha256 || "", shortHash(a.payload_sha256 || "")) +
+        copyChip(view.hashOf(a) || "", shortHash(view.hashOf(a) || "")) +
         "</td>" +
         "<td>" +
         '<span class="art-badge ' +
@@ -274,13 +313,14 @@ function renderReleaseProofs(report, tag) {
     esc(tag) +
     "</code>.</p>";
 
-  byId("art-release-proofs").innerHTML = html;
+  byId(view.el).innerHTML = html;
 }
 
-function renderReleaseProofsUnavailable(tag) {
-  byId("art-release-proofs").innerHTML =
+function renderReleaseProofsUnavailable(tag, view) {
+  byId(view.el).innerHTML =
     '<div class="art-card-head">' +
-    '<span class="art-card-name">Release proofs' +
+    '<span class="art-card-name">' +
+    esc(view.title) +
     (tag ? " · " + esc(tag) : "") +
     "</span>" +
     '<span class="art-badge art-badge--info">unavailable</span>' +
@@ -293,18 +333,66 @@ function renderReleaseProofsUnavailable(tag) {
     " &lt;tag&gt;</code>.</p>";
 }
 
-function loadReleaseProofs(version) {
-  const tag = vTag(version);
+function loadReleaseProofs(tag, view) {
   fetchJSON(BACKEND_BASE + "/verify/release/" + encodeURIComponent(tag))
     .then(function (report) {
-      renderReleaseProofs(report, tag);
+      renderReleaseProofs(report, tag, view);
     })
     .catch(function () {
-      renderReleaseProofsUnavailable(tag);
+      renderReleaseProofsUnavailable(tag, view);
     });
 }
 
-// ── B3. CLI card ────────────────────────────────────────────────────────────
+// ── B3. Android APK card (#2470) ────────────────────────────────────────────
+// releases/android/latest.json publishes "1.0.46"; the log's tag is "mobile-v1.0.46".
+function mobileTag(version) {
+  const v = String(version || "").replace(/^v+/, "");
+  return v ? "mobile-v" + v : "";
+}
+
+function renderAndroid(data) {
+  const version = data && data.version ? String(data.version) : "";
+  const apks = (data && data.apks) || {};
+  const urls = {};
+  ["arm64-v8a", "armeabi-v7a", "x86_64"].forEach(function (abi) {
+    if (apks[abi] && apks[abi].url) {
+      urls[abi] = apks[abi].url;
+    }
+  });
+  const links = downloadPills(urls, [
+    { label: "arm64-v8a", key: "arm64-v8a" },
+    { label: "armeabi-v7a", key: "armeabi-v7a" },
+    { label: "x86_64", key: "x86_64" },
+  ]);
+  byId("art-android").innerHTML =
+    '<div class="art-card-head">' +
+    '<span class="art-card-name">Pollis for Android (APK)</span>' +
+    '<span class="art-card-ver">' +
+    (vTag(version) ? esc(vTag(version)) : "version unknown") +
+    "</span>" +
+    "</div>" +
+    '<p class="art-card-desc">The signed APK for people who do not use Google Play, one per CPU type. ' +
+    'Its signing certificate is pinned on <a class="art-inline" href="android.html">the Android page</a>. ' +
+    "App Store and Google Play builds are signed and delivered by Apple and Google, so they are not in " +
+    "the log; the over-the-air updates the app receives are.</p>" +
+    '<div class="art-links">' +
+    links +
+    "</div>";
+}
+
+function renderAndroidUnavailable() {
+  byId("art-android").innerHTML =
+    '<div class="art-card-head">' +
+    '<span class="art-card-name">Pollis for Android (APK)</span>' +
+    '<span class="art-badge art-badge--info">unavailable</span>' +
+    "</div>" +
+    '<p class="art-note">Could not reach <code>' +
+    esc(CDN_BASE) +
+    "/releases/android/latest.json</code>. Download links are on the " +
+    '<a class="art-inline" href="android.html">Android page</a>.</p>';
+}
+
+// ── B4. CLI card ────────────────────────────────────────────────────────────
 function renderCLI(data) {
   const version = data && data.version ? String(data.version) : "";
   const rows = [
@@ -509,14 +597,28 @@ fetchJSON(CDN_BASE + "/releases/latest.json")
   .then(function (data) {
     renderDesktop(data);
     if (data && data.version) {
-      loadReleaseProofs(String(data.version));
+      loadReleaseProofs(vTag(data.version), DESKTOP_PROOFS);
     } else {
-      renderReleaseProofsUnavailable("");
+      renderReleaseProofsUnavailable("", DESKTOP_PROOFS);
     }
   })
   .catch(function () {
     renderDesktopUnavailable();
-    renderReleaseProofsUnavailable("");
+    renderReleaseProofsUnavailable("", DESKTOP_PROOFS);
+  });
+
+fetchJSON(CDN_BASE + "/releases/android/latest.json")
+  .then(function (data) {
+    renderAndroid(data);
+    if (data && data.version) {
+      loadReleaseProofs(mobileTag(data.version), ANDROID_PROOFS);
+    } else {
+      renderReleaseProofsUnavailable("", ANDROID_PROOFS);
+    }
+  })
+  .catch(function () {
+    renderAndroidUnavailable();
+    renderReleaseProofsUnavailable("", ANDROID_PROOFS);
   });
 
 fetchJSON(CDN_BASE + "/releases/cli/latest.json")

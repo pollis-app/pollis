@@ -466,7 +466,8 @@ export interface BinaryRecord {
   arch: string;
   bundle: string;
   artifact_name: string;
-  layer: "payload";
+  // `signed` only for the sideload APK (scripts/apk/lib.ts); every OTA leaf is `payload`.
+  layer: "payload" | "signed";
   payload_sha256: string;
   artifact_sha256: string;
   toolchain: { rustc: string; node: string; pnpm: string; runner_image: string; source_date_epoch: number };
@@ -527,14 +528,25 @@ export function attestedFiles(plan: Plan, launchBytes: (entry: PlanEntry) => Buf
   return files;
 }
 
-// Idempotent: re-appending a group already present would double its leaves.
+// Idempotent: re-appending a tag already present would double its leaves. A tag
+// already logged with DIFFERENT leaves throws: the re-run rebuilt different bytes,
+// and publishing them would serve something the log does not hold.
 export function mergeRecords(accumulator: BinaryRecord[], records: BinaryRecord[]): BinaryRecord[] | null {
   const tags = new Set(records.map((r) => r.release_tag));
   if (tags.size !== 1) {
     throw new Error("records must belong to exactly one release_tag");
   }
   const [tag] = [...tags];
-  if (accumulator.some((r) => r.release_tag === tag)) {
+  const logged = accumulator.filter((r) => r.release_tag === tag);
+  if (logged.length > 0) {
+    const same =
+      logged.length === records.length && logged.every((r, i) => JSON.stringify(r) === JSON.stringify(records[i]));
+    if (!same) {
+      throw new Error(
+        `${tag} is already logged with different leaves; these bytes are not the logged ones ` +
+          "(re-run only the failed jobs of the original run, or release under a new tag)",
+      );
+    }
     return null;
   }
   return [...accumulator, ...records];
