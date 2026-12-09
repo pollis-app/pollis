@@ -19751,7 +19751,7 @@
         "src-tauri/tests/flows/offline_reading.rs:38"
       ],
       "status": "verified",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "verified_sha": "afd393360274182d0f183cee96d311c76b0eb180",
       "also_rendered_in": []
     },
     {
@@ -19775,7 +19775,7 @@
         "mobile/.maestro/flows/offline-reading.yaml:1"
       ],
       "status": "verified",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "verified_sha": "afd393360274182d0f183cee96d311c76b0eb180",
       "also_rendered_in": []
     },
     {
