@@ -11,10 +11,13 @@
 
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use verifiable_log_serve::release::{verify_release_via_trusting, Layer, ReleaseReport};
+use verifiable_log_serve::release::{
+    verify_release_holding_via_trusting, verify_release_via_trusting, Layer, ReleaseRecord,
+    ReleaseReport,
+};
 // The real served type: a local stand-in dropped the rotation `keys` array (#875).
 use verifiable_log_serve::{AccountKeyVersion, AccountReport, PublicKeyDoc};
 
@@ -178,6 +181,9 @@ pub enum CheckReason {
     BuildUnreadable,
     /// The release predates in-app verification: nothing comparable is published.
     BuildNoFingerprint { release: String },
+    /// A mobile app running the code it shipped with, which carries no fingerprint it can
+    /// compare itself against (#2480).
+    BuildEmbedded,
 }
 
 /// Result of [`self_audit_account_key`]: the verified published report plus the
@@ -338,53 +344,159 @@ pub async fn verify_own_build(state: &Arc<AppState>) -> Result<BuildVerifyReport
     // Leaves are tagged with the git tag (`v1.1.0`); the package version drops the `v`.
     let release_tag = format!("v{version}");
 
-    let mk_unavailable = |detail: String, reason: CheckReason, my_hash: String| BuildVerifyReport {
-        status: BuildVerifyStatus::Unavailable,
-        detail,
-        reason: Some(reason),
-        version: version.clone(),
-        commit: commit.clone(),
-        my_payload_sha256: my_hash,
-        report: None,
-    };
-
-    let my_payload = match tokio::task::spawn_blocking(compute_my_payload).await {
-        Ok(Ok(payload)) => payload,
-        Ok(Err(detail)) => {
-            return Ok(mk_unavailable(detail, CheckReason::BuildUnreadable, String::new()))
-        }
-        Err(e) => {
-            return Ok(mk_unavailable(
-                format!("hashing this build failed: {e}"),
-                CheckReason::BuildUnreadable,
-                String::new(),
-            ))
+    let my_payload = match hash_off_thread(compute_my_payload).await {
+        Ok(payload) => payload,
+        Err(detail) => {
+            return Ok(unread_verdict(detail, &version, commit.as_deref()));
         }
     };
-    let my_hash = my_payload.sha256().to_string();
 
     let base = transparency_base_url();
     let overlay = state.overlay_handle();
-    match fetch_trusted_release(overlay.as_deref(), &base, &release_tag, PINNED_LOG_PUBLIC_KEYS).await {
-        Ok(report) => Ok(derive_build_verify(
-            &report,
-            &my_payload,
-            &version,
-            commit.as_deref(),
-        )),
-        Err(ReleaseFetchError::Untrusted(detail, reason)) => Ok(BuildVerifyReport {
-            status: BuildVerifyStatus::Mismatch,
-            detail,
-            reason: Some(reason),
-            version,
-            commit,
-            my_payload_sha256: my_hash,
-            report: None,
-        }),
-        Err(ReleaseFetchError::Unavailable(detail, reason)) => {
-            Ok(mk_unavailable(detail, reason, my_hash))
-        }
+    Ok(
+        match fetch_trusted_release(overlay.as_deref(), &base, &release_tag, PINNED_LOG_PUBLIC_KEYS)
+            .await
+        {
+            Ok(report) => derive_build_verify(&report, &my_payload, &version, commit.as_deref()),
+            Err(e) => fetch_error_verdict(e, &version, commit.as_deref(), my_payload.sha256()),
+        },
+    )
+}
+
+/// Run a hashing step on the blocking pool; a failed task is a failed hash.
+async fn hash_off_thread<T, F>(hash: F) -> std::result::Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> std::result::Result<T, String> + Send + 'static,
+{
+    tokio::task::spawn_blocking(hash)
+        .await
+        .unwrap_or_else(|e| Err(format!("hashing this build failed: {e}")))
+}
+
+/// A verdict without a release report: the check did not get as far as comparing.
+fn verdict_without_report(
+    status: BuildVerifyStatus,
+    detail: String,
+    reason: CheckReason,
+    version: &str,
+    commit: Option<&str>,
+    my_hash: &str,
+) -> BuildVerifyReport {
+    BuildVerifyReport {
+        status,
+        detail,
+        reason: Some(reason),
+        version: version.to_string(),
+        commit: commit.map(str::to_string),
+        my_payload_sha256: my_hash.to_string(),
+        report: None,
     }
+}
+
+/// The running build could not be read to hash it.
+fn unread_verdict(detail: String, version: &str, commit: Option<&str>) -> BuildVerifyReport {
+    verdict_without_report(
+        BuildVerifyStatus::Unavailable,
+        detail,
+        CheckReason::BuildUnreadable,
+        version,
+        commit,
+        "",
+    )
+}
+
+/// No report from the log: an untrusted log is loud, an unreachable one "couldn't check".
+fn fetch_error_verdict(
+    err: ReleaseFetchError,
+    version: &str,
+    commit: Option<&str>,
+    my_hash: &str,
+) -> BuildVerifyReport {
+    let (status, detail, reason) = match err {
+        ReleaseFetchError::Untrusted(d, r) => (BuildVerifyStatus::Mismatch, d, r),
+        ReleaseFetchError::Unavailable(d, r) => (BuildVerifyStatus::Unavailable, d, r),
+    };
+    verdict_without_report(status, detail, reason, version, commit, my_hash)
+}
+
+/// What a mobile app is running, as its JS knows it (#2480): the app's own version and,
+/// when it launched an over-the-air update, that update.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileBuild {
+    /// `ios` | `android`: the `platform` the OTA leaves carry.
+    pub platform: String,
+    /// The store build's native version, shown beside the verdict.
+    pub app_version: String,
+    /// The update it launched; `None` when it runs the JS it shipped with.
+    pub update: Option<RunningUpdate>,
+}
+
+/// One launched over-the-air update.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunningUpdate {
+    /// The update id (a UUID), which names its leaves.
+    pub id: String,
+    /// Absolute path of the JS bundle expo-updates launched.
+    pub bundle_path: String,
+}
+
+/// Mobile's "verify this build" (#2480): the running over-the-air JS bundle against the
+/// binaries transparency log, with the same pin, key-set and verdict code as
+/// [`verify_own_build`]. The bundle's leaf is found by its own hash (falling back to the
+/// update id, so a different file under a logged update is a mismatch, not "pending").
+pub async fn verify_mobile_build(
+    state: &Arc<AppState>,
+    build: MobileBuild,
+) -> Result<BuildVerifyReport> {
+    let version = build.app_version.clone();
+    let Some(update) = build.update else {
+        return Ok(verdict_without_report(
+            BuildVerifyStatus::Unavailable,
+            "this install runs the code it shipped with, which carries no fingerprint it can \
+             compare itself against"
+                .to_string(),
+            CheckReason::BuildEmbedded,
+            &version,
+            None,
+            "",
+        ));
+    };
+
+    let path = std::path::PathBuf::from(&update.bundle_path);
+    let my_hash = match hash_off_thread(move || sha256_file(&path)).await {
+        Ok(hash) => hash,
+        Err(detail) => return Ok(unread_verdict(detail, &version, None)),
+    };
+
+    let base = transparency_base_url();
+    let overlay = state.overlay_handle();
+    let platform = build.platform.clone();
+    let update_id = update.id.clone();
+    let hash_for_pick = my_hash.clone();
+    // The picked leaf's source commit, shown once the verdict proves that leaf.
+    let picked_commit = Arc::new(std::sync::Mutex::new(None::<String>));
+    let commit_slot = Arc::clone(&picked_commit);
+    let verify = move |base: &str, proxy: Option<&str>, key_set: &KeySetTrust| {
+        verify_release_holding_via_trusting(base, proxy, key_set, |records| {
+            let leaf = ota_bundle_leaf(records, &platform, &update_id, &hash_for_pick)?;
+            if let Ok(mut slot) = commit_slot.lock() {
+                *slot = Some(leaf.commit.clone());
+            }
+            Some(leaf.release_tag.clone())
+        })
+    };
+    let fetched =
+        fetch_trusted_release_with(overlay.as_deref(), &base, PINNED_LOG_PUBLIC_KEYS, verify).await;
+    let commit = picked_commit.lock().ok().and_then(|c| c.clone());
+    Ok(match fetched {
+        Ok(report) => {
+            derive_ota_verify(&report, &my_hash, &update.id, &version, commit.as_deref())
+        }
+        Err(e) => fetch_error_verdict(e, &version, None, &my_hash),
+    })
 }
 
 /// Why [`fetch_trusted_release`] produced no report.
@@ -417,6 +529,27 @@ async fn fetch_trusted_release(
     release_tag: &str,
     pins: &[PinnedKey],
 ) -> std::result::Result<ReleaseReport, ReleaseFetchError> {
+    let tag_owned = release_tag.to_string();
+    fetch_trusted_release_with(overlay, base, pins, move |base, proxy, key_set| {
+        verify_release_via_trusting(base, &tag_owned, proxy, key_set)
+    })
+    .await
+}
+
+/// [`fetch_trusted_release`] with the verifier call supplied. The pin and key-set checks run
+/// first either way, so a release named by its tag (desktop) and one found by the file it
+/// holds (mobile, #2480) are trusted on exactly the same terms.
+async fn fetch_trusted_release_with<F>(
+    overlay: Option<&pollis_relay::OverlayHandle>,
+    base: &str,
+    pins: &[PinnedKey],
+    verify: F,
+) -> std::result::Result<ReleaseReport, ReleaseFetchError>
+where
+    F: FnOnce(&str, Option<&str>, &KeySetTrust) -> verifiable_log_serve::Result<ReleaseReport>
+        + Send
+        + 'static,
+{
     let unreachable = |d: String| ReleaseFetchError::Unavailable(d, CheckReason::LogUnreachable);
     let key_set = fetch_key_set_trust(overlay, base, verifiable_log_serve::STH_CONTEXT_BINARIES)
         .await
@@ -450,10 +583,7 @@ async fn fetch_trusted_release(
     // a direct fetch.
     let proxy = overlay_proxy(overlay);
     let base_owned = base.to_string();
-    let tag_owned = release_tag.to_string();
-    match tokio::task::spawn_blocking(move || {
-        verify_release_via_trusting(&base_owned, &tag_owned, proxy.as_deref(), &key_set)
-    })
+    match tokio::task::spawn_blocking(move || verify(&base_owned, proxy.as_deref(), &key_set))
     .await
     {
         Ok(Ok(report)) => Ok(report),
@@ -1056,6 +1186,64 @@ pub fn derive_build_verify(
             Some(CheckReason::BuildNotAttested { release: report.release_tag.clone() }),
         )
     }
+}
+
+/// The leaf `bundle` of an OTA update's launch bundle (`mobile/scripts/ota/lib.ts`).
+const OTA_BUNDLE_LEAF: &str = "ota-bundle";
+
+/// The `ota-bundle` leaf that names the release this device's launch bundle is checked in
+/// (#2480). Pure.
+///
+/// The newest leaf for `platform` hashing to `bundle_sha256` first (a republish re-logs the
+/// same bytes under a new group); else the newest named for `update_id`, so the verdict
+/// compares against what that update published. `None` when neither is logged.
+pub fn ota_bundle_leaf<'a>(
+    records: &'a [ReleaseRecord],
+    platform: &str,
+    update_id: &str,
+    bundle_sha256: &str,
+) -> Option<&'a ReleaseRecord> {
+    let bundles = || {
+        records
+            .iter()
+            .rev()
+            .filter(|r| r.bundle == OTA_BUNDLE_LEAF && r.platform == platform)
+    };
+    let name = format!("pollis-ota-{update_id}-{platform}.bundle.hbc");
+    bundles()
+        .find(|r| r.artifact_sha256.eq_ignore_ascii_case(bundle_sha256))
+        .or_else(|| bundles().find(|r| r.artifact_name == name))
+}
+
+/// Derive the verdict for an OTA bundle. Pure; the pin check happened in
+/// [`verify_mobile_build`]. The release-level verdict is [`derive_build_verify`]'s, so mobile
+/// and desktop word a verified, tampered or unverifiable log identically. `commit` is the
+/// picked leaf's, shown only once the verdict proves this bundle is in its release.
+pub fn derive_ota_verify(
+    report: &ReleaseReport,
+    bundle_sha256: &str,
+    update_id: &str,
+    version: &str,
+    commit: Option<&str>,
+) -> BuildVerifyReport {
+    let mut verdict = derive_build_verify(
+        report,
+        &MyPayload::Payload(bundle_sha256.to_string()),
+        version,
+        None,
+    );
+    if verdict.status == BuildVerifyStatus::Verified {
+        verdict.commit = commit.map(str::to_string);
+    }
+    // The tree verifies but holds nothing for this update: the log republishes shortly after
+    // an update goes live, so absence alone is pending, never an alarm.
+    if report.chain_valid && !report.found {
+        verdict.detail = format!(
+            "update {update_id} is not published in the binaries transparency log yet — the log \
+             republishes after each update"
+        );
+    }
+    verdict
 }
 
 /// Outcome of comparing the served log key against the build's pin.
@@ -1813,6 +2001,127 @@ mod tests {
         let unpublished = release_report("v1.5.2", false, true, &[]);
         let out = derive_build_verify(&unpublished, &my_exe(), "1.5.2", None);
         assert_eq!(out.status, BuildVerifyStatus::Pending);
+    }
+
+    // One OTA leaf, in the shape `mobile/scripts/ota/lib.ts` `attestedFiles` writes.
+    fn ota_record(group: &str, platform: &str, bundle: &str, update_id: &str, hash: &str) -> ReleaseRecord {
+        let suffix = match bundle {
+            "ota-bundle" => "bundle.hbc",
+            "ota-manifest" => "manifest.json",
+            _ => "assets.sha256",
+        };
+        serde_json::from_value(serde_json::json!({
+            "release_tag": format!("mobile-ota-{group}"),
+            "commit": "e".repeat(40),
+            "platform": platform,
+            "arch": "376466c81d9428da79f80525da44567b98aa4e4a",
+            "bundle": bundle,
+            "artifact_name": format!("pollis-ota-{update_id}-{platform}.{suffix}"),
+            "layer": "payload",
+            "payload_sha256": hash,
+            "artifact_sha256": hash,
+            "toolchain": fixture_toolchain(),
+            "provenance_uri": "cdn.pollis.com/releases/mobile-ota/x.intoto.jsonl",
+        }))
+        .expect("fixture record deserializes")
+    }
+
+    const UPDATE: &str = "11111111-1111-4111-8111-111111111111";
+
+    #[test]
+    fn ota_tag_is_found_by_the_bundle_hash_first() {
+        let records = vec![
+            ota_record("g1", "ios", "ota-manifest", UPDATE, HASH_OTHER),
+            ota_record("g1", "ios", "ota-bundle", UPDATE, HASH_MINE),
+            ota_record("g1", "android", "ota-bundle", UPDATE, HASH_SIGNED),
+            // A later group naming the same update with other bytes does not hide the match.
+            ota_record("g2", "ios", "ota-bundle", UPDATE, HASH_OTHER),
+        ];
+        assert_eq!(
+            ota_bundle_leaf(&records, "ios", UPDATE, &HASH_MINE.to_uppercase()).map(|r| r.release_tag.as_str()),
+            Some("mobile-ota-g1")
+        );
+        // The same bytes republished: the newest group holding them.
+        let mut republished = records.clone();
+        republished.push(ota_record("g3", "ios", "ota-bundle", UPDATE, HASH_MINE));
+        assert_eq!(
+            ota_bundle_leaf(&republished, "ios", UPDATE, HASH_MINE).map(|r| r.release_tag.as_str()),
+            Some("mobile-ota-g3")
+        );
+    }
+
+    #[test]
+    fn ota_tag_falls_back_to_the_update_id_then_to_none() {
+        let records = vec![
+            ota_record("g1", "ios", "ota-bundle", UPDATE, HASH_OTHER),
+            // Another platform's leaf with our hash never counts.
+            ota_record("g2", "android", "ota-bundle", UPDATE, HASH_MINE),
+            // Nor does a non-bundle leaf.
+            ota_record("g3", "ios", "ota-manifest", UPDATE, HASH_MINE),
+        ];
+        assert_eq!(
+            ota_bundle_leaf(&records, "ios", UPDATE, HASH_MINE).map(|r| r.release_tag.as_str()),
+            Some("mobile-ota-g1")
+        );
+        let other_update = "22222222-2222-4222-8222-222222222222";
+        assert!(ota_bundle_leaf(&records, "ios", other_update, HASH_MINE).is_none());
+    }
+
+    #[test]
+    fn ota_verdicts_follow_the_desktop_verdict() {
+        // The group holds our bundle.
+        let r = release_report("mobile-ota-g1", true, true, &[HASH_OTHER, HASH_MINE]);
+        let out = derive_ota_verify(&r, HASH_MINE, UPDATE, "1.0.20", Some("abc1234"));
+        assert_eq!(out.status, BuildVerifyStatus::Verified);
+        assert_eq!(out.version, "1.0.20");
+        assert_eq!(out.commit.as_deref(), Some("abc1234"));
+        assert_eq!(out.my_payload_sha256, HASH_MINE);
+
+        // The update is logged, our bytes are not.
+        let r = release_report("mobile-ota-g1", true, true, &[HASH_OTHER]);
+        let out = derive_ota_verify(&r, HASH_MINE, UPDATE, "1.0.20", Some("abc1234"));
+        assert_eq!(out.status, BuildVerifyStatus::Mismatch);
+        // An unproven leaf's commit is never shown.
+        assert_eq!(out.commit, None);
+        assert_eq!(
+            out.reason,
+            Some(CheckReason::BuildNotAttested { release: "mobile-ota-g1".into() })
+        );
+
+        // Not logged yet: pending, worded for the update.
+        let r = release_report("", false, true, &[]);
+        let out = derive_ota_verify(&r, HASH_MINE, UPDATE, "1.0.20", None);
+        assert_eq!(out.status, BuildVerifyStatus::Pending);
+        assert!(out.detail.contains(UPDATE), "{}", out.detail);
+        assert_eq!(out.reason, None);
+
+        // A tree that does not verify is loud, found or not.
+        for found in [true, false] {
+            let r = release_report("", found, false, &[HASH_MINE]);
+            let out = derive_ota_verify(&r, HASH_MINE, UPDATE, "1.0.20", None);
+            assert_eq!(out.status, BuildVerifyStatus::Mismatch);
+            assert_eq!(out.reason, Some(CheckReason::ReleaseLogInvalid));
+        }
+    }
+
+    #[test]
+    fn mobile_build_reads_the_bridge_shape() {
+        let b: MobileBuild = serde_json::from_value(serde_json::json!({
+            "platform": "android",
+            "appVersion": "1.0.20",
+            "update": { "id": UPDATE, "bundlePath": "/data/x/.expo-internal/abc.bundle" },
+        }))
+        .unwrap();
+        assert_eq!(b.update.unwrap().bundle_path, "/data/x/.expo-internal/abc.bundle");
+        let embedded: MobileBuild = serde_json::from_value(serde_json::json!({
+            "platform": "ios", "appVersion": "1.0.20", "update": null,
+        }))
+        .unwrap();
+        assert!(embedded.update.is_none());
+        assert_eq!(
+            serde_json::to_value(CheckReason::BuildEmbedded).unwrap(),
+            serde_json::json!({ "kind": "build_embedded" })
+        );
     }
 
     #[test]

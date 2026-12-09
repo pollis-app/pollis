@@ -32,12 +32,18 @@ import {
   useHistoryTransfers,
   usePendingTransferRequests,
   useDeviceUnlock,
+  useVerifyOwnBuild,
 } from "../../hooks/queries";
 import { ToggleRow } from "../../components/self/ToggleRow";
 import { biometricMethod, deviceUnlockSupported } from "../../lib/deviceUnlock";
 import { showSwitch } from "../../lib/deviceUnlockRules";
 import { currentTransfer, isTerminal } from "../../lib/historyTransfer";
-import { SecurityEventRow } from "../../components/self/SecurityEventRow";
+import { SecurityEventRow, shortId } from "../../components/self/SecurityEventRow";
+import { BuildVerifyLine } from "../../components/self/BuildVerifyLine";
+import { useRunningUpdateLabel } from "../../components/self/BuildRows";
+import { getBuildInfo } from "../../lib/buildInfo";
+import { checkReasonText } from "../../lib/checkReason";
+import { openInBrowser } from "../../lib/openLink";
 import { formatRelative } from "../../lib/relativeTime";
 import {
   AUTO_LOCK_OPTIONS_MINUTES,
@@ -50,6 +56,9 @@ import { SAS_LENGTH } from "../../lib/enrollmentSas";
 import { SasCodeField } from "../../components/SasCodeField";
 import { haptic } from "../../lib/haptics";
 import { useThemeRerender } from "../../components/theme";
+
+// The /learn explainer that decodes this screen's verdicts (desktop's link, epic #589).
+const LEARN_DASHBOARDS_URL = "https://pollis.com/learn#reading-the-dashboards";
 
 export default function Security() {
   useThemeRerender();
@@ -107,6 +116,10 @@ export default function Security() {
       onError: () => setConfirmRevoke(null),
     });
   };
+
+  // "This build" (#2480) runs on demand, never on mount.
+  const buildVerify = useVerifyOwnBuild();
+  const runningUpdate = useRunningUpdateLabel();
 
   const signOutSheet = useSignOutSheet(() => logout.mutate());
   const onSignOut = () => {
@@ -308,6 +321,66 @@ export default function Security() {
               {t("security.eventsEmpty")}
             </EmptyState>
           ) : null}
+        </View>
+
+        {/* This build (#2480): desktop's on-demand check that what runs is in the public
+            binaries transparency log. Never mandatory, never run on mount. */}
+        <View style={sectionGap} onLayout={sectionLayout("build")}>
+          <Group title={t("security.thisBuildHeading")}>
+            <View testID="this-build-section" style={{ padding: space.xxl, gap: space.md }}>
+              <Text style={ty.secondary}>{t("security.thisBuildDescription")}</Text>
+              <View style={{ alignItems: "flex-start" }}>
+                <Button
+                  variant="subtle"
+                  testID="btn-build-verify-learn"
+                  onPress={() => openInBrowser(LEARN_DASHBOARDS_URL)}
+                >
+                  {t("security.verdictsLink")}
+                </Button>
+              </View>
+              <View style={{ gap: 2 }}>
+                <Text testID="text-build-version" style={ty.secondary}>
+                  {t("security.buildVersion", {
+                    version: buildVerify.data?.version || getBuildInfo().version || "—",
+                  })}
+                </Text>
+                {runningUpdate ? (
+                  <Text testID="text-build-update" style={ty.secondary}>
+                    {runningUpdate}
+                  </Text>
+                ) : null}
+                {buildVerify.data?.commit ? (
+                  <Text testID="text-build-commit" style={ty.secondary}>
+                    {t("security.buildCommit", { commit: shortId(buildVerify.data.commit) })}
+                  </Text>
+                ) : null}
+              </View>
+              {buildVerify.data ? (
+                <BuildVerifyLine
+                  status={buildVerify.data.status}
+                  detail={checkReasonText(buildVerify.data.reason, buildVerify.data.detail)}
+                />
+              ) : null}
+              {buildVerify.isError ? (
+                <ErrorText testID="text-build-verify-error">{t("security.buildVerifyError")}</ErrorText>
+              ) : null}
+              <View style={{ alignItems: "flex-start" }}>
+                <Button
+                  testID="btn-verify-build"
+                  surface="raised"
+                  loading={buildVerify.isPending}
+                  accessibilityLabel={t("security.verifyBuildButton")}
+                  onPress={() => {
+                    if (!buildVerify.isPending) {
+                      buildVerify.mutate();
+                    }
+                  }}
+                >
+                  {buildVerify.isPending ? t("security.verifying") : t("security.verifyBuildButton")}
+                </Button>
+              </View>
+            </View>
+          </Group>
         </View>
 
         {/* ── Part 3: protecting and leaving the account ── */}

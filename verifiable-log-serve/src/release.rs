@@ -25,7 +25,9 @@ pub use binaries::ReleaseDocument;
 use crate::bundle::{now_ms, short, Bundle};
 use crate::error::Result;
 use crate::remote::build_agent;
-use crate::verdict::{fetch_subject_bundle, print_verdict, raise_key_set_alarm, Anchor};
+use crate::verdict::{
+    fetch_subject_bundle, fetch_subject_bundle_by, print_verdict, raise_key_set_alarm, Anchor,
+};
 
 /// Tenant id the binary entries carry in the shared log.
 pub const BINARIES_TENANT: &str = binaries::TENANT;
@@ -33,6 +35,10 @@ pub const BINARIES_TENANT: &str = binaries::TENANT;
 /// Re-exported because it is part of [`ReleaseArtifact`]'s public shape — a
 /// consumer selecting leaves by layer need not depend on the builder crate.
 pub use binaries::Layer;
+
+/// Re-exported so a caller of [`verify_release_holding_via_trusting`] can read the records
+/// it picks a tag from without depending on the builder crate.
+pub use binaries::BinaryRecord as ReleaseRecord;
 
 /// Re-exported for the same reason as [`Layer`]: since #944 the recorded build
 /// recipe is part of [`ReleaseArtifact`] (#944).
@@ -155,6 +161,50 @@ fn verify_release_with(
     let mut report = verify_release_in_bundle(&bundle, release_tag);
     raise_key_set_alarm(trust, &mut report.chain_valid, &mut report.violations);
     Ok(report)
+}
+
+/// Verify the release a caller names from the tree's own records rather than by tag (#2480):
+/// a mobile app knows the update it runs and its bytes, never the group tag that logged it.
+///
+/// `pick_tag` sees every binaries record (tree order) and names the tag to verify, or `None`
+/// when no release holds what the caller looks for; the report is then for the empty tag,
+/// `found == false`, with the head and the whole-tree replay still checked.
+pub fn verify_release_holding_via_trusting(
+    base_url: &str,
+    proxy: Option<&str>,
+    trust: &crate::pinned::KeySetTrust,
+    pick_tag: impl FnOnce(&[BinaryRecord]) -> Option<String>,
+) -> Result<ReleaseReport> {
+    let agent = build_agent(proxy)?;
+    let base = base_url.trim_end_matches('/');
+    let mut picked = String::new();
+    let bundle = fetch_subject_bundle_by(
+        &agent,
+        &format!("{base}/v1/binaries"),
+        trust,
+        BINARIES_TENANT,
+        |entries| {
+            picked = pick_tag(&binary_records(entries)).unwrap_or_default();
+            let tag = picked.clone();
+            move |e: &verifiable_log::Entry| {
+                !tag.is_empty()
+                    && e.tenant == BINARIES_TENANT
+                    && BinaryRecord::decode(&e.data).is_ok_and(|r| r.release_tag == tag)
+            }
+        },
+    )?;
+    let mut report = verify_release_in_bundle(&bundle, &picked);
+    raise_key_set_alarm(trust, &mut report.chain_valid, &mut report.violations);
+    Ok(report)
+}
+
+/// Every decodable binaries record in `entries`, in tree order.
+pub fn binary_records(entries: &[verifiable_log::Entry]) -> Vec<BinaryRecord> {
+    entries
+        .iter()
+        .filter(|e| e.tenant == BINARIES_TENANT)
+        .filter_map(|e| BinaryRecord::decode(&e.data).ok())
+        .collect()
 }
 
 /// Verify a single release tag's binaries against an **already-loaded** binaries

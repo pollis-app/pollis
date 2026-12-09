@@ -97,6 +97,7 @@
     "logKeyUnpinned": "Cette version ne fait confiance à aucune clé du journal de transparence : le journal ne peut pas être vérifié.",
     "logUnreachable": "Impossible de joindre le journal de transparence. Réessayez plus tard.",
     "buildUnreadable": "Impossible de lire les fichiers de l'application pour les vérifier.",
-    "buildNoFingerprint": "{{release}} est publiée, mais sans empreinte que cette installation puisse comparer à elle-même. Vérifiez cette version par un autre moyen."
+    "buildNoFingerprint": "{{release}} est publiée, mais sans empreinte que cette installation puisse comparer à elle-même. Vérifiez cette version par un autre moyen.",
+    "buildEmbedded": "Cette installation exécute le code fourni avec elle, qui ne porte aucune empreinte qu'elle puisse comparer à elle-même. Vérifiez cette version par un autre moyen."
   }
 }

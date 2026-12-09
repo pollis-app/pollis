@@ -97,6 +97,7 @@
     "logKeyUnpinned": "Lesi sakhiwo asithembi noma yimuphi ukhiye werekhodi lokusobala, ngakho irekhodi alikwazi ukuhlolwa.",
     "logUnreachable": "Asikwazanga ukufinyelela irekhodi lokusobala. Zama futhi kamuva.",
     "buildUnreadable": "Asikwazanga ukufunda amafayela ohlelo ukuze siwahlole.",
-    "buildNoFingerprint": "I-{{release}} ishicilelwe, kodwa ayinaso isigxivizo lokhu kufaka okungazifanisa naso. Qinisekisa lesi sakhiwo ngokwakho."
+    "buildNoFingerprint": "I-{{release}} ishicilelwe, kodwa ayinaso isigxivizo lokhu kufaka okungazifanisa naso. Qinisekisa lesi sakhiwo ngokwakho.",
+    "buildEmbedded": "Lokhu kufaka kusebenzisa ikhodi okuze nayo, engenaso isigxivizo okungazifanisa naso. Qinisekisa lesi sakhiwo ngokwakho."
   }
 }

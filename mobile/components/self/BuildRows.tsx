@@ -18,6 +18,24 @@ const PLACE: Record<UpdateDestinationKind, string> = {
   web: "pollis.com",
 };
 
+/** "Update 1a2b3c4d · 3 Dec 2026" for the OTA this install launched; `undefined` on the shipped bundle. */
+export function useRunningUpdateLabel(): string | undefined {
+  const { t } = useTranslation("mobile");
+  const { ota } = getBuildInfo();
+  return ota
+    ? t("mobile:self.hub.runningUpdate", {
+        id: shortUpdateId(ota.id),
+        date: ota.createdAt
+          ? ota.createdAt.toLocaleDateString(activeLocale(), {
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+            })
+          : "—",
+      })
+    : undefined;
+}
+
 export function VersionRow() {
   const { t } = useTranslation("mobile");
   const info = getBuildInfo();
@@ -26,18 +44,7 @@ export function VersionRow() {
       ? t("mobile:self.hub.versionValue", { version: info.version, build: info.build })
       : info.version
     : "—";
-  const sub = info.ota
-    ? t("mobile:self.hub.runningUpdate", {
-        id: shortUpdateId(info.ota.id),
-        date: info.ota.createdAt
-          ? info.ota.createdAt.toLocaleDateString(activeLocale(), {
-              year: "numeric",
-              month: "short",
-              day: "numeric",
-            })
-          : "—",
-      })
-    : undefined;
+  const sub = useRunningUpdateLabel();
   return (
     <ListRow
       testID="row-self-version"

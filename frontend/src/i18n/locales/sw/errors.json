@@ -97,6 +97,7 @@
     "logKeyUnpinned": "Toleo hili haliamini ufunguo wowote wa kumbukumbu ya uwazi, kwa hivyo kumbukumbu haiwezi kukaguliwa.",
     "logUnreachable": "Imeshindwa kufikia kumbukumbu ya uwazi. Jaribu tena baadaye.",
     "buildUnreadable": "Imeshindwa kusoma faili za programu ili kuzikagua.",
-    "buildNoFingerprint": "{{release}} imechapishwa, lakini haina alama ya kidole ambayo usakinishaji huu unaweza kujilinganisha nayo. Thibitisha toleo hili kwa njia huru."
+    "buildNoFingerprint": "{{release}} imechapishwa, lakini haina alama ya kidole ambayo usakinishaji huu unaweza kujilinganisha nayo. Thibitisha toleo hili kwa njia huru.",
+    "buildEmbedded": "Usakinishaji huu unaendesha msimbo ulioletwa nao, ambao hauna alama ya kidole unayoweza kujilinganisha nayo. Thibitisha toleo hili kwa njia huru."
   }
 }

@@ -97,6 +97,7 @@
     "logKeyUnpinned": "Esta versão não confia em nenhuma chave do registo de transparência, por isso o registo não pode ser verificado.",
     "logUnreachable": "Não foi possível contactar o registo de transparência. Tente mais tarde.",
     "buildUnreadable": "Não foi possível ler os ficheiros da aplicação para os verificar.",
-    "buildNoFingerprint": "A {{release}} está publicada, mas não tem nenhuma impressão digital com que esta instalação se possa comparar. Verifique esta versão de forma independente."
+    "buildNoFingerprint": "A {{release}} está publicada, mas não tem nenhuma impressão digital com que esta instalação se possa comparar. Verifique esta versão de forma independente.",
+    "buildEmbedded": "Esta instalação está a executar o código com que foi distribuída, que não tem nenhuma impressão digital com que se possa comparar. Verifique esta versão de forma independente."
   }
 }

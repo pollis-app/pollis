@@ -1733,6 +1733,11 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             ok(crate::commands::transparency::audit_peer_account_key(&state()?, peer_user_id)
                 .await?)
         }
+        // Security -> This build (#2480): desktop's check, for what a phone runs (its OTA bundle).
+        "verify_own_build" => {
+            let build: crate::commands::transparency::MobileBuild = arg(&args, "build")?;
+            ok(crate::commands::transparency::verify_mobile_build(&state()?, build).await?)
+        }
         "list_key_change_notices" => {
             let peer_user_ids: Vec<String> = arg(&args, "peerUserIds")?;
             ok(safety::list_key_change_notices(peer_user_ids, &state()?).await?)

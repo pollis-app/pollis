@@ -16,7 +16,7 @@ Deploy facts: `docs/deployments.md` → "6. Mobile OTA updates" / "Update server
 | Pipeline | `mobile/scripts/ota-publish.ts` + `mobile/scripts/ota/lib.ts` | `build` → `sign` (only step with the key) → `upload --phase content` → `attest` → `log-append` → `upload --phase live` → `verify`; `prepare-republish` / `prepare-rollback` for rollbacks. `lib.ts` imports only `node:` built-ins. |
 | Workflow | `.github/workflows/mobile-ota-release.yml` | `mobile-ota-*` tags / dispatch; `sign` job in the `ota-signing` environment (no reviewer; refs limited to `main` + `mobile-ota-*` tags). |
 | Server | `pollis-delivery/worker/updates.ts`, wired into the DS front door (`pollis-delivery/worker/index.ts`) | Protocol v1 `GET /updates/api/manifest` + `GET /updates/assets/<sha256>` on api.pollis.com, answered in the Worker from R2 (binding `UPDATES` → bucket `pollis`, prefix `ota/`, `OTA_CHANNEL=production`; the bucket is prod config only). Never forwarded to the DS container; passes pre-signed bytes through; no key, no logs. api-dev binds nothing → 404. |
-| Transparency | binaries tree, tag `mobile-ota-<group>` | `ota-manifest` / `ota-bundle` / `ota-assets` / `ota-directive` leaves, `arch` = runtime version. |
+| Transparency | binaries tree, tag `mobile-ota-<group>` | `ota-manifest` / `ota-bundle` / `ota-assets` / `ota-directive` leaves, `arch` = runtime version. The app's Security -> This build hashes the launched bundle and finds its `ota-bundle` leaf (#2480; `safety.md` -> `verify_own_build`). |
 
 ## R2 layout (bucket `pollis`, prefix `ota/`)
 

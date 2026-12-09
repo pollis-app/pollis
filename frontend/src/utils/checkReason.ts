@@ -19,7 +19,8 @@ export type CheckReason =
   | { kind: "log_key_unpinned" }
   | { kind: "log_unreachable" }
   | { kind: "build_unreadable" }
-  | { kind: "build_no_fingerprint"; release: string };
+  | { kind: "build_no_fingerprint"; release: string }
+  | { kind: "build_embedded" };
 
 /** The reason in the user's language, or `detail` when there is none this build can word. */
 export function checkReasonText(reason: CheckReason | null | undefined, detail: string): string {
@@ -51,6 +52,8 @@ export function checkReasonText(reason: CheckReason | null | undefined, detail: 
       return i18n.t("errors:transparency.buildUnreadable");
     case "build_no_fingerprint":
       return i18n.t("errors:transparency.buildNoFingerprint", { release: reason.release });
+    case "build_embedded":
+      return i18n.t("errors:transparency.buildEmbedded");
     default:
       return detail;
   }

@@ -22,12 +22,25 @@ pub(crate) fn fetch_subject_bundle(
     tenant: &str,
     selects: impl Fn(&Entry) -> bool,
 ) -> Result<Bundle> {
+    fetch_subject_bundle_by(agent, prefix, trust, tenant, |_| selects)
+}
+
+/// [`fetch_subject_bundle`] for a subject named by the tree itself: `choose` sees every
+/// entry once fetched and returns the selector (#2480: the release holding a given file).
+pub(crate) fn fetch_subject_bundle_by<S: Fn(&Entry) -> bool>(
+    agent: &ureq::Agent,
+    prefix: &str,
+    trust: &KeySetTrust,
+    tenant: &str,
+    choose: impl FnOnce(&[Entry]) -> S,
+) -> Result<Bundle> {
     let pk_doc: PublicKeyDoc = fetch_json(agent, &format!("{prefix}/public_key.json"))?;
     // H-1: pin at the fetch boundary; the `*_in_bundle` core is not gated. Only pinned keys pass.
     let pk_doc = crate::pinned::require_pinned_with(&pk_doc, now_ms(), trust)
         .map_err(crate::error::ServeError::BadBundle)?;
     let sth: Sth = fetch_json(agent, &format!("{prefix}/sth/latest.json"))?;
     let entries: Vec<Entry> = fetch_json(agent, &format!("{prefix}/entries.json"))?;
+    let selects = choose(&entries);
 
     let mut inclusion: Vec<InclusionCheck> = Vec::new();
     for (i, entry) in entries.iter().enumerate() {
