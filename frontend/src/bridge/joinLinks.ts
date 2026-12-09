@@ -1,6 +1,6 @@
 /** Join links the desktop app was opened with (#2401), over `src-tauri/src/join_links.rs`. */
 
-import { invoke, listen } from "./invoke";
+import { invoke, subscribe } from "./invoke";
 import { hasTauri } from "./runtime";
 
 /** What a join link names, before joining (`parse_join_link`). */
@@ -27,24 +27,10 @@ export async function takeJoinLink(): Promise<ReceivedJoinLink | null> {
   return (await invoke<ReceivedJoinLink | null>("take_join_link")) ?? null;
 }
 
-/** Subscribe to "a join link arrived"; guards an unsubscribe racing `listen()`. */
+/** Subscribe to "a join link arrived". */
 export function onJoinLinkReceived(cb: () => void): () => void {
   if (!hasTauri()) {
     return () => {};
   }
-  let unlisten: (() => void) | null = null;
-  let cancelled = false;
-  void listen("join-link:received", () => cb()).then((u) => {
-    if (cancelled) {
-      u();
-    } else {
-      unlisten = u;
-    }
-  });
-  return () => {
-    cancelled = true;
-    if (unlisten) {
-      unlisten();
-    }
-  };
+  return subscribe("join-link:received", () => cb());
 }
