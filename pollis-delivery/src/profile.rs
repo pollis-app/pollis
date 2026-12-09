@@ -401,6 +401,70 @@ pub async fn apply_save_read_cursors(
     Ok(ReadCursorOutcome::Ok)
 }
 
+/// The result of a verification-sync push (#2482); `Invalid` means a malformed envelope.
+pub type VerificationsOutcome = ProfileOutcome;
+
+/// POST `/v1/verifications/save` — the account's encrypted safety-number decisions (#2482).
+pub async fn save_verifications(
+    State(state): State<AppState>,
+    req: RawRequest,
+) -> Result<Response, AppError> {
+    let (authed, parsed) = match gate_and_parse::<SaveVerificationsBody>(&state, &req).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    let conn = state.db.conn().await?;
+    let outcome = apply_save_verifications(&conn, authed.as_deref(), &parsed).await?;
+    if matches!(outcome, VerificationsOutcome::Ok) {
+        // Nudge the account's other running devices to pull, like `read_cursors_changed`.
+        // Content-free: the write it follows already tells the DS the timing.
+        let user = authed.clone().unwrap_or_else(|| parsed.user_id.clone());
+        let inbox = format!("inbox-{user}");
+        let event = serde_json::json!({ "type": "verifications_changed" });
+        if let Err(e) = crate::broker::room_send_data(&state, &inbox, &event).await {
+            tracing::warn!("verification inbox notify failed (non-fatal): {e}");
+        }
+    }
+    profile_outcome_response::<SaveVerificationsBody>(outcome)
+}
+
+/// UPSERT the account's encrypted verification blob (#2482). Same rules as
+/// [`apply_save_read_cursors`]: the actor's OWN row only, the envelope is
+/// validated and the contents are not (the DS holds no key), last writer wins
+/// (clients merge per contact after decrypting).
+pub async fn apply_save_verifications(
+    conn: &Connection,
+    authed: Option<&str>,
+    body: &SaveVerificationsBody,
+) -> anyhow::Result<VerificationsOutcome> {
+    let user = match resolve_actor(authed, Some(body.user_id.as_str())) {
+        Ok(u) => u,
+        Err(_) => return Ok(VerificationsOutcome::Forbidden),
+    };
+    let Ok(nonce) = b64_decode(&body.nonce) else {
+        return Ok(VerificationsOutcome::Invalid("nonce is not valid base64"));
+    };
+    if nonce.len() != READ_CURSOR_NONCE_LEN {
+        return Ok(VerificationsOutcome::Invalid("nonce must be 12 bytes"));
+    }
+    let Ok(blob) = b64_decode(&body.blob) else {
+        return Ok(VerificationsOutcome::Invalid("blob is not valid base64"));
+    };
+    if blob.is_empty() || blob.len() > READ_CURSOR_BLOB_MAX_BYTES {
+        return Ok(VerificationsOutcome::Invalid("blob size out of range"));
+    }
+
+    conn.execute(
+        "INSERT INTO verification_sync (user_id, nonce, blob, updated_at) \
+             VALUES (?1, ?2, ?3, datetime('now')) \
+         ON CONFLICT(user_id) DO UPDATE SET \
+             nonce = ?2, blob = ?3, updated_at = datetime('now')",
+        libsql::params![user, nonce, blob],
+    )
+    .await?;
+    Ok(VerificationsOutcome::Ok)
+}
+
 pub async fn block_user(
     State(state): State<AppState>,
     req: RawRequest,

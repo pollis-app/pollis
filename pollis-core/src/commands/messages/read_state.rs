@@ -373,15 +373,67 @@ impl Drop for PushSlot {
 
 /// Derive this account's cursor-sync key.
 fn derive_cursor_key(account_seed: &[u8], user_id: &str) -> Zeroizing<[u8; 32]> {
+    derive_account_sync_key(account_seed, user_id, READ_CURSOR_HKDF_INFO)
+}
+
+/// Derive a per-use account sync key: HKDF-SHA256 over the account identity seed, salted
+/// with the user id, bound to one use by `info`. Shared by every blob a user's devices sync
+/// through the DS (read cursors, #844; verification decisions, #2482).
+pub(crate) fn derive_account_sync_key(
+    account_seed: &[u8],
+    user_id: &str,
+    info: &[u8],
+) -> Zeroizing<[u8; 32]> {
     let hk = Hkdf::<Sha256>::new(Some(user_id.as_bytes()), account_seed);
     let mut out = Zeroizing::new([0u8; 32]);
-    hk.expand(READ_CURSOR_HKDF_INFO, out.as_mut())
+    hk.expand(info, out.as_mut())
         .expect("HKDF-SHA256 expand 32 bytes is always valid");
     out
 }
 
+/// Pad `json` ([`super::framing::pad`], one bucket ladder) and seal it with AES-256-GCM
+/// under the account sync key for `info`. Returns the `(nonce, ciphertext)` the DS stores.
+pub(crate) fn seal_account_blob(
+    account_seed: &[u8],
+    user_id: &str,
+    info: &[u8],
+    json: &[u8],
+) -> Result<(Vec<u8>, Vec<u8>)> {
+    let padded = super::framing::pad(json);
+    let key = derive_account_sync_key(account_seed, user_id, info);
+    let mut nonce = [0u8; READ_CURSOR_NONCE_LEN];
+    OsRng.fill_bytes(&mut nonce);
+
+    let cipher = Aes256Gcm::new(GenericArray::from_slice(key.as_ref()));
+    let ciphertext = cipher
+        .encrypt(GenericArray::from_slice(&nonce), padded.as_slice())
+        .map_err(|e| Error::Crypto(format!("seal account blob: {e}")))?;
+    Ok((nonce.to_vec(), ciphertext))
+}
+
+/// Open what [`seal_account_blob`] sealed and strip the padding; the JSON comes back.
+pub(crate) fn open_account_blob(
+    account_seed: &[u8],
+    user_id: &str,
+    info: &[u8],
+    nonce: &[u8],
+    ciphertext: &[u8],
+) -> Result<Vec<u8>> {
+    if nonce.len() != READ_CURSOR_NONCE_LEN {
+        return Err(Error::Crypto(format!(
+            "account blob nonce has wrong length: {} (expected {READ_CURSOR_NONCE_LEN})",
+            nonce.len()
+        )));
+    }
+    let key = derive_account_sync_key(account_seed, user_id, info);
+    let cipher = Aes256Gcm::new(GenericArray::from_slice(key.as_ref()));
+    let padded = cipher
+        .decrypt(GenericArray::from_slice(nonce), ciphertext)
+        .map_err(|e| Error::Crypto(format!("open account blob: {e}")))?;
+    Ok(super::framing::strip(&padded))
+}
+
 /// Encrypt a cursor list into the `(nonce, ciphertext)` the DS stores.
-/// Padded with [`super::framing::pad`] before encryption, so there is one bucket ladder.
 pub(crate) fn seal_cursors(
     account_seed: &[u8],
     user_id: &str,
@@ -389,17 +441,7 @@ pub(crate) fn seal_cursors(
 ) -> Result<(Vec<u8>, Vec<u8>)> {
     let json = serde_json::to_vec(cursors)
         .map_err(|e| Error::Other(anyhow::anyhow!("serialize read cursors: {e}")))?;
-    let padded = super::framing::pad(&json);
-
-    let key = derive_cursor_key(account_seed, user_id);
-    let mut nonce = [0u8; READ_CURSOR_NONCE_LEN];
-    OsRng.fill_bytes(&mut nonce);
-
-    let cipher = Aes256Gcm::new(GenericArray::from_slice(key.as_ref()));
-    let ciphertext = cipher
-        .encrypt(GenericArray::from_slice(&nonce), padded.as_slice())
-        .map_err(|e| Error::Crypto(format!("seal read cursors: {e}")))?;
-    Ok((nonce.to_vec(), ciphertext))
+    seal_account_blob(account_seed, user_id, READ_CURSOR_HKDF_INFO, &json)
 }
 
 /// Recover a cursor list from what the DS handed back.
@@ -409,24 +451,16 @@ pub(crate) fn open_cursors(
     nonce: &[u8],
     ciphertext: &[u8],
 ) -> Result<Vec<ReadCursor>> {
-    if nonce.len() != READ_CURSOR_NONCE_LEN {
-        return Err(Error::Crypto(format!(
-            "read-cursor nonce has wrong length: {} (expected {READ_CURSOR_NONCE_LEN})",
-            nonce.len()
-        )));
-    }
-    let key = derive_cursor_key(account_seed, user_id);
-    let cipher = Aes256Gcm::new(GenericArray::from_slice(key.as_ref()));
-    let padded = cipher
-        .decrypt(GenericArray::from_slice(nonce), ciphertext)
-        .map_err(|e| Error::Crypto(format!("open read cursors: {e}")))?;
-    let json = super::framing::strip(&padded);
+    let json = open_account_blob(account_seed, user_id, READ_CURSOR_HKDF_INFO, nonce, ciphertext)?;
     serde_json::from_slice(&json)
         .map_err(|e| Error::Other(anyhow::anyhow!("parse read cursors: {e}")))
 }
 
 /// This device's copy of the account identity key seed, as HKDF input material.
-async fn account_seed(state: &Arc<AppState>, user_id: &str) -> Result<Zeroizing<Vec<u8>>> {
+pub(crate) async fn account_seed(
+    state: &Arc<AppState>,
+    user_id: &str,
+) -> Result<Zeroizing<Vec<u8>>> {
     let key = crate::commands::account_identity::load_account_id_key(state, user_id).await?;
     Ok(Zeroizing::new(key.to_seed().to_vec()))
 }

@@ -596,6 +596,17 @@ pub(crate) async fn read_cursors(
     ds_post_json(state, &body).await
 }
 
+/// This account's synced verification blob (#2482), still sealed.
+pub(crate) async fn verifications(
+    state: &Arc<AppState>,
+    user_id: &str,
+) -> Result<ar::VerificationsResponse> {
+    let body = ar::VerificationsBody {
+        user_id: user_id.to_string(),
+    };
+    ds_post_json(state, &body).await
+}
+
 /// The channels this account muted (#1431). No defaulting: a failure surfaces,
 /// so a caller never mistakes "could not ask" for "nothing is muted".
 pub(crate) async fn channel_mutes(

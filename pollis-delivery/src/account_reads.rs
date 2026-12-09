@@ -879,3 +879,39 @@ pub async fn read_cursors(
         cursors,
     }))
 }
+
+/// POST `/v1/read/verifications` — this account's synced verification blob (#2482).
+///
+/// Bound to the authenticated user like [`read_cursors`]; a missing row is
+/// `verifications: None`, not a 404.
+pub async fn verifications(
+    State(state): State<AppState>,
+    req: RawRequest,
+) -> Result<Response, AppError> {
+    let parsed: VerificationsBody = match serde_json::from_slice(&req.body) {
+        Ok(b) => b,
+        Err(_) => return Ok(bad_request("invalid body")),
+    };
+    let who = match authed_user(&state, &req, Some(parsed.user_id.as_str())).await? {
+        Ok(u) => u,
+        Err(resp) => return Ok(resp),
+    };
+
+    let conn = state.db.conn().await?;
+    let mut rows = conn
+        .query(
+            "SELECT nonce, blob FROM verification_sync WHERE user_id = ?1",
+            libsql::params![who],
+        )
+        .await?;
+    let verifications = match rows.next().await? {
+        Some(row) => Some(EncryptedReadCursors {
+            nonce: b64(&row.get::<Vec<u8>>(0)?),
+            blob: b64(&row.get::<Vec<u8>>(1)?),
+        }),
+        None => None,
+    };
+    Ok(ok_response::<VerificationsBody>(VerificationsResponse {
+        verifications,
+    }))
+}

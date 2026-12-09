@@ -203,6 +203,8 @@ pub use ingest::{
 pub(crate) use ingest::{cached_channel_group, forget_channel_group, remember_channel_group};
 // History transfer (#1735) runs the same convergence and receipt gate after an import.
 pub(crate) use read_state::converge_read_cursors;
+// The account-key sealed blob, shared with verification sync (#2482).
+pub(crate) use read_state::{account_seed, open_account_blob, seal_account_blob};
 pub(crate) use receipts::record_transferred_receipt;
 // What ingest tried to open, and what it reported (#1629).
 #[cfg(feature = "test-harness")]

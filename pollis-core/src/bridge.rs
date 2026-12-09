@@ -1750,6 +1750,11 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let peer_user_ids: Vec<String> = arg(&args, "peerUserIds")?;
             ok(safety::list_key_change_notices(peer_user_ids, &state()?).await?)
         }
+        "refresh_verifications" => {
+            let user_id: String = arg(&args, "userId")?;
+            ok(crate::commands::verification_sync::refresh_verifications(user_id, &state()?)
+                .await?)
+        }
 
         "list_dm_requests" => {
             let user_id: String = arg(&args, "userId")?;
@@ -2007,6 +2012,8 @@ mod tests {
             "get_unread_counts",
             "mark_conversation_read",
             "refresh_read_cursors",
+            // #2482
+            "refresh_verifications",
             "list_security_events",
             "delete_account",
             "wipe_local_data",
@@ -2107,6 +2114,7 @@ mod tests {
         }
         assert_eq!(missing("get_unread_counts", "{}").await, "missing arg: userId");
         assert_eq!(missing("refresh_read_cursors", "{}").await, "missing arg: userId");
+        assert_eq!(missing("refresh_verifications", "{}").await, "missing arg: userId");
         assert_eq!(
             missing("mark_conversation_read", "{}").await,
             "missing arg: conversationId"

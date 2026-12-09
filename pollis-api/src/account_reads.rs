@@ -422,3 +422,19 @@ pub struct EncryptedReadCursors {
     /// base64 — AES-256-GCM ciphertext + tag.
     pub blob: String,
 }
+
+/// This account's synced verification blob (#2482), so a device can merge the
+/// other devices' safety-number decisions into its own. Bound to the
+/// authenticated user, like [`ReadCursorsBody`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VerificationsBody {
+    /// Must equal the authenticated user; a mismatch is a 403.
+    pub user_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VerificationsResponse {
+    /// `None` → this account has never pushed one; nothing to merge.
+    #[serde(default)]
+    pub verifications: Option<EncryptedReadCursors>,
+}

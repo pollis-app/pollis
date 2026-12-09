@@ -66,6 +66,8 @@ pub mod vault;
 // Serving relays for others (#813); independent of `overlay`.
 pub mod relay_serving;
 pub mod safety;
+// Safety-number verification carried across a user's own devices (#2482).
+pub mod verification_sync;
 pub mod staging;
 pub mod transparency;
 pub mod server;

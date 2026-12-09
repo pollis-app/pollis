@@ -102,6 +102,8 @@ mod push_token_switch;
 mod push_token_release;
 #[path = "flows/read_sync.rs"]
 mod read_sync;
+#[path = "flows/verification_sync.rs"]
+mod verification_sync;
 #[path = "flows/rejoin.rs"]
 mod rejoin;
 #[path = "flows/round_trips.rs"]

@@ -114,14 +114,27 @@ pub async fn get_safety_number(
     let db = guard
         .as_ref()
         .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
-    let pin: Option<(Vec<u8>, i64)> = db
-        .conn()
-        .query_row(
+    let read_pin = |conn: &rusqlite::Connection| -> Option<(Vec<u8>, i64)> {
+        conn.query_row(
             "SELECT account_id_pub, verified FROM contact_verification WHERE peer_user_id = ?1",
             rusqlite::params![peer_user_id],
             |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, i64>(1)?)),
         )
-        .ok();
+        .ok()
+    };
+    let mut pin = read_pin(db.conn());
+    if pin.is_none() && peer_user_id != my_user_id {
+        // First sight of this contact on this device: pin it (TOFU), then let a verification
+        // the account made on another device apply when it names this key (#2482).
+        db.conn().execute(
+            "INSERT OR IGNORE INTO contact_verification \
+               (peer_user_id, account_id_pub, identity_version, verified) \
+             VALUES (?1, ?2, ?3, 0)",
+            rusqlite::params![peer_user_id, peer_pub, peer_version],
+        )?;
+        crate::commands::verification_sync::apply_record(db.conn(), &peer_user_id)?;
+        pin = read_pin(db.conn());
+    }
 
     let status = match pin {
         None => "unverified",
@@ -267,6 +280,17 @@ pub async fn set_contact_verified(
            updated_at = datetime('now')",
         rusqlite::params![peer_user_id, peer_pub, peer_version, verified as i64],
     )?;
+    // The decision is the account's, not this device's (#2482): record it for the other devices.
+    crate::commands::verification_sync::record_decision(
+        db.conn(),
+        &peer_user_id,
+        &peer_pub,
+        verified,
+    )?;
+    drop(guard);
+    if let Ok(me) = crate::commands::mls::current_user_id(state).await {
+        crate::commands::verification_sync::schedule_converge(state, &me);
+    }
     Ok(())
 }
 
@@ -286,19 +310,19 @@ pub async fn check_and_pin_account_key(
     let db = guard
         .as_ref()
         .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
-    let pinned: Option<Vec<u8>> = db
+    let pinned: Option<(Vec<u8>, bool)> = db
         .conn()
         .query_row(
-            "SELECT account_id_pub FROM contact_verification WHERE peer_user_id = ?1",
+            "SELECT account_id_pub, verified FROM contact_verification WHERE peer_user_id = ?1",
             rusqlite::params![peer_user_id],
-            |r| r.get::<_, Vec<u8>>(0),
+            |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, i64>(1)? != 0)),
         )
         .ok();
 
     let mut key_did_change = false;
     match pinned {
-        Some(p) if p == peer_pub => {}
-        Some(_) => {
+        Some((p, _)) if p == peer_pub => {}
+        Some((_, was_verified)) => {
             crate::diag!(
                 "[safety] account_id_pub for {peer_user_id} changed — clearing verified status"
             );
@@ -309,6 +333,12 @@ pub async fn check_and_pin_account_key(
                  WHERE peer_user_id = ?1",
                 rusqlite::params![peer_user_id, peer_pub, peer_version],
             )?;
+            crate::commands::verification_sync::on_key_repinned(
+                db.conn(),
+                peer_user_id,
+                &peer_pub,
+                was_verified,
+            )?;
             key_did_change = true;
         }
         None => {
@@ -318,6 +348,7 @@ pub async fn check_and_pin_account_key(
                  VALUES (?1, ?2, ?3, 0)",
                 rusqlite::params![peer_user_id, peer_pub, peer_version],
             )?;
+            crate::commands::verification_sync::apply_record(db.conn(), peer_user_id)?;
         }
     }
     // Never hold the local-DB lock across the `state.livekit` await.
@@ -367,33 +398,43 @@ pub async fn batch_check_and_pin_account_keys(
         let db = guard
             .as_ref()
             .ok_or_else(|| Error::User(crate::error::UserError::NotSignedIn))?;
-        let mut existing: std::collections::HashMap<String, Vec<u8>> =
+        let mut existing: std::collections::HashMap<String, (Vec<u8>, bool)> =
             std::collections::HashMap::new();
         {
             let mut stmt = db.conn().prepare(
-                "SELECT peer_user_id, account_id_pub FROM contact_verification",
+                "SELECT peer_user_id, account_id_pub, verified FROM contact_verification",
             )?;
             let rows = stmt
                 .query_map([], |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, Vec<u8>>(1)?,
+                        r.get::<_, i64>(2)? != 0,
+                    ))
                 })?
                 .collect::<std::result::Result<Vec<_>, rusqlite::Error>>()?;
-            for (id, pubkey) in rows {
-                existing.insert(id, pubkey);
+            for (id, pubkey, verified) in rows {
+                existing.insert(id, (pubkey, verified));
             }
         }
         for (peer_id, (server_pub, server_version)) in &server_keys {
             match existing.get(peer_id) {
-                Some(p) if p == server_pub => {
+                Some((p, _)) if p == server_pub => {
                     // No change — leave verified flag alone.
                 }
-                Some(_) => {
+                Some((_, was_verified)) => {
                     db.conn().execute(
                         "UPDATE contact_verification SET \
                            account_id_pub = ?2, identity_version = ?3, \
                            verified = 0, updated_at = datetime('now') \
                          WHERE peer_user_id = ?1",
                         rusqlite::params![peer_id, server_pub, *server_version],
+                    )?;
+                    crate::commands::verification_sync::on_key_repinned(
+                        db.conn(),
+                        peer_id,
+                        server_pub,
+                        *was_verified,
                     )?;
                     crate::diag!(
                         "[safety] group-reconcile: account_id_pub for {peer_id} changed — cleared verified"
@@ -407,6 +448,7 @@ pub async fn batch_check_and_pin_account_keys(
                          VALUES (?1, ?2, ?3, 0)",
                         rusqlite::params![peer_id, server_pub, *server_version],
                     )?;
+                    crate::commands::verification_sync::apply_record(db.conn(), peer_id)?;
                 }
             }
         }

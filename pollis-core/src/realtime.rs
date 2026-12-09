@@ -105,6 +105,9 @@ pub enum RealtimeEvent {
     /// Another of this account's devices pushed read cursors (#1628); converge them
     /// (`refresh_read_cursors`). DS-originated and content-free.
     ReadCursorsChanged,
+    /// Another of this account's devices pushed verification decisions (#2482); converge them
+    /// (`refresh_verifications`). DS-originated and content-free.
+    VerificationsChanged,
     /// Sent after a room's event stream recovers; missed events are not replayed, so resync.
     RealtimeReconnected {
         room_id: String,

@@ -1,4 +1,5 @@
-//! Dev-DS peers for the mobile Maestro `cross-device-unread` flow (#1628).
+//! Dev-DS peers for the mobile Maestro `cross-device-unread` (#1628) and
+//! `cross-device-verification` (#2482) flows.
 //!
 //! The phone under test is the account's SECOND device; this example plays the account's other
 //! device and the person writing to it. Two roles, two processes (each its own data dir):
@@ -11,8 +12,11 @@
 //!   read, as a person opening it would, and waits out the debounced cursor push and push dismiss
 //!   (`PEER_READ_<n>`). On `active-<n>` / `idle-<n>` (#2056) it reports this device in use or
 //!   not, as a focused or idle desktop does (`PEER_ACTIVE_<n>` / `PEER_IDLE_<n>`), so the DS
-//!   holds the phone's pushes meanwhile.
-//! * `sender <email> <owner-user-id>` — opens a DM with the owner and prints `PEER_SENDER_READY`.
+//!   holds the phone's pushes meanwhile. On `verify-<n>` / `unverify-<n>` (#2482) it marks the
+//!   user id written in the signal file verified or not, as the safety-number toggle does, and
+//!   waits for the sealed push to the account (`PEER_VERIFIED_<n>` / `PEER_UNVERIFIED_<n>`).
+//! * `sender <email> <owner-user-id>` — prints `PEER_SENDER_ID=`, opens a DM with the owner and
+//!   prints `PEER_SENDER_READY`.
 //!   On `go-1` it sends two messages, on `go-2`, `go-3` and `go-4` one each, printing
 //!   `PEER_SENT_<n>`.
 //!
@@ -28,7 +32,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
-use pollis_core::commands::{auth, dm, messages, push};
+use pollis_core::commands::{auth, dm, messages, push, safety};
 use pollis_core::config::Config;
 use pollis_core::state::AppState;
 
@@ -135,6 +139,8 @@ async fn owner(email: &str) -> Result<()> {
                     format!("read-{n}"),
                     format!("active-{n}"),
                     format!("idle-{n}"),
+                    format!("verify-{n}"),
+                    format!("unverify-{n}"),
                 ]
             })
             .filter(|s| !done.contains(s))
@@ -144,6 +150,17 @@ async fn owner(email: &str) -> Result<()> {
         }
         let signal = next_signal(&dir, &wanted).await?;
         let (what, n) = signal.split_once('-').context("signal name")?;
+        // #2482: the safety-number toggle on this device; the decision syncs to the phone.
+        if what == "verify" || what == "unverify" {
+            let peer = std::fs::read_to_string(dir.join(&signal))?.trim().to_string();
+            safety::set_contact_verified(peer, what == "verify", &state).await?;
+            // The sealed push runs in the background; the DS nudges the phone after it lands.
+            state.settle_background().await;
+            let done_as = if what == "verify" { "VERIFIED" } else { "UNVERIFIED" };
+            println!("PEER_{done_as}_{n}");
+            done.push(signal);
+            continue;
+        }
         // #2056: a desktop that is, or stops being, in use; the DS holds the phone's pushes meanwhile.
         if what == "active" || what == "idle" {
             push::report_push_activity(me.clone(), what == "active", &state).await?;
@@ -177,6 +194,7 @@ async fn sender(email: &str, owner_id: &str) -> Result<()> {
     let dir = signals()?;
     let (state, me, handle, _) = sign_up(email).await?;
     println!("PEER_SENDER_HANDLE={handle}");
+    println!("PEER_SENDER_ID={me}");
     let made = dm::create_dm_channel(me.clone(), vec![me.clone(), owner_id.to_string()], &state)
         .await
         .context("open the DM")?;

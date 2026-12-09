@@ -472,6 +472,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(<profile::LeaveDmBody as DsRequest>::PATH, post(profile::leave_dm))
         // The encrypted read-cursor push (#844).
         .route(<profile::SaveReadCursorsBody as DsRequest>::PATH, post(profile::save_read_cursors))
+        .route(<profile::SaveVerificationsBody as DsRequest>::PATH, post(profile::save_verifications))
         // Per-channel mute (#1431), plaintext for the push fan-out.
         .route(<profile::SetChannelMuteBody as DsRequest>::PATH, post(profile::set_channel_mute))
         .route(<profile::ChannelMutesBody as DsRequest>::PATH, post(profile::read_channel_mutes))
@@ -592,6 +593,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(<account_reads::EmojiReadBody as DsRequest>::PATH, post(account_reads::emoji))
         .route(<account_reads::ObjectExistsBody as DsRequest>::PATH, post(account_reads::object_exists))
         .route(<account_reads::ReadCursorsBody as DsRequest>::PATH, post(account_reads::read_cursors))
+        .route(<account_reads::VerificationsBody as DsRequest>::PATH, post(account_reads::verifications))
         // UNAUTHENTICATED by necessity (pre-PIN); `probe` tier (#987 §6.5).
         .route(<account_reads::AccountProbeBody as DsRequest>::PATH, post(account_reads::account_probe))
         // Bots (#1182): pairing request and status are pre-credential (the host has no

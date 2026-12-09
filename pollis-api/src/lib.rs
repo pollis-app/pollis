@@ -253,6 +253,7 @@ endpoints! {
     Client   reports::ReportUserBody            => "/v1/reports",                        StatusOk;
 
     Client   profile::SaveReadCursorsBody       => "/v1/read-cursors/save",              StatusOk;
+    Client   profile::SaveVerificationsBody     => "/v1/verifications/save",             StatusOk;
 
     Client   profile::SetChannelMuteBody        => "/v1/channel-mutes/set",              StatusOk;
     Client   profile::ChannelMutesBody          => "/v1/read/channel-mutes",             profile::ChannelMutesResponse, read;
@@ -340,6 +341,7 @@ endpoints! {
     Client   account_reads::EmojiReadBody        => "/v1/read/emoji",                     account_reads::EmojiReadResponse, read;
     Client   account_reads::ObjectExistsBody     => "/v1/read/objects",                   account_reads::ObjectExistsResponse, read;
     Client   account_reads::ReadCursorsBody      => "/v1/read/read-cursors",             account_reads::ReadCursorsResponse, read;
+    Client   account_reads::VerificationsBody    => "/v1/read/verifications",            account_reads::VerificationsResponse, read;
 
     // #1182: bots — pairing, creation, host approval, deletion, trigger claims.
     Client   bots::BotPairingRequestBody        => "/v1/bots/pairing/request",           bots::BotPairingRequestResponse;
