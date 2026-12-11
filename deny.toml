@@ -30,14 +30,18 @@ db-urls = ["https://github.com/rustsec/advisory-db"]
 # Every ignore is a specific RUSTSEC id — never a blanket suppression.
 #
 # `cargo audit` (which reads Cargo.lock, not the resolved graph) also reports
-# `crypto-bigint` 0.5.5, `libcrux-kem` 0.0.9 and `libcrux-hmac-drbg` 0.0.1.
+# `crypto-bigint` 0.5.5 (RUSTSEC-2026-0387), `libcrux-kem` 0.0.9
+# (RUSTSEC-2026-0330, -0331) and `libcrux-hmac-drbg` 0.0.1 (RUSTSEC-2026-0329).
 # None of them is compiled into anything: the lockfile records every optional
 # dependency of the pinned openmls workspace (`openmls_test` ->
-# `openmls_libcrux_crypto` -> `hpke-rs-libcrux` 0.7; `k256` -> `elliptic-curve`
-# 0.13), whether or not a feature enables it, and Pollis enables none of them.
-# `cargo update` cannot drop them while the openmls pin stays; they go when the
-# pin moves. This gate resolves the graph with all features and does not see
-# them, which is correct (#2305).
+# `openmls_libcrux_crypto` 0.3.1 -> `libcrux-hmac-drbg` 0.0.1 and `hpke-rs`
+# 0.7 -> `hpke-rs-libcrux` 0.7 -> `libcrux-kem` 0.0.9, `hpke-rs-rust-crypto`
+# 0.7 -> `k256`/`p256`/`p384` 0.13 -> `elliptic-curve` 0.13 -> `crypto-bigint`
+# 0.5), whether or not a feature enables it, and Pollis enables none of them;
+# the lockfile also holds the patched versions. `cargo update` cannot drop
+# them while the openmls pin stays; they go when the pin moves. This gate
+# resolves the graph with all features and does not see them, which is
+# correct (#2305). Re-checked 2026-12-11 (#2519); re-check by 2027-03-01.
 ignore = [
     # --- Vulnerabilities with no reachable fix (transitive, upstream-pinned) ---
 
@@ -84,21 +88,6 @@ ignore = [
     # transitive and forced by the desktop/GUI/media stack; no maintained
     # drop-in is adopted by the parents. Compile-time or non-security surfaces.
 
-    # gtk-rs GTK3 bindings: Tauri 2 renders through webkit2gtk-4.1 + the tray via
-    # libappindicator, both of which require the GTK3 gtk-rs bindings. gtk-rs
-    # upstream moved to GTK4; Tauri has no GTK4 backend yet. Unavoidable on
-    # Linux until Tauri migrates. Status is "unmaintained", not vulnerable.
-    { id = "RUSTSEC-2024-0411", reason = "gtk-rs GTK3 binding unmaintained; required by Tauri webkit2gtk; no GTK4 Tauri backend exists" },
-    { id = "RUSTSEC-2024-0412", reason = "gtk-rs GTK3 binding unmaintained; required by Tauri webkit2gtk; no GTK4 Tauri backend exists" },
-    { id = "RUSTSEC-2024-0413", reason = "gtk-rs GTK3 binding unmaintained; required by Tauri webkit2gtk; no GTK4 Tauri backend exists" },
-    { id = "RUSTSEC-2024-0414", reason = "gtk-rs GTK3 binding unmaintained; required by Tauri webkit2gtk; no GTK4 Tauri backend exists" },
-    { id = "RUSTSEC-2024-0415", reason = "gtk-rs GTK3 binding unmaintained; required by Tauri webkit2gtk; no GTK4 Tauri backend exists" },
-    { id = "RUSTSEC-2024-0416", reason = "gtk-rs GTK3 binding unmaintained; required by Tauri webkit2gtk; no GTK4 Tauri backend exists" },
-    { id = "RUSTSEC-2024-0417", reason = "gtk-rs GTK3 binding unmaintained; required by Tauri webkit2gtk; no GTK4 Tauri backend exists" },
-    { id = "RUSTSEC-2024-0418", reason = "gtk-rs GTK3 binding unmaintained; required by Tauri webkit2gtk; no GTK4 Tauri backend exists" },
-    { id = "RUSTSEC-2024-0419", reason = "gtk-rs GTK3 binding unmaintained; required by Tauri webkit2gtk; no GTK4 Tauri backend exists" },
-    { id = "RUSTSEC-2024-0420", reason = "gtk-rs GTK3 binding unmaintained; required by Tauri webkit2gtk; no GTK4 Tauri backend exists" },
-
     # zbus split crates: zbus 6 folded zbus_names / zvariant / zvariant_derive
     # into itself, so the standalone crates are flagged unmaintained. Pulled by
     # notify-rust (tauri-plugin-notification, zbus 5) and ashpd
@@ -126,19 +115,10 @@ ignore = [
     # together with the livekit bump that drops chrono; this entry goes then.
     { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, not vulnerable; required by livekit, livekit-data-stream and pbjson-types (latest releases); no patched release" },
 
-    # unic-* unmaintained: transitive unicode tables (via idna/url handling).
-    # Compile/runtime static data; no security impact from unmaintained status.
-    { id = "RUSTSEC-2025-0075", reason = "unic-char-range unmaintained; transitive unicode tables; no security impact" },
-    { id = "RUSTSEC-2025-0080", reason = "unic-common unmaintained; transitive unicode tables; no security impact" },
-    { id = "RUSTSEC-2025-0081", reason = "unic-char-property unmaintained; transitive unicode tables; no security impact" },
-    { id = "RUSTSEC-2025-0098", reason = "unic-ucd-version unmaintained; transitive unicode tables; no security impact" },
-    { id = "RUSTSEC-2025-0100", reason = "unic-ucd-ident unmaintained; transitive unicode tables; no security impact" },
-
     # Assorted unmaintained, all transitive and compile-time / non-security:
     { id = "RUSTSEC-2024-0370", reason = "proc-macro-error unmaintained; compile-time macro helper (transitive); no runtime surface" },
     { id = "RUSTSEC-2026-0173", reason = "proc-macro-error2 unmaintained; compile-time macro helper (transitive); no runtime surface" },
     { id = "RUSTSEC-2024-0436", reason = "paste unmaintained; compile-time proc-macro (via ratatui); no runtime surface" },
-    { id = "RUSTSEC-2025-0057", reason = "fxhash unmaintained; non-cryptographic hasher (transitive); no security impact" },
 ]
 
 # ---------------------------------------------------------------------------
