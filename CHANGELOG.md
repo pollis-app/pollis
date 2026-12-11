@@ -23,6 +23,11 @@ tag date, UTC.
 
 ---
 
+## v1.19.29 — 2026-12-11
+
+- **Security updates.** Updated third-party components to their latest
+  security releases. No other changes.
+
 ## v1.19.28 — 2026-12-09
 
 - **No changes to the app.** This version is the same as v1.19.27. It is
