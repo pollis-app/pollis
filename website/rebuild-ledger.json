@@ -1,11 +1,41 @@
 {
-  "generated_at": "2026-12-09T15:40:24Z",
+  "generated_at": "2026-12-11T20:42:48Z",
   "workflow": "rebuild-verify.yml",
   "false_red_fix": {
     "commit": "8df524ba",
     "date": "2026-08-16"
   },
   "runs": [
+    {
+      "tag": "v1.19.29",
+      "conclusion": "success",
+      "created_at": "2026-12-11T20:17:41Z",
+      "event": "workflow_run",
+      "run_id": "48867265961",
+      "run_url": "https://github.com/pollis-app/pollis/actions/runs/48867265961",
+      "classification": null,
+      "evidence": null
+    },
+    {
+      "tag": "v1.19.29",
+      "conclusion": "skipped",
+      "created_at": "2026-12-11T19:51:31Z",
+      "event": "workflow_run",
+      "run_id": "48862624877",
+      "run_url": "https://github.com/pollis-app/pollis/actions/runs/48862624877",
+      "classification": null,
+      "evidence": null
+    },
+    {
+      "tag": "v1.19.29",
+      "conclusion": "skipped",
+      "created_at": "2026-12-11T19:35:29Z",
+      "event": "workflow_run",
+      "run_id": "48859807397",
+      "run_url": "https://github.com/pollis-app/pollis/actions/runs/48859807397",
+      "classification": null,
+      "evidence": null
+    },
     {
       "tag": "v1.19.28",
       "conclusion": "success",
