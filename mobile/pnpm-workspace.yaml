@@ -6,6 +6,11 @@ overrides:
   ws@>=7.0.0 <7.5.14: ^7.5.14
   ws@>=8.0.0 <8.23.0: ^8.23.0
   terser@>=5.0.0 <5.51.3: ^5.51.3
+  # css-what (#2519): its only consumer is css-select 5 (react-native-svg's
+  # optional `react-native-svg/css` entry, which the app never imports). It
+  # calls `parse`, `isTraversal` and the SelectorType / AttributeAction enums,
+  # unchanged in css-what 8.
+  css-what@<8.1.0: ^8.1.0
 
 patchedDependencies:
   decode-uri-component@0.2.2: patches/decode-uri-component@0.2.2.patch

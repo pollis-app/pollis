@@ -22,6 +22,12 @@ ignoredBuiltDependencies:
 # `lastMod`, `list`, `downloadTo` and `close`, all unchanged in basic-ftp 6.
 # deepmerge-ts 5 and extract-zip still wait for webdriverio's next release; see
 # docs/security/dependency-scan-2026-10.md.
+# unzipper (#2519) is the fifth: @wdio/utils 8 pins geckodriver ~4.2.0, which
+# asks for unzipper ^0.10.14 (geckodriver 4.3+ moved to zip.js, but nothing on
+# webdriverio 8 takes it). geckodriver, its only consumer, calls `Parse()` and
+# reads each entry's `path`, `type` and stream plus the `entry` / `close` /
+# `error` events, all unchanged in 0.12, which also drops fstream and with it
+# rimraf 2 and glob 7.
 overrides:
   undici@>=7.0.0 <7.30.1: ^7.30.1
   ws@>=8.0.0 <8.23.0: ^8.23.0
@@ -40,6 +46,7 @@ overrides:
   seroval-plugins@>=1.0.0 <1.6.11: ~1.6.12
   fast-xml-parser@<5.12.1: ^5.12.1
   glob@>=10.0.0 <14.0.6: ^14.0.6
-  minimatch@>=7.0.0 <11.0.1: ^11.0.1
+  minimatch@>=7.0.0 <11.0.10: ^11.0.10
   basic-ftp@<6.2.4: ^6.2.4
   terser@>=5.0.0 <5.51.3: ^5.51.3
+  unzipper@<0.12.4: ^0.12.4
