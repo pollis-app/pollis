@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-test("workerd: POST /v1/installations and an authenticated empty pull", { timeout: 120_000 }, async (t) => {
+test("workerd: the health check, and a move refused without a ticket", { timeout: 120_000 }, async (t) => {
   process.env.WRANGLER_SEND_METRICS = "false";
   process.env.WRANGLER_LOG = "error";
   let worker: { url: Promise<URL>; fetch: (input: string, init?: RequestInit) => Promise<Response>; dispose(): Promise<void> } | undefined;
@@ -32,20 +32,12 @@ test("workerd: POST /v1/installations and an authenticated empty pull", { timeou
   }
   try {
     const url = await worker!.url;
-    const created = await fetch(new URL("/v1/installations", url), { method: "POST", body: "{}" });
-    assert.equal(created.status, 201);
-    const body = (await created.json()) as { installation_id: string; secret: string };
-    assert.match(body.installation_id, /^[a-z2-7]{26}$/);
-    assert.match(body.secret, /^prs_[A-Za-z0-9_-]{43}$/);
-    const pull = await fetch(new URL("/v1/pull", url), {
-      method: "POST",
-      headers: { authorization: `Bearer ${body.secret}` },
-      body: "{}",
-    });
-    assert.equal(pull.status, 200);
-    assert.deepEqual(await pull.json(), { links: [], channels: [], messages: [], events: [], more: false, retry_after_ms: null });
-    const bad = await fetch(new URL("/v1/pull", url), { method: "POST", headers: { authorization: "Bearer prs_x" }, body: "{}" });
-    assert.equal(bad.status, 401);
+    const health = await fetch(new URL("/v1/health", url));
+    assert.equal(health.status, 200);
+    const begin = await fetch(new URL("/v1/moves/begin", url), { method: "POST", body: JSON.stringify({ group_id: "g1", ticket: "x" }) });
+    assert.equal(begin.status, 401);
+    const unknown = await fetch(new URL("/v1/installations", url), { method: "POST", body: "{}" });
+    assert.equal(unknown.status, 404, "the bridge App's routes are gone");
   } finally {
     await worker!.dispose();
   }

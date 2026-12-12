@@ -6,6 +6,8 @@
 
 import worker, { DiscordApi, Gateway, Guild, Move } from "../worker/index.ts";
 import { ticketMac } from "../worker/ticket.ts";
+import { aad, base64 as b64std } from "../worker/seal.ts";
+import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 import type { DoState, DoStorage, Env } from "../worker/env.ts";
 import { base64url } from "../worker/crypto.ts";
 
@@ -578,10 +580,13 @@ export const CLAIM_KEY_PKCS8 = btoa(
 );
 export const CLAIM_KID = "test-1";
 
+const TEST_PUBLIC_KEY_HOLDER = { value: "" };
+
 export function makeRelay(): Relay {
   const clock = { t: T0 + 365 * 86_400_000 };
   const mock = new MockDiscord(clock);
   const ds = new FakeDs();
+  ds.publicKey = TEST_PUBLIC_KEY_HOLDER.value;
   const files = async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
     if (url.hostname === "cdn.discordapp.com") {
@@ -696,3 +701,53 @@ export async function drain(relay: Relay, rounds = 200): Promise<void> {
     }
   }
 }
+
+// ---------------------------------------------------------------- the test ingest key
+
+const X_SEED = new Uint8Array(32).fill(0x11);
+const KEM_SEED = new Uint8Array(64).fill(0x22);
+
+async function xPrivate(): Promise<CryptoKey> {
+  const pkcs8 = new Uint8Array([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20, ...X_SEED]);
+  return crypto.subtle.importKey("pkcs8", pkcs8, { name: "X25519" }, true, ["deriveBits"]);
+}
+
+/** The test ingest key's public half (X25519 ‖ ML-KEM-768), as the DS serves it. */
+export async function testPublicKey(): Promise<Uint8Array> {
+  const jwk = (await crypto.subtle.exportKey("jwk", await xPrivate())) as { x: string };
+  const x = Uint8Array.from(atob(jwk.x.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const { publicKey } = ml_kem768.keygen(KEM_SEED);
+  const pk = new Uint8Array(32 + publicKey.length);
+  pk.set(x);
+  pk.set(publicKey, 32);
+  return pk;
+}
+
+/** What a member's device does (`pollis-core`'s `seal::open`), for tests only. */
+export async function openRecord(groupId: string, r: FakeRecord): Promise<any> {
+  const sealed = Uint8Array.from(atob(r.ciphertext), (c) => c.charCodeAt(0));
+  const eph = sealed.slice(1, 33);
+  const kemCt = sealed.slice(33, 33 + 1088);
+  const nonce = sealed.slice(33 + 1088, 33 + 1088 + 12);
+  const { secretKey } = ml_kem768.keygen(KEM_SEED);
+  const ssKem = ml_kem768.decapsulate(kemCt, secretKey);
+  const peer = await crypto.subtle.importKey("raw", eph, { name: "X25519" }, false, []);
+  const ssX = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: peer } as never, await xPrivate(), 256));
+  const enc = new TextEncoder();
+  const pk = await testPublicKey();
+  const transcript = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array([...eph, ...kemCt, ...pk])));
+  const id = new Uint8Array(8);
+  new DataView(id.buffer).setBigUint64(0, BigInt(r.key_id));
+  const info = new Uint8Array([...enc.encode("pollis-ingest-seal-v1"), 0, ...id, ...enc.encode(groupId), 0, ...transcript]);
+  const ikm = await crypto.subtle.importKey("raw", new Uint8Array([...ssKem, ...ssX]), "HKDF", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: enc.encode("pollis-ingest-seal-v1"), info }, ikm, 256);
+  const key = await crypto.subtle.importKey("raw", bits, { name: "AES-GCM" }, false, ["decrypt"]);
+  const fields = { group_id: groupId, record_id: r.id, conversation_id: r.conversation_id, kind: r.kind as "message", target_id: r.target_id, quiet: r.quiet, sent_at_ms: r.sent_at_ms };
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce, additionalData: aad(fields) }, key, sealed.slice(33 + 1088 + 12));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+/** The test ingest key, base64, computed once. */
+export const TEST_PUBLIC_KEY = b64std(await testPublicKey());
+TEST_PUBLIC_KEY_HOLDER.value = TEST_PUBLIC_KEY;
+
