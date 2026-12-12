@@ -51,7 +51,6 @@
     "selectGroupFirst": "먼저 그룹을 선택하세요",
     "goHome": "홈으로 이동",
     "slugRequired": "슬러그를 입력해야 합니다",
-    "duplicate": "\"{{slug}}\" 채널이 이미 있습니다",
     "noGroupSelected": "먼저 그룹을 선택하세요",
     "createFailed": "채널을 만들지 못했습니다"
   },

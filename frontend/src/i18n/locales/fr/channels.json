@@ -53,7 +53,6 @@
     "selectGroupFirst": "Sélectionnez d'abord un groupe",
     "goHome": "Accueil",
     "slugRequired": "Le slug est obligatoire",
-    "duplicate": "Un canal nommé « {{slug}} » existe déjà",
     "noGroupSelected": "Veuillez d'abord sélectionner un groupe",
     "createFailed": "Échec de la création du canal"
   },

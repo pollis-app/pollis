@@ -15,7 +15,7 @@ import i18n from "i18next";
 export function localizeCoreError(message: string): string {
   const coded = CORE_CODED.exec(message);
   if (coded) {
-    return coreCodeText(coded[1]) ?? coded[2];
+    return coreCodeText(coded[1], coded[2]) ?? coded[2];
   }
   const incorrect = /^pin incorrect; (\d+) attempts remaining$/.exec(message);
   if (incorrect) {
@@ -48,9 +48,13 @@ export function localizeCoreError(message: string): string {
 // `core_error:<code>: <English>` — a coded core failure (`UserError` in pollis-core/src/error.rs, #2340).
 const CORE_CODED = /^core_error:([a-z_]+): ([\s\S]*)$/;
 
+// `channel_name_taken_english` (pollis-core/src/error.rs): the existing channel's name, as typed.
+const CHANNEL_NAME_TAKEN = /^There's already a channel called ([\s\S]+)\.$/;
+
 // One literal key per code (scripts/i18n-check.mjs resolves literal call sites only); a code
-// this build does not know shows the English the core sent with it.
-function coreCodeText(code: string): string | null {
+// this build does not know shows the English the core sent with it. `english` is that text, for
+// the codes that carry a value in it.
+function coreCodeText(code: string, english: string): string | null {
   switch (code) {
     case "otp_invalid":
       return i18n.t("errors:server.invalidCode");
@@ -116,6 +120,11 @@ function coreCodeText(code: string): string | null {
       return i18n.t("errors:core.dmWithSelf");
     case "channel_gone":
       return i18n.t("errors:core.channelGone");
+    case "channel_name_taken": {
+      // #2525: `channel_name_taken_english` in pollis-core/src/error.rs names the channel already there.
+      const taken = CHANNEL_NAME_TAKEN.exec(english);
+      return taken ? i18n.t("errors:core.channelNameTaken", { name: taken[1] }) : null;
+    }
     case "group_gone":
       return i18n.t("errors:core.groupGone");
     case "nothing_to_change":

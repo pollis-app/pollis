@@ -112,7 +112,6 @@ function GroupPanelImpl({
   const memberCountLabel = membersKnown
     ? t("group.detail.memberCount", { count: members.length })
     : null;
-  const channelNames = useMemo(() => channels.map((c) => c.name.toLowerCase()), [channels]);
   const categories = group?.categories ?? [];
   const allChannels = group?.allChannels ?? channels;
   const arranging = editing && isAdmin;
@@ -315,7 +314,6 @@ function GroupPanelImpl({
       {createIn ? (
         <CreateChannelSheet
           groupId={groupId}
-          existingNames={channelNames}
           category={createIn.category}
           onClose={() => setCreateIn(null)}
           onCreated={onOpenChannel}

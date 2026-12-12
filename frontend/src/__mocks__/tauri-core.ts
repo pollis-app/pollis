@@ -8,6 +8,7 @@ import {
   moveCategory,
   moveChannel,
 } from '../utils/channelLayout';
+import { deriveSlug } from '../utils/urlRouting';
 
 interface MockUser {
   id: string;
@@ -2888,6 +2889,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         channelType?: string;
         categoryId?: string | null;
       };
+      refuseTakenChannelName(store.channels[groupId] ?? [], name, null);
       const channel: MockChannel = {
         id: generateId(),
         group_id: groupId,
@@ -2899,6 +2901,30 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       // #2031: at the bottom of its block.
       store.channels[groupId] = appendChannel(store.channels[groupId] ?? [], store.categories[groupId] ?? [], channel);
       return channel;
+    }
+
+    case 'update_channel': {
+      const { channelId, name, description } = args as {
+        channelId: string;
+        requesterId?: string;
+        name?: string | null;
+        description?: string | null;
+      };
+      const groupId = Object.keys(store.channels).find((g) => store.channels[g].some((c) => c.id === channelId));
+      if (!groupId) {
+        throw new Error('core_error:channel_gone: channel not found');
+      }
+      if (name != null) {
+        refuseTakenChannelName(store.channels[groupId], name, channelId);
+      }
+      const channel = store.channels[groupId].find((c) => c.id === channelId)!;
+      if (name != null) {
+        channel.name = name;
+      }
+      if (description != null) {
+        channel.description = description;
+      }
+      return { ...channel };
     }
 
     case 'list_messages': {
@@ -3910,6 +3936,18 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     default:
       console.warn(`[tauri-mock] Unhandled command: ${command}`, args);
       return null;
+  }
+}
+
+/**
+ * pollis-core's taken-name refusal (#2525, `refuse_taken_name` in commands/groups/channels.rs), for
+ * the browser e2e. `deriveSlug` is only a stand-in for `derive_channel_slug` here: the mock needs
+ * "General" and "general!" to collide, nothing finer; the real rule is tested in Rust.
+ */
+function refuseTakenChannelName(channels: MockChannel[], name: string, except: string | null) {
+  const taken = channels.find((c) => c.id !== except && deriveSlug(c.name) === deriveSlug(name));
+  if (taken) {
+    throw new Error(`core_error:channel_name_taken: There's already a channel called ${taken.name}.`);
   }
 }
 

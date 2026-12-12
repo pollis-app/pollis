@@ -53,7 +53,6 @@
     "selectGroupFirst": "Khetha iqembu kuqala",
     "goHome": "Iya Ekhaya",
     "slugRequired": "I-slug iyadingeka",
-    "duplicate": "Isiteshi esibizwa ngokuthi \"{{slug}}\" sesivele sikhona",
     "noGroupSelected": "Sicela ukhethe iqembu kuqala",
     "createFailed": "Yehlulekile ukudala isiteshi"
   },

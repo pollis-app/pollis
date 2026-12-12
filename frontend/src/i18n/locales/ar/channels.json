@@ -61,7 +61,6 @@
     "selectGroupFirst": "اختر مجموعة أولًا",
     "goHome": "الانتقال إلى الرئيسية",
     "slugRequired": "المعرّف مطلوب",
-    "duplicate": "توجد بالفعل قناة بالمعرّف \"{{slug}}\"",
     "noGroupSelected": "يرجى اختيار مجموعة أولًا",
     "createFailed": "تعذّر إنشاء القناة"
   },

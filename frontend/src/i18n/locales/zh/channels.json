@@ -51,7 +51,6 @@
     "selectGroupFirst": "请先选择一个群组",
     "goHome": "返回主页",
     "slugRequired": "标识为必填项",
-    "duplicate": "已存在名为“{{slug}}”的频道",
     "noGroupSelected": "请先选择一个群组",
     "createFailed": "创建频道失败"
   },
