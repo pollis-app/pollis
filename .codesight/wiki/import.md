@@ -29,6 +29,26 @@ X25519 + ML-KEM-768), and reads nothing. Members' devices fetch the records
 under their original time; backfill is quiet. Claims prove server membership, admit the member
 through the group's Discord-gated invite and make server managers admins.
 
+- **Mobile** (`mobile/`, same commands over the bridge): Group settings → Bring in history
+  (`app/group/history.tsx`) lists `move_sources`; Slack, Telegram and Matrix open a sheet saying
+  what export they need (the file importer is desktop-only), Discord opens
+  `app/group/discord-move.tsx`, one page over `discord_move_status` (start, linking, review with a
+  radio target sheet per channel, the progress card with Remind / Finish / Remove everything
+  sheets, finished). Discord's own pages (Add to server, Connect Discord) open in the system
+  sign-in sheet (`lib/authSheet.ts`, `expo-web-browser`), never the browser; the return
+  `pollis://discord-move` / `pollis://discord-claim` reaches the app from the sheet (iOS) and
+  through the router too (Android: `app/discord-move.tsx`, `app/discord-claim.tsx`), and
+  `lib/finishOnce.ts` finishes it once. The status is re-read on the room packet
+  `discord_move_status` and on every foreground return. Members get the Connect Discord prompt
+  above a moved group's channels, Account → Connected accounts, the invite landing's Connect
+  Discord / Ask an admin for a Discord-gated link, the member list's "From Discord, not claimed"
+  section with an admin's Assign sheet, and the "from Discord" / "not on Pollis" tags
+  (`lib/messageOrigin.ts`, `lib/discordClaim.ts`, byte copies of desktop's). Pure rules:
+  `lib/discordMove.ts`, `tests/discord-move.test.ts`. Device tier: `.maestro/flows/discord-move.yaml`
+  (the admin path through the dev relay's "Add Test Server" stand-in) and
+  `scripts/maestro-discord-move.sh` (`discord_move_peer`: prompt, invite landing, claim through
+  the test sign-in page, labels, assign, progress card).
+
 - **Claiming** (#2465, `pollis-core/src/commands/discord_claim.rs`, relay `worker/claim.ts`): a
   member presses "Claim your messages" on a forwarded Discord message. The device picks a secret
   `r`, computes `n = SHA-256("pollis-claim-v1", len‖group, len‖user, len‖r)` and opens the

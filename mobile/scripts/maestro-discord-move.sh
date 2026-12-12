@@ -10,7 +10,8 @@
 # server: its buttons sign a real attestation, with the dev claim key, for the claiming device's
 # own nonce, as Alice, Bob (a Discord admin) or Carol. It prints:
 #   PEER_ID= PEER_HANDLE= SERVER_NAME= INVITE_TOKEN= ALICE_ID= BOB_ID= CAROL_ID=
-#   ALICE_TEXT= BOB_TEXT= TEST_SIGNIN_ALICE= TEST_SIGNIN_BOB= TEST_SIGNIN_CAROL= PEER_READY
+#   ALICE_TEXT= BOB_TEXT=   then, once the device's account exists and is invited,
+#   TEST_SIGNIN_ALICE= TEST_SIGNIN_BOB= TEST_SIGNIN_CAROL= PEER_READY, and exits
 # The flows, `.maestro/two-client/discord-move/`:
 #   1-prompt    accept; the Connect Discord prompt; the pinned invite's landing; the sheet, closed
 #   2-claim     Connect Discord, "Sign in as Bob (admin)" in the sheet; the claim lands, admin;
@@ -66,7 +67,8 @@ trap 'kill "${PEER_PID:-}" 2>/dev/null || true; [ -n "${MOVE_KEEP_LOGS:-}" ] && 
 await_peer() {
   for _ in $(seq 1 "$2"); do
     grep -q "^$1" "$PEER_OUT" 2>/dev/null && return 0
-    kill -0 "$PEER_PID" 2>/dev/null || { cat "$PEER_DIR/peer.err" >&2; exit 1; }
+    # The peer exits once it has printed everything; only an exit before the line is a failure.
+    kill -0 "$PEER_PID" 2>/dev/null || { grep -q "^$1" "$PEER_OUT" && return 0; cat "$PEER_DIR/peer.err" >&2; exit 1; }
     sleep 1
   done
   echo "peer never printed $1" >&2
@@ -79,11 +81,11 @@ echo "==> the peer signs up, creates \"$GROUP_NAME\" and seeds a moved server"
 POLLIS_DATA_DIR="$PEER_DIR/peer" "$PEER_BIN" "$PEER_EMAIL" "$PRIMARY_EMAIL" \
   >"$PEER_OUT" 2>"$PEER_DIR/peer.err" &
 PEER_PID=$!
-await_peer PEER_READY 300
+# The move runs through the dev relay (copying, then live) before the texts are printed.
+await_peer BOB_TEXT= 900
 
 VARS=(-e GROUP_NAME="$GROUP_NAME" -e MAESTRO_PEER_HANDLE="$(val PEER_HANDLE)" -e PEER_ID="$(val PEER_ID)")
-for key in SERVER_NAME INVITE_TOKEN ALICE_ID BOB_ID CAROL_ID ALICE_TEXT BOB_TEXT \
-  TEST_SIGNIN_ALICE TEST_SIGNIN_BOB TEST_SIGNIN_CAROL; do
+for key in SERVER_NAME INVITE_TOKEN ALICE_ID BOB_ID CAROL_ID ALICE_TEXT BOB_TEXT; do
   VARS+=(-e "$key=$(val "$key")")
 done
 
@@ -92,8 +94,13 @@ run() {
   maestro --device "$DEVICE" test "${ENV_ARGS[@]}" "${VARS[@]}" "${@:2}"
 }
 
+# Part 1 signs the device up; the peer invites it once the account exists, then prints the rest.
 run "1/5 accept; the prompt, the pinned invite's landing, the sign-in sheet" \
   -e MAESTRO_EMAIL="$PRIMARY_EMAIL" "$FLOWS/1-prompt.yaml"
+await_peer PEER_READY 120
+for key in TEST_SIGNIN_ALICE TEST_SIGNIN_BOB TEST_SIGNIN_CAROL; do
+  VARS+=(-e "$key=$(val "$key")")
+done
 run "2/5 Connect Discord through the test sign-in; the claim lands" "$FLOWS/2-claim.yaml"
 run "3/5 labels" "$FLOWS/3-labels.yaml"
 run "4/5 the member list and assign" "$FLOWS/4-assign.yaml"
