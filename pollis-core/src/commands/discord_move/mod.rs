@@ -94,6 +94,25 @@ struct RelayError {
 }
 
 /// POST a JSON body to the relay; its error codes become the move's user errors.
+/// POST to the relay: its status and JSON body, whatever the status (unreachable: an error).
+pub(crate) async fn relay_post_raw(state: &Arc<AppState>, path: &str, body: serde_json::Value) -> Result<(u16, serde_json::Value)> {
+    let url = format!("{}{path}", relay_base(state));
+    let overlay = state.overlay_handle();
+    let resp = crate::net::overlay::http_client(overlay.as_deref())
+        .post(&url)
+        .timeout(RELAY_TIMEOUT)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| {
+            crate::diag!("[discord_move] relay unreachable: {e}");
+            Error::User(UserError::DiscordRelayUnreachable)
+        })?;
+    let status = resp.status().as_u16();
+    let bytes = resp.bytes().await.map_err(|_| Error::User(UserError::DiscordRelayUnreachable))?;
+    Ok((status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)))
+}
+
 async fn relay_post(state: &Arc<AppState>, path: &str, body: serde_json::Value) -> Result<serde_json::Value> {
     let url = format!("{}{path}", relay_base(state));
     let overlay = state.overlay_handle();

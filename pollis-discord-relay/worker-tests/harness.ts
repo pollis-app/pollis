@@ -472,6 +472,15 @@ export class FakeDs {
   records: FakeRecord[] = [];
   keyId = 1;
   publicKey = "";
+  /** What member devices registered per ring entry (`/v1/relay/key`). */
+  registry = new Map<number, { public_key: string; signing_public: string }>();
+  reset = 0;
+  /** The SHA-256 (hex) of the newest registered public key, as the DS compares it. */
+  async newestSha(): Promise<string> {
+    const pk = this.registry.get(this.keyId)?.public_key ?? this.publicKey;
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", Uint8Array.from(atob(pk), (c) => c.charCodeAt(0))));
+    return [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
   objects = new Set<string>();
   uploads = 0;
   finished = new Map<string, boolean>();
@@ -496,7 +505,7 @@ export class FakeDs {
       }
       this.writers.set(g, String(body.writer_hash));
       this.states.set(g, "linking");
-      return ok();
+      return ok({ status: "ok", reset: this.reset });
     }
     const bearer = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
     if (!this.writers.has(g) || (await this.sha(bearer)) !== this.writers.get(g)) {
@@ -512,9 +521,13 @@ export class FakeDs {
         this.states.set(g, "review");
         return ok();
       }
+      case "/v1/relay/key": {
+        const k = this.registry.get(Number(body.key_id));
+        return ok({ key: k ? { key_id: Number(body.key_id), ...k } : null });
+      }
       case "/v1/relay/records": {
         const recs = body.records as FakeRecord[];
-        if (recs.some((r) => r.key_id !== this.keyId)) {
+        if (recs.some((r) => r.key_id !== this.keyId) || body.key_sha256 !== (await this.newestSha())) {
           return refuse(409, "stale_key");
         }
         if (recs.some((r) => typeof r.sig !== "string" || !r.sig || typeof r.sig_kid !== "string" || !r.sig_kid)) {
@@ -772,9 +785,17 @@ export async function deviceKey(id: number, publicKey?: string) {
   return { key_id: id, public_key: publicKey ?? TEST_PUBLIC_KEY_HOLDER.value, signing_public: b64std(signing) };
 }
 
-/** A rotation report for entry `id`, signed by entry `id - 1` (or by `signer`). */
-export async function rotation(relay: Relay, id: number, opts: { signer?: CryptoKey; publicKey?: string; ticket?: string } = {}) {
+/**
+ * A rotation report for entry `id`, signed by entry `id - 1` (or by `signer`). The device
+ * registers the entry on the DS first, as a rotating member does (`register: false`: it did not,
+ * as a removed member cannot).
+ */
+export async function rotation(relay: Relay, id: number, opts: { signer?: CryptoKey; publicKey?: string; ticket?: string; register?: boolean } = {}) {
   const key = await deviceKey(id, opts.publicKey);
+  if (opts.register !== false) {
+    relay.ds.registry.set(id, { public_key: key.public_key, signing_public: key.signing_public });
+    relay.ds.keyId = id;
+  }
   const msg = rotationMessage(GROUP, key);
   const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, opts.signer ?? ENTRY_SIGNERS[id - 2].privateKey, msg));
   return relay.call("POST", "/v1/moves/key", { body: { group_id: GROUP, ticket: opts.ticket ?? (await keyTicket(relay)), ...key, sig: base64url(sig) } });

@@ -199,6 +199,12 @@ pub async fn apply_upsert_keystate(
     if public_key.len() != INGEST_PUBLIC_KEY_LEN {
         return Ok(KeystateOutcome::Invalid("public_key has the wrong length"));
     }
+    // A new entry registers both public halves, so the relay can check a reported rotation.
+    let signing_public = match (body.op, body.signing_public.as_deref().map(b64_decode)) {
+        (IngestKeystateOp::Rewrap, _) => None,
+        (_, Some(Ok(s))) if s.len() == 32 => Some(s),
+        _ => return Ok(KeystateOutcome::Invalid("a new key carries its 32-byte signing_public")),
+    };
     match crate::writes::refuse_above_head(log_conn, &body.group_id, body.generation, body.epoch).await? {
         Some(crate::writes::HeadBoundedOutcome::Invalid(why)) => return Ok(KeystateOutcome::Invalid(why)),
         Some(crate::writes::HeadBoundedOutcome::AheadOfHead { head_generation, head_epoch }) => {
@@ -240,11 +246,20 @@ pub async fn apply_upsert_keystate(
                 body.key_version,
                 body.generation,
                 body.epoch,
-                public_key,
+                public_key.clone(),
                 body.device_id.clone(),
             ],
         )
         .await?;
+    if let (true, Some(signing_public)) = (affected > 0, signing_public) {
+        conn.execute(
+            "INSERT INTO ingest_public_key (group_id, key_id, public_key, signing_public) VALUES (?1, ?2, ?3, ?4) \
+             ON CONFLICT(group_id, key_id) DO UPDATE SET public_key = excluded.public_key, \
+                 signing_public = excluded.signing_public, created_at = datetime('now')",
+            libsql::params![body.group_id.clone(), body.key_version, public_key, signing_public],
+        )
+        .await?;
+    }
     Ok(KeystateOutcome::Ok { updated: affected > 0 })
 }
 
@@ -712,7 +727,31 @@ pub async fn relay_register(State(state): State<AppState>, req: RawRequest) -> R
         return Ok(conflict("in_progress", "this group's move already has a Discord server"));
     }
     wake_status(&state, &parsed.group_id).await;
-    Ok(ok_response::<RelayRegisterWriterBody>(pollis_api::StatusOk::Ok))
+    let reset = ingest_head(&conn, &parsed.group_id).await?.map(|h| h.reset).unwrap_or(0);
+    Ok(ok_response::<RelayRegisterWriterBody>(RelayWriterRegistered { reset }))
+}
+
+/// The public halves registered for one entry of the group's ring.
+pub async fn relay_key(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (parsed, conn, _) = match relay_gate::<RelayIngestKeyBody>(&state, &req, |b| &b.group_id).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    let mut rows = conn
+        .query(
+            "SELECT public_key, signing_public FROM ingest_public_key WHERE group_id = ?1 AND key_id = ?2",
+            libsql::params![parsed.group_id.clone(), parsed.key_id],
+        )
+        .await?;
+    let key = match rows.next().await? {
+        Some(row) => Some(RelayIngestKey {
+            key_id: parsed.key_id,
+            public_key: b64(&row.get::<Vec<u8>>(0)?),
+            signing_public: b64(&row.get::<Vec<u8>>(1)?),
+        }),
+        None => None,
+    };
+    Ok(ok_response::<RelayIngestKeyBody>(RelayIngestKeyResponse { key }))
 }
 
 pub async fn relay_bind(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
@@ -809,9 +848,13 @@ pub async fn apply_records(
     if body.records.is_empty() || body.records.len() > MAX_RECORDS_PER_POST {
         return Ok(RecordsOutcome::Invalid("between 1 and 100 records per post"));
     }
-    let Some((key_id, _)) = newest_key(conn, &body.group_id).await? else {
+    let Some((key_id, newest_public)) = newest_key(conn, &body.group_id).await? else {
         return Ok(RecordsOutcome::StaleKey);
     };
+    // The key itself, not only its id: records sealed to any other key are refused.
+    if !body.key_sha256.eq_ignore_ascii_case(&hex::encode(Sha256::digest(&newest_public))) {
+        return Ok(RecordsOutcome::StaleKey);
+    }
     let channels = crate::util::query_strings(
         conn,
         "SELECT id FROM channels WHERE group_id = ?1",

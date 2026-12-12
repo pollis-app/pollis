@@ -96,21 +96,26 @@ pub(crate) async fn pull_if_behind(state: &Arc<AppState>, group_id: &str, user_i
 
 /// Read every record of `group_id` past this device's cursor.
 ///
-/// - A record without the relay's valid signature is dropped: the DS cannot forge imports.
+/// - A record without the relay's valid signature for this run (the group's Undo counter is
+///   signed in) is dropped: the DS can neither forge imports nor bring back undone ones.
 /// - A record this device cannot open yet (a key its ring lacks, or a ring being repaired) is
-///   kept in `ingest_pending` and opened again on every later pull, so nothing is lost while
-///   the cursor moves on; edits and deletes of a kept record are kept with it, in order.
+///   kept in `ingest_pending`, bounded ([`PENDING_CAP`], [`PENDING_MAX_AGE_MS`]), and opened
+///   again with a backoff, or at once when the ring has grown, so the cursor moves on; edits
+///   and deletes of a kept record are kept with it, in order.
 /// - A record sealed to the ring's own newest key that does not open means the relay seals to
-///   a key that is not this ring's: the ring rotates to repair it.
+///   a key that is not this ring's: the ring rotates to repair it (at most hourly).
 pub async fn pull(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<()> {
     let lock = pull_lock(group_id);
     let _held = lock.lock().await;
     let prod = state.config.ds_is_prod();
     let endpoint = state.config.r2_endpoint.trim_end_matches('/').to_string();
     let mut ring: Option<keys::Ring> = None;
+    let mut refreshed = false;
     let mut repair = false;
+    let mut run_reset;
     loop {
         let (seq, reset) = super::with_db(state, |conn| cursor(conn, group_id)).await?;
+        run_reset = reset;
         let body = pollis_api::ingest::IngestFetchBody {
             group_id: group_id.to_string(),
             after_seq: seq,
@@ -129,7 +134,8 @@ pub async fn pull(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Resul
         if ring.is_none() {
             ring = keys::ring_caught_up(state, group_id, user_id).await?;
         }
-        if resp.records.iter().any(|rec| ring.as_ref().is_none_or(|r| r.secret(rec.key_id).is_none())) {
+        if !refreshed && resp.records.iter().any(|rec| ring.as_ref().is_none_or(|r| r.secret(rec.key_id).is_none())) {
+            refreshed = true;
             if let Some(fresh) = keys::refresh(state, group_id, user_id).await? {
                 ring = Some(fresh);
             }
@@ -138,7 +144,7 @@ pub async fn pull(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Resul
             .records
             .into_iter()
             .map(|rec| {
-                let o = try_open(group_id, &rec, ring.as_ref(), prod);
+                let o = try_open(group_id, &rec, ring.as_ref(), reset, prod);
                 (rec, o)
             })
             .collect();
@@ -146,9 +152,10 @@ pub async fn pull(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Resul
             repair |= outcomes.iter().any(|(rec, o)| matches!(o, Opened::Unopened) && rec.key_id == r.version());
         }
         let last = outcomes.last().map(|(r, _)| r.seq).unwrap_or(seq);
+        let ring_version = ring.as_ref().map(|r| r.version()).unwrap_or(0);
         let live = super::with_db(state, |conn| {
             let tx = conn.unchecked_transaction()?;
-            let live = store_outcomes(&tx, group_id, &outcomes, &endpoint)?;
+            let live = store_outcomes(&tx, group_id, &outcomes, &endpoint, now_ms(), ring_version)?;
             set_cursor(&tx, group_id, last, reset)?;
             tx.commit()?;
             Ok(live)
@@ -156,24 +163,40 @@ pub async fn pull(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Resul
         .await?;
         record_news(state, group_id, &live);
     }
-    retry_pending(state, group_id, user_id, ring, prod, &endpoint).await?;
+    retry_pending(state, group_id, user_id, ring, refreshed, run_reset, prod, &endpoint).await?;
     if repair {
         keys::request_repair(state, group_id, user_id).await;
     }
     Ok(())
 }
 
+fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+/// The most records kept unopened per group; the oldest beyond it are dropped.
+pub(crate) const PENDING_CAP: i64 = 5_000;
+/// A record kept unopened this long is dropped.
+pub(crate) const PENDING_MAX_AGE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+
+/// When a kept record is next opened again: 30 s, doubling, at most 6 h.
+fn next_try_ms(now: i64, tries: i64) -> i64 {
+    let step = 30_000i64.saturating_mul(1i64 << tries.clamp(0, 20));
+    now + step.min(6 * 60 * 60 * 1000)
+}
+
 /// What became of one fetched record.
 enum Opened {
     Plain(Vec<u8>),
-    /// Not the relay's (no valid signature): dropped for good.
+    /// Not the relay's (no valid signature for this run): dropped for good.
     Forged,
     /// The relay's, but this device cannot open it yet.
     Unopened,
 }
 
-/// The relay's signature over `rec` verifies against a key this environment accepts.
-fn signed_by_relay(group_id: &str, rec: &IngestRecordWire, prod: bool) -> bool {
+/// The relay's signature over `rec`, for the run that began at Undo counter `reset`, verifies
+/// against a key this environment accepts.
+fn signed_by_relay(group_id: &str, rec: &IngestRecordWire, reset: i64, prod: bool) -> bool {
     let (Some(sig), Some(kid)) = (rec.sig.as_deref(), rec.sig_kid.as_deref()) else {
         return false;
     };
@@ -189,13 +212,14 @@ fn signed_by_relay(group_id: &str, rec: &IngestRecordWire, prod: bool) -> bool {
         rec.quiet,
         rec.sent_at_ms,
         rec.key_id,
+        reset,
         &ciphertext,
     );
     pollis_api::discord_claim::verify_record_sig(kid, &message, sig, prod)
 }
 
-fn try_open(group_id: &str, rec: &IngestRecordWire, ring: Option<&keys::Ring>, prod: bool) -> Opened {
-    if !signed_by_relay(group_id, rec, prod) {
+fn try_open(group_id: &str, rec: &IngestRecordWire, ring: Option<&keys::Ring>, reset: i64, prod: bool) -> Opened {
+    if !signed_by_relay(group_id, rec, reset, prod) {
         return Opened::Forged;
     }
     let Some(secret) = ring.and_then(|r| r.secret(rec.key_id)) else {
@@ -215,14 +239,34 @@ fn is_pending(conn: &rusqlite::Connection, record_id: &str) -> Result<bool> {
         .is_some())
 }
 
-fn keep_pending(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire) -> Result<()> {
+fn keep_pending(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, now: i64, ring_version: i64) -> Result<()> {
     let json = serde_json::to_string(rec).map_err(|e| Error::Other(anyhow::anyhow!("pending record: {e}")))?;
     conn.execute(
-        "INSERT INTO ingest_pending (record_id, group_id, seq, record) VALUES (?1, ?2, ?3, ?4) \
-         ON CONFLICT(record_id) DO UPDATE SET tries = tries + 1",
-        rusqlite::params![rec.id, group_id, rec.seq, json],
+        "INSERT INTO ingest_pending (record_id, group_id, seq, record, tries, added_at_ms, next_try_ms, tried_ring) \
+         VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7) \
+         ON CONFLICT(record_id) DO UPDATE SET tries = tries + 1, \
+             next_try_ms = ?5 + MIN(30000 * (1 << MIN(tries + 1, 20)), 21600000), tried_ring = ?7",
+        rusqlite::params![rec.id, group_id, rec.seq, json, now, next_try_ms(now, 0), ring_version],
     )?;
     Ok(())
+}
+
+/// Drop kept records past the age bound, then the oldest past the count bound. Counts only
+/// are noted.
+fn bound_pending(conn: &rusqlite::Connection, group_id: &str, now: i64) -> Result<usize> {
+    let aged = conn.execute(
+        "DELETE FROM ingest_pending WHERE group_id = ?1 AND added_at_ms < ?2",
+        rusqlite::params![group_id, now - PENDING_MAX_AGE_MS],
+    )?;
+    let over = conn.execute(
+        "DELETE FROM ingest_pending WHERE group_id = ?1 AND record_id NOT IN \
+             (SELECT record_id FROM ingest_pending WHERE group_id = ?1 ORDER BY seq DESC LIMIT ?2)",
+        rusqlite::params![group_id, PENDING_CAP],
+    )?;
+    if aged + over > 0 {
+        crate::diag!("[discord_move] {group_id}: dropped {} unopened imported records ({aged} too old, {over} over the cap)", aged + over);
+    }
+    Ok(aged + over)
 }
 
 /// Apply the opened records in order and keep the rest; the live messages stored, per channel.
@@ -231,20 +275,27 @@ fn store_outcomes(
     group_id: &str,
     outcomes: &[(IngestRecordWire, Opened)],
     endpoint: &str,
+    now: i64,
+    ring_version: i64,
 ) -> Result<HashMap<String, Vec<String>>> {
     let mut live: HashMap<String, Vec<String>> = HashMap::new();
+    let mut kept = false;
     for (rec, o) in outcomes {
         match o {
             Opened::Forged => {
-                crate::diag!("[discord_move] {group_id}: record {} is not the relay's; dropped", rec.id);
+                crate::diag!("[discord_move] {group_id}: a record that is not the relay's was dropped");
                 conn.execute("DELETE FROM ingest_pending WHERE record_id = ?1", rusqlite::params![rec.id])?;
             }
-            Opened::Unopened => keep_pending(conn, group_id, rec)?,
+            Opened::Unopened => {
+                keep_pending(conn, group_id, rec, now, ring_version)?;
+                kept = true;
+            }
             Opened::Plain(bytes) => {
                 // An edit or delete of a record still kept waits with it, so it lands after it.
                 let waits = rec.target_id.as_deref().map(|t| is_pending(conn, t)).transpose()?.unwrap_or(false);
                 if waits {
-                    keep_pending(conn, group_id, rec)?;
+                    keep_pending(conn, group_id, rec, now, ring_version)?;
+                    kept = true;
                     continue;
                 }
                 if let Err(e) = apply(conn, group_id, rec, bytes, endpoint) {
@@ -256,6 +307,9 @@ fn store_outcomes(
             }
         }
     }
+    if kept {
+        bound_pending(conn, group_id, now)?;
+    }
     Ok(live)
 }
 
@@ -265,44 +319,57 @@ fn record_news(state: &Arc<AppState>, group_id: &str, live: &HashMap<String, Vec
     }
 }
 
-/// Open the kept records again, oldest first, after the ring may have changed.
+/// The kept records due to be opened again: past their backoff, or kept before the ring grew.
+fn due_pending(conn: &rusqlite::Connection, group_id: &str, now: i64, ring_version: i64) -> Result<Vec<IngestRecordWire>> {
+    let mut stmt = conn.prepare(
+        "SELECT record FROM ingest_pending WHERE group_id = ?1 AND (next_try_ms <= ?2 OR tried_ring < ?3) ORDER BY seq",
+    )?;
+    let rows = stmt.query_map(rusqlite::params![group_id, now, ring_version], |r| r.get::<_, String>(0))?;
+    let kept = rows.collect::<std::result::Result<Vec<String>, _>>()?;
+    Ok(kept.iter().filter_map(|j| serde_json::from_str(j).ok()).collect())
+}
+
+/// Open the due kept records again, oldest first. The ring is read again at most once per
+/// pull (not when the pull already did).
+#[allow(clippy::too_many_arguments)]
 async fn retry_pending(
     state: &Arc<AppState>,
     group_id: &str,
     user_id: &str,
-    ring: Option<keys::Ring>,
+    mut ring: Option<keys::Ring>,
+    refreshed: bool,
+    reset: i64,
     prod: bool,
     endpoint: &str,
 ) -> Result<()> {
-    let kept: Vec<String> = super::with_db(state, |conn| {
-        let mut stmt = conn.prepare("SELECT record FROM ingest_pending WHERE group_id = ?1 ORDER BY seq")?;
-        let rows = stmt.query_map(rusqlite::params![group_id], |r| r.get::<_, String>(0))?;
-        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    let now = now_ms();
+    let version = |r: &Option<keys::Ring>| r.as_ref().map(|r| r.version()).unwrap_or(0);
+    let mut records = super::with_db(state, |conn| {
+        bound_pending(conn, group_id, now)?;
+        due_pending(conn, group_id, now, version(&ring))
     })
     .await?;
-    if kept.is_empty() {
+    if records.is_empty() {
         return Ok(());
     }
-    let ring = match keys::refresh(state, group_id, user_id).await {
-        Ok(Some(r)) => Some(r),
-        _ => ring,
-    };
-    let records: Vec<IngestRecordWire> = kept.iter().filter_map(|j| serde_json::from_str(j).ok()).collect();
+    if !refreshed && records.iter().any(|rec| ring.as_ref().is_none_or(|r| r.secret(rec.key_id).is_none())) {
+        if let Ok(Some(r)) = keys::refresh(state, group_id, user_id).await {
+            ring = Some(r);
+            records = super::with_db(state, |conn| due_pending(conn, group_id, now, version(&ring))).await?;
+        }
+    }
     let outcomes: Vec<(IngestRecordWire, Opened)> = records
         .into_iter()
         .map(|rec| {
-            let o = try_open(group_id, &rec, ring.as_ref(), prod);
+            let o = try_open(group_id, &rec, ring.as_ref(), reset, prod);
             (rec, o)
         })
         .collect();
+    let ring_version = version(&ring);
     let live = super::with_db(state, |conn| {
         let tx = conn.unchecked_transaction()?;
-        // Each kept record is looked at afresh: take it out first, so `store_outcomes` keeps
-        // again only what still does not open.
-        for (rec, _) in &outcomes {
-            tx.execute("DELETE FROM ingest_pending WHERE record_id = ?1", rusqlite::params![rec.id])?;
-        }
-        let live = store_outcomes(&tx, group_id, &outcomes, endpoint)?;
+        // Applied ones leave the table in `store_outcomes`; the rest stay with a longer backoff.
+        let live = store_outcomes(&tx, group_id, &outcomes, endpoint, now, ring_version)?;
         tx.commit()?;
         Ok(live)
     })
@@ -482,6 +549,30 @@ fn origin_of(body: &MessageBody) -> Option<MessageOrigin> {
     Some(origin)
 }
 
+fn tombstoned(conn: &rusqlite::Connection, id: &str) -> Result<bool> {
+    use rusqlite::OptionalExtension as _;
+    Ok(conn
+        .query_row("SELECT 1 FROM ingest_tombstone WHERE target_id = ?1", rusqlite::params![id], |r| r.get::<_, i64>(0))
+        .optional()?
+        .is_some())
+}
+
+fn last_edit(conn: &rusqlite::Connection, target: &str) -> Result<Option<i64>> {
+    use rusqlite::OptionalExtension as _;
+    Ok(conn
+        .query_row("SELECT at_ms FROM ingest_edit_seen WHERE target_id = ?1", rusqlite::params![target], |r| r.get(0))
+        .optional()?)
+}
+
+fn note_edit(conn: &rusqlite::Connection, group_id: &str, target: &str, at_ms: i64) -> Result<()> {
+    conn.execute(
+        "INSERT INTO ingest_edit_seen (target_id, group_id, at_ms) VALUES (?1, ?2, ?3) \
+         ON CONFLICT(target_id) DO UPDATE SET at_ms = MAX(at_ms, excluded.at_ms)",
+        rusqlite::params![target, group_id, at_ms],
+    )?;
+    Ok(())
+}
+
 /// Store one opened record.
 fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, plain: &[u8], endpoint: &str) -> Result<()> {
     conn.execute(
@@ -496,6 +587,13 @@ fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, pl
             }
             let origin = origin_of(&body).ok_or_else(|| Error::Other(anyhow::anyhow!("record origin is invalid")))?;
             let content = content_of(&body, endpoint);
+            // A delete that arrived first wins.
+            if tombstoned(conn, &rec.id)? {
+                return Ok(());
+            }
+            if let Some(at) = body.edited_at {
+                note_edit(conn, group_id, &rec.id, at)?;
+            }
             // Backfill is quiet: the source id keeps it out of unread counts and notifications.
             let quiet_source = rec.quiet.then(|| body.discord_message_id.clone());
             conn.execute(
@@ -523,6 +621,11 @@ fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, pl
                 return Err(Error::Other(anyhow::anyhow!("unknown record version {}", body.v)));
             }
             let target = rec.target_id.as_deref().unwrap_or_default();
+            // An edit older than one already shown (a replay, or out of order) changes nothing;
+            // nor does one of a deleted message. Its time is signed (`sent_at_ms`).
+            if tombstoned(conn, target)? || last_edit(conn, target)?.is_some_and(|at| at >= rec.sent_at_ms) {
+                return Ok(());
+            }
             use rusqlite::OptionalExtension as _;
             let current: Option<(Option<String>, Option<String>)> = conn
                 .query_row(
@@ -552,8 +655,13 @@ fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, pl
                     IMPORT_SENDER_ID
                 ],
             )?;
+            note_edit(conn, group_id, target, rec.sent_at_ms)?;
         }
         IngestKind::Delete => {
+            conn.execute(
+                "INSERT OR IGNORE INTO ingest_tombstone (target_id, group_id) VALUES (?1, ?2)",
+                rusqlite::params![rec.target_id, group_id],
+            )?;
             conn.execute(
                 "UPDATE message SET content = NULL, link_preview = NULL, deleted_at = ?2 \
                  WHERE id = ?1 AND sender_id = ?3 AND deleted_at IS NULL",
@@ -574,6 +682,8 @@ pub(crate) async fn purge_local(state: &Arc<AppState>, group_id: &str) -> Result
         )?;
         conn.execute("DELETE FROM ingest_channel WHERE group_id = ?1", rusqlite::params![group_id])?;
         conn.execute("DELETE FROM ingest_pending WHERE group_id = ?1", rusqlite::params![group_id])?;
+        conn.execute("DELETE FROM ingest_tombstone WHERE group_id = ?1", rusqlite::params![group_id])?;
+        conn.execute("DELETE FROM ingest_edit_seen WHERE group_id = ?1", rusqlite::params![group_id])?;
         conn.execute("UPDATE ingest_cursor SET seq = 0 WHERE group_id = ?1", rusqlite::params![group_id])?;
         Ok(())
     })
@@ -675,7 +785,7 @@ mod tests {
             sig: None,
             sig_kid: None,
         };
-        let m = pollis_api::discord_claim::record_sig_message("g", &r.id, "c1", r.kind.as_str(), target, true, 5, 1, b"sealed");
+        let m = pollis_api::discord_claim::record_sig_message("g", &r.id, "c1", r.kind.as_str(), target, true, 5, 1, 0, b"sealed");
         r.sig = Some(pollis_api::discord_claim::test_key::sign_record(&m));
         r.sig_kid = Some(pollis_api::discord_claim::test_key::KID.into());
         r
@@ -684,23 +794,24 @@ mod tests {
     #[test]
     fn only_records_the_relay_signed_are_accepted() {
         let good = signed("r1", IngestKind::Message, None);
-        assert!(signed_by_relay("g", &good, false));
-        assert!(!signed_by_relay("other-group", &good, false), "bound to the group");
+        assert!(signed_by_relay("g", &good, 0, false));
+        assert!(!signed_by_relay("other-group", &good, 0, false), "bound to the group");
         let mut unsigned = good.clone();
         unsigned.sig = None;
-        assert!(!signed_by_relay("g", &unsigned, false));
+        assert!(!signed_by_relay("g", &unsigned, 0, false));
         let mut changed = good.clone();
         changed.quiet = false;
-        assert!(!signed_by_relay("g", &changed, false), "the DS cannot change a clear field");
+        assert!(!signed_by_relay("g", &changed, 0, false), "the DS cannot change a clear field");
         let mut swapped = good.clone();
         {
             use base64::Engine as _;
             swapped.ciphertext = base64::engine::general_purpose::STANDARD.encode(b"other!");
         }
-        assert!(!signed_by_relay("g", &swapped, false), "nor the ciphertext");
+        assert!(!signed_by_relay("g", &swapped, 0, false), "nor the ciphertext");
+        assert!(!signed_by_relay("g", &good, 1, false), "a record from before an Undo does not verify after it");
         // A forged record is dropped for good, without trying to open it.
-        assert!(matches!(try_open("g", &unsigned, None, false), Opened::Forged));
-        assert!(matches!(try_open("g", &good, None, false), Opened::Unopened));
+        assert!(matches!(try_open("g", &unsigned, None, 0, false), Opened::Forged));
+        assert!(matches!(try_open("g", &good, None, 0, false), Opened::Unopened));
     }
 
     #[test]
@@ -715,7 +826,7 @@ mod tests {
             (edit.clone(), Opened::Plain(b"{}".to_vec())),
             (signed("x1", IngestKind::Message, None), Opened::Forged),
         ];
-        store_outcomes(&conn, "g", &outcomes, "e").unwrap();
+        store_outcomes(&conn, "g", &outcomes, "e", 1_000, 1).unwrap();
         let kept: Vec<String> = conn
             .prepare("SELECT record_id FROM ingest_pending ORDER BY seq")
             .unwrap()
@@ -729,5 +840,78 @@ mod tests {
         )
         .unwrap();
         assert_eq!(back, msg, "kept whole, signature included, to open later");
+    }
+
+    fn msg_body(id: &str, content: &str) -> Vec<u8> {
+        serde_json::to_vec(&serde_json::json!({
+            "v": 1, "discord_message_id": id, "author": {"id": "7", "name": "Ash"}, "sent_at": 5, "content": content
+        }))
+        .unwrap()
+    }
+
+    fn content(conn: &rusqlite::Connection, id: &str) -> Option<String> {
+        use rusqlite::OptionalExtension as _;
+        conn.query_row("SELECT content FROM message WHERE id = ?1 AND deleted_at IS NULL", [id], |r| r.get(0))
+            .optional()
+            .unwrap()
+            .flatten()
+    }
+
+    #[test]
+    fn a_delete_that_arrives_first_wins_and_an_older_edit_changes_nothing() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::local::apply_local_schema(&conn).unwrap();
+        // The delete lands before its message: the message, arriving later, stays gone.
+        apply(&conn, "g", &signed("d1", IngestKind::Delete, Some("m1")), b"{}", "e").unwrap();
+        apply(&conn, "g", &signed("m1", IngestKind::Message, None), &msg_body("1", "hi"), "e").unwrap();
+        assert_eq!(content(&conn, "m1"), None);
+        // Edits apply in their signed time order: a replayed older one is ignored.
+        apply(&conn, "g", &signed("m2", IngestKind::Message, None), &msg_body("2", "one"), "e").unwrap();
+        let edit = |id: &str, at: i64, text: &str| {
+            let mut e = signed(id, IngestKind::Edit, Some("m2"));
+            e.sent_at_ms = at;
+            (e, serde_json::to_vec(&serde_json::json!({"v": 1, "discord_message_id": "2", "edited_at": at, "content": text})).unwrap())
+        };
+        let (e2, b2) = edit("e2", 200, "two");
+        let (e1, b1) = edit("e1", 100, "older");
+        apply(&conn, "g", &e2, &b2, "e").unwrap();
+        apply(&conn, "g", &e1, &b1, "e").unwrap();
+        assert!(content(&conn, "m2").unwrap().contains("two"));
+        let (e3, b3) = edit("e3", 300, "three");
+        apply(&conn, "g", &e3, &b3, "e").unwrap();
+        assert!(content(&conn, "m2").unwrap().contains("three"));
+        // A late edit of a deleted message does not bring it back.
+        apply(&conn, "g", &signed("d2", IngestKind::Delete, Some("m2")), b"{}", "e").unwrap();
+        let (e4, b4) = edit("e4", 400, "four");
+        apply(&conn, "g", &e4, &b4, "e").unwrap();
+        assert_eq!(content(&conn, "m2"), None);
+    }
+
+    #[test]
+    fn kept_records_are_bounded_and_retried_with_a_backoff_or_when_the_ring_grows() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::local::apply_local_schema(&conn).unwrap();
+        let now = 10 * PENDING_MAX_AGE_MS;
+        let mut old = signed("old", IngestKind::Message, None);
+        old.seq = 1;
+        keep_pending(&conn, "g", &old, now - PENDING_MAX_AGE_MS - 1, 1).unwrap();
+        for i in 0..(PENDING_CAP + 3) {
+            let mut r = signed(&format!("p{i}"), IngestKind::Message, None);
+            r.seq = 10 + i;
+            keep_pending(&conn, "g", &r, now, 1).unwrap();
+        }
+        assert_eq!(bound_pending(&conn, "g", now).unwrap(), 4, "the aged one and the three oldest over the cap");
+        let n: i64 = conn.query_row("SELECT COUNT(*) FROM ingest_pending WHERE group_id = 'g'", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, PENDING_CAP);
+        // Just kept: not due again until the backoff passes, unless the ring has grown.
+        assert!(due_pending(&conn, "g", now, 1).unwrap().is_empty());
+        assert_eq!(due_pending(&conn, "g", now + 30_000, 1).unwrap().len() as i64, PENDING_CAP);
+        assert_eq!(due_pending(&conn, "g", now, 2).unwrap().len() as i64, PENDING_CAP);
+        // Each failed try backs off further.
+        let mut again = signed("p100", IngestKind::Message, None);
+        again.seq = 110;
+        keep_pending(&conn, "g", &again, now, 1).unwrap();
+        let next: i64 = conn.query_row("SELECT next_try_ms FROM ingest_pending WHERE record_id = 'p100'", [], |r| r.get(0)).unwrap();
+        assert_eq!(next, now + 60_000);
     }
 }

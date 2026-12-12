@@ -29,6 +29,8 @@ import {
   deviceKey,
   ENTRY_SIGNERS,
   rotation,
+  keyTicket,
+  TEST_PUBLIC_KEY,
 } from "./harness.ts";
 import { base64 } from "../worker/seal.ts";
 import { recordSigMessage } from "../worker/claim.ts";
@@ -139,47 +141,125 @@ test("a rotated ingest key: a member's signed report moves the relay to it; the 
   const relay = makeRelay();
   await linkMove(relay, U_OWNER, G1);
   await configureMove(relay, [{ discord_id: CH.NEWS, pollis_channel_id: "01JPOLLISNEWS" }]);
-  // The DS says the key rotated: the relay holds back rather than ask the DS for a key.
+  // The DS says the key rotated: the relay holds back rather than take a key from it.
   relay.ds.keyId = 2;
   await drain(relay, 5);
   assert.equal(relay.ds.records.length, 0);
-  assert.ok(!relay.ds.log.includes("/v1/relay/key"), "the relay never asks the DS for a key");
-  // Not signed by the previous entry, signed over another key, or without a member ticket: refused.
+  // Not signed by the previous entry, or without a member ticket: refused.
   const forged = await rotation(relay, 2, { signer: ENTRY_SIGNERS[3].privateKey });
   assert.equal(forged.status, 403, forged.text);
-  const swapped = await rotation(relay, 2, { publicKey: base64(new Uint8Array(32 + 1184).fill(9)) });
-  assert.equal(swapped.status, 200, "a member may rotate to any key it signs");
   const relay2 = makeRelay();
   await linkMove(relay2, U_OWNER, G1);
   const noTicket = await rotation(relay2, 2, { ticket: await ticket(relay2) });
   assert.equal(noTicket.status, 401, "an admin ticket is not a key ticket");
   const gap = await rotation(relay2, 3);
   assert.equal(gap.status, 409);
+  assert.equal(gap.json.error, "key_gap");
+  assert.equal(gap.json.key_id, 1, "the relay says which id it holds");
 });
 
-test("a rotated ingest key: the relay seals the next records to the reported one", async () => {
+test("a member cannot plant a key: the next entry must be the one registered on the DS", async () => {
   const relay = makeRelay();
   await linkMove(relay, U_OWNER, G1);
   await configureMove(relay, [{ discord_id: CH.NEWS, pollis_channel_id: "01JPOLLISNEWS" }]);
-  relay.ds.keyId = 2;
-  const r = await rotation(relay, 2);
-  assert.equal(r.status, 200, r.text);
+  const theirs = base64(new Uint8Array(32 + 1184).fill(9));
+  // A member (soon removed) reports a key of its own as entry 2, signed with entry 1's seed,
+  // without the ring holding it: the DS registered none, so the relay refuses it.
+  const planted = await rotation(relay, 2, { publicKey: theirs, register: false });
+  assert.equal(planted.status, 409, planted.text);
+  assert.equal(planted.json.error, "key_unregistered");
+  // A key registered for another entry does not count either.
+  relay.ds.registry.set(2, { public_key: TEST_PUBLIC_KEY, signing_public: (await deviceKey(2)).signing_public });
+  const other = await rotation(relay, 2, { publicKey: theirs, register: false });
+  assert.equal(other.json.error, "key_unregistered");
+  // The honest rotation, registered by the rotating device, is taken.
+  const honest = await rotation(relay, 2);
+  assert.equal(honest.status, 200, honest.text);
+  assert.equal(honest.json.key_id, 2);
+  // Once taken, the same id with another key is refused, the same key is answered again,
+  // and an older id is refused: nothing moves the relay back.
+  const swap = await rotation(relay, 2, { publicKey: theirs, register: false });
+  assert.equal(swap.json.error, "key_mismatch");
+  const again = await rotation(relay, 2, { register: false });
+  assert.equal(again.status, 200);
+  const behind = await relay.call("POST", "/v1/moves/key", { body: { group_id: GROUP, ticket: await keyTicket(relay), ...(await deviceKey(1)), sig: "AA" } });
+  assert.equal(behind.json.error, "key_behind");
+  assert.equal(behind.json.key_id, 2);
   await drain(relay);
   assert.ok(relay.ds.records.length === 3 && relay.ds.records.every((x) => x.key_id === 2));
 });
 
-test("the key comes from the admin's device at begin; a swapped DS key changes nothing", async () => {
+test("the key comes from the admin's device at begin; the DS's own key is never taken", async () => {
   const relay = makeRelay();
   const bad = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay) } });
   assert.equal(bad.status, 400, "begin without the device's key");
   await linkMove(relay, U_OWNER, G1);
   await configureMove(relay, [{ discord_id: CH.NEWS, pollis_channel_id: "01JPOLLISNEWS" }]);
+  // The DS claims another key: it refuses what the relay seals, and the relay does not switch.
+  const real = relay.ds.publicKey;
   relay.ds.publicKey = base64(new Uint8Array(32 + 1184).fill(9));
+  await drain(relay, 5);
+  assert.equal(relay.ds.records.length, 0);
+  relay.ds.publicKey = real;
+  await relay.advance(10_000);
   await drain(relay);
   assert.equal(relay.ds.records.length, 3);
   for (const rec of relay.ds.records) {
-    assert.ok((await openRecord(GROUP, rec)).content !== undefined, "still sealed to the device's key");
+    assert.ok((await openRecord(GROUP, rec)).content !== undefined, "sealed to the device's key");
   }
+});
+
+test("a rotation during a copy step is not undone by the step's write-back", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" }]);
+  const realFetch = relay.ds.fetch;
+  let rotated = false;
+  relay.ds.fetch = async (req: Request) => {
+    const res = await realFetch(req.clone());
+    if (!rotated && new URL(req.url).pathname === "/v1/relay/records") {
+      rotated = true;
+      const r = await rotation(relay, 2);
+      assert.equal(r.status, 200, r.text);
+    }
+    return res;
+  };
+  (relay.env as unknown as { DS_FETCH: unknown }).DS_FETCH = relay.ds.fetch;
+  await drain(relay);
+  await relay.advance(10_000);
+  await drain(relay);
+  assert.ok(rotated);
+  const pinned = relay.moves.storage(GROUP).data.get("key") as { key_id: number };
+  assert.equal(pinned.key_id, 2, "the step that began before the rotation wrote no key back");
+  assert.ok(relay.ds.records.some((x) => x.key_id === 2), "later pages are sealed to the new key");
+});
+
+test("an old run's 401 does not stop the run begun after it", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" }]);
+  // While the old run's page is posted: Undo, a new begin, and the DS answers the old writer 401.
+  const realFetch = relay.ds.fetch;
+  let swapped = false;
+  relay.ds.fetch = async (req: Request) => {
+    if (!swapped && new URL(req.url).pathname === "/v1/relay/records") {
+      swapped = true;
+      const u = await relay.call("POST", "/v1/moves/undo", { body: { group_id: GROUP, ticket: await ticket(relay) } });
+      assert.equal(u.status, 200, u.text);
+      relay.ds.states.delete(GROUP);
+      relay.ds.guilds.clear();
+      const b = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay), key: await deviceKey(1) } });
+      assert.equal(b.status, 200, b.text);
+      return new Response(JSON.stringify({ error: "unauthorized", code: "unauthorized" }), { status: 401 });
+    }
+    return realFetch(req);
+  };
+  (relay.env as unknown as { DS_FETCH: unknown }).DS_FETCH = relay.ds.fetch;
+  await drain(relay);
+  assert.ok(swapped);
+  const meta = relay.moves.storage(GROUP).data.get("meta") as { state: string } | undefined;
+  assert.equal(meta?.state, "linking", "the new run is still there");
+  assert.ok(relay.moves.storage(GROUP).data.get("key"), "with its key");
 });
 
 test("every record is signed with the claim key under its own domain", async () => {
@@ -192,6 +272,7 @@ test("every record is signed with the claim key under its own domain", async () 
   const msg = await recordSigMessage(
     { group_id: GROUP, record_id: rec.id, conversation_id: rec.conversation_id, kind: rec.kind, target_id: rec.target_id, quiet: rec.quiet, sent_at_ms: rec.sent_at_ms },
     rec.key_id,
+    0,
     Uint8Array.from(atob(rec.ciphertext), (c) => c.charCodeAt(0)),
   );
   const sig = Uint8Array.from(atob(rec.sig.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));

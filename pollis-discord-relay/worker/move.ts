@@ -46,6 +46,8 @@ export const REMIND_EVERY_MS = 60 * 60 * 1000;
 /** A move copying or live this long without Finish stops by itself: the bot leaves. */
 export const RUNNING_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 export const PUBLIC_KEY_LEN = 32 + 1184;
+/** The storage key of the pinned ingest key (see `Move.pinned`). */
+export const KEY_KEY = "key";
 export const MAX_CHANNELS = 500;
 export const PAGE = 100;
 export const POST_BATCH = 50;
@@ -78,8 +80,8 @@ export interface MoveMeta {
   last_remind_at: number | null;
   messages_done: number;
   files_done: number;
-  /** The ingest key records are sealed to, as a member's device gave it (never the DS). */
-  key: PinnedKey | null;
+  /** The group's Undo counter when this run began (from the DS); signed into every record. */
+  reset: number;
   /** Changes with every begin: a step that started under another run writes nothing back. */
   run_id: string;
   finished_at: number | null;
@@ -179,8 +181,9 @@ function newWriterSecret(): string {
   return "pmw_" + base64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-async function sha256hex(s: string): Promise<string> {
-  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+async function sha256hex(s: string | Uint8Array): Promise<string> {
+  const bytes = typeof s === "string" ? new TextEncoder().encode(s) : s;
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>));
   return [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -232,6 +235,15 @@ export class Move {
 
   private async meta(): Promise<MoveMeta | undefined> {
     return this.state.storage.get<MoveMeta>("meta");
+  }
+
+  /**
+   * The ingest key records are sealed to, under its own storage key: written only by begin and
+   * by an accepted rotation, so a copy of the move read before an await can never put an older
+   * key back.
+   */
+  private async pinned(): Promise<PinnedKey | undefined> {
+    return this.state.storage.get<PinnedKey>(KEY_KEY);
   }
 
   private async save(meta: MoveMeta): Promise<void> {
@@ -295,6 +307,7 @@ export class Move {
     if (reg.status !== 200) {
       throw new HttpError(reg.status === 409 ? 409 : 502, reg.code ?? "ds_error", "The delivery server refused the move.");
     }
+    const reset = typeof reg.body.reset === "number" ? reg.body.reset : 0;
     const t = now(this.env);
     meta = meta ?? {
       group_id: groupId,
@@ -311,14 +324,15 @@ export class Move {
       last_remind_at: null,
       messages_done: 0,
       files_done: 0,
-      key: null,
+      reset,
       finished_at: null,
       copy_started_at: null,
       run_id: randomId(),
     };
     meta.writer = writer;
-    meta.key = key;
+    meta.reset = reset;
     meta.run_id = randomId();
+    await this.state.storage.put(KEY_KEY, key);
     meta.oauth = { nonce: randomId(), expires_at: t + OAUTH_TTL_MS };
     await this.save(meta);
     await this.state.storage.setAlarm(meta.oauth.expires_at);
@@ -493,7 +507,7 @@ export class Move {
       seen.add(id);
       picked.push({ discord_id: id, pollis_channel_id: target, name: typeof d.name === "string" ? d.name : "", cursor: "0", done: false });
     }
-    if (!meta.key) {
+    if (!(await this.pinned())) {
       throw new HttpError(409, "no_key", "The group has no ingest key.");
     }
     const set = await callDoJson<{ ok: boolean }>(this.env.GUILD, meta.guild_id, "set_channels", {
@@ -555,20 +569,44 @@ export class Move {
       throw new HttpError(401, "unauthorized", "The move ticket is not valid.");
     }
     const meta = await this.meta();
-    if (!meta || meta.group_id !== groupId || !meta.key || meta.state === "finished") {
+    const held = await this.pinned();
+    if (!meta || meta.group_id !== groupId || !held || !meta.writer || meta.state === "finished") {
       throw new HttpError(404, "not_started", "This group is not moving a Discord server.");
     }
     const next = parseKey(body);
     if (!next || typeof body.sig !== "string") {
       throw badRequest("a rotation is { key_id, public_key, signing_public, sig }.");
     }
-    if (next.key_id <= meta.key.key_id) {
-      return { ok: true, key_id: meta.key.key_id };
+    // Every answer names the id the relay holds, so the device reports what is missing in turn.
+    if (next.key_id === held.key_id) {
+      if (next.public_key === held.public_key && next.signing_public === held.signing_public) {
+        return { ok: true, key_id: held.key_id };
+      }
+      throw new HttpError(409, "key_mismatch", "The relay holds another key under this id.", { key_id: held.key_id });
     }
-    if (next.key_id !== meta.key.key_id + 1) {
-      throw new HttpError(409, "key_gap", "Report each rotation in turn.");
+    if (next.key_id < held.key_id) {
+      throw new HttpError(409, "key_behind", "The relay already holds a newer key.", { key_id: held.key_id });
     }
-    const signer = await crypto.subtle.importKey("raw", fromBase64(meta.key.signing_public), { name: "Ed25519" }, false, ["verify"]);
+    if (next.key_id !== held.key_id + 1) {
+      throw new HttpError(409, "key_gap", "Report each rotation in turn.", { key_id: held.key_id });
+    }
+    // The new entry must be the one a member device registered on the DS (a removed member
+    // cannot register one), and signed by the entry before it (the DS holds no entry key).
+    const reg = await dsPost(this.env, "/v1/relay/key", { group_id: groupId, key_id: next.key_id }, meta.writer);
+    const registered = reg.status === 200 ? (reg.body.key as Record<string, unknown> | null | undefined) : undefined;
+    if (reg.status === 401) {
+      if (await this.current(meta)) {
+        await this.stop(meta);
+      }
+      throw new HttpError(404, "not_started", "This group is not moving a Discord server.");
+    }
+    if (reg.status !== 200) {
+      throw new HttpError(502, "ds_error", "The delivery server did not answer.");
+    }
+    if (!registered || registered.public_key !== next.public_key || registered.signing_public !== next.signing_public) {
+      throw new HttpError(409, "key_unregistered", "This key is not the one registered for the group.", { key_id: held.key_id });
+    }
+    const signer = await crypto.subtle.importKey("raw", fromBase64(held.signing_public), { name: "Ed25519" }, false, ["verify"]);
     let sig: Uint8Array;
     try {
       sig = fromBase64(body.sig.replace(/-/g, "+").replace(/_/g, "/"));
@@ -578,8 +616,12 @@ export class Move {
     if (!(await crypto.subtle.verify({ name: "Ed25519" }, signer, sig, rotationMessage(groupId, next)))) {
       throw new HttpError(403, "bad_signature", "The rotation is not signed by the previous key.");
     }
-    meta.key = next;
-    await this.save(meta);
+    // Taken only over the key it was checked against (another report may have landed).
+    const still = await this.pinned();
+    if (!still || still.key_id !== held.key_id || !(await this.current(meta))) {
+      throw new HttpError(409, "key_gap", "Report each rotation in turn.", { key_id: still?.key_id ?? 0 });
+    }
+    await this.state.storage.put(KEY_KEY, next);
     // Anything held back for the newer key goes out now.
     if (meta.state === "copying") {
       await this.state.storage.setAlarm(now(this.env));
@@ -589,11 +631,12 @@ export class Move {
 
   /** Seal, sign and post records to the pinned key. `false`: not stored (try again later). */
   private async post(meta: MoveMeta, pending: Pending[]): Promise<boolean> {
-    const key = meta.key;
+    const key = await this.pinned();
     if (!key || !meta.writer) {
       return false;
     }
     const pk = fromBase64(key.public_key);
+    const keySha = await sha256hex(pk);
     for (let i = 0; i < pending.length; i += POST_BATCH) {
       const records = [];
       for (const p of pending.slice(i, i + POST_BATCH)) {
@@ -607,7 +650,7 @@ export class Move {
           sent_at_ms: p.sent_at_ms,
         };
         const sealed = await sealRecord(pk, key.key_id, fields, new TextEncoder().encode(JSON.stringify(p.body)));
-        const signed = await signRecord(this.env, fields, key.key_id, sealed);
+        const signed = await signRecord(this.env, fields, key.key_id, meta.reset ?? 0, sealed);
         if (!signed) {
           return false;
         }
@@ -625,10 +668,13 @@ export class Move {
           attachments: p.attachments,
         });
       }
-      const r = await dsPost(this.env, "/v1/relay/records", { group_id: meta.group_id, records }, meta.writer);
+      const r = await dsPost(this.env, "/v1/relay/records", { group_id: meta.group_id, key_sha256: keySha, records }, meta.writer);
       if (r.status === 401) {
-        // The DS forgot this writer: Undo, or the move is gone. Stop here for good.
-        await this.stop(meta);
+        // The DS forgot this writer: Undo, or the move is gone. Stop here for good, unless a
+        // new run began meanwhile (its writer is another).
+        if (await this.current(meta)) {
+          await this.stop(meta);
+        }
         return false;
       }
       if (r.status !== 200) {
@@ -955,7 +1001,7 @@ export class Move {
     const t = now(this.env);
     meta.state = "finished";
     meta.writer = null;
-    meta.key = null;
+    await this.state.storage.delete(KEY_KEY);
     meta.invite_url = null;
     meta.finished_at = t;
     await this.save(meta);

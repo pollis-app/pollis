@@ -49,6 +49,11 @@ pub struct UpsertIngestKeystateBody {
     pub epoch: i64,
     /// base64: the newest entry's public key ([`INGEST_PUBLIC_KEY_LEN`] bytes).
     pub public_key: String,
+    /// base64: the newest entry's Ed25519 public key (32 bytes). Required to mint or rotate:
+    /// the DS registers both halves per entry, and the relay takes a rotation only when it
+    /// matches what the DS registered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signing_public: Option<String>,
     pub device_id: String,
     /// When signed it must equal the authenticated user.
     #[serde(default)]
@@ -83,8 +88,7 @@ pub struct StoredIngestKeystate {
     pub key_version: i64,
     pub generation: i64,
     pub epoch: i64,
-    /// base64: the public key registered with the newest entry. A device whose ring yields a
-    /// different one repairs the ring by rotating it again.
+    /// base64: the public key registered with the newest entry.
     #[serde(default)]
     pub public_key: Option<String>,
 }
@@ -348,6 +352,37 @@ pub struct RelayRegisterWriterBody {
     pub writer_hash: String,
 }
 
+/// The writer is registered. `reset`: the group's Undo counter, which the relay signs into
+/// every record, so a record from before an Undo does not verify after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayWriterRegistered {
+    pub reset: i64,
+}
+
+/// The public halves the DS registered for one entry of the group's ingest ring, by the
+/// member device that minted or rotated it. The relay takes a reported rotation only when it
+/// matches.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RelayIngestKeyBody {
+    pub group_id: String,
+    pub key_id: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayIngestKeyResponse {
+    #[serde(default)]
+    pub key: Option<RelayIngestKey>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayIngestKey {
+    pub key_id: i64,
+    /// base64 ([`INGEST_PUBLIC_KEY_LEN`] bytes).
+    pub public_key: String,
+    /// base64 (32 bytes).
+    pub signing_public: String,
+}
+
 /// Bind the Discord server the admin added the bot to. 409 `server_taken` when that server is
 /// another group's (moving or moved).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -362,6 +397,9 @@ pub struct RelayBindServerBody {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RelayPostRecordsBody {
     pub group_id: String,
+    /// SHA-256 (hex) of the public key the records are sealed to: the DS stores them only when
+    /// it is the group's newest registered key (409 `stale_key` otherwise).
+    pub key_sha256: String,
     pub records: Vec<RelayRecord>,
 }
 

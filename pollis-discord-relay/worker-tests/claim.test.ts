@@ -145,16 +145,16 @@ test("a claim for a moving server proves membership, and says who manages it (#1
 });
 
 /** Pinned in `pollis-api`'s `discord_claim::tests`: the apps verify exactly what the relay signs. */
-export const RECORD_SIG_VECTOR = "ZyPZSSYa0gz5vAZa7C2FUNQZG0VggSOZPn-8astfEmY2TkZV7Q4Z72RwtD3HOXarUN7e_XqbTLTj-gZw61V1BA";
+export const RECORD_SIG_VECTOR = "bfPVmWHAi7_U7pksVy5vOJtqTBVTGYrN9j6iXQr23goVrKl6e7ZWtOy-SiB_XUMViJZCpNcwSG4uP0dSdfTFBg";
 
 test("a record signature: the vector the apps verify", async () => {
   const pkcs8 = new Uint8Array([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20, ...new Uint8Array(32).fill(7)]);
   const key = await crypto.subtle.importKey("pkcs8", pkcs8, { name: "Ed25519" }, false, ["sign"]);
   const f = { group_id: "g1", record_id: "r1", conversation_id: "c1", kind: "message", target_id: null, quiet: true, sent_at_ms: 1700000000000 };
-  const msg = await recordSigMessage(f, 2, new TextEncoder().encode("abc"));
+  const msg = await recordSigMessage(f, 2, 3, new TextEncoder().encode("abc"));
   assert.equal(
     new TextDecoder().decode(msg),
-    ["pollis-ingest-record-sig-v1", "g1", "r1", "c1", "message", "", "1", "1700000000000", "2", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"].join(String.fromCharCode(0)),
+    ["pollis-ingest-record-sig-v1", "g1", "r1", "c1", "message", "", "1", "1700000000000", "2", "3", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"].join(String.fromCharCode(0)),
   );
   const sig = base64url(new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, key, msg)));
   assert.equal(sig, RECORD_SIG_VECTOR);
