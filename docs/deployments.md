@@ -355,7 +355,7 @@ GitHub allows 100 repo secrets; `prd_ci` holds about 45. Check before adding man
 |---|---|---|---|
 | `POLLIS_DS_DISCORD_MOVE_KEY` | `sync-ds-secrets.sh` (DS deploy) | `DS_{DEV,PROD}_POLLIS_DS_DISCORD_MOVE_KEY` | the DS's `POLLIS_DS_DISCORD_MOVE_KEY` |
 | `DISCORD_RELAY_{DEV,PROD}_MOVE_KEY` (the same value) | `discord-relay-deploy.yml` | the same name | the relay's `MOVE_TICKET_KEY` |
-| `DISCORD_RELAY_{DEV,PROD}_CLAIM_KEY` | `discord-relay-deploy.yml` | the same name | the relay's `DISCORD_CLAIM_KEY` |
+| `DISCORD_RELAY_{DEV,PROD}_CLAIM_KEY` | `discord-relay-deploy.yml` | the same name | the relay's `DISCORD_CLAIM_KEY`: signs claims and every imported record (no separate record key) |
 
 Not in `prd_ci`. `POLLIS_DS_DISCORD_CLAIMS` is not a secret: `wrangler.dev.jsonc` sets it to `dev` (the dev DS accepts the dev claim keys); prod leaves it unset, which means prod keys only. Without the move key the DS answers every move ticket with 503, so no move can start. The prod DS's config binds `DS_PROD_POLLIS_DS_DISCORD_MOVE_KEY`, so it must exist in the store before the first prod DS deploy from this change.
 

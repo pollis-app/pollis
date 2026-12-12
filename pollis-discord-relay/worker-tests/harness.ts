@@ -5,6 +5,7 @@
  */
 
 import worker, { DiscordApi, Gateway, Guild, Move } from "../worker/index.ts";
+import { rotationMessage } from "../worker/move.ts";
 import { ticketMac } from "../worker/ticket.ts";
 import { aad, base64 as b64std } from "../worker/seal.ts";
 import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
@@ -454,6 +455,8 @@ export interface FakeRecord {
   kind: string;
   target_id: string | null;
   key_id: number;
+  sig: string;
+  sig_kid: string;
   ciphertext: string;
   quiet: boolean;
   sent_at_ms: number;
@@ -509,12 +512,13 @@ export class FakeDs {
         this.states.set(g, "review");
         return ok();
       }
-      case "/v1/relay/key":
-        return ok({ key: { key_id: this.keyId, public_key: this.publicKey } });
       case "/v1/relay/records": {
         const recs = body.records as FakeRecord[];
         if (recs.some((r) => r.key_id !== this.keyId)) {
           return refuse(409, "stale_key");
+        }
+        if (recs.some((r) => typeof r.sig !== "string" || !r.sig || typeof r.sig_kid !== "string" || !r.sig_kid)) {
+          return refuse(400, "bad_request");
         }
         let stored = 0;
         for (const r of recs) {
@@ -675,9 +679,17 @@ export async function callback(relay: Relay, state: string, params: Record<strin
   return relay.call("GET", `/oauth/callback?${qs}`);
 }
 
+/** A member's key ticket (`<group>.<user>.<exp>.key.<mac>`), as the DS mints it. */
+export async function keyTicket(relay: Relay, group = GROUP, user = "01JMEMBER"): Promise<string> {
+  const exp = relay.clock.t + 60_000;
+  const k = await crypto.subtle.importKey("raw", Uint8Array.from(atob(MOVE_KEY), (c) => c.charCodeAt(0)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(`pollis-move-ticket-v1\0${group}\0${user}\0${exp}\0key`));
+  return `${group}.${user}.${exp}.key.${base64url(new Uint8Array(mac))}`;
+}
+
 /** Begins a move and completes Discord's Add to server for `user` on `guild`. */
 export async function linkMove(relay: Relay, user: string, guild: string, group = GROUP) {
-  const begin = await relay.call("POST", "/v1/moves/begin", { body: { group_id: group, ticket: await ticket(relay, group) } });
+  const begin = await relay.call("POST", "/v1/moves/begin", { body: { group_id: group, ticket: await ticket(relay, group), key: await deviceKey(1) } });
   if (begin.status !== 200) {
     throw new Error(`begin: ${begin.status} ${begin.text}`);
   }
@@ -746,6 +758,26 @@ export async function openRecord(groupId: string, r: FakeRecord): Promise<any> {
   const fields = { group_id: groupId, record_id: r.id, conversation_id: r.conversation_id, kind: r.kind as "message", target_id: r.target_id, quiet: r.quiet, sent_at_ms: r.sent_at_ms };
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce, additionalData: aad(fields) }, key, sealed.slice(33 + 1088 + 12));
   return JSON.parse(new TextDecoder().decode(plain));
+}
+
+/** The ring entries' Ed25519 keys (entry n signs entry n + 1), as a member's device holds them. */
+export const ENTRY_SIGNERS = [] as CryptoKeyPair[];
+for (let i = 0; i < 4; i++) {
+  ENTRY_SIGNERS.push((await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair);
+}
+
+/** What a member's device gives the relay for entry `id`: the test ingest key, and its signer. */
+export async function deviceKey(id: number, publicKey?: string) {
+  const signing = new Uint8Array(await crypto.subtle.exportKey("raw", ENTRY_SIGNERS[id - 1].publicKey));
+  return { key_id: id, public_key: publicKey ?? TEST_PUBLIC_KEY_HOLDER.value, signing_public: b64std(signing) };
+}
+
+/** A rotation report for entry `id`, signed by entry `id - 1` (or by `signer`). */
+export async function rotation(relay: Relay, id: number, opts: { signer?: CryptoKey; publicKey?: string; ticket?: string } = {}) {
+  const key = await deviceKey(id, opts.publicKey);
+  const msg = rotationMessage(GROUP, key);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, opts.signer ?? ENTRY_SIGNERS[id - 2].privateKey, msg));
+  return relay.call("POST", "/v1/moves/key", { body: { group_id: GROUP, ticket: opts.ticket ?? (await keyTicket(relay)), ...key, sig: base64url(sig) } });
 }
 
 /** The test ingest key, base64, computed once. */

@@ -19,6 +19,7 @@
  *   POST /__test/drain { group }                      run the backfill until it waits or is done
  *   POST /__test/cdn { path, bytes_b64 }              what Discord's CDN serves at a path
  *   POST /__test/posts                                what the bot posted, pinned and locked
+ *   POST /__test/auto                                 from now on, run due alarms as Cloudflare would
  * Never deployed: it lives under worker-tests/ and binds 127.0.0.1 only.
  */
 
@@ -47,6 +48,8 @@ const relay = makeRelay(
     FILE_FETCH: files,
     DISCORD_CLAIM_KEY: claimKey,
     DISCORD_CLAIM_KID: "test-1",
+    // The test servers too, for the device peer's seam (`discord_move::dev_seed`).
+    TEST_SIGNIN: "1",
     CLOCK: () => Date.now(),
     SLEEP: (ms: number) => new Promise((r) => setTimeout(r, ms)),
   },
@@ -123,6 +126,10 @@ const server = createServer(async (req, res) => {
         send(res, 200, "application/json", JSON.stringify({ meta: storage.data.get("meta") ?? null }));
         return;
       }
+      case "/__test/auto":
+        setInterval(() => void Promise.all([relay.moves.runDueAlarms(Date.now()), relay.guilds.runDueAlarms(Date.now())]).catch(() => undefined), 100).unref();
+        send(res, 200, "application/json", "{}");
+        return;
       case "/__test/posts":
         send(res, 200, "application/json", JSON.stringify({ posts: relay.mock.posts, pins: relay.mock.pins, locks: relay.mock.locks }));
         return;

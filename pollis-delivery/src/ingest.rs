@@ -88,8 +88,12 @@ fn not_configured() -> Response {
 // --- Tickets -------------------------------------------------------------------------------
 
 fn ticket_mac(key: &[u8; 32], group_id: &str, user_id: &str, exp: i64) -> String {
+    ticket_mac_over(key, &format!("{TICKET_DOMAIN}\0{group_id}\0{user_id}\0{exp}"))
+}
+
+fn ticket_mac_over(key: &[u8; 32], message: &str) -> String {
     let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(key).expect("HMAC takes any key length");
-    mac.update(format!("{TICKET_DOMAIN}\0{group_id}\0{user_id}\0{exp}").as_bytes());
+    mac.update(message.as_bytes());
     use base64::Engine as _;
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
 }
@@ -99,7 +103,15 @@ pub fn mint_ticket(key: &[u8; 32], group_id: &str, user_id: &str, exp: i64) -> S
     format!("{group_id}.{user_id}.{exp}.{}", ticket_mac(key, group_id, user_id, exp))
 }
 
-/// The user a ticket names, when its MAC verifies, it is for `group_id` and it has not expired.
+/// A `key` ticket (#1180): any member may report an ingest key rotation to the relay with one.
+/// `<group>.<user>.<exp>.key.<mac>`, the MAC also covering `key`, so it is never an admin's.
+pub fn mint_key_ticket(key: &[u8; 32], group_id: &str, user_id: &str, exp: i64) -> String {
+    let mac = ticket_mac_over(key, &format!("{TICKET_DOMAIN}\0{group_id}\0{user_id}\0{exp}\0key"));
+    format!("{group_id}.{user_id}.{exp}.key.{mac}")
+}
+
+/// The user an admin ticket names, when its MAC verifies, it is for `group_id` and it has not
+/// expired. A `key` ticket is never an admin's.
 pub fn check_ticket(key: &[u8; 32], ticket: &str, group_id: &str, now: i64) -> Option<String> {
     let mut parts = ticket.split('.');
     let (g, u, exp, mac) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
@@ -250,7 +262,7 @@ pub async fn read_keystate(State(state): State<AppState>, req: RawRequest) -> Re
     }
     let mut rows = conn
         .query(
-            "SELECT wrapped_keyring, nonce, key_version, generation, epoch FROM ingest_keystate WHERE group_id = ?1",
+            "SELECT wrapped_keyring, nonce, key_version, generation, epoch, public_key FROM ingest_keystate WHERE group_id = ?1",
             libsql::params![parsed.group_id.clone()],
         )
         .await?;
@@ -261,6 +273,7 @@ pub async fn read_keystate(State(state): State<AppState>, req: RawRequest) -> Re
             key_version: row.get(2)?,
             generation: row.get(3)?,
             epoch: row.get(4)?,
+            public_key: Some(b64(&row.get::<Vec<u8>>(5)?)),
         }),
         None => None,
     };
@@ -292,13 +305,22 @@ pub async fn ticket(State(state): State<AppState>, req: RawRequest) -> Result<Re
         return Ok(AuthRejection::Forbidden.into_response());
     };
     let conn = state.db.conn().await?;
-    if !crate::groups::is_admin(&conn, &parsed.group_id, &actor).await? {
+    let purpose = parsed.purpose.unwrap_or(TicketPurpose::Admin);
+    let allowed = match purpose {
+        TicketPurpose::Admin => crate::groups::is_admin(&conn, &parsed.group_id, &actor).await?,
+        TicketPurpose::Key => crate::groups::is_member(&conn, &parsed.group_id, &actor).await?,
+    };
+    if !allowed {
         return Ok(AuthRejection::Forbidden.into_response());
     }
     let Some(key) = state.discord_move.ticket_key.as_ref() else {
         return Ok(not_configured());
     };
-    let ticket = mint_ticket(key, &parsed.group_id, &actor, now_ms() + TICKET_TTL_MS);
+    let exp = now_ms() + TICKET_TTL_MS;
+    let ticket = match purpose {
+        TicketPurpose::Admin => mint_ticket(key, &parsed.group_id, &actor, exp),
+        TicketPurpose::Key => mint_key_ticket(key, &parsed.group_id, &actor, exp),
+    };
     Ok(ok_response::<MoveTicketBody>(MoveTicketResponse::Ok { ticket }))
 }
 
@@ -522,7 +544,7 @@ pub async fn read_records(
     let head = ingest_head(conn, group_id).await?.unwrap_or(IngestHead { seq: 0, reset: 0 });
     let mut rows = conn
         .query(
-            "SELECT id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms \
+            "SELECT id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid \
              FROM ingest_record WHERE group_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3",
             libsql::params![group_id.to_string(), after_seq, i64::from(limit)],
         )
@@ -540,6 +562,8 @@ pub async fn read_records(
             ciphertext: b64(&row.get::<Vec<u8>>(6)?),
             quiet: row.get::<i64>(7)? != 0,
             sent_at_ms: row.get(8)?,
+            sig: row.get(9)?,
+            sig_kid: row.get(10)?,
         });
     }
     Ok(IngestFetchResponse { reset: head.reset, records, head: head.seq })
@@ -733,17 +757,6 @@ pub async fn relay_bind(State(state): State<AppState>, req: RawRequest) -> Resul
     Ok(ok_response::<RelayBindServerBody>(pollis_api::StatusOk::Ok))
 }
 
-pub async fn relay_key(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
-    let (parsed, conn, _) = match relay_gate::<RelayIngestKeyBody>(&state, &req, |b| &b.group_id).await? {
-        Ok(v) => v,
-        Err(resp) => return Ok(resp),
-    };
-    let key = newest_key(&conn, &parsed.group_id)
-        .await?
-        .map(|(key_id, public_key)| RelayIngestKey { key_id, public_key: b64(&public_key) });
-    Ok(ok_response::<RelayIngestKeyBody>(RelayIngestKeyResponse { key }))
-}
-
 /// Why records were refused.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RecordsOutcome {
@@ -825,6 +838,9 @@ pub async fn apply_records(
         if ct.is_empty() || ct.len() > MAX_RECORD_BYTES {
             return Ok(RecordsOutcome::Invalid("ciphertext size"));
         }
+        if r.sig.is_empty() || r.sig.len() > 128 || r.sig_kid.is_empty() || r.sig_kid.len() > 32 {
+            return Ok(RecordsOutcome::Invalid("a record carries the relay's signature"));
+        }
         if r.attachments.len() > 10 || r.attachments.iter().any(|h| !pollis_api::messages::is_shared_object_id(h)) {
             return Ok(RecordsOutcome::Invalid("attachments must be at most 10 shared object ids"));
         }
@@ -864,20 +880,30 @@ pub async fn apply_records(
             continue;
         }
         let target = r.target_id.clone();
+        // A deleted message stays deleted: a late copy of it (backfill after a live delete) is
+        // dropped, as an edit after the delete is.
+        let tombstoned = |of: String| {
+            let tx = &tx;
+            let group = body.group_id.clone();
+            async move {
+                let mut rows = tx
+                    .query(
+                        "SELECT 1 FROM ingest_record WHERE group_id = ?1 AND target_id = ?2 AND kind = 'delete'",
+                        libsql::params![group, of],
+                    )
+                    .await?;
+                anyhow::Ok(rows.next().await?.is_some())
+            }
+        };
         match r.kind {
-            IngestKind::Message => {}
+            IngestKind::Message => {
+                if tombstoned(r.id.clone()).await? {
+                    continue;
+                }
+            }
             IngestKind::Edit => {
                 // A deleted target takes no edit.
-                let tombstoned = {
-                    let mut rows = tx
-                        .query(
-                            "SELECT 1 FROM ingest_record WHERE group_id = ?1 AND target_id = ?2 AND kind = 'delete'",
-                            libsql::params![body.group_id.clone(), target.clone()],
-                        )
-                        .await?;
-                    rows.next().await?.is_some()
-                };
-                if tombstoned {
+                if tombstoned(target.clone().unwrap_or_default()).await? {
                     continue;
                 }
                 released.extend(drop_records(&tx, &body.group_id, "target_id = ?2 AND kind = 'edit'", target.clone()).await?);
@@ -890,8 +916,8 @@ pub async fn apply_records(
         seq += 1;
         tx.execute(
             "INSERT INTO ingest_record \
-                 (id, group_id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                 (id, group_id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             libsql::params![
                 r.id.clone(),
                 body.group_id.clone(),
@@ -903,6 +929,8 @@ pub async fn apply_records(
                 ct,
                 i64::from(r.quiet),
                 r.sent_at_ms,
+                r.sig.clone(),
+                r.sig_kid.clone(),
             ],
         )
         .await?;

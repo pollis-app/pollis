@@ -41,6 +41,38 @@ pub(crate) async fn with_db<T>(state: &Arc<AppState>, f: impl FnOnce(&rusqlite::
     f(db.conn())
 }
 
+/// Whether this server can move a group from Discord: Pollis's own DS (prod or dev), or a
+/// local one in development. A self-hosted server has no relay of its own and the Pollis relay
+/// writes only through Pollis's DS, so moves and claims answer `DiscordMoveNotAllowed` there.
+pub(crate) fn moves_supported(state: &Arc<AppState>) -> bool {
+    if std::env::var(RELAY_URL_ENV).is_ok_and(|v| !v.trim().is_empty()) {
+        return true;
+    }
+    supported_ds(state.config.pollis_delivery_url.as_deref())
+}
+
+/// `ds`: the DS this build talks to (none: the built-in default, Pollis's own).
+fn supported_ds(ds: Option<&str>) -> bool {
+    let Some(ds) = ds else {
+        return true;
+    };
+    match reqwest::Url::parse(ds.trim()).ok().and_then(|u| u.host_str().map(|h| h.trim_end_matches('.').to_ascii_lowercase())) {
+        Some(host) => matches!(host.as_str(), "api.pollis.com" | "api-dev.pollis.com" | "localhost" | "127.0.0.1"),
+        None => false,
+    }
+}
+
+pub(crate) fn require_supported(state: &Arc<AppState>) -> Result<()> {
+    if moves_supported(state) {
+        Ok(())
+    } else {
+        Err(Error::UserDetail(
+            UserError::DiscordMoveNotAllowed,
+            "moving from Discord works only with Pollis's own servers, not a self-hosted one".into(),
+        ))
+    }
+}
+
 /// The relay this DS's environment uses.
 pub(crate) fn relay_base(state: &Arc<AppState>) -> String {
     if let Ok(url) = std::env::var(RELAY_URL_ENV) {
@@ -100,7 +132,21 @@ fn relay_error(code: &str, status: u16) -> Error {
 
 /// A ticket for the relay: this user is an admin of `group_id`, for a few minutes.
 async fn ticket(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<String> {
-    let body = pollis_api::ingest::MoveTicketBody { group_id: group_id.to_string(), actor_id: Some(user_id.to_string()) };
+    ticket_for(state, group_id, user_id, pollis_api::ingest::TicketPurpose::Admin).await
+}
+
+/// A ticket for `purpose` (`Key`: any member, to report a rotation).
+pub(crate) async fn ticket_for(
+    state: &Arc<AppState>,
+    group_id: &str,
+    user_id: &str,
+    purpose: pollis_api::ingest::TicketPurpose,
+) -> Result<String> {
+    let body = pollis_api::ingest::MoveTicketBody {
+        group_id: group_id.to_string(),
+        actor_id: Some(user_id.to_string()),
+        purpose: (purpose != pollis_api::ingest::TicketPurpose::Admin).then_some(purpose),
+    };
     let pollis_api::ingest::MoveTicketResponse::Ok { ticket } = crate::commands::mls::ds_post_json(state, &body)
         .await
         .map_err(|e| match ds_status(&e) {
@@ -249,7 +295,7 @@ impl MoveStatus {
 /// health check), the others through the on-device file import.
 pub async fn move_sources(state: &Arc<AppState>) -> Vec<MoveSource> {
     let mut out = Vec::new();
-    if relay_available(state).await {
+    if moves_supported(state) && relay_available(state).await {
         out.push(MoveSource { id: "discord".into(), kind: "live".into() });
     }
     for id in ["slack", "telegram", "matrix"] {
@@ -274,6 +320,7 @@ pub async fn relay_available(state: &Arc<AppState>) -> bool {
 /// Start (or restart, while still linking) the group's move: the ingest key ring, then the
 /// relay's Add to server URL.
 pub async fn discord_move_begin(state: &Arc<AppState>, group_id: String) -> Result<MoveBegin> {
+    require_supported(state)?;
     let user_id = crate::commands::mls::current_user_id(state).await?;
     admin_group(state, &user_id, &group_id).await?;
     if let Some(m) = read_move(state, &group_id, &user_id).await? {
@@ -282,16 +329,24 @@ pub async fn discord_move_begin(state: &Arc<AppState>, group_id: String) -> Resu
         }
     }
     keys::ring_caught_up(state, &group_id, &user_id).await?;
-    if keys::ensure_ring(state, &group_id, &user_id, true).await?.is_none() {
+    let Some(ring) = keys::ensure_ring(state, &group_id, &user_id, true).await? else {
         // The group's MLS state is not on this device yet.
         return Err(Error::User(UserError::DiscordMoveFailed));
-    }
+    };
+    // The relay learns the key from this device, never from the DS: it pins it with the
+    // Discord step this admin's browser is about to complete.
+    let key = ring.relay_key(ring.version()).ok_or(Error::User(UserError::DiscordMoveFailed))?;
     let ticket = ticket(state, &group_id, &user_id).await?;
-    let resp = relay_post(state, "/v1/moves/begin", serde_json::json!({ "group_id": group_id, "ticket": ticket })).await?;
+    let resp = relay_post(state, "/v1/moves/begin", serde_json::json!({ "group_id": group_id, "ticket": ticket, "key": key })).await?;
     let authorize_url = resp
         .get("authorize_url")
         .and_then(|v| v.as_str())
-        .filter(|u| u.starts_with("https://discord.com/oauth2/authorize?") || cfg!(feature = "test-harness"))
+        .filter(|u| {
+            u.starts_with("https://discord.com/oauth2/authorize?")
+                // The dev relay's Add Test Server page, never against the prod DS.
+                || (!state.config.ds_is_prod() && u.starts_with("https://discord-relay-dev.pollis.com/test-signin/add?"))
+                || cfg!(feature = "test-harness")
+        })
         .ok_or(Error::User(UserError::DiscordMoveFailed))?
         .to_string();
     Ok(MoveBegin { authorize_url })
@@ -443,6 +498,15 @@ fn build_preview(export: &pollis_import::model::Export, g: &GroupWithChannels, d
 /// Create the chosen channels, make the group's Discord invite, give the relay the channel
 /// map and start the copy.
 pub async fn discord_move_configure(state: &Arc<AppState>, group_id: String, mapping: Vec<MappingEntry>) -> Result<MoveStatus> {
+    Ok(configure_inner(state, group_id, mapping).await?.0)
+}
+
+/// [`discord_move_configure`], also answering the token of the group's Discord invite.
+pub(crate) async fn configure_inner(
+    state: &Arc<AppState>,
+    group_id: String,
+    mapping: Vec<MappingEntry>,
+) -> Result<(MoveStatus, String)> {
     let user_id = crate::commands::mls::current_user_id(state).await?;
     let g = admin_group(state, &user_id, &group_id).await?;
     match read_move(state, &group_id, &user_id).await? {
@@ -536,7 +600,7 @@ pub async fn discord_move_configure(state: &Arc<AppState>, group_id: String, map
         }),
     )
     .await?;
-    discord_move_status(state, group_id).await
+    Ok((discord_move_status(state, group_id).await?, link.token))
 }
 
 async fn simple_action(state: &Arc<AppState>, group_id: &str, path: &str, extra: serde_json::Value) -> Result<String> {
@@ -570,11 +634,23 @@ pub async fn discord_move_undo(state: &Arc<AppState>, group_id: String) -> Resul
     match read_move(state, &group_id, &user_id).await? {
         Some(m) if m.state == MoveState::Finished => return Err(Error::User(UserError::DiscordMoveInProgress)),
         Some(_) => {
-            // The relay stops first, so nothing lands after the DS forgets the move.
-            let ticket = ticket(state, &group_id, &user_id).await?;
-            if let Err(e) = relay_post(state, "/v1/moves/undo", serde_json::json!({ "group_id": group_id, "ticket": ticket })).await {
-                // The DS undo still revokes the writer; the relay forgets on its own.
-                crate::diag!("[discord_move] relay undo for {group_id}: {e}");
+            // The relay stops first, so nothing lands after the DS forgets the move. Asked up
+            // to three times; if it still cannot be reached, the DS undo below revokes its
+            // writer, and the relay stops itself (and the bot leaves) at its next write.
+            let mut last = None;
+            for attempt in 0..3u64 {
+                let ticket = ticket(state, &group_id, &user_id).await?;
+                match relay_post(state, "/v1/moves/undo", serde_json::json!({ "group_id": group_id, "ticket": ticket })).await {
+                    Ok(_) | Err(Error::User(UserError::DiscordMoveNotStarted)) => {
+                        last = None;
+                        break;
+                    }
+                    Err(e) => last = Some(e),
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(500 * (attempt + 1))).await;
+            }
+            if let Some(e) = last {
+                crate::diag!("[discord_move] relay undo for {group_id} did not answer; its writer is revoked next: {e}");
             }
         }
         None => {}
@@ -616,5 +692,21 @@ mod tests {
         assert!(matches!(relay_error("server_taken", 409), Error::User(UserError::DiscordMoveServerTaken)));
         assert!(matches!(relay_error("remind_too_soon", 429), Error::User(UserError::DiscordMoveRemindTooSoon)));
         assert!(matches!(relay_error("", 502), Error::User(UserError::DiscordRelayUnreachable)));
+    }
+}
+
+#[cfg(test)]
+mod supported_tests {
+    use super::*;
+
+    #[test]
+    fn only_pollis_s_own_servers_move_from_discord() {
+        assert!(supported_ds(None));
+        assert!(supported_ds(Some("https://api.pollis.com")));
+        assert!(supported_ds(Some("https://api-dev.pollis.com/")));
+        assert!(supported_ds(Some("http://127.0.0.1:8787")));
+        assert!(!supported_ds(Some("https://pollis.example.org")));
+        assert!(!supported_ds(Some("https://api.pollis.com.example.org")));
+        assert!(!supported_ds(Some("not a url")));
     }
 }

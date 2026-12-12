@@ -242,3 +242,28 @@ export async function testClaim(url: URL, env: Env): Promise<Response> {
   }
   return back(ret, { attestation });
 }
+
+/** What the relay's signature on an imported record covers first (pinned in `pollis-api`). */
+export const RECORD_SIG_DOMAIN = "pollis-ingest-record-sig-v1";
+
+type SigFields = { group_id: string; record_id: string; conversation_id: string; kind: string; target_id: string | null; quiet: boolean; sent_at_ms: number };
+
+/**
+ * Sign one imported record with the claim key, under its own domain (#1180): every field the
+ * DS stores in clear and the ciphertext's SHA-256. Pinned by `pollis-api`'s `record_sig_message`.
+ */
+export async function signRecord(env: Env, f: SigFields, keyId: number, ciphertext: Uint8Array): Promise<{ sig: string; kid: string } | null> {
+  const key = await claimKey(env);
+  const kid = env.DISCORD_CLAIM_KID ?? "";
+  if (!key || !kid) {
+    return null;
+  }
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, key, await recordSigMessage(f, keyId, ciphertext)));
+  return { sig: base64url(sig), kid };
+}
+
+export async function recordSigMessage(f: SigFields, keyId: number, ciphertext: Uint8Array): Promise<Uint8Array> {
+  const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", ciphertext))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const parts = [RECORD_SIG_DOMAIN, f.group_id, f.record_id, f.conversation_id, f.kind, f.target_id ?? "", f.quiet ? "1" : "0", String(f.sent_at_ms), String(keyId), digest];
+  return new TextEncoder().encode(parts.join("\0"));
+}

@@ -49,6 +49,7 @@ const MOVE_OPS: Record<string, string> = {
   "/v1/moves/remind": "remind",
   "/v1/moves/undo": "undo",
   "/v1/moves/finish": "finish",
+  "/v1/moves/key": "key",
 };
 
 async function route(request: Request, env: Env): Promise<Response> {

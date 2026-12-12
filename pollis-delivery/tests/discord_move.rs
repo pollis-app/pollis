@@ -108,6 +108,7 @@ fn record(id: &str, kind: &str, target: Option<&str>, key_id: i64) -> serde_json
     serde_json::json!({
         "id": id, "conversation_id": "ch-1", "kind": kind, "target_id": target, "key_id": key_id,
         "ciphertext": b64(id.as_bytes()), "quiet": true, "sent_at_ms": 1_600_000_000_000i64,
+        "sig": "c2ln", "sig_kid": "test-1",
     })
 }
 
@@ -153,11 +154,13 @@ async fn the_writer_needs_an_admins_ticket_and_its_own_secret() {
         assert!(s == StatusCode::UNAUTHORIZED || s == StatusCode::FORBIDDEN, "{why}: {s}");
     }
     copying(&w).await;
-    let (s, _) = post(&w, "/v1/relay/key", Some(WRITER2), serde_json::json!({"group_id": G1})).await;
+    let (s, _) = post(&w, "/v1/relay/progress", Some(WRITER2), serde_json::json!({"group_id": G1})).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED, "another secret is not the writer");
-    let (s, b) = post(&w, "/v1/relay/key", Some(WRITER), serde_json::json!({"group_id": G1})).await;
+    let (s, _) = post(&w, "/v1/relay/progress", Some(WRITER), serde_json::json!({"group_id": G1})).await;
     assert_eq!(s, StatusCode::OK);
-    assert_eq!(b["key"]["key_id"], 1);
+    // The relay learns keys from members' devices only: the DS has no key to hand it.
+    let (s, _) = post(&w, "/v1/relay/key", Some(WRITER), serde_json::json!({"group_id": G1})).await;
+    assert_ne!(s, StatusCode::OK);
     // Once a server is bound no ticket replaces the writer.
     let ticket = mint_ticket(&KEY, G1, ADMIN, now + 60_000);
     let (s, b) = post(&w, "/v1/relay/writer", None, serde_json::json!({"group_id": G1, "ticket": ticket, "writer_hash": sha_hex(WRITER2)})).await;
@@ -221,6 +224,16 @@ async fn records_are_sealed_to_the_newest_key_and_edits_and_deletes_replace_what
     // An edit after the delete is dropped.
     post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("e3", "edit", Some("m2"), 2)]})).await;
     assert!(records(&w, MEMBER).await.records.iter().all(|r| r.id != "e3"));
+    // A late copy of a deleted message (a backfill page read before the delete landed) stays
+    // deleted.
+    let (_, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m2", "message", None, 2)]})).await;
+    assert_eq!(b["stored"], 0, "{b}");
+    assert!(records(&w, MEMBER).await.records.iter().all(|r| r.id != "m2"));
+    // A record without the relay's signature is refused.
+    let mut unsigned = record("m8", "message", None, 2);
+    unsigned["sig"] = "".into();
+    let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [unsigned]})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
     // A record for another group's channel is refused.
     let mut foreign = record("m9", "message", None, 2);
     foreign["conversation_id"] = "ch-9".into();
@@ -246,7 +259,7 @@ async fn undo_removes_every_record_frees_the_server_and_moves_the_reset_counter(
     let (_, b) = post(&w, "/v1/read/discord-move", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
     assert!(b["status"].is_null());
     // The writer is gone with the move.
-    let (s, _) = post(&w, "/v1/relay/key", Some(WRITER), serde_json::json!({"group_id": G1})).await;
+    let (s, _) = post(&w, "/v1/relay/progress", Some(WRITER), serde_json::json!({"group_id": G1})).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
 }
 
@@ -344,6 +357,14 @@ async fn any_member_reads_the_status_and_only_admins_get_a_ticket() {
     let (s, b) = post(&w, "/v1/ingest/ticket", None, serde_json::json!({"group_id": G1, "actor_id": ADMIN})).await;
     assert_eq!(s, StatusCode::OK);
     assert!(b["ticket"].as_str().unwrap().starts_with("grp-1.admin-1."));
+    // A member gets a key ticket (to report a rotation), which is never an admin's.
+    let (s, b) = post(&w, "/v1/ingest/ticket", None, serde_json::json!({"group_id": G1, "actor_id": MEMBER, "purpose": "key"})).await;
+    assert_eq!(s, StatusCode::OK);
+    let key_ticket = b["ticket"].as_str().unwrap().to_string();
+    assert!(key_ticket.contains(".key."));
+    assert_eq!(pollis_delivery::ingest::check_ticket(&KEY, &key_ticket, G1, chrono::Utc::now().timestamp_millis()), None);
+    let (s, _) = post(&w, "/v1/relay/writer", None, serde_json::json!({"group_id": G1, "ticket": key_ticket, "writer_hash": sha_hex(WRITER2)})).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
 }
 
 fn wrangler_vars(env: &str) -> serde_json::Map<String, serde_json::Value> {
