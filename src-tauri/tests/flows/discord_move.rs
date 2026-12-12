@@ -482,6 +482,80 @@ async fn a_rotation_owed_before_the_ring_was_read_is_done_later_and_reaches_the_
     assert!(rows.iter().any(|m| m["content"] == "after the rotation"));
 }
 
+/// The relay seals to a key that is not the ring's (a member rotated wrongly): the first record
+/// that does not open makes the device rotate again, and the relay takes the rotation.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_key_the_ring_does_not_hold_is_repaired_by_a_rotation_the_relay_accepts() {
+    use pollis_core::commands::discord_move::keys;
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let mut alice = TestClient::new().await;
+    alice.sign_up("repair-alice@test.local").await;
+    let group = alice.create_group("Repaired").await;
+    let general = alice.general_channel_id(&group).await;
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![MappingEntry { discord_id: ids.news.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+    assert_eq!(imported(&alice.fetch_channel_messages(&general).await).len(), 3);
+
+    relay.call("/__test/pin_key", json!({ "group": group }));
+    relay.call("/__test/message", json!({ "channel": ids.news, "content": "sealed to the wrong key", "live": true }));
+    let rows = alice.fetch_channel_messages(&general).await;
+    assert!(!rows.iter().any(|m| m["content"] == "sealed to the wrong key"));
+    assert_eq!(keys::test_ingest_key_version(&alice.state, &group).await.unwrap(), Some(2), "the device rotated");
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert_eq!(state["meta"]["key"]["key_id"], 2, "the relay took the rotation: {state}");
+    relay.call("/__test/message", json!({ "channel": ids.news, "content": "after the repair", "live": true }));
+    let rows = alice.fetch_channel_messages(&general).await;
+    assert!(rows.iter().any(|m| m["content"] == "after the repair"));
+}
+
+/// The relay's undo is asked again when it fails; when it never answers, the DS undo still
+/// revokes its writer and the relay stops at its next write.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn undo_retries_the_relay_and_when_it_never_answers_the_revoked_writer_stops_it() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let mut alice = TestClient::new().await;
+    alice.sign_up("retry-alice@test.local").await;
+    let group = alice.create_group("Retried").await;
+    let general = alice.general_channel_id(&group).await;
+    let mapping = || vec![MappingEntry { discord_id: ids.news.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+
+    // Two failures, then the third try lands: the relay forgets the move at once.
+    link(&alice, &relay, &group, &ids).await;
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping()).await.unwrap();
+    drain(&relay, &group);
+    relay.call("/__test/fail_undo", json!({ "count": 2 }));
+    let status = discord_move::discord_move_undo(&alice.state, group.clone()).await.expect("undo");
+    assert_eq!(status.state, "none");
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert!(state["meta"].is_null(), "the retried undo reached the relay: {state}");
+    assert_eq!(state["left"].as_array().unwrap().len(), 1);
+
+    // Every try fails: the DS undo still runs, and the relay stops at its next write.
+    link(&alice, &relay, &group, &ids).await;
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping()).await.unwrap();
+    drain(&relay, &group);
+    relay.call("/__test/fail_undo", json!({ "count": 3 }));
+    let status = discord_move::discord_move_undo(&alice.state, group.clone()).await.expect("undo");
+    assert_eq!(status.state, "none", "the DS undo ran");
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert!(!state["meta"].is_null(), "the relay never heard the undo");
+    relay.call("/__test/message", json!({ "channel": ids.news, "content": "after undo", "live": true }));
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert!(state["meta"].is_null(), "the revoked writer stopped the relay: {state}");
+    assert_eq!(state["left"].as_array().unwrap().len(), 2, "the bot left again");
+    assert!(imported(&alice.fetch_channel_messages(&general).await).is_empty());
+}
+
 /// The device test peer's seam (`discord_move_peer`): a moved group seeded without the relay,
 /// joined through its Discord invite with a claim for the seeded test server.
 #[tokio::test(flavor = "multi_thread")]
