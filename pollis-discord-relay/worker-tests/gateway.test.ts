@@ -1,6 +1,6 @@
 /*
  * Gateway: the pure protocol (frame in -> actions out), and the Gateway object driving a fake
- * socket end to end into an installation's event buffer.
+ * socket end to end into a moving group's records.
  *
  *   node --test worker-tests/*.test.ts
  */
@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 
 import { gatewayStep, initialState, INTENTS, type GatewayState } from "../worker/gateway-protocol.ts";
 import type { SocketLike } from "../worker/env.ts";
-import { BOT_TOKEN, CH, G1, U_OWNER, configure, createInstallation, linkGuild, makeRelay } from "./harness.ts";
+import { BOT_TOKEN, CH, G1, GROUP, U_OWNER, U_PLAIN, configureMove, drain, linkMove, makeRelay } from "./harness.ts";
 
 const ctx = { token: "tok", random: () => 0.5 };
 
@@ -105,10 +105,11 @@ test("close codes: 4004/4013/4014 stop and report; 4009 re-identifies; others re
   assert.deepEqual(run(ready, { type: "closed", code: 1006 }).actions, [{ type: "reconnect", resume: true, delay_ms: 1000 }]);
 });
 
-test("dispatch filtering: edits with content, deletes, bulk deletes, removals; never creates", () => {
+test("dispatch filtering: new messages, edits with content, deletes, bulk deletes, removals", () => {
   const s = run(initialState(), { type: "connect", resume: false }, hello).state;
   const d = (t: string, data: unknown) => run(s, { type: "frame", frame: { op: 0, t, s: 2, d: data } }).actions;
-  assert.deepEqual(d("MESSAGE_CREATE", { id: "1", channel_id: "2", guild_id: "3", content: "hello" }), []);
+  assert.equal(d("MESSAGE_CREATE", { id: "1", channel_id: "2", guild_id: "3", content: "hello" })[0].event.kind, "create");
+  assert.deepEqual(d("MESSAGE_CREATE", { id: "1", channel_id: "2", content: "a DM" }), []);
   assert.deepEqual(d("MESSAGE_UPDATE", { id: "1", channel_id: "2", guild_id: "3", embeds: [] }), []);
   assert.deepEqual(d("MESSAGE_UPDATE", { id: "1", channel_id: "2", content: "dm, no guild" }), []);
   assert.deepEqual(d("MESSAGE_UPDATE", { id: "1", channel_id: "2", guild_id: "3", content: "new", edited_timestamp: "2026-12-01T00:00:00.000Z" }), [
@@ -163,7 +164,7 @@ class FakeSocket implements SocketLike {
   }
 }
 
-test("Gateway object: connects on its alarm, identifies, and routes an edit to the linked installation", async () => {
+test("Gateway object: connects on its alarm, identifies, and forwards a moving group's new messages, edits and deletes", async () => {
   const relay = makeRelay();
   const sockets: FakeSocket[] = [];
   relay.env.GATEWAY_CONNECT = async (url) => {
@@ -171,9 +172,10 @@ test("Gateway object: connects on its alarm, identifies, and routes an edit to t
     sockets.push(s);
     return s;
   };
-  const inst = await createInstallation(relay);
-  const link = await linkGuild(relay, inst, U_OWNER, G1);
-  await configure(relay, inst, link, [{ discord_channel_id: CH.GENERAL, pollis_channel_id: "p" }]);
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.QUIET, pollis_channel_id: "p" }]);
+  await drain(relay);
+  const backfilled = relay.ds.records.length;
   // Configuring started the Gateway: its alarm is due now.
   const storage = relay.gateways.storage("singleton");
   assert.ok(storage.alarm !== null && storage.alarm <= relay.clock.t);
@@ -194,22 +196,20 @@ test("Gateway object: connects on its alarm, identifies, and routes an edit to t
   await frame({ op: 0, t: "READY", s: 1, d: { session_id: "sess", resume_gateway_url: "wss://resume.discord.test" } });
   assert.deepEqual(storage.data.get("session"), { session_id: "sess", resume_url: "wss://resume.discord.test", seq: 1 });
 
-  const id = relay.mock.messages.get(CH.GENERAL)![3].id as string;
-  await frame({ op: 0, t: "MESSAGE_CREATE", s: 2, d: { id: "999999999999999999", channel_id: CH.GENERAL, guild_id: G1, content: "never stored" } });
-  await frame({ op: 0, t: "MESSAGE_UPDATE", s: 3, d: { id, channel_id: CH.GENERAL, guild_id: G1, content: "fixed typo", edited_timestamp: "2026-12-02T00:00:00.000Z" } });
-  await frame({ op: 0, t: "MESSAGE_DELETE", s: 4, d: { id, channel_id: CH.NEWS, guild_id: G1 } });
+  const id = relay.mock.messages.get(CH.QUIET)![0].id as string;
+  const fresh = { id: "999999999999999999", channel_id: CH.QUIET, guild_id: G1, type: 0, content: "hello", timestamp: new Date(relay.clock.t).toISOString(), author: { id: U_PLAIN, username: "x" }, attachments: [] };
+  await frame({ op: 0, t: "MESSAGE_CREATE", s: 2, d: fresh });
+  await frame({ op: 0, t: "MESSAGE_CREATE", s: 3, d: { ...fresh, id: "999999999999999998", channel_id: CH.GENERAL } });
+  await frame({ op: 0, t: "MESSAGE_UPDATE", s: 4, d: { id, channel_id: CH.QUIET, guild_id: G1, content: "fixed typo", edited_timestamp: "2026-12-02T00:00:00.000Z" } });
+  await frame({ op: 0, t: "MESSAGE_DELETE", s: 5, d: { id, channel_id: CH.NEWS, guild_id: G1 } });
+  const kinds = relay.ds.records.slice(backfilled).map((r) => [r.kind, r.quiet]);
+  assert.deepEqual(kinds, [["message", false], ["edit", true]], "only the mapped channel; the unmapped delete is dropped");
+  const kept = JSON.stringify([...relay.moves.storage(GROUP).data.values()]);
+  assert.ok(!kept.includes("hello") && !kept.includes("fixed typo"), "no content kept");
 
-  const r = await relay.call("POST", "/v1/pull", { secret: inst.secret, body: { max: 1 } });
-  assert.deepEqual(r.json.events, [
-    { seq: 1, kind: "edit", channel_id: CH.GENERAL, id, content: "fixed typo", edited_timestamp: Date.UTC(2026, 11, 2), attachments: null },
-  ]);
-  const everything = JSON.stringify([...relay.installations.storage(inst.installation_id).data.values()]);
-  assert.ok(!everything.includes("never stored"));
-
-  // Server removed: the link goes.
-  await frame({ op: 0, t: "GUILD_DELETE", s: 5, d: { id: G1 } });
-  const after = await relay.call("POST", "/v1/pull", { secret: inst.secret, body: {} });
-  assert.deepEqual(after.json.links, []);
+  // Server removed: the binding goes.
+  await frame({ op: 0, t: "GUILD_DELETE", s: 6, d: { id: G1 } });
+  assert.equal(relay.guilds.storage(G1).data.has("binding"), false);
 
   // A dropped socket is resumed with the session on the next connect.
   s.emit("close", { code: 1006 });
@@ -220,7 +220,7 @@ test("Gateway object: connects on its alarm, identifies, and routes an edit to t
   assert.equal(sockets[1].url, "wss://resume.discord.test/?v=10&encoding=json");
   sockets[1].emit("message", { data: JSON.stringify({ op: 10, d: { heartbeat_interval: 41250 } }) });
   await gw.queue;
-  assert.deepEqual(sockets[1].sent[0], { op: 6, d: { token: BOT_TOKEN, session_id: "sess", seq: 5 } });
+  assert.deepEqual(sockets[1].sent[0], { op: 6, d: { token: BOT_TOKEN, session_id: "sess", seq: 6 } });
 
   // A fatal close stops the Gateway and records why.
   sockets[1].emit("close", { code: 4014 });

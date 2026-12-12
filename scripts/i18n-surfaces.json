@@ -161,10 +161,10 @@
       "paths": ["sdk/ts/pollis", "sdk/ts/cli", "sdk/ts/app", "sdk/rust/pollis-app"]
     },
     "first-party-apps": {
-      "title": "Pollis's own Apps (discord-bridge, alerts, neat): command replies and status lines they post into a group",
+      "title": "Pollis's own Apps (alerts, neat): command replies and status lines they post into a group",
       "decision": "english-only",
       "reason": "An App posts one message that every member of the group reads, whatever each one's app language, and it has no viewer language to choose from (Slack and Discord bots work the same way). Their commands and replies are quoted verbatim in the English bot docs.",
-      "paths": ["apps/discord-bridge/src", "apps/alerts/src", "apps/neat/src"]
+      "paths": ["apps/alerts/src", "apps/neat/src"]
     },
     "app-name": {
       "title": "App name, window title, bundle display name",

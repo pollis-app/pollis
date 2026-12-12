@@ -2,7 +2,7 @@
   "name": "pollis-discord-relay",
   "version": "0.0.0",
   "private": true,
-  "description": "Cloudflare Worker + Durable Objects relaying Discord messages to the Pollis Discord bridge App (#1180)",
+  "description": "Cloudflare Worker + Durable Objects moving a Discord server's history into a Pollis group, sealed to the group's ingest key (#1180)",
   "type": "module",
   "scripts": {
     "deploy:dev": "wrangler deploy -c wrangler.dev.jsonc",
@@ -15,5 +15,8 @@
     "@cloudflare/workers-types": "^4.20260702.1",
     "typescript": "^7.1.1-rc",
     "wrangler": "^4.151.3"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "^0.8.0"
   }
 }

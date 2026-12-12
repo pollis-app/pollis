@@ -66,6 +66,11 @@ pub enum RealtimeEvent {
     JoinRequestsChanged {
         group_id: String,
     },
+    /// The group's move from Discord changed (#1180): re-read `discord_move_status`. Sent by
+    /// the DS (no participant) to the group's room.
+    DiscordMoveStatus {
+        group_id: String,
+    },
     /// Sent to a group or DM room when a message is edited.
     EditedMessage {
         channel_id: Option<String>,

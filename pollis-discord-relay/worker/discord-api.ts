@@ -1,22 +1,22 @@
 // Every Discord REST call goes through the `DiscordApi` singleton Durable Object, which keeps
-// Discord's rate-limit state for the one bot that serves every installation.
+// Discord's rate-limit state for the one bot that serves every moving group.
 //
 // - Global: at most 45 requests a second (Discord allows 50), plus any global 429 back-off.
 // - Per route: the `X-RateLimit-Bucket` / `-Remaining` / `-Reset-After` headers.
 // - A wait of up to ~1 s is slept out. Anything longer is returned as `rate_limited` with the
 //   wait, so `/v1/pull` can answer with what it has and `retry_after_ms`.
 //
-// The same object also holds the global quotas for `POST /v1/installations` and for claim
-// sign-ins (#2465). Both are one counter per minute over everyone: no per-client anything, so
-// nothing about a client (an address, a header) is ever looked at or kept.
+// The same object also holds the global quota for claim sign-ins (#2465): one counter per
+// minute over everyone, no per-client anything, so nothing about a client (an address, a
+// header) is ever looked at or kept.
 
 import { type DoState, type Env, discordApiBase, now, readSecret, sleep, SINGLETON } from "./env.ts";
 import { callDoJson, json, opOf } from "./http.ts";
+import { FakeDiscord, testSigninOn } from "./testsignin.ts";
 
 export const GLOBAL_PER_SECOND = 45;
 export const MAX_WAIT_MS = 1000;
 export const USER_AGENT = "DiscordBot (https://pollis.com, 1)";
-export const INSTALLATIONS_PER_MINUTE = 60;
 export const CLAIMS_PER_MINUTE = 120;
 
 export interface DiscordCall {
@@ -28,6 +28,8 @@ export interface DiscordCall {
   auth: "bot" | "bearer" | "client";
   bearer?: string;
   form?: Record<string, string>;
+  /** A JSON body (a bot post, a permission overwrite). */
+  json?: unknown;
 }
 
 export type DiscordResult =
@@ -134,6 +136,7 @@ export class DiscordApi {
   state: DoState;
   env: Env;
   limiter = new RateLimiter();
+  fake = new FakeDiscord();
 
   constructor(state: DoState, env: Env) {
     this.state = state;
@@ -144,9 +147,6 @@ export class DiscordApi {
     const { op, body } = await opOf(request);
     if (op === "call") {
       return json(await this.call(body as unknown as DiscordCall));
-    }
-    if (op === "installation_quota") {
-      return json(await this.quota("installations", INSTALLATIONS_PER_MINUTE));
     }
     if (op === "claim_quota") {
       return json(await this.quota("claims", CLAIMS_PER_MINUTE));
@@ -172,6 +172,10 @@ export class DiscordApi {
   }
 
   async call(c: DiscordCall): Promise<DiscordResult> {
+    // The dev relay's test servers never reach Discord.
+    if (testSigninOn(this.env) && FakeDiscord.handles(c)) {
+      return this.fake.call(c, now(this.env));
+    }
     const { route, major } = routeKey(c.method, c.path);
     const headers = new Headers({ "user-agent": USER_AGENT });
     let body: string | undefined;
@@ -196,6 +200,9 @@ export class DiscordApi {
       }
       headers.set("content-type", "application/x-www-form-urlencoded");
       body = form.toString();
+    } else if (c.json !== undefined) {
+      headers.set("content-type", "application/json");
+      body = JSON.stringify(c.json);
     }
     const qs = c.query && Object.keys(c.query).length > 0 ? "?" + new URLSearchParams(c.query).toString() : "";
     const url = discordApiBase(this.env) + c.path + qs;

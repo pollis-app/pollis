@@ -198,14 +198,24 @@ pub enum UserError {
     ImageTooLarge,
     /// An image that cannot be read: unknown or unsupported format, no frames, zero size.
     ImageUnreadable,
-    /// Discord forwarding (#1180): the group runs no Discord bridge App.
-    DiscordBridgeNoBot,
     /// Discord forwarding: the relay could not be reached or answered with an error.
     DiscordRelayUnreachable,
-    /// Discord forwarding: the link expired before Discord's step was finished.
-    DiscordLinkExpired,
-    /// Discord forwarding: no link started on this device for this group.
-    DiscordLinkNotFound,
+    /// Moving from Discord: the group's move already has a server, or is past the step asked for.
+    DiscordMoveInProgress,
+    /// Moving from Discord: the group has no move, or not in the state this needs.
+    DiscordMoveNotStarted,
+    /// Moving from Discord: the admin cancelled Discord's Add to server.
+    DiscordMoveCancelled,
+    /// Moving from Discord: the Discord account may not manage that server.
+    DiscordMoveNotAllowed,
+    /// Moving from Discord: the server belongs to another group's move.
+    DiscordMoveServerTaken,
+    /// Moving from Discord: the relay or Discord answered with an error.
+    DiscordMoveFailed,
+    /// Moving from Discord: a reminder is at most once an hour.
+    DiscordMoveRemindTooSoon,
+    /// Joining a moved group: its invite link admits only through Connect Discord.
+    DiscordProofRequired,
     /// Claiming Discord messages (#2465): Discord's step was cancelled or never finished.
     DiscordClaimCancelled,
     /// Claiming: the attestation did not verify, expired, or matched no claim started here.
@@ -283,10 +293,15 @@ impl UserError {
             UserError::ImageEmpty => "image_empty",
             UserError::ImageTooLarge => "image_too_large",
             UserError::ImageUnreadable => "image_unreadable",
-            UserError::DiscordBridgeNoBot => "discord_bridge_no_bot",
             UserError::DiscordRelayUnreachable => "discord_relay_unreachable",
-            UserError::DiscordLinkExpired => "discord_link_expired",
-            UserError::DiscordLinkNotFound => "discord_link_not_found",
+            UserError::DiscordMoveInProgress => "discord_move_in_progress",
+            UserError::DiscordMoveNotStarted => "discord_move_not_started",
+            UserError::DiscordMoveCancelled => "discord_move_cancelled",
+            UserError::DiscordMoveNotAllowed => "discord_move_not_allowed",
+            UserError::DiscordMoveServerTaken => "discord_move_server_taken",
+            UserError::DiscordMoveFailed => "discord_move_failed",
+            UserError::DiscordMoveRemindTooSoon => "discord_move_remind_too_soon",
+            UserError::DiscordProofRequired => "discord_proof_required",
             UserError::DiscordClaimCancelled => "discord_claim_cancelled",
             UserError::DiscordClaimFailed => "discord_claim_failed",
             UserError::DiscordClaimTaken => "discord_claim_taken",
@@ -363,10 +378,15 @@ impl UserError {
             UserError::ImageEmpty => "image file is empty",
             UserError::ImageTooLarge => "that image is too large",
             UserError::ImageUnreadable => "could not decode that image",
-            UserError::DiscordBridgeNoBot => "This group has no Discord bridge bot",
             UserError::DiscordRelayUnreachable => "Couldn't reach the Discord relay. Try again.",
-            UserError::DiscordLinkExpired => "That Discord link expired. Start again.",
-            UserError::DiscordLinkNotFound => "No Discord link was started on this device for this group",
+            UserError::DiscordMoveInProgress => "This group is already moving a Discord server",
+            UserError::DiscordMoveNotStarted => "This group is not moving a Discord server",
+            UserError::DiscordMoveCancelled => "Adding the bot to Discord was cancelled",
+            UserError::DiscordMoveNotAllowed => "Only the server's owner, or someone with Administrator or Manage Server, can move it",
+            UserError::DiscordMoveServerTaken => "That Discord server is moving, or has moved, into another Pollis group",
+            UserError::DiscordMoveFailed => "Moving from Discord did not work; try again",
+            UserError::DiscordMoveRemindTooSoon => "A reminder was posted less than an hour ago",
+            UserError::DiscordProofRequired => "Connect Discord to join this group",
             UserError::DiscordClaimCancelled => "Signing in with Discord was cancelled",
             UserError::DiscordClaimFailed => "The Discord sign-in could not be confirmed; try again",
             UserError::DiscordClaimTaken => "Another member has already claimed this Discord account",
@@ -404,7 +424,7 @@ pub fn channel_name_taken_english(name: &str) -> String {
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 62] = [
+    const ALL: [UserError; 67] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
@@ -451,10 +471,15 @@ mod user_error_tests {
         UserError::ImageEmpty,
         UserError::ImageTooLarge,
         UserError::ImageUnreadable,
-        UserError::DiscordBridgeNoBot,
         UserError::DiscordRelayUnreachable,
-        UserError::DiscordLinkExpired,
-        UserError::DiscordLinkNotFound,
+        UserError::DiscordMoveInProgress,
+        UserError::DiscordMoveNotStarted,
+        UserError::DiscordMoveCancelled,
+        UserError::DiscordMoveNotAllowed,
+        UserError::DiscordMoveServerTaken,
+        UserError::DiscordMoveFailed,
+        UserError::DiscordMoveRemindTooSoon,
+        UserError::DiscordProofRequired,
         UserError::DiscordClaimCancelled,
         UserError::DiscordClaimFailed,
         UserError::DiscordClaimTaken,

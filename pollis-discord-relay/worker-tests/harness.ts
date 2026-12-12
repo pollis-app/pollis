@@ -1,9 +1,14 @@
 /*
- * Test harness: in-memory Durable Object namespaces, a fake clock, and a mocked Discord (REST +
- * OAuth) that the relay reaches through the `DISCORD_FETCH` hook. No network anywhere.
+ * Test harness: in-memory Durable Object namespaces, a fake clock, a mocked Discord (REST +
+ * OAuth + CDN) the relay reaches through the `DISCORD_FETCH` / `FILE_FETCH` hooks, and a fake
+ * Delivery Service and bucket (`DS_FETCH`, `FILE_FETCH`). No network anywhere.
  */
 
-import worker, { DiscordApi, Gateway, Guild, Installation } from "../worker/index.ts";
+import worker, { DiscordApi, Gateway, Guild, Move } from "../worker/index.ts";
+import { rotationMessage } from "../worker/move.ts";
+import { ticketMac } from "../worker/ticket.ts";
+import { aad, base64 as b64std } from "../worker/seal.ts";
+import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 import type { DoState, DoStorage, Env } from "../worker/env.ts";
 import { base64url } from "../worker/crypto.ts";
 
@@ -16,8 +21,13 @@ export class FakeStorage implements DoStorage {
   async get<T>(key: string): Promise<T | undefined> {
     return this.data.has(key) ? (structuredClone(this.data.get(key)) as T) : undefined;
   }
-  async put(key: string, value: unknown): Promise<void> {
-    this.data.set(key, structuredClone(value));
+  puts: string[][] = [];
+  async put(key: string | Record<string, unknown>, value?: unknown): Promise<void> {
+    const entries = typeof key === "string" ? { [key]: value } : key;
+    this.puts.push(Object.keys(entries));
+    for (const [k, v] of Object.entries(entries)) {
+      this.data.set(k, structuredClone(v));
+    }
   }
   async delete(key: string | string[]): Promise<boolean> {
     for (const k of Array.isArray(key) ? key : [key]) {
@@ -160,6 +170,11 @@ export class MockDiscord {
   forced429: { re: RegExp; retry_after: number; global: boolean }[] = [];
   // Bucket state reported in X-RateLimit headers, per route.
   remaining = 40;
+  posts: { channel: string; content: string }[] = [];
+  pins: { channel: string; message: string }[] = [];
+  locks: { channel: string; target: string; deny: string }[] = [];
+  /** Attachment bytes served by the CDN, by URL. */
+  cdn = new Map<string, Uint8Array>();
 
   constructor(clock: { t: number }) {
     this.clock = clock;
@@ -235,7 +250,7 @@ export class MockDiscord {
       content,
       timestamp: new Date(ms).toISOString(),
       edited_timestamp: null,
-      attachments: content.endsWith("0") ? [{ id: "1", filename: "a.png", size: 1234, url: "https://cdn.discordapp.com/signed?ex=1", proxy_url: "https://media/x", content_type: "image/png" }] : [],
+      attachments: content.endsWith("0") ? [{ id: "1", filename: "a.png", size: 1234, url: "https://cdn.discordapp.com/attachments/a.png?ex=1", proxy_url: "https://media/x", content_type: "image/png", width: 4, height: 3 }] : [],
       embeds: [],
       mentions: [],
       pinned: false,
@@ -384,6 +399,41 @@ export class MockDiscord {
       }, route);
     }
     m = /^\/channels\/([0-9]+)\/messages$/.exec(path);
+    if (m && req.method === "POST") {
+      const g = this.guildOf(m[1]);
+      if (!g || !this.botGuilds.has(g.id)) {
+        return this.respond(403, { message: "Missing Access", code: 50001 }, route);
+      }
+      const body = JSON.parse(await req.text()) as { content: string };
+      const posted = this.addMessage(m[1], this.clock.t, body.content, CLIENT_ID);
+      (posted.author as Record<string, unknown>).bot = true;
+      this.posts.push({ channel: m[1], content: body.content });
+      return this.respond(200, posted, route);
+    }
+    m = /^\/channels\/([0-9]+)\/messages\/pins\/([0-9]+)$/.exec(path);
+    if (m && req.method === "PUT") {
+      this.pins.push({ channel: m[1], message: m[2] });
+      return this.respond(204, null, route);
+    }
+    m = /^\/channels\/([0-9]+)\/permissions\/([0-9]+)$/.exec(path);
+    if (m && req.method === "PUT") {
+      const g = this.guildOf(m[1]);
+      const ch = g?.channels.find((c) => c.id === m?.[1]);
+      const body = JSON.parse(await req.text()) as Record<string, unknown>;
+      if (ch) {
+        const list = ((ch.permission_overwrites as Record<string, unknown>[]) ?? []).filter((o) => o.id !== m?.[2]);
+        list.push({ id: m[2], ...body });
+        ch.permission_overwrites = list;
+      }
+      this.locks.push({ channel: m[1], target: m[2], deny: String(body.deny) });
+      return this.respond(204, null, route);
+    }
+    m = /^\/channels\/([0-9]+)$/.exec(path);
+    if (m && req.method === "GET") {
+      const ch = this.guildOf(m[1])?.channels.find((c) => c.id === m?.[1]);
+      return ch ? this.respond(200, structuredClone(ch), route) : this.respond(404, { message: "Unknown Channel" }, route);
+    }
+    m = /^\/channels\/([0-9]+)\/messages$/.exec(path);
     if (m && req.method === "GET") {
       const g = this.guildOf(m[1]);
       if (!g || !this.botGuilds.has(g.id)) {
@@ -399,13 +449,144 @@ export class MockDiscord {
   };
 }
 
+// ---------------------------------------------------------------- the fake Delivery Service
+
+export const GROUP = "01JGROUPAAAAAAAAAAAAAAAAAA";
+export const MOVE_KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(5)));
+
+export interface FakeRecord {
+  id: string;
+  conversation_id: string;
+  kind: string;
+  target_id: string | null;
+  key_id: number;
+  sig: string;
+  sig_kid: string;
+  ciphertext: string;
+  quiet: boolean;
+  sent_at_ms: number;
+  attachments: string[];
+}
+
+/** The DS's relay surface, in memory: what the relay may write, checked as the DS checks it. */
+export class FakeDs {
+  writers = new Map<string, string>();
+  guilds = new Map<string, string>();
+  states = new Map<string, string>();
+  progress = new Map<string, Record<string, unknown>>();
+  records: FakeRecord[] = [];
+  keyId = 1;
+  publicKey = "";
+  /** What member devices registered per ring entry (`/v1/relay/key`). */
+  registry = new Map<number, { public_key: string; signing_public: string }>();
+  reset = 0;
+  /** The SHA-256 (hex) of the newest registered public key, as the DS compares it. */
+  async newestSha(): Promise<string> {
+    const pk = this.registry.get(this.keyId)?.public_key ?? this.publicKey;
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", Uint8Array.from(atob(pk), (c) => c.charCodeAt(0))));
+    return [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  objects = new Set<string>();
+  uploads = 0;
+  finished = new Map<string, boolean>();
+  bucket = new Map<string, Uint8Array>();
+  log: string[] = [];
+
+  async sha(s: string): Promise<string> {
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+    return [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  fetch = async (req: Request): Promise<Response> => {
+    const url = new URL(req.url);
+    const body = JSON.parse(await req.text()) as Record<string, unknown>;
+    const g = String(body.group_id);
+    this.log.push(url.pathname);
+    const ok = (b: unknown = { status: "ok" }) => new Response(JSON.stringify(b), { status: 200 });
+    const refuse = (status: number, code: string) => new Response(JSON.stringify({ error: code, code }), { status });
+    if (url.pathname === "/v1/relay/writer") {
+      if (this.states.has(g) && this.states.get(g) !== "linking") {
+        return refuse(409, "in_progress");
+      }
+      this.writers.set(g, String(body.writer_hash));
+      this.states.set(g, "linking");
+      return ok({ status: "ok", reset: this.reset });
+    }
+    const bearer = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+    if (!this.writers.has(g) || (await this.sha(bearer)) !== this.writers.get(g)) {
+      return refuse(401, "unauthorized");
+    }
+    switch (url.pathname) {
+      case "/v1/relay/bind": {
+        const owner = this.guilds.get(String(body.guild_id));
+        if (owner && owner !== g) {
+          return refuse(409, "server_taken");
+        }
+        this.guilds.set(String(body.guild_id), g);
+        this.states.set(g, "review");
+        return ok();
+      }
+      case "/v1/relay/key": {
+        const k = this.registry.get(Number(body.key_id));
+        return ok({ key: k ? { key_id: Number(body.key_id), ...k } : null, newest_key_id: this.keyId });
+      }
+      case "/v1/relay/records": {
+        const recs = body.records as FakeRecord[];
+        if (recs.some((r) => r.key_id !== this.keyId) || body.key_sha256 !== (await this.newestSha())) {
+          return refuse(409, "stale_key");
+        }
+        if (recs.some((r) => typeof r.sig !== "string" || !r.sig || typeof r.sig_kid !== "string" || !r.sig_kid)) {
+          return refuse(400, "bad_request");
+        }
+        let stored = 0;
+        for (const r of recs) {
+          if (!this.records.some((x) => x.id === r.id)) {
+            this.records.push(r);
+            stored += 1;
+          }
+        }
+        return ok({ status: "ok", stored });
+      }
+      case "/v1/relay/progress":
+        this.progress.set(g, { ...(this.progress.get(g) ?? {}), ...body });
+        if (typeof body.state === "string") {
+          this.states.set(g, body.state);
+        }
+        return ok();
+      case "/v1/relay/attachments/claim": {
+        const id = String(body.content_hash);
+        if (this.objects.has(id)) {
+          return ok({ status: "stored" });
+        }
+        return ok({ status: "upload", put_url: `https://r2.test/media/${id}.enc`, put_headers: [["if-none-match", "*"]] });
+      }
+      case "/v1/relay/attachments/register": {
+        const id = String(body.content_hash);
+        if (!this.bucket.has(`media/${id}.enc`)) {
+          return refuse(400, "invalid_request");
+        }
+        this.objects.add(id);
+        return ok();
+      }
+      case "/v1/relay/finish":
+        this.finished.set(g, body.lock_channels === true);
+        this.states.set(g, "finished");
+        this.writers.delete(g);
+        return ok();
+      default:
+        return refuse(404, "not_found");
+    }
+  };
+}
+
 // ---------------------------------------------------------------- the relay under test
 
 export interface Relay {
   env: Env;
   clock: { t: number };
   mock: MockDiscord;
-  installations: FakeNamespace<Installation>;
+  ds: FakeDs;
+  moves: FakeNamespace<Move>;
   guilds: FakeNamespace<Guild>;
   api: FakeNamespace<DiscordApi>;
   gateways: FakeNamespace<Gateway>;
@@ -421,11 +602,32 @@ export const CLAIM_KEY_PKCS8 = btoa(
 );
 export const CLAIM_KID = "test-1";
 
-export function makeRelay(): Relay {
-  const clock = { t: T0 + 365 * 86_400_000 };
+const TEST_PUBLIC_KEY_HOLDER = { value: "" };
+
+export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 365 * 86_400_000): Relay {
+  const clock = { t: start };
   const mock = new MockDiscord(clock);
+  const ds = new FakeDs();
+  ds.publicKey = TEST_PUBLIC_KEY_HOLDER.value;
+  const files = async (req: Request): Promise<Response> => {
+    const url = new URL(req.url);
+    if (url.hostname === "cdn.discordapp.com") {
+      const bytes = mock.cdn.get(url.origin + url.pathname) ?? new TextEncoder().encode(`file at ${url.pathname}`);
+      return new Response(bytes, { status: 200 });
+    }
+    if (url.hostname === "r2.test" && req.method === "PUT") {
+      ds.uploads += 1;
+      ds.bucket.set(url.pathname.slice(1), new Uint8Array(await req.arrayBuffer()));
+      return new Response(null, { status: 200 });
+    }
+    throw new Error(`unexpected network access: ${url.origin}`);
+  };
   const env = {
     DISCORD_CLIENT_ID: CLIENT_ID,
+    DS_URL: "https://ds.test",
+    MOVE_TICKET_KEY: { get: async () => MOVE_KEY },
+    DS_FETCH: ds.fetch,
+    FILE_FETCH: files,
     PUBLIC_ORIGIN: ORIGIN,
     DISCORD_API: API,
     DISCORD_BOT_TOKEN: BOT_TOKEN,
@@ -439,17 +641,19 @@ export function makeRelay(): Relay {
       clock.t += ms;
     },
   } as unknown as Env;
-  const installations = new FakeNamespace((s) => new Installation(s, env));
+  Object.assign(env, overrides);
+  const moves = new FakeNamespace((s) => new Move(s, env));
   const guilds = new FakeNamespace((s) => new Guild(s, env));
   const api = new FakeNamespace((s) => new DiscordApi(s, env));
   const gateways = new FakeNamespace((s) => new Gateway(s, env));
-  Object.assign(env, { INSTALLATION: installations, GUILD: guilds, DISCORD_API_DO: api, GATEWAY: gateways });
+  Object.assign(env, { MOVE: moves, GUILD: guilds, DISCORD_API_DO: api, GATEWAY: gateways });
 
   const relay: Relay = {
     env,
     clock,
     mock,
-    installations,
+    ds,
+    moves,
     guilds,
     api,
     gateways,
@@ -470,7 +674,7 @@ export function makeRelay(): Relay {
       return { status: res.status, json, text, headers: res.headers };
     },
     async runAlarms() {
-      await installations.runDueAlarms(clock.t);
+      await moves.runDueAlarms(clock.t);
       await guilds.runDueAlarms(clock.t);
     },
     async advance(ms: number) {
@@ -483,32 +687,9 @@ export function makeRelay(): Relay {
 
 // ---------------------------------------------------------------- flows
 
-export async function challengeOf(verifier: string): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  return base64url(new Uint8Array(d));
-}
-
-export function newVerifier(): string {
-  const b = new Uint8Array(32);
-  crypto.getRandomValues(b);
-  return base64url(b);
-}
-
-export async function createInstallation(relay: Relay): Promise<{ installation_id: string; secret: string }> {
-  const r = await relay.call("POST", "/v1/installations", { body: {} });
-  if (r.status !== 201) {
-    throw new Error(`create installation: ${r.status} ${r.text}`);
-  }
-  return r.json;
-}
-
-export async function startLink(relay: Relay, secret: string) {
-  const verifier = newVerifier();
-  const r = await relay.call("POST", "/v1/links", { secret, body: { challenge: await challengeOf(verifier) } });
-  if (r.status !== 201) {
-    throw new Error(`create link: ${r.status} ${r.text}`);
-  }
-  return { ...(r.json as { link_id: string; authorize_url: string; expires_at: number }), verifier };
+export async function ticket(relay: Relay, group = GROUP, user = "01JADMIN"): Promise<string> {
+  const exp = relay.clock.t + 60_000;
+  return `${group}.${user}.${exp}.${await ticketMac(MOVE_KEY, group, user, exp)}`;
 }
 
 export async function callback(relay: Relay, state: string, params: Record<string, string>) {
@@ -516,22 +697,123 @@ export async function callback(relay: Relay, state: string, params: Record<strin
   return relay.call("GET", `/oauth/callback?${qs}`);
 }
 
-/** Creates a link and completes Discord authorization for `user` on `guild`. */
-export async function linkGuild(relay: Relay, inst: { installation_id: string; secret: string }, user: string, guild: string) {
-  const link = await startLink(relay, inst.secret);
-  const code = relay.mock.authorize(user, guild);
-  const page = await callback(relay, `${inst.installation_id}.${link.link_id}`, { code, guild_id: guild, permissions: "66560" });
-  return { ...link, page };
+/** A member's key ticket (`<group>.<user>.<exp>.key.<mac>`), as the DS mints it. */
+export async function keyTicket(relay: Relay, group = GROUP, user = "01JMEMBER"): Promise<string> {
+  const exp = relay.clock.t + 60_000;
+  const k = await crypto.subtle.importKey("raw", Uint8Array.from(atob(MOVE_KEY), (c) => c.charCodeAt(0)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(`pollis-move-ticket-v1\0${group}\0${user}\0${exp}\0key`));
+  return `${group}.${user}.${exp}.key.${base64url(new Uint8Array(mac))}`;
 }
 
-export async function configure(
-  relay: Relay,
-  inst: { installation_id: string },
-  link: { link_id: string; verifier: string },
-  channels: { discord_channel_id: string; pollis_channel_id: string }[],
-  backfill: unknown = { mode: "all" },
-) {
-  return relay.call("POST", `/v1/links/${link.link_id}/config`, {
-    body: { installation_id: inst.installation_id, verifier: link.verifier, channels, backfill },
+/** Begins a move and completes Discord's Add to server for `user` on `guild`. */
+export async function linkMove(relay: Relay, user: string, guild: string, group = GROUP) {
+  const begin = await relay.call("POST", "/v1/moves/begin", { body: { group_id: group, ticket: await ticket(relay, group), key: await deviceKey(1) } });
+  if (begin.status !== 200) {
+    throw new Error(`begin: ${begin.status} ${begin.text}`);
+  }
+  const state = new URL(begin.json.authorize_url).searchParams.get("state") as string;
+  const code = relay.mock.authorize(user, guild);
+  const back = await callback(relay, state, { code, guild_id: guild, permissions: "0" });
+  return { begin, state, back, location: back.headers.get("location") ?? "" };
+}
+
+export async function configureMove(relay: Relay, channels: { discord_id: string; pollis_channel_id: string }[], group = GROUP) {
+  return relay.call("POST", "/v1/moves/configure", {
+    body: { group_id: group, ticket: await ticket(relay, group), channels, invite_url: "https://pollis.com/invite/sel.secret", group_name: "Dragons" },
   });
 }
+
+/** Runs alarms until the move stops asking for more (the backfill is done or waiting). */
+export async function drain(relay: Relay, rounds = 200): Promise<void> {
+  for (let i = 0; i < rounds; i++) {
+    const ran = await relay.moves.runDueAlarms(relay.clock.t);
+    if (ran === 0) {
+      return;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the test ingest key
+
+const X_SEED = new Uint8Array(32).fill(0x11);
+const KEM_SEED = new Uint8Array(64).fill(0x22);
+
+async function xPrivate(): Promise<CryptoKey> {
+  const pkcs8 = new Uint8Array([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20, ...X_SEED]);
+  return crypto.subtle.importKey("pkcs8", pkcs8, { name: "X25519" }, true, ["deriveBits"]);
+}
+
+/** The test ingest key's public half (X25519 ‖ ML-KEM-768), as the DS serves it. */
+export async function testPublicKey(): Promise<Uint8Array> {
+  const jwk = (await crypto.subtle.exportKey("jwk", await xPrivate())) as { x: string };
+  const x = Uint8Array.from(atob(jwk.x.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const { publicKey } = ml_kem768.keygen(KEM_SEED);
+  const pk = new Uint8Array(32 + publicKey.length);
+  pk.set(x);
+  pk.set(publicKey, 32);
+  return pk;
+}
+
+/** What a member's device does (`pollis-core`'s `seal::open`), for tests only. */
+export async function openRecord(groupId: string, r: FakeRecord): Promise<any> {
+  const sealed = Uint8Array.from(atob(r.ciphertext), (c) => c.charCodeAt(0));
+  const eph = sealed.slice(1, 33);
+  const kemCt = sealed.slice(33, 33 + 1088);
+  const nonce = sealed.slice(33 + 1088, 33 + 1088 + 12);
+  const { secretKey } = ml_kem768.keygen(KEM_SEED);
+  const ssKem = ml_kem768.decapsulate(kemCt, secretKey);
+  const peer = await crypto.subtle.importKey("raw", eph, { name: "X25519" }, false, []);
+  const ssX = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: peer } as never, await xPrivate(), 256));
+  const enc = new TextEncoder();
+  const pk = await testPublicKey();
+  const transcript = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array([...eph, ...kemCt, ...pk])));
+  const id = new Uint8Array(8);
+  new DataView(id.buffer).setBigUint64(0, BigInt(r.key_id));
+  const info = new Uint8Array([...enc.encode("pollis-ingest-seal-v1"), 0, ...id, ...enc.encode(groupId), 0, ...transcript]);
+  const ikm = await crypto.subtle.importKey("raw", new Uint8Array([...ssKem, ...ssX]), "HKDF", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: enc.encode("pollis-ingest-seal-v1"), info }, ikm, 256);
+  const key = await crypto.subtle.importKey("raw", bits, { name: "AES-GCM" }, false, ["decrypt"]);
+  const fields = { group_id: groupId, record_id: r.id, conversation_id: r.conversation_id, kind: r.kind as "message", target_id: r.target_id, quiet: r.quiet, sent_at_ms: r.sent_at_ms };
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce, additionalData: aad(fields) }, key, sealed.slice(33 + 1088 + 12));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+/** The ring entries' Ed25519 keys (entry n signs entry n + 1), as a member's device holds them. */
+export const ENTRY_SIGNERS = [] as CryptoKeyPair[];
+for (let i = 0; i < 8; i++) {
+  ENTRY_SIGNERS.push((await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair);
+}
+
+/** What a member's device gives the relay for entry `id`: the test ingest key, and its signer. */
+export async function deviceKey(id: number, publicKey?: string, signerIndex?: number) {
+  const signing = new Uint8Array(await crypto.subtle.exportKey("raw", ENTRY_SIGNERS[signerIndex ?? id - 1].publicKey));
+  return { key_id: id, public_key: publicKey ?? TEST_PUBLIC_KEY_HOLDER.value, signing_public: b64std(signing) };
+}
+
+/**
+ * A rotation report for entry `id`, signed by entry `signedBy` (default `id - 1`; or by
+ * `signer`). The device registers the entry on the DS first, as a rotating member does
+ * (`register: false`: it did not, as a removed member cannot).
+ */
+export async function rotation(
+  relay: Relay,
+  id: number,
+  opts: { signer?: CryptoKey; signedBy?: number; publicKey?: string; signerIndex?: number; ticket?: string; register?: boolean } = {},
+) {
+  const key = await deviceKey(id, opts.publicKey, opts.signerIndex);
+  if (opts.register !== false) {
+    relay.ds.registry.set(id, { public_key: key.public_key, signing_public: key.signing_public });
+    relay.ds.keyId = id;
+  }
+  const msg = rotationMessage(GROUP, key);
+  const by = opts.signedBy ?? id - 1;
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, opts.signer ?? ENTRY_SIGNERS[by - 1].privateKey, msg));
+  return relay.call("POST", "/v1/moves/key", {
+    body: { group_id: GROUP, ticket: opts.ticket ?? (await keyTicket(relay)), ...key, sigs: [{ key_id: by, sig: base64url(sig) }] },
+  });
+}
+
+/** The test ingest key, base64, computed once. */
+export const TEST_PUBLIC_KEY = b64std(await testPublicKey());
+TEST_PUBLIC_KEY_HOLDER.value = TEST_PUBLIC_KEY;
+

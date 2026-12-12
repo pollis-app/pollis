@@ -122,7 +122,7 @@ libsql-hrana = "0.10"
 futures = "0.3"
 # The endpoint table, so the route-coverage test walks the same list the client
 # posts to rather than a copy of it.
-pollis-api = { path = "../pollis-api" }
+pollis-api = { path = "../pollis-api", features = ["test-claim-key"] }
 # #1851: mint real KeyPackages, GroupInfos and Welcomes (certified and not) so
 # the leaf-certification tests feed the DS what a client would.
 openmls_basic_credential = { version = "0.5", features = ["draft-ietf-mls-pq-ciphersuites", "clonable"] }

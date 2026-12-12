@@ -529,6 +529,12 @@ async fn spawn_in_process_delivery(main: Arc<Db>, log: Arc<Db>, r2_url: &str) ->
             r2_access_key_id: Some("flows".to_string()),
             r2_secret_access_key: Some("flows".to_string()),
             ..pollis_delivery::broker::BrokerConfig::default()
+        })
+        // Discord moves (#1180): the relay under test shares this ticket key; claims are signed
+        // with the apps' test key, so dev-environment claim keys count.
+        .with_discord_move(pollis_delivery::ingest::MoveConfig {
+            ticket_key: Some(MOVE_TICKET_KEY),
+            prod_claims: false,
         });
 
     // The very map the auth gate consults, for `expire_ds_device_keys`.
@@ -1406,6 +1412,9 @@ pub(crate) async fn ds_head_generation(conversation_id: &str) -> i64 {
         .await
         .expect("head_generation")
 }
+
+/// The move ticket key the in-process DS and the relay under test share (#1180).
+pub(crate) const MOVE_TICKET_KEY: [u8; 32] = [9u8; 32];
 
 pub(crate) async fn delivery_url() -> String {
     world()

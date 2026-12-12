@@ -1740,6 +1740,9 @@ async fn process_one_generation<'h>(
     let mut recover: Option<RecoverReason> = None;
     // The epoch a commit that removed our own leaf produced (#1772).
     let mut removed_at: Option<u64> = None;
+    // A commit that removed someone else (#1180): this device owes the ingest key a rotation,
+    // if it is an admin's.
+    let mut saw_removal = false;
     for commit in pending {
         // #2174: the hook could not store this epoch's envelopes; nothing merges over them.
         if held {
@@ -1810,7 +1813,8 @@ async fn process_one_generation<'h>(
             let outcome =
                 apply_one_commit(&provider, mls_group_id, generation, commit.epoch, &commit_data);
             match outcome {
-                CommitApply::Applied { adds, epoch_after, removed_us } => {
+                CommitApply::Applied { adds, epoch_after, removed_us, removed_others } => {
+                    saw_removal |= removed_others;
                     if removed_us && epoch_after == commit.epoch as u64 + 1 {
                         removed_at.get_or_insert(epoch_after);
                     }
@@ -1944,6 +1948,11 @@ async fn process_one_generation<'h>(
 
     // Pin-key durability backstop (#99): publish a fresh wrap if the epoch moved past it.
     crate::commands::pinned_messages::maybe_rewrap_pin_key(state, mls_group_id).await;
+    // Any removal, whoever committed it (a member leaving included): an admin device rotates
+    // the group's ingest key past it (#1180).
+    if saw_removal {
+        crate::commands::discord_move::keys::on_member_removed(state, mls_group_id, user_id).await;
+    }
     crate::commands::file_keys::maybe_rewrap_file_keys(state, mls_group_id).await;
 
     if any_applied {
@@ -2217,6 +2226,8 @@ pub(super) enum CommitApply {
         epoch_after: u64,
         /// The commit removed our own leaf (#1772): the group is now inactive.
         removed_us: bool,
+        /// The commit removed someone (#1180: an admin device owes the ingest key a rotation).
+        removed_others: bool,
     },
     /// Must rebuild; `apply_one_commit` already deleted the local group.
     Recover(RecoverReason),
@@ -2341,11 +2352,13 @@ where
     let scheme = signature_scheme(group.ciphersuite());
     let before = leaf_fingerprints(&group);
     let mut removed_us = false;
+    let removed_others;
 
     match group.process_message(provider, protocol_msg) {
         Ok(processed) => match processed.into_content() {
             ProcessedMessageContent::StagedCommitMessage(staged) => {
                 removed_us = staged.self_removed();
+                removed_others = staged.remove_proposals().next().is_some();
                 crate::commands::file_keys::keep_epoch_kek(provider, &group);
                 if let Err(e) = group.merge_staged_commit(provider, *staged) {
                     crate::diag!("[mls] process_pending_commits: merge failed for {mls_group_id} at epoch {commit_epoch}: {e} — recovering via external-join");
@@ -2366,6 +2379,7 @@ where
                     let _ = group.delete(provider.storage());
                     return CommitApply::Recover(RecoverReason::OwnCommitMergeFailed);
                 }
+                removed_others = group.pending_commit().is_some_and(|c| c.remove_proposals().next().is_some());
                 crate::commands::file_keys::keep_epoch_kek(provider, &group);
                 if let Err(merge_err) = group.merge_pending_commit(provider) {
                     crate::diag!(
@@ -2402,6 +2416,7 @@ where
         adds: grafted_leaves(&before, &group, scheme),
         epoch_after: group.epoch().as_u64(),
         removed_us,
+        removed_others: removed_others && !removed_us,
     }
 }
 

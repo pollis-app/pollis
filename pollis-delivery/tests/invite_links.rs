@@ -19,6 +19,7 @@ fn joined() -> RedeemOutcome {
     RedeemOutcome::Joined {
         group_id: GROUP.to_string(),
         group_name: Some("Group One".to_string()),
+        admin: false,
     }
 }
 const ADMIN: &str = "admin-1";
@@ -85,6 +86,7 @@ async fn create_link(
             secret_hash,
             expires_at: expires_at.map(str::to_string),
             max_uses,
+            discord_gated: false,
         },
     )
     .await
@@ -102,6 +104,7 @@ fn redeem_body(token: &str, attempt: &str, now: &str) -> RedeemInviteLinkBody {
         user_id: Some(JOINER.to_string()),
         attempt_id: attempt.to_string(),
         now: now.to_string(),
+        discord_proof: None,
     }
 }
 
@@ -316,6 +319,7 @@ async fn a_token_past_max_uses_is_rejected() {
             user_id: Some("other-1".to_string()),
             attempt_id: "att-2".to_string(),
             now: NOW.to_string(),
+            discord_proof: None,
         },
     )
     .await
@@ -462,6 +466,7 @@ async fn redemption_requires_an_authenticated_actor() {
             user_id: Some("other-1".to_string()),
             attempt_id: "att-1".to_string(),
             now: NOW.to_string(),
+            discord_proof: None,
         },
     )
     .await
@@ -500,6 +505,7 @@ async fn every_failure_is_indistinguishable() {
             user_id: Some("other-1".to_string()),
             attempt_id: "att-seed".to_string(),
             now: NOW.to_string(),
+            discord_proof: None,
         },
     )
     .await
@@ -525,7 +531,7 @@ async fn every_failure_is_indistinguishable() {
     // Rejections must stay unit variants: no payload a handler could leak.
     assert_eq!(
         std::mem::size_of::<RedeemOutcome>(),
-        std::mem::size_of::<(String, Option<String>)>(),
+        std::mem::size_of::<(String, Option<String>, bool)>(),
         "RedeemOutcome must carry a payload only on the Joined path"
     );
 }
@@ -626,6 +632,7 @@ async fn only_an_admin_can_create_a_link() {
             secret_hash,
             expires_at: None,
             max_uses: None,
+            discord_gated: false,
         },
     )
     .await
@@ -674,6 +681,7 @@ async fn a_low_entropy_secret_hash_is_refused() {
                 secret_hash: bad.to_string(),
                 expires_at: None,
                 max_uses: None,
+                discord_gated: false,
             },
         )
         .await
@@ -740,7 +748,8 @@ async fn a_preview_names_the_group_without_joining_or_burning_a_use() {
     assert_eq!(
         preview(&db, &link.token, "att-preview").await,
         PreviewOutcome::Live {
-            group_name: Some("Group One".to_string())
+            group_name: Some("Group One".to_string()),
+            discord: None,
         }
     );
     assert!(!is_member(&db, GROUP, JOINER).await, "a preview must not join");

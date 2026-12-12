@@ -118,7 +118,7 @@ fn push_entry(bytes: &mut Vec<u8>, generation: i64, epoch: i64) {
     bytes.extend_from_slice(&epoch.to_be_bytes());
 }
 
-fn seal(key: &[u8], plaintext: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
+pub(crate) fn seal(key: &[u8], plaintext: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
     let mut nonce = [0u8; NONCE_LEN];
     OsRng.fill_bytes(&mut nonce);
     let cipher = Aes256Gcm::new(GenericArray::from_slice(key));
@@ -128,7 +128,7 @@ fn seal(key: &[u8], plaintext: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
     Ok((nonce.to_vec(), ct))
 }
 
-fn open(key: &[u8], nonce: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn open(key: &[u8], nonce: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>> {
     if nonce.len() != NONCE_LEN {
         return Err(Error::Crypto("file key ring nonce has wrong length".into()));
     }
@@ -139,14 +139,14 @@ fn open(key: &[u8], nonce: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>> {
 }
 
 pub(crate) struct Kek {
-    kek: Zeroizing<Vec<u8>>,
-    generation: i64,
-    epoch: i64,
+    pub(crate) kek: Zeroizing<Vec<u8>>,
+    pub(crate) generation: i64,
+    pub(crate) epoch: i64,
 }
 
 /// The current KEK for a conversation, or `None` when no local MLS group
 /// exists. Call inside a `local_db` guard scope.
-fn current_kek(conn: &Connection, mls_conversation_id: &str) -> Option<Kek> {
+pub(crate) fn current_kek(conn: &Connection, mls_conversation_id: &str) -> Option<Kek> {
     let generation = local_generation(conn, mls_conversation_id);
     let StoredGroup::Loaded(group) = load_stored_group(conn, mls_conversation_id) else {
         return None;
@@ -231,7 +231,7 @@ fn remember_kek(conn: &Connection, lineage: &str, epoch: i64, kek: &[u8]) -> rus
 
 /// The KEK this device kept for `(generation, epoch)` of the conversation, if
 /// it was a member there and has not pruned it.
-fn kept_kek(
+pub(crate) fn kept_kek(
     conn: &Connection,
     mls_conversation_id: &str,
     generation: i64,
@@ -496,6 +496,8 @@ pub async fn on_member_removed(state: &Arc<AppState>, mls_conversation_id: &str)
     if let Err(e) = settle_owed_rotation(state, mls_conversation_id, &user_id).await {
         crate::diag!("[file-keys] rotation failed for {mls_conversation_id} (will retry): {e}");
     }
+    // The group's ingest key ring (#1180) rotates on the same removal.
+    crate::commands::discord_move::keys::on_member_removed(state, mls_conversation_id, &user_id).await;
 }
 
 /// Re-wrap the cached ring under the current exporter if this device is
@@ -508,6 +510,8 @@ pub async fn maybe_rewrap_file_keys(state: &Arc<AppState>, mls_conversation_id: 
         crate::diag!("[file-keys] owed rotation failed for {mls_conversation_id} (will retry): {e}");
     }
     rewrap_if_behind(state, mls_conversation_id, &user_id).await;
+    // The group's ingest key ring (#1180) follows the epoch the same way.
+    crate::commands::discord_move::keys::maybe_rewrap(state, mls_conversation_id, &user_id).await;
 }
 
 /// Post the cached ring wrapped at this device's current epoch when the last
@@ -560,6 +564,7 @@ pub async fn try_adopt_file_keys(state: &Arc<AppState>, mls_conversation_id: &st
     if let Err(e) = ensure_ring(state, mls_conversation_id, &user_id, false).await {
         crate::diag!("[file-keys] adopt failed for {mls_conversation_id} (will retry lazily): {e}");
     }
+    crate::commands::discord_move::keys::try_adopt(state, mls_conversation_id, &user_id).await;
 }
 
 /// Mint the ring at conversation creation. Best-effort.
