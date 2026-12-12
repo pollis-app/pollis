@@ -101,6 +101,15 @@ export function completeMoveReturn(groupId: string, params: Record<string, strin
 
 export type BeginOutcome = "linked" | "closed";
 
+// The group this device last opened Discord's screen for: the app link names its group, and a
+// link that does not (an older relay, or a test stub) is taken to be about that one.
+let lastBegunGroup: string | null = null;
+
+/** The group a `pollis://discord-move` link is about. */
+export function moveReturnGroup(params: Readonly<Record<string, string>>): string | null {
+  return params.group || lastBegunGroup;
+}
+
 /**
  * Begin: the relay's "Add to server" page opens in the sign-in sheet; its answer is finished here
  * (iOS) or by the app link's route (Android), and the status then reads `review`.
@@ -115,10 +124,11 @@ export function useBeginDiscordMove(groupId: string | null) {
         throw new Error("no group");
       }
       const { authorize_url } = await invoke<{ authorize_url: string }>("discord_move_begin", { groupId });
+      lastBegunGroup = groupId;
       const outcome = await openAuthSheet(authorize_url, MOVE_RETURN_URL);
       if (outcome.kind === "returned") {
         const params = moveReturnParams(outcome.url);
-        if (params && (params.group ?? groupId) === groupId) {
+        if (params && moveReturnGroup(params) === groupId) {
           await completeMoveReturn(groupId, params);
           return "linked";
         }

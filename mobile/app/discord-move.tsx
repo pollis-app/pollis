@@ -14,7 +14,7 @@ import { Screen, Header, Body, Button } from "../components/ui";
 import { ErrorText } from "../components/groups/FormBits";
 import { Text } from "../components/Text";
 import { semantic, type as ty, space } from "../theme/tokens";
-import { completeMoveReturn, discordMoveQueryKeys, moveReturnKey } from "../hooks/queries/useDiscordMove";
+import { completeMoveReturn, discordMoveQueryKeys, moveReturnGroup, moveReturnKey } from "../hooks/queries/useDiscordMove";
 import { finishStarted } from "../lib/authSheet";
 import { flatParams } from "../lib/discordMove";
 import { useThemeRerender } from "../components/theme";
@@ -28,7 +28,7 @@ function DiscordMoveReturn() {
   const [failure, setFailure] = useState<string | null>(null);
   const started = useRef(false);
   const params = flatParams(raw);
-  const groupId = params.group ?? null;
+  const groupId = moveReturnGroup(params);
 
   const leave = () => {
     if (router.canGoBack()) {
