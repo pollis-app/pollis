@@ -53,12 +53,21 @@ export const SIGNERS_KEY = "signers";
 /** The most signatures one key report may carry. */
 export const SIG_CAP = 16;
 
-/** The pinned entries' ids, newest first. */
+/** How many of the most recently pinned entries may sign a rotation. */
+export const PINNED_SIGNERS = 4;
+
+/**
+ * The entries that may sign a rotation: the newest [`PINNED_SIGNERS`] the relay pinned, newest
+ * first. Every member holds every entry's seed, so an old entry would let a former member
+ * (working with the DS) choose the key; a recent one at least has to be one honest admins
+ * rotated past only lately.
+ */
 function pinnedIds(signers: Record<string, string>): number[] {
   return Object.keys(signers)
     .map(Number)
     .filter(Number.isInteger)
-    .sort((a, b) => b - a);
+    .sort((a, b) => b - a)
+    .slice(0, PINNED_SIGNERS);
 }
 export const MAX_CHANNELS = 500;
 export const PAGE = 100;
@@ -633,7 +642,7 @@ export class Move {
     const message = rotationMessage(groupId, next);
     let signed = false;
     for (const s of sigs) {
-      const signer = typeof s.key_id === "number" && s.key_id <= held.key_id ? signers[String(s.key_id)] : undefined;
+      const signer = typeof s.key_id === "number" && answer.pinned.includes(s.key_id) ? signers[String(s.key_id)] : undefined;
       if (!signer || typeof s.sig !== "string") {
         continue;
       }

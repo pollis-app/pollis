@@ -197,6 +197,22 @@ test("key answers list the pinned entries; a taken key and its signer are one wr
   assert.deepEqual(writes, [["key", "signers"]], "never one without the other");
 });
 
+test("only the most recently pinned entries sign a rotation", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.NEWS, pollis_channel_id: "01JPOLLISNEWS" }]);
+  for (let id = 2; id <= 6; id++) {
+    const r = await rotation(relay, id);
+    assert.equal(r.status, 200, `${id}: ${r.text}`);
+  }
+  // Entry 1's seed, which every member (current or former) holds, no longer counts.
+  const old = await rotation(relay, 7, { signedBy: 1 });
+  assert.equal(old.status, 403, old.text);
+  assert.deepEqual(old.json.pinned, [6, 5, 4, 3]);
+  const recent = await rotation(relay, 7, { signedBy: 4 });
+  assert.equal(recent.status, 200, recent.text);
+});
+
 test("the Undo counter never goes back: a lower one at begin is refused", async () => {
   const relay = makeRelay();
   relay.ds.reset = 2;

@@ -37,7 +37,7 @@ fn lease_holder(group_id: &str) -> String {
 
 const NONCE_LEN: usize = 12;
 const TAG_LEN: usize = 16;
-const MAX_KEY_VERSION: i64 = 1024;
+const MAX_KEY_VERSION: i64 = 65_536;
 
 /// The DS's Discord move settings.
 #[derive(Clone, Default)]
@@ -225,15 +225,14 @@ pub async fn apply_upsert_keystate(
         let Some(row) = rows.next().await? else {
             return Ok(KeystateOutcome::Ok { updated: false });
         };
-        let (newest, prev_pk, prev_sp, prev_hg, prev_he, recent): (i64, Vec<u8>, Vec<u8>, i64, i64, i64) =
-            (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?);
+        let (newest, prev_pk, prev_sp, recent): (i64, Vec<u8>, Vec<u8>, i64) = (row.get(0)?, row.get(1)?, row.get(2)?, row.get(5)?);
         drop(rows);
         if body.key_version != newest + 1 || prev_pk == public_key || prev_sp == signing_public {
             return Ok(KeystateOutcome::Ok { updated: false });
         }
-        // A removal moves the head, so its rotation always counts; repeats at one head are
-        // held to the budget.
-        if (head_generation, head_epoch) <= (prev_hg, prev_he) && recent >= ROTATIONS_PER_HOUR {
+        // Every rotation counts, removals' too: an admin device folds the removals owed since
+        // the last rotation into the next one, so the ring grows with rotations, not removals.
+        if recent >= ROTATIONS_PER_HOUR {
             return Ok(KeystateOutcome::Invalid("too many rotations of this group's ingest key this hour"));
         }
     }
@@ -305,7 +304,8 @@ async fn add_wrap(
         .execute(
             "INSERT OR IGNORE INTO ingest_wrap \
                  (group_id, key_id, generation, epoch, wrap_sha256, wrapped, nonce, posted_by, created_at_ms) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 \
+             WHERE EXISTS (SELECT 1 FROM ingest_entry WHERE group_id = ?1 AND key_id = ?2)",
             libsql::params![
                 group_id.to_string(),
                 key_id,
@@ -319,6 +319,9 @@ async fn add_wrap(
             ],
         )
         .await?;
+    if added == 0 {
+        return Ok(false);
+    }
     conn.execute(
         "DELETE FROM ingest_wrap WHERE group_id = ?1 AND key_id = ?2 AND (generation, epoch) NOT IN \
              (SELECT DISTINCT generation, epoch FROM ingest_wrap WHERE group_id = ?1 AND key_id = ?2 \
@@ -332,8 +335,8 @@ async fn add_wrap(
 /// Add wraps of existing entries at `(generation, epoch)`, by any member. Nothing is replaced
 /// and nothing registered, so a wrap nobody can open spoils nothing: members try every wrap.
 async fn apply_rewrap(conn: &Connection, actor: &str, body: &UpsertIngestKeystateBody) -> anyhow::Result<KeystateOutcome> {
-    if body.entries.is_empty() || body.entries.len() > MAX_KEY_VERSION as usize {
-        return Ok(KeystateOutcome::Invalid("a re-wrap names between 1 and 1024 entries"));
+    if body.entries.is_empty() || body.entries.len() > WRAP_ENTRIES_PER_POST {
+        return Ok(KeystateOutcome::Invalid("a re-wrap names between 1 and 64 entries"));
     }
     let mut decoded = Vec::with_capacity(body.entries.len());
     for e in &body.entries {
@@ -350,28 +353,30 @@ async fn apply_rewrap(conn: &Connection, actor: &str, body: &UpsertIngestKeystat
         return Ok(KeystateOutcome::Forbidden);
     }
     let now = now_ms();
+    // The member's budget counts requests, not entries.
+    tx.execute(
+        "DELETE FROM ingest_wrap_post WHERE group_id = ?1 AND at_ms <= ?2",
+        libsql::params![body.group_id.clone(), now - 60 * 60 * 1000],
+    )
+    .await?;
     let mut rows = tx
         .query(
-            "SELECT COUNT(*) FROM ingest_wrap WHERE group_id = ?1 AND posted_by = ?2 AND created_at_ms > ?3",
-            libsql::params![body.group_id.clone(), actor.to_string(), now - 60 * 60 * 1000],
+            "SELECT COUNT(*) FROM ingest_wrap_post WHERE group_id = ?1 AND posted_by = ?2",
+            libsql::params![body.group_id.clone(), actor.to_string()],
         )
         .await?;
     let recent: i64 = rows.next().await?.map(|r| r.get(0)).transpose()?.unwrap_or(0);
     drop(rows);
-    if recent + decoded.len() as i64 > WRAPS_PER_MEMBER_PER_HOUR {
+    if recent >= WRAP_POSTS_PER_MEMBER_PER_HOUR {
         return Ok(KeystateOutcome::Invalid("too many re-wraps of this group's ingest key this hour"));
     }
-    let entries = crate::util::query_strings(
-        &tx,
-        "SELECT CAST(key_id AS TEXT) FROM ingest_entry WHERE group_id = ?1",
-        libsql::params![body.group_id.clone()],
+    tx.execute(
+        "INSERT INTO ingest_wrap_post (group_id, posted_by, at_ms) VALUES (?1, ?2, ?3)",
+        libsql::params![body.group_id.clone(), actor.to_string(), now],
     )
     .await?;
     let mut updated = false;
     for (key_id, w, n) in decoded {
-        if !entries.contains(&key_id.to_string()) {
-            continue;
-        }
         updated |= add_wrap(&tx, &body.group_id, key_id, (body.generation, body.epoch), &w, &n, actor, now).await?;
     }
     tx.commit().await?;
@@ -393,30 +398,50 @@ pub async fn read_keystate(State(state): State<AppState>, req: RawRequest) -> Re
     let Some((key_version, public_key)) = newest_key(&conn, &parsed.group_id).await? else {
         return Ok(ok_response::<IngestKeystateBody>(IngestKeystateResponse { keystate: None }));
     };
-    let mut rows = conn
-        .query(
-            "SELECT key_id, public_key, signing_public, head_generation, head_epoch \
-             FROM ingest_entry WHERE group_id = ?1 ORDER BY key_id",
-            libsql::params![parsed.group_id.clone()],
-        )
-        .await?;
+    let after = parsed.after_key_id.unwrap_or(0).max(0);
+    let from = parsed.from.unwrap_or((0, 0));
+    // One page above `after`, then the newest, which every read carries.
     let mut entries = Vec::new();
-    while let Some(row) = rows.next().await? {
-        entries.push(StoredIngestEntry {
-            key_id: row.get(0)?,
-            public_key: b64(&row.get::<Vec<u8>>(1)?),
-            signing_public: b64(&row.get::<Vec<u8>>(2)?),
-            head_generation: row.get(3)?,
-            head_epoch: row.get(4)?,
-            wraps: Vec::new(),
-        });
+    for (sql, a, b) in [
+        ("SELECT key_id, public_key, signing_public, head_generation, head_epoch, created_at_ms \
+          FROM ingest_entry WHERE group_id = ?1 AND key_id > ?2 ORDER BY key_id LIMIT ?3", after, INGEST_ENTRIES_PER_PAGE + 1),
+        ("SELECT key_id, public_key, signing_public, head_generation, head_epoch, created_at_ms \
+          FROM ingest_entry WHERE group_id = ?1 AND key_id = ?2 AND ?3 > 0", key_version, 1),
+    ] {
+        let mut rows = conn.query(sql, libsql::params![parsed.group_id.clone(), a, b]).await?;
+        while let Some(row) = rows.next().await? {
+            let key_id: i64 = row.get(0)?;
+            if entries.iter().any(|e: &StoredIngestEntry| e.key_id == key_id) {
+                continue;
+            }
+            entries.push(StoredIngestEntry {
+                key_id,
+                public_key: b64(&row.get::<Vec<u8>>(1)?),
+                signing_public: b64(&row.get::<Vec<u8>>(2)?),
+                head_generation: row.get(3)?,
+                head_epoch: row.get(4)?,
+                created_at_ms: row.get(5)?,
+                wraps: Vec::new(),
+                wraps_before: 0,
+            });
+        }
     }
-    drop(rows);
+    let mut next_after = None;
+    let paged = entries.iter().filter(|e| e.key_id != key_version).count() as i64;
+    if paged > INGEST_ENTRIES_PER_PAGE {
+        // Drop the one past the page (the newest, last, stays).
+        let cut = entries.iter().filter(|e| e.key_id != key_version).nth(INGEST_ENTRIES_PER_PAGE as usize).map(|e| e.key_id);
+        entries.retain(|e| Some(e.key_id) != cut);
+        next_after = entries.iter().filter(|e| e.key_id != key_version).map(|e| e.key_id).max();
+    }
+    let (lo, hi) = (entries.first().map(|e| e.key_id).unwrap_or(0), entries.last().map(|e| e.key_id).unwrap_or(0));
     let mut rows = conn
         .query(
-            "SELECT key_id, generation, epoch, wrapped, nonce FROM ingest_wrap WHERE group_id = ?1 \
+            "SELECT key_id, generation, epoch, wrapped, nonce FROM ingest_wrap \
+             WHERE group_id = ?1 AND key_id BETWEEN ?2 AND ?3 \
+               AND (generation > ?4 OR (generation = ?4 AND epoch >= ?5)) \
              ORDER BY key_id, generation DESC, epoch DESC",
-            libsql::params![parsed.group_id.clone()],
+            libsql::params![parsed.group_id.clone(), lo, hi, from.0, from.1],
         )
         .await?;
     while let Some(row) = rows.next().await? {
@@ -430,7 +455,22 @@ pub async fn read_keystate(State(state): State<AppState>, req: RawRequest) -> Re
             });
         }
     }
-    let keystate = Some(StoredIngestKeystate { key_version, public_key: Some(b64(&public_key)), entries });
+    drop(rows);
+    let mut rows = conn
+        .query(
+            "SELECT key_id, COUNT(*) FROM ingest_wrap \
+             WHERE group_id = ?1 AND key_id BETWEEN ?2 AND ?3 \
+               AND (generation < ?4 OR (generation = ?4 AND epoch < ?5)) GROUP BY key_id",
+            libsql::params![parsed.group_id.clone(), lo, hi, from.0, from.1],
+        )
+        .await?;
+    while let Some(row) = rows.next().await? {
+        let key_id: i64 = row.get(0)?;
+        if let Some(e) = entries.iter_mut().find(|e| e.key_id == key_id) {
+            e.wraps_before = row.get(1)?;
+        }
+    }
+    let keystate = Some(StoredIngestKeystate { key_version, public_key: Some(b64(&public_key)), entries, next_after });
     Ok(ok_response::<IngestKeystateBody>(IngestKeystateResponse { keystate }))
 }
 
