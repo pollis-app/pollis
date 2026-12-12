@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { ProgressBar } from "../ui/ProgressBar";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { invoke } from "../../bridge";
@@ -257,16 +258,7 @@ const HistoryChannelRow: React.FC<{
       </div>
       <span className="text-secondary text-muted">{historyLine(t, history)}</span>
       {percent !== null && !batch?.done && (
-        <div
-          role="progressbar"
-          aria-label={t("history.progressLabel", { channel: c.name })}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          className="w-full h-1 rounded-full overflow-hidden bg-line"
-        >
-          <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${percent}%` }} />
-        </div>
+        <ProgressBar percent={percent} aria-label={t("history.progressLabel", { channel: c.name })} />
       )}
       {error && (
         <span className="text-secondary text-danger" data-testid={`import-history-error-${c.source_id}`}>

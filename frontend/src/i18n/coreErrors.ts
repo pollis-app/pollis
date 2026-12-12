@@ -151,20 +151,30 @@ function coreCodeText(code: string, english: string): string | null {
       return i18n.t("errors:core.imageUnreadable");
     case "not_signed_in":
       return i18n.t("errors:core.noActiveUser");
-    case "discord_bridge_no_bot":
-      return i18n.t("errors:core.discordBridgeNoBot");
     case "discord_relay_unreachable":
       return i18n.t("errors:core.discordRelayUnreachable");
-    case "discord_link_expired":
-      return i18n.t("errors:core.discordLinkExpired");
-    case "discord_link_not_found":
-      return i18n.t("errors:core.discordLinkNotFound");
     case "discord_claim_cancelled":
       return i18n.t("errors:core.discordClaimCancelled");
     case "discord_claim_failed":
       return i18n.t("errors:core.discordClaimFailed");
     case "discord_claim_taken":
       return i18n.t("errors:core.discordClaimTaken");
+    case "discord_move_in_progress":
+      return i18n.t("errors:core.discordMoveInProgress");
+    case "discord_move_not_started":
+      return i18n.t("errors:core.discordMoveNotStarted");
+    case "discord_move_cancelled":
+      return i18n.t("errors:core.discordMoveCancelled");
+    case "discord_move_not_allowed":
+      return i18n.t("errors:core.discordMoveNotAllowed");
+    case "discord_move_server_taken":
+      return i18n.t("errors:core.discordMoveServerTaken");
+    case "discord_move_failed":
+      return i18n.t("errors:core.discordMoveFailed");
+    case "discord_move_remind_too_soon":
+      return i18n.t("errors:core.discordMoveRemindTooSoon");
+    case "discord_proof_required":
+      return i18n.t("errors:core.discordProofRequired");
     case "server_address_invalid":
       return i18n.t("errors:core.serverAddressInvalid");
     case "server_unreachable":

@@ -95,9 +95,9 @@ export function breadcrumbTrail(pathname: string, ctx: TrailContext, t: T): Segm
             out.push({ label: t("nav:breadcrumb.deleteBot"), to: pathname });
           }
         }
-      } else if (pathname.endsWith("/discord")) {
-        // Discord forwarding (#1180): a group settings page.
-        out.push({ label: t("nav:breadcrumb.discord"), to: pathname });
+      } else if (pathname.endsWith("/history")) {
+        // Bring in history (#1180): a group settings page.
+        out.push({ label: t("import:move.menuRow"), to: pathname });
       } else if (pathname.endsWith("/join-requests")) {
         out.push({ label: t("nav:breadcrumb.joinRequests"), to: `/groups/${groupId}/join-requests` });
       } else if (pathname.endsWith("/invite")) {
@@ -151,6 +151,9 @@ export function breadcrumbTrail(pathname: string, ctx: TrailContext, t: T): Segm
     out.push({ label: t("nav:breadcrumb.account"), to: "/settings" });
     out.push({ label: t("nav:breadcrumb.preferences"), to: "/preferences" });
     out.push({ label: t("nav:breadcrumb.language"), to: "/preferences/language" });
+  } else if (pathname === "/connected-accounts") {
+    out.push({ label: t("nav:breadcrumb.account"), to: "/settings" });
+    out.push({ label: t("import:move.accounts.pageTitle"), to: "/connected-accounts" });
   } else if (pathname === "/user") {
     out.push({ label: t("nav:breadcrumb.account"), to: "/settings" });
     out.push({ label: t("nav:sidebar.profile"), to: "/user" });

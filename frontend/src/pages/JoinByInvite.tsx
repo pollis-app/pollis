@@ -10,6 +10,7 @@ import { useSkin } from "../hooks/queries/usePreferences";
 import { errorMessage } from "../utils/errorMessage";
 import { completeInviteToken } from "../utils/inviteToken";
 import { useInviteLinkPreview, useRedeemGroupInviteLink } from "../hooks/queries/useGroups";
+import { DiscordInviteJoin } from "../components/Move/DiscordInviteJoin";
 
 interface JoinByInviteProps {
   /** Prefilled when arriving from an /invite/$token deep link. */
@@ -31,6 +32,8 @@ export const JoinByInvite: React.FC<JoinByInviteProps> = ({
   const preview = useInviteLinkPreview(complete ?? "");
   const groupName = complete ? preview.data?.group_name ?? null : null;
   const showPreviewError = !!complete && preview.isError && !error;
+  // #1180: a moved group's Discord invite admits through Connect Discord, not the Join button.
+  const discord = complete ? preview.data?.discord ?? null : null;
 
   const handleRedeem = React.useCallback(
     async (value: string) => {
@@ -93,21 +96,31 @@ export const JoinByInvite: React.FC<JoinByInviteProps> = ({
         </p>
       )}
 
-      <FormActions>
-        <Button
-          type="submit"
-          disabled={!token.trim()}
-          isLoading={redeemMutation.isPending}
-          loadingText={
-            isModern
-              ? t("joinByInvite.submitting")
-              : t("joinByInvite.submittingTerminal")
-          }
-          data-testid="redeem-invite-link"
-        >
-          {isModern ? t("joinByInvite.submit") : t("joinByInvite.submitTerminal")}
-        </Button>
-      </FormActions>
+      {discord && complete ? (
+        <DiscordInviteJoin
+          token={complete}
+          groupId={discord.group_id}
+          groupName={groupName ?? ""}
+          serverName={discord.server_name ?? ""}
+          onJoined={(groupId) => finish({ to: "/groups/$groupId", params: { groupId } })}
+        />
+      ) : (
+        <FormActions>
+          <Button
+            type="submit"
+            disabled={!token.trim()}
+            isLoading={redeemMutation.isPending}
+            loadingText={
+              isModern
+                ? t("joinByInvite.submitting")
+                : t("joinByInvite.submittingTerminal")
+            }
+            data-testid="redeem-invite-link"
+          >
+            {isModern ? t("joinByInvite.submit") : t("joinByInvite.submitTerminal")}
+          </Button>
+        </FormActions>
+      )}
     </PageColumn>
   );
 };

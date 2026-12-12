@@ -25,16 +25,6 @@
     "fileFilter": "Fitarwar Telegram",
     "peopleLead": "Telegram ba ya bayar da adireshin imel, don haka ba a gayyaci kowa ta atomatik ba. Raba mahaɗin gayyata na rukunin da waɗannan mutane."
   },
-  "discord": {
-    "pageTitle": "Shigo da daga Discord",
-    "leadTitle": "Kawo tsarin sabar Discord",
-    "lead": "Yana sake ƙirƙirar sashe-sashe, tashoshi da emoji na musamman na sabar a matsayin rukunin Pollis, a tsari ɗaya. Saƙonni suna nan a Discord, kuma mutane suna shiga ta mahaɗin gayyata.",
-    "howTo": "Fitar da sabar da DiscordChatExporter a wannan kwamfuta: tsarin JSON, tare da kafofin watsa labarai. Ƙara discord-guild.json kusa da shi don matsayai, tashoshi masu zaman kansu da ainihin tsari. Pollis ba ta taɓa buƙatar bayanan shigarku na Discord.",
-    "chooseFolder": "Zaɓi foldar fitarwa",
-    "peopleLead": "Discord ba ya bayar da adireshin imel, don haka ba a gayyaci kowa ta atomatik ba. Raba mahaɗin gayyata na rukunin da waɗannan mutane, sannan ka mai da waɗanda aka yi wa alama masu gudanarwa da zarar sun shiga.",
-    "emojiImageRemote": "Mahaɗin Discord ne kawai; sake fitar da shi tare da kafofin watsa labarai",
-    "noteNoSnapshot": "Ba tare da discord-guild.json ba, tsarin tashoshi yana bin ranar ƙirƙira, kuma ana barin sashe marasa komai."
-  },
   "slack": {
     "pageTitle": "Shigo da daga Slack",
     "leadTitle": "Kawo wurin aikin Slack",
@@ -65,7 +55,6 @@
     "reading": "Ana karanta fitarwa…",
     "readFailed": "Ba a iya karanta wannan fitarwa ba: {{message}}",
     "export": "Fitarwa",
-    "summary": "{{name}}: sashe {{categories}}, tashoshi {{channels}}, emoji {{emoji}}, mutane {{people}}",
     "summaryNoCategories": "{{name}}: tashoshi {{channels}}, emoji {{emoji}}, mutane {{people}}",
     "nothingToDo": "Duk abin da ke cikin wannan fitarwa yana cikin rukunin tuni. Sake shigo da shi ba zai canja komai ba.",
     "targetTitle": "Shigo da zuwa",
@@ -125,7 +114,6 @@
     "emojiAliasMissing": "Wani suna na {{target}}, wanda ba a shigo da shi ba",
     "rolesTitle": "Matsayai",
     "rolesLead": "Rukunonin Pollis suna da mambobi da masu gudanarwa.",
-    "rolesUnknown": "Matsayai ba su da wani izini ba tare da discord-guild.json ba, don haka ba a yi wa kowa alama a matsayin mai gudanarwa ba.",
     "roleHolders_one": "mutum {{count}}",
     "roleHolders_other": "mutane {{count}}",
     "roleAdmin": "Mai gudanarwa",
@@ -169,7 +157,6 @@
   },
   "result": {
     "doneTitle": "An shigo da shi cikin {{name}}",
-    "doneCounts": "An ƙara sashe {{categories}}, tashoshi {{channels}} da emoji {{emoji}}.",
     "doneCountsNoCategories": "An ƙara tashoshi {{channels}} da emoji {{emoji}}.",
     "doneExisting_one": "Abu {{count}} yana nan tuni kuma ba a taɓa shi ba.",
     "doneExisting_other": "Abubuwa {{count}} suna nan tuni kuma ba a taɓa su ba.",

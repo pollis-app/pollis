@@ -25,16 +25,6 @@
     "fileFilter": "Telegram 내보내기",
     "peopleLead": "Telegram은 이메일 주소를 공유하지 않으므로 아무도 자동으로 초대되지 않습니다. 이 사람들에게 그룹의 초대 링크를 공유하세요."
   },
-  "discord": {
-    "pageTitle": "Discord에서 가져오기",
-    "leadTitle": "Discord 서버 구성 가져오기",
-    "lead": "서버의 카테고리, 채널, 사용자 지정 이모지를 같은 순서 그대로 Pollis 그룹으로 다시 만듭니다. 메시지는 Discord에 남고, 사람들은 초대 링크로 참여합니다.",
-    "howTo": "이 컴퓨터에서 DiscordChatExporter로 서버 내보내기를 실행하세요: JSON 형식, 미디어 포함. 역할, 비공개 채널, 정확한 순서를 반영하려면 그 옆에 discord-guild.json을 두세요. Pollis는 Discord 로그인 정보를 요구하지 않습니다.",
-    "chooseFolder": "내보낸 폴더 선택",
-    "peopleLead": "Discord는 이메일 주소를 공유하지 않으므로 아무도 자동으로 초대되지 않습니다. 이 사람들에게 그룹의 초대 링크를 공유하고, 참여하면 표시된 사람을 관리자로 지정하세요.",
-    "emojiImageRemote": "Discord 링크만 있습니다. 미디어를 포함해 다시 내보내기를 실행하세요",
-    "noteNoSnapshot": "discord-guild.json이 없으면 채널 순서는 생성일을 따르고 빈 카테고리는 제외됩니다."
-  },
   "slack": {
     "pageTitle": "Slack에서 가져오기",
     "leadTitle": "Slack 워크스페이스를 그룹으로 옮겨 오기",
@@ -63,7 +53,6 @@
     "reading": "내보낸 파일 읽는 중…",
     "readFailed": "내보낸 파일을 읽지 못했습니다: {{message}}",
     "export": "내보낸 파일",
-    "summary": "{{name}}: 카테고리 {{categories}}개, 채널 {{channels}}개, 이모지 {{emoji}}개, {{people}}명",
     "summaryNoCategories": "{{name}}: 채널 {{channels}}개, 이모지 {{emoji}}개, {{people}}명",
     "nothingToDo": "이 내보낸 파일의 모든 항목이 이미 그룹에 있습니다. 다시 가져와도 바뀌는 것이 없습니다.",
     "targetTitle": "가져올 대상",
@@ -122,7 +111,6 @@
     "emojiAliasMissing": "{{target}}의 다른 이름이지만 원래 이모지는 가져오지 않음",
     "rolesTitle": "역할",
     "rolesLead": "Pollis 그룹에는 멤버와 관리자가 있습니다.",
-    "rolesUnknown": "discord-guild.json이 없으면 역할에 권한 정보가 없으므로, 아무도 관리자로 표시되지 않습니다.",
     "roleHolders_other": "{{count}}명",
     "roleAdmin": "관리자",
     "roleMember": "멤버",
@@ -154,7 +142,6 @@
   },
   "result": {
     "doneTitle": "{{name}}(으)로 가져왔습니다",
-    "doneCounts": "카테고리 {{categories}}개, 채널 {{channels}}개, 이모지 {{emoji}}개를 추가했습니다.",
     "doneCountsNoCategories": "채널 {{channels}}개, 이모지 {{emoji}}개를 추가했습니다.",
     "doneExisting_other": "항목 {{count}}개는 이미 있어서 그대로 두었습니다.",
     "doneFailures": "일부 항목을 가져오지 못했습니다. 다시 가져오면 재시도합니다:",

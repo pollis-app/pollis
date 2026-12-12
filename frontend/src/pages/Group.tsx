@@ -2,8 +2,8 @@ import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useGroupAliases } from "../hooks/queries/useGroupAliases";
-import { useDiscordBridgeAvailable } from "../hooks/queries/useDiscordBridge";
-import { BellOff, Bot, Hash, MessagesSquare, Plus, Volume2, Users, UserPlus, UserCheck, Inbox, LogOut, Pencil, Smile } from "lucide-react";
+import { isMoved, useDiscordMoveStatus } from "../hooks/queries/useDiscordMove";
+import { BellOff, Bot, Hash, History, Plus, Volume2, Users, UserPlus, UserCheck, Inbox, LogOut, Pencil, Smile } from "lucide-react";
 import { TerminalMenu, type TerminalMenuItem } from "../components/ui/TerminalMenu";
 import { BackMenu } from "../components/ui/BackMenu";
 import { appStore } from "../stores/appStore";
@@ -24,9 +24,9 @@ export const GroupPage: React.FC = observer(() => {
   const { data: groupsWithChannels, isLoading } = useUserGroupsWithChannels();
   const group = groupsWithChannels?.find((g) => g.id === groupId);
   const isAdmin = group?.current_user_role === 'admin';
-  // Discord forwarding (#1180) is offered only once its relay is live; so is claiming (#2465),
-  // which any member may do.
-  const { data: discordAvailable = false } = useDiscordBridgeAvailable(!!group);
+  // A group moved from Discord (#1180): any member may claim their messages there (#2465).
+  const { data: moveStatus } = useDiscordMoveStatus(group ? groupId : null);
+  const moved = isMoved(moveStatus);
   const { data: mutedChannels } = useMutedChannels();
 
   const voiceChannelIds = useMemo(
@@ -170,8 +170,8 @@ export const GroupPage: React.FC = observer(() => {
         activateOn: "press" as const,
       },
     ] : []),
-    // Any member may claim their forwarded Discord messages (#2465), once the relay is live.
-    ...(discordAvailable ? [{
+    // Any member may claim their Discord messages (#2465) in a group that moved from Discord (#1180).
+    ...(moved ? [{
       id: "discord-claims",
       label: t("chat:discordClaim.menuRow"),
       icon: <UserCheck size={14} />,
@@ -210,16 +210,16 @@ export const GroupPage: React.FC = observer(() => {
         testId: "menu-item-bots",
         activateOn: "press" as const,
       },
-      // Discord forwarding (#1180): the bridge bot's setup, beside Bots, once the relay is live.
-      ...(discordAvailable ? [{
-        id: "discord",
-        label: t("group.discord"),
-        icon: <MessagesSquare size={14} />,
-        action: () => navigate({ to: "/groups/$groupId/discord", params: { groupId } }),
+      // Moving a group (#1180): Discord, Slack, Telegram and Matrix history, beside Bots.
+      {
+        id: "bring-in-history",
+        label: t("import:move.menuRow"),
+        icon: <History size={14} />,
+        action: () => navigate({ to: "/groups/$groupId/history", params: { groupId } }),
         type: "system" as const,
-        testId: "menu-item-discord",
+        testId: "menu-item-bring-in-history",
         activateOn: "press" as const,
-      }] : []),
+      },
     ] : []),
     {
       id: "leave-group",

@@ -25,16 +25,6 @@
     "fileFilter": "Uhamishaji wa Telegram",
     "peopleLead": "Telegram haishiriki anwani za barua pepe, kwa hiyo hakuna anayealikwa kiotomatiki. Shiriki kiungo cha mwaliko cha kikundi na watu hawa."
   },
-  "discord": {
-    "pageTitle": "Leta kutoka Discord",
-    "leadTitle": "Leta mpangilio wa seva ya Discord",
-    "lead": "Huunda upya kategoria, chaneli na emoji maalum za seva kama kikundi cha Pollis, kwa mpangilio uleule. Ujumbe hubaki kwenye Discord, na watu hujiunga kupitia kiungo cha mwaliko.",
-    "howTo": "Hamisha seva kwa DiscordChatExporter kwenye kompyuta hii: muundo wa JSON, pamoja na midia. Weka discord-guild.json kando yake kwa ajili ya majukumu, chaneli za faragha na mpangilio kamili. Pollis haihitaji kamwe taarifa zako za kuingia za Discord.",
-    "chooseFolder": "Chagua folda ya uhamishaji",
-    "peopleLead": "Discord haishiriki anwani za barua pepe, kwa hiyo hakuna anayealikwa kiotomatiki. Shiriki kiungo cha mwaliko cha kikundi na watu hawa, kisha wafanye waliowekewa alama kuwa wasimamizi wakishajiunga.",
-    "emojiImageRemote": "Ni kiungo cha Discord tu; hamisha tena pamoja na midia",
-    "noteNoSnapshot": "Bila discord-guild.json, mpangilio wa chaneli hufuata tarehe ya kuundwa na kategoria tupu huachwa."
-  },
   "slack": {
     "pageTitle": "Leta kutoka Slack",
     "leadTitle": "Leta eneo la kazi la Slack kama kikundi",
@@ -65,7 +55,6 @@
     "reading": "Inasoma uhamishaji…",
     "readFailed": "Imeshindwa kusoma uhamishaji huo: {{message}}",
     "export": "Uhamishaji",
-    "summary": "{{name}}: kategoria {{categories}}, chaneli {{channels}}, emoji {{emoji}}, watu {{people}}",
     "summaryNoCategories": "{{name}}: chaneli {{channels}}, emoji {{emoji}}, watu {{people}}",
     "nothingToDo": "Kila kitu kwenye uhamishaji huu tayari kiko kwenye kikundi. Kuleta tena hakubadilishi chochote.",
     "targetTitle": "Leta kwenye",
@@ -125,7 +114,6 @@
     "emojiAliasMissing": "Jina lingine la {{target}}, ambayo hailetwi",
     "rolesTitle": "Majukumu",
     "rolesLead": "Vikundi vya Pollis vina wanachama na wasimamizi.",
-    "rolesUnknown": "Bila discord-guild.json majukumu hayana ruhusa, kwa hiyo hakuna anayewekewa alama kuwa msimamizi.",
     "roleHolders_one": "Mtu {{count}}",
     "roleHolders_other": "Watu {{count}}",
     "roleAdmin": "Msimamizi",
@@ -169,7 +157,6 @@
   },
   "result": {
     "doneTitle": "Imeletwa kwenye {{name}}",
-    "doneCounts": "Kategoria {{categories}}, chaneli {{channels}} na emoji {{emoji}} zimeongezwa.",
     "doneCountsNoCategories": "Chaneli {{channels}} na emoji {{emoji}} zimeongezwa.",
     "doneExisting_one": "Kipengee {{count}} kilikuwa tayari kipo na kimeachwa kama kilivyo.",
     "doneExisting_other": "Vipengee {{count}} vilikuwa tayari vipo na vimeachwa kama vilivyo.",

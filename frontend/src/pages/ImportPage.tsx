@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { observer } from "mobx-react-lite";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { dialogOpen, invoke } from "../bridge";
 import { PageShell } from "../components/Layout/PageShell";
@@ -29,6 +29,23 @@ import {
   type ImportSource,
 } from "../types/import";
 
+/** `?source=` (opened from a group's Bring in history, #1180) and `?group=` (the group to import into). */
+interface ImportSearch {
+  source?: ImportSource;
+  group?: string;
+}
+
+export function validateImportSearch(search: Record<string, unknown>): ImportSearch {
+  const out: ImportSearch = {};
+  if (typeof search.source === "string" && (IMPORT_SOURCES as readonly string[]).includes(search.source)) {
+    out.source = search.source as ImportSource;
+  }
+  if (typeof search.group === "string" && search.group) {
+    out.group = search.group;
+  }
+  return out;
+}
+
 /**
  * The one import page: choose the source (#1179 Slack), choose its export, read the dry run, choose
  * where it goes, apply the structure, then bring the message history with progress. A page, never a
@@ -39,7 +56,8 @@ export const ImportPage: React.FC = observer(() => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const userId = appStore.currentUser?.id ?? null;
-  const [source, setSource] = useState<ImportSource>(IMPORT_SOURCES[0]);
+  const search = useSearch({ strict: false }) as ImportSearch;
+  const [source, setSource] = useState<ImportSource>(search.source ?? IMPORT_SOURCES[0]);
   const slack = source === "slack";
 
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -86,7 +104,8 @@ export const ImportPage: React.FC = observer(() => {
     }
     setResult(null);
     setPreview(null);
-    await read(picked, null, false);
+    // From a group's Bring in history: into that group.
+    await read(picked, search.group ?? null, false);
   };
 
   const target = preview ? (preview.target?.group_id ?? IMPORT_TARGET_NEW) : IMPORT_TARGET_NEW;
@@ -124,7 +143,6 @@ export const ImportPage: React.FC = observer(() => {
   const archivedCount = plan
     ? plan.totals.archived_skipped + plan.channels.filter((c) => c.archived).length
     : 0;
-  const withCategories = source === "discord";
   const switchSource = (next: string) => {
     if (next === source) {
       return;
@@ -198,7 +216,6 @@ export const ImportPage: React.FC = observer(() => {
         {result && (
           <ImportResultView
             result={result}
-            withCategories={withCategories}
             onOpenGroup={() => {
               appStore.setSelectedGroupId(result.group_id);
               navigate({ to: "/groups/$groupId", params: { groupId: result.group_id } });
@@ -219,7 +236,7 @@ export const ImportPage: React.FC = observer(() => {
         {preview && plan && !result && (
           <>
             <p className="text-body text-fg" data-testid="import-summary">
-              {t(withCategories ? "page.summary" : "page.summaryNoCategories", {
+              {t("page.summaryNoCategories", {
                 name: plan.group.name,
                 categories: plan.totals.categories,
                 channels: plan.totals.channels,

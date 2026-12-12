@@ -87,7 +87,7 @@ export const ImportPlanView: React.FC<ImportPlanViewProps> = ({ plan, inviteShee
       {plan.roles.length > 0 && (
         <Section title={t("plan.rolesTitle")} testId="import-plan-roles">
           <p className="text-secondary text-muted">
-            {plan.permissions_known ? t("plan.rolesLead") : t("plan.rolesUnknown")}
+            {plan.permissions_known ? t("plan.rolesLead") : t("plan.rolesNotInExport")}
           </p>
           {plan.roles.map((r) => (
             <Row
@@ -382,8 +382,6 @@ function planNote(t: TFunction<"import">, n: PlanNote, source: string): string {
       return t("plan.noteNoEmails", { source });
     case "email_invites":
       return t("plan.noteEmailInvites", { count: n.with_email });
-    case "no_snapshot":
-      return t("discord.noteNoSnapshot");
     case "no_workspace_snapshot":
       return t("slack.noteNoWorkspaceSnapshot");
     case "archived_skipped":

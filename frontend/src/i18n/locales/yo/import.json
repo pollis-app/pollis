@@ -25,16 +25,6 @@
     "fileFilter": "Ohun tí a kó jáde láti Telegram",
     "peopleLead": "Telegram kì í pín àdírẹ́sì ímeèlì, nítorí náà a kò ké sí ẹnikẹ́ni láìfọwọ́yí. Pín líǹkì ìkésíni ẹgbẹ́ náà pẹ̀lú àwọn ènìyàn wọ̀nyí."
   },
-  "discord": {
-    "pageTitle": "Kó wọlé láti Discord",
-    "leadTitle": "Mú ètò olupin Discord kan wá",
-    "lead": "Ó ń tún àwọn ẹ̀ka, ìkànnì àti èmójì àkànṣe olupin kan dá gẹ́gẹ́ bí ẹgbẹ́ Pollis, ní ètò kan náà. Àwọn ìfiránṣẹ́ wà lórí Discord, àwọn ènìyàn sì ń darapọ̀ nípasẹ̀ líǹkì ìkésíni.",
-    "howTo": "Kó olupin náà jáde pẹ̀lú DiscordChatExporter lórí kọ̀ǹpútà yìí: ọ̀nà JSON, pẹ̀lú mídíà. Fi discord-guild.json sí ẹ̀gbẹ́ rẹ̀ fún àwọn ipò, ìkànnì àdáni àti ètò gangan. Pollis kò nílò ìwọlé Discord rẹ láé.",
-    "chooseFolder": "Yan fódà ohun tí a kó jáde",
-    "peopleLead": "Discord kì í pín àdírẹ́sì ímeèlì, nítorí náà a kò ké sí ẹnikẹ́ni láìfọwọ́yí. Pín líǹkì ìkésíni ẹgbẹ́ náà pẹ̀lú àwọn ènìyàn wọ̀nyí, lẹ́yìn náà fi àwọn tí a sàmì sí ṣe alábòójútó ní kété tí wọ́n bá darapọ̀.",
-    "emojiImageRemote": "Líǹkì Discord nìkan ni; tún kó jáde pẹ̀lú mídíà",
-    "noteNoSnapshot": "Láìsí discord-guild.json, ètò ìkànnì ń tẹ̀lé ọjọ́ ìṣẹ̀dá, a sì fi àwọn ẹ̀ka tí kò ní nǹkan sílẹ̀."
-  },
   "slack": {
     "pageTitle": "Kó wọlé láti Slack",
     "leadTitle": "Mú ibi iṣẹ́ Slack kan wá sínú ẹgbẹ́ Pollis",
@@ -63,7 +53,6 @@
     "reading": "Ó ń ka ohun tí a kó jáde…",
     "readFailed": "A kò lè ka ohun tí a kó jáde yẹn: {{message}}",
     "export": "Ohun tí a kó jáde",
-    "summary": "{{name}}: ẹ̀ka {{categories}}, ìkànnì {{channels}}, èmójì {{emoji}}, ènìyàn {{people}}",
     "summaryNoCategories": "{{name}}: ìkànnì {{channels}}, èmójì {{emoji}}, ènìyàn {{people}}",
     "nothingToDo": "Gbogbo ohun tó wà nínú ohun tí a kó jáde yìí ti wà nínú ẹgbẹ́ náà tẹ́lẹ̀. Kíkó o wọlé lẹ́ẹ̀kan sí i kò ní yí nǹkan kan padà.",
     "targetTitle": "Kó wọlé sínú",
@@ -122,7 +111,6 @@
     "emojiAliasMissing": "Orúkọ mìíràn fún {{target}}, tí a kò kó wọlé",
     "rolesTitle": "Ipò",
     "rolesLead": "Àwọn ẹgbẹ́ Pollis ní ọmọ ẹgbẹ́ àti alábòójútó.",
-    "rolesUnknown": "Ipò kò ní àṣẹ kankan láìsí discord-guild.json, nítorí náà a kò sàmì sí ẹnikẹ́ni gẹ́gẹ́ bí alábòójútó.",
     "roleHolders_other": "ènìyàn {{count}}",
     "roleAdmin": "Alábòójútó",
     "roleMember": "Ọmọ ẹgbẹ́",
@@ -154,7 +142,6 @@
   },
   "result": {
     "doneTitle": "A ti kó o wọlé sínú {{name}}",
-    "doneCounts": "A fi ẹ̀ka {{categories}}, ìkànnì {{channels}} àti èmójì {{emoji}} kún un.",
     "doneCountsNoCategories": "A fi ìkànnì {{channels}} àti èmójì {{emoji}} kún un.",
     "doneExisting_other": "Nǹkan {{count}} ti wà tẹ́lẹ̀, a kò sì fọwọ́ kàn wọ́n.",
     "doneFailures": "Àwọn nǹkan kan kò wọlé. Tún kó wọlé láti gbìyànjú wọn lẹ́ẹ̀kan sí i:",

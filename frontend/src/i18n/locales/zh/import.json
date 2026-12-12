@@ -25,16 +25,6 @@
     "fileFilter": "Telegram 导出文件",
     "peopleLead": "Telegram 不共享电子邮件地址，因此不会自动邀请任何人。请将群组的邀请链接分享给这些人。"
   },
-  "discord": {
-    "pageTitle": "从 Discord 导入",
-    "leadTitle": "迁移 Discord 服务器的结构",
-    "lead": "将服务器的分类、频道和自定义表情按原有顺序重建为 Pollis 群组。消息保留在 Discord 上，成员通过邀请链接加入。",
-    "howTo": "在这台电脑上用 DiscordChatExporter 导出服务器：JSON 格式，包含媒体。在旁边放一个 discord-guild.json，以保留角色、私密频道和准确的顺序。Pollis 永远不需要你的 Discord 登录信息。",
-    "chooseFolder": "选择导出文件夹",
-    "peopleLead": "Discord 不共享电子邮件地址，因此不会自动邀请任何人。请将群组的邀请链接分享给这些人，待他们加入后，将标记的人设为管理员。",
-    "emojiImageRemote": "只有 Discord 链接；请包含媒体重新导出",
-    "noteNoSnapshot": "没有 discord-guild.json 时，频道按创建日期排序，空分类会被略去。"
-  },
   "slack": {
     "pageTitle": "从 Slack 导入",
     "leadTitle": "将 Slack 工作区迁移为群组",
@@ -63,7 +53,6 @@
     "reading": "正在读取导出文件…",
     "readFailed": "无法读取该导出文件：{{message}}",
     "export": "导出文件",
-    "summary": "{{name}}：{{categories}} 个分类，{{channels}} 个频道，{{emoji}} 个表情，{{people}} 人",
     "summaryNoCategories": "{{name}}：{{channels}} 个频道，{{emoji}} 个表情，{{people}} 人",
     "nothingToDo": "此导出文件中的所有内容都已在群组中。再次导入不会有任何变化。",
     "targetTitle": "导入到",
@@ -122,7 +111,6 @@
     "emojiAliasMissing": "{{target}} 的别名，但原表情不会导入",
     "rolesTitle": "角色",
     "rolesLead": "Pollis 群组只有成员和管理员。",
-    "rolesUnknown": "没有 discord-guild.json 时，角色不带任何权限，因此不会有人被标记为管理员。",
     "roleHolders_other": "{{count}} 人",
     "roleAdmin": "管理员",
     "roleMember": "成员",
@@ -154,7 +142,6 @@
   },
   "result": {
     "doneTitle": "已导入到 {{name}}",
-    "doneCounts": "已添加 {{categories}} 个分类、{{channels}} 个频道和 {{emoji}} 个表情。",
     "doneCountsNoCategories": "已添加 {{channels}} 个频道和 {{emoji}} 个表情。",
     "doneExisting_other": "{{count}} 项已存在，保持不变。",
     "doneFailures": "部分项目未能导入。再次导入即可重试：",

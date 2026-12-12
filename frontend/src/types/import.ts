@@ -1,7 +1,10 @@
-// Mirrors `pollis_import::plan` and `pollis_core::commands::import` (#1180 Discord, #1179 Slack). Keep in sync.
+// Mirrors `pollis_import::plan` and `pollis_core::commands::import` (#1179 Slack, #2416 Telegram, #2417 Matrix). Keep in sync.
 
-/** `pollis_import::SourceKind`: which platform an export comes from. */
-export type ImportSource = "discord" | "slack" | "telegram" | "matrix";
+/**
+ * The platforms an export is read from on this device (`pollis_import::SourceKind`). Discord is
+ * not one: a Discord server moves through Bring in history (#1180), never through a file.
+ */
+export type ImportSource = "slack" | "telegram" | "matrix";
 
 type Media = { Local: string } | { Remote: string };
 
@@ -28,7 +31,6 @@ export type SkipReason =
 export type PlanNote =
   | { kind: "no_emails" }
   | { kind: "email_invites"; with_email: number; without_email: number }
-  | { kind: "no_snapshot" }
   | { kind: "no_workspace_snapshot" }
   | { kind: "archived_skipped"; count: number }
   | { kind: "user_groups_not_imported"; count: number }
@@ -231,7 +233,7 @@ export interface ImportResult {
   email_invites: EmailInvite[];
 }
 
-/** The sources the import page offers, in its order. Discord's folder path has no page (its live path is the bridge). */
+/** The sources the import page offers, in its order. */
 export const IMPORT_SOURCES: readonly ImportSource[] = ["slack", "telegram", "matrix"];
 
 /** Sources whose history follows the structure (`pollis_import::SourceKind::imports_history`). */
@@ -247,7 +249,6 @@ export interface ImportPick {
 
 /** How each source's export is picked; the first is the main button. */
 export const IMPORT_PICKS: Record<ImportSource, ImportPick[]> = {
-  discord: [{ kind: "folder", labelKey: "chooseFolder" }],
   slack: [
     { kind: "zip", labelKey: "chooseZip", extensions: ["zip"] },
     { kind: "folder", labelKey: "chooseFolder" },

@@ -25,16 +25,6 @@
     "fileFilter": "خروجی Telegram",
     "peopleLead": "Telegram هیچ نشانی ایمیلی را به اشتراک نمی‌گذارد، پس هیچ دعوتی خودکار فرستاده نمی‌شود. پیوند دعوت گروه را با این افراد به اشتراک بگذارید."
   },
-  "discord": {
-    "pageTitle": "درون‌ریزی از Discord",
-    "leadTitle": "آوردن چیدمان یک سرور Discord",
-    "lead": "دسته‌ها، کانال‌ها و ایموجی‌های سفارشی یک سرور را به همان ترتیب به‌صورت یک گروه Pollis بازسازی می‌کند. پیام‌ها در Discord می‌مانند و افراد از طریق پیوند دعوت می‌پیوندند.",
-    "howTo": "با DiscordChatExporter روی همین رایانه از سرور خروجی بگیرید: قالب JSON، همراه با رسانه. برای نقش‌ها، کانال‌های خصوصی و ترتیب دقیق، discord-guild.json را کنار آن بگذارید. Pollis هرگز به اطلاعات ورود Discord شما نیاز ندارد.",
-    "chooseFolder": "انتخاب پوشهٔ خروجی",
-    "peopleLead": "Discord هیچ نشانی ایمیلی را به اشتراک نمی‌گذارد، پس هیچ دعوتی خودکار فرستاده نمی‌شود. پیوند دعوت گروه را با این افراد به اشتراک بگذارید، سپس افراد علامت‌خورده را پس از پیوستن، مدیر کنید.",
-    "emojiImageRemote": "فقط یک پیوند Discord؛ دوباره همراه با رسانه خروجی بگیرید",
-    "noteNoSnapshot": "بدون discord-guild.json، ترتیب کانال‌ها از تاریخ ساخت پیروی می‌کند و دسته‌های خالی کنار گذاشته می‌شوند."
-  },
   "slack": {
     "pageTitle": "درون‌ریزی از Slack",
     "leadTitle": "آوردن یک فضای کاری Slack به‌صورت گروه",
@@ -65,7 +55,6 @@
     "reading": "در حال خواندن خروجی…",
     "readFailed": "خواندن آن خروجی ممکن نشد: {{message}}",
     "export": "خروجی",
-    "summary": "{{name}}: {{categories}} دسته، {{channels}} کانال، {{emoji}} ایموجی، {{people}} نفر",
     "summaryNoCategories": "{{name}}: {{channels}} کانال، {{emoji}} ایموجی، {{people}} نفر",
     "nothingToDo": "همه‌چیز در این خروجی از قبل در گروه هست. درون‌ریزی دوباره چیزی را تغییر نمی‌دهد.",
     "targetTitle": "درون‌ریزی به",
@@ -125,7 +114,6 @@
     "emojiAliasMissing": "نام دیگری برای {{target}}، که درون‌ریزی نمی‌شود",
     "rolesTitle": "نقش‌ها",
     "rolesLead": "گروه‌های Pollis عضو و مدیر دارند.",
-    "rolesUnknown": "بدون discord-guild.json نقش‌ها هیچ مجوزی ندارند، پس هیچ‌کس مدیر علامت‌گذاری نمی‌شود.",
     "roleHolders_one": "{{count}} نفر",
     "roleHolders_other": "{{count}} نفر",
     "roleAdmin": "مدیر",
@@ -169,7 +157,6 @@
   },
   "result": {
     "doneTitle": "درون‌ریزی به {{name}} انجام شد",
-    "doneCounts": "{{categories}} دسته، {{channels}} کانال و {{emoji}} ایموجی اضافه شد.",
     "doneCountsNoCategories": "{{channels}} کانال و {{emoji}} ایموجی اضافه شد.",
     "doneExisting_one": "{{count}} مورد از قبل وجود داشت و دست‌نخورده ماند.",
     "doneExisting_other": "{{count}} مورد از قبل وجود داشتند و دست‌نخورده ماندند.",

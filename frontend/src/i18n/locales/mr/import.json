@@ -25,16 +25,6 @@
     "fileFilter": "Telegram एक्सपोर्ट",
     "peopleLead": "Telegram ईमेल पत्ते शेअर करत नाही, त्यामुळे कोणालाही आपोआप आमंत्रण जात नाही. या लोकांसोबत ग्रुपची आमंत्रण लिंक शेअर करा."
   },
-  "discord": {
-    "pageTitle": "Discord मधून इम्पोर्ट करा",
-    "leadTitle": "Discord सर्व्हरची रचना आणा",
-    "lead": "सर्व्हरच्या श्रेणी, चॅनेल आणि कस्टम इमोजी त्याच क्रमाने Pollis ग्रुप म्हणून पुन्हा तयार करते. मेसेज Discord वरच राहतात, आणि लोक आमंत्रण लिंकने सामील होतात.",
-    "howTo": "या कॉम्प्युटरवर DiscordChatExporter ने सर्व्हर एक्सपोर्ट करा: JSON फॉरमॅट, मीडियासह. रोल, खाजगी चॅनेल आणि नेमक्या क्रमासाठी त्याच्या शेजारी discord-guild.json ठेवा. Pollis ला तुमच्या Discord लॉगिनची कधीच गरज नसते.",
-    "chooseFolder": "एक्सपोर्ट फोल्डर निवडा",
-    "peopleLead": "Discord ईमेल पत्ते शेअर करत नाही, त्यामुळे कोणालाही आपोआप आमंत्रण जात नाही. या लोकांसोबत ग्रुपची आमंत्रण लिंक शेअर करा, मग ते सामील झाल्यावर खूण केलेल्यांना ॲडमिन बनवा.",
-    "emojiImageRemote": "फक्त Discord लिंक; मीडियासह पुन्हा एक्सपोर्ट करा",
-    "noteNoSnapshot": "discord-guild.json शिवाय चॅनेलचा क्रम तयार केल्याच्या तारखेनुसार असतो आणि रिकाम्या श्रेणी वगळल्या जातात."
-  },
   "slack": {
     "pageTitle": "Slack मधून इम्पोर्ट करा",
     "leadTitle": "Slack वर्कस्पेस इथे आणा",
@@ -65,7 +55,6 @@
     "reading": "एक्सपोर्ट वाचत आहे…",
     "readFailed": "तो एक्सपोर्ट वाचता आला नाही: {{message}}",
     "export": "एक्सपोर्ट",
-    "summary": "{{name}}: {{categories}} श्रेणी, {{channels}} चॅनेल, {{emoji}} इमोजी, {{people}} लोक",
     "summaryNoCategories": "{{name}}: {{channels}} चॅनेल, {{emoji}} इमोजी, {{people}} लोक",
     "nothingToDo": "या एक्सपोर्टमधील सर्व काही आधीच ग्रुपमध्ये आहे. पुन्हा इम्पोर्ट केल्याने काहीही बदलत नाही.",
     "targetTitle": "कशात इम्पोर्ट करायचे",
@@ -125,7 +114,6 @@
     "emojiAliasMissing": "{{target}} चे दुसरे नाव, जे इम्पोर्ट केले जात नाही",
     "rolesTitle": "रोल",
     "rolesLead": "Pollis ग्रुपमध्ये सदस्य आणि ॲडमिन असतात.",
-    "rolesUnknown": "discord-guild.json शिवाय रोलना कोणत्याही परवानग्या नसतात, त्यामुळे कोणालाही ॲडमिन म्हणून खूण केलेली नाही.",
     "roleHolders_one": "{{count}} व्यक्ती",
     "roleHolders_other": "{{count}} लोक",
     "roleAdmin": "ॲडमिन",
@@ -169,7 +157,6 @@
   },
   "result": {
     "doneTitle": "{{name}} मध्ये इम्पोर्ट केले",
-    "doneCounts": "{{categories}} श्रेणी, {{channels}} चॅनेल आणि {{emoji}} इमोजी जोडले.",
     "doneCountsNoCategories": "{{channels}} चॅनेल आणि {{emoji}} इमोजी जोडले.",
     "doneExisting_one": "{{count}} आयटम आधीपासून होता आणि तसाच ठेवला.",
     "doneExisting_other": "{{count}} आयटम आधीपासून होते आणि तसेच ठेवले.",

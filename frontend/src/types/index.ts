@@ -65,7 +65,6 @@ export interface GroupMember {
 
 export * from './bots';
 export * from './botApps';
-export * from './discordBridge';
 
 export interface Channel {
   id: string; // ULID

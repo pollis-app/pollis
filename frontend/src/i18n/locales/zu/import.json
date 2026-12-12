@@ -25,16 +25,6 @@
     "fileFilter": "Okukhishiwe kwe-Telegram",
     "peopleLead": "I-Telegram ayabelani ngamakheli e-imeyili, ngakho akekho omenywa ngokuzenzakalelayo. Yabelana ngesixhumanisi sesimemo seqembu nalaba bantu."
   },
-  "discord": {
-    "pageTitle": "Ngenisa kusuka ku-Discord",
-    "leadTitle": "Letha ukuhleleka kweseva ye-Discord",
-    "lead": "Iphinda idale izigaba zeseva, iziteshi nama-emoji enziwe ngokwezifiso njengeqembu le-Pollis, ngokulandelana okufanayo. Imilayezo ihlala ku-Discord, futhi abantu bajoyina ngesixhumanisi sesimemo.",
-    "howTo": "Khipha iseva nge-DiscordChatExporter kule khompyutha: ifomethi ye-JSON, nemidiya. Engeza i-discord-guild.json eduze kwayo ukuze uthole izindima, iziteshi eziyimfihlo nokulandelana okuqondile. I-Pollis ayidingi neze ukungena kwakho kwe-Discord.",
-    "chooseFolder": "Khetha ifolda yokukhishiwe",
-    "peopleLead": "I-Discord ayabelani ngamakheli e-imeyili, ngakho akekho omenywa ngokuzenzakalelayo. Yabelana ngesixhumanisi sesimemo seqembu nalaba bantu, bese wenza abamakiwe babe ngabaphathi uma sebejoyinile.",
-    "emojiImageRemote": "Isixhumanisi se-Discord kuphela; phinda ukhiphe nemidiya",
-    "noteNoSnapshot": "Ngaphandle kwe-discord-guild.json, ukulandelana kweziteshi kulandela usuku lokudalwa futhi izigaba ezingenalutho ziyashiywa."
-  },
   "slack": {
     "pageTitle": "Ngenisa kusuka ku-Slack",
     "leadTitle": "Letha i-workspace ye-Slack",
@@ -65,7 +55,6 @@
     "reading": "Kufundwa okukhishiwe…",
     "readFailed": "Ayikwazanga ukufunda lokho okukhishiwe: {{message}}",
     "export": "Okukhishiwe",
-    "summary": "{{name}}: izigaba ezingu-{{categories}}, iziteshi ezingu-{{channels}}, ama-emoji angu-{{emoji}}, abantu abangu-{{people}}",
     "summaryNoCategories": "{{name}}: iziteshi ezingu-{{channels}}, ama-emoji angu-{{emoji}}, abantu abangu-{{people}}",
     "nothingToDo": "Konke okukulokhu okukhishiwe sekuvele kuseqenjini. Ukungenisa futhi akushintshi lutho.",
     "targetTitle": "Ngenisa ku",
@@ -125,7 +114,6 @@
     "emojiAliasMissing": "Elinye igama le-{{target}}, engangeniswanga",
     "rolesTitle": "Izindima",
     "rolesLead": "Amaqembu e-Pollis anamalungu nabaphathi.",
-    "rolesUnknown": "Izindima azinazo izimvume ngaphandle kwe-discord-guild.json, ngakho akekho omakwa njengomphathi.",
     "roleHolders_one": "umuntu ongu-{{count}}",
     "roleHolders_other": "abantu abangu-{{count}}",
     "roleAdmin": "Umphathi",
@@ -169,7 +157,6 @@
   },
   "result": {
     "doneTitle": "Kungeniswe ku-{{name}}",
-    "doneCounts": "Kwengezwe izigaba ezingu-{{categories}}, iziteshi ezingu-{{channels}} nama-emoji angu-{{emoji}}.",
     "doneCountsNoCategories": "Kwengezwe iziteshi ezingu-{{channels}} nama-emoji angu-{{emoji}}.",
     "doneExisting_one": "Into engu-{{count}} ibisivele ikhona futhi ishiywe injalo.",
     "doneExisting_other": "Izinto ezingu-{{count}} bezisivele zikhona futhi zishiywe zinjalo.",

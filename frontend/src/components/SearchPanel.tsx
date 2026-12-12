@@ -172,6 +172,7 @@ const PAGE_RESULTS: PageResultSpec[] = [
   { id: "page-preferences", nameKey: "pages.preferencesName", keywordsKey: "pages.preferencesKeywords", breadcrumb: "/preferences", path: "/preferences" },
   { id: "page-language", nameKey: "pages.languageName", keywordsKey: "pages.languageKeywords", breadcrumb: "/preferences/language", path: "/preferences/language" },
   { id: "page-voice-settings", nameKey: "pages.voiceName", keywordsKey: "pages.voiceKeywords", breadcrumb: "/settings/voice", path: "/voice-settings" },
+  { id: "page-connected-accounts", nameKey: "pages.connectedAccountsName", keywordsKey: "pages.connectedAccountsKeywords", breadcrumb: "/connected-accounts", path: "/connected-accounts" },
   { id: "page-security", nameKey: "pages.securityName", keywordsKey: "pages.securityKeywords", breadcrumb: "/security", path: "/security" },
   { id: "page-security-events", nameKey: "pages.securityEventsName", keywordsKey: "pages.securityEventsKeywords", breadcrumb: "/security/events", path: "/security/events" },
   { id: "page-copy-history", nameKey: "pages.copyHistoryName", keywordsKey: "pages.copyHistoryKeywords", breadcrumb: "/security/copy-history", path: "/security/copy-history" },

@@ -864,6 +864,7 @@ Which server this install talks to; the logic is `pollis-core/src/server.rs` (`.
 - `parse_join_link({ link })` → `JoinLinkInfo { url, invite, cert_pinned }` — what a join link names, for a screen to show before joining; anything else is `join_link_invalid`. Contacts nothing (#2401).
 - `join_server({ link })` → `ServerInfo` — signed out only; `choose_server` for the server a join link names, held to the certificate it pins and to the identity it names from the first request (`join_link_server_mismatch` when the server names or proves another key). An invite's sign-up pass is kept for signing up (#2403) (#2401).
 - `take_join_link()` → `{ link, info } | null` — desktop shell only: the `pollis://join/…` link the app was opened with, once (`src-tauri/src/join_links.rs`, #2401).
+- `auth_window_open({ url, title })` / `auth_window_close()` — desktop shell only (#1180): the app-owned sign-in window for Discord's pages (a move's Add to server, Connect Discord), never the system browser. `https` only; it loads `https` and the claim's loopback return, refuses any other navigation, and hands a `pollis://…` navigation to the renderer as `auth-window:returned { url }` before closing; `auth-window:closed` fires when it goes away (`src-tauri/src/auth_window.rs`).
 
 ## offline (`commands/offline.rs`, #2469)
 Offline reading: with the DS out of reach, the conversation list and message pages come from this device's store.

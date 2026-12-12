@@ -25,16 +25,6 @@
     "fileFilter": "Telegram ایکسپورٹ",
     "peopleLead": "Telegram ای میل پتے شیئر نہیں کرتا، اس لیے کسی کو خود بخود دعوت نہیں بھیجی جاتی۔ گروپ کا دعوتی لنک ان لوگوں کے ساتھ شیئر کریں۔"
   },
-  "discord": {
-    "pageTitle": "Discord سے امپورٹ",
-    "leadTitle": "Discord سرور کی ترتیب لے آئیں",
-    "lead": "کسی سرور کے زمرے، چینلز اور حسب ضرورت ایموجی اسی ترتیب میں Pollis گروپ کے طور پر دوبارہ بناتا ہے۔ پیغامات Discord پر ہی رہتے ہیں، اور لوگ دعوتی لنک کے ذریعے شامل ہوتے ہیں۔",
-    "howTo": "اس کمپیوٹر پر DiscordChatExporter سے سرور ایکسپورٹ کریں: JSON فارمیٹ، میڈیا کے ساتھ۔ رولز، نجی چینلز اور درست ترتیب کے لیے اس کے ساتھ discord-guild.json رکھیں۔ Pollis کو کبھی آپ کے Discord لاگ ان کی ضرورت نہیں ہوتی۔",
-    "chooseFolder": "ایکسپورٹ فولڈر منتخب کریں",
-    "peopleLead": "Discord ای میل پتے شیئر نہیں کرتا، اس لیے کسی کو خود بخود دعوت نہیں بھیجی جاتی۔ گروپ کا دعوتی لنک ان لوگوں کے ساتھ شیئر کریں، پھر نشان زد لوگوں کے شامل ہونے پر انہیں ایڈمن بنائیں۔",
-    "emojiImageRemote": "صرف Discord لنک؛ میڈیا کے ساتھ دوبارہ ایکسپورٹ کریں",
-    "noteNoSnapshot": "discord-guild.json کے بغیر، چینلز کی ترتیب تاریخِ تخلیق کے مطابق ہوتی ہے اور خالی زمرے چھوڑ دیے جاتے ہیں۔"
-  },
   "slack": {
     "pageTitle": "Slack سے امپورٹ",
     "leadTitle": "Slack ورک اسپیس کو گروپ کے طور پر لے آئیں",
@@ -65,7 +55,6 @@
     "reading": "ایکسپورٹ پڑھا جا رہا ہے…",
     "readFailed": "وہ ایکسپورٹ پڑھا نہیں جا سکا: {{message}}",
     "export": "ایکسپورٹ",
-    "summary": "{{name}}: {{categories}} زمرے، {{channels}} چینلز، {{emoji}} ایموجی، {{people}} لوگ",
     "summaryNoCategories": "{{name}}: {{channels}} چینلز، {{emoji}} ایموجی، {{people}} لوگ",
     "nothingToDo": "اس ایکسپورٹ میں سب کچھ پہلے سے گروپ میں موجود ہے۔ دوبارہ امپورٹ کرنے سے کچھ نہیں بدلتا۔",
     "targetTitle": "کہاں امپورٹ کریں",
@@ -125,7 +114,6 @@
     "emojiAliasMissing": "{{target}} کا دوسرا نام، جو امپورٹ نہیں ہوتا",
     "rolesTitle": "رولز",
     "rolesLead": "Pollis گروپس میں اراکین اور ایڈمنز ہوتے ہیں۔",
-    "rolesUnknown": "discord-guild.json کے بغیر رولز کے پاس کوئی اجازت نہیں ہوتی، اس لیے کسی کو ایڈمن کے طور پر نشان زد نہیں کیا جاتا۔",
     "roleHolders_one": "{{count}} شخص",
     "roleHolders_other": "{{count}} لوگ",
     "roleAdmin": "ایڈمن",
@@ -169,7 +157,6 @@
   },
   "result": {
     "doneTitle": "{{name}} میں امپورٹ ہو گیا",
-    "doneCounts": "{{categories}} زمرے، {{channels}} چینلز اور {{emoji}} ایموجی شامل کیے گئے۔",
     "doneCountsNoCategories": "{{channels}} چینلز اور {{emoji}} ایموجی شامل کیے گئے۔",
     "doneExisting_one": "{{count}} آئٹم پہلے سے موجود تھا اور اسے ویسے ہی چھوڑ دیا گیا۔",
     "doneExisting_other": "{{count}} آئٹمز پہلے سے موجود تھے اور انہیں ویسے ہی چھوڑ دیا گیا۔",

@@ -128,7 +128,7 @@ for (const skin of SKINS) {
       // Alice: her name, the Discord tag, no Bot badge, a fresh run after the bot's own message.
       const a1 = row("m_a1");
       await expect(a1.getByTestId("message-author")).toHaveText("Alice");
-      await expect(a1.getByTestId("message-source-badge")).toHaveText(skin === "terminal" ? "[discord]" : "Discord");
+      await expect(a1.getByTestId("message-source-badge")).toHaveText(skin === "terminal" ? "[from discord]" : "from Discord");
       await expect(a1.getByTestId("message-bot-badge")).toHaveCount(0);
       await expect(a1).toHaveAttribute("aria-label", /Alice/);
       // The time she sent it on Discord, not when the bot posted it.

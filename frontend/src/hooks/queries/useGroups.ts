@@ -881,6 +881,8 @@ export function useRevokeGroupInviteLink() {
 
 /** Mirrors `InvitePreview`. */
 export type InvitePreview = {
+  /** A moved group's Discord invite (#1180): it admits only through Connect Discord. */
+  discord?: { group_id: string; server_name: string | null; guild_id?: string } | null;
   group_name?: string | null;
 };
 

@@ -25,16 +25,6 @@
     "fileFilter": "Telegram ایکسپورٹ",
     "peopleLead": "Telegram ای میل ایڈریس شیئر نہیں کردا، ایس لئی کسے نوں آپوں آپ دعوت نہیں جاندی۔ ایہناں لوکاں نال گروپ دا دعوت والا لنک شیئر کرو۔"
   },
-  "discord": {
-    "pageTitle": "Discord توں امپورٹ کرو",
-    "leadTitle": "Discord سرور دا ڈھانچا لیاؤ",
-    "lead": "کسے سرور دیاں کیٹیگریاں، چینل تے کسٹم ایموجی اوسے ترتیب وچ Pollis گروپ وجوں فیر بناندا اے۔ سنیہے Discord تے ای رہندے نیں، تے لوک دعوت والے لنک نال شامل ہوندے نیں۔",
-    "howTo": "ایس کمپیوٹر تے DiscordChatExporter نال سرور ایکسپورٹ کرو: JSON فارمیٹ، میڈیا سمیت۔ رولاں، نجی چینلاں تے ٹھیک ترتیب لئی ایہدے نال discord-guild.json رکھو۔ Pollis نوں کدی وی تہاڈے Discord لاگ ان دی لوڑ نہیں۔",
-    "chooseFolder": "ایکسپورٹ فولڈر چنو",
-    "peopleLead": "Discord ای میل ایڈریس شیئر نہیں کردا، ایس لئی کسے نوں آپوں آپ دعوت نہیں جاندی۔ ایہناں لوکاں نال گروپ دا دعوت والا لنک شیئر کرو، فیر شامل ہون مگروں نشان لگے لوکاں نوں ایڈمن بناؤ۔",
-    "emojiImageRemote": "صرف Discord لنک؛ میڈیا سمیت فیر ایکسپورٹ کرو",
-    "noteNoSnapshot": "discord-guild.json توں بنا چینلاں دی ترتیب بنن دی تاریخ مطابق ہوندی اے تے خالی کیٹیگریاں چھڈ دتیاں جاندیاں نیں۔"
-  },
   "slack": {
     "pageTitle": "Slack توں امپورٹ کرو",
     "leadTitle": "Slack ورک سپیس ایتھے لیاؤ",
@@ -65,7 +55,6 @@
     "reading": "ایکسپورٹ پڑھیا جا رہیا اے…",
     "readFailed": "اوہ ایکسپورٹ پڑھیا نہیں جا سکیا: {{message}}",
     "export": "ایکسپورٹ",
-    "summary": "{{name}}: {{categories}} کیٹیگریاں، {{channels}} چینل، {{emoji}} ایموجی، {{people}} لوک",
     "summaryNoCategories": "{{name}}: {{channels}} چینل، {{emoji}} ایموجی، {{people}} لوک",
     "nothingToDo": "ایس ایکسپورٹ دی ہر شے پہلاں ای گروپ وچ اے۔ فیر امپورٹ کرن نال کجھ نہیں بدلدا۔",
     "targetTitle": "کیہدے وچ امپورٹ کرنا اے",
@@ -125,7 +114,6 @@
     "emojiAliasMissing": "{{target}} دا دوجا ناں، جو امپورٹ نہیں ہوندا",
     "rolesTitle": "رول",
     "rolesLead": "Pollis گروپاں وچ ممبر تے ایڈمن ہوندے نیں۔",
-    "rolesUnknown": "discord-guild.json توں بنا رولاں نال کوئی اجازتاں نہیں ہوندیاں، ایس لئی کسے نوں ایڈمن دا نشان نہیں لگیا۔",
     "roleHolders_one": "{{count}} بندہ",
     "roleHolders_other": "{{count}} لوک",
     "roleAdmin": "ایڈمن",
@@ -169,7 +157,6 @@
   },
   "result": {
     "doneTitle": "{{name}} وچ امپورٹ کیتا گیا",
-    "doneCounts": "{{categories}} کیٹیگریاں، {{channels}} چینل تے {{emoji}} ایموجی جوڑے گئے۔",
     "doneCountsNoCategories": "{{channels}} چینل تے {{emoji}} ایموجی جوڑے گئے۔",
     "doneExisting_one": "{{count}} آئٹم پہلاں ای موجود سی تے اوہنوں اونج ای رہن دتا گیا۔",
     "doneExisting_other": "{{count}} آئٹم پہلاں ای موجود سن تے اوہناں نوں اونج ای رہن دتا گیا۔",

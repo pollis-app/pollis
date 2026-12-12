@@ -8,13 +8,11 @@ import type { EmailInviteOutcome, ImportResult } from "../../types/import";
 
 interface ImportResultViewProps {
   result: ImportResult;
-  /** The source had categories (Discord); Slack has none, so its counts leave them out. */
-  withCategories: boolean;
   onOpenGroup: () => void;
 }
 
 /** What an import did: counts, invites sent, anything that failed (a re-run retries it), and the invite link to share. */
-export const ImportResultView: React.FC<ImportResultViewProps> = ({ result: r, withCategories, onOpenGroup }) => {
+export const ImportResultView: React.FC<ImportResultViewProps> = ({ result: r, onOpenGroup }) => {
   const { t } = useTranslation("import");
   const existing = r.categories_existing + r.channels_existing + r.emoji_existing;
   const counts = { categories: r.categories_created, channels: r.channels_created, emoji: r.emoji_uploaded };
@@ -49,7 +47,7 @@ export const ImportResultView: React.FC<ImportResultViewProps> = ({ result: r, w
           {t("result.doneTitle", { name: r.group_name })}
         </h3>
         <p className="text-body text-dim" data-testid="import-result-counts">
-          {withCategories ? t("result.doneCounts", counts) : t("result.doneCountsNoCategories", counts)}
+          {t("result.doneCountsNoCategories", counts)}
         </p>
         {existing > 0 && <p className="text-secondary text-muted">{t("result.doneExisting", { count: existing })}</p>}
       </div>

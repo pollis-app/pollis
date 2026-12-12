@@ -15,7 +15,8 @@ import { aliasAvatar, aliasName } from "../../../utils/groupAlias";
 import { BotBadge } from "../../ui/BotBadge";
 import { NameTag } from "../../ui/NameTag";
 import { Avatar } from "../../ui/Avatar";
-import { displayAuthorKey, displayTime, originLabels, originViaKey } from "../../../utils/messageOrigin";
+import { displayAuthorKey, displayTime, isMovedIn, notOnPollis, originBadgeKeys, originLabels, originViaKey } from "../../../utils/messageOrigin";
+import { claimantId, claimedMember } from "../../../utils/discordClaim";
 
 interface ThreadMessageRowProps {
   message: Message;
@@ -33,26 +34,53 @@ export const ThreadMessageRow: React.FC<ThreadMessageRowProps> = observer(
     const poster = aliasName(aliases, message.sender_id, senderName(message));
     // A forwarded message (#1180) is drawn as its source author, as in the channel.
     const origin = message.origin ?? null;
-    const author = origin ? origin.author_name : poster;
+    // A claimed Discord author is drawn as the member who claimed them (#2465, #1180).
+    const claimer = origin ? claimedMember(origin, ctx.discordClaims, ctx.members) : null;
+    const author = claimer
+      ? aliasName(aliases, claimer.user_id, claimer.display_name || claimer.username || claimer.user_id)
+      : origin
+        ? origin.author_name
+        : poster;
     // The name's one colour, as in the channel (#2146).
     const authorStyle = {
-      color: getUsernameColor(origin ? displayAuthorKey(message) : senderColorKey(message), ctx.isLightBg),
+      color: getUsernameColor(
+        claimer
+          ? senderColorKey({ sender_id: claimer.user_id, sender_username: claimer.username })
+          : origin
+            ? displayAuthorKey(message)
+            : senderColorKey(message),
+        ctx.isLightBg,
+      ),
     };
     // A bot's replies carry the Bot badge (#1182), as in the channel.
     const botBadge = (origin ? origin.author_is_bot : ctx.botIds?.has(message.sender_id)) ? (
       <BotBadge groupName={origin ? undefined : ctx.groupName} data-testid="thread-bot-badge" />
     ) : null;
     const sourceBadge = origin ? (
-      <NameTag
-        data-testid="thread-source-badge"
-        title={t(`chat:${originViaKey(origin)}`, {
-          ...originLabels(origin),
-          bot: poster,
-          time: formatFullTimestamp(toMs(message.created_at)),
-        })}
-        label={t("chat:forwarded.badge", originLabels(origin))}
-        terminalLabel={t("chat:forwarded.badgeTerminal", originLabels(origin))}
-      />
+      <>
+        <NameTag
+          data-testid="thread-source-badge"
+          title={
+            isMovedIn(message)
+              ? t("import:move.label.via", { ...originLabels(origin), time: formatFullTimestamp(toMs(message.created_at)) })
+              : t(`chat:${originViaKey(origin)}`, {
+                  ...originLabels(origin),
+                  bot: poster,
+                  time: formatFullTimestamp(toMs(message.created_at)),
+                })
+          }
+          label={t(originBadgeKeys(origin).label, originLabels(origin))}
+          terminalLabel={t(originBadgeKeys(origin).terminal, originLabels(origin))}
+        />
+        {notOnPollis(origin, claimantId(origin, ctx.discordClaims)) && (
+          <NameTag
+            data-testid="thread-not-on-pollis"
+            title={t("import:move.label.notOnPollisTitle", { name: origin.author_name })}
+            label={t("import:move.label.notOnPollis")}
+            terminalLabel={t("import:move.label.notOnPollisTerminal")}
+          />
+        )}
+      </>
     ) : null;
     // App language; `toMs` or seconds-precision timestamps render as 1970 (#874).
     const time = formatClockTime(origin ? displayTime(message) : toMs(message.created_at));

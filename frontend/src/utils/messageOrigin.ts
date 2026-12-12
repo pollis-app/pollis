@@ -3,6 +3,17 @@
 // design's "unclaimed" author), never as a Pollis member. Pure. mobile/lib/messageOrigin.ts is a byte copy
 // (mobile/tests/message-origin.test.ts fails on drift).
 
+/**
+ * The `sender_id` of a message a moved group brought in from Discord (#1180): posted by no Pollis
+ * account, so rows draw the origin's author (or the member who claimed them) instead.
+ */
+const IMPORT_SENDER_ID = "discord-import";
+
+/** Whether a message was brought in by a group's move rather than posted or forwarded in Pollis. */
+export function isMovedIn(m: { sender_id: string; origin?: MessageOrigin | null }): boolean {
+  return !!m.origin && m.sender_id === IMPORT_SENDER_ID;
+}
+
 /** The platforms an origin may name. */
 type OriginSource = "discord" | "slack" | "telegram" | "matrix";
 
@@ -32,6 +43,13 @@ export interface MessageOrigin {
   /** The source id of its thread's root message; the core threads it. */
   thread_parent?: string | null;
   reactions?: OriginReaction[];
+  /**
+   * A moved group's history (#1180): the member this author's messages are attributed to, by their
+   * own claim or an admin's assignment, as the core resolved it. Null or absent: unclaimed.
+   */
+  claimed_user_id?: string | null;
+  /** A moved group's history: false when the author never joined Pollis ("not on Pollis"). Absent: unknown. */
+  on_pollis?: boolean | null;
 }
 
 /** The fields the rules here read; both clients' message types have them. */
@@ -83,6 +101,19 @@ export function originLabels(origin: Pick<MessageOrigin, "source">): { source: s
   return { source: SOURCE_NAMES[origin.source], tag: origin.source };
 }
 
+/**
+ * The source badge's keys: Discord's history comes over by a group's move and reads "from Discord"
+ * (#1180); an imported export keeps its platform's name ("Slack").
+ */
+export function originBadgeKeys(origin: Pick<MessageOrigin, "source">): {
+  label: "import:move.label.from" | "chat:forwarded.badge";
+  terminal: "import:move.label.fromTerminal" | "chat:forwarded.badgeTerminal";
+} {
+  return origin.source === "discord"
+    ? { label: "import:move.label.from", terminal: "import:move.label.fromTerminal" }
+    : { label: "chat:forwarded.badge", terminal: "chat:forwarded.badgeTerminal" };
+}
+
 /** The hover line's key: "Imported from …" for an imported message, "Forwarded from …" for a forwarded one. */
 export function originViaKey(origin: Pick<MessageOrigin, "source">): "forwarded.importedVia" | "forwarded.via" {
   return IMPORT_SOURCES.has(origin.source) ? "forwarded.importedVia" : "forwarded.via";
@@ -120,7 +151,17 @@ export function originFromWire(raw: unknown): MessageOrigin | null {
     reply_to: typeof o.reply_to === "string" && o.reply_to !== "" ? o.reply_to : null,
     thread_parent: typeof o.thread_parent === "string" && o.thread_parent !== "" ? o.thread_parent : null,
     reactions: reactionsFromWire(o.reactions),
+    claimed_user_id: typeof o.claimed_user_id === "string" && o.claimed_user_id !== "" ? o.claimed_user_id : null,
+    on_pollis: typeof o.on_pollis === "boolean" ? o.on_pollis : null,
   };
+}
+
+/**
+ * Whether a row carries "not on Pollis" (#1180): the core says its author never joined, and no
+ * member holds their messages (`claimantId`, the claim or assignment the caller resolved).
+ */
+export function notOnPollis(origin: Pick<MessageOrigin, "on_pollis"> | null | undefined, claimantId: string | null): boolean {
+  return !!origin && origin.on_pollis === false && !claimantId;
 }
 
 /** The name the row shows for a forwarded message, or null for an ordinary one (the caller's own rule). */

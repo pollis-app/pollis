@@ -11,6 +11,12 @@ export interface DiscordClaim {
   claimedAt: number;
   /** The earliest unrevoked claim of this Discord account: the one that attributes its messages. */
   accepted: boolean;
+  /** The group the claim is in (#1180). */
+  groupId?: string;
+  /** The claim just joined the caller to the group (a Discord-gated invite). */
+  joined?: boolean;
+  /** The caller holds Administrator or Manage Server on Discord, so is a Pollis admin now. */
+  admin?: boolean;
 }
 
 /** A started claim: the relay page to open, and the nonce that names it. */
