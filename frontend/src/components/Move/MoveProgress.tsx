@@ -150,7 +150,7 @@ export const MoveProgress: React.FC<MoveProgressProps> = ({ groupId, status }) =
             {t("move.progress.finish")}
           </Button>
           <Button
-            variant="secondary"
+            variant="ghost"
             data-testid="move-remind"
             isLoading={remind.isPending}
             loadingText={t("move.progress.reminding")}

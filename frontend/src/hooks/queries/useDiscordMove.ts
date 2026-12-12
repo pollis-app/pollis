@@ -137,7 +137,7 @@ export function useBeginDiscordMove(groupId: string, windowTitle: string) {
 }
 
 /** The mutation key of one group's `discord_move_complete`, so its page can show it running or failed. */
-export const completeMoveKey = (groupId: string) => ["discordMove", "complete", groupId] as const;
+const completeMoveKey = (groupId: string) => ["discordMove", "complete", groupId] as const;
 
 /** Hand Discord's return (`pollis://discord-move?group=…&result=ok|error=…`) to the core. */
 function completeMove(queryClient: QueryClient, groupId: string, params: Record<string, string>) {

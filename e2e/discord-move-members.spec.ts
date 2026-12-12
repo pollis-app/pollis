@@ -309,7 +309,7 @@ test("without Discord access, Ask an admin sends a join request", async ({ page 
 for (const skin of SKINS) {
   test(`Connected accounts lists the moved groups — ${skin}`, async ({ page }) => {
     await boot(page, skin, { role: "member" });
-    await page.getByTestId("menu-item-settings").click();
+    await page.getByTestId("breadcrumb-settings-button").click();
     await page.getByTestId("menu-item-connected-accounts").click();
     await expect(page.getByTestId("connected-accounts-page")).toBeVisible();
     const row = page.getByTestId(`connected-group-${WORK}`);

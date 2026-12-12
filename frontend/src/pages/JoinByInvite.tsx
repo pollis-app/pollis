@@ -105,21 +105,21 @@ export const JoinByInvite: React.FC<JoinByInviteProps> = ({
           onJoined={(groupId) => finish({ to: "/groups/$groupId", params: { groupId } })}
         />
       ) : (
-      <FormActions>
-        <Button
-          type="submit"
-          disabled={!token.trim()}
-          isLoading={redeemMutation.isPending}
-          loadingText={
-            isModern
-              ? t("joinByInvite.submitting")
-              : t("joinByInvite.submittingTerminal")
-          }
-          data-testid="redeem-invite-link"
-        >
-          {isModern ? t("joinByInvite.submit") : t("joinByInvite.submitTerminal")}
-        </Button>
-      </FormActions>
+        <FormActions>
+          <Button
+            type="submit"
+            disabled={!token.trim()}
+            isLoading={redeemMutation.isPending}
+            loadingText={
+              isModern
+                ? t("joinByInvite.submitting")
+                : t("joinByInvite.submittingTerminal")
+            }
+            data-testid="redeem-invite-link"
+          >
+            {isModern ? t("joinByInvite.submit") : t("joinByInvite.submitTerminal")}
+          </Button>
+        </FormActions>
       )}
     </PageColumn>
   );
