@@ -1,7 +1,7 @@
 appId: ${MAESTRO_APP_ID}
 env:
   # The dev relay's stand-in button (TEST_SIGNIN only), as named in docs/discord-move.md.
-  TEST_ADD_TO_SERVER: ${typeof TEST_ADD_TO_SERVER === 'undefined' ? 'Add the test server' : TEST_ADD_TO_SERVER}
+  TEST_ADD_TO_SERVER: ${typeof TEST_ADD_TO_SERVER === 'undefined' ? 'Add Test Server' : TEST_ADD_TO_SERVER}
 ---
 # The admin's whole Discord move (#1180) on one device, from the move's start page, against the
 # dev relay's stand-in for Discord's "Add to server" screen, which binds a seeded test server and
