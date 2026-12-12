@@ -226,32 +226,51 @@ Modelled on the attachment key ring (`file_keys.rs`), per group:
 
 ### Who chooses the key
 
-The relay never takes a key from the DS.
+The relay never takes a key from the DS alone, and never from a member alone.
 
 - At begin the admin's device sends `{ key_id, public_key, signing_public }` with the ticketed
   request, and the relay pins it with the Discord step that admin's own browser completes.
-- A rotation reaches the relay from the rotating member's device: `POST /v1/moves/key` with a
-  member **key ticket** (`<group>.<user>.<exp>.key.<mac>`, any member, from `/v1/ingest/ticket`
-  with `purpose: "key"`; it opens nothing else) and the new entry's public halves signed by the
-  previous entry's Ed25519 key (`pollis-ingest-rotate-v1`). The relay takes only key id + 1. A
-  report that fails is kept (`ingest_relay_owed`) and sent again at the next re-wrap; until it
-  lands the DS answers `stale_key` and the relay holds the copy back.
-- A device that finds the DS's newest public key differs from its ring's, or a record sealed to
-  its ring's newest key that does not open, rotates again to repair it.
+- Every new entry is registered on the DS by the member device that mints or rotates it: both
+  public halves, per entry (`ingest_public_key`, migration `000069`). A removed member can no
+  longer register one.
+- A rotation reaches the relay from a member's device: `POST /v1/moves/key` with a member **key
+  ticket** (`<group>.<user>.<exp>.key.<mac>`, any member, from `/v1/ingest/ticket` with
+  `purpose: "key"`; it opens nothing else) and the new entry's public halves signed by the
+  previous entry's Ed25519 key (`pollis-ingest-rotate-v1`). The relay takes it only for the id
+  after the one it holds, and only when both halves equal what the DS registered for that entry
+  (`/v1/relay/key`). The same id with another key is refused (`key_mismatch`), an older one too
+  (`key_behind`); every refusal names the id the relay holds. A device reports each entry the
+  relay is missing in turn, up to the ring's newest, and keeps the report owed
+  (`ingest_relay_owed`) until the relay answers with that id.
+- The DS stores records only when they are sealed to its newest registered key (the relay sends
+  the key's SHA-256 with every post), so a key planted at the relay alone stores nothing.
+- A record sealed to the ring's newest key that does not open makes the device rotate again to
+  repair it, at most once an hour per group. A DS-reported key that differs from the ring's is
+  only noted.
+- Choosing the key would take the DS and a former member acting together. Imported content is
+  the server's Discord history, which the server's members read on Discord until Finish, and
+  records stay signed by the relay, so neither could forge or change one.
 
 ### Signed records
 
 The relay signs every record with the claim key (Ed25519), under its own domain
 (`pollis-ingest-record-sig-v1`): the group, record id, channel, kind, target, quiet flag, time,
-key id and the SHA-256 of the ciphertext (`pollis_api::discord_claim::record_sig_message`). The
-apps check it against the claim keys they pin, dev and prod apart, and drop a record that is
-unsigned or does not verify. No new secret: it is the relay's existing `DISCORD_CLAIM_KEY` /
-`DISCORD_CLAIM_KID`, and the DS stores `sig` and `sig_kid` beside each record (migration
-`000069_ingest_record_sig`).
+key id, the group's Undo counter when the move began (the DS hands it to the relay with the
+writer) and the SHA-256 of the ciphertext (`pollis_api::discord_claim::record_sig_message`).
+The apps check it against the claim keys they pin, dev and prod apart, and drop a record that is
+unsigned, does not verify, or belongs to a run from before an Undo. No new secret: it is the
+relay's existing `DISCORD_CLAIM_KEY` / `DISCORD_CLAIM_KID`, and the DS stores `sig` and
+`sig_kid` beside each record (migration `000069_ingest_record_sig`).
+
+An edit's time is its edit time, so edits are ordered by a signed field: a device ignores an
+edit older than the newest it has shown (`ingest_edit_seen`). A device keeps its own tombstones
+(`ingest_tombstone`), so a delete that arrives before its message, or before a late edit, wins.
 
 A record a device cannot open yet (a key its ring does not hold) is kept (`ingest_pending`) with
-its later edits and deletes, and opened again on every later read, so the cursor moves on and
-nothing is lost.
+its later edits and deletes, so the cursor moves on and nothing is lost. It is opened again with
+a backoff (30 s, doubling, at most 6 h), or at once when the ring has grown, with one ring read
+per pull. At most 5,000 are kept per group, none longer than 30 days; what is dropped is counted
+in diagnostics.
 
 ### Sealing (`pollis-ingest-seal-v1`)
 
@@ -318,7 +337,7 @@ on the DS (admins only).
 | `/v1/moves/remind` | `moved?`, `total?` | `{ posted }`, or 429 `remind_too_soon` |
 | `/v1/moves/undo` | — | `{ ok }`: the bot leaves, the relay forgets the move |
 | `/v1/moves/finish` | `lock_channels` | `{ ok }`: locks, records it on the DS, the bot leaves |
-| `/v1/moves/key` | key ticket, `key_id`, `public_key`, `signing_public`, `sig` | `{ ok, key_id }`; 403 `bad_signature`, 409 `key_gap` |
+| `/v1/moves/key` | key ticket, `key_id`, `public_key`, `signing_public`, `sig` | `{ ok, key_id }`; 403 `bad_signature`; 409 `key_gap`, `key_behind`, `key_mismatch`, `key_unregistered`, each with the `key_id` the relay holds |
 
 `GET /oauth/callback` with `state=move.<group>.<nonce>` ends Discord's Add to server and redirects to
 `pollis://discord-move?…`. Claims (`/claim/start?n=…&ret=…&g=<server id>`) are as in
@@ -326,7 +345,7 @@ on the DS (admins only).
 
 The DS endpoints the relay writes through (`Audience::Relay` in `pollis-api/src/lib.rs`, writer
 secret as `Authorization: Bearer pmw_…`): `/v1/relay/writer` (ticket, no bearer), `/v1/relay/bind`,
-`/v1/relay/records`, `/v1/relay/progress`, `/v1/relay/attachments/claim`,
+`/v1/relay/key`, `/v1/relay/records`, `/v1/relay/progress`, `/v1/relay/attachments/claim`,
 `/v1/relay/attachments/register`, `/v1/relay/finish`. The clients' ones: `/v1/ingest/keystate`,
 `/v1/read/ingest-keystate`, `/v1/ingest/ticket`, `/v1/read/discord-move`, `/v1/ingest/undo`,
 `/v1/ingest/invite`, `/v1/read/ingest`, `/v1/ingest/claim-role`.

@@ -165,8 +165,10 @@ pub fn verify_attestation(token: &str) -> Option<Attestation> {
 }
 
 /// The bytes the relay signs for one imported record (#1180), with the claim key under its own
-/// domain: every field the DS stores in clear, and the ciphertext's SHA-256. The DS can then
-/// neither forge a record nor change one.
+/// domain: every field the DS stores in clear, the group's Undo counter when the move began
+/// (`reset`), and the ciphertext's SHA-256. The DS can then neither forge a record, change one,
+/// nor bring one back from before an Undo. An edit's `sent_at_ms` is its edit time, so edits
+/// are ordered by a signed field.
 #[allow(clippy::too_many_arguments)]
 pub fn record_sig_message(
     group_id: &str,
@@ -177,6 +179,7 @@ pub fn record_sig_message(
     quiet: bool,
     sent_at_ms: i64,
     key_id: i64,
+    reset: i64,
     ciphertext: &[u8],
 ) -> Vec<u8> {
     let mut m = RECORD_SIG_DOMAIN.to_vec();
@@ -190,6 +193,7 @@ pub fn record_sig_message(
         if quiet { "1" } else { "0" },
         &sent_at_ms.to_string(),
         &key_id.to_string(),
+        &reset.to_string(),
         &digest,
     ] {
         m.push(0);
@@ -276,11 +280,13 @@ mod tests {
     /// test key: the apps verify exactly what the relay signs, and nothing changed.
     #[test]
     fn a_record_signature_from_the_relay_verifies_and_binds_every_field() {
-        let sig = "ZyPZSSYa0gz5vAZa7C2FUNQZG0VggSOZPn-8astfEmY2TkZV7Q4Z72RwtD3HOXarUN7e_XqbTLTj-gZw61V1BA";
-        let m = |quiet: bool, ct: &[u8]| record_sig_message("g1", "r1", "c1", "message", None, quiet, 1_700_000_000_000, 2, ct);
+        let sig = "bfPVmWHAi7_U7pksVy5vOJtqTBVTGYrN9j6iXQr23goVrKl6e7ZWtOy-SiB_XUMViJZCpNcwSG4uP0dSdfTFBg";
+        let m = |quiet: bool, ct: &[u8]| record_sig_message("g1", "r1", "c1", "message", None, quiet, 1_700_000_000_000, 2, 3, ct);
         assert!(verify_record_sig(test_key::KID, &m(true, b"abc"), sig, false));
         assert!(!verify_record_sig(test_key::KID, &m(false, b"abc"), sig, false));
         assert!(!verify_record_sig(test_key::KID, &m(true, b"abd"), sig, false));
+        let other_run = record_sig_message("g1", "r1", "c1", "message", None, true, 1_700_000_000_000, 2, 4, b"abc");
+        assert!(!verify_record_sig(test_key::KID, &other_run, sig, false), "another run's Undo counter");
         assert!(!verify_record_sig("prod-unknown", &m(true, b"abc"), sig, true));
         assert_eq!(test_key::sign_record(&m(true, b"abc")), sig);
     }

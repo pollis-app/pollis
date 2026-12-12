@@ -484,7 +484,7 @@ Never stored by the relay: message content, attachments or their URLs, member li
 client IPs, request headers. Undo deletes the move at once.
 
 On the DS, a moved group holds its imported records (sealed to the group's ingest key, which the DS
-cannot open), their file references, the wrapped ingest key ring and its newest public key, and the
+cannot open), their file references, the wrapped ingest key ring, the public halves registered for each of its entries, and the
 move's row (the server's id and name, progress counters, the writer secret's hash while it can write).
 The records are group property: they stay after Finish, go with Undo or the group, and are never tied to
 a Pollis account. The server id stays after Finish, so the server cannot be moved into a second group.

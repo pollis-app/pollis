@@ -33,7 +33,9 @@ Workers Logs and Logpush are off in both configs.
    signing_public }`. The relay checks the ticket (HMAC under `MOVE_TICKET_KEY`, which the DS
    shares), pins the key, registers a fresh writer secret with the DS and answers Discord's Add to
    server URL. A rotation arrives as `POST /v1/moves/key` from a member's device: a member key
-   ticket and the new key signed by the previous one's Ed25519 key.
+   ticket and the new key signed by the previous one's Ed25519 key; the relay takes it only for
+   the next id and only when it equals what the DS registered for that entry (`/v1/relay/key`).
+   The pinned key has its own storage key, which only begin and an accepted rotation write.
 2. `/oauth/callback` (state `move.<group>.<nonce>`): the bot is in the server; the authorizing user
    must own it or hold Administrator or Manage Server. The server is bound to the group in the
    `Guild` object and on the DS (one server per group, both ways). The browser goes back to

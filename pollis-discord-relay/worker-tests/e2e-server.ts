@@ -23,7 +23,8 @@
  *   POST /__test/pin_key { group }                    the move seals to a key that is not the ring's
  *                                                     (same id): what a repair must recover from
  *   POST /__test/fail_undo { count }                  the next `count` undo calls answer 503
- *   POST /__test/state { group }                      the move's stored meta (null once forgotten), and the servers the bot left
+ *   POST /__test/state { group }                      the move's stored meta and key (null once forgotten), and the servers the bot left
+ *   POST /__test/fail_key { count }                   the next `count` rotation reports answer 503
  * Never deployed: it lives under worker-tests/ and binds 127.0.0.1 only.
  */
 
@@ -33,6 +34,8 @@ import { CH, G1, U_MOD, U_OWNER, U_PLAIN, U_OWNER2, TEST_PUBLIC_KEY, callback, m
 
 /** How many more `/v1/moves/undo` calls answer 503 (`/__test/fail_undo`). */
 let failUndo = 0;
+/** How many more `/v1/moves/key` calls answer 503 (`/__test/fail_key`). */
+let failKey = 0;
 
 const seed = new Uint8Array(32).fill(7);
 const prefix = Uint8Array.from([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20]);
@@ -139,17 +142,21 @@ const server = createServer(async (req, res) => {
         return;
       case "/__test/pin_key": {
         const storage = relay.moves.storage(input.group);
-        const meta = storage.data.get("meta") as { key: { public_key: string } };
-        meta.key.public_key = TEST_PUBLIC_KEY;
+        const key = storage.data.get("key") as { public_key: string };
+        key.public_key = TEST_PUBLIC_KEY;
         send(res, 200, "application/json", "{}");
         return;
       }
+      case "/__test/fail_key":
+        failKey = Number(input.count ?? 0);
+        send(res, 200, "application/json", "{}");
+        return;
       case "/__test/fail_undo":
         failUndo = Number(input.count ?? 0);
         send(res, 200, "application/json", "{}");
         return;
       case "/__test/state":
-        send(res, 200, "application/json", JSON.stringify({ meta: relay.moves.storage(input.group).data.get("meta") ?? null, left: relay.mock.left }));
+        send(res, 200, "application/json", JSON.stringify({ meta: relay.moves.storage(input.group).data.get("meta") ?? null, key: relay.moves.storage(input.group).data.get("key") ?? null, left: relay.mock.left }));
         return;
       case "/__test/posts":
         send(res, 200, "application/json", JSON.stringify({ posts: relay.mock.posts, pins: relay.mock.pins, locks: relay.mock.locks }));
@@ -159,6 +166,11 @@ const server = createServer(async (req, res) => {
         send(res, 200, "application/json", "{}");
         return;
       default: {
+        if (url.pathname === "/v1/moves/key" && failKey > 0) {
+          failKey -= 1;
+          send(res, 503, "application/json", JSON.stringify({ error: "unavailable", code: "unavailable" }));
+          return;
+        }
         if (url.pathname === "/v1/moves/undo" && failUndo > 0) {
           failUndo -= 1;
           send(res, 503, "application/json", JSON.stringify({ error: "unavailable", code: "unavailable" }));

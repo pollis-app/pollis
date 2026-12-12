@@ -194,6 +194,13 @@ fn set_rotation_owed(conn: &Connection, group_id: &str, owed: Option<(i64, i64)>
     Ok(())
 }
 
+/// The least time between two repair rotations of one group.
+pub(crate) const REPAIR_EVERY_MS: i64 = 60 * 60 * 1000;
+
+fn repair_allowed(last_ms: Option<i64>, now_ms: i64) -> bool {
+    last_ms.is_none_or(|l| now_ms - l >= REPAIR_EVERY_MS || now_ms < l)
+}
+
 /// A repair: the ring's newest key is not the one registered for it, so it rotates whatever
 /// epoch its newest key was added at.
 const REPAIR: (i64, i64) = (i64::MAX, i64::MAX);
@@ -216,40 +223,82 @@ fn relay_owed(conn: &Connection, group_id: &str) -> Result<Option<i64>> {
         .optional()?)
 }
 
-/// Tell the relay the ring's newest key (a rotation): a member ticket, and the signature of
-/// the entry before it. Cleared once the relay has it, or has no move for the group.
+/// What the relay said to one rotation report, and what to report next.
+#[derive(Debug, PartialEq, Eq)]
+enum ReportStep {
+    /// The relay holds the ring's newest key: nothing more is owed.
+    Done,
+    /// Report this id next.
+    Next(i64),
+    /// Not settled here; keep the mark and try again later.
+    Later(&'static str),
+}
+
+/// `reported`: the id just reported. `status` / `held`: the relay's answer and the id it says
+/// it holds. A report counts only when the relay answers with the id reported.
+fn report_step(newest: i64, reported: i64, status: u16, code: &str, held: Option<i64>) -> ReportStep {
+    match (status, code, held) {
+        (200, _, Some(h)) if h == reported => {
+            if h >= newest {
+                ReportStep::Done
+            } else {
+                ReportStep::Next(h + 1)
+            }
+        }
+        (200, _, _) => ReportStep::Later("the relay answered another key id"),
+        (409, "key_gap", Some(h)) if h < newest && h + 1 != reported => ReportStep::Next(h + 1),
+        (409, "key_gap", _) => ReportStep::Later("the relay did not take the next key"),
+        (409, "key_behind", _) => ReportStep::Later("the relay holds a key this ring does not have yet"),
+        (409, "key_mismatch", _) => ReportStep::Later("the relay holds another key under this id"),
+        (409, "key_unregistered", _) => ReportStep::Later("the DS has not registered this key"),
+        _ => ReportStep::Later("the relay did not answer"),
+    }
+}
+
+/// Tell the relay every rotation it has not taken yet, in order: each entry from the one after
+/// the relay's up to the ring's newest, signed by the entry before it, with a member ticket.
+/// Cleared once the relay answers that it holds the newest, or has no move for the group.
 async fn notify_relay(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<()> {
-    let Some(owed) = with_conn(state, |conn| relay_owed(conn, group_id)).await? else {
+    if with_conn(state, |conn| relay_owed(conn, group_id)).await?.is_none() {
         return Ok(());
-    };
+    }
     let Some(c) = cached(state, group_id).await? else {
         return Ok(());
     };
     let ring = c.ring;
-    let id = ring.version();
-    if id < 2 || owed > id {
+    let newest = ring.version();
+    if newest < 2 {
         return with_conn(state, |conn| set_relay_owed(conn, group_id, None)).await;
     }
-    let key = ring.relay_key(id).ok_or_else(|| Error::Crypto("ingest key has no public half".into()))?;
-    let public_key = key["public_key"].as_str().unwrap_or_default().to_string();
-    let signing_public = key["signing_public"].as_str().unwrap_or_default().to_string();
-    let signer = ring.signing_key(id - 1).ok_or_else(|| Error::Crypto("no previous ingest key".into()))?;
-    let sig = ed25519_dalek::Signer::sign(&signer, &rotation_message(group_id, id, &public_key, &signing_public));
-    let ticket = super::ticket_for(state, group_id, user_id, pollis_api::ingest::TicketPurpose::Key).await?;
-    let body = serde_json::json!({
-        "group_id": group_id,
-        "ticket": ticket,
-        "key_id": id,
-        "public_key": public_key,
-        "signing_public": signing_public,
-        "sig": b64(&sig.to_bytes()),
-    });
-    match super::relay_post(state, "/v1/moves/key", body).await {
-        Ok(_) | Err(Error::User(UserError::DiscordMoveNotStarted)) => {
-            with_conn(state, |conn| set_relay_owed(conn, group_id, None)).await
+    let mut id = newest;
+    for _ in 0..=newest {
+        let key = ring.relay_key(id).ok_or_else(|| Error::Crypto("ingest key has no public half".into()))?;
+        let public_key = key["public_key"].as_str().unwrap_or_default().to_string();
+        let signing_public = key["signing_public"].as_str().unwrap_or_default().to_string();
+        let signer = ring.signing_key(id - 1).ok_or_else(|| Error::Crypto("no previous ingest key".into()))?;
+        let sig = ed25519_dalek::Signer::sign(&signer, &rotation_message(group_id, id, &public_key, &signing_public));
+        let ticket = super::ticket_for(state, group_id, user_id, pollis_api::ingest::TicketPurpose::Key).await?;
+        let body = serde_json::json!({
+            "group_id": group_id,
+            "ticket": ticket,
+            "key_id": id,
+            "public_key": public_key,
+            "signing_public": signing_public,
+            "sig": b64(&sig.to_bytes()),
+        });
+        let (status, answer) = super::relay_post_raw(state, "/v1/moves/key", body).await?;
+        let code = answer["error"].as_str().unwrap_or_default();
+        if status == 404 && matches!(code, "not_started" | "not_found") {
+            return with_conn(state, |conn| set_relay_owed(conn, group_id, None)).await;
         }
-        Err(e) => Err(e),
+        match report_step(newest, id, status, code, answer["key_id"].as_i64()) {
+            ReportStep::Done => return with_conn(state, |conn| set_relay_owed(conn, group_id, None)).await,
+            ReportStep::Next(n) if (2..=newest).contains(&n) => id = n,
+            ReportStep::Next(_) => return Err(Error::Other(anyhow::anyhow!("relay key report out of range"))),
+            ReportStep::Later(why) => return Err(Error::Other(anyhow::anyhow!("relay key report: {why} ({status})"))),
+        }
     }
+    Err(Error::Other(anyhow::anyhow!("relay key report did not settle")))
 }
 
 async fn with_conn<T>(state: &Arc<AppState>, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
@@ -278,6 +327,7 @@ async fn post_ring(
         .ok_or_else(|| Error::Other(anyhow::anyhow!("no device id for ingest keystate")))?;
     let (nonce, wrapped) = file_keys::seal(&kek.kek, &ring.0)?;
     let public = ring.public(ring.version()).ok_or_else(|| Error::Crypto("ingest key has no public half".into()))?;
+    let signing = ring.signing_key(ring.version()).ok_or_else(|| Error::Crypto("ingest key has no signing half".into()))?;
     let body = pollis_api::ingest::UpsertIngestKeystateBody {
         group_id: group_id.to_string(),
         wrapped_keyring: b64(&wrapped),
@@ -286,6 +336,7 @@ async fn post_ring(
         generation: kek.generation,
         epoch: kek.epoch,
         public_key: b64(&public),
+        signing_public: Some(b64(&signing.verifying_key().to_bytes())),
         device_id,
         actor_id: Some(actor_id.to_string()),
         op,
@@ -325,12 +376,12 @@ async fn adopt_from_server(state: &Arc<AppState>, group_id: &str, user_id: &str)
         if ring.version() != ks.key_version {
             return Err(Error::Crypto("ingest key ring length disagrees with key_version".into()));
         }
-        // The key registered for the newest entry must be that entry's: a member who rotated
-        // with a key not their ring's would leave records nobody can open. Repair by rotating.
+        // A registered key that is not the ring's newest is only noted: the DS reports it, so
+        // a repair waits for a record sealed to the newest key that does not open
+        // (`request_repair`), which the DS cannot fake (records are the relay's, signed).
         let registered = ks.public_key.as_deref().and_then(|p| crate::commands::ds_reads::decode_b64("ingest public key", p).ok());
         if registered.is_some_and(|p| Some(p) != ring.public(ring.version())) {
-            crate::diag!("[ingest-keys] {group_id}: the registered key is not the ring's; rotating to repair");
-            set_rotation_owed(conn, group_id, Some(REPAIR))?;
+            crate::diag!("[ingest-keys] {group_id}: the registered key is not the ring's newest");
         }
         write_cache(conn, group_id, &ring, ks.generation, ks.epoch)?;
         Ok(read_cache(conn, group_id)?.map(|c| c.ring))
@@ -493,8 +544,31 @@ pub async fn try_adopt(state: &Arc<AppState>, group_id: &str, user_id: &str) {
 
 /// Ask for a repair: a record sealed to this ring's newest key does not open, so the key the
 /// relay seals to is not this ring's. Rotating replaces it at the relay.
+///
+/// At most one per group per [`REPAIR_EVERY_MS`], so nothing the server sends can make this
+/// device rotate again and again.
 pub(crate) async fn request_repair(state: &Arc<AppState>, group_id: &str, user_id: &str) {
-    let _ = with_conn(state, |conn| set_rotation_owed(conn, group_id, Some(REPAIR))).await;
+    let now = chrono::Utc::now().timestamp_millis();
+    let allowed = with_conn(state, |conn| {
+        let last: Option<i64> = conn
+            .query_row("SELECT at_ms FROM ingest_repair WHERE group_id = ?1", rusqlite::params![group_id], |r| r.get(0))
+            .optional()?;
+        if !repair_allowed(last, now) {
+            return Ok(false);
+        }
+        conn.execute(
+            "INSERT INTO ingest_repair (group_id, at_ms) VALUES (?1, ?2) ON CONFLICT(group_id) DO UPDATE SET at_ms = excluded.at_ms",
+            rusqlite::params![group_id, now],
+        )?;
+        set_rotation_owed(conn, group_id, Some(REPAIR))?;
+        Ok(true)
+    })
+    .await
+    .unwrap_or(false);
+    if !allowed {
+        crate::diag!("[ingest-keys] {group_id}: a repair rotation ran within the hour; not again yet");
+        return;
+    }
     if let Err(e) = settle_owed_rotation(state, group_id, user_id).await {
         crate::diag!("[ingest-keys] repair rotation failed for {group_id} (will retry): {e}");
     }
@@ -523,6 +597,29 @@ pub async fn test_ingest_key_version(state: &Arc<AppState>, group_id: &str) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rotation_reports_walk_every_missing_entry_and_count_only_the_id_reported() {
+        // The relay holds 1, the ring is at 3: the newest is refused as a gap, then 2, then 3.
+        assert_eq!(report_step(3, 3, 409, "key_gap", Some(1)), ReportStep::Next(2));
+        assert_eq!(report_step(3, 2, 200, "", Some(2)), ReportStep::Next(3));
+        assert_eq!(report_step(3, 3, 200, "", Some(3)), ReportStep::Done);
+        // An answer naming another id does not clear the mark.
+        assert!(matches!(report_step(3, 3, 200, "", Some(2)), ReportStep::Later(_)));
+        assert!(matches!(report_step(3, 3, 200, "", None), ReportStep::Later(_)));
+        // A gap at the id just reported does not loop.
+        assert!(matches!(report_step(3, 2, 409, "key_gap", Some(1)), ReportStep::Later(_)));
+        for code in ["key_behind", "key_mismatch", "key_unregistered"] {
+            assert!(matches!(report_step(3, 3, 409, code, Some(3)), ReportStep::Later(_)), "{code}");
+        }
+    }
+
+    #[test]
+    fn repairs_are_at_most_hourly() {
+        assert!(repair_allowed(None, 1_000));
+        assert!(!repair_allowed(Some(1_000), 1_000 + REPAIR_EVERY_MS - 1));
+        assert!(repair_allowed(Some(1_000), 1_000 + REPAIR_EVERY_MS));
+    }
 
     #[test]
     fn a_rotation_appends_a_fresh_key_pair_and_keeps_the_old_ones() {

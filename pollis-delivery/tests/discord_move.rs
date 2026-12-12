@@ -85,6 +85,7 @@ fn keystate(op: &str, version: i64, epoch: i64, pubfill: u8, actor: &str) -> ser
         "generation": 0,
         "epoch": epoch,
         "public_key": b64(&[pubfill; INGEST_PUBLIC_KEY_LEN]),
+        "signing_public": b64(&[pubfill; 32]),
         "device_id": "dev",
         "actor_id": actor,
         "op": op,
@@ -98,10 +99,17 @@ async fn copying(w: &World) {
     let ticket = mint_ticket(&KEY, G1, ADMIN, chrono::Utc::now().timestamp_millis() + 60_000);
     let (s, b) = post(w, "/v1/relay/writer", None, serde_json::json!({"group_id": G1, "ticket": ticket, "writer_hash": sha_hex(WRITER)})).await;
     assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(b["reset"], 0, "the Undo counter the relay signs into records");
     let (s, b) = post(w, "/v1/relay/bind", Some(WRITER), serde_json::json!({"group_id": G1, "guild_id": GUILD, "server_name": "Gardeners"})).await;
     assert_eq!(s, StatusCode::OK, "{b}");
     let (s, b) = post(w, "/v1/relay/progress", Some(WRITER), serde_json::json!({"group_id": G1, "state": "copying", "channels_total": 1})).await;
     assert_eq!(s, StatusCode::OK, "{b}");
+}
+
+/// SHA-256 (hex) of the test public key filled with `pubfill`.
+fn ksha(pubfill: u8) -> String {
+    use sha2::Digest as _;
+    hex::encode(sha2::Sha256::digest([pubfill; INGEST_PUBLIC_KEY_LEN]))
 }
 
 fn record(id: &str, kind: &str, target: Option<&str>, key_id: i64) -> serde_json::Value {
@@ -137,6 +145,27 @@ async fn only_an_admin_mints_the_ingest_ring_and_a_rotation_needs_a_new_public_k
     bad["public_key"] = b64(&[1u8; 32]).into();
     let (s, _) = post(&w, "/v1/ingest/keystate", None, bad).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
+    let mut unsigned = keystate("rotate", 3, 0, 9, MEMBER);
+    unsigned.as_object_mut().unwrap().remove("signing_public");
+    let (s, _) = post(&w, "/v1/ingest/keystate", None, unsigned).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "a new key registers its signing half");
+}
+
+#[tokio::test]
+async fn the_relay_reads_the_halves_registered_for_each_entry_and_the_undo_counter() {
+    let w = world().await;
+    copying(&w).await;
+    post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, MEMBER)).await;
+    for (id, fill) in [(1, 7u8), (2, 8)] {
+        let (s, b) = post(&w, "/v1/relay/key", Some(WRITER), serde_json::json!({"group_id": G1, "key_id": id})).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert_eq!(b["key"]["public_key"], b64(&[fill; INGEST_PUBLIC_KEY_LEN]));
+        assert_eq!(b["key"]["signing_public"], b64(&[fill; 32]));
+    }
+    let (_, b) = post(&w, "/v1/relay/key", Some(WRITER), serde_json::json!({"group_id": G1, "key_id": 3})).await;
+    assert!(b["key"].is_null(), "an entry nobody registered");
+    let (s, _) = post(&w, "/v1/relay/key", Some(WRITER2), serde_json::json!({"group_id": G1, "key_id": 1})).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -202,19 +231,23 @@ async fn a_server_moves_into_one_group_only() {
 async fn records_are_sealed_to_the_newest_key_and_edits_and_deletes_replace_what_they_name() {
     let w = world().await;
     copying(&w).await;
-    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m1", "message", None, 1), record("m2", "message", None, 1)]})).await;
+    // The right key id sealed to another key is refused: the DS compares the key itself.
+    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(9), "records": [record("m1", "message", None, 1)]})).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    assert_eq!(b["code"], "stale_key");
+    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [record("m1", "message", None, 1), record("m2", "message", None, 1)]})).await;
     assert_eq!(s, StatusCode::OK, "{b}");
     assert_eq!(b["stored"], 2);
     // A retried post stores nothing twice.
-    let (_, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m1", "message", None, 1)]})).await;
+    let (_, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [record("m1", "message", None, 1)]})).await;
     assert_eq!(b["stored"], 0);
     // Rotation: the old key is refused from now on.
     post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, MEMBER)).await;
-    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m3", "message", None, 1)]})).await;
+    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [record("m3", "message", None, 1)]})).await;
     assert_eq!(s, StatusCode::CONFLICT);
     assert_eq!(b["code"], "stale_key");
     // Two edits of m1: only the newest is kept. A delete of m2 removes it and leaves a tombstone.
-    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [
+    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(8), "records": [
         record("e1", "edit", Some("m1"), 2), record("e2", "edit", Some("m1"), 2), record("d2", "delete", Some("m2"), 2),
     ]})).await;
     assert_eq!(s, StatusCode::OK, "{b}");
@@ -222,22 +255,22 @@ async fn records_are_sealed_to_the_newest_key_and_edits_and_deletes_replace_what
     let ids: Vec<&str> = got.records.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, vec!["m1", "e2", "d2"]);
     // An edit after the delete is dropped.
-    post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("e3", "edit", Some("m2"), 2)]})).await;
+    post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(8), "records": [record("e3", "edit", Some("m2"), 2)]})).await;
     assert!(records(&w, MEMBER).await.records.iter().all(|r| r.id != "e3"));
     // A late copy of a deleted message (a backfill page read before the delete landed) stays
     // deleted.
-    let (_, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m2", "message", None, 2)]})).await;
+    let (_, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(8), "records": [record("m2", "message", None, 2)]})).await;
     assert_eq!(b["stored"], 0, "{b}");
     assert!(records(&w, MEMBER).await.records.iter().all(|r| r.id != "m2"));
     // A record without the relay's signature is refused.
     let mut unsigned = record("m8", "message", None, 2);
     unsigned["sig"] = "".into();
-    let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [unsigned]})).await;
+    let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(8), "records": [unsigned]})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     // A record for another group's channel is refused.
     let mut foreign = record("m9", "message", None, 2);
     foreign["conversation_id"] = "ch-9".into();
-    let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [foreign]})).await;
+    let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(8), "records": [foreign]})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     // A non-member reads nothing.
     let (s, _) = post(&w, "/v1/read/ingest", None, serde_json::json!({"group_id": G1, "after_seq": 0, "user_id": JOINER})).await;
@@ -248,7 +281,7 @@ async fn records_are_sealed_to_the_newest_key_and_edits_and_deletes_replace_what
 async fn undo_removes_every_record_frees_the_server_and_moves_the_reset_counter() {
     let w = world().await;
     copying(&w).await;
-    post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m1", "message", None, 1)]})).await;
+    post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [record("m1", "message", None, 1)]})).await;
     let (s, _) = post(&w, "/v1/ingest/undo", None, serde_json::json!({"group_id": G1, "actor_id": MEMBER})).await;
     assert_eq!(s, StatusCode::FORBIDDEN, "admins only");
     let (s, _) = post(&w, "/v1/ingest/undo", None, serde_json::json!({"group_id": G1, "actor_id": ADMIN})).await;
@@ -267,10 +300,10 @@ async fn undo_removes_every_record_frees_the_server_and_moves_the_reset_counter(
 async fn finish_revokes_the_writer_and_keeps_the_history() {
     let w = world().await;
     copying(&w).await;
-    post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m1", "message", None, 1)]})).await;
+    post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [record("m1", "message", None, 1)]})).await;
     let (s, _) = post(&w, "/v1/relay/finish", Some(WRITER), serde_json::json!({"group_id": G1, "lock_channels": true})).await;
     assert_eq!(s, StatusCode::OK);
-    let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m2", "message", None, 1)]})).await;
+    let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [record("m2", "message", None, 1)]})).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED, "no writer after Finish");
     assert_eq!(records(&w, MEMBER).await.records.len(), 1);
     let (_, b) = post(&w, "/v1/read/discord-move", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;

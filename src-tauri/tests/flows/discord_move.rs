@@ -19,7 +19,7 @@ use pollis_core::commands::discord_claim::{self, DiscordClaimReturn};
 use pollis_core::commands::discord_move::{self, authors, MappingAction, MappingEntry, Proposed};
 use pollis_core::error::{Error, UserError};
 
-use crate::harness::{delivery_url, set_shared_attachments, wipe, TestClient, MOVE_TICKET_KEY};
+use crate::harness::{delivery_url, set_shared_attachments, wipe, writable_remote, TestClient, MOVE_TICKET_KEY};
 
 const RELAY_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../pollis-discord-relay");
 const IMPORT_SENDER: &str = pollis_api::ingest::IMPORT_SENDER_ID;
@@ -475,15 +475,17 @@ async fn a_rotation_owed_before_the_ring_was_read_is_done_later_and_reaches_the_
     keys::test_owe_rotation(&bob.state, &group).await.unwrap();
     keys::maybe_rewrap(&bob.state, &group, bob.user_id()).await;
     assert_eq!(keys::test_ingest_key_version(&alice.state, &group).await.unwrap(), Some(2));
-    let meta = relay.call("/__test/drain", json!({ "group": group }));
-    assert_eq!(meta["meta"]["key"]["key_id"], 2, "the relay seals to the rotated key: {meta}");
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert_eq!(state["key"]["key_id"], 2, "the relay seals to the rotated key: {state}");
     relay.call("/__test/message", json!({ "channel": ids.news, "content": "after the rotation", "live": true }));
     let rows = alice.fetch_channel_messages(&general).await;
     assert!(rows.iter().any(|m| m["content"] == "after the rotation"));
 }
 
-/// The relay seals to a key that is not the ring's (a member rotated wrongly): the first record
-/// that does not open makes the device rotate again, and the relay takes the rotation.
+/// The relay seals to a key that is not the ring's, registered for the entry on the DS (a member
+/// wrote a ring inconsistent with the key it registered): the first record that does not open
+/// makes the device rotate again, and the relay takes the rotation. The DS reporting a key that
+/// is not the ring's is not enough on its own.
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
 async fn a_key_the_ring_does_not_hold_is_repaired_by_a_rotation_the_relay_accepts() {
@@ -503,12 +505,31 @@ async fn a_key_the_ring_does_not_hold_is_repaired_by_a_rotation_the_relay_accept
     assert_eq!(imported(&alice.fetch_channel_messages(&general).await).len(), 3);
 
     relay.call("/__test/pin_key", json!({ "group": group }));
+    let wrong = relay.call("/__test/state", json!({ "group": group }))["key"]["public_key"].as_str().unwrap().to_string();
+    let wrong = base64::engine::general_purpose::STANDARD.decode(wrong).unwrap();
+    let conn = writable_remote().await.conn().await.unwrap();
+    conn.execute(
+        "UPDATE ingest_keystate SET public_key = ?2 WHERE group_id = ?1",
+        libsql::params![group.clone(), wrong.clone()],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "UPDATE ingest_public_key SET public_key = ?2 WHERE group_id = ?1 AND key_id = 1",
+        libsql::params![group.clone(), wrong],
+    )
+    .await
+    .unwrap();
+    // The DS's word alone: no rotation.
+    keys::maybe_rewrap(&alice.state, &group, alice.user_id()).await;
+    let _ = alice.fetch_channel_messages(&general).await;
+    assert_eq!(keys::test_ingest_key_version(&alice.state, &group).await.unwrap(), Some(1), "no repair without a record");
     relay.call("/__test/message", json!({ "channel": ids.news, "content": "sealed to the wrong key", "live": true }));
     let rows = alice.fetch_channel_messages(&general).await;
     assert!(!rows.iter().any(|m| m["content"] == "sealed to the wrong key"));
     assert_eq!(keys::test_ingest_key_version(&alice.state, &group).await.unwrap(), Some(2), "the device rotated");
     let state = relay.call("/__test/state", json!({ "group": group }));
-    assert_eq!(state["meta"]["key"]["key_id"], 2, "the relay took the rotation: {state}");
+    assert_eq!(state["key"]["key_id"], 2, "the relay took the rotation: {state}");
     relay.call("/__test/message", json!({ "channel": ids.news, "content": "after the repair", "live": true }));
     let rows = alice.fetch_channel_messages(&general).await;
     assert!(rows.iter().any(|m| m["content"] == "after the repair"));
@@ -554,6 +575,54 @@ async fn undo_retries_the_relay_and_when_it_never_answers_the_revoked_writer_sto
     assert!(state["meta"].is_null(), "the revoked writer stopped the relay: {state}");
     assert_eq!(state["left"].as_array().unwrap().len(), 2, "the bot left again");
     assert!(imported(&alice.fetch_channel_messages(&general).await).is_empty());
+}
+
+/// Two rotations the relay did not hear of: the device reports each missing entry in order,
+/// from the one after the relay's, and the relay ends on the newest.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn rotations_the_relay_missed_are_reported_in_order() {
+    use pollis_core::commands::discord_move::keys;
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let mut alice = TestClient::new().await;
+    alice.sign_up("missed-alice@test.local").await;
+    let group = alice.create_group("Missed").await;
+    let general = alice.general_channel_id(&group).await;
+    let mut members = Vec::new();
+    for name in ["missed-bob", "missed-carol"] {
+        let mut m = TestClient::new().await;
+        let profile = m.sign_up(&format!("{name}@test.local")).await;
+        alice.invite(&group, &profile.username).await;
+        let invite = m.first_pending_invite().await.unwrap();
+        m.accept_invite(invite["id"].as_str().unwrap()).await;
+        m.poll().await;
+        alice.process_commits_for(&general).await;
+        members.push(m);
+    }
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![MappingEntry { discord_id: ids.news.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+
+    // Two removals while the relay cannot be told: the ring is at 3, the relay still at 1.
+    relay.call("/__test/fail_key", json!({ "count": 100 }));
+    for m in &members {
+        alice.remove_member(&group, m.user_id()).await;
+    }
+    assert_eq!(keys::test_ingest_key_version(&alice.state, &group).await.unwrap(), Some(3));
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert_eq!(state["key"]["key_id"], 1, "{state}");
+    // Reachable again: the next re-wrap reports 2, then 3.
+    relay.call("/__test/fail_key", json!({ "count": 0 }));
+    keys::maybe_rewrap(&alice.state, &group, alice.user_id()).await;
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert_eq!(state["key"]["key_id"], 3, "{state}");
+    relay.call("/__test/message", json!({ "channel": ids.news, "content": "sealed to the third key", "live": true }));
+    let rows = alice.fetch_channel_messages(&general).await;
+    assert!(rows.iter().any(|m| m["content"] == "sealed to the third key"));
 }
 
 /// The device test peer's seam (`discord_move_peer`): a moved group seeded without the relay,

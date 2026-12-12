@@ -924,13 +924,36 @@ CREATE TABLE IF NOT EXISTS ingest_relay_owed (
 );
 
 -- Imported records this device could not open yet (a key its ring does not hold, or a ring
--- still being repaired), kept as fetched and opened again after the ring changes. A record
+-- still being repaired), kept as fetched and opened again with a backoff (`next_try_ms`), or
+-- at once when the ring grew past `tried_ring`. Bounded per group by count and age. A record
 -- whose relay signature does not verify is never kept.
 CREATE TABLE IF NOT EXISTS ingest_pending (
-    record_id TEXT PRIMARY KEY,
-    group_id  TEXT NOT NULL,
-    seq       INTEGER NOT NULL,
-    record    TEXT NOT NULL,
-    tries     INTEGER NOT NULL DEFAULT 0
+    record_id   TEXT PRIMARY KEY,
+    group_id    TEXT NOT NULL,
+    seq         INTEGER NOT NULL,
+    record      TEXT NOT NULL,
+    tries       INTEGER NOT NULL DEFAULT 0,
+    added_at_ms INTEGER NOT NULL,
+    next_try_ms INTEGER NOT NULL,
+    tried_ring  INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_ingest_pending_group ON ingest_pending(group_id, seq);
+
+-- Imported messages deleted in Discord: a delete that arrives before its message still wins.
+CREATE TABLE IF NOT EXISTS ingest_tombstone (
+    target_id TEXT PRIMARY KEY,
+    group_id  TEXT NOT NULL
+);
+
+-- The newest edit time shown for an imported message: an older edit changes nothing.
+CREATE TABLE IF NOT EXISTS ingest_edit_seen (
+    target_id TEXT PRIMARY KEY,
+    group_id  TEXT NOT NULL,
+    at_ms     INTEGER NOT NULL
+);
+
+-- When this device last rotated a group's ingest ring to repair it (at most hourly).
+CREATE TABLE IF NOT EXISTS ingest_repair (
+    group_id TEXT PRIMARY KEY,
+    at_ms    INTEGER NOT NULL
+);

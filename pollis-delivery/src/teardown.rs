@@ -118,6 +118,7 @@ pub const CONVERSATION_PURGED_TABLES: &[&str] = &[
     "discord_move",
     "ingest_record",
     "ingest_keystate",
+    "ingest_public_key",
     "ingest_reset",
 ];
 
@@ -586,6 +587,7 @@ pub async fn purge_group(conn: &Connection, group_id: &str) -> anyhow::Result<Ve
     crate::messages::mark_released_objects(conn, &released).await?;
     conn.execute("DELETE FROM ingest_record WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_keystate WHERE group_id = ?1", gid()).await?;
+    conn.execute("DELETE FROM ingest_public_key WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_reset WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM discord_move WHERE group_id = ?1", gid()).await?;
 
