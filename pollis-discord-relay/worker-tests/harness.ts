@@ -87,8 +87,21 @@ export class FakeNamespace<T extends DoInstance> {
     this.instance(name);
     return this.storages.get(name) as FakeStorage;
   }
+  /**
+   * A stub, as workerd's: a redirect answer is followed (fetched from the same object again)
+   * unless the request says `redirect: "manual"`.
+   */
   get(id: unknown) {
-    return { fetch: (r: Request) => this.instance(String(id)).fetch(r) };
+    return {
+      fetch: async (r: Request) => {
+        const res = await this.instance(String(id)).fetch(r);
+        const location = res.headers.get("location");
+        if (res.status >= 300 && res.status < 400 && location && r.redirect !== "manual") {
+          return this.instance(String(id)).fetch(new Request(location, { method: "GET" }));
+        }
+        return res;
+      },
+    };
   }
   /** Runs every alarm that is due at `t`. */
   async runDueAlarms(t: number): Promise<number> {

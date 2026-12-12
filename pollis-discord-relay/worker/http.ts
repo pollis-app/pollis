@@ -64,13 +64,16 @@ export function stub(ns: DoNamespace, name: string) {
   return ns.get(ns.idFromName(name));
 }
 
-/** Calls an internal Durable Object operation: POST https://do/<op> with a JSON body. */
+/** Calls an internal Durable Object operation: POST https://do/<op> with a JSON body, redirects not followed. */
 export async function callDo(ns: DoNamespace, name: string, op: string, body: unknown): Promise<Response> {
   return stub(ns, name).fetch(
     new Request(`https://do/${op}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
+      // An op may answer with a redirect for the browser (back to the app, `pollis://…`): hand
+      // it back as is. Following it would fetch that URL from the same object again.
+      redirect: "manual",
     }),
   );
 }
