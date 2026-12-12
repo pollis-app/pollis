@@ -1,57 +1,23 @@
-// pollis-discord-relay: passes Discord messages, edits and deletes to the Discord bridge App
-// (#1180). Holds the bot token and OAuth secret; never Pollis content or keys.
+// pollis-discord-relay: moves a Discord server's history into a Pollis group (#1180,
+// docs/discord-move.md). Pollis runs it; it writes into the group through the DS, sealed to the
+// group's ingest public key, and can read nothing it wrote. It holds the bot token, the OAuth
+// secret, the claim key and the move ticket key; never a Pollis key.
 //
 // Nothing here logs: no console output, no request headers, no client address. Workers Logs and
 // Logpush are off in both configs (worker-tests/no-client-ip.test.ts).
 
 import { CLAIM_STATE_PREFIX, claimCallback, claimStart } from "./claim.ts";
-import { ID_RE, installationIdFor, newInstallationSecret, SECRET_RE, sha256b64url } from "./crypto.ts";
 import { DiscordApi } from "./discord-api.ts";
 import { type Env, SINGLETON } from "./env.ts";
 import { Gateway } from "./gateway.ts";
 import { Guild } from "./guild.ts";
-import { callDo, callDoJson, error, HttpError, readJsonObject, toResponse } from "./http.ts";
-import { Installation } from "./installation.ts";
+import { callDo, HttpError, readJsonObject, toResponse } from "./http.ts";
+import { backToApp, Move, MOVE_STATE_PREFIX } from "./move.ts";
 import { page } from "./page.ts";
 
-export { DiscordApi, Gateway, Guild, Installation };
+export { DiscordApi, Gateway, Guild, Move };
 
-/** Resolves `Authorization: Bearer <secret>` to the installation's object name and secret hash. */
-async function appAuth(request: Request): Promise<{ installationId: string; secretHash: string }> {
-  const header = request.headers.get("authorization") ?? "";
-  const m = /^Bearer (\S+)$/.exec(header);
-  if (!m || !SECRET_RE.test(m[1])) {
-    throw new HttpError(401, "unauthorized", "Send the installation secret as a Bearer token.");
-  }
-  return { installationId: await installationIdFor(m[1]), secretHash: await sha256b64url(m[1]) };
-}
-
-async function createInstallation(env: Env): Promise<Response> {
-  const quota = await callDoJson<{ ok: boolean; retry_after_ms: number }>(
-    env.DISCORD_API_DO,
-    SINGLETON,
-    "installation_quota",
-    {},
-  );
-  if (!quota.body.ok) {
-    return error(429, "rate_limited", "Too many installations are being created right now; try again shortly.", {
-      retry_after_ms: quota.body.retry_after_ms,
-    });
-  }
-  const secret = newInstallationSecret();
-  const installationId = await installationIdFor(secret);
-  const res = await callDo(env.INSTALLATION, installationId, "create", {
-    installation_id: installationId,
-    secret_hash: await sha256b64url(secret),
-  });
-  if (res.status !== 201) {
-    return res;
-  }
-  return new Response(JSON.stringify({ installation_id: installationId, secret }), {
-    status: 201,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-  });
-}
+const GROUP_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 async function oauthCallback(url: URL, env: Env): Promise<Response> {
   const state = url.searchParams.get("state") ?? "";
@@ -59,17 +25,30 @@ async function oauthCallback(url: URL, env: Env): Promise<Response> {
   if (state.startsWith(CLAIM_STATE_PREFIX)) {
     return claimCallback(url, env, state);
   }
-  const [installationId, linkId, extra] = state.split(".");
-  if (extra !== undefined || !ID_RE.test(installationId ?? "") || !ID_RE.test(linkId ?? "")) {
-    return page(400, "This link has expired", "Start linking again from Pollis.");
+  if (state.startsWith(MOVE_STATE_PREFIX)) {
+    const [groupId, nonce, extra] = state.slice(MOVE_STATE_PREFIX.length).split(".");
+    if (extra !== undefined || !GROUP_RE.test(groupId ?? "") || !/^[a-z2-7]{26}$/.test(nonce ?? "")) {
+      return page(400, "This link has expired", "Start again from Pollis.");
+    }
+    return callDo(env.MOVE, groupId, "oauth", {
+      group_id: groupId,
+      nonce,
+      code: url.searchParams.get("code"),
+      guild_id: url.searchParams.get("guild_id"),
+      error: url.searchParams.get("error"),
+    });
   }
-  return callDo(env.INSTALLATION, installationId, "oauth", {
-    link_id: linkId,
-    code: url.searchParams.get("code"),
-    guild_id: url.searchParams.get("guild_id"),
-    error: url.searchParams.get("error"),
-  });
+  return page(400, "This link has expired", "Start again from Pollis.");
 }
+
+const MOVE_OPS: Record<string, string> = {
+  "/v1/moves/begin": "begin",
+  "/v1/moves/preview": "preview",
+  "/v1/moves/configure": "configure",
+  "/v1/moves/remind": "remind",
+  "/v1/moves/undo": "undo",
+  "/v1/moves/finish": "finish",
+};
 
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -87,8 +66,8 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
     return claimStart(url, env);
   }
-  // The apps show "Bring in a Discord server" only when this answers 200: a relay
-  // without its Discord application (the placeholder id) is not ready for anyone.
+  // The apps list Discord in Bring in history only when this answers 200: a relay without
+  // its Discord application (the placeholder id) is not ready for anyone.
   if (path === "/v1/health") {
     if (request.method !== "GET") {
       throw new HttpError(405, "method_not_allowed", "Use GET.");
@@ -104,32 +83,15 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (request.method !== "POST") {
     throw new HttpError(405, "method_not_allowed", "Use POST.");
   }
-
-  if (path === "/v1/installations") {
-    await readJsonObject(request);
-    return createInstallation(env);
+  const op = MOVE_OPS[path];
+  if (!op) {
+    throw new HttpError(404, "not_found", "No such endpoint.");
   }
-
-  const app: Record<string, string> = { "/v1/links": "links_create", "/v1/pull": "pull", "/v1/unlink": "unlink" };
-  if (path in app) {
-    const auth = await appAuth(request);
-    const body = await readJsonObject(request);
-    return callDo(env.INSTALLATION, auth.installationId, app[path], { ...body, secret_hash: auth.secretHash });
+  const body = await readJsonObject(request);
+  if (typeof body.group_id !== "string" || !GROUP_RE.test(body.group_id)) {
+    throw new HttpError(400, "bad_request", "group_id is not a Pollis id.");
   }
-
-  const m = /^\/v1\/links\/([^/]+)\/(preview|config|unlink)$/.exec(path);
-  if (m) {
-    const linkId = m[1];
-    const body = await readJsonObject(request);
-    const installationId = body.installation_id;
-    if (!ID_RE.test(linkId) || typeof installationId !== "string" || !ID_RE.test(installationId)) {
-      throw new HttpError(404, "not_found", "This link does not exist or has expired.");
-    }
-    const op = m[2] === "unlink" ? "client_unlink" : m[2];
-    return callDo(env.INSTALLATION, installationId, op, { ...body, link_id: linkId });
-  }
-
-  throw new HttpError(404, "not_found", "No such endpoint.");
+  return callDo(env.MOVE, body.group_id, op, body);
 }
 
 export default {
@@ -137,11 +99,14 @@ export default {
     try {
       return await route(request, env);
     } catch (e) {
+      if (e instanceof HttpError && e.status === 400 && new URL(request.url).pathname === "/oauth/callback") {
+        return backToApp("", { error: "failed" });
+      }
       return toResponse(e);
     }
   },
 
-  // A cron trigger keeps the Gateway started after a deploy, before any App pulls.
+  // A cron trigger keeps the Gateway started after a deploy.
   async scheduled(_controller: unknown, env: Env): Promise<void> {
     await callDo(env.GATEWAY, SINGLETON, "ensure", {});
   },

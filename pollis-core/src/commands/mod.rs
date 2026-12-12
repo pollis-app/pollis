@@ -30,8 +30,8 @@ pub mod groups;
 /// history (#1179). Behind the `import` feature, which only the desktop app turns on.
 #[cfg(feature = "import")]
 pub mod import;
-/// Setting up Discord forwarding through the group's Discord bridge App and the relay (#1180).
-pub mod discord_bridge;
+/// Moving a group from Discord through the Pollis-run relay (#1180).
+pub mod discord_move;
 /// Members claim the Discord messages forwarded for them (#2465).
 pub mod discord_claim;
 // Copy message history between two of one account's devices (#1735).

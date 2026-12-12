@@ -352,7 +352,7 @@ pub async fn status(State(state): State<AppState>, req: RawRequest) -> Result<Re
 
 /// Wake the group's room: its members re-read the move's status.
 async fn wake_status(state: &AppState, group_id: &str) {
-    let payload = serde_json::json!({ "type": "discord_move_changed", "group_id": group_id });
+    let payload = serde_json::json!({ "type": "discord_move_status", "group_id": group_id });
     if state.broker.livekit_ready().is_some() {
         let _ = crate::broker::room_send_data(state, group_id, &payload).await;
     }
