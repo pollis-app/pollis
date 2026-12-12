@@ -25,16 +25,6 @@
     "fileFilter": "Telegram のエクスポート",
     "peopleLead": "Telegram はメールアドレスを共有しないため、自動では誰も招待されません。この人たちにグループの招待リンクを共有してください。"
   },
-  "discord": {
-    "pageTitle": "Discord からインポート",
-    "leadTitle": "Discord サーバーの構成を移行",
-    "lead": "サーバーのカテゴリ、チャンネル、カスタム絵文字を、同じ順序のまま Pollis グループとして再作成します。メッセージは Discord に残り、メンバーは招待リンクから参加します。",
-    "howTo": "このコンピューターで DiscordChatExporter を使い、JSON 形式・メディアありでサーバーをエクスポートします。ロール、非公開チャンネル、正確な順序を反映するには、同じ場所に discord-guild.json を置いてください。Pollis が Discord のログイン情報を求めることはありません。",
-    "chooseFolder": "エクスポートフォルダーを選択",
-    "peopleLead": "Discord はメールアドレスを共有しないため、自動では誰も招待されません。この人たちにグループの招待リンクを共有し、参加したら印の付いた人を管理者にしてください。",
-    "emojiImageRemote": "Discord のリンクしかありません。メディアありで再度エクスポートしてください",
-    "noteNoSnapshot": "discord-guild.json がない場合、チャンネルの順序は作成日順になり、空のカテゴリは含まれません。"
-  },
   "slack": {
     "pageTitle": "Slack からインポート",
     "leadTitle": "Slack ワークスペースをグループに移行",
@@ -63,7 +53,6 @@
     "reading": "エクスポートを読み込み中…",
     "readFailed": "エクスポートを読み込めませんでした：{{message}}",
     "export": "エクスポート",
-    "summary": "{{name}}：カテゴリ {{categories}}、チャンネル {{channels}}、絵文字 {{emoji}}、{{people}} 人",
     "summaryNoCategories": "{{name}}：チャンネル {{channels}}、絵文字 {{emoji}}、{{people}} 人",
     "nothingToDo": "このエクスポートの内容はすべてグループにあります。もう一度インポートしても何も変わりません。",
     "targetTitle": "インポート先",
@@ -122,7 +111,6 @@
     "emojiAliasMissing": "{{target}} の別名（元の絵文字はインポートされません）",
     "rolesTitle": "ロール",
     "rolesLead": "Pollis グループにはメンバーと管理者があります。",
-    "rolesUnknown": "discord-guild.json がないとロールに権限情報がないため、誰も管理者として印が付きません。",
     "roleHolders_other": "{{count}} 人",
     "roleAdmin": "管理者",
     "roleMember": "メンバー",
@@ -154,7 +142,6 @@
   },
   "result": {
     "doneTitle": "{{name}} にインポートしました",
-    "doneCounts": "カテゴリ {{categories}}、チャンネル {{channels}}、絵文字 {{emoji}} を追加しました。",
     "doneCountsNoCategories": "チャンネル {{channels}}、絵文字 {{emoji}} を追加しました。",
     "doneExisting_other": "{{count}} 件の項目はすでにあったため、そのままにしました。",
     "doneFailures": "インポートできなかった項目があります。もう一度インポートすると再試行します：",

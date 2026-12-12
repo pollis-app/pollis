@@ -58,7 +58,7 @@ export const BringInHistoryPage: React.FC = () => {
     begin.mutate(undefined, { onSuccess: () => setDiscordIntro(false) });
   };
   const openSource = (source: MoveSource) => {
-    if (source.kind === "file") {
+    if (source.kind === "file" && source.id !== "discord") {
       navigate({ to: "/groups/import", search: { source: source.id, group: groupId } });
     } else {
       begin.reset();

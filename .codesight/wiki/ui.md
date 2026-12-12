@@ -1413,7 +1413,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 
 - **ImportHistoryView** — props: source, path, plan, groupId, userId — `frontend/src/components/Import/ImportHistoryView.tsx`
 - **ImportPlanView** — props: plan, inviteSheet — `frontend/src/components/Import/ImportPlanView.tsx`
-- **ImportResultView** — props: result, withCategories, onOpenGroup — `frontend/src/components/Import/ImportResultView.tsx`
+- **ImportResultView** — props: result, onOpenGroup — `frontend/src/components/Import/ImportResultView.tsx`
 
 ### `components/Invites` (3)
 

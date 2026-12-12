@@ -25,16 +25,6 @@
     "fileFilter": "د Telegram صادر شوی فایل",
     "peopleLead": "Telegram برېښنالیک پتې نه شریکوي، نو هېڅ بلنه په اتوماتيک ډول نه لېږل کېږي. د ګروپ د بلنې لینک له دې خلکو سره شریک کړئ."
   },
-  "discord": {
-    "pageTitle": "له Discord څخه واردول",
-    "leadTitle": "د Discord سرور جوړښت راولېږدوئ",
-    "lead": "د یو سرور کټګورۍ، چینلونه او ځانګړي ایموجي په همغه ترتیب د Pollis ګروپ په توګه بیا جوړوي. پیغامونه په Discord کې پاتې کېږي، او خلک د بلنې لینک له لارې ورګډېږي.",
-    "howTo": "سرور په دې کمپیوټر کې د DiscordChatExporter په مرسته صادر کړئ: JSON بڼه، د رسنیو سره. د رولونو، خصوصي چینلونو او دقیق ترتیب لپاره discord-guild.json یې تر څنګ کېږدئ. Pollis هېڅکله ستاسو د Discord ننوتلو معلوماتو ته اړتیا نه لري.",
-    "chooseFolder": "صادر شوی فولډر وټاکئ",
-    "peopleLead": "Discord برېښنالیک پتې نه شریکوي، نو هېڅ بلنه په اتوماتيک ډول نه لېږل کېږي. د ګروپ د بلنې لینک له دې خلکو سره شریک کړئ، بیا نښه شوي کسان د ورګډېدو وروسته اډمین کړئ.",
-    "emojiImageRemote": "یوازې د Discord لینک؛ د رسنیو سره یې بیا صادر کړئ",
-    "noteNoSnapshot": "پرته له discord-guild.json، د چینلونو ترتیب د جوړېدو نېټې پسې ځي او خالي کټګورۍ پرېښودل کېږي."
-  },
   "slack": {
     "pageTitle": "له Slack څخه واردول",
     "leadTitle": "د Slack کاري ځای د ګروپ په توګه راولېږدوئ",
@@ -65,7 +55,6 @@
     "reading": "صادر شوی فایل لوستل کېږي…",
     "readFailed": "هغه صادر شوی فایل ونه لوستل شو: {{message}}",
     "export": "صادر شوی فایل",
-    "summary": "{{name}}: {{categories}} کټګورۍ، {{channels}} چینلونه، {{emoji}} ایموجي، {{people}} کسان",
     "summaryNoCategories": "{{name}}: {{channels}} چینلونه، {{emoji}} ایموجي، {{people}} کسان",
     "nothingToDo": "په دې صادر شوي فایل کې هر څه دمخه په ګروپ کې دي. بیا واردول هېڅ نه بدلوي.",
     "targetTitle": "چېرته واردول",
@@ -125,7 +114,6 @@
     "emojiAliasMissing": "د {{target}} بل نوم، چې نه واردېږي",
     "rolesTitle": "رولونه",
     "rolesLead": "د Pollis ګروپونه غړي او اډمینان لري.",
-    "rolesUnknown": "پرته له discord-guild.json رولونه هېڅ اجازه نه لري، نو هېڅوک د اډمین په توګه نه نښه کېږي.",
     "roleHolders_one": "{{count}} کس",
     "roleHolders_other": "{{count}} کسان",
     "roleAdmin": "اډمین",
@@ -169,7 +157,6 @@
   },
   "result": {
     "doneTitle": "{{name}} ته وارد شو",
-    "doneCounts": "{{categories}} کټګورۍ، {{channels}} چینلونه او {{emoji}} ایموجي زیات شول.",
     "doneCountsNoCategories": "{{channels}} چینلونه او {{emoji}} ایموجي زیات شول.",
     "doneExisting_one": "{{count}} توکی دمخه و او پرې ښودل شو.",
     "doneExisting_other": "{{count}} توکي دمخه وو او پرې ښودل شول.",

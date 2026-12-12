@@ -25,16 +25,6 @@
     "fileFilter": "Exportação do Telegram",
     "peopleLead": "O Telegram não partilha endereços de email, por isso ninguém é convidado automaticamente. Partilhe a ligação de convite do grupo com estas pessoas."
   },
-  "discord": {
-    "pageTitle": "Importar do Discord",
-    "leadTitle": "Trazer a estrutura de um servidor do Discord",
-    "lead": "Recria as categorias, os canais e os emojis personalizados de um servidor como grupo do Pollis, pela mesma ordem. As mensagens ficam no Discord e as pessoas aderem através de uma ligação de convite.",
-    "howTo": "Exporte o servidor com o DiscordChatExporter neste computador: formato JSON, com multimédia. Adicione o discord-guild.json ao lado para os cargos, os canais privados e a ordem exata. O Pollis nunca precisa do seu início de sessão do Discord.",
-    "chooseFolder": "Escolher pasta de exportação",
-    "peopleLead": "O Discord não partilha endereços de email, por isso ninguém é convidado automaticamente. Partilhe a ligação de convite do grupo com estas pessoas e, quando aderirem, torne administradores as que estão assinaladas.",
-    "emojiImageRemote": "Apenas uma ligação do Discord; exporte novamente com multimédia",
-    "noteNoSnapshot": "Sem o discord-guild.json, a ordem dos canais segue a data de criação e as categorias vazias ficam de fora."
-  },
   "slack": {
     "pageTitle": "Importar do Slack",
     "leadTitle": "Trazer um espaço de trabalho do Slack para um grupo",
@@ -67,7 +57,6 @@
     "reading": "A ler a exportação…",
     "readFailed": "Não foi possível ler essa exportação: {{message}}",
     "export": "Exportação",
-    "summary": "{{name}}: {{categories}} categorias, {{channels}} canais, {{emoji}} emojis, {{people}} pessoas",
     "summaryNoCategories": "{{name}}: {{channels}} canais, {{emoji}} emojis, {{people}} pessoas",
     "nothingToDo": "Tudo o que está nesta exportação já está no grupo. Importar novamente não altera nada.",
     "targetTitle": "Importar para",
@@ -128,7 +117,6 @@
     "emojiAliasMissing": "Outro nome para {{target}}, que não é importado",
     "rolesTitle": "Cargos",
     "rolesLead": "Os grupos do Pollis têm membros e administradores.",
-    "rolesUnknown": "Sem o discord-guild.json, os cargos não têm permissões, por isso ninguém é assinalado como administrador.",
     "roleHolders_one": "{{count}} pessoa",
     "roleHolders_many": "{{count}} pessoas",
     "roleHolders_other": "{{count}} pessoas",
@@ -184,7 +172,6 @@
   },
   "result": {
     "doneTitle": "Importado para {{name}}",
-    "doneCounts": "{{categories}} categorias, {{channels}} canais e {{emoji}} emojis adicionados.",
     "doneCountsNoCategories": "{{channels}} canais e {{emoji}} emojis adicionados.",
     "doneExisting_one": "{{count}} item já existia e ficou como estava.",
     "doneExisting_many": "{{count}} itens já existiam e ficaram como estavam.",

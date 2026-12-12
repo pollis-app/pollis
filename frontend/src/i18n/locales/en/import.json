@@ -25,16 +25,6 @@
     "fileFilter": "Telegram export",
     "peopleLead": "Telegram shares no email addresses, so nobody is invited automatically. Share the group's invite link with these people."
   },
-  "discord": {
-    "pageTitle": "Import from Discord",
-    "leadTitle": "Bring a Discord server's layout",
-    "lead": "Recreates a server's categories, channels and custom emoji as a Pollis group, in the same order. Messages stay on Discord, and people join through an invite link.",
-    "howTo": "Export the server with DiscordChatExporter on this computer: JSON format, with media. Add discord-guild.json beside it for roles, private channels and exact order. Pollis never needs your Discord login.",
-    "chooseFolder": "Choose export folder",
-    "peopleLead": "Discord shares no email addresses, so nobody is invited automatically. Share the group's invite link with these people, then make the marked ones admins once they join.",
-    "emojiImageRemote": "Only a Discord link; export again with media",
-    "noteNoSnapshot": "Without discord-guild.json, channel order follows creation date and empty categories are left out."
-  },
   "slack": {
     "pageTitle": "Import from Slack",
     "leadTitle": "Bring a Slack workspace over",
@@ -65,7 +55,6 @@
     "reading": "Reading export…",
     "readFailed": "Couldn't read that export: {{message}}",
     "export": "Export",
-    "summary": "{{name}}: {{categories}} categories, {{channels}} channels, {{emoji}} emoji, {{people}} people",
     "summaryNoCategories": "{{name}}: {{channels}} channels, {{emoji}} emoji, {{people}} people",
     "nothingToDo": "Everything in this export is already in the group. Importing again changes nothing.",
     "targetTitle": "Import into",
@@ -125,7 +114,7 @@
     "emojiAliasMissing": "Another name for {{target}}, which isn't imported",
     "rolesTitle": "Roles",
     "rolesLead": "Pollis groups have members and admins.",
-    "rolesUnknown": "Roles carry no permissions without discord-guild.json, so nobody is marked as an admin.",
+    "rolesNotInExport": "This export carries no roles with permissions, so nobody is marked as an admin.",
     "roleHolders_one": "{{count}} person",
     "roleHolders_other": "{{count}} people",
     "roleAdmin": "Admin",
@@ -169,7 +158,6 @@
   },
   "result": {
     "doneTitle": "Imported into {{name}}",
-    "doneCounts": "{{categories}} categories, {{channels}} channels and {{emoji}} emoji added.",
     "doneCountsNoCategories": "{{channels}} channels and {{emoji}} emoji added.",
     "doneExisting_one": "{{count}} item was already there and was left alone.",
     "doneExisting_other": "{{count}} items were already there and were left alone.",

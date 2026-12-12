@@ -25,16 +25,6 @@
     "fileFilter": "ከTelegram ወደ ውጭ የተላከ",
     "peopleLead": "Telegram የኢሜይል አድራሻዎችን አያጋራም፣ ስለዚህ ማንም በራስ-ሰር አይጋበዝም። የቡድኑን የግብዣ አገናኝ ለእነዚህ ሰዎች ያጋሩ።"
   },
-  "discord": {
-    "pageTitle": "ከDiscord አስገባ",
-    "leadTitle": "የDiscord አገልጋይን አወቃቀር ያምጡ",
-    "lead": "የአገልጋዩን ምድቦች፣ ቻናሎች እና ብጁ ኢሞጂዎች በዚያው ቅደም ተከተል እንደ Pollis ቡድን እንደገና ይፈጥራል። መልዕክቶች በDiscord ላይ ይቆያሉ፣ ሰዎችም የግብዣ አገናኝ ተጠቅመው ይቀላቀላሉ።",
-    "howTo": "በዚህ ኮምፒውተር ላይ አገልጋዩን በDiscordChatExporter በJSON ቅርጸት ከሚዲያ ጋር ወደ ውጭ ይላኩ። ለሚናዎች፣ ለግል ቻናሎች እና ለትክክለኛው ቅደም ተከተል discord-guild.json ከጎኑ ያክሉ። Pollis የDiscord መግቢያዎን በጭራሽ አይፈልግም።",
-    "chooseFolder": "ወደ ውጭ የተላከውን አቃፊ ምረጥ",
-    "peopleLead": "Discord የኢሜይል አድራሻዎችን አያጋራም፣ ስለዚህ ማንም በራስ-ሰር አይጋበዝም። የቡድኑን የግብዣ አገናኝ ለእነዚህ ሰዎች ያጋሩ፣ ከዚያ ሲቀላቀሉ ምልክት የተደረገባቸውን አስተዳዳሪዎች ያድርጓቸው።",
-    "emojiImageRemote": "የDiscord አገናኝ ብቻ ነው፤ ከሚዲያ ጋር እንደገና ወደ ውጭ ይላኩ",
-    "noteNoSnapshot": "discord-guild.json ከሌለ የቻናሎች ቅደም ተከተል የተፈጠሩበትን ቀን ይከተላል፣ ባዶ ምድቦችም አይካተቱም።"
-  },
   "slack": {
     "pageTitle": "ከSlack አስገባ",
     "leadTitle": "የSlack የሥራ ቦታን ወደ ቡድን ያምጡ",
@@ -65,7 +55,6 @@
     "reading": "ወደ ውጭ የተላከውን ፋይል በማንበብ ላይ…",
     "readFailed": "ያንን ወደ ውጭ የተላከ ፋይል ማንበብ አልተቻለም፦ {{message}}",
     "export": "ወደ ውጭ የተላከ ፋይል",
-    "summary": "{{name}}፦ {{categories}} ምድቦች፣ {{channels}} ቻናሎች፣ {{emoji}} ኢሞጂዎች፣ {{people}} ሰዎች",
     "summaryNoCategories": "{{name}}፦ {{channels}} ቻናሎች፣ {{emoji}} ኢሞጂዎች፣ {{people}} ሰዎች",
     "nothingToDo": "በዚህ ወደ ውጭ የተላከ ፋይል ውስጥ ያለው ሁሉ አስቀድሞ በቡድኑ ውስጥ አለ። እንደገና ማስገባት ምንም አይቀይርም።",
     "targetTitle": "አስገባ ወደ",
@@ -125,7 +114,6 @@
     "emojiAliasMissing": "ሌላ የ{{target}} ስም፣ እሱም አይገባም",
     "rolesTitle": "ሚናዎች",
     "rolesLead": "የPollis ቡድኖች አባላት እና አስተዳዳሪዎች አሏቸው።",
-    "rolesUnknown": "ያለ discord-guild.json ሚናዎች ምንም ፈቃድ አይይዙም፣ ስለዚህ ማንም እንደ አስተዳዳሪ ምልክት አይደረግበትም።",
     "roleHolders_one": "{{count}} ሰው",
     "roleHolders_other": "{{count}} ሰዎች",
     "roleAdmin": "አስተዳዳሪ",
@@ -169,7 +157,6 @@
   },
   "result": {
     "doneTitle": "ወደ {{name}} ገብቷል",
-    "doneCounts": "{{categories}} ምድቦች፣ {{channels}} ቻናሎች እና {{emoji}} ኢሞጂዎች ታክለዋል።",
     "doneCountsNoCategories": "{{channels}} ቻናሎች እና {{emoji}} ኢሞጂዎች ታክለዋል።",
     "doneExisting_one": "{{count}} ንጥል አስቀድሞ ስለነበረ እንዳለ ቀርቷል።",
     "doneExisting_other": "{{count}} ንጥሎች አስቀድመው ስለነበሩ እንዳሉ ቀርተዋል።",

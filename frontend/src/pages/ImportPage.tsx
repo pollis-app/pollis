@@ -143,7 +143,6 @@ export const ImportPage: React.FC = observer(() => {
   const archivedCount = plan
     ? plan.totals.archived_skipped + plan.channels.filter((c) => c.archived).length
     : 0;
-  const withCategories = source === "discord";
   const switchSource = (next: string) => {
     if (next === source) {
       return;
@@ -217,7 +216,6 @@ export const ImportPage: React.FC = observer(() => {
         {result && (
           <ImportResultView
             result={result}
-            withCategories={withCategories}
             onOpenGroup={() => {
               appStore.setSelectedGroupId(result.group_id);
               navigate({ to: "/groups/$groupId", params: { groupId: result.group_id } });
@@ -238,7 +236,7 @@ export const ImportPage: React.FC = observer(() => {
         {preview && plan && !result && (
           <>
             <p className="text-body text-fg" data-testid="import-summary">
-              {t(withCategories ? "page.summary" : "page.summaryNoCategories", {
+              {t("page.summaryNoCategories", {
                 name: plan.group.name,
                 categories: plan.totals.categories,
                 channels: plan.totals.channels,

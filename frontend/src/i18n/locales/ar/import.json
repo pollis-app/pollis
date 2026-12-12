@@ -25,16 +25,6 @@
     "fileFilter": "تصدير Telegram",
     "peopleLead": "لا يشارك Telegram عناوين البريد الإلكتروني، لذا لا تُرسل أي دعوة تلقائيًا. شارك رابط الدعوة إلى المجموعة مع هؤلاء الأشخاص."
   },
-  "discord": {
-    "pageTitle": "استيراد من Discord",
-    "leadTitle": "انقل تخطيط خادم Discord",
-    "lead": "يعيد إنشاء فئات الخادم وقنواته ورموزه التعبيرية المخصصة كمجموعة Pollis، بالترتيب نفسه. تبقى الرسائل على Discord، وينضم الأشخاص عبر رابط دعوة.",
-    "howTo": "صدّر الخادم باستخدام DiscordChatExporter على هذا الكمبيوتر: بتنسيق JSON، مع الوسائط. أضف discord-guild.json بجانبه للأدوار والقنوات الخاصة والترتيب الدقيق. لا يحتاج Pollis أبدًا إلى بيانات دخولك إلى Discord.",
-    "chooseFolder": "اختر مجلد التصدير",
-    "peopleLead": "لا يشارك Discord عناوين البريد الإلكتروني، لذا لا تُرسل أي دعوة تلقائيًا. شارك رابط الدعوة إلى المجموعة مع هؤلاء الأشخاص، ثم اجعل المحدَّدين منهم مشرفين بعد انضمامهم.",
-    "emojiImageRemote": "رابط Discord فقط؛ صدّر مرة أخرى مع الوسائط",
-    "noteNoSnapshot": "بدون discord-guild.json، يتبع ترتيب القنوات تاريخ الإنشاء وتُستبعد الفئات الفارغة."
-  },
   "slack": {
     "pageTitle": "استيراد من Slack",
     "leadTitle": "انقل مساحة عمل Slack إلى مجموعة",
@@ -73,7 +63,6 @@
     "reading": "جارٍ قراءة التصدير…",
     "readFailed": "تعذّرت قراءة ذلك التصدير: {{message}}",
     "export": "التصدير",
-    "summary": "{{name}}: الفئات {{categories}}، القنوات {{channels}}، الرموز التعبيرية {{emoji}}، الأشخاص {{people}}",
     "summaryNoCategories": "{{name}}: القنوات {{channels}}، الرموز التعبيرية {{emoji}}، الأشخاص {{people}}",
     "nothingToDo": "كل ما في هذا التصدير موجود بالفعل في المجموعة. لن يغيّر الاستيراد مرة أخرى شيئًا.",
     "targetTitle": "استيراد إلى",
@@ -137,7 +126,6 @@
     "emojiAliasMissing": "اسم آخر لـ {{target}}، الذي لم يُستورد",
     "rolesTitle": "الأدوار",
     "rolesLead": "في مجموعات Pollis أعضاء ومشرفون.",
-    "rolesUnknown": "لا تحمل الأدوار أي أذونات بدون discord-guild.json، لذا لا يُحدَّد أحد كمشرف.",
     "roleHolders_zero": "{{count}} شخص",
     "roleHolders_one": "{{count}} شخص",
     "roleHolders_two": "{{count}} شخصان",
@@ -229,7 +217,6 @@
   },
   "result": {
     "doneTitle": "تم الاستيراد إلى {{name}}",
-    "doneCounts": "أُضيف ما يلي: الفئات {{categories}}، والقنوات {{channels}}، والرموز التعبيرية {{emoji}}.",
     "doneCountsNoCategories": "أُضيف ما يلي: القنوات {{channels}}، والرموز التعبيرية {{emoji}}.",
     "doneExisting_zero": "{{count}} عنصر كانت موجودة مسبقًا وتُركت كما هي.",
     "doneExisting_one": "{{count}} عنصر كان موجودًا مسبقًا وتُرك كما هو.",
