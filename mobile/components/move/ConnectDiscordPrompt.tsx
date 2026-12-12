@@ -8,7 +8,7 @@ import { ErrorText } from "../groups/FormBits";
 import { semantic, type as ty, space } from "../../theme/tokens";
 import { appStore } from "../../stores/appStore";
 import { useDiscordMoveStatus, useImportedAuthors } from "../../hooks/queries/useDiscordMove";
-import { useBeginDiscordClaim } from "../../hooks/queries/useDiscordClaims";
+import { useBeginDiscordClaim, useDiscordClaims } from "../../hooks/queries/useDiscordClaims";
 import { isMovedGroup, showJoinPrompt } from "../../lib/discordMove";
 import { readPromptDismissed, writePromptDismissed } from "./promptDismissal";
 
@@ -23,6 +23,7 @@ export function ConnectDiscordPrompt({ groupId }: { groupId: string }) {
   const status = useDiscordMoveStatus(groupId);
   const moved = isMovedGroup(status.data);
   const authors = useImportedAuthors(groupId, moved);
+  const claims = useDiscordClaims(moved ? groupId : null);
   const begin = useBeginDiscordClaim(groupId);
   const [dismissed, setDismissed] = useState<boolean | null>(null);
 
@@ -56,7 +57,7 @@ export function ConnectDiscordPrompt({ groupId }: { groupId: string }) {
   const show =
     dismissed !== null &&
     !authors.isLoading &&
-    showJoinPrompt({ status: status.data, authors: authors.data, selfId, dismissed });
+    showJoinPrompt({ status: status.data, authors: authors.data, selfId, dismissed, claims: claims.data });
   if (!show) {
     return null;
   }
@@ -79,7 +80,23 @@ export function ConnectDiscordPrompt({ groupId }: { groupId: string }) {
           testID="btn-move-prompt-connect"
           loading={begin.isPending}
           disabled={begin.isPending}
-          onPress={() => begin.mutate({})}
+          onPress={() =>
+            begin.mutate(
+              {},
+              {
+                onSuccess: (outcome) => {
+                  // Claimed: the prompt is done for good, even before the group's authors
+                  // list catches up with the claim.
+                  if (outcome.kind === "claimed") {
+                    setDismissed(true);
+                    if (selfId) {
+                      writePromptDismissed(selfId, groupId);
+                    }
+                  }
+                },
+              },
+            )
+          }
         >
           {begin.isPending ? t("move.prompt.connecting") : t("move.prompt.connect")}
         </Button>

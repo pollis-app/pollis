@@ -12,7 +12,7 @@ import { invoke } from "../../lib/native";
 import { appStore } from "../../stores/appStore";
 import { useUserGroupsWithChannels } from "../../hooks/queries";
 import { discordMoveQueryKeys, useImportedAuthors } from "../../hooks/queries/useDiscordMove";
-import { cancelDiscordClaim, useBeginDiscordClaim } from "../../hooks/queries/useDiscordClaims";
+import { cancelDiscordClaim, useBeginDiscordClaim, useDiscordClaims } from "../../hooks/queries/useDiscordClaims";
 import { pendingClaimStore } from "../../stores/pendingClaimStore";
 import { isMovedGroup, type MoveStatus } from "../../lib/discordMove";
 
@@ -23,12 +23,18 @@ function MovedGroupRow({ groupId, groupName, status }: { groupId: string; groupN
   const pending = useObserver(() => pendingClaimStore.pending);
   const authors = useImportedAuthors(groupId);
   const begin = useBeginDiscordClaim(groupId);
+  const claims = useDiscordClaims(groupId);
   const mine = (authors.data ?? []).find((a) => a.source === "discord" && a.claimed_by === selfId) ?? null;
+  // The group's own claims answer at once; the authors list catches up as messages land.
+  const claimedNow = !!claims.data?.some((c) => c.accepted && c.userId === selfId);
   const waiting = begin.isPending || (pending?.groupId === groupId && begin.data?.kind !== "claimed");
   const moved = t("move.accounts.movedFrom", { server: status.server_name ?? "Discord" });
 
+  const done = claimedNow || !!mine;
   let sub = moved;
-  if (mine) {
+  if (claimedNow) {
+    sub = t("move.accounts.claimed");
+  } else if (mine) {
     sub = mine.assigned_by_admin ? t("move.accounts.assigned") : t("move.accounts.claimed");
   }
   return (
@@ -38,9 +44,9 @@ function MovedGroupRow({ groupId, groupName, status }: { groupId: string; groupN
         minHeight={64}
         glyph={<Icon.users size={20} color={semantic.dim} />}
         name={groupName}
-        sub={mine ? sub : moved}
+        sub={sub}
         end={
-          mine ? (
+          done ? (
             <Icon.check size={20} color={semantic.accent} />
           ) : authors.isLoading ? (
             <ActivityIndicator color={semantic.accent} />

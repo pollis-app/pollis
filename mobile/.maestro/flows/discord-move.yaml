@@ -104,8 +104,20 @@ tags:
           commands:
             - waitForAnimationToEnd:
                 timeout: 8000
+            - runFlow: ../subflows/android-chrome-first-run.yaml
+            - extendedWaitUntil:
+                visible: "Add Test Server|Add to server|Authorize"
+                timeout: 30000
+                optional: true
             - takeScreenshot: discord-move-05-custom-tab
             - back
+            # Chrome's first run leaves a page behind the tab's own; Back until the app is back.
+            - runFlow:
+                when:
+                  notVisible:
+                    id: "screen-group-discord-move"
+                commands:
+                  - back
       - extendedWaitUntil:
           visible:
             id: "move-linking"

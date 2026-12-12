@@ -20,6 +20,13 @@ appId: ${MAESTRO_APP_ID}
           visible: "Continue"
           timeout: 20000
       - tapOn: "Continue"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 8000
+      - runFlow: android-chrome-first-run.yaml
 - extendedWaitUntil:
     visible: "Add Test Server"
     timeout: 60000

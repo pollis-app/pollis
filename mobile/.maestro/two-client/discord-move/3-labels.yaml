@@ -8,6 +8,14 @@ tags:
 # on Pollis". The long-press sheet says where it was brought in from.
 
 - tapOn: "General(, .*)?"
+# The first conversation opened asks for notifications (contextual permission); decline it.
+- extendedWaitUntil:
+    visible: "Don.t Allow|Don.t allow"
+    timeout: 5000
+    optional: true
+- tapOn:
+    text: "Don.t Allow|Don.t allow"
+    optional: true
 - extendedWaitUntil:
     visible:
       id: "input-composer"

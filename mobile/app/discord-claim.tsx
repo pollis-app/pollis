@@ -43,9 +43,10 @@ function DiscordClaimReturn() {
     }
     started.current = true;
     const input = { attestation: first(params.attestation) ?? undefined, error: first(params.error) ?? undefined };
-    // Android delivers the link here as well as to the sign-in sheet, whose caller already shows
-    // the outcome: this screen then only gets out of the way.
-    const elsewhere = finishStarted(claimReturnKey(input));
+    // Android delivers the link here as well as to the sign-in sheet, whose caller (the screen
+    // the claim was begun from, still waiting on it) shows the outcome: this screen then only
+    // gets out of the way. Either road may arrive first.
+    const elsewhere = finishStarted(claimReturnKey(input)) || origin !== null;
     complete.mutate(input, {
       onSuccess: (claim) => {
         // Connect Discord from a moved group's invite (#1180): the claim joined them, so the
@@ -60,7 +61,7 @@ function DiscordClaimReturn() {
         }
       },
     });
-  }, [complete, params.attestation, params.error, router, openGroup]);
+  }, [complete, params.attestation, params.error, router, openGroup, origin]);
 
   const done = () => {
     if (router.canGoBack()) {

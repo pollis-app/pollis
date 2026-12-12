@@ -160,6 +160,11 @@ test("the join prompt shows in a moved group until claimed or dismissed", () => 
   assert.equal(showJoinPrompt({ status: status("review"), authors: [], selfId: "me", dismissed: false }), false);
   assert.equal(hasClaimed(authors, "me"), true);
   assert.equal(hasClaimed(authors, null), false);
+  // An accepted claim counts before the authors list has caught up with it.
+  const claims = [{ userId: "me", accepted: true }];
+  assert.equal(hasClaimed([], "me", claims), true);
+  assert.equal(hasClaimed([], "me", [{ userId: "me", accepted: false }]), false);
+  assert.equal(showJoinPrompt({ status: status("live"), authors: [], selfId: "me", dismissed: false, claims }), false);
 });
 
 test("the member list's unclaimed authors: most messages first, then by name", () => {

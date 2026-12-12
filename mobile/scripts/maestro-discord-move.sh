@@ -11,7 +11,8 @@
 # own nonce, as Alice, Bob (a Discord admin) or Carol. It prints:
 #   PEER_ID= PEER_HANDLE= SERVER_NAME= INVITE_TOKEN= ALICE_ID= BOB_ID= CAROL_ID=
 #   ALICE_TEXT= BOB_TEXT=   then, once the device's account exists and is invited,
-#   TEST_SIGNIN_ALICE= TEST_SIGNIN_BOB= TEST_SIGNIN_CAROL= PEER_READY, and exits
+#   TEST_SIGNIN_ALICE= TEST_SIGNIN_BOB= TEST_SIGNIN_CAROL= PEER_READY, then stays online (as a member
+#   it wraps the ingest ring at the epoch the device joins at) until this script stops it
 # The flows, `.maestro/two-client/discord-move/`:
 #   1-prompt    accept; the Connect Discord prompt; the pinned invite's landing; the sheet, closed
 #   2-claim     Connect Discord, "Sign in as Bob (admin)" in the sheet; the claim lands, admin;

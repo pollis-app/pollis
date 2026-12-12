@@ -1,0 +1,19 @@
+appId: ${MAESTRO_APP_ID}
+---
+# Android only: the first Custom Tab on a fresh emulator opens behind Chrome's first-run screens
+# ("Make Chrome your own", then a notifications ask). Step past them; a no-op once Chrome has
+# been set up.
+- runFlow:
+    when:
+      visible: "Use without an account"
+    commands:
+      - tapOn: "Use without an account"
+      - waitForAnimationToEnd:
+          timeout: 5000
+- runFlow:
+    when:
+      visible: "No thanks"
+    commands:
+      - tapOn: "No thanks"
+      - waitForAnimationToEnd:
+          timeout: 5000

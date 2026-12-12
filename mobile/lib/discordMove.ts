@@ -252,11 +252,19 @@ export function unclaimedAuthors(authors: readonly ImportedAuthor[] | null | und
 }
 
 /** Has this member already claimed (or been assigned) a Discord author in the group? */
-export function hasClaimed(authors: readonly ImportedAuthor[] | null | undefined, selfId: string | null | undefined): boolean {
-  if (!authors || !selfId) {
+export function hasClaimed(
+  authors: readonly ImportedAuthor[] | null | undefined,
+  selfId: string | null | undefined,
+  claims?: readonly { userId: string; accepted: boolean }[] | null,
+): boolean {
+  if (!selfId) {
     return false;
   }
-  return authors.some((a) => a.source === "discord" && a.claimed_by === selfId);
+  // The group's claims answer at once; the authors list catches up as the imported messages land.
+  if (claims?.some((c) => c.accepted && c.userId === selfId)) {
+    return true;
+  }
+  return !!authors?.some((a) => a.source === "discord" && a.claimed_by === selfId);
 }
 
 /**
@@ -268,11 +276,12 @@ export function showJoinPrompt(input: {
   authors: readonly ImportedAuthor[] | null | undefined;
   selfId: string | null | undefined;
   dismissed: boolean;
+  claims?: readonly { userId: string; accepted: boolean }[] | null;
 }): boolean {
   if (input.dismissed || !isMovedGroup(input.status)) {
     return false;
   }
-  return !hasClaimed(input.authors, input.selfId);
+  return !hasClaimed(input.authors, input.selfId, input.claims);
 }
 
 /** The sources in the order the list shows them: live moves first, then file imports. */
