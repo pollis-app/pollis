@@ -53,7 +53,6 @@
     "selectGroupFirst": "Selecciona primero un grupo",
     "goHome": "Ir al inicio",
     "slugRequired": "Hace falta el identificador",
-    "duplicate": "Ya existe un canal llamado \"{{slug}}\"",
     "noGroupSelected": "Selecciona primero un grupo",
     "createFailed": "No se pudo crear el canal"
   },

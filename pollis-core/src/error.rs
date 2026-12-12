@@ -170,6 +170,10 @@ pub enum UserError {
     DmWithSelf,
     /// The channel no longer exists.
     ChannelGone,
+    /// #2525: another channel of the group already has the slug this name derives to. Sent as
+    /// [`Error::UserDetail`] with [`channel_name_taken_english`], which the apps read the
+    /// existing channel's name back out of.
+    ChannelNameTaken,
     /// The group no longer exists.
     GroupGone,
     /// A group-alias update that changes nothing.
@@ -266,6 +270,7 @@ impl UserError {
             UserError::MessageUnavailable => "message_unavailable",
             UserError::DmWithSelf => "dm_with_self",
             UserError::ChannelGone => "channel_gone",
+            UserError::ChannelNameTaken => "channel_name_taken",
             UserError::GroupGone => "group_gone",
             UserError::NothingToChange => "nothing_to_change",
             UserError::MessageNotSentYet => "message_not_sent_yet",
@@ -345,6 +350,7 @@ impl UserError {
             UserError::MessageUnavailable => "Message not found",
             UserError::DmWithSelf => "cannot create a DM with only yourself",
             UserError::ChannelGone => "channel not found",
+            UserError::ChannelNameTaken => "There's already a channel with that name.",
             UserError::GroupGone => "group not found",
             UserError::NothingToChange => "nothing to change",
             UserError::MessageNotSentYet => "message has not been sent yet",
@@ -387,11 +393,18 @@ impl UserError {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// The English for [`UserError::ChannelNameTaken`], naming the channel already there (#2525).
+/// `frontend/src/i18n/coreErrors.ts` parses `name` back out of exactly this shape, and
+/// `mobile/tests/core-errors.test.ts` pins it; it is also `errors:core.channelNameTaken`.
+pub fn channel_name_taken_english(name: &str) -> String {
+    format!("There's already a channel called {name}.")
+}
+
 #[cfg(test)]
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 61] = [
+    const ALL: [UserError; 62] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
@@ -425,6 +438,7 @@ mod user_error_tests {
         UserError::MessageUnavailable,
         UserError::DmWithSelf,
         UserError::ChannelGone,
+        UserError::ChannelNameTaken,
         UserError::GroupGone,
         UserError::NothingToChange,
         UserError::MessageNotSentYet,
@@ -480,5 +494,14 @@ mod user_error_tests {
             assert!(e.code().bytes().all(|b| b.is_ascii_lowercase() || b == b'_'), "{}", e.code());
             assert!(!e.english().is_empty());
         }
+    }
+
+    /// The English the TUI shows is the catalogue's, so the terminal and the apps say the same.
+    #[test]
+    fn channel_name_taken_matches_the_catalogue() {
+        let catalogue: serde_json::Value =
+            serde_json::from_str(include_str!("../../frontend/src/i18n/locales/en/errors.json")).unwrap();
+        let template = catalogue["core"]["channelNameTaken"].as_str().expect("errors:core.channelNameTaken");
+        assert_eq!(channel_name_taken_english("general"), template.replace("{{name}}", "general"));
     }
 }

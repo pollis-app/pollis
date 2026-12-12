@@ -703,9 +703,11 @@ async fn a_new_groups_founder_owes_no_self_update() {
     drop(alice);
 }
 
-/// #2523: channel slugs over the real dispatch path. The DS chooses the slug
-/// (suffixing a collision), `create_channel` returns it, a rename regenerates
-/// it, and the channel list carries it.
+/// #2523, #2525: channel slugs over the real dispatch path. The DS chooses the
+/// slug, `create_channel` returns it, a rename regenerates it, and the channel
+/// list carries it. The core refuses a create or rename onto a slug another
+/// channel holds; the DS's suffixing stays as the backstop
+/// (`pollis-delivery/tests/channel_slugs.rs`).
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
 async fn channel_slugs_are_unique_in_the_group_and_follow_renames() {
@@ -724,25 +726,44 @@ async fn channel_slugs_are_unique_in_the_group_and_follow_renames() {
             "creatorId": user,
         })
     };
+    let rename = |id: &serde_json::Value, name: &'static str, user: String| {
+        json!({
+            "channelId": id,
+            "requesterId": user,
+            "name": name,
+            "description": null,
+        })
+    };
+    let taken = "core_error:channel_name_taken: There's already a channel called Café Talk.";
+
     let first: serde_json::Value = alice
         .invoke_json("create_channel", create("Café Talk", alice.user_id().to_string()))
         .await;
     assert_eq!(first["slug"], "cafe-talk");
-    let second: serde_json::Value = alice
-        .invoke_json("create_channel", create("cafe talk!", alice.user_id().to_string()))
-        .await;
-    assert_eq!(second["slug"], "cafe-talk-2");
+    // #2525: the core refuses a second cafe-talk, naming the first.
+    let refused = alice
+        .invoke_try("create_channel", create("cafe talk!", alice.user_id().to_string()))
+        .await
+        .expect_err("a second cafe-talk is refused");
+    assert!(refused.contains(taken), "{refused}");
 
+    let second: serde_json::Value = alice
+        .invoke_json("create_channel", create("Random", alice.user_id().to_string()))
+        .await;
+    assert_eq!(second["slug"], "random");
+    let refused = alice
+        .invoke_try("update_channel", rename(&second["id"], "CAFE TALK", alice.user_id().to_string()))
+        .await
+        .expect_err("a rename onto cafe-talk is refused");
+    assert!(refused.contains(taken), "{refused}");
+
+    // A rename onto its own slug only recases it.
+    let recased: serde_json::Value = alice
+        .invoke_json("update_channel", rename(&first["id"], "CAFÉ TALK", alice.user_id().to_string()))
+        .await;
+    assert_eq!(recased["slug"], "cafe-talk");
     let renamed: serde_json::Value = alice
-        .invoke_json(
-            "update_channel",
-            json!({
-                "channelId": second["id"],
-                "requesterId": alice.user_id(),
-                "name": "Off Topic",
-                "description": null,
-            }),
-        )
+        .invoke_json("update_channel", rename(&second["id"], "Off Topic", alice.user_id().to_string()))
         .await;
     assert_eq!(renamed["slug"], "off-topic");
 

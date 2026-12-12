@@ -53,7 +53,6 @@
     "selectGroupFirst": "پہلے ایک گروپ منتخب کریں",
     "goHome": "ہوم پر جائیں",
     "slugRequired": "سلگ درکار ہے",
-    "duplicate": "\"{{slug}}\" نام کا چینل پہلے سے موجود ہے",
     "noGroupSelected": "براہ کرم پہلے ایک گروپ منتخب کریں",
     "createFailed": "چینل نہیں بن سکا"
   },

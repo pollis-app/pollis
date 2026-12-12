@@ -24,6 +24,41 @@ pub async fn list_group_channels(
         .collect())
 }
 
+/// The channel of `channels` whose slug `name` would take (#2525), skipping
+/// `except` (the channel being renamed). Slugs compare by
+/// `pollis_api::channel_slug::derive_channel_slug`, so "General", "general" and
+/// "GENERAL!" collide; a channel listed without a slug (a DS or row from before
+/// #2523) counts by its name's slug.
+pub(crate) fn channel_taking_slug<'a>(
+    name: &str,
+    channels: &'a [pollis_api::directory::ChannelWire],
+    except: Option<&str>,
+) -> Option<&'a pollis_api::directory::ChannelWire> {
+    use pollis_api::channel_slug::derive_channel_slug;
+    let wanted = derive_channel_slug(name);
+    channels.iter().find(|c| {
+        Some(c.id.as_str()) != except
+            && c.slug.clone().unwrap_or_else(|| derive_channel_slug(&c.name)) == wanted
+    })
+}
+
+/// Refuse a name another channel's slug already has (#2525), with the same
+/// coded error on every client. The DS still suffixes (`-2`) a collision this
+/// misses, from a race or an import.
+fn refuse_taken_name(
+    name: &str,
+    channels: &[pollis_api::directory::ChannelWire],
+    except: Option<&str>,
+) -> Result<()> {
+    match channel_taking_slug(name, channels, except) {
+        Some(existing) => Err(crate::error::Error::UserDetail(
+            crate::error::UserError::ChannelNameTaken,
+            crate::error::channel_name_taken_english(&existing.name),
+        )),
+        None => Ok(()),
+    }
+}
+
 /// Create a channel at the bottom of its block (#2031): of `category_id` when
 /// given (admins only), else of the uncategorised block.
 #[allow(clippy::too_many_arguments)]
@@ -37,6 +72,12 @@ pub async fn create_channel(
     category_id: Option<String>,
     state: &Arc<AppState>,
 ) -> Result<Channel> {
+    let group = crate::commands::ds_reads::group(state, &group_id, &_creator_id, false).await?;
+    if !group.authorized {
+        return Err(crate::error::Error::User(crate::error::UserError::NotGroupMember));
+    }
+    refuse_taken_name(&name, &group.channels, None)?;
+
     let id = Ulid::new().to_string();
     let channel_type = channel_type.unwrap_or_else(|| "text".to_string());
 
@@ -175,14 +216,22 @@ pub async fn update_channel(
     description: Option<String>,
     state: &Arc<AppState>,
 ) -> Result<Channel> {
-    // The DS resolves the channel to its group, so this is one request.
-    let role = crate::commands::ds_reads::group_role(state, &channel_id, &requester_id).await?;
+    // The DS resolves the channel to its group, so this is one request; a
+    // rename also needs the group's channels, to refuse a taken slug (#2525).
+    let role = if name.is_some() {
+        crate::commands::ds_reads::group(state, &channel_id, &requester_id, false).await?
+    } else {
+        crate::commands::ds_reads::group_role(state, &channel_id, &requester_id).await?
+    };
     if !role.exists {
         return Err(crate::error::Error::UserDetail(crate::error::UserError::ChannelGone, "channel not found".into()));
     }
     let group_id = role.group_id.clone();
     if role.role.as_deref() != Some("admin") {
         return Err(crate::error::Error::UserDetail(crate::error::UserError::GroupAdminOnly, "only group admins can update channels".into()));
+    }
+    if let Some(new_name) = &name {
+        refuse_taken_name(new_name, &role.channels, Some(&channel_id))?;
     }
 
     // Take the updated row from the DS response (#987).
@@ -277,4 +326,68 @@ pub async fn list_muted_channels(user_id: String, state: &Arc<AppState>) -> Resu
     Ok(crate::commands::ds_reads::channel_mutes(state, &user_id)
         .await?
         .channel_ids)
+}
+
+#[cfg(test)]
+mod name_taken_tests {
+    use super::*;
+    use pollis_api::directory::ChannelWire;
+
+    fn ch(id: &str, name: &str, slug: Option<&str>) -> ChannelWire {
+        ChannelWire {
+            id: id.into(),
+            group_id: "g".into(),
+            name: name.into(),
+            description: None,
+            channel_type: "text".into(),
+            slug: slug.map(Into::into),
+            category_id: None,
+        }
+    }
+
+    fn taker<'a>(name: &str, channels: &'a [ChannelWire], except: Option<&str>) -> Option<&'a str> {
+        channel_taking_slug(name, channels, except).map(|c| c.id.as_str())
+    }
+
+    #[test]
+    fn names_that_share_a_slug_collide() {
+        let channels = [ch("a", "general", Some("general")), ch("b", "Café Talk", Some("cafe-talk"))];
+        for name in ["general", "General", "GENERAL!", "  #general  "] {
+            assert_eq!(taker(name, &channels, None), Some("a"), "{name}");
+        }
+        assert_eq!(taker("cafe talk", &channels, None), Some("b"));
+        assert_eq!(taker("random", &channels, None), None);
+        // general-2 is a slug of its own, not general's.
+        assert_eq!(taker("general 2", &channels, None), None);
+    }
+
+    #[test]
+    fn a_rename_ignores_the_channel_itself() {
+        let channels = [ch("a", "general", Some("general")), ch("b", "random", Some("random"))];
+        assert_eq!(taker("General", &channels, Some("a")), None);
+        assert_eq!(taker("General", &channels, Some("b")), Some("a"));
+    }
+
+    #[test]
+    fn a_channel_without_a_slug_counts_by_its_name() {
+        let channels = [ch("a", "Off Topic", None)];
+        assert_eq!(taker("off-topic", &channels, None), Some("a"));
+    }
+
+    #[test]
+    fn a_stored_suffixed_slug_is_what_counts() {
+        // The DS suffixed this one in a race: its name says general, its slug general-2.
+        let channels = [ch("a", "general", Some("general-2"))];
+        assert_eq!(taker("general", &channels, None), None);
+        assert_eq!(taker("general-2", &channels, None), Some("a"));
+    }
+
+    #[test]
+    fn the_refusal_is_coded_and_names_the_existing_channel() {
+        let channels = [ch("a", "General", Some("general"))];
+        let err = refuse_taken_name("general!", &channels, None).unwrap_err();
+        assert_eq!(err.to_string(), "There's already a channel called General.");
+        assert_eq!(err.wire(), "core_error:channel_name_taken: There's already a channel called General.");
+        assert!(refuse_taken_name("random", &channels, None).is_ok());
+    }
 }

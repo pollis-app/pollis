@@ -1,0 +1,59 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - parity
+---
+# DUPLICATE CHANNEL NAMES (#2525) — a channel name whose slug another channel
+# of the group has ("GENERAL!" against General) is refused by pollis-core, the
+# same check and message as desktop and the terminal client. The sheet shows
+# it inline under the field, like its other errors, and clears it once the
+# name changes; a free name then goes through. Self-contained: makes its own
+# group with the General channel. Desktop's half: e2e/duplicate-channel-names.spec.ts.
+
+- runFlow: ../subflows/home.yaml
+- tapOn:
+    id: "tab-groups"
+- assertVisible:
+    id: "screen-groups"
+- runFlow: ../subflows/open-create-group.yaml
+- tapOn:
+    id: "toggle-general-channel"
+- tapOn:
+    id: "input-group-name"
+- inputText: "E2E Duplicate Names"
+- tapOn:
+    id: "btn-submit-group"
+- runFlow:
+    file: ../subflows/group-created.yaml
+    env:
+      GROUP: "E2E Duplicate Names"
+- assertVisible: "General"
+
+# 1. A name that slugs to "general" is refused, naming the channel there.
+- tapOn:
+    id: "btn-create-channel"
+- tapOn:
+    id: "input-channel-name"
+- inputText: "GENERAL!"
+- tapOn:
+    id: "btn-create-channel-submit"
+- extendedWaitUntil:
+    visible:
+      id: "text-create-channel-error"
+    timeout: 30000
+- assertVisible: "There's already a channel called General."
+- assertVisible:
+    id: "sheet-create-channel"
+- takeScreenshot: duplicate-channel-01-refused
+
+# 2. Changing the name clears the error; a free name is created.
+- eraseText: 20
+- assertNotVisible:
+    id: "text-create-channel-error"
+- inputText: "standup"
+- tapOn:
+    id: "btn-create-channel-submit"
+- extendedWaitUntil:
+    visible:
+      id: "screen-chat"
+    timeout: 30000
+- takeScreenshot: duplicate-channel-02-created

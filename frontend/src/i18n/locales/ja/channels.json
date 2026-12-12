@@ -51,7 +51,6 @@
     "selectGroupFirst": "先にグループを選択してください",
     "goHome": "ホームに戻る",
     "slugRequired": "スラッグは必須です",
-    "duplicate": "「{{slug}}」という名前のチャンネルはすでに存在します",
     "noGroupSelected": "先にグループを選択してください",
     "createFailed": "チャンネルを作成できませんでした"
   },

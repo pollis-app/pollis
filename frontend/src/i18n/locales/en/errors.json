@@ -43,6 +43,7 @@
     "messageUnavailable": "That message isn't available. It may have been deleted.",
     "dmWithSelf": "Choose at least one other person for a DM.",
     "channelGone": "That channel no longer exists.",
+    "channelNameTaken": "There's already a channel called {{name}}.",
     "groupGone": "That group no longer exists.",
     "nothingToChange": "Nothing to change.",
     "messageNotSentYet": "That message hasn't been sent yet. Try again once it has.",

@@ -53,7 +53,6 @@
     "selectGroupFirst": "لومړی یو ګروپ وټاکئ",
     "goHome": "کور ته ورشئ",
     "slugRequired": "پته (slug) اړینه ده",
-    "duplicate": "د \"{{slug}}\" په نوم چینل لا دمخه شته",
     "noGroupSelected": "مهرباني وکړئ لومړی یو ګروپ وټاکئ",
     "createFailed": "چینل جوړ نه شو"
   },

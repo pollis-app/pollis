@@ -208,6 +208,30 @@ test("a coded failure whose English names the case is worded by its code alone (
   await i18n.changeLanguage("en");
 });
 
+test("a taken channel name is refused in the catalogue's words, naming the channel (#2525)", async () => {
+  const rust = readFileSync(join(here, "../../pollis-core/src/error.rs"), "utf8");
+  // The shape coreErrors.ts reads the name back out of.
+  assert.ok(rust.includes(`format!("There's already a channel called {name}.")`));
+  await i18n.changeLanguage("en");
+  assert.equal(
+    localizeCoreError("core_error:channel_name_taken: There's already a channel called Café Talk."),
+    "There's already a channel called Café Talk.",
+  );
+  // A name with a full stop of its own keeps it.
+  assert.equal(
+    localizeCoreError("core_error:channel_name_taken: There's already a channel called v1.2."),
+    "There's already a channel called v1.2.",
+  );
+  // An English the pattern does not know falls back to the English as sent.
+  assert.equal(
+    localizeCoreError("core_error:channel_name_taken: There's already a channel with that name."),
+    "There's already a channel with that name.",
+  );
+  const mapped = localizeCoreFailure(new Error("core_error:channel_name_taken: There's already a channel called general."));
+  assert.ok(mapped instanceof Error);
+  assert.equal((mapped as Error).message, "There's already a channel called general.");
+});
+
 test("every core code is mapped here", () => {
   const rust = readFileSync(join(here, "../../pollis-core/src/error.rs"), "utf8");
   const codeFn = rust.slice(rust.indexOf("impl UserError"), rust.indexOf("pub fn english(self)"));

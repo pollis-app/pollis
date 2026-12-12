@@ -5,7 +5,6 @@ import { appStore } from "../stores/appStore";
 import { observer } from "mobx-react-lite";
 import { invoke } from "../bridge";
 import { useQueryClient } from "@tanstack/react-query";
-import { deriveSlug } from "../utils/urlRouting";
 import { useNameSlug } from "../hooks/useNameSlug";
 import { groupQueryKeys, useUserGroupsWithChannels } from "../hooks/queries/useGroups";
 import { TextInput } from "../components/ui/TextInput";
@@ -23,7 +22,7 @@ interface CreateChannelProps {
 
 export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess }) => {
   const { t } = useTranslation("channels");
-  const { selectedGroupId, currentUser, addChannel, channels, groups, setSelectedChannelId, newChannelCategoryId } = appStore;
+  const { selectedGroupId, currentUser, addChannel, groups, setSelectedChannelId, newChannelCategoryId } = appStore;
   const queryClient = useQueryClient();
   const { name, slug, onNameChange, onSlugChange, finalSlug: resolveFinalSlug } = useNameSlug();
   const [description, setDescription] = useState("");
@@ -49,16 +48,8 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
       setError(t("createChannel.slugRequired"));
       return;
     }
-    const groupChannels = selectedGroupId ? channels[selectedGroupId] || [] : [];
-    const channelSlugLower = finalSlug.toLowerCase();
-    const duplicateExists = groupChannels.some((ch) => {
-      const existingSlug = ch.slug?.toLowerCase() ?? deriveSlug(ch.name).toLowerCase();
-      return existingSlug === channelSlugLower;
-    });
-    if (duplicateExists) {
-      setError(t("createChannel.duplicate", { slug: finalSlug }));
-      return;
-    }
+    // A name whose slug another channel has is refused by pollis-core (#2525),
+    // the same check and message on every client.
     if (!currentUser) {
       setError(t("errors.userNotFound"));
       return;

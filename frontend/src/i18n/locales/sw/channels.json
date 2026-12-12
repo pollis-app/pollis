@@ -53,7 +53,6 @@
     "selectGroupFirst": "Chagua kikundi kwanza",
     "goHome": "Nenda Mwanzo",
     "slugRequired": "Kitambulisho cha URL kinahitajika",
-    "duplicate": "Chaneli yenye jina \"{{slug}}\" tayari ipo",
     "noGroupSelected": "Tafadhali chagua kikundi kwanza",
     "createFailed": "Imeshindwa kuunda chaneli"
   },

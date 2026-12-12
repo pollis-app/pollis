@@ -53,7 +53,6 @@
     "selectGroupFirst": "पहले कोई ग्रुप चुनें",
     "goHome": "होम पर जाएं",
     "slugRequired": "स्लग डालना ज़रूरी है",
-    "duplicate": "\"{{slug}}\" नाम का चैनल पहले से मौजूद है",
     "noGroupSelected": "कृपया पहले कोई ग्रुप चुनें",
     "createFailed": "चैनल नहीं बनाया जा सका"
   },
