@@ -208,55 +208,73 @@ gone, with the DiscordChatExporter folder import. The renderers drop their calle
 
 ### The ingest key ring
 
-Modelled on the attachment key ring (`file_keys.rs`), per group:
+Modelled on the attachment key ring (`file_keys.rs`), per group, and controlled by its admins:
 
-- Each ring entry is a hybrid key pair, X25519 and ML-KEM-768 (secret = X25519 secret ‖ ML-KEM
-  seed, as history transfer stores it), an Ed25519 seed that signs the next entry, and the
-  `(generation, epoch)` it was added at (144 bytes). Key id = its 1-based position.
-- The DS holds the ring only wrapped (AES-256-GCM) under a KEK derived from the epoch's file KEK
-  (`HKDF(file KEK, "pollis-ingest-kek-v1")`), so every device's kept-epoch KEK history opens it,
-  plus the **newest public key and its id**, in clear.
-- The admin's device mints it at `discord_move_begin`. A member removal rotates it (a new entry
-  at the post-removal epoch), from the device that processed the removal. The device records the
-  rotation it owes first (`ingest_rotation_owed`), before it even reads the ring, so a failed
-  read is retried at the next re-wrap, as the file ring does. Members re-wrap it at newer
-  epochs, so later joiners open it.
-- The DS refuses any write that would fork the ring; it accepts a new public key only with a
-  longer ring.
+- Each entry is a hybrid key pair, X25519 and ML-KEM-768 (secret = X25519 secret ‖ ML-KEM
+  seed, as history transfer stores it), an Ed25519 seed that signs later entries, and the
+  `(generation, epoch)` it was added at (144 bytes), under a key id.
+- The DS keeps the entries append-only (`ingest_entry`, migration `000069`), and their wraps
+  append-only too (`ingest_wrap`): AES-256-GCM of one entry under a KEK derived from an epoch's
+  file KEK (`HKDF(file KEK, "pollis-ingest-kek-v1")`), so every device's kept-epoch KEK history
+  opens wraps made at epochs it was a member at. A device tries every wrap it holds the epoch
+  for and ignores one that does not open to the registered halves; an entry is a mismatch only
+  when no such wrap opens. An entry nobody can open spoils only itself: a device adopts every
+  other entry, and old entries stay readable for history.
+- Only an admin device mints or rotates; the DS refuses anyone else, reading the caller's role
+  in the same transaction as the write. The admin's device
+  mints entry 1 at `discord_move_begin`. Every removal, whoever commits it (a member leaving
+  included), owes a rotation on each admin device that commits or processes it
+  (`ingest_rotation_owed`, recorded before the ring is even read, so a failed read is retried
+  at the next re-wrap). A rotation takes the id after the DS's newest.
+- Any member's device adds wraps of the entries it holds at its epoch when the DS has none
+  there that opens, so a later joiner reads the history with no admin online. A wrap never
+  replaces another and registers nothing, so a member adding wraps nobody can open spoils
+  nothing. Each entry keeps the wraps of its newest 64 epochs (`WRAPS_PER_ENTRY`), and each
+  member adds at most 256 wraps per group per hour (`WRAPS_PER_MEMBER_PER_HOUR`).
+- A rotation changes both public halves; the DS registers them with the group's head read from
+  its own log, and writes the entry and the group's newest key in one transaction.
+- The DS allows at most 6 rotations per group per hour at one head (`ROTATIONS_PER_HOUR`); a
+  rotation at a newer head, which every removal brings, always counts. Honest devices rotate
+  only for a removal or a confirmed mismatch (at most once an hour each, and any registration
+  after the mismatch satisfies every device's repair), so a group stays far below the ring's
+  1,024 entries (`MAX_KEY_VERSION`); only an admin rotating on purpose, for days, could reach
+  it, and an admin can end the move anyway.
 
 ### Who chooses the key
 
-The relay never takes a key from the DS alone, and never from a member alone.
+The relay never takes a key from the DS alone, and never from anyone but an admin.
 
 - At begin the admin's device sends `{ key_id, public_key, signing_public }` with the ticketed
   request, and the relay pins it with the Discord step that admin's own browser completes.
-- Every new entry is registered on the DS by the member device that mints or rotates it: both
-  public halves, per entry, and the group's head `(generation, epoch)` at that moment, taken
-  from the DS's own log (`ingest_public_key`, migration `000069`). A removed member can no
-  longer register one. A rotation changes both halves, and the keystate and its registration
-  are written in one transaction.
-- The `(generation, epoch)` inside a ring entry is the rotating member's word only: devices
-  trust it no later than the DS's head at registration, so a removal always rotates past it.
+- The `(generation, epoch)` inside an entry is the writer's word only: devices trust it no
+  later than the DS's head at registration, so a removal always rotates past it.
 - A device that reads the ring (whenever it reads a moved group, at most every ten minutes when
-  there is nothing new) compares the newest entry with its registration. Other halves, or an
-  entry claiming a later epoch than the DS's head then, mean the move cannot go on with it:
-  the device rotates to a new entry, at most once an hour per group.
-- The device reports the ring's newest key to the relay: `POST /v1/moves/key` with a member
-  **key ticket** (`<group>.<user>.<exp>.key.<mac>`, any member, from `/v1/ingest/ticket` with
+  there is nothing new) checks each entry against its registration. An entry wrapped at an
+  epoch the device holds that does not open, has other halves, or claims a later epoch than the
+  DS's head then is a confirmed mismatch; when it is the newest, an admin device rotates past it
+  (at most once an hour per group). A record sealed to the newest key that does not open counts
+  the same.
+- An admin device reports the ring's newest key to the relay: `POST /v1/moves/key` with an
+  admin **key ticket** (`<group>.<user>.<exp>.key.<mac>`, from `/v1/ingest/ticket` with
   `purpose: "key"`; it opens nothing else), and `sigs: [{ key_id, sig }]`, the new key's public
-  halves signed (`pollis-ingest-rotate-v1`) by every older entry it holds. The relay moves to it,
-  skipping any entry in between, only when it is newer than the key held, it is the DS's newest
-  registered key with both halves equal to the registration (`/v1/relay/key`), and one signature
-  verifies under an entry the relay pinned before. The same id with another key is refused
-  (`key_mismatch`), an older one too (`key_behind`); every refusal names the id the relay holds.
-  The report stays owed (`ingest_relay_owed`) until the relay answers with that id.
+  halves signed (`pollis-ingest-rotate-v1`) by its newest entries, newest first, at most 16. The
+  relay moves to it, skipping any entry in between, only when it is newer than the key held, it
+  is the DS's newest registered key with both halves equal to the registration
+  (`/v1/relay/key`), and one signature verifies under an entry the relay pinned before. The same
+  id with another key is refused (`key_mismatch`), an older one too (`key_behind`). Every answer
+  names the id the relay holds and the entries it pinned, and a refused report is signed again
+  with those. The report stays owed (`ingest_relay_owed`) until the relay answers with that id.
 - The DS stores records only when they are sealed to its newest registered key (the relay sends
   the key's SHA-256 with every post), so a key planted at the relay alone stores nothing.
-- A record sealed to the ring's newest key that does not open also makes the device rotate, on
-  the same hourly limit.
-- Choosing the key would take the DS and a former member acting together. Imported content is
-  the server's Discord history, which the server's members read on Discord until Finish, and
-  records stay signed by the relay, so neither could forge or change one.
+- While no admin device is online after a removal, the relay keeps sealing to the old key, so
+  the removed member could read imports that arrive meanwhile. Those are the server's Discord
+  messages, which its members read on Discord until Finish.
+- What a malicious DS alone could do, all of it limited to imported Discord content: make
+  admin devices rotate (at most hourly, within the DS's own budget); hide a mismatch, so the
+  relay keeps sealing to an entry only some members hold; and keep the relay on an old key by
+  answering an honest rotation with a stale result. Choosing the key would take the DS and a
+  former admin acting together. Records stay signed by the relay, so none of this forges or
+  changes a record.
 
 ### Signed records
 
@@ -346,7 +364,7 @@ on the DS (admins only).
 | `/v1/moves/remind` | `moved?`, `total?` | `{ posted }`, or 429 `remind_too_soon` |
 | `/v1/moves/undo` | — | `{ ok }`: the bot leaves, the relay forgets the move |
 | `/v1/moves/finish` | `lock_channels` | `{ ok }`: locks, records it on the DS, the bot leaves |
-| `/v1/moves/key` | key ticket, `key_id`, `public_key`, `signing_public`, `sigs: [{ key_id, sig }]` | `{ ok, key_id }`; 403 `bad_signature`; 409 `key_behind`, `key_mismatch`, `key_unregistered`, each with the `key_id` the relay holds |
+| `/v1/moves/key` | admin key ticket, `key_id`, `public_key`, `signing_public`, `sigs: [{ key_id, sig }]` (at most 16) | `{ ok, key_id, pinned }`; 403 `bad_signature`; 409 `key_behind`, `key_mismatch`, `key_unregistered`; every answer has the `key_id` the relay holds and the `pinned` entry ids |
 
 `GET /oauth/callback` with `state=move.<group>.<nonce>` ends Discord's Add to server and redirects to
 `pollis://discord-move?…`. Claims (`/claim/start?n=…&ret=…&g=<server id>`) are as in

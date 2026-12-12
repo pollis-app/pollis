@@ -79,7 +79,7 @@ async fn post(w: &World, path: &str, bearer: Option<&str>, body: serde_json::Val
 fn keystate(op: &str, version: i64, epoch: i64, pubfill: u8, actor: &str) -> serde_json::Value {
     serde_json::json!({
         "group_id": G1,
-        "wrapped_keyring": b64(&vec![1u8; version as usize * INGEST_RING_ENTRY_LEN + 16]),
+        "wrapped_keyring": b64(&[version as u8; INGEST_RING_ENTRY_LEN + 16]),
         "nonce": b64(&[2u8; 12]),
         "key_version": version,
         "generation": 0,
@@ -127,35 +127,169 @@ async fn records(w: &World, user: &str) -> IngestFetchResponse {
 }
 
 #[tokio::test]
-async fn only_an_admin_mints_the_ingest_ring_and_a_rotation_needs_a_new_public_key() {
+async fn only_an_admin_writes_the_ingest_key_and_a_rotation_changes_it() {
     let w = world().await;
     let (s, _) = post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, MEMBER)).await;
     assert_eq!(s, StatusCode::FORBIDDEN, "a member does not start a move");
     let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
     assert_eq!(b["updated"], true);
+    // A member does not rotate: what the relay seals to is the admins' to choose.
+    let (s, _) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, MEMBER)).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
     // A rotation that keeps the old public key would leave the relay sealing to it.
-    let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 7, MEMBER)).await;
+    let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 7, ADMIN)).await;
     assert_eq!(b["updated"], false);
-    let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, MEMBER)).await;
-    assert_eq!(b["updated"], true, "any member rotates on a removal");
-    // A re-wrap carries the same ring and the same public key.
-    let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rewrap", 2, 0, 9, MEMBER)).await;
+    let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, ADMIN)).await;
+    assert_eq!(b["updated"], true);
+    // The version is the DS's newest + 1, nothing else.
+    let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", 4, 0, 9, ADMIN)).await;
     assert_eq!(b["updated"], false);
-    let mut bad = keystate("rotate", 3, 0, 9, MEMBER);
+    let mut bad = keystate("rotate", 3, 0, 9, ADMIN);
     bad["public_key"] = b64(&[1u8; 32]).into();
     let (s, _) = post(&w, "/v1/ingest/keystate", None, bad).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    let mut unsigned = keystate("rotate", 3, 0, 9, MEMBER);
+    let mut unsigned = keystate("rotate", 3, 0, 9, ADMIN);
     unsigned.as_object_mut().unwrap().remove("signing_public");
     let (s, _) = post(&w, "/v1/ingest/keystate", None, unsigned).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "a new key registers its signing half");
+    let (_, b) = post(&w, "/v1/read/ingest-keystate", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
+    let entries = b["keystate"]["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0]["wraps"][0]["wrapped"], b64(&[1u8; INGEST_RING_ENTRY_LEN + 16]), "entry 1 as minted");
+    assert_eq!(entries[1]["wraps"][0]["wrapped"], b64(&[2u8; INGEST_RING_ENTRY_LEN + 16]));
+}
+
+fn rewrap(actor: &str, key_id: i64, epoch: i64, fill: u8) -> serde_json::Value {
+    let mut b = keystate("rewrap", key_id, epoch, 0, actor);
+    b["entries"] = serde_json::json!([{"key_id": key_id, "wrapped": b64(&[fill; INGEST_RING_ENTRY_LEN + 16]), "nonce": b64(&[4u8; 12])}]);
+    b
+}
+
+#[tokio::test]
+async fn any_member_adds_wraps_and_none_is_ever_replaced() {
+    let w = world().await;
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    let conn = w.db.conn().await.unwrap();
+    conn.execute(
+        "INSERT INTO mls_commit_log (conversation_id, generation, epoch, sender_id, commit_data) VALUES (?1, 0, 1, 'admin-1', X'00')",
+        libsql::params![G1],
+    )
+    .await
+    .unwrap();
+    // A member adds a garbage wrap at epoch 1, then another member's good one lands beside it.
+    let (s, b) = post(&w, "/v1/ingest/keystate", None, rewrap(MEMBER, 1, 1, 0xEE)).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(b["updated"], true);
+    let (_, b) = post(&w, "/v1/ingest/keystate", None, rewrap(ADMIN, 1, 1, 0x55)).await;
+    assert_eq!(b["updated"], true, "beside the garbage, not instead of it");
+    // The same wrap again adds nothing; an entry nobody registered takes none; a non-member none.
+    let (_, b) = post(&w, "/v1/ingest/keystate", None, rewrap(MEMBER, 1, 1, 0xEE)).await;
+    assert_eq!(b["updated"], false);
+    let (_, b) = post(&w, "/v1/ingest/keystate", None, rewrap(MEMBER, 9, 1, 0x11)).await;
+    assert_eq!(b["updated"], false);
+    let (s, _) = post(&w, "/v1/ingest/keystate", None, rewrap(JOINER, 1, 1, 0x22)).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (_, b) = post(&w, "/v1/read/ingest-keystate", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
+    let wraps: Vec<String> = b["keystate"]["entries"][0]["wraps"].as_array().unwrap().iter().map(|w| w["wrapped"].as_str().unwrap().to_string()).collect();
+    assert_eq!(wraps.len(), 3, "the minted wrap and both at epoch 1");
+    for fill in [7u8 - 6, 0xEE, 0x55] {
+        assert!(wraps.contains(&b64(&[fill; INGEST_RING_ENTRY_LEN + 16])), "{fill}");
+    }
+}
+
+#[tokio::test]
+async fn wraps_are_bounded_per_entry_and_per_member() {
+    let w = world().await;
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    let conn = w.db.conn().await.unwrap();
+    for e in 1..=(WRAPS_PER_ENTRY + 5) {
+        conn.execute(
+            "INSERT INTO mls_commit_log (conversation_id, generation, epoch, sender_id, commit_data) VALUES (?1, 0, ?2, 'admin-1', X'00')",
+            libsql::params![G1, e],
+        )
+        .await
+        .unwrap();
+    }
+    for e in 1..=(WRAPS_PER_ENTRY + 5) {
+        let (s, b) = post(&w, "/v1/ingest/keystate", None, rewrap(ADMIN, 1, e, (e % 250) as u8)).await;
+        assert_eq!(s, StatusCode::OK, "{e}: {b}");
+    }
+    let (_, b) = post(&w, "/v1/read/ingest-keystate", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
+    let wraps = b["keystate"]["entries"][0]["wraps"].as_array().unwrap();
+    assert_eq!(wraps.len() as i64, WRAPS_PER_ENTRY, "the newest epochs only");
+    assert_eq!(wraps[0]["epoch"], WRAPS_PER_ENTRY + 5, "newest first");
+    // A member's hourly budget.
+    conn.execute(
+        "UPDATE ingest_wrap SET posted_by = ?2, created_at_ms = ?3 WHERE group_id = ?1",
+        libsql::params![G1, MEMBER, chrono::Utc::now().timestamp_millis()],
+    )
+    .await
+    .unwrap();
+    let mut filler = Vec::new();
+    for i in 0..(WRAPS_PER_MEMBER_PER_HOUR - WRAPS_PER_ENTRY) {
+        filler.push((i % 200) as u8);
+    }
+    for (i, fill) in filler.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO ingest_wrap (group_id, key_id, generation, epoch, wrap_sha256, wrapped, nonce, posted_by, created_at_ms) \
+             VALUES (?1, 1, 0, 1, ?2, ?3, ?4, ?5, ?6)",
+            libsql::params![G1, format!("{i:064}"), vec![*fill; INGEST_RING_ENTRY_LEN + 16], vec![4u8; 12], MEMBER, chrono::Utc::now().timestamp_millis()],
+        )
+        .await
+        .unwrap();
+    }
+    let (s, _) = post(&w, "/v1/ingest/keystate", None, rewrap(MEMBER, 1, WRAPS_PER_ENTRY + 5, 0x99)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "over the member's hourly budget");
+}
+
+#[tokio::test]
+async fn rotations_at_one_head_are_budgeted_and_a_removal_always_rotates() {
+    let w = world().await;
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 1, ADMIN)).await;
+    // The mint and five rotations: the hour's budget at this head.
+    for v in 2..=ROTATIONS_PER_HOUR {
+        let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", v, 0, v as u8, ADMIN)).await;
+        assert_eq!(b["updated"], true, "rotation {v}");
+    }
+    let v = ROTATIONS_PER_HOUR + 1;
+    let (s, _) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", v, 0, v as u8, ADMIN)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    // A commit (a removal) moves the head: that rotation goes through.
+    let conn = w.db.conn().await.unwrap();
+    conn.execute(
+        "INSERT INTO mls_commit_log (conversation_id, generation, epoch, sender_id, commit_data) VALUES (?1, 0, 1, 'admin-1', X'00')",
+        libsql::params![G1],
+    )
+    .await
+    .unwrap();
+    let (s, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", v, 0, v as u8, ADMIN)).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(b["updated"], true);
+}
+
+#[tokio::test]
+async fn the_keystate_and_its_entry_are_written_together_or_not_at_all() {
+    let w = world().await;
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    let conn = w.db.conn().await.unwrap();
+    conn.execute_batch(
+        "CREATE TRIGGER refuse_entry BEFORE INSERT ON ingest_entry WHEN NEW.key_id = 2 \
+         BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+    )
+    .await
+    .unwrap();
+    let (s, _) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, ADMIN)).await;
+    assert!(s.is_server_error(), "{s}");
+    let (_, b) = post(&w, "/v1/read/ingest-keystate", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
+    assert_eq!(b["keystate"]["key_version"], 1, "the keystate did not move without its entry");
+    assert_eq!(b["keystate"]["public_key"], b64(&[7u8; INGEST_PUBLIC_KEY_LEN]));
 }
 
 #[tokio::test]
 async fn the_relay_reads_the_halves_registered_for_each_entry_and_the_undo_counter() {
     let w = world().await;
     copying(&w).await;
-    post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, MEMBER)).await;
+    post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, ADMIN)).await;
     for (id, fill) in [(1, 7u8), (2, 8)] {
         let (s, b) = post(&w, "/v1/relay/key", Some(WRITER), serde_json::json!({"group_id": G1, "key_id": id})).await;
         assert_eq!(s, StatusCode::OK, "{b}");
@@ -175,17 +309,17 @@ async fn a_rotation_changes_both_halves_and_the_ds_records_its_own_head() {
     let w = world().await;
     post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
     // A new public key under the old signing key is no rotation.
-    let mut same_signer = keystate("rotate", 2, 0, 8, MEMBER);
+    let mut same_signer = keystate("rotate", 2, 0, 8, ADMIN);
     same_signer["signing_public"] = b64(&[7u8; 32]).into();
     let (_, b) = post(&w, "/v1/ingest/keystate", None, same_signer).await;
     assert_eq!(b["updated"], false);
-    let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, MEMBER)).await;
+    let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, ADMIN)).await;
     assert_eq!(b["updated"], true);
     // Members read the newest entry's registration, with the head the DS recorded from its own
     // log, whatever the writer put inside the ring.
     let (s, b) = post(&w, "/v1/read/ingest-keystate", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
     assert_eq!(s, StatusCode::OK, "{b}");
-    let reg = &b["keystate"]["newest_registered"];
+    let reg = &b["keystate"]["entries"][1];
     assert_eq!(reg["key_id"], 2);
     assert_eq!(reg["public_key"], b64(&[8u8; INGEST_PUBLIC_KEY_LEN]));
     assert_eq!(reg["signing_public"], b64(&[8u8; 32]));
@@ -266,7 +400,7 @@ async fn records_are_sealed_to_the_newest_key_and_edits_and_deletes_replace_what
     let (_, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [record("m1", "message", None, 1)]})).await;
     assert_eq!(b["stored"], 0);
     // Rotation: the old key is refused from now on.
-    post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, MEMBER)).await;
+    post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, ADMIN)).await;
     let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [record("m3", "message", None, 1)]})).await;
     assert_eq!(s, StatusCode::CONFLICT);
     assert_eq!(b["code"], "stale_key");
@@ -414,8 +548,10 @@ async fn any_member_reads_the_status_and_only_admins_get_a_ticket() {
     let (s, b) = post(&w, "/v1/ingest/ticket", None, serde_json::json!({"group_id": G1, "actor_id": ADMIN})).await;
     assert_eq!(s, StatusCode::OK);
     assert!(b["ticket"].as_str().unwrap().starts_with("grp-1.admin-1."));
-    // A member gets a key ticket (to report a rotation), which is never an admin's.
-    let (s, b) = post(&w, "/v1/ingest/ticket", None, serde_json::json!({"group_id": G1, "actor_id": MEMBER, "purpose": "key"})).await;
+    // A key ticket (to report a rotation) is an admin's too, and is never a move ticket.
+    let (s, _) = post(&w, "/v1/ingest/ticket", None, serde_json::json!({"group_id": G1, "actor_id": MEMBER, "purpose": "key"})).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, b) = post(&w, "/v1/ingest/ticket", None, serde_json::json!({"group_id": G1, "actor_id": ADMIN, "purpose": "key"})).await;
     assert_eq!(s, StatusCode::OK);
     let key_ticket = b["ticket"].as_str().unwrap().to_string();
     assert!(key_ticket.contains(".key."));

@@ -181,6 +181,22 @@ test("a key nobody can use is replaced: the relay jumps to the newest registered
   assert.ok(relay.ds.records.length === 3 && relay.ds.records.every((x) => x.key_id === 3));
 });
 
+test("key answers list the pinned entries; a taken key and its signer are one write", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.NEWS, pollis_channel_id: "01JPOLLISNEWS" }]);
+  const refused = await rotation(relay, 3, { signedBy: 2 });
+  assert.equal(refused.status, 403);
+  assert.deepEqual(refused.json.pinned, [1], "the device learns which entries to sign with");
+  const storage = relay.moves.storage(GROUP);
+  storage.puts = [];
+  const taken = await rotation(relay, 3, { signedBy: 1 });
+  assert.equal(taken.status, 200, taken.text);
+  assert.deepEqual(taken.json.pinned, [3, 1]);
+  const writes = storage.puts.filter((keys) => keys.includes("key") || keys.includes("signers"));
+  assert.deepEqual(writes, [["key", "signers"]], "never one without the other");
+});
+
 test("the Undo counter never goes back: a lower one at begin is refused", async () => {
   const relay = makeRelay();
   relay.ds.reset = 2;

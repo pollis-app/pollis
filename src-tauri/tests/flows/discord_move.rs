@@ -461,8 +461,9 @@ async fn a_rotation_owed_before_the_ring_was_read_is_done_later_and_reaches_the_
     discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
     drain(&relay, &group);
 
-    // The epoch moves on (Carol joins); then Bob's device owes a rotation at it, before it ever
-    // read the ring.
+    // Bob is an admin (only admin devices rotate). The epoch moves on (Carol joins); then Bob's
+    // device owes a rotation at it, before it ever read the ring.
+    alice.set_member_role(&group, bob.user_id(), "admin").await;
     let mut carol = TestClient::new().await;
     let carol_profile = carol.sign_up("owed-carol@test.local").await;
     alice.invite(&group, &carol_profile.username).await;
@@ -643,7 +644,7 @@ async fn moved_group(relay: &Relay, ids: &Ids, tag: &str, others: &[&str]) -> (T
     (alice, group, general, members)
 }
 
-/// A member writes an entry claiming a far-future epoch, to escape the rotation its removal
+/// An admin writes an entry claiming a far-future epoch, to escape the rotation its removal
 /// owes: the DS's head at registration bounds it, and the removal still rotates.
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
@@ -655,9 +656,9 @@ async fn a_forged_entry_epoch_does_not_suppress_the_rotation_a_removal_owes() {
     let ids = ids(&relay);
     let (alice, group, general, members) = moved_group(&relay, &ids, "forged", &["bob"]).await;
     let bob = &members[0];
+    alice.set_member_role(&group, bob.user_id(), "admin").await;
     let _ = bob.fetch_channel_messages(&general).await;
-    keys::test_rotate_misbehaving(&bob.state, &group, bob.user_id(), Some((i64::MAX, i64::MAX)), false).await.unwrap();
-    assert_eq!(keys::test_ingest_key_version(&alice.state, &group).await.unwrap(), Some(2));
+    keys::test_rotate_misbehaving(&bob.state, &group, bob.user_id(), Some((i64::MAX, i64::MAX)), false, false).await.unwrap();
     alice.remove_member(&group, bob.user_id()).await;
     let after = keys::test_ingest_key_version(&alice.state, &group).await.unwrap().unwrap();
     assert!(after >= 3, "the removal rotated past bob's entry: {after}");
@@ -668,9 +669,9 @@ async fn a_forged_entry_epoch_does_not_suppress_the_rotation_a_removal_owes() {
     assert!(rows.iter().any(|m| m["content"] == "after bob left"));
 }
 
-/// A member registers halves that are not its ring entry's, which would stall the move (the DS
-/// takes records only for the registered key, which nobody can open): the next member device
-/// that reads the ring rotates past it, and the relay moves to the new key.
+/// An admin registers halves that are not its entry's, which would stall the move (the DS takes
+/// records only for the registered key, which nobody can open): the next admin device that
+/// reads the ring rotates past it, and the relay moves to the new key.
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
 async fn a_registration_that_is_not_the_rings_is_rotated_past() {
@@ -681,8 +682,9 @@ async fn a_registration_that_is_not_the_rings_is_rotated_past() {
     let ids = ids(&relay);
     let (alice, group, general, members) = moved_group(&relay, &ids, "stalled", &["carol"]).await;
     let carol = &members[0];
+    alice.set_member_role(&group, carol.user_id(), "admin").await;
     let _ = carol.fetch_channel_messages(&general).await;
-    keys::test_rotate_misbehaving(&carol.state, &group, carol.user_id(), None, true).await.unwrap();
+    keys::test_rotate_misbehaving(&carol.state, &group, carol.user_id(), None, true, false).await.unwrap();
     // Alice reads the ring, sees the registration is not entry 2, and rotates to 3.
     let _ = alice.fetch_channel_messages(&general).await;
     assert_eq!(keys::test_ingest_key_version(&alice.state, &group).await.unwrap(), Some(3));
@@ -691,6 +693,113 @@ async fn a_registration_that_is_not_the_rings_is_rotated_past() {
     relay.call("/__test/message", json!({ "channel": ids.news, "content": "not stalled", "live": true }));
     let rows = alice.fetch_channel_messages(&general).await;
     assert!(rows.iter().any(|m| m["content"] == "not stalled"));
+}
+
+/// An admin posts an entry nobody can open, registers halves only it holds, and gets the relay
+/// to pin them. The others still adopt every other entry, rotate past the bad one (above the
+/// DS's newest), the relay jumps to it, and the history stays readable. Once that admin is
+/// removed, the next rotation leaves it reading nothing new.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn an_entry_nobody_can_open_spoils_only_itself_and_is_rotated_past() {
+    use pollis_core::commands::discord_move::keys;
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let (alice, group, general, members) = moved_group(&relay, &ids, "poisoned", &["bob"]).await;
+    let bob = &members[0];
+    alice.set_member_role(&group, bob.user_id(), "admin").await;
+    let _ = bob.fetch_channel_messages(&general).await;
+    keys::test_rotate_misbehaving(&bob.state, &group, bob.user_id(), None, false, true).await.unwrap();
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert_eq!(state["key"]["key_id"], 2, "the relay pinned the entry only bob can open: {state}");
+    // Alice adopts what she can, sees entry 2 is unusable, and rotates to 3.
+    let _ = alice.fetch_channel_messages(&general).await;
+    assert_eq!(keys::test_ingest_key_version(&alice.state, &group).await.unwrap(), Some(3));
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert_eq!(state["key"]["key_id"], 3, "the relay jumped past it: {state}");
+    assert_eq!(imported(&alice.fetch_channel_messages(&general).await).len(), 3, "history stays readable");
+    relay.call("/__test/message", json!({ "channel": ids.news, "content": "after the bad entry", "live": true }));
+    assert!(alice.fetch_channel_messages(&general).await.iter().any(|m| m["content"] == "after the bad entry"));
+    alice.remove_member(&group, bob.user_id()).await;
+    let after = keys::test_ingest_key_version(&alice.state, &group).await.unwrap().unwrap();
+    assert!(after >= 4, "bob's removal rotated: {after}");
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert_eq!(state["key"]["key_id"], after);
+}
+
+/// A member leaving on their own: the removal is committed by whichever device, and the admin
+/// device that processes it owes and does the rotation. A non-admin device never rotates.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_member_leaving_is_rotated_past_by_an_admin_device_only() {
+    use pollis_core::commands::discord_move::keys;
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let (alice, group, general, mut members) = moved_group(&relay, &ids, "leaving", &["bob", "carol"]).await;
+    let _ = members[0].fetch_channel_messages(&general).await;
+    let carol = members.pop().unwrap();
+    let bob = members.pop().unwrap();
+    carol.leave_group(&group).await;
+    // Bob (a member) handles the departure and commits the removal: his device does not rotate.
+    pollis_core::commands::mls::apply_membership_wake(&bob.state, &group, bob.user_id(), true).await;
+    keys::maybe_rewrap(&bob.state, &group, bob.user_id()).await;
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert_eq!(state["key"]["key_id"], 1, "a member's device never rotates: {state}");
+    // Alice's admin device processes bob's commit and rotates.
+    alice.poll().await;
+    alice.process_commits_for(&general).await;
+    let v = keys::test_ingest_key_version(&alice.state, &group).await.unwrap().unwrap();
+    assert_eq!(v, 2, "exactly one rotation, the admin's");
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert_eq!(state["key"]["key_id"], 2, "{state}");
+    relay.call("/__test/message", json!({ "channel": ids.news, "content": "after carol left", "live": true }));
+    assert!(alice.fetch_channel_messages(&general).await.iter().any(|m| m["content"] == "after carol left"));
+    bob.poll().await;
+    assert!(bob.fetch_channel_messages(&general).await.iter().any(|m| m["content"] == "after carol left"));
+}
+
+/// A member joins through a Discord claim while no admin is online: another member's device adds
+/// wraps at the new epoch, and the joiner reads the history. A member who first adds wraps
+/// nobody can open spoils nothing, and nobody rotates for it.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_later_joiner_reads_history_with_no_admin_online_despite_a_garbage_wrap() {
+    use pollis_core::commands::discord_move::keys;
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let (alice, group, general, members) = moved_group(&relay, &ids, "offline", &["bob", "mallory"]).await;
+    capture_posts(&relay);
+    let token = invite_token(&alice, &group).await;
+    let (bob, mallory) = (&members[0], &members[1]);
+    let _ = bob.fetch_channel_messages(&general).await;
+    let _ = mallory.fetch_channel_messages(&general).await;
+    // From here on Alice, the only admin, is offline.
+
+    let mut dave = TestClient::new().await;
+    dave.sign_up("offline-dave@test.local").await;
+    let start = discord_claim::discord_claim_begin(&dave.state, group.clone(), None, Some(token), DiscordClaimReturn::App)
+        .await
+        .unwrap();
+    let back = relay.call("/__test/claim", json!({ "url": start.url, "user": ids.member }));
+    let q = query(back["location"].as_str().unwrap());
+    let claim = discord_claim::discord_claim_complete(&dave.state, q.get("attestation").cloned(), None).await.unwrap();
+    assert!(claim.joined && !claim.admin);
+    dave.poll().await;
+    let at = keys::test_position(&dave.state, &group).await.unwrap().expect("dave is in the group");
+    // Mallory adds wraps nobody can open at dave's epoch, before anyone else.
+    keys::test_post_garbage_wraps(&mallory.state, &group, mallory.user_id(), at).await.unwrap();
+    // Bob, a member, processes dave's join and adds good wraps beside them.
+    bob.poll().await;
+    bob.process_commits_for(&general).await;
+    let rows = dave.fetch_channel_messages(&general).await;
+    assert_eq!(imported(&rows).len(), 3, "the joiner reads the history with no admin online");
+    assert_eq!(keys::test_ingest_key_version(&dave.state, &group).await.unwrap(), Some(1), "nobody rotated for the garbage");
 }
 
 /// The device test peer's seam (`discord_move_peer`): a moved group seeded without the relay,
