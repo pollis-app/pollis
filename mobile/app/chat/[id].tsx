@@ -43,7 +43,7 @@ import { outgoingText } from "../../lib/messageText";
 import { EditBar } from "../../components/chat/EditBar";
 import { ReplyBar } from "../../components/chat/ReplyBar";
 import { replySnippet, replyTargets } from "../../lib/replyPreview";
-import { forwardedAuthorName, originLabels, originViaKey } from "../../lib/messageOrigin";
+import { forwardedAuthorName, isMovedIn, originLabels, originViaKey } from "../../lib/messageOrigin";
 import { canClaim, claimedMember } from "../../lib/discordClaim";
 import { MessageActionsSheet } from "../../components/chat/MessageActionsSheet";
 import { ChannelMenuSheet } from "../../components/chat/ChannelMenuSheet";
@@ -1382,13 +1382,19 @@ function TextChat(props: ChatViewProps = {}) {
           forwardedNote={
             actionTarget.origin
               ? [
-                  t(`chat:${originViaKey(actionTarget.origin)}`, {
-                    ...originLabels(actionTarget.origin),
-                    bot:
-                      groupAuthor(actionTarget.sender_id, actionTarget.sender_username, actionTarget.sender_display_name) ??
-                      t("chat:list.unknownAuthor"),
-                    time: timeLabel(actionTarget.created_at),
-                  }),
+                  // Brought in by a group's move (#1180), or forwarded or imported by a Pollis account.
+                  isMovedIn(actionTarget)
+                    ? t("import:move.label.via", {
+                        ...originLabels(actionTarget.origin),
+                        time: timeLabel(actionTarget.created_at),
+                      })
+                    : t(`chat:${originViaKey(actionTarget.origin)}`, {
+                        ...originLabels(actionTarget.origin),
+                        bot:
+                          groupAuthor(actionTarget.sender_id, actionTarget.sender_username, actionTarget.sender_display_name) ??
+                          t("chat:list.unknownAuthor"),
+                        time: timeLabel(actionTarget.created_at),
+                      }),
                   // Claimed (#2465): the row shows the member; say who it was on Discord.
                   ...(claimedMember(actionTarget.origin, discordClaims, groupMembers)
                     ? [

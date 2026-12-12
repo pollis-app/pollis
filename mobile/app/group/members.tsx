@@ -28,6 +28,7 @@ import { useGroupAliases, useResetGroupAlias } from "../../hooks/queries/useGrou
 import { activeLocale } from "../../i18n";
 import { parseServerTimestamp } from "../../lib/newMember";
 import { appStore } from "../../stores/appStore";
+import { ImportedAuthorsSection } from "../../components/move/ImportedAuthorsSection";
 import { observer } from "mobx-react-lite";
 import { haptic } from "../../lib/haptics";
 import { useThemeRerender } from "../../components/theme";
@@ -82,6 +83,20 @@ function Members() {
     [members, currentUser?.id],
   );
   const iAmAdmin = myRole === "admin" || myRole === "owner";
+
+  // The people an admin can give a Discord author's messages to: members, never a bot.
+  const assignable = useMemo(
+    () =>
+      sortedMembers
+        .filter((m) => !isBotUser(m))
+        .map((m) => ({
+          userId: m.user_id,
+          name:
+            aliases.get(m.user_id)?.display_name ||
+            personName({ username: m.username, preferred_name: m.display_name }, m.user_id.slice(0, 8)).name,
+        })),
+    [sortedMembers, aliases],
+  );
 
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
 
@@ -280,6 +295,14 @@ function Members() {
               );
             })}
           </Group>
+        ) : null}
+        {/* Discord authors no member holds yet, and an admin's assign action (#1180). */}
+        {id ? (
+          <ImportedAuthorsSection
+            groupId={id}
+            isAdmin={iAmAdmin}
+            members={assignable}
+          />
         ) : null}
         {invites.length > 0 ? (
           <View testID="section-invited">

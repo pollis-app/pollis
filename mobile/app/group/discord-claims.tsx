@@ -109,6 +109,11 @@ function DiscordClaimsScreen() {
         {begin.isError ? (
           <ErrorText testID="text-discord-claim-error">{errorText(begin.error, t("discordClaim.failed"))}</ErrorText>
         ) : null}
+        {begin.data?.kind === "claimed" ? (
+          <View testID="text-discord-claim-done">
+            <Hint>{t("import:move.claim.claimed")}</Hint>
+          </View>
+        ) : null}
         <Button
           full
           variant="primary"
@@ -117,7 +122,7 @@ function DiscordClaimsScreen() {
           disabled={!channelId || begin.isPending}
           onPress={() => {
             if (channelId && !begin.isPending) {
-              begin.mutate(channelId);
+              begin.mutate({ conversationId: channelId });
             }
           }}
         >

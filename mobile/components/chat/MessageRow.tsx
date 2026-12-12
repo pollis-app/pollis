@@ -40,7 +40,7 @@ import type { UnsentReason } from "../../hooks/queries/pendingMessages";
 import type { Reaction } from "../../hooks/queries/useReactions";
 import type { MessageReceipts } from "../../hooks/queries/useReceipts";
 import type { MessageAttachment, MessageLinkPreview as LinkPreview } from "../../types";
-import { originLabels, type MessageOrigin } from "../../lib/messageOrigin";
+import { originBadgeKeys, originLabels, type MessageOrigin } from "../../lib/messageOrigin";
 
 // Avatar column (40) + gap (12), so continued bodies line up.
 const AVATAR = 40;
@@ -102,6 +102,7 @@ export function MessageRow({
   botGroup,
   origin = null,
   claimant = null,
+  notOnPollis = false,
   testID,
   messageId,
   entering,
@@ -110,6 +111,8 @@ export function MessageRow({
   // The sender's picture; `senderAvatarKey` undefined = the roster does not say.
   senderId?: string;
   senderAvatarKey?: string | null;
+  // An imported author no current member holds (#1180): "not on Pollis" beside "from Discord".
+  notOnPollis?: boolean;
   // The sender's alias picture in this group (#2003); their main one when absent.
   senderAliasKey?: string | null;
   amber?: boolean;
@@ -291,7 +294,8 @@ export function MessageRow({
 
   const spokenName = [
     name,
-    origin ? `(${t("forwarded.badge", originLabels(origin))})` : null,
+    origin ? `(${t(originBadgeKeys(origin).label, originLabels(origin))})` : null,
+    origin && notOnPollis ? `(${t("import:move.label.notOnPollis")})` : null,
     origin && claimant
       ? `(${t("discordClaim.claimedAs", { ...originLabels(origin), name: origin.author_name })})`
       : null,
@@ -443,7 +447,10 @@ export function MessageRow({
                   {name}
                 </Text>
                 {origin ? (
-                  <Tag testID="message-source-badge" tone="neutral" label={t("forwarded.badge", originLabels(origin))} />
+                  <Tag testID="message-source-badge" tone="neutral" label={t(originBadgeKeys(origin).label, originLabels(origin))} />
+                ) : null}
+                {origin && notOnPollis ? (
+                  <Tag testID="message-not-on-pollis" tone="neutral" label={t("import:move.label.notOnPollis")} />
                 ) : null}
                 {isBot ? <BotBadge testID="message-bot-badge" /> : null}
                 {isNew ? (

@@ -34,5 +34,4 @@ export * from "./useBots";
 export * from "./useBotApps";
 export * from "./useLinkPreviews";
 export * from "./useMessageRetention";
-export * from "./useDiscordBridge";
 export * from "./useDiscordClaims";

@@ -32,7 +32,7 @@ tags:
           id: "row-message-${A1_ID}-avatar-photo"
 
 # The long-press sheet: Alice at her Discord time, forwarded by the peer, her handle.
-- longPressOn: "Alice \\(Discord\\): hello from discord.*"
+- longPressOn: "Alice \\(from Discord\\): hello from discord.*"
 - extendedWaitUntil:
     visible:
       id: "btn-reply"
@@ -43,7 +43,7 @@ tags:
       notVisible:
         id: "btn-reply"
     commands:
-      - longPressOn: "Alice \\(Discord\\): hello from discord.*"
+      - longPressOn: "Alice \\(from Discord\\): hello from discord.*"
       - extendedWaitUntil:
           visible:
             id: "btn-reply"
