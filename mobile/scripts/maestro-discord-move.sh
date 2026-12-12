@@ -6,14 +6,15 @@
 # The peer is `pollis-tui`'s `discord_move_peer` example (a test-harness build that never ships).
 # It signs up, creates a group, seeds a live move from a Discord server with imported messages
 # from Alice, Bob and Carol, invites the device's fresh account by email, pins a Discord-proof
-# invite link, and — once the device has begun a claim — answers it with a dev-only test
-# attestation for Bob (a Discord admin), printed as the relay's app link. It prints:
+# invite link. The dev relay (TEST_SIGNIN only) stands in for Discord's sign-in page for that
+# server: its buttons sign a real attestation, with the dev claim key, for the claiming device's
+# own nonce, as Alice, Bob (a Discord admin) or Carol. It prints:
 #   PEER_ID= PEER_HANDLE= SERVER_NAME= INVITE_TOKEN= ALICE_ID= BOB_ID= CAROL_ID=
-#   ALICE_TEXT= BOB_TEXT= PEER_READY            (after seeding)
-#   CLAIM_LINK=                                 (after the device's claim is begun)
+#   ALICE_TEXT= BOB_TEXT= TEST_SIGNIN_ALICE= TEST_SIGNIN_BOB= TEST_SIGNIN_CAROL= PEER_READY
 # The flows, `.maestro/two-client/discord-move/`:
 #   1-prompt    accept; the Connect Discord prompt; the pinned invite's landing; the sheet, closed
-#   2-claim     the test attestation lands; the prompt goes; Connected accounts lists the group
+#   2-claim     Connect Discord, "Sign in as Bob (admin)" in the sheet; the claim lands, admin;
+#               Connected accounts lists the group
 #   3-labels    "from Discord" / "not on Pollis" on rows; the sheet's "Brought in from Discord"
 #   4-assign    the member list's unclaimed authors; assign Carol to the peer; unassign
 #   5-progress  Bring in history's progress card; the Finish and Remove everything sheets
@@ -81,7 +82,8 @@ PEER_PID=$!
 await_peer PEER_READY 300
 
 VARS=(-e GROUP_NAME="$GROUP_NAME" -e MAESTRO_PEER_HANDLE="$(val PEER_HANDLE)" -e PEER_ID="$(val PEER_ID)")
-for key in SERVER_NAME INVITE_TOKEN ALICE_ID BOB_ID CAROL_ID ALICE_TEXT BOB_TEXT; do
+for key in SERVER_NAME INVITE_TOKEN ALICE_ID BOB_ID CAROL_ID ALICE_TEXT BOB_TEXT \
+  TEST_SIGNIN_ALICE TEST_SIGNIN_BOB TEST_SIGNIN_CAROL; do
   VARS+=(-e "$key=$(val "$key")")
 done
 
@@ -92,9 +94,7 @@ run() {
 
 run "1/5 accept; the prompt, the pinned invite's landing, the sign-in sheet" \
   -e MAESTRO_EMAIL="$PRIMARY_EMAIL" "$FLOWS/1-prompt.yaml"
-await_peer CLAIM_LINK= 120
-VARS+=(-e CLAIM_LINK="$(val CLAIM_LINK)")
-run "2/5 the claim lands" "$FLOWS/2-claim.yaml"
+run "2/5 Connect Discord through the test sign-in; the claim lands" "$FLOWS/2-claim.yaml"
 run "3/5 labels" "$FLOWS/3-labels.yaml"
 run "4/5 the member list and assign" "$FLOWS/4-assign.yaml"
 run "5/5 the progress card" "$FLOWS/5-progress.yaml"

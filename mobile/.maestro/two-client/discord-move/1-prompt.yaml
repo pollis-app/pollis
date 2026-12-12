@@ -9,7 +9,7 @@ tags:
 # the group has moved, nobody has claimed for this account, so the Connect Discord prompt sits
 # above the channels; the pinned invite's landing page offers Connect Discord (and Ask an admin)
 # instead of Join. Connect Discord opens Discord's sign-in in the system sheet, which is closed
-# here; part 2 answers the claim with the peer's test attestation.
+# here (backing out leaves the prompt); part 2 signs through the dev relay's test sign-in page.
 
 - runFlow: ../../subflows/sign-in.yaml
 - tapOn:

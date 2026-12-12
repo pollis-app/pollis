@@ -22,7 +22,7 @@ tags:
     timeout: 60000
 - assertNotVisible: "Bob \\(from Discord\\).*: ${BOB_TEXT}.*"
 - assertNotVisible: ".*\\(not on Pollis\\).*: ${BOB_TEXT}.*"
-- takeScreenshot: discord-move-15-labels
+- takeScreenshot: discord-move-16-labels
 
 # The tags themselves are decorative to screen readers; iOS leaves them out of Maestro's view.
 - runFlow:
@@ -53,7 +53,7 @@ tags:
           timeout: 4000
 - assertVisible: ".*Brought in from Discord · .*"
 - assertNotVisible: ".*Forwarded from Discord by.*"
-- takeScreenshot: discord-move-16-sheet
+- takeScreenshot: discord-move-17-sheet
 - tapOn:
     id: "btn-action-cancel"
 - extendedWaitUntil:

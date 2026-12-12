@@ -35,7 +35,7 @@ tags:
 - assertVisible:
     id: "stat-move-people"
 - assertVisible: ".*People moved, 1 of 3.*"
-- takeScreenshot: discord-move-20-progress
+- takeScreenshot: discord-move-21-progress
 
 # Finish move: the lock switch starts on.
 - scrollUntilVisible:
@@ -51,7 +51,7 @@ tags:
 - assertVisible:
     id: "toggle-move-lock"
     checked: true
-- takeScreenshot: discord-move-21-finish-sheet
+- takeScreenshot: discord-move-22-finish-sheet
 - tapOn:
     id: "btn-sheet-close"
 - extendedWaitUntil:
@@ -72,7 +72,7 @@ tags:
     timeout: 5000
 - assertVisible:
     id: "btn-move-undo-confirm"
-- takeScreenshot: discord-move-22-undo-sheet
+- takeScreenshot: discord-move-23-undo-sheet
 - tapOn:
     id: "btn-sheet-close"
 - extendedWaitUntil:

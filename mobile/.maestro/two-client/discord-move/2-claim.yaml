@@ -2,24 +2,42 @@ appId: ${MAESTRO_APP_ID}
 tags:
   - two-client
 ---
-# MOVING A GROUP FROM DISCORD (#1180), part 2. The claim begun in part 1 is answered with the
-# peer's dev-only test attestation for Bob, a Discord admin, delivered as the relay's app link
-# (${CLAIM_LINK}). The claim lands: the prompt goes, the account is now an admin of
-# ${GROUP_NAME} (as on Discord), and Account → Connected accounts lists the group as claimed.
+# MOVING A GROUP FROM DISCORD (#1180), part 2. Connect Discord again; this time the sign-in sheet
+# is signed through: the dev relay (TEST_SIGNIN only) serves a stand-in for Discord's page for the
+# peer's seeded server, and "${TEST_SIGNIN_BOB}" signs a real attestation for this device's own
+# claim as Bob, a Discord admin, then sends the sheet back to pollis://discord-claim exactly as
+# the real flow does. The claim lands in place: the prompt says so and that this account is now an
+# admin (as on Discord); Account → Connected accounts lists the group as claimed.
 
-- openLink: "${CLAIM_LINK}"
-# The link's own screen reports the claim, then goes back to the group.
+- tapOn:
+    id: "btn-move-prompt-connect"
+# iOS asks before a sign-in sheet opens.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "Continue"
+          timeout: 20000
+      - tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "${TEST_SIGNIN_BOB}"
+    timeout: 60000
+- takeScreenshot: discord-move-13-test-signin
+- tapOn: "${TEST_SIGNIN_BOB}"
+
+# Back in the app. Android also delivers the link to its route, which steps aside on its own.
 - extendedWaitUntil:
     visible:
-      id: "discord-claim-done"
+      id: "move-prompt-done"
     timeout: 60000
-- takeScreenshot: discord-move-13-claimed
+- assertVisible: "Your Discord messages now show as yours."
+- assertVisible: "You're an admin here too, as you are on Discord."
+- takeScreenshot: discord-move-14-claimed
 - tapOn:
-    id: "btn-discord-claim-done"
-- extendedWaitUntil:
-    notVisible:
-      id: "move-prompt"
-    timeout: 60000
+    id: "btn-move-prompt-close"
+- assertNotVisible:
+    id: "move-prompt"
 
 # Connected accounts: the group, claimed.
 - tapOn:
@@ -35,7 +53,7 @@ tags:
       id: "row-connected-.*"
     timeout: 30000
 - assertVisible: ".*Your messages show as yours.*"
-- takeScreenshot: discord-move-14-connected-accounts
+- takeScreenshot: discord-move-15-connected-accounts
 - tapOn:
     id: "btn-back"
 - tapOn:
