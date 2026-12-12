@@ -163,6 +163,10 @@ pub struct CatchUpResponse {
     /// that knows the field, even for an empty list; `None` from an older DS.
     #[serde(default)]
     pub advanced: Option<u32>,
+    /// For a group with imported records (#1180): where they stand, so a member's device
+    /// fetches what it has not read. `None` for a group with none, and from an older DS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ingest: Option<crate::ingest::IngestHead>,
 }
 
 /// A position in the commit log: the next epoch a commit in `generation` would

@@ -90,8 +90,6 @@ pub const VIEW_CHANNEL: u64 = 1 << 10;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
-    /// A DiscordChatExporter JSON export, optionally with a guild snapshot.
-    DiscordChatExporter,
     /// A Slack workspace export (ZIP or folder), optionally with a workspace snapshot.
     SlackExport,
     /// Discord's REST responses for a server's structure, passed along by the

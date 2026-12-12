@@ -1,12 +1,5 @@
-//! Discord as an import source.
-//!
-//! Read from a DiscordChatExporter (DCE) JSON export, made by the guild's
-//! owner with a bot token (a user token is a self-bot, against Discord's
-//! terms). Run DCE with `--media` so attachments, avatars and emoji are
-//! downloaded beside the JSON: Discord's CDN links are signed and expire,
-//! so an export without media keeps only dead URLs.
+//! Discord as a source (#1180): a server's structure from Discord's REST responses, which
+//! the Discord relay passes along for a move's review. History moves through the relay into
+//! the group's ingest records, never through a file.
 
-pub mod dce;
 pub mod snapshot;
-
-pub use dce::read_export_dir;

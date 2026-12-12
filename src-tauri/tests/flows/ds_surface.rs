@@ -285,6 +285,7 @@ async fn redeeming_an_unknown_invite_link_is_refused_by_the_handler_not_the_rout
         user_id: Some(bob.user_id().to_string()),
         attempt_id: "01JXXXXXXXXXXXXXXXXXXXXXXX".into(),
         now: "2026-01-01T00:00:00Z".into(),
+        discord_proof: None,
     };
     let status = signed_post_status(
         &bob,

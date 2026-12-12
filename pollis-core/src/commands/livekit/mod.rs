@@ -159,6 +159,11 @@ pub(super) fn dispatch_data(
                 is_leave,
             });
         }
+        Some("discord_move_status") => {
+            if let Some(group_id) = data.get("group_id").and_then(|v| v.as_str()) {
+                let _ = channel.send(RealtimeEvent::DiscordMoveStatus { group_id: group_id.to_owned() });
+            }
+        }
         Some("join_requests_changed") => {
             if let Some(group_id) = data.get("group_id").and_then(|v| v.as_str()) {
                 let _ = channel.send(RealtimeEvent::JoinRequestsChanged {

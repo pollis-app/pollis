@@ -25,3 +25,9 @@ sha2 = "0.10"
 # Channel slugs (#2523): transliterates non-ASCII letters (é → e, 中 → zhong) so
 # the DS, the clients and the Discord importer derive one slug from one name.
 deunicode = "1"
+# Discord claim attestations (#2465, #1180): verified identically by the apps and the DS.
+ed25519-dalek = { version = "2.1" }
+
+[features]
+# The claim test key (`discord_claim::test_key`): tests and the flows harness only.
+test-claim-key = []

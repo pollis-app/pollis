@@ -269,6 +269,10 @@ pub fn bot_may_call(path: &str) -> Option<BotCall> {
         // Never a mint: a bot creates no group and pins nothing, and its files
         // are shared objects, which need no file key ([`bot_may_write_keystate`]).
         "/v1/pins/keystate" | "/v1/file-keys/keystate" => Write,
+        // #1180: a moved group's ingest key ring, which a member (a bot too) re-wraps, and
+        // rotates when it commits a removal; and the group's imported records.
+        "/v1/ingest/keystate" => Write,
+        "/v1/read/ingest-keystate" | "/v1/read/ingest" | "/v1/read/discord-move" => Read,
         // #2462: files on the messages it forwards, through a member's upload path:
         // a shared object, stored once across every account (#2109). The format
         // switch, the claim, the PUT ([`bot_may_presign`]: a shared object's PUT
@@ -301,7 +305,7 @@ pub fn bot_may_call(path: &str) -> Option<BotCall> {
     })
 }
 
-/// A bot may re-wrap (or rotate) a group's pin and file keys, never mint one.
+/// A bot may re-wrap (or rotate) a group's pin, file and ingest keys, never mint one.
 /// `true` for every other path. A body that does not parse is let through: the
 /// endpoint refuses it with the same parse.
 pub fn bot_may_write_keystate(path: &str, body: &[u8]) -> bool {
@@ -311,6 +315,9 @@ pub fn bot_may_write_keystate(path: &str, body: &[u8]) -> bool {
             .unwrap_or(true),
         "/v1/file-keys/keystate" => serde_json::from_slice::<pollis_api::file_keys::UpsertFileKeystateBody>(body)
             .map(|b| b.op != pollis_api::file_keys::FileKeystateOp::Mint)
+            .unwrap_or(true),
+        "/v1/ingest/keystate" => serde_json::from_slice::<pollis_api::ingest::UpsertIngestKeystateBody>(body)
+            .map(|b| b.op != pollis_api::ingest::IngestKeystateOp::Mint)
             .unwrap_or(true),
         _ => true,
     }

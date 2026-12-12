@@ -15,7 +15,7 @@ const DISCORD_ID: &str = "80351110224678912";
 
 /// Begin a claim and finish it as the relay would, signing for `discord_id`.
 async fn claim(client: &TestClient, group_id: &str, channel_id: &str, discord_id: &str) -> pollis_core::error::Result<DiscordClaim> {
-    let start = discord_claim_begin(&client.state, group_id.into(), channel_id.into(), DiscordClaimReturn::App)
+    let start = discord_claim_begin(&client.state, group_id.into(), Some(channel_id.into()), None, DiscordClaimReturn::App)
         .await
         .expect("begin");
     assert!(start.url.contains(&format!("/claim/start?n={}&ret=app", start.nonce)), "{}", start.url);
@@ -66,7 +66,7 @@ async fn a_claim_reaches_the_group_and_the_earliest_unrevoked_one_wins() {
     }
 
     // A replayed attestation (bound to bob's nonce) cannot be completed by alice.
-    let start = discord_claim_begin(&bob.state, group_id.clone(), channel_id.clone(), DiscordClaimReturn::App)
+    let start = discord_claim_begin(&bob.state, group_id.clone(), Some(channel_id.clone()), None, DiscordClaimReturn::App)
         .await
         .unwrap();
     let stolen = discord_claim::test_key::attest(DISCORD_ID, &start.nonce, chrono::Utc::now().timestamp_millis());

@@ -153,14 +153,6 @@
         "claims"
       ]
     },
-    "docs/bots/discord-bridge": {
-      "kind": "doc",
-      "about": "Bots: the Discord bridge (forwarding a Discord server into a group; setup, who sees what, backfill speed and visibility, what is not forwarded yet); opened from the desktop and mobile setup page's 'How Discord forwarding works'",
-      "source": "docs/bots/discord-bridge.md",
-      "checked_by": [
-        "claims"
-      ]
-    },
     "docs/bots/self-hosting": {
       "kind": "doc",
       "about": "Bots self-hosting: install, pair and run pollis-bot (source for website/bots.html#run)",
@@ -654,12 +646,6 @@
       "kind": "readme",
       "about": "The alerts App README: what it posts and what it asks for",
       "source": "apps/alerts/README.md",
-      "checked_by": []
-    },
-    "readme/apps-discord-bridge": {
-      "kind": "readme",
-      "about": "The discord-bridge App README: how it forwards a Discord server into a group, what it forwards, its limits and commands",
-      "source": "apps/discord-bridge/README.md",
       "checked_by": []
     },
     "readme/apps-neat": {

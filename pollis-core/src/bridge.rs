@@ -1154,42 +1154,64 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let group_id: String = arg(&args, "groupId")?;
             ok(crate::commands::bots::list_group_apps(&state()?, group_id).await?)
         }
-        // #1180: Discord forwarding setup.
-        "discord_bridge_available" => ok(crate::commands::discord_bridge::discord_bridge_available(&state()?).await),
-        "discord_bridge_status" => {
+        // #1180: moving a group from Discord (docs/discord-move.md).
+        "move_sources" => ok(crate::commands::discord_move::move_sources(&state()?).await),
+        "discord_move_begin" => {
             let group_id: String = arg(&args, "groupId")?;
-            ok(crate::commands::discord_bridge::discord_bridge_status(&state()?, group_id).await?)
+            ok(crate::commands::discord_move::discord_move_begin(&state()?, group_id).await?)
         }
-        "discord_bridge_begin" => {
+        "discord_move_complete" => {
             let group_id: String = arg(&args, "groupId")?;
-            let channel_id: String = arg(&args, "channelId")?;
-            ok(crate::commands::discord_bridge::discord_bridge_begin(&state()?, group_id, channel_id).await?)
+            let params: std::collections::HashMap<String, String> = arg(&args, "params")?;
+            ok(crate::commands::discord_move::discord_move_complete(&state()?, group_id, params).await?)
         }
-        "discord_bridge_preview" => {
+        "discord_move_preview" => {
             let group_id: String = arg(&args, "groupId")?;
-            ok(crate::commands::discord_bridge::discord_bridge_preview(&state()?, group_id).await?)
+            ok(crate::commands::discord_move::discord_move_preview(&state()?, group_id).await?)
         }
-        "discord_bridge_apply" => {
+        "discord_move_configure" => {
             let group_id: String = arg(&args, "groupId")?;
-            let input: crate::commands::discord_bridge::DiscordBridgeApplyInput = arg(&args, "input")?;
-            ok(crate::commands::discord_bridge::discord_bridge_apply(&state()?, group_id, input).await?)
+            let mapping: Vec<crate::commands::discord_move::MappingEntry> = arg(&args, "mapping")?;
+            ok(crate::commands::discord_move::discord_move_configure(&state()?, group_id, mapping).await?)
         }
-        "discord_bridge_unlink" => {
+        "discord_move_status" => {
             let group_id: String = arg(&args, "groupId")?;
-            ok(crate::commands::discord_bridge::discord_bridge_unlink(&state()?, group_id).await?)
+            ok(crate::commands::discord_move::discord_move_status(&state()?, group_id).await?)
         }
-        "discord_bridge_reset" => {
+        "discord_move_remind" => {
             let group_id: String = arg(&args, "groupId")?;
-            ok(crate::commands::discord_bridge::discord_bridge_reset(&state()?, group_id).await?)
+            ok(crate::commands::discord_move::discord_move_remind(&state()?, group_id).await?)
+        }
+        "discord_move_undo" => {
+            let group_id: String = arg(&args, "groupId")?;
+            ok(crate::commands::discord_move::discord_move_undo(&state()?, group_id).await?)
+        }
+        "discord_move_finish" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let lock_channels: bool = arg(&args, "lockChannels")?;
+            ok(crate::commands::discord_move::discord_move_finish(&state()?, group_id, lock_channels).await?)
+        }
+        "imported_authors" => {
+            let group_id: String = arg(&args, "groupId")?;
+            ok(crate::commands::discord_move::authors::imported_authors(&state()?, group_id).await?)
+        }
+        "assign_imported_author" => {
+            let group_id: String = arg(&args, "groupId")?;
+            let source: String = arg(&args, "source")?;
+            let external_id: String = arg(&args, "externalId")?;
+            let user_id: Option<String> = arg_opt(&args, "userId")?;
+            ok(crate::commands::discord_move::authors::assign_imported_author(&state()?, group_id, source, external_id, user_id).await?)
         }
         // #2465: claiming forwarded Discord messages. Mobile returns through `pollis://discord-claim`.
         "discord_claim_begin" => {
             let group_id: String = arg(&args, "groupId")?;
-            let conversation_id: String = arg(&args, "conversationId")?;
+            let conversation_id: Option<String> = arg_opt(&args, "conversationId")?;
+            let invite_token: Option<String> = arg_opt(&args, "inviteToken")?;
             ok(crate::commands::discord_claim::discord_claim_begin(
                 &state()?,
                 group_id,
                 conversation_id,
+                invite_token,
                 crate::commands::discord_claim::DiscordClaimReturn::App,
             )
             .await?)
@@ -2086,13 +2108,17 @@ mod tests {
             "approve_bot_app",
             "list_group_apps",
             // #1180
-            "discord_bridge_available",
-            "discord_bridge_status",
-            "discord_bridge_begin",
-            "discord_bridge_preview",
-            "discord_bridge_apply",
-            "discord_bridge_unlink",
-            "discord_bridge_reset",
+            "move_sources",
+            "discord_move_begin",
+            "discord_move_complete",
+            "discord_move_preview",
+            "discord_move_configure",
+            "discord_move_status",
+            "discord_move_remind",
+            "discord_move_undo",
+            "discord_move_finish",
+            "imported_authors",
+            "assign_imported_author",
             // #2465
             "discord_claim_begin",
             "discord_claim_complete",

@@ -9,10 +9,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { ATTESTATION_DOMAIN, attest, returnTarget } from "../worker/claim.ts";
+import { ATTESTATION_DOMAIN, attest, recordSigMessage, returnTarget } from "../worker/claim.ts";
+import { base64url } from "../worker/crypto.ts";
 import { CLAIMS_PER_MINUTE } from "../worker/discord-api.ts";
 import type { Env } from "../worker/env.ts";
-import { CLAIM_KEY_PAIR, CLAIM_KID, CLIENT_ID, makeRelay, ORIGIN, U_PLAIN } from "./harness.ts";
+import { CLAIM_KEY_PAIR, CLAIM_KID, CLIENT_ID, G1, G2, linkMove, makeRelay, ORIGIN, U_MOD, U_OWNER, U_OWNER2, U_PLAIN } from "./harness.ts";
 
 const N = "A".repeat(43);
 const VECTOR =
@@ -73,9 +74,9 @@ test("callback: signs the Discord user id with the nonce and sends it back; stor
   const token = loc.searchParams.get("attestation") as string;
   const payload = await verify(token, CLAIM_KEY_PAIR.publicKey);
   assert.deepEqual(payload, { v: 1, kid: CLAIM_KID, discord_user_id: U_PLAIN, n: N, iat: relay.clock.t });
-  // No Installation or Guild object was touched, and the DiscordApi object keeps only its
+  // No Move or Guild object was touched, and the DiscordApi object keeps only its
   // per-minute counter.
-  assert.equal(relay.installations.instances.size, 0);
+  assert.equal(relay.moves.instances.size, 0);
   assert.equal(relay.guilds.instances.size, 0);
   const kept = [...relay.api.storage("singleton").data.keys()];
   assert.deepEqual(kept, ["claims"]);
@@ -122,4 +123,39 @@ test("cross-check vector for pollis-core", async () => {
     CLOCK: () => 1_800_000_000_000,
   } as unknown as Env;
   assert.equal(await attest(env, "1001", N), VECTOR);
+});
+
+test("a claim for a moving server proves membership, and says who manages it (#1180)", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  const start = await relay.call("GET", `/claim/start?n=${N}&ret=app&g=${G1}`);
+  const state = new URL(start.headers.get("location") as string).searchParams.get("state") as string;
+  assert.equal(state, `claim.${N}.app.${G1}`);
+  const claimAs = async (user: string, st = state) => {
+    const code = relay.mock.identify(user);
+    const r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state: st })}`);
+    const token = new URL(r.headers.get("location") as string).searchParams.get("attestation") as string;
+    return verify(token, CLAIM_KEY_PAIR.publicKey);
+  };
+  assert.deepEqual((await claimAs(U_PLAIN))?.guild, { id: G1, manage: false });
+  assert.deepEqual((await claimAs(U_MOD))?.guild, { id: G1, manage: true });
+  assert.equal((await claimAs(U_OWNER2))?.guild, undefined, "not a member: no proof");
+  // A server that is not moving proves nothing.
+  assert.equal((await claimAs(U_PLAIN, `claim.${N}.app.${G2}`))?.guild, undefined);
+});
+
+/** Pinned in `pollis-api`'s `discord_claim::tests`: the apps verify exactly what the relay signs. */
+export const RECORD_SIG_VECTOR = "bfPVmWHAi7_U7pksVy5vOJtqTBVTGYrN9j6iXQr23goVrKl6e7ZWtOy-SiB_XUMViJZCpNcwSG4uP0dSdfTFBg";
+
+test("a record signature: the vector the apps verify", async () => {
+  const pkcs8 = new Uint8Array([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20, ...new Uint8Array(32).fill(7)]);
+  const key = await crypto.subtle.importKey("pkcs8", pkcs8, { name: "Ed25519" }, false, ["sign"]);
+  const f = { group_id: "g1", record_id: "r1", conversation_id: "c1", kind: "message", target_id: null, quiet: true, sent_at_ms: 1700000000000 };
+  const msg = await recordSigMessage(f, 2, 3, new TextEncoder().encode("abc"));
+  assert.equal(
+    new TextDecoder().decode(msg),
+    ["pollis-ingest-record-sig-v1", "g1", "r1", "c1", "message", "", "1", "1700000000000", "2", "3", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"].join(String.fromCharCode(0)),
+  );
+  const sig = base64url(new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, key, msg)));
+  assert.equal(sig, RECORD_SIG_VECTOR);
 });

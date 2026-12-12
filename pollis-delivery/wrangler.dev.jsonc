@@ -88,6 +88,9 @@
     // #2112: new uploads are shared objects (v2, deduplicated). Every client the
     // policy minimum admits reads v2 references (#2109).
     "POLLIS_DS_SHARED_ATTACHMENTS": "on",
+    // #1180: the dev DS accepts the dev Discord claim keys (and the test sign-in's). Prod
+    // never sets it: unset means prod keys only (tests/discord_move.rs pins both).
+    "POLLIS_DS_DISCORD_CLAIMS": "dev",
     // request-otp is OFF on dev (ratelimit.rs `RateLimitConfig::from_env`, `off`
     // = never limits): the mobile e2e suites run iPhone, iPad and Android in
     // parallel from ONE machine and every flow signs up a fresh account, and dev
@@ -137,6 +140,7 @@
     { "binding": "R2_BUCKET", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DS_DEV_R2_BUCKET" },
     { "binding": "POLLIS_DS_METRICS_TOKEN", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DS_DEV_POLLIS_DS_METRICS_TOKEN" },
     { "binding": "EXPO_TOKEN", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DS_DEV_EXPO_TOKEN" },
+    { "binding": "POLLIS_DS_DISCORD_MOVE_KEY", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DS_DEV_POLLIS_DS_DISCORD_MOVE_KEY" },
     { "binding": "DEV_OTP", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DS_DEV_DEV_OTP" },
     // Read by the Worker for the dev gate, never forwarded to the container
     // (not in SECRET_KEYS). May hold "old,new" during a rotation.

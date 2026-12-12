@@ -1,8 +1,8 @@
 // Discord Gateway protocol as pure functions: (state, input) -> (state, actions). No socket, no
 // timers, no storage here, so every transition is unit-testable.
 //
-// Only edits, deletes and "the bot was removed from a server" leave this module. MESSAGE_CREATE
-// and everything else is ignored: new messages come through REST pulls.
+// Only new messages, edits, deletes and "the bot was removed from a server" leave this module
+// (#1180: a moving group's live forwarding). Everything else is ignored.
 
 import { attachmentMeta, type EditAttachment, isoToMs } from "./discord.ts";
 
@@ -50,6 +50,7 @@ export function initialState(): GatewayState {
 }
 
 export type RelayGatewayEvent =
+  | { kind: "create"; guild_id: string; channel_id: string; id: string; message: Record<string, unknown> }
   | {
       kind: "edit";
       guild_id: string;
@@ -219,6 +220,15 @@ function dispatch(state: GatewayState, t: string | null, d: unknown, actions: Ga
     case "RESUMED":
       state.phase = "ready";
       break;
+    case "MESSAGE_CREATE": {
+      const guild = str(data.guild_id);
+      const channel = str(data.channel_id);
+      const id = str(data.id);
+      if (guild && channel && id) {
+        actions.push({ type: "dispatch", event: { kind: "create", guild_id: guild, channel_id: channel, id, message: data } });
+      }
+      break;
+    }
     case "MESSAGE_UPDATE": {
       const guild = str(data.guild_id);
       const channel = str(data.channel_id);

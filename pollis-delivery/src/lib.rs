@@ -38,6 +38,7 @@ pub mod error;
 pub mod error_log;
 pub mod groups;
 pub mod history_transfer;
+pub mod ingest;
 pub mod links;
 pub mod livekit;
 pub mod headers;
@@ -143,6 +144,9 @@ pub struct AppState {
     pub deployment: Arc<pollis_api::deployment::Deployment>,
     /// The key `GET /v1/deployment/identity` proves (#2400); `None` serves 404 there.
     pub server_identity: Option<Arc<deployment::ServerIdentity>>,
+    /// Moving groups from Discord (#1180): the ticket key shared with the relay, and which
+    /// claim keys count.
+    pub discord_move: ingest::MoveConfig,
 }
 
 impl AppState {
@@ -184,6 +188,7 @@ impl AppState {
             shared_attachments: Arc::default(),
             deployment: Arc::new(pollis_api::deployment::Deployment::bare()),
             server_identity: None,
+            discord_move: ingest::MoveConfig { ticket_key: None, prod_claims: true },
         }
     }
 
@@ -225,6 +230,11 @@ impl AppState {
 
     /// Prove `identity` on `GET /v1/deployment/identity` (#2400). The document names its key
     /// when built with [`deployment::from_env`]; tests set both.
+    pub fn with_discord_move(mut self, config: ingest::MoveConfig) -> Self {
+        self.discord_move = config;
+        self
+    }
+
     pub fn with_server_identity(mut self, identity: Option<Arc<deployment::ServerIdentity>>) -> Self {
         self.server_identity = identity;
         self
@@ -345,6 +355,7 @@ pub fn build_app_state(db: Arc<Db>, log_db: Arc<Db>) -> AppState {
         .with_metrics_token(metrics_token)
         .with_ops_log(ops_log)
         .with_shared_attachments(shared_attachments_from_env())
+        .with_discord_move(ingest::MoveConfig::from_env())
 }
 
 /// Startup check for the LiveKit pseudonym keys (#2311): says which keying is in force,
@@ -490,6 +501,22 @@ pub fn build_router_with_state(state: AppState) -> Router {
         // The attachment key ring (#1382).
         .route(<file_keys::UpsertFileKeystateBody as DsRequest>::PATH, post(file_keys::upsert_keystate))
         .route(<file_keys::FileKeystateBody as DsRequest>::PATH, post(file_keys::read_keystate))
+        .route(<ingest::UpsertIngestKeystateBody as DsRequest>::PATH, post(ingest::upsert_keystate))
+        .route(<ingest::IngestKeystateBody as DsRequest>::PATH, post(ingest::read_keystate))
+        .route(<ingest::MoveTicketBody as DsRequest>::PATH, post(ingest::ticket))
+        .route(<ingest::MoveStatusBody as DsRequest>::PATH, post(ingest::status))
+        .route(<ingest::MoveUndoBody as DsRequest>::PATH, post(ingest::undo))
+        .route(<ingest::MoveInviteBody as DsRequest>::PATH, post(ingest::set_invite))
+        .route(<ingest::IngestFetchBody as DsRequest>::PATH, post(ingest::fetch))
+        .route(<ingest::DiscordClaimRoleBody as DsRequest>::PATH, post(ingest::claim_role))
+        .route(<ingest::RelayRegisterWriterBody as DsRequest>::PATH, post(ingest::relay_register))
+        .route(<ingest::RelayBindServerBody as DsRequest>::PATH, post(ingest::relay_bind))
+        .route(<ingest::RelayIngestKeyBody as DsRequest>::PATH, post(ingest::relay_key))
+        .route(<ingest::RelayPostRecordsBody as DsRequest>::PATH, post(ingest::relay_records))
+        .route(<ingest::RelayProgressBody as DsRequest>::PATH, post(ingest::relay_progress))
+        .route(<ingest::RelayAttachmentClaimBody as DsRequest>::PATH, post(ingest::relay_attachment_claim))
+        .route(<ingest::RelayAttachmentRegisterBody as DsRequest>::PATH, post(ingest::relay_attachment_register))
+        .route(<ingest::RelayFinishBody as DsRequest>::PATH, post(ingest::relay_finish))
         // The Vault (#107).
         .route(<vault::SaveVaultMessageBody as DsRequest>::PATH, post(vault::save_vault_message))
         .route(<vault::DeleteVaultMessageBody as DsRequest>::PATH, post(vault::delete_vault_message))

@@ -138,6 +138,9 @@ pub struct RedeemedInvite {
 pub struct InvitePreview {
     /// `None` when the group has no row any more, or the DS predates the preview.
     pub group_name: Option<String>,
+    /// A Discord-gated link (#1180): it admits only through Connect Discord.
+    #[serde(default)]
+    pub discord: Option<pollis_api::ingest::DiscordInviteWire>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

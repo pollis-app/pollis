@@ -39,7 +39,8 @@
       "R2_BUCKET",
       "POLLIS_DS_METRICS_TOKEN",
       "EXPO_TOKEN",
-      "APP_REVIEW_LOGIN"
+      "APP_REVIEW_LOGIN",
+      "POLLIS_DS_DISCORD_MOVE_KEY"
     ],
     "dev_only": ["DEV_OTP"]
   },
@@ -82,6 +83,7 @@
       "RL_BOT_WINDOW_SECS",
       "POLLIS_DS_OPS_LOG",
       "POLLIS_DS_SHARED_ATTACHMENTS",
+      "POLLIS_DS_DISCORD_CLAIMS",
       "POLLIS_SERVER_NAME",
       "R2_PUBLIC_URL",
       "POLLIS_TRANSPARENCY_URL"

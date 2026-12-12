@@ -277,6 +277,10 @@ pub struct CreateInviteLinkBody {
     /// `None` = unlimited.
     #[serde(default)]
     pub max_uses: Option<i64>,
+    /// A Discord-gated link (#1180): it admits only someone whose Discord claim proves they
+    /// are a member of the group's moving server. Needs a move with a bound server.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub discord_gated: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -301,6 +305,9 @@ pub struct RedeemInviteLinkBody {
     ///
     /// Expiry and rate limits use the server clock; shipped clients still send it.
     pub now: String,
+    /// The Discord claim a Discord-gated link needs (#1180).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discord_proof: Option<crate::discord_claim::DiscordProof>,
 }
 
 /// `POST /v1/invite-links/redeem` — the group the token admitted the caller to.
@@ -316,6 +323,10 @@ pub enum RedeemInviteLinkResponse {
         /// `None` only if the row vanished between the join and this read.
         #[serde(default)]
         group_name: Option<String>,
+        /// The Discord claim that admitted them proved they manage the server, so they
+        /// joined as an admin (#1180).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        admin: bool,
     },
 }
 
@@ -342,6 +353,9 @@ pub enum PreviewInviteLinkResponse {
         /// `None` only if the group row is gone.
         #[serde(default)]
         group_name: Option<String>,
+        /// Set for a Discord-gated link (#1180): redeeming it needs a Discord claim.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        discord: Option<crate::ingest::DiscordInviteWire>,
     },
 }
 

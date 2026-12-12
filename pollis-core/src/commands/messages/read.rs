@@ -234,7 +234,36 @@ async fn hydrate_rows(
         // #2085: the display name rides with the row, beside the handle.
         m.sender_display_name = name.and_then(|n| n.display_name.clone());
     }
+    attribute_origins(state, messages).await;
     Ok(())
+}
+
+/// Who each imported message's author is in the group (#1180), once per group on the page.
+/// Best effort: without it the messages show as their source author's.
+async fn attribute_origins(state: &Arc<AppState>, messages: &mut [ChannelMessage]) {
+    let Ok(user_id) = crate::commands::mls::current_user_id(state).await else {
+        return;
+    };
+    let mut by_group: std::collections::HashMap<String, Option<crate::commands::discord_move::authors::Attribution>> =
+        std::collections::HashMap::new();
+    for m in messages.iter_mut() {
+        let Some(origin) = m.origin.as_mut() else {
+            continue;
+        };
+        let Some(group) = super::cached_channel_group(&m.conversation_id) else {
+            continue;
+        };
+        if !by_group.contains_key(&group) {
+            let a = crate::commands::discord_move::authors::attribution(state, &group, &user_id).await.ok();
+            by_group.insert(group.clone(), a);
+        }
+        if let Some(Some(a)) = by_group.get(&group) {
+            if let Some((member, _)) = a.of(&origin.origin.source, &origin.origin.author_id) {
+                origin.on_pollis = a.is_member(member);
+                origin.claimed_user_id = Some(member.clone());
+            }
+        }
+    }
 }
 
 /// Local-only read of a channel page; does not trigger ingest.

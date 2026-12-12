@@ -1,9 +1,8 @@
 //! A guild snapshot: the server's structure as Discord's REST API returns it.
 //!
-//! A DiscordChatExporter export is per channel and carries no channel
-//! positions, no empty categories, no role permissions, no per-channel
-//! overwrites and no emoji list. Those live in three API responses, which a
-//! snapshot holds verbatim:
+//! Channel positions, categories, role permissions, per-channel overwrites
+//! and the emoji list live in three API responses, which a snapshot holds
+//! verbatim:
 //!
 //! ```text
 //! discord-guild.json
@@ -16,14 +15,10 @@
 //! icon.png|jpg|gif|webp                    (optional; the server icon)
 //! ```
 //!
-//! Put beside the DCE files, it is merged into the [`Export`]: the snapshot
-//! decides structure, the channel files supply history. A snapshot alone
-//! (no channel files) is a complete structure import with no history. It is
-//! the same shape a direct bot-token reader would write, so that reader only
-//! has to fetch, never to plan.
+//! The Discord relay reads the same responses for a move's review (#1180,
+//! [`export_from_api`]); the planner turns them into the channel matches.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Deserializer};
@@ -147,34 +142,32 @@ fn channel_kind(t: i64) -> Option<ChannelKind> {
     })
 }
 
-/// Merge `dir/discord-guild.json`, if there is one, into `export`.
-pub fn merge_from_dir(dir: &Path, export: &mut Export) {
-    let path = dir.join(SNAPSHOT_FILE);
-    if !path.is_file() {
-        return;
-    }
-    let snapshot = match fs::read(&path).map_err(|e| e.to_string()).and_then(|b| {
-        serde_json::from_slice::<Snapshot>(&b).map_err(|e| e.to_string())
-    }) {
-        Ok(s) => s,
-        Err(e) => {
-            export.warnings.push(format!("{}: not a guild snapshot ({e}); ignored", path.display()));
-            return;
-        }
-    };
+/// A server's structure from a snapshot's bytes (`discord-guild.json`: `guild`, `channels`
+/// and, optionally, `members`), with no images and no history. The test fixtures use it.
+pub fn export_from_snapshot(bytes: &[u8]) -> Result<Export, String> {
+    let snapshot: Snapshot = serde_json::from_slice(bytes).map_err(|e| format!("not a guild snapshot: {e}"))?;
     if snapshot.guild.id.is_empty() {
-        export.warnings.push(format!("{}: no guild id; ignored", path.display()));
-        return;
+        return Err("no guild id".into());
     }
-    if !export.community.id.is_empty() && export.community.id != snapshot.guild.id {
-        export.warnings.push(format!(
-            "{}: describes another server (\"{}\") than the channel files; ignored",
-            path.display(),
-            snapshot.guild.name
-        ));
-        return;
+    let mut export = empty_export();
+    merge(None, snapshot, &mut export);
+    Ok(export)
+}
+
+fn empty_export() -> Export {
+    Export {
+        source: crate::model::Source::DiscordApi,
+        community: Community { id: String::new(), name: String::new(), icon: None },
+        channels: Vec::new(),
+        categories: Vec::new(),
+        people: BTreeMap::new(),
+        emoji: BTreeMap::new(),
+        roles: Vec::new(),
+        owner_id: None,
+        user_groups: Vec::new(),
+        has_snapshot: false,
+        warnings: Vec::new(),
     }
-    merge(Some(dir), snapshot, export);
 }
 
 /// The structure of a server from Discord's own REST responses, as the
@@ -209,7 +202,6 @@ pub fn export_from_api(guild: serde_json::Value, channels: serde_json::Value) ->
 
 fn merge(dir: Option<&Path>, s: Snapshot, export: &mut Export) {
     // The channel files' warning about finding none is moot with a snapshot.
-    export.warnings.retain(|w| w != "no DiscordChatExporter JSON files found");
     export.has_snapshot = true;
     export.owner_id = s.guild.owner_id.clone();
     if export.community.id.is_empty() {

@@ -65,6 +65,9 @@ const SECRET_KEYS = [
   // `<email>:<6 digits>` — the one account App Store / Play review signs in
   // with; that address gets this fixed code and no email (otp.rs ReviewLogin).
   "APP_REVIEW_LOGIN",
+  // #1180: the move ticket key, shared with the Discord relay (its MOVE_TICKET_KEY); unset,
+  // no move can start.
+  "POLLIS_DS_DISCORD_MOVE_KEY",
 ] as const;
 
 // Non-secret tunables, forwarded only when set; checked by scripts/check-ds-config-chain.py.
@@ -92,6 +95,8 @@ const TUNABLE_VAR_KEYS = [
   "POLLIS_DS_OPS_LOG",
   // #2109: shared attachment uploads; unset is off.
   "POLLIS_DS_SHARED_ATTACHMENTS",
+  // #1180: `dev` lets the dev DS accept the dev claim keys; unset (prod) accepts prod keys only.
+  "POLLIS_DS_DISCORD_CLAIMS",
   // #2398: the GET /v1/deployment document; unset leaves the field out.
   "POLLIS_SERVER_NAME",
   "R2_PUBLIC_URL",

@@ -1,7 +1,7 @@
 //! `pollis-import plan [--slack | --telegram | --matrix] <export>... [--json | --sheet] [--include-archived]`
 //!
-//! Reads a DiscordChatExporter JSON export, a Slack workspace export, a
-//! Telegram Desktop JSON export or Element room exports (Matrix) and
+//! Reads a Slack workspace export, a Telegram Desktop JSON export or Element
+//! room exports (Matrix) and
 //! prints what an import would create and drop. Read-only: it writes nothing
 //! and makes no network calls, so it is safe to point at a real export before
 //! any Pollis import exists.
@@ -18,12 +18,10 @@ Reads an export and prints a dry-run import plan (--json: the plan as JSON;
 --sheet: the invite sheet as CSV). Nothing is written and nothing leaves this
 machine. The Pollis desktop app applies it.
 
-Discord (the default): <export> is a folder of DiscordChatExporter JSON
-files, and a discord-guild.json snapshot if there is one. Export with a bot
-token, --format Json and --media, so images and emoji are saved beside the
-JSON (Discord's links expire).
+A Discord server moves through Group settings → Bring in history in the app,
+not through a file.
 
-Slack (--slack, or any .zip): <export> is a workspace export as downloaded
+Slack (--slack, the default, or any .zip): <export> is a workspace export as downloaded
 (the .zip) or the folder it unpacks to, with a slack-workspace.json snapshot
 beside it if there is one. Archived channels are left out unless
 --include-archived.
@@ -80,10 +78,9 @@ fn main() -> ExitCode {
         SourceKind::Matrix
     } else if telegram {
         SourceKind::Telegram
-    } else if slack || zipped {
-        SourceKind::Slack
     } else {
-        SourceKind::Discord
+        let _ = (slack, zipped);
+        SourceKind::Slack
     };
     if paths.len() > 1 && kind != SourceKind::Matrix {
         eprintln!("only Matrix takes several exports\n\n{USAGE}");

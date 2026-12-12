@@ -7,9 +7,10 @@
 //! (creating the group and channels, uploading emoji, inviting people) is
 //! `pollis-core`'s job, because every write there is a device-signed DS call.
 //!
-//! One pipeline for every source: a DiscordChatExporter JSON export
-//! ([`discord`]), a Slack workspace export ([`slack`]), a Telegram Desktop
-//! export ([`telegram`]) and Element room exports ([`matrix`]). Each reader produces the same
+//! One pipeline for every file source: a Slack workspace export ([`slack`]), a
+//! Telegram Desktop export ([`telegram`]) and Element room exports ([`matrix`]).
+//! A Discord server moves through the Pollis-run relay instead (#1180); [`discord`]
+//! reads its structure from Discord's own responses for the move's review. Each reader produces the same
 //! [`model::Export`]; everything after that is source-neutral.
 //! See `.codesight/wiki/import.md` for the design and the open decisions.
 
@@ -41,7 +42,7 @@ pub enum SourceKind {
 impl SourceKind {
     pub fn of(source: model::Source) -> Self {
         match source {
-            model::Source::DiscordChatExporter | model::Source::DiscordApi => SourceKind::Discord,
+            model::Source::DiscordApi => SourceKind::Discord,
             model::Source::SlackExport => SourceKind::Slack,
             model::Source::TelegramExport => SourceKind::Telegram,
             model::Source::MatrixExport => SourceKind::Matrix,
@@ -90,7 +91,14 @@ impl SourceKind {
 /// an `Err` means nothing could be read at all.
 pub fn read_export(kind: SourceKind, path: &Path) -> std::io::Result<model::Export> {
     match kind {
-        SourceKind::Discord => discord::read_export_dir(path),
+        // A Discord server moves through Bring in history (#1180), never through a file.
+        SourceKind::Discord => {
+            let _ = path;
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "a Discord server moves through Bring in history, not an export file",
+            ))
+        }
         SourceKind::Slack => slack::read_export(path),
         SourceKind::Telegram => telegram::read_export(path),
         SourceKind::Matrix => matrix::read_export(path),

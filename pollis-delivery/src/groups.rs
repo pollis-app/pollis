@@ -1388,10 +1388,14 @@ pub async fn apply_create_invite_link(
     if body.max_uses.is_some_and(|m| m <= 0) {
         return Ok(WriteOutcome::Forbidden);
     }
+    // A Discord-gated link (#1180) needs a move with a bound server to check claims against.
+    if body.discord_gated && crate::ingest::move_guild(conn, &body.group_id).await?.is_none() {
+        return Ok(WriteOutcome::Invalid("a Discord-gated link needs a moving Discord server"));
+    }
     conn.execute(
         "INSERT INTO group_invite_link \
-           (id, group_id, created_by, selector, secret_hash, expires_at, max_uses) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+           (id, group_id, created_by, selector, secret_hash, expires_at, max_uses, discord_gated) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         libsql::params![
             body.id.clone(),
             body.group_id.clone(),
@@ -1400,6 +1404,7 @@ pub async fn apply_create_invite_link(
             body.secret_hash.clone(),
             body.expires_at.clone(),
             body.max_uses,
+            i64::from(body.discord_gated),
         ],
     )
     .await?;
@@ -1464,6 +1469,8 @@ pub enum RedeemOutcome {
     Joined {
         group_id: String,
         group_name: Option<String>,
+        /// Admitted by a Discord claim proving they manage the moving server (#1180).
+        admin: bool,
     },
     /// The token did not yield a live link. Indistinguishable by construction.
     Rejected,
@@ -1480,15 +1487,18 @@ pub async fn redeem_invite_link(
         Err(resp) => return Ok(resp),
     };
     let conn = state.db.conn().await?;
+    let prod = state.discord_move.prod_claims;
     Ok(
-        match apply_redeem_invite_link(&conn, authed.as_deref(), &parsed).await? {
+        match apply_redeem_invite_link_with(&conn, authed.as_deref(), &parsed, prod).await? {
             RedeemOutcome::Joined {
                 group_id,
                 group_name,
+                admin,
             } => crate::writes::ok_response::<RedeemInviteLinkBody>(
                 RedeemInviteLinkResponse::Ok {
                     group_id,
                     group_name,
+                    admin,
                 },
             ),
             RedeemOutcome::Rejected => redeem_rejected(),
@@ -1509,7 +1519,7 @@ fn redeem_rate_limited() -> Response {
 
 /// What a presented token turned out to be, after the rate limit and every predicate.
 enum LinkCheck {
-    Live { link_id: String, group_id: String },
+    Live { link_id: String, group_id: String, discord_gated: bool },
     Rejected,
     RateLimited,
 }
@@ -1552,14 +1562,14 @@ async fn check_link(
 
     let mut rows = conn
         .query(
-            "SELECT id, group_id, secret_hash, expires_at, max_uses, uses, revoked_at \
+            "SELECT id, group_id, secret_hash, expires_at, max_uses, uses, revoked_at, discord_gated \
              FROM group_invite_link WHERE selector = ?1",
             libsql::params![selector],
         )
         .await?;
     let found = rows.next().await?;
     #[allow(clippy::type_complexity)]
-    let (link_id, group_id, secret_hash, expires_at, max_uses, uses, revoked_at): (
+    let (link_id, group_id, secret_hash, expires_at, max_uses, uses, revoked_at, discord_gated): (
         String,
         String,
         String,
@@ -1567,6 +1577,7 @@ async fn check_link(
         Option<i64>,
         i64,
         Option<String>,
+        i64,
     ) = match found {
         Some(row) => (
             row.get(0)?,
@@ -1576,6 +1587,7 @@ async fn check_link(
             row.get(4)?,
             row.get(5)?,
             row.get(6)?,
+            row.get(7)?,
         ),
         None => {
             drop(rows);
@@ -1606,16 +1618,29 @@ async fn check_link(
         record_redemption(conn, attempt_id, probed, user, false).await?;
         return Ok(LinkCheck::Rejected);
     }
-    Ok(LinkCheck::Live { link_id, group_id })
+    Ok(LinkCheck::Live { link_id, group_id, discord_gated: discord_gated != 0 })
 }
 
-/// Redeem an invite link.
+/// Redeem an invite link, accepting only prod claim keys for a Discord-gated one.
 ///
 /// Every time comparison uses the SERVER clock; `body.now` is accepted but ignored (H3).
 pub async fn apply_redeem_invite_link(
     conn: &Connection,
     authed: Option<&str>,
     body: &RedeemInviteLinkBody,
+) -> anyhow::Result<RedeemOutcome> {
+    apply_redeem_invite_link_with(conn, authed, body, true).await
+}
+
+/// [`apply_redeem_invite_link`], where `prod_claims` says which claim keys count. A
+/// Discord-gated link (#1180) admits only with a claim proving membership of the group's
+/// moving server, fresh, and bound to this group and user; a claim proving the person
+/// manages that server admits them as an admin. Any failure is the one rejection.
+pub async fn apply_redeem_invite_link_with(
+    conn: &Connection,
+    authed: Option<&str>,
+    body: &RedeemInviteLinkBody,
+    prod_claims: bool,
 ) -> anyhow::Result<RedeemOutcome> {
     let user = match resolve_actor(authed, body.user_id.as_deref()) {
         Ok(u) => u,
@@ -1626,24 +1651,63 @@ pub async fn apply_redeem_invite_link(
         return Ok(RedeemOutcome::Rejected);
     }
 
-    let (link_id, group_id) = match check_link(conn, &user, &body.attempt_id, &body.token).await? {
-        LinkCheck::Live { link_id, group_id } => (link_id, group_id),
-        LinkCheck::Rejected => return Ok(RedeemOutcome::Rejected),
-        LinkCheck::RateLimited => return Ok(RedeemOutcome::RateLimited),
-    };
+    let (link_id, group_id, discord_gated) =
+        match check_link(conn, &user, &body.attempt_id, &body.token).await? {
+            LinkCheck::Live { link_id, group_id, discord_gated } => (link_id, group_id, discord_gated),
+            LinkCheck::Rejected => return Ok(RedeemOutcome::Rejected),
+            LinkCheck::RateLimited => return Ok(RedeemOutcome::RateLimited),
+        };
+
+    // A gated link: the claim must prove membership of the moving server.
+    let mut admin = false;
+    if discord_gated {
+        let guild = crate::ingest::move_guild(conn, &group_id).await?;
+        let checked = match (guild, body.discord_proof.as_ref()) {
+            (Some((guild_id, _)), Some(proof)) => pollis_api::discord_claim::check_proof(
+                proof,
+                &group_id,
+                &user,
+                &guild_id,
+                chrono::Utc::now().timestamp_millis(),
+                prod_claims,
+            )
+            .ok(),
+            _ => None,
+        };
+        let Some(att) = checked else {
+            record_redemption(conn, &body.attempt_id, Some(&link_id), &user, false).await?;
+            return Ok(RedeemOutcome::Rejected);
+        };
+        admin = att.guild.is_some_and(|g| g.manage);
+    }
 
     // Already a member: idempotent success, no use burned.
     if is_member(conn, &group_id, &user).await? {
+        if admin {
+            conn.execute(
+                "UPDATE group_member SET role = 'admin' WHERE group_id = ?1 AND user_id = ?2",
+                libsql::params![group_id.clone(), user.clone()],
+            )
+            .await?;
+        }
         let group_name = group_name(conn, &group_id).await?;
         return Ok(RedeemOutcome::Joined {
             group_id,
             group_name,
+            admin,
         });
     }
 
     let tx = crate::db::write_tx(conn).await?;
     // The shared membership primitive, so a link is not a second admission path.
     add_member_rows(&tx, &group_id, &user).await?;
+    if admin {
+        tx.execute(
+            "UPDATE group_member SET role = 'admin' WHERE group_id = ?1 AND user_id = ?2",
+            libsql::params![group_id.clone(), user.clone()],
+        )
+        .await?;
+    }
     // Re-check bounds INSIDE the tx; the row count settles concurrent last-use redemptions.
     let updated = tx
         .execute(
@@ -1673,14 +1737,19 @@ pub async fn apply_redeem_invite_link(
     Ok(RedeemOutcome::Joined {
         group_id,
         group_name,
+        admin,
     })
 }
 
 /// What a preview found (#1972). `Rejected` and `RateLimited` mirror redeem's.
 #[derive(Debug, PartialEq, Eq)]
 pub enum PreviewOutcome {
-    /// The token is live; this is the group it would admit the caller to.
-    Live { group_name: Option<String> },
+    /// The token is live; this is the group it would admit the caller to, and for a
+    /// Discord-gated link (#1180) the server a claim must prove.
+    Live {
+        group_name: Option<String>,
+        discord: Option<pollis_api::ingest::DiscordInviteWire>,
+    },
     /// Indistinguishable from redeem's rejection, by construction.
     Rejected,
     RateLimited,
@@ -1697,9 +1766,9 @@ pub async fn preview_invite_link(
     let conn = state.db.conn().await?;
     Ok(
         match apply_preview_invite_link(&conn, authed.as_deref(), &parsed).await? {
-            PreviewOutcome::Live { group_name } => {
+            PreviewOutcome::Live { group_name, discord } => {
                 crate::writes::ok_response::<PreviewInviteLinkBody>(
-                    PreviewInviteLinkResponse::Ok { group_name },
+                    PreviewInviteLinkResponse::Ok { group_name, discord },
                 )
             }
             PreviewOutcome::Rejected => redeem_rejected(),
@@ -1722,9 +1791,16 @@ pub async fn apply_preview_invite_link(
         Err(_) => return Ok(PreviewOutcome::Rejected),
     };
     match check_link(conn, &user, &body.attempt_id, &body.token).await? {
-        LinkCheck::Live { group_id, .. } => Ok(PreviewOutcome::Live {
-            group_name: group_name(conn, &group_id).await?,
-        }),
+        LinkCheck::Live { group_id, discord_gated, .. } => {
+            let discord = if discord_gated {
+                crate::ingest::move_guild(conn, &group_id).await?.map(|(guild_id, server_name)| {
+                    pollis_api::ingest::DiscordInviteWire { group_id: group_id.clone(), server_name, guild_id }
+                })
+            } else {
+                None
+            };
+            Ok(PreviewOutcome::Live { group_name: group_name(conn, &group_id).await?, discord })
+        }
         LinkCheck::Rejected => Ok(PreviewOutcome::Rejected),
         LinkCheck::RateLimited => Ok(PreviewOutcome::RateLimited),
     }

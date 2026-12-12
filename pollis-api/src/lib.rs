@@ -47,11 +47,13 @@ pub mod commit;
 pub mod deployment;
 pub mod devices;
 pub mod directory;
+pub mod discord_claim;
 pub mod email_change;
 pub mod emoji;
 pub mod file_keys;
 pub mod groups;
 pub mod history_transfer;
+pub mod ingest;
 pub mod join_link;
 pub mod links;
 pub mod messages;
@@ -98,6 +100,9 @@ pub enum Audience {
     Client,
     /// Deliberately client-less and operator-driven; must be documented in `docs/ds-operator-endpoints.md`.
     Operator,
+    /// Called by the Discord relay (`pollis-discord-relay/`) with a move's writer secret
+    /// (#1180); documented in `docs/discord-move.md`.
+    Relay,
 }
 
 /// A request `pollis-core` is allowed to post.
@@ -171,6 +176,7 @@ macro_rules! endpoints {
     // `Client` rows — and only those — get the marker trait `ds_post` requires.
     (@client_impl Client $ty:ty) => { impl $crate::ClientRequest for $ty {} };
     (@client_impl Operator $ty:ty) => {};
+    (@client_impl Relay $ty:ty) => {};
 }
 
 endpoints! {
@@ -232,6 +238,24 @@ endpoints! {
 
     Client   file_keys::UpsertFileKeystateBody  => "/v1/file-keys/keystate",             file_keys::FileKeystateUpserted;
     Client   file_keys::FileKeystateBody        => "/v1/read/file-keystate",             file_keys::FileKeystateResponse, read;
+
+    // Moving a group from Discord (#1180, `docs/discord-move.md`).
+    Client   ingest::UpsertIngestKeystateBody   => "/v1/ingest/keystate",                ingest::IngestKeystateUpserted;
+    Client   ingest::IngestKeystateBody         => "/v1/read/ingest-keystate",           ingest::IngestKeystateResponse, read;
+    Client   ingest::MoveTicketBody             => "/v1/ingest/ticket",                  ingest::MoveTicketResponse;
+    Client   ingest::MoveStatusBody             => "/v1/read/discord-move",              ingest::MoveStatusResponse, read;
+    Client   ingest::MoveUndoBody               => "/v1/ingest/undo",                    StatusOk;
+    Client   ingest::MoveInviteBody             => "/v1/ingest/invite",                  StatusOk;
+    Client   ingest::IngestFetchBody            => "/v1/read/ingest",                    ingest::IngestFetchResponse, read;
+    Client   ingest::DiscordClaimRoleBody       => "/v1/ingest/claim-role",              ingest::DiscordClaimRoleResponse;
+    Relay    ingest::RelayRegisterWriterBody    => "/v1/relay/writer",                   ingest::RelayWriterRegistered;
+    Relay    ingest::RelayIngestKeyBody         => "/v1/relay/key",                      ingest::RelayIngestKeyResponse;
+    Relay    ingest::RelayBindServerBody        => "/v1/relay/bind",                     StatusOk;
+    Relay    ingest::RelayPostRecordsBody       => "/v1/relay/records",                  ingest::RelayPostRecordsResponse, idempotent;
+    Relay    ingest::RelayProgressBody          => "/v1/relay/progress",                 StatusOk;
+    Relay    ingest::RelayAttachmentClaimBody   => "/v1/relay/attachments/claim",        ingest::RelayAttachmentClaimResponse;
+    Relay    ingest::RelayAttachmentRegisterBody => "/v1/relay/attachments/register",    StatusOk, idempotent;
+    Relay    ingest::RelayFinishBody            => "/v1/relay/finish",                   StatusOk;
 
     Client   vault::SaveVaultMessageBody        => "/v1/vault/save",                     StatusOk, idempotent;
     Client   vault::DeleteVaultMessageBody      => "/v1/vault/delete",                   StatusOk, idempotent;
@@ -551,12 +575,14 @@ mod tests {
             &groups::RedeemInviteLinkResponse::Ok {
                 group_id: "g1".into(),
                 group_name: Some("Team".into()),
+                admin: false,
             },
             r#"{"status":"ok","group_id":"g1","group_name":"Team"}"#,
         );
         round_trip(
             &groups::PreviewInviteLinkResponse::Ok {
                 group_name: Some("Team".into()),
+                discord: None,
             },
             r#"{"status":"ok","group_name":"Team"}"#,
         );

@@ -184,7 +184,10 @@ pub async fn ingest_channel_envelopes_inner(
     };
 
     // Catch up the whole group (all sibling channels) in one epoch-stepped pass.
-    catch_up_mls_group_interleaved(state, &mls_group_id, user_id).await
+    catch_up_mls_group_interleaved(state, &mls_group_id, user_id).await?;
+    // A moved group's imported records (#1180), when the pass said there are unread ones.
+    crate::commands::discord_move::ingest::pull_if_behind(state, &mls_group_id, user_id).await;
+    Ok(())
 }
 
 /// The MLS group behind each channel this process has resolved (#1610). A channel belongs to
@@ -425,6 +428,9 @@ async fn catch_up_once(
         return Ok((super::ingest_guard::ReadMark::NONE, PassOutcome::DrainFirst));
     }
     let is_dm = resolved.kind == pollis_api::directory::ConversationKind::Dm;
+    if !is_dm {
+        crate::commands::discord_move::ingest::note_head(mls_group_id, resolved.ingest);
+    }
     // The log head the DS read BEFORE it scanned the envelopes (#1041): the
     // replay below must not apply a commit at or beyond it. See `ReplayBound`.
     let bound = resolved

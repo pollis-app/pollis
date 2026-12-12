@@ -6873,7 +6873,6 @@ dependencies = [
  "openmls",
  "openmls_traits",
  "pollis-api",
- "pollis-app-host",
  "pollis-app-manifest",
  "pollis-bot",
  "pollis-capture-proto",
@@ -6922,6 +6921,7 @@ version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
  "deunicode",
+ "ed25519-dalek",
  "serde",
  "serde_json",
  "sha2 0.10.9",

@@ -76,7 +76,7 @@ pub struct ChannelMessage {
     /// when. The sender is then the bot that forwarded it; renderers draw the
     /// origin's author instead. `None` for every other message, and when deleted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub origin: Option<super::MessageOrigin>,
+    pub origin: Option<super::DisplayOrigin>,
 }
 
 /// Opaque pagination cursor — the (sent_at, id) of the oldest row on the
@@ -137,7 +137,7 @@ pub struct SearchResult {
     pub snippet: SearchSnippet,
     /// A forwarded message's origin (#1180); see [`ChannelMessage::origin`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub origin: Option<super::MessageOrigin>,
+    pub origin: Option<super::DisplayOrigin>,
 }
 
 /// An offset cursor: relevance ordering happens after rows leave SQLite.

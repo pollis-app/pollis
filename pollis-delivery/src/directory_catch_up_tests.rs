@@ -154,6 +154,7 @@ mod legacy {
                 group_info_head: None,
                 blocked: None,
                 advanced: Some(0),
+                ingest: None,
             });
         };
         if !is_member(&conn, &mls_group_id, &who).await? {
@@ -172,6 +173,7 @@ mod legacy {
                 group_info_head: None,
                 blocked: None,
                 advanced: Some(0),
+                ingest: None,
             });
         }
         let conversation_ids = match kind {
@@ -221,6 +223,7 @@ mod legacy {
             group_info_head: None,
             blocked: None,
             advanced: Some(0),
+            ingest: None,
         })
     }
 }

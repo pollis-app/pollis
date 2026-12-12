@@ -242,6 +242,27 @@ pub async fn create_group_invite_link(
     max_uses: Option<i64>,
     state: &Arc<AppState>,
 ) -> Result<CreatedInviteLink> {
+    create_link(group_id, creator_id, expires_in_hours, max_uses, false, state).await
+}
+
+/// The group's Discord invite (#1180): a standing link that admits only someone whose Discord
+/// claim proves they are in the group's moving server. Admins only.
+pub async fn create_group_invite_link_gated(
+    group_id: String,
+    creator_id: String,
+    state: &Arc<AppState>,
+) -> Result<CreatedInviteLink> {
+    create_link(group_id, creator_id, None, None, true, state).await
+}
+
+async fn create_link(
+    group_id: String,
+    creator_id: String,
+    expires_in_hours: Option<i64>,
+    max_uses: Option<i64>,
+    discord_gated: bool,
+    state: &Arc<AppState>,
+) -> Result<CreatedInviteLink> {
     authz::require_admin(state, &group_id, &creator_id, "create invite links").await?;
 
     if max_uses.is_some_and(|m| m <= 0) {
@@ -269,6 +290,7 @@ pub async fn create_group_invite_link(
         secret_hash: minted.secret_hash,
         expires_at: expires_at.clone(),
         max_uses,
+        discord_gated,
     };
     crate::commands::mls::ds_post_ok(state, &body).await?;
 
@@ -367,15 +389,15 @@ pub async fn preview_group_invite_link(
     let resp = crate::commands::mls::ds_post(state, &body).await?;
     let status = resp.status();
     if status.as_u16() == 404 {
-        return Ok(InvitePreview { group_name: None });
+        return Ok(InvitePreview { group_name: None, discord: None });
     }
     if !status.is_success() {
         return Err(invite_link_failure(status));
     }
-    let pollis_api::groups::PreviewInviteLinkResponse::Ok { group_name } =
+    let pollis_api::groups::PreviewInviteLinkResponse::Ok { group_name, discord } =
         crate::commands::mls::decode_response::<pollis_api::groups::PreviewInviteLinkBody>(resp)
             .await?;
-    Ok(InvitePreview { group_name })
+    Ok(InvitePreview { group_name, discord })
 }
 
 /// Redeem an invite link and join the group.
@@ -385,22 +407,46 @@ pub async fn redeem_group_invite_link(
     user_id: String,
     state: &Arc<AppState>,
 ) -> Result<RedeemedInvite> {
+    Ok(redeem_with_proof(token, user_id, None, state).await?.0)
+}
+
+/// [`redeem_group_invite_link`] with the Discord claim a gated link needs (#1180); also says
+/// whether the claim made the redeemer an admin. A gated link redeemed without a proof fails
+/// with [`crate::error::UserError::DiscordProofRequired`].
+pub async fn redeem_with_proof(
+    token: String,
+    user_id: String,
+    proof: Option<pollis_api::discord_claim::DiscordProof>,
+    state: &Arc<AppState>,
+) -> Result<(RedeemedInvite, bool)> {
+    let has_proof = proof.is_some();
     let body = pollis_api::groups::RedeemInviteLinkBody {
         token: presented_token(&token),
         user_id: Some(user_id.clone()),
         attempt_id: Ulid::new().to_string(),
         now: chrono::Utc::now().to_rfc3339(),
+        discord_proof: proof,
     };
 
     let resp = crate::commands::mls::ds_post(state, &body).await?;
     let status = resp.status();
     if !status.is_success() {
+        // A gated link refuses a redeem without a claim exactly like any other failure; the
+        // preview tells the apps which it was.
+        if !has_proof && status.as_u16() == 403 {
+            if let Ok(p) = preview_group_invite_link(token.clone(), user_id.clone(), state).await {
+                if p.discord.is_some() {
+                    return Err(Error::User(crate::error::UserError::DiscordProofRequired));
+                }
+            }
+        }
         return Err(invite_link_failure(status));
     }
 
     let pollis_api::groups::RedeemInviteLinkResponse::Ok {
         group_id,
         group_name,
+        admin,
     } =
         crate::commands::mls::decode_response::<pollis_api::groups::RedeemInviteLinkBody>(resp)
             .await?;
@@ -430,9 +476,9 @@ pub async fn redeem_group_invite_link(
         crate::diag!("[realtime] redeem_group_invite_link: notify group {group_id}: {e}");
     }
 
-    Ok(RedeemedInvite {
+    Ok((RedeemedInvite {
         group_id,
         group_name,
-    })
+    }, admin))
 }
 

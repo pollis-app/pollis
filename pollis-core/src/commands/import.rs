@@ -5,7 +5,7 @@
 //! the plan at a target group and applies it, every write a device-signed DS
 //! call through the ordinary group commands. Nothing Discord- or
 //! Slack-shaped reaches the DS, and no platform credential is ever held: the
-//! export was made by the user (DiscordChatExporter on their machine, or the
+//! export was made by the user (on their machine, or the
 //! workspace export Slack's admin pages hand out).
 //!
 //! - **Dry run first.** [`import_preview`] reads, plans against the target's
@@ -400,8 +400,7 @@ async fn read_export(source: SourceKind, path: &str) -> Result<pollis_import::mo
         .map_err(|e| Error::Other(anyhow::anyhow!("could not read {path}: {e}")))?;
     if export.community.id.is_empty() {
         return Err(Error::Other(anyhow::anyhow!(match source {
-            SourceKind::Discord =>
-                "no Discord export found in that folder (DiscordChatExporter JSON files or discord-guild.json)",
+            SourceKind::Discord => "a Discord server moves through Bring in history, not an export file",
             SourceKind::Slack => "no Slack workspace export found there (channels.json, users.json)",
             SourceKind::Telegram => "no Telegram group export found there (result.json)",
             SourceKind::Matrix => "no Matrix room export found there (an Element chat export: .json or .zip)",
