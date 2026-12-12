@@ -1,6 +1,6 @@
 // The Worker's bindings, plus test hooks.
 //
-// The hooks (`DISCORD_FETCH`, `CLOCK`, `SLEEP`, `GATEWAY_CONNECT`) are functions, so no wrangler
+// The hooks (`DISCORD_FETCH`, `DS_FETCH`, `FILE_FETCH`, `CLOCK`, `SLEEP`, `GATEWAY_CONNECT`) are functions, so no wrangler
 // var can set them: in a deployed Worker they are always undefined and the real `fetch`,
 // `Date.now`, `setTimeout` and outbound WebSocket are used. Tests set them to drive a mocked
 // Discord and a fake clock.
@@ -25,7 +25,7 @@ export interface SocketLike {
 }
 
 export interface Env {
-  INSTALLATION: DoNamespace;
+  MOVE: DoNamespace;
   GUILD: DoNamespace;
   DISCORD_API_DO: DoNamespace;
   GATEWAY: DoNamespace;
@@ -40,9 +40,16 @@ export interface Env {
   // the apps' built-in key list names (`pollis-core/src/commands/discord_claim.rs`).
   DISCORD_CLAIM_KEY?: string | SecretStoreBinding;
   DISCORD_CLAIM_KID?: string;
+  // Moving groups (#1180): the Delivery Service the relay writes through, and the key its
+  // move tickets are signed with (shared with the DS as POLLIS_DS_DISCORD_MOVE_KEY).
+  DS_URL?: string;
+  MOVE_TICKET_KEY?: string | SecretStoreBinding;
 
   // Test hooks; never settable from config.
   DISCORD_FETCH?: (input: Request) => Promise<Response>;
+  // The DS, the bucket and Discord's CDN (attachment downloads), in tests.
+  DS_FETCH?: (input: Request) => Promise<Response>;
+  FILE_FETCH?: (input: Request) => Promise<Response>;
   CLOCK?: () => number;
   SLEEP?: (ms: number) => Promise<void>;
   GATEWAY_CONNECT?: (url: string) => Promise<SocketLike>;

@@ -39,8 +39,6 @@ mod device_link;
 mod device_outside_tree;
 #[path = "flows/device_unlock.rs"]
 mod device_unlock;
-#[path = "flows/discord_bridge.rs"]
-mod discord_bridge;
 #[path = "flows/discord_claim.rs"]
 mod discord_claim;
 #[path = "flows/discord_import.rs"]

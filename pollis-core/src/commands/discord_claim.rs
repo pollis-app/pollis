@@ -29,134 +29,27 @@ use std::time::{Duration, Instant};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-
-use crate::commands::discord_bridge::with_db;
+use crate::commands::discord_move::with_db;
 use crate::error::{Error, Result, UserError};
 use crate::state::AppState;
 
-/// The nonce's domain tag.
-pub const CLAIM_DOMAIN: &[u8] = b"pollis-claim-v1";
-/// What the relay's claim key signs: this tag, then the attestation payload's bytes.
-pub const ATTESTATION_DOMAIN: &[u8] = b"pollis-discord-claim-attestation-v1\0";
 /// How long a started claim waits for the browser to come back.
 const PENDING_TTL: Duration = Duration::from_secs(15 * 60);
 /// How far an attestation's `iat` may be from this device's clock when it completes a claim.
-const FRESH_MS: i64 = 15 * 60 * 1000;
+const FRESH_MS: i64 = pollis_api::discord_claim::FRESH_MS;
 /// The path the relay sends the browser back to, on the loopback listener and in the app link.
 pub const RETURN_PATH: &str = "/discord-claim";
 
-/// A claim public key built into the app. The list allows rotation: a new key is added
-/// here (and shipped) before the relay signs with it, and a retired one stays until no
-/// claim signed with it matters.
-pub struct ClaimKey {
-    pub kid: &'static str,
-    /// Accepted by clients on the prod DS (`true`) or on any other DS (`false`).
-    pub prod: bool,
-    /// The raw Ed25519 public key, base64url without padding.
-    pub public: &'static str,
-}
-
-/// The relay claim keys. Private halves: Doppler `DISCORD_RELAY_{PROD,DEV}_CLAIM_KEY`.
-pub const CLAIM_KEYS: &[ClaimKey] = &[
-    ClaimKey { kid: "prod-1", prod: true, public: "b3BJRktF4Ko2DhmrVlObv1nmt9VqT9YCYtA8iGF3Xy8" },
-    ClaimKey { kid: "dev-1", prod: false, public: "bOj4Ky5kDFJJ-2IAU-RsnRnZCR8xVdZmHHXdGffYJFE" },
-];
+// The attestation, its keys and the nonce are shared with the DS, which checks the same proof
+// when a claim admits someone to a moved group (#1180).
+pub use pollis_api::discord_claim::{
+    claim_nonce, kid_allowed, verify_attestation, Attestation, ClaimKey, GuildProof, ATTESTATION_DOMAIN, CLAIM_DOMAIN,
+    CLAIM_KEYS,
+};
 
 /// A key whose private half is public: tests and the flows harness sign with its seed.
 #[cfg(any(test, feature = "test-harness"))]
-pub mod test_key {
-    pub const KID: &str = "test-1";
-    pub const SEED: [u8; 32] = [7u8; 32];
-
-    /// An attestation for `n`, signed with the test key.
-    pub fn attest(discord_user_id: &str, n: &str, iat: i64) -> String {
-        use base64::Engine as _;
-        use ed25519_dalek::Signer as _;
-        let payload = serde_json::json!({ "v": 1, "kid": KID, "discord_user_id": discord_user_id, "n": n, "iat": iat })
-            .to_string();
-        let key = ed25519_dalek::SigningKey::from_bytes(&SEED);
-        let mut msg = super::ATTESTATION_DOMAIN.to_vec();
-        msg.extend_from_slice(payload.as_bytes());
-        let sig = key.sign(&msg);
-        format!("{}.{}", super::B64.encode(payload.as_bytes()), super::B64.encode(sig.to_bytes()))
-    }
-}
-
-fn key_for(kid: &str) -> Option<ed25519_dalek::VerifyingKey> {
-    #[cfg(any(test, feature = "test-harness"))]
-    if kid == test_key::KID {
-        return Some(ed25519_dalek::SigningKey::from_bytes(&test_key::SEED).verifying_key());
-    }
-    let key = CLAIM_KEYS.iter().find(|k| k.kid == kid)?;
-    let raw: [u8; 32] = B64.decode(key.public).ok()?.try_into().ok()?;
-    ed25519_dalek::VerifyingKey::from_bytes(&raw).ok()
-}
-
-/// May a claim signed with `kid` attribute messages on a client of this environment? Prod
-/// clients accept only prod keys, so a dev key can never vouch for anything on prod.
-fn kid_allowed(kid: &str, prod: bool) -> bool {
-    #[cfg(any(test, feature = "test-harness"))]
-    if kid == test_key::KID {
-        return true;
-    }
-    CLAIM_KEYS.iter().any(|k| k.kid == kid && k.prod == prod)
-}
-
-/// `n`: SHA-256 over the domain tag, then group id, user id and `r`, each prefixed with its
-/// length (u64 BE), as base64url. Binding the user and a secret `r` makes an attestation
-/// useless to anyone else, and in any other group.
-pub fn claim_nonce(group_id: &str, user_id: &str, r: &[u8]) -> String {
-    let mut h = Sha256::new();
-    h.update(CLAIM_DOMAIN);
-    for part in [group_id.as_bytes(), user_id.as_bytes(), r] {
-        h.update((part.len() as u64).to_be_bytes());
-        h.update(part);
-    }
-    B64.encode(h.finalize())
-}
-
-/// A verified attestation.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Attestation {
-    pub kid: String,
-    pub discord_user_id: String,
-    pub n: String,
-    pub iat: i64,
-}
-
-#[derive(Deserialize)]
-struct AttestationPayload {
-    v: u8,
-    kid: String,
-    discord_user_id: String,
-    n: String,
-    iat: i64,
-}
-
-fn is_snowflake(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 20 && s.bytes().all(|b| b.is_ascii_digit())
-}
-
-/// Verify `<payload b64url>.<signature b64url>` against the built-in keys. `None` for
-/// anything malformed, unknown or not signed by the named key.
-pub fn verify_attestation(token: &str) -> Option<Attestation> {
-    if token.len() > 1024 {
-        return None;
-    }
-    let (payload_b64, sig_b64) = token.split_once('.')?;
-    let payload = B64.decode(payload_b64).ok()?;
-    let sig: [u8; 64] = B64.decode(sig_b64).ok()?.try_into().ok()?;
-    let p: AttestationPayload = serde_json::from_slice(&payload).ok()?;
-    if p.v != 1 || !is_snowflake(&p.discord_user_id) || p.n.len() != 43 || p.iat <= 0 {
-        return None;
-    }
-    let key = key_for(&p.kid)?;
-    let mut msg = ATTESTATION_DOMAIN.to_vec();
-    msg.extend_from_slice(&payload);
-    key.verify_strict(&msg, &ed25519_dalek::Signature::from_bytes(&sig)).ok()?;
-    Some(Attestation { kid: p.kid, discord_user_id: p.discord_user_id, n: p.n, iat: p.iat })
-}
+pub use pollis_api::discord_claim::test_key;
 
 // --- Records ---------------------------------------------------------------------------------
 
@@ -167,6 +60,9 @@ pub enum WireRecord {
     Claim { v: u8, attestation: String, r: String },
     Unclaim { v: u8, claim_id: String },
     Revoke { v: u8, claim_id: String },
+    /// An admin attributes an imported author's messages to a member (#1180); `user_id: None`
+    /// clears it. Counts only while its poster is an admin.
+    Assign { v: u8, source: String, external_id: String, user_id: Option<String> },
 }
 
 impl WireRecord {
@@ -181,6 +77,7 @@ pub enum Stored {
     Claim { id: String, poster: String, discord_user_id: String, kid: String, iat: i64 },
     Unclaim { id: String, poster: String, target: String },
     Revoke { id: String, poster: String, target: String },
+    Assign { id: String, poster: String, source: String, external_id: String, user_id: Option<String> },
 }
 
 fn valid_id(id: &str) -> bool {
@@ -209,12 +106,30 @@ pub fn check(id: &str, group_id: &str, poster: &str, bytes: &[u8]) -> Option<Sto
         WireRecord::Revoke { v: 1, claim_id } if valid_id(&claim_id) => {
             Some(Stored::Revoke { id, poster, target: claim_id })
         }
+        WireRecord::Assign { v: 1, source, external_id, user_id }
+            if pollis_app_manifest::origin::ORIGIN_SOURCES.contains(&source.as_str())
+                && pollis_app_manifest::origin::is_source_id(
+                    &source,
+                    pollis_app_manifest::origin::IdKind::User,
+                    &external_id,
+                )
+                && user_id.as_deref().is_none_or(valid_id) =>
+        {
+            Some(Stored::Assign { id, poster, source, external_id, user_id })
+        }
         _ => None,
     }
 }
 
 /// The one writer of `discord_claim_record`: what [`check`] keeps.
 fn store(conn: &rusqlite::Connection, group_id: &str, record: &Stored) -> rusqlite::Result<usize> {
+    if let Stored::Assign { id, poster, source, external_id, user_id } = record {
+        return conn.execute(
+            "INSERT OR IGNORE INTO imported_author_assignment (id, group_id, poster_id, source, external_id, user_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            rusqlite::params![id, group_id, poster, source, external_id, user_id],
+        );
+    }
     const SQL: &str = "INSERT OR IGNORE INTO discord_claim_record
          (id, group_id, poster_id, op, discord_user_id, kid, iat, target_id)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
@@ -230,6 +145,7 @@ fn store(conn: &rusqlite::Connection, group_id: &str, record: &Stored) -> rusqli
                 rusqlite::params![id, group_id, poster, op, None::<String>, None::<String>, None::<i64>, target],
             )
         }
+        Stored::Assign { .. } => Ok(0),
     }
 }
 
@@ -290,6 +206,15 @@ pub struct DiscordClaim {
     /// The claim that attributes this Discord id's messages: the earliest unrevoked one.
     /// A later claim of the same id is listed, unaccepted, so an admin can resolve it.
     pub accepted: bool,
+    /// The group it was made in (#1180).
+    #[serde(default)]
+    pub group_id: String,
+    /// Finishing this claim made the claimer a member of the group (a moved group's invite).
+    #[serde(default)]
+    pub joined: bool,
+    /// The claim proved the claimer manages the moving Discord server, so they are an admin.
+    #[serde(default)]
+    pub admin: bool,
 }
 
 /// Which claims stand: unrevoked ones whose key this environment accepts, the earliest
@@ -331,6 +256,9 @@ pub fn evaluate(records: &[Stored], admins: &HashSet<String>, prod: bool) -> Vec
                 user_id: poster.to_string(),
                 claimed_at: iat,
                 accepted: i == 0,
+                group_id: String::new(),
+                joined: false,
+                admin: false,
             });
         }
     }
@@ -362,7 +290,10 @@ type Returned = std::result::Result<String, String>;
 
 struct Pending {
     group_id: String,
-    conversation_id: String,
+    /// Where the record goes; `None` = the group's first channel, found once a member.
+    conversation_id: Option<String>,
+    /// A moved group's invite token, for someone who is not a member yet (#1180).
+    invite_token: Option<String>,
     user_id: String,
     r: [u8; 32],
     started: Instant,
@@ -376,19 +307,42 @@ fn pending() -> std::sync::MutexGuard<'static, HashMap<String, Pending>> {
 }
 
 /// The relay's page that starts Discord's step for nonce `n`.
-fn start_url(state: &Arc<AppState>, n: &str, ret: &str) -> String {
-    format!("{}/claim/start?n={n}&ret={ret}", crate::commands::discord_bridge::relay_base(state))
+fn start_url(state: &Arc<AppState>, n: &str, ret: &str, guild: Option<&str>) -> String {
+    let base = crate::commands::discord_move::relay_base(state);
+    match guild {
+        Some(g) => format!("{base}/claim/start?n={n}&ret={ret}&g={g}"),
+        None => format!("{base}/claim/start?n={n}&ret={ret}"),
+    }
+}
+
+/// The Discord server a claim in `group_id` proves membership of: the group's moving (or
+/// moved) server, from the invite for a non-member, else from the group's move.
+async fn claim_guild(state: &Arc<AppState>, group_id: &str, user_id: &str, invite_token: Option<&str>) -> Result<Option<String>> {
+    if let Some(token) = invite_token {
+        let preview = crate::commands::groups::preview_group_invite_link(token.to_string(), user_id.to_string(), state).await?;
+        return match preview.discord {
+            Some(d) if d.group_id == group_id => Ok(Some(d.guild_id)),
+            _ => Err(Error::User(UserError::DiscordClaimFailed)),
+        };
+    }
+    Ok(crate::commands::discord_move::discord_move_status(state, group_id.to_string())
+        .await
+        .ok()
+        .and_then(|s| s.server_id))
 }
 
 /// Start a claim of the caller's Discord messages in `group_id`; the record will be posted
-/// to `conversation_id`, one of its channels.
+/// to `conversation_id` (the group's first channel when `None`). With `invite_token` (a moved
+/// group's invite, for someone not a member yet) finishing the claim joins them.
 pub async fn discord_claim_begin(
     state: &Arc<AppState>,
     group_id: String,
-    conversation_id: String,
+    conversation_id: Option<String>,
+    invite_token: Option<String>,
     redirect: DiscordClaimReturn,
 ) -> Result<DiscordClaimStart> {
     let user_id = crate::commands::mls::ds_client::current_user_id(state).await?;
+    let guild = claim_guild(state, &group_id, &user_id, invite_token.as_deref()).await?;
     let mut r = [0u8; 32];
     rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut r);
     let n = claim_nonce(&group_id, &user_id, &r);
@@ -404,10 +358,10 @@ pub async fn discord_claim_begin(
         map.retain(|_, p| p.started.elapsed() < PENDING_TTL);
         map.insert(
             n.clone(),
-            Pending { group_id, conversation_id, user_id, r, started: Instant::now(), returned },
+            Pending { group_id, conversation_id, invite_token, user_id, r, started: Instant::now(), returned },
         );
     }
-    let url = start_url(state, &n, &ret);
+    let url = start_url(state, &n, &ret, guild.as_deref());
     Ok(DiscordClaimStart { nonce: n, url })
 }
 
@@ -463,7 +417,7 @@ pub async fn discord_claim_complete(
 }
 
 /// The group's admins and the claims standing in it.
-async fn standing(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<(HashSet<String>, Vec<DiscordClaim>)> {
+pub(crate) async fn standing(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<(HashSet<String>, Vec<DiscordClaim>)> {
     let members =
         crate::commands::groups::get_group_members(group_id.to_string(), user_id.to_string(), state).await?;
     let admins: HashSet<String> =
@@ -486,25 +440,68 @@ async fn finish(state: &Arc<AppState>, nonce: Option<&str>, token: &str) -> Resu
     if !kid_allowed(&att.kid, state.config.ds_is_prod()) || (now_ms() - att.iat).abs() > FRESH_MS {
         return Err(Error::User(UserError::DiscordClaimFailed));
     }
+    let proof = pollis_api::discord_claim::DiscordProof { attestation: token.to_string(), r: B64.encode(entry.r) };
+    // A moved group's invite: the claim proves server membership, which admits them.
+    let mut joined = false;
+    let mut admin = false;
+    if let Some(invite) = entry.invite_token.clone() {
+        if att.guild.is_none() {
+            return Err(Error::User(UserError::DiscordProofRequired));
+        }
+        let (redeemed, made_admin) =
+            crate::commands::groups::redeem_with_proof(invite, entry.user_id.clone(), Some(proof.clone()), state).await?;
+        if redeemed.group_id != entry.group_id {
+            return Err(Error::User(UserError::DiscordClaimFailed));
+        }
+        joined = true;
+        admin = made_admin;
+    } else if att.guild.as_ref().is_some_and(|g| g.manage) {
+        // A member who manages the moving server becomes an admin.
+        let body = pollis_api::ingest::DiscordClaimRoleBody {
+            group_id: entry.group_id.clone(),
+            proof: proof.clone(),
+            actor_id: Some(entry.user_id.clone()),
+        };
+        match crate::commands::mls::ds_post_json(state, &body).await {
+            Ok(pollis_api::ingest::DiscordClaimRoleResponse::Ok { admin: a }) => admin = a,
+            Err(e) => crate::diag!("[discord_claim] admin role for {}: {e}", entry.group_id),
+        }
+    }
+    let conversation_id = match entry.conversation_id.clone() {
+        Some(c) => c,
+        None => first_channel(state, &entry.group_id, &entry.user_id).await?,
+    };
     let (_, claims) = standing(state, &entry.group_id, &entry.user_id).await?;
+    let found = |c: &DiscordClaim| DiscordClaim { group_id: entry.group_id.clone(), joined, admin, ..c.clone() };
     if let Some(current) = claims.iter().find(|c| c.discord_user_id == att.discord_user_id && c.accepted) {
         if current.user_id == entry.user_id {
-            return Ok(current.clone());
+            return Ok(found(current));
         }
         return Err(Error::User(UserError::DiscordClaimTaken));
     }
     let record = WireRecord::Claim { v: 1, attestation: token.to_string(), r: B64.encode(entry.r) };
-    let id = post(state, &entry.group_id, &entry.conversation_id, &entry.user_id, &record).await?;
+    let id = post(state, &entry.group_id, &conversation_id, &entry.user_id, &record).await?;
     let (_, claims) = standing(state, &entry.group_id, &entry.user_id).await?;
     claims
-        .into_iter()
+        .iter()
         .find(|c| c.claim_id == id)
+        .map(found)
         .ok_or(Error::User(UserError::DiscordClaimFailed))
+}
+
+/// The group's first text channel, where a claim record goes when none was named.
+pub(crate) async fn first_channel(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<String> {
+    crate::commands::groups::list_user_groups_with_channels(user_id.to_string(), state)
+        .await?
+        .into_iter()
+        .find(|g| g.id == group_id)
+        .and_then(|g| g.channels.into_iter().find(|c| c.channel_type == "text").map(|c| c.id))
+        .ok_or(Error::User(UserError::ChannelGone))
 }
 
 /// Post `record` to the group through `conversation_id`, keep it locally (this device's own
 /// envelope is never ingested back), and wake the group.
-async fn post(
+pub(crate) async fn post(
     state: &Arc<AppState>,
     group_id: &str,
     conversation_id: &str,
@@ -668,13 +665,6 @@ mod tests {
     }
 
     #[test]
-    fn the_built_in_keys_parse() {
-        for k in CLAIM_KEYS {
-            assert!(key_for(k.kid).is_some(), "{} is a valid Ed25519 public key", k.kid);
-        }
-    }
-
-    #[test]
     fn a_claim_is_kept_only_when_it_verifies_and_binds_to_group_poster_and_r() {
         let good = claim_bytes(G, ALICE, "1001", 1_800_000_000_000);
         assert!(matches!(check("C1", G, ALICE, &good), Some(Stored::Claim { .. })));
@@ -812,6 +802,7 @@ mod tests {
                 discord_user_id: "1001".into(),
                 n: "A".repeat(43),
                 iat: 1_800_000_000_000,
+                guild: None,
             })
         );
     }

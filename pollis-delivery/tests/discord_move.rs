@@ -1,0 +1,347 @@
+//! Moving a group from Discord (#1180): the DS half. The relay's writer, one server per group
+//! both ways, records only to the newest key, edits and deletes, Undo, the ingest key ring's
+//! rules, Discord-gated invite links and the claim's admin role.
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use base64::Engine as _;
+use http_body_util::BodyExt as _;
+use pollis_api::discord_claim::{claim_nonce, test_key, DiscordProof};
+use pollis_api::ingest::*;
+use pollis_delivery::ingest::{mint_ticket, MoveConfig};
+use pollis_delivery::{build_router_with_state, AppState};
+use sha2::Digest as _;
+use tower::ServiceExt as _;
+
+mod common;
+
+const KEY: [u8; 32] = [5u8; 32];
+const G1: &str = "grp-1";
+const G2: &str = "grp-2";
+const ADMIN: &str = "admin-1";
+const MEMBER: &str = "member-1";
+const JOINER: &str = "joiner-1";
+const GUILD: &str = "900000000000000001";
+const WRITER: &str = "pmw_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const WRITER2: &str = "pmw_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+fn b64(bytes: &[u8]) -> String {
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+fn sha_hex(s: &str) -> String {
+    hex::encode(sha2::Sha256::digest(s.as_bytes()))
+}
+
+struct World {
+    db: common::TempDb,
+    app: axum::Router,
+}
+
+async fn world() -> World {
+    let db = common::TempDb::open("db.db").await;
+    let conn = db.conn().await.unwrap();
+    pollis_delivery::db::apply_schema::single_db(&conn).await.expect("schema");
+    conn.execute_batch(
+        "INSERT INTO users (id, email, username) VALUES \
+           ('admin-1','a@x','admin'),('member-1','m@x','member'),('joiner-1','j@x','joiner');\
+         INSERT INTO conversation (id, kind) VALUES ('grp-1','group'),('grp-2','group'),('ch-1','channel'),('ch-9','channel');\
+         INSERT INTO groups (id, name, owner_id) VALUES ('grp-1','One','admin-1'),('grp-2','Two','admin-1');\
+         INSERT INTO group_member (group_id, user_id, role) VALUES \
+           ('grp-1','admin-1','admin'),('grp-1','member-1','member'),('grp-2','admin-1','admin');\
+         INSERT INTO channels (id, group_id, name) VALUES ('ch-1','grp-1','general'),('ch-9','grp-2','general');",
+    )
+    .await
+    .expect("seed");
+    for g in [G1, G2] {
+        conn.execute(
+            "INSERT INTO mls_commit_log (conversation_id, generation, epoch, sender_id, commit_data) VALUES (?1, 0, 0, 'admin-1', X'00')",
+            libsql::params![g],
+        )
+        .await
+        .unwrap();
+    }
+    let state = AppState::new(db.arc(), false).with_discord_move(MoveConfig { ticket_key: Some(KEY), prod_claims: true });
+    World { app: build_router_with_state(state), db }
+}
+
+async fn post(w: &World, path: &str, bearer: Option<&str>, body: serde_json::Value) -> (StatusCode, serde_json::Value) {
+    let mut req = Request::builder().method("POST").uri(path).header("content-type", "application/json");
+    if let Some(b) = bearer {
+        req = req.header("authorization", format!("Bearer {b}"));
+    }
+    let resp = w.app.clone().oneshot(req.body(Body::from(body.to_string())).unwrap()).await.unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+}
+
+fn keystate(op: &str, version: i64, epoch: i64, pubfill: u8, actor: &str) -> serde_json::Value {
+    serde_json::json!({
+        "group_id": G1,
+        "wrapped_keyring": b64(&vec![1u8; version as usize * INGEST_RING_ENTRY_LEN + 16]),
+        "nonce": b64(&[2u8; 12]),
+        "key_version": version,
+        "generation": 0,
+        "epoch": epoch,
+        "public_key": b64(&[pubfill; INGEST_PUBLIC_KEY_LEN]),
+        "device_id": "dev",
+        "actor_id": actor,
+        "op": op,
+    })
+}
+
+/// A group with a key, a registered writer, a bound server and a move that is copying.
+async fn copying(w: &World) {
+    let (s, b) = post(w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let ticket = mint_ticket(&KEY, G1, ADMIN, chrono::Utc::now().timestamp_millis() + 60_000);
+    let (s, b) = post(w, "/v1/relay/writer", None, serde_json::json!({"group_id": G1, "ticket": ticket, "writer_hash": sha_hex(WRITER)})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let (s, b) = post(w, "/v1/relay/bind", Some(WRITER), serde_json::json!({"group_id": G1, "guild_id": GUILD, "server_name": "Gardeners"})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let (s, b) = post(w, "/v1/relay/progress", Some(WRITER), serde_json::json!({"group_id": G1, "state": "copying", "channels_total": 1})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+}
+
+fn record(id: &str, kind: &str, target: Option<&str>, key_id: i64) -> serde_json::Value {
+    serde_json::json!({
+        "id": id, "conversation_id": "ch-1", "kind": kind, "target_id": target, "key_id": key_id,
+        "ciphertext": b64(id.as_bytes()), "quiet": true, "sent_at_ms": 1_600_000_000_000i64,
+    })
+}
+
+async fn records(w: &World, user: &str) -> IngestFetchResponse {
+    let (s, b) = post(w, "/v1/read/ingest", None, serde_json::json!({"group_id": G1, "after_seq": 0, "user_id": user})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    serde_json::from_value(b).unwrap()
+}
+
+#[tokio::test]
+async fn only_an_admin_mints_the_ingest_ring_and_a_rotation_needs_a_new_public_key() {
+    let w = world().await;
+    let (s, _) = post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, MEMBER)).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "a member does not start a move");
+    let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    assert_eq!(b["updated"], true);
+    // A rotation that keeps the old public key would leave the relay sealing to it.
+    let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 7, MEMBER)).await;
+    assert_eq!(b["updated"], false);
+    let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, MEMBER)).await;
+    assert_eq!(b["updated"], true, "any member rotates on a removal");
+    // A re-wrap carries the same ring and the same public key.
+    let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rewrap", 2, 0, 9, MEMBER)).await;
+    assert_eq!(b["updated"], false);
+    let mut bad = keystate("rotate", 3, 0, 9, MEMBER);
+    bad["public_key"] = b64(&[1u8; 32]).into();
+    let (s, _) = post(&w, "/v1/ingest/keystate", None, bad).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn the_writer_needs_an_admins_ticket_and_its_own_secret() {
+    let w = world().await;
+    let (_, _) = post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    let now = chrono::Utc::now().timestamp_millis();
+    for (ticket, why) in [
+        (mint_ticket(&KEY, G1, MEMBER, now + 60_000), "a member's ticket"),
+        (mint_ticket(&[6u8; 32], G1, ADMIN, now + 60_000), "a ticket under another key"),
+        (mint_ticket(&KEY, G2, ADMIN, now + 60_000), "another group's ticket"),
+        (mint_ticket(&KEY, G1, ADMIN, now - 1), "an expired ticket"),
+    ] {
+        let (s, _) = post(&w, "/v1/relay/writer", None, serde_json::json!({"group_id": G1, "ticket": ticket, "writer_hash": sha_hex(WRITER)})).await;
+        assert!(s == StatusCode::UNAUTHORIZED || s == StatusCode::FORBIDDEN, "{why}: {s}");
+    }
+    copying(&w).await;
+    let (s, _) = post(&w, "/v1/relay/key", Some(WRITER2), serde_json::json!({"group_id": G1})).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED, "another secret is not the writer");
+    let (s, b) = post(&w, "/v1/relay/key", Some(WRITER), serde_json::json!({"group_id": G1})).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(b["key"]["key_id"], 1);
+    // Once a server is bound no ticket replaces the writer.
+    let ticket = mint_ticket(&KEY, G1, ADMIN, now + 60_000);
+    let (s, b) = post(&w, "/v1/relay/writer", None, serde_json::json!({"group_id": G1, "ticket": ticket, "writer_hash": sha_hex(WRITER2)})).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    assert_eq!(b["code"], "in_progress");
+}
+
+#[tokio::test]
+async fn a_server_moves_into_one_group_only() {
+    let w = world().await;
+    copying(&w).await;
+    // Group two tries to bind the same server.
+    let conn = w.db.conn().await.unwrap();
+    conn.execute(
+        "INSERT INTO ingest_keystate (group_id, wrapped_keyring, nonce, key_version, generation, epoch, public_key, updated_by_device_id) \
+         VALUES ('grp-2', X'00', zeroblob(12), 1, 0, 0, zeroblob(1216), 'd')",
+        (),
+    )
+    .await
+    .unwrap();
+    let ticket = mint_ticket(&KEY, G2, ADMIN, chrono::Utc::now().timestamp_millis() + 60_000);
+    let (s, _) = post(&w, "/v1/relay/writer", None, serde_json::json!({"group_id": G2, "ticket": ticket, "writer_hash": sha_hex(WRITER2)})).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, b) = post(&w, "/v1/relay/bind", Some(WRITER2), serde_json::json!({"group_id": G2, "guild_id": GUILD, "server_name": "x"})).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    assert_eq!(b["code"], "server_taken");
+    // And the database itself refuses it, whatever the code above does.
+    let raw = conn
+        .execute("UPDATE discord_move SET guild_id = ?1, state = 'review' WHERE group_id = 'grp-2'", libsql::params![GUILD])
+        .await;
+    assert!(raw.is_err(), "guild_id is UNIQUE");
+    // Group one cannot take a second server either.
+    let (s, b) = post(&w, "/v1/relay/bind", Some(WRITER), serde_json::json!({"group_id": G1, "guild_id": "900000000000000002", "server_name": "y"})).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    assert_eq!(b["code"], "in_progress");
+}
+
+#[tokio::test]
+async fn records_are_sealed_to_the_newest_key_and_edits_and_deletes_replace_what_they_name() {
+    let w = world().await;
+    copying(&w).await;
+    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m1", "message", None, 1), record("m2", "message", None, 1)]})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(b["stored"], 2);
+    // A retried post stores nothing twice.
+    let (_, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m1", "message", None, 1)]})).await;
+    assert_eq!(b["stored"], 0);
+    // Rotation: the old key is refused from now on.
+    post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, MEMBER)).await;
+    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m3", "message", None, 1)]})).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+    assert_eq!(b["code"], "stale_key");
+    // Two edits of m1: only the newest is kept. A delete of m2 removes it and leaves a tombstone.
+    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [
+        record("e1", "edit", Some("m1"), 2), record("e2", "edit", Some("m1"), 2), record("d2", "delete", Some("m2"), 2),
+    ]})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let got = records(&w, MEMBER).await;
+    let ids: Vec<&str> = got.records.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids, vec!["m1", "e2", "d2"]);
+    // An edit after the delete is dropped.
+    post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("e3", "edit", Some("m2"), 2)]})).await;
+    assert!(records(&w, MEMBER).await.records.iter().all(|r| r.id != "e3"));
+    // A record for another group's channel is refused.
+    let mut foreign = record("m9", "message", None, 2);
+    foreign["conversation_id"] = "ch-9".into();
+    let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [foreign]})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    // A non-member reads nothing.
+    let (s, _) = post(&w, "/v1/read/ingest", None, serde_json::json!({"group_id": G1, "after_seq": 0, "user_id": JOINER})).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn undo_removes_every_record_frees_the_server_and_moves_the_reset_counter() {
+    let w = world().await;
+    copying(&w).await;
+    post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m1", "message", None, 1)]})).await;
+    let (s, _) = post(&w, "/v1/ingest/undo", None, serde_json::json!({"group_id": G1, "actor_id": MEMBER})).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "admins only");
+    let (s, _) = post(&w, "/v1/ingest/undo", None, serde_json::json!({"group_id": G1, "actor_id": ADMIN})).await;
+    assert_eq!(s, StatusCode::OK);
+    let got = records(&w, MEMBER).await;
+    assert!(got.records.is_empty());
+    assert_eq!(got.reset, 1);
+    let (_, b) = post(&w, "/v1/read/discord-move", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
+    assert!(b["status"].is_null());
+    // The writer is gone with the move.
+    let (s, _) = post(&w, "/v1/relay/key", Some(WRITER), serde_json::json!({"group_id": G1})).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn finish_revokes_the_writer_and_keeps_the_history() {
+    let w = world().await;
+    copying(&w).await;
+    post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m1", "message", None, 1)]})).await;
+    let (s, _) = post(&w, "/v1/relay/finish", Some(WRITER), serde_json::json!({"group_id": G1, "lock_channels": true})).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "records": [record("m2", "message", None, 1)]})).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED, "no writer after Finish");
+    assert_eq!(records(&w, MEMBER).await.records.len(), 1);
+    let (_, b) = post(&w, "/v1/read/discord-move", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
+    assert_eq!(b["status"]["state"], "finished");
+    assert_eq!(b["status"]["lock_channels"], true);
+    let (s, _) = post(&w, "/v1/ingest/undo", None, serde_json::json!({"group_id": G1, "actor_id": ADMIN})).await;
+    assert_eq!(s, StatusCode::CONFLICT, "a finished move cannot be undone");
+    // The database itself refuses a finished move that can still write.
+    let conn = w.db.conn().await.unwrap();
+    assert!(conn
+        .execute("UPDATE discord_move SET writer_hash = ?1 WHERE group_id = 'grp-1'", libsql::params![sha_hex(WRITER)])
+        .await
+        .is_err());
+}
+
+fn proof(group: &str, user: &str, guild: &str, manage: bool) -> DiscordProof {
+    let r = [4u8; 32];
+    let n = claim_nonce(group, user, &r);
+    DiscordProof {
+        attestation: test_key::attest_with("1001", &n, chrono::Utc::now().timestamp_millis(), Some((guild, manage))),
+        r: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(r),
+    }
+}
+
+async fn gated_link(w: &World) -> String {
+    let token = "sel123.secretsecretsecret";
+    let (sel, secret) = token.split_once('.').unwrap();
+    let (s, b) = post(w, "/v1/invite-links/create", None, serde_json::json!({
+        "id": "link-1", "group_id": G1, "created_by": ADMIN, "selector": sel,
+        "secret_hash": sha_hex(secret), "discord_gated": true,
+    })).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    token.to_string()
+}
+
+#[tokio::test]
+async fn a_gated_link_admits_only_with_a_claim_for_the_moving_server() {
+    let w = world().await;
+    copying(&w).await;
+    let token = gated_link(&w).await;
+    let (_, b) = post(&w, "/v1/invite-links/preview", None, serde_json::json!({"token": token, "user_id": JOINER, "attempt_id": "a0"})).await;
+    assert_eq!(b["discord"]["group_id"], G1);
+    assert_eq!(b["discord"]["guild_id"], GUILD);
+    let redeem = |attempt: &str, p: Option<DiscordProof>| {
+        serde_json::json!({"token": token, "user_id": JOINER, "attempt_id": attempt, "now": "x", "discord_proof": p})
+    };
+    let (s, _) = post(&w, "/v1/invite-links/redeem", None, redeem("a1", None)).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "no claim, no entry");
+    let (s, _) = post(&w, "/v1/invite-links/redeem", None, redeem("a2", Some(proof(G1, JOINER, "900000000000000002", false)))).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "a claim for another server");
+    let (s, _) = post(&w, "/v1/invite-links/redeem", None, redeem("a3", Some(proof(G1, MEMBER, GUILD, false)))).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "someone else's claim");
+    let (s, b) = post(&w, "/v1/invite-links/redeem", None, redeem("a4", Some(proof(G1, JOINER, GUILD, true)))).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(b["admin"], true, "a server manager joins as an admin");
+    let conn = w.db.conn().await.unwrap();
+    let mut rows = conn.query("SELECT role FROM group_member WHERE group_id = 'grp-1' AND user_id = 'joiner-1'", ()).await.unwrap();
+    assert_eq!(rows.next().await.unwrap().unwrap().get::<String>(0).unwrap(), "admin");
+}
+
+#[tokio::test]
+async fn a_members_claim_for_a_server_they_manage_makes_them_an_admin() {
+    let w = world().await;
+    copying(&w).await;
+    let (s, b) = post(&w, "/v1/ingest/claim-role", None, serde_json::json!({"group_id": G1, "proof": proof(G1, MEMBER, GUILD, false), "actor_id": MEMBER})).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(b["admin"], false);
+    let (s, _) = post(&w, "/v1/ingest/claim-role", None, serde_json::json!({"group_id": G1, "proof": proof(G1, ADMIN, GUILD, true), "actor_id": MEMBER})).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "a proof bound to someone else");
+    let (_, b) = post(&w, "/v1/ingest/claim-role", None, serde_json::json!({"group_id": G1, "proof": proof(G1, MEMBER, GUILD, true), "actor_id": MEMBER})).await;
+    assert_eq!(b["admin"], true);
+}
+
+#[tokio::test]
+async fn any_member_reads_the_status_and_only_admins_get_a_ticket() {
+    let w = world().await;
+    copying(&w).await;
+    let (s, b) = post(&w, "/v1/read/discord-move", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(b["status"]["state"], "copying");
+    assert_eq!(b["status"]["server_name"], "Gardeners");
+    let (s, _) = post(&w, "/v1/ingest/ticket", None, serde_json::json!({"group_id": G1, "actor_id": MEMBER})).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, b) = post(&w, "/v1/ingest/ticket", None, serde_json::json!({"group_id": G1, "actor_id": ADMIN})).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(b["ticket"].as_str().unwrap().starts_with("grp-1.admin-1."));
+}

@@ -15,6 +15,26 @@ pub use pollis_app_manifest::origin::{MessageOrigin, OriginError, OriginReaction
 use crate::error::Result;
 use crate::state::AppState;
 
+/// An origin as the renderers get it (#1180): the source's own fields, plus who the author's
+/// messages are attributed to in the group (an accepted claim, else an admin's assignment) and
+/// whether that member is still in the group. Renderers label every such message "from
+/// Discord" and add "not on Pollis" when `on_pollis` is false.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DisplayOrigin {
+    #[serde(flatten)]
+    pub origin: MessageOrigin,
+    #[serde(default)]
+    pub claimed_user_id: Option<String>,
+    #[serde(default)]
+    pub on_pollis: bool,
+}
+
+impl From<MessageOrigin> for DisplayOrigin {
+    fn from(origin: MessageOrigin) -> Self {
+        DisplayOrigin { origin, claimed_user_id: None, on_pollis: false }
+    }
+}
+
 /// A message id derived from where its content came from: a ULID with the
 /// source message's time and 80 bits of `SHA-256(tag, parts…)`, each part
 /// length-prefixed. The same parts always give the same id, so a repeat send
@@ -68,8 +88,8 @@ pub(super) fn stored_from_trailer(bytes: Option<&[u8]>) -> (Option<String>, Opti
 }
 
 /// The stored origin JSON back to an origin (re-validated on every read).
-pub(super) fn from_stored(json: Option<String>) -> Option<MessageOrigin> {
-    json.and_then(|j| MessageOrigin::from_json(j.as_bytes()))
+pub(super) fn from_stored(json: Option<String>) -> Option<DisplayOrigin> {
+    json.and_then(|j| MessageOrigin::from_json(j.as_bytes())).map(DisplayOrigin::from)
 }
 
 /// The local message in `conversation_id` forwarded from source message

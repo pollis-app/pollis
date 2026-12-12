@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { ATTESTATION_DOMAIN, attest, returnTarget } from "../worker/claim.ts";
 import { CLAIMS_PER_MINUTE } from "../worker/discord-api.ts";
 import type { Env } from "../worker/env.ts";
-import { CLAIM_KEY_PAIR, CLAIM_KID, CLIENT_ID, makeRelay, ORIGIN, U_PLAIN } from "./harness.ts";
+import { CLAIM_KEY_PAIR, CLAIM_KID, CLIENT_ID, G1, G2, linkMove, makeRelay, ORIGIN, U_MOD, U_OWNER, U_OWNER2, U_PLAIN } from "./harness.ts";
 
 const N = "A".repeat(43);
 const VECTOR =
@@ -73,9 +73,9 @@ test("callback: signs the Discord user id with the nonce and sends it back; stor
   const token = loc.searchParams.get("attestation") as string;
   const payload = await verify(token, CLAIM_KEY_PAIR.publicKey);
   assert.deepEqual(payload, { v: 1, kid: CLAIM_KID, discord_user_id: U_PLAIN, n: N, iat: relay.clock.t });
-  // No Installation or Guild object was touched, and the DiscordApi object keeps only its
+  // No Move or Guild object was touched, and the DiscordApi object keeps only its
   // per-minute counter.
-  assert.equal(relay.installations.instances.size, 0);
+  assert.equal(relay.moves.instances.size, 0);
   assert.equal(relay.guilds.instances.size, 0);
   const kept = [...relay.api.storage("singleton").data.keys()];
   assert.deepEqual(kept, ["claims"]);
@@ -122,4 +122,23 @@ test("cross-check vector for pollis-core", async () => {
     CLOCK: () => 1_800_000_000_000,
   } as unknown as Env;
   assert.equal(await attest(env, "1001", N), VECTOR);
+});
+
+test("a claim for a moving server proves membership, and says who manages it (#1180)", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  const start = await relay.call("GET", `/claim/start?n=${N}&ret=app&g=${G1}`);
+  const state = new URL(start.headers.get("location") as string).searchParams.get("state") as string;
+  assert.equal(state, `claim.${N}.app.${G1}`);
+  const claimAs = async (user: string, st = state) => {
+    const code = relay.mock.identify(user);
+    const r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state: st })}`);
+    const token = new URL(r.headers.get("location") as string).searchParams.get("attestation") as string;
+    return verify(token, CLAIM_KEY_PAIR.publicKey);
+  };
+  assert.deepEqual((await claimAs(U_PLAIN))?.guild, { id: G1, manage: false });
+  assert.deepEqual((await claimAs(U_MOD))?.guild, { id: G1, manage: true });
+  assert.equal((await claimAs(U_OWNER2))?.guild, undefined, "not a member: no proof");
+  // A server that is not moving proves nothing.
+  assert.equal((await claimAs(U_PLAIN, `claim.${N}.app.${G2}`))?.guild, undefined);
 });
