@@ -50,6 +50,16 @@ export const PUBLIC_KEY_LEN = 32 + 1184;
 export const KEY_KEY = "key";
 /** Every pinned entry's signing key, by id: a rotation must be signed by one of them. */
 export const SIGNERS_KEY = "signers";
+/** The most signatures one key report may carry. */
+export const SIG_CAP = 16;
+
+/** The pinned entries' ids, newest first. */
+function pinnedIds(signers: Record<string, string>): number[] {
+  return Object.keys(signers)
+    .map(Number)
+    .filter(Number.isInteger)
+    .sort((a, b) => b - a);
+}
 export const MAX_CHANNELS = 500;
 export const PAGE = 100;
 export const POST_BATCH = 50;
@@ -338,8 +348,7 @@ export class Move {
     meta.writer = writer;
     meta.reset = reset;
     meta.run_id = randomId();
-    await this.state.storage.put(KEY_KEY, key);
-    await this.state.storage.put(SIGNERS_KEY, { [String(key.key_id)]: key.signing_public });
+    await this.state.storage.put({ [KEY_KEY]: key, [SIGNERS_KEY]: { [String(key.key_id)]: key.signing_public } });
     meta.oauth = { nonce: randomId(), expires_at: t + OAUTH_TTL_MS };
     await this.save(meta);
     await this.state.storage.setAlarm(meta.oauth.expires_at);
@@ -585,19 +594,22 @@ export class Move {
       throw new HttpError(404, "not_started", "This group is not moving a Discord server.");
     }
     const next = parseKey(body);
-    const sigs = Array.isArray(body.sigs) ? (body.sigs as { key_id?: unknown; sig?: unknown }[]).slice(0, 64) : null;
+    const sigs = Array.isArray(body.sigs) ? (body.sigs as { key_id?: unknown; sig?: unknown }[]).slice(0, SIG_CAP) : null;
     if (!next || !sigs) {
       throw badRequest("a rotation is { key_id, public_key, signing_public, sigs: [{ key_id, sig }] }.");
     }
-    // Every answer names the id the relay holds.
+    const signers = (await this.state.storage.get<Record<string, string>>(SIGNERS_KEY)) ?? { [String(held.key_id)]: held.signing_public };
+    // Every answer names the id the relay holds and the entries it pinned (newest first), so a
+    // device signs with those.
+    const answer = { key_id: held.key_id, pinned: pinnedIds(signers) };
     if (next.key_id === held.key_id) {
       if (next.public_key === held.public_key && next.signing_public === held.signing_public) {
-        return { ok: true, key_id: held.key_id };
+        return { ok: true, ...answer };
       }
-      throw new HttpError(409, "key_mismatch", "The relay holds another key under this id.", { key_id: held.key_id });
+      throw new HttpError(409, "key_mismatch", "The relay holds another key under this id.", answer);
     }
     if (next.key_id < held.key_id) {
-      throw new HttpError(409, "key_behind", "The relay already holds a newer key.", { key_id: held.key_id });
+      throw new HttpError(409, "key_behind", "The relay already holds a newer key.", answer);
     }
     const reg = await dsPost(this.env, "/v1/relay/key", { group_id: groupId, key_id: next.key_id }, meta.writer);
     if (reg.status === 401) {
@@ -616,9 +628,8 @@ export class Move {
       registered.public_key !== next.public_key ||
       registered.signing_public !== next.signing_public
     ) {
-      throw new HttpError(409, "key_unregistered", "This key is not the group's newest registered key.", { key_id: held.key_id });
+      throw new HttpError(409, "key_unregistered", "This key is not the group's newest registered key.", answer);
     }
-    const signers = (await this.state.storage.get<Record<string, string>>(SIGNERS_KEY)) ?? { [String(held.key_id)]: held.signing_public };
     const message = rotationMessage(groupId, next);
     let signed = false;
     for (const s of sigs) {
@@ -637,20 +648,21 @@ export class Move {
       }
     }
     if (!signed) {
-      throw new HttpError(403, "bad_signature", "The rotation is not signed by a key the relay holds.", { key_id: held.key_id });
+      throw new HttpError(403, "bad_signature", "The rotation is not signed by a key the relay holds.", answer);
     }
     // Taken only over the key it was checked against (another report may have landed).
     const still = await this.pinned();
     if (!still || still.key_id !== held.key_id || !(await this.current(meta))) {
       throw new HttpError(409, "key_behind", "Another report landed first.", { key_id: still?.key_id ?? 0 });
     }
-    await this.state.storage.put(KEY_KEY, next);
-    await this.state.storage.put(SIGNERS_KEY, { ...signers, [String(next.key_id)]: next.signing_public });
+    const pinned = { ...signers, [String(next.key_id)]: next.signing_public };
+    // The key and its signer together, in one write.
+    await this.state.storage.put({ [KEY_KEY]: next, [SIGNERS_KEY]: pinned });
     // Anything held back for the newer key goes out now.
     if (meta.state === "copying") {
       await this.state.storage.setAlarm(now(this.env));
     }
-    return { ok: true, key_id: next.key_id };
+    return { ok: true, key_id: next.key_id, pinned: pinnedIds(pinned) };
   }
 
   /** Seal, sign and post records to the pinned key. `false`: not stored (try again later). */

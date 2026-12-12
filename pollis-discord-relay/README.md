@@ -12,7 +12,7 @@ secret, claim key and move ticket key; never a Pollis key. It has no Turso, R2 o
 
 | Durable Object | One per | Holds |
 |---|---|---|
-| `Move` | Pollis group | the group ↔ server binding, the channel map and one cursor per channel, the newest ingest public key, its id and signing key (as a member's device gave them), job state and counters, the writer secret, the invite URL |
+| `Move` | Pollis group | the group ↔ server binding, the channel map and one cursor per channel, the newest ingest public key, its id and signing key (as an admin's device gave them), and every pinned entry's signing key, job state and counters, the writer secret, the invite URL |
 | `Guild` | Discord server | which group's move the server is bound to, and the mapped channel ids |
 | `DiscordApi` | singleton | Discord rate-limit buckets (in memory); the global quota for claim sign-ins |
 | `Gateway` | singleton (shard 0) | one Gateway connection; its session id, resume URL and sequence number |
@@ -32,8 +32,8 @@ Workers Logs and Logpush are off in both configs.
    `POST /v1/moves/begin` with the group's newest ingest key `{ key_id, public_key,
    signing_public }`. The relay checks the ticket (HMAC under `MOVE_TICKET_KEY`, which the DS
    shares), pins the key, registers a fresh writer secret with the DS and answers Discord's Add to
-   server URL. A rotation arrives as `POST /v1/moves/key` from a member's device: a member key
-   ticket and the new key signed by older entries; the relay takes it (skipping entries) only
+   server URL. A rotation arrives as `POST /v1/moves/key` from an admin's device: an admin key
+   ticket and the new key signed by older entries (at most 16); the relay takes it (skipping entries) only
    when it is the DS's newest registered key with the registered halves (`/v1/relay/key`) and
    one signature is by an entry the relay pinned before. The pinned key and the pinned signers
    have their own storage keys, which only begin and an accepted rotation write.
@@ -57,7 +57,7 @@ Workers Logs and Logpush are off in both configs.
 
 App (`{ group_id, ticket, … }`, all `POST`): `/v1/moves/begin`, `/v1/moves/preview`,
 `/v1/moves/configure`, `/v1/moves/remind`, `/v1/moves/undo`, `/v1/moves/finish`, `/v1/moves/key`
-(member key ticket). Shapes:
+(admin key ticket). Shapes:
 `docs/discord-move.md` → "Relay API".
 
 Discord: `GET /oauth/callback` (the application's one redirect URL, shared by moves and claims).

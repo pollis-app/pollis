@@ -92,6 +92,8 @@ export async function readSecret(value: string | SecretStoreBinding | undefined)
 export interface DoStorage {
   get<T = unknown>(key: string): Promise<T | undefined>;
   put(key: string, value: unknown): Promise<void>;
+  /** Several keys in one write (all or none). */
+  put(entries: Record<string, unknown>): Promise<void>;
   delete(key: string | string[]): Promise<unknown>;
   list<T = unknown>(options?: { prefix?: string; limit?: number }): Promise<Map<string, T>>;
   deleteAll(): Promise<void>;

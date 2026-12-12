@@ -33,32 +33,57 @@ pub const IMPORT_SENDER_ID: &str = "discord-import";
 
 // --- Clients: the ingest key ring --------------------------------------------------------
 
-/// Write a group's wrapped ingest key ring. The rules are the file key ring's
-/// ([`IngestKeystateOp`]), plus: only an admin may mint, and `public_key` is the public half of
-/// the ring's newest entry, so the DS always holds the key the relay must seal to.
+/// Write the group's ingest key ring, one entry at a time (#1180). Admins only, for every op.
+///
+/// - `mint`: entry 1. `rotate`: a new entry, `key_version` = the DS's newest + 1; both public
+///   halves must differ from the newest's, and a group gets at most
+///   [`ROTATIONS_PER_HOUR`] rotations an hour at one head (a rotation at a newer head, which
+///   every removal brings, always counts). For both, `wrapped_keyring` / `nonce` wrap that one
+///   entry ([`INGEST_RING_ENTRY_LEN`] bytes) under the epoch's ingest KEK, and the DS registers
+///   its public halves with the group's head `(generation, epoch)` read from its own log.
+/// - `rewrap`: `entries` re-wrap existing entries at `(generation, epoch)`; each is taken only
+///   when newer than that entry's wrap. `wrapped_keyring` / `nonce` / `public_key` are unused.
+///
+/// Each entry is wrapped on its own, so an entry nobody can open spoils only itself.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpsertIngestKeystateBody {
     pub group_id: String,
-    /// base64: AES-256-GCM of the ring under the epoch's ingest KEK.
+    /// base64: AES-256-GCM of the new entry under the epoch's ingest KEK (mint, rotate).
+    #[serde(default)]
     pub wrapped_keyring: String,
-    /// base64: the 12-byte nonce.
+    /// base64: the 12-byte nonce (mint, rotate).
+    #[serde(default)]
     pub nonce: String,
-    /// The ring's length after this write; also the newest key's id.
+    /// The new entry's id (mint, rotate); the newest id held (rewrap).
     pub key_version: i64,
     pub generation: i64,
     pub epoch: i64,
-    /// base64: the newest entry's public key ([`INGEST_PUBLIC_KEY_LEN`] bytes).
+    /// base64: the new entry's public key ([`INGEST_PUBLIC_KEY_LEN`] bytes) (mint, rotate).
+    #[serde(default)]
     pub public_key: String,
-    /// base64: the newest entry's Ed25519 public key (32 bytes). Required to mint or rotate:
-    /// the DS registers both halves per entry, and the relay takes a rotation only when it
-    /// matches what the DS registered.
+    /// base64: the new entry's Ed25519 public key (32 bytes) (mint, rotate).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signing_public: Option<String>,
+    /// The entries re-wrapped (rewrap).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entries: Vec<IngestEntryWrap>,
     pub device_id: String,
     /// When signed it must equal the authenticated user.
     #[serde(default)]
     pub actor_id: Option<String>,
     pub op: IngestKeystateOp,
+}
+
+/// At most this many rotations per group per hour at one head.
+pub const ROTATIONS_PER_HOUR: i64 = 6;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IngestEntryWrap {
+    pub key_id: i64,
+    /// base64: AES-256-GCM of the entry.
+    pub wrapped: String,
+    /// base64: the 12-byte nonce.
+    pub nonce: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,27 +108,28 @@ pub struct IngestKeystateResponse {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StoredIngestKeystate {
-    pub wrapped_keyring: String,
-    pub nonce: String,
+    /// The newest entry's id: the key the relay must seal to.
     pub key_version: i64,
-    pub generation: i64,
-    pub epoch: i64,
-    /// base64: the public key registered with the newest entry.
+    /// base64: the newest entry's public key.
     #[serde(default)]
     pub public_key: Option<String>,
-    /// What the DS registered for the newest entry: both public halves, and the group's head
-    /// `(generation, epoch)` when it was written, taken from the DS's own state (the
-    /// `(generation, epoch)` inside a ring entry is the writer's word only).
+    /// Every entry, oldest first, each wrapped on its own.
     #[serde(default)]
-    pub newest_registered: Option<RegisteredIngestKey>,
+    pub entries: Vec<StoredIngestEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RegisteredIngestKey {
+pub struct StoredIngestEntry {
     pub key_id: i64,
-    /// base64 ([`INGEST_PUBLIC_KEY_LEN`] bytes).
+    /// base64: the entry, wrapped under the ingest KEK of `(generation, epoch)`.
+    pub wrapped: String,
+    pub nonce: String,
+    pub generation: i64,
+    pub epoch: i64,
+    /// What the admin device that wrote the entry registered: both public halves (base64) and
+    /// the group's head `(generation, epoch)` then, from the DS's own log (the
+    /// `(generation, epoch)` inside an entry is the writer's word only).
     pub public_key: String,
-    /// base64 (32 bytes).
     pub signing_public: String,
     pub head_generation: i64,
     pub head_epoch: i64,
@@ -111,8 +137,8 @@ pub struct RegisteredIngestKey {
 
 // --- Clients: the move -------------------------------------------------------------------
 
-/// A short-lived ticket that tells the relay "this user is an admin (or a member) of this
-/// group". 503 while the DS has no move key configured.
+/// A short-lived ticket that tells the relay "this user is an admin of this group", for a move
+/// action or (`purpose: key`) a key report only. 503 while the DS has no move key configured.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MoveTicketBody {
     pub group_id: String,

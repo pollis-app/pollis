@@ -1,23 +1,24 @@
 //! The group's ingest key ring (#1180), modelled on the attachment key ring (`file_keys`).
 //!
 //! Each entry is a hybrid key pair, X25519 and ML-KEM-768 (the secret is the X25519 secret
-//! and the ML-KEM seed, as history transfer keeps it), with the `(generation, epoch)` it was
-//! added at. The Discord relay seals every record to the newest entry's public half; members
-//! hold the ring and open records sealed to any entry.
+//! and the ML-KEM seed, as history transfer keeps it), an Ed25519 key that signs later entries
+//! for the relay, and the `(generation, epoch)` it was added at. The Discord relay seals every
+//! record to the newest entry's public half; members hold the entries and open records sealed
+//! to any of them.
 //!
-//! - The relay never learns a key from the DS, which could swap it. The admin's device gives
-//!   the first public key to the relay inside the ticketed begin (tied to the Discord step that
-//!   admin's own browser completes); a rotation is reported by the rotating member's device,
-//!   with a member ticket and signed by the previous entry's Ed25519 key, which only members
-//!   hold ([`rotation_message`]).
-//! - On the DS the ring is only ever wrapped (AES-256-GCM) under a KEK derived from the
-//!   epoch's file KEK, so every device's kept-epoch history (`file_kek_history`) opens a wrap
-//!   from any epoch it was a member at. The newest public key travels in clear beside it.
-//! - An admin's device mints it when a move starts. A member removal appends a fresh entry at
-//!   the post-removal epoch, from the device that processed the removal, with the same durable
-//!   "owed" mark the file ring uses. Members re-wrap it as the epoch moves, so later joiners
-//!   open it.
+//! - Only admins control the key: only an admin device mints, rotates or re-wraps, and the
+//!   relay takes a key only from an admin device (an admin key ticket) and only when it is the
+//!   DS's newest registered entry, signed by an entry the relay pinned before
+//!   ([`rotation_message`]).
+//! - On the DS each entry is wrapped on its own (AES-256-GCM) under a KEK derived from the
+//!   epoch's file KEK, append-only, so an entry nobody can open spoils only itself, and every
+//!   device's kept-epoch history (`file_kek_history`) opens entries wrapped at epochs it was a
+//!   member at.
+//! - A removal (committed here or processed here, on an admin device) owes a rotation past its
+//!   epoch, with the same durable "owed" mark the file ring uses; an entry that is not what was
+//!   registered for it owes a repair, which any later registration satisfies.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use hkdf::Hkdf;
@@ -34,13 +35,13 @@ use crate::error::{Error, Result, UserError};
 use crate::state::AppState;
 use crate::util::b64;
 
-/// An entry's secret: the KEM secret, then the Ed25519 seed that signs the next entry.
+/// An entry's secret: the KEM secret, then the Ed25519 seed that signs later entries.
 const ENTRY_SECRET_LEN: usize = KEM_SECRET_LEN + 32;
 const _: () = assert!(ENTRY_SECRET_LEN + 16 == INGEST_RING_ENTRY_LEN);
 
-/// What the previous entry's Ed25519 key signs when the ring rotates: the relay accepts the new
-/// key only with it, so neither the DS nor a removed member (who has no member ticket) can
-/// choose the key the relay seals to.
+/// What older entries' Ed25519 keys sign when the ring rotates: the relay accepts the new key
+/// only signed by an entry it pinned before, so the DS (which holds no entry) cannot choose the
+/// key the relay seals to; a removed member cannot register one.
 pub fn rotation_message(group_id: &str, key_id: i64, public_key_b64: &str, signing_public_b64: &str) -> Vec<u8> {
     let mut m = b"pollis-ingest-rotate-v1".to_vec();
     for part in [group_id, &key_id.to_string(), public_key_b64, signing_public_b64] {
@@ -60,38 +61,53 @@ fn ingest_kek(file_kek: &[u8]) -> Zeroizing<Vec<u8>> {
     out
 }
 
-/// A decoded ring. Entry `i` is key id `i + 1`.
+/// A decoded ring: the entries this device can open, by key id. Ids may have gaps (an entry
+/// nobody can open is skipped, and the next rotation takes an id above the DS's newest).
 #[derive(Clone)]
-pub(crate) struct Ring(Zeroizing<Vec<u8>>);
+pub(crate) struct Ring(BTreeMap<i64, Zeroizing<Vec<u8>>>);
 
 impl Ring {
-    pub(crate) fn from_bytes(bytes: Vec<u8>) -> Result<Ring> {
-        if bytes.is_empty() || bytes.len() % INGEST_RING_ENTRY_LEN != 0 {
+    /// The cache's encoding: `(key id u64 BE ‖ entry)` per entry.
+    fn from_bytes(bytes: &[u8]) -> Result<Ring> {
+        const ROW: usize = 8 + INGEST_RING_ENTRY_LEN;
+        if bytes.is_empty() || bytes.len() % ROW != 0 {
             return Err(Error::Crypto(format!("ingest key ring has invalid length {}", bytes.len())));
         }
-        Ok(Ring(Zeroizing::new(bytes)))
+        let mut out = BTreeMap::new();
+        for row in bytes.chunks(ROW) {
+            let id = i64::from_be_bytes(row[..8].try_into().expect("8 bytes"));
+            out.insert(id, Zeroizing::new(row[8..].to_vec()));
+        }
+        Ok(Ring(out))
     }
 
+    fn to_bytes(&self) -> Zeroizing<Vec<u8>> {
+        let mut out = Zeroizing::new(Vec::with_capacity(self.0.len() * (8 + INGEST_RING_ENTRY_LEN)));
+        for (id, e) in &self.0 {
+            out.extend_from_slice(&id.to_be_bytes());
+            out.extend_from_slice(e);
+        }
+        out
+    }
+
+    /// The newest entry this device holds.
     pub(crate) fn version(&self) -> i64 {
-        (self.0.len() / INGEST_RING_ENTRY_LEN) as i64
+        self.0.keys().next_back().copied().unwrap_or(0)
+    }
+
+    pub(crate) fn ids(&self) -> Vec<i64> {
+        self.0.keys().copied().collect()
     }
 
     /// The secret of key `id` (X25519 secret ‖ ML-KEM seed).
     pub(crate) fn secret(&self, id: i64) -> Option<Zeroizing<Vec<u8>>> {
-        if id < 1 || id > self.version() {
-            return None;
-        }
-        let start = (id as usize - 1) * INGEST_RING_ENTRY_LEN;
-        Some(Zeroizing::new(self.0[start..start + KEM_SECRET_LEN].to_vec()))
+        self.0.get(&id).map(|e| Zeroizing::new(e[..KEM_SECRET_LEN].to_vec()))
     }
 
-    /// The Ed25519 key of entry `id`, which signs entry `id + 1` for the relay.
+    /// The Ed25519 key of entry `id`, which signs later entries for the relay.
     pub(crate) fn signing_key(&self, id: i64) -> Option<ed25519_dalek::SigningKey> {
-        if id < 1 || id > self.version() {
-            return None;
-        }
-        let start = (id as usize - 1) * INGEST_RING_ENTRY_LEN + KEM_SECRET_LEN;
-        let seed: [u8; 32] = self.0[start..start + 32].try_into().ok()?;
+        let e = self.0.get(&id)?;
+        let seed: [u8; 32] = e[KEM_SECRET_LEN..KEM_SECRET_LEN + 32].try_into().ok()?;
         Some(ed25519_dalek::SigningKey::from_bytes(&seed))
     }
 
@@ -112,85 +128,113 @@ impl Ring {
         Some(out)
     }
 
-    fn newest_added_at(&self) -> (i64, i64) {
-        let start = (self.version() as usize - 1) * INGEST_RING_ENTRY_LEN + ENTRY_SECRET_LEN;
-        let g = i64::from_be_bytes(self.0[start..start + 8].try_into().expect("8 bytes"));
-        let e = i64::from_be_bytes(self.0[start + 8..start + 16].try_into().expect("8 bytes"));
-        (g, e)
+    /// The `(generation, epoch)` written inside entry `id`: the writer's word only.
+    fn added_at(&self, id: i64) -> Option<(i64, i64)> {
+        let e = self.0.get(&id)?;
+        let g = i64::from_be_bytes(e[ENTRY_SECRET_LEN..ENTRY_SECRET_LEN + 8].try_into().ok()?);
+        let ep = i64::from_be_bytes(e[ENTRY_SECRET_LEN + 8..ENTRY_SECRET_LEN + 16].try_into().ok()?);
+        Some((g, ep))
     }
 
-    fn with_new_key(&self, generation: i64, epoch: i64) -> Ring {
-        let mut bytes = Zeroizing::new(Vec::with_capacity(self.0.len() + INGEST_RING_ENTRY_LEN));
-        bytes.extend_from_slice(&self.0);
-        push_entry(&mut bytes, generation, epoch);
-        Ring(bytes)
+    fn entry(&self, id: i64) -> Option<&[u8]> {
+        self.0.get(&id).map(|e| e.as_slice())
+    }
+
+    fn with(&self, id: i64, entry: Zeroizing<Vec<u8>>) -> Ring {
+        let mut r = self.clone();
+        r.0.insert(id, entry);
+        r
+    }
+
+    fn merged(&self, other: &Ring) -> Ring {
+        let mut r = self.clone();
+        for (id, e) in &other.0 {
+            r.0.entry(*id).or_insert_with(|| e.clone());
+        }
+        r
     }
 
     pub(crate) fn fresh(generation: i64, epoch: i64) -> Ring {
-        let mut bytes = Zeroizing::new(Vec::with_capacity(INGEST_RING_ENTRY_LEN));
-        push_entry(&mut bytes, generation, epoch);
-        Ring(bytes)
+        Ring(BTreeMap::from([(1, new_entry(generation, epoch))]))
+    }
+
+    /// Entry `id`'s public halves equal what was registered for it.
+    fn matches(&self, id: i64, public_key_b64: &str, signing_public_b64: &str) -> bool {
+        self.relay_key(id)
+            .is_some_and(|k| k["public_key"] == public_key_b64 && k["signing_public"] == signing_public_b64)
     }
 }
 
-fn push_entry(bytes: &mut Vec<u8>, generation: i64, epoch: i64) {
-    let mut secret = Zeroizing::new([0u8; ENTRY_SECRET_LEN]);
-    rand::rngs::OsRng.fill_bytes(secret.as_mut());
-    bytes.extend_from_slice(secret.as_ref());
-    bytes.extend_from_slice(&generation.to_be_bytes());
-    bytes.extend_from_slice(&epoch.to_be_bytes());
+fn new_entry(generation: i64, epoch: i64) -> Zeroizing<Vec<u8>> {
+    let mut e = Zeroizing::new(vec![0u8; INGEST_RING_ENTRY_LEN]);
+    rand::rngs::OsRng.fill_bytes(&mut e[..ENTRY_SECRET_LEN]);
+    e[ENTRY_SECRET_LEN..ENTRY_SECRET_LEN + 8].copy_from_slice(&generation.to_be_bytes());
+    e[ENTRY_SECRET_LEN + 8..].copy_from_slice(&epoch.to_be_bytes());
+    e
 }
 
 struct Cached {
     ring: Ring,
+    /// The oldest wrap, among the entries held, this device knows of.
     wrapped_at: (i64, i64),
-    rotation_owed: Option<(i64, i64)>,
-    /// The DS's head when the newest entry was registered: `(key_id, (generation, epoch))`.
+    /// A removal this device processed: rotate past `(generation, epoch)`.
+    removal_owed: Option<(i64, i64)>,
+    /// A confirmed mismatch: satisfied by any entry registered after this key id.
+    repair_after: Option<i64>,
+    /// The DS's newest entry when last read, and the head it recorded for it.
     registered: Option<(i64, (i64, i64))>,
 }
 
 impl Cached {
-    /// When the newest entry was added, as far as this device can trust it: the smaller of the
-    /// ring's own word (written by whichever member rotated) and the DS's head at registration.
-    fn newest_added_at(&self) -> (i64, i64) {
-        trusted_added_at(self.ring.newest_added_at(), self.ring.version(), self.registered)
+    /// The DS's newest entry, as far as this device knows.
+    fn ds_newest(&self) -> i64 {
+        self.registered.map(|r| r.0).unwrap_or(0).max(self.ring.version())
+    }
+
+    /// Whether the rotation a removal at `owed` needs has happened: the DS's newest entry is
+    /// one this device holds, added no earlier than `owed` by both the entry's own word and the
+    /// DS's head at its registration.
+    fn removal_satisfied(&self, owed: (i64, i64)) -> bool {
+        let newest = self.ds_newest();
+        self.ring.added_at(newest).is_some_and(|own| trusted_added_at(own, newest, self.registered) >= owed)
     }
 }
 
-fn trusted_added_at(ring_says: (i64, i64), version: i64, registered: Option<(i64, (i64, i64))>) -> (i64, i64) {
+fn trusted_added_at(ring_says: (i64, i64), id: i64, registered: Option<(i64, (i64, i64))>) -> (i64, i64) {
     match registered {
-        Some((id, head)) if id == version => ring_says.min(head),
+        Some((rid, head)) if rid == id => ring_says.min(head),
         _ => ring_says,
     }
 }
 
-/// Whether the newest entry, as the DS registered it, is not this ring's: other public halves,
-/// or a ring claiming a later `(generation, epoch)` than the DS's head at registration. Either
-/// way the relay cannot seal to a key members hold, or a removal would not rotate it: repair.
-fn registration_mismatch(ring: &Ring, reg: &pollis_api::ingest::RegisteredIngestKey) -> bool {
-    if reg.key_id != ring.version() {
-        return false;
-    }
-    let ours = ring.relay_key(ring.version());
-    let halves_differ = ours.as_ref().is_none_or(|k| k["public_key"] != reg.public_key.as_str() || k["signing_public"] != reg.signing_public.as_str());
-    halves_differ || ring.newest_added_at() > (reg.head_generation, reg.head_epoch)
+/// Whether a repair owed after `after` is satisfied: an entry was registered since.
+fn repair_satisfied(after: i64, ds_newest: i64) -> bool {
+    ds_newest > after
 }
 
-type CacheRow = (Vec<u8>, i64, i64, Option<i64>, Option<i64>);
+type CacheRow = (Vec<u8>, i64, i64);
 
 fn read_cache(conn: &Connection, group_id: &str) -> Result<Option<Cached>> {
     let row: Option<CacheRow> = conn
         .query_row(
-            "SELECT c.keyring, c.wrapped_generation, c.wrapped_epoch, o.generation, o.epoch \
-             FROM ingest_key_cache c LEFT JOIN ingest_rotation_owed o ON o.group_id = c.group_id \
-             WHERE c.group_id = ?1",
+            "SELECT keyring, wrapped_generation, wrapped_epoch FROM ingest_key_cache WHERE group_id = ?1",
             rusqlite::params![group_id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()?;
-    let Some((bytes, wg, we, og, oe)) = row else {
+    let Some((bytes, wg, we)) = row else {
         return Ok(None);
     };
+    let removal_owed: Option<(i64, i64)> = conn
+        .query_row(
+            "SELECT generation, epoch FROM ingest_rotation_owed WHERE group_id = ?1",
+            rusqlite::params![group_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let repair_after: Option<i64> = conn
+        .query_row("SELECT after_key FROM ingest_repair_owed WHERE group_id = ?1", rusqlite::params![group_id], |r| r.get(0))
+        .optional()?;
     let registered: Option<(i64, i64, i64)> = conn
         .query_row(
             "SELECT key_id, generation, epoch FROM ingest_registered WHERE group_id = ?1",
@@ -199,23 +243,27 @@ fn read_cache(conn: &Connection, group_id: &str) -> Result<Option<Cached>> {
         )
         .optional()?;
     Ok(Some(Cached {
-        ring: Ring::from_bytes(bytes)?,
+        ring: Ring::from_bytes(&bytes)?,
         wrapped_at: (wg, we),
-        rotation_owed: og.zip(oe),
+        removal_owed,
+        repair_after,
         registered: registered.map(|(k, g, e)| (k, (g, e))),
     }))
 }
 
-/// Never shrinks the cached ring: a stale server row must not undo a rotation.
-fn write_cache(conn: &Connection, group_id: &str, ring: &Ring, g: i64, e: i64) -> Result<()> {
+/// Never drops a cached entry: what this device held stays readable for history.
+fn write_cache(conn: &Connection, group_id: &str, ring: &Ring, wrapped_at: (i64, i64)) -> Result<()> {
+    let merged = match read_cache(conn, group_id)? {
+        Some(c) => ring.merged(&c.ring),
+        None => ring.clone(),
+    };
     conn.execute(
         "INSERT INTO ingest_key_cache (group_id, keyring, wrapped_generation, wrapped_epoch, updated_at) \
          VALUES (?1, ?2, ?3, ?4, datetime('now')) \
          ON CONFLICT(group_id) DO UPDATE SET keyring = excluded.keyring, \
              wrapped_generation = excluded.wrapped_generation, wrapped_epoch = excluded.wrapped_epoch, \
-             updated_at = excluded.updated_at \
-         WHERE length(excluded.keyring) >= length(ingest_key_cache.keyring)",
-        rusqlite::params![group_id, ring.0.as_slice(), g, e],
+             updated_at = excluded.updated_at",
+        rusqlite::params![group_id, merged.to_bytes().as_slice(), wrapped_at.0, wrapped_at.1],
     )?;
     Ok(())
 }
@@ -235,6 +283,12 @@ fn set_rotation_owed(conn: &Connection, group_id: &str, owed: Option<(i64, i64)>
     Ok(())
 }
 
+fn clear_owed(conn: &Connection, group_id: &str) -> Result<()> {
+    set_rotation_owed(conn, group_id, None)?;
+    conn.execute("DELETE FROM ingest_repair_owed WHERE group_id = ?1", rusqlite::params![group_id])?;
+    Ok(())
+}
+
 fn set_registered(conn: &Connection, group_id: &str, key_id: i64, at: (i64, i64)) -> Result<()> {
     conn.execute(
         "INSERT INTO ingest_registered (group_id, key_id, generation, epoch) VALUES (?1, ?2, ?3, ?4) \
@@ -245,8 +299,9 @@ fn set_registered(conn: &Connection, group_id: &str, key_id: i64, at: (i64, i64)
     Ok(())
 }
 
-/// Mark a repair rotation owed, at most once per group per [`REPAIR_EVERY_MS`]. `true`: marked.
-fn mark_repair(conn: &Connection, group_id: &str, now: i64) -> Result<bool> {
+/// Owe a repair past entry `after`, at most once per group per [`REPAIR_EVERY_MS`]. Any entry
+/// registered after `after`, by any admin device, satisfies it. `true`: marked.
+fn mark_repair(conn: &Connection, group_id: &str, after: i64, now: i64) -> Result<bool> {
     let last: Option<i64> = conn
         .query_row("SELECT at_ms FROM ingest_repair WHERE group_id = ?1", rusqlite::params![group_id], |r| r.get(0))
         .optional()?;
@@ -257,7 +312,11 @@ fn mark_repair(conn: &Connection, group_id: &str, now: i64) -> Result<bool> {
         "INSERT INTO ingest_repair (group_id, at_ms) VALUES (?1, ?2) ON CONFLICT(group_id) DO UPDATE SET at_ms = excluded.at_ms",
         rusqlite::params![group_id, now],
     )?;
-    set_rotation_owed(conn, group_id, Some(REPAIR))?;
+    conn.execute(
+        "INSERT INTO ingest_repair_owed (group_id, after_key) VALUES (?1, ?2) \
+         ON CONFLICT(group_id) DO UPDATE SET after_key = MAX(after_key, excluded.after_key)",
+        rusqlite::params![group_id, after],
+    )?;
     Ok(true)
 }
 
@@ -267,10 +326,6 @@ pub(crate) const REPAIR_EVERY_MS: i64 = 60 * 60 * 1000;
 fn repair_allowed(last_ms: Option<i64>, now_ms: i64) -> bool {
     last_ms.is_none_or(|l| now_ms - l >= REPAIR_EVERY_MS || now_ms < l)
 }
-
-/// A repair: the ring's newest key is not the one registered for it, so it rotates whatever
-/// epoch its newest key was added at.
-const REPAIR: (i64, i64) = (i64::MAX, i64::MAX);
 
 fn set_relay_owed(conn: &Connection, group_id: &str, key_id: Option<i64>) -> Result<()> {
     match key_id {
@@ -288,6 +343,28 @@ fn relay_owed(conn: &Connection, group_id: &str) -> Result<Option<i64>> {
     Ok(conn
         .query_row("SELECT key_id FROM ingest_relay_owed WHERE group_id = ?1", rusqlite::params![group_id], |r| r.get(0))
         .optional()?)
+}
+
+/// How long a device trusts its last answer about its own role in a group.
+const ROLE_TTL: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
+static ROLES: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, (bool, std::time::Instant)>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// Whether this user is an admin of the group: only admin devices write the ingest key.
+async fn is_admin(state: &Arc<AppState>, group_id: &str, user_id: &str) -> bool {
+    let key = format!("{user_id}\0{group_id}");
+    if let Some((admin, at)) = ROLES.lock().unwrap_or_else(|p| p.into_inner()).get(&key).copied() {
+        if at.elapsed() < ROLE_TTL {
+            return admin;
+        }
+    }
+    let admin = matches!(
+        crate::commands::groups::authz::group_role(state, group_id, user_id).await,
+        Ok(Some(r)) if r.is_admin()
+    );
+    ROLES.lock().unwrap_or_else(|p| p.into_inner()).insert(key, (admin, std::time::Instant::now()));
+    admin
 }
 
 /// What the relay said to a report of the ring's newest key.
@@ -312,9 +389,23 @@ fn report_step(reported: i64, status: u16, code: &str, held: Option<i64>) -> Rep
     }
 }
 
-/// Tell the relay the ring's newest key, with a member ticket and a signature by every older
-/// entry: the relay takes it (skipping any entry it missed) when it is the DS's newest
-/// registered key and one signature is by an entry it pinned before. Cleared once the relay
+/// The most signatures one key report carries (the relay's `SIG_CAP`).
+pub(crate) const SIG_CAP: usize = 16;
+
+/// Which held entries sign a report of `new_id`: newest first, at most [`SIG_CAP`], and only
+/// ones the relay pinned when it said which (`pinned`).
+fn signers_for(held: &[i64], new_id: i64, pinned: Option<&[i64]>) -> Vec<i64> {
+    let mut ids: Vec<i64> =
+        held.iter().copied().filter(|id| *id < new_id && pinned.is_none_or(|p| p.contains(id))).collect();
+    ids.sort_unstable_by(|a, b| b.cmp(a));
+    ids.truncate(SIG_CAP);
+    ids
+}
+
+/// Tell the relay the ring's newest key, with an admin key ticket and signatures by older
+/// entries: the relay takes it (skipping any entry in between) when it is the DS's newest
+/// registered key and one signature is by an entry it pinned before. A refusal names the
+/// entries the relay pinned, and the report is signed again with those. Cleared once the relay
 /// answers that it holds the newest, or has no move for the group.
 async fn notify_relay(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<()> {
     if with_conn(state, |conn| relay_owed(conn, group_id)).await?.is_none() {
@@ -332,32 +423,43 @@ async fn notify_relay(state: &Arc<AppState>, group_id: &str, user_id: &str) -> R
     let public_key = key["public_key"].as_str().unwrap_or_default().to_string();
     let signing_public = key["signing_public"].as_str().unwrap_or_default().to_string();
     let message = rotation_message(group_id, id, &public_key, &signing_public);
-    let sigs: Vec<serde_json::Value> = (1..id)
-        .filter_map(|j| ring.signing_key(j).map(|k| (j, k)))
-        .map(|(j, k)| serde_json::json!({ "key_id": j, "sig": b64(&ed25519_dalek::Signer::sign(&k, &message).to_bytes()) }))
-        .collect();
-    let ticket = super::ticket_for(state, group_id, user_id, pollis_api::ingest::TicketPurpose::Key).await?;
-    let body = serde_json::json!({
-        "group_id": group_id,
-        "ticket": ticket,
-        "key_id": id,
-        "public_key": public_key,
-        "signing_public": signing_public,
-        "sigs": sigs,
-    });
-    let (status, answer) = super::relay_post_raw(state, "/v1/moves/key", body).await?;
-    let code = answer["error"].as_str().unwrap_or_default();
-    if status == 404 && matches!(code, "not_started" | "not_found") {
-        return with_conn(state, |conn| set_relay_owed(conn, group_id, None)).await;
+    let mut pinned: Option<Vec<i64>> = None;
+    for _ in 0..2 {
+        let sigs: Vec<serde_json::Value> = signers_for(&ring.ids(), id, pinned.as_deref())
+            .into_iter()
+            .filter_map(|j| ring.signing_key(j).map(|k| (j, k)))
+            .map(|(j, k)| serde_json::json!({ "key_id": j, "sig": b64(&ed25519_dalek::Signer::sign(&k, &message).to_bytes()) }))
+            .collect();
+        let ticket = super::ticket_for(state, group_id, user_id, pollis_api::ingest::TicketPurpose::Key).await?;
+        let body = serde_json::json!({
+            "group_id": group_id,
+            "ticket": ticket,
+            "key_id": id,
+            "public_key": public_key,
+            "signing_public": signing_public,
+            "sigs": sigs,
+        });
+        let (status, answer) = super::relay_post_raw(state, "/v1/moves/key", body).await?;
+        let code = answer["error"].as_str().unwrap_or_default();
+        if status == 404 && matches!(code, "not_started" | "not_found") {
+            return with_conn(state, |conn| set_relay_owed(conn, group_id, None)).await;
+        }
+        match report_step(id, status, code, answer["key_id"].as_i64()) {
+            ReportStep::Done => return with_conn(state, |conn| set_relay_owed(conn, group_id, None)).await,
+            ReportStep::Later(_) if status == 403 && pinned.is_none() => {
+                pinned = answer["pinned"].as_array().map(|a| a.iter().filter_map(|v| v.as_i64()).collect());
+                if pinned.is_none() {
+                    return Err(Error::Other(anyhow::anyhow!("relay key report: refused without its pinned entries")));
+                }
+            }
+            ReportStep::Later(why) => return Err(Error::Other(anyhow::anyhow!("relay key report: {why} ({status})"))),
+        }
     }
-    match report_step(id, status, code, answer["key_id"].as_i64()) {
-        ReportStep::Done => with_conn(state, |conn| set_relay_owed(conn, group_id, None)).await,
-        ReportStep::Later(why) => Err(Error::Other(anyhow::anyhow!("relay key report: {why} ({status})"))),
-    }
+    Err(Error::Other(anyhow::anyhow!("relay key report: no pinned entry this ring holds")))
 }
 
-/// Read the ring and its registration from the DS again; a registration that is not the
-/// ring's marks a repair, which is settled here.
+/// Read the ring and its registration from the DS again; an entry that is not what was
+/// registered for it marks a repair, which is settled here.
 pub(crate) async fn check_registration(state: &Arc<AppState>, group_id: &str, user_id: &str) {
     if let Err(e) = adopt_from_server(state, group_id, user_id).await {
         crate::diag!("[ingest-keys] registration check for {group_id}: {e}");
@@ -385,39 +487,40 @@ fn current_kek(conn: &Connection, group_id: &str) -> Option<Kek> {
     file_keys::current_kek(conn, group_id).map(|k| Kek { kek: ingest_kek(&k.kek), generation: k.generation, epoch: k.epoch })
 }
 
-async fn post_ring(
+/// Post one new entry (mint, rotate), wrapped on its own at `kek`.
+async fn post_entry(
     state: &Arc<AppState>,
     group_id: &str,
     ring: &Ring,
+    id: i64,
     kek: &Kek,
     actor_id: &str,
     op: IngestKeystateOp,
 ) -> Result<bool> {
-    let device_id = state
-        .device_id
-        .lock()
-        .await
-        .clone()
-        .ok_or_else(|| Error::Other(anyhow::anyhow!("no device id for ingest keystate")))?;
-    let (nonce, wrapped) = file_keys::seal(&kek.kek, &ring.0)?;
-    let public = ring.public(ring.version()).ok_or_else(|| Error::Crypto("ingest key has no public half".into()))?;
-    let signing = ring.signing_key(ring.version()).ok_or_else(|| Error::Crypto("ingest key has no signing half".into()))?;
+    let device_id = device_id(state).await?;
+    let entry = ring.entry(id).ok_or_else(|| Error::Crypto("no such ingest key".into()))?;
+    let (nonce, wrapped) = file_keys::seal(&kek.kek, entry)?;
+    let key = ring.relay_key(id).ok_or_else(|| Error::Crypto("ingest key has no public half".into()))?;
     let body = pollis_api::ingest::UpsertIngestKeystateBody {
         group_id: group_id.to_string(),
         wrapped_keyring: b64(&wrapped),
         nonce: b64(&nonce),
-        key_version: ring.version(),
+        key_version: id,
         generation: kek.generation,
         epoch: kek.epoch,
-        public_key: b64(&public),
-        signing_public: Some(b64(&signing.verifying_key().to_bytes())),
+        public_key: key["public_key"].as_str().unwrap_or_default().to_string(),
+        signing_public: key["signing_public"].as_str().map(str::to_string),
+        entries: Vec::new(),
         device_id,
         actor_id: Some(actor_id.to_string()),
         op,
     };
-    let pollis_api::ingest::IngestKeystateUpserted::Ok { updated } =
-        crate::commands::mls::ds_post_json(state, &body).await?;
+    let pollis_api::ingest::IngestKeystateUpserted::Ok { updated } = crate::commands::mls::ds_post_json(state, &body).await?;
     Ok(updated)
+}
+
+async fn device_id(state: &Arc<AppState>) -> Result<String> {
+    state.device_id.lock().await.clone().ok_or_else(|| Error::Other(anyhow::anyhow!("no device id for ingest keystate")))
 }
 
 async fn read_keystate(
@@ -430,36 +533,91 @@ async fn read_keystate(
     Ok(resp.keystate)
 }
 
-/// Unwrap the DS's ring into the cache when this device is at its wrap epoch or kept that
-/// epoch's KEK. `Ok(None)` otherwise, or when there is none.
+/// What one stored entry is to this device.
+#[derive(Debug, PartialEq, Eq)]
+enum EntryRead {
+    /// Opened, and the halves are what was registered for it.
+    Good(Zeroizing<Vec<u8>>),
+    /// Wrapped at an epoch this device holds no KEK for (it joined later, or the wrap is not
+    /// re-wrapped yet): not a fault.
+    NotYet,
+    /// Wrapped at an epoch this device holds, yet it does not open, or its halves are not the
+    /// registered ones, or it claims a later epoch than the DS's head then: a confirmed
+    /// mismatch.
+    Bad,
+}
+
+fn read_entry(conn: &Connection, group_id: &str, current: Option<&Kek>, e: &pollis_api::ingest::StoredIngestEntry) -> EntryRead {
+    let kek = match current {
+        Some(k) if (k.generation, k.epoch) == (e.generation, e.epoch) => Some(Zeroizing::new(k.kek.to_vec())),
+        _ => file_keys::kept_kek(conn, group_id, e.generation, e.epoch).map(|k| ingest_kek(&k)),
+    };
+    let Some(kek) = kek else {
+        return EntryRead::NotYet;
+    };
+    let decoded = (
+        crate::commands::ds_reads::decode_b64("ingest entry", &e.wrapped),
+        crate::commands::ds_reads::decode_b64("ingest entry nonce", &e.nonce),
+    );
+    let (Ok(wrapped), Ok(nonce)) = decoded else {
+        return EntryRead::Bad;
+    };
+    let Ok(plain) = file_keys::open(&kek, &nonce, &wrapped) else {
+        return EntryRead::Bad;
+    };
+    if plain.len() != INGEST_RING_ENTRY_LEN {
+        return EntryRead::Bad;
+    }
+    let entry = Zeroizing::new(plain);
+    let one = Ring(BTreeMap::from([(e.key_id, entry.clone())]));
+    let claims_later = one.added_at(e.key_id).is_some_and(|at| at > (e.head_generation, e.head_epoch));
+    if !one.matches(e.key_id, &e.public_key, &e.signing_public) || claims_later {
+        return EntryRead::Bad;
+    }
+    EntryRead::Good(entry)
+}
+
+/// Read the DS's entries into the cache: each entry on its own, skipping what this device
+/// cannot open. An entry wrapped where this device should open it, which does not open or is
+/// not what was registered for it, is a confirmed mismatch: when it is the DS's newest, a
+/// repair past it is owed (any later registration satisfies it). `Ok(None)`: no ring, or
+/// nothing this device can open yet.
 async fn adopt_from_server(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<Option<Ring>> {
     let Some(ks) = read_keystate(state, group_id, user_id).await? else {
         return Ok(None);
     };
-    let wrapped = crate::commands::ds_reads::decode_b64("ingest keystate wrap", &ks.wrapped_keyring)?;
-    let nonce = crate::commands::ds_reads::decode_b64("ingest keystate nonce", &ks.nonce)?;
     with_conn(state, |conn| {
-        let kek = match current_kek(conn, group_id) {
-            Some(k) if (k.generation, k.epoch) == (ks.generation, ks.epoch) => k.kek,
-            _ => match file_keys::kept_kek(conn, group_id, ks.generation, ks.epoch) {
-                Some(k) => ingest_kek(&k),
-                None => return Ok(None),
-            },
-        };
-        let ring = Ring::from_bytes(file_keys::open(&kek, &nonce, &wrapped)?)?;
-        if ring.version() != ks.key_version {
-            return Err(Error::Crypto("ingest key ring length disagrees with key_version".into()));
-        }
-        // The newest entry as the member device that wrote it registered it on the DS. When it
-        // is not this ring's entry (other halves, or a ring claiming a later epoch than the
-        // DS's head then), the move cannot go on with it: rotate past it (at most hourly).
-        if let Some(reg) = ks.newest_registered.as_ref() {
-            if registration_mismatch(&ring, reg) && mark_repair(conn, group_id, chrono::Utc::now().timestamp_millis())? {
-                crate::diag!("[ingest-keys] {group_id}: the newest key's registration is not the ring's; rotating past it");
+        let current = current_kek(conn, group_id);
+        let mut opened = BTreeMap::new();
+        let mut oldest_wrap: Option<(i64, i64)> = None;
+        let mut newest_bad = false;
+        for e in &ks.entries {
+            match read_entry(conn, group_id, current.as_ref(), e) {
+                EntryRead::Good(entry) => {
+                    opened.insert(e.key_id, entry);
+                    oldest_wrap = Some(oldest_wrap.map_or((e.generation, e.epoch), |w| w.min((e.generation, e.epoch))));
+                }
+                EntryRead::NotYet => {}
+                EntryRead::Bad => {
+                    crate::diag!("[ingest-keys] {group_id}: ingest key {} is not what was registered for it", e.key_id);
+                    newest_bad |= e.key_id == ks.key_version;
+                }
             }
-            set_registered(conn, group_id, reg.key_id, (reg.head_generation, reg.head_epoch))?;
         }
-        write_cache(conn, group_id, &ring, ks.generation, ks.epoch)?;
+        if let Some(newest) = ks.entries.iter().find(|e| e.key_id == ks.key_version) {
+            set_registered(conn, group_id, newest.key_id, (newest.head_generation, newest.head_epoch))?;
+        }
+        if newest_bad && mark_repair(conn, group_id, ks.key_version, chrono::Utc::now().timestamp_millis())? {
+            crate::diag!("[ingest-keys] {group_id}: the newest ingest key is unusable; rotating past it");
+        }
+        if opened.is_empty() {
+            return Ok(read_cache(conn, group_id)?.map(|c| c.ring));
+        }
+        let wrapped_at = match read_cache(conn, group_id)? {
+            Some(c) => c.wrapped_at.min(oldest_wrap.unwrap_or(c.wrapped_at)),
+            None => oldest_wrap.unwrap_or((0, 0)),
+        };
+        write_cache(conn, group_id, &Ring(opened), wrapped_at)?;
         Ok(read_cache(conn, group_id)?.map(|c| c.ring))
     })
     .await
@@ -485,10 +643,10 @@ pub(crate) async fn ensure_ring(state: &Arc<AppState>, group_id: &str, user_id: 
         return Ok(None);
     };
     let ring = Ring::fresh(kek.generation, kek.epoch);
-    if post_ring(state, group_id, &ring, &kek, user_id, IngestKeystateOp::Mint).await? {
+    if post_entry(state, group_id, &ring, 1, &kek, user_id, IngestKeystateOp::Mint).await? {
         with_conn(state, |conn| {
-            write_cache(conn, group_id, &ring, kek.generation, kek.epoch)?;
-            set_registered(conn, group_id, 1, (kek.generation, kek.epoch))
+            write_cache(conn, group_id, &ring, kek.position())?;
+            set_registered(conn, group_id, 1, kek.position())
         })
         .await?;
         return Ok(Some(ring));
@@ -512,27 +670,35 @@ pub(crate) async fn refresh(state: &Arc<AppState>, group_id: &str, user_id: &str
     adopt_from_server(state, group_id, user_id).await
 }
 
+/// Do the rotation this device owes, if it is an admin's: a new entry above the DS's newest,
+/// beside the entries it holds. Non-admin devices never rotate; what they noted is dropped.
 async fn settle_owed_rotation(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<()> {
     for _ in 0..3 {
         let Some(c) = cached(state, group_id).await? else {
             return Ok(());
         };
-        let Some(owed) = c.rotation_owed else {
+        if c.removal_owed.is_none() && c.repair_after.is_none() {
             return Ok(());
-        };
-        if c.newest_added_at() >= owed {
-            return with_conn(state, |conn| set_rotation_owed(conn, group_id, None)).await;
+        }
+        if !is_admin(state, group_id, user_id).await {
+            return with_conn(state, |conn| clear_owed(conn, group_id)).await;
+        }
+        let removal_ok = c.removal_owed.is_none_or(|o| c.removal_satisfied(o));
+        let repair_ok = c.repair_after.is_none_or(|a| repair_satisfied(a, c.ds_newest()));
+        if removal_ok && repair_ok {
+            return with_conn(state, |conn| clear_owed(conn, group_id)).await;
         }
         let Some(kek) = with_conn(state, |conn| Ok(current_kek(conn, group_id))).await? else {
             return Ok(());
         };
-        let rotated = c.ring.with_new_key(kek.generation, kek.epoch);
-        if post_ring(state, group_id, &rotated, &kek, user_id, IngestKeystateOp::Rotate).await? {
+        let id = c.ds_newest() + 1;
+        let rotated = c.ring.with(id, new_entry(kek.generation, kek.epoch));
+        if post_entry(state, group_id, &rotated, id, &kek, user_id, IngestKeystateOp::Rotate).await? {
             with_conn(state, |conn| {
-                write_cache(conn, group_id, &rotated, kek.generation, kek.epoch)?;
-                set_registered(conn, group_id, rotated.version(), (kek.generation, kek.epoch))?;
-                set_rotation_owed(conn, group_id, None)?;
-                set_relay_owed(conn, group_id, Some(rotated.version()))
+                write_cache(conn, group_id, &rotated, c.wrapped_at)?;
+                set_registered(conn, group_id, id, kek.position())?;
+                clear_owed(conn, group_id)?;
+                set_relay_owed(conn, group_id, Some(id))
             })
             .await?;
             if let Err(e) = notify_relay(state, group_id, user_id).await {
@@ -540,19 +706,21 @@ async fn settle_owed_rotation(state: &Arc<AppState>, group_id: &str, user_id: &s
             }
             return Ok(());
         }
-        if adopt_from_server(state, group_id, user_id).await?.is_none() {
-            return Ok(());
-        }
+        // Another admin rotated first, or this device's view is old: read again.
+        adopt_from_server(state, group_id, user_id).await?;
     }
     Ok(())
 }
 
-/// A committed member removal: rotate the group's ingest ring. The owed mark is recorded first,
-/// whether or not the ring can be read now, so a failed or empty read is retried by the next
-/// re-wrap; a group without a ring clears it there (its first key is minted after it).
+/// A removal this device committed or processed: an admin device owes a rotation past it. The
+/// mark is recorded first, whether or not the ring can be read now, so a failed or empty read
+/// is retried by the next re-wrap; a group without a ring clears it there.
 pub async fn on_member_removed(state: &Arc<AppState>, group_id: &str, user_id: &str) {
+    if !is_admin(state, group_id, user_id).await {
+        return;
+    }
     let marked = with_conn(state, |conn| match current_kek(conn, group_id) {
-        Some(kek) => set_rotation_owed(conn, group_id, Some((kek.generation, kek.epoch))).map(|_| true),
+        Some(kek) => set_rotation_owed(conn, group_id, Some(kek.position())).map(|_| true),
         None => Ok(false),
     })
     .await;
@@ -568,11 +736,17 @@ pub async fn on_member_removed(state: &Arc<AppState>, group_id: &str, user_id: &
     }
 }
 
-/// Settle an owed rotation and re-wrap the cached ring when this device is past its wrap.
+/// Settle an owed rotation and re-wrap the held entries when this device is past their wrap.
+/// Only admin devices re-wrap.
 pub async fn maybe_rewrap(state: &Arc<AppState>, group_id: &str, user_id: &str) {
     let owed = with_conn(state, |conn| {
         let rotation: Option<i64> = conn
-            .query_row("SELECT 1 FROM ingest_rotation_owed WHERE group_id = ?1", rusqlite::params![group_id], |r| r.get(0))
+            .query_row(
+                "SELECT 1 FROM ingest_rotation_owed WHERE group_id = ?1 \
+                 UNION SELECT 1 FROM ingest_repair_owed WHERE group_id = ?1",
+                rusqlite::params![group_id],
+                |r| r.get(0),
+            )
             .optional()?;
         Ok(rotation.is_some())
     })
@@ -583,17 +757,12 @@ pub async fn maybe_rewrap(state: &Arc<AppState>, group_id: &str, user_id: &str) 
         match ensure_ring(state, group_id, user_id, false).await {
             Ok(None) if read_keystate(state, group_id, user_id).await.ok().flatten().is_none() => {
                 // No ring at all: nothing to rotate; the first key is minted after the removal.
-                let _ = with_conn(state, |conn| set_rotation_owed(conn, group_id, None)).await;
+                let _ = with_conn(state, |conn| clear_owed(conn, group_id)).await;
             }
             _ => {}
         }
     }
-    if let Err(e) = settle_owed_rotation(state, group_id, user_id).await {
-        crate::diag!("[ingest-keys] owed rotation failed for {group_id} (will retry): {e}");
-    }
-    if let Err(e) = notify_relay(state, group_id, user_id).await {
-        crate::diag!("[ingest-keys] {group_id}: the relay has not heard of the rotation yet (will retry): {e}");
-    }
+    settle_owed(state, group_id, user_id).await;
     let staged = with_conn(state, |conn| {
         let Some(c) = read_cache(conn, group_id)? else {
             return Ok(None);
@@ -605,15 +774,38 @@ pub async fn maybe_rewrap(state: &Arc<AppState>, group_id: &str, user_id: &str) 
     let Ok(Some((ring, kek))) = staged else {
         return;
     };
-    match post_ring(state, group_id, &ring, &kek, user_id, IngestKeystateOp::Rewrap).await {
-        Ok(true) => {
-            let _ = with_conn(state, |conn| write_cache(conn, group_id, &ring, kek.generation, kek.epoch)).await;
-        }
-        Ok(false) => {
-            let _ = adopt_from_server(state, group_id, user_id).await;
-        }
-        Err(e) => crate::diag!("[ingest-keys] re-wrap failed for {group_id} (will retry): {e}"),
+    if !is_admin(state, group_id, user_id).await {
+        return;
     }
+    if let Err(e) = post_rewrap(state, group_id, &ring, &kek, user_id).await {
+        crate::diag!("[ingest-keys] re-wrap failed for {group_id} (will retry): {e}");
+        return;
+    }
+    let _ = with_conn(state, |conn| write_cache(conn, group_id, &ring, kek.position())).await;
+}
+
+async fn post_rewrap(state: &Arc<AppState>, group_id: &str, ring: &Ring, kek: &Kek, actor_id: &str) -> Result<bool> {
+    let mut entries = Vec::new();
+    for id in ring.ids() {
+        let (nonce, wrapped) = file_keys::seal(&kek.kek, ring.entry(id).unwrap_or_default())?;
+        entries.push(pollis_api::ingest::IngestEntryWrap { key_id: id, wrapped: b64(&wrapped), nonce: b64(&nonce) });
+    }
+    let body = pollis_api::ingest::UpsertIngestKeystateBody {
+        group_id: group_id.to_string(),
+        wrapped_keyring: String::new(),
+        nonce: String::new(),
+        key_version: ring.version().max(1),
+        generation: kek.generation,
+        epoch: kek.epoch,
+        public_key: String::new(),
+        signing_public: None,
+        entries,
+        device_id: device_id(state).await?,
+        actor_id: Some(actor_id.to_string()),
+        op: IngestKeystateOp::Rewrap,
+    };
+    let pollis_api::ingest::IngestKeystateUpserted::Ok { updated } = crate::commands::mls::ds_post_json(state, &body).await?;
+    Ok(updated)
 }
 
 /// Best-effort adopt right after a Welcome or external join.
@@ -623,26 +815,27 @@ pub async fn try_adopt(state: &Arc<AppState>, group_id: &str, user_id: &str) {
     }
 }
 
-/// Ask for a repair: a record sealed to this ring's newest key does not open, so the key the
-/// relay seals to is not this ring's. Rotating replaces it at the relay.
-///
-/// At most one per group per [`REPAIR_EVERY_MS`], so nothing the server sends can make this
-/// device rotate again and again.
+/// Ask for a repair: a record sealed to the newest key does not open, so the key the relay
+/// seals to is not one members hold. An admin device rotates past it; any later registration
+/// satisfies it. At most one per group per [`REPAIR_EVERY_MS`].
 pub(crate) async fn request_repair(state: &Arc<AppState>, group_id: &str, user_id: &str) {
     let now = chrono::Utc::now().timestamp_millis();
-    let allowed = with_conn(state, |conn| mark_repair(conn, group_id, now)).await.unwrap_or(false);
+    let allowed = with_conn(state, |conn| {
+        let after = read_cache(conn, group_id)?.map(|c| c.ds_newest()).unwrap_or(0);
+        mark_repair(conn, group_id, after, now)
+    })
+    .await
+    .unwrap_or(false);
     if !allowed {
         crate::diag!("[ingest-keys] {group_id}: a repair rotation ran within the hour; not again yet");
         return;
     }
-    if let Err(e) = settle_owed_rotation(state, group_id, user_id).await {
-        crate::diag!("[ingest-keys] repair rotation failed for {group_id} (will retry): {e}");
-    }
+    settle_owed(state, group_id, user_id).await;
 }
 
-/// Test harness only: rotate as a misbehaving member would. `added_at`: what to write inside
+/// Test harness only: rotate as a misbehaving admin would. `added_at`: what to write inside
 /// the new entry instead of this device's epoch; `wrong_halves`: register public halves that
-/// are not the entry's.
+/// are not the entry's; `unopenable`: post a wrap nobody can open.
 #[cfg(feature = "test-harness")]
 pub async fn test_rotate_misbehaving(
     state: &Arc<AppState>,
@@ -650,25 +843,33 @@ pub async fn test_rotate_misbehaving(
     user_id: &str,
     added_at: Option<(i64, i64)>,
     wrong_halves: bool,
+    unopenable: bool,
 ) -> Result<()> {
     let ring = ensure_ring(state, group_id, user_id, false).await?.ok_or(Error::User(UserError::DiscordMoveFailed))?;
+    let ds_newest = read_keystate(state, group_id, user_id).await?.map(|k| k.key_version).unwrap_or(0);
     let kek = with_conn(state, |conn| Ok(current_kek(conn, group_id))).await?.ok_or(Error::User(UserError::DiscordMoveFailed))?;
-    let (g, e) = added_at.unwrap_or((kek.generation, kek.epoch));
-    let rotated = ring.with_new_key(g, e);
+    let (g, e) = added_at.unwrap_or(kek.position());
+    let id = ds_newest.max(ring.version()) + 1;
+    let rotated = ring.with(id, new_entry(g, e));
     let shown = if wrong_halves { Ring::fresh(0, 0) } else { rotated.clone() };
-    let device_id = state.device_id.lock().await.clone().ok_or(Error::User(UserError::DiscordMoveFailed))?;
-    let (nonce, wrapped) = file_keys::seal(&kek.kek, &rotated.0)?;
-    let key = shown.relay_key(shown.version()).ok_or(Error::User(UserError::DiscordMoveFailed))?;
+    let shown_id = if wrong_halves { 1 } else { id };
+    let (nonce, wrapped) = if unopenable {
+        file_keys::seal(&[9u8; 32], rotated.entry(id).unwrap_or_default())?
+    } else {
+        file_keys::seal(&kek.kek, rotated.entry(id).unwrap_or_default())?
+    };
+    let key = shown.relay_key(shown_id).ok_or(Error::User(UserError::DiscordMoveFailed))?;
     let body = pollis_api::ingest::UpsertIngestKeystateBody {
         group_id: group_id.to_string(),
         wrapped_keyring: b64(&wrapped),
         nonce: b64(&nonce),
-        key_version: rotated.version(),
+        key_version: id,
         generation: kek.generation,
         epoch: kek.epoch,
         public_key: key["public_key"].as_str().unwrap_or_default().to_string(),
         signing_public: key["signing_public"].as_str().map(str::to_string),
-        device_id,
+        entries: Vec::new(),
+        device_id: device_id(state).await?,
         actor_id: Some(user_id.to_string()),
         op: IngestKeystateOp::Rotate,
     };
@@ -676,7 +877,26 @@ pub async fn test_rotate_misbehaving(
     if !updated {
         return Err(Error::Other(anyhow::anyhow!("misbehaving rotation not stored")));
     }
-    with_conn(state, |conn| write_cache(conn, group_id, &rotated, kek.generation, kek.epoch)).await
+    // The misbehaving device reports what it registered to the relay, so the relay pins it.
+    let reported = serde_json::json!({ "key_id": id, "public_key": key["public_key"], "signing_public": key["signing_public"] });
+    let message = rotation_message(
+        group_id,
+        id,
+        reported["public_key"].as_str().unwrap_or_default(),
+        reported["signing_public"].as_str().unwrap_or_default(),
+    );
+    let sigs: Vec<serde_json::Value> = signers_for(&ring.ids(), id, None)
+        .into_iter()
+        .filter_map(|j| ring.signing_key(j).map(|k| (j, k)))
+        .map(|(j, k)| serde_json::json!({ "key_id": j, "sig": b64(&ed25519_dalek::Signer::sign(&k, &message).to_bytes()) }))
+        .collect();
+    let ticket = super::ticket_for(state, group_id, user_id, pollis_api::ingest::TicketPurpose::Key).await?;
+    let mut body = reported;
+    body["group_id"] = group_id.into();
+    body["ticket"] = ticket.into();
+    body["sigs"] = sigs.into();
+    let _ = super::relay_post_raw(state, "/v1/moves/key", body).await;
+    Ok(())
 }
 
 /// Test harness only: record a removal's owed rotation without reading the ring, as a device
@@ -684,7 +904,7 @@ pub async fn test_rotate_misbehaving(
 #[cfg(feature = "test-harness")]
 pub async fn test_owe_rotation(state: &Arc<AppState>, group_id: &str) -> Result<()> {
     with_conn(state, |conn| match current_kek(conn, group_id) {
-        Some(kek) => set_rotation_owed(conn, group_id, Some((kek.generation, kek.epoch))),
+        Some(kek) => set_rotation_owed(conn, group_id, Some(kek.position())),
         None => Ok(()),
     })
     .await
@@ -714,26 +934,28 @@ mod tests {
     }
 
     #[test]
+    fn a_report_is_signed_by_the_newest_pinned_entries_held_within_the_cap() {
+        let held: Vec<i64> = (1..=40).collect();
+        let first = signers_for(&held, 41, None);
+        assert_eq!(first.len(), SIG_CAP);
+        assert_eq!(first[0], 40, "newest first");
+        // The relay named what it pinned: only those, still newest first.
+        assert_eq!(signers_for(&held, 41, Some(&[30, 3, 1, 99])), vec![30, 3, 1]);
+        assert!(signers_for(&[5], 41, Some(&[3])).is_empty());
+    }
+
+    #[test]
     fn a_ring_entry_is_trusted_no_later_than_the_ds_head_at_its_registration() {
-        // A member wrote (MAX, MAX) into its entry: the DS's head at registration bounds it.
         assert_eq!(trusted_added_at((i64::MAX, i64::MAX), 2, Some((2, (0, 5)))), (0, 5));
         assert_eq!(trusted_added_at((0, 3), 2, Some((2, (0, 5)))), (0, 3));
-        // A registration of another entry says nothing about this one.
         assert_eq!(trusted_added_at((0, 9), 2, Some((1, (0, 5)))), (0, 9));
-        let ring = Ring::fresh(0, 3);
-        let k = ring.relay_key(1).unwrap();
-        let reg = |pk: &str, sp: &str, head: (i64, i64)| pollis_api::ingest::RegisteredIngestKey {
-            key_id: 1,
-            public_key: pk.into(),
-            signing_public: sp.into(),
-            head_generation: head.0,
-            head_epoch: head.1,
-        };
-        let (pk, sp) = (k["public_key"].as_str().unwrap(), k["signing_public"].as_str().unwrap());
-        assert!(!registration_mismatch(&ring, &reg(pk, sp, (0, 3))));
-        assert!(registration_mismatch(&ring, &reg(pk, sp, (0, 2))), "the ring claims a later epoch than the DS's head");
-        assert!(registration_mismatch(&ring, &reg("AAAA", sp, (0, 3))), "other public key");
-        assert!(registration_mismatch(&ring, &reg(pk, "AAAA", (0, 3))), "other signing key");
+    }
+
+    #[test]
+    fn a_repair_is_satisfied_by_any_later_registration() {
+        assert!(!repair_satisfied(3, 3));
+        assert!(repair_satisfied(3, 4), "another admin's rotation counts");
+        assert!(repair_satisfied(3, 9));
     }
 
     #[test]
@@ -743,16 +965,62 @@ mod tests {
         assert!(repair_allowed(Some(1_000), 1_000 + REPAIR_EVERY_MS));
     }
 
+    fn stored(id: i64, entry: &[u8], kek: &Kek, reg: &Ring, reg_id: i64, head: (i64, i64)) -> pollis_api::ingest::StoredIngestEntry {
+        let (nonce, wrapped) = file_keys::seal(&kek.kek, entry).unwrap();
+        let k = reg.relay_key(reg_id).unwrap();
+        pollis_api::ingest::StoredIngestEntry {
+            key_id: id,
+            wrapped: b64(&wrapped),
+            nonce: b64(&nonce),
+            generation: kek.generation,
+            epoch: kek.epoch,
+            public_key: k["public_key"].as_str().unwrap().into(),
+            signing_public: k["signing_public"].as_str().unwrap().into(),
+            head_generation: head.0,
+            head_epoch: head.1,
+        }
+    }
+
     #[test]
-    fn a_rotation_appends_a_fresh_key_pair_and_keeps_the_old_ones() {
-        let ring = Ring::fresh(0, 3);
-        let rotated = ring.with_new_key(0, 7);
-        assert_eq!(rotated.version(), 2);
-        assert_eq!(rotated.secret(1).unwrap().as_slice(), ring.secret(1).unwrap().as_slice());
-        assert_ne!(rotated.public(2), rotated.public(1));
-        assert_eq!(rotated.public(1).unwrap().len(), INGEST_PUBLIC_KEY_LEN);
-        assert_eq!(rotated.newest_added_at(), (0, 7));
-        assert!(rotated.secret(3).is_none() && rotated.secret(0).is_none());
+    fn each_entry_is_read_on_its_own_and_a_bad_one_spoils_only_itself() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::local::apply_local_schema(&conn).unwrap();
+        let kek = Kek { kek: Zeroizing::new(vec![5u8; 32]), generation: 0, epoch: 4 };
+        let ring = Ring::fresh(0, 4);
+        let good = stored(1, ring.entry(1).unwrap(), &kek, &ring, 1, (0, 4));
+        assert!(matches!(read_entry(&conn, "g", Some(&kek), &good), EntryRead::Good(_)));
+        // Wrapped under a KEK nobody holds: does not open.
+        let other = Kek { kek: Zeroizing::new(vec![6u8; 32]), generation: 0, epoch: 4 };
+        let unopenable = stored(2, ring.entry(1).unwrap(), &other, &ring, 1, (0, 4));
+        assert_eq!(read_entry(&conn, "g", Some(&kek), &unopenable), EntryRead::Bad);
+        // Opens, but the registered halves are another key's.
+        let elsewhere = Ring::fresh(0, 4);
+        let mismatched = stored(1, ring.entry(1).unwrap(), &kek, &elsewhere, 1, (0, 4));
+        assert_eq!(read_entry(&conn, "g", Some(&kek), &mismatched), EntryRead::Bad);
+        // Claims a later epoch than the DS's head when it was registered.
+        let late = Ring::fresh(i64::MAX, i64::MAX);
+        let claims = stored(1, late.entry(1).unwrap(), &kek, &late, 1, (0, 4));
+        assert_eq!(read_entry(&conn, "g", Some(&kek), &claims), EntryRead::Bad);
+        // Wrapped at an epoch this device holds no KEK for: not yet, not a fault.
+        let mut later = good.clone();
+        later.epoch = 9;
+        assert_eq!(read_entry(&conn, "g", Some(&kek), &later), EntryRead::NotYet);
+    }
+
+    #[test]
+    fn a_ring_keeps_its_entries_by_id_with_gaps() {
+        let ring = Ring::fresh(0, 3).with(4, new_entry(0, 7));
+        assert_eq!(ring.version(), 4);
+        assert_eq!(ring.ids(), vec![1, 4]);
+        assert!(ring.secret(2).is_none() && ring.secret(0).is_none());
+        assert_ne!(ring.public(4), ring.public(1));
+        assert_eq!(ring.public(1).unwrap().len(), INGEST_PUBLIC_KEY_LEN);
+        assert_eq!(ring.added_at(4), Some((0, 7)));
+        let back = Ring::from_bytes(&ring.to_bytes()).unwrap();
+        assert_eq!(back.ids(), vec![1, 4]);
+        assert_eq!(back.secret(4).unwrap().as_slice(), ring.secret(4).unwrap().as_slice());
+        let merged = Ring::fresh(0, 1).merged(&back);
+        assert_eq!(merged.ids(), vec![1, 4], "nothing dropped, the newer copy of 1 kept");
     }
 
     #[test]
@@ -763,7 +1031,7 @@ mod tests {
 
     #[test]
     fn a_ring_of_the_wrong_length_is_rejected() {
-        assert!(Ring::from_bytes(vec![0u8; INGEST_RING_ENTRY_LEN + 1]).is_err());
-        assert!(Ring::from_bytes(Vec::new()).is_err());
+        assert!(Ring::from_bytes(&[0u8; INGEST_RING_ENTRY_LEN + 1]).is_err());
+        assert!(Ring::from_bytes(&[]).is_err());
     }
 }

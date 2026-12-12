@@ -966,3 +966,10 @@ CREATE TABLE IF NOT EXISTS ingest_registered (
     generation INTEGER NOT NULL,
     epoch      INTEGER NOT NULL
 );
+
+-- A repair of a group's ingest ring this device owes: an entry that is not what was registered
+-- for it. Any entry registered after `after_key` satisfies it, whoever writes it.
+CREATE TABLE IF NOT EXISTS ingest_repair_owed (
+    group_id  TEXT PRIMARY KEY,
+    after_key INTEGER NOT NULL
+);

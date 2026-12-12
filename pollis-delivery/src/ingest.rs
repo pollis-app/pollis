@@ -158,8 +158,11 @@ pub async fn upsert_keystate(State(state): State<AppState>, req: RawRequest) -> 
     })
 }
 
-/// One ingest keystate write: the file ring's three rules (`file_keys`), plus an admin-only
-/// mint and a public key that must come with every write.
+/// One ingest keystate write (#1180). Admins only, whatever the op: the ingest key is the
+/// admins' to control. Mint and rotate append one entry, wrapped on its own, and register its
+/// public halves with the group's head read from the DS's own log; a rotation changes both
+/// halves and is held to [`ROTATIONS_PER_HOUR`] at one head. A re-wrap refreshes existing
+/// entries' wraps. The role check, the head and the writes share one transaction.
 pub async fn apply_upsert_keystate(
     conn: &Connection,
     log_conn: &Connection,
@@ -169,42 +172,12 @@ pub async fn apply_upsert_keystate(
     let Ok(actor) = resolve_actor(authed, body.actor_id.as_deref()) else {
         return Ok(KeystateOutcome::Forbidden);
     };
-    let Some(role) = crate::groups::group_role(conn, &body.group_id, &actor).await? else {
-        return Ok(KeystateOutcome::Forbidden);
-    };
-    if body.op == IngestKeystateOp::Mint && role != "admin" {
-        return Ok(KeystateOutcome::Forbidden);
-    }
     if body.key_version < 1 || body.key_version > MAX_KEY_VERSION {
         return Ok(KeystateOutcome::Invalid("key_version out of range"));
     }
     if body.op == IngestKeystateOp::Mint && body.key_version != 1 {
         return Ok(KeystateOutcome::Invalid("a mint is a ring of one key"));
     }
-    let Ok(wrapped) = b64_decode(&body.wrapped_keyring) else {
-        return Ok(KeystateOutcome::Invalid("wrapped_keyring is not valid base64"));
-    };
-    if wrapped.len() != body.key_version as usize * INGEST_RING_ENTRY_LEN + TAG_LEN {
-        return Ok(KeystateOutcome::Invalid("wrapped_keyring length does not match key_version"));
-    }
-    let Ok(nonce) = b64_decode(&body.nonce) else {
-        return Ok(KeystateOutcome::Invalid("nonce is not valid base64"));
-    };
-    if nonce.len() != NONCE_LEN {
-        return Ok(KeystateOutcome::Invalid("nonce must be 12 bytes"));
-    }
-    let Ok(public_key) = b64_decode(&body.public_key) else {
-        return Ok(KeystateOutcome::Invalid("public_key is not valid base64"));
-    };
-    if public_key.len() != INGEST_PUBLIC_KEY_LEN {
-        return Ok(KeystateOutcome::Invalid("public_key has the wrong length"));
-    }
-    // A new entry registers both public halves, so the relay can check a reported rotation.
-    let signing_public = match (body.op, body.signing_public.as_deref().map(b64_decode)) {
-        (IngestKeystateOp::Rewrap, _) => None,
-        (_, Some(Ok(s))) if s.len() == 32 => Some(s),
-        _ => return Ok(KeystateOutcome::Invalid("a new key carries its 32-byte signing_public")),
-    };
     match crate::writes::refuse_above_head(log_conn, &body.group_id, body.generation, body.epoch).await? {
         Some(crate::writes::HeadBoundedOutcome::Invalid(why)) => return Ok(KeystateOutcome::Invalid(why)),
         Some(crate::writes::HeadBoundedOutcome::AheadOfHead { head_generation, head_epoch }) => {
@@ -212,64 +185,153 @@ pub async fn apply_upsert_keystate(
         }
         Some(crate::writes::HeadBoundedOutcome::Ok { .. }) | None => {}
     }
-    // A re-wrap carries the same ring, so it may not change the public key either. A rotation
-    // changes both public halves.
-    let sql = match body.op {
+    if body.op == IngestKeystateOp::Rewrap {
+        return apply_rewrap(conn, &actor, body).await;
+    }
+    let decoded = (b64_decode(&body.wrapped_keyring), b64_decode(&body.nonce), b64_decode(&body.public_key));
+    let (Ok(wrapped), Ok(nonce), Ok(public_key)) = decoded else {
+        return Ok(KeystateOutcome::Invalid("wrapped_keyring, nonce and public_key are base64"));
+    };
+    if wrapped.len() != INGEST_RING_ENTRY_LEN + TAG_LEN {
+        return Ok(KeystateOutcome::Invalid("wrapped_keyring is one wrapped entry"));
+    }
+    if nonce.len() != NONCE_LEN {
+        return Ok(KeystateOutcome::Invalid("nonce must be 12 bytes"));
+    }
+    if public_key.len() != INGEST_PUBLIC_KEY_LEN {
+        return Ok(KeystateOutcome::Invalid("public_key has the wrong length"));
+    }
+    let signing_public = match body.signing_public.as_deref().map(b64_decode) {
+        Some(Ok(s)) if s.len() == 32 => s,
+        _ => return Ok(KeystateOutcome::Invalid("a new key carries its 32-byte signing_public")),
+    };
+    let tx = crate::db::write_tx(conn).await?;
+    // The role and the head, read with the write.
+    if crate::groups::group_role(&tx, &body.group_id, &actor).await?.as_deref() != Some("admin") {
+        return Ok(KeystateOutcome::Forbidden);
+    }
+    let (head_generation, head_epoch) = crate::commit::head(log_conn, &body.group_id).await?;
+    let now = now_ms();
+    if body.op == IngestKeystateOp::Rotate {
+        let mut rows = tx
+            .query(
+                "SELECT k.key_version, e.public_key, e.signing_public, e.head_generation, e.head_epoch, \
+                        (SELECT COUNT(*) FROM ingest_entry WHERE group_id = ?1 AND created_at_ms > ?2) \
+                 FROM ingest_keystate k JOIN ingest_entry e ON e.group_id = k.group_id AND e.key_id = k.key_version \
+                 WHERE k.group_id = ?1",
+                libsql::params![body.group_id.clone(), now - 60 * 60 * 1000],
+            )
+            .await?;
+        let Some(row) = rows.next().await? else {
+            return Ok(KeystateOutcome::Ok { updated: false });
+        };
+        let (newest, prev_pk, prev_sp, prev_hg, prev_he, recent): (i64, Vec<u8>, Vec<u8>, i64, i64, i64) =
+            (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?);
+        drop(rows);
+        if body.key_version != newest + 1 || prev_pk == public_key || prev_sp == signing_public {
+            return Ok(KeystateOutcome::Ok { updated: false });
+        }
+        // A removal moves the head, so its rotation always counts; repeats at one head are
+        // held to the budget.
+        if (head_generation, head_epoch) <= (prev_hg, prev_he) && recent >= ROTATIONS_PER_HOUR {
+            return Ok(KeystateOutcome::Invalid("too many rotations of this group's ingest key this hour"));
+        }
+    }
+    let affected = match body.op {
         IngestKeystateOp::Mint => {
-            "INSERT INTO ingest_keystate \
-                 (group_id, wrapped_keyring, nonce, key_version, generation, epoch, public_key, \
-                  updated_by_device_id) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
-             ON CONFLICT(group_id) DO NOTHING"
+            tx.execute(
+                "INSERT INTO ingest_keystate \
+                     (group_id, wrapped_keyring, nonce, key_version, generation, epoch, public_key, updated_by_device_id) \
+                 VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6, ?7) ON CONFLICT(group_id) DO NOTHING",
+                libsql::params![
+                    body.group_id.clone(),
+                    wrapped.clone(),
+                    nonce.clone(),
+                    body.generation,
+                    body.epoch,
+                    public_key.clone(),
+                    body.device_id.clone()
+                ],
+            )
+            .await?
         }
-        IngestKeystateOp::Rewrap => {
-            "UPDATE ingest_keystate SET \
-                 wrapped_keyring = ?2, nonce = ?3, generation = ?5, epoch = ?6, \
-                 updated_by_device_id = ?8, updated_at = datetime('now') \
-             WHERE group_id = ?1 AND key_version = ?4 AND public_key = ?7 \
-               AND (?5 > generation OR (?5 = generation AND ?6 > epoch))"
-        }
-        IngestKeystateOp::Rotate => {
-            "UPDATE ingest_keystate SET \
-                 wrapped_keyring = ?2, nonce = ?3, key_version = ?4, generation = ?5, \
-                 epoch = ?6, public_key = ?7, updated_by_device_id = ?8, updated_at = datetime('now') \
-             WHERE group_id = ?1 AND key_version = ?4 - 1 AND public_key != ?7 \
-               AND (?5 > generation OR (?5 = generation AND ?6 >= epoch)) \
-               AND NOT EXISTS (SELECT 1 FROM ingest_public_key \
-                   WHERE group_id = ?1 AND key_id = ?4 - 1 AND signing_public = ?9)"
+        _ => {
+            tx.execute(
+                "UPDATE ingest_keystate SET wrapped_keyring = ?2, nonce = ?3, key_version = ?4, generation = ?5, \
+                     epoch = ?6, public_key = ?7, updated_by_device_id = ?8, updated_at = datetime('now') \
+                 WHERE group_id = ?1 AND key_version = ?4 - 1",
+                libsql::params![
+                    body.group_id.clone(),
+                    wrapped.clone(),
+                    nonce.clone(),
+                    body.key_version,
+                    body.generation,
+                    body.epoch,
+                    public_key.clone(),
+                    body.device_id.clone()
+                ],
+            )
+            .await?
         }
     };
-    // The group's head now, from the DS's own log: what a member compares a removal against.
-    let head_generation = crate::commit::head_generation(log_conn, &body.group_id).await?;
-    let head_epoch = crate::commit::head_epoch_in(log_conn, &body.group_id, head_generation).await?;
-    let tx = crate::db::write_tx(conn).await?;
-    let mut params: Vec<libsql::Value> = vec![
-        body.group_id.clone().into(),
-        wrapped.into(),
-        nonce.into(),
-        body.key_version.into(),
-        body.generation.into(),
-        body.epoch.into(),
-        public_key.clone().into(),
-        body.device_id.clone().into(),
-    ];
-    if body.op == IngestKeystateOp::Rotate {
-        params.push(signing_public.clone().unwrap_or_default().into());
+    if affected == 0 {
+        return Ok(KeystateOutcome::Ok { updated: false });
     }
-    let affected = tx.execute(sql, libsql::params::Params::Positional(params)).await?;
-    if let (true, Some(signing_public)) = (affected > 0, signing_public) {
-        tx.execute(
-            "INSERT INTO ingest_public_key (group_id, key_id, public_key, signing_public, head_generation, head_epoch) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
-             ON CONFLICT(group_id, key_id) DO UPDATE SET public_key = excluded.public_key, \
-                 signing_public = excluded.signing_public, head_generation = excluded.head_generation, \
-                 head_epoch = excluded.head_epoch, created_at = datetime('now')",
-            libsql::params![body.group_id.clone(), body.key_version, public_key, signing_public, head_generation, head_epoch],
-        )
-        .await?;
+    tx.execute(
+        "INSERT INTO ingest_entry (group_id, key_id, wrapped, nonce, wrap_generation, wrap_epoch, public_key, \
+             signing_public, head_generation, head_epoch, created_at_ms) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        libsql::params![
+            body.group_id.clone(),
+            body.key_version,
+            wrapped,
+            nonce,
+            body.generation,
+            body.epoch,
+            public_key,
+            signing_public,
+            head_generation,
+            head_epoch,
+            now
+        ],
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(KeystateOutcome::Ok { updated: true })
+}
+
+/// Re-wrap existing entries at `(generation, epoch)`: each only when newer than its wrap.
+async fn apply_rewrap(conn: &Connection, actor: &str, body: &UpsertIngestKeystateBody) -> anyhow::Result<KeystateOutcome> {
+    if body.entries.is_empty() || body.entries.len() > MAX_KEY_VERSION as usize {
+        return Ok(KeystateOutcome::Invalid("a re-wrap names between 1 and 1024 entries"));
+    }
+    let mut decoded = Vec::with_capacity(body.entries.len());
+    for e in &body.entries {
+        let (Ok(w), Ok(n)) = (b64_decode(&e.wrapped), b64_decode(&e.nonce)) else {
+            return Ok(KeystateOutcome::Invalid("entries are base64"));
+        };
+        if w.len() != INGEST_RING_ENTRY_LEN + TAG_LEN || n.len() != NONCE_LEN || e.key_id < 1 {
+            return Ok(KeystateOutcome::Invalid("an entry is one wrapped entry and its 12-byte nonce"));
+        }
+        decoded.push((e.key_id, w, n));
+    }
+    let tx = crate::db::write_tx(conn).await?;
+    if crate::groups::group_role(&tx, &body.group_id, actor).await?.as_deref() != Some("admin") {
+        return Ok(KeystateOutcome::Forbidden);
+    }
+    let mut updated = 0;
+    for (key_id, w, n) in decoded {
+        updated += tx
+            .execute(
+                "UPDATE ingest_entry SET wrapped = ?3, nonce = ?4, wrap_generation = ?5, wrap_epoch = ?6 \
+                 WHERE group_id = ?1 AND key_id = ?2 \
+                   AND (?5 > wrap_generation OR (?5 = wrap_generation AND ?6 > wrap_epoch))",
+                libsql::params![body.group_id.clone(), key_id, w, n, body.generation, body.epoch],
+            )
+            .await?;
     }
     tx.commit().await?;
-    Ok(KeystateOutcome::Ok { updated: affected > 0 })
+    Ok(KeystateOutcome::Ok { updated: updated > 0 })
 }
 
 pub async fn read_keystate(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
@@ -284,37 +346,31 @@ pub async fn read_keystate(State(state): State<AppState>, req: RawRequest) -> Re
     if !crate::groups::is_member(&conn, &parsed.group_id, &who).await? {
         return Ok(AuthRejection::Forbidden.into_response());
     }
+    let Some((key_version, public_key)) = newest_key(&conn, &parsed.group_id).await? else {
+        return Ok(ok_response::<IngestKeystateBody>(IngestKeystateResponse { keystate: None }));
+    };
     let mut rows = conn
         .query(
-            "SELECT k.wrapped_keyring, k.nonce, k.key_version, k.generation, k.epoch, k.public_key, \
-                    r.public_key, r.signing_public, r.head_generation, r.head_epoch \
-             FROM ingest_keystate k \
-             LEFT JOIN ingest_public_key r ON r.group_id = k.group_id AND r.key_id = k.key_version \
-             WHERE k.group_id = ?1",
+            "SELECT key_id, wrapped, nonce, wrap_generation, wrap_epoch, public_key, signing_public, head_generation, head_epoch \
+             FROM ingest_entry WHERE group_id = ?1 ORDER BY key_id",
             libsql::params![parsed.group_id.clone()],
         )
         .await?;
-    let keystate = match rows.next().await? {
-        Some(row) => Some(StoredIngestKeystate {
-            wrapped_keyring: b64(&row.get::<Vec<u8>>(0)?),
-            nonce: b64(&row.get::<Vec<u8>>(1)?),
-            key_version: row.get(2)?,
+    let mut entries = Vec::new();
+    while let Some(row) = rows.next().await? {
+        entries.push(StoredIngestEntry {
+            key_id: row.get(0)?,
+            wrapped: b64(&row.get::<Vec<u8>>(1)?),
+            nonce: b64(&row.get::<Vec<u8>>(2)?),
             generation: row.get(3)?,
             epoch: row.get(4)?,
-            public_key: Some(b64(&row.get::<Vec<u8>>(5)?)),
-            newest_registered: match row.get::<Option<Vec<u8>>>(6)? {
-                Some(pk) => Some(RegisteredIngestKey {
-                    key_id: row.get(2)?,
-                    public_key: b64(&pk),
-                    signing_public: b64(&row.get::<Vec<u8>>(7)?),
-                    head_generation: row.get(8)?,
-                    head_epoch: row.get(9)?,
-                }),
-                None => None,
-            },
-        }),
-        None => None,
-    };
+            public_key: b64(&row.get::<Vec<u8>>(5)?),
+            signing_public: b64(&row.get::<Vec<u8>>(6)?),
+            head_generation: row.get(7)?,
+            head_epoch: row.get(8)?,
+        });
+    }
+    let keystate = Some(StoredIngestKeystate { key_version, public_key: Some(b64(&public_key)), entries });
     Ok(ok_response::<IngestKeystateBody>(IngestKeystateResponse { keystate }))
 }
 
@@ -346,7 +402,8 @@ pub async fn ticket(State(state): State<AppState>, req: RawRequest) -> Result<Re
     let purpose = parsed.purpose.unwrap_or(TicketPurpose::Admin);
     let allowed = match purpose {
         TicketPurpose::Admin => crate::groups::is_admin(&conn, &parsed.group_id, &actor).await?,
-        TicketPurpose::Key => crate::groups::is_member(&conn, &parsed.group_id, &actor).await?,
+        // A key report changes what the relay seals to: admins only, like the key itself.
+        TicketPurpose::Key => crate::groups::is_admin(&conn, &parsed.group_id, &actor).await?,
     };
     if !allowed {
         return Ok(AuthRejection::Forbidden.into_response());
@@ -762,7 +819,7 @@ pub async fn relay_key(State(state): State<AppState>, req: RawRequest) -> Result
     };
     let mut rows = conn
         .query(
-            "SELECT public_key, signing_public FROM ingest_public_key WHERE group_id = ?1 AND key_id = ?2",
+            "SELECT public_key, signing_public FROM ingest_entry WHERE group_id = ?1 AND key_id = ?2",
             libsql::params![parsed.group_id.clone(), parsed.key_id],
         )
         .await?;

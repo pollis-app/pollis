@@ -21,8 +21,13 @@ export class FakeStorage implements DoStorage {
   async get<T>(key: string): Promise<T | undefined> {
     return this.data.has(key) ? (structuredClone(this.data.get(key)) as T) : undefined;
   }
-  async put(key: string, value: unknown): Promise<void> {
-    this.data.set(key, structuredClone(value));
+  puts: string[][] = [];
+  async put(key: string | Record<string, unknown>, value?: unknown): Promise<void> {
+    const entries = typeof key === "string" ? { [key]: value } : key;
+    this.puts.push(Object.keys(entries));
+    for (const [k, v] of Object.entries(entries)) {
+      this.data.set(k, structuredClone(v));
+    }
   }
   async delete(key: string | string[]): Promise<boolean> {
     for (const k of Array.isArray(key) ? key : [key]) {
