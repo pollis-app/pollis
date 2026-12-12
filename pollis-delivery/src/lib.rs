@@ -22,6 +22,7 @@ pub mod bot_policy;
 pub mod bot_grants;
 pub mod broker;
 pub mod channel_order;
+pub mod channel_slug;
 pub mod cert;
 pub mod client_policy;
 pub mod commit;

@@ -569,6 +569,7 @@ mod tests {
                     name: cname.to_string(),
                     description: None,
                     channel_type: "text".to_string(),
+                    slug: None,
                     category_id: None,
                 })
                 .collect(),

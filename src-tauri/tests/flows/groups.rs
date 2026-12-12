@@ -703,6 +703,59 @@ async fn a_new_groups_founder_owes_no_self_update() {
     drop(alice);
 }
 
+/// #2523: channel slugs over the real dispatch path. The DS chooses the slug
+/// (suffixing a collision), `create_channel` returns it, a rename regenerates
+/// it, and the channel list carries it.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn channel_slugs_are_unique_in_the_group_and_follow_renames() {
+    wipe().await;
+
+    let mut alice = TestClient::new().await;
+    alice.sign_up("alice@test.local").await;
+    let group = alice.create_group("Slugs").await;
+
+    let create = |name: &'static str, user: String| {
+        json!({
+            "groupId": group,
+            "name": name,
+            "description": null,
+            "channelType": "text",
+            "creatorId": user,
+        })
+    };
+    let first: serde_json::Value = alice
+        .invoke_json("create_channel", create("Café Talk", alice.user_id().to_string()))
+        .await;
+    assert_eq!(first["slug"], "cafe-talk");
+    let second: serde_json::Value = alice
+        .invoke_json("create_channel", create("cafe talk!", alice.user_id().to_string()))
+        .await;
+    assert_eq!(second["slug"], "cafe-talk-2");
+
+    let renamed: serde_json::Value = alice
+        .invoke_json(
+            "update_channel",
+            json!({
+                "channelId": second["id"],
+                "requesterId": alice.user_id(),
+                "name": "Off Topic",
+                "description": null,
+            }),
+        )
+        .await;
+    assert_eq!(renamed["slug"], "off-topic");
+
+    let listed = alice.list_group_channels(&group).await;
+    let slug_of = |id: &serde_json::Value| {
+        listed.iter().find(|c| &c["id"] == id).expect("listed")["slug"].clone()
+    };
+    assert_eq!(slug_of(&first["id"]), "cafe-talk");
+    assert_eq!(slug_of(&second["id"]), "off-topic");
+
+    drop(alice);
+}
+
 /// #1937: an approval's commit releases the group's MLS lock once it is merged. The key
 /// follow-ups (voice, pin key and attachment key re-wraps) are DS round trips that change no
 /// MLS state, so another MLS step must not queue behind them.

@@ -277,6 +277,10 @@ pub struct ChannelWire {
     #[serde(default)]
     pub description: Option<String>,
     pub channel_type: String,
+    /// Its slug, unique within the group (#2523; `crate::channel_slug`).
+    /// `None` from a DS that predates slugs, or for a row not yet backfilled.
+    #[serde(default)]
+    pub slug: Option<String>,
     /// The category it sits in (#2031), `None` for the uncategorised block. A
     /// DS that predates categories omits it.
     #[serde(default)]

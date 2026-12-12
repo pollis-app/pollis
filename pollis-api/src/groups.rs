@@ -371,6 +371,23 @@ pub enum UpdatedChannel {
         #[serde(default)]
         description: Option<String>,
         channel_type: String,
+        /// The slug the rename produced (#2523). `None` from a DS that
+        /// predates slugs.
+        #[serde(default)]
+        slug: Option<String>,
+    },
+}
+
+/// `POST /v1/channels/create` — the slug the DS assigned (#2523), which only
+/// it can choose: a name that collides in the group gets a `-2`, `-3`, …
+/// suffix. A DS that predates slugs answers a bare `{"status":"ok"}`, read as
+/// `None`; a client that predates this reads only the status.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+pub enum CreatedChannel {
+    Ok {
+        #[serde(default)]
+        slug: Option<String>,
     },
 }
 

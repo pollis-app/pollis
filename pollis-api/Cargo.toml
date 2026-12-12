@@ -22,3 +22,6 @@ base64 = "0.22"
 # Join links (#2401): the identity digest a link carries, computed identically by the
 # server that makes the link and the app that reads it.
 sha2 = "0.10"
+# Channel slugs (#2523): transliterates non-ASCII letters (é → e, 中 → zhong) so
+# the DS, the clients and the Discord importer derive one slug from one name.
+deunicode = "1"

@@ -79,6 +79,7 @@ pub(super) fn channel_from_wire(c: pollis_api::directory::ChannelWire) -> Channe
         name: c.name,
         description: c.description,
         channel_type: c.channel_type,
+        slug: c.slug,
         category_id: c.category_id,
     }
 }

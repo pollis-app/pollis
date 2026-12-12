@@ -70,7 +70,7 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
     setIsLoading(true);
     setError(null);
     try {
-      const channel = await invoke<{ id: string; group_id: string; name: string; description?: string; channel_type: string }>(
+      const channel = await invoke<{ id: string; group_id: string; name: string; description?: string; channel_type: string; slug?: string | null }>(
         'create_channel',
         {
           groupId: selectedGroupId,
@@ -84,7 +84,7 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
       const channelData: Channel = {
         id: channel.id,
         group_id: channel.group_id,
-        slug: finalSlug,
+        slug: channel.slug ?? finalSlug,
         name: channel.name,
         description: channel.description || '',
         channel_type: channel.channel_type as Channel['channel_type'],

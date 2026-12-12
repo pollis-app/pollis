@@ -214,6 +214,7 @@ mod tests {
             name: id.to_string(),
             description: None,
             channel_type: kind.to_string(),
+            slug: None,
             category_id: None,
         };
         let mut groups = vec![GroupWithChannels {

@@ -804,7 +804,7 @@ pub async fn groups_with_channels(
 ) -> anyhow::Result<Vec<GroupWithChannelsWire>> {
     let sql = format!(
         "SELECT g.id, g.name, g.description, g.owner_id, g.created_at, \
-                c.id, c.group_id, c.name, c.description, c.channel_type, gm.role, cc.id \
+                c.id, c.group_id, c.name, c.description, c.channel_type, gm.role, cc.id, c.slug \
          FROM groups g \
          JOIN group_member gm ON gm.group_id = g.id \
          LEFT JOIN channels c ON c.group_id = g.id \
@@ -827,6 +827,7 @@ pub async fn groups_with_channels(
                 channel_type: row
                     .get::<Option<String>>(9)?
                     .unwrap_or_else(|| "text".to_string()),
+                slug: row.get(12)?,
                 category_id: row.get(11)?,
             }),
             None => None,
@@ -1228,7 +1229,7 @@ pub const CATEGORY_JOIN: &str = "cc.id = c.category_id AND cc.group_id = c.group
 /// One group's channels, in display order (#2031).
 async fn channels_of(conn: &Connection, group_id: &str) -> anyhow::Result<Vec<ChannelWire>> {
     let sql = format!(
-        "SELECT c.id, c.group_id, c.name, c.description, c.channel_type, cc.id \
+        "SELECT c.id, c.group_id, c.name, c.description, c.channel_type, cc.id, c.slug \
          FROM channels c \
          LEFT JOIN channel_category cc ON {CATEGORY_JOIN} \
          WHERE c.group_id = ?1 \
@@ -1245,6 +1246,7 @@ async fn channels_of(conn: &Connection, group_id: &str) -> anyhow::Result<Vec<Ch
             channel_type: row
                 .get::<Option<String>>(4)?
                 .unwrap_or_else(|| "text".to_string()),
+            slug: row.get(6)?,
             category_id: row.get(5)?,
         });
     }

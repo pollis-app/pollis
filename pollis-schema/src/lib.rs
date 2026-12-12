@@ -384,6 +384,11 @@ pub const POST_BASELINE_MIGRATIONS: &[(u32, &str, &str)] = &[
         "verification_sync",
         include_str!("../migrations/000066_verification_sync.sql"),
     ),
+    (
+        67,
+        "channel_slug",
+        include_str!("../migrations/000067_channel_slug.sql"),
+    ),
 ];
 
 /// Every main-DB script in apply order, one per file: trigger bodies break a `;` split.

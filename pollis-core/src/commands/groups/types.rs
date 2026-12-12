@@ -26,6 +26,11 @@ pub struct Channel {
     pub description: Option<String>,
     // 'text' or 'voice' — persisted in Turso.
     pub channel_type: String,
+    /// Unique within the group, derived from the name and regenerated on
+    /// rename (#2523; `pollis_api::channel_slug`). `None` only from a DS that
+    /// predates slugs, or for a row its backfill has not reached yet.
+    #[serde(default)]
+    pub slug: Option<String>,
     /// The category it sits in (#2031); `None` = the uncategorised block.
     #[serde(default)]
     pub category_id: Option<String>,
