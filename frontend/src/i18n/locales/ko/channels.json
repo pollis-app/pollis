@@ -23,8 +23,7 @@
     "bots": "봇",
     "leave": "그룹 나가기",
     "joinVoiceChat": "음성 채팅 참여",
-    "inCall_other": "통화 중 {{count}}명",
-    "discord": "Discord 서버 가져오기"
+    "inCall_other": "통화 중 {{count}}명"
   },
   "channel": {
     "fallbackTitle": "채널",

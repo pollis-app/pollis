@@ -82,7 +82,7 @@ tags:
 # A message imported from a Slack export (#1179): the Slack tag, and its reactions there as
 # read-only counts beside it.
 - extendedWaitUntil:
-    visible: "Dana \\(from Slack\\): imported from slack.*"
+    visible: "Dana \\(Slack\\): imported from slack.*"
     timeout: 120000
 - assertVisible:
     id: "message-origin-reactions"

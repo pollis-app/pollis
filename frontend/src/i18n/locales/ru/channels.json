@@ -29,8 +29,7 @@
     "inCall_one": "{{count}} в звонке",
     "inCall_few": "{{count}} в звонке",
     "inCall_many": "{{count}} в звонке",
-    "inCall_other": "{{count}} в звонке",
-    "discord": "Подключить сервер Discord"
+    "inCall_other": "{{count}} в звонке"
   },
   "channel": {
     "fallbackTitle": "Канал",

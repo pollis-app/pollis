@@ -38,10 +38,10 @@ function BringInHistory() {
       return t("mobile:move.file.detail");
     }
     if (state === "finished") {
-      return t("move.source.discordMoved", { server });
+      return t("move.finished.title", { server });
     }
     if (running) {
-      return t("move.source.discordRunning", { server });
+      return t("move.progress.liveTitle", { server });
     }
     return t("move.source.discordDetail");
   };

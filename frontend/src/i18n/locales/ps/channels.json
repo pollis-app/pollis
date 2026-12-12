@@ -25,8 +25,7 @@
     "leave": "له ګروپ ووځئ",
     "joinVoiceChat": "په غږیز چټ کې ګډون وکړئ",
     "inCall_one": "{{count}} په زنګ کې",
-    "inCall_other": "{{count}} په زنګ کې",
-    "discord": "د Discord سرور راوړئ"
+    "inCall_other": "{{count}} په زنګ کې"
   },
   "channel": {
     "fallbackTitle": "چینل",

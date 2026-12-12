@@ -25,8 +25,7 @@
     "leave": "గ్రూప్ నుండి నిష్క్రమించు",
     "joinVoiceChat": "వాయిస్ చాట్‌లో చేరండి",
     "inCall_one": "కాల్‌లో {{count}}",
-    "inCall_other": "కాల్‌లో {{count}}",
-    "discord": "Discord సర్వర్‌ను తీసుకురండి"
+    "inCall_other": "కాల్‌లో {{count}}"
   },
   "channel": {
     "fallbackTitle": "ఛానెల్",

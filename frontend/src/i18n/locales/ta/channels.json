@@ -25,8 +25,7 @@
     "leave": "குழுவிலிருந்து வெளியேறு",
     "joinVoiceChat": "குரல் அரட்டையில் சேர்",
     "inCall_one": "அழைப்பில் {{count}} பேர்",
-    "inCall_other": "அழைப்பில் {{count}} பேர்",
-    "discord": "Discord சர்வரைக் கொண்டு வா"
+    "inCall_other": "அழைப்பில் {{count}} பேர்"
   },
   "channel": {
     "fallbackTitle": "சேனல்",

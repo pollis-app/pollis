@@ -25,8 +25,7 @@
     "leave": "Ondoka kwenye kikundi",
     "joinVoiceChat": "Jiunge na gumzo la sauti",
     "inCall_one": "{{count}} yuko kwenye simu",
-    "inCall_other": "{{count}} wako kwenye simu",
-    "discord": "Leta seva ya Discord"
+    "inCall_other": "{{count}} wako kwenye simu"
   },
   "channel": {
     "fallbackTitle": "Chaneli",

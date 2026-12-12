@@ -25,8 +25,7 @@
     "leave": "Quitter le groupe",
     "joinVoiceChat": "Rejoindre le canal vocal",
     "inCall_one": "{{count}} en appel",
-    "inCall_other": "{{count}} en appel",
-    "discord": "Connecter un serveur Discord"
+    "inCall_other": "{{count}} en appel"
   },
   "channel": {
     "fallbackTitle": "Canal",

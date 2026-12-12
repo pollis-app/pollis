@@ -25,8 +25,7 @@
     "leave": "ग्रुप सोडा",
     "joinVoiceChat": "व्हॉइस चॅटमध्ये सामील व्हा",
     "inCall_one": "{{count}} कॉलमध्ये",
-    "inCall_other": "{{count}} कॉलमध्ये",
-    "discord": "Discord सर्व्हर आणा"
+    "inCall_other": "{{count}} कॉलमध्ये"
   },
   "channel": {
     "fallbackTitle": "चॅनेल",

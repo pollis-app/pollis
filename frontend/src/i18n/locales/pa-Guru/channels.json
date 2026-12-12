@@ -25,8 +25,7 @@
     "leave": "ਗਰੁੱਪ ਛੱਡੋ",
     "joinVoiceChat": "ਵੌਇਸ ਚੈਟ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ",
     "inCall_one": "{{count}} ਕਾਲ ਵਿੱਚ",
-    "inCall_other": "{{count}} ਕਾਲ ਵਿੱਚ",
-    "discord": "Discord ਸਰਵਰ ਲਿਆਓ"
+    "inCall_other": "{{count}} ਕਾਲ ਵਿੱਚ"
   },
   "channel": {
     "fallbackTitle": "ਚੈਨਲ",

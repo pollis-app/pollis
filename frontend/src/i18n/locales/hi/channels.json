@@ -25,8 +25,7 @@
     "leave": "ग्रुप छोड़ें",
     "joinVoiceChat": "वॉइस चैट में शामिल हों",
     "inCall_one": "कॉल में {{count}}",
-    "inCall_other": "कॉल में {{count}}",
-    "discord": "Discord सर्वर कनेक्ट करें"
+    "inCall_other": "कॉल में {{count}}"
   },
   "channel": {
     "fallbackTitle": "चैनल",

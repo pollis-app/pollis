@@ -25,8 +25,7 @@
     "leave": "ቡድኑን ልቀቅ",
     "joinVoiceChat": "የድምፅ ውይይቱን ተቀላቀል",
     "inCall_one": "{{count}} በጥሪ ላይ",
-    "inCall_other": "{{count}} በጥሪ ላይ",
-    "discord": "የDiscord አገልጋይ ያስገቡ"
+    "inCall_other": "{{count}} በጥሪ ላይ"
   },
   "channel": {
     "fallbackTitle": "ቻናል",

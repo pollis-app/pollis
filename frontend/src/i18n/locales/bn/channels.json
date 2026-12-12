@@ -25,8 +25,7 @@
     "leave": "গ্রুপ ছেড়ে দিন",
     "joinVoiceChat": "ভয়েস চ্যাটে যোগ দিন",
     "inCall_one": "কলে {{count}} জন",
-    "inCall_other": "কলে {{count}} জন",
-    "discord": "Discord সার্ভার যুক্ত করুন"
+    "inCall_other": "কলে {{count}} জন"
   },
   "channel": {
     "fallbackTitle": "চ্যানেল",

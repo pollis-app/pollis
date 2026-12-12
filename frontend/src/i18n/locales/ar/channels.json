@@ -33,8 +33,7 @@
     "inCall_two": "{{count}} شخصان في المكالمة",
     "inCall_few": "{{count}} أشخاص في المكالمة",
     "inCall_many": "{{count}} شخصًا في المكالمة",
-    "inCall_other": "{{count}} شخص في المكالمة",
-    "discord": "ربط خادم Discord"
+    "inCall_other": "{{count}} شخص في المكالمة"
   },
   "channel": {
     "fallbackTitle": "قناة",

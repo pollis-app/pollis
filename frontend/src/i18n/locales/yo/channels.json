@@ -23,8 +23,7 @@
     "bots": "Àwọn bọ́ọ̀tì",
     "leave": "Kúrò nínú ẹgbẹ́",
     "joinVoiceChat": "Darapọ̀ mọ́ ìjíròrò ohùn",
-    "inCall_other": "{{count}} wà lórí ìpè",
-    "discord": "Mú olupin Discord wọlé"
+    "inCall_other": "{{count}} wà lórí ìpè"
   },
   "channel": {
     "fallbackTitle": "Ìkànnì",

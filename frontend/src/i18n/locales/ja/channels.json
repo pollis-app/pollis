@@ -23,8 +23,7 @@
     "bots": "ボット",
     "leave": "グループを退出",
     "joinVoiceChat": "ボイスチャットに参加",
-    "inCall_other": "{{count}}人が通話中",
-    "discord": "Discord サーバーを接続"
+    "inCall_other": "{{count}}人が通話中"
   },
   "channel": {
     "fallbackTitle": "チャンネル",

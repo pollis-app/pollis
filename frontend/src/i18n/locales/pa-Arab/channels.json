@@ -25,8 +25,7 @@
     "leave": "گروپ چھڈو",
     "joinVoiceChat": "وائس چیٹ وچ شامل ہوو",
     "inCall_one": "{{count}} کال وچ",
-    "inCall_other": "{{count}} کال وچ",
-    "discord": "Discord سرور لیاؤ"
+    "inCall_other": "{{count}} کال وچ"
   },
   "channel": {
     "fallbackTitle": "چینل",

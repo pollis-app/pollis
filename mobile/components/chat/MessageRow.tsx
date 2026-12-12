@@ -40,7 +40,7 @@ import type { UnsentReason } from "../../hooks/queries/pendingMessages";
 import type { Reaction } from "../../hooks/queries/useReactions";
 import type { MessageReceipts } from "../../hooks/queries/useReceipts";
 import type { MessageAttachment, MessageLinkPreview as LinkPreview } from "../../types";
-import { originLabels, type MessageOrigin } from "../../lib/messageOrigin";
+import { originBadgeKeys, originLabels, type MessageOrigin } from "../../lib/messageOrigin";
 
 // Avatar column (40) + gap (12), so continued bodies line up.
 const AVATAR = 40;
@@ -294,7 +294,7 @@ export function MessageRow({
 
   const spokenName = [
     name,
-    origin ? `(${t("import:move.label.from", originLabels(origin))})` : null,
+    origin ? `(${t(originBadgeKeys(origin).label, originLabels(origin))})` : null,
     origin && notOnPollis ? `(${t("import:move.label.notOnPollis")})` : null,
     origin && claimant
       ? `(${t("discordClaim.claimedAs", { ...originLabels(origin), name: origin.author_name })})`
@@ -447,7 +447,7 @@ export function MessageRow({
                   {name}
                 </Text>
                 {origin ? (
-                  <Tag testID="message-source-badge" tone="neutral" label={t("import:move.label.from", originLabels(origin))} />
+                  <Tag testID="message-source-badge" tone="neutral" label={t(originBadgeKeys(origin).label, originLabels(origin))} />
                 ) : null}
                 {origin && notOnPollis ? (
                   <Tag testID="message-not-on-pollis" tone="neutral" label={t("import:move.label.notOnPollis")} />

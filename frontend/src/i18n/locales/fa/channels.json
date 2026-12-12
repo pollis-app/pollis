@@ -25,8 +25,7 @@
     "leave": "ترک گروه",
     "joinVoiceChat": "پیوستن به گفتگوی صوتی",
     "inCall_one": "{{count}} نفر در تماس",
-    "inCall_other": "{{count}} نفر در تماس",
-    "discord": "اتصال سرور Discord"
+    "inCall_other": "{{count}} نفر در تماس"
   },
   "channel": {
     "fallbackTitle": "کانال",

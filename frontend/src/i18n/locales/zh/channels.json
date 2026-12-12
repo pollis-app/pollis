@@ -23,8 +23,7 @@
     "bots": "机器人",
     "leave": "退出群组",
     "joinVoiceChat": "加入语音聊天",
-    "inCall_other": "{{count}} 人在通话中",
-    "discord": "接入 Discord 服务器"
+    "inCall_other": "{{count}} 人在通话中"
   },
   "channel": {
     "fallbackTitle": "频道",

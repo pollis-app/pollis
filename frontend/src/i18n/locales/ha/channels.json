@@ -25,8 +25,7 @@
     "leave": "Bar rukuni",
     "joinVoiceChat": "Shiga hirar murya",
     "inCall_one": "{{count}} a cikin kira",
-    "inCall_other": "{{count}} a cikin kira",
-    "discord": "Haɗa sabar Discord"
+    "inCall_other": "{{count}} a cikin kira"
   },
   "channel": {
     "fallbackTitle": "Tasha",
