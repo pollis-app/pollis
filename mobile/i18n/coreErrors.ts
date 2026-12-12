@@ -165,6 +165,22 @@ function coreCodeText(code: string, english: string): string | null {
       return i18n.t("errors:core.discordClaimFailed");
     case "discord_claim_taken":
       return i18n.t("errors:core.discordClaimTaken");
+    case "discord_move_in_progress":
+      return i18n.t("errors:core.discordMoveInProgress");
+    case "discord_move_not_started":
+      return i18n.t("errors:core.discordMoveNotStarted");
+    case "discord_move_cancelled":
+      return i18n.t("errors:core.discordMoveCancelled");
+    case "discord_move_not_allowed":
+      return i18n.t("errors:core.discordMoveNotAllowed");
+    case "discord_move_server_taken":
+      return i18n.t("errors:core.discordMoveServerTaken");
+    case "discord_move_failed":
+      return i18n.t("errors:core.discordMoveFailed");
+    case "discord_move_remind_too_soon":
+      return i18n.t("errors:core.discordMoveRemindTooSoon");
+    case "discord_proof_required":
+      return i18n.t("errors:core.discordProofRequired");
     case "server_address_invalid":
       return i18n.t("errors:core.serverAddressInvalid");
     case "server_unreachable":

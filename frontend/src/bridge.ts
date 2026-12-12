@@ -47,6 +47,14 @@ export { stageAttachment, discardStagedAttachment } from "./bridge/staging";
 export { check } from "./bridge/updater";
 
 export {
+  openAuthWindow,
+  closeAuthWindow,
+  onAuthWindowReturned,
+  onAuthWindowClosed,
+  appLinkParams,
+} from "./bridge/authWindow";
+
+export {
   setTrayUnread,
   setTrayLabels,
   setTrayCloseToTray,
