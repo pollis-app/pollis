@@ -1,0 +1,63 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# MOVING A GROUP FROM DISCORD (#1180), part 3: origin labels. In #general, Alice's imported
+# message is drawn as Alice with "from Discord" and "not on Pollis" (nobody holds her messages);
+# Bob's, which this account just claimed, as this account, still "from Discord" and never "not
+# on Pollis". The long-press sheet says where it was brought in from.
+
+- tapOn: "general(, .*)?"
+- extendedWaitUntil:
+    visible:
+      id: "input-composer"
+    timeout: 30000
+
+# Rows are one accessible element each: "<name> (from Discord) (not on Pollis): <text>, <time>".
+- extendedWaitUntil:
+    visible: "Alice \\(from Discord\\) \\(not on Pollis\\): ${ALICE_TEXT}.*"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: ".*\\(from Discord\\)( \\(.*\\))?: ${BOB_TEXT}.*"
+    timeout: 60000
+- assertNotVisible: "Bob \\(from Discord\\).*: ${BOB_TEXT}.*"
+- assertNotVisible: ".*\\(not on Pollis\\).*: ${BOB_TEXT}.*"
+- takeScreenshot: discord-move-16-labels
+
+# The tags themselves are decorative to screen readers; iOS leaves them out of Maestro's view.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "message-source-badge"
+      - assertVisible:
+          id: "message-not-on-pollis"
+
+# The sheet: brought in from Discord, not "forwarded by" anyone.
+- longPressOn: "Alice \\(from Discord\\) \\(not on Pollis\\): ${ALICE_TEXT}.*"
+- extendedWaitUntil:
+    visible:
+      id: "btn-reply"
+    timeout: 4000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "btn-reply"
+    commands:
+      - longPressOn: "Alice \\(from Discord\\) \\(not on Pollis\\): ${ALICE_TEXT}.*"
+      - extendedWaitUntil:
+          visible:
+            id: "btn-reply"
+          timeout: 4000
+- assertVisible: ".*Brought in from Discord · .*"
+- assertNotVisible: ".*Forwarded from Discord by.*"
+- takeScreenshot: discord-move-17-sheet
+- tapOn:
+    id: "btn-action-cancel"
+- extendedWaitUntil:
+    notVisible:
+      id: "btn-reply"
+    timeout: 4000
+- runFlow: ../../subflows/back-on-phone.yaml

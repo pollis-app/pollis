@@ -1,0 +1,25 @@
+appId: ${MAESTRO_APP_ID}
+---
+# From the Discord move's start page: Add to Discord opens the system sign-in sheet on the dev
+# relay's stand-in page (#1180), whose ${TEST_ADD_TO_SERVER} button binds the seeded test server
+# and returns to pollis://discord-move?…&result=ok, as Discord's own screen would.
+
+- extendedWaitUntil:
+    visible:
+      id: "move-start"
+    timeout: 20000
+- tapOn:
+    id: "btn-move-begin"
+# iOS asks before a sign-in sheet opens.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "Continue"
+          timeout: 20000
+      - tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "${TEST_ADD_TO_SERVER}"
+    timeout: 60000
+- tapOn: "${TEST_ADD_TO_SERVER}"

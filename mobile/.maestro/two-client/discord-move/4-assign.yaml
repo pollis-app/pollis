@@ -1,0 +1,69 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# MOVING A GROUP FROM DISCORD (#1180), part 4: the member list. "From Discord, not claimed" lists
+# Alice and Carol (Bob is claimed). This account, an admin since its claim, assigns Carol's
+# messages to the peer through the sheet: Carol moves to the assigned section, "Shown as" the
+# peer; Change on her row offers Unassign, which puts her back.
+
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-members"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-members"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "section-move-unclaimed"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: "row-move-author-${ALICE_ID}"
+- assertVisible:
+    id: "row-move-author-${CAROL_ID}"
+- assertNotVisible:
+    id: "row-move-author-${BOB_ID}"
+- takeScreenshot: discord-move-18-unclaimed
+
+# Assign Carol to the peer.
+- tapOn:
+    id: "btn-move-assign-${CAROL_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "sheet-move-assign"
+    timeout: 5000
+- takeScreenshot: discord-move-19-assign-sheet
+- tapOn:
+    id: "radio-move-assign-${PEER_ID}"
+- extendedWaitUntil:
+    notVisible:
+      id: "sheet-move-assign"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "section-move-assigned"
+    direction: DOWN
+    timeout: 30000
+- assertVisible: ".*Shown as ${MAESTRO_PEER_HANDLE}.*"
+- takeScreenshot: discord-move-20-assigned
+
+# Unassign: Carol is back among the unclaimed.
+- tapOn:
+    id: "btn-move-assign-${CAROL_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "radio-move-unassign"
+    timeout: 5000
+- tapOn:
+    id: "radio-move-unassign"
+- extendedWaitUntil:
+    notVisible:
+      id: "section-move-assigned"
+    timeout: 30000
+- assertVisible:
+    id: "row-move-author-${CAROL_ID}"
+- tapOn:
+    id: "btn-back"

@@ -1351,7 +1351,9 @@ app/
   (tabs)/              groups · direct · self (custom <TabBar>; its 3rd cell is the shield shortcut, not a tab)
   group/[id].tsx       one group's channel panel (phones: pushed, no tab bar; iPad: redirects to the Groups tab)
   group/*              new, invite, invite-links, members, settings, emoji, requests, discover,
-                       bots · bot · add-bot (#1182: an admin's Bots pages; the code is typed in `SasCodeField`)
+                       bots · bot · add-bot (#1182: an admin's Bots pages; the code is typed in `SasCodeField`),
+                       history · discord-move · discord-claims (#1180: Bring in history, the Discord move, claims)
+  discord-move.tsx · discord-claim.tsx  the relay's app-link returns (`pollis://discord-move`, `pollis://discord-claim`)
   chat/[id].tsx        conversation (Header + list + composer); chat/thread.tsx
   dm/{new,info,safety,requests}.tsx · conversation/{info,pins}.tsx · user/[id].tsx · report.tsx
   media.tsx            full-screen attachment viewer (#1248, #1492): zoom, swipe pager, swipe-down dismiss, video, audio, save/share
@@ -1367,6 +1369,8 @@ components/
                        and the Bot badge (#1182: member rows, message rows, mentions; driven by the
                        roster's `is_bot`, or a forwarded message's `origin.author_is_bot`)
   SasCodeField.tsx     the one typed-code field (device approval, bot pairing; never pre-filled, #1096)
+  move/                moving a group from Discord (#1180): progress card, review, target / assign /
+                       finish / undo sheets, the join prompt, the moved group's invite join
   icons.tsx            lucide wrapper (Icon.*, stroke 1.75)
   TabBar.tsx           custom bottom tab bar (accent active, unread badges, shield → self/link-device)
   search/GlobalSearchResults.tsx  the global search results Self shows under its field
@@ -1712,6 +1716,30 @@ Current state:
   tints it. Saved and `pollis://m/…` links now jump the same way. Maestro:
   `flows/pins.yaml` and, across members, `scripts/maestro-pins.sh` (dev-DS
   peer `pollis-tui/examples/pins_peer.rs`).
+- **Moving a group from Discord (#1180):** the same core commands as desktop
+  (`docs/discord-move.md`), hooks in `hooks/queries/useDiscordMove.ts` and
+  `useDiscordClaims.ts`, pure rules in `lib/discordMove.ts` (`tests/discord-move.test.ts`).
+  Group settings → Bring in history (`app/group/history.tsx`) lists `move_sources`: Discord
+  opens `app/group/discord-move.tsx` (begin → linking → review → progress → finished, one page
+  following `discord_move_status`); Slack, Telegram and Matrix open a sheet saying what their
+  export needs, since the on-device file importer is desktop-only. Discord's own screens (Add to
+  server, Connect Discord) open in the **system sign-in sheet**, `lib/authSheet.ts` over
+  `expo-web-browser`'s `openAuthSessionAsync` (ASWebAuthenticationSession / Custom Tabs; a
+  native module, so store builds only), never `Linking.openURL`. The relay sends the browser
+  back to `pollis://discord-move?group=…&result=ok|error=…` or `pollis://discord-claim?…`: on
+  iOS the sheet hands it straight back; on Android the router also opens `app/discord-move.tsx`
+  / `app/discord-claim.tsx`. Both roads finish through `lib/finishOnce.ts`, keyed by the link's
+  query, so a return is finished once and the route steps aside when the sheet's caller already
+  shows it. Status is re-read on the DS's `discord_move_status` inbox nudge
+  (`useInboxRealtime`) and on every foreground return, never on a timer. Members see the
+  Connect Discord prompt above a moved group's channels (`components/move/ConnectDiscordPrompt`,
+  "Not now" kept per user and group in SecureStore), Account → Connected accounts, the member
+  list's "From Discord, not claimed" section with an admin's Assign sheet, and the
+  "from Discord" / "not on Pollis" tags on rows (`lib/messageOrigin.ts`, `lib/discordClaim.ts`,
+  byte copies of desktop's). A moved group's Discord invite (`preview_group_invite_link` →
+  `discord`) admits on the invite landing through Connect Discord, or Ask an admin. Copy is
+  shared with desktop under `import:move.*`; only mobile's own lines are in `mobile:move.*`.
+  Maestro: `flows/discord-move.yaml` and `scripts/maestro-discord-move.sh`.
 - **Message links (#1682, desktop's LinkifiedText):** URLs in message and Vault
   rows are `components/chat/MessageLink.tsx` spans; a tap opens the system browser
   (`lib/openLink.ts`, `Linking.openURL`, never a WebView), a long press or an

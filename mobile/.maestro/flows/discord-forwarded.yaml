@@ -64,21 +64,21 @@ tags:
 
 # Forwarded rows: one accessible element each, spoken as "<author> (Discord): <text>, <time>".
 - extendedWaitUntil:
-    visible: "Alice \\(Discord\\): hello from discord.*"
+    visible: "Alice \\(from Discord\\): hello from discord.*"
     timeout: 120000
 # The five arrive as separate sends: wait for the last one before checking the rest.
 - extendedWaitUntil:
-    visible: ".*Carol \\(Discord\\): replying to alice.*"
+    visible: ".*Carol \\(from Discord\\): replying to alice.*"
     timeout: 120000
 - assertNotVisible: "${MAESTRO_PEER_HANDLE}: hello from discord.*"
-- assertVisible: "Alice \\(Discord\\): second line from alice.*"
+- assertVisible: "Alice \\(from Discord\\): second line from alice.*"
 # Same bot, another Discord author.
-- assertVisible: "Bob \\(Discord\\): bob here.*"
+- assertVisible: "Bob \\(from Discord\\): bob here.*"
 # A Discord bot: the Discord tag and the Bot badge, but not "managed by the admins".
-- assertVisible: "GitHub \\(Discord\\) \\(Bot\\): build passed.*"
+- assertVisible: "GitHub \\(from Discord\\) \\(Bot\\): build passed.*"
 - assertNotVisible: ".*GitHub.*managed by the admins.*"
 # Carol's reply quotes Alice, linked by the Discord message id.
-- assertVisible: "Reply to Alice: hello from discord, Carol \\(Discord\\): replying to alice.*"
+- assertVisible: "Reply to Alice: hello from discord, Carol \\(from Discord\\): replying to alice.*"
 # A message imported from a Slack export (#1179): the Slack tag, and its reactions there as
 # read-only counts beside it.
 - extendedWaitUntil:

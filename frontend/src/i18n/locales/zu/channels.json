@@ -25,8 +25,7 @@
     "leave": "Shiya iqembu",
     "joinVoiceChat": "Joyina ingxoxo yezwi",
     "inCall_one": "{{count}} kukholi",
-    "inCall_other": "{{count}} kukholi",
-    "discord": "Letha iseva ye-Discord"
+    "inCall_other": "{{count}} kukholi"
   },
   "channel": {
     "fallbackTitle": "Isiteshi",
@@ -509,80 +508,5 @@
     "renameFailed": "Ayikwazanga ukuqamba kabusha isigaba.",
     "deleteFailed": "Ayikwazanga ukususa isigaba.",
     "moveFailed": "Ayikwazanga ukuyihambisa. Uhlu lubuyele njengoba belunjalo."
-  },
-  "discord": {
-    "pageTitle": "Letha iseva ye-Discord — {{group}}",
-    "rowSub": "Dlulisela imilayezo yeseva ye-Discord kuleli qembu",
-    "adminOnly": "Abaphathi baleli qembu kuphela abangaletha iseva ye-Discord.",
-    "loadFailed": "Ayikwazanga ukuhlola ibhuloho le-Discord.",
-    "learnMore": "Indlela ukudlulisela kwe-Discord okusebenza ngayo",
-    "channelName": "#{{name}}",
-    "startOver": "Qala kabusha",
-    "startingOver": "Iqala kabusha…",
-    "resetFailed": "Ayikwazanga ukuqala kabusha.",
-    "noBot": {
-      "lead": "Ukudlulisela kwe-Discord kusebenza njenge-App ye-Pollis eqhutshwa yileli qembu ngokwalo, kumshini olawulwa ngomunye wabaphathi balo. Qala ngokwengeza i-App yebhuloho le-Discord njenge-bot, bese ubuyela lapha.",
-      "addBot": "Engeza i-bot"
-    },
-    "start": {
-      "leadTitle": "Engeza ibhuloho eseveni yakho ye-Discord",
-      "lead": "I-Pollis icela i-bot yebhuloho isixhumanisi sekhasi le-Discord elithi \"Add to server\". Yile divayisi kuphela engaqedela ukusetha ekuqalayo.",
-      "channelLabel": "Thumela umyalo wokusetha ku",
-      "noChannels": "I-bot yebhuloho ayikakwazi ukufunda noma yisiphi isiteshi. Yivumele isiteshi esisodwa ekhasini layo, bese ubuya.",
-      "openBot": "Vula i-bot yebhuloho",
-      "submit": "Engeza eseveni",
-      "submitting": "Ibuza i-bot yebhuloho…",
-      "failed": "Ayikwazanga ukuthumela umyalo wokusetha."
-    },
-    "waiting": {
-      "leadTitle": "Ibuza i-bot yebhuloho…",
-      "lead": "I-bot yebhuloho izophendula ku-{{channel}} uma iphinda isebenza, ngokuvamile kungakapheli iminithi. Leli khasi lizoqhubeka uma kwenzeka lokho."
-    },
-    "authorize": {
-      "leadTitle": "Engeza i-bot ku-Discord",
-      "lead": "Ikhasi le-Discord livuleka kusiphequluli sakho. Khetha iseva yakho lapho. Kuboniswa kuphela amaseva lapho unemvume ethi \"Manage Server\".",
-      "openAgain": "Vula i-Discord futhi",
-      "done": "Sengiyengezile"
-    },
-    "preview": {
-      "waitingTitle": "Ilinde i-Discord…",
-      "waitingLead": "Qedela ukwengeza i-bot ekhasini le-Discord, bese uhlola futhi.",
-      "checkAgain": "Hlola futhi",
-      "checking": "Iyahlola…",
-      "failed": "Ayikwazanga ukulayisha iseva ye-Discord.",
-      "channelsLead": "Khetha iziteshi ozozidlulisela. Ngasinye siya esiteshini se-Pollis esinegama nesigaba esifanayo, esizodalwa uma singekho.",
-      "noCategory": "Asikho isigaba",
-      "newChannel": "Isiteshi esisha",
-      "privateWarning": "Siyimfihlo ku-Discord. Wonke amalungu aleli qembu le-Pollis azosibona.",
-      "noChannels": "I-bot ayikwazi ukufunda noma yisiphi isiteshi sombhalo kule seva.",
-      "historyLabel": "Umlando",
-      "historyAll": "Wonke umlando",
-      "historySince": "Kusukela osukwini oluthile",
-      "historyNone": "Imilayezo emisha kuphela",
-      "dateLabel": "Letha imilayezo kusukela",
-      "visibility": "Imilayezo elethwe isuka ku-Discord ithunyelwa yi-bot yebhuloho. Njenganoma yimuphi umlayezo we-Pollis, abantu abajoyina iqembu kamuva ngeke bayibone ngaphandle uma othile ebakopishela umlando.",
-      "speed": "Imilayezo emidala ilethwa ngesivinini esicishe sibe ngu-24 ngomzuzu (cishe ezingu-34,000 ngosuku).",
-      "submit": "Qala ukudlulisela",
-      "saveChanges": "Londoloza izinguquko",
-      "submitting": "Iyaqala…",
-      "saving": "Iyalondoloza…",
-      "applyFailed": "Ayikwazanga ukuqala ukudlulisela.",
-      "failure": "Ayikwazanga ukudala i-{{name}}: {{error}}"
-    },
-    "configured": {
-      "leadTitle": "Kudluliselwa i-{{name}}",
-      "lead": "Imilayezo emisha ye-Discord ivela lapha cishe kungakapheli umzuzu.",
-      "channelsHeading": "Iziteshi ezidluliselwayo",
-      "historyAll": "Umlando: wonke",
-      "historySince": "Umlando: kusukela ku-{{date}}",
-      "historyNone": "Umlando: imilayezo emisha kuphela",
-      "change": "Shintsha iziteshi",
-      "stop": "Misa ukudlulisela",
-      "stopQuestion": "Misa ukudlulisela i-{{name}}?",
-      "stopConsequence": "I-bot iphuma eseveni ye-Discord futhi ayikho imilayezo emisha engena. Imilayezo esivele ilethiwe iyasala.",
-      "stopConfirm": "Thepha futhi ukuze umise ukudlulisela i-{{name}}",
-      "stopping": "Iyamisa…",
-      "stopFailed": "Ayikwazanga ukumisa ukudlulisela."
-    }
   }
 }

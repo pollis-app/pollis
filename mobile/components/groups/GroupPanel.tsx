@@ -26,6 +26,7 @@ import { GroupChannelList } from "./GroupChannelList";
 import { CategorySheet, type CategorySheetMode } from "./CategorySheet";
 import { GroupMenuSheet } from "./GroupMenuSheet";
 import { CreateChannelSheet } from "./CreateChannelSheet";
+import { ConnectDiscordPrompt } from "../move/ConnectDiscordPrompt";
 import { useThemeRerender } from "../theme";
 
 // Re-reads of an empty roster (a just-created group's read can lag).
@@ -233,6 +234,8 @@ function GroupPanelImpl({
         }}
       >
         {top}
+        {/* A moved group asks members to connect Discord (#1180). */}
+        <ConnectDiscordPrompt groupId={groupId} />
 
         {channelsQuery.isLoading && channels.length === 0 ? (
           <Text style={[ty.secondary, { paddingStart: space.md, paddingVertical: space.sm }]}>

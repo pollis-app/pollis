@@ -28,7 +28,8 @@ const PANE_PATHS = [
   "/group/bots",
   "/group/bot",
   "/group/add-bot",
-  "/group/discord",
+  "/group/history",
+  "/group/discord-move",
   "/group/discord-claims",
 ] as const;
 

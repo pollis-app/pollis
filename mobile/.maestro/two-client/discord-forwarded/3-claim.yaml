@@ -17,7 +17,7 @@ tags:
     id: "btn-reply-dismiss"
 
 # A Discord bot's message cannot be claimed: no one signs in to Discord as a bot.
-- longPressOn: "GitHub \\(Discord\\) \\(Bot\\): build passed.*"
+- longPressOn: "GitHub \\(from Discord\\) \\(Bot\\): build passed.*"
 - extendedWaitUntil:
     visible:
       id: "btn-reply"
@@ -28,7 +28,7 @@ tags:
       notVisible:
         id: "btn-reply"
     commands:
-      - longPressOn: "GitHub \\(Discord\\) \\(Bot\\): build passed.*"
+      - longPressOn: "GitHub \\(from Discord\\) \\(Bot\\): build passed.*"
       - extendedWaitUntil:
           visible:
             id: "btn-reply"
@@ -43,7 +43,7 @@ tags:
     timeout: 4000
 
 # Bob's message offers it.
-- longPressOn: "Bob \\(Discord\\): bob here.*"
+- longPressOn: "Bob \\(from Discord\\): bob here.*"
 - extendedWaitUntil:
     visible:
       id: "btn-claim-discord"
@@ -54,7 +54,7 @@ tags:
       notVisible:
         id: "btn-claim-discord"
     commands:
-      - longPressOn: "Bob \\(Discord\\): bob here.*"
+      - longPressOn: "Bob \\(from Discord\\): bob here.*"
       - extendedWaitUntil:
           visible:
             id: "btn-claim-discord"

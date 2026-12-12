@@ -637,6 +637,8 @@ export interface RedeemedInvite {
 /** Mirrors `InvitePreview` (#1972): the group a link names, before joining. */
 export interface InvitePreview {
   group_name?: string | null;
+  /** A moved group's Discord invite (#1180): it admits only through Connect Discord. */
+  discord?: { group_id: string; server_name: string } | null;
 }
 
 export const inviteLinkQueryKeys = {
