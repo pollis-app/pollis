@@ -52,6 +52,7 @@ interface MoveCount {
 export interface MoveStatus {
   state: MoveState;
   server_name: string | null;
+  server_id: string | null;
   channels: { done: number; total: number };
   messages: MoveCount;
   files: MoveCount;
@@ -59,6 +60,8 @@ export interface MoveStatus {
   people: { moved: number; total: number };
   /** The bot pinned the group's invite in Discord. */
   invite_pinned: boolean;
+  /** The choice made at Finish move; null before it. */
+  lock_channels: boolean | null;
 }
 
 /** Someone whose messages were brought in, as the member list shows them. */

@@ -101,6 +101,19 @@ export function originLabels(origin: Pick<MessageOrigin, "source">): { source: s
   return { source: SOURCE_NAMES[origin.source], tag: origin.source };
 }
 
+/**
+ * The source badge's keys: Discord's history comes over by a group's move and reads "from Discord"
+ * (#1180); an imported export keeps its platform's name ("Slack").
+ */
+export function originBadgeKeys(origin: Pick<MessageOrigin, "source">): {
+  label: "import:move.label.from" | "chat:forwarded.badge";
+  terminal: "import:move.label.fromTerminal" | "chat:forwarded.badgeTerminal";
+} {
+  return origin.source === "discord"
+    ? { label: "import:move.label.from", terminal: "import:move.label.fromTerminal" }
+    : { label: "chat:forwarded.badge", terminal: "chat:forwarded.badgeTerminal" };
+}
+
 /** The hover line's key: "Imported from …" for an imported message, "Forwarded from …" for a forwarded one. */
 export function originViaKey(origin: Pick<MessageOrigin, "source">): "forwarded.importedVia" | "forwarded.via" {
   return IMPORT_SOURCES.has(origin.source) ? "forwarded.importedVia" : "forwarded.via";

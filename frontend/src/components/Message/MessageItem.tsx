@@ -30,11 +30,14 @@ import {
   displayAuthorKey,
   displayTime,
   forwardedAuthorName,
+  isMovedIn,
+  originBadgeKeys,
+  notOnPollis,
   originLabels,
   originViaKey,
   shownOnOtherDay,
 } from "../../utils/messageOrigin";
-import { canClaim, claimedMember } from "../../utils/discordClaim";
+import { canClaim, claimantId, claimedMember } from "../../utils/discordClaim";
 
 interface MessageItemProps {
   message: Message;
@@ -140,11 +143,14 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
   const timeTitle = origin
     ? [
         formatFullTimestamp(shownAt),
-        t(originViaKey(origin), {
-          ...originLabels(origin),
-          bot: posterName,
-          time: formatFullTimestamp(toMs(message.created_at)),
-        }),
+        // Brought in by a group's move (#1180), or forwarded or imported by a Pollis account.
+        isMovedIn(message)
+          ? t("import:move.label.via", { ...originLabels(origin), time: formatFullTimestamp(toMs(message.created_at)) })
+          : t(originViaKey(origin), {
+              ...originLabels(origin),
+              bot: posterName,
+              time: formatFullTimestamp(toMs(message.created_at)),
+            }),
         claimer
           ? t("discordClaim.claimedAs", { ...originLabels(origin), name: origin.author_name })
           : null,
@@ -170,14 +176,29 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
     <BotBadge groupName={origin ? undefined : ctx.groupName} data-testid="message-bot-badge" />
   ) : null;
 
-  // Where a forwarded message came from (#1180), beside the name.
+  // Where a message came from (#1180), beside the name: "from Discord", and "not on Pollis" for
+  // an author who never moved and whose messages no member holds.
   const sourceBadge = origin ? (
-    <NameTag
-      data-testid="message-source-badge"
-      title={timeTitle}
-      label={t("forwarded.badge", originLabels(origin))}
-      terminalLabel={t("forwarded.badgeTerminal", originLabels(origin))}
-    />
+    <>
+      <NameTag
+        data-testid="message-source-badge"
+        title={timeTitle}
+        label={t(originBadgeKeys(origin).label, originLabels(origin))}
+        terminalLabel={t(originBadgeKeys(origin).terminal, originLabels(origin))}
+      />
+      {notOnPollis(origin, claimantId(origin, ctx.discordClaims)) && (
+        <>
+          {/* A space inline (Terminal's line); a flex row drops it. */}
+          {" "}
+          <NameTag
+          data-testid="message-not-on-pollis"
+          title={t("import:move.label.notOnPollisTitle", { name: origin.author_name })}
+          label={t("import:move.label.notOnPollis")}
+          terminalLabel={t("import:move.label.notOnPollisTerminal")}
+          />
+        </>
+      )}
+    </>
   ) : null;
 
   // The "new" tag (#1506): Modern skin only.

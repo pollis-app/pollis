@@ -23,6 +23,7 @@ import { isBotUser } from "../utils/bots";
 import { BotBadge } from "../components/ui/BotBadge";
 import { AppMark } from "../components/Bots/AppMark";
 import { useGroupApps } from "../hooks/queries/useBotApps";
+import { ImportedAuthorsSection } from "../components/Move/ImportedAuthorsSection";
 
 interface MembersProps {
   groupId: string;
@@ -182,6 +183,8 @@ export const Members: React.FC<MembersProps> = observer(({ groupId, groupName, i
         }}
       />
       <InvitedSection groupId={groupId} isAdmin={isAdmin} />
+      {/* People whose messages a move brought in from Discord (#1180). */}
+      <ImportedAuthorsSection groupId={groupId} isAdmin={isAdmin} />
     </>
   );
 });

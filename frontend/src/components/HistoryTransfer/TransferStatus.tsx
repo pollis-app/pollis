@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { ProgressBar } from "../ui/ProgressBar";
 import { useTranslation } from "react-i18next";
 import { observer } from "mobx-react-lite";
 import { useQueryClient } from "@tanstack/react-query";
@@ -138,16 +139,7 @@ export const TransferStatus: React.FC<TransferStatusProps> = observer(({ transfe
       {(phase === "waiting" || (phase === "transferring" && percent === null)) && <LoadingSpinner size="sm" />}
 
       {phase === "transferring" && percent !== null && (
-        <div
-          role="progressbar"
-          aria-label={t("historyTransfer.progressAriaLabel")}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          className="w-full h-1 rounded-full overflow-hidden bg-line"
-        >
-          <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${percent}%` }} />
-        </div>
+        <ProgressBar percent={percent} aria-label={t("historyTransfer.progressAriaLabel")} />
       )}
 
       {showCounts && (

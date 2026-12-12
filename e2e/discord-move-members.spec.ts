@@ -1,0 +1,325 @@
+// A group that moved from Discord (#1180), desktop, both skins: what members see and do.
+// - Labels: every imported message reads "from Discord" (Terminal: `[from discord]`). An author who
+//   never moved adds "not on Pollis". A claimed author is drawn as the member.
+// - Members: "From Discord, not claimed" lists the authors. An admin assigns one in place, with no
+//   dialog: a pick-one list of members. The labels and the name follow. Unassign undoes it.
+// - Joining: the invite pinned on Discord admits through Connect Discord, in the app's own window.
+//   The claim joins the group and the member's old messages show as theirs. "Ask an admin" sends
+//   an ordinary join request instead.
+// - The prompt in a moved group: "Connect Discord to show your old messages as yours". It goes
+//   once claimed, and "Not now" is remembered.
+// - Connected accounts lists the moved groups, with Connect Discord for each.
+
+import { test, expect, type Page } from "./lib/zero-loss";
+
+const ME = { id: "u_me", email: "me@pollis.test", username: "mia" };
+const CARA = "u_cara";
+const WORK = "g_work";
+const GENERAL = "c_general";
+const RUST = "g_rust";
+const RUST_GENERAL = "c_rust_general";
+const SHOTS = "artifacts/discord-move-members";
+const SENT = Date.parse("2026-03-02T09:00:00Z");
+const TOKEN = `${"R".repeat(16)}.${"s".repeat(43)}`;
+
+const SKINS = ["modern", "terminal"] as const;
+type Skin = (typeof SKINS)[number];
+
+function origin(authorId: string, name: string, i: number, extra: Record<string, unknown> = {}) {
+  return {
+    source: "discord",
+    author_id: authorId,
+    author_name: name,
+    author_username: null,
+    author_is_bot: false,
+    message_id: `dm_${authorId}_${i}`,
+    sent_at: SENT + i * 60_000,
+    edited_at: null,
+    reply_to: null,
+    claimed_user_id: null,
+    on_pollis: false,
+    ...extra,
+  };
+}
+
+function imported(channel: string, id: string, i: number, content: string, o: ReturnType<typeof origin>) {
+  return {
+    id,
+    conversation_id: channel,
+    sender_id: "discord-import",
+    content,
+    sent_at: new Date(Date.parse("2026-12-10T10:00:00Z") + i * 1000).toISOString(),
+    origin: o,
+  };
+}
+
+function finishedStatus(server: string) {
+  return {
+    status: {
+      state: "finished",
+      server_name: server,
+      server_id: "gld_1",
+      channels: { done: 1, total: 1 },
+      messages: { done: 3, total: 3 },
+      files: { done: 0, total: 0 },
+      eta_seconds: null,
+      people: { moved: 1, total: 3 },
+      invite_pinned: true,
+      lock_channels: true,
+    },
+    preview: null,
+    begins: 0,
+    completes: [],
+    mapping: null,
+    reminds: 0,
+    undos: 0,
+    finishes: [true],
+  };
+}
+
+const AUTHORS = [
+  { source: "discord", external_id: "2001", display_name: "Ann", message_count: 12, claimed_by: null, assigned_by_admin: false, deleted: false },
+  { source: "discord", external_id: "2002", display_name: "Bo", message_count: 4, claimed_by: CARA, assigned_by_admin: false, deleted: false },
+  { source: "discord", external_id: "2003", display_name: "Deleted User", message_count: 2, claimed_by: null, assigned_by_admin: false, deleted: true },
+];
+
+function preloadFor(skin: Skin, opts: { role?: "admin" | "member"; withRustInvite?: boolean; mine?: boolean } = {}) {
+  const role = opts.role ?? "admin";
+  return {
+    session: ME,
+    profile: { id: ME.id, username: ME.username },
+    groups: [{ id: WORK, name: "Work", owner_id: ME.id, created_at: "2026-01-01T00:00:00Z", current_user_role: role }],
+    channels: { [WORK]: [{ id: GENERAL, group_id: WORK, name: "general" }] },
+    groupMembers: {
+      [WORK]: [
+        { user_id: ME.id, username: "mia", display_name: "Mia", role, joined_at: "2026-01-01T00:00:00Z" },
+        { user_id: CARA, username: "cara", display_name: "Cara", role: "member", joined_at: "2026-12-11T00:00:00Z" },
+      ],
+    },
+    messages: {
+      [GENERAL]: [
+        imported(GENERAL, "m_ann", 0, "first post on the old server", origin("2001", "Ann", 0)),
+        imported(GENERAL, "m_bo", 1, "bo was here", origin("2002", "Bo", 1, { claimed_user_id: CARA, on_pollis: true })),
+        imported(GENERAL, "m_mine", 2, "mine from back then", origin("2004", "mia_on_discord", 2, opts.mine ? { claimed_user_id: ME.id, on_pollis: true } : {})),
+      ],
+    },
+    discordMoves: { [WORK]: finishedStatus("Rust club") },
+    importedAuthors: {
+      [WORK]: [
+        ...AUTHORS,
+        { source: "discord", external_id: "2004", display_name: "mia_on_discord", message_count: 1, claimed_by: opts.mine ? ME.id : null, assigned_by_admin: false, deleted: false },
+      ],
+    },
+    discordInvites: opts.withRustInvite
+      ? {
+          [TOKEN]: {
+            group_id: RUST,
+            group_name: "Rustaceans",
+            server_name: "Rust club",
+            channels: [{ id: RUST_GENERAL, group_id: RUST, name: "general" }],
+          },
+        }
+      : {},
+    preferences: { skin },
+  };
+}
+
+async function boot(page: Page, skin: Skin, opts: Parameters<typeof preloadFor>[1] = {}) {
+  await page.addInitScript((data) => {
+    (window as unknown as Record<string, unknown>).__POLLIS_PRELOAD__ = data;
+  }, preloadFor(skin, opts));
+  await page.goto("/");
+  await expect(page.getByTestId("app-ready")).toBeAttached();
+}
+
+async function openChannel(page: Page) {
+  await page.getByTestId(`sidebar-row-channel-${GENERAL}`).click();
+  await expect(page.getByTestId("message-list")).toBeVisible();
+}
+
+async function openMembers(page: Page) {
+  await page.getByTestId(`sidebar-row-group-${WORK}`).click();
+  await page.getByTestId("menu-item-members").click();
+  await expect(page.getByTestId("members-list")).toBeVisible();
+}
+
+function authWindows(page: Page): Promise<{ url: string }[]> {
+  return page.evaluate(() => (window as unknown as { __tauriMock: { authWindows: { url: string }[] } }).__tauriMock.authWindows);
+}
+
+function claimReturns(page: Page, outcome: { discordUserId: string; admin?: boolean }) {
+  return page.evaluate(
+    (o) => (window as unknown as { __discordClaimReturns: (o: unknown) => number }).__discordClaimReturns(o),
+    outcome,
+  );
+}
+
+const FROM = { modern: "from Discord", terminal: "[from discord]" };
+const AWAY = { modern: "not on Pollis", terminal: "[not on pollis]" };
+
+for (const skin of SKINS) {
+  test.describe(`moved group — ${skin} skin`, () => {
+    test("message rows carry their origin labels", async ({ page }) => {
+      await boot(page, skin);
+      await page.getByTestId("menu-item-groups").click();
+      await page.getByTestId(`group-option-${WORK}`).click();
+      await page.getByTestId(`channel-option-${GENERAL}`).click();
+      await expect(page.getByTestId("message-list")).toBeVisible();
+
+      const ann = page.getByTestId("message-m_ann");
+      await expect(ann.getByTestId("message-author")).toHaveText("Ann");
+      await expect(ann.getByTestId("message-source-badge")).toHaveText(FROM[skin]);
+      await expect(ann.getByTestId("message-not-on-pollis")).toHaveText(AWAY[skin]);
+      const title = await ann.getByTestId("message-timestamp").getAttribute("title");
+      expect(title).toContain("Brought in from Discord");
+
+      // Bo claimed: drawn as Cara, still from Discord, no "not on Pollis".
+      const bo = page.getByTestId("message-m_bo");
+      await expect(bo.getByTestId("message-author")).toHaveText("Cara");
+      await expect(bo.getByTestId("message-source-badge")).toHaveText(FROM[skin]);
+      await expect(bo.getByTestId("message-not-on-pollis")).toHaveCount(0);
+      await page.screenshot({ path: `${SHOTS}/${skin}-labels.png` });
+    });
+
+    test("an admin assigns an unclaimed author in place, and can undo it", async ({ page }) => {
+      await boot(page, skin);
+      await openMembers(page);
+      const section = page.getByTestId("imported-authors");
+      await expect(section).toContainText("From Discord, not claimed");
+      await expect(page.getByTestId("imported-author-2001")).toContainText("12 messages");
+      // Bo is claimed: not listed. The deleted account is listed, with nothing to assign.
+      await expect(page.getByTestId("imported-author-2002")).toHaveCount(0);
+      await expect(page.getByTestId("imported-author-name-2003")).toHaveText("Deleted User");
+      await expect(page.getByTestId("imported-author-assign-2003")).toHaveCount(0);
+      await page.screenshot({ path: `${SHOTS}/${skin}-members.png`, fullPage: true });
+
+      await page.getByTestId("imported-author-assign-2001").click();
+      const panel = page.getByTestId("imported-author-panel-2001");
+      await expect(panel).toContainText("Pick the member who wrote as Ann on Discord");
+      await expect(page.locator("dialog, [role='dialog']")).toHaveCount(0);
+      // Nothing is picked yet, so Assign waits.
+      await expect(page.getByTestId("imported-author-assign-submit-2001")).toBeDisabled();
+      await page.getByTestId(`imported-author-pick-2001-${CARA}`).click();
+      await page.screenshot({ path: `${SHOTS}/${skin}-assign-panel.png`, fullPage: true });
+      await page.getByTestId("imported-author-assign-submit-2001").click();
+
+      await expect(page.getByTestId("imported-author-panel-2001")).toHaveCount(0);
+      const assigned = page.getByTestId("imported-authors-assigned");
+      await expect(assigned).toContainText("Ann");
+      await expect(assigned).toContainText("Shown as Cara");
+      const log = await page.evaluate(() => (window as unknown as { __tauriMock: { assignments: unknown[] } }).__tauriMock.assignments);
+      expect(log).toEqual([{ groupId: WORK, source: "discord", externalId: "2001", userId: CARA }]);
+
+      // The rows follow: Ann's message is Cara's now, and no longer "not on Pollis".
+      await openChannel(page);
+      const ann = page.getByTestId("message-m_ann");
+      await expect(ann.getByTestId("message-author")).toHaveText("Cara");
+      await expect(ann.getByTestId("message-not-on-pollis")).toHaveCount(0);
+
+      // Unassign.
+      await openMembers(page);
+      await page.getByTestId("imported-author-unassign-2001").click();
+      await expect(page.getByTestId("imported-author-assign-2001")).toBeVisible();
+      await openChannel(page);
+      await expect(page.getByTestId("message-m_ann").getByTestId("message-author")).toHaveText("Ann");
+    });
+
+    test("a member sees the authors but cannot assign them", async ({ page }) => {
+      await boot(page, skin, { role: "member" });
+      await openMembers(page);
+      await expect(page.getByTestId("imported-author-2001")).toBeVisible();
+      await expect(page.getByTestId("imported-author-assign-2001")).toHaveCount(0);
+    });
+
+    test("the moved group prompts to connect Discord; claiming re-attributes the member's messages", async ({ page }) => {
+      await boot(page, skin, { role: "member" });
+      await page.getByTestId("menu-item-groups").click();
+      await page.getByTestId(`group-option-${WORK}`).click();
+      await page.getByTestId(`channel-option-${GENERAL}`).click();
+      const prompt = page.getByTestId("move-prompt");
+      await expect(prompt).toContainText("Connect Discord to show your old messages as yours");
+      await expect(prompt).toContainText("This group moved from Rust club");
+      await page.screenshot({ path: `${SHOTS}/${skin}-prompt.png` });
+
+      await page.getByTestId("move-prompt-connect").click();
+      await expect.poll(async () => (await authWindows(page)).length).toBe(1);
+      expect(await claimReturns(page, { discordUserId: "2004" })).toBe(1);
+      await expect(page.getByTestId("move-prompt-done")).toHaveText("Your Discord messages now show as yours.");
+      await expect(page.getByTestId("message-m_mine").getByTestId("message-author")).toHaveText("Mia");
+      await expect(page.getByTestId("message-m_mine").getByTestId("message-not-on-pollis")).toHaveCount(0);
+    });
+  });
+}
+
+test("Not now hides the prompt for good on this device", async ({ page }) => {
+  await boot(page, "modern", { role: "member" });
+  await page.getByTestId("menu-item-groups").click();
+  await page.getByTestId(`group-option-${WORK}`).click();
+  await page.getByTestId(`channel-option-${GENERAL}`).click();
+  await page.getByTestId("move-prompt-dismiss").click();
+  await expect(page.getByTestId("move-prompt")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("app-ready")).toBeAttached();
+  await page.getByTestId("menu-item-groups").click();
+  await page.getByTestId(`group-option-${WORK}`).click();
+  await page.getByTestId(`channel-option-${GENERAL}`).click();
+  await expect(page.getByTestId("message-list")).toBeVisible();
+  await expect(page.getByTestId("move-prompt")).toHaveCount(0);
+});
+
+test("a member who already claimed sees no prompt", async ({ page }) => {
+  await boot(page, "terminal", { role: "member", mine: true });
+  await page.getByTestId("menu-item-groups").click();
+  await page.getByTestId(`group-option-${WORK}`).click();
+  await page.getByTestId(`channel-option-${GENERAL}`).click();
+  await expect(page.getByTestId("message-list")).toBeVisible();
+  await expect(page.getByTestId("message-m_mine").getByTestId("message-author")).toHaveText("Mia");
+  await expect(page.getByTestId("move-prompt")).toHaveCount(0);
+});
+
+for (const skin of SKINS) {
+  test(`the Discord invite joins through Connect Discord — ${skin}`, async ({ page }) => {
+    await boot(page, skin, { withRustInvite: true });
+    await page.getByTestId("menu-item-join").click();
+    await page.getByTestId("invite-token-input").fill(`https://pollis.com/invite/${TOKEN}`);
+    const join = page.getByTestId("discord-invite-join");
+    await expect(join).toContainText("Rustaceans moved from the Discord server Rust club");
+    // The ordinary Join button gives way to Connect Discord.
+    await expect(page.getByTestId("redeem-invite-link")).toHaveCount(0);
+    await page.screenshot({ path: `${SHOTS}/${skin}-invite.png` });
+
+    await page.getByTestId("discord-invite-connect").click();
+    await expect.poll(async () => (await authWindows(page)).length).toBe(1);
+    const args = await page.evaluate(() => (window as unknown as { __tauriLastArgs: Record<string, unknown> }).__tauriLastArgs);
+    expect((args as Record<string, Record<string, unknown>>).discord_claim_begin).toEqual({ groupId: RUST, inviteToken: TOKEN });
+    expect(await claimReturns(page, { discordUserId: "3001", admin: true })).toBe(1);
+    // Joined, and in the group.
+    await expect(page.getByTestId(`sidebar-row-group-${RUST}`)).toBeVisible();
+  });
+}
+
+test("without Discord access, Ask an admin sends a join request", async ({ page }) => {
+  await boot(page, "modern", { withRustInvite: true });
+  await page.getByTestId("menu-item-join").click();
+  await page.getByTestId("invite-token-input").fill(TOKEN);
+  await page.getByTestId("discord-invite-ask-admin").click();
+  await expect(page.getByTestId("discord-invite-asked")).toHaveText("Request sent. An admin will let you in.");
+});
+
+for (const skin of SKINS) {
+  test(`Connected accounts lists the moved groups — ${skin}`, async ({ page }) => {
+    await boot(page, skin, { role: "member" });
+    await page.getByTestId("menu-item-settings").click();
+    await page.getByTestId("menu-item-connected-accounts").click();
+    await expect(page.getByTestId("connected-accounts-page")).toBeVisible();
+    const row = page.getByTestId(`connected-group-${WORK}`);
+    await expect(row).toContainText("Work");
+    await expect(row).toContainText("Moved from Rust club");
+    await page.screenshot({ path: `${SHOTS}/${skin}-connected-accounts.png` });
+    await page.getByTestId(`connected-group-connect-${WORK}`).click();
+    await expect.poll(async () => (await authWindows(page)).length).toBe(1);
+    await claimReturns(page, { discordUserId: "2004" });
+    await expect(page.getByTestId(`connected-group-state-${WORK}`)).toHaveText("Your messages show as yours.");
+    await expect(page.getByTestId(`connected-group-connect-${WORK}`)).toHaveCount(0);
+  });
+}

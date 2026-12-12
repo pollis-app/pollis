@@ -241,8 +241,6 @@
     "sourcesTitle": "Bring in from",
     "source": {
       "discordDetail": "Pollis copies the server and keeps it in step until you finish the move.",
-      "discordMoved": "Moved from {{server}}",
-      "discordRunning": "Moving from {{server}}",
       "fileDetail": "From an export on this computer"
     },
     "newGroup": {
@@ -319,7 +317,8 @@
       "undoQuestion": "Remove everything brought in from {{server}}?",
       "undoConsequence": "Every copied message and file is deleted from this group and the bot leaves the server. The channels stay, and nothing changes on Discord.",
       "undoing": "Removing…",
-      "undoFailed": "Couldn't remove what was brought in."
+      "undoFailed": "Couldn't remove what was brought in.",
+      "barLabel": "Copy progress"
     },
     "finished": {
       "title": "Moved from {{server}}",
@@ -349,7 +348,9 @@
       "admin": "You're an admin here too, as you are on Discord.",
       "failed": "Couldn't connect Discord.",
       "noAccess": "No access to that Discord account? Ask an admin to let you in instead.",
-      "askAdmin": "Ask an admin"
+      "askAdmin": "Ask an admin",
+      "requested": "Request sent. An admin will let you in.",
+      "askFailed": "Couldn't send the request."
     },
     "accounts": {
       "pageTitle": "Connected accounts",
@@ -362,7 +363,8 @@
       "connect": "Connect Discord",
       "connecting": "Waiting for Discord…",
       "cancel": "Cancel",
-      "failed": "Couldn't connect Discord."
+      "failed": "Couldn't connect Discord.",
+      "hubDescription": "Claim your messages in groups that moved to Pollis"
     },
     "authors": {
       "heading": "From Discord, not claimed",
