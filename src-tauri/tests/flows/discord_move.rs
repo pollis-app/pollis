@@ -19,7 +19,7 @@ use pollis_core::commands::discord_claim::{self, DiscordClaimReturn};
 use pollis_core::commands::discord_move::{self, authors, MappingAction, MappingEntry, Proposed};
 use pollis_core::error::{Error, UserError};
 
-use crate::harness::{delivery_url, set_shared_attachments, wipe, writable_remote, TestClient, MOVE_TICKET_KEY};
+use crate::harness::{arm_ds_fault, clear_ds_fault, delivery_url, set_shared_attachments, wipe, writable_remote, DsFault, TestClient, MOVE_TICKET_KEY};
 
 const RELAY_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../pollis-discord-relay");
 const IMPORT_SENDER: &str = pollis_api::ingest::IMPORT_SENDER_ID;
@@ -877,6 +877,41 @@ async fn a_ring_of_over_300_entries_still_reads_rewraps_and_rotates() {
     assert!(alice.fetch_channel_messages(&general).await.iter().any(|m| m["content"] == "after the large ring"));
     dave.poll().await;
     assert!(dave.fetch_channel_messages(&general).await.iter().any(|m| m["content"] == "after the large ring"));
+}
+
+/// A member invited after the move reads the imported history, whether the invite lands as a
+/// Welcome or (its Welcome lost) the member comes in by external join. Only the admin's device
+/// is around to add wraps at the joiner's epoch.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_member_invited_after_the_move_reads_the_history_by_welcome_or_external_join() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let (alice, group, general, _members) = moved_group(&relay, &ids, "after", &[]).await;
+    for (name, external) in [("welcomed", false), ("external", true)] {
+        let mut joiner = TestClient::new().await;
+        let profile = joiner.sign_up(&format!("after-{name}@test.local")).await;
+        if external {
+            arm_ds_fault(DsFault::DropWelcome);
+        }
+        alice.invite(&group, &profile.username).await;
+        clear_ds_fault();
+        let invite = joiner.first_pending_invite().await.unwrap();
+        joiner.accept_invite(invite["id"].as_str().unwrap()).await;
+        joiner.poll().await;
+        // The joiner's first read: by external join, it joins here, and reads the records before
+        // any member's device has added a wrap at its new epoch, so it keeps them unopened.
+        let _ = joiner.fetch_channel_messages(&general).await;
+        // The admin's device, as the peer does, keeps reading the group: it processes the join
+        // and adds a wrap at the joiner's epoch.
+        let _ = alice.fetch_channel_messages(&general).await;
+        alice.process_commits_for(&general).await;
+        // The joiner's next read opens what it kept, with nothing new to fetch.
+        let rows = joiner.fetch_channel_messages(&general).await;
+        assert_eq!(imported(&rows).len(), 3, "{name}: the joiner reads the imported history: {rows:#?}");
+    }
 }
 
 /// The device test peer's seam (`discord_move_peer`): a moved group seeded without the relay,

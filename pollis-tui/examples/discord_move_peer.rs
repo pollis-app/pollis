@@ -6,7 +6,8 @@
 //! commands, until the move is `live`: the relay copies one message each from Alice, Bob and
 //! Carol into #general, sealed to the group's ingest key and signed. It prints the group's
 //! Discord-gated invite (`INVITE_TOKEN=`) and invites the device account by email once it has
-//! signed up.
+//! signed up. After `PEER_READY` it stays online (`POLLIS_PEER_STAY_SECS`, default 900), reading
+//! #general every 5 s, so a device that joins finds a member to add a wrap at its epoch.
 //!
 //! Prints the test users' Discord ids (`ALICE_ID=`, `BOB_ID=`, `CAROL_ID=`), Alice's and Bob's
 //! texts (`ALICE_TEXT=`, `BOB_TEXT=`), and the button texts of the dev relay's sign-in page,
@@ -118,7 +119,21 @@ async fn main() -> Result<()> {
     println!("TEST_SIGNIN_BOB={}", USERS[1].2);
     println!("TEST_SIGNIN_CAROL={}", USERS[2].2);
     println!("PEER_READY");
-    // Wake-ups are sent on spawned tasks; let them leave before exiting.
-    tokio::time::sleep(Duration::from_secs(5)).await;
+    // Stay a member online while the device joins: a device that joins (by external commit
+    // too) does so at a newer epoch than the ring's wraps, and a member's device that processes
+    // the join adds a wrap there, so the imported history opens for it. The driver stops the
+    // peer when its flows are done; POLLIS_PEER_STAY_SECS bounds it (default 15 minutes; 0:
+    // leave at once, after the wake-ups, sent on spawned tasks, are out).
+    let stay = std::env::var("POLLIS_PEER_STAY_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(900u64);
+    let until = Instant::now() + Duration::from_secs(stay);
+    loop {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        if Instant::now() >= until {
+            break;
+        }
+        if let Err(e) = pollis_core::commands::messages::ingest_channel_envelopes(me.clone(), general.clone(), &state).await {
+            eprintln!("ingest: {e}");
+        }
+    }
     Ok(())
 }

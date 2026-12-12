@@ -80,6 +80,7 @@ fn set_cursor(conn: &rusqlite::Connection, group_id: &str, seq: i64, reset: i64)
 /// Pull when the last catch-up said the group has records this device has not read.
 pub(crate) async fn pull_if_behind(state: &Arc<AppState>, group_id: &str, user_id: &str) {
     let Some(head) = noted_head(group_id) else {
+        crate::diag!("[discord_move] {group_id}: no ingest head noted (no imported records, or none reported)");
         return;
     };
     let behind = super::with_db(state, |conn| cursor(conn, group_id))
@@ -90,12 +91,65 @@ pub(crate) async fn pull_if_behind(state: &Arc<AppState>, group_id: &str, user_i
         if let Err(e) = pull(state, group_id, user_id).await {
             crate::diag!("[discord_move] pull for {group_id}: {e}");
         }
+    } else if has_pending(state, group_id).await {
+        // Read already, but kept unopened (a joiner before any member wrapped the ring at its
+        // epoch): open them once the ring has what they need, without new records to fetch.
+        if let Err(e) = retry_kept(state, group_id, user_id).await {
+            crate::diag!("[discord_move] retry of kept records for {group_id}: {e}");
+        }
     }
     if registration_check_due(group_id, user_id) {
         // A move can stall on a key nobody can use, with nothing new to read: read the ring's
         // registration again (at most every few minutes), which repairs it when it is not ours.
         keys::check_registration(state, group_id, user_id).await;
     }
+}
+
+async fn has_pending(state: &Arc<AppState>, group_id: &str) -> bool {
+    use rusqlite::OptionalExtension as _;
+    super::with_db(state, |conn| {
+        Ok(conn
+            .query_row("SELECT 1 FROM ingest_pending WHERE group_id = ?1 LIMIT 1", rusqlite::params![group_id], |r| r.get::<_, i64>(0))
+            .optional()?
+            .is_some())
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// How often kept records make a device read the ring again, with nothing new to fetch.
+const KEPT_REFRESH_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
+
+static KEPT_REFRESHES: std::sync::LazyLock<std::sync::Mutex<HashMap<String, std::time::Instant>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn kept_refresh_due(group_id: &str, user_id: &str) -> bool {
+    let mut checks = KEPT_REFRESHES.lock().unwrap_or_else(|p| p.into_inner());
+    let now = std::time::Instant::now();
+    let key = format!("{user_id}\0{group_id}");
+    match checks.get(&key) {
+        Some(at) if now.duration_since(*at) < KEPT_REFRESH_EVERY => false,
+        _ => {
+            checks.insert(key, now);
+            true
+        }
+    }
+}
+
+/// Open kept records again: the ring is read again (at most every [`KEPT_REFRESH_EVERY`]), and
+/// a record is due once the ring has grown since it was kept, or its backoff has passed.
+async fn retry_kept(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<()> {
+    let lock = pull_lock(group_id);
+    let _held = lock.lock().await;
+    let prod = state.config.ds_is_prod();
+    let endpoint = state.config.r2_endpoint.trim_end_matches('/').to_string();
+    let (_, reset) = super::with_db(state, |conn| cursor(conn, group_id)).await?;
+    let ring = if kept_refresh_due(group_id, user_id) {
+        keys::refresh(state, group_id, user_id).await?
+    } else {
+        keys::ensure_ring(state, group_id, user_id, false).await?
+    };
+    retry_pending(state, group_id, user_id, ring, true, reset, prod, &endpoint).await
 }
 
 /// How often a device with nothing new to read checks the ring's registration.
@@ -358,6 +412,16 @@ fn store_outcomes(
         }
     }
     if kept {
+        let unopened: Vec<i64> = outcomes.iter().filter(|(_, o)| matches!(o, Opened::Unopened)).map(|(r, _)| r.key_id).collect();
+        if !unopened.is_empty() {
+            let current = crate::commands::file_keys::current_kek(conn, group_id).map(|k| k.position());
+            crate::diag!(
+                "[discord_move] {group_id}: kept {} records unopened (keys {:?}), no key at epoch {:?}",
+                unopened.len(),
+                { let mut k = unopened.clone(); k.sort_unstable(); k.dedup(); k },
+                current
+            );
+        }
         bound_pending(conn, group_id, now)?;
     }
     Ok(live)
