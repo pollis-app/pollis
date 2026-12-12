@@ -428,7 +428,10 @@ It creates the group with #general, moves a fresh test server's #general into it
 email once it exists. It prints, in order: `PEER_ID=`, `PEER_HANDLE=`, `SERVER_NAME=Test Server`,
 `INVITE_TOKEN=`, `ALICE_ID=`, `BOB_ID=`, `CAROL_ID=` (the test users' Discord ids), `ALICE_TEXT=`,
 `BOB_TEXT=`, `TEST_SIGNIN_ALICE=`, `TEST_SIGNIN_BOB=`, `TEST_SIGNIN_CAROL=` (the sign-in page's button
-texts), then `PEER_READY`, and exits.
+texts), then `PEER_READY`. It then stays online, reading #general every 5 seconds, for
+`POLLIS_PEER_STAY_SECS` (default 900; 0 exits at once): a device that joins does so at a newer
+epoch, and a member's device that processes the join adds a wrap there, so the history opens
+for it.
 
 ## Deploying
 
