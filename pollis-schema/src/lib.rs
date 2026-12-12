@@ -389,6 +389,11 @@ pub const POST_BASELINE_MIGRATIONS: &[(u32, &str, &str)] = &[
         "channel_slug",
         include_str!("../migrations/000067_channel_slug.sql"),
     ),
+    (
+        68,
+        "discord_move",
+        include_str!("../migrations/000068_discord_move.sql"),
+    ),
 ];
 
 /// Every main-DB script in apply order, one per file: trigger bodies break a `;` split.

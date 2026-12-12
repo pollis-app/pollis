@@ -1,0 +1,438 @@
+//! Moving a group from Discord (#1180; `docs/discord-move.md`): the group's ingest key ring,
+//! the move's state, the records the Discord relay writes and the clients read.
+//!
+//! Two kinds of caller:
+//!
+//! - **Clients** (device-signed, like every other client row): the ingest key ring, a move
+//!   ticket for the relay, the move's status, the records, Undo, and the Discord claim's admin
+//!   role.
+//! - **The Discord relay** ([`crate::Audience::Relay`]): it authenticates with the move's
+//!   writer secret (`Authorization: Bearer pmw_…`), which it registered with a ticket an admin
+//!   obtained. It can write the group's records and attachments and report progress, and can
+//!   read nothing but the group's newest ingest public key.
+
+use serde::{Deserialize, Serialize};
+
+pub use crate::file_keys::FileKeystateOp as IngestKeystateOp;
+
+/// One ring entry: X25519 secret (32) ‖ ML-KEM-768 seed (64) ‖ `(generation, epoch)` as
+/// big-endian i64s.
+pub const INGEST_RING_ENTRY_LEN: usize = 32 + 64 + 16;
+/// A public key: X25519 (32) ‖ ML-KEM-768 encapsulation key (1184).
+pub const INGEST_PUBLIC_KEY_LEN: usize = 32 + 1184;
+/// The prefix of a writer secret; the rest is 43 characters of base64url (32 bytes).
+pub const WRITER_SECRET_PREFIX: &str = "pmw_";
+/// The most records one relay post carries.
+pub const MAX_RECORDS_PER_POST: usize = 100;
+/// The most bytes one record's ciphertext may have (base64-decoded).
+pub const MAX_RECORD_BYTES: usize = 64 * 1024;
+/// The most records one fetch returns.
+pub const MAX_FETCH: u32 = 500;
+/// The sender id every imported message carries in the apps.
+pub const IMPORT_SENDER_ID: &str = "discord-import";
+
+// --- Clients: the ingest key ring --------------------------------------------------------
+
+/// Write a group's wrapped ingest key ring. The rules are the file key ring's
+/// ([`IngestKeystateOp`]), plus: only an admin may mint, and `public_key` is the public half of
+/// the ring's newest entry, so the DS always holds the key the relay must seal to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpsertIngestKeystateBody {
+    pub group_id: String,
+    /// base64: AES-256-GCM of the ring under the epoch's ingest KEK.
+    pub wrapped_keyring: String,
+    /// base64: the 12-byte nonce.
+    pub nonce: String,
+    /// The ring's length after this write; also the newest key's id.
+    pub key_version: i64,
+    pub generation: i64,
+    pub epoch: i64,
+    /// base64: the newest entry's public key ([`INGEST_PUBLIC_KEY_LEN`] bytes).
+    pub public_key: String,
+    pub device_id: String,
+    /// When signed it must equal the authenticated user.
+    #[serde(default)]
+    pub actor_id: Option<String>,
+    pub op: IngestKeystateOp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+pub enum IngestKeystateUpserted {
+    Ok { updated: bool },
+}
+
+/// Read a group's wrapped ingest key ring. Members only.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IngestKeystateBody {
+    pub group_id: String,
+    #[serde(default)]
+    pub user_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IngestKeystateResponse {
+    #[serde(default)]
+    pub keystate: Option<StoredIngestKeystate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StoredIngestKeystate {
+    pub wrapped_keyring: String,
+    pub nonce: String,
+    pub key_version: i64,
+    pub generation: i64,
+    pub epoch: i64,
+}
+
+// --- Clients: the move -------------------------------------------------------------------
+
+/// A short-lived ticket that tells the relay "this user is an admin of this group". Admins
+/// only; 503 while the DS has no move key configured.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MoveTicketBody {
+    pub group_id: String,
+    #[serde(default)]
+    pub actor_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+pub enum MoveTicketResponse {
+    Ok {
+        /// `<group id>.<user id>.<expiry ms>.<HMAC-SHA256 base64url>`.
+        ticket: String,
+    },
+}
+
+/// Where a move stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MoveState {
+    /// Waiting for Discord's Add to server.
+    Linking,
+    /// A server is bound; the admin is choosing channels.
+    Review,
+    /// Backfill is running.
+    Copying,
+    /// Backfill done; new messages, edits and deletes are forwarded.
+    Live,
+    /// Forwarding stopped; what was copied stays.
+    Finished,
+}
+
+impl MoveState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MoveState::Linking => "linking",
+            MoveState::Review => "review",
+            MoveState::Copying => "copying",
+            MoveState::Live => "live",
+            MoveState::Finished => "finished",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<MoveState> {
+        Some(match s {
+            "linking" => MoveState::Linking,
+            "review" => MoveState::Review,
+            "copying" => MoveState::Copying,
+            "live" => MoveState::Live,
+            "finished" => MoveState::Finished,
+            _ => return None,
+        })
+    }
+}
+
+/// A group's move as the DS holds it. Members only.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MoveStatusBody {
+    pub group_id: String,
+    #[serde(default)]
+    pub user_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MoveStatusResponse {
+    /// `None`: no move (never started, or undone).
+    #[serde(default)]
+    pub status: Option<MoveStatusWire>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MoveStatusWire {
+    pub state: MoveState,
+    #[serde(default)]
+    pub guild_id: Option<String>,
+    #[serde(default)]
+    pub server_name: Option<String>,
+    pub channels_done: i64,
+    pub channels_total: i64,
+    pub messages_done: i64,
+    #[serde(default)]
+    pub messages_total: Option<i64>,
+    pub files_done: i64,
+    #[serde(default)]
+    pub files_total: Option<i64>,
+    #[serde(default)]
+    pub eta_seconds: Option<i64>,
+    pub invite_pinned: bool,
+    #[serde(default)]
+    pub lock_channels: Option<bool>,
+    /// The Discord-gated invite link the relay pins, once made.
+    #[serde(default)]
+    pub invite_link_id: Option<String>,
+}
+
+/// Undo a move: every record and file reference of the group goes, the writer is revoked,
+/// the gated invite link is revoked and the group's ingest reset counter moves on, so every
+/// member's device deletes its imported messages. Admins only; refused once finished.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MoveUndoBody {
+    pub group_id: String,
+    #[serde(default)]
+    pub actor_id: Option<String>,
+}
+
+/// Record that the group's gated invite link is `invite_link_id` (made by the admin's device
+/// just before, with `discord_gated`). Admins only, while the move is in review or later.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MoveInviteBody {
+    pub group_id: String,
+    pub invite_link_id: String,
+    #[serde(default)]
+    pub actor_id: Option<String>,
+}
+
+// --- Clients: records --------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IngestKind {
+    Message,
+    Edit,
+    Delete,
+}
+
+impl IngestKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            IngestKind::Message => "message",
+            IngestKind::Edit => "edit",
+            IngestKind::Delete => "delete",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<IngestKind> {
+        Some(match s {
+            "message" => IngestKind::Message,
+            "edit" => IngestKind::Edit,
+            "delete" => IngestKind::Delete,
+            _ => return None,
+        })
+    }
+}
+
+/// The group's records past `after_seq`, oldest first. Members only.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IngestFetchBody {
+    pub group_id: String,
+    pub after_seq: i64,
+    #[serde(default)]
+    pub limit: Option<u32>,
+    #[serde(default)]
+    pub user_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IngestFetchResponse {
+    /// The group's reset counter: a device that saw a smaller one deletes its imported
+    /// messages and reads again from `after_seq = 0`.
+    pub reset: i64,
+    pub records: Vec<IngestRecordWire>,
+    /// The newest seq the group has.
+    pub head: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IngestRecordWire {
+    pub id: String,
+    pub conversation_id: String,
+    pub seq: i64,
+    pub kind: IngestKind,
+    #[serde(default)]
+    pub target_id: Option<String>,
+    pub key_id: i64,
+    /// base64 of the sealed record.
+    pub ciphertext: String,
+    /// Backfilled (no unread count, no notification).
+    pub quiet: bool,
+    /// The original Discord time, unix ms (also the id's ULID time).
+    pub sent_at_ms: i64,
+}
+
+/// Where a group's ingest records stand, on the catch-up read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IngestHead {
+    pub seq: i64,
+    pub reset: i64,
+}
+
+// --- Clients: claims ---------------------------------------------------------------------
+
+/// A member's Discord claim made them a Pollis admin, when it proves they own the moving
+/// server or hold Administrator or Manage Server there. Answers whether they are an admin now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiscordClaimRoleBody {
+    pub group_id: String,
+    pub proof: crate::discord_claim::DiscordProof,
+    #[serde(default)]
+    pub actor_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+pub enum DiscordClaimRoleResponse {
+    Ok { admin: bool },
+}
+
+/// What an invite link preview says about a Discord-gated link.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiscordInviteWire {
+    pub group_id: String,
+    #[serde(default)]
+    pub server_name: Option<String>,
+    pub guild_id: String,
+}
+
+// --- The relay ---------------------------------------------------------------------------
+
+/// Register the move's writer: a ticket from an admin, and the SHA-256 (hex) of the writer
+/// secret the relay just generated. Starts the move in `linking`, or replaces the writer of a
+/// move still in `linking`; refused (409) once a server is bound. No bearer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RelayRegisterWriterBody {
+    pub group_id: String,
+    pub ticket: String,
+    pub writer_hash: String,
+}
+
+/// Bind the Discord server the admin added the bot to. 409 `server_taken` when that server is
+/// another group's (moving or moved).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RelayBindServerBody {
+    pub group_id: String,
+    pub guild_id: String,
+    pub server_name: String,
+}
+
+/// The newest ingest public key of the group, and its id.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RelayIngestKeyBody {
+    pub group_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayIngestKeyResponse {
+    #[serde(default)]
+    pub key: Option<RelayIngestKey>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayIngestKey {
+    pub key_id: i64,
+    /// base64 ([`INGEST_PUBLIC_KEY_LEN`] bytes).
+    pub public_key: String,
+}
+
+/// Store records. Each must be sealed to the newest key (409 `stale_key` otherwise) and name a
+/// channel of the group. A record id already stored is skipped, so a retried post is harmless.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RelayPostRecordsBody {
+    pub group_id: String,
+    pub records: Vec<RelayRecord>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayRecord {
+    pub id: String,
+    pub conversation_id: String,
+    pub kind: IngestKind,
+    #[serde(default)]
+    pub target_id: Option<String>,
+    pub key_id: i64,
+    pub ciphertext: String,
+    pub quiet: bool,
+    pub sent_at_ms: i64,
+    /// Shared objects (`v2-…`) this record references; each must be stored.
+    #[serde(default)]
+    pub attachments: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+pub enum RelayPostRecordsResponse {
+    Ok { stored: u32 },
+}
+
+/// Progress, for every member's status card. Absent fields keep their value.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct RelayProgressBody {
+    pub group_id: String,
+    /// `copying` or `live` only.
+    #[serde(default)]
+    pub state: Option<MoveState>,
+    #[serde(default)]
+    pub channels_done: Option<i64>,
+    #[serde(default)]
+    pub channels_total: Option<i64>,
+    #[serde(default)]
+    pub messages_done: Option<i64>,
+    #[serde(default)]
+    pub messages_total: Option<i64>,
+    #[serde(default)]
+    pub files_done: Option<i64>,
+    #[serde(default)]
+    pub files_total: Option<i64>,
+    #[serde(default)]
+    pub eta_seconds: Option<i64>,
+    #[serde(default)]
+    pub invite_pinned: Option<bool>,
+}
+
+/// Claim a shared object for an imported file, as a device's claim does (#2109); `Upload`
+/// comes with a presigned PUT for exactly `size` bytes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RelayAttachmentClaimBody {
+    pub group_id: String,
+    pub content_hash: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayAttachmentClaimResponse {
+    pub status: crate::messages::AttachmentClaimStatus,
+    #[serde(default)]
+    pub put_url: Option<String>,
+    /// Headers the PUT must send exactly (the checksum and create-only guard).
+    #[serde(default)]
+    pub put_headers: Vec<(String, String)>,
+}
+
+/// The bytes of a claimed object are uploaded: record the object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RelayAttachmentRegisterBody {
+    pub group_id: String,
+    pub content_hash: String,
+}
+
+/// Finish the move: the writer is revoked and the state is `finished`. `lock_channels` says
+/// whether the relay locked the Discord channels.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RelayFinishBody {
+    pub group_id: String,
+    pub lock_channels: bool,
+}
+
+/// Every server a ticket or writer may address answers this when nothing is configured.
+pub const NOT_CONFIGURED: &str = "discord moves are not configured on this server";
