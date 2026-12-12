@@ -6,7 +6,8 @@
 // Nothing here logs: no console output, no request headers, no client address. Workers Logs and
 // Logpush are off in both configs (worker-tests/no-client-ip.test.ts).
 
-import { CLAIM_STATE_PREFIX, claimCallback, claimStart } from "./claim.ts";
+import { CLAIM_STATE_PREFIX, claimCallback, claimStart, testClaim } from "./claim.ts";
+import { addPage, testSigninOn } from "./testsignin.ts";
 import { DiscordApi } from "./discord-api.ts";
 import { type Env, SINGLETON } from "./env.ts";
 import { Gateway } from "./gateway.ts";
@@ -59,6 +60,28 @@ async function route(request: Request, env: Env): Promise<Response> {
       throw new HttpError(405, "method_not_allowed", "Use GET.");
     }
     return oauthCallback(url, env);
+  }
+  // The dev relay's stand-ins for Discord (testsignin.ts); a 404 everywhere else.
+  if (path.startsWith("/test-signin/")) {
+    if (request.method !== "GET" || !testSigninOn(env)) {
+      throw new HttpError(404, "not_found", "No such endpoint.");
+    }
+    if (path === "/test-signin/claim") {
+      return testClaim(url, env);
+    }
+    const state = url.searchParams.get("state") ?? "";
+    const [groupId, nonce, extra] = state.startsWith(MOVE_STATE_PREFIX) ? state.slice(MOVE_STATE_PREFIX.length).split(".") : [];
+    if (extra !== undefined || !GROUP_RE.test(groupId ?? "") || !/^[a-z2-7]{26}$/.test(nonce ?? "")) {
+      throw new HttpError(404, "not_found", "No such endpoint.");
+    }
+    if (path === "/test-signin/add") {
+      const real = url.searchParams.get("real") ?? "";
+      return addPage(env, state, real.startsWith("https://discord.com/oauth2/authorize?") ? real : "https://discord.com/");
+    }
+    if (path === "/test-signin/add/confirm") {
+      return callDo(env.MOVE, groupId, "test_bind", { group_id: groupId, nonce });
+    }
+    throw new HttpError(404, "not_found", "No such endpoint.");
   }
   if (path === "/claim/start") {
     if (request.method !== "GET") {

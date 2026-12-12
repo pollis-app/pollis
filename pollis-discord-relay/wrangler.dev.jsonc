@@ -26,6 +26,9 @@
     "DISCORD_API": "https://discord.com/api/v10",
     // The claim key's id (#2465); the apps' built-in claim key list names it.
     "DISCORD_CLAIM_KID": "dev-1",
+    // #1180: the test servers and sign-in pages (worker/testsignin.ts). DEV ONLY: the prod
+    // config never sets it (worker-tests/testsignin.test.ts).
+    "TEST_SIGNIN": "1",
     // The Delivery Service the relay writes moving groups through (#1180).
     "DS_URL": "https://api-dev.pollis.com"
   },

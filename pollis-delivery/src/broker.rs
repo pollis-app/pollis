@@ -1823,14 +1823,13 @@ pub async fn r2_presign(
     }))
 }
 
+/// [`presign_shared_put`]'s answer: the URL and the headers the PUT must send.
+pub type SharedPut = (Option<String>, Vec<(String, String)>);
+
 /// A presigned PUT of shared object `id` (#2109) for exactly `size` bytes, with the headers
 /// the PUT must send (the checksum R2 checks the bytes against, and create-only), for the
 /// Discord relay's imported files (#1180). `None` while R2 is not configured.
-pub fn presign_shared_put(
-    broker: &BrokerConfig,
-    id: &str,
-    size: u64,
-) -> Option<(Option<String>, Vec<(String, String)>)> {
+pub fn presign_shared_put(broker: &BrokerConfig, id: &str, size: u64) -> Option<SharedPut> {
     let (endpoint, bucket, access_key, secret_key) = broker.r2_ready()?;
     let headers = pollis_api::messages::shared_object_put_headers(id);
     let url = presign_r2_url_with_headers(

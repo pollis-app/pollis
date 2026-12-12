@@ -90,8 +90,11 @@ fn load_assignments(conn: &rusqlite::Connection, group_id: &str) -> Result<Vec<A
     Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
-/// `(source, external id, name, count, is bot)` for every author of the group's imported rows.
-fn authors_on(conn: &rusqlite::Connection, group_id: &str) -> Result<Vec<(String, String, String, i64, bool)>> {
+/// `(source, external id, name, count, is bot)`.
+type AuthorRow = (String, String, String, i64, bool);
+
+/// Every author of the group's imported rows.
+fn authors_on(conn: &rusqlite::Connection, group_id: &str) -> Result<Vec<AuthorRow>> {
     let mut stmt = conn.prepare(
         "SELECT json_extract(m.forward_origin, '$.source'), json_extract(m.forward_origin, '$.author_id'),
                 MAX(json_extract(m.forward_origin, '$.author_name')), COUNT(*),

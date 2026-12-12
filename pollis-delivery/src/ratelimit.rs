@@ -422,6 +422,12 @@ fn classify(method: &Method, path: &str, cfg: &RateLimitConfig) -> Option<(&'sta
             Some(("read", cfg.read_max, cfg.read_window_secs))
         }
         p if is_read_path(p) => Some(("read", cfg.read_max, cfg.read_window_secs)),
+        // #1180: the Discord relay's writes, every moving group's from a few Cloudflare
+        // addresses. Each needs a group's writer secret (or an admin's ticket), so the bound
+        // is only volume.
+        p if p.starts_with("/v1/relay/") => {
+            Some(("relay", cfg.write_max.saturating_mul(10), cfg.write_window_secs))
+        }
         _ => Some(("write", cfg.write_max, cfg.write_window_secs)),
     }
 }

@@ -1,0 +1,484 @@
+//! Moving a group from Discord end to end (#1180, `docs/discord-move.md`): real clients on the
+//! in-process DS, the relay's own code over a mocked Discord between them
+//! (`pollis-discord-relay/worker-tests/e2e-server.ts`, in-memory Durable Objects), writing into
+//! the group through the DS, sealed to the group's ingest key.
+//!
+//! Needs `node` 22+ and `pnpm install --filter pollis-discord-relay` once.
+
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+
+use base64::Engine as _;
+use serde_json::{json, Value};
+use serial_test::serial;
+
+use pollis_core::commands::discord_claim::{self, DiscordClaimReturn};
+use pollis_core::commands::discord_move::{self, authors, MappingAction, MappingEntry, Proposed};
+use pollis_core::error::{Error, UserError};
+
+use crate::harness::{delivery_url, set_shared_attachments, wipe, TestClient, MOVE_TICKET_KEY};
+
+const RELAY_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../pollis-discord-relay");
+const IMPORT_SENDER: &str = pollis_api::ingest::IMPORT_SENDER_ID;
+
+/// The relay over a mocked Discord, on a loopback port; killed when dropped.
+struct Relay {
+    child: Child,
+    port: u16,
+}
+
+impl Relay {
+    async fn start() -> Relay {
+        let ds = delivery_url().await;
+        let key = base64::engine::general_purpose::STANDARD.encode(MOVE_TICKET_KEY);
+        let mut child = Command::new("node")
+            .arg("worker-tests/e2e-server.ts")
+            .current_dir(RELAY_DIR)
+            .env("DS_URL", ds)
+            .env("MOVE_KEY", key)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .expect("node: the relay's e2e server needs Node 22+");
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).expect("relay port");
+        let port = line.trim().strip_prefix("listening ").and_then(|p| p.parse().ok()).expect("listening <port>");
+        std::env::set_var(discord_move::RELAY_URL_ENV, format!("http://127.0.0.1:{port}"));
+        Relay { child, port }
+    }
+
+    fn call(&self, path: &str, body: Value) -> Value {
+        let port = self.port;
+        let path = path.to_string();
+        // A blocking socket off the async runtime: the relay calls back into the in-process DS.
+        let (status, text) = std::thread::spawn(move || http_call(port, "POST", &path, &body.to_string()))
+            .join()
+            .expect("relay call");
+        assert_eq!(status, 200, "{text}");
+        serde_json::from_str(&text).unwrap_or(Value::Null)
+    }
+}
+
+impl Drop for Relay {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        std::env::remove_var(discord_move::RELAY_URL_ENV);
+    }
+}
+
+fn http_call(port: u16, method: &str, path: &str, body: &str) -> (u16, String) {
+    let mut s = TcpStream::connect(("127.0.0.1", port)).expect("connect relay");
+    s.set_read_timeout(Some(Duration::from_secs(120))).unwrap();
+    let head = format!(
+        "{method} {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n",
+        body.len()
+    );
+    s.write_all(head.as_bytes()).unwrap();
+    s.write_all(body.as_bytes()).unwrap();
+    let mut raw = Vec::new();
+    s.read_to_end(&mut raw).unwrap();
+    let split = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("header end");
+    let status = String::from_utf8_lossy(&raw[..split]).split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap();
+    (status, String::from_utf8_lossy(&raw[split + 4..]).into_owned())
+}
+
+/// The query of `pollis://…?…` as a map.
+fn query(location: &str) -> HashMap<String, String> {
+    let q = location.split_once('?').map(|(_, q)| q).unwrap_or("");
+    url::form_urlencoded::parse(q.as_bytes()).into_owned().collect()
+}
+
+struct Ids {
+    general: String,
+    news: String,
+    quiet: String,
+    owner: String,
+    moderator: String,
+    member: String,
+}
+
+fn ids(relay: &Relay) -> Ids {
+    let v = relay.call("/__test/ids", json!({}));
+    let ch = |k: &str| v["channels"][k].as_str().unwrap().to_string();
+    Ids {
+        general: ch("GENERAL"),
+        news: ch("NEWS"),
+        quiet: ch("QUIET"),
+        owner: v["owner"].as_str().unwrap().into(),
+        moderator: v["moderator"].as_str().unwrap().into(),
+        member: v["member"].as_str().unwrap().into(),
+    }
+}
+
+/// Begin, Discord's Add to server as the server's owner, and the app's return.
+async fn link(admin: &TestClient, relay: &Relay, group: &str, ids: &Ids) {
+    let begin = discord_move::discord_move_begin(&admin.state, group.into()).await.expect("begin");
+    let back = relay.call("/__test/authorize", json!({ "url": begin.authorize_url, "user": ids.owner }));
+    let params = query(back["location"].as_str().unwrap());
+    assert_eq!(params.get("result").map(String::as_str), Some("ok"), "{back}");
+    let status = discord_move::discord_move_complete(&admin.state, group.into(), params).await.expect("complete");
+    assert_eq!(status.state, "review");
+    assert_eq!(status.server_name.as_deref(), Some("Dragon's Den <&>"));
+}
+
+/// Run the relay's backfill until it is live.
+fn drain(relay: &Relay, group: &str) {
+    for _ in 0..20 {
+        let v = relay.call("/__test/drain", json!({ "group": group }));
+        if v["meta"]["state"] == "live" {
+            return;
+        }
+    }
+    panic!("the backfill did not finish");
+}
+
+fn imported(rows: &[Value]) -> Vec<&Value> {
+    rows.iter().filter(|m| m["sender_id"] == IMPORT_SENDER).collect()
+}
+
+/// The Discord invite the bot pinned: the token of its `pollis.com/invite/` link.
+async fn invite_token(admin: &TestClient, group: &str) -> String {
+    let links = pollis_core::commands::groups::list_group_invite_links(group.into(), admin.user_id().into(), &admin.state)
+        .await
+        .unwrap();
+    assert_eq!(links.len(), 1, "the move makes one invite link");
+    // The token itself is only in the bot's post; the test reads it from the relay's mock.
+    let posts = admin.relay_posts();
+    posts.into_iter().find_map(|p| p.split("pollis.com/invite/").nth(1).map(|t| t.split_whitespace().next().unwrap().to_string())).expect("pinned invite")
+}
+
+trait Posts {
+    fn relay_posts(&self) -> Vec<String>;
+}
+
+impl Posts for TestClient {
+    fn relay_posts(&self) -> Vec<String> {
+        LAST_POSTS.with(|p| p.borrow().clone())
+    }
+}
+
+thread_local! {
+    static LAST_POSTS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn capture_posts(relay: &Relay) {
+    let v = relay.call("/__test/posts", json!({}));
+    let posts: Vec<String> = v["posts"].as_array().unwrap().iter().map(|p| p["content"].as_str().unwrap().to_string()).collect();
+    LAST_POSTS.with(|p| *p.borrow_mut() = posts);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_server_moves_into_a_new_group_quietly_with_files_then_live_edits_and_deletes_then_finishes() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let mut alice = TestClient::new().await;
+    alice.sign_up("move-alice@test.local").await;
+    let group = alice.create_group("Dragons").await;
+    let general = alice.general_channel_id(&group).await;
+
+    let sources = discord_move::move_sources(&alice.state).await;
+    assert_eq!(sources[0].id, "discord");
+    assert_eq!(sources[0].kind, "live");
+
+    link(&alice, &relay, &group, &ids).await;
+    // A second begin, once a server is bound, is refused.
+    assert!(matches!(
+        discord_move::discord_move_begin(&alice.state, group.clone()).await,
+        Err(Error::User(UserError::DiscordMoveInProgress))
+    ));
+
+    // The review: #general matches the new group's #general by slug; the rest would be created.
+    let preview = discord_move::discord_move_preview(&alice.state, group.clone()).await.expect("preview");
+    let by_id: HashMap<&str, &discord_move::PreviewChannel> = preview.channels.iter().map(|c| (c.discord_id.as_str(), c)).collect();
+    assert_eq!(by_id[ids.general.as_str()].proposed, Proposed::Merge { pollis_channel_id: general.clone() });
+    assert_eq!(by_id[ids.news.as_str()].proposed, Proposed::Create);
+    assert_eq!(by_id[ids.news.as_str()].slug, "announcements");
+
+    let mapping = vec![
+        MappingEntry { discord_id: ids.general.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) },
+        MappingEntry { discord_id: ids.news.clone(), action: MappingAction::Create, pollis_channel_id: None },
+        MappingEntry { discord_id: ids.quiet.clone(), action: MappingAction::Skip, pollis_channel_id: None },
+    ];
+    let status = discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.expect("configure");
+    assert_eq!(status.state, "copying");
+    drain(&relay, &group);
+    let status = discord_move::discord_move_status(&alice.state, group.clone()).await.unwrap();
+    assert_eq!(status.state, "live");
+    assert_eq!(status.channels.done, 2);
+    assert_eq!(status.messages.done, 253);
+    assert!(status.invite_pinned);
+    let news = alice.list_group_channels(&group).await.into_iter().find(|c| c["name"] == "announcements").expect("created")["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Every message arrives under its original time, with its Discord author, quietly.
+    let rows = alice.fetch_channel_messages(&general).await;
+    let mine = imported(&rows);
+    assert!(mine.len() >= 50, "{} imported rows on the first page", mine.len());
+    let first = mine.iter().find(|m| m["content"].as_str().is_some_and(|c| c.contains("general 249"))).expect("newest");
+    assert_eq!(first["origin"]["source"], "discord");
+    assert_eq!(first["origin"]["author_id"], ids.member.as_str());
+    assert_eq!(first["origin"]["on_pollis"], false);
+    assert!(first["sent_at"].as_str().unwrap().starts_with("2026-11-01"), "{}", first["sent_at"]);
+    let unread = alice.invoke_json("get_unread_counts", json!({ "userId": alice.user_id() })).await;
+    assert!(unread.as_array().unwrap().iter().all(|c| c["conversation_id"] != general.as_str()), "backfill is quiet: {unread}");
+    let news_rows = alice.fetch_channel_messages(&news).await;
+    assert_eq!(imported(&news_rows).len(), 3);
+
+    // Files: every "…0" message shares one file, stored once as a shared object.
+    let with_file: Vec<&&Value> = mine.iter().filter(|m| m["content"].as_str().unwrap_or("").contains("\"_att\"")).collect();
+    assert!(!with_file.is_empty());
+    let att: Value = serde_json::from_str(with_file[0]["content"].as_str().unwrap()).unwrap();
+    let object = att["_att"][0]["hash"].as_str().unwrap().to_string();
+    assert!(object.starts_with("v2-"));
+    let stored: Vec<String> = crate::fake_r2::keys().into_iter().filter(|k| k.starts_with("media/v2-")).collect();
+    assert_eq!(stored, vec![format!("media/{object}.enc")], "one object for 26 messages");
+    // A member downloads and opens it like any attachment.
+    let bytes = pollis_core::commands::r2::download_media(
+        att["_att"][0]["key"].as_str().unwrap().into(),
+        object.clone(),
+        att["_att"][0]["sha"].as_str().unwrap().into(),
+        pollis_core::commands::r2::AttachmentKeyScope::Content,
+        &alice.state,
+    )
+    .await
+    .expect("download");
+    assert_eq!(bytes, b"file at /attachments/a.png".to_vec());
+
+    // Search covers imported messages.
+    let found = pollis_core::commands::messages::search_messages("general 123".into(), None, Some(group.clone()), None, Some(10), None, &alice.state)
+        .await
+        .unwrap();
+    assert!(found.results.iter().any(|r| r.sender_id == IMPORT_SENDER), "{:?}", found.results.len());
+
+    // Live: a new message counts as new; an edit and a delete reach the row.
+    let live = relay.call("/__test/message", json!({ "channel": ids.general, "content": "fresh from discord", "author": ids.member, "live": true }));
+    let discord_id = live["message"]["id"].as_str().unwrap().to_string();
+    let rows = alice.fetch_channel_messages(&general).await;
+    let fresh = rows.iter().find(|m| m["content"] == "fresh from discord").expect("forwarded live");
+    let fresh_id = fresh["id"].as_str().unwrap().to_string();
+    let unread = alice.invoke_json("get_unread_counts", json!({ "userId": alice.user_id() })).await;
+    assert!(unread.as_array().unwrap().iter().any(|c| c["conversation_id"] == general.as_str() && c["count"] == 1), "{unread}");
+    relay.call("/__test/edit", json!({ "channel": ids.general, "id": discord_id, "content": "fresh, edited" }));
+    let rows = alice.fetch_channel_messages(&general).await;
+    let edited = rows.iter().find(|m| m["id"] == fresh_id.as_str()).unwrap();
+    assert_eq!(edited["content"], "fresh, edited");
+    assert!(edited["edited_at"].is_string());
+    relay.call("/__test/delete", json!({ "channel": ids.general, "id": discord_id }));
+    let rows = alice.fetch_channel_messages(&general).await;
+    let gone = rows.iter().find(|m| m["id"] == fresh_id.as_str()).unwrap();
+    assert!(gone["deleted_at"].is_string() && gone["content"].is_null());
+
+    // Finish: forwarding stops, the channels lock, the history stays.
+    let done = discord_move::discord_move_finish(&alice.state, group.clone(), true).await.expect("finish");
+    assert_eq!(done.state, "finished");
+    assert_eq!(done.lock_channels, Some(true));
+    let after = relay.call("/__test/message", json!({ "channel": ids.general, "content": "after the move", "live": true }));
+    assert_eq!(after["forwarded"], "{\"forwarded\":false}");
+    assert!(imported(&alice.fetch_channel_messages(&general).await).len() >= 50);
+    let locks = relay.call("/__test/posts", json!({}));
+    assert!(locks["locks"].as_array().unwrap().len() == 2, "{locks}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn an_existing_group_merges_by_slug_claims_join_and_promote_and_a_removal_rotates_the_key() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let mut alice = TestClient::new().await;
+    alice.sign_up("merge-alice@test.local").await;
+    let group = alice.create_group("Existing").await;
+    let general = alice.general_channel_id(&group).await;
+    let news = alice.create_channel(&group, "Announcements").await;
+    alice.send_channel_message(&general, "hello before the move").await;
+
+    link(&alice, &relay, &group, &ids).await;
+    let preview = discord_move::discord_move_preview(&alice.state, group.clone()).await.unwrap();
+    let news_plan = preview.channels.iter().find(|c| c.discord_id == ids.news).unwrap();
+    assert_eq!(news_plan.proposed, Proposed::Merge { pollis_channel_id: news.clone() }, "slug match");
+    let mapping = vec![
+        MappingEntry { discord_id: ids.news.clone(), action: MappingAction::Merge, pollis_channel_id: Some(news.clone()) },
+        MappingEntry { discord_id: ids.quiet.clone(), action: MappingAction::Create, pollis_channel_id: None },
+    ];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+    let news_rows = alice.fetch_channel_messages(&news).await;
+    assert_eq!(imported(&news_rows).len(), 3);
+    let names: Vec<String> = alice.list_group_channels(&group).await.iter().map(|c| c["name"].as_str().unwrap_or("").to_lowercase()).collect();
+    assert_eq!(names.iter().filter(|n| *n == "announcements").count(), 1, "merged, not created again: {names:?}");
+    assert!(names.iter().any(|n| n == "quiet"), "created: {names:?}");
+    capture_posts(&relay);
+    let token = invite_token(&alice, &group).await;
+
+    // Bob is not a member. The invite admits only through Connect Discord.
+    let mut bob = TestClient::new().await;
+    bob.sign_up("merge-bob@test.local").await;
+    let preview = pollis_core::commands::groups::preview_group_invite_link(token.clone(), bob.user_id().into(), &bob.state).await.unwrap();
+    assert_eq!(preview.discord.as_ref().map(|d| d.group_id.as_str()), Some(group.as_str()));
+    assert!(matches!(
+        pollis_core::commands::groups::redeem_group_invite_link(token.clone(), bob.user_id().into(), &bob.state).await,
+        Err(Error::User(UserError::DiscordProofRequired))
+    ));
+    // Bob signs in as the server's moderator (Manage Server): he joins, as an admin.
+    let start = discord_claim::discord_claim_begin(&bob.state, group.clone(), None, Some(token.clone()), DiscordClaimReturn::App)
+        .await
+        .unwrap();
+    assert!(start.url.contains("&g="), "the claim names the moving server: {}", start.url);
+    let back = relay.call("/__test/claim", json!({ "url": start.url, "user": ids.moderator }));
+    let q = query(back["location"].as_str().unwrap());
+    let claim = discord_claim::discord_claim_complete(&bob.state, q.get("attestation").cloned(), q.get("error").cloned())
+        .await
+        .expect("bob's claim");
+    assert!(claim.joined && claim.admin && claim.accepted);
+    let roles = alice.group_member_roles(&group).await;
+    assert!(roles.iter().any(|(u, r)| u == bob.user_id() && r == "admin"), "{roles:?}");
+
+    // Carol joins the same way as a plain member, and her old messages become hers.
+    let mut carol = TestClient::new().await;
+    carol.sign_up("merge-carol@test.local").await;
+    let start = discord_claim::discord_claim_begin(&carol.state, group.clone(), None, Some(token.clone()), DiscordClaimReturn::App)
+        .await
+        .unwrap();
+    let back = relay.call("/__test/claim", json!({ "url": start.url, "user": ids.member }));
+    let q = query(back["location"].as_str().unwrap());
+    let claim = discord_claim::discord_claim_complete(&carol.state, q.get("attestation").cloned(), None).await.unwrap();
+    assert!(claim.joined && !claim.admin);
+    // Carol reads the history from before she joined: the ingest key reached her.
+    let quiet = alice.list_group_channels(&group).await.into_iter().find(|c| c["name"] == "quiet").unwrap()["id"].as_str().unwrap().to_string();
+    // A member's device that processes her join re-wraps the ring at the new epoch.
+    alice.process_commits_for(&general).await;
+    carol.poll().await;
+    let carol_news = carol.fetch_channel_messages(&news).await;
+    assert_eq!(imported(&carol_news).len(), 3, "a later joiner reads the imported history");
+
+    // Attribution: claims, then an admin's assignment.
+    alice.fetch_channel_messages(&general).await;
+    let authors_now = authors::imported_authors(&alice.state, group.clone()).await.unwrap();
+    let owner_author = authors_now.iter().find(|a| a.external_id == ids.owner).expect("the owner wrote #announcements");
+    assert_eq!(owner_author.claimed_by, None);
+    match authors::assign_imported_author(&carol.state, group.clone(), "discord".into(), ids.owner.clone(), Some(carol.user_id().into())).await {
+        Err(Error::UserDetail(UserError::GroupAdminOnly, _)) => {}
+        other => panic!("a member cannot assign: {other:?}"),
+    }
+    authors::assign_imported_author(&alice.state, group.clone(), "discord".into(), ids.owner.clone(), Some(bob.user_id().into()))
+        .await
+        .expect("assign");
+    alice.fetch_channel_messages(&general).await;
+    let authors_now = authors::imported_authors(&alice.state, group.clone()).await.unwrap();
+    let owner_author = authors_now.iter().find(|a| a.external_id == ids.owner).unwrap();
+    assert_eq!(owner_author.claimed_by.as_deref(), Some(bob.user_id()));
+    assert!(owner_author.assigned_by_admin);
+    let rows = alice.fetch_channel_messages(&news).await;
+    let by_owner = imported(&rows).into_iter().find(|m| m["origin"]["author_id"] == ids.owner.as_str()).unwrap();
+    assert_eq!(by_owner["origin"]["claimed_user_id"], bob.user_id());
+    assert_eq!(by_owner["origin"]["on_pollis"], true);
+    // Carol's device reads the assignment record like any other.
+    carol.fetch_channel_messages(&general).await;
+    let status = discord_move::discord_move_status(&carol.state, group.clone()).await.expect("any member reads the status");
+    assert_eq!(status.people.moved, 1, "{:?}", status.people);
+
+    // A removal rotates the ingest key: what the relay writes next is sealed to the new key,
+    // which the removed member never gets; the others read it.
+    alice.remove_member(&group, carol.user_id()).await;
+    assert_eq!(pollis_core::commands::discord_move::keys::test_ingest_key_version(&alice.state, &group).await.unwrap(), Some(2));
+    relay.call("/__test/message", json!({ "channel": ids.quiet, "content": "after carol left", "live": true }));
+    let rows = alice.fetch_channel_messages(&quiet).await;
+    assert!(rows.iter().any(|m| m["content"] == "after carol left"));
+    bob.poll().await;
+    let rows = bob.fetch_channel_messages(&quiet).await;
+    assert!(rows.iter().any(|m| m["content"] == "after carol left"), "bob reads the rotated key's records");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn undo_removes_every_imported_message_from_every_device_and_frees_the_server() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let mut alice = TestClient::new().await;
+    alice.sign_up("undo-alice@test.local").await;
+    let group = alice.create_group("Undone").await;
+    let general = alice.general_channel_id(&group).await;
+    let mut bob = TestClient::new().await;
+    let bob_profile = bob.sign_up("undo-bob@test.local").await;
+    alice.invite(&group, &bob_profile.username).await;
+    let invite = bob.first_pending_invite().await.unwrap();
+    bob.accept_invite(invite["id"].as_str().unwrap()).await;
+    bob.poll().await;
+    alice.process_commits_for(&general).await;
+
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![MappingEntry { discord_id: ids.news.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+    assert_eq!(imported(&bob.fetch_channel_messages(&general).await).len(), 3);
+    match discord_move::discord_move_undo(&bob.state, group.clone()).await {
+        Err(Error::UserDetail(UserError::GroupAdminOnly, _)) => {}
+        other => panic!("only an admin undoes: {other:?}"),
+    }
+    let status = discord_move::discord_move_undo(&alice.state, group.clone()).await.expect("undo");
+    assert_eq!(status.state, "none");
+    assert!(imported(&alice.fetch_channel_messages(&general).await).is_empty());
+    assert!(imported(&bob.fetch_channel_messages(&general).await).is_empty(), "every device follows the reset");
+    // The server is free again: the same group can move it again.
+    link(&alice, &relay, &group, &ids).await;
+}
+
+/// The device test peer's seam (`discord_move_peer`): a moved group seeded without the relay,
+/// joined through its Discord invite with a claim for the seeded test server.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn the_test_peers_seeded_move_is_joined_and_read_like_a_real_one() {
+    use pollis_core::commands::discord_move::dev_seed::{seed_live_move, Imported};
+    wipe().await;
+    let mut alice = TestClient::new().await;
+    alice.sign_up("seed-alice@test.local").await;
+    let group = alice.create_group("Seeded").await;
+    let general = alice.general_channel_id(&group).await;
+    let guild = "10000000000000070";
+    let now = chrono::Utc::now().timestamp_millis();
+    let messages: Vec<Imported> = ["Alice", "Bob", "Carol"]
+        .iter()
+        .enumerate()
+        .map(|(i, name)| Imported {
+            discord_message_id: (1_000_000 + i).to_string(),
+            author_id: format!("1000000000000020{}", i + 1),
+            author_name: name.to_string(),
+            text: format!("{name} says hi"),
+            sent_at_ms: now - 3_600_000 + i as i64,
+        })
+        .collect();
+    let token = seed_live_move(&alice.state, &group, guild, "Test Server", &general, "10000000000000072", &messages)
+        .await
+        .expect("seed");
+    let status = discord_move::discord_move_status(&alice.state, group.clone()).await.unwrap();
+    assert_eq!(status.state, "live");
+    assert_eq!(status.server_name.as_deref(), Some("Test Server"));
+
+    let mut bob = TestClient::new().await;
+    bob.sign_up("seed-bob@test.local").await;
+    let start = discord_claim::discord_claim_begin(&bob.state, group.clone(), None, Some(token), DiscordClaimReturn::App)
+        .await
+        .unwrap();
+    assert!(start.url.contains(&format!("&g={guild}")), "{}", start.url);
+    let n = query(&start.url).get("n").cloned().unwrap();
+    let att = discord_claim::test_key::attest_with("10000000000000202", &n, chrono::Utc::now().timestamp_millis(), Some((guild, true)));
+    let claim = discord_claim::discord_claim_complete(&bob.state, Some(att), None).await.expect("bob joins");
+    assert!(claim.joined && claim.admin);
+    bob.poll().await;
+    alice.process_commits_for(&general).await;
+    let rows = bob.fetch_channel_messages(&general).await;
+    let texts: Vec<&str> = imported(&rows).iter().filter_map(|m| m["content"].as_str()).collect();
+    assert!(texts.contains(&"Bob says hi") && texts.contains(&"Alice says hi"), "{texts:?}");
+}

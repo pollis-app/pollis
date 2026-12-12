@@ -423,7 +423,10 @@ pub(crate) async fn standing(state: &Arc<AppState>, group_id: &str, user_id: &st
     let admins: HashSet<String> =
         members.into_iter().filter(|m| m.role == "admin").map(|m| m.user_id).collect();
     let records = with_db(state, |conn| Ok(load(conn, group_id)?)).await?;
-    let claims = evaluate(&records, &admins, state.config.ds_is_prod());
+    let mut claims = evaluate(&records, &admins, state.config.ds_is_prod());
+    for c in &mut claims {
+        c.group_id = group_id.to_string();
+    }
     Ok((admins, claims))
 }
 

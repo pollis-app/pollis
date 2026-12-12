@@ -11,6 +11,8 @@
 //! group"; the relay holds nothing else that ties it to a person.
 
 pub mod authors;
+#[cfg(feature = "test-harness")]
+pub mod dev_seed;
 pub mod ingest;
 pub mod keys;
 pub mod seal;
@@ -551,7 +553,12 @@ async fn simple_action(state: &Arc<AppState>, group_id: &str, path: &str, extra:
 
 /// The bot posts a reminder with the invite in each mapped channel (at most once an hour).
 pub async fn discord_move_remind(state: &Arc<AppState>, group_id: String) -> Result<()> {
-    simple_action(state, &group_id, "/v1/moves/remind", serde_json::json!({})).await?;
+    // How many have moved is known only inside the group (claims are end-to-end encrypted),
+    // so the admin's device says it; the relay only prints it.
+    let user_id = crate::commands::mls::current_user_id(state).await?;
+    let people = authors::people(state, &group_id, &user_id).await.unwrap_or(People { moved: 0, total: 0 });
+    simple_action(state, &group_id, "/v1/moves/remind", serde_json::json!({ "moved": people.moved, "total": people.total }))
+        .await?;
     Ok(())
 }
 

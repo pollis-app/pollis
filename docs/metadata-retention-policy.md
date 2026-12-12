@@ -463,29 +463,31 @@ does not carry the sender (`docs/metadata-minimization-design.md` v2).
 A pseudonym is stable within a room for the lifetime of the signing secret, so the SFU sees which
 pseudonyms share a call, without being able to name them.
 
-### 7.1 The Discord relay (#1180)
+### 7.1 The Discord relay and moved groups (#1180)
 
-`pollis-discord-relay` (a Cloudflare Worker with Durable Objects, `discord-relay.pollis.com`) passes a
-linked Discord server's messages, edits and deletes to the group's Discord bridge App. It holds the
-Discord application's credentials, never Pollis content or a Pollis key, and has no Turso, R2 or KV
-binding. What it stores, and for how long, is enforced by Durable Object alarms
-(`pollis-discord-relay/worker/installation.ts`, `PENDING_TTL_MS`, `UNCONFIGURED_TTL_MS`, `IDLE_TTL_MS`,
-`EVENT_TTL_MS`, `EVENT_CAP`; `worker-tests/retention.test.ts`):
+`pollis-discord-relay` (a Cloudflare Worker with Durable Objects, `discord-relay.pollis.com`) moves a
+Discord server's history into a Pollis group. It seals every message to the group's ingest public key
+and writes it through the DS, so it can read nothing it wrote. It holds the Discord application's
+credentials, never a Pollis key, and has no Turso, R2 or KV binding. What it stores, and for how long, is
+enforced by Durable Object alarms (`pollis-discord-relay/worker/move.ts`, `OAUTH_TTL_MS`,
+`REVIEW_TTL_MS`, `FINISHED_TTL_MS`; `worker-tests/move.test.ts`):
 
 | Data | Retention |
 |---|---|
-| Installation: a SHA-256 of its secret, creation and last-pull times | Until no pull for **30 days**; then every link is unlinked (the bot leaves the Discord server) and the installation is deleted |
-| A pending link (Discord authorization not finished; its PKCE challenge) | **15 minutes** |
-| A linked server with no channels chosen | **24 hours**; then unlinked and the bot leaves |
-| A configured link: Discord server id and name, chosen channels and their Pollis channel ids, the backfill choice; the `Guild` binding | Until the admin unlinks it, or the installation's 30-day idle limit |
-| Discord edits (with their new text) and deletes not yet acknowledged by the bridge | Until acknowledged; at most **7 days** and **1,000** per installation, oldest dropped first; deleted with their link |
+| A move waiting for Discord's Add to server (its one-time nonce, the writer secret) | **15 minutes** |
+| A bound server whose channels were never chosen | **7 days**; then the bot leaves and the move is forgotten |
+| A running move: the group and server ids and the server's name, the channel map, one cursor per channel, the newest ingest public key and its id, counters, the writer secret, the invite URL; the `Guild` binding | Until Finish move or Undo |
+| A finished move's state (no writer secret, no channels, no key) | **7 days** after Finish |
 | Discord rate-limit buckets; the Gateway session id, resume URL and sequence number | In memory / overwritten; no history |
 
-Never stored: Discord message content other than a pending edit's new text, attachments or their URLs,
-member lists, user OAuth tokens, client IPs, request headers. Messages are read from Discord when the
-bridge pulls and passed straight through. The relay belongs to the group's bridge, not to an account:
-deleting an account does not touch it. It goes when an admin unlinks the server, or by the 30-day idle
-limit once the bridge stops pulling.
+Never stored by the relay: message content, attachments or their URLs, member lists, user OAuth tokens,
+client IPs, request headers. Undo deletes the move at once.
+
+On the DS, a moved group holds its imported records (sealed to the group's ingest key, which the DS
+cannot open), their file references, the wrapped ingest key ring and its newest public key, and the
+move's row (the server's id and name, progress counters, the writer secret's hash while it can write).
+The records are group property: they stay after Finish, go with Undo or the group, and are never tied to
+a Pollis account. The server id stays after Finish, so the server cannot be moved into a second group.
 
 ---
 

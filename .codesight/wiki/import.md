@@ -1,62 +1,34 @@
 # Importing from Discord, Slack, Telegram and Matrix
 
-> **Slack (#1179), Telegram (#2416) and Matrix (#2417) import ship on desktop; the Discord folder path does not.** Desktop's
+> **Slack (#1179), Telegram (#2416) and Matrix (#2417) import ship on desktop. Discord moves through the Pollis-run relay instead** (#1180, `docs/discord-move.md`). Desktop's
 > Groups menu, Cmd+K and `/groups/import` open the one import page: pick the source, then
 > structure, then the message history (see "History: one path for every source"). The `import` cargo feature is in the desktop app's
 > defaults; mobile and the CLI leave it off (an export is a file on a computer; the groups and
-> messages it makes are ordinary, so mobile shows them). The DiscordChatExporter folder path
-> keeps its commands but no page; see "Where it is built". **Discord forwarding is shipped** (#1180, "Discord forwarding" below): a
-> group-run App and a Pollis-run relay bring a Discord server's messages in, and its setup
-> uses `pollis-import`'s planner (now an ordinary dependency of `pollis-core`) for the
-> channel structure.
+> messages it makes are ordinary, so mobile shows them). The DiscordChatExporter folder path is
+> removed. A Discord server's review uses `pollis-import`'s planner (an ordinary dependency of
+> `pollis-core`) over the structure the relay reads (`discord::snapshot::export_from_api`).
 
 Bringing a community over from another chat platform: its **structure**, read from an
 export the user made, and its message history where the reader keeps it (see "History: one path for every source"). Two sources,
 one pipeline:
 
-- **Discord** (#1180): categories, channels in order, topics, voice channels, custom
-  emoji, the role collapse and an invite plan, from a DiscordChatExporter export.
+- **Discord** (#1180): the structure of a moving server (categories, channels in order,
+  private channels), planned for the move's review; history moves through the relay.
 - **Slack** (#1179): channels in Slack's order with purpose and topic, custom emoji, an
   invite plan with email invites, user groups listed, and every channel's messages as
   unclaimed messages, from the workspace export an admin
   downloads. See "Slack" below.
 
-## Discord forwarding (#1180)
+## Moving from Discord (#1180)
 
-Design: the "Design update: Discord forwarding through a group-run App and a Pollis-run
-relay" comment on #1180. User guide: `docs/bots/discord-bridge.md`.
+Contract and design: `docs/discord-move.md`. Pollis runs the relay (`pollis-discord-relay/`),
+which writes into the group through the DS, sealed to the group's ingest key ring
+(`pollis-core/src/commands/discord_move/keys.rs`, modelled on the file key ring, hybrid
+X25519 + ML-KEM-768), and reads nothing. Members' devices fetch the records
+(`discord_move/ingest.rs`) and store them as messages from `discord-import`, with their origin,
+under their original time; backfill is quiet. Claims prove server membership, admit the member
+through the group's Discord-gated invite and make server managers admins.
 
-```
-Discord ──bot token── pollis-discord-relay (Worker + DOs) ◀──HTTPS pull── apps/discord-bridge (a bot) ──posts──▶ group
-                       no Pollis key, no Pollis content                       group keys stay on its hosts
-```
-
-- **Relay** (`pollis-discord-relay/`, its README): one official Discord application; holds
-  its bot token and OAuth secret; reads REST for the App (`/v1/pull`), keeps edits and
-  deletes from the Gateway until acknowledged, and holds only link state at rest.
-- **App** (`apps/discord-bridge`): `schedules: pull` every 60 s; one cursor per Discord
-  channel in its sealed App state, so backfill and live forwarding are one walk and the
-  cursor moves only under a won claim. Each message is posted with `post-forwarded`, which
-  carries an **origin** (the Discord author, ids, original time, reply target) in the
-  `0xFA` trailer; edits and deletes use `edit-forwarded` / `delete-forwarded` on the bot's
-  own forwarded messages. 24 messages and 30 actions per run.
-- **Offered only when live**: the group menu item (desktop) and the settings row (mobile)
-  show only while `discord_bridge_available` is true: the relay's `GET /v1/health` answers 200,
-  which it does only once its Discord application id is configured. Until the relay is deployed
-  no build shows a dead entry (Playwright and the Maestro flow check both states).
-- **Setup** (`pollis-core/src/commands/discord_bridge.rs`, pages on desktop and mobile):
-  `discord_bridge_begin` keeps a verifier in the local store's `kv` table
-  (`discord_bridge_session:<group>`) and sends `/discord @bot link <SHA-256(verifier)>`
-  (`dev` appended on a non-prod DS); `discord_bridge_status` finds the bridge bot (the
-  approved App named `discord-bridge`) and its reply holding Discord's authorize URL (only a
-  `https://discord.com/oauth2/authorize?` URL whose `state` is `<installation>.<link>` is
-  taken); `discord_bridge_preview` reads the server through the relay with the verifier and
-  plans it with `pollis_import::discord::snapshot::export_from_api` + `plan::plan` against
-  the group (text channels only, mapped by category and name, private-on-Discord channels
-  off by default); `discord_bridge_apply` re-plans, creates missing categories and text
-  channels, and saves the map and the backfill choice on the relay; `discord_bridge_unlink`
-  and `discord_bridge_reset`. Relay base: `discord-relay.pollis.com` with the prod DS, else
-  `discord-relay-dev.pollis.com`; `POLLIS_DISCORD_RELAY_URL` overrides (tests).
 - **Claiming** (#2465, `pollis-core/src/commands/discord_claim.rs`, relay `worker/claim.ts`): a
   member presses "Claim your messages" on a forwarded Discord message. The device picks a secret
   `r`, computes `n = SHA-256("pollis-claim-v1", len‖group, len‖user, len‖r)` and opens the
@@ -104,12 +76,8 @@ export folder ──read──▶ model::Export ──plan──▶ plan::Import
 
 - **Read**: one reader per source, each producing the same `model::Export`
   (`pollis_import::read_export(SourceKind, path)`). Readers only read; they never plan.
-  Discord (`pollis-import/src/discord/`): every DiscordChatExporter (DCE) `*.json` in one
-  folder (`dce.rs`), then a guild snapshot beside them if there is one (`snapshot.rs`).
-  Wire structs are lenient (every field defaulted, unknown fields ignored) so exports
-  from any DCE version parse; a bad file is a warning, never a failed import. The server
-  is chosen by **majority of server-channel files**, never by file order (DCE files DM
-  exports under a pseudo-guild that sorts first). Slack (`pollis-import/src/slack/`): see
+  Discord has no file reader: `pollis-import/src/discord/snapshot.rs` turns Discord's REST
+  responses (from the relay) into the model for a move's review. Slack (`pollis-import/src/slack/`): see
   "Slack" below.
 - **Model** (`model.rs`): source-neutral. Holds what the source said; renaming and
   dropping are the plan's decisions, so the plan can report them.
@@ -128,33 +96,11 @@ export folder ──read──▶ model::Export ──plan──▶ plan::Import
 
 ## Input
 
-**A DCE export is the primary path.** The guild owner runs DiscordChatExporter on their
-own machine with a **bot token** (a user token is a self-bot, against Discord's terms),
-`--format Json`, and **`--media`** so attachments, avatars and emoji are downloaded beside
-the JSON (Discord's CDN links are signed and expire). Pollis never holds a Discord
-credential.
-
-A DCE export is per channel. It carries no channel positions, no empty categories, no
-role permissions, no per-channel permission overwrites and no emoji list (only emoji
-someone used). Newer DCE versions record each author's roles (name, position) but not
-their permissions.
-
-**The guild snapshot** fills that gap: `discord-guild.json` in the same folder holds three
-Discord REST responses verbatim, plus optional images:
-
-```
-discord-guild.json  { "guild":    GET /guilds/{id}           (name, owner_id, roles, emojis)
-                      "channels": GET /guilds/{id}/channels  (type, position, parent_id, topic, permission_overwrites)
-                      "members":  GET /guilds/{id}/members   (optional; needs the GUILD_MEMBERS intent) }
-emoji/<emoji id>.png|gif|webp   (optional)
-icon.png|jpg|gif|webp           (optional)
-```
-
-The snapshot decides structure and the channel files supply the history measurement; a
-snapshot alone is a complete structure import. It is exactly what a direct bot-token
-reader would write (not built: see "Not built yet"), so that reader only fetches; it never
-plans. Today a snapshot is made by hand from those three endpoints with the same bot
-token DCE used.
+Discord: the relay reads `GET /guilds/{id}` and `GET /guilds/{id}/channels` with the bot and
+passes them to the admin's device for the review (`discord::snapshot::export_from_api`); the
+fixture `pollis-import/tests/fixtures/dragons-den/discord-guild.json` holds the same responses
+(plus members) for the planner's tests (`export_from_snapshot`). Slack, Telegram and Matrix: see
+their sections.
 
 ## Mapping (implemented)
 
@@ -435,11 +381,10 @@ DS gains no Discord awareness.
 
 ## Tests
 
-- `pollis-import/tests/plan_fixture.rs` over two fixtures: `tests/fixtures/dnd` (DCE files
-  only: every lossy path of a channel export) and `tests/fixtures/dragons-den` (the same
-  server with a snapshot: positions, an empty category, voice and stage, a forum, roles
-  with permissions, overwrites including one private channel, a member who never wrote,
-  emoji images, an icon; regenerate with `tests/fixtures/gen_dragons_den.py`).
+- `pollis-import/tests/plan_fixture.rs` over `tests/fixtures/dragons-den/discord-guild.json`
+  (a server's REST responses: positions, an empty category, voice and stage, a forum, roles
+  with permissions, overwrites including one private channel, members; regenerate with
+  `tests/fixtures/gen_dragons_den.py`).
 - `pollis-import/tests/slack_fixture.rs` over `tests/fixtures/northwind`, a Slack
   workspace export in Slack's own shapes with a workspace snapshot (regenerate with
   `tests/fixtures/gen_northwind.py`): public, private and archived channels, purpose and

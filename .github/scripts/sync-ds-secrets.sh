@@ -29,6 +29,7 @@ KEYS=(
   POLLIS_DS_METRICS_TOKEN
   EXPO_TOKEN
   APP_REVIEW_LOGIN
+  POLLIS_DS_DISCORD_MOVE_KEY
 )
 # TURSO_PLATFORM_TOKEN / TURSO_ORG / TURSO_DB left this list in #987, along with
 # POST /v1/turso/token — the client read-token mint that was their only consumer.

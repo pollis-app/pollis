@@ -31,9 +31,8 @@ os-keystore = ["dep:keyring"]
 # The export importer (`commands::import`, #1179 Slack, #1180 Discord): structure
 # and Slack message history. OFF by default; the desktop app turns it on (its
 # `import` feature, in its defaults). Mobile and the CLI leave it off: an export
-# is a file on a computer. The Discord
-# bridge's structure step (`commands::discord_bridge`) uses `pollis-import`'s
-# planner without this feature.
+# is a file on a computer. A Discord move's review
+# (`commands::discord_move`) uses `pollis-import`'s planner without this feature.
 import = []
 # Exposes test helpers (Config::for_test, InMemoryKeystore) for the
 # integration harness in src-tauri/tests/flows.rs.

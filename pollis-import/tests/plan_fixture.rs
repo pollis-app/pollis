@@ -1,37 +1,20 @@
-//! Two fixtures.
-//!
-//! `tests/fixtures/dnd` is DiscordChatExporter files alone, exercising every
-//! lossy path of a channel export: categories, threads (anchored and
-//! orphaned), system notices, emoji that collide only by case, a
-//! one-character emoji, media present, missing or only a dead CDN link, a bot
-//! author, a DM export and a file that is not an export at all.
-//!
-//! `tests/fixtures/dragons-den` is the same server with a guild snapshot
-//! (`discord-guild.json`) beside it: positions, empty categories, voice and
-//! stage channels, a forum, roles with permissions, per-channel overwrites
-//! (one private channel), members who never wrote, and emoji images.
+//! The planner over a Discord server's structure, as the relay passes it for a move's review
+//! (#1180): `tests/fixtures/dragons-den/discord-guild.json`, a guild snapshot with positions,
+//! empty categories, voice and stage channels, a forum, roles with permissions, per-channel
+//! overwrites (one private channel) and members.
 
 use std::path::Path;
 
-use pollis_import::discord::read_export_dir;
+use pollis_import::discord::snapshot::export_from_snapshot;
 use pollis_import::model::Export;
 use pollis_import::plan::{
-    plan, ChannelNote, EmojiNote, ExistingChannel, ImportOptions, Note, Permission, RoleTarget,
-    SkipReason, TargetKind,
+    plan, ChannelNote, ExistingChannel, ImportOptions, Note, Permission, RoleTarget, TargetKind,
 };
 use pollis_import::report;
-use pollis_import::shortcode::shortcode_is_valid;
-
-fn read(name: &str) -> Export {
-    read_export_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)).unwrap()
-}
-
-fn dnd() -> Export {
-    read("dnd")
-}
 
 fn den() -> Export {
-    read("dragons-den")
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/dragons-den/discord-guild.json");
+    export_from_snapshot(&std::fs::read(path).unwrap()).unwrap()
 }
 
 fn layout(p: &pollis_import::plan::ImportPlan) -> Vec<String> {
@@ -45,101 +28,6 @@ fn layout(p: &pollis_import::plan::ImportPlan) -> Vec<String> {
             }
         })
         .collect()
-}
-
-#[test]
-fn the_server_is_chosen_by_its_channels_not_by_file_order() {
-    // "Direct Messages - ..." sorts first; it must not become the group.
-    let export = dnd();
-    assert_eq!(export.community.name, "Dragon's Den");
-    assert!(!export.has_snapshot);
-    assert!(export.warnings.iter().any(|w| w.contains("direct-message export")));
-    assert!(export.warnings.iter().any(|w| w.contains("broken.json")));
-}
-
-#[test]
-fn channel_files_alone_map_their_categories_in_creation_order() {
-    let p = plan(&dnd(), &ImportOptions::default());
-    assert_eq!(
-        layout(&p),
-        vec!["tavern (voice)", "Campaign / session-notes", "Text Channels / general"],
-        "uncategorised first; categories and channels by creation without positions"
-    );
-    let names: Vec<_> = p.categories.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(names, vec!["Campaign", "Text Channels"]);
-    assert_eq!(p.channels[1].description.as_deref(), Some("Recaps after every session"));
-    // An empty topic is not a description.
-    assert_eq!(p.channels[2].description, None);
-    assert!(p.notes.contains(&Note::NoSnapshot));
-    assert!(!p.permissions_known);
-}
-
-#[test]
-fn threads_anchor_to_their_starter_or_are_reported() {
-    let p = plan(&dnd(), &ImportOptions::default());
-    let notes = p.channels.iter().find(|c| c.name == "session-notes").unwrap();
-    assert_eq!(notes.threads.len(), 1);
-    assert_eq!(notes.threads[0].name, "Loot split");
-    assert!(notes.threads[0].root_message_id.is_some());
-    assert!(p
-        .skipped_channels
-        .iter()
-        .any(|s| s.name == "Orphan" && matches!(s.reason, SkipReason::OrphanThread)));
-}
-
-#[test]
-fn history_is_measured_but_not_imported() {
-    let p = plan(&dnd(), &ImportOptions::default());
-    let h = &p.channels.iter().find(|c| c.name == "session-notes").unwrap().history;
-    assert_eq!(h.messages, 3);
-    assert_eq!(h.system_messages, 1);
-    assert_eq!(h.replies, 1);
-    assert_eq!(h.pinned, 1);
-    assert_eq!(h.edited, 1);
-    assert_eq!(p.totals.messages, 8);
-    assert!(p.notes.contains(&Note::HistoryNotImported { messages: 8 }));
-    let m = &h.media;
-    assert_eq!((m.files, m.local_present, m.local_missing.len(), m.remote_only), (3, 1, 1, 1));
-}
-
-#[test]
-fn emoji_collisions_and_impossible_names_are_explicit() {
-    let p = plan(&dnd(), &ImportOptions::default());
-    let by_name = |n: &str| p.emoji.iter().find(|e| e.source_name == n).unwrap();
-    // The more used one keeps the plain name.
-    assert_eq!(by_name("Nat20").shortcode.as_deref(), Some("nat20"));
-    assert_eq!(by_name("nat20").shortcode.as_deref(), Some("nat20_2"));
-    assert!(matches!(by_name("nat20").note, Some(EmojiNote::Renamed { .. })));
-    assert_eq!(by_name("x").shortcode, None);
-    assert!(matches!(by_name("x").note, Some(EmojiNote::NoValidShortcode)));
-    assert!(matches!(by_name("BeholderEye").note, Some(EmojiNote::ImageRemote)));
-    for e in &p.emoji {
-        if let Some(s) = &e.shortcode {
-            assert!(shortcode_is_valid(s));
-        }
-    }
-}
-
-#[test]
-fn an_existing_shortcode_in_the_group_forces_a_rename() {
-    let options = ImportOptions { existing_shortcodes: vec!["nat20".into()], ..ImportOptions::default() };
-    let p = plan(&dnd(), &options);
-    let nat20 = p.emoji.iter().find(|e| e.source_name == "Nat20").unwrap();
-    assert_eq!(nat20.shortcode.as_deref(), Some("nat20_2"));
-    assert!(!nat20.exists);
-}
-
-#[test]
-fn people_are_counted_only_in_imported_channels_and_bots_are_flagged() {
-    let p = plan(&dnd(), &ImportOptions::default());
-    let rob = p.people.iter().find(|x| x.username == "rob").unwrap();
-    // His message in the skipped orphan thread does not count.
-    assert_eq!(rob.messages, 2);
-    assert!(!rob.admin, "no permissions without a snapshot");
-    let dan = p.people.iter().find(|x| x.username == "dan").unwrap();
-    assert_eq!(dan.display_name, "DM Dan");
-    assert!(p.people.iter().find(|x| x.username == "Avrae").unwrap().is_bot);
-    assert_eq!(p.totals.people, 3, "bots are not people to invite");
 }
 
 #[test]
@@ -177,7 +65,6 @@ fn the_snapshot_supplies_order_categories_and_unexported_channels() {
     assert!(matches!(&by("<3-fan-art").notes[0], ChannelNote::Renamed { from } if from == "<3-fan-art"));
     assert_eq!(by("rules").description.as_deref(), Some("Read before your first session"));
     assert!(!p.notes.contains(&Note::NoSnapshot));
-    assert!(p.group.icon.is_some());
 }
 
 #[test]
@@ -215,21 +102,9 @@ fn roles_collapse_to_admin_and_member_and_every_role_is_reported() {
     assert!(person("dan").admin, "the owner");
     assert!(person("rob").admin, "a Moderator");
     assert!(!person("ashley").admin);
-    // A member who never wrote is still on the invite plan.
+    // A member is on the invite plan whether or not they wrote.
     assert_eq!(person("kim").messages, 0);
     assert_eq!(person("kim").display_name, "Quiet Kim");
-    assert_eq!(person("ashley").channels, vec!["Campaign / session-notes", "Voice Channels / tavern"]);
-}
-
-#[test]
-fn snapshot_emoji_take_their_images_from_the_emoji_folder() {
-    let p = plan(&den(), &ImportOptions::default());
-    let by_name = |n: &str| p.emoji.iter().find(|e| e.source_name == n).unwrap();
-    assert_eq!(by_name("Mimic").shortcode.as_deref(), Some("mimic"), "unused, but in the server's list");
-    assert_eq!(by_name("crit-fail").shortcode.as_deref(), Some("crit_fail"));
-    assert_eq!(by_name("nat20").shortcode.as_deref(), Some("nat20_2"));
-    assert!(matches!(by_name("BeholderEye").note, Some(EmojiNote::ImageMissing)));
-    assert_eq!(p.totals.to_upload_emoji, 4);
 }
 
 #[test]

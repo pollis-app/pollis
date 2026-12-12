@@ -36,6 +36,7 @@ import { badRequest, callDo, callDoJson, HttpError, json, opOf, toResponse } fro
 import { deleteId, editId, messageId } from "./ids.ts";
 import { checkTicket } from "./ticket.ts";
 import { redirectUri } from "./urls.ts";
+import { newTestGuildId, TEST_SERVER_NAME, testSigninOn } from "./testsignin.ts";
 
 export const OAUTH_TTL_MS = 15 * 60 * 1000;
 export const REVIEW_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -161,6 +162,8 @@ export class Move {
           return json(await this.begin(body));
         case "oauth":
           return await this.oauth(body);
+        case "test_bind":
+          return await this.testBind(body);
         case "preview":
           return json(await this.preview(body));
         case "configure":
@@ -253,7 +256,45 @@ export class Move {
     meta.oauth = { nonce: randomId(), expires_at: t + OAUTH_TTL_MS };
     await this.save(meta);
     await this.state.storage.setAlarm(meta.oauth.expires_at);
-    return { authorize_url: authorizeUrl(this.env, groupId, meta.oauth.nonce) };
+    const real = authorizeUrl(this.env, groupId, meta.oauth.nonce);
+    if (testSigninOn(this.env)) {
+      // The dev relay: a test server, or the real screen.
+      const origin = this.env.PUBLIC_ORIGIN.replace(/\/+$/, "");
+      const state = new URL(real).searchParams.get("state") as string;
+      return { authorize_url: `${origin}/test-signin/add?${new URLSearchParams({ state, real })}` };
+    }
+    return { authorize_url: real };
+  }
+
+  /** The dev relay's Add Test Server: binds a fresh test server, as Discord's step would. */
+  private async testBind(body: Record<string, unknown>): Promise<Response> {
+    const groupId = String(body.group_id ?? "");
+    const meta = await this.meta();
+    const t = now(this.env);
+    if (!testSigninOn(this.env)) {
+      throw new HttpError(404, "not_found", "No such endpoint.");
+    }
+    if (!meta || meta.state !== "linking" || !meta.oauth || meta.oauth.nonce !== body.nonce || meta.oauth.expires_at <= t) {
+      return backToApp(groupId, { error: "expired" });
+    }
+    const guildId = newTestGuildId();
+    const bind = await callDoJson<{ ok: boolean }>(this.env.GUILD, guildId, "bind", { guild_id: guildId, group_id: groupId });
+    if (!bind.body.ok) {
+      return backToApp(groupId, { error: "server_taken" });
+    }
+    const ds = await dsPost(this.env, "/v1/relay/bind", { group_id: groupId, guild_id: guildId, server_name: TEST_SERVER_NAME }, meta.writer ?? "");
+    if (ds.status !== 200) {
+      await callDo(this.env.GUILD, guildId, "unbind_and_leave", { guild_id: guildId, group_id: groupId });
+      return backToApp(groupId, { error: ds.code === "server_taken" ? "server_taken" : "failed" });
+    }
+    meta.state = "review";
+    meta.oauth = null;
+    meta.guild_id = guildId;
+    meta.guild_name = TEST_SERVER_NAME;
+    meta.linked_at = t;
+    await this.save(meta);
+    await this.state.storage.setAlarm(t + REVIEW_TTL_MS);
+    return backToApp(groupId, { result: "ok" });
   }
 
   private async oauth(body: Record<string, unknown>): Promise<Response> {

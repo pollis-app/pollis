@@ -210,7 +210,7 @@ pub(crate) fn test_unread_counts(conn: &rusqlite::Connection, user_id: &str) -> 
     read_state::unread_counts(conn, user_id)
         .unwrap()
         .into_iter()
-        .map(|c| (c.conversation_id, c.count as i64))
+        .map(|c| (c.conversation_id, c.count))
         .collect()
 }
 // The account-key sealed blob, shared with verification sync (#2482).

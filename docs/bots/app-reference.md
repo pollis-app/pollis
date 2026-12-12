@@ -141,7 +141,7 @@ record staged-file { id: string, size: u64 }
 - If the DS refuses a file for good (an operator removed it, an upload refusal no retry fixes), the message still goes out, without its files, with an `Attachment: <name> (<size>)` line for each.
 - The limits are a member's: one file at most 104 MiB, one message's files at most 416 MiB. A job holds at most 416 MiB of files and makes at most 32 file calls (past that it traps, like the other caps). Download time is not counted against the job's 10 s deadline; downloads have their own 300 s per job.
 
-When a file is refused (too large, the job's file budget spent, a failed download), keep it as a line of text, as the Discord bridge does.
+When a file is refused (too large, the job's file budget spent, a failed download), keep it as a line of text naming the file and its size.
 
 | Refusal | When |
 |---|---|

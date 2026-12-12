@@ -1,24 +1,57 @@
 /*
  * The relay over a mocked Discord, served on a loopback port, for the end-to-end flows test
- * (`src-tauri/tests/flows/discord_bridge.rs`): a real Pollis group on the in-process DS, the
- * built Discord bridge App on a real bot host, and this relay between them.
+ * (`src-tauri/tests/flows/discord_move.rs`): real Pollis clients on the in-process DS, this
+ * relay writing into their group through that DS, and Discord stood in for by the mock.
  *
- *   node worker-tests/e2e-server.ts   → prints `listening <port>` on stdout, then serves
+ *   DS_URL=http://127.0.0.1:<port> MOVE_KEY=<base64 32 bytes> node worker-tests/e2e-server.ts
+ *     → prints `listening <port>` on stdout, then serves
  *
  * Every relay route is the Worker's own (`worker.fetch` through the test harness's in-memory
- * Durable Objects). Test-only routes under `/__test/` stand in for Discord itself:
- *   POST /__test/authorize { state, user?, guild? }  the admin finishes Discord's "Add to server"
- *   POST /__test/message   { channel?, content, author? }  someone writes in a Discord channel
- *   POST /__test/edit      { id, content, attachments? }   the Gateway reports an edit in #general
- *   GET  /__test/ids                                 the mock's guild, channel and user ids
+ * Durable Objects), on the real clock. The relay signs claims with the apps' public test key
+ * (seed 7 × 32, kid `test-1`), which only test builds accept. Test-only routes under
+ * `/__test/` stand in for Discord itself:
+ *   GET  /__test/ids                                  the mock's guild, channels and users
+ *   POST /__test/authorize { url, user?, guild? }     the admin finishes Add to server → { location }
+ *   POST /__test/claim { url, user }                  someone signs in for a claim → { location }
+ *   POST /__test/message { channel?, content, author?, live? }  someone writes in Discord
+ *   POST /__test/edit { channel?, id, content }       the Gateway reports an edit
+ *   POST /__test/delete { channel?, id }              the Gateway reports a delete
+ *   POST /__test/drain { group }                      run the backfill until it waits or is done
+ *   POST /__test/cdn { path, bytes_b64 }              what Discord's CDN serves at a path
+ *   POST /__test/posts                                what the bot posted, pinned and locked
  * Never deployed: it lives under worker-tests/ and binds 127.0.0.1 only.
  */
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import { CH, G1, U_OWNER, U_PLAIN, callback, makeRelay } from "./harness.ts";
+import { CH, G1, U_MOD, U_OWNER, U_PLAIN, U_OWNER2, callback, makeRelay } from "./harness.ts";
 
-const relay = makeRelay();
+const seed = new Uint8Array(32).fill(7);
+const prefix = Uint8Array.from([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20]);
+const claimKey = btoa(String.fromCharCode(...prefix, ...seed));
+
+const files = async (req: Request): Promise<Response> => {
+  const url = new URL(req.url);
+  if (url.hostname === "cdn.discordapp.com") {
+    const bytes = relay.mock.cdn.get(url.origin + url.pathname) ?? new TextEncoder().encode(`file at ${url.pathname}`);
+    return new Response(bytes, { status: 200 });
+  }
+  return fetch(req);
+};
+
+const relay = makeRelay(
+  {
+    DS_URL: process.env.DS_URL,
+    MOVE_TICKET_KEY: process.env.MOVE_KEY,
+    DS_FETCH: (r: Request) => fetch(r),
+    FILE_FETCH: files,
+    DISCORD_CLAIM_KEY: claimKey,
+    DISCORD_CLAIM_KID: "test-1",
+    CLOCK: () => Date.now(),
+    SLEEP: (ms: number) => new Promise((r) => setTimeout(r, ms)),
+  },
+  Date.now(),
+);
 
 async function body(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -34,45 +67,80 @@ function send(res: ServerResponse, status: number, type: string, text: string): 
   res.end(text);
 }
 
+async function gateway(input: Record<string, unknown>): Promise<string> {
+  const r = await relay.guilds.get(G1).fetch(
+    new Request("https://do/gateway_event", { method: "POST", body: JSON.stringify({ guild_id: G1, ...input }) }),
+  );
+  return r.text();
+}
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const text = await body(req);
-    if (url.pathname === "/__test/ids") {
-      send(res, 200, "application/json", JSON.stringify({ guild: G1, channels: CH, owner: U_OWNER, member: U_PLAIN }));
-      return;
+    const input = (text ? JSON.parse(text) : {}) as Record<string, any>;
+    switch (url.pathname) {
+      case "/__test/ids":
+        send(res, 200, "application/json", JSON.stringify({ guild: G1, channels: CH, owner: U_OWNER, moderator: U_MOD, member: U_PLAIN, outsider: U_OWNER2 }));
+        return;
+      case "/__test/authorize": {
+        const state = new URL(input.url).searchParams.get("state") as string;
+        const guild = input.guild ?? G1;
+        const code = relay.mock.authorize(input.user ?? U_OWNER, guild);
+        const back = await callback(relay, state, { code, guild_id: guild, permissions: "0" });
+        send(res, 200, "application/json", JSON.stringify({ location: back.headers.get("location") }));
+        return;
+      }
+      case "/__test/claim": {
+        const start = new URL(input.url);
+        const r = await relay.call("GET", `${start.pathname}${start.search}`);
+        const state = new URL(r.headers.get("location") as string).searchParams.get("state") as string;
+        const code = relay.mock.identify(input.user ?? U_PLAIN);
+        const back = await callback(relay, state, { code });
+        send(res, 200, "application/json", JSON.stringify({ location: back.headers.get("location") }));
+        return;
+      }
+      case "/__test/message": {
+        const channel = input.channel ?? CH.GENERAL;
+        relay.clock.t = Math.max(relay.clock.t + 1000, Date.now());
+        const m = relay.mock.addMessage(channel, relay.clock.t, input.content, input.author ?? U_PLAIN);
+        const forwarded = input.live ? await gateway({ kind: "create", channel_id: channel, id: m.id, message: m }) : null;
+        send(res, 200, "application/json", JSON.stringify({ message: m, forwarded }));
+        return;
+      }
+      case "/__test/edit":
+        send(res, 200, "application/json", await gateway({ kind: "edit", channel_id: input.channel ?? CH.GENERAL, id: input.id, content: input.content, edited_timestamp: Date.now(), attachments: input.attachments ?? null }));
+        return;
+      case "/__test/delete":
+        send(res, 200, "application/json", await gateway({ kind: "delete", channel_id: input.channel ?? CH.GENERAL, id: input.id }));
+        return;
+      case "/__test/drain": {
+        const storage = relay.moves.storage(input.group);
+        for (let i = 0; i < 400 && storage.alarm !== null && storage.alarm <= Date.now() + 10_000; i++) {
+          storage.alarm = null;
+          await relay.moves.instance(input.group).alarm();
+        }
+        send(res, 200, "application/json", JSON.stringify({ meta: storage.data.get("meta") ?? null }));
+        return;
+      }
+      case "/__test/posts":
+        send(res, 200, "application/json", JSON.stringify({ posts: relay.mock.posts, pins: relay.mock.pins, locks: relay.mock.locks }));
+        return;
+      case "/__test/cdn":
+        relay.mock.cdn.set(`https://cdn.discordapp.com${input.path}`, Uint8Array.from(atob(input.bytes_b64), (c) => c.charCodeAt(0)));
+        send(res, 200, "application/json", "{}");
+        return;
+      default: {
+        const r = await relay.call(req.method ?? "GET", `${url.pathname}${url.search}`, { raw: text || "{}" });
+        const loc = r.headers.get("location");
+        if (loc) {
+          res.writeHead(r.status, { location: loc, "content-length": 0, connection: "close" });
+          res.end();
+          return;
+        }
+        send(res, r.status, r.headers.get("content-type") ?? "application/json", r.text);
+      }
     }
-    if (url.pathname === "/__test/authorize") {
-      const input = JSON.parse(text || "{}") as { state: string; user?: string; guild?: string };
-      const guild = input.guild ?? G1;
-      const code = relay.mock.authorize(input.user ?? U_OWNER, guild);
-      const page = await callback(relay, input.state, { code, guild_id: guild, permissions: "66560" });
-      send(res, page.status, "text/html", page.text);
-      return;
-    }
-    if (url.pathname === "/__test/edit") {
-      // As the Gateway's MESSAGE_UPDATE would deliver it (#2462: with the files the message still has).
-      const input = JSON.parse(text || "{}") as Record<string, unknown>;
-      const r = await relay.guilds.get(G1).fetch(
-        new Request("https://do/gateway_event", {
-          method: "POST",
-          body: JSON.stringify({ guild_id: G1, kind: "edit", channel_id: CH.GENERAL, edited_timestamp: relay.clock.t, ...input }),
-        }),
-      );
-      send(res, r.status, "application/json", await r.text());
-      return;
-    }
-    if (url.pathname === "/__test/message") {
-      const input = JSON.parse(text || "{}") as { channel?: string; content: string; author?: string };
-      relay.clock.t += 1000;
-      const m = relay.mock.addMessage(input.channel ?? CH.GENERAL, relay.clock.t, input.content, input.author ?? U_PLAIN);
-      send(res, 200, "application/json", JSON.stringify(m));
-      return;
-    }
-    const auth = req.headers.authorization;
-    const secret = auth?.startsWith("Bearer ") ? auth.slice(7) : undefined;
-    const r = await relay.call(req.method ?? "GET", `${url.pathname}${url.search}`, { raw: text || "{}", secret });
-    send(res, r.status, r.headers.get("content-type") ?? "application/json", r.text);
   } catch (e) {
     send(res, 500, "application/json", JSON.stringify({ error: "e2e_server", message: String(e) }));
   }

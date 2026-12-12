@@ -108,14 +108,17 @@ Returns the status (state `copying`). A channel left out of `mapping` is skipped
 - Any member may read it (the join prompt and Connected accounts need `state` and
   `server_name`); every action is admin-only.
 
-The **`discord-move-status`** event (desktop: a Tauri event; mobile: the bridge event of the same
-name) fires with `{ group_id, status }` whenever the status changes: the relay reports progress to
-the DS, the DS wakes the group's room, and each client re-reads the status.
+Whenever the move changes (the relay reports progress, binds a server, finishes; an admin undoes),
+the DS sends the group's room the data packet `{"type":"discord_move_status","group_id":"<id>"}`,
+from no participant (as `bots_changed`). Desktop gets it on the realtime event stream as
+`{ type: "discord_move_status", group_id }`; mobile reads the room packet directly. Either way
+the app re-reads `discord_move_status` (mobile also on every return to the foreground).
 
 ### `discord_move_remind({ groupId })` (admins, states `copying` / `live`)
 
-The bot posts a reminder with the invite in each mapped Discord channel ("31 of 48 have moved").
-At most once an hour; earlier calls fail with `DiscordMoveRemindTooSoon`.
+The bot posts a reminder with the invite in each mapped Discord channel ("31 of 48 have moved so
+far"; the admin's device sends the counts, since claims are only readable inside the group). At
+most once an hour; earlier calls fail with `DiscordMoveRemindTooSoon`.
 
 ### `discord_move_undo({ groupId })` (admins, any state before `finished`)
 
@@ -257,3 +260,76 @@ backfill cursors, the newest ingest public key and its id, job state and counter
 secret, and the invite URL. The `Guild` object holds the reverse binding. No message content, no
 attachment, no member list, no client address, nothing logged. Everything is deleted 7 days after
 Finish or at once on Undo.
+
+### Joining after Finish
+
+Once a move is finished the bot has left the server, so no claim can prove membership any more:
+the Discord invite stops admitting anyone. Newcomers ask to join (the existing join request), and an
+admin assigns their old messages by hand. Claims still attribute history for members.
+
+## Relay API (`pollis-discord-relay/`)
+
+Every call is a `POST` with `{ group_id, ticket, … }`; the ticket comes from `POST /v1/ingest/ticket`
+on the DS (admins only).
+
+| Path | Body | Answer |
+|---|---|---|
+| `/v1/moves/begin` | — | `{ authorize_url }` (registers a fresh writer with the DS) |
+| `/v1/moves/preview` | — | `{ guild, channels }`: Discord's `GET /guilds/{id}` and `/channels`, trimmed |
+| `/v1/moves/configure` | `channels: [{ discord_id, pollis_channel_id }]`, `invite_url`, `group_name` | `{ ok, channels }`; pins the invite, starts the copy |
+| `/v1/moves/remind` | `moved?`, `total?` | `{ posted }`, or 429 `remind_too_soon` |
+| `/v1/moves/undo` | — | `{ ok }`: the bot leaves, the relay forgets the move |
+| `/v1/moves/finish` | `lock_channels` | `{ ok }`: locks, records it on the DS, the bot leaves |
+
+`GET /oauth/callback` with `state=move.<group>.<nonce>` ends Discord's Add to server and redirects to
+`pollis://discord-move?…`. Claims (`/claim/start?n=…&ret=…&g=<server id>`) are as in
+`pollis-discord-relay/README.md`.
+
+The DS endpoints the relay writes through (`Audience::Relay` in `pollis-api/src/lib.rs`, writer
+secret as `Authorization: Bearer pmw_…`): `/v1/relay/writer` (ticket, no bearer), `/v1/relay/bind`,
+`/v1/relay/key`, `/v1/relay/records`, `/v1/relay/progress`, `/v1/relay/attachments/claim`,
+`/v1/relay/attachments/register`, `/v1/relay/finish`. The clients' ones: `/v1/ingest/keystate`,
+`/v1/read/ingest-keystate`, `/v1/ingest/ticket`, `/v1/read/discord-move`, `/v1/ingest/undo`,
+`/v1/ingest/invite`, `/v1/read/ingest`, `/v1/ingest/claim-role`.
+
+## Testing on a device (dev only)
+
+The dev relay (`wrangler.dev.jsonc` sets `TEST_SIGNIN=1`; prod never does,
+`worker-tests/testsignin.test.ts`) stands in for Discord for **test servers** (ids of 17 digits
+starting with 1, older than Discord itself), signing only with the dev claim key:
+
+- **Add to server.** `discord_move_begin` on dev returns a page with the button **"Add Test Server"**
+  (and "Use Discord instead"). Tapping it binds a fresh test server named **Test Server** (#general,
+  #announcements, a private #staff, a voice channel, a "Text Channels" category) and returns to
+  `pollis://discord-move?group=<id>&result=ok`. Review, configure, the copy (9 messages in #general,
+  one with a file, 3 in #announcements), progress, Remind, Undo and Finish then run for real against
+  the dev DS, over a fake Discord API.
+- **Claim sign-in.** For a test server, `/claim/start` shows **"Sign in as Alice"**, **"Sign in as Bob
+  (admin)"** and **"Sign in as Carol"**. Tapping one signs a real attestation for the device's own
+  nonce with the dev claim key and returns to `pollis://discord-claim?attestation=…`. Bob holds
+  Manage Server, so his claim makes him a Pollis admin.
+
+### The test peer: a group that has already moved
+
+`pollis-tui/examples/discord_move_peer.rs` plays the relay against the dev DS (it needs
+`POLLIS_DS_DISCORD_MOVE_KEY` and `POLLIS_DS_DISCORD_CLAIMS=dev` there):
+
+```bash
+POLLIS_DATA_DIR=$(mktemp -d) POLLIS_DELIVERY_URL=https://api-dev.pollis.com \
+POLLIS_GROUP_NAME="Moved" POLLIS_DEV_ACCESS_KEY=… \
+cargo run -p pollis-tui --example discord_move_peer -- <peer-email> <device-email>
+```
+
+It creates the group with #general, seeds a `live` move from a fresh test server with one imported
+message each from Alice, Bob and Carol, makes the Discord invite and invites the device account by
+email once it exists. It prints, in order: `PEER_ID=`, `PEER_HANDLE=`, `SERVER_NAME=Test Server`,
+`INVITE_TOKEN=`, `ALICE_ID=`, `BOB_ID=`, `CAROL_ID=` (the test users' Discord ids), `ALICE_TEXT=`,
+`BOB_TEXT=`, `TEST_SIGNIN_ALICE=`, `TEST_SIGNIN_BOB=`, `TEST_SIGNIN_CAROL=` (the sign-in page's button
+texts), then `PEER_READY`, and exits.
+
+## Deploying
+
+Order: the DS first (migration `000068_discord_move`, the move key), then the relay (its begin
+registers a writer with the DS), then the apps. A DS from this change with an older relay is
+harmless; an older DS with this relay fails every move. Secrets: `docs/deployments.md` → "Secrets:
+where each one lives" → "The Discord move keys".

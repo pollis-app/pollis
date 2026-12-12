@@ -41,8 +41,8 @@ mod device_outside_tree;
 mod device_unlock;
 #[path = "flows/discord_claim.rs"]
 mod discord_claim;
-#[path = "flows/discord_import.rs"]
-mod discord_import;
+#[path = "flows/discord_move.rs"]
+mod discord_move;
 #[path = "flows/display_names.rs"]
 mod display_names;
 #[path = "flows/dms.rs"]
