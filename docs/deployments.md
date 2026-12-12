@@ -348,6 +348,16 @@ Adding a secret:
 
 GitHub allows 100 repo secrets; `prd_ci` holds about 45. Check before adding many: `gh secret list | wc -l`.
 
+**The Discord move keys (#1180).** One generated value per environment (base64 of 32 random bytes) under two names, because the DS and the relay share it: the DS signs move tickets with it and the relay checks them.
+
+| Doppler (`dev_personal` / `prd_prod`) | Copied by | Secrets Store name | Read as |
+|---|---|---|---|
+| `POLLIS_DS_DISCORD_MOVE_KEY` | `sync-ds-secrets.sh` (DS deploy) | `DS_{DEV,PROD}_POLLIS_DS_DISCORD_MOVE_KEY` | the DS's `POLLIS_DS_DISCORD_MOVE_KEY` |
+| `DISCORD_RELAY_{DEV,PROD}_MOVE_KEY` (the same value) | `discord-relay-deploy.yml` | the same name | the relay's `MOVE_TICKET_KEY` |
+| `DISCORD_RELAY_{DEV,PROD}_CLAIM_KEY` | `discord-relay-deploy.yml` | the same name | the relay's `DISCORD_CLAIM_KEY` |
+
+Not in `prd_ci`. `POLLIS_DS_DISCORD_CLAIMS` is not a secret: `wrangler.dev.jsonc` sets it to `dev` (the dev DS accepts the dev claim keys); prod leaves it unset, which means prod keys only. Without the move key the DS answers every move ticket with 503, so no move can start. The prod DS's config binds `DS_PROD_POLLIS_DS_DISCORD_MOVE_KEY`, so it must exist in the store before the first prod DS deploy from this change.
+
 ## Managed data / storage
 
 - **Turso** (libSQL) — two databases: the **main** DB (users, groups, membership, public keys, encrypted envelopes) and the **commit-log** DB (`mls_commit_log` / `mls_group_info` / `mls_welcome`). Schema is applied **migrate-then-ship** by whichever deploy touches prod first: the `apply-migrations` job in `desktop-release.yml` (client releases) **and** the `delivery-deploy-{dev,prod}.yml` deploys (DS releases) both run `db-apply.sh` before shipping. It's idempotent (tracks `schema_migrations`), so overlap is harmless, and additive-only migrations make early application safe for the still-running old code. Nobody applies to prod by hand. Numbered migrations in `pollis-schema/migrations/`; dev also auto-applies on merge via `db-migrate-dev.yml`.

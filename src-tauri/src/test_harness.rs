@@ -459,6 +459,11 @@ pub async fn wipe_remote(remote: &libsql::Connection, log: &libsql::Connection) 
     // #2005: approvals go only once their bot is gone (schema trigger).
     wipe_tables(remote, &["bot", "bot_pairing_request", "bot_trigger_claim", "bot_app_approval", "bot_app_report"]).await?;
     let main_tables = [
+        // #1180: a group's Discord move.
+        "ingest_record",
+        "ingest_keystate",
+        "ingest_reset",
+        "discord_move",
         "history_transfer_chunk",
         "history_transfer",
         "history_transfer_budget",

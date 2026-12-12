@@ -638,7 +638,6 @@ pub fn run() {
             commands::discord_move::assign_imported_author,
             commands::discord_claim::discord_claim_begin,
             commands::discord_claim::discord_claim_wait,
-            commands::discord_claim::discord_claim_complete,
             commands::discord_claim::discord_claim_cancel,
             commands::discord_claim::discord_claims,
             commands::discord_claim::discord_claim_withdraw,

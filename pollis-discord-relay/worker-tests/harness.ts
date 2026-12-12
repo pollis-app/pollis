@@ -582,8 +582,8 @@ export const CLAIM_KID = "test-1";
 
 const TEST_PUBLIC_KEY_HOLDER = { value: "" };
 
-export function makeRelay(): Relay {
-  const clock = { t: T0 + 365 * 86_400_000 };
+export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 365 * 86_400_000): Relay {
+  const clock = { t: start };
   const mock = new MockDiscord(clock);
   const ds = new FakeDs();
   ds.publicKey = TEST_PUBLIC_KEY_HOLDER.value;
@@ -619,6 +619,7 @@ export function makeRelay(): Relay {
       clock.t += ms;
     },
   } as unknown as Env;
+  Object.assign(env, overrides);
   const moves = new FakeNamespace((s) => new Move(s, env));
   const guilds = new FakeNamespace((s) => new Guild(s, env));
   const api = new FakeNamespace((s) => new DiscordApi(s, env));
