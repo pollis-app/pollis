@@ -210,10 +210,12 @@ for (const skin of SKINS) {
 
     test(`${skin}, ${width} column: the list's first row shows its actions unclipped`, async ({ page }) => {
       await openChannel(page, skin, width, "en");
+      // Up to the top as a reader does, with the wheel: a gesture takes the scroll from the
+      // log's opening at the newest row, which a row measuring late must not finish over them.
       const list = page.getByTestId("message-list");
-      await list.evaluate((el) => {
-        el.scrollTop = 0;
-      });
+      await list.hover();
+      await page.mouse.wheel(0, -20_000);
+      await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(0);
       const row = page.getByTestId("message-m_first");
       await row.getByTestId("message-content").hover();
       await expectClear(page, row, "first row");

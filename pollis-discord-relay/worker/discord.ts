@@ -82,6 +82,13 @@ export function previewChannels(channels: unknown[]): Record<string, unknown>[] 
     .map((c) => pick(c, CHANNEL_FIELDS));
 }
 
+/** Discord's id for every account deleted before the copy ("Deleted User"). */
+export const DELETED_USER_ID = "456226577798135808";
+
+/** Bits the relay sets or reads. */
+export const SEND_MESSAGES = 1n << 11n;
+export const VIEW_CHANNEL = 1n << 10n;
+
 /** Channel types whose messages can be read: text, voice text chat, announcement, stage text chat. */
 export const READABLE_CHANNEL_TYPES = new Set([0, 2, 5, 13]);
 
@@ -108,6 +115,8 @@ export interface RelayAttachment {
   size: number;
   content_type: string | null;
   url: string | null;
+  width?: number;
+  height?: number;
 }
 
 /** Discord's attachment host: the only one whose links are passed on. */
@@ -187,6 +196,7 @@ export function normalizeMessage(raw: Record<string, unknown>, channelId: string
       size: typeof a.size === "number" ? a.size : 0,
       content_type: typeof a.content_type === "string" ? a.content_type : null,
       url: attachmentUrl(a.url),
+      ...(typeof a.width === "number" && typeof a.height === "number" ? { width: a.width, height: a.height } : {}),
     })),
     reply_to: type === 19 && ref && typeof ref.message_id === "string" ? ref.message_id : null,
     sticker_names: stickers.map((s) => String(s.name ?? "")),

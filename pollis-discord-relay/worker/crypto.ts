@@ -60,22 +60,4 @@ export function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-/** An installation secret: `prs_` + 43 chars of base64url (32 random bytes). */
-export function newInstallationSecret(): string {
-  return "prs_" + base64url(randomBytes(32));
-}
-
-export const SECRET_RE = /^prs_[A-Za-z0-9_-]{43}$/;
-
-/**
- * The installation id is derived from the secret, so a request carrying only
- * `Authorization: Bearer <secret>` can be routed to its Installation object. A domain-separated
- * hash, so the id (which travels in the OAuth `state`) reveals nothing about the stored
- * SHA-256(secret). 26 chars of base32.
- */
-export async function installationIdFor(secret: string): Promise<string> {
-  return base32(await sha256("pollis-discord-relay/installation-id\0" + secret)).slice(0, 26);
-}
-
 export const ID_RE = /^[a-z2-7]{26}$/;
-export const CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;

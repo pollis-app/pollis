@@ -1,6 +1,6 @@
-// Claiming forwarded Discord messages (#2465), desktop: "Claim your messages" on a forwarded
-// Discord message opens the claims page, which waits in place while Discord's sign-in runs in the
-// browser (Cancel ends the wait). Once claimed, that Discord author's messages show the member's
+// Claiming Discord messages (#2465, #1180), desktop: "Claim your messages" on a Discord message
+// opens the claims page, which waits in place while Discord's sign-in runs in the app's own window,
+// never the system browser (Cancel ends the wait). Once claimed, that Discord author's messages show the member's
 // name and avatar, still with the Discord badge. A member unclaims their own claim; an admin
 // revokes anyone's; a Discord account another member holds is refused as taken. No dialogs.
 
@@ -80,6 +80,30 @@ function preloadFor(opts: Opts = {}) {
       ],
     },
     discordClaims: opts.claims ? { [WORK]: opts.claims } : {},
+    // The group moved from Discord (#1180), so its menu offers the claims page.
+    discordMoves: {
+      [WORK]: {
+        status: {
+          state: "finished",
+          server_name: "Rust club",
+          server_id: "gld_1",
+          channels: { done: 1, total: 1 },
+          messages: { done: 3, total: 3 },
+          files: { done: 0, total: 0 },
+          eta_seconds: null,
+          people: { moved: 0, total: 2 },
+          invite_pinned: true,
+          lock_channels: true,
+        },
+        preview: null,
+        begins: 0,
+        completes: [],
+        mapping: null,
+        reminds: 0,
+        undos: 0,
+        finishes: [],
+      },
+    },
     preferences: { skin: opts.skin ?? "modern" },
   };
 }
@@ -115,6 +139,13 @@ async function claimFrom(page: Page, id: string) {
   await expect(page.getByTestId("discord-claims-page")).toBeVisible();
 }
 
+/** The app-owned sign-in window's opens (#1180), and what the system browser was asked to open. */
+function authWindows(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    (window as unknown as { __tauriMock: { authWindows: { url: string }[] } }).__tauriMock.authWindows.map((w) => w.url),
+  );
+}
+
 function opened(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as { __pollisOpened?: string[] }).__pollisOpened ?? []);
 }
@@ -134,9 +165,10 @@ for (const skin of ["modern", "terminal"] as const) {
 
     await claimFrom(page, "m_a1");
     await page.getByTestId("discord-claim-start").click();
-    // Waits in place while the browser is on Discord's page.
+    // Waits in place while the app's own window shows Discord's page; the browser is never used.
     await expect(page.getByTestId("discord-claim-waiting")).toBeVisible();
-    await expect.poll(() => opened(page)).toContainEqual(expect.stringContaining("/claim/start?n="));
+    await expect.poll(() => authWindows(page)).toContainEqual(expect.stringContaining("/claim/start?n="));
+    expect(await opened(page)).toEqual([]);
     expect(await discordReturns(page, { discordUserId: "1001" })).toBe(1);
     await expect(page.getByTestId("discord-claim-done")).toBeVisible();
     await expect(page.getByTestId("discord-claims-list")).toContainText("Mia (you)");
@@ -146,7 +178,7 @@ for (const skin of ["modern", "terminal"] as const) {
     await openChannel(page);
     // Alice's message is now drawn as Mia, still from Discord.
     await expect(a1.getByTestId("message-author")).toHaveText("Mia");
-    await expect(a1.getByTestId("message-source-badge")).toHaveText(skin === "terminal" ? "[discord]" : "Discord");
+    await expect(a1.getByTestId("message-source-badge")).toHaveText(skin === "terminal" ? "[from discord]" : "from Discord");
     const title = await a1.getByTestId("message-timestamp").getAttribute("title");
     expect(title).toContain("From Discord as Alice");
     if (skin === "modern") {

@@ -363,6 +363,9 @@ export const MessageList: React.FC<MessageListProps> = observer(({
     followOnAppend: false,
     scrollEndThreshold: rowEstimatePx,
   });
+  // For listeners attached once per mount.
+  const virtualizerRef = useRef(virtualizer);
+  virtualizerRef.current = virtualizer;
 
   // Live arrivals (#2125), classified during render so a rising row's first paint already
   // carries its class. The DOM still shows the previous commit here, so "at the bottom" is where
@@ -436,15 +439,34 @@ export const MessageList: React.FC<MessageListProps> = observer(({
     const onInput = () => {
       seekingEndRef.current = false;
     };
-    const inputs = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+    // A scroll gesture (wheel, touch, the scrollbar) also takes the scroll from the virtualizer:
+    // opening at the newest row and every pin leave it re-aiming at its target for as long as rows
+    // keep measuring (up to 5 s), so a row measuring after the reader scrolled up carried them
+    // back to the end. Aiming it at where the reader is ends that. Keys are left alone: message
+    // navigation scrolls through the virtualizer itself.
+    const onGesture = (e: Event) => {
+      onInput();
+      if (e.type === "pointerdown" && e.target !== container) {
+        return;
+      }
+      virtualizerRef.current.scrollToOffset(container.scrollTop);
+    };
+    const inputs = ["keydown"] as const;
+    const gestures = ["wheel", "touchmove", "pointerdown"] as const;
     container.addEventListener("scroll", onScroll, { passive: true });
     for (const type of inputs) {
       container.addEventListener(type, onInput, { passive: true });
+    }
+    for (const type of gestures) {
+      container.addEventListener(type, onGesture, { passive: true });
     }
     return () => {
       container.removeEventListener("scroll", onScroll);
       for (const type of inputs) {
         container.removeEventListener(type, onInput);
+      }
+      for (const type of gestures) {
+        container.removeEventListener(type, onGesture);
       }
     };
   }, [listMounted]);

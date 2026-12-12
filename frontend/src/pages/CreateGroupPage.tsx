@@ -10,7 +10,13 @@ export const CreateGroupPage: React.FC = () => {
 
   return (
     <PageShell title={t("createGroup.pageTitle")} scrollable>
-      <CreateGroup onSuccess={(groupId) => finish({ to: "/groups/$groupId", params: { groupId } })} />
+      <CreateGroup
+        onSuccess={(groupId, next) =>
+          next === "history"
+            ? finish({ to: "/groups/$groupId/history", params: { groupId } })
+            : finish({ to: "/groups/$groupId", params: { groupId } })
+        }
+      />
     </PageShell>
   );
 };

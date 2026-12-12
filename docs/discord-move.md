@@ -1,0 +1,439 @@
+# Moving a group from Discord (#1180)
+
+A community moves **off** Discord into a Pollis group, history included. Pollis runs the relay
+(`pollis-discord-relay/`), which writes into the group but can never read it: it seals every
+Discord message to the group's **ingest public key** and posts it through the DS. It never joins
+the group's MLS tree and holds no private key.
+
+This page is the contract between the core (`pollis-core`), the desktop renderer and the mobile
+app, then the design behind it.
+
+## Commands
+
+Every command is a `pollis-core` function exposed to desktop (Tauri `invoke`) and mobile (the
+native bridge) under the same name. Arguments are camelCase (`{ groupId }`), as every other
+command takes them. Results use the snake_case field names shown here.
+
+### `move_sources()`
+
+```ts
+[{ id: "discord", kind: "live" },
+ { id: "slack", kind: "file" }, { id: "telegram", kind: "file" }, { id: "matrix", kind: "file" }]
+```
+
+`live` sources run through the relay (this page). `file` sources open the existing on-device
+import flow (`import_*` commands), unchanged. `discord` is listed only while the relay answers
+`GET /v1/health` with 200, and only against Pollis's own servers: on a self-hosted DS it is left
+out, and `discord_move_begin` and `discord_claim_begin` fail with `DiscordMoveNotAllowed` (the
+relay writes only through Pollis's DS).
+
+### `discord_move_begin({ groupId })` (admins)
+
+```ts
+{ authorize_url: string }
+```
+
+Creates the group's ingest key ring on this device if it has none, registers it (wrapped) with
+the DS, and asks the relay for Discord's **Add to server** URL, giving the relay the ring's newest
+public key itself (see "Who chooses the key"). Open it in the app's own auth
+surface: an app-owned window on desktop, the system auth session on mobile. Calling it again
+while the move is still `linking` returns a fresh URL; once a server is bound it fails with
+`DiscordMoveInProgress`.
+
+Discord's screen ends at the relay, which always sends the browser to
+
+```
+pollis://discord-move?group=<group id>&result=ok
+pollis://discord-move?group=<group id>&error=<code>
+```
+
+`<code>` is one of `access_denied` (the admin cancelled), `not_allowed` (the Discord account is
+not the server's owner and has neither Administrator nor Manage Server), `server_taken` (that
+server is moving, or moved, into another Pollis group), `expired`, `busy` or `failed`. The
+desktop window catches the navigation to `pollis://discord-move?…`, closes itself and passes the
+query on; mobile receives it through the auth session.
+
+### `discord_move_complete({ groupId, params })` (admins)
+
+`params` is the query as a `{ [key]: string }` map. Returns `discord_move_status`'s shape (below),
+in state `review` on success. An `error` param becomes the matching error:
+`DiscordMoveCancelled`, `DiscordMoveNotAllowed`, `DiscordMoveServerTaken`,
+`DiscordRelayUnreachable` (`busy`) or `DiscordMoveFailed`.
+
+### `discord_move_preview({ groupId })` (admins, state `review`)
+
+```ts
+{ server: { id: string, name: string },
+  retention_warning: string | null,
+  channels: [{ discord_id: string, name: string, slug: string,
+               category: string | null, private: boolean,
+               proposed: { action: "merge", pollis_channel_id: string }
+                       | { action: "create" }
+                       | { action: "skip" } }] }
+```
+
+- Text, announcement, voice-chat and stage-chat channels, in Discord's order.
+- `slug` is `pollis_api::channel_slug::derive_channel_slug(name)`. A Discord channel whose slug
+  matches a Pollis channel of the group proposes `merge` into it; any other proposes `create`.
+- `private` is true when `@everyone` cannot view it on Discord. Private channels propose `skip`.
+- `retention_warning` is set when the group's message retention would delete history the server
+  already holds (it is measured from each message's original Discord time). It is English
+  fallback text; renderers show their own translated line when it is non-null.
+
+### `discord_move_configure({ groupId, mapping })` (admins, state `review`)
+
+`mapping: [{ discord_id: string, action: "merge" | "create" | "skip", pollis_channel_id?: string }]`
+
+Creates the `create` channels (in a category named after the Discord category, when it has one),
+creates the group's Discord invite link, sends the channel map to the relay and starts the copy.
+Returns the status (state `copying`). A channel left out of `mapping` is skipped.
+
+### `discord_move_status({ groupId })` (any member)
+
+```ts
+{ state: "none" | "linking" | "review" | "copying" | "live" | "finished",
+  server_name: string | null,
+  server_id: string | null,
+  channels: { done: number, total: number },
+  messages: { done: number, total: number | null },
+  files:    { done: number, total: number | null },
+  eta_seconds: number | null,
+  people: { moved: number, total: number },
+  invite_pinned: boolean,
+  lock_channels: boolean | null }
+```
+
+- `copying`: backfill is running. `live`: backfill is done and new Discord messages, edits and
+  deletes are still forwarded. `finished`: forwarding stopped, the bot left; everything copied
+  stays.
+- `people.moved`: distinct Discord authors in the copied history that a member has claimed or an
+  admin assigned. `people.total`: distinct Discord authors in the copied history (bots excluded).
+- Any member may read it (the join prompt and Connected accounts need `state` and
+  `server_name`); every action is admin-only.
+
+Whenever the move changes (the relay reports progress, binds a server, finishes; an admin undoes),
+the DS sends the group's room the data packet `{"type":"discord_move_status","group_id":"<id>"}`,
+from no participant (as `bots_changed`). Desktop gets it on the realtime event stream as
+`{ type: "discord_move_status", group_id }`; mobile reads the room packet directly. Either way
+the app re-reads `discord_move_status` (mobile also on every return to the foreground).
+
+### `discord_move_remind({ groupId })` (admins, states `copying` / `live`)
+
+The bot posts a reminder with the invite in each mapped Discord channel ("31 of 48 have moved so
+far"; the admin's device sends the counts, since claims are only readable inside the group). At
+most once an hour; earlier calls fail with `DiscordMoveRemindTooSoon`.
+
+### `discord_move_undo({ groupId })` (admins, any state before `finished`)
+
+Stops the copy, removes every imported message, edit and file of the group from the DS and from
+every member's device, revokes the Discord invite link and makes the bot leave the server. The
+group's channels stay (renderers confirm first). Returns the status (state `none`).
+
+### `discord_move_finish({ groupId, lockChannels })` (admins, states `copying` / `live`)
+
+Stops forwarding. With `lockChannels`, the bot denies Send Messages to `@everyone` on each mapped
+Discord channel and posts a last message pointing to Pollis. Then the bot leaves. Returns the
+status (state `finished`).
+
+### Claiming (extends `discord_claim_*`)
+
+- `discord_claim_begin({ groupId, conversationId?, inviteToken? })` → `{ nonce, url }` as before.
+  `conversationId` may be omitted (the core picks the group's first channel). For someone who is
+  not a member yet, pass the invite token they opened: finishing the claim then joins them.
+- `discord_claim_wait({ nonce })` (desktop) and `discord_claim_complete({ attestation, error })`
+  (mobile) return the claim, now with `groupId` and `joined: boolean` and `admin: boolean`:
+  ```ts
+  { claimId, discordUserId, userId, claimedAt, accepted, groupId, joined, admin }
+  ```
+  - A claim made while the group's server is moving (or moved) proves the person is a member of
+    that Discord server. When they were not a member of the Pollis group, the DS adds them (the
+    existing invite-link redemption, gated on the proof) and they join the MLS tree as a link
+    redeemer does.
+  - Discord owners and holders of Administrator or Manage Server become Pollis admins
+    (`admin: true`), whether they just joined or were already members.
+- `preview_group_invite_link({ token })` now returns
+  `{ group_name, discord: { group_id, server_name } | null }`. A non-null `discord` means the link
+  admits only through **Connect Discord** (`discord_claim_begin` with `inviteToken`);
+  `redeem_group_invite_link` on such a link fails with `DiscordProofRequired`.
+- `discord_claims`, `discord_claim_withdraw`, `discord_claim_cancel`: unchanged.
+
+### `imported_authors({ groupId })` (any member)
+
+```ts
+[{ source: "discord", external_id: string, display_name: string, message_count: number,
+   claimed_by: string | null, assigned_by_admin: boolean, deleted: boolean }]
+```
+
+Distinct authors of the group's imported messages on this device, bots excluded, most messages
+first. `claimed_by` is the Pollis user the messages are attributed to (an accepted claim, else the
+latest admin assignment), `assigned_by_admin` says which. `deleted`: Discord's "Deleted User".
+
+### `assign_imported_author({ groupId, source, externalId, userId })` (admins)
+
+Attributes `externalId`'s messages to member `userId`. It is a record posted into the group (as a
+claim is), so every member sees who assigned what. An accepted claim by the author themself takes
+precedence over an assignment. Pass `userId: null` to clear the assignment.
+
+### Messages
+
+`ChannelMessage.origin` (and `SearchResult.origin`) keeps every field it had and gains two:
+
+```ts
+origin: { source: "discord", author_id, author_name, message_id, sent_at, edited_at?, reply_to?,
+          ..., claimed_user_id: string | null, on_pollis: boolean } | null
+```
+
+- `claimed_user_id`: the member the author's messages are attributed to, or null.
+- `on_pollis`: `claimed_user_id` is a current member of the group. Renderers label every imported
+  message "from Discord", and add "not on Pollis" when `on_pollis` is false.
+- Imported messages have `sender_id` `"discord-import"`; draw the origin's author (or the claimed
+  member) instead.
+- Imported messages sort by their original Discord time (`sent_at` is that time).
+- Backfilled messages are **quiet**: no unread count, no notification, no push. Messages forwarded
+  live count as new.
+
+### Errors
+
+New `UserError` codes: `DiscordMoveInProgress`, `DiscordMoveNotStarted`, `DiscordMoveCancelled`,
+`DiscordMoveNotAllowed`, `DiscordMoveServerTaken`, `DiscordMoveFailed`,
+`DiscordMoveRemindTooSoon`, `DiscordProofRequired`. `DiscordRelayUnreachable`,
+`DiscordClaimCancelled`, `DiscordClaimFailed`, `DiscordClaimTaken`, `GroupAdminOnly` as before.
+
+### Removed
+
+The group-run Discord bridge App (`apps/discord-bridge`) and every `discord_bridge_*` command are
+gone, with the DiscordChatExporter folder import. The renderers drop their callers.
+
+## Design
+
+### The ingest key ring
+
+Modelled on the attachment key ring (`file_keys.rs`), per group, and controlled by its admins:
+
+- Each entry is a hybrid key pair, X25519 and ML-KEM-768 (secret = X25519 secret ‖ ML-KEM
+  seed, as history transfer stores it), an Ed25519 seed that signs later entries, and the
+  `(generation, epoch)` it was added at (144 bytes), under a key id.
+- The DS keeps the entries append-only (`ingest_entry`, migration `000069`), and their wraps
+  append-only too (`ingest_wrap`): AES-256-GCM of one entry under a KEK derived from an epoch's
+  file KEK (`HKDF(file KEK, "pollis-ingest-kek-v1")`), so every device's kept-epoch KEK history
+  opens wraps made at epochs it was a member at. A device tries every wrap it holds the epoch
+  for and ignores one that does not open to the registered halves. An entry is a mismatch only
+  when every wrap is at an epoch the device holds and none opens; when some are at epochs it
+  lacks, it waits ("not yet"). An entry nobody can open spoils only itself: a device adopts
+  every other entry, and old entries stay readable for history.
+- The ring is read a page at a time (256 entries), from the first entry the device neither holds
+  nor knows to be unusable, and only wraps from the oldest epoch it holds a KEK for; a device
+  that holds the ring reads just the newest entry.
+- Only an admin device mints or rotates; the DS refuses anyone else, reading the caller's role
+  in the same transaction as the write. The admin's device
+  mints entry 1 at `discord_move_begin`. Every removal, whoever commits it (a member leaving
+  included), owes a rotation on each admin device that commits or processes it
+  (`ingest_rotation_owed`, recorded before the ring is even read, so a failed read is retried
+  at the next re-wrap). A rotation takes the id after the DS's newest, and folds in every
+  removal owed since the last one.
+- Any member's device adds wraps of the entries it holds at its epoch when the DS has none
+  there that opens, so a later joiner reads the history with no admin online. A wrap never
+  replaces another and registers nothing, so a member adding wraps nobody can open spoils
+  nothing. A device adds only the entries with no good wrap at its epoch yet, at most 64 per
+  request (`WRAP_ENTRIES_PER_POST`), and each member makes at most 64 such requests per group
+  per hour (`WRAP_POSTS_PER_MEMBER_PER_HOUR`). Each entry keeps the wraps of its newest 64
+  epochs (`WRAPS_PER_ENTRY`), so a member adding garbage wraps can push an entry's older
+  honest wraps out of that window; the next epoch's re-wrap adds good ones back.
+- A rotation changes both public halves; the DS registers them with the group's head read from
+  its own log, and writes the entry and the group's newest key in one transaction.
+- The DS allows at most 6 rotations per group per hour (`ROTATIONS_PER_HOUR`), whatever
+  brought them; a removal that finds the budget spent stays owed and goes into the next
+  rotation. The ring so grows with rotations, not removals: at most 6 an hour, 25,920 over 180
+  days, against a cap of 65,536 entries (`MAX_KEY_VERSION`).
+- At scale, for example a 5,000-member server over a 180-day move with 300 removals: at most
+  300 rotations (fewer when removals land within the same hour), so about 300 entries, read
+  once per device in two pages; each new epoch costs one member device 5 re-wrap requests; and
+  a device that holds the ring reads one entry per check.
+
+### Who chooses the key
+
+The relay never takes a key from the DS alone, and never from anyone but an admin.
+
+- At begin the admin's device sends `{ key_id, public_key, signing_public }` with the ticketed
+  request, and the relay pins it with the Discord step that admin's own browser completes.
+- The `(generation, epoch)` inside an entry is the writer's word only: devices trust it no
+  later than the DS's head at registration, so a removal always rotates past it.
+- A device that reads the ring (whenever it reads a moved group, at most every ten minutes when
+  there is nothing new) checks each entry against its registration. An entry whose wraps are
+  all at epochs the device holds, none opening to the registered halves, or one that claims a
+  later epoch than the DS's head then, is a confirmed mismatch; when it is the newest, an admin device rotates past it
+  (at most once an hour per group). A record sealed to the newest key that does not open counts
+  the same.
+- An admin device reports the ring's newest key to the relay: `POST /v1/moves/key` with an
+  admin **key ticket** (`<group>.<user>.<exp>.key.<mac>`, from `/v1/ingest/ticket` with
+  `purpose: "key"`; it opens nothing else), and `sigs: [{ key_id, sig }]`, the new key's public
+  halves signed (`pollis-ingest-rotate-v1`) by its newest entries, newest first, at most 16. The
+  relay moves to it, skipping any entry in between, only when it is newer than the key held, it
+  is the DS's newest registered key with both halves equal to the registration
+  (`/v1/relay/key`), and one signature verifies under one of the 4 entries the relay pinned
+  most recently. The same
+  id with another key is refused (`key_mismatch`), an older one too (`key_behind`). Every answer
+  names the id the relay holds and the entries it pinned, and a refused report is signed again
+  with those. The report stays owed (`ingest_relay_owed`) until the relay answers with that id.
+- The DS stores records only when they are sealed to its newest registered key (the relay sends
+  the key's SHA-256 with every post), so a key planted at the relay alone stores nothing.
+- While no admin device is online after a removal, the relay keeps sealing to the old key, so
+  the removed member could read imports that arrive meanwhile. Those are the server's Discord
+  messages, which its members read on Discord until Finish.
+- What a malicious DS alone could do, all of it limited to imported Discord content: make
+  admin devices rotate (at most hourly, within the DS's own budget); hide a mismatch, so the
+  relay keeps sealing to an entry only some members hold; and keep the relay on an old key by
+  answering an honest rotation with a stale result.
+- Choosing the key would take the DS acting with any current or former member: every member
+  unwraps each entry, signing seed included, so with the DS registering the key and answering
+  the relay, a seed of one of the 4 entries the relay pinned most recently is enough. The relay
+  accepting only those narrows it to members who held one of the latest entries.
+- All of these need a malicious DS, and expose only imported Discord content, which the
+  server's members read on Discord until Finish. Records stay signed by the relay, so none of
+  this forges or changes a record.
+
+### Signed records
+
+The relay signs every record with the claim key (Ed25519), under its own domain
+(`pollis-ingest-record-sig-v1`): the group, record id, channel, kind, target, quiet flag, time,
+key id, the group's Undo counter when the move began (the DS hands it to the relay with the
+writer) and the SHA-256 of the ciphertext (`pollis_api::discord_claim::record_sig_message`).
+The apps check it against the claim keys they pin, dev and prod apart, and drop a record that is
+unsigned, does not verify, or belongs to a run from before an Undo. The Undo counter only
+grows: a device, and the relay at begin, refuses a lower one than it holds (nothing is purged). No new secret: it is the
+relay's existing `DISCORD_CLAIM_KEY` / `DISCORD_CLAIM_KID`, and the DS stores `sig` and
+`sig_kid` beside each record (migration `000069_ingest_record_sig`).
+
+An edit's time is Discord's own edit time (the relay forwards an update without one, such as a
+pin, as no edit at all), so edits are ordered by a signed field: a device ignores an
+edit older than the newest it has shown (`ingest_edit_seen`). A device keeps its own tombstones
+(`ingest_tombstone`), so a delete that arrives before its message, or before a late edit, wins.
+
+A record a device cannot open yet (a key its ring does not hold) is kept (`ingest_pending`) with
+its later edits and deletes, so the cursor moves on and nothing is lost. It is opened again with
+a backoff (30 s, doubling, at most 6 h), or at once when the ring has grown, with one ring read
+per pull. At most 5,000 are kept per group, none longer than 30 days; what is dropped is counted
+in diagnostics.
+
+### Sealing (`pollis-ingest-seal-v1`)
+
+The relay, for each record: an ephemeral X25519 share and an ML-KEM-768 encapsulation to the
+newest public key; `k = HKDF-SHA256(salt = key id, ikm = ss_kem ‖ ss_x, info = domain ‖ group id ‖
+eph ‖ kem ct)`; AES-256-GCM with a random nonce, the AAD binding the domain, group id, record id,
+channel id and kind. Rust and TypeScript share a test vector.
+
+### Records
+
+`ingest_record` on the DS: `id` (the Pollis message id, a ULID derived from the group, the Discord
+channel and the Discord message id, its time the original Discord time), `group_id`,
+`conversation_id`, `seq`, `kind` (`message` / `edit` / `delete`), `target_id`, `key_id`,
+`ciphertext`, `quiet`. Inside the ciphertext: the Discord ids, author, original and edit times,
+text, reply link and attachment references. An edit replaces earlier edits of its target; a delete
+removes the target and its edits and leaves a tombstone. Group retention applies by the id's time.
+
+### Attachments
+
+The relay downloads each file from Discord's CDN while its link is valid, seals it exactly as a
+shared object (#2109: key and nonce from `HKDF(salt "pollis-shared-file-v2", SHA-256(plaintext))`,
+object id `v2-` ‖ SHA-256(ciphertext), 4 MiB chunked AES-256-GCM), and uploads it through the
+DS's claim / presign / register path as the group's ingest writer. A file stored already is never
+uploaded again. Each record holds a reference, so the object goes with its last reference.
+
+### Relay ↔ DS
+
+- An admin asks the DS for a **move ticket** (HMAC-SHA256 under a key the DS and the relay share,
+  over the group id, the admin's user id and an expiry); the relay checks it before any admin
+  action.
+- At begin the relay registers a fresh **writer secret** with the DS for the group (with the
+  ticket). Every relay write (records, attachments, progress, finish) carries it as a bearer.
+- Undo deletes the group's ingest records, references and writer on the DS and bumps the group's
+  ingest reset counter, which every member's device follows by deleting its imported messages.
+  The admin's device asks the relay to stop first (three tries). Whenever the DS answers the
+  relay 401 (its writer is gone), the relay stops for good: the alarm is cleared, the bot leaves
+  and the server is unbound. A step under way when Undo lands writes nothing back.
+- A move copying or live for 180 days without Finish stops by itself the same way.
+
+### What the relay stores
+
+Per move (a `Move` Durable Object keyed by group id): the group ↔ server binding, the channel map,
+backfill cursors, the newest ingest public key, its id and signing key, job state and counters, the writer
+secret, and the invite URL. The `Guild` object holds the reverse binding. No message content, no
+attachment, no member list, no client address, nothing logged. Everything is deleted 7 days after
+Finish or at once on Undo.
+
+### Joining after Finish
+
+Once a move is finished the bot has left the server, so no claim can prove membership any more:
+the Discord invite stops admitting anyone. Newcomers ask to join (the existing join request), and an
+admin assigns their old messages by hand. Claims still attribute history for members.
+
+## Relay API (`pollis-discord-relay/`)
+
+Every call is a `POST` with `{ group_id, ticket, … }`; the ticket comes from `POST /v1/ingest/ticket`
+on the DS (admins only).
+
+| Path | Body | Answer |
+|---|---|---|
+| `/v1/moves/begin` | `key: { key_id, public_key, signing_public }` | `{ authorize_url }` (registers a fresh writer with the DS) |
+| `/v1/moves/preview` | — | `{ guild, channels }`: Discord's `GET /guilds/{id}` and `/channels`, trimmed |
+| `/v1/moves/configure` | `channels: [{ discord_id, pollis_channel_id }]`, `invite_url`, `group_name` | `{ ok, channels }`; pins the invite, starts the copy |
+| `/v1/moves/remind` | `moved?`, `total?` | `{ posted }`, or 429 `remind_too_soon` |
+| `/v1/moves/undo` | — | `{ ok }`: the bot leaves, the relay forgets the move |
+| `/v1/moves/finish` | `lock_channels` | `{ ok }`: locks, records it on the DS, the bot leaves |
+| `/v1/moves/key` | admin key ticket, `key_id`, `public_key`, `signing_public`, `sigs: [{ key_id, sig }]` (at most 16) | `{ ok, key_id, pinned }`; 403 `bad_signature`; 409 `key_behind`, `key_mismatch`, `key_unregistered`; every answer has the `key_id` the relay holds and the 4 most recently `pinned` entry ids, which may sign |
+
+`GET /oauth/callback` with `state=move.<group>.<nonce>` ends Discord's Add to server and redirects to
+`pollis://discord-move?…`. Claims (`/claim/start?n=…&ret=…&g=<server id>`) are as in
+`pollis-discord-relay/README.md`.
+
+The DS endpoints the relay writes through (`Audience::Relay` in `pollis-api/src/lib.rs`, writer
+secret as `Authorization: Bearer pmw_…`): `/v1/relay/writer` (ticket, no bearer), `/v1/relay/bind`,
+`/v1/relay/key`, `/v1/relay/records`, `/v1/relay/progress`, `/v1/relay/attachments/claim`,
+`/v1/relay/attachments/register`, `/v1/relay/finish`. The clients' ones: `/v1/ingest/keystate`,
+`/v1/read/ingest-keystate`, `/v1/ingest/ticket`, `/v1/read/discord-move`, `/v1/ingest/undo`,
+`/v1/ingest/invite`, `/v1/read/ingest`, `/v1/ingest/claim-role`.
+
+## Testing on a device (dev only)
+
+The dev relay (`wrangler.dev.jsonc` sets `TEST_SIGNIN=1`; prod never does,
+`worker-tests/testsignin.test.ts`) stands in for Discord for **test servers** (ids of 17 digits
+starting with 1, older than Discord itself), signing only with the dev claim key:
+
+- **Add to server.** `discord_move_begin` on dev returns a page with the button **"Add Test Server"**
+  (and "Use Discord instead"). Tapping it binds a fresh test server named **Test Server** (#general,
+  #announcements, a private #staff, a voice channel, a "Text Channels" category) and returns to
+  `pollis://discord-move?group=<id>&result=ok`. Review, configure, the copy (3 messages in each
+  text channel, one each from Alice, Bob and Carol, the first in #general with a file), progress, Remind, Undo and Finish then run for real against
+  the dev DS, over a fake Discord API.
+- **Claim sign-in.** For a test server, `/claim/start` shows **"Sign in as Alice"**, **"Sign in as Bob
+  (admin)"** and **"Sign in as Carol"**. Tapping one signs a real attestation for the device's own
+  nonce with the dev claim key and returns to `pollis://discord-claim?attestation=…`. Bob holds
+  Manage Server, so his claim makes him a Pollis admin.
+
+### The test peer: a group that has already moved
+
+`pollis-tui/examples/discord_move_peer.rs` moves a group from a test server through the dev relay
+and the dev DS, with the real commands (both deployed; the DS needs `POLLIS_DS_DISCORD_MOVE_KEY`
+and `POLLIS_DS_DISCORD_CLAIMS=dev`):
+
+```bash
+POLLIS_DATA_DIR=$(mktemp -d) POLLIS_DELIVERY_URL=https://api-dev.pollis.com \
+POLLIS_GROUP_NAME="Moved" POLLIS_DEV_ACCESS_KEY=… \
+cargo run -p pollis-tui --example discord_move_peer -- <peer-email> <device-email>
+```
+
+It creates the group with #general, moves a fresh test server's #general into it until the move is
+`live` (the relay copies, seals and signs `Alice in #general, message 1`, `Bob in #general, message
+2`, `Carol in #general, message 3`), makes the Discord invite and invites the device account by
+email once it exists. It prints, in order: `PEER_ID=`, `PEER_HANDLE=`, `SERVER_NAME=Test Server`,
+`INVITE_TOKEN=`, `ALICE_ID=`, `BOB_ID=`, `CAROL_ID=` (the test users' Discord ids), `ALICE_TEXT=`,
+`BOB_TEXT=`, `TEST_SIGNIN_ALICE=`, `TEST_SIGNIN_BOB=`, `TEST_SIGNIN_CAROL=` (the sign-in page's button
+texts), then `PEER_READY`, and exits.
+
+## Deploying
+
+Order: the DS first (migrations `000068_discord_move` and `000069_ingest_record_sig`, the move
+key), then the relay (its begin
+registers a writer with the DS), then the apps. A DS from this change with an older relay is
+harmless; an older DS with this relay fails every move. Secrets: `docs/deployments.md` → "Secrets:
+where each one lives" → "The Discord move keys".

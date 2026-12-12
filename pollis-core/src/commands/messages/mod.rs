@@ -146,7 +146,7 @@ pub use send::{
     send_message_with_id, send_message_with_origin, send_message_with_preview,
 };
 pub use origin::{
-    edit_forwarded_message, file_line, find_forwarded_message, forwarded_edit_content, forwarded_message_id, KeptFile,
+    DisplayOrigin, edit_forwarded_message, file_line, find_forwarded_message, forwarded_edit_content, forwarded_message_id, KeptFile,
     MessageOrigin,
     OriginError, OriginReaction,
 };
@@ -203,6 +203,16 @@ pub use ingest::{
 pub(crate) use ingest::{cached_channel_group, forget_channel_group, remember_channel_group};
 // History transfer (#1735) runs the same convergence and receipt gate after an import.
 pub(crate) use read_state::converge_read_cursors;
+
+/// Test-only: every conversation's unread count, as `(conversation, count)`.
+#[cfg(test)]
+pub(crate) fn test_unread_counts(conn: &rusqlite::Connection, user_id: &str) -> Vec<(String, i64)> {
+    read_state::unread_counts(conn, user_id)
+        .unwrap()
+        .into_iter()
+        .map(|c| (c.conversation_id, c.count))
+        .collect()
+}
 // The account-key sealed blob, shared with verification sync (#2482).
 pub(crate) use read_state::{account_seed, open_account_blob, seal_account_blob};
 pub(crate) use receipts::record_transferred_receipt;

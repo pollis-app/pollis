@@ -12,6 +12,8 @@ pub mod tray;
 #[cfg(feature = "native-shell")]
 pub mod single_instance;
 #[cfg(feature = "native-shell")]
+pub mod auth_window;
+#[cfg(feature = "native-shell")]
 pub mod join_links;
 #[cfg(all(feature = "native-shell", target_os = "windows"))]
 mod webview_form_data;
@@ -625,13 +627,17 @@ pub fn run() {
             commands::bots::list_group_apps,
             commands::bots::list_group_commands,
             commands::bots::send_command_request,
-            commands::discord_bridge::discord_bridge_available,
-            commands::discord_bridge::discord_bridge_status,
-            commands::discord_bridge::discord_bridge_begin,
-            commands::discord_bridge::discord_bridge_preview,
-            commands::discord_bridge::discord_bridge_apply,
-            commands::discord_bridge::discord_bridge_unlink,
-            commands::discord_bridge::discord_bridge_reset,
+            commands::discord_move::move_sources,
+            commands::discord_move::discord_move_begin,
+            commands::discord_move::discord_move_complete,
+            commands::discord_move::discord_move_preview,
+            commands::discord_move::discord_move_configure,
+            commands::discord_move::discord_move_status,
+            commands::discord_move::discord_move_remind,
+            commands::discord_move::discord_move_undo,
+            commands::discord_move::discord_move_finish,
+            commands::discord_move::imported_authors,
+            commands::discord_move::assign_imported_author,
             commands::discord_claim::discord_claim_begin,
             commands::discord_claim::discord_claim_wait,
             commands::discord_claim::discord_claim_cancel,
@@ -800,6 +806,8 @@ pub fn run() {
             commands::server::parse_join_link,
             commands::server::join_server,
             commands::server::take_join_link,
+            auth_window::auth_window_open,
+            auth_window::auth_window_close,
             commands::install_kind::detect_managed_install,
             commands::install_kind::detect_read_only_location,
             commands::voice::subscribe_voice_events,

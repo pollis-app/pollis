@@ -44,9 +44,9 @@ export function validateDiscordClaimsSearch(search: Record<string, unknown>): Di
 }
 
 /**
- * Claim your Discord messages (#2465). Signing in with Discord happens in the browser; this page
- * waits for it in place (with Cancel), then lists the group's claims: a member unclaims their
- * own, an admin revokes any. Every confirmation is in place, never a dialog.
+ * Claim your Discord messages (#2465, #1180). Signing in with Discord happens in the app's own
+ * window; this page waits for it in place (with Cancel), then lists the group's claims: a member
+ * unclaims their own, an admin revokes any. Every confirmation is in place, never a dialog.
  */
 export const DiscordClaimsPage: React.FC = observer(() => {
   const { t } = useTranslation("chat");
@@ -56,7 +56,7 @@ export const DiscordClaimsPage: React.FC = observer(() => {
   const { data: members = [] } = useGroupMembers(groupId);
   const aliases = useGroupAliases(groupId);
   const claims = useDiscordClaims(groupId);
-  const claim = useClaimDiscordMessages(groupId);
+  const claim = useClaimDiscordMessages(groupId, t("import:move.discord.windowTitle"));
   const withdraw = useWithdrawDiscordClaim(groupId);
   const nonceRef = useRef<string | null>(null);
   const [confirming, setConfirming] = useState<DiscordClaim | null>(null);
@@ -112,14 +112,14 @@ export const DiscordClaimsPage: React.FC = observer(() => {
           <LoadingSpinner />
           <h2 className="text-title text-fg">{t("discordClaim.waitingTitle")}</h2>
         </div>
-        <p className="text-body leading-relaxed text-muted">{t("discordClaim.waiting")}</p>
+        <p className="text-body leading-relaxed text-muted">{t("import:move.claim.waiting")}</p>
         <FormActions cancel={{ onClick: cancel, testId: "discord-claim-cancel" }} />
       </div>
     );
   } else {
     claimBody = (
       <div className="flex flex-col gap-5">
-        <FormLead title={t("discordClaim.leadTitle")}>{t("discordClaim.lead")}</FormLead>
+        <FormLead title={t("discordClaim.leadTitle")}>{t("import:move.claim.lead")}</FormLead>
         {heldByOther && (
           <p data-testid="discord-claim-held" className="text-secondary text-dim">
             {t("discordClaim.heldByOther", { name: nameOf(heldByOther.userId) })}
@@ -127,7 +127,7 @@ export const DiscordClaimsPage: React.FC = observer(() => {
         )}
         {claim.isSuccess && (
           <p data-testid="discord-claim-done" role="status" className="text-secondary text-accent">
-            {t("discordClaim.claimed")}
+            {t("import:move.claim.claimed")}
           </p>
         )}
         {claim.isError && (

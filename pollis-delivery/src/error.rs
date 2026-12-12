@@ -195,6 +195,9 @@ pub enum Refusal {
     /// grant. The code is `forbidden` (no person ever sees it); the body's `reason` is
     /// [`pollis_api::bot_apps::OUTSIDE_APP_GRANT`] and `error` says why, for the bot's log.
     OutsideAppGrant(&'static str),
+    /// 409 for the Discord relay (#1180): a move's state refuses the write; the code says
+    /// which (`stale_key`, `server_taken`, `in_progress`, `not_writing`, …).
+    MoveConflict(&'static str),
 }
 
 impl Refusal {
@@ -227,6 +230,7 @@ impl Refusal {
             Refusal::NoKeyPackage => "no_key_package",
             Refusal::TooManyClaims => "too_many_claims",
             Refusal::AttachmentRemoved => "attachment_removed",
+            Refusal::MoveConflict(code) => code,
         }
     }
 
@@ -257,7 +261,8 @@ impl Refusal {
             | Refusal::EmailTaken
             | Refusal::EmojiQuota { .. }
             | Refusal::EmojiShortcodeTaken
-            | Refusal::HistoryWindowFull => StatusCode::CONFLICT,
+            | Refusal::HistoryWindowFull
+            | Refusal::MoveConflict(_) => StatusCode::CONFLICT,
             Refusal::AttachmentRemoved => StatusCode::GONE,
         }
     }
@@ -293,6 +298,7 @@ impl Refusal {
             Refusal::TooManyClaims => "too_many_claims",
             Refusal::AttachmentRemoved => pollis_api::messages::ATTACHMENT_REMOVED,
             Refusal::OutsideAppGrant(why) => why,
+            Refusal::MoveConflict(code) => code,
         };
         fixed.to_string()
     }

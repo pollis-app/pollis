@@ -308,48 +308,77 @@ interface MockGroupAlias {
   avatar_url: string | null;
 }
 
-/** #1180: this device's Discord link for one group, as `discord_bridge_status` returns it. */
-interface MockDiscordSession {
-  state: 'waiting_for_bot' | 'ready_to_authorize' | 'configured';
-  channelId: string;
-  commandMessageId: string;
-  linkId: string | null;
-  authorizeUrl: string | null;
-  guildName: string | null;
-  startedAt: string;
+/** #1180: one group's Discord move, as the mock core and relay hold it (`e2e/discord-move*.spec.ts`). */
+interface MockDiscordMove {
+  status: {
+    state: 'none' | 'linking' | 'review' | 'copying' | 'live' | 'finished';
+    server_name: string | null;
+    server_id: string | null;
+    channels: { done: number; total: number };
+    messages: { done: number; total: number | null };
+    files: { done: number; total: number | null };
+    eta_seconds: number | null;
+    people: { moved: number; total: number };
+    invite_pinned: boolean;
+    lock_channels: boolean | null;
+  };
+  /** The relay's view of the server once the bot is on it; `discord_move_preview` returns it. */
+  preview: {
+    server: { id: string; name: string };
+    retention_warning: string | null;
+    channels: {
+      discord_id: string;
+      name: string;
+      slug: string;
+      category: string | null;
+      private: boolean;
+      proposed: { action: 'merge'; pollis_channel_id: string } | { action: 'create' } | { action: 'skip' };
+    }[];
+  } | null;
+  /** What the pages asked for. */
+  begins: number;
+  completes: Record<string, string>[];
+  mapping: { discord_id: string; action: string; pollis_channel_id?: string }[] | null;
+  reminds: number;
+  undos: number;
+  finishes: boolean[];
+  /** A spec sets it to see Remind refused as too soon. */
+  remindTooSoon?: boolean;
 }
 
-/**
- * #1180: one group's Discord bridge: its bridge bot (null = none installed), this device's link,
- * the relay's view of the linked server, and what the page asked for (`e2e/discord-setup.spec.ts`).
- * `__discordBotAnswers(groupId)` plays the bot's answer to the setup command.
- */
-interface MockDiscordBridge {
-  bot: { userId: string; username: string; channels: { id: string; name: string }[] } | null;
-  session: MockDiscordSession | null;
-  relay: {
-    /** `expired` is the mock's own: the core then refuses with `discord_link_expired`. */
-    status: 'pending' | 'linked' | 'configured' | 'expired';
-    guild: { id: string; name: string } | null;
-    channels: {
-      discordChannelId: string;
-      name: string;
-      category: string | null;
-      privateOnDiscord: boolean;
-      pollisChannelId: string | null;
-      selected: boolean;
-    }[];
-    backfill: unknown;
-  };
-  begins: string[];
-  applies: unknown[];
-  unlinks: number;
-  resets: number;
+/** #1180: someone whose messages a move brought in, as `imported_authors` returns them. */
+interface MockImportedAuthor {
+  source: string;
+  external_id: string;
+  display_name: string;
+  message_count: number;
+  claimed_by: string | null;
+  assigned_by_admin: boolean;
+  deleted: boolean;
+}
+
+/** #1180: a moved group's Discord invite, by token: it admits through Connect Discord only. */
+interface MockDiscordInvite {
+  group_id: string;
+  group_name: string;
+  server_name: string;
+  channels: { id: string; group_id: string; name: string }[];
 }
 
 interface MockStore {
-  /** #1180: each group's Discord bridge, by group id. */
-  discordBridge: Record<string, MockDiscordBridge>;
+  /** #1180: each group's Discord move, by group id. */
+  discordMoves: Record<string, MockDiscordMove>;
+  /** #1180: each moved group's imported authors. */
+  importedAuthors: Record<string, MockImportedAuthor[]>;
+  /** #1180: `assign_imported_author` calls, in order. */
+  assignments: { groupId: string; source: string; externalId: string; userId: string | null }[];
+  /** #1180: the app-owned sign-in window's opens, in order; `authWindowOpen` while it is up. */
+  authWindows: { url: string; title: string }[];
+  authWindowOpen: boolean;
+  /** #1180: Discord-gated invites, by token. */
+  discordInvites: Record<string, MockDiscordInvite>;
+  /** #1180: whether the relay is offered (`move_sources` lists Discord). */
+  discordRelay: boolean;
   /** #2465: each group's claim records, unrevoked, in the order posted. */
   discordClaims: Record<string, MockDiscordClaim[]>;
   /** #1182: every bot, with its hosts; its member row lives in `groupMembers`. */
@@ -526,7 +555,9 @@ const PRIMARY_HOOKS = [
   '__tauriSetLatency',
   '__tauriInvokeLog',
   '__emitRealtimeEvent',
-  '__discordBotAnswers',
+  '__discordMoveReturns',
+  '__discordMoveProgress',
+  '__discordClaimReturns',
   '__historyTransferStep',
 ] as const;
 const primaryInvoke = (window as any).__tauriMockInvoke as
@@ -554,7 +585,13 @@ function readPreferences(raw: unknown): Record<string, unknown> {
 }
 
 const store: MockStore = {
-  discordBridge: (preload.discordBridge as Record<string, MockDiscordBridge> | undefined) ?? {},
+  discordMoves: (preload.discordMoves as Record<string, MockDiscordMove> | undefined) ?? {},
+  importedAuthors: (preload.importedAuthors as Record<string, MockImportedAuthor[]> | undefined) ?? {},
+  assignments: [],
+  authWindows: [],
+  authWindowOpen: false,
+  discordInvites: (preload.discordInvites as Record<string, MockDiscordInvite> | undefined) ?? {},
+  discordRelay: preload.discordRelay !== false,
   discordClaims: (preload.discordClaims as Record<string, MockDiscordClaim[]> | undefined) ?? {},
   bots: (preload.bots as MockBot[] | undefined) ?? [],
   botApps: (preload.botApps as Record<string, MockBotApp> | undefined) ?? {},
@@ -851,6 +888,8 @@ const discordClaimWaits = new Map<
   { groupId: string; resolve: (v: unknown) => void; reject: (e: unknown) => void }
 >();
 const discordClaimStarted = new Map<string, string>();
+/** #1180: claims started from a Discord-gated invite: finishing one joins the group. */
+const discordClaimInvites = new Map<string, string>();
 
 /** #2465: the core's `evaluate`: the earliest claim per Discord account is the accepted one. */
 function discordClaimsView(groupId: string) {
@@ -865,25 +904,63 @@ function discordClaimsView(groupId: string) {
   });
 }
 
-/** #1180: a group's Discord bridge, created empty (no bridge bot) on first use. */
-function discordBridgeMock(groupId: string): MockDiscordBridge {
-  return (store.discordBridge[groupId] ??= {
-    bot: null,
-    session: null,
-    relay: { status: 'pending', guild: null, channels: [], backfill: null },
-    begins: [],
-    applies: [],
-    unlinks: 0,
-    resets: 0,
+/** #1180: a group's Discord move, created unstarted on first use. */
+function discordMoveMock(groupId: string): MockDiscordMove {
+  return (store.discordMoves[groupId] ??= {
+    status: emptyMoveStatus(),
+    preview: null,
+    begins: 0,
+    completes: [],
+    mapping: null,
+    reminds: 0,
+    undos: 0,
+    finishes: [],
   });
 }
 
-/** #1180: the core's refusal when this device has no link for the group. */
-function requireDiscordSessionMock(bridge: MockDiscordBridge): MockDiscordSession {
-  if (!bridge.session) {
-    throw 'core_error:discord_link_not_found: no Discord link from this device';
+function emptyMoveStatus(): MockDiscordMove['status'] {
+  return {
+    state: 'none',
+    server_name: null,
+    server_id: null,
+    channels: { done: 0, total: 0 },
+    messages: { done: 0, total: null },
+    files: { done: 0, total: null },
+    eta_seconds: null,
+    people: { moved: 0, total: 0 },
+    invite_pinned: false,
+    lock_channels: null,
+  };
+}
+
+/** #1180: the status changed; the DS wakes the group's room with `discord_move_status`. */
+function emitMoveStatus(groupId: string): void {
+  queueMicrotask(() => (window as any).__emitRealtimeEvent?.({ type: 'discord_move_status', group_id: groupId }));
+}
+
+/** #1180: the move's admin-only actions refuse a member as the core does. */
+function requireMoveAdminMock(groupId: string): void {
+  if (roleInGroup(groupId) !== 'admin') {
+    throw 'core_error:group_admin_only: only group admins can move a group';
   }
-  return bridge.session;
+}
+
+/** #1180: messages the move brought in for one author now show as `userId`'s (null: unclaimed). */
+function attributeImportedMock(groupId: string, externalId: string, userId: string | null): void {
+  for (const ch of store.channels[groupId] ?? []) {
+    for (const m of store.messages[ch.id] ?? []) {
+      const o = m.origin as Record<string, unknown> | null | undefined;
+      if (o && o.author_id === externalId) {
+        m.origin = { ...o, claimed_user_id: userId, on_pollis: userId !== null };
+      }
+    }
+  }
+  const authors = store.importedAuthors[groupId] ?? [];
+  const moved = authors.filter((a) => a.claimed_by).length;
+  const move = store.discordMoves[groupId];
+  if (move) {
+    move.status.people = { ...move.status.people, moved };
+  }
 }
 
 /** Bots are managed by the group's admins only. */
@@ -2292,10 +2369,191 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       return null;
     }
 
-    // Discord forwarding (#1180): whether the relay is live. A spec sets
-    // `window.__discordRelayAvailable = false` (init script) to see the entry hidden.
-    case 'discord_bridge_available':
-      return (window as unknown as { __discordRelayAvailable?: boolean }).__discordRelayAvailable ?? true;
+    // Moving a group (#1180): the sources Bring in history lists.
+    case 'move_sources':
+      return [
+        ...(store.discordRelay ? [{ id: 'discord', kind: 'live' }] : []),
+        { id: 'slack', kind: 'file' },
+        { id: 'telegram', kind: 'file' },
+        { id: 'matrix', kind: 'file' },
+      ];
+
+    // The app-owned sign-in window (#1180): recorded; a spec plays what comes back.
+    case 'auth_window_open': {
+      const { url, title } = args as { url: string; title: string };
+      if (!/^https:\/\//.test(url)) {
+        throw 'auth_window_bad_url';
+      }
+      store.authWindows.push({ url, title });
+      store.authWindowOpen = true;
+      return null;
+    }
+    case 'auth_window_close': {
+      if (store.authWindowOpen) {
+        store.authWindowOpen = false;
+        queueMicrotask(() => (window as any).__tauriEmit?.('auth-window:closed'));
+      }
+      return null;
+    }
+
+    case 'discord_move_status': {
+      const { groupId } = args as { groupId: string };
+      if (roleInGroup(groupId) === null) {
+        throw 'core_error:not_group_member: you are not a member of this group';
+      }
+      return { ...discordMoveMock(groupId).status };
+    }
+    case 'discord_move_begin': {
+      const { groupId } = args as { groupId: string };
+      requireMoveAdminMock(groupId);
+      const move = discordMoveMock(groupId);
+      if (move.status.state !== 'none' && move.status.state !== 'linking') {
+        throw 'core_error:discord_move_in_progress: this group is already moving';
+      }
+      move.begins += 1;
+      move.status = { ...emptyMoveStatus(), state: 'linking' };
+      emitMoveStatus(groupId);
+      return { authorize_url: `https://discord.com/oauth2/authorize?client_id=mock&state=mv_${groupId}_${move.begins}` };
+    }
+    case 'discord_move_complete': {
+      const { groupId, params } = args as { groupId: string; params: Record<string, string> };
+      requireMoveAdminMock(groupId);
+      const move = discordMoveMock(groupId);
+      move.completes.push({ ...params });
+      if (move.status.state !== 'linking') {
+        throw 'core_error:discord_move_not_started: no move is waiting on Discord';
+      }
+      const refusal: Record<string, string> = {
+        access_denied: 'discord_move_cancelled',
+        not_allowed: 'discord_move_not_allowed',
+        server_taken: 'discord_move_server_taken',
+        busy: 'discord_relay_unreachable',
+      };
+      if (params.error) {
+        const code = refusal[params.error] ?? 'discord_move_failed';
+        throw `core_error:${code}: ${params.error}`;
+      }
+      if (!move.preview) {
+        throw 'core_error:discord_move_failed: the relay has no server for this move';
+      }
+      move.status = {
+        ...move.status,
+        state: 'review',
+        server_name: move.preview.server.name,
+        server_id: move.preview.server.id,
+      };
+      emitMoveStatus(groupId);
+      return { ...move.status };
+    }
+    case 'discord_move_preview': {
+      const { groupId } = args as { groupId: string };
+      requireMoveAdminMock(groupId);
+      const move = discordMoveMock(groupId);
+      if (move.status.state !== 'review' || !move.preview) {
+        throw 'core_error:discord_move_not_started: the server is not linked yet';
+      }
+      return JSON.parse(JSON.stringify(move.preview));
+    }
+    case 'discord_move_configure': {
+      const { groupId, mapping } = args as {
+        groupId: string;
+        mapping: { discord_id: string; action: string; pollis_channel_id?: string }[];
+      };
+      requireMoveAdminMock(groupId);
+      const move = discordMoveMock(groupId);
+      if (move.status.state !== 'review' || !move.preview) {
+        throw 'core_error:discord_move_not_started: the server is not linked yet';
+      }
+      move.mapping = JSON.parse(JSON.stringify(mapping));
+      const channels = (store.channels[groupId] ??= []);
+      let total = 0;
+      for (const entry of mapping) {
+        if (entry.action === 'skip') {
+          continue;
+        }
+        total += 1;
+        if (entry.action === 'create') {
+          const source = move.preview.channels.find((c) => c.discord_id === entry.discord_id);
+          channels.push({ id: `c_moved_${entry.discord_id}`, group_id: groupId, name: source?.slug ?? entry.discord_id });
+        }
+      }
+      move.status = {
+        ...move.status,
+        state: 'copying',
+        channels: { done: 0, total },
+        messages: { done: 0, total: null },
+        files: { done: 0, total: null },
+        people: { moved: 0, total: (store.importedAuthors[groupId] ?? []).length },
+      };
+      emitMoveStatus(groupId);
+      return { ...move.status };
+    }
+    case 'discord_move_remind': {
+      const { groupId } = args as { groupId: string };
+      requireMoveAdminMock(groupId);
+      const move = discordMoveMock(groupId);
+      if (move.remindTooSoon) {
+        throw 'core_error:discord_move_remind_too_soon: a reminder went out less than an hour ago';
+      }
+      move.reminds += 1;
+      return null;
+    }
+    case 'discord_move_undo': {
+      const { groupId } = args as { groupId: string };
+      requireMoveAdminMock(groupId);
+      const move = discordMoveMock(groupId);
+      if (move.status.state === 'finished') {
+        throw 'core_error:discord_move_failed: a finished move cannot be undone';
+      }
+      move.undos += 1;
+      move.status = emptyMoveStatus();
+      move.mapping = null;
+      for (const ch of store.channels[groupId] ?? []) {
+        if (store.messages[ch.id]) {
+          store.messages[ch.id] = store.messages[ch.id].filter((m) => m.sender_id !== 'discord-import');
+        }
+      }
+      store.importedAuthors[groupId] = [];
+      emitMoveStatus(groupId);
+      return { ...move.status };
+    }
+    case 'discord_move_finish': {
+      const { groupId, lockChannels } = args as { groupId: string; lockChannels: boolean };
+      requireMoveAdminMock(groupId);
+      const move = discordMoveMock(groupId);
+      if (move.status.state !== 'copying' && move.status.state !== 'live') {
+        throw 'core_error:discord_move_not_started: nothing is moving';
+      }
+      move.finishes.push(lockChannels);
+      move.status = { ...move.status, state: 'finished', lock_channels: lockChannels, eta_seconds: null };
+      emitMoveStatus(groupId);
+      return { ...move.status };
+    }
+    case 'imported_authors': {
+      const { groupId } = args as { groupId: string };
+      return [...(store.importedAuthors[groupId] ?? [])]
+        .sort((a, b) => b.message_count - a.message_count)
+        .map((a) => ({ ...a }));
+    }
+    case 'assign_imported_author': {
+      const { groupId, source, externalId, userId } = args as {
+        groupId: string;
+        source: string;
+        externalId: string;
+        userId: string | null;
+      };
+      requireMoveAdminMock(groupId);
+      const author = (store.importedAuthors[groupId] ?? []).find((a) => a.source === source && a.external_id === externalId);
+      if (!author) {
+        throw 'core_error:discord_claim_failed: no such author';
+      }
+      store.assignments.push({ groupId, source, externalId, userId });
+      author.claimed_by = userId;
+      author.assigned_by_admin = userId !== null;
+      attributeImportedMock(groupId, externalId, userId);
+      emitMoveStatus(groupId);
+      return null;
+    }
 
     // #2465: claiming forwarded Discord messages.
     case 'discord_claims': {
@@ -2303,9 +2561,18 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       return discordClaimsView(groupId);
     }
     case 'discord_claim_begin': {
-      const { groupId } = args as { groupId: string; conversationId: string };
+      const { groupId, inviteToken } = args as { groupId: string; conversationId?: string; inviteToken?: string };
+      if (inviteToken && !store.discordInvites[inviteToken]) {
+        throw 'core_error:discord_claim_failed: this invite link is not valid';
+      }
+      if (!inviteToken && roleInGroup(groupId) === null) {
+        throw 'core_error:not_group_member: you are not a member of this group';
+      }
       const nonce = `n_${discordClaimStarted.size + 1}_${Date.now()}`;
       discordClaimStarted.set(nonce, groupId);
+      if (inviteToken) {
+        discordClaimInvites.set(nonce, inviteToken);
+      }
       return { nonce, url: `https://discord-relay-dev.pollis.com/claim/start?n=${nonce}&ret=49152` };
     }
     case 'discord_claim_wait': {
@@ -2340,99 +2607,6 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         }
       }
       store.discordClaims[groupId] = list.filter((c) => c.claimId !== claimId);
-      return null;
-    }
-
-    // Discord forwarding (#1180): the setup page's commands, with the core's coded refusals.
-    case 'discord_bridge_status':
-    case 'discord_bridge_begin':
-    case 'discord_bridge_preview':
-    case 'discord_bridge_apply':
-    case 'discord_bridge_unlink':
-    case 'discord_bridge_reset': {
-      const { groupId } = args as { groupId: string };
-      try {
-        requireAdminMock(groupId);
-      } catch {
-        throw 'core_error:group_admin_only: only group admins can set up Discord forwarding';
-      }
-      const bridge = discordBridgeMock(groupId);
-      if (command === 'discord_bridge_status') {
-        return { bot: bridge.bot ? { ...bridge.bot } : null, session: bridge.session ? { ...bridge.session } : null };
-      }
-      if (command === 'discord_bridge_reset') {
-        bridge.resets += 1;
-        bridge.session = null;
-        return null;
-      }
-      if (!bridge.bot) {
-        throw 'core_error:discord_bridge_no_bot: this group has no Discord bridge bot';
-      }
-      if (command === 'discord_bridge_begin') {
-        const { channelId } = args as { channelId: string };
-        bridge.begins.push(channelId);
-        bridge.session = {
-          state: 'waiting_for_bot',
-          channelId,
-          commandMessageId: `m_discord_cmd_${bridge.begins.length}`,
-          linkId: null,
-          authorizeUrl: null,
-          guildName: null,
-          startedAt: nowIso(),
-        };
-        return { ...bridge.session };
-      }
-      const session = requireDiscordSessionMock(bridge);
-      // A spec sets `expired`: the relay forgot the pending link (its 15 minutes passed).
-      if (bridge.relay.status === 'expired') {
-        throw 'core_error:discord_link_expired: the Discord link expired';
-      }
-      if (command === 'discord_bridge_preview') {
-        if (session.state === 'waiting_for_bot') {
-          return { status: 'pending', guild: null, channels: [], backfill: null };
-        }
-        return JSON.parse(JSON.stringify(bridge.relay));
-      }
-      if (command === 'discord_bridge_apply') {
-        const { input } = args as { input: { channels: string[]; backfill: unknown } };
-        if (bridge.relay.status === 'pending') {
-          throw 'core_error:discord_link_not_found: the Discord server is not linked yet';
-        }
-        bridge.applies.push(JSON.parse(JSON.stringify(input)));
-        const channels = (store.channels[groupId] ??= []);
-        let created = 0;
-        const mapped: { discordChannelId: string; pollisChannelId: string; name: string }[] = [];
-        for (const c of bridge.relay.channels) {
-          c.selected = input.channels.includes(c.discordChannelId);
-          if (!c.selected) {
-            continue;
-          }
-          if (!c.pollisChannelId) {
-            const existing = channels.find((ch: { name: string }) => ch.name === c.name);
-            if (existing) {
-              c.pollisChannelId = existing.id;
-            } else {
-              c.pollisChannelId = `c_discord_${c.discordChannelId}`;
-              channels.push({ id: c.pollisChannelId, group_id: groupId, name: c.name });
-              created += 1;
-            }
-          }
-          mapped.push({ discordChannelId: c.discordChannelId, pollisChannelId: c.pollisChannelId, name: c.name });
-        }
-        bridge.relay.status = 'configured';
-        bridge.relay.backfill = input.backfill;
-        session.state = 'configured';
-        session.guildName = bridge.relay.guild?.name ?? null;
-        return { categoriesCreated: 0, channelsCreated: created, mapped, failures: [] };
-      }
-      // discord_bridge_unlink: the bot leaves the server; the relay forgets the link.
-      bridge.unlinks += 1;
-      bridge.session = null;
-      bridge.relay.status = 'pending';
-      for (const c of bridge.relay.channels) {
-        c.selected = false;
-      }
-      bridge.relay.backfill = null;
       return null;
     }
 
@@ -3570,11 +3744,15 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     // #1972: `invitePreviews` maps a token to the group it names; anything else fails like the DS.
     case 'preview_group_invite_link': {
       const { token } = args as { token: string };
+      const gated = store.discordInvites[token];
+      if (gated) {
+        return { group_name: gated.group_name, discord: { group_id: gated.group_id, server_name: gated.server_name, guild_id: 'gld_1' } };
+      }
       const previews = (preload.invitePreviews ?? {}) as Record<string, string>;
       if (!(token in previews)) {
         throw new Error('this invite link is not valid');
       }
-      return { group_name: previews[token] };
+      return { group_name: previews[token], discord: null };
     }
 
     case 'get_pending_invites':
@@ -4052,33 +4230,43 @@ const openChannels: Channel<unknown>[] = [];
 };
 
 /**
- * #1180: the bridge bot answers the setup command. Its reply lands in the command's channel and
- * the realtime wake announces it, as the DS would; the page learns of it only through that wake.
+ * #1180: Discord's page sends the sign-in window back to the app: the relay knows `server` (the
+ * preview the review shows) and the window returns `pollis://discord-move?group=…&result=ok`, or
+ * `&error=<code>`. The window closes, as the shell's does.
  */
-(window as any).__discordBotAnswers = (groupId: string, authorizeUrl = 'https://discord.com/oauth2/authorize?client_id=mock&state=lnk_mock') => {
-  const bridge = discordBridgeMock(groupId);
-  const session = bridge.session;
-  if (!session || !bridge.bot) {
-    return false;
+(window as any).__discordMoveReturns = (
+  groupId: string,
+  outcome: { error?: string; preview?: MockDiscordMove['preview'] } = {},
+) => {
+  const move = discordMoveMock(groupId);
+  if (outcome.preview) {
+    move.preview = outcome.preview;
   }
-  session.state = 'ready_to_authorize';
-  session.linkId = 'lnk_mock';
-  session.authorizeUrl = authorizeUrl;
-  const reply: MockMessage = {
-    id: `m_discord_reply_${Date.now()}`,
-    conversation_id: session.channelId,
-    sender_id: bridge.bot.userId,
-    sender_username: bridge.bot.username,
-    content: `Add me to your Discord server: ${authorizeUrl}`,
-    sent_at: nowIso(),
-  } as MockMessage;
-  (store.messages[session.channelId] ??= []).push(reply);
-  (window as any).__emitRealtimeEvent({
-    type: 'new_message',
-    channel_id: session.channelId,
-    conversation_id: null,
-    sender_id: bridge.bot.userId,
-  });
+  const query = outcome.error ? `error=${encodeURIComponent(outcome.error)}` : 'result=ok';
+  store.authWindowOpen = false;
+  (window as any).__tauriEmit?.('auth-window:returned', { url: `pollis://discord-move?group=${encodeURIComponent(groupId)}&${query}` });
+  (window as any).__tauriEmit?.('auth-window:closed');
+  return true;
+};
+
+/**
+ * #1180: the relay reports progress: merge `frame` into the status, optionally bring in `messages`
+ * (by channel) and `authors`, and wake the group's room with `discord_move_status`, as the DS does.
+ */
+(window as any).__discordMoveProgress = (
+  groupId: string,
+  frame: Partial<MockDiscordMove['status']>,
+  extra: { messages?: Record<string, MockMessage[]>; authors?: MockImportedAuthor[] } = {},
+) => {
+  const move = discordMoveMock(groupId);
+  move.status = { ...move.status, ...frame };
+  for (const [channelId, msgs] of Object.entries(extra.messages ?? {})) {
+    (store.messages[channelId] ??= []).push(...msgs);
+  }
+  if (extra.authors) {
+    store.importedAuthors[groupId] = extra.authors.map((a) => ({ ...a }));
+  }
+  emitMoveStatus(groupId);
   return true;
 };
 
@@ -4086,11 +4274,14 @@ const openChannels: Channel<unknown>[] = [];
  * #2465: the browser comes back from Discord for every claim waiting on it: signed in as
  * `discordUserId` (the claim is posted, or refused as taken), or with a Discord `error`.
  */
-(window as any).__discordClaimReturns = (outcome: { discordUserId?: string; error?: string }) => {
+(window as any).__discordClaimReturns = (outcome: { discordUserId?: string; error?: string; admin?: boolean }) => {
   let settled = 0;
   for (const [nonce, wait] of [...discordClaimWaits]) {
     discordClaimWaits.delete(nonce);
     settled += 1;
+    store.authWindowOpen = false;
+    const inviteToken = discordClaimInvites.get(nonce);
+    discordClaimInvites.delete(nonce);
     if (outcome.error) {
       wait.reject(`core_error:${outcome.error}: ${outcome.error}`);
       continue;
@@ -4107,8 +4298,35 @@ const openChannels: Channel<unknown>[] = [];
       continue;
     }
     const claim = { claimId: `claim_${Date.now()}_${settled}`, discordUserId, userId: me, claimedAt: Date.now() };
+    // #1180: a claim through a moved group's Discord invite joins it; a Discord admin is a Pollis admin.
+    let joined = false;
+    const invite = inviteToken ? store.discordInvites[inviteToken] : undefined;
+    const role = outcome.admin ? 'admin' : 'member';
+    if (invite && !store.groups.some((g) => g.id === invite.group_id)) {
+      joined = true;
+      store.groups.push({
+        id: invite.group_id,
+        name: invite.group_name,
+        owner_id: 'u_owner',
+        created_at: nowIso(),
+        current_user_role: role,
+      });
+      store.channels[invite.group_id] ??= invite.channels.map((c) => ({ ...c }));
+      (store.groupMembers[invite.group_id] ??= []).push({
+        user_id: me,
+        username: store.profile?.username ?? me,
+        role,
+        joined_at: nowIso(),
+      } as never);
+    }
     (store.discordClaims[wait.groupId] ??= []).push(claim);
-    wait.resolve({ ...claim, accepted: true });
+    const author = (store.importedAuthors[wait.groupId] ?? []).find((a) => a.external_id === discordUserId);
+    if (author) {
+      author.claimed_by = me;
+      author.assigned_by_admin = false;
+    }
+    attributeImportedMock(wait.groupId, discordUserId, me);
+    wait.resolve({ ...claim, accepted: true, groupId: wait.groupId, joined, admin: outcome.admin === true });
   }
   return settled;
 };

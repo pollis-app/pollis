@@ -13,15 +13,21 @@
 //   so no client address or header is read).
 //
 // Claims reuse the application's one redirect URL (`/oauth/callback`); a `state` starting with
-// `claim.` is a claim, anything else a server link.
+// `claim.` is a claim, `move.` a server being added.
+//
+// A claim started for a Discord server that is moving into Pollis (`g`, #1180) also says
+// whether the person is a member of that server, and whether they own it or hold Administrator
+// or Manage Server there (`guild: {id, manage}`): the proof that admits them to the moved group,
+// as an admin when they manage the server. Read with the bot, which is in the server.
 
 import { base64url } from "./crypto.ts";
 import { discord } from "./discord-api.ts";
-import { isSnowflake } from "./discord.ts";
+import { canManageGuild, isSnowflake } from "./discord.ts";
 import { type Env, now, readSecret, SINGLETON } from "./env.ts";
 import { callDoJson } from "./http.ts";
-import { redirectUri } from "./installation.ts";
+import { redirectUri } from "./urls.ts";
 import { page } from "./page.ts";
+import { claimPage, isTestId, TEST_USERS, testSigninOn } from "./testsignin.ts";
 
 export const CLAIM_STATE_PREFIX = "claim.";
 /** What the claim key signs: this tag, then the payload's bytes. Pinned in pollis-core. */
@@ -30,6 +36,7 @@ export const RETURN_PATH = "/discord-claim";
 
 const N_RE = /^[A-Za-z0-9_-]{43}$/;
 const RET_RE = /^(app|[0-9]{4,5})$/;
+const G_RE = /^[0-9]{17,20}$/;
 
 /** Where the browser goes back to: the app's link, or the desktop's loopback listener. */
 export function returnTarget(ret: string): string | null {
@@ -65,11 +72,16 @@ function back(ret: string, params: Record<string, string>): Response {
 export function claimStart(url: URL, env: Env): Response {
   const n = url.searchParams.get("n") ?? "";
   const ret = url.searchParams.get("ret") ?? "";
-  if (!N_RE.test(n) || !RET_RE.test(ret) || !returnTarget(ret)) {
+  const g = url.searchParams.get("g");
+  if (!N_RE.test(n) || !RET_RE.test(ret) || !returnTarget(ret) || (g !== null && !G_RE.test(g))) {
     return page(400, "This link is not valid", "Start claiming your messages again from Pollis.");
   }
   if (!/^\d{17,20}$/.test(env.DISCORD_CLIENT_ID ?? "")) {
     return page(503, "Not available yet", "Claiming Discord messages is not available yet.");
+  }
+  // The dev relay's test servers: sign in as one of their members instead of with Discord.
+  if (g && isTestId(g) && testSigninOn(env)) {
+    return claimPage(env, `${CLAIM_STATE_PREFIX}${n}.${ret}.${g}`);
   }
   const location =
     "https://discord.com/oauth2/authorize" +
@@ -77,7 +89,7 @@ export function claimStart(url: URL, env: Env): Response {
     "&scope=identify" +
     "&response_type=code" +
     `&redirect_uri=${encodeURIComponent(redirectUri(env))}` +
-    `&state=${CLAIM_STATE_PREFIX}${n}.${ret}`;
+    `&state=${CLAIM_STATE_PREFIX}${n}.${ret}${g ? `.${g}` : ""}`;
   return new Response(null, {
     status: 302,
     headers: { location, "cache-control": "no-store", "referrer-policy": "no-referrer" },
@@ -105,15 +117,22 @@ async function claimKey(env: Env): Promise<CryptoKey | null> {
 }
 
 /** The attestation: `<payload b64url>.<signature b64url>`. */
-export async function attest(env: Env, discordUserId: string, n: string): Promise<string | null> {
+export async function attest(
+  env: Env,
+  discordUserId: string,
+  n: string,
+  guild: { id: string; manage: boolean } | null = null,
+): Promise<string | null> {
   const key = await claimKey(env);
   const kid = env.DISCORD_CLAIM_KID ?? "";
   if (!key || !kid) {
     return null;
   }
-  const payload = new TextEncoder().encode(
-    JSON.stringify({ v: 1, kid, discord_user_id: discordUserId, n, iat: now(env) }),
-  );
+  const body: Record<string, unknown> = { v: 1, kid, discord_user_id: discordUserId, n, iat: now(env) };
+  if (guild) {
+    body.guild = guild;
+  }
+  const payload = new TextEncoder().encode(JSON.stringify(body));
   const domain = new TextEncoder().encode(ATTESTATION_DOMAIN);
   const msg = new Uint8Array(domain.length + payload.length);
   msg.set(domain);
@@ -124,8 +143,8 @@ export async function attest(env: Env, discordUserId: string, n: string): Promis
 
 /** Discord's redirect for a claim (`state` = `claim.<n>.<ret>`). */
 export async function claimCallback(url: URL, env: Env, state: string): Promise<Response> {
-  const [n, ret, extra] = state.slice(CLAIM_STATE_PREFIX.length).split(".");
-  if (extra !== undefined || !N_RE.test(n ?? "") || !RET_RE.test(ret ?? "") || !returnTarget(ret)) {
+  const [n, ret, g, extra] = state.slice(CLAIM_STATE_PREFIX.length).split(".");
+  if (extra !== undefined || !N_RE.test(n ?? "") || !RET_RE.test(ret ?? "") || !returnTarget(ret) || (g !== undefined && !G_RE.test(g))) {
     return page(400, "This link is not valid", "Start claiming your messages again from Pollis.");
   }
   const err = url.searchParams.get("error");
@@ -162,9 +181,89 @@ export async function claimCallback(url: URL, env: Env, state: string): Promise<
   if (!user || !isSnowflake(user.id) || user.bot === true) {
     return back(ret, { error: "failed" });
   }
-  const attestation = await attest(env, user.id, n);
+  const guild = g ? await guildProof(env, g, user.id) : null;
+  if (guild === "busy") {
+    return back(ret, { error: "rate_limited" });
+  }
+  const attestation = await attest(env, user.id, n, guild);
   if (!attestation) {
     return back(ret, { error: "failed" });
   }
   return back(ret, { attestation });
+}
+
+/**
+ * Whether `userId` is in server `guildId`, which must be moving into Pollis (bound here), and
+ * whether they manage it. `null`: not a member, or not a moving server.
+ */
+async function guildProof(env: Env, guildId: string, userId: string): Promise<{ id: string; manage: boolean } | null | "busy"> {
+  if (isTestId(guildId)) {
+    // A test server is never a real one: only the dev relay vouches for its members.
+    const u = testSigninOn(env) ? TEST_USERS.find((x) => x.id === userId) : undefined;
+    return u ? { id: guildId, manage: u.manage } : null;
+  }
+  const bound = await callDoJson<{ binding: unknown }>(env.GUILD, guildId, "get", { guild_id: guildId });
+  if (!bound.body.binding) {
+    return null;
+  }
+  const guild = await discord(env, { method: "GET", path: `/guilds/${guildId}`, auth: "bot" });
+  const member = await discord(env, { method: "GET", path: `/guilds/${guildId}/members/${userId}`, auth: "bot" });
+  if (guild.kind === "rate_limited" || member.kind === "rate_limited") {
+    return "busy";
+  }
+  if (guild.kind !== "ok" || member.kind !== "ok") {
+    return null;
+  }
+  const g = guild.body as { id: string; owner_id?: string };
+  return { id: guildId, manage: canManageGuild(g, member.body as { roles?: string[] }, userId) };
+}
+
+/** The dev relay's sign-in stand-in: `state` as `/claim/start` made it, `user` a test user. */
+export async function testClaim(url: URL, env: Env): Promise<Response> {
+  const state = url.searchParams.get("state") ?? "";
+  const user = TEST_USERS.find((u) => u.key === url.searchParams.get("user"));
+  const [n, ret, g, extra] = state.slice(CLAIM_STATE_PREFIX.length).split(".");
+  if (
+    !testSigninOn(env) ||
+    !state.startsWith(CLAIM_STATE_PREFIX) ||
+    extra !== undefined ||
+    !user ||
+    !N_RE.test(n ?? "") ||
+    !RET_RE.test(ret ?? "") ||
+    !returnTarget(ret) ||
+    !g ||
+    !isTestId(g)
+  ) {
+    return page(404, "Not found", "No such page.");
+  }
+  const attestation = await attest(env, user.id, n, { id: g, manage: user.manage });
+  if (!attestation) {
+    return back(ret, { error: "failed" });
+  }
+  return back(ret, { attestation });
+}
+
+/** What the relay's signature on an imported record covers first (pinned in `pollis-api`). */
+export const RECORD_SIG_DOMAIN = "pollis-ingest-record-sig-v1";
+
+type SigFields = { group_id: string; record_id: string; conversation_id: string; kind: string; target_id: string | null; quiet: boolean; sent_at_ms: number };
+
+/**
+ * Sign one imported record with the claim key, under its own domain (#1180): every field the
+ * DS stores in clear, the group's Undo counter when the run began, and the ciphertext's SHA-256. Pinned by `pollis-api`'s `record_sig_message`.
+ */
+export async function signRecord(env: Env, f: SigFields, keyId: number, reset: number, ciphertext: Uint8Array): Promise<{ sig: string; kid: string } | null> {
+  const key = await claimKey(env);
+  const kid = env.DISCORD_CLAIM_KID ?? "";
+  if (!key || !kid) {
+    return null;
+  }
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, key, await recordSigMessage(f, keyId, reset, ciphertext)));
+  return { sig: base64url(sig), kid };
+}
+
+export async function recordSigMessage(f: SigFields, keyId: number, reset: number, ciphertext: Uint8Array): Promise<Uint8Array> {
+  const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", ciphertext))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const parts = [RECORD_SIG_DOMAIN, f.group_id, f.record_id, f.conversation_id, f.kind, f.target_id ?? "", f.quiet ? "1" : "0", String(f.sent_at_ms), String(keyId), String(reset), digest];
+  return new TextEncoder().encode(parts.join("\0"));
 }

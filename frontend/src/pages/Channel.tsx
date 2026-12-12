@@ -11,6 +11,7 @@ import { useMarkConversationRead } from "../hooks/queries/useUnread";
 import { ExportArchiveButton } from "../components/Security/ExportArchiveButton";
 import { IconButton } from "../components/ui/IconButton";
 import { ConversationHeader } from "../components/Layout/ConversationHeader";
+import { MoveJoinPrompt } from "../components/Move/MoveJoinPrompt";
 
 export const ChannelPage: React.FC = observer(() => {
   const { t } = useTranslation("channels");
@@ -107,6 +108,8 @@ export const ChannelPage: React.FC = observer(() => {
           </>
         )}
       </ConversationHeader>
+      {/* A group that moved from Discord (#1180): claim your old messages. */}
+      <MoveJoinPrompt key={groupId} groupId={groupId} channelId={channelId} />
       <div className="flex-1 overflow-hidden flex flex-col min-h-0">
         <MainContent />
       </div>

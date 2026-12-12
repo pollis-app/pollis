@@ -866,3 +866,127 @@ CREATE TABLE IF NOT EXISTS discord_claim_record (
     )
 );
 CREATE INDEX IF NOT EXISTS idx_discord_claim_record_group ON discord_claim_record(group_id);
+
+-- Moving a group from Discord (#1180, docs/discord-move.md).
+--
+-- The group's ingest key ring, as this device opened it from the DS (`discord_move::keys`):
+-- hybrid key pairs, kept like `file_key_cache`, with the same owed-rotation mark.
+CREATE TABLE IF NOT EXISTS ingest_key_cache (
+    group_id                 TEXT PRIMARY KEY,
+    keyring                  BLOB NOT NULL,
+    wrapped_generation       INTEGER NOT NULL,
+    wrapped_epoch            INTEGER NOT NULL,
+    rotation_owed_generation INTEGER,
+    rotation_owed_epoch      INTEGER,
+    updated_at               TEXT NOT NULL DEFAULT (datetime('now')),
+    CHECK ((rotation_owed_generation IS NULL) = (rotation_owed_epoch IS NULL))
+);
+
+-- How far this device has read a group's imported records, and the DS's Undo counter it saw.
+CREATE TABLE IF NOT EXISTS ingest_cursor (
+    group_id TEXT PRIMARY KEY,
+    seq      INTEGER NOT NULL DEFAULT 0 CHECK (seq >= 0),
+    reset    INTEGER NOT NULL DEFAULT 0 CHECK (reset >= 0)
+);
+
+-- The channels a group's imported records went to, so Undo finds every imported row.
+CREATE TABLE IF NOT EXISTS ingest_channel (
+    group_id        TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    PRIMARY KEY (group_id, conversation_id)
+);
+
+-- Admins' assignments of an imported author to a member, from `0xFB` records like claims
+-- (`discord_claim`). Which one stands is decided on read, against the group's current admins.
+-- `user_id` NULL clears the author's assignment.
+CREATE TABLE IF NOT EXISTS imported_author_assignment (
+    id          TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64),
+    group_id    TEXT NOT NULL CHECK (length(group_id) BETWEEN 1 AND 128),
+    poster_id   TEXT NOT NULL CHECK (length(poster_id) BETWEEN 1 AND 128),
+    source      TEXT NOT NULL CHECK (source IN ('discord', 'slack', 'telegram', 'matrix')),
+    external_id TEXT NOT NULL CHECK (length(external_id) BETWEEN 1 AND 255),
+    user_id     TEXT CHECK (user_id IS NULL OR length(user_id) BETWEEN 1 AND 128)
+);
+CREATE INDEX IF NOT EXISTS idx_imported_author_assignment_group ON imported_author_assignment(group_id);
+
+-- A rotation of a group's ingest ring this device owes (a removal it processed, or a repair),
+-- recorded before the ring is even read, so a failed read is retried (`discord_move::keys`).
+CREATE TABLE IF NOT EXISTS ingest_rotation_owed (
+    group_id   TEXT PRIMARY KEY,
+    generation INTEGER NOT NULL,
+    epoch      INTEGER NOT NULL
+);
+
+-- A rotation the relay has not been told of yet: the newest key id to report.
+CREATE TABLE IF NOT EXISTS ingest_relay_owed (
+    group_id TEXT PRIMARY KEY,
+    key_id   INTEGER NOT NULL CHECK (key_id >= 2)
+);
+
+-- Imported records this device could not open yet (a key its ring does not hold, or a ring
+-- still being repaired), kept as fetched and opened again with a backoff (`next_try_ms`), or
+-- at once when the ring grew past `tried_ring`. Bounded per group by count and age. A record
+-- whose relay signature does not verify is never kept.
+CREATE TABLE IF NOT EXISTS ingest_pending (
+    record_id   TEXT PRIMARY KEY,
+    group_id    TEXT NOT NULL,
+    seq         INTEGER NOT NULL,
+    record      TEXT NOT NULL,
+    tries       INTEGER NOT NULL DEFAULT 0,
+    added_at_ms INTEGER NOT NULL,
+    next_try_ms INTEGER NOT NULL,
+    tried_ring  INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ingest_pending_group ON ingest_pending(group_id, seq);
+
+-- Imported messages deleted in Discord: a delete that arrives before its message still wins.
+CREATE TABLE IF NOT EXISTS ingest_tombstone (
+    target_id TEXT PRIMARY KEY,
+    group_id  TEXT NOT NULL
+);
+
+-- The newest edit time shown for an imported message: an older edit changes nothing.
+CREATE TABLE IF NOT EXISTS ingest_edit_seen (
+    target_id TEXT PRIMARY KEY,
+    group_id  TEXT NOT NULL,
+    at_ms     INTEGER NOT NULL
+);
+
+-- When this device last rotated a group's ingest ring to repair it (at most hourly).
+CREATE TABLE IF NOT EXISTS ingest_repair (
+    group_id TEXT PRIMARY KEY,
+    at_ms    INTEGER NOT NULL
+);
+
+-- The DS's head (generation, epoch) when the newest entry of a group's ingest ring was
+-- registered: a ring entry claiming a later one is not trusted past it.
+CREATE TABLE IF NOT EXISTS ingest_registered (
+    group_id   TEXT PRIMARY KEY,
+    key_id     INTEGER NOT NULL,
+    generation INTEGER NOT NULL,
+    epoch      INTEGER NOT NULL
+);
+
+-- A repair of a group's ingest ring this device owes: an entry that is not what was registered
+-- for it. Any entry registered after `after_key` satisfies it, whoever writes it.
+CREATE TABLE IF NOT EXISTS ingest_repair_owed (
+    group_id  TEXT PRIMARY KEY,
+    after_key INTEGER NOT NULL
+);
+
+-- The newest wrap of each ingest entry this device knows opens (#1180): a re-wrap adds only the
+-- entries with none at the device's epoch.
+CREATE TABLE IF NOT EXISTS ingest_entry_wrapped (
+    group_id   TEXT NOT NULL,
+    key_id     INTEGER NOT NULL,
+    generation INTEGER NOT NULL,
+    epoch      INTEGER NOT NULL,
+    PRIMARY KEY (group_id, key_id)
+);
+
+-- Ingest entries this device found to be not what was registered for them: never read again.
+CREATE TABLE IF NOT EXISTS ingest_entry_bad (
+    group_id TEXT NOT NULL,
+    key_id   INTEGER NOT NULL,
+    PRIMARY KEY (group_id, key_id)
+);

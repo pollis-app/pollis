@@ -11,10 +11,11 @@ use tauri::State;
 #[tauri::command]
 pub async fn discord_claim_begin(
     group_id: String,
-    conversation_id: String,
+    conversation_id: Option<String>,
+    invite_token: Option<String>,
     state: State<'_, Arc<AppState>>,
 ) -> Result<DiscordClaimStart> {
-    core::discord_claim_begin(&state, group_id, conversation_id, DiscordClaimReturn::Loopback).await
+    core::discord_claim_begin(&state, group_id, conversation_id, invite_token, DiscordClaimReturn::Loopback).await
 }
 
 #[tauri::command]
