@@ -345,3 +345,20 @@ async fn any_member_reads_the_status_and_only_admins_get_a_ticket() {
     assert_eq!(s, StatusCode::OK);
     assert!(b["ticket"].as_str().unwrap().starts_with("grp-1.admin-1."));
 }
+
+fn wrangler_vars(env: &str) -> serde_json::Map<String, serde_json::Value> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("wrangler.{env}.jsonc"));
+    let raw = std::fs::read_to_string(path).expect("read wrangler config");
+    let json: String = raw.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
+    let cfg: serde_json::Value = serde_json::from_str(&json).expect("parse wrangler config");
+    cfg["vars"].as_object().cloned().unwrap_or_default()
+}
+
+/// Prod never accepts the dev claim keys: it never sets the flag, and unset means prod keys only.
+#[test]
+fn only_the_dev_ds_accepts_dev_claim_keys() {
+    assert!(!wrangler_vars("prod").contains_key("POLLIS_DS_DISCORD_CLAIMS"), "wrangler.prod.jsonc must not set it");
+    assert_eq!(wrangler_vars("dev").get("POLLIS_DS_DISCORD_CLAIMS").and_then(|v| v.as_str()), Some("dev"));
+    std::env::remove_var("POLLIS_DS_DISCORD_CLAIMS");
+    assert!(MoveConfig::from_env().prod_claims, "unset is prod keys only");
+}
