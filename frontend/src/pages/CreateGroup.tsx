@@ -18,7 +18,7 @@ import type { Group } from "../types";
 import { EmptyState } from "../components/ui/EmptyState";
 
 /** Where to go once the group exists: the group, or its Bring in history (#1180). */
-export type CreateGroupNext = "group" | "history";
+type CreateGroupNext = "group" | "history";
 
 interface CreateGroupProps {
   onSuccess?: (groupId: string, next: CreateGroupNext) => void;

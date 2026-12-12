@@ -81,7 +81,7 @@ export const ImportedAuthorsSection: React.FC<ImportedAuthorsSectionProps> = ({ 
                     isAdmin && !a.deleted && !editing ? (
                       <Button
                         size="sm"
-                        variant="secondary"
+                        variant="ghost"
                         data-testid={`imported-author-assign-${a.external_id}`}
                         aria-label={t("move.authors.assignLabel", { name: authorName(a) })}
                         onClick={() => {
@@ -167,7 +167,7 @@ export const ImportedAuthorsSection: React.FC<ImportedAuthorsSectionProps> = ({ 
                     isAdmin ? (
                       <Button
                         size="sm"
-                        variant="secondary"
+                        variant="ghost"
                         data-testid={`imported-author-unassign-${a.external_id}`}
                         disabled={assign.isPending && busyKey !== key}
                         isLoading={busyKey === key}

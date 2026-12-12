@@ -150,7 +150,7 @@ export const BringInHistoryPage: React.FC = () => {
           cancel={{ label: t("move.linking.cancel"), testId: "move-linking-cancel", disabled: undo.isPending || completion.running, onClick: cancelMove }}
         >
           <Button
-            variant="secondary"
+            variant="ghost"
             data-testid="move-open-again"
             isLoading={begin.isPending}
             loadingText={t("move.discord.beginning")}

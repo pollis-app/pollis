@@ -191,10 +191,10 @@ export const MessageItem: React.FC<MessageItemProps> = observer(({
           {/* A space inline (Terminal's line); a flex row drops it. */}
           {" "}
           <NameTag
-          data-testid="message-not-on-pollis"
-          title={t("import:move.label.notOnPollisTitle", { name: origin.author_name })}
-          label={t("import:move.label.notOnPollis")}
-          terminalLabel={t("import:move.label.notOnPollisTerminal")}
+            data-testid="message-not-on-pollis"
+            title={t("import:move.label.notOnPollisTitle", { name: origin.author_name })}
+            label={t("import:move.label.notOnPollis")}
+            terminalLabel={t("import:move.label.notOnPollisTerminal")}
           />
         </>
       )}

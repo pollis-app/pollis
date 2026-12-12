@@ -102,7 +102,7 @@ const ConnectedGroupRow: React.FC<ConnectedGroupRowProps> = observer(({ groupId,
       {!claimed && (
         <Button
           size="sm"
-          variant="secondary"
+          variant="ghost"
           data-testid={`connected-group-connect-${groupId}`}
           isLoading={claim.isPending}
           loadingText={t("move.accounts.connecting")}

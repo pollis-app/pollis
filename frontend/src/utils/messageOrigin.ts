@@ -7,7 +7,7 @@
  * The `sender_id` of a message a moved group brought in from Discord (#1180): posted by no Pollis
  * account, so rows draw the origin's author (or the member who claimed them) instead.
  */
-export const IMPORT_SENDER_ID = "discord-import";
+const IMPORT_SENDER_ID = "discord-import";
 
 /** Whether a message was brought in by a group's move rather than posted or forwarded in Pollis. */
 export function isMovedIn(m: { sender_id: string; origin?: MessageOrigin | null }): boolean {

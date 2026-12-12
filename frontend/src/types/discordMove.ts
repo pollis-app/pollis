@@ -9,12 +9,12 @@ export interface MoveSource {
 }
 
 /** What becomes of one Discord channel. */
-export type MoveChannelProposal =
+type MoveChannelProposal =
   | { action: "merge"; pollis_channel_id: string }
   | { action: "create" }
   | { action: "skip" };
 
-export type MoveChannelAction = MoveChannelProposal["action"];
+type MoveChannelAction = MoveChannelProposal["action"];
 
 export interface MovePreviewChannel {
   discord_id: string;
@@ -41,7 +41,7 @@ export interface MoveMappingEntry {
   pollis_channel_id?: string;
 }
 
-export type MoveState = "none" | "linking" | "review" | "copying" | "live" | "finished";
+type MoveState = "none" | "linking" | "review" | "copying" | "live" | "finished";
 
 interface MoveCount {
   done: number;
