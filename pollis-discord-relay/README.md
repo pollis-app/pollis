@@ -90,6 +90,7 @@ carries `retry_after_ms`.
 | `DISCORD_CLIENT_SECRET` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_CLIENT_SECRET` |
 | `DISCORD_CLAIM_KEY` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_CLAIM_KEY`: Ed25519, PKCS#8 DER in base64; signs claims and every imported record (separate domains) |
 | `MOVE_TICKET_KEY` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_MOVE_KEY`: base64 of 32 bytes, the DS's `POLLIS_DS_DISCORD_MOVE_KEY` |
+| `DS_DEV_KEY` | secret (Secrets Store), dev only | `DISCORD_RELAY_DEV_DS_KEY`: the dev DS's access key, sent as `x-pollis-dev-key` on every DS call (the first of `old,new` during a rotation); prod never binds it |
 | `DISCORD_CLAIM_KID` | var | `dev-1` / `prod-1`, as `CLAIM_KEYS` names it |
 | `DISCORD_CLIENT_ID` | var | the application's id |
 | `PUBLIC_ORIGIN` | var | `https://discord-relay-dev.pollis.com` / `https://discord-relay.pollis.com` |

@@ -437,3 +437,7 @@ key), then the relay (its begin
 registers a writer with the DS), then the apps. A DS from this change with an older relay is
 harmless; an older DS with this relay fails every move. Secrets: `docs/deployments.md` → "Secrets:
 where each one lives" → "The Discord move keys".
+
+The dev relay calls the dev DS with its access key (`x-pollis-dev-key`, from the Secrets Store
+secret `DISCORD_RELAY_DEV_DS_KEY`): the dev gate answers 404 without it, so a dev relay without
+that key fails every move at begin. Prod binds no such key.

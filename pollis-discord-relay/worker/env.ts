@@ -44,6 +44,12 @@ export interface Env {
   // move tickets are signed with (shared with the DS as POLLIS_DS_DISCORD_MOVE_KEY).
   DS_URL?: string;
   MOVE_TICKET_KEY?: string | SecretStoreBinding;
+  /**
+   * Dev only: the dev DS's access key, sent as `x-pollis-dev-key` on every DS call (the dev
+   * gate answers 404 without it). `old,new` during a rotation: the first is sent. Prod never
+   * binds it (`worker-tests/config.test.ts`).
+   */
+  DS_DEV_KEY?: string | SecretStoreBinding;
   // "1" on the dev relay only: the test servers and sign-in pages (testsignin.ts).
   TEST_SIGNIN?: string;
 

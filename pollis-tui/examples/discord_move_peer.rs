@@ -92,7 +92,7 @@ async fn main() -> Result<()> {
     let general = groups::list_group_channels(group_id.clone(), me.clone(), &state)
         .await?
         .into_iter()
-        .find(|c| c.name == "general")
+        .find(|c| c.name.eq_ignore_ascii_case("general"))
         .context("the group has #general")?
         .id;
 
