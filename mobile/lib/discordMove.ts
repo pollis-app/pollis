@@ -8,7 +8,7 @@ export interface MoveSource {
   kind: "live" | "file";
 }
 
-export type MoveState = "none" | "linking" | "review" | "copying" | "live" | "finished";
+type MoveState = "none" | "linking" | "review" | "copying" | "live" | "finished";
 
 /** What the relay proposes for one Discord channel, or what the admin chose instead. */
 export type ChannelChoice =
