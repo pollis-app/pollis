@@ -48,12 +48,15 @@ interface Count {
 export interface MoveStatus {
   state: MoveState;
   server_name: string | null;
+  server_id: string | null;
   channels: { done: number; total: number };
   messages: Count;
   files: Count;
   eta_seconds: number | null;
   people: { moved: number; total: number };
   invite_pinned: boolean;
+  /** The Finish move choice, once made. */
+  lock_channels: boolean | null;
 }
 
 /** One author of imported messages: a Discord account, until someone claims or is assigned it. */
@@ -67,7 +70,10 @@ export interface ImportedAuthor {
   deleted: boolean;
 }
 
-/** Where the app link `pollis://discord-move?…` lands; the relay sends the browser there. */
+/**
+ * Where the app link `pollis://discord-move?group=<id>&result=ok` (or `&error=<code>`) lands; the
+ * relay sends the browser there after Discord's screen.
+ */
 export const MOVE_RETURN_URL = "pollis://discord-move";
 
 /** The choices the review starts from: the relay's proposals, keyed by Discord channel. */
@@ -180,16 +186,21 @@ export function etaParts(seconds: number | null | undefined): { unit: "minutes" 
 }
 
 /**
- * The relay's answer, read from the app link's query (`pollis://discord-move?code=…&state=…`).
+ * The relay's answer, read from the app link's query (`pollis://discord-move?group=…&result=ok`).
  * Every parameter is passed through to `discord_move_complete` untouched: the core checks them.
  * The key identifies one return, so the auth sheet's answer and the same link arriving through
  * the router are finished once.
  */
 export function moveReturnParams(url: string): Record<string, string> | null {
-  if (!url.startsWith(MOVE_RETURN_URL)) {
+  return appLinkParams(url, MOVE_RETURN_URL);
+}
+
+/** The query of an app link under `base` (`pollis://discord-claim`, …), or null for another link. */
+export function appLinkParams(url: string, base: string): Record<string, string> | null {
+  if (!url.startsWith(base)) {
     return null;
   }
-  const rest = url.slice(MOVE_RETURN_URL.length);
+  const rest = url.slice(base.length);
   if (rest !== "" && !rest.startsWith("?") && !rest.startsWith("/?")) {
     return null;
   }

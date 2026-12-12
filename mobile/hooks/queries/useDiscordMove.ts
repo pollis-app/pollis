@@ -21,7 +21,6 @@ import {
   type MovePreview,
   type MoveStatus,
 } from "../../lib/discordMove";
-import { pendingMove } from "../../lib/pendingMove";
 
 export const discordMoveQueryKeys = {
   all: ["discordMove"] as const,
@@ -90,13 +89,9 @@ function refreshMove(queryClient: QueryClient, groupId: string | null): void {
 
 /** Finish one return from Discord, whichever road it came by (the sheet, or the router). */
 export function completeMoveReturn(groupId: string, params: Record<string, string>): Promise<unknown> {
-  return finishOnce(`discord-move:${groupId}:${returnKey(params)}`, async () => {
-    try {
-      return await invoke("discord_move_complete", { groupId, params });
-    } finally {
-      pendingMove.clear(groupId);
-    }
-  });
+  return finishOnce(`discord-move:${groupId}:${returnKey(params)}`, async () =>
+    await invoke<MoveStatus>("discord_move_complete", { groupId, params }),
+  );
 }
 
 export type BeginOutcome = "linked" | "closed";
@@ -114,11 +109,10 @@ export function useBeginDiscordMove(groupId: string | null) {
         throw new Error("no group");
       }
       const { authorize_url } = await invoke<{ authorize_url: string }>("discord_move_begin", { groupId });
-      pendingMove.start(groupId);
       const outcome = await openAuthSheet(authorize_url, MOVE_RETURN_URL);
       if (outcome.kind === "returned") {
         const params = moveReturnParams(outcome.url);
-        if (params) {
+        if (params && (params.group ?? groupId) === groupId) {
           await completeMoveReturn(groupId, params);
           return "linked";
         }

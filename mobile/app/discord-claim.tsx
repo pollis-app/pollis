@@ -39,7 +39,7 @@ function DiscordClaimReturn() {
       return;
     }
     started.current = true;
-    complete.mutate({ attestation: first(params.attestation), error: first(params.error) });
+    complete.mutate({ attestation: first(params.attestation) ?? undefined, error: first(params.error) ?? undefined });
   }, [complete, params.attestation, params.error]);
 
   const done = () => {
