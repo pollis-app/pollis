@@ -1,0 +1,83 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# MOVING A GROUP FROM DISCORD (#1180), part 5: the admin's progress card. Group settings → Bring
+# in history shows the live move from ${SERVER_NAME}: channels, messages, files and people moved
+# (one of three after Bob's claim), and Remind, Finish move and Remove everything. Finish opens
+# its sheet with the lock switch on; Remove everything asks first. Both are closed unconfirmed:
+# the peer's move is not a relay's, so this flow never ends it.
+
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-group-settings"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-settings"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "row-group-history"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "row-group-history"
+- extendedWaitUntil:
+    visible:
+      id: "move-progress"
+    timeout: 30000
+- assertVisible: "Moving from ${SERVER_NAME}"
+- assertVisible:
+    id: "stat-move-channels"
+- assertVisible:
+    id: "stat-move-messages"
+- assertVisible:
+    id: "stat-move-people"
+- assertVisible: ".*People moved, 1 of 3.*"
+- takeScreenshot: discord-move-20-progress
+
+# Finish move: the lock switch starts on.
+- scrollUntilVisible:
+    element:
+      id: "btn-move-finish"
+    direction: DOWN
+- tapOn:
+    id: "btn-move-finish"
+- extendedWaitUntil:
+    visible:
+      id: "sheet-move-finish"
+    timeout: 5000
+- assertVisible:
+    id: "toggle-move-lock"
+    checked: true
+- takeScreenshot: discord-move-21-finish-sheet
+- tapOn:
+    id: "btn-sheet-close"
+- extendedWaitUntil:
+    notVisible:
+      id: "sheet-move-finish"
+    timeout: 5000
+
+# Remove everything: asks first.
+- scrollUntilVisible:
+    element:
+      id: "btn-move-undo"
+    direction: DOWN
+- tapOn:
+    id: "btn-move-undo"
+- extendedWaitUntil:
+    visible:
+      id: "sheet-move-undo"
+    timeout: 5000
+- assertVisible:
+    id: "btn-move-undo-confirm"
+- takeScreenshot: discord-move-22-undo-sheet
+- tapOn:
+    id: "btn-sheet-close"
+- extendedWaitUntil:
+    notVisible:
+      id: "sheet-move-undo"
+    timeout: 5000
+- tapOn:
+    id: "btn-back"

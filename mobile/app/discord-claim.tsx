@@ -14,6 +14,7 @@ import { Text } from "../components/Text";
 import { semantic, type as ty, space } from "../theme/tokens";
 import { claimReturnKey, useCompleteDiscordClaim } from "../hooks/queries/useDiscordClaims";
 import { finishStarted } from "../lib/authSheet";
+import { useOpenConversation } from "../hooks/useOpenConversation";
 import { pendingClaimStore } from "../stores/pendingClaimStore";
 import { useThemeRerender } from "../components/theme";
 
@@ -28,6 +29,7 @@ function DiscordClaimReturn() {
   const router = useRouter();
   const params = useLocalSearchParams<{ attestation?: string; error?: string }>();
   const complete = useCompleteDiscordClaim();
+  const { openGroup } = useOpenConversation();
   const started = useRef(false);
   // Where the claim was started, read before the completion clears the pending claim.
   const [origin] = useState(() => {
@@ -45,13 +47,20 @@ function DiscordClaimReturn() {
     // the outcome: this screen then only gets out of the way.
     const elsewhere = finishStarted(claimReturnKey(input));
     complete.mutate(input, {
+      onSuccess: (claim) => {
+        // Connect Discord from a moved group's invite (#1180): the claim joined them, so the
+        // group is where they land, not this screen or the invite page under it.
+        if (!elsewhere && claim.joined && claim.groupId) {
+          openGroup(claim.groupId, { replace: true });
+        }
+      },
       onSettled: () => {
         if (elsewhere && router.canGoBack()) {
           router.back();
         }
       },
     });
-  }, [complete, params.attestation, params.error, router]);
+  }, [complete, params.attestation, params.error, router, openGroup]);
 
   const done = () => {
     if (router.canGoBack()) {

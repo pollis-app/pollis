@@ -1,0 +1,42 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# MOVING A GROUP FROM DISCORD (#1180), part 2. The claim begun in part 1 is answered with the
+# peer's dev-only test attestation for Bob, a Discord admin, delivered as the relay's app link
+# (${CLAIM_LINK}). The claim lands: the prompt goes, the account is now an admin of
+# ${GROUP_NAME} (as on Discord), and Account → Connected accounts lists the group as claimed.
+
+- openLink: "${CLAIM_LINK}"
+# The link's own screen reports the claim, then goes back to the group.
+- extendedWaitUntil:
+    visible:
+      id: "discord-claim-done"
+    timeout: 60000
+- takeScreenshot: discord-move-13-claimed
+- tapOn:
+    id: "btn-discord-claim-done"
+- extendedWaitUntil:
+    notVisible:
+      id: "move-prompt"
+    timeout: 60000
+
+# Connected accounts: the group, claimed.
+- tapOn:
+    id: "tab-self"
+- extendedWaitUntil:
+    visible:
+      id: "row-self-connected-accounts"
+    timeout: 10000
+- tapOn:
+    id: "row-self-connected-accounts"
+- extendedWaitUntil:
+    visible:
+      id: "row-connected-.*"
+    timeout: 30000
+- assertVisible: ".*Your messages show as yours.*"
+- takeScreenshot: discord-move-14-connected-accounts
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "tab-groups"
