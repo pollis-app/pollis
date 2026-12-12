@@ -91,6 +91,22 @@ pub struct StoredIngestKeystate {
     /// base64: the public key registered with the newest entry.
     #[serde(default)]
     pub public_key: Option<String>,
+    /// What the DS registered for the newest entry: both public halves, and the group's head
+    /// `(generation, epoch)` when it was written, taken from the DS's own state (the
+    /// `(generation, epoch)` inside a ring entry is the writer's word only).
+    #[serde(default)]
+    pub newest_registered: Option<RegisteredIngestKey>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegisteredIngestKey {
+    pub key_id: i64,
+    /// base64 ([`INGEST_PUBLIC_KEY_LEN`] bytes).
+    pub public_key: String,
+    /// base64 (32 bytes).
+    pub signing_public: String,
+    pub head_generation: i64,
+    pub head_epoch: i64,
 }
 
 // --- Clients: the move -------------------------------------------------------------------
@@ -372,6 +388,10 @@ pub struct RelayIngestKeyBody {
 pub struct RelayIngestKeyResponse {
     #[serde(default)]
     pub key: Option<RelayIngestKey>,
+    /// The group's newest registered key id (0: none). The relay moves to a key only when it
+    /// is this one.
+    #[serde(default)]
+    pub newest_key_id: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

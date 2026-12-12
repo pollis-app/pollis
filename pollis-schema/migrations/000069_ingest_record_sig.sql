@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS ingest_public_key (
     key_id         INTEGER NOT NULL CHECK (key_id >= 1),
     public_key     BLOB NOT NULL CHECK (length(public_key) = 1216),
     signing_public BLOB NOT NULL CHECK (length(signing_public) = 32),
+    -- The group's head (generation, epoch) when the entry was written, from the DS's own log
+    -- (never the writer's word): members rotate after a removal past it.
+    head_generation INTEGER NOT NULL CHECK (head_generation >= 0),
+    head_epoch      INTEGER NOT NULL CHECK (head_epoch >= 0),
     created_at     TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (group_id, key_id)
 );

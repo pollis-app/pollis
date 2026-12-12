@@ -152,10 +152,66 @@ test("a rotated ingest key: a member's signed report moves the relay to it; the 
   await linkMove(relay2, U_OWNER, G1);
   const noTicket = await rotation(relay2, 2, { ticket: await ticket(relay2) });
   assert.equal(noTicket.status, 401, "an admin ticket is not a key ticket");
-  const gap = await rotation(relay2, 3);
-  assert.equal(gap.status, 409);
-  assert.equal(gap.json.error, "key_gap");
-  assert.equal(gap.json.key_id, 1, "the relay says which id it holds");
+  // A skip to the newest is taken, but only signed by an entry the relay pinned.
+  const unpinned = await rotation(relay2, 3, { signedBy: 2 });
+  assert.equal(unpinned.status, 403, unpinned.text);
+  assert.equal(unpinned.json.key_id, 1, "the relay says which id it holds");
+  const jump = await rotation(relay2, 3, { signedBy: 1 });
+  assert.equal(jump.status, 200, jump.text);
+  assert.equal(jump.json.key_id, 3);
+});
+
+test("a key nobody can use is replaced: the relay jumps to the newest registered key", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.NEWS, pollis_channel_id: "01JPOLLISNEWS" }]);
+  // A member registers entry 2 with halves of its own (not the ring's) and gets the relay to
+  // pin them, signing with entry 1.
+  const theirs = base64(new Uint8Array(32 + 1184).fill(9));
+  const planted = await rotation(relay, 2, { publicKey: theirs, signerIndex: 3 });
+  assert.equal(planted.status, 200, planted.text);
+  // An honest device rotates to 3 and signs with entry 1, which the relay pinned before; it
+  // cannot sign with entry 2's seed, which only the member holds.
+  const notNewest = await rotation(relay, 3, { signedBy: 1, register: false });
+  assert.equal(notNewest.json.error, "key_unregistered", "only the DS's newest registered key");
+  const honest = await rotation(relay, 3, { signedBy: 1 });
+  assert.equal(honest.status, 200, honest.text);
+  assert.equal(honest.json.key_id, 3);
+  await drain(relay);
+  assert.ok(relay.ds.records.length === 3 && relay.ds.records.every((x) => x.key_id === 3));
+});
+
+test("the Undo counter never goes back: a lower one at begin is refused", async () => {
+  const relay = makeRelay();
+  relay.ds.reset = 2;
+  const first = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay), key: await deviceKey(1) } });
+  assert.equal(first.status, 200, first.text);
+  relay.ds.reset = 1;
+  const again = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay), key: await deviceKey(1) } });
+  assert.equal(again.status, 502);
+  assert.equal(again.json.error, "reset_rollback");
+});
+
+test("an update without Discord's edit time is not forwarded as an edit", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.QUIET, pollis_channel_id: "01JPOLLISQUIET" }]);
+  await drain(relay);
+  const raw = relay.mock.addMessage(CH.QUIET, relay.clock.t, "hello", U_PLAIN);
+  const ev = (extra: Record<string, unknown>) =>
+    relay.guilds.get(G1).fetch(
+      new Request("https://do/gateway_event", {
+        method: "POST",
+        body: JSON.stringify({ kind: "edit", guild_id: G1, channel_id: CH.QUIET, id: raw.id, content: "hello", attachments: [], ...extra }),
+      }),
+    );
+  const pin = await ev({ edited_timestamp: null });
+  assert.equal((await pin.json()).forwarded, false);
+  assert.ok(!relay.ds.records.some((x) => x.kind === "edit"));
+  const real = await ev({ edited_timestamp: relay.clock.t + 5 });
+  assert.equal((await real.json()).forwarded, true);
+  const edit = relay.ds.records.find((x) => x.kind === "edit");
+  assert.equal(edit?.sent_at_ms, relay.clock.t + 5, "ordered by Discord's time, never the relay's");
 });
 
 test("a member cannot plant a key: the next entry must be the one registered on the DS", async () => {
@@ -182,7 +238,7 @@ test("a member cannot plant a key: the next entry must be the one registered on 
   assert.equal(swap.json.error, "key_mismatch");
   const again = await rotation(relay, 2, { register: false });
   assert.equal(again.status, 200);
-  const behind = await relay.call("POST", "/v1/moves/key", { body: { group_id: GROUP, ticket: await keyTicket(relay), ...(await deviceKey(1)), sig: "AA" } });
+  const behind = await relay.call("POST", "/v1/moves/key", { body: { group_id: GROUP, ticket: await keyTicket(relay), ...(await deviceKey(1)), sigs: [] } });
   assert.equal(behind.json.error, "key_behind");
   assert.equal(behind.json.key_id, 2);
   await drain(relay);

@@ -86,11 +86,34 @@ pub(crate) async fn pull_if_behind(state: &Arc<AppState>, group_id: &str, user_i
         .await
         .map(|(seq, reset)| head.seq > seq || head.reset != reset)
         .unwrap_or(false);
-    if !behind {
-        return;
+    if behind {
+        if let Err(e) = pull(state, group_id, user_id).await {
+            crate::diag!("[discord_move] pull for {group_id}: {e}");
+        }
     }
-    if let Err(e) = pull(state, group_id, user_id).await {
-        crate::diag!("[discord_move] pull for {group_id}: {e}");
+    if registration_check_due(group_id, user_id) {
+        // A move can stall on a key nobody can use, with nothing new to read: read the ring's
+        // registration again (at most every few minutes), which repairs it when it is not ours.
+        keys::check_registration(state, group_id, user_id).await;
+    }
+}
+
+/// How often a device with nothing new to read checks the ring's registration.
+const REGISTRATION_CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+static REGISTRATION_CHECKS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, std::time::Instant>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn registration_check_due(group_id: &str, user_id: &str) -> bool {
+    let mut checks = REGISTRATION_CHECKS.lock().unwrap_or_else(|p| p.into_inner());
+    let now = std::time::Instant::now();
+    let key = format!("{user_id}\0{group_id}");
+    match checks.get(&key) {
+        Some(at) if now.duration_since(*at) < REGISTRATION_CHECK_EVERY => false,
+        _ => {
+            checks.insert(key, now);
+            true
+        }
     }
 }
 
@@ -123,10 +146,18 @@ pub async fn pull(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Resul
             user_id: Some(user_id.to_string()),
         };
         let resp: pollis_api::ingest::IngestFetchResponse = crate::commands::mls::ds_post_json(state, &body).await?;
-        if resp.reset != reset {
-            purge_local(state, group_id).await?;
-            super::with_db(state, |conn| set_cursor(conn, group_id, 0, resp.reset)).await?;
-            continue;
+        match reset_step(reset, resp.reset) {
+            ResetStep::Same => {}
+            ResetStep::Purge => {
+                purge_local(state, group_id).await?;
+                super::with_db(state, |conn| set_cursor(conn, group_id, 0, resp.reset)).await?;
+                continue;
+            }
+            ResetStep::Refuse => {
+                // The Undo counter only grows: a lower one would bring undone history back.
+                crate::diag!("[discord_move] {group_id}: the server's Undo counter went backwards; not read");
+                return Err(Error::Other(anyhow::anyhow!("ingest reset went backwards")));
+            }
         }
         if resp.records.is_empty() {
             break;
@@ -166,8 +197,27 @@ pub async fn pull(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Resul
     retry_pending(state, group_id, user_id, ring, refreshed, run_reset, prod, &endpoint).await?;
     if repair {
         keys::request_repair(state, group_id, user_id).await;
+    } else {
+        // A repair the ring read marked (a registration that is not the ring's).
+        keys::settle_owed(state, group_id, user_id).await;
     }
     Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum ResetStep {
+    Same,
+    Purge,
+    Refuse,
+}
+
+/// The DS's Undo counter against the one this device holds: higher purges, lower is refused.
+fn reset_step(held: i64, got: i64) -> ResetStep {
+    match got.cmp(&held) {
+        std::cmp::Ordering::Equal => ResetStep::Same,
+        std::cmp::Ordering::Greater => ResetStep::Purge,
+        std::cmp::Ordering::Less => ResetStep::Refuse,
+    }
 }
 
 fn now_ms() -> i64 {
@@ -913,5 +963,12 @@ mod tests {
         keep_pending(&conn, "g", &again, now, 1).unwrap();
         let next: i64 = conn.query_row("SELECT next_try_ms FROM ingest_pending WHERE record_id = 'p100'", [], |r| r.get(0)).unwrap();
         assert_eq!(next, now + 60_000);
+    }
+
+    #[test]
+    fn the_undo_counter_only_grows() {
+        assert_eq!(reset_step(2, 2), ResetStep::Same);
+        assert_eq!(reset_step(2, 3), ResetStep::Purge);
+        assert_eq!(reset_step(2, 1), ResetStep::Refuse, "a rollback is refused, nothing purged");
     }
 }
