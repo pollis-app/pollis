@@ -32,6 +32,13 @@ export interface MessageOrigin {
   /** The source id of its thread's root message; the core threads it. */
   thread_parent?: string | null;
   reactions?: OriginReaction[];
+  /**
+   * A moved group's history (#1180): the member this author's messages are attributed to, by their
+   * own claim or an admin's assignment, as the core resolved it. Null or absent: unclaimed.
+   */
+  claimed_user_id?: string | null;
+  /** A moved group's history: false when the author never joined Pollis ("not on Pollis"). Absent: unknown. */
+  on_pollis?: boolean | null;
 }
 
 /** The fields the rules here read; both clients' message types have them. */
@@ -120,7 +127,17 @@ export function originFromWire(raw: unknown): MessageOrigin | null {
     reply_to: typeof o.reply_to === "string" && o.reply_to !== "" ? o.reply_to : null,
     thread_parent: typeof o.thread_parent === "string" && o.thread_parent !== "" ? o.thread_parent : null,
     reactions: reactionsFromWire(o.reactions),
+    claimed_user_id: typeof o.claimed_user_id === "string" && o.claimed_user_id !== "" ? o.claimed_user_id : null,
+    on_pollis: typeof o.on_pollis === "boolean" ? o.on_pollis : null,
   };
+}
+
+/**
+ * Whether a row carries "not on Pollis" (#1180): the core says its author never joined, and no
+ * member holds their messages (`claimantId`, the claim or assignment the caller resolved).
+ */
+export function notOnPollis(origin: Pick<MessageOrigin, "on_pollis"> | null | undefined, claimantId: string | null): boolean {
+  return !!origin && origin.on_pollis === false && !claimantId;
 }
 
 /** The name the row shows for a forwarded message, or null for an ordinary one (the caller's own rule). */
