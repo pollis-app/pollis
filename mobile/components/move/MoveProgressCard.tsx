@@ -10,14 +10,14 @@ import { FinishMoveSheet, UndoMoveSheet } from "./MoveConfirmSheets";
 import { semantic, type as ty, space } from "../../theme/tokens";
 import { activeLocale } from "../../i18n";
 import { joinList } from "../../i18n/list";
-import { etaParts, fraction, type MoveStatus } from "../../lib/discordMove";
+import { etaMinutes, fraction, type MoveStatus } from "../../lib/discordMove";
 import { useRemindDiscordMove } from "../../hooks/queries/useDiscordMove";
 
-function errorText(err: unknown, fallback: string): string {
+export function errorText(err: unknown, fallback: string): string {
   return (err as Error | null)?.message || fallback;
 }
 
-/** One counted line of the card: a label, "12 of 48" (or a bare count), and a bar when the total is known. */
+/** One counted line of the card: a label, "12 of 48" (or "12 so far"), and a bar once the total is known. */
 function StatRow({
   label,
   done,
@@ -29,9 +29,10 @@ function StatRow({
   total: number | null;
   testID: string;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("import");
   const n = (v: number) => v.toLocaleString(activeLocale());
-  const value = total === null ? n(done) : t("move.progress.ofTotal", { done: n(done), total: n(total) });
+  const value =
+    total === null ? t("move.progress.soFar", { done: n(done) }) : t("move.progress.ofTotal", { done: n(done), total: n(total) });
   const f = fraction({ done, total });
   return (
     <View testID={testID} accessible accessibilityLabel={joinList(label, value)} style={{ gap: space.xs }}>
@@ -49,9 +50,9 @@ function StatRow({
 }
 
 /**
- * The Discord progress card (#1180): channels, messages, files and people moved, updated as the
- * status changes; for admins, Remind on Discord, Finish move (a sheet with the lock switch, on by
- * default) and Remove everything from Discord (a sheet that asks first).
+ * The Discord progress card (#1180): channels, messages, files and people moved, redrawn whenever
+ * the status changes; for admins, Remind on Discord, Finish move (a sheet with the lock switch,
+ * on by default) and Remove everything from Discord (a sheet that asks first).
  */
 export function MoveProgressCard({
   groupId,
@@ -62,19 +63,19 @@ export function MoveProgressCard({
   status: MoveStatus;
   isAdmin: boolean;
 }) {
-  const { t } = useTranslation("mobile");
+  const { t } = useTranslation("import");
   const remind = useRemindDiscordMove(groupId);
   const [sheet, setSheet] = useState<"finish" | "undo" | null>(null);
   const server = status.server_name ?? "Discord";
   const live = status.state === "live";
-  const eta = live ? null : etaParts(status.eta_seconds);
+  const eta = live ? null : etaMinutes(status.eta_seconds);
 
   return (
     <View style={{ gap: space.lg }} testID="move-progress">
       <Card style={{ gap: space.xl }}>
         <View style={{ gap: space.sm }}>
           <Text style={ty.heading} testID="text-move-progress-title">
-            {live ? t("move.progress.live", { server }) : t("move.progress.copying", { server })}
+            {live ? t("move.progress.liveTitle", { server }) : t("move.progress.copyingTitle", { server })}
           </Text>
           <Text style={ty.secondary}>{live ? t("move.progress.liveLead") : t("move.progress.copyingLead")}</Text>
         </View>
@@ -102,14 +103,12 @@ export function MoveProgressCard({
           done={status.people.moved}
           total={status.people.total}
         />
-        {eta ? (
+        {eta !== null ? (
           <Text style={ty.secondary} testID="text-move-eta">
-            {eta.unit === "minutes"
-              ? t("move.progress.eta_minutes", { count: eta.count })
-              : t("move.progress.eta_hours", { count: eta.count })}
+            {eta === 0 ? t("move.progress.etaSoon") : t("move.progress.eta", { count: eta })}
           </Text>
         ) : null}
-        {status.invite_pinned ? <Hint>{t("move.progress.invitePinned")}</Hint> : null}
+        <Hint>{status.invite_pinned ? t("move.progress.invitePinned") : t("move.progress.inviteWaiting")}</Hint>
       </Card>
 
       {isAdmin ? (
@@ -119,7 +118,7 @@ export function MoveProgressCard({
               testID="btn-move-remind"
               glyph={<Icon.bell size={20} color={semantic.dim} />}
               name={remind.isPending ? t("move.progress.reminding") : t("move.progress.remind")}
-              sub={remind.isSuccess ? t("move.progress.reminded") : t("move.progress.remindSub")}
+              sub={remind.isSuccess ? t("move.progress.reminded") : undefined}
               disabled={remind.isPending}
               onPress={() => remind.mutate(undefined)}
             />
@@ -127,7 +126,6 @@ export function MoveProgressCard({
               testID="btn-move-finish"
               glyph={<Icon.check size={20} color={semantic.dim} />}
               name={t("move.progress.finish")}
-              sub={t("move.progress.finishSub")}
               chevron
               onPress={() => setSheet("finish")}
             />
@@ -145,7 +143,6 @@ export function MoveProgressCard({
                 glyph={<Icon.trash size={20} color={semantic.danger} />}
                 name={t("move.progress.undo")}
                 nameStyle={{ color: semantic.danger }}
-                sub={t("move.progress.undoSub")}
                 onPress={() => setSheet("undo")}
               />
             </Group>

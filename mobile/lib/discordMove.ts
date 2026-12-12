@@ -173,16 +173,12 @@ export function fraction(count: { done: number; total: number | null }): number 
   return Math.max(0, Math.min(1, count.done / count.total));
 }
 
-/** The time left, rounded for display: minutes under two hours, else hours. Null when unknown. */
-export function etaParts(seconds: number | null | undefined): { unit: "minutes" | "hours"; count: number } | null {
+/** Whole minutes left, rounded up; 0 under a minute ("less than a minute"). Null when unknown. */
+export function etaMinutes(seconds: number | null | undefined): number | null {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
     return null;
   }
-  const minutes = Math.max(1, Math.ceil(seconds / 60));
-  if (minutes < 120) {
-    return { unit: "minutes", count: minutes };
-  }
-  return { unit: "hours", count: Math.round(minutes / 60) };
+  return seconds < 60 ? 0 : Math.ceil(seconds / 60);
 }
 
 /**

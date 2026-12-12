@@ -13,6 +13,7 @@ import { appStore } from "../../stores/appStore";
 import { useOpenConversation } from "../../hooks/useOpenConversation";
 import { groupQueryKeys, type InvitePreview, type RedeemedInvite } from "../../hooks/queries";
 import { useThemeRerender } from "../../components/theme";
+import { DiscordInviteJoin } from "../../components/move/DiscordInviteJoin";
 
 interface UnlockStateSnapshot {
   pin_set: boolean;
@@ -34,6 +35,8 @@ export default function InviteLanding() {
   const [readyUserId, setReadyUserId] = useState<string | null>(null);
   // #1972: the group the link names, read before the press; null = not named.
   const [groupName, setGroupName] = useState<string | null>(null);
+  // #1180: a moved group's Discord invite admits only through Connect Discord.
+  const [discord, setDiscord] = useState<{ group_id: string; server_name: string } | null>(null);
 
   // A cold start bypasses app/index.tsx: restore the session first.
   const ran = useRef(false);
@@ -70,6 +73,7 @@ export default function InviteLanding() {
           userId,
         });
         setGroupName(preview.group_name?.trim() || null);
+        setDiscord(preview.discord ?? null);
         setPhase("confirm");
       } catch (e) {
         console.warn("[invite] could not resolve the session:", e);
@@ -136,15 +140,31 @@ export default function InviteLanding() {
                 : t("mobile:invite.confirmTitle")}
             </Text>
           ) : null}
-          <Text
-            testID="invite-landing-message"
-            style={[ty.body, { color: semantic.dim, textAlign: "center" }]}
-          >
-            {message}
-          </Text>
+          {phase === "confirm" && discord ? null : (
+            <Text
+              testID="invite-landing-message"
+              style={[ty.body, { color: semantic.dim, textAlign: "center" }]}
+            >
+              {message}
+            </Text>
+          )}
         </View>
+        {phase === "confirm" && discord ? (
+          <View style={{ paddingTop: space.xxl }}>
+            <DiscordInviteJoin
+              token={(token ?? "").trim()}
+              groupId={discord.group_id}
+              groupName={groupName ?? ""}
+              serverName={discord.server_name}
+              onJoined={(claim) => {
+                queryClient.invalidateQueries({ queryKey: groupQueryKeys.all });
+                openGroup(claim.groupId ?? discord.group_id, { replace: true });
+              }}
+            />
+          </View>
+        ) : null}
       </Body>
-      {phase === "confirm" ? (
+      {phase === "confirm" && discord ? null : phase === "confirm" ? (
         <BottomAction>
           <Button
             full

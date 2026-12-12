@@ -212,6 +212,14 @@ function Self() {
               onPress={() => router.push("/self/aliases")}
             />
             <ListRow
+              testID="row-self-connected-accounts"
+              glyph={<Icon.link size={GLYPH} color={semantic.text} />}
+              name={t("import:move.accounts.pageTitle")}
+              sub={t("mobile:move.accountsRowSub")}
+              chevron
+              onPress={() => router.push("/self/connected-accounts")}
+            />
+            <ListRow
               testID="row-self-security"
               glyph={<Icon.shield size={GLYPH} color={semantic.text} />}
               name={t("nav:sidebar.security")}

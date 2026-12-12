@@ -15,6 +15,7 @@ import { groupQueryKeys, useUserGroupsWithChannels } from "./queries/useUserGrou
 import { groupInviteQueryKeys } from "./queries/useGroupInvites";
 import { aliasQueryKeys } from "./queries/useGroupAliases";
 import { botQueryKeys } from "./queries/useBots";
+import { discordMoveQueryKeys } from "./queries/useDiscordMove";
 import { botAppQueryKeys } from "./queries/useBotApps";
 import {
   flushOutbox,
@@ -201,6 +202,11 @@ export function useInboxRealtime() {
           void qc.invalidateQueries({ queryKey: botQueryKeys.all });
           // #2005: an approval or the runtime's report changed; the bot's App section re-reads.
           void qc.invalidateQueries({ queryKey: botAppQueryKeys.all });
+          break;
+        case "discord_move_status":
+          // #1180: a move's progress or state changed; the open Bring in history page redraws.
+          void qc.invalidateQueries({ queryKey: discordMoveQueryKeys.status(event.group_id) });
+          void qc.invalidateQueries({ queryKey: discordMoveQueryKeys.authors(event.group_id) });
           break;
         case "read_cursors_changed":
           // #1628: another device read something; converge, re-badge, clear its notifications.

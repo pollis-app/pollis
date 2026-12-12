@@ -12,7 +12,8 @@ import { Screen, Header, Body, Button } from "../components/ui";
 import { ErrorText } from "../components/groups/FormBits";
 import { Text } from "../components/Text";
 import { semantic, type as ty, space } from "../theme/tokens";
-import { useCompleteDiscordClaim } from "../hooks/queries/useDiscordClaims";
+import { claimReturnKey, useCompleteDiscordClaim } from "../hooks/queries/useDiscordClaims";
+import { finishStarted } from "../lib/authSheet";
 import { pendingClaimStore } from "../stores/pendingClaimStore";
 import { useThemeRerender } from "../components/theme";
 
@@ -39,8 +40,18 @@ function DiscordClaimReturn() {
       return;
     }
     started.current = true;
-    complete.mutate({ attestation: first(params.attestation) ?? undefined, error: first(params.error) ?? undefined });
-  }, [complete, params.attestation, params.error]);
+    const input = { attestation: first(params.attestation) ?? undefined, error: first(params.error) ?? undefined };
+    // Android delivers the link here as well as to the sign-in sheet, whose caller already shows
+    // the outcome: this screen then only gets out of the way.
+    const elsewhere = finishStarted(claimReturnKey(input));
+    complete.mutate(input, {
+      onSettled: () => {
+        if (elsewhere && router.canGoBack()) {
+          router.back();
+        }
+      },
+    });
+  }, [complete, params.attestation, params.error, router]);
 
   const done = () => {
     if (router.canGoBack()) {

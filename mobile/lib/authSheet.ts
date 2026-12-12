@@ -7,7 +7,7 @@
 import * as WebBrowser from "expo-web-browser";
 import { KeyboardController } from "react-native-keyboard-controller";
 
-export { finishOnce } from "./finishOnce";
+export { finishOnce, finishStarted } from "./finishOnce";
 
 export type SheetOutcome = { kind: "returned"; url: string } | { kind: "closed" };
 

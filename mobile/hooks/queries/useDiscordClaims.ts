@@ -55,12 +55,17 @@ export function useDiscordClaims(groupId: string | null) {
   });
 }
 
+/** The once-only key of one return from Discord's sign-in. */
+export function claimReturnKey(params: Readonly<Record<string, string | string[] | undefined>>): string {
+  return `discord-claim:${returnKey(flatParams(params))}`;
+}
+
 /** Finish one return from Discord's sign-in, whichever road it came by. */
 export function completeClaimReturn(
   params: Readonly<Record<string, string | string[] | undefined>>,
 ): Promise<DiscordClaimResult> {
   const flat = flatParams(params);
-  return finishOnce(`discord-claim:${returnKey(flat)}`, async () => {
+  return finishOnce(claimReturnKey(params), async () => {
     try {
       return await invoke<DiscordClaimResult>("discord_claim_complete", {
         attestation: flat.attestation ?? null,
@@ -91,6 +96,7 @@ export type ClaimOutcome = { kind: "claimed"; claim: DiscordClaimResult } | { ki
 export function useBeginDiscordClaim(groupId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
+    // Connected: an outcome worth feeling, and so is a refusal.
     meta: { haptic: { success: "success", error: "error" } },
     mutationFn: async (
       input: { conversationId?: string | null; inviteToken?: string | null } = {},

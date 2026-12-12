@@ -87,9 +87,14 @@ function refreshMove(queryClient: QueryClient, groupId: string | null): void {
   void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.preview(groupId) });
 }
 
+/** The once-only key of one return from Discord's "Add to server" screen. */
+export function moveReturnKey(groupId: string, params: Record<string, string>): string {
+  return `discord-move:${groupId}:${returnKey(params)}`;
+}
+
 /** Finish one return from Discord, whichever road it came by (the sheet, or the router). */
 export function completeMoveReturn(groupId: string, params: Record<string, string>): Promise<unknown> {
-  return finishOnce(`discord-move:${groupId}:${returnKey(params)}`, async () =>
+  return finishOnce(moveReturnKey(groupId, params), async () =>
     await invoke<MoveStatus>("discord_move_complete", { groupId, params }),
   );
 }
@@ -103,6 +108,7 @@ export type BeginOutcome = "linked" | "closed";
 export function useBeginDiscordMove(groupId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
+    // Discord's screen opening is the feedback; a tick says the tap took.
     meta: { haptic: { success: "toggle", error: "error" } },
     mutationFn: async (): Promise<BeginOutcome> => {
       if (!groupId) {
@@ -127,6 +133,7 @@ export function useBeginDiscordMove(groupId: string | null) {
 export function useConfigureDiscordMove(groupId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
+    // Copying starts: an outcome worth feeling.
     meta: { haptic: { success: "success", error: "error" } },
     mutationFn: async (mapping: MappingEntry[]) => await invoke("discord_move_configure", { groupId, mapping }),
     onSuccess: () => {
@@ -139,6 +146,7 @@ export function useConfigureDiscordMove(groupId: string | null) {
 function useMoveAction(groupId: string | null, cmd: string, haptic: "toggle" | "destructive" | "success") {
   const queryClient = useQueryClient();
   return useMutation({
+    // Each action names its own feel.
     meta: { haptic: { success: haptic, error: "error" } },
     mutationFn: async (args?: Record<string, unknown>) => await invoke(cmd, { groupId, ...(args ?? {}) }),
     onSettled: () => refreshMove(queryClient, groupId),
@@ -190,12 +198,14 @@ export function useImportedAuthors(groupId: string | null, enabled = true) {
   });
 }
 
-/** An admin gives an imported author's messages to a member, visibly to the whole group. */
+/** An admin gives an imported author's messages to a member (or takes them back), visibly to the whole group. */
 export function useAssignImportedAuthor(groupId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
+    // The assignment landing, or its refusal.
     meta: { haptic: { success: "success", error: "error" } },
-    mutationFn: async (input: { source: string; externalId: string; userId: string }) =>
+    // `userId: null` clears an assignment.
+    mutationFn: async (input: { source: string; externalId: string; userId: string | null }) =>
       await invoke("assign_imported_author", { groupId, ...input }),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.authors(groupId) });

@@ -883,150 +883,29 @@
     "retrying": "Reconnecting…"
   },
   "move": {
-    "newGroupLine": "Moving a group from another app?",
-    "newGroupLink": "See how",
-    "newGroupA11y": "Moving a group from another app? See how",
-    "history": {
-      "title": "Bring in history",
-      "rowSub": "Move a group's messages here from Discord, Slack, Telegram or Matrix",
-      "lead": "Bring a group's past messages into this one. Nothing posted in Pollis is copied back.",
-      "sourcesHeading": "Sources",
-      "adminOnly": "Only admins can bring in history.",
-      "loadFailed": "Couldn't load the sources. Check your connection and try again.",
-      "none": "Nothing can be brought in right now. Try again later.",
-      "discordSub": "Copies every channel, then keeps forwarding until you finish",
-      "fileSub": "From an export file",
-      "busySub": "A move from Discord is under way",
-      "fileTitle": "Import from {{source}}",
-      "fileLead": "{{source}} history comes from an export file, which this app can't open yet. Open Pollis on a computer, go to this group's settings, choose Bring in history, then {{source}}, and pick the export.",
-      "fileHow": {
+    "historyRowSub": "Move a group's messages here from Discord, Slack, Telegram or Matrix",
+    "noSources": "Nothing can be brought in right now. Try again later.",
+    "file": {
+      "detail": "From an export file",
+      "title": "Import from {{source}}",
+      "lead": "{{source}} history comes from an export file, which this app can't open. Open Pollis on a computer, go to this group's settings, choose Bring in history, then {{source}}, and pick the export.",
+      "how": {
         "slack": "To get the file: in Slack, a workspace owner exports the workspace from Settings, Import & export data.",
         "telegram": "To get the file: in Telegram Desktop, open the chat, choose Export chat history and pick JSON.",
         "matrix": "To get the file: in Element, open the room's settings, choose Export chat and pick JSON."
       }
     },
-    "discord": {
-      "title": "Move from Discord",
-      "startTitle": "Move a Discord server here",
-      "startLead": "Pollis adds a bot to your Discord server. It copies the channels you choose, history included, then keeps forwarding new messages until you finish. It can write into this group but never read it.",
-      "startSteps": "On Discord's screen, pick the server and tap Authorize. You need to own the server, or have Administrator or Manage Server there.",
-      "start": "Continue to Discord",
-      "starting": "Opening Discord…",
-      "linkingTitle": "Waiting for Discord…",
-      "linkingLead": "Pick your server on Discord's screen and tap Authorize.",
-      "openAgain": "Open Discord again",
-      "finishing": "Connecting the server…",
-      "returnFailed": "Couldn't connect the Discord server.",
-      "statusFailed": "Couldn't load the move. Check your connection and try again."
-    },
+    "linkingLead": "Pick the server on Discord's screen, then tap Authorize. This page carries on by itself.",
     "review": {
-      "title": "Choose channels",
-      "lead": "From {{server}}. A channel with the same name as one here is merged into it; the others are created.",
-      "privateHint": "Private Discord channels are left out unless you turn them on. Everyone in this group will be able to read them.",
-      "retention": "This group deletes messages after a while, so Discord history older than that will be removed soon after it arrives.",
-      "noCategory": "No category",
-      "private": "Private on Discord",
-      "targetCreate": "New channel #{{slug}}",
-      "targetMerge": "Into #{{name}}",
       "targetSkip": "Not brought in",
       "targetTitle": "Where #{{name}} goes",
       "targetA11y": "Change where #{{name}} goes",
-      "mergeHeading": "Merge into a channel here",
-      "start_one": "Start copying {{count}} channel",
-      "start_other": "Start copying {{count}} channels",
-      "starting": "Starting…",
-      "noneSelected": "Choose at least one channel to bring in.",
-      "loadFailed": "Couldn't load Discord's channels.",
-      "startFailed": "Couldn't start copying."
+      "mergeHeading": "Merge into a channel here"
     },
-    "progress": {
-      "copying": "Copying from {{server}}",
-      "live": "Forwarding from {{server}}",
-      "copyingLead": "History is coming in as fast as Discord allows. It doesn't count as unread.",
-      "liveLead": "All history is here. New Discord messages keep arriving until you finish the move.",
-      "channels": "Channels",
-      "messages": "Messages",
-      "files": "Files",
-      "people": "People moved",
-      "ofTotal": "{{done}} of {{total}}",
-      "eta_minutes_one": "About {{count}} minute left",
-      "eta_minutes_other": "About {{count}} minutes left",
-      "eta_hours_one": "About {{count}} hour left",
-      "eta_hours_other": "About {{count}} hours left",
-      "invitePinned": "The invite is pinned on Discord.",
-      "remind": "Remind on Discord",
-      "remindSub": "The bot posts the invite with how many have moved",
-      "reminding": "Posting a reminder…",
-      "reminded": "Reminder posted on Discord.",
-      "remindFailed": "Couldn't post a reminder.",
-      "finish": "Finish move",
-      "finishSub": "Stop forwarding; the bot leaves",
-      "undo": "Remove everything from Discord",
-      "undoSub": "Every copied message and file, for everyone"
+    "accountsRowSub": "Claim the messages you wrote before a group moved here",
+    "authors": {
+      "change": "Change"
     },
-    "finish": {
-      "title": "Finish the move?",
-      "lead": "Forwarding stops and the bot leaves {{server}}. Everything already copied stays here.",
-      "lock": "Lock the Discord channels",
-      "lockSub": "Read-only, with a last message pointing to Pollis",
-      "confirm": "Finish move",
-      "finishing": "Finishing…",
-      "failed": "Couldn't finish the move."
-    },
-    "undo": {
-      "title": "Remove everything from {{server}}?",
-      "lead": "Every message and file copied from Discord is removed from this group, for everyone, and the bot leaves the server. The channels stay.",
-      "confirm": "Remove everything",
-      "removing": "Removing…",
-      "failed": "Couldn't remove the copied history."
-    },
-    "finished": {
-      "title": "Moved from {{server}}",
-      "lead": "Forwarding has stopped. Everything copied stays in this group.",
-      "locked": "The Discord channels are locked, with a pointer to Pollis."
-    },
-    "connect": {
-      "promptTitle": "Connect Discord to show your old messages as yours",
-      "promptLead": "This group moved from {{server}}. Pollis checks which Discord account is yours, then forgets the link.",
-      "connect": "Connect Discord",
-      "connecting": "Connecting…",
-      "notNow": "Not now",
-      "done": "Your Discord messages now show as yours.",
-      "admin": "You're an admin here, as you are on Discord.",
-      "failed": "Couldn't connect Discord."
-    },
-    "accounts": {
-      "title": "Connected accounts",
-      "rowSub": "Claim the messages you posted before a group moved here",
-      "lead": "When a group moves here from Discord, connect your Discord account to show your old messages as yours. Pollis checks which account is yours, then forgets the link.",
-      "discordHeading": "Discord",
-      "claimed": "Your messages show as yours",
-      "notClaimed": "Not connected yet",
-      "none": "None of your groups moved from Discord.",
-      "loadFailed": "Couldn't load your groups."
-    },
-    "members": {
-      "unclaimedHeading": "From Discord, not claimed",
-      "assignedHeading": "From Discord, assigned",
-      "messages_one": "{{count}} message",
-      "messages_other": "{{count}} messages",
-      "deleted": "Deleted User",
-      "assignedTo": "Assigned to {{name}}",
-      "assign": "Assign",
-      "change": "Change",
-      "assignA11y": "Assign {{name}}'s messages to a member",
-      "assignTitle": "Whose messages are these?",
-      "assignLead": "{{name}}'s messages will show as the member you pick. Everyone in the group can see who assigned them.",
-      "clear": "Nobody, keep the Discord name",
-      "assignFailed": "Couldn't assign the messages."
-    },
-    "labels": {
-      "fromDiscord": "from Discord",
-      "notOnPollis": "not on Pollis"
-    },
-    "invite": {
-      "discordLead": "{{group}} is moving from the {{server}} Discord server. Connect Discord to show you're a member there, and join.",
-      "joined": "You've joined {{group}}."
-    }
+    "nameFirst": "Give the group a name first."
   }
 }
