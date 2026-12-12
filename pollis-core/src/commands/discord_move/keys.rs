@@ -5,6 +5,11 @@
 //! added at. The Discord relay seals every record to the newest entry's public half; members
 //! hold the ring and open records sealed to any entry.
 //!
+//! - The relay never learns a key from the DS, which could swap it. The admin's device gives
+//!   the first public key to the relay inside the ticketed begin (tied to the Discord step that
+//!   admin's own browser completes); a rotation is reported by the rotating member's device,
+//!   with a member ticket and signed by the previous entry's Ed25519 key, which only members
+//!   hold ([`rotation_message`]).
 //! - On the DS the ring is only ever wrapped (AES-256-GCM) under a KEK derived from the
 //!   epoch's file KEK, so every device's kept-epoch history (`file_kek_history`) opens a wrap
 //!   from any epoch it was a member at. The newest public key travels in clear beside it.
@@ -29,7 +34,21 @@ use crate::error::{Error, Result, UserError};
 use crate::state::AppState;
 use crate::util::b64;
 
-const _: () = assert!(KEM_SECRET_LEN + 16 == INGEST_RING_ENTRY_LEN);
+/// An entry's secret: the KEM secret, then the Ed25519 seed that signs the next entry.
+const ENTRY_SECRET_LEN: usize = KEM_SECRET_LEN + 32;
+const _: () = assert!(ENTRY_SECRET_LEN + 16 == INGEST_RING_ENTRY_LEN);
+
+/// What the previous entry's Ed25519 key signs when the ring rotates: the relay accepts the new
+/// key only with it, so neither the DS nor a removed member (who has no member ticket) can
+/// choose the key the relay seals to.
+pub fn rotation_message(group_id: &str, key_id: i64, public_key_b64: &str, signing_public_b64: &str) -> Vec<u8> {
+    let mut m = b"pollis-ingest-rotate-v1".to_vec();
+    for part in [group_id, &key_id.to_string(), public_key_b64, signing_public_b64] {
+        m.push(0);
+        m.extend_from_slice(part.as_bytes());
+    }
+    m
+}
 
 /// HKDF `info` that turns an epoch's file KEK into its ingest KEK.
 const INGEST_KEK_INFO: &[u8] = b"pollis-ingest-kek-v1";
@@ -66,6 +85,23 @@ impl Ring {
         Some(Zeroizing::new(self.0[start..start + KEM_SECRET_LEN].to_vec()))
     }
 
+    /// The Ed25519 key of entry `id`, which signs entry `id + 1` for the relay.
+    pub(crate) fn signing_key(&self, id: i64) -> Option<ed25519_dalek::SigningKey> {
+        if id < 1 || id > self.version() {
+            return None;
+        }
+        let start = (id as usize - 1) * INGEST_RING_ENTRY_LEN + KEM_SECRET_LEN;
+        let seed: [u8; 32] = self.0[start..start + 32].try_into().ok()?;
+        Some(ed25519_dalek::SigningKey::from_bytes(&seed))
+    }
+
+    /// What the relay pins for key `id`: `{key_id, public_key, signing_public}`, base64.
+    pub(crate) fn relay_key(&self, id: i64) -> Option<serde_json::Value> {
+        let public = self.public(id)?;
+        let signing = self.signing_key(id)?.verifying_key().to_bytes();
+        Some(serde_json::json!({ "key_id": id, "public_key": b64(&public), "signing_public": b64(&signing) }))
+    }
+
     /// The public key of key `id`: X25519 ‖ ML-KEM-768 encapsulation key.
     pub(crate) fn public(&self, id: i64) -> Option<Vec<u8>> {
         let secret = self.secret(id)?;
@@ -77,7 +113,7 @@ impl Ring {
     }
 
     fn newest_added_at(&self) -> (i64, i64) {
-        let start = (self.version() as usize - 1) * INGEST_RING_ENTRY_LEN + KEM_SECRET_LEN;
+        let start = (self.version() as usize - 1) * INGEST_RING_ENTRY_LEN + ENTRY_SECRET_LEN;
         let g = i64::from_be_bytes(self.0[start..start + 8].try_into().expect("8 bytes"));
         let e = i64::from_be_bytes(self.0[start + 8..start + 16].try_into().expect("8 bytes"));
         (g, e)
@@ -98,7 +134,7 @@ impl Ring {
 }
 
 fn push_entry(bytes: &mut Vec<u8>, generation: i64, epoch: i64) {
-    let mut secret = Zeroizing::new([0u8; KEM_SECRET_LEN]);
+    let mut secret = Zeroizing::new([0u8; ENTRY_SECRET_LEN]);
     rand::rngs::OsRng.fill_bytes(secret.as_mut());
     bytes.extend_from_slice(secret.as_ref());
     bytes.extend_from_slice(&generation.to_be_bytes());
@@ -116,8 +152,9 @@ type CacheRow = (Vec<u8>, i64, i64, Option<i64>, Option<i64>);
 fn read_cache(conn: &Connection, group_id: &str) -> Result<Option<Cached>> {
     let row: Option<CacheRow> = conn
         .query_row(
-            "SELECT keyring, wrapped_generation, wrapped_epoch, rotation_owed_generation, rotation_owed_epoch \
-             FROM ingest_key_cache WHERE group_id = ?1",
+            "SELECT c.keyring, c.wrapped_generation, c.wrapped_epoch, o.generation, o.epoch \
+             FROM ingest_key_cache c LEFT JOIN ingest_rotation_owed o ON o.group_id = c.group_id \
+             WHERE c.group_id = ?1",
             rusqlite::params![group_id],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
         )
@@ -142,12 +179,77 @@ fn write_cache(conn: &Connection, group_id: &str, ring: &Ring, g: i64, e: i64) -
     Ok(())
 }
 
+/// The owed rotation is its own row, so it is recorded even before this device holds the ring
+/// (`file_keys` keeps the same mark), and survives a crash.
 fn set_rotation_owed(conn: &Connection, group_id: &str, owed: Option<(i64, i64)>) -> Result<()> {
-    conn.execute(
-        "UPDATE ingest_key_cache SET rotation_owed_generation = ?2, rotation_owed_epoch = ?3 WHERE group_id = ?1",
-        rusqlite::params![group_id, owed.map(|o| o.0), owed.map(|o| o.1)],
-    )?;
+    match owed {
+        Some((g, e)) => conn.execute(
+            "INSERT INTO ingest_rotation_owed (group_id, generation, epoch) VALUES (?1, ?2, ?3) \
+             ON CONFLICT(group_id) DO UPDATE SET generation = MAX(generation, excluded.generation), \
+                 epoch = CASE WHEN excluded.generation > generation THEN excluded.epoch ELSE MAX(epoch, excluded.epoch) END",
+            rusqlite::params![group_id, g, e],
+        )?,
+        None => conn.execute("DELETE FROM ingest_rotation_owed WHERE group_id = ?1", rusqlite::params![group_id])?,
+    };
     Ok(())
+}
+
+/// A repair: the ring's newest key is not the one registered for it, so it rotates whatever
+/// epoch its newest key was added at.
+const REPAIR: (i64, i64) = (i64::MAX, i64::MAX);
+
+fn set_relay_owed(conn: &Connection, group_id: &str, key_id: Option<i64>) -> Result<()> {
+    match key_id {
+        Some(k) => conn.execute(
+            "INSERT INTO ingest_relay_owed (group_id, key_id) VALUES (?1, ?2) \
+             ON CONFLICT(group_id) DO UPDATE SET key_id = MAX(key_id, excluded.key_id)",
+            rusqlite::params![group_id, k],
+        )?,
+        None => conn.execute("DELETE FROM ingest_relay_owed WHERE group_id = ?1", rusqlite::params![group_id])?,
+    };
+    Ok(())
+}
+
+fn relay_owed(conn: &Connection, group_id: &str) -> Result<Option<i64>> {
+    Ok(conn
+        .query_row("SELECT key_id FROM ingest_relay_owed WHERE group_id = ?1", rusqlite::params![group_id], |r| r.get(0))
+        .optional()?)
+}
+
+/// Tell the relay the ring's newest key (a rotation): a member ticket, and the signature of
+/// the entry before it. Cleared once the relay has it, or has no move for the group.
+async fn notify_relay(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<()> {
+    let Some(owed) = with_conn(state, |conn| relay_owed(conn, group_id)).await? else {
+        return Ok(());
+    };
+    let Some(c) = cached(state, group_id).await? else {
+        return Ok(());
+    };
+    let ring = c.ring;
+    let id = ring.version();
+    if id < 2 || owed > id {
+        return with_conn(state, |conn| set_relay_owed(conn, group_id, None)).await;
+    }
+    let key = ring.relay_key(id).ok_or_else(|| Error::Crypto("ingest key has no public half".into()))?;
+    let public_key = key["public_key"].as_str().unwrap_or_default().to_string();
+    let signing_public = key["signing_public"].as_str().unwrap_or_default().to_string();
+    let signer = ring.signing_key(id - 1).ok_or_else(|| Error::Crypto("no previous ingest key".into()))?;
+    let sig = ed25519_dalek::Signer::sign(&signer, &rotation_message(group_id, id, &public_key, &signing_public));
+    let ticket = super::ticket_for(state, group_id, user_id, pollis_api::ingest::TicketPurpose::Key).await?;
+    let body = serde_json::json!({
+        "group_id": group_id,
+        "ticket": ticket,
+        "key_id": id,
+        "public_key": public_key,
+        "signing_public": signing_public,
+        "sig": b64(&sig.to_bytes()),
+    });
+    match super::relay_post(state, "/v1/moves/key", body).await {
+        Ok(_) | Err(Error::User(UserError::DiscordMoveNotStarted)) => {
+            with_conn(state, |conn| set_relay_owed(conn, group_id, None)).await
+        }
+        Err(e) => Err(e),
+    }
 }
 
 async fn with_conn<T>(state: &Arc<AppState>, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
@@ -223,6 +325,13 @@ async fn adopt_from_server(state: &Arc<AppState>, group_id: &str, user_id: &str)
         if ring.version() != ks.key_version {
             return Err(Error::Crypto("ingest key ring length disagrees with key_version".into()));
         }
+        // The key registered for the newest entry must be that entry's: a member who rotated
+        // with a key not their ring's would leave records nobody can open. Repair by rotating.
+        let registered = ks.public_key.as_deref().and_then(|p| crate::commands::ds_reads::decode_b64("ingest public key", p).ok());
+        if registered.is_some_and(|p| Some(p) != ring.public(ring.version())) {
+            crate::diag!("[ingest-keys] {group_id}: the registered key is not the ring's; rotating to repair");
+            set_rotation_owed(conn, group_id, Some(REPAIR))?;
+        }
         write_cache(conn, group_id, &ring, ks.generation, ks.epoch)?;
         Ok(read_cache(conn, group_id)?.map(|c| c.ring))
     })
@@ -288,11 +397,16 @@ async fn settle_owed_rotation(state: &Arc<AppState>, group_id: &str, user_id: &s
         };
         let rotated = c.ring.with_new_key(kek.generation, kek.epoch);
         if post_ring(state, group_id, &rotated, &kek, user_id, IngestKeystateOp::Rotate).await? {
-            return with_conn(state, |conn| {
+            with_conn(state, |conn| {
                 write_cache(conn, group_id, &rotated, kek.generation, kek.epoch)?;
-                set_rotation_owed(conn, group_id, None)
+                set_rotation_owed(conn, group_id, None)?;
+                set_relay_owed(conn, group_id, Some(rotated.version()))
             })
-            .await;
+            .await?;
+            if let Err(e) = notify_relay(state, group_id, user_id).await {
+                crate::diag!("[ingest-keys] {group_id}: the relay has not heard of the rotation yet (will retry): {e}");
+            }
+            return Ok(());
         }
         if adopt_from_server(state, group_id, user_id).await?.is_none() {
             return Ok(());
@@ -301,22 +415,20 @@ async fn settle_owed_rotation(state: &Arc<AppState>, group_id: &str, user_id: &s
     Ok(())
 }
 
-/// A committed member removal: rotate the group's ingest ring, if it has one.
+/// A committed member removal: rotate the group's ingest ring. The owed mark is recorded first,
+/// whether or not the ring can be read now, so a failed or empty read is retried by the next
+/// re-wrap; a group without a ring clears it there (its first key is minted after it).
 pub async fn on_member_removed(state: &Arc<AppState>, group_id: &str, user_id: &str) {
-    match ensure_ring(state, group_id, user_id, false).await {
-        Ok(Some(_)) => {}
-        Ok(None) => return,
-        Err(e) => {
-            crate::diag!("[ingest-keys] ring fetch before rotation failed for {group_id}: {e}");
-            return;
-        }
-    }
     let marked = with_conn(state, |conn| match current_kek(conn, group_id) {
         Some(kek) => set_rotation_owed(conn, group_id, Some((kek.generation, kek.epoch))).map(|_| true),
         None => Ok(false),
     })
     .await;
     if !matches!(marked, Ok(true)) {
+        return;
+    }
+    if let Err(e) = ensure_ring(state, group_id, user_id, false).await {
+        crate::diag!("[ingest-keys] ring fetch before rotation failed for {group_id} (will retry): {e}");
         return;
     }
     if let Err(e) = settle_owed_rotation(state, group_id, user_id).await {
@@ -326,8 +438,29 @@ pub async fn on_member_removed(state: &Arc<AppState>, group_id: &str, user_id: &
 
 /// Settle an owed rotation and re-wrap the cached ring when this device is past its wrap.
 pub async fn maybe_rewrap(state: &Arc<AppState>, group_id: &str, user_id: &str) {
+    let owed = with_conn(state, |conn| {
+        let rotation: Option<i64> = conn
+            .query_row("SELECT 1 FROM ingest_rotation_owed WHERE group_id = ?1", rusqlite::params![group_id], |r| r.get(0))
+            .optional()?;
+        Ok(rotation.is_some())
+    })
+    .await
+    .unwrap_or(false);
+    // An owed rotation whose ring this device has not read yet: read it first.
+    if owed && cached(state, group_id).await.ok().flatten().is_none() {
+        match ensure_ring(state, group_id, user_id, false).await {
+            Ok(None) if read_keystate(state, group_id, user_id).await.ok().flatten().is_none() => {
+                // No ring at all: nothing to rotate; the first key is minted after the removal.
+                let _ = with_conn(state, |conn| set_rotation_owed(conn, group_id, None)).await;
+            }
+            _ => {}
+        }
+    }
     if let Err(e) = settle_owed_rotation(state, group_id, user_id).await {
         crate::diag!("[ingest-keys] owed rotation failed for {group_id} (will retry): {e}");
+    }
+    if let Err(e) = notify_relay(state, group_id, user_id).await {
+        crate::diag!("[ingest-keys] {group_id}: the relay has not heard of the rotation yet (will retry): {e}");
     }
     let staged = with_conn(state, |conn| {
         let Some(c) = read_cache(conn, group_id)? else {
@@ -356,6 +489,26 @@ pub async fn try_adopt(state: &Arc<AppState>, group_id: &str, user_id: &str) {
     if let Err(e) = ensure_ring(state, group_id, user_id, false).await {
         crate::diag!("[ingest-keys] adopt failed for {group_id} (will retry lazily): {e}");
     }
+}
+
+/// Ask for a repair: a record sealed to this ring's newest key does not open, so the key the
+/// relay seals to is not this ring's. Rotating replaces it at the relay.
+pub(crate) async fn request_repair(state: &Arc<AppState>, group_id: &str, user_id: &str) {
+    let _ = with_conn(state, |conn| set_rotation_owed(conn, group_id, Some(REPAIR))).await;
+    if let Err(e) = settle_owed_rotation(state, group_id, user_id).await {
+        crate::diag!("[ingest-keys] repair rotation failed for {group_id} (will retry): {e}");
+    }
+}
+
+/// Test harness only: record a removal's owed rotation without reading the ring, as a device
+/// whose ring read failed would.
+#[cfg(feature = "test-harness")]
+pub async fn test_owe_rotation(state: &Arc<AppState>, group_id: &str) -> Result<()> {
+    with_conn(state, |conn| match current_kek(conn, group_id) {
+        Some(kek) => set_rotation_owed(conn, group_id, Some((kek.generation, kek.epoch))),
+        None => Ok(()),
+    })
+    .await
 }
 
 /// Test harness only: the newest ingest key id this device can open for `group_id`.

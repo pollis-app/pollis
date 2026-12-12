@@ -16,6 +16,9 @@ use sha2::{Digest, Sha256};
 pub const CLAIM_DOMAIN: &[u8] = b"pollis-claim-v1";
 /// What the relay's claim key signs: this tag, then the attestation payload's bytes.
 pub const ATTESTATION_DOMAIN: &[u8] = b"pollis-discord-claim-attestation-v1\0";
+/// What the relay's signature on an imported record covers first (#1180).
+pub const RECORD_SIG_DOMAIN: &[u8] = b"pollis-ingest-record-sig-v1";
+
 /// How far an attestation's `iat` may be from the checker's clock when it is first used.
 pub const FRESH_MS: i64 = 15 * 60 * 1000;
 
@@ -61,6 +64,14 @@ pub mod test_key {
     /// [`attest_with`] without a server.
     pub fn attest(discord_user_id: &str, n: &str, iat: i64) -> String {
         attest_with(discord_user_id, n, iat, None)
+    }
+
+    /// A record signature (`record_sig_message`'s bytes), base64url, with the test key.
+    pub fn sign_record(message: &[u8]) -> String {
+        use base64::Engine as _;
+        use ed25519_dalek::Signer as _;
+        let key = ed25519_dalek::SigningKey::from_bytes(&SEED);
+        super::B64.encode(key.sign(message).to_bytes())
     }
 }
 
@@ -153,6 +164,62 @@ pub fn verify_attestation(token: &str) -> Option<Attestation> {
     Some(Attestation { kid: p.kid, discord_user_id: p.discord_user_id, n: p.n, iat: p.iat, guild: p.guild })
 }
 
+/// The bytes the relay signs for one imported record (#1180), with the claim key under its own
+/// domain: every field the DS stores in clear, and the ciphertext's SHA-256. The DS can then
+/// neither forge a record nor change one.
+#[allow(clippy::too_many_arguments)]
+pub fn record_sig_message(
+    group_id: &str,
+    record_id: &str,
+    conversation_id: &str,
+    kind: &str,
+    target_id: Option<&str>,
+    quiet: bool,
+    sent_at_ms: i64,
+    key_id: i64,
+    ciphertext: &[u8],
+) -> Vec<u8> {
+    let mut m = RECORD_SIG_DOMAIN.to_vec();
+    let digest = hex_lower(&Sha256::digest(ciphertext));
+    for part in [
+        group_id,
+        record_id,
+        conversation_id,
+        kind,
+        target_id.unwrap_or(""),
+        if quiet { "1" } else { "0" },
+        &sent_at_ms.to_string(),
+        &key_id.to_string(),
+        &digest,
+    ] {
+        m.push(0);
+        m.extend_from_slice(part.as_bytes());
+    }
+    m
+}
+
+fn hex_lower(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Whether `sig` (base64url) is the relay's signature over `message` with key `kid`, and that
+/// key counts in this environment.
+pub fn verify_record_sig(kid: &str, message: &[u8], sig: &str, prod: bool) -> bool {
+    if !kid_allowed(kid, prod) {
+        return false;
+    }
+    let Some(key) = key_for(kid) else {
+        return false;
+    };
+    let Ok(raw) = B64.decode(sig) else {
+        return false;
+    };
+    let Ok(sig): Result<[u8; 64], _> = raw.try_into() else {
+        return false;
+    };
+    key.verify_strict(message, &ed25519_dalek::Signature::from_bytes(&sig)).is_ok()
+}
+
 /// A claim's proof as a joiner presents it to the DS: the attestation and the secret `r` its
 /// nonce was computed with (base64url, 32 bytes).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -204,6 +271,19 @@ pub fn check_proof(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The relay's vector (`pollis-discord-relay/worker-tests/claim.test.ts`), signed with the
+    /// test key: the apps verify exactly what the relay signs, and nothing changed.
+    #[test]
+    fn a_record_signature_from_the_relay_verifies_and_binds_every_field() {
+        let sig = "ZyPZSSYa0gz5vAZa7C2FUNQZG0VggSOZPn-8astfEmY2TkZV7Q4Z72RwtD3HOXarUN7e_XqbTLTj-gZw61V1BA";
+        let m = |quiet: bool, ct: &[u8]| record_sig_message("g1", "r1", "c1", "message", None, quiet, 1_700_000_000_000, 2, ct);
+        assert!(verify_record_sig(test_key::KID, &m(true, b"abc"), sig, false));
+        assert!(!verify_record_sig(test_key::KID, &m(false, b"abc"), sig, false));
+        assert!(!verify_record_sig(test_key::KID, &m(true, b"abd"), sig, false));
+        assert!(!verify_record_sig("prod-unknown", &m(true, b"abc"), sig, true));
+        assert_eq!(test_key::sign_record(&m(true, b"abc")), sig);
+    }
 
     #[test]
     fn the_built_in_keys_parse() {

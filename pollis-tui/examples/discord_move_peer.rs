@@ -1,11 +1,12 @@
 //! Dev-DS peer for the mobile and desktop "moved from Discord" flows (#1180).
 //!
 //! Signs up (`PEER_HANDLE=`, `PEER_ID=`) on the DS named by `POLLIS_DELIVERY_URL` (the dev DS:
-//! it fixes the OTP), creates a group named `$POLLIS_GROUP_NAME` with #general, and seeds a
-//! move in state `live` from a fresh test server (`SERVER_NAME=Test Server`), as the relay
-//! would: one imported message each from Alice, Bob and Carol in #general, sealed to the
-//! group's ingest key. Then it makes the group's Discord-gated invite (`INVITE_TOKEN=`) and
-//! invites the device account by email once it has signed up.
+//! it fixes the OTP), creates a group named `$POLLIS_GROUP_NAME` with #general, and moves it
+//! from a fresh test server on the dev relay (`SERVER_NAME=Test Server`) through the real
+//! commands, until the move is `live`: the relay copies one message each from Alice, Bob and
+//! Carol into #general, sealed to the group's ingest key and signed. It prints the group's
+//! Discord-gated invite (`INVITE_TOKEN=`) and invites the device account by email once it has
+//! signed up.
 //!
 //! Prints the test users' Discord ids (`ALICE_ID=`, `BOB_ID=`, `CAROL_ID=`), Alice's and Bob's
 //! texts (`ALICE_TEXT=`, `BOB_TEXT=`), and the button texts of the dev relay's sign-in page,
@@ -24,7 +25,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
-use pollis_core::commands::discord_move::dev_seed::{self, Imported};
+use pollis_core::commands::discord_move::dev_seed;
 use pollis_core::commands::groups;
 use pollis_core::config::Config;
 use pollis_core::state::AppState;
@@ -39,7 +40,6 @@ const USERS: [(&str, &str, &str); 3] = [
     ("10000000000000202", "Bob", "Sign in as Bob (admin)"),
     ("10000000000000203", "Carol", "Sign in as Carol"),
 ];
-const SERVER_NAME: &str = "Test Server";
 
 async fn sign_up(email: &str) -> Result<(Arc<AppState>, String)> {
     let otp = std::env::var("POLLIS_DEV_OTP").unwrap_or_else(|_| DEFAULT_OTP.to_string());
@@ -76,15 +76,6 @@ where
     }
 }
 
-/// A fresh test server id: 17 digits starting with 1, a range the dev relay treats as its own.
-fn test_guild_id() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
-    let n: u64 = h.finish() % 900_000_000_000_000;
-    (10_000_000_000_000_000u64 + n * 10).to_string()
-}
-
 #[tokio::main(flavor = "multi_thread")]
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -105,34 +96,11 @@ async fn main() -> Result<()> {
         .context("the group has #general")?
         .id;
 
-    let guild = test_guild_id();
-    let discord_general = (guild.parse::<u64>()? + 2).to_string();
-    let now = chrono::Utc::now().timestamp_millis();
-    let texts = [
-        "Hi all, this is Alice from Discord",
-        "Bob here, moving us over today",
-        "Carol checking in",
-    ];
-    let messages: Vec<Imported> = USERS
-        .iter()
-        .zip(texts)
-        .enumerate()
-        .map(|(i, ((id, name, _), text))| {
-            let ms = now - 86_400_000 + i as i64 * 60_000;
-            Imported {
-                discord_message_id: ((((ms - 1_420_070_400_000) as u64) << 22) + i as u64).to_string(),
-                author_id: id.to_string(),
-                author_name: name.to_string(),
-                text: text.to_string(),
-                sent_at_ms: ms,
-            }
-        })
-        .collect();
-    let token = dev_seed::seed_live_move(&state, &group_id, &guild, SERVER_NAME, &general, &discord_general, &messages)
+    let (server_name, token) = dev_seed::seed_test_move(&state, &group_id, &general)
         .await
-        .context("seed the move (does the dev DS have POLLIS_DS_DISCORD_MOVE_KEY?)")?;
-
-    println!("SERVER_NAME={SERVER_NAME}");
+        .context("move the group from the dev relay's test server (dev DS and dev relay deployed?)")?;
+    let texts = ["Alice in #general, message 1", "Bob in #general, message 2", "Carol in #general, message 3"];
+    println!("SERVER_NAME={server_name}");
     println!("INVITE_TOKEN={token}");
     println!("ALICE_ID={}", USERS[0].0);
     println!("BOB_ID={}", USERS[1].0);

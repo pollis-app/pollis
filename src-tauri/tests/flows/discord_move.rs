@@ -435,50 +435,162 @@ async fn undo_removes_every_imported_message_from_every_device_and_frees_the_ser
     link(&alice, &relay, &group, &ids).await;
 }
 
+/// A removal's rotation is owed even by a device that has not read the ring yet: it is kept,
+/// done at the next re-wrap, and the relay hears of it from that device.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_rotation_owed_before_the_ring_was_read_is_done_later_and_reaches_the_relay() {
+    use pollis_core::commands::discord_move::keys;
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let mut alice = TestClient::new().await;
+    alice.sign_up("owed-alice@test.local").await;
+    let group = alice.create_group("Owed").await;
+    let general = alice.general_channel_id(&group).await;
+    let mut bob = TestClient::new().await;
+    let bob_profile = bob.sign_up("owed-bob@test.local").await;
+    alice.invite(&group, &bob_profile.username).await;
+    let invite = bob.first_pending_invite().await.unwrap();
+    bob.accept_invite(invite["id"].as_str().unwrap()).await;
+    bob.poll().await;
+    alice.process_commits_for(&general).await;
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![MappingEntry { discord_id: ids.news.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+
+    // The epoch moves on (Carol joins); then Bob's device owes a rotation at it, before it ever
+    // read the ring.
+    let mut carol = TestClient::new().await;
+    let carol_profile = carol.sign_up("owed-carol@test.local").await;
+    alice.invite(&group, &carol_profile.username).await;
+    let invite = carol.first_pending_invite().await.unwrap();
+    carol.accept_invite(invite["id"].as_str().unwrap()).await;
+    carol.poll().await;
+    alice.process_commits_for(&general).await;
+    bob.poll().await;
+    bob.process_commits_for(&general).await;
+    keys::test_owe_rotation(&bob.state, &group).await.unwrap();
+    keys::maybe_rewrap(&bob.state, &group, bob.user_id()).await;
+    assert_eq!(keys::test_ingest_key_version(&alice.state, &group).await.unwrap(), Some(2));
+    let meta = relay.call("/__test/drain", json!({ "group": group }));
+    assert_eq!(meta["meta"]["key"]["key_id"], 2, "the relay seals to the rotated key: {meta}");
+    relay.call("/__test/message", json!({ "channel": ids.news, "content": "after the rotation", "live": true }));
+    let rows = alice.fetch_channel_messages(&general).await;
+    assert!(rows.iter().any(|m| m["content"] == "after the rotation"));
+}
+
+/// The relay seals to a key that is not the ring's (a member rotated wrongly): the first record
+/// that does not open makes the device rotate again, and the relay takes the rotation.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_key_the_ring_does_not_hold_is_repaired_by_a_rotation_the_relay_accepts() {
+    use pollis_core::commands::discord_move::keys;
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let mut alice = TestClient::new().await;
+    alice.sign_up("repair-alice@test.local").await;
+    let group = alice.create_group("Repaired").await;
+    let general = alice.general_channel_id(&group).await;
+    link(&alice, &relay, &group, &ids).await;
+    let mapping = vec![MappingEntry { discord_id: ids.news.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+    assert_eq!(imported(&alice.fetch_channel_messages(&general).await).len(), 3);
+
+    relay.call("/__test/pin_key", json!({ "group": group }));
+    relay.call("/__test/message", json!({ "channel": ids.news, "content": "sealed to the wrong key", "live": true }));
+    let rows = alice.fetch_channel_messages(&general).await;
+    assert!(!rows.iter().any(|m| m["content"] == "sealed to the wrong key"));
+    assert_eq!(keys::test_ingest_key_version(&alice.state, &group).await.unwrap(), Some(2), "the device rotated");
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert_eq!(state["meta"]["key"]["key_id"], 2, "the relay took the rotation: {state}");
+    relay.call("/__test/message", json!({ "channel": ids.news, "content": "after the repair", "live": true }));
+    let rows = alice.fetch_channel_messages(&general).await;
+    assert!(rows.iter().any(|m| m["content"] == "after the repair"));
+}
+
+/// The relay's undo is asked again when it fails; when it never answers, the DS undo still
+/// revokes its writer and the relay stops at its next write.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn undo_retries_the_relay_and_when_it_never_answers_the_revoked_writer_stops_it() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let mut alice = TestClient::new().await;
+    alice.sign_up("retry-alice@test.local").await;
+    let group = alice.create_group("Retried").await;
+    let general = alice.general_channel_id(&group).await;
+    let mapping = || vec![MappingEntry { discord_id: ids.news.clone(), action: MappingAction::Merge, pollis_channel_id: Some(general.clone()) }];
+
+    // Two failures, then the third try lands: the relay forgets the move at once.
+    link(&alice, &relay, &group, &ids).await;
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping()).await.unwrap();
+    drain(&relay, &group);
+    relay.call("/__test/fail_undo", json!({ "count": 2 }));
+    let status = discord_move::discord_move_undo(&alice.state, group.clone()).await.expect("undo");
+    assert_eq!(status.state, "none");
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert!(state["meta"].is_null(), "the retried undo reached the relay: {state}");
+    assert_eq!(state["left"].as_array().unwrap().len(), 1);
+
+    // Every try fails: the DS undo still runs, and the relay stops at its next write.
+    link(&alice, &relay, &group, &ids).await;
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping()).await.unwrap();
+    drain(&relay, &group);
+    relay.call("/__test/fail_undo", json!({ "count": 3 }));
+    let status = discord_move::discord_move_undo(&alice.state, group.clone()).await.expect("undo");
+    assert_eq!(status.state, "none", "the DS undo ran");
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert!(!state["meta"].is_null(), "the relay never heard the undo");
+    relay.call("/__test/message", json!({ "channel": ids.news, "content": "after undo", "live": true }));
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert!(state["meta"].is_null(), "the revoked writer stopped the relay: {state}");
+    assert_eq!(state["left"].as_array().unwrap().len(), 2, "the bot left again");
+    assert!(imported(&alice.fetch_channel_messages(&general).await).is_empty());
+}
+
 /// The device test peer's seam (`discord_move_peer`): a moved group seeded without the relay,
 /// joined through its Discord invite with a claim for the seeded test server.
 #[tokio::test(flavor = "multi_thread")]
 #[serial]
-async fn the_test_peers_seeded_move_is_joined_and_read_like_a_real_one() {
-    use pollis_core::commands::discord_move::dev_seed::{seed_live_move, Imported};
+async fn the_test_peers_move_from_a_test_server_is_joined_and_read_like_a_real_one() {
     wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    relay.call("/__test/auto", json!({}));
     let mut alice = TestClient::new().await;
     alice.sign_up("seed-alice@test.local").await;
     let group = alice.create_group("Seeded").await;
     let general = alice.general_channel_id(&group).await;
-    let guild = "10000000000000070";
-    let now = chrono::Utc::now().timestamp_millis();
-    let messages: Vec<Imported> = ["Alice", "Bob", "Carol"]
-        .iter()
-        .enumerate()
-        .map(|(i, name)| Imported {
-            discord_message_id: (1_000_000 + i).to_string(),
-            author_id: format!("1000000000000020{}", i + 1),
-            author_name: name.to_string(),
-            text: format!("{name} says hi"),
-            sent_at_ms: now - 3_600_000 + i as i64,
-        })
-        .collect();
-    let token = seed_live_move(&alice.state, &group, guild, "Test Server", &general, "10000000000000072", &messages)
-        .await
-        .expect("seed");
+    let (server, token) = discord_move::dev_seed::seed_test_move(&alice.state, &group, &general).await.expect("seed");
+    assert_eq!(server, "Test Server");
     let status = discord_move::discord_move_status(&alice.state, group.clone()).await.unwrap();
     assert_eq!(status.state, "live");
-    assert_eq!(status.server_name.as_deref(), Some("Test Server"));
 
     let mut bob = TestClient::new().await;
     bob.sign_up("seed-bob@test.local").await;
     let start = discord_claim::discord_claim_begin(&bob.state, group.clone(), None, Some(token), DiscordClaimReturn::App)
         .await
         .unwrap();
-    assert!(start.url.contains(&format!("&g={guild}")), "{}", start.url);
-    let n = query(&start.url).get("n").cloned().unwrap();
-    let att = discord_claim::test_key::attest_with("10000000000000202", &n, chrono::Utc::now().timestamp_millis(), Some((guild, true)));
+    let q = query(&start.url);
+    let (n, guild) = (q.get("n").cloned().unwrap(), q.get("g").cloned().unwrap());
+    let att = discord_claim::test_key::attest_with("10000000000000202", &n, chrono::Utc::now().timestamp_millis(), Some((&guild, true)));
     let claim = discord_claim::discord_claim_complete(&bob.state, Some(att), None).await.expect("bob joins");
     assert!(claim.joined && claim.admin);
     bob.poll().await;
     alice.process_commits_for(&general).await;
     let rows = bob.fetch_channel_messages(&general).await;
     let texts: Vec<&str> = imported(&rows).iter().filter_map(|m| m["content"].as_str()).collect();
-    assert!(texts.contains(&"Bob says hi") && texts.contains(&"Alice says hi"), "{texts:?}");
+    // The first carries the test file.
+    assert!(
+        texts.iter().any(|t| t.contains("Alice in #general, message 1") && t.contains("hello.txt")) && texts.contains(&"Bob in #general, message 2"),
+        "{texts:?}"
+    );
 }

@@ -250,7 +250,6 @@ endpoints! {
     Client   ingest::DiscordClaimRoleBody       => "/v1/ingest/claim-role",              ingest::DiscordClaimRoleResponse;
     Relay    ingest::RelayRegisterWriterBody    => "/v1/relay/writer",                   StatusOk;
     Relay    ingest::RelayBindServerBody        => "/v1/relay/bind",                     StatusOk;
-    Relay    ingest::RelayIngestKeyBody         => "/v1/relay/key",                      ingest::RelayIngestKeyResponse;
     Relay    ingest::RelayPostRecordsBody       => "/v1/relay/records",                  ingest::RelayPostRecordsResponse, idempotent;
     Relay    ingest::RelayProgressBody          => "/v1/relay/progress",                 StatusOk;
     Relay    ingest::RelayAttachmentClaimBody   => "/v1/relay/attachments/claim",        ingest::RelayAttachmentClaimResponse;

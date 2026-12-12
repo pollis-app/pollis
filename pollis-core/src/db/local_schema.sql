@@ -908,3 +908,29 @@ CREATE TABLE IF NOT EXISTS imported_author_assignment (
     user_id     TEXT CHECK (user_id IS NULL OR length(user_id) BETWEEN 1 AND 128)
 );
 CREATE INDEX IF NOT EXISTS idx_imported_author_assignment_group ON imported_author_assignment(group_id);
+
+-- A rotation of a group's ingest ring this device owes (a removal it processed, or a repair),
+-- recorded before the ring is even read, so a failed read is retried (`discord_move::keys`).
+CREATE TABLE IF NOT EXISTS ingest_rotation_owed (
+    group_id   TEXT PRIMARY KEY,
+    generation INTEGER NOT NULL,
+    epoch      INTEGER NOT NULL
+);
+
+-- A rotation the relay has not been told of yet: the newest key id to report.
+CREATE TABLE IF NOT EXISTS ingest_relay_owed (
+    group_id TEXT PRIMARY KEY,
+    key_id   INTEGER NOT NULL CHECK (key_id >= 2)
+);
+
+-- Imported records this device could not open yet (a key its ring does not hold, or a ring
+-- still being repaired), kept as fetched and opened again after the ring changes. A record
+-- whose relay signature does not verify is never kept.
+CREATE TABLE IF NOT EXISTS ingest_pending (
+    record_id TEXT PRIMARY KEY,
+    group_id  TEXT NOT NULL,
+    seq       INTEGER NOT NULL,
+    record    TEXT NOT NULL,
+    tries     INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ingest_pending_group ON ingest_pending(group_id, seq);

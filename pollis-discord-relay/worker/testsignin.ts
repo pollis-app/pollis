@@ -20,8 +20,10 @@ export const TEST_USERS = [
 ] as const;
 export const TEST_SERVER_NAME = "Test Server";
 
+/** On only with `TEST_SIGNIN` and a dev claim key (or the apps' test key, which only test builds accept). */
 export function testSigninOn(env: Env): boolean {
-  return env.TEST_SIGNIN === "1" && (env.DISCORD_CLAIM_KID ?? "").startsWith("dev-");
+  const kid = env.DISCORD_CLAIM_KID ?? "";
+  return env.TEST_SIGNIN === "1" && (kid.startsWith("dev-") || kid === "test-1");
 }
 
 /** A test server's (or its channels') id: 17 digits starting with 1, older than Discord. */
@@ -120,7 +122,7 @@ function seededMessages(guildId: string, channelId: string): Record<string, unkn
   if (index < 0 || chans[index].type === 4 || chans[index].type === 2) {
     return [];
   }
-  const count = chans[index].name === "general" ? 9 : 3;
+  const count = 3;
   const out: Record<string, unknown>[] = [];
   for (let i = 0; i < count; i++) {
     const u = TEST_USERS[i % 3];

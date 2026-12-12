@@ -15,9 +15,9 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::file_keys::FileKeystateOp as IngestKeystateOp;
 
-/// One ring entry: X25519 secret (32) ‖ ML-KEM-768 seed (64) ‖ `(generation, epoch)` as
-/// big-endian i64s.
-pub const INGEST_RING_ENTRY_LEN: usize = 32 + 64 + 16;
+/// One ring entry: X25519 secret (32) ‖ ML-KEM-768 seed (64) ‖ Ed25519 seed (32, which signs
+/// the next entry's public keys for the relay) ‖ `(generation, epoch)` as big-endian i64s.
+pub const INGEST_RING_ENTRY_LEN: usize = 32 + 64 + 32 + 16;
 /// A public key: X25519 (32) ‖ ML-KEM-768 encapsulation key (1184).
 pub const INGEST_PUBLIC_KEY_LEN: usize = 32 + 1184;
 /// The prefix of a writer secret; the rest is 43 characters of base64url (32 bytes).
@@ -83,17 +83,42 @@ pub struct StoredIngestKeystate {
     pub key_version: i64,
     pub generation: i64,
     pub epoch: i64,
+    /// base64: the public key registered with the newest entry. A device whose ring yields a
+    /// different one repairs the ring by rotating it again.
+    #[serde(default)]
+    pub public_key: Option<String>,
 }
 
 // --- Clients: the move -------------------------------------------------------------------
 
-/// A short-lived ticket that tells the relay "this user is an admin of this group". Admins
-/// only; 503 while the DS has no move key configured.
+/// A short-lived ticket that tells the relay "this user is an admin (or a member) of this
+/// group". 503 while the DS has no move key configured.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MoveTicketBody {
     pub group_id: String,
     #[serde(default)]
     pub actor_id: Option<String>,
+    /// What the ticket is for; absent is `admin`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<TicketPurpose>,
+}
+
+/// An `admin` ticket acts on the move (admins only); a `key` ticket only reports an ingest key
+/// rotation to the relay (any member: whoever commits a removal rotates).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TicketPurpose {
+    Admin,
+    Key,
+}
+
+impl TicketPurpose {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TicketPurpose::Admin => "admin",
+            TicketPurpose::Key => "key",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -269,6 +294,12 @@ pub struct IngestRecordWire {
     pub quiet: bool,
     /// The original Discord time, unix ms (also the id's ULID time).
     pub sent_at_ms: i64,
+    /// The relay's signature over the record ([`crate::discord_claim::record_sig_message`]),
+    /// base64url, and the key that made it. Clients drop a record without a valid one.
+    #[serde(default)]
+    pub sig: Option<String>,
+    #[serde(default)]
+    pub sig_kid: Option<String>,
 }
 
 /// Where a group's ingest records stand, on the catch-up read.
@@ -326,25 +357,6 @@ pub struct RelayBindServerBody {
     pub server_name: String,
 }
 
-/// The newest ingest public key of the group, and its id.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RelayIngestKeyBody {
-    pub group_id: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RelayIngestKeyResponse {
-    #[serde(default)]
-    pub key: Option<RelayIngestKey>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RelayIngestKey {
-    pub key_id: i64,
-    /// base64 ([`INGEST_PUBLIC_KEY_LEN`] bytes).
-    pub public_key: String,
-}
-
 /// Store records. Each must be sealed to the newest key (409 `stale_key` otherwise) and name a
 /// channel of the group. A record id already stored is skipped, so a retried post is harmless.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -367,6 +379,9 @@ pub struct RelayRecord {
     /// Shared objects (`v2-…`) this record references; each must be stored.
     #[serde(default)]
     pub attachments: Vec<String>,
+    /// The relay's signature and its key id (see [`IngestRecordWire::sig`]).
+    pub sig: String,
+    pub sig_kid: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

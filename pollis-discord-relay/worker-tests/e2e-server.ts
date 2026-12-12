@@ -19,12 +19,20 @@
  *   POST /__test/drain { group }                      run the backfill until it waits or is done
  *   POST /__test/cdn { path, bytes_b64 }              what Discord's CDN serves at a path
  *   POST /__test/posts                                what the bot posted, pinned and locked
+ *   POST /__test/auto                                 from now on, run due alarms as Cloudflare would
+ *   POST /__test/pin_key { group }                    the move seals to a key that is not the ring's
+ *                                                     (same id): what a repair must recover from
+ *   POST /__test/fail_undo { count }                  the next `count` undo calls answer 503
+ *   POST /__test/state { group }                      the move's stored meta (null once forgotten), and the servers the bot left
  * Never deployed: it lives under worker-tests/ and binds 127.0.0.1 only.
  */
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import { CH, G1, U_MOD, U_OWNER, U_PLAIN, U_OWNER2, callback, makeRelay } from "./harness.ts";
+import { CH, G1, U_MOD, U_OWNER, U_PLAIN, U_OWNER2, TEST_PUBLIC_KEY, callback, makeRelay } from "./harness.ts";
+
+/** How many more `/v1/moves/undo` calls answer 503 (`/__test/fail_undo`). */
+let failUndo = 0;
 
 const seed = new Uint8Array(32).fill(7);
 const prefix = Uint8Array.from([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20]);
@@ -47,6 +55,8 @@ const relay = makeRelay(
     FILE_FETCH: files,
     DISCORD_CLAIM_KEY: claimKey,
     DISCORD_CLAIM_KID: "test-1",
+    // The test servers too, for the device peer's seam (`discord_move::dev_seed`).
+    TEST_SIGNIN: "1",
     CLOCK: () => Date.now(),
     SLEEP: (ms: number) => new Promise((r) => setTimeout(r, ms)),
   },
@@ -123,6 +133,24 @@ const server = createServer(async (req, res) => {
         send(res, 200, "application/json", JSON.stringify({ meta: storage.data.get("meta") ?? null }));
         return;
       }
+      case "/__test/auto":
+        setInterval(() => void Promise.all([relay.moves.runDueAlarms(Date.now()), relay.guilds.runDueAlarms(Date.now())]).catch(() => undefined), 100).unref();
+        send(res, 200, "application/json", "{}");
+        return;
+      case "/__test/pin_key": {
+        const storage = relay.moves.storage(input.group);
+        const meta = storage.data.get("meta") as { key: { public_key: string } };
+        meta.key.public_key = TEST_PUBLIC_KEY;
+        send(res, 200, "application/json", "{}");
+        return;
+      }
+      case "/__test/fail_undo":
+        failUndo = Number(input.count ?? 0);
+        send(res, 200, "application/json", "{}");
+        return;
+      case "/__test/state":
+        send(res, 200, "application/json", JSON.stringify({ meta: relay.moves.storage(input.group).data.get("meta") ?? null, left: relay.mock.left }));
+        return;
       case "/__test/posts":
         send(res, 200, "application/json", JSON.stringify({ posts: relay.mock.posts, pins: relay.mock.pins, locks: relay.mock.locks }));
         return;
@@ -131,6 +159,11 @@ const server = createServer(async (req, res) => {
         send(res, 200, "application/json", "{}");
         return;
       default: {
+        if (url.pathname === "/v1/moves/undo" && failUndo > 0) {
+          failUndo -= 1;
+          send(res, 503, "application/json", JSON.stringify({ error: "unavailable", code: "unavailable" }));
+          return;
+        }
         const r = await relay.call(req.method ?? "GET", `${url.pathname}${url.search}`, { raw: text || "{}" });
         const loc = r.headers.get("location");
         if (loc) {

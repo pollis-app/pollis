@@ -10,7 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { BOT_PERMISSIONS } from "../worker/move.ts";
+import { BOT_PERMISSIONS, RUNNING_TTL_MS } from "../worker/move.ts";
 import { ticketMac } from "../worker/ticket.ts";
 import { messageId } from "../worker/ids.ts";
 import {
@@ -25,7 +25,13 @@ import {
   ticket,
   U_OWNER,
   U_PLAIN,
+  CLAIM_KEY_PAIR,
+  deviceKey,
+  ENTRY_SIGNERS,
+  rotation,
 } from "./harness.ts";
+import { base64 } from "../worker/seal.ts";
+import { recordSigMessage } from "../worker/claim.ts";
 
 test("the ticket vector matches the DS's", async () => {
   // pollis-delivery/src/ingest.rs: the_ticket_vector_is_pinned (key 32 × 0x01).
@@ -39,7 +45,7 @@ test("begin: needs an admin's ticket; answers Discord's Add to server with the b
   assert.equal(bad.status, 401);
   const other = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay, "01JOTHERGROUP") } });
   assert.equal(other.status, 401, "a ticket for another group");
-  const r = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay) } });
+  const r = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay), key: await deviceKey(1) } });
   assert.equal(r.status, 200, r.text);
   const url = new URL(r.json.authorize_url);
   assert.equal(url.searchParams.get("scope"), "bot identify");
@@ -73,7 +79,7 @@ test("a server moving into one group cannot be moved into another", async () => 
 
 test("a cancelled Add to server goes back as cancelled", async () => {
   const relay = makeRelay();
-  const begin = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay) } });
+  const begin = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay), key: await deviceKey(1) } });
   const state = new URL(begin.json.authorize_url).searchParams.get("state") as string;
   const r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ state, error: "access_denied" })}`);
   assert.equal(r.headers.get("location"), `pollis://discord-move?group=${GROUP}&error=access_denied`);
@@ -129,13 +135,116 @@ test("backfill: every message sealed to the ingest key, oldest first, quiet, fil
   assert.ok(!kept.includes("general 0"), kept.slice(0, 200));
 });
 
-test("a rotated ingest key: the relay seals the next records to the new one", async () => {
+test("a rotated ingest key: a member's signed report moves the relay to it; the DS's word does not", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.NEWS, pollis_channel_id: "01JPOLLISNEWS" }]);
+  // The DS says the key rotated: the relay holds back rather than ask the DS for a key.
+  relay.ds.keyId = 2;
+  await drain(relay, 5);
+  assert.equal(relay.ds.records.length, 0);
+  assert.ok(!relay.ds.log.includes("/v1/relay/key"), "the relay never asks the DS for a key");
+  // Not signed by the previous entry, signed over another key, or without a member ticket: refused.
+  const forged = await rotation(relay, 2, { signer: ENTRY_SIGNERS[3].privateKey });
+  assert.equal(forged.status, 403, forged.text);
+  const swapped = await rotation(relay, 2, { publicKey: base64(new Uint8Array(32 + 1184).fill(9)) });
+  assert.equal(swapped.status, 200, "a member may rotate to any key it signs");
+  const relay2 = makeRelay();
+  await linkMove(relay2, U_OWNER, G1);
+  const noTicket = await rotation(relay2, 2, { ticket: await ticket(relay2) });
+  assert.equal(noTicket.status, 401, "an admin ticket is not a key ticket");
+  const gap = await rotation(relay2, 3);
+  assert.equal(gap.status, 409);
+});
+
+test("a rotated ingest key: the relay seals the next records to the reported one", async () => {
   const relay = makeRelay();
   await linkMove(relay, U_OWNER, G1);
   await configureMove(relay, [{ discord_id: CH.NEWS, pollis_channel_id: "01JPOLLISNEWS" }]);
   relay.ds.keyId = 2;
+  const r = await rotation(relay, 2);
+  assert.equal(r.status, 200, r.text);
   await drain(relay);
   assert.ok(relay.ds.records.length === 3 && relay.ds.records.every((x) => x.key_id === 2));
+});
+
+test("the key comes from the admin's device at begin; a swapped DS key changes nothing", async () => {
+  const relay = makeRelay();
+  const bad = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay) } });
+  assert.equal(bad.status, 400, "begin without the device's key");
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.NEWS, pollis_channel_id: "01JPOLLISNEWS" }]);
+  relay.ds.publicKey = base64(new Uint8Array(32 + 1184).fill(9));
+  await drain(relay);
+  assert.equal(relay.ds.records.length, 3);
+  for (const rec of relay.ds.records) {
+    assert.ok((await openRecord(GROUP, rec)).content !== undefined, "still sealed to the device's key");
+  }
+});
+
+test("every record is signed with the claim key under its own domain", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.NEWS, pollis_channel_id: "01JPOLLISNEWS" }]);
+  await drain(relay);
+  const rec = relay.ds.records[0];
+  assert.equal(rec.sig_kid, "test-1");
+  const msg = await recordSigMessage(
+    { group_id: GROUP, record_id: rec.id, conversation_id: rec.conversation_id, kind: rec.kind, target_id: rec.target_id, quiet: rec.quiet, sent_at_ms: rec.sent_at_ms },
+    rec.key_id,
+    Uint8Array.from(atob(rec.ciphertext), (c) => c.charCodeAt(0)),
+  );
+  const sig = Uint8Array.from(atob(rec.sig.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  assert.ok(await crypto.subtle.verify({ name: "Ed25519" }, CLAIM_KEY_PAIR.publicKey, sig, msg));
+  const other = new Uint8Array(msg);
+  other[other.length - 1] ^= 1;
+  assert.ok(!(await crypto.subtle.verify({ name: "Ed25519" }, CLAIM_KEY_PAIR.publicKey, sig, other)));
+});
+
+test("the DS forgets the writer (Undo there): the relay stops, the bot leaves", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.NEWS, pollis_channel_id: "01JPOLLISNEWS" }]);
+  relay.ds.writers.delete(GROUP);
+  await drain(relay);
+  assert.equal(relay.moves.storage(GROUP).data.size, 0, "the relay keeps nothing");
+  assert.equal(relay.moves.storage(GROUP).alarm, null, "no alarm left");
+  assert.ok(relay.mock.left.includes(G1), "the bot left");
+});
+
+test("a move never finished stops by itself after the running TTL", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.NEWS, pollis_channel_id: "01JPOLLISNEWS" }]);
+  await drain(relay);
+  assert.equal(relay.ds.states.get(GROUP), "live");
+  assert.notEqual(relay.moves.storage(GROUP).alarm, null, "a live move keeps a backstop alarm");
+  await relay.advance(RUNNING_TTL_MS + 1000);
+  assert.equal(relay.moves.storage(GROUP).data.size, 0);
+  assert.ok(relay.mock.left.includes(G1), "the bot left");
+});
+
+test("undo during a copy step: nothing is written back after it", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" }]);
+  // Undo lands while the first page is being posted to the DS.
+  const realFetch = relay.ds.fetch;
+  let undone = false;
+  relay.ds.fetch = async (req: Request) => {
+    const res = await realFetch(req.clone());
+    if (!undone && new URL(req.url).pathname === "/v1/relay/records") {
+      undone = true;
+      const u = await relay.call("POST", "/v1/moves/undo", { body: { group_id: GROUP, ticket: await ticket(relay) } });
+      assert.equal(u.status, 200, u.text);
+    }
+    return res;
+  };
+  (relay.env as unknown as { DS_FETCH: unknown }).DS_FETCH = relay.ds.fetch;
+  await drain(relay);
+  assert.ok(undone);
+  assert.equal(relay.moves.storage(GROUP).data.size, 0, "the pump wrote nothing back after Undo");
+  assert.equal(relay.moves.storage(GROUP).alarm, null);
 });
 
 test("live: new messages, edits and deletes are forwarded through the Gateway path", async () => {
@@ -215,7 +324,7 @@ test("undo: the bot leaves and the relay keeps nothing", async () => {
 
 test("a move nobody finished linking is forgotten", async () => {
   const relay = makeRelay();
-  await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay) } });
+  await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay), key: await deviceKey(1) } });
   await relay.advance(16 * 60_000);
   assert.equal(relay.moves.storage(GROUP).data.size, 0);
 });

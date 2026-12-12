@@ -94,12 +94,21 @@ pub(crate) async fn pull_if_behind(state: &Arc<AppState>, group_id: &str, user_i
     }
 }
 
-/// Read every record of `group_id` past this device's cursor. Stops early, cursor kept, when a
-/// record is sealed to a key this device cannot open yet (it opens after the next re-wrap).
+/// Read every record of `group_id` past this device's cursor.
+///
+/// - A record without the relay's valid signature is dropped: the DS cannot forge imports.
+/// - A record this device cannot open yet (a key its ring lacks, or a ring being repaired) is
+///   kept in `ingest_pending` and opened again on every later pull, so nothing is lost while
+///   the cursor moves on; edits and deletes of a kept record are kept with it, in order.
+/// - A record sealed to the ring's own newest key that does not open means the relay seals to
+///   a key that is not this ring's: the ring rotates to repair it.
 pub async fn pull(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<()> {
     let lock = pull_lock(group_id);
     let _held = lock.lock().await;
+    let prod = state.config.ds_is_prod();
+    let endpoint = state.config.r2_endpoint.trim_end_matches('/').to_string();
     let mut ring: Option<keys::Ring> = None;
+    let mut repair = false;
     loop {
         let (seq, reset) = super::with_db(state, |conn| cursor(conn, group_id)).await?;
         let body = pollis_api::ingest::IngestFetchBody {
@@ -115,71 +124,191 @@ pub async fn pull(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Resul
             continue;
         }
         if resp.records.is_empty() {
-            return Ok(());
+            break;
         }
         if ring.is_none() {
             ring = keys::ring_caught_up(state, group_id, user_id).await?;
         }
-        let Some(mut r) = ring.clone() else {
-            crate::diag!("[discord_move] {group_id}: the ingest key has not reached this device yet");
-            return Ok(());
-        };
-        if resp.records.iter().any(|rec| r.secret(rec.key_id).is_none()) {
+        if resp.records.iter().any(|rec| ring.as_ref().is_none_or(|r| r.secret(rec.key_id).is_none())) {
             if let Some(fresh) = keys::refresh(state, group_id, user_id).await? {
-                r = fresh;
-                ring = Some(r.clone());
+                ring = Some(fresh);
             }
         }
-        let endpoint = state.config.r2_endpoint.trim_end_matches('/').to_string();
-        let mut live: HashMap<String, Vec<String>> = HashMap::new();
-        let mut last = seq;
-        let mut stalled = false;
-        let opened: Vec<(IngestRecordWire, Option<Vec<u8>>)> = resp
+        let outcomes: Vec<(IngestRecordWire, Opened)> = resp
             .records
             .into_iter()
-            .map_while(|rec| {
-                if stalled {
-                    return None;
-                }
-                let Some(secret) = r.secret(rec.key_id) else {
-                    stalled = true;
-                    return None;
-                };
-                let plain = open_record(group_id, &rec, &secret);
-                Some((rec, plain))
+            .map(|rec| {
+                let o = try_open(group_id, &rec, ring.as_ref(), prod);
+                (rec, o)
             })
             .collect();
-        super::with_db(state, |conn| {
+        if let Some(r) = ring.as_ref() {
+            repair |= outcomes.iter().any(|(rec, o)| matches!(o, Opened::Unopened) && rec.key_id == r.version());
+        }
+        let last = outcomes.last().map(|(r, _)| r.seq).unwrap_or(seq);
+        let live = super::with_db(state, |conn| {
             let tx = conn.unchecked_transaction()?;
-            for (rec, plain) in &opened {
-                match plain {
-                    Some(bytes) => {
-                        if let Err(e) = apply(&tx, group_id, rec, bytes, &endpoint) {
-                            crate::diag!("[discord_move] {group_id}: record {} not applied: {e}", rec.id);
-                        } else if rec.kind == IngestKind::Message && !rec.quiet {
-                            live.entry(rec.conversation_id.clone()).or_default().push(rec.id.clone());
-                        }
-                    }
-                    None => crate::diag!("[discord_move] {group_id}: record {} did not open; skipped", rec.id),
-                }
-                last = rec.seq;
-            }
+            let live = store_outcomes(&tx, group_id, &outcomes, &endpoint)?;
             set_cursor(&tx, group_id, last, reset)?;
             tx.commit()?;
-            Ok(())
+            Ok(live)
         })
         .await?;
-        if !live.is_empty() {
-            crate::commands::messages::news::record(
-                state,
-                group_id,
-                live.iter().map(|(c, ids)| (c.as_str(), ids.as_slice())),
-            );
-        }
-        if stalled || opened.is_empty() {
-            return Ok(());
+        record_news(state, group_id, &live);
+    }
+    retry_pending(state, group_id, user_id, ring, prod, &endpoint).await?;
+    if repair {
+        keys::request_repair(state, group_id, user_id).await;
+    }
+    Ok(())
+}
+
+/// What became of one fetched record.
+enum Opened {
+    Plain(Vec<u8>),
+    /// Not the relay's (no valid signature): dropped for good.
+    Forged,
+    /// The relay's, but this device cannot open it yet.
+    Unopened,
+}
+
+/// The relay's signature over `rec` verifies against a key this environment accepts.
+fn signed_by_relay(group_id: &str, rec: &IngestRecordWire, prod: bool) -> bool {
+    let (Some(sig), Some(kid)) = (rec.sig.as_deref(), rec.sig_kid.as_deref()) else {
+        return false;
+    };
+    let Ok(ciphertext) = crate::commands::ds_reads::decode_b64("ingest record", &rec.ciphertext) else {
+        return false;
+    };
+    let message = pollis_api::discord_claim::record_sig_message(
+        group_id,
+        &rec.id,
+        &rec.conversation_id,
+        rec.kind.as_str(),
+        rec.target_id.as_deref(),
+        rec.quiet,
+        rec.sent_at_ms,
+        rec.key_id,
+        &ciphertext,
+    );
+    pollis_api::discord_claim::verify_record_sig(kid, &message, sig, prod)
+}
+
+fn try_open(group_id: &str, rec: &IngestRecordWire, ring: Option<&keys::Ring>, prod: bool) -> Opened {
+    if !signed_by_relay(group_id, rec, prod) {
+        return Opened::Forged;
+    }
+    let Some(secret) = ring.and_then(|r| r.secret(rec.key_id)) else {
+        return Opened::Unopened;
+    };
+    match open_record(group_id, rec, &secret) {
+        Some(plain) => Opened::Plain(plain),
+        None => Opened::Unopened,
+    }
+}
+
+fn is_pending(conn: &rusqlite::Connection, record_id: &str) -> Result<bool> {
+    use rusqlite::OptionalExtension as _;
+    Ok(conn
+        .query_row("SELECT 1 FROM ingest_pending WHERE record_id = ?1", rusqlite::params![record_id], |r| r.get::<_, i64>(0))
+        .optional()?
+        .is_some())
+}
+
+fn keep_pending(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire) -> Result<()> {
+    let json = serde_json::to_string(rec).map_err(|e| Error::Other(anyhow::anyhow!("pending record: {e}")))?;
+    conn.execute(
+        "INSERT INTO ingest_pending (record_id, group_id, seq, record) VALUES (?1, ?2, ?3, ?4) \
+         ON CONFLICT(record_id) DO UPDATE SET tries = tries + 1",
+        rusqlite::params![rec.id, group_id, rec.seq, json],
+    )?;
+    Ok(())
+}
+
+/// Apply the opened records in order and keep the rest; the live messages stored, per channel.
+fn store_outcomes(
+    conn: &rusqlite::Connection,
+    group_id: &str,
+    outcomes: &[(IngestRecordWire, Opened)],
+    endpoint: &str,
+) -> Result<HashMap<String, Vec<String>>> {
+    let mut live: HashMap<String, Vec<String>> = HashMap::new();
+    for (rec, o) in outcomes {
+        match o {
+            Opened::Forged => {
+                crate::diag!("[discord_move] {group_id}: record {} is not the relay's; dropped", rec.id);
+                conn.execute("DELETE FROM ingest_pending WHERE record_id = ?1", rusqlite::params![rec.id])?;
+            }
+            Opened::Unopened => keep_pending(conn, group_id, rec)?,
+            Opened::Plain(bytes) => {
+                // An edit or delete of a record still kept waits with it, so it lands after it.
+                let waits = rec.target_id.as_deref().map(|t| is_pending(conn, t)).transpose()?.unwrap_or(false);
+                if waits {
+                    keep_pending(conn, group_id, rec)?;
+                    continue;
+                }
+                if let Err(e) = apply(conn, group_id, rec, bytes, endpoint) {
+                    crate::diag!("[discord_move] {group_id}: record {} not applied: {e}", rec.id);
+                } else if rec.kind == IngestKind::Message && !rec.quiet {
+                    live.entry(rec.conversation_id.clone()).or_default().push(rec.id.clone());
+                }
+                conn.execute("DELETE FROM ingest_pending WHERE record_id = ?1", rusqlite::params![rec.id])?;
+            }
         }
     }
+    Ok(live)
+}
+
+fn record_news(state: &Arc<AppState>, group_id: &str, live: &HashMap<String, Vec<String>>) {
+    if !live.is_empty() {
+        crate::commands::messages::news::record(state, group_id, live.iter().map(|(c, ids)| (c.as_str(), ids.as_slice())));
+    }
+}
+
+/// Open the kept records again, oldest first, after the ring may have changed.
+async fn retry_pending(
+    state: &Arc<AppState>,
+    group_id: &str,
+    user_id: &str,
+    ring: Option<keys::Ring>,
+    prod: bool,
+    endpoint: &str,
+) -> Result<()> {
+    let kept: Vec<String> = super::with_db(state, |conn| {
+        let mut stmt = conn.prepare("SELECT record FROM ingest_pending WHERE group_id = ?1 ORDER BY seq")?;
+        let rows = stmt.query_map(rusqlite::params![group_id], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    })
+    .await?;
+    if kept.is_empty() {
+        return Ok(());
+    }
+    let ring = match keys::refresh(state, group_id, user_id).await {
+        Ok(Some(r)) => Some(r),
+        _ => ring,
+    };
+    let records: Vec<IngestRecordWire> = kept.iter().filter_map(|j| serde_json::from_str(j).ok()).collect();
+    let outcomes: Vec<(IngestRecordWire, Opened)> = records
+        .into_iter()
+        .map(|rec| {
+            let o = try_open(group_id, &rec, ring.as_ref(), prod);
+            (rec, o)
+        })
+        .collect();
+    let live = super::with_db(state, |conn| {
+        let tx = conn.unchecked_transaction()?;
+        // Each kept record is looked at afresh: take it out first, so `store_outcomes` keeps
+        // again only what still does not open.
+        for (rec, _) in &outcomes {
+            tx.execute("DELETE FROM ingest_pending WHERE record_id = ?1", rusqlite::params![rec.id])?;
+        }
+        let live = store_outcomes(&tx, group_id, &outcomes, endpoint)?;
+        tx.commit()?;
+        Ok(live)
+    })
+    .await?;
+    record_news(state, group_id, &live);
+    Ok(())
 }
 
 fn open_record(group_id: &str, rec: &IngestRecordWire, secret: &[u8]) -> Option<Vec<u8>> {
@@ -444,6 +573,7 @@ pub(crate) async fn purge_local(state: &Arc<AppState>, group_id: &str) -> Result
             rusqlite::params![group_id, IMPORT_SENDER_ID],
         )?;
         conn.execute("DELETE FROM ingest_channel WHERE group_id = ?1", rusqlite::params![group_id])?;
+        conn.execute("DELETE FROM ingest_pending WHERE group_id = ?1", rusqlite::params![group_id])?;
         conn.execute("UPDATE ingest_cursor SET seq = 0 WHERE group_id = ?1", rusqlite::params![group_id])?;
         Ok(())
     })
@@ -497,6 +627,8 @@ mod tests {
             ciphertext: String::new(),
             quiet,
             sent_at_ms: ms,
+            sig: None,
+            sig_kid: None,
         };
         let plain = |ms: i64| {
             serde_json::to_vec(&serde_json::json!({
@@ -525,5 +657,77 @@ mod tests {
         // Unread counts ignore the backfill and count the live message.
         let counts = crate::commands::messages::test_unread_counts(&conn, "u");
         assert_eq!(counts, vec![("c1".to_string(), 1)]);
+    }
+
+    fn signed(id: &str, kind: IngestKind, target: Option<&str>) -> IngestRecordWire {
+        use base64::Engine as _;
+        let ciphertext = base64::engine::general_purpose::STANDARD.encode(b"sealed");
+        let mut r = IngestRecordWire {
+            id: id.into(),
+            conversation_id: "c1".into(),
+            seq: 1,
+            kind,
+            target_id: target.map(Into::into),
+            key_id: 1,
+            ciphertext,
+            quiet: true,
+            sent_at_ms: 5,
+            sig: None,
+            sig_kid: None,
+        };
+        let m = pollis_api::discord_claim::record_sig_message("g", &r.id, "c1", r.kind.as_str(), target, true, 5, 1, b"sealed");
+        r.sig = Some(pollis_api::discord_claim::test_key::sign_record(&m));
+        r.sig_kid = Some(pollis_api::discord_claim::test_key::KID.into());
+        r
+    }
+
+    #[test]
+    fn only_records_the_relay_signed_are_accepted() {
+        let good = signed("r1", IngestKind::Message, None);
+        assert!(signed_by_relay("g", &good, false));
+        assert!(!signed_by_relay("other-group", &good, false), "bound to the group");
+        let mut unsigned = good.clone();
+        unsigned.sig = None;
+        assert!(!signed_by_relay("g", &unsigned, false));
+        let mut changed = good.clone();
+        changed.quiet = false;
+        assert!(!signed_by_relay("g", &changed, false), "the DS cannot change a clear field");
+        let mut swapped = good.clone();
+        {
+            use base64::Engine as _;
+            swapped.ciphertext = base64::engine::general_purpose::STANDARD.encode(b"other!");
+        }
+        assert!(!signed_by_relay("g", &swapped, false), "nor the ciphertext");
+        // A forged record is dropped for good, without trying to open it.
+        assert!(matches!(try_open("g", &unsigned, None, false), Opened::Forged));
+        assert!(matches!(try_open("g", &good, None, false), Opened::Unopened));
+    }
+
+    #[test]
+    fn a_record_that_does_not_open_yet_is_kept_and_its_edits_wait_with_it() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::local::apply_local_schema(&conn).unwrap();
+        let msg = signed("m1", IngestKind::Message, None);
+        let mut edit = signed("e1", IngestKind::Edit, Some("m1"));
+        edit.seq = 2;
+        let outcomes = vec![
+            (msg.clone(), Opened::Unopened),
+            (edit.clone(), Opened::Plain(b"{}".to_vec())),
+            (signed("x1", IngestKind::Message, None), Opened::Forged),
+        ];
+        store_outcomes(&conn, "g", &outcomes, "e").unwrap();
+        let kept: Vec<String> = conn
+            .prepare("SELECT record_id FROM ingest_pending ORDER BY seq")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(kept, vec!["m1", "e1"], "kept in order; the forged one is not");
+        let back: IngestRecordWire = serde_json::from_str(
+            &conn.query_row("SELECT record FROM ingest_pending WHERE record_id = 'm1'", [], |r| r.get::<_, String>(0)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(back, msg, "kept whole, signature included, to open later");
     }
 }

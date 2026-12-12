@@ -341,6 +341,7 @@ pub async fn discord_claim_begin(
     invite_token: Option<String>,
     redirect: DiscordClaimReturn,
 ) -> Result<DiscordClaimStart> {
+    crate::commands::discord_move::require_supported(state)?;
     let user_id = crate::commands::mls::ds_client::current_user_id(state).await?;
     let guild = claim_guild(state, &group_id, &user_id, invite_token.as_deref()).await?;
     let mut r = [0u8; 32];

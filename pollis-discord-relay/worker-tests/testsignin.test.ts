@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ADD_BUTTON, isTestId, TEST_USERS } from "../worker/testsignin.ts";
-import { CLAIM_KEY_PAIR, configureMove, drain, GROUP, makeRelay, openRecord, ticket } from "./harness.ts";
+import { CLAIM_KEY_PAIR, configureMove, drain, GROUP, makeRelay, openRecord, ticket, deviceKey } from "./harness.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const N = "B".repeat(43);
@@ -35,7 +35,7 @@ test("without TEST_SIGNIN (prod) no test page, no test server and no test sign-i
   for (const path of ["/test-signin/add?state=x", "/test-signin/add/confirm?state=x", `/test-signin/claim?state=claim.${N}.app.10000000000000010&user=bob`]) {
     assert.equal((await relay.call("GET", path)).status, 404, path);
   }
-  const begin = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay) } });
+  const begin = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay), key: await deviceKey(1) } });
   assert.match(begin.json.authorize_url, /^https:\/\/discord\.com\/oauth2\/authorize\?/);
   const claim = await relay.call("GET", `/claim/start?n=${N}&ret=app&g=10000000000000010`);
   assert.match(claim.headers.get("location") as string, /^https:\/\/discord\.com\//, "the real sign-in, never the test page");
@@ -48,7 +48,7 @@ test("TEST_SIGNIN with a prod claim key stays off: the test pages sign with a de
 
 test("dev: Add Test Server binds a test server, and the whole move runs against the fake Discord", async () => {
   const relay = makeRelay({ TEST_SIGNIN: "1", DISCORD_CLAIM_KID: "dev-1" });
-  const begin = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay) } });
+  const begin = await relay.call("POST", "/v1/moves/begin", { body: { group_id: GROUP, ticket: await ticket(relay), key: await deviceKey(1) } });
   const page = new URL(begin.json.authorize_url);
   assert.equal(page.pathname, "/test-signin/add");
   const shown = await relay.call("GET", page.pathname + page.search);
@@ -73,7 +73,7 @@ test("dev: Add Test Server binds a test server, and the whole move runs against 
   ]);
   await drain(relay);
   assert.equal(relay.ds.states.get(GROUP), "live");
-  assert.equal(relay.ds.records.length, 12);
+  assert.equal(relay.ds.records.length, 6, "three messages in each of two channels");
   const first = await openRecord(GROUP, relay.ds.records[0]);
   assert.equal(first.author.id, TEST_USERS[0].id);
   assert.equal(first.attachments.length, 1, "the test file was stored");

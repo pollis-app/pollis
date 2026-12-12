@@ -2,22 +2,25 @@
 
 A Cloudflare Worker with Durable Objects. It moves a Discord server's history into a Pollis group
 (#1180, `docs/discord-move.md`). Pollis runs it; it **writes** into the group through the Delivery
-Service, sealing every message to the group's ingest public key (`worker/seal.ts`), and can read
-nothing it wrote. It holds the official Pollis Discord application's bot token, OAuth client
+Service, sealing every message to the group's ingest public key (`worker/seal.ts`) and signing
+it with the claim key (`signRecord` in `worker/claim.ts`), and can read nothing it wrote. It takes
+the key only from members' devices, never from the DS (`docs/discord-move.md` → "Who chooses the
+key"). It holds the official Pollis Discord application's bot token, OAuth client
 secret, claim key and move ticket key; never a Pollis key. It has no Turso, R2 or KV binding.
 
 ## What it holds
 
 | Durable Object | One per | Holds |
 |---|---|---|
-| `Move` | Pollis group | the group ↔ server binding, the channel map and one cursor per channel, the newest ingest public key and its id, job state and counters, the writer secret, the invite URL |
+| `Move` | Pollis group | the group ↔ server binding, the channel map and one cursor per channel, the newest ingest public key, its id and signing key (as a member's device gave them), job state and counters, the writer secret, the invite URL |
 | `Guild` | Discord server | which group's move the server is bound to, and the mapped channel ids |
 | `DiscordApi` | singleton | Discord rate-limit buckets (in memory); the global quota for claim sign-ins |
 | `Gateway` | singleton (shard 0) | one Gateway connection; its session id, resume URL and sequence number |
 
 Retention, by alarm (`worker/move.ts`): a move waiting for Discord's Add to server 15 minutes; a
 bound server with no channels chosen 7 days (then the bot leaves); a finished move 7 days after
-Finish; Undo deletes everything at once.
+Finish; Undo deletes everything at once; a move copying or live 180 days without Finish stops (the
+bot leaves). Whenever the DS answers 401 (the writer is gone) the move stops the same way.
 
 Never stored: message content, attachments or their URLs, member lists, user OAuth tokens, client
 IPs, request headers, anything about a claim beyond one global per-minute counter. Nothing logs;
@@ -26,8 +29,11 @@ Workers Logs and Logpush are off in both configs.
 ## How a move runs
 
 1. An admin's app gets a ticket from the DS (`POST /v1/ingest/ticket`, admins only) and calls
-   `POST /v1/moves/begin`. The relay checks the ticket (HMAC under `MOVE_TICKET_KEY`, which the DS
-   shares), registers a fresh writer secret with the DS and answers Discord's Add to server URL.
+   `POST /v1/moves/begin` with the group's newest ingest key `{ key_id, public_key,
+   signing_public }`. The relay checks the ticket (HMAC under `MOVE_TICKET_KEY`, which the DS
+   shares), pins the key, registers a fresh writer secret with the DS and answers Discord's Add to
+   server URL. A rotation arrives as `POST /v1/moves/key` from a member's device: a member key
+   ticket and the new key signed by the previous one's Ed25519 key.
 2. `/oauth/callback` (state `move.<group>.<nonce>`): the bot is in the server; the authorizing user
    must own it or hold Administrator or Manage Server. The server is bound to the group in the
    `Guild` object and on the DS (one server per group, both ways). The browser goes back to
@@ -47,7 +53,8 @@ Workers Logs and Logpush are off in both configs.
 ## Endpoints
 
 App (`{ group_id, ticket, … }`, all `POST`): `/v1/moves/begin`, `/v1/moves/preview`,
-`/v1/moves/configure`, `/v1/moves/remind`, `/v1/moves/undo`, `/v1/moves/finish`. Shapes:
+`/v1/moves/configure`, `/v1/moves/remind`, `/v1/moves/undo`, `/v1/moves/finish`, `/v1/moves/key`
+(member key ticket). Shapes:
 `docs/discord-move.md` → "Relay API".
 
 Discord: `GET /oauth/callback` (the application's one redirect URL, shared by moves and claims).
@@ -78,7 +85,7 @@ carries `retry_after_ms`.
 |---|---|---|
 | `DISCORD_BOT_TOKEN` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_BOT_TOKEN` |
 | `DISCORD_CLIENT_SECRET` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_CLIENT_SECRET` |
-| `DISCORD_CLAIM_KEY` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_CLAIM_KEY`: Ed25519, PKCS#8 DER in base64 |
+| `DISCORD_CLAIM_KEY` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_CLAIM_KEY`: Ed25519, PKCS#8 DER in base64; signs claims and every imported record (separate domains) |
 | `MOVE_TICKET_KEY` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_MOVE_KEY`: base64 of 32 bytes, the DS's `POLLIS_DS_DISCORD_MOVE_KEY` |
 | `DISCORD_CLAIM_KID` | var | `dev-1` / `prod-1`, as `CLAIM_KEYS` names it |
 | `DISCORD_CLIENT_ID` | var | the application's id |

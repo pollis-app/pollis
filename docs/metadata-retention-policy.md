@@ -476,7 +476,7 @@ enforced by Durable Object alarms (`pollis-discord-relay/worker/move.ts`, `OAUTH
 |---|---|
 | A move waiting for Discord's Add to server (its one-time nonce, the writer secret) | **15 minutes** |
 | A bound server whose channels were never chosen | **7 days**; then the bot leaves and the move is forgotten |
-| A running move: the group and server ids and the server's name, the channel map, one cursor per channel, the newest ingest public key and its id, counters, the writer secret, the invite URL; the `Guild` binding | Until Finish move or Undo |
+| A running move: the group and server ids and the server's name, the channel map, one cursor per channel, the newest ingest public key, its id and signing key, counters, the writer secret, the invite URL; the `Guild` binding | Until Finish move, Undo, or 180 days without Finish |
 | A finished move's state (no writer secret, no channels, no key) | **7 days** after Finish |
 | Discord rate-limit buckets; the Gateway session id, resume URL and sequence number | In memory / overwritten; no history |
 
