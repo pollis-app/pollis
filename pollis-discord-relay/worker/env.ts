@@ -44,6 +44,8 @@ export interface Env {
   // move tickets are signed with (shared with the DS as POLLIS_DS_DISCORD_MOVE_KEY).
   DS_URL?: string;
   MOVE_TICKET_KEY?: string | SecretStoreBinding;
+  // "1" on the dev relay only: the test servers and sign-in pages (testsignin.ts).
+  TEST_SIGNIN?: string;
 
   // Test hooks; never settable from config.
   DISCORD_FETCH?: (input: Request) => Promise<Response>;

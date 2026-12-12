@@ -27,6 +27,7 @@ import { type Env, now, readSecret, SINGLETON } from "./env.ts";
 import { callDoJson } from "./http.ts";
 import { redirectUri } from "./urls.ts";
 import { page } from "./page.ts";
+import { claimPage, isTestId, TEST_USERS, testSigninOn } from "./testsignin.ts";
 
 export const CLAIM_STATE_PREFIX = "claim.";
 /** What the claim key signs: this tag, then the payload's bytes. Pinned in pollis-core. */
@@ -77,6 +78,10 @@ export function claimStart(url: URL, env: Env): Response {
   }
   if (!/^\d{17,20}$/.test(env.DISCORD_CLIENT_ID ?? "")) {
     return page(503, "Not available yet", "Claiming Discord messages is not available yet.");
+  }
+  // The dev relay's test servers: sign in as one of their members instead of with Discord.
+  if (g && isTestId(g) && testSigninOn(env)) {
+    return claimPage(env, `${CLAIM_STATE_PREFIX}${n}.${ret}.${g}`);
   }
   const location =
     "https://discord.com/oauth2/authorize" +
@@ -192,6 +197,11 @@ export async function claimCallback(url: URL, env: Env, state: string): Promise<
  * whether they manage it. `null`: not a member, or not a moving server.
  */
 async function guildProof(env: Env, guildId: string, userId: string): Promise<{ id: string; manage: boolean } | null | "busy"> {
+  if (isTestId(guildId)) {
+    // A test server is never a real one: only the dev relay vouches for its members.
+    const u = testSigninOn(env) ? TEST_USERS.find((x) => x.id === userId) : undefined;
+    return u ? { id: guildId, manage: u.manage } : null;
+  }
   const bound = await callDoJson<{ binding: unknown }>(env.GUILD, guildId, "get", { guild_id: guildId });
   if (!bound.body.binding) {
     return null;
@@ -206,4 +216,29 @@ async function guildProof(env: Env, guildId: string, userId: string): Promise<{ 
   }
   const g = guild.body as { id: string; owner_id?: string };
   return { id: guildId, manage: canManageGuild(g, member.body as { roles?: string[] }, userId) };
+}
+
+/** The dev relay's sign-in stand-in: `state` as `/claim/start` made it, `user` a test user. */
+export async function testClaim(url: URL, env: Env): Promise<Response> {
+  const state = url.searchParams.get("state") ?? "";
+  const user = TEST_USERS.find((u) => u.key === url.searchParams.get("user"));
+  const [n, ret, g, extra] = state.slice(CLAIM_STATE_PREFIX.length).split(".");
+  if (
+    !testSigninOn(env) ||
+    !state.startsWith(CLAIM_STATE_PREFIX) ||
+    extra !== undefined ||
+    !user ||
+    !N_RE.test(n ?? "") ||
+    !RET_RE.test(ret ?? "") ||
+    !returnTarget(ret) ||
+    !g ||
+    !isTestId(g)
+  ) {
+    return page(404, "Not found", "No such page.");
+  }
+  const attestation = await attest(env, user.id, n, { id: g, manage: user.manage });
+  if (!attestation) {
+    return back(ret, { error: "failed" });
+  }
+  return back(ret, { attestation });
 }

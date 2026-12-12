@@ -15,6 +15,7 @@
 
 import { dsPost } from "./ds.ts";
 import { type Env } from "./env.ts";
+import { testFile, testSigninOn } from "./testsignin.ts";
 
 export const CHUNK = 4 * 1024 * 1024;
 const SALT = new TextEncoder().encode("pollis-shared-file-v2");
@@ -121,6 +122,10 @@ export async function storeFile(env: Env, groupId: string, writer: string, f: Se
 export async function download(env: Env, url: string, size: number): Promise<Uint8Array | null> {
   if (size > MAX_FILE_BYTES) {
     return null;
+  }
+  const test = testSigninOn(env) ? testFile(url) : null;
+  if (test) {
+    return test;
   }
   const get = env.FILE_FETCH ?? ((r: Request) => fetch(r));
   try {

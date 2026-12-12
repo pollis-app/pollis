@@ -12,6 +12,7 @@
 
 import { type DoState, type Env, discordApiBase, now, readSecret, sleep, SINGLETON } from "./env.ts";
 import { callDoJson, json, opOf } from "./http.ts";
+import { FakeDiscord, testSigninOn } from "./testsignin.ts";
 
 export const GLOBAL_PER_SECOND = 45;
 export const MAX_WAIT_MS = 1000;
@@ -135,6 +136,7 @@ export class DiscordApi {
   state: DoState;
   env: Env;
   limiter = new RateLimiter();
+  fake = new FakeDiscord();
 
   constructor(state: DoState, env: Env) {
     this.state = state;
@@ -170,6 +172,10 @@ export class DiscordApi {
   }
 
   async call(c: DiscordCall): Promise<DiscordResult> {
+    // The dev relay's test servers never reach Discord.
+    if (testSigninOn(this.env) && FakeDiscord.handles(c)) {
+      return this.fake.call(c, now(this.env));
+    }
     const { route, major } = routeKey(c.method, c.path);
     const headers = new Headers({ "user-agent": USER_AGENT });
     let body: string | undefined;
