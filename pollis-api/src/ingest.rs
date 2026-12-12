@@ -37,14 +37,14 @@ pub const IMPORT_SENDER_ID: &str = "discord-import";
 ///
 /// - `mint`: entry 1. `rotate`: a new entry, `key_version` = the DS's newest + 1; both public
 ///   halves must differ from the newest's, and a group gets at most
-///   [`ROTATIONS_PER_HOUR`] rotations an hour at one head (a rotation at a newer head, which
-///   every removal brings, always counts). For both, `wrapped_keyring` / `nonce` wrap that one
+///   [`ROTATIONS_PER_HOUR`] rotations an hour (an admin device folds every removal owed since
+///   the last rotation into the next one). For both, `wrapped_keyring` / `nonce` wrap that one
 ///   entry ([`INGEST_RING_ENTRY_LEN`] bytes) under the epoch's ingest KEK, and the DS registers
 ///   its public halves with the group's head `(generation, epoch)` read from its own log.
 /// - `rewrap`: `entries` add wraps of existing entries at `(generation, epoch)`, beside the ones
-///   there (never replacing one); it registers nothing. Each member may add at most
-///   [`WRAPS_PER_MEMBER_PER_HOUR`] wraps per group per hour, and each entry keeps the wraps of
-///   its newest [`WRAPS_PER_ENTRY`] epochs. `wrapped_keyring` / `nonce` / `public_key` are unused.
+///   there (never replacing one); it registers nothing. At most [`WRAP_ENTRIES_PER_POST`]
+///   entries per request and [`WRAP_POSTS_PER_MEMBER_PER_HOUR`] requests per member per group
+///   per hour; each entry keeps the wraps of its newest [`WRAPS_PER_ENTRY`] epochs. `wrapped_keyring` / `nonce` / `public_key` are unused.
 ///
 /// Each entry is wrapped on its own, so an entry nobody can open spoils only itself.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -94,13 +94,26 @@ pub enum IngestKeystateUpserted {
     Ok { updated: bool },
 }
 
-/// Read a group's wrapped ingest key ring. Members only.
+/// Read a group's wrapped ingest key ring, a page at a time. Members only.
+///
+/// `after_key_id`: only entries above it (the newest is always included, so a device that
+/// holds the rest still checks it). `from`: only wraps at `(generation, epoch)` or later (the
+/// oldest epoch the device holds a KEK for); each entry says how many wraps it left out
+/// (`wraps_before`). At most [`INGEST_ENTRIES_PER_PAGE`] entries; `next_after` names the next
+/// page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IngestKeystateBody {
     pub group_id: String,
     #[serde(default)]
     pub user_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_key_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<(i64, i64)>,
 }
+
+/// Entries per keystate page.
+pub const INGEST_ENTRIES_PER_PAGE: i64 = 256;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IngestKeystateResponse {
@@ -115,9 +128,12 @@ pub struct StoredIngestKeystate {
     /// base64: the newest entry's public key.
     #[serde(default)]
     pub public_key: Option<String>,
-    /// Every entry, oldest first, each wrapped on its own.
+    /// This page's entries, oldest first (and the newest), each wrapped on its own.
     #[serde(default)]
     pub entries: Vec<StoredIngestEntry>,
+    /// Ask again with `after_key_id` = this for the next page.
+    #[serde(default)]
+    pub next_after: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,9 +146,16 @@ pub struct StoredIngestEntry {
     pub signing_public: String,
     pub head_generation: i64,
     pub head_epoch: i64,
-    /// Every wrap of the entry, newest epoch first. Any member adds them; a device tries each
-    /// wrap it holds the epoch for and ignores one that does not open to these halves.
+    /// When the DS registered the entry (unix ms).
+    #[serde(default)]
+    pub created_at_ms: i64,
+    /// The entry's wraps from `from` on, newest epoch first. Any member adds them; a device
+    /// tries each wrap it holds the epoch for and ignores one that does not open to these
+    /// halves.
     pub wraps: Vec<StoredIngestWrap>,
+    /// Wraps at epochs before `from`, left out.
+    #[serde(default)]
+    pub wraps_before: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,8 +169,10 @@ pub struct StoredIngestWrap {
 
 /// Wraps kept per entry: the newest this many epochs.
 pub const WRAPS_PER_ENTRY: i64 = 64;
-/// Wraps one member may add per group per hour.
-pub const WRAPS_PER_MEMBER_PER_HOUR: i64 = 256;
+/// Re-wrap requests one member may make per group per hour.
+pub const WRAP_POSTS_PER_MEMBER_PER_HOUR: i64 = 64;
+/// Entries one re-wrap request may carry.
+pub const WRAP_ENTRIES_PER_POST: usize = 64;
 
 // --- Clients: the move -------------------------------------------------------------------
 

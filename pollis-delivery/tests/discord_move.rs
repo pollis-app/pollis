@@ -210,7 +210,17 @@ async fn wraps_are_bounded_per_entry_and_per_member() {
         .await
         .unwrap();
     }
-    for e in 1..=(WRAPS_PER_ENTRY + 5) {
+    // Epochs 1..=64 as earlier requests left them (seeded), then five more through the endpoint.
+    for e in 1..=WRAPS_PER_ENTRY {
+        conn.execute(
+            "INSERT INTO ingest_wrap (group_id, key_id, generation, epoch, wrap_sha256, wrapped, nonce, posted_by, created_at_ms) \
+             VALUES (?1, 1, 0, ?2, ?3, ?4, ?5, 'admin-1', 0)",
+            libsql::params![G1, e, format!("{e:064}"), vec![(e % 250) as u8; INGEST_RING_ENTRY_LEN + 16], vec![4u8; 12]],
+        )
+        .await
+        .unwrap();
+    }
+    for e in (WRAPS_PER_ENTRY + 1)..=(WRAPS_PER_ENTRY + 5) {
         let (s, b) = post(&w, "/v1/ingest/keystate", None, rewrap(ADMIN, 1, e, (e % 250) as u8)).await;
         assert_eq!(s, StatusCode::OK, "{e}: {b}");
     }
@@ -218,35 +228,67 @@ async fn wraps_are_bounded_per_entry_and_per_member() {
     let wraps = b["keystate"]["entries"][0]["wraps"].as_array().unwrap();
     assert_eq!(wraps.len() as i64, WRAPS_PER_ENTRY, "the newest epochs only");
     assert_eq!(wraps[0]["epoch"], WRAPS_PER_ENTRY + 5, "newest first");
-    // A member's hourly budget.
-    conn.execute(
-        "UPDATE ingest_wrap SET posted_by = ?2, created_at_ms = ?3 WHERE group_id = ?1",
-        libsql::params![G1, MEMBER, chrono::Utc::now().timestamp_millis()],
-    )
-    .await
-    .unwrap();
-    let mut filler = Vec::new();
-    for i in 0..(WRAPS_PER_MEMBER_PER_HOUR - WRAPS_PER_ENTRY) {
-        filler.push((i % 200) as u8);
+    // A member's hourly budget counts requests, not entries; a request carries at most 64.
+    let mut big = rewrap(MEMBER, 1, WRAPS_PER_ENTRY + 5, 0x90);
+    big["entries"] = serde_json::Value::Array((1..=65).map(|k| serde_json::json!({"key_id": k, "wrapped": b64(&[1u8; INGEST_RING_ENTRY_LEN + 16]), "nonce": b64(&[4u8; 12])})).collect());
+    let (s, _) = post(&w, "/v1/ingest/keystate", None, big).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "more than 64 entries in one request");
+    for i in 0..WRAP_POSTS_PER_MEMBER_PER_HOUR {
+        let (s, b) = post(&w, "/v1/ingest/keystate", None, rewrap(MEMBER, 1, WRAPS_PER_ENTRY + 5, (i % 200) as u8)).await;
+        assert_eq!(s, StatusCode::OK, "request {i}: {b}");
     }
-    for (i, fill) in filler.iter().enumerate() {
-        conn.execute(
-            "INSERT INTO ingest_wrap (group_id, key_id, generation, epoch, wrap_sha256, wrapped, nonce, posted_by, created_at_ms) \
-             VALUES (?1, 1, 0, 1, ?2, ?3, ?4, ?5, ?6)",
-            libsql::params![G1, format!("{i:064}"), vec![*fill; INGEST_RING_ENTRY_LEN + 16], vec![4u8; 12], MEMBER, chrono::Utc::now().timestamp_millis()],
-        )
-        .await
-        .unwrap();
-    }
-    let (s, _) = post(&w, "/v1/ingest/keystate", None, rewrap(MEMBER, 1, WRAPS_PER_ENTRY + 5, 0x99)).await;
+    let (s, _) = post(&w, "/v1/ingest/keystate", None, rewrap(MEMBER, 1, WRAPS_PER_ENTRY + 5, 0xF0)).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "over the member's hourly budget");
 }
 
 #[tokio::test]
-async fn rotations_at_one_head_are_budgeted_and_a_removal_always_rotates() {
+async fn the_ring_is_read_a_page_at_a_time_from_the_callers_epoch() {
     let w = world().await;
     post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 1, ADMIN)).await;
-    // The mint and five rotations: the hour's budget at this head.
+    let conn = w.db.conn().await.unwrap();
+    // A ring past one page: entries 2..=300 written as rotations would (seeded, for speed).
+    for k in 2..=300i64 {
+        conn.execute(
+            "INSERT INTO ingest_entry (group_id, key_id, public_key, signing_public, head_generation, head_epoch, created_at_ms) \
+             VALUES (?1, ?2, ?3, ?4, 0, 0, 0)",
+            libsql::params![G1, k, vec![(k % 250) as u8; INGEST_PUBLIC_KEY_LEN], vec![(k % 250) as u8; 32]],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO ingest_wrap (group_id, key_id, generation, epoch, wrap_sha256, wrapped, nonce, posted_by, created_at_ms) \
+             VALUES (?1, ?2, 0, 0, ?3, ?4, ?5, 'admin-1', 0)",
+            libsql::params![G1, k, format!("{k:064}"), vec![1u8; INGEST_RING_ENTRY_LEN + 16], vec![4u8; 12]],
+        )
+        .await
+        .unwrap();
+    }
+    conn.execute("UPDATE ingest_keystate SET key_version = 300 WHERE group_id = ?1", libsql::params![G1]).await.unwrap();
+    let read = |body: serde_json::Value| async { post(&w, "/v1/read/ingest-keystate", None, body).await.1 };
+    let b = read(serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
+    let ids: Vec<i64> = b["keystate"]["entries"].as_array().unwrap().iter().map(|e| e["key_id"].as_i64().unwrap()).collect();
+    assert_eq!(ids.len() as i64, INGEST_ENTRIES_PER_PAGE + 1, "a page, and the newest");
+    assert_eq!(*ids.last().unwrap(), 300);
+    assert_eq!(b["keystate"]["next_after"], INGEST_ENTRIES_PER_PAGE);
+    let b = read(serde_json::json!({"group_id": G1, "user_id": MEMBER, "after_key_id": INGEST_ENTRIES_PER_PAGE})).await;
+    let ids: Vec<i64> = b["keystate"]["entries"].as_array().unwrap().iter().map(|e| e["key_id"].as_i64().unwrap()).collect();
+    assert_eq!(ids, ((INGEST_ENTRIES_PER_PAGE + 1)..=300).collect::<Vec<_>>());
+    assert!(b["keystate"]["next_after"].is_null());
+    // A device that holds everything reads only the newest.
+    let b = read(serde_json::json!({"group_id": G1, "user_id": MEMBER, "after_key_id": 300})).await;
+    assert_eq!(b["keystate"]["entries"].as_array().unwrap().len(), 1);
+    // Wraps before the caller's oldest epoch are left out, and counted.
+    let b = read(serde_json::json!({"group_id": G1, "user_id": MEMBER, "after_key_id": 299, "from": [0, 1]})).await;
+    let newest = &b["keystate"]["entries"][0];
+    assert_eq!(newest["wraps"].as_array().unwrap().len(), 0);
+    assert_eq!(newest["wraps_before"], 1);
+}
+
+#[tokio::test]
+async fn rotations_are_budgeted_per_hour_whatever_brought_them() {
+    let w = world().await;
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 1, ADMIN)).await;
+    // The mint and five rotations: the hour's budget.
     for v in 2..=ROTATIONS_PER_HOUR {
         let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", v, 0, v as u8, ADMIN)).await;
         assert_eq!(b["updated"], true, "rotation {v}");
@@ -254,7 +296,8 @@ async fn rotations_at_one_head_are_budgeted_and_a_removal_always_rotates() {
     let v = ROTATIONS_PER_HOUR + 1;
     let (s, _) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", v, 0, v as u8, ADMIN)).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    // A commit (a removal) moves the head: that rotation goes through.
+    // A removal (the head moves) waits for the budget too: the device keeps it owed and folds
+    // the removals into one rotation.
     let conn = w.db.conn().await.unwrap();
     conn.execute(
         "INSERT INTO mls_commit_log (conversation_id, generation, epoch, sender_id, commit_data) VALUES (?1, 0, 1, 'admin-1', X'00')",
@@ -262,6 +305,10 @@ async fn rotations_at_one_head_are_budgeted_and_a_removal_always_rotates() {
     )
     .await
     .unwrap();
+    let (s, _) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", v, 0, v as u8, ADMIN)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    // An hour on, it goes through.
+    conn.execute("UPDATE ingest_entry SET created_at_ms = 0 WHERE group_id = ?1", libsql::params![G1]).await.unwrap();
     let (s, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", v, 0, v as u8, ADMIN)).await;
     assert_eq!(s, StatusCode::OK, "{b}");
     assert_eq!(b["updated"], true);

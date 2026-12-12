@@ -802,6 +802,83 @@ async fn a_later_joiner_reads_history_with_no_admin_online_despite_a_garbage_wra
     assert_eq!(keys::test_ingest_key_version(&dave.state, &group).await.unwrap(), Some(1), "nobody rotated for the garbage");
 }
 
+/// A ring past 300 entries (a large server's long move): a later joiner reads the history with
+/// no admin online, a member's re-wrap goes through in requests of 64, and a rotation lands
+/// and reaches the relay.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_ring_of_over_300_entries_still_reads_rewraps_and_rotates() {
+    use pollis_core::commands::discord_move::keys;
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let (alice, group, general, members) = moved_group(&relay, &ids, "large", &["bob"]).await;
+    capture_posts(&relay);
+    let token = invite_token(&alice, &group).await;
+    let bob = &members[0];
+    let _ = bob.fetch_channel_messages(&general).await;
+
+    // 320 rotations' worth of entries, stored as the DS stores them (seeded, for speed).
+    let seeded = keys::test_seed_entries(&alice.state, &group, 320).await.unwrap();
+    let newest = seeded.last().unwrap().key_id;
+    assert!(newest > 300);
+    let conn = writable_remote().await.conn().await.unwrap();
+    for e in &seeded {
+        conn.execute(
+            "INSERT INTO ingest_entry (group_id, key_id, public_key, signing_public, head_generation, head_epoch, created_at_ms) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0)",
+            libsql::params![group.clone(), e.key_id, e.public_key.clone(), e.signing_public.clone(), e.at.0, e.at.1],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO ingest_wrap (group_id, key_id, generation, epoch, wrap_sha256, wrapped, nonce, posted_by, created_at_ms) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0)",
+            libsql::params![group.clone(), e.key_id, e.at.0, e.at.1, format!("{:064}", e.key_id), e.wrapped.clone(), e.nonce.clone(), alice.user_id()],
+        )
+        .await
+        .unwrap();
+    }
+    let last = seeded.last().unwrap();
+    conn.execute(
+        "UPDATE ingest_keystate SET key_version = ?2, public_key = ?3 WHERE group_id = ?1",
+        libsql::params![group.clone(), newest, last.public_key.clone()],
+    )
+    .await
+    .unwrap();
+    // Bob reads the whole ring, a page at a time.
+    assert_eq!(keys::test_ingest_key_version(&bob.state, &group).await.unwrap(), Some(newest));
+
+    // Dave joins through a claim while Alice is offline; Bob's device adds wraps for all the
+    // entries at the new epoch, in requests of 64, within a member's hourly budget.
+    let mut dave = TestClient::new().await;
+    dave.sign_up("large-dave@test.local").await;
+    let start = discord_claim::discord_claim_begin(&dave.state, group.clone(), None, Some(token), DiscordClaimReturn::App)
+        .await
+        .unwrap();
+    let back = relay.call("/__test/claim", json!({ "url": start.url, "user": ids.member }));
+    let q = query(back["location"].as_str().unwrap());
+    let claim = discord_claim::discord_claim_complete(&dave.state, q.get("attestation").cloned(), None).await.unwrap();
+    assert!(claim.joined);
+    dave.poll().await;
+    bob.poll().await;
+    bob.process_commits_for(&general).await;
+    assert_eq!(imported(&dave.fetch_channel_messages(&general).await).len(), 3, "the joiner reads the history");
+    assert_eq!(keys::test_ingest_key_version(&dave.state, &group).await.unwrap(), Some(newest), "and holds the whole ring");
+
+    // A rotation past the seeded entries lands, and the relay jumps to it from entry 1.
+    alice.remove_member(&group, bob.user_id()).await;
+    let rotated = keys::test_ingest_key_version(&alice.state, &group).await.unwrap().unwrap();
+    assert_eq!(rotated, newest + 1);
+    let state = relay.call("/__test/state", json!({ "group": group }));
+    assert_eq!(state["key"]["key_id"], rotated, "{state}");
+    relay.call("/__test/message", json!({ "channel": ids.news, "content": "after the large ring", "live": true }));
+    assert!(alice.fetch_channel_messages(&general).await.iter().any(|m| m["content"] == "after the large ring"));
+    dave.poll().await;
+    assert!(dave.fetch_channel_messages(&general).await.iter().any(|m| m["content"] == "after the large ring"));
+}
+
 /// The device test peer's seam (`discord_move_peer`): a moved group seeded without the relay,
 /// joined through its Discord invite with a claim for the seeded test server.
 #[tokio::test(flavor = "multi_thread")]

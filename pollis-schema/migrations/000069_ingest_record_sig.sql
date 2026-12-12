@@ -23,8 +23,8 @@ CREATE TABLE IF NOT EXISTS ingest_entry (
 
 -- The wraps of each entry: AES-256-GCM of the entry under the ingest KEK of (generation, epoch),
 -- added by any member and never replaced, so a wrap nobody can open spoils nothing (members try
--- every wrap they hold an epoch for). The newest 64 epochs per entry are kept. `posted_by`
--- bounds each member's rate and is blanked when the account goes. Goes with the group.
+-- every wrap they hold an epoch for). The newest 64 epochs per entry are kept. `posted_by` is
+-- blanked when the account goes. Goes with the group.
 CREATE TABLE IF NOT EXISTS ingest_wrap (
     group_id      TEXT NOT NULL,
     key_id        INTEGER NOT NULL CHECK (key_id >= 1),
@@ -38,3 +38,13 @@ CREATE TABLE IF NOT EXISTS ingest_wrap (
     PRIMARY KEY (group_id, key_id, generation, epoch, wrap_sha256)
 );
 CREATE INDEX IF NOT EXISTS idx_ingest_wrap_poster ON ingest_wrap(group_id, posted_by, created_at_ms);
+
+-- Each member's re-wrap requests in the last hour (#1180): the budget counts requests, not
+-- entries. Rows older than an hour are dropped by the next request. `posted_by` is blanked
+-- when the account goes.
+CREATE TABLE IF NOT EXISTS ingest_wrap_post (
+    group_id  TEXT NOT NULL,
+    posted_by TEXT NOT NULL,
+    at_ms     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ingest_wrap_post ON ingest_wrap_post(group_id, posted_by, at_ms);

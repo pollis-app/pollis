@@ -780,7 +780,7 @@ export async function openRecord(groupId: string, r: FakeRecord): Promise<any> {
 
 /** The ring entries' Ed25519 keys (entry n signs entry n + 1), as a member's device holds them. */
 export const ENTRY_SIGNERS = [] as CryptoKeyPair[];
-for (let i = 0; i < 4; i++) {
+for (let i = 0; i < 8; i++) {
   ENTRY_SIGNERS.push((await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair);
 }
 

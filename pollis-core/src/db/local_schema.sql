@@ -973,3 +973,20 @@ CREATE TABLE IF NOT EXISTS ingest_repair_owed (
     group_id  TEXT PRIMARY KEY,
     after_key INTEGER NOT NULL
 );
+
+-- The newest wrap of each ingest entry this device knows opens (#1180): a re-wrap adds only the
+-- entries with none at the device's epoch.
+CREATE TABLE IF NOT EXISTS ingest_entry_wrapped (
+    group_id   TEXT NOT NULL,
+    key_id     INTEGER NOT NULL,
+    generation INTEGER NOT NULL,
+    epoch      INTEGER NOT NULL,
+    PRIMARY KEY (group_id, key_id)
+);
+
+-- Ingest entries this device found to be not what was registered for them: never read again.
+CREATE TABLE IF NOT EXISTS ingest_entry_bad (
+    group_id TEXT NOT NULL,
+    key_id   INTEGER NOT NULL,
+    PRIMARY KEY (group_id, key_id)
+);
