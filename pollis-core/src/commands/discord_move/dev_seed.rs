@@ -36,7 +36,10 @@ pub async fn seed_test_move(state: &Arc<AppState>, group_id: &str, channel_id: &
     if page_url.path() != "/test-signin/add" {
         return Err(fail("the relay has no test servers (is this the dev relay?)"));
     }
-    let client = reqwest::Client::builder()
+    // The shared seam's builder (overlay, TLS roots), without following redirects: the
+    // relay's answer is a redirect back to the app, which is read, not followed.
+    let overlay = state.overlay_handle();
+    let client = pollis_relay::http::http_client_builder(overlay.as_deref())
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| fail(&e.to_string()))?;

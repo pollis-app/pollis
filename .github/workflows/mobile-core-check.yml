@@ -466,9 +466,15 @@ jobs:
       - name: OTA update-route tests (DS Worker)
         run: node --test pollis-delivery/worker-tests/*.test.ts
 
-      # The Discord relay Worker (#1180) against a mocked Discord: links, the
-      # pull cursor walk, rate limits, the Gateway protocol, retention, no client
-      # IPs. Pure node; its local workerd smoke test skips itself without wrangler.
+      # The Discord relay Worker (#1180) against a mocked Discord: the move, the
+      # sealing and record signatures, the Gateway protocol, retention, no client
+      # IPs. Its runtime dependency (@noble/post-quantum, the ML-KEM the seal
+      # uses) comes from the root workspace's lockfile; the dev dependencies
+      # (wrangler, workerd) are skipped, so its local workerd smoke test skips
+      # itself.
+      - name: Install Discord relay dependencies
+        run: pnpm install --frozen-lockfile --filter pollis-discord-relay --prod
+
       - name: Discord relay tests
         run: node --test pollis-discord-relay/worker-tests/*.test.ts
 
