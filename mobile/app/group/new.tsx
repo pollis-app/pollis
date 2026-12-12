@@ -88,6 +88,12 @@ function NewGroup() {
             placeholder={t("createGroup.namePlaceholder")}
             icon={<Icon.users size={18} color={semantic.muted} />}
           />
+          {/* Under the field it asks for, where the keyboard leaves it in view. */}
+          {nameFirst ? (
+            <View testID="text-new-group-name-first">
+              <Hint>{t("mobile:move.nameFirst")}</Hint>
+            </View>
+          ) : null}
         </LabeledField>
         <LabeledField label={t("mobile:group.new.descriptionLabel")}>
           <Field
@@ -140,11 +146,6 @@ function NewGroup() {
             </Text>
           </Text>
         </Pressable>
-        {nameFirst ? (
-          <View testID="text-new-group-name-first">
-            <Hint>{t("mobile:move.nameFirst")}</Hint>
-          </View>
-        ) : null}
         {createGroup.isError ? (
           <ErrorText>
             {(createGroup.error as Error).message || t("createGroup.createFailed")}
