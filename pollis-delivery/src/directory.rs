@@ -96,6 +96,7 @@ pub(crate) async fn catch_up_answer(
         group_info_head: None,
         blocked: None,
         advanced,
+        ingest: None,
     };
     let Some((mls_group_id, kind)) = first.resolved else {
         // Unknown id: unauthorized, never invented.
@@ -183,6 +184,13 @@ pub(crate) async fn catch_up_answer(
         None
     };
 
+    // Where the group's imported records stand (#1180), for a group's catch-up only.
+    let ingest = if parsed.want_envelopes && kind != ConversationKind::Dm {
+        crate::ingest::ingest_head(&conn, &mls_group_id).await?
+    } else {
+        None
+    };
+
     Ok(CatchUpResponse {
         authorized: true,
         mls_group_id,
@@ -197,6 +205,7 @@ pub(crate) async fn catch_up_answer(
         group_info_head,
         blocked,
         advanced,
+        ingest,
     })
 }
 

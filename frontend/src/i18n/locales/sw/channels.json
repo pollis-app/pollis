@@ -25,8 +25,7 @@
     "leave": "Ondoka kwenye kikundi",
     "joinVoiceChat": "Jiunge na gumzo la sauti",
     "inCall_one": "{{count}} yuko kwenye simu",
-    "inCall_other": "{{count}} wako kwenye simu",
-    "discord": "Leta seva ya Discord"
+    "inCall_other": "{{count}} wako kwenye simu"
   },
   "channel": {
     "fallbackTitle": "Chaneli",
@@ -509,80 +508,5 @@
     "renameFailed": "Imeshindwa kubadilisha jina la kategoria.",
     "deleteFailed": "Imeshindwa kufuta kategoria.",
     "moveFailed": "Imeshindwa kuihamisha. Orodha imerudi kama ilivyokuwa."
-  },
-  "discord": {
-    "pageTitle": "Leta seva ya Discord — {{group}}",
-    "rowSub": "Peleka ujumbe wa seva ya Discord kwenye kikundi hiki",
-    "adminOnly": "Wasimamizi wa kikundi hiki pekee ndio wanaoweza kuleta seva ya Discord.",
-    "loadFailed": "Imeshindwa kukagua daraja la Discord.",
-    "learnMore": "Jinsi upelekaji wa Discord unavyofanya kazi",
-    "channelName": "#{{name}}",
-    "startOver": "Anza upya",
-    "startingOver": "Inaanza upya…",
-    "resetFailed": "Imeshindwa kuanza upya.",
-    "noBot": {
-      "lead": "Upelekaji wa Discord huendeshwa kama App ya Pollis ambayo kikundi hiki hujiendeshea chenyewe, kwenye mashine inayodhibitiwa na mmoja wa wasimamizi wake. Ongeza kwanza App ya daraja la Discord kama boti, kisha urudi hapa.",
-      "addBot": "Ongeza boti"
-    },
-    "start": {
-      "leadTitle": "Ongeza daraja kwenye seva yako ya Discord",
-      "lead": "Pollis huiomba boti ya daraja kiungo cha ukurasa wa Discord wa \"Add to server\". Kifaa hiki pekee ndicho kinachoweza kukamilisha usanidi kinachouanzisha.",
-      "channelLabel": "Tuma amri ya usanidi kwenye",
-      "noChannels": "Boti ya daraja bado haiwezi kusoma chaneli yoyote. Iruhusu chaneli moja kwenye ukurasa wake, kisha urudi.",
-      "openBot": "Fungua boti ya daraja",
-      "submit": "Ongeza kwenye seva",
-      "submitting": "Inaiomba boti ya daraja…",
-      "failed": "Imeshindwa kutuma amri ya usanidi."
-    },
-    "waiting": {
-      "leadTitle": "Inaiomba boti ya daraja…",
-      "lead": "Boti ya daraja hujibu kwenye {{channel}} itakapoendeshwa tena, kwa kawaida ndani ya dakika moja. Ukurasa huu utaendelea itakapojibu."
-    },
-    "authorize": {
-      "leadTitle": "Ongeza boti kwenye Discord",
-      "lead": "Ukurasa wa Discord unafunguka kwenye kivinjari chako. Chagua seva yako huko. Ni seva ambazo una ruhusa ya \"Manage Server\" pekee zinazoonyeshwa.",
-      "openAgain": "Fungua Discord tena",
-      "done": "Nimeiongeza"
-    },
-    "preview": {
-      "waitingTitle": "Inasubiri Discord…",
-      "waitingLead": "Maliza kuongeza boti kwenye ukurasa wa Discord, kisha ukague tena.",
-      "checkAgain": "Kagua tena",
-      "checking": "Inakagua…",
-      "failed": "Imeshindwa kupakia seva ya Discord.",
-      "channelsLead": "Chagua chaneli za kupeleka. Kila moja huenda kwenye chaneli ya Pollis yenye jina na kategoria sawa, ambayo huundwa ikiwa haipo.",
-      "noCategory": "Hakuna kategoria",
-      "newChannel": "Chaneli mpya",
-      "privateWarning": "Ni ya faragha kwenye Discord. Kila mwanachama wa kikundi hiki cha Pollis ataiona.",
-      "noChannels": "Boti haiwezi kusoma chaneli yoyote ya maandishi kwenye seva hii.",
-      "historyLabel": "Historia",
-      "historyAll": "Historia yote",
-      "historySince": "Kuanzia tarehe fulani",
-      "historyNone": "Ujumbe mpya pekee",
-      "dateLabel": "Leta ujumbe kuanzia",
-      "visibility": "Ujumbe unaoletwa kutoka Discord huchapishwa na boti ya daraja. Kama ujumbe wowote wa Pollis, watu watakaojiunga na kikundi baadaye hawatauona isipokuwa mtu awanakilie historia.",
-      "speed": "Ujumbe wa zamani huletwa kwa kasi ya takriban 24 kwa dakika (takriban 34,000 kwa siku).",
-      "submit": "Anza kupeleka",
-      "saveChanges": "Hifadhi mabadiliko",
-      "submitting": "Inaanza…",
-      "saving": "Inahifadhi…",
-      "applyFailed": "Imeshindwa kuanza kupeleka.",
-      "failure": "Imeshindwa kuunda {{name}}: {{error}}"
-    },
-    "configured": {
-      "leadTitle": "Inapeleka {{name}}",
-      "lead": "Ujumbe mpya wa Discord huonekana hapa ndani ya takriban dakika moja.",
-      "channelsHeading": "Chaneli zinazopelekwa",
-      "historyAll": "Historia: yote",
-      "historySince": "Historia: kuanzia {{date}}",
-      "historyNone": "Historia: ujumbe mpya pekee",
-      "change": "Badilisha chaneli",
-      "stop": "Acha kupeleka",
-      "stopQuestion": "Acha kupeleka {{name}}?",
-      "stopConsequence": "Boti inaondoka kwenye seva ya Discord na hakuna ujumbe mpya utakaoingia. Ujumbe ulioletwa tayari unabaki.",
-      "stopConfirm": "Gusa tena ili kuacha kupeleka {{name}}",
-      "stopping": "Inaacha…",
-      "stopFailed": "Imeshindwa kuacha kupeleka."
-    }
   }
 }

@@ -5,11 +5,11 @@ import { MessageRow } from "./MessageRow";
 import { ReadRailSlot, type RailPeer } from "./ReadRail";
 import { rowTimeLabel, timeLabel } from "./dates";
 import { replySnippet } from "../../lib/replyPreview";
-import { forwardedAuthorName } from "../../lib/messageOrigin";
+import { forwardedAuthorName, notOnPollis } from "../../lib/messageOrigin";
 import { sentBeforeJoin } from "../../lib/replyQuote";
 import { isNewMemberMessage } from "../../lib/newMember";
 import { aliasAvatar, type AliasMap } from "../../lib/groupAlias";
-import { claimedMember, type ClaimLike } from "../../lib/discordClaim";
+import { claimantId, claimedMember, type ClaimLike } from "../../lib/discordClaim";
 import { retryTarget, unsentReason } from "../../hooks/queries/pendingMessages";
 import type { Reaction } from "../../hooks/queries/useReactions";
 import type { MessageReceipts } from "../../hooks/queries/useReceipts";
@@ -171,6 +171,7 @@ export const MessageRowItem = memo(function MessageRowItem({
       isBot={ctx.botSenders.has(m.sender_id)}
       botGroup={ctx.botGroup}
       origin={m.origin}
+      notOnPollis={notOnPollis(m.origin, claimantId(m.origin, ctx.claims))}
       claimant={
         claimant
           ? {

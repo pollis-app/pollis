@@ -54,6 +54,7 @@ import type { RouterContext } from "../../types/router";
 import { PressButton } from "../ui/PressButton";
 import { FOCUS_RING } from "../ui/focusRing";
 import { StatusBarDismissButton } from "./StatusBarDismissButton";
+import { useDiscordMoveReturns } from "../../hooks/queries/useDiscordMove";
 
 const SIDEBAR_DEFAULT_LS_KEY = "pollis.sidebar_open_by_default";
 
@@ -87,6 +88,8 @@ export const AppShell: React.FC = observer(() => {
   });
   const queryClient = useQueryClient();
   const router = useRouter();
+  // #1180: Discord's return from the sign-in window, wherever the admin is when it comes.
+  useDiscordMoveReturns();
 
   const {
     setGroups,

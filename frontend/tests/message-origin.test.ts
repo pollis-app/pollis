@@ -7,6 +7,9 @@ import {
   displayAuthorKey,
   displayTime,
   forwardedAuthorName,
+  notOnPollis,
+  isMovedIn,
+  originBadgeKeys,
   originLabels,
   originViaKey,
   originFromWire,
@@ -55,6 +58,8 @@ test("a wire origin is read only when it is whole and from a known source", () =
     reply_to: null,
     thread_parent: null,
     reactions: [],
+    claimed_user_id: null,
+    on_pollis: null,
   });
   assert.equal(originFromWire(null), null);
   assert.equal(originFromWire(undefined), null);
@@ -170,4 +175,25 @@ test("a backfilled message sent on another day is flagged for a dated time", () 
   assert.equal(shownOnOtherDay({ sender_id: "bot", created_at: T0, origin: origin("1", "A", T0 - 60_000) }), false);
   assert.equal(shownOnOtherDay({ sender_id: "bot", created_at: T0, origin: origin("1", "A", T0 - 3 * 86_400_000) }), true);
   assert.equal(shownOnOtherDay({ sender_id: "u", created_at: T0 }), false);
+});
+
+test("a moved group's origin carries its claimant and whether the author is on Pollis (#1180)", () => {
+  const base = { source: "discord", author_id: "1", author_name: "Ann", message_id: "9", sent_at: 1 };
+  const plain = originFromWire(base);
+  assert.equal(plain?.claimed_user_id, null);
+  assert.equal(plain?.on_pollis, null);
+  const away = originFromWire({ ...base, on_pollis: false, claimed_user_id: "" });
+  assert.equal(away?.on_pollis, false);
+  assert.equal(away?.claimed_user_id, null);
+  assert.equal(notOnPollis(away, null), true);
+  assert.equal(notOnPollis(away, "u_ann"), false);
+  assert.equal(notOnPollis(plain, null), false);
+  assert.equal(notOnPollis(originFromWire({ ...base, on_pollis: true }), null), false);
+  assert.equal(originFromWire({ ...base, claimed_user_id: "u_ann", on_pollis: true })?.claimed_user_id, "u_ann");
+  assert.equal(notOnPollis(null, null), false);
+  assert.equal(isMovedIn({ sender_id: "discord-import", origin: plain }), true);
+  assert.equal(isMovedIn({ sender_id: "u_bot", origin: plain }), false);
+  assert.equal(isMovedIn({ sender_id: "discord-import", origin: null }), false);
+  assert.equal(originBadgeKeys({ source: "discord" }).label, "import:move.label.from");
+  assert.equal(originBadgeKeys({ source: "slack" }).terminal, "chat:forwarded.badgeTerminal");
 });

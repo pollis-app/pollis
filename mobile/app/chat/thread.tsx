@@ -15,12 +15,12 @@ import { GROUP_WINDOW_MS, rowTimeLabel } from "../../components/chat/dates";
 import { MessageRow } from "../../components/chat/MessageRow";
 import { Composer } from "../../components/chat/Composer";
 import { authorName } from "../../lib/authorName";
-import { continuesRun, forwardedAuthorName } from "../../lib/messageOrigin";
+import { continuesRun, forwardedAuthorName, notOnPollis } from "../../lib/messageOrigin";
 import { aliasAvatar, aliasName } from "../../lib/groupAlias";
 import { useGroupAliases } from "../../hooks/queries/useGroupAliases";
 import { outgoingText } from "../../lib/messageText";
 import { botIds } from "../../lib/bots";
-import { claimedMember } from "../../lib/discordClaim";
+import { claimantId, claimedMember } from "../../lib/discordClaim";
 import { useMessageBodyContext } from "../../hooks/useMessageBodyContext";
 import {
   useMessages,
@@ -231,6 +231,7 @@ function ThreadScreen() {
           isBot={botSenders.has(m.sender_id)}
           botGroup={botGroup}
           origin={m.origin}
+          notOnPollis={notOnPollis(m.origin, claimantId(m.origin, discordClaims))}
           claimant={
             claimant
               ? { userId: claimant.user_id, avatarKey: claimant.avatar_url, aliasKey: aliasAvatar(aliases, claimant.user_id, null) }
@@ -285,6 +286,7 @@ function ThreadScreen() {
           isBot={botSenders.has(root.sender_id)}
           botGroup={botGroup}
           origin={root.origin}
+          notOnPollis={notOnPollis(root.origin, claimantId(root.origin, discordClaims))}
           claimant={
             rootClaimant
               ? { userId: rootClaimant.user_id, avatarKey: rootClaimant.avatar_url, aliasKey: aliasAvatar(aliases, rootClaimant.user_id, null) }

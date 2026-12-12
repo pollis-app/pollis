@@ -8,27 +8,35 @@
   "compatibility_date": "2026-07-08",
   "durable_objects": {
     "bindings": [
-      { "name": "INSTALLATION", "class_name": "Installation" },
+      { "name": "MOVE", "class_name": "Move" },
       { "name": "GUILD", "class_name": "Guild" },
       { "name": "DISCORD_API_DO", "class_name": "DiscordApi" },
       { "name": "GATEWAY", "class_name": "Gateway" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Installation", "Guild", "DiscordApi", "Gateway"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Installation", "Guild", "DiscordApi", "Gateway"] },
+    // #1180: the group-run bridge App path is gone; a move is one Move object per group.
+    { "tag": "v2", "deleted_classes": ["Installation"], "new_sqlite_classes": ["Move"] }
+  ],
   "vars": {
     // The dev Discord application's client id (public). Filled in when the application exists.
     "DISCORD_CLIENT_ID": "1579358722453405696",
     "PUBLIC_ORIGIN": "https://discord-relay-dev.pollis.com",
     "DISCORD_API": "https://discord.com/api/v10",
     // The claim key's id (#2465); the apps' built-in claim key list names it.
-    "DISCORD_CLAIM_KID": "dev-1"
+    "DISCORD_CLAIM_KID": "dev-1",
+    // The Delivery Service the relay writes moving groups through (#1180).
+    "DS_URL": "https://api-dev.pollis.com"
   },
   // Doppler is the source of truth; the deploy syncs each key into the account's single Secrets
   // Store under a DISCORD_RELAY_DEV_ prefix, as the DS does with DS_DEV_.
   "secrets_store_secrets": [
     { "binding": "DISCORD_BOT_TOKEN", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DISCORD_RELAY_DEV_BOT_TOKEN" },
     { "binding": "DISCORD_CLIENT_SECRET", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DISCORD_RELAY_DEV_CLIENT_SECRET" },
-    { "binding": "DISCORD_CLAIM_KEY", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DISCORD_RELAY_DEV_CLAIM_KEY" }
+    { "binding": "DISCORD_CLAIM_KEY", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DISCORD_RELAY_DEV_CLAIM_KEY" },
+    // The move ticket key (#1180), the same 32 bytes as the DS's POLLIS_DS_DISCORD_MOVE_KEY.
+    { "binding": "MOVE_TICKET_KEY", "store_id": "da03afd25d6b40e5b6e9f7c7b0885c7b", "secret_name": "DISCORD_RELAY_DEV_MOVE_KEY" }
   ],
   // Starts the Gateway object after a deploy, before any App pulls. Its own alarm keeps it alive.
   "triggers": { "crons": ["*/5 * * * *"] },

@@ -12,7 +12,6 @@
     "pollis-link:v2:…": "Format of a device-link code (a wire value the user pastes), shown as the input's placeholder.",
     "@all": "The mention token itself, typed literally in every language; its description next to it is translated.",
     "/g/": "A group's URL path (/g/<slug>), an identifier rather than prose.",
-    "YYYY-MM-DD": "Format mask of the Discord setup page's date field on mobile (#1180): the field parses ISO 8601 digits in every locale, and the label above it is translated.",
     "v{…}": "Version-number prefix (v1.2.3) under the mobile launch screen; numbers and the v are not translated anywhere in the app."
   },
   "ignore_files": {

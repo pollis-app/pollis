@@ -25,8 +25,7 @@
     "leave": "Sair do grupo",
     "joinVoiceChat": "Entrar na conversa de voz",
     "inCall_one": "{{count}} na chamada",
-    "inCall_other": "{{count}} na chamada",
-    "discord": "Trazer um servidor do Discord"
+    "inCall_other": "{{count}} na chamada"
   },
   "channel": {
     "fallbackTitle": "Canal",
@@ -509,80 +508,5 @@
     "renameFailed": "Não foi possível mudar o nome da categoria.",
     "deleteFailed": "Não foi possível eliminar a categoria.",
     "moveFailed": "Não foi possível mover. A lista voltou ao que era."
-  },
-  "discord": {
-    "pageTitle": "Trazer um servidor do Discord — {{group}}",
-    "rowSub": "Reencaminhar as mensagens de um servidor do Discord para este grupo",
-    "adminOnly": "Só os administradores deste grupo podem trazer um servidor do Discord.",
-    "loadFailed": "Não foi possível verificar a ponte do Discord.",
-    "learnMore": "Como funciona o reencaminhamento do Discord",
-    "channelName": "#{{name}}",
-    "startOver": "Recomeçar",
-    "startingOver": "A recomeçar…",
-    "resetFailed": "Não foi possível recomeçar.",
-    "noBot": {
-      "lead": "O reencaminhamento do Discord funciona como uma App do Pollis que o próprio grupo executa, numa máquina controlada por um dos seus administradores. Adicione primeiro a App da ponte do Discord como bot e depois volte aqui.",
-      "addBot": "Adicionar um bot"
-    },
-    "start": {
-      "leadTitle": "Adicione a ponte ao seu servidor do Discord",
-      "lead": "O Pollis pede ao bot da ponte uma ligação para a página \"Adicionar ao servidor\" do Discord. Só este dispositivo pode concluir a configuração que inicia.",
-      "channelLabel": "Enviar o comando de configuração em",
-      "noChannels": "O bot da ponte ainda não consegue ler nenhum canal. Permita-lhe um na página do bot e depois volte.",
-      "openBot": "Abrir o bot da ponte",
-      "submit": "Adicionar ao servidor",
-      "submitting": "A pedir ao bot da ponte…",
-      "failed": "Não foi possível enviar o comando de configuração."
-    },
-    "waiting": {
-      "leadTitle": "A pedir ao bot da ponte…",
-      "lead": "O bot da ponte responde em {{channel}} da próxima vez que for executado, normalmente em menos de um minuto. Esta página avança quando isso acontecer."
-    },
-    "authorize": {
-      "leadTitle": "Adicione o bot no Discord",
-      "lead": "A página do Discord abre no seu navegador. Escolha lá o seu servidor. Só aparecem os servidores onde tem a permissão \"Gerenciar servidor\".",
-      "openAgain": "Abrir o Discord novamente",
-      "done": "Já o adicionei"
-    },
-    "preview": {
-      "waitingTitle": "À espera do Discord…",
-      "waitingLead": "Termine de adicionar o bot na página do Discord e depois verifique novamente.",
-      "checkAgain": "Verificar novamente",
-      "checking": "A verificar…",
-      "failed": "Não foi possível carregar o servidor do Discord.",
-      "channelsLead": "Escolha os canais a reencaminhar. Cada um vai para o canal do Pollis com o mesmo nome e categoria, que é criado se não existir.",
-      "noCategory": "Sem categoria",
-      "newChannel": "Novo canal",
-      "privateWarning": "Privado no Discord. Todos os membros deste grupo do Pollis vão vê-lo.",
-      "noChannels": "O bot não consegue ler nenhum canal de texto neste servidor.",
-      "historyLabel": "Histórico",
-      "historyAll": "Todo o histórico",
-      "historySince": "A partir de uma data",
-      "historyNone": "Só mensagens novas",
-      "dateLabel": "Trazer mensagens a partir de",
-      "visibility": "As mensagens trazidas do Discord são publicadas pelo bot da ponte. Como qualquer mensagem do Pollis, quem aderir ao grupo mais tarde não as vê, a menos que alguém lhe copie o histórico.",
-      "speed": "As mensagens antigas são trazidas a cerca de 24 por minuto (cerca de 34 000 por dia).",
-      "submit": "Iniciar reencaminhamento",
-      "saveChanges": "Guardar alterações",
-      "submitting": "A iniciar…",
-      "saving": "A guardar…",
-      "applyFailed": "Não foi possível iniciar o reencaminhamento.",
-      "failure": "Não foi possível criar {{name}}: {{error}}"
-    },
-    "configured": {
-      "leadTitle": "A reencaminhar {{name}}",
-      "lead": "As novas mensagens do Discord aparecem aqui em cerca de um minuto.",
-      "channelsHeading": "Canais reencaminhados",
-      "historyAll": "Histórico: todo",
-      "historySince": "Histórico: a partir de {{date}}",
-      "historyNone": "Histórico: só mensagens novas",
-      "change": "Alterar canais",
-      "stop": "Parar reencaminhamento",
-      "stopQuestion": "Parar de reencaminhar {{name}}?",
-      "stopConsequence": "O bot sai do servidor do Discord e deixam de chegar mensagens novas. As mensagens já trazidas ficam.",
-      "stopConfirm": "Toque novamente para parar de reencaminhar {{name}}",
-      "stopping": "A parar…",
-      "stopFailed": "Não foi possível parar o reencaminhamento."
-    }
   }
 }

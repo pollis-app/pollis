@@ -85,6 +85,11 @@ export type RealtimeEvent =
       group_id: string;
     }
   | {
+      // DS-only (#1180): the Discord move of `group_id` changed (progress or state); re-read it.
+      type: "discord_move_status";
+      group_id: string;
+    }
+  | {
       // DS-only (#1628): another of this account's devices pushed read cursors; converge.
       type: "read_cursors_changed";
     }
@@ -134,6 +139,7 @@ const KNOWN_TYPES = new Set<RealtimeEvent["type"]>([
   "channel_mutes_changed",
   "group_aliases_changed",
   "bots_changed",
+  "discord_move_status",
   "read_cursors_changed",
   "verifications_changed",
   "profile_changed",
@@ -205,6 +211,7 @@ export function isTrustedOrigin(event: RealtimeEvent, fromParticipant: boolean):
     event.type === "channel_mutes_changed" ||
     event.type === "group_aliases_changed" ||
     event.type === "bots_changed" ||
+    event.type === "discord_move_status" ||
     event.type === "read_cursors_changed" ||
     event.type === "verifications_changed" ||
     event.type === "profile_changed" ||

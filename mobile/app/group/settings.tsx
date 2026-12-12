@@ -27,8 +27,9 @@ import {
   useDeleteGroup,
   useDeleteChannel,
   useLeaveGroup,
-  useDiscordBridgeAvailable,
 } from "../../hooks/queries";
+import { useDiscordMoveStatus } from "../../hooks/queries/useDiscordMove";
+import { isMovedGroup } from "../../lib/discordMove";
 import { observer } from "mobx-react-lite";
 import { haptic } from "../../lib/haptics";
 import { useThemeRerender } from "../../components/theme";
@@ -41,9 +42,9 @@ function GroupSettings() {
   const id = groupId ?? null;
 
   const { group, iAmAdmin } = useGroupAccess(id);
-  // Discord forwarding (#1180) is offered only once its relay is live; so is claiming (#2465),
-  // which any member may do.
-  const { data: discordAvailable = false } = useDiscordBridgeAvailable(!!group);
+  // Claiming Discord messages (#2465) is offered in a group that moved from Discord (#1180).
+  const { data: moveStatus } = useDiscordMoveStatus(id, !!group);
+  const moved = isMovedGroup(moveStatus);
   const { data: channels = [] } = useGroupChannels(id);
   const updateGroup = useUpdateGroup(id);
   const deleteGroup = useDeleteGroup();
@@ -256,8 +257,8 @@ function GroupSettings() {
           />
         </Group>
 
-        {/* Any member may claim their forwarded Discord messages (#2465), once the relay is live. */}
-        {discordAvailable ? (
+        {/* Any member may claim their Discord messages (#2465) in a moved group. */}
+        {moved ? (
           <Group>
             <ListRow
               testID="row-group-discord-claims"
@@ -278,6 +279,25 @@ function GroupSettings() {
 
         {iAmAdmin ? (
           <>
+            {/* Bring in history (#1180): Discord, Slack, Telegram, Matrix. */}
+            <SectionTitle style={{ paddingHorizontal: 0 }}>{t("import:move.menuRow")}</SectionTitle>
+            <Group>
+              <ListRow
+                testID="row-group-history"
+                glyph={<Icon.history size={20} color={semantic.dim} />}
+                name={t("import:move.menuRow")}
+                sub={t("mobile:move.historyRowSub")}
+                chevron
+                onPress={() =>
+                  id
+                    ? router.push({
+                        pathname: "/group/history",
+                        params: { groupId: id },
+                      })
+                    : undefined
+                }
+              />
+            </Group>
             <SectionTitle style={{ paddingHorizontal: 0 }}>{t("mobile:bots.title")}</SectionTitle>
             <Group>
               <ListRow
@@ -295,24 +315,6 @@ function GroupSettings() {
                     : undefined
                 }
               />
-              {/* Discord forwarding (#1180): the bridge bot's setup, beside Bots, once the relay is live. */}
-              {discordAvailable ? (
-              <ListRow
-                testID="row-group-discord"
-                glyph={<Icon.thread size={20} color={semantic.dim} />}
-                name={t("channels:group.discord")}
-                sub={t("channels:discord.rowSub")}
-                chevron
-                onPress={() =>
-                  id
-                    ? router.push({
-                        pathname: "/group/discord",
-                        params: { groupId: id },
-                      })
-                    : undefined
-                }
-              />
-              ) : null}
             </Group>
           </>
         ) : null}

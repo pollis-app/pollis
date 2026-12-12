@@ -37,7 +37,7 @@ os-keystore = ["dep:keyring"]
 import = []
 # Exposes test helpers (Config::for_test, InMemoryKeystore) for the
 # integration harness in src-tauri/tests/flows.rs.
-test-harness = []
+test-harness = ["pollis-api/test-claim-key"]
 # The narrow surface the detached `fuzz/` crate drives (#1537): framing, the
 # catch-up partition and sealing order, the outbox's row transitions, and the
 # MLS group configuration. Only the fuzz crate turns it on.
@@ -524,6 +524,8 @@ required-features = ["cli"]
 # same proof shape as `pollis-relay/tests/proof.rs` T2. rustls 0.23 / tokio-rustls
 # 0.26 are already in the lockfile (reqwest + quinn); no new supply-chain crates.
 [dev-dependencies]
+# The Discord claim test key (#2465, #1180) for unit tests.
+pollis-api = { path = "../pollis-api", features = ["test-claim-key"] }
 # The HTTP/3 tests' HTTPS server speaks HTTP/2 like the Cloudflare front door (#2357); already in
 # the lockfile through reqwest.
 h2 = "0.4"

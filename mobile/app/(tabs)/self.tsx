@@ -203,6 +203,15 @@ function Self() {
               chevron
               onPress={() => router.push("/self/user-settings")}
             />
+            {/* After Profile, as in desktop's Account menu (#1180). */}
+            <ListRow
+              testID="row-self-connected-accounts"
+              glyph={<Icon.link size={GLYPH} color={semantic.text} />}
+              name={t("import:move.accounts.pageTitle")}
+              sub={t("mobile:move.accountsRowSub")}
+              chevron
+              onPress={() => router.push("/self/connected-accounts")}
+            />
             <ListRow
               testID="row-self-aliases"
               glyph={<Icon.users size={GLYPH} color={semantic.text} />}

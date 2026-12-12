@@ -866,3 +866,45 @@ CREATE TABLE IF NOT EXISTS discord_claim_record (
     )
 );
 CREATE INDEX IF NOT EXISTS idx_discord_claim_record_group ON discord_claim_record(group_id);
+
+-- Moving a group from Discord (#1180, docs/discord-move.md).
+--
+-- The group's ingest key ring, as this device opened it from the DS (`discord_move::keys`):
+-- hybrid key pairs, kept like `file_key_cache`, with the same owed-rotation mark.
+CREATE TABLE IF NOT EXISTS ingest_key_cache (
+    group_id                 TEXT PRIMARY KEY,
+    keyring                  BLOB NOT NULL,
+    wrapped_generation       INTEGER NOT NULL,
+    wrapped_epoch            INTEGER NOT NULL,
+    rotation_owed_generation INTEGER,
+    rotation_owed_epoch      INTEGER,
+    updated_at               TEXT NOT NULL DEFAULT (datetime('now')),
+    CHECK ((rotation_owed_generation IS NULL) = (rotation_owed_epoch IS NULL))
+);
+
+-- How far this device has read a group's imported records, and the DS's Undo counter it saw.
+CREATE TABLE IF NOT EXISTS ingest_cursor (
+    group_id TEXT PRIMARY KEY,
+    seq      INTEGER NOT NULL DEFAULT 0 CHECK (seq >= 0),
+    reset    INTEGER NOT NULL DEFAULT 0 CHECK (reset >= 0)
+);
+
+-- The channels a group's imported records went to, so Undo finds every imported row.
+CREATE TABLE IF NOT EXISTS ingest_channel (
+    group_id        TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    PRIMARY KEY (group_id, conversation_id)
+);
+
+-- Admins' assignments of an imported author to a member, from `0xFB` records like claims
+-- (`discord_claim`). Which one stands is decided on read, against the group's current admins.
+-- `user_id` NULL clears the author's assignment.
+CREATE TABLE IF NOT EXISTS imported_author_assignment (
+    id          TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64),
+    group_id    TEXT NOT NULL CHECK (length(group_id) BETWEEN 1 AND 128),
+    poster_id   TEXT NOT NULL CHECK (length(poster_id) BETWEEN 1 AND 128),
+    source      TEXT NOT NULL CHECK (source IN ('discord', 'slack', 'telegram', 'matrix')),
+    external_id TEXT NOT NULL CHECK (length(external_id) BETWEEN 1 AND 255),
+    user_id     TEXT CHECK (user_id IS NULL OR length(user_id) BETWEEN 1 AND 128)
+);
+CREATE INDEX IF NOT EXISTS idx_imported_author_assignment_group ON imported_author_assignment(group_id);

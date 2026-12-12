@@ -599,13 +599,49 @@ optimistic moves that mirror the DS and the one-slot steps for keyboard and scre
   "New category" row. Rename / delete / create are `CategorySheet` steps; delete is the sheet
   confirmation pattern. Maestro: `.maestro/flows/channel-categories.yaml`.
 
+### A group moved from Discord (#1180)
+
+The design and the command contract are `docs/discord-move.md`. Desktop's six surfaces:
+
+- **New group**: the quiet line "Moving a group from another app? See how" under the form. It
+  creates the group, then opens its Bring in history (`CreateGroup`'s `onSuccess(id, "history")`).
+- **Bring in history** (`/groups/$groupId/history`, admins, group menu row "Bring in history"):
+  `BringInHistoryPage` over `discord_move_status`. The sources come from `move_sources`; Slack,
+  Telegram and Matrix open `ImportPage` with `?source=&group=`. Discord's Add-to-server page opens
+  in the **app-owned sign-in window** (`src-tauri/src/auth_window.rs`, `bridge/authWindow.ts`):
+  a webview with no command access, never the system browser. Its navigation to
+  `pollis://discord-move?group=…&result=ok|error=…` is caught, the window closes, and
+  `useDiscordMoveReturns` (mounted once in `AppShell`) hands the query to
+  `discord_move_complete`, wherever the admin is. Then come review (`MoveReview`) and the
+  progress card (`MoveProgress`), with Remind, "Remove everything from Discord" and Finish move.
+  Finish carries the lock-channels switch, on by default. Every confirmation is in the page.
+  Progress follows the `discord-move-status` event; there is no timer.
+- **Connected accounts** (`/connected-accounts`, settings): the moved groups, each with Connect
+  Discord. The claim flow (`useClaimDiscordMessages`) runs in the same sign-in window and keeps
+  its loopback return. Closing the window cancels the wait.
+- **Joining**: a moved group's invite (`preview_group_invite_link`'s `discord`) shows
+  `DiscordInviteJoin` in place of Join: Connect Discord (`inviteToken`) joins and claims at once,
+  and "Ask an admin" sends the ordinary join request. Inside the group, `MoveJoinPrompt` asks the
+  member to connect until they hold a claim or an assignment.
+- **Member list**: `ImportedAuthorsSection` ("From Discord, not claimed", and those an admin
+  assigned), with the admin's inline Assign panel.
+- **Labels**: a Discord origin reads "from Discord" (Terminal `[from discord]`,
+  `originBadgeKeys`), plus "not on Pollis" (`notOnPollis`) when `on_pollis` is false and no member
+  holds the author. `claimantId` prefers the core's `claimed_user_id`. Imported rows have
+  `sender_id` `discord-import` (`isMovedIn`), and their hover line reads "Brought in from Discord".
+
+Specs: `e2e/discord-move.spec.ts` (the admin's flow, both skins) and
+`e2e/discord-move-members.spec.ts` (labels, assignment, the prompt, joining, connected accounts).
+The browser mock implements every command (`frontend/src/__mocks__/tauri-core.ts`:
+`__discordMoveReturns`, `__discordMoveProgress`, `__discordClaimReturns`).
+
 ### Forwarded messages (#1180)
 
-A message a bridge bot forwards from Discord carries an `origin` (the Discord author's id, display
+A message brought in from Discord (or another source) carries an `origin` (the Discord author's id, display
 name and handle, whether they are a bot, the Discord message id, its original and edit times, and
 the Discord message it replies to). Every client draws it as that **unclaimed** author, never as
-the bot that posted it and never as a Pollis member: the Discord display name, a **Discord** tag
-beside it (`NameTag`, Terminal `[discord]`; mobile `Tag`, the Bot badge's look), plus the Bot
+the bot that posted it and never as a Pollis member: the Discord display name, a **from Discord** tag
+beside it (`NameTag`, Terminal `[from discord]`; mobile `Tag`, the Bot badge's look), plus the Bot
 badge only when the Discord author is a bot, and a neutral letter avatar from the name (desktop
 `Avatar letter`, mobile `UserAvatar` with no user id), never the bot's picture. No admin chip, no
 "new" tag, no profile link. The time is the original one (with its date when a backfill posted it
@@ -1297,7 +1333,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 > there or in a section above.
 
 <!-- BEGIN GENERATED: component inventory (scripts/ui-inventory.mjs) -->
-**277 `.tsx` files** under `frontend/src`, by directory. Regenerate with
+**283 `.tsx` files** under `frontend/src`, by directory. Regenerate with
 `node scripts/ui-inventory.mjs`; `--check` fails if this is stale.
 
 ### `(root)` (3)
@@ -1351,11 +1387,6 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 
 - **CopyDiagnosticsButton** — props: size, variant, className, short — `frontend/src/components/Diagnostics/CopyDiagnosticsButton.tsx`
 - **SaveDiagnosticsButton** — `frontend/src/components/Diagnostics/SaveDiagnosticsButton.tsx`
-
-### `components/DiscordBridge` (2)
-
-- **DiscordConfiguredSummary** — props: guildName, preview — `frontend/src/components/DiscordBridge/DiscordConfiguredSummary.tsx`. Discord forwarding (#1180): the linked server, its forwarded channels and the history choice.
-- **DiscordPreviewForm** — props: preview, editing, isPending, error, onApply, cancel — `frontend/src/components/DiscordBridge/DiscordPreviewForm.tsx`. A `Switch` per Discord channel under its category (new-channel pill, private-on-Discord warning), the history `RadioList` (+ date), the visibility notice, Start forwarding. `pages/DiscordBridgePage.tsx` (`/groups/$groupId/discord`) is the state machine over it (`utils/discordBridge.ts`, mobile twin `app/group/discord.tsx`).
 
 ### `components/Emoji` (9)
 
@@ -1461,6 +1492,15 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **UndecryptableMessage** — props: message, skin — `frontend/src/components/Message/UndecryptableMessage.tsx`
 - **UnsentMessageActions** — props: message — `frontend/src/components/Message/UnsentMessageActions.tsx`. "[Not sent]", one line on why (`unsentReason`: the outbox will resend a `failed` row; a `rejected` or never-stored one "couldn't be delivered", #1668), then Retry / Discard beside an own message the durable outbox has not delivered (#1335), rendered by both skins' `MessageItem` and by the thread panel's `ThreadMessageRow`; Retry is absent when the send failed before the core stored it (an upload). Mobile's counterpart is `mobile/components/chat/UnsentActions.tsx`.
 
+### `components/Move` (6)
+
+- **DiscordInviteJoin** — props: token, groupId, groupName, serverName, onJoined — `frontend/src/components/Move/DiscordInviteJoin.tsx`. A moved group's Discord invite (#1180): Connect Discord (`discord_claim_begin` with `inviteToken`) joins and claims at once; "Ask an admin" is the ordinary join request. Replaces the Join button in `JoinByInvite`.
+- **ImportedAuthorsSection** — props: groupId, isAdmin — `frontend/src/components/Move/ImportedAuthorsSection.tsx`. The member list's "From Discord, not claimed" and "assigned by an admin" sections (#1180), from `imported_authors`. An admin's Assign opens an inline panel in the row (a member `RadioList`), never a dialog; Unassign sends `userId: null`.
+- **MoveJoinPrompt** — props: groupId, channelId — `frontend/src/components/Move/MoveJoinPrompt.tsx`. The strip above a moved group's channel (#1180): "Connect Discord to show your old messages as yours". Gone once the member holds a claim or assignment; "Not now" is remembered per account and group (`utils/movePrompt.ts`).
+- **MoveProgress** — props: groupId, status — `frontend/src/components/Move/MoveProgress.tsx`. Bring in history's progress card (#1180), live from `discord-move-status`: channels, messages, files, people, ETA, invite pinned; Remind; Finish move (lock switch, on by default) and "Remove everything from Discord", both confirmed in the page.
+- **MoveReview** — props: preview, pollisChannels, isPending, error, onSubmit, cancel — `frontend/src/components/Move/MoveReview.tsx`. The review step (#1180): every Discord channel under its category, a `Switch` to bring it in (private ones start off) and a `Select` for where it goes (new channel or an existing one); the retention warning; Start copying sends `utils/discordMove.ts`'s mapping.
+- **MoveSourceList** — props: sources, status, onOpen — `frontend/src/components/Move/MoveSourceList.tsx`. Bring in history's sources (#1180) as `NavRow`s, from `move_sources`: Discord runs in the page, Slack/Telegram/Matrix open `ImportPage` with `?source=&group=`.
+
 ### `components/Preferences` (5)
 
 - **HexColorField** — props: color, hexInput, onHexInputChange, onColor, title, outlined — `frontend/src/components/Preferences/HexColorField.tsx`. Swatch + hex box of the accent and background rows in `PreferencesPage` (#1731).
@@ -1490,7 +1530,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SecurityEventRow** — `frontend/src/components/Security/SecurityEventRow.tsx`. One read-only audit row (heading, detail, time read as UTC); copy per kind from `describeSecurityEvent` in `securityEvents.ts`, which also holds the quick-filter table. Mobile twin: `mobile/components/self/SecurityEventRow.tsx`, whose relative time never shrinks or wraps (#1548: "just now" lost "now").
 - **SecurityStatusLine** — props: testId, status, icon, label, color, reason, singleLine, children — `frontend/src/components/Security/SecurityStatusLine.tsx`. Icon + label + reason layout shared by `AccountKeyAuditLine` and `BuildVerifyLine` (#1731).
 
-### `components/ui` (58)
+### `components/ui` (59)
 
 - **AudioPlayer** — props: src, title, className, autoPlay, loop, preload — `frontend/src/components/ui/AudioPlayer.tsx`
 - **Avatar** — props: avatarKey, size, alt, testId, variant, presence, letter — `frontend/src/components/ui/Avatar.tsx`
@@ -1536,6 +1576,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **PresenceAvatar** — props: userId, avatarKey, size, alt, testId, variant — `frontend/src/components/ui/PresenceAvatar.tsx`
 - **PresenceDot** — props: userId, testId — `frontend/src/components/ui/PresenceDot.tsx`. Bare online/offline dot for rows with no avatar to anchor it (terminal sidebar DMs, right-panel members).
 - **PressButton** — props: activateOn — `frontend/src/components/ui/PressButton.tsx`. An unstyled `<button>` that acts on a plain mouse pointer-down and keeps `onClick` for the keyboard and assistive tech (#1529; see [Act on press](#act-on-press-where-an-accidental-press-is-free-to-undo-1529)). Only for chrome whose accidental press is free to undo.
+- **ProgressBar** — props: percent — `frontend/src/components/ui/ProgressBar.tsx`. The thin determinate bar (accent over a hairline track) shared by the import history, history transfer and the Discord move.
 - **RadioList** — props: options, value, onChange, optionTestId — `frontend/src/components/ui/RadioList.tsx`
 - **RangeSlider** — props: label, value, onChange, min, max, step, disabled, className, id, sublabel, description — `frontend/src/components/ui/RangeSlider.tsx`
 - **RichTextInput** — props: value, onChange, onSelectionChange, onKeyDown, onPaste, onFocus, onBlur, placeholder, disabled, autoFocus, className, style, ariaLabel, testId, ghost, ghostTestId, ghostClassName — `frontend/src/components/ui/RichTextInput.tsx`
@@ -1574,7 +1615,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **StageTile** — `frontend/src/components/Voice/stage/StageTile.tsx`
 - **VoiceStage** — props: channelName, isInCall, onJoin, onLeave, onBack, onOpenSettings, observerParticipants, headerActions, footer, callMode — `frontend/src/components/Voice/stage/VoiceStage.tsx`
 
-### `pages` (69)
+### `pages` (70)
 
 - **AddBotHostPage** — `frontend/src/pages/AddBotHostPage.tsx`
 - **AddBotPage** — `frontend/src/pages/AddBotPage.tsx`
@@ -1583,9 +1624,11 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **BlockedPage** — `frontend/src/pages/BlockedPage.tsx`
 - **BotPage** — `frontend/src/pages/BotPage.tsx`
 - **BotsPage** — `frontend/src/pages/BotsPage.tsx`
+- **BringInHistoryPage** — `frontend/src/pages/BringInHistoryPage.tsx`. Group settings → Bring in history (`/groups/$groupId/history`, #1180): a state machine over `discord_move_status` (sources → intro → linking in the app-owned window → review → progress → finished). Discord's return is caught app-wide by `useDiscordMoveReturns` in `AppShell`.
 - **CallPage** — `frontend/src/pages/Call.tsx`
 - **ChangePinPage** — `frontend/src/pages/ChangePinPage.tsx`
 - **ChannelPage** — `frontend/src/pages/Channel.tsx`
+- **ConnectedAccountsPage** — `frontend/src/pages/ConnectedAccountsPage.tsx`. Connected accounts (`/connected-accounts`, #1180): each group that moved from Discord, with Connect Discord to claim the member's messages there.
 - **CopyHistoryPage** — `frontend/src/pages/CopyHistoryPage.tsx`
 - **CreateChannel** — props: onSuccess — `frontend/src/pages/CreateChannel.tsx`
 - **CreateChannelPage** — `frontend/src/pages/CreateChannelPage.tsx`
@@ -1593,7 +1636,6 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **CreateGroupPage** — `frontend/src/pages/CreateGroupPage.tsx`
 - **DeleteBotPage** — `frontend/src/pages/DeleteBotPage.tsx`
 - **DiagnosticsPage** — `frontend/src/pages/DiagnosticsPage.tsx`
-- **DiscordBridgePage** — `frontend/src/pages/DiscordBridgePage.tsx`
 - **DiscordClaimsPage** — `frontend/src/pages/DiscordClaimsPage.tsx`
 - **DMPage** — `frontend/src/pages/DM.tsx`
 - **DMSettingsPage** — `frontend/src/pages/DMSettings.tsx`

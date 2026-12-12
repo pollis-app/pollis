@@ -1,0 +1,96 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# MOVING A GROUP FROM DISCORD (#1180), part 1 — driven by scripts/maestro-discord-move.sh.
+# The peer (`discord_move_peer`) created ${GROUP_NAME}, seeded a live move from the Discord server
+# ${SERVER_NAME} with imported messages from Alice, Bob and Carol, invited this fresh account by
+# email and pinned a Discord-proof invite (${INVITE_TOKEN}). The account accepts the email invite:
+# the group has moved, nobody has claimed for this account, so the Connect Discord prompt sits
+# above the channels; the pinned invite's landing page offers Connect Discord (and Ask an admin)
+# instead of Join. Connect Discord opens Discord's sign-in in the system sheet, which is closed
+# here (backing out leaves the prompt); part 2 signs through the dev relay's test sign-in page.
+
+- runFlow: ../../subflows/sign-in.yaml
+- tapOn:
+    id: "tab-groups"
+- extendedWaitUntil:
+    visible:
+      id: "row-invite-.*"
+    timeout: 90000
+- tapOn:
+    id: "btn-accept-invite-.*"
+- runFlow:
+    file: ../../subflows/group-created.yaml
+    env:
+      GROUP: "${GROUP_NAME}"
+
+# The prompt, once the move's status and the authors are read.
+- extendedWaitUntil:
+    visible:
+      id: "move-prompt"
+    timeout: 60000
+- assertVisible: "Connect Discord to show your old messages as yours"
+- assertVisible: ".*moved from ${SERVER_NAME}.*"
+- takeScreenshot: discord-move-10-join-prompt
+
+# The pinned invite: Connect Discord, not Join.
+- openLink: "pollis://invite/${INVITE_TOKEN}"
+- extendedWaitUntil:
+    visible:
+      id: "discord-invite-join"
+    timeout: 30000
+- assertNotVisible:
+    id: "btn-invite-join"
+- assertVisible:
+    id: "btn-discord-invite-connect"
+- assertVisible:
+    id: "btn-discord-invite-ask-admin"
+- takeScreenshot: discord-move-11-invite-landing
+# The landing is an entry route with no back; relaunch to the group.
+- stopApp
+- launchApp
+- runFlow:
+    when:
+      visible:
+        id: "screen-auth-pin"
+    commands:
+      - runFlow: ../../subflows/enter-pin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tab-groups"
+    timeout: 30000
+- tapOn:
+    id: "tab-groups"
+- extendedWaitUntil:
+    visible:
+      id: "move-prompt"
+    timeout: 30000
+
+# Connect Discord from the prompt: the sign-in sheet opens; close it as a person backing out would.
+- tapOn:
+    id: "btn-move-prompt-connect"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "Cancel"
+          timeout: 20000
+          optional: true
+      - takeScreenshot: discord-move-12-connect-sheet
+      - tapOn:
+          text: "Cancel"
+          optional: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 8000
+      - takeScreenshot: discord-move-12-connect-sheet
+      - back
+- extendedWaitUntil:
+    visible:
+      id: "move-prompt"
+    timeout: 20000

@@ -113,6 +113,12 @@ pub const CONVERSATION_PURGED_TABLES: &[&str] = &[
     "pinned_message",
     "push_handle",
     "push_held",
+    // #1180: a group's Discord move, its imported records, its ingest key ring and its
+    // Undo counter.
+    "discord_move",
+    "ingest_record",
+    "ingest_keystate",
+    "ingest_reset",
 ];
 
 /// Tables that deliberately survive an account deletion, and why (a decision record).
@@ -188,6 +194,25 @@ pub const EXEMPT_FROM_USER_PURGE: &[(&str, &str)] = &[
          ring the REMAINING members unwrap to open the conversation's files. Goes \
          with its conversation (CONVERSATION_PURGED_TABLES). Server-unreadable \
          ciphertext; `updated_by_device_id` is diagnostic.",
+    ),
+    (
+        "ingest_keystate",
+        "Group-owned (#1180): the wrapped ingest key ring the REMAINING members unwrap \
+         to read the group's imported history. Goes with its group \
+         (CONVERSATION_PURGED_TABLES); `updated_by_device_id` is blanked.",
+    ),
+    (
+        "ingest_record",
+        "Group-owned (#1180): the group's imported history, sealed to its ingest key. \
+         It names no Pollis account; it goes with its group or with Undo.",
+    ),
+    (
+        "discord_move",
+        "Group-owned (#1180): the group's move from Discord. Names no account.",
+    ),
+    (
+        "ingest_reset",
+        "Group-owned (#1180): a counter. Names no account.",
     ),
 ];
 
@@ -294,7 +319,7 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
     // Devices and per-device state. The conversation-owned key rows (#99, #1382)
     // survive, so their diagnostic device pointer is blanked while `user_device`
     // can still say which devices were this user's.
-    for table in ["pin_keystate", "file_keystate"] {
+    for table in ["pin_keystate", "file_keystate", "ingest_keystate"] {
         conn.execute(
             &format!(
                 "UPDATE {table} SET updated_by_device_id = '' WHERE updated_by_device_id IN \
@@ -545,6 +570,24 @@ pub async fn purge_group(conn: &Connection, group_id: &str) -> anyhow::Result<Ve
     // The group's pin key (#99), keyed by the group id.
     conn.execute("DELETE FROM pin_keystate WHERE conversation_id = ?1", gid()).await?;
     conn.execute("DELETE FROM file_keystate WHERE conversation_id = ?1", gid()).await?;
+    // The group's Discord move (#1180): its records' file references first, then the rest.
+    let released = crate::util::query_strings(
+        conn,
+        "SELECT DISTINCT content_hash FROM attachment_ref \
+         WHERE message_id IN (SELECT id FROM ingest_record WHERE group_id = ?1)",
+        gid(),
+    )
+    .await?;
+    conn.execute(
+        "DELETE FROM attachment_ref WHERE message_id IN (SELECT id FROM ingest_record WHERE group_id = ?1)",
+        gid(),
+    )
+    .await?;
+    crate::messages::mark_released_objects(conn, &released).await?;
+    conn.execute("DELETE FROM ingest_record WHERE group_id = ?1", gid()).await?;
+    conn.execute("DELETE FROM ingest_keystate WHERE group_id = ?1", gid()).await?;
+    conn.execute("DELETE FROM ingest_reset WHERE group_id = ?1", gid()).await?;
+    conn.execute("DELETE FROM discord_move WHERE group_id = ?1", gid()).await?;
 
     // The roster-departure counter (#1874), keyed by the group id.
     conn.execute("DELETE FROM conversation_membership_version WHERE conversation_id = ?1", gid()).await?;

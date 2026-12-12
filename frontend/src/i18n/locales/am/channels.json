@@ -25,8 +25,7 @@
     "leave": "ቡድኑን ልቀቅ",
     "joinVoiceChat": "የድምፅ ውይይቱን ተቀላቀል",
     "inCall_one": "{{count}} በጥሪ ላይ",
-    "inCall_other": "{{count}} በጥሪ ላይ",
-    "discord": "የDiscord አገልጋይ ያስገቡ"
+    "inCall_other": "{{count}} በጥሪ ላይ"
   },
   "channel": {
     "fallbackTitle": "ቻናል",
@@ -509,80 +508,5 @@
     "renameFailed": "የምድቡን ስም መቀየር አልተቻለም።",
     "deleteFailed": "ምድቡን መሰረዝ አልተቻለም።",
     "moveFailed": "ማንቀሳቀስ አልተቻለም። ዝርዝሩ ወደ ነበረበት ተመልሷል።"
-  },
-  "discord": {
-    "pageTitle": "የDiscord አገልጋይ ያስገቡ — {{group}}",
-    "rowSub": "የDiscord አገልጋይ መልዕክቶችን ወደዚህ ቡድን ያስተላልፉ",
-    "adminOnly": "የDiscord አገልጋይ ማስገባት የሚችሉት የዚህ ቡድን አስተዳዳሪዎች ብቻ ናቸው።",
-    "loadFailed": "የDiscord ድልድዩን መፈተሽ አልተቻለም።",
-    "learnMore": "የDiscord ማስተላለፍ እንዴት እንደሚሰራ",
-    "channelName": "#{{name}}",
-    "startOver": "እንደገና ይጀምሩ",
-    "startingOver": "እንደገና በመጀመር ላይ…",
-    "resetFailed": "እንደገና መጀመር አልተቻለም።",
-    "noBot": {
-      "lead": "የDiscord ማስተላለፍ የሚሰራው ይህ ቡድን ራሱ በሚያስኬደው የPollis መተግበሪያ ነው፤ ከአስተዳዳሪዎቹ አንዱ በሚቆጣጠረው ማሽን ላይ ይሰራል። መጀመሪያ የDiscord ድልድይ መተግበሪያን እንደ ቦት ያክሉ፣ ከዚያ ወደዚህ ይመለሱ።",
-      "addBot": "ቦት ያክሉ"
-    },
-    "start": {
-      "leadTitle": "ድልድዩን ወደ Discord አገልጋይዎ ያክሉ",
-      "lead": "Pollis የድልድዩን ቦት ወደ Discord \"Add to server\" ገጽ የሚወስድ አገናኝ ይጠይቃል። የሚጀምረውን ማዋቀር መጨረስ የሚችለው ይህ መሣሪያ ብቻ ነው።",
-      "channelLabel": "የማዋቀሪያ ትዕዛዙን የሚልኩበት ቻናል",
-      "noChannels": "የድልድዩ ቦት እስካሁን ምንም ቻናል ማንበብ አይችልም። በገጹ ላይ አንድ ቻናል ይፍቀዱለት፣ ከዚያ ይመለሱ።",
-      "openBot": "የድልድዩን ቦት ይክፈቱ",
-      "submit": "ወደ አገልጋዩ ያክሉ",
-      "submitting": "የድልድዩን ቦት በመጠየቅ ላይ…",
-      "failed": "የማዋቀሪያ ትዕዛዙን መላክ አልተቻለም።"
-    },
-    "waiting": {
-      "leadTitle": "የድልድዩን ቦት በመጠየቅ ላይ…",
-      "lead": "የድልድዩ ቦት በሚቀጥለው ጊዜ ሲሰራ በ{{channel}} ቻናል ይመልሳል፤ ብዙውን ጊዜ በአንድ ደቂቃ ውስጥ። ሲመልስ ይህ ገጽ ወደሚቀጥለው ደረጃ ይሄዳል።"
-    },
-    "authorize": {
-      "leadTitle": "ቦቱን በDiscord ላይ ያክሉ",
-      "lead": "የDiscord ገጽ በአሳሽዎ ውስጥ ይከፈታል። እዚያ አገልጋይዎን ይምረጡ። የሚዘረዘሩት \"Manage Server\" ፈቃድ ያለዎት አገልጋዮች ብቻ ናቸው።",
-      "openAgain": "Discordን እንደገና ይክፈቱ",
-      "done": "አክዬዋለሁ"
-    },
-    "preview": {
-      "waitingTitle": "Discordን በመጠበቅ ላይ…",
-      "waitingLead": "በDiscord ገጽ ላይ ቦቱን ማከል ይጨርሱ፣ ከዚያ እንደገና ይፈትሹ።",
-      "checkAgain": "እንደገና ይፈትሹ",
-      "checking": "በመፈተሽ ላይ…",
-      "failed": "የDiscord አገልጋዩን መጫን አልተቻለም።",
-      "channelsLead": "የሚተላለፉትን ቻናሎች ይምረጡ። እያንዳንዱ ተመሳሳይ ስም እና ምድብ ወዳለው የPollis ቻናል ይሄዳል፤ ቻናሉ ከሌለ ይፈጠራል።",
-      "noCategory": "ምድብ የለም",
-      "newChannel": "አዲስ ቻናል",
-      "privateWarning": "በDiscord ላይ የግል ነው። የዚህ Pollis ቡድን እያንዳንዱ አባል ያየዋል።",
-      "noChannels": "ቦቱ በዚህ አገልጋይ ላይ ምንም የጽሑፍ ቻናል ማንበብ አይችልም።",
-      "historyLabel": "ታሪክ",
-      "historyAll": "ሙሉ ታሪክ",
-      "historySince": "ከአንድ ቀን ጀምሮ",
-      "historyNone": "አዲስ መልዕክቶች ብቻ",
-      "dateLabel": "መልዕክቶችን ከዚህ ቀን ጀምሮ ያስገቡ",
-      "visibility": "ከDiscord የገቡ መልዕክቶች የሚለጠፉት በድልድዩ ቦት ነው። እንደማንኛውም የPollis መልዕክት፣ በኋላ ቡድኑን የሚቀላቀሉ ሰዎች አንድ ሰው ታሪክ ካልቀዳላቸው በስተቀር አያዩዋቸውም።",
-      "speed": "የቆዩ መልዕክቶች የሚገቡት በደቂቃ ወደ 24 መልዕክቶች ገደማ ነው (በቀን ወደ 34,000 ገደማ)።",
-      "submit": "ማስተላለፍ ይጀምሩ",
-      "saveChanges": "ለውጦችን ያስቀምጡ",
-      "submitting": "በመጀመር ላይ…",
-      "saving": "በማስቀመጥ ላይ…",
-      "applyFailed": "ማስተላለፍ መጀመር አልተቻለም።",
-      "failure": "{{name}}ን መፍጠር አልተቻለም፦ {{error}}"
-    },
-    "configured": {
-      "leadTitle": "{{name}} እየተላለፈ ነው",
-      "lead": "አዲስ የDiscord መልዕክቶች በአንድ ደቂቃ ገደማ ውስጥ እዚህ ይታያሉ።",
-      "channelsHeading": "የሚተላለፉ ቻናሎች",
-      "historyAll": "ታሪክ፦ ሙሉ በሙሉ",
-      "historySince": "ታሪክ፦ ከ{{date}} ጀምሮ",
-      "historyNone": "ታሪክ፦ አዲስ መልዕክቶች ብቻ",
-      "change": "ቻናሎችን ይቀይሩ",
-      "stop": "ማስተላለፍ ያቁሙ",
-      "stopQuestion": "{{name}}ን ማስተላለፍ ያቁሙ?",
-      "stopConsequence": "ቦቱ የDiscord አገልጋዩን ይለቃል፣ አዲስ መልዕክቶችም አይገቡም። አስቀድመው የገቡ መልዕክቶች ይቆያሉ።",
-      "stopConfirm": "{{name}}ን ማስተላለፍ ለማቆም እንደገና ይንኩ",
-      "stopping": "በማቆም ላይ…",
-      "stopFailed": "ማስተላለፍ ማቆም አልተቻለም።"
-    }
   }
 }

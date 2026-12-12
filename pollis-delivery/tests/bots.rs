@@ -785,6 +785,7 @@ async fn refusal_no_invite_redemption_join_request_or_invite_for_a_bot() {
         user_id: None,
         attempt_id: ulid::Ulid::new().to_string(),
         now: "now".into(),
+        discord_proof: None,
     };
     assert!(matches!(
         pollis_delivery::groups::apply_redeem_invite_link(&w.c, Some(&bot), &redeem).await.unwrap(),

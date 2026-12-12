@@ -1,0 +1,1091 @@
+//! Moving a group from Discord (#1180, `docs/discord-move.md`).
+//!
+//! - The group's **ingest key ring** (`ingest_keystate`): wrapped like the attachment ring, with
+//!   the public half of its newest entry in clear, which is all the relay ever reads.
+//! - The **move** (`discord_move`): one per group, one group per Discord server (`guild_id` is
+//!   UNIQUE), with the relay's writer secret hash while it can still write.
+//! - The **records** (`ingest_record`): sealed to the group's ingest key; the DS opens none.
+//!
+//! The relay authenticates with the move's writer secret, which it registered with a ticket an
+//! admin got here. Every relay write refuses a record sealed to anything but the newest key.
+
+use axum::{
+    extract::State,
+    http::HeaderMap,
+    response::{IntoResponse, Response},
+};
+use hmac::{Hmac, Mac};
+use libsql::Connection;
+use sha2::{Digest, Sha256};
+
+use crate::error::{AppError, AuthRejection, Refusal};
+use crate::reads::authed_user;
+use crate::util::{b64, b64_decode};
+use crate::writes::{bad_request, gate_and_parse, ok_response, resolve_actor, RawRequest};
+use crate::AppState;
+
+pub use pollis_api::ingest::*;
+
+/// How long a move ticket is good for.
+pub const TICKET_TTL_MS: i64 = 10 * 60 * 1000;
+/// What a ticket's MAC covers first.
+pub const TICKET_DOMAIN: &str = "pollis-move-ticket-v1";
+/// The lease holder a move's attachment claims are taken as.
+fn lease_holder(group_id: &str) -> String {
+    format!("ingest:{group_id}")
+}
+
+const NONCE_LEN: usize = 12;
+const TAG_LEN: usize = 16;
+const MAX_KEY_VERSION: i64 = 1024;
+
+/// The DS's Discord move settings.
+#[derive(Clone, Default)]
+pub struct MoveConfig {
+    /// The ticket key the DS and the relay share (`POLLIS_DS_DISCORD_MOVE_KEY`, base64 of 32
+    /// bytes). `None`: tickets are refused with 503, so no move can start.
+    pub ticket_key: Option<[u8; 32]>,
+    /// Which claim keys count (`POLLIS_DS_DISCORD_CLAIMS`: `prod`, the default, or `dev`).
+    pub prod_claims: bool,
+}
+
+impl MoveConfig {
+    pub fn from_env() -> MoveConfig {
+        let ticket_key = std::env::var("POLLIS_DS_DISCORD_MOVE_KEY")
+            .ok()
+            .and_then(|v| b64_decode(v.trim()).ok())
+            .and_then(|b| <[u8; 32]>::try_from(b.as_slice()).ok());
+        let prod_claims = !matches!(
+            std::env::var("POLLIS_DS_DISCORD_CLAIMS").ok().as_deref().map(str::trim),
+            Some("dev")
+        );
+        tracing::info!(
+            "pollis-delivery Discord moves: {} (claims: {})",
+            if ticket_key.is_some() { "enabled" } else { "DISABLED (POLLIS_DS_DISCORD_MOVE_KEY unset)" },
+            if prod_claims { "prod keys" } else { "dev keys" }
+        );
+        MoveConfig { ticket_key, prod_claims }
+    }
+}
+
+fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+fn sha256_hex(s: &str) -> String {
+    hex::encode(Sha256::digest(s.as_bytes()))
+}
+
+/// A 409 whose `code` the relay acts on; `_why` documents the call site.
+fn conflict(code: &'static str, _why: &str) -> Response {
+    Refusal::MoveConflict(code).into_response()
+}
+
+fn not_configured() -> Response {
+    Refusal::UnavailableBecause(NOT_CONFIGURED.to_string()).into_response()
+}
+
+// --- Tickets -------------------------------------------------------------------------------
+
+fn ticket_mac(key: &[u8; 32], group_id: &str, user_id: &str, exp: i64) -> String {
+    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(key).expect("HMAC takes any key length");
+    mac.update(format!("{TICKET_DOMAIN}\0{group_id}\0{user_id}\0{exp}").as_bytes());
+    use base64::Engine as _;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
+}
+
+/// A ticket for `user_id` acting on `group_id`, good until `exp` (unix ms).
+pub fn mint_ticket(key: &[u8; 32], group_id: &str, user_id: &str, exp: i64) -> String {
+    format!("{group_id}.{user_id}.{exp}.{}", ticket_mac(key, group_id, user_id, exp))
+}
+
+/// The user a ticket names, when its MAC verifies, it is for `group_id` and it has not expired.
+pub fn check_ticket(key: &[u8; 32], ticket: &str, group_id: &str, now: i64) -> Option<String> {
+    let mut parts = ticket.split('.');
+    let (g, u, exp, mac) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() || g != group_id || u.is_empty() {
+        return None;
+    }
+    let exp: i64 = exp.parse().ok()?;
+    if exp < now || exp > now + TICKET_TTL_MS {
+        return None;
+    }
+    let want = ticket_mac(key, g, u, exp);
+    if !bool::from(subtle::ConstantTimeEq::ct_eq(want.as_bytes(), mac.as_bytes())) {
+        return None;
+    }
+    Some(u.to_string())
+}
+
+// --- The ingest key ring -------------------------------------------------------------------
+
+#[derive(Debug)]
+pub enum KeystateOutcome {
+    Ok { updated: bool },
+    Forbidden,
+    Invalid(&'static str),
+    AheadOfHead { head_generation: i64, head_epoch: i64 },
+}
+
+pub async fn upsert_keystate(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (authed, parsed) = match gate_and_parse::<UpsertIngestKeystateBody>(&state, &req).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    let conn = state.db.conn().await?;
+    let log_conn = state.log_db.conn().await?;
+    Ok(match apply_upsert_keystate(&conn, &log_conn, authed.as_deref(), &parsed).await? {
+        KeystateOutcome::Ok { updated } => {
+            ok_response::<UpsertIngestKeystateBody>(IngestKeystateUpserted::Ok { updated })
+        }
+        KeystateOutcome::Forbidden => AuthRejection::Forbidden.into_response(),
+        KeystateOutcome::Invalid(why) => bad_request(why),
+        KeystateOutcome::AheadOfHead { head_generation, head_epoch } => {
+            crate::writes::epoch_behind_response(head_generation, head_epoch)
+        }
+    })
+}
+
+/// One ingest keystate write: the file ring's three rules (`file_keys`), plus an admin-only
+/// mint and a public key that must come with every write.
+pub async fn apply_upsert_keystate(
+    conn: &Connection,
+    log_conn: &Connection,
+    authed: Option<&str>,
+    body: &UpsertIngestKeystateBody,
+) -> anyhow::Result<KeystateOutcome> {
+    let Ok(actor) = resolve_actor(authed, body.actor_id.as_deref()) else {
+        return Ok(KeystateOutcome::Forbidden);
+    };
+    let Some(role) = crate::groups::group_role(conn, &body.group_id, &actor).await? else {
+        return Ok(KeystateOutcome::Forbidden);
+    };
+    if body.op == IngestKeystateOp::Mint && role != "admin" {
+        return Ok(KeystateOutcome::Forbidden);
+    }
+    if body.key_version < 1 || body.key_version > MAX_KEY_VERSION {
+        return Ok(KeystateOutcome::Invalid("key_version out of range"));
+    }
+    if body.op == IngestKeystateOp::Mint && body.key_version != 1 {
+        return Ok(KeystateOutcome::Invalid("a mint is a ring of one key"));
+    }
+    let Ok(wrapped) = b64_decode(&body.wrapped_keyring) else {
+        return Ok(KeystateOutcome::Invalid("wrapped_keyring is not valid base64"));
+    };
+    if wrapped.len() != body.key_version as usize * INGEST_RING_ENTRY_LEN + TAG_LEN {
+        return Ok(KeystateOutcome::Invalid("wrapped_keyring length does not match key_version"));
+    }
+    let Ok(nonce) = b64_decode(&body.nonce) else {
+        return Ok(KeystateOutcome::Invalid("nonce is not valid base64"));
+    };
+    if nonce.len() != NONCE_LEN {
+        return Ok(KeystateOutcome::Invalid("nonce must be 12 bytes"));
+    }
+    let Ok(public_key) = b64_decode(&body.public_key) else {
+        return Ok(KeystateOutcome::Invalid("public_key is not valid base64"));
+    };
+    if public_key.len() != INGEST_PUBLIC_KEY_LEN {
+        return Ok(KeystateOutcome::Invalid("public_key has the wrong length"));
+    }
+    match crate::writes::refuse_above_head(log_conn, &body.group_id, body.generation, body.epoch).await? {
+        Some(crate::writes::HeadBoundedOutcome::Invalid(why)) => return Ok(KeystateOutcome::Invalid(why)),
+        Some(crate::writes::HeadBoundedOutcome::AheadOfHead { head_generation, head_epoch }) => {
+            return Ok(KeystateOutcome::AheadOfHead { head_generation, head_epoch });
+        }
+        Some(crate::writes::HeadBoundedOutcome::Ok { .. }) | None => {}
+    }
+    // A re-wrap carries the same ring, so it may not change the public key either.
+    let sql = match body.op {
+        IngestKeystateOp::Mint => {
+            "INSERT INTO ingest_keystate \
+                 (group_id, wrapped_keyring, nonce, key_version, generation, epoch, public_key, \
+                  updated_by_device_id) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
+             ON CONFLICT(group_id) DO NOTHING"
+        }
+        IngestKeystateOp::Rewrap => {
+            "UPDATE ingest_keystate SET \
+                 wrapped_keyring = ?2, nonce = ?3, generation = ?5, epoch = ?6, \
+                 updated_by_device_id = ?8, updated_at = datetime('now') \
+             WHERE group_id = ?1 AND key_version = ?4 AND public_key = ?7 \
+               AND (?5 > generation OR (?5 = generation AND ?6 > epoch))"
+        }
+        IngestKeystateOp::Rotate => {
+            "UPDATE ingest_keystate SET \
+                 wrapped_keyring = ?2, nonce = ?3, key_version = ?4, generation = ?5, \
+                 epoch = ?6, public_key = ?7, updated_by_device_id = ?8, updated_at = datetime('now') \
+             WHERE group_id = ?1 AND key_version = ?4 - 1 AND public_key != ?7 \
+               AND (?5 > generation OR (?5 = generation AND ?6 >= epoch))"
+        }
+    };
+    let affected = conn
+        .execute(
+            sql,
+            libsql::params![
+                body.group_id.clone(),
+                wrapped,
+                nonce,
+                body.key_version,
+                body.generation,
+                body.epoch,
+                public_key,
+                body.device_id.clone(),
+            ],
+        )
+        .await?;
+    Ok(KeystateOutcome::Ok { updated: affected > 0 })
+}
+
+pub async fn read_keystate(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let Ok(parsed) = serde_json::from_slice::<IngestKeystateBody>(&req.body) else {
+        return Ok(bad_request("invalid body"));
+    };
+    let who = match authed_user(&state, &req, parsed.user_id.as_deref()).await? {
+        Ok(u) => u,
+        Err(resp) => return Ok(resp),
+    };
+    let conn = state.db.conn().await?;
+    if !crate::groups::is_member(&conn, &parsed.group_id, &who).await? {
+        return Ok(AuthRejection::Forbidden.into_response());
+    }
+    let mut rows = conn
+        .query(
+            "SELECT wrapped_keyring, nonce, key_version, generation, epoch FROM ingest_keystate WHERE group_id = ?1",
+            libsql::params![parsed.group_id.clone()],
+        )
+        .await?;
+    let keystate = match rows.next().await? {
+        Some(row) => Some(StoredIngestKeystate {
+            wrapped_keyring: b64(&row.get::<Vec<u8>>(0)?),
+            nonce: b64(&row.get::<Vec<u8>>(1)?),
+            key_version: row.get(2)?,
+            generation: row.get(3)?,
+            epoch: row.get(4)?,
+        }),
+        None => None,
+    };
+    Ok(ok_response::<IngestKeystateBody>(IngestKeystateResponse { keystate }))
+}
+
+/// The newest ingest key of `group_id`: `(key_id, public key)`.
+pub async fn newest_key(conn: &Connection, group_id: &str) -> anyhow::Result<Option<(i64, Vec<u8>)>> {
+    let mut rows = conn
+        .query(
+            "SELECT key_version, public_key FROM ingest_keystate WHERE group_id = ?1",
+            libsql::params![group_id.to_string()],
+        )
+        .await?;
+    Ok(match rows.next().await? {
+        Some(row) => Some((row.get(0)?, row.get(1)?)),
+        None => None,
+    })
+}
+
+// --- The move ------------------------------------------------------------------------------
+
+pub async fn ticket(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (authed, parsed) = match gate_and_parse::<MoveTicketBody>(&state, &req).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    let Ok(actor) = resolve_actor(authed.as_deref(), parsed.actor_id.as_deref()) else {
+        return Ok(AuthRejection::Forbidden.into_response());
+    };
+    let conn = state.db.conn().await?;
+    if !crate::groups::is_admin(&conn, &parsed.group_id, &actor).await? {
+        return Ok(AuthRejection::Forbidden.into_response());
+    }
+    let Some(key) = state.discord_move.ticket_key.as_ref() else {
+        return Ok(not_configured());
+    };
+    let ticket = mint_ticket(key, &parsed.group_id, &actor, now_ms() + TICKET_TTL_MS);
+    Ok(ok_response::<MoveTicketBody>(MoveTicketResponse::Ok { ticket }))
+}
+
+/// A group's move as stored, if it has one.
+pub async fn read_move(conn: &Connection, group_id: &str) -> anyhow::Result<Option<MoveStatusWire>> {
+    let mut rows = conn
+        .query(
+            "SELECT state, guild_id, server_name, channels_done, channels_total, messages_done, \
+                    messages_total, files_done, files_total, eta_seconds, invite_pinned, \
+                    lock_channels, invite_link_id \
+             FROM discord_move WHERE group_id = ?1",
+            libsql::params![group_id.to_string()],
+        )
+        .await?;
+    let Some(row) = rows.next().await? else {
+        return Ok(None);
+    };
+    let state: String = row.get(0)?;
+    Ok(Some(MoveStatusWire {
+        state: MoveState::parse(&state).unwrap_or(MoveState::Linking),
+        guild_id: row.get(1)?,
+        server_name: row.get(2)?,
+        channels_done: row.get(3)?,
+        channels_total: row.get(4)?,
+        messages_done: row.get(5)?,
+        messages_total: row.get(6)?,
+        files_done: row.get(7)?,
+        files_total: row.get(8)?,
+        eta_seconds: row.get(9)?,
+        invite_pinned: row.get::<i64>(10)? != 0,
+        lock_channels: row.get::<Option<i64>>(11)?.map(|v| v != 0),
+        invite_link_id: row.get(12)?,
+    }))
+}
+
+pub async fn status(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let Ok(parsed) = serde_json::from_slice::<MoveStatusBody>(&req.body) else {
+        return Ok(bad_request("invalid body"));
+    };
+    let who = match authed_user(&state, &req, parsed.user_id.as_deref()).await? {
+        Ok(u) => u,
+        Err(resp) => return Ok(resp),
+    };
+    let conn = state.db.conn().await?;
+    if !crate::groups::is_member(&conn, &parsed.group_id, &who).await? {
+        return Ok(AuthRejection::Forbidden.into_response());
+    }
+    let status = read_move(&conn, &parsed.group_id).await?;
+    Ok(ok_response::<MoveStatusBody>(MoveStatusResponse { status }))
+}
+
+/// Wake the group's room: its members re-read the move's status.
+async fn wake_status(state: &AppState, group_id: &str) {
+    let payload = serde_json::json!({ "type": "discord_move_status", "group_id": group_id });
+    if state.broker.livekit_ready().is_some() {
+        let _ = crate::broker::room_send_data(state, group_id, &payload).await;
+    }
+}
+
+/// Wake the group's room for new records in `conversation_id`.
+async fn wake_records(state: &AppState, group_id: &str, conversation_id: &str) {
+    let payload = serde_json::json!({
+        "type": "new_message",
+        "channel_id": conversation_id,
+        "conversation_id": conversation_id,
+    });
+    if state.broker.livekit_ready().is_some() {
+        let _ = crate::broker::room_send_data(state, group_id, &payload).await;
+    }
+}
+
+pub async fn undo(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (authed, parsed) = match gate_and_parse::<MoveUndoBody>(&state, &req).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    let conn = state.db.conn().await?;
+    let outcome = apply_undo(&conn, authed.as_deref(), &parsed).await?;
+    if matches!(outcome, UndoOutcome::Undone { .. }) {
+        if let UndoOutcome::Undone { released } = &outcome {
+            if state.broker.r2_ready().is_some() {
+                for hash in released {
+                    if let Err(e) = crate::messages::reclaim_released_attachment(&conn, &state.broker, hash).await {
+                        tracing::warn!("ingest undo: attachment reclaim failed: {e}");
+                    }
+                }
+            }
+        }
+        wake_status(&state, &parsed.group_id).await;
+        wake_records(&state, &parsed.group_id, &parsed.group_id).await;
+    }
+    Ok(match outcome {
+        UndoOutcome::Undone { .. } => ok_response::<MoveUndoBody>(pollis_api::StatusOk::Ok),
+        UndoOutcome::Forbidden => AuthRejection::Forbidden.into_response(),
+        UndoOutcome::Finished => conflict("finished", "a finished move cannot be undone"),
+    })
+}
+
+#[derive(Debug)]
+pub enum UndoOutcome {
+    /// Everything imported is gone; `released` are the files no reference holds any more.
+    Undone { released: Vec<String> },
+    Forbidden,
+    Finished,
+}
+
+/// Undo: every record and reference goes, then the move row (which frees the server), the
+/// gated invite link is revoked, and the reset counter moves on. One transaction.
+pub async fn apply_undo(conn: &Connection, authed: Option<&str>, body: &MoveUndoBody) -> anyhow::Result<UndoOutcome> {
+    let Ok(actor) = resolve_actor(authed, body.actor_id.as_deref()) else {
+        return Ok(UndoOutcome::Forbidden);
+    };
+    if !crate::groups::is_admin(conn, &body.group_id, &actor).await? {
+        return Ok(UndoOutcome::Forbidden);
+    }
+    let current = read_move(conn, &body.group_id).await?;
+    if current.as_ref().is_some_and(|m| m.state == MoveState::Finished) {
+        return Ok(UndoOutcome::Finished);
+    }
+    let gid = || libsql::params![body.group_id.clone()];
+    let tx = crate::db::write_tx(conn).await?;
+    let released = crate::util::query_strings(
+        &tx,
+        "SELECT DISTINCT content_hash FROM attachment_ref \
+         WHERE message_id IN (SELECT id FROM ingest_record WHERE group_id = ?1)",
+        gid(),
+    )
+    .await?;
+    tx.execute(
+        "DELETE FROM attachment_ref WHERE message_id IN (SELECT id FROM ingest_record WHERE group_id = ?1)",
+        gid(),
+    )
+    .await?;
+    tx.execute("DELETE FROM attachment_lease WHERE user_id = 'ingest:' || ?1", gid()).await?;
+    crate::messages::mark_released_objects(&tx, &released).await?;
+    tx.execute("DELETE FROM ingest_record WHERE group_id = ?1", gid()).await?;
+    if let Some(link) = current.and_then(|m| m.invite_link_id) {
+        tx.execute(
+            "UPDATE group_invite_link SET revoked_at = datetime('now') WHERE id = ?1 AND group_id = ?2 AND revoked_at IS NULL",
+            libsql::params![link, body.group_id.clone()],
+        )
+        .await?;
+    }
+    tx.execute("DELETE FROM discord_move WHERE group_id = ?1", gid()).await?;
+    tx.execute(
+        "INSERT INTO ingest_reset (group_id, reset) VALUES (?1, 1) \
+         ON CONFLICT(group_id) DO UPDATE SET reset = reset + 1",
+        gid(),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(UndoOutcome::Undone { released })
+}
+
+pub async fn set_invite(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (authed, parsed) = match gate_and_parse::<MoveInviteBody>(&state, &req).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    let Ok(actor) = resolve_actor(authed.as_deref(), parsed.actor_id.as_deref()) else {
+        return Ok(AuthRejection::Forbidden.into_response());
+    };
+    let conn = state.db.conn().await?;
+    if !crate::groups::is_admin(&conn, &parsed.group_id, &actor).await? {
+        return Ok(AuthRejection::Forbidden.into_response());
+    }
+    let updated = conn
+        .execute(
+            "UPDATE discord_move SET invite_link_id = ?2, updated_at = datetime('now') \
+             WHERE group_id = ?1 AND state != 'linking' \
+               AND EXISTS (SELECT 1 FROM group_invite_link l \
+                           WHERE l.id = ?2 AND l.group_id = ?1 AND l.discord_gated = 1 AND l.revoked_at IS NULL)",
+            libsql::params![parsed.group_id.clone(), parsed.invite_link_id.clone()],
+        )
+        .await?;
+    if updated == 0 {
+        return Ok(conflict("not_ready", "the move has no bound server, or the link is not its gated link"));
+    }
+    Ok(ok_response::<MoveInviteBody>(pollis_api::StatusOk::Ok))
+}
+
+/// The moving (or moved) server of `group_id`, for gated links and claims.
+pub async fn move_guild(conn: &Connection, group_id: &str) -> anyhow::Result<Option<(String, Option<String>)>> {
+    let mut rows = conn
+        .query(
+            "SELECT guild_id, server_name FROM discord_move WHERE group_id = ?1 AND guild_id IS NOT NULL",
+            libsql::params![group_id.to_string()],
+        )
+        .await?;
+    Ok(match rows.next().await? {
+        Some(row) => Some((row.get(0)?, row.get(1)?)),
+        None => None,
+    })
+}
+
+// --- Records, for members ------------------------------------------------------------------
+
+pub async fn fetch(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let Ok(parsed) = serde_json::from_slice::<IngestFetchBody>(&req.body) else {
+        return Ok(bad_request("invalid body"));
+    };
+    let who = match authed_user(&state, &req, parsed.user_id.as_deref()).await? {
+        Ok(u) => u,
+        Err(resp) => return Ok(resp),
+    };
+    let conn = state.db.conn().await?;
+    if !crate::groups::is_member(&conn, &parsed.group_id, &who).await? {
+        return Ok(AuthRejection::Forbidden.into_response());
+    }
+    let limit = parsed.limit.unwrap_or(MAX_FETCH).clamp(1, MAX_FETCH);
+    Ok(ok_response::<IngestFetchBody>(read_records(&conn, &parsed.group_id, parsed.after_seq, limit).await?))
+}
+
+/// The group's records past `after_seq`, its reset counter and head.
+pub async fn read_records(
+    conn: &Connection,
+    group_id: &str,
+    after_seq: i64,
+    limit: u32,
+) -> anyhow::Result<IngestFetchResponse> {
+    let head = ingest_head(conn, group_id).await?.unwrap_or(IngestHead { seq: 0, reset: 0 });
+    let mut rows = conn
+        .query(
+            "SELECT id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms \
+             FROM ingest_record WHERE group_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3",
+            libsql::params![group_id.to_string(), after_seq, i64::from(limit)],
+        )
+        .await?;
+    let mut records = Vec::new();
+    while let Some(row) = rows.next().await? {
+        let kind: String = row.get(3)?;
+        records.push(IngestRecordWire {
+            id: row.get(0)?,
+            conversation_id: row.get(1)?,
+            seq: row.get(2)?,
+            kind: IngestKind::parse(&kind).unwrap_or(IngestKind::Message),
+            target_id: row.get(4)?,
+            key_id: row.get(5)?,
+            ciphertext: b64(&row.get::<Vec<u8>>(6)?),
+            quiet: row.get::<i64>(7)? != 0,
+            sent_at_ms: row.get(8)?,
+        });
+    }
+    Ok(IngestFetchResponse { reset: head.reset, records, head: head.seq })
+}
+
+/// Where a group's records stand, or `None` when it never had any and never undid a move.
+pub async fn ingest_head(conn: &Connection, group_id: &str) -> anyhow::Result<Option<IngestHead>> {
+    let mut rows = conn
+        .query(
+            "SELECT COALESCE((SELECT MAX(seq) FROM ingest_record WHERE group_id = ?1), 0), \
+                    COALESCE((SELECT reset FROM ingest_reset WHERE group_id = ?1), 0)",
+            libsql::params![group_id.to_string()],
+        )
+        .await?;
+    Ok(match rows.next().await? {
+        Some(row) => {
+            let (seq, reset): (i64, i64) = (row.get(0)?, row.get(1)?);
+            (seq > 0 || reset > 0).then_some(IngestHead { seq, reset })
+        }
+        None => None,
+    })
+}
+
+// --- Claims --------------------------------------------------------------------------------
+
+pub async fn claim_role(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (authed, parsed) = match gate_and_parse::<DiscordClaimRoleBody>(&state, &req).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    let Ok(actor) = resolve_actor(authed.as_deref(), parsed.actor_id.as_deref()) else {
+        return Ok(AuthRejection::Forbidden.into_response());
+    };
+    let conn = state.db.conn().await?;
+    match apply_claim_role(&conn, &actor, &parsed, now_ms(), state.discord_move.prod_claims).await? {
+        Some(admin) => Ok(ok_response::<DiscordClaimRoleBody>(DiscordClaimRoleResponse::Ok { admin })),
+        None => Ok(AuthRejection::Forbidden.into_response()),
+    }
+}
+
+/// A member's claim that proves they manage the group's moving server makes them an admin.
+/// `None`: not a member, no move, or the proof does not check out.
+pub async fn apply_claim_role(
+    conn: &Connection,
+    actor: &str,
+    body: &DiscordClaimRoleBody,
+    now: i64,
+    prod: bool,
+) -> anyhow::Result<Option<bool>> {
+    let Some(role) = crate::groups::group_role(conn, &body.group_id, actor).await? else {
+        return Ok(None);
+    };
+    let Some((guild_id, _)) = move_guild(conn, &body.group_id).await? else {
+        return Ok(None);
+    };
+    let Ok(att) =
+        pollis_api::discord_claim::check_proof(&body.proof, &body.group_id, actor, &guild_id, now, prod)
+    else {
+        return Ok(None);
+    };
+    if role == "admin" {
+        return Ok(Some(true));
+    }
+    if att.guild.is_some_and(|g| g.manage) {
+        conn.execute(
+            "UPDATE group_member SET role = 'admin' WHERE group_id = ?1 AND user_id = ?2",
+            libsql::params![body.group_id.clone(), actor.to_string()],
+        )
+        .await?;
+        return Ok(Some(true));
+    }
+    Ok(Some(false))
+}
+
+// --- The relay -----------------------------------------------------------------------------
+
+/// The writer secret a relay request presents, from `Authorization: Bearer pmw_…`.
+fn bearer(headers: &HeaderMap) -> Option<&str> {
+    let value = headers.get(axum::http::header::AUTHORIZATION)?.to_str().ok()?;
+    let secret = value.strip_prefix("Bearer ")?;
+    (secret.starts_with(WRITER_SECRET_PREFIX) && secret.len() == WRITER_SECRET_PREFIX.len() + 43).then_some(secret)
+}
+
+/// Parse a relay body and check its bearer against the group's writer. `Err` is the answer.
+async fn relay_gate<B: serde::de::DeserializeOwned>(
+    state: &AppState,
+    req: &RawRequest,
+    group_of: impl Fn(&B) -> &str,
+) -> Result<Result<(B, crate::db::ConnGuard, MoveState), Response>, AppError> {
+    let Ok(parsed) = serde_json::from_slice::<B>(&req.body) else {
+        return Ok(Err(bad_request("invalid body")));
+    };
+    let Some(secret) = bearer(&req.headers) else {
+        return Ok(Err(AuthRejection::Unauthorized.into_response()));
+    };
+    let conn = state.db.conn().await?;
+    let mut rows = conn
+        .query(
+            "SELECT writer_hash, state FROM discord_move WHERE group_id = ?1",
+            libsql::params![group_of(&parsed).to_string()],
+        )
+        .await?;
+    let Some(row) = rows.next().await? else {
+        return Ok(Err(AuthRejection::Unauthorized.into_response()));
+    };
+    let stored: Option<String> = row.get(0)?;
+    let move_state: String = row.get(1)?;
+    drop(rows);
+    let presented = sha256_hex(secret);
+    let ok = stored.is_some_and(|s| bool::from(subtle::ConstantTimeEq::ct_eq(s.as_bytes(), presented.as_bytes())));
+    if !ok {
+        return Ok(Err(AuthRejection::Unauthorized.into_response()));
+    }
+    Ok(Ok((parsed, conn, MoveState::parse(&move_state).unwrap_or(MoveState::Linking))))
+}
+
+pub async fn relay_register(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let Ok(parsed) = serde_json::from_slice::<RelayRegisterWriterBody>(&req.body) else {
+        return Ok(bad_request("invalid body"));
+    };
+    let Some(key) = state.discord_move.ticket_key.as_ref() else {
+        return Ok(not_configured());
+    };
+    let Some(user) = check_ticket(key, &parsed.ticket, &parsed.group_id, now_ms()) else {
+        return Ok(AuthRejection::Unauthorized.into_response());
+    };
+    if parsed.writer_hash.len() != 64 || !parsed.writer_hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Ok(bad_request("writer_hash must be a SHA-256 hex digest"));
+    }
+    let conn = state.db.conn().await?;
+    if !crate::groups::is_admin(&conn, &parsed.group_id, &user).await? {
+        return Ok(AuthRejection::Forbidden.into_response());
+    }
+    if newest_key(&conn, &parsed.group_id).await?.is_none() {
+        return Ok(conflict("no_key", "the group has no ingest key yet"));
+    }
+    let affected = conn
+        .execute(
+            "INSERT INTO discord_move (group_id, state, writer_hash) VALUES (?1, 'linking', ?2) \
+             ON CONFLICT(group_id) DO UPDATE SET writer_hash = excluded.writer_hash, updated_at = datetime('now') \
+             WHERE discord_move.state = 'linking'",
+            libsql::params![parsed.group_id.clone(), parsed.writer_hash.to_ascii_lowercase()],
+        )
+        .await?;
+    if affected == 0 {
+        return Ok(conflict("in_progress", "this group's move already has a Discord server"));
+    }
+    wake_status(&state, &parsed.group_id).await;
+    Ok(ok_response::<RelayRegisterWriterBody>(pollis_api::StatusOk::Ok))
+}
+
+pub async fn relay_bind(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (parsed, conn, _) = match relay_gate::<RelayBindServerBody>(&state, &req, |b| &b.group_id).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    if !pollis_api::discord_claim::is_snowflake(&parsed.guild_id) {
+        return Ok(bad_request("guild_id is not a Discord id"));
+    }
+    let name: String = parsed.server_name.chars().take(100).collect();
+    // Taken by another group, moving or moved: the UNIQUE index says so.
+    let mut rows = conn
+        .query(
+            "SELECT group_id FROM discord_move WHERE guild_id = ?1",
+            libsql::params![parsed.guild_id.clone()],
+        )
+        .await?;
+    if let Some(row) = rows.next().await? {
+        let owner: String = row.get(0)?;
+        if owner != parsed.group_id {
+            return Ok(conflict("server_taken", "this Discord server is moving, or moved, into another group"));
+        }
+    }
+    drop(rows);
+    let result = conn
+        .execute(
+            "UPDATE discord_move SET guild_id = ?2, server_name = ?3, state = 'review', updated_at = datetime('now') \
+             WHERE group_id = ?1 AND (state = 'linking' OR (state = 'review' AND guild_id = ?2))",
+            libsql::params![parsed.group_id.clone(), parsed.guild_id.clone(), name],
+        )
+        .await;
+    match result {
+        Ok(0) => return Ok(conflict("in_progress", "this group's move already has a Discord server")),
+        Ok(_) => {}
+        Err(e) if e.to_string().contains("UNIQUE") => {
+            return Ok(conflict("server_taken", "this Discord server is moving, or moved, into another group"));
+        }
+        Err(e) => return Err(e.into()),
+    }
+    wake_status(&state, &parsed.group_id).await;
+    Ok(ok_response::<RelayBindServerBody>(pollis_api::StatusOk::Ok))
+}
+
+pub async fn relay_key(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (parsed, conn, _) = match relay_gate::<RelayIngestKeyBody>(&state, &req, |b| &b.group_id).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    let key = newest_key(&conn, &parsed.group_id)
+        .await?
+        .map(|(key_id, public_key)| RelayIngestKey { key_id, public_key: b64(&public_key) });
+    Ok(ok_response::<RelayIngestKeyBody>(RelayIngestKeyResponse { key }))
+}
+
+/// Why records were refused.
+#[derive(Debug, PartialEq, Eq)]
+pub enum RecordsOutcome {
+    Stored { stored: u32, conversations: Vec<String>, released: Vec<String> },
+    /// Sealed to a key that is not the newest: fetch it and seal again.
+    StaleKey,
+    /// The move is not copying or live.
+    NotWriting,
+    Invalid(&'static str),
+}
+
+pub async fn relay_records(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (parsed, conn, move_state) =
+        match relay_gate::<RelayPostRecordsBody>(&state, &req, |b| &b.group_id).await? {
+            Ok(v) => v,
+            Err(resp) => return Ok(resp),
+        };
+    let outcome = apply_records(&conn, move_state, &parsed).await?;
+    Ok(match outcome {
+        RecordsOutcome::Stored { stored, conversations, released } => {
+            if state.broker.r2_ready().is_some() {
+                for hash in &released {
+                    if let Err(e) = crate::messages::reclaim_released_attachment(&conn, &state.broker, hash).await {
+                        tracing::warn!("ingest delete: attachment reclaim failed: {e}");
+                    }
+                }
+            }
+            for c in &conversations {
+                wake_records(&state, &parsed.group_id, c).await;
+            }
+            ok_response::<RelayPostRecordsBody>(RelayPostRecordsResponse::Ok { stored })
+        }
+        RecordsOutcome::StaleKey => conflict("stale_key", "records must be sealed to the group's newest ingest key"),
+        RecordsOutcome::NotWriting => conflict("not_writing", "the move is not copying"),
+        RecordsOutcome::Invalid(why) => bad_request(why),
+    })
+}
+
+/// Store a batch of records, in one transaction. A record id already stored is skipped. An
+/// edit replaces earlier edits of its target; a delete removes its target, the target's
+/// edits and their file references, and stays as a tombstone.
+pub async fn apply_records(
+    conn: &Connection,
+    move_state: MoveState,
+    body: &RelayPostRecordsBody,
+) -> anyhow::Result<RecordsOutcome> {
+    if !matches!(move_state, MoveState::Copying | MoveState::Live) {
+        return Ok(RecordsOutcome::NotWriting);
+    }
+    if body.records.is_empty() || body.records.len() > MAX_RECORDS_PER_POST {
+        return Ok(RecordsOutcome::Invalid("between 1 and 100 records per post"));
+    }
+    let Some((key_id, _)) = newest_key(conn, &body.group_id).await? else {
+        return Ok(RecordsOutcome::StaleKey);
+    };
+    let channels = crate::util::query_strings(
+        conn,
+        "SELECT id FROM channels WHERE group_id = ?1",
+        libsql::params![body.group_id.clone()],
+    )
+    .await?;
+    let mut decoded = Vec::with_capacity(body.records.len());
+    for r in &body.records {
+        if r.key_id != key_id {
+            return Ok(RecordsOutcome::StaleKey);
+        }
+        if r.id.is_empty() || r.id.len() > 64 || !r.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+            return Ok(RecordsOutcome::Invalid("record id"));
+        }
+        if !channels.contains(&r.conversation_id) {
+            return Ok(RecordsOutcome::Invalid("conversation_id is not a channel of the group"));
+        }
+        if (r.kind == IngestKind::Message) != r.target_id.is_none() {
+            return Ok(RecordsOutcome::Invalid("an edit or delete names its target; a message does not"));
+        }
+        let Ok(ct) = b64_decode(&r.ciphertext) else {
+            return Ok(RecordsOutcome::Invalid("ciphertext is not base64"));
+        };
+        if ct.is_empty() || ct.len() > MAX_RECORD_BYTES {
+            return Ok(RecordsOutcome::Invalid("ciphertext size"));
+        }
+        if r.attachments.len() > 10 || r.attachments.iter().any(|h| !pollis_api::messages::is_shared_object_id(h)) {
+            return Ok(RecordsOutcome::Invalid("attachments must be at most 10 shared object ids"));
+        }
+        for h in &r.attachments {
+            if !crate::messages::object_is_known(conn, h).await? {
+                return Ok(RecordsOutcome::Invalid("an attachment is not stored"));
+            }
+        }
+        decoded.push(ct);
+    }
+
+    let holder = lease_holder(&body.group_id);
+    let tx = crate::db::write_tx(conn).await?;
+    let mut seq: i64 = {
+        let mut rows = tx
+            .query(
+                "SELECT COALESCE(MAX(seq), 0) FROM ingest_record WHERE group_id = ?1",
+                libsql::params![body.group_id.clone()],
+            )
+            .await?;
+        match rows.next().await? {
+            Some(row) => row.get(0)?,
+            None => 0,
+        }
+    };
+    let mut stored = 0u32;
+    let mut conversations: Vec<String> = Vec::new();
+    let mut released: Vec<String> = Vec::new();
+    for (r, ct) in body.records.iter().zip(decoded) {
+        let exists = {
+            let mut rows = tx
+                .query("SELECT 1 FROM ingest_record WHERE id = ?1", libsql::params![r.id.clone()])
+                .await?;
+            rows.next().await?.is_some()
+        };
+        if exists {
+            continue;
+        }
+        let target = r.target_id.clone();
+        match r.kind {
+            IngestKind::Message => {}
+            IngestKind::Edit => {
+                // A deleted target takes no edit.
+                let tombstoned = {
+                    let mut rows = tx
+                        .query(
+                            "SELECT 1 FROM ingest_record WHERE group_id = ?1 AND target_id = ?2 AND kind = 'delete'",
+                            libsql::params![body.group_id.clone(), target.clone()],
+                        )
+                        .await?;
+                    rows.next().await?.is_some()
+                };
+                if tombstoned {
+                    continue;
+                }
+                released.extend(drop_records(&tx, &body.group_id, "target_id = ?2 AND kind = 'edit'", target.clone()).await?);
+            }
+            IngestKind::Delete => {
+                released.extend(drop_records(&tx, &body.group_id, "id = ?2 AND kind = 'message'", target.clone()).await?);
+                released.extend(drop_records(&tx, &body.group_id, "target_id = ?2 AND kind = 'edit'", target.clone()).await?);
+            }
+        }
+        seq += 1;
+        tx.execute(
+            "INSERT INTO ingest_record \
+                 (id, group_id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            libsql::params![
+                r.id.clone(),
+                body.group_id.clone(),
+                r.conversation_id.clone(),
+                seq,
+                r.kind.as_str(),
+                target,
+                r.key_id,
+                ct,
+                i64::from(r.quiet),
+                r.sent_at_ms,
+            ],
+        )
+        .await?;
+        for h in &r.attachments {
+            tx.execute(
+                "INSERT OR IGNORE INTO attachment_ref (content_hash, message_id) VALUES (?1, ?2)",
+                libsql::params![h.clone(), r.id.clone()],
+            )
+            .await?;
+            crate::messages::revive_released_object(&tx, h).await?;
+            crate::messages::settle_lease(&tx, h, &holder).await?;
+        }
+        stored += 1;
+        if !conversations.contains(&r.conversation_id) {
+            conversations.push(r.conversation_id.clone());
+        }
+    }
+    released.sort();
+    released.dedup();
+    // A file a dropped record held may still be held by another record or message.
+    crate::messages::mark_released_objects(&tx, &released).await?;
+    tx.commit().await?;
+    Ok(RecordsOutcome::Stored { stored, conversations, released })
+}
+
+/// Delete the group's records matching `predicate` (`?1` = group, `?2` = `arg`) and their
+/// file references; the files those references held.
+async fn drop_records(
+    tx: &libsql::Transaction,
+    group_id: &str,
+    predicate: &str,
+    arg: Option<String>,
+) -> anyhow::Result<Vec<String>> {
+    let scope = format!("SELECT id FROM ingest_record WHERE group_id = ?1 AND {predicate}");
+    let hashes = crate::util::query_strings(
+        tx,
+        &format!("SELECT DISTINCT content_hash FROM attachment_ref WHERE message_id IN ({scope})"),
+        libsql::params![group_id.to_string(), arg.clone()],
+    )
+    .await?;
+    tx.execute(
+        &format!("DELETE FROM attachment_ref WHERE message_id IN ({scope})"),
+        libsql::params![group_id.to_string(), arg.clone()],
+    )
+    .await?;
+    tx.execute(
+        &format!("DELETE FROM ingest_record WHERE group_id = ?1 AND {predicate}"),
+        libsql::params![group_id.to_string(), arg],
+    )
+    .await?;
+    Ok(hashes)
+}
+
+pub async fn relay_progress(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (parsed, conn, move_state) = match relay_gate::<RelayProgressBody>(&state, &req, |b| &b.group_id).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    if move_state == MoveState::Linking {
+        return Ok(conflict("not_bound", "the move has no Discord server yet"));
+    }
+    let next = match parsed.state {
+        None => None,
+        Some(MoveState::Copying) if matches!(move_state, MoveState::Review | MoveState::Copying) => Some("copying"),
+        Some(MoveState::Live) if matches!(move_state, MoveState::Copying | MoveState::Live) => Some("live"),
+        Some(_) => return Ok(conflict("bad_transition", "a move goes review → copying → live")),
+    };
+    let nonneg = |v: Option<i64>| v.map(|n| n.max(0));
+    conn.execute(
+        "UPDATE discord_move SET \
+             state = COALESCE(?2, state), \
+             channels_done = COALESCE(?3, channels_done), channels_total = COALESCE(?4, channels_total), \
+             messages_done = COALESCE(?5, messages_done), messages_total = COALESCE(?6, messages_total), \
+             files_done = COALESCE(?7, files_done), files_total = COALESCE(?8, files_total), \
+             eta_seconds = ?9, invite_pinned = COALESCE(?10, invite_pinned), updated_at = datetime('now') \
+         WHERE group_id = ?1 AND state != 'finished'",
+        libsql::params![
+            parsed.group_id.clone(),
+            next,
+            nonneg(parsed.channels_done),
+            nonneg(parsed.channels_total),
+            nonneg(parsed.messages_done),
+            nonneg(parsed.messages_total),
+            nonneg(parsed.files_done),
+            nonneg(parsed.files_total),
+            nonneg(parsed.eta_seconds),
+            parsed.invite_pinned.map(i64::from),
+        ],
+    )
+    .await?;
+    wake_status(&state, &parsed.group_id).await;
+    Ok(ok_response::<RelayProgressBody>(pollis_api::StatusOk::Ok))
+}
+
+pub async fn relay_attachment_claim(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (parsed, conn, move_state) =
+        match relay_gate::<RelayAttachmentClaimBody>(&state, &req, |b| &b.group_id).await? {
+            Ok(v) => v,
+            Err(resp) => return Ok(resp),
+        };
+    if !matches!(move_state, MoveState::Copying | MoveState::Live) {
+        return Ok(conflict("not_writing", "the move is not copying"));
+    }
+    if !pollis_api::messages::is_shared_object_id(&parsed.content_hash) {
+        return Ok(bad_request("content_hash is not a shared object id"));
+    }
+    if parsed.size == 0 || parsed.size > pollis_api::broker::R2_MEDIA_MAX_BYTES {
+        return Ok(bad_request("size out of range"));
+    }
+    let status =
+        crate::messages::apply_claim_attachment(&conn, &lease_holder(&parsed.group_id), &parsed.content_hash).await?;
+    let (put_url, put_headers) = if status == pollis_api::messages::AttachmentClaimStatus::Upload {
+        match crate::broker::presign_shared_put(&state.broker, &parsed.content_hash, parsed.size) {
+            Some(v) => v,
+            None => return Ok(Refusal::UnavailableBecause("r2 not configured".into()).into_response()),
+        }
+    } else {
+        (None, Vec::new())
+    };
+    Ok(ok_response::<RelayAttachmentClaimBody>(RelayAttachmentClaimResponse { status, put_url, put_headers }))
+}
+
+pub async fn relay_attachment_register(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (parsed, conn, _) =
+        match relay_gate::<RelayAttachmentRegisterBody>(&state, &req, |b| &b.group_id).await? {
+            Ok(v) => v,
+            Err(resp) => return Ok(resp),
+        };
+    if !pollis_api::messages::is_shared_object_id(&parsed.content_hash) {
+        return Ok(bad_request("content_hash is not a shared object id"));
+    }
+    match crate::messages::ensure_shared_object(&conn, &state.broker, &parsed.content_hash).await? {
+        crate::messages::SharedObject::Present => {
+            Ok(ok_response::<RelayAttachmentRegisterBody>(pollis_api::StatusOk::Ok))
+        }
+        crate::messages::SharedObject::Missing => Ok(bad_request("this attachment is not stored")),
+        crate::messages::SharedObject::Deleting => Ok(bad_request("this attachment is being deleted")),
+    }
+}
+
+pub async fn relay_finish(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (parsed, conn, move_state) = match relay_gate::<RelayFinishBody>(&state, &req, |b| &b.group_id).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    if !matches!(move_state, MoveState::Copying | MoveState::Live) {
+        return Ok(conflict("not_writing", "only a move that is copying can finish"));
+    }
+    conn.execute(
+        "UPDATE discord_move SET state = 'finished', writer_hash = NULL, eta_seconds = NULL, \
+             lock_channels = ?2, updated_at = datetime('now') \
+         WHERE group_id = ?1",
+        libsql::params![parsed.group_id.clone(), i64::from(parsed.lock_channels)],
+    )
+    .await?;
+    wake_status(&state, &parsed.group_id).await;
+    Ok(ok_response::<RelayFinishBody>(pollis_api::StatusOk::Ok))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ticket_verifies_only_for_its_group_its_key_and_its_lifetime() {
+        let key = [9u8; 32];
+        let now = 1_800_000_000_000;
+        let t = mint_ticket(&key, "g1", "alice", now + 1000);
+        assert_eq!(check_ticket(&key, &t, "g1", now), Some("alice".into()));
+        assert_eq!(check_ticket(&key, &t, "g2", now), None);
+        assert_eq!(check_ticket(&[8u8; 32], &t, "g1", now), None);
+        assert_eq!(check_ticket(&key, &t, "g1", now + 2000), None);
+        let forged = t.replace("alice", "mallory");
+        assert_eq!(check_ticket(&key, &forged, "g1", now), None);
+        let far = mint_ticket(&key, "g1", "alice", now + TICKET_TTL_MS + 1000);
+        assert_eq!(check_ticket(&key, &far, "g1", now), None, "no ticket outlives the TTL");
+    }
+
+    /// The relay's own HMAC (`pollis-discord-relay/worker/ticket.ts`) checks this vector.
+    #[test]
+    fn the_ticket_vector_is_pinned() {
+        let t = mint_ticket(&[1u8; 32], "01JGROUP", "01JALICE", 1_800_000_000_000);
+        assert_eq!(t, format!("01JGROUP.01JALICE.1800000000000.{}", ticket_mac(&[1u8; 32], "01JGROUP", "01JALICE", 1_800_000_000_000)));
+        assert_eq!(t, "01JGROUP.01JALICE.1800000000000.6vLjQVLlC8sUbM3fzKMWR7976ZzfZKJwwBeYKrUXvLc");
+    }
+}

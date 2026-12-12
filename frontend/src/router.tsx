@@ -18,7 +18,7 @@ import { DMSettingsPage } from "./pages/DMSettings";
 import { LeaveGroupPage } from "./pages/LeaveGroup";
 import { CreateGroupPage } from "./pages/CreateGroupPage";
 import { SearchGroupPage } from "./pages/SearchGroupPage";
-import { ImportPage } from "./pages/ImportPage";
+import { ImportPage, validateImportSearch } from "./pages/ImportPage";
 import { CreateChannelPage } from "./pages/CreateChannelPage";
 import { StartDMPage } from "./pages/StartDMPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -45,7 +45,8 @@ import { AddBotPage } from "./pages/AddBotPage";
 import { BotPage } from "./pages/BotPage";
 import { AddBotHostPage } from "./pages/AddBotHostPage";
 import { DeleteBotPage } from "./pages/DeleteBotPage";
-import { DiscordBridgePage } from "./pages/DiscordBridgePage";
+import { BringInHistoryPage } from "./pages/BringInHistoryPage";
+import { ConnectedAccountsPage } from "./pages/ConnectedAccountsPage";
 import { DiscordClaimsPage, validateDiscordClaimsSearch } from "./pages/DiscordClaimsPage";
 import { SavedPage } from "./pages/SavedPage";
 
@@ -87,6 +88,7 @@ const importRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/groups/import",
   component: ImportPage,
+  validateSearch: validateImportSearch,
 });
 
 const groupRoute = createRoute({
@@ -182,11 +184,12 @@ const deleteBotRoute = createRoute({
   component: DeleteBotPage,
 });
 
-// Discord forwarding (#1180): group settings → Bring in a Discord server, admins only.
-const discordBridgeRoute = createRoute({
+// Moving a group (#1180): group settings → Bring in history, admins only. Discord runs here;
+// Slack, Telegram and Matrix open the import page.
+const bringInHistoryRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/groups/$groupId/discord",
-  component: DiscordBridgePage,
+  path: "/groups/$groupId/history",
+  component: BringInHistoryPage,
 });
 
 // Claiming forwarded Discord messages (#2465): any member, from a forwarded message or group settings.
@@ -287,6 +290,13 @@ const userRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/user",
   component: SettingsPage,
+});
+
+// Connected accounts (#1180): claim the messages a moved group brought in, per source.
+const connectedAccountsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/connected-accounts",
+  component: ConnectedAccountsPage,
 });
 
 const userProfileRoute = createRoute({
@@ -473,7 +483,7 @@ const routeTree = rootRoute.addChildren([
   botRoute,
   addBotHostRoute,
   deleteBotRoute,
-  discordBridgeRoute,
+  bringInHistoryRoute,
   discordClaimsRoute,
   inviteMemberRoute,
   leaveGroupRoute,
@@ -489,6 +499,7 @@ const routeTree = rootRoute.addChildren([
   voiceSettingsRoute,
   settingsRoute,
   userRoute,
+  connectedAccountsRoute,
   userProfileRoute,
   groupAliasRoute,
   securityRoute,

@@ -881,5 +881,31 @@
     "notice": "Offline. Showing messages saved on this device.",
     "retry": "Try again",
     "retrying": "Reconnecting…"
+  },
+  "move": {
+    "historyRowSub": "Move a group's messages here from Discord, Slack, Telegram or Matrix",
+    "noSources": "Nothing can be brought in right now. Try again later.",
+    "file": {
+      "detail": "From an export file",
+      "title": "Import from {{source}}",
+      "lead": "{{source}} history comes from an export file, which this app can't open. Open Pollis on a computer, go to this group's settings, choose Bring in history, then {{source}}, and pick the export.",
+      "how": {
+        "slack": "To get the file: in Slack, a workspace owner exports the workspace from Settings, Import & export data.",
+        "telegram": "To get the file: in Telegram Desktop, open the chat, choose Export chat history and pick JSON.",
+        "matrix": "To get the file: in Element, open the room's settings, choose Export chat and pick JSON."
+      }
+    },
+    "linkingLead": "Pick the server on Discord's screen, then tap Authorize. This page carries on by itself.",
+    "review": {
+      "targetSkip": "Not brought in",
+      "targetTitle": "Where #{{name}} goes",
+      "targetA11y": "Change where #{{name}} goes",
+      "mergeHeading": "Merge into a channel here"
+    },
+    "accountsRowSub": "Claim the messages you wrote before a group moved here",
+    "authors": {
+      "change": "Change"
+    },
+    "nameFirst": "Give the group a name first."
   }
 }
