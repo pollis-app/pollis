@@ -48,6 +48,8 @@ export const RUNNING_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 export const PUBLIC_KEY_LEN = 32 + 1184;
 /** The storage key of the pinned ingest key (see `Move.pinned`). */
 export const KEY_KEY = "key";
+/** Every pinned entry's signing key, by id: a rotation must be signed by one of them. */
+export const SIGNERS_KEY = "signers";
 export const MAX_CHANNELS = 500;
 export const PAGE = 100;
 export const POST_BATCH = 50;
@@ -308,6 +310,10 @@ export class Move {
       throw new HttpError(reg.status === 409 ? 409 : 502, reg.code ?? "ds_error", "The delivery server refused the move.");
     }
     const reset = typeof reg.body.reset === "number" ? reg.body.reset : 0;
+    // The Undo counter only grows: a lower one than this run holds is a rollback, refused.
+    if (meta && reset < (meta.reset ?? 0)) {
+      throw new HttpError(502, "reset_rollback", "The delivery server's move state went backwards.");
+    }
     const t = now(this.env);
     meta = meta ?? {
       group_id: groupId,
@@ -333,6 +339,7 @@ export class Move {
     meta.reset = reset;
     meta.run_id = randomId();
     await this.state.storage.put(KEY_KEY, key);
+    await this.state.storage.put(SIGNERS_KEY, { [String(key.key_id)]: key.signing_public });
     meta.oauth = { nonce: randomId(), expires_at: t + OAUTH_TTL_MS };
     await this.save(meta);
     await this.state.storage.setAlarm(meta.oauth.expires_at);
@@ -558,9 +565,13 @@ export class Move {
   // ---- the copy ----
 
   /**
-   * A member's device reports a rotation of the group's ingest key: a member ticket, and the
-   * previous key's signature over the new one. Only the next key id is taken, so neither the
-   * DS (no ring key) nor a removed member (no ticket) can choose what the relay seals to.
+   * A member's device reports the group's newest ingest key. The relay moves to it only when
+   * - it is newer than the key held, and the DS's newest registered key, with both halves
+   *   equal to what the member device that wrote it registered (a removed member registers
+   *   none), and
+   * - one of its signatures (`sigs: [{ key_id, sig }]`) verifies under the signing key of an
+   *   entry the relay pinned before (the DS holds no entry key).
+   * Entries may be skipped, so a newer honest key always replaces one nobody can use.
    */
   private async rotateKey(body: Record<string, unknown>) {
     const groupId = String(body.group_id ?? "");
@@ -574,10 +585,11 @@ export class Move {
       throw new HttpError(404, "not_started", "This group is not moving a Discord server.");
     }
     const next = parseKey(body);
-    if (!next || typeof body.sig !== "string") {
-      throw badRequest("a rotation is { key_id, public_key, signing_public, sig }.");
+    const sigs = Array.isArray(body.sigs) ? (body.sigs as { key_id?: unknown; sig?: unknown }[]).slice(0, 64) : null;
+    if (!next || !sigs) {
+      throw badRequest("a rotation is { key_id, public_key, signing_public, sigs: [{ key_id, sig }] }.");
     }
-    // Every answer names the id the relay holds, so the device reports what is missing in turn.
+    // Every answer names the id the relay holds.
     if (next.key_id === held.key_id) {
       if (next.public_key === held.public_key && next.signing_public === held.signing_public) {
         return { ok: true, key_id: held.key_id };
@@ -587,13 +599,7 @@ export class Move {
     if (next.key_id < held.key_id) {
       throw new HttpError(409, "key_behind", "The relay already holds a newer key.", { key_id: held.key_id });
     }
-    if (next.key_id !== held.key_id + 1) {
-      throw new HttpError(409, "key_gap", "Report each rotation in turn.", { key_id: held.key_id });
-    }
-    // The new entry must be the one a member device registered on the DS (a removed member
-    // cannot register one), and signed by the entry before it (the DS holds no entry key).
     const reg = await dsPost(this.env, "/v1/relay/key", { group_id: groupId, key_id: next.key_id }, meta.writer);
-    const registered = reg.status === 200 ? (reg.body.key as Record<string, unknown> | null | undefined) : undefined;
     if (reg.status === 401) {
       if (await this.current(meta)) {
         await this.stop(meta);
@@ -603,25 +609,43 @@ export class Move {
     if (reg.status !== 200) {
       throw new HttpError(502, "ds_error", "The delivery server did not answer.");
     }
-    if (!registered || registered.public_key !== next.public_key || registered.signing_public !== next.signing_public) {
-      throw new HttpError(409, "key_unregistered", "This key is not the one registered for the group.", { key_id: held.key_id });
+    const registered = reg.body.key as Record<string, unknown> | null | undefined;
+    if (
+      !registered ||
+      reg.body.newest_key_id !== next.key_id ||
+      registered.public_key !== next.public_key ||
+      registered.signing_public !== next.signing_public
+    ) {
+      throw new HttpError(409, "key_unregistered", "This key is not the group's newest registered key.", { key_id: held.key_id });
     }
-    const signer = await crypto.subtle.importKey("raw", fromBase64(held.signing_public), { name: "Ed25519" }, false, ["verify"]);
-    let sig: Uint8Array;
-    try {
-      sig = fromBase64(body.sig.replace(/-/g, "+").replace(/_/g, "/"));
-    } catch {
-      throw new HttpError(403, "bad_signature", "The rotation is not signed by the previous key.");
+    const signers = (await this.state.storage.get<Record<string, string>>(SIGNERS_KEY)) ?? { [String(held.key_id)]: held.signing_public };
+    const message = rotationMessage(groupId, next);
+    let signed = false;
+    for (const s of sigs) {
+      const signer = typeof s.key_id === "number" && s.key_id <= held.key_id ? signers[String(s.key_id)] : undefined;
+      if (!signer || typeof s.sig !== "string") {
+        continue;
+      }
+      try {
+        const k = await crypto.subtle.importKey("raw", fromBase64(signer), { name: "Ed25519" }, false, ["verify"]);
+        if (await crypto.subtle.verify({ name: "Ed25519" }, k, fromBase64(s.sig.replace(/-/g, "+").replace(/_/g, "/")), message)) {
+          signed = true;
+          break;
+        }
+      } catch {
+        continue;
+      }
     }
-    if (!(await crypto.subtle.verify({ name: "Ed25519" }, signer, sig, rotationMessage(groupId, next)))) {
-      throw new HttpError(403, "bad_signature", "The rotation is not signed by the previous key.");
+    if (!signed) {
+      throw new HttpError(403, "bad_signature", "The rotation is not signed by a key the relay holds.", { key_id: held.key_id });
     }
     // Taken only over the key it was checked against (another report may have landed).
     const still = await this.pinned();
     if (!still || still.key_id !== held.key_id || !(await this.current(meta))) {
-      throw new HttpError(409, "key_gap", "Report each rotation in turn.", { key_id: still?.key_id ?? 0 });
+      throw new HttpError(409, "key_behind", "Another report landed first.", { key_id: still?.key_id ?? 0 });
     }
     await this.state.storage.put(KEY_KEY, next);
+    await this.state.storage.put(SIGNERS_KEY, { ...signers, [String(next.key_id)]: next.signing_public });
     // Anything held back for the newer key goes out now.
     if (meta.state === "copying") {
       await this.state.storage.setAlarm(now(this.env));
@@ -880,8 +904,10 @@ export class Move {
     let rec: Pending | null = null;
     if (body.kind === "create" && body.message && typeof body.message === "object") {
       rec = await this.messageRecord(meta, ch, normalizeMessage(body.message as Record<string, unknown>, ch.discord_id), false);
-    } else if (body.kind === "edit" && isSnowflake(body.id) && typeof body.content === "string") {
-      const edited = typeof body.edited_timestamp === "number" ? body.edited_timestamp : t;
+    } else if (body.kind === "edit" && isSnowflake(body.id) && typeof body.content === "string" && typeof body.edited_timestamp === "number") {
+      // Only Discord's own edit time orders edits; an update without one (a pin, a flag) is
+      // not a content edit.
+      const edited = body.edited_timestamp;
       rec = {
         id: await editId(meta.group_id, ch.discord_id, body.id, edited),
         conversation_id: ch.pollis_channel_id,
@@ -1001,7 +1027,7 @@ export class Move {
     const t = now(this.env);
     meta.state = "finished";
     meta.writer = null;
-    await this.state.storage.delete(KEY_KEY);
+    await this.state.storage.delete([KEY_KEY, SIGNERS_KEY]);
     meta.invite_url = null;
     meta.finished_at = t;
     await this.save(meta);

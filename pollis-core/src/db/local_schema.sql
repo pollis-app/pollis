@@ -957,3 +957,12 @@ CREATE TABLE IF NOT EXISTS ingest_repair (
     group_id TEXT PRIMARY KEY,
     at_ms    INTEGER NOT NULL
 );
+
+-- The DS's head (generation, epoch) when the newest entry of a group's ingest ring was
+-- registered: a ring entry claiming a later one is not trusted past it.
+CREATE TABLE IF NOT EXISTS ingest_registered (
+    group_id   TEXT PRIMARY KEY,
+    key_id     INTEGER NOT NULL,
+    generation INTEGER NOT NULL,
+    epoch      INTEGER NOT NULL
+);

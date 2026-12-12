@@ -523,7 +523,7 @@ export class FakeDs {
       }
       case "/v1/relay/key": {
         const k = this.registry.get(Number(body.key_id));
-        return ok({ key: k ? { key_id: Number(body.key_id), ...k } : null });
+        return ok({ key: k ? { key_id: Number(body.key_id), ...k } : null, newest_key_id: this.keyId });
       }
       case "/v1/relay/records": {
         const recs = body.records as FakeRecord[];
@@ -780,25 +780,32 @@ for (let i = 0; i < 4; i++) {
 }
 
 /** What a member's device gives the relay for entry `id`: the test ingest key, and its signer. */
-export async function deviceKey(id: number, publicKey?: string) {
-  const signing = new Uint8Array(await crypto.subtle.exportKey("raw", ENTRY_SIGNERS[id - 1].publicKey));
+export async function deviceKey(id: number, publicKey?: string, signerIndex?: number) {
+  const signing = new Uint8Array(await crypto.subtle.exportKey("raw", ENTRY_SIGNERS[signerIndex ?? id - 1].publicKey));
   return { key_id: id, public_key: publicKey ?? TEST_PUBLIC_KEY_HOLDER.value, signing_public: b64std(signing) };
 }
 
 /**
- * A rotation report for entry `id`, signed by entry `id - 1` (or by `signer`). The device
- * registers the entry on the DS first, as a rotating member does (`register: false`: it did not,
- * as a removed member cannot).
+ * A rotation report for entry `id`, signed by entry `signedBy` (default `id - 1`; or by
+ * `signer`). The device registers the entry on the DS first, as a rotating member does
+ * (`register: false`: it did not, as a removed member cannot).
  */
-export async function rotation(relay: Relay, id: number, opts: { signer?: CryptoKey; publicKey?: string; ticket?: string; register?: boolean } = {}) {
-  const key = await deviceKey(id, opts.publicKey);
+export async function rotation(
+  relay: Relay,
+  id: number,
+  opts: { signer?: CryptoKey; signedBy?: number; publicKey?: string; signerIndex?: number; ticket?: string; register?: boolean } = {},
+) {
+  const key = await deviceKey(id, opts.publicKey, opts.signerIndex);
   if (opts.register !== false) {
     relay.ds.registry.set(id, { public_key: key.public_key, signing_public: key.signing_public });
     relay.ds.keyId = id;
   }
   const msg = rotationMessage(GROUP, key);
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, opts.signer ?? ENTRY_SIGNERS[id - 2].privateKey, msg));
-  return relay.call("POST", "/v1/moves/key", { body: { group_id: GROUP, ticket: opts.ticket ?? (await keyTicket(relay)), ...key, sig: base64url(sig) } });
+  const by = opts.signedBy ?? id - 1;
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, opts.signer ?? ENTRY_SIGNERS[by - 1].privateKey, msg));
+  return relay.call("POST", "/v1/moves/key", {
+    body: { group_id: GROUP, ticket: opts.ticket ?? (await keyTicket(relay)), ...key, sigs: [{ key_id: by, sig: base64url(sig) }] },
+  });
 }
 
 /** The test ingest key, base64, computed once. */

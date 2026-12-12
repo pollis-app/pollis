@@ -212,7 +212,8 @@ pub async fn apply_upsert_keystate(
         }
         Some(crate::writes::HeadBoundedOutcome::Ok { .. }) | None => {}
     }
-    // A re-wrap carries the same ring, so it may not change the public key either.
+    // A re-wrap carries the same ring, so it may not change the public key either. A rotation
+    // changes both public halves.
     let sql = match body.op {
         IngestKeystateOp::Mint => {
             "INSERT INTO ingest_keystate \
@@ -233,33 +234,41 @@ pub async fn apply_upsert_keystate(
                  wrapped_keyring = ?2, nonce = ?3, key_version = ?4, generation = ?5, \
                  epoch = ?6, public_key = ?7, updated_by_device_id = ?8, updated_at = datetime('now') \
              WHERE group_id = ?1 AND key_version = ?4 - 1 AND public_key != ?7 \
-               AND (?5 > generation OR (?5 = generation AND ?6 >= epoch))"
+               AND (?5 > generation OR (?5 = generation AND ?6 >= epoch)) \
+               AND NOT EXISTS (SELECT 1 FROM ingest_public_key \
+                   WHERE group_id = ?1 AND key_id = ?4 - 1 AND signing_public = ?9)"
         }
     };
-    let affected = conn
-        .execute(
-            sql,
-            libsql::params![
-                body.group_id.clone(),
-                wrapped,
-                nonce,
-                body.key_version,
-                body.generation,
-                body.epoch,
-                public_key.clone(),
-                body.device_id.clone(),
-            ],
-        )
-        .await?;
+    // The group's head now, from the DS's own log: what a member compares a removal against.
+    let head_generation = crate::commit::head_generation(log_conn, &body.group_id).await?;
+    let head_epoch = crate::commit::head_epoch_in(log_conn, &body.group_id, head_generation).await?;
+    let tx = crate::db::write_tx(conn).await?;
+    let mut params: Vec<libsql::Value> = vec![
+        body.group_id.clone().into(),
+        wrapped.into(),
+        nonce.into(),
+        body.key_version.into(),
+        body.generation.into(),
+        body.epoch.into(),
+        public_key.clone().into(),
+        body.device_id.clone().into(),
+    ];
+    if body.op == IngestKeystateOp::Rotate {
+        params.push(signing_public.clone().unwrap_or_default().into());
+    }
+    let affected = tx.execute(sql, libsql::params::Params::Positional(params)).await?;
     if let (true, Some(signing_public)) = (affected > 0, signing_public) {
-        conn.execute(
-            "INSERT INTO ingest_public_key (group_id, key_id, public_key, signing_public) VALUES (?1, ?2, ?3, ?4) \
+        tx.execute(
+            "INSERT INTO ingest_public_key (group_id, key_id, public_key, signing_public, head_generation, head_epoch) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
              ON CONFLICT(group_id, key_id) DO UPDATE SET public_key = excluded.public_key, \
-                 signing_public = excluded.signing_public, created_at = datetime('now')",
-            libsql::params![body.group_id.clone(), body.key_version, public_key, signing_public],
+                 signing_public = excluded.signing_public, head_generation = excluded.head_generation, \
+                 head_epoch = excluded.head_epoch, created_at = datetime('now')",
+            libsql::params![body.group_id.clone(), body.key_version, public_key, signing_public, head_generation, head_epoch],
         )
         .await?;
     }
+    tx.commit().await?;
     Ok(KeystateOutcome::Ok { updated: affected > 0 })
 }
 
@@ -277,7 +286,11 @@ pub async fn read_keystate(State(state): State<AppState>, req: RawRequest) -> Re
     }
     let mut rows = conn
         .query(
-            "SELECT wrapped_keyring, nonce, key_version, generation, epoch, public_key FROM ingest_keystate WHERE group_id = ?1",
+            "SELECT k.wrapped_keyring, k.nonce, k.key_version, k.generation, k.epoch, k.public_key, \
+                    r.public_key, r.signing_public, r.head_generation, r.head_epoch \
+             FROM ingest_keystate k \
+             LEFT JOIN ingest_public_key r ON r.group_id = k.group_id AND r.key_id = k.key_version \
+             WHERE k.group_id = ?1",
             libsql::params![parsed.group_id.clone()],
         )
         .await?;
@@ -289,6 +302,16 @@ pub async fn read_keystate(State(state): State<AppState>, req: RawRequest) -> Re
             generation: row.get(3)?,
             epoch: row.get(4)?,
             public_key: Some(b64(&row.get::<Vec<u8>>(5)?)),
+            newest_registered: match row.get::<Option<Vec<u8>>>(6)? {
+                Some(pk) => Some(RegisteredIngestKey {
+                    key_id: row.get(2)?,
+                    public_key: b64(&pk),
+                    signing_public: b64(&row.get::<Vec<u8>>(7)?),
+                    head_generation: row.get(8)?,
+                    head_epoch: row.get(9)?,
+                }),
+                None => None,
+            },
         }),
         None => None,
     };
@@ -751,7 +774,8 @@ pub async fn relay_key(State(state): State<AppState>, req: RawRequest) -> Result
         }),
         None => None,
     };
-    Ok(ok_response::<RelayIngestKeyBody>(RelayIngestKeyResponse { key }))
+    let newest_key_id = newest_key(&conn, &parsed.group_id).await?.map(|(id, _)| id).unwrap_or(0);
+    Ok(ok_response::<RelayIngestKeyBody>(RelayIngestKeyResponse { key, newest_key_id }))
 }
 
 pub async fn relay_bind(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {

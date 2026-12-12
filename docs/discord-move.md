@@ -231,22 +231,29 @@ The relay never takes a key from the DS alone, and never from a member alone.
 - At begin the admin's device sends `{ key_id, public_key, signing_public }` with the ticketed
   request, and the relay pins it with the Discord step that admin's own browser completes.
 - Every new entry is registered on the DS by the member device that mints or rotates it: both
-  public halves, per entry (`ingest_public_key`, migration `000069`). A removed member can no
-  longer register one.
-- A rotation reaches the relay from a member's device: `POST /v1/moves/key` with a member **key
-  ticket** (`<group>.<user>.<exp>.key.<mac>`, any member, from `/v1/ingest/ticket` with
-  `purpose: "key"`; it opens nothing else) and the new entry's public halves signed by the
-  previous entry's Ed25519 key (`pollis-ingest-rotate-v1`). The relay takes it only for the id
-  after the one it holds, and only when both halves equal what the DS registered for that entry
-  (`/v1/relay/key`). The same id with another key is refused (`key_mismatch`), an older one too
-  (`key_behind`); every refusal names the id the relay holds. A device reports each entry the
-  relay is missing in turn, up to the ring's newest, and keeps the report owed
-  (`ingest_relay_owed`) until the relay answers with that id.
+  public halves, per entry, and the group's head `(generation, epoch)` at that moment, taken
+  from the DS's own log (`ingest_public_key`, migration `000069`). A removed member can no
+  longer register one. A rotation changes both halves, and the keystate and its registration
+  are written in one transaction.
+- The `(generation, epoch)` inside a ring entry is the rotating member's word only: devices
+  trust it no later than the DS's head at registration, so a removal always rotates past it.
+- A device that reads the ring (whenever it reads a moved group, at most every ten minutes when
+  there is nothing new) compares the newest entry with its registration. Other halves, or an
+  entry claiming a later epoch than the DS's head then, mean the move cannot go on with it:
+  the device rotates to a new entry, at most once an hour per group.
+- The device reports the ring's newest key to the relay: `POST /v1/moves/key` with a member
+  **key ticket** (`<group>.<user>.<exp>.key.<mac>`, any member, from `/v1/ingest/ticket` with
+  `purpose: "key"`; it opens nothing else), and `sigs: [{ key_id, sig }]`, the new key's public
+  halves signed (`pollis-ingest-rotate-v1`) by every older entry it holds. The relay moves to it,
+  skipping any entry in between, only when it is newer than the key held, it is the DS's newest
+  registered key with both halves equal to the registration (`/v1/relay/key`), and one signature
+  verifies under an entry the relay pinned before. The same id with another key is refused
+  (`key_mismatch`), an older one too (`key_behind`); every refusal names the id the relay holds.
+  The report stays owed (`ingest_relay_owed`) until the relay answers with that id.
 - The DS stores records only when they are sealed to its newest registered key (the relay sends
   the key's SHA-256 with every post), so a key planted at the relay alone stores nothing.
-- A record sealed to the ring's newest key that does not open makes the device rotate again to
-  repair it, at most once an hour per group. A DS-reported key that differs from the ring's is
-  only noted.
+- A record sealed to the ring's newest key that does not open also makes the device rotate, on
+  the same hourly limit.
 - Choosing the key would take the DS and a former member acting together. Imported content is
   the server's Discord history, which the server's members read on Discord until Finish, and
   records stay signed by the relay, so neither could forge or change one.
@@ -258,11 +265,13 @@ The relay signs every record with the claim key (Ed25519), under its own domain
 key id, the group's Undo counter when the move began (the DS hands it to the relay with the
 writer) and the SHA-256 of the ciphertext (`pollis_api::discord_claim::record_sig_message`).
 The apps check it against the claim keys they pin, dev and prod apart, and drop a record that is
-unsigned, does not verify, or belongs to a run from before an Undo. No new secret: it is the
+unsigned, does not verify, or belongs to a run from before an Undo. The Undo counter only
+grows: a device, and the relay at begin, refuses a lower one than it holds (nothing is purged). No new secret: it is the
 relay's existing `DISCORD_CLAIM_KEY` / `DISCORD_CLAIM_KID`, and the DS stores `sig` and
 `sig_kid` beside each record (migration `000069_ingest_record_sig`).
 
-An edit's time is its edit time, so edits are ordered by a signed field: a device ignores an
+An edit's time is Discord's own edit time (the relay forwards an update without one, such as a
+pin, as no edit at all), so edits are ordered by a signed field: a device ignores an
 edit older than the newest it has shown (`ingest_edit_seen`). A device keeps its own tombstones
 (`ingest_tombstone`), so a delete that arrives before its message, or before a late edit, wins.
 
@@ -337,7 +346,7 @@ on the DS (admins only).
 | `/v1/moves/remind` | `moved?`, `total?` | `{ posted }`, or 429 `remind_too_soon` |
 | `/v1/moves/undo` | — | `{ ok }`: the bot leaves, the relay forgets the move |
 | `/v1/moves/finish` | `lock_channels` | `{ ok }`: locks, records it on the DS, the bot leaves |
-| `/v1/moves/key` | key ticket, `key_id`, `public_key`, `signing_public`, `sig` | `{ ok, key_id }`; 403 `bad_signature`; 409 `key_gap`, `key_behind`, `key_mismatch`, `key_unregistered`, each with the `key_id` the relay holds |
+| `/v1/moves/key` | key ticket, `key_id`, `public_key`, `signing_public`, `sigs: [{ key_id, sig }]` | `{ ok, key_id }`; 403 `bad_signature`; 409 `key_behind`, `key_mismatch`, `key_unregistered`, each with the `key_id` the relay holds |
 
 `GET /oauth/callback` with `state=move.<group>.<nonce>` ends Discord's Add to server and redirects to
 `pollis://discord-move?…`. Claims (`/claim/start?n=…&ret=…&g=<server id>`) are as in

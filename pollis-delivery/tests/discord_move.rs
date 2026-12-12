@@ -166,6 +166,30 @@ async fn the_relay_reads_the_halves_registered_for_each_entry_and_the_undo_count
     assert!(b["key"].is_null(), "an entry nobody registered");
     let (s, _) = post(&w, "/v1/relay/key", Some(WRITER2), serde_json::json!({"group_id": G1, "key_id": 1})).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
+    let (_, b) = post(&w, "/v1/relay/key", Some(WRITER), serde_json::json!({"group_id": G1, "key_id": 1})).await;
+    assert_eq!(b["newest_key_id"], 2, "the relay moves only to the newest");
+}
+
+#[tokio::test]
+async fn a_rotation_changes_both_halves_and_the_ds_records_its_own_head() {
+    let w = world().await;
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    // A new public key under the old signing key is no rotation.
+    let mut same_signer = keystate("rotate", 2, 0, 8, MEMBER);
+    same_signer["signing_public"] = b64(&[7u8; 32]).into();
+    let (_, b) = post(&w, "/v1/ingest/keystate", None, same_signer).await;
+    assert_eq!(b["updated"], false);
+    let (_, b) = post(&w, "/v1/ingest/keystate", None, keystate("rotate", 2, 0, 8, MEMBER)).await;
+    assert_eq!(b["updated"], true);
+    // Members read the newest entry's registration, with the head the DS recorded from its own
+    // log, whatever the writer put inside the ring.
+    let (s, b) = post(&w, "/v1/read/ingest-keystate", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let reg = &b["keystate"]["newest_registered"];
+    assert_eq!(reg["key_id"], 2);
+    assert_eq!(reg["public_key"], b64(&[8u8; INGEST_PUBLIC_KEY_LEN]));
+    assert_eq!(reg["signing_public"], b64(&[8u8; 32]));
+    assert!(reg["head_generation"].is_i64() && reg["head_epoch"].is_i64(), "{reg}");
 }
 
 #[tokio::test]
