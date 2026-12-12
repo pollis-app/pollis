@@ -9,6 +9,7 @@ import {
   forwardedAuthorName,
   notOnPollis,
   isMovedIn,
+  originBadgeKeys,
   originLabels,
   originViaKey,
   originFromWire,
@@ -193,4 +194,6 @@ test("a moved group's origin carries its claimant and whether the author is on P
   assert.equal(isMovedIn({ sender_id: "discord-import", origin: plain }), true);
   assert.equal(isMovedIn({ sender_id: "u_bot", origin: plain }), false);
   assert.equal(isMovedIn({ sender_id: "discord-import", origin: null }), false);
+  assert.equal(originBadgeKeys({ source: "discord" }).label, "import:move.label.from");
+  assert.equal(originBadgeKeys({ source: "slack" }).terminal, "chat:forwarded.badgeTerminal");
 });

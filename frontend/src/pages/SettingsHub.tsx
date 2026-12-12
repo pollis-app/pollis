@@ -1,7 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
-import { Bookmark, Globe, Palette, User, ShieldCheck, Volume2, Keyboard, Stethoscope, Scale } from "lucide-react";
+import { Bookmark, Globe, Link2, Palette, User, ShieldCheck, Volume2, Keyboard, Stethoscope, Scale } from "lucide-react";
 import { languageOption } from "../i18n/languages";
 import { PageShell } from "../components/Layout/PageShell";
 import { PresenceAvatar } from "../components/ui/PresenceAvatar";
@@ -40,6 +40,16 @@ export const SettingsHubPage: React.FC = observer(() => {
       description: t("hub.userDescription"),
       action: () => navigate({ to: "/user" }),
       testId: "menu-item-user",
+      activateOn: "press",
+    },
+    // Claim the messages a moved group brought in (#1180).
+    {
+      id: "connected-accounts",
+      label: t("import:move.accounts.pageTitle"),
+      icon: <Link2 size={14} />,
+      description: t("import:move.accounts.hubDescription"),
+      action: () => navigate({ to: "/connected-accounts" }),
+      testId: "menu-item-connected-accounts",
       activateOn: "press",
     },
     {

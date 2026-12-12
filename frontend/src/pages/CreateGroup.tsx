@@ -13,11 +13,15 @@ import { Button } from "../components/ui/Button";
 import { PageColumn } from "../components/ui/PageColumn";
 import { FormActions } from "../components/ui/FormActions";
 import { Switch } from "../components/ui/Switch";
+import { LinkButton } from "../components/ui/LinkButton";
 import type { Group } from "../types";
 import { EmptyState } from "../components/ui/EmptyState";
 
+/** Where to go once the group exists: the group, or its Bring in history (#1180). */
+export type CreateGroupNext = "group" | "history";
+
 interface CreateGroupProps {
-  onSuccess?: (groupId: string) => void;
+  onSuccess?: (groupId: string, next: CreateGroupNext) => void;
 }
 
 export const CreateGroup: React.FC<CreateGroupProps> = observer(({ onSuccess }) => {
@@ -31,8 +35,10 @@ export const CreateGroup: React.FC<CreateGroupProps> = observer(({ onSuccess }) 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const create = async (next: CreateGroupNext) => {
+    if (isLoading) {
+      return;
+    }
     if (!name.trim()) {
       setError(t("errors.nameRequired"));
       return;
@@ -71,12 +77,17 @@ export const CreateGroup: React.FC<CreateGroupProps> = observer(({ onSuccess }) 
       addGroup(groupData);
       setSelectedGroupId(groupData.id);
       queryClient.invalidateQueries({ queryKey: groupQueryKeys.userGroupsWithChannels(currentUser.id) });
-      onSuccess?.(group.id);
+      onSuccess?.(group.id, next);
     } catch (err) {
       setError(errorMessage(err, t("createGroup.createFailed")));
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void create("group");
   };
 
   if (!currentUser) {
@@ -159,6 +170,14 @@ export const CreateGroup: React.FC<CreateGroupProps> = observer(({ onSuccess }) 
           {t("createGroup.submit")}
         </Button>
       </FormActions>
+
+      {/* Moving a group (#1180): creates the group first, then opens its Bring in history. */}
+      <p className="text-secondary text-muted" data-testid="create-group-moving">
+        {t("import:move.newGroup.question")}{" "}
+        <LinkButton data-testid="create-group-see-how" onClick={() => void create("history")}>
+          {t("import:move.newGroup.seeHow")}
+        </LinkButton>
+      </p>
     </PageColumn>
   );
 });

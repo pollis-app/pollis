@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   ScrollText,
   History,
+  Link2,
   Keyboard,
   Download,
   Bookmark,
@@ -124,6 +125,7 @@ export const Sidebar: React.FC<SidebarProps> = observer(({ isOpen, onToggle }) =
     // Same order as the settings hub and mobile's Account tab (#2086).
     { id: "saved", label: t("sidebar.saved"), icon: <Bookmark {...iconProps} />, to: "/saved" as const, isActive: pathname === "/saved" },
     { id: "user", label: t("sidebar.profile"), icon: <UserIcon {...iconProps} />, to: "/user" as const, isActive: pathname === "/user" },
+    { id: "connected-accounts", label: t("import:move.accounts.pageTitle"), icon: <Link2 {...iconProps} />, to: "/connected-accounts" as const, isActive: pathname === "/connected-accounts" },
     { id: "security", label: t("sidebar.security"), icon: <ShieldCheck {...iconProps} />, to: "/security" as const, isActive: pathname === "/security" || (pathname.startsWith("/security/") && pathname !== "/security/events" && pathname !== "/security/copy-history") },
     { id: "security-events", label: t("sidebar.securityEvents"), icon: <ScrollText {...iconProps} />, to: "/security/events" as const, isActive: pathname === "/security/events" },
     { id: "copy-history", label: t("sidebar.copyHistory"), icon: <History {...iconProps} />, to: "/security/copy-history" as const, isActive: pathname === "/security/copy-history" },
