@@ -119,6 +119,7 @@ pub const CONVERSATION_PURGED_TABLES: &[&str] = &[
     "ingest_record",
     "ingest_keystate",
     "ingest_entry",
+    "ingest_wrap",
     "ingest_reset",
 ];
 
@@ -405,6 +406,8 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
     crate::messages::mark_released_objects(conn, &claimed).await?;
     // Pins this user placed (#99); the row names the pinner in the clear.
     conn.execute("DELETE FROM pinned_message WHERE pinned_by = ?1", uid()).await?;
+    // #1180: the wraps a member added stay for the others; who added them goes.
+    conn.execute("UPDATE ingest_wrap SET posted_by = '' WHERE posted_by = ?1", uid()).await?;
     conn.execute("DELETE FROM security_event WHERE user_id = ?1", uid()).await?;
     // #1735: transfers (and their sealed chunks) and the request budget.
     crate::history_transfer::purge_user(conn, user_id).await?;
@@ -588,6 +591,7 @@ pub async fn purge_group(conn: &Connection, group_id: &str) -> anyhow::Result<Ve
     conn.execute("DELETE FROM ingest_record WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_keystate WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_entry WHERE group_id = ?1", gid()).await?;
+    conn.execute("DELETE FROM ingest_wrap WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_reset WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM discord_move WHERE group_id = ?1", gid()).await?;
 

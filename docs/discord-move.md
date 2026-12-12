@@ -213,19 +213,24 @@ Modelled on the attachment key ring (`file_keys.rs`), per group, and controlled 
 - Each entry is a hybrid key pair, X25519 and ML-KEM-768 (secret = X25519 secret ‖ ML-KEM
   seed, as history transfer stores it), an Ed25519 seed that signs later entries, and the
   `(generation, epoch)` it was added at (144 bytes), under a key id.
-- The DS keeps the entries append-only, each wrapped on its own (AES-256-GCM) under a KEK
-  derived from the epoch's file KEK (`HKDF(file KEK, "pollis-ingest-kek-v1")`), so every
-  device's kept-epoch KEK history opens entries wrapped at epochs it was a member at
-  (`ingest_entry`, migration `000069`). An entry nobody can open spoils only itself: a device
-  adopts every other entry, and old entries stay readable for history.
-- Only an admin device mints, rotates or re-wraps; the DS refuses anyone else, reading the
-  caller's role and the group's head in the same transaction as the write. The admin's device
+- The DS keeps the entries append-only (`ingest_entry`, migration `000069`), and their wraps
+  append-only too (`ingest_wrap`): AES-256-GCM of one entry under a KEK derived from an epoch's
+  file KEK (`HKDF(file KEK, "pollis-ingest-kek-v1")`), so every device's kept-epoch KEK history
+  opens wraps made at epochs it was a member at. A device tries every wrap it holds the epoch
+  for and ignores one that does not open to the registered halves; an entry is a mismatch only
+  when no such wrap opens. An entry nobody can open spoils only itself: a device adopts every
+  other entry, and old entries stay readable for history.
+- Only an admin device mints or rotates; the DS refuses anyone else, reading the caller's role
+  in the same transaction as the write. The admin's device
   mints entry 1 at `discord_move_begin`. Every removal, whoever commits it (a member leaving
   included), owes a rotation on each admin device that commits or processes it
   (`ingest_rotation_owed`, recorded before the ring is even read, so a failed read is retried
-  at the next re-wrap). A rotation takes the id after the DS's newest. Admin devices re-wrap
-  the entries they hold at newer epochs, so later joiners open them once an admin device has
-  done so.
+  at the next re-wrap). A rotation takes the id after the DS's newest.
+- Any member's device adds wraps of the entries it holds at its epoch when the DS has none
+  there that opens, so a later joiner reads the history with no admin online. A wrap never
+  replaces another and registers nothing, so a member adding wraps nobody can open spoils
+  nothing. Each entry keeps the wraps of its newest 64 epochs (`WRAPS_PER_ENTRY`), and each
+  member adds at most 256 wraps per group per hour (`WRAPS_PER_MEMBER_PER_HOUR`).
 - A rotation changes both public halves; the DS registers them with the group's head read from
   its own log, and writes the entry and the group's newest key in one transaction.
 - The DS allows at most 6 rotations per group per hour at one head (`ROTATIONS_PER_HOUR`); a

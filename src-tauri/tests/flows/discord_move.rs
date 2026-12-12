@@ -762,6 +762,46 @@ async fn a_member_leaving_is_rotated_past_by_an_admin_device_only() {
     assert!(bob.fetch_channel_messages(&general).await.iter().any(|m| m["content"] == "after carol left"));
 }
 
+/// A member joins through a Discord claim while no admin is online: another member's device adds
+/// wraps at the new epoch, and the joiner reads the history. A member who first adds wraps
+/// nobody can open spoils nothing, and nobody rotates for it.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_later_joiner_reads_history_with_no_admin_online_despite_a_garbage_wrap() {
+    use pollis_core::commands::discord_move::keys;
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let (alice, group, general, members) = moved_group(&relay, &ids, "offline", &["bob", "mallory"]).await;
+    capture_posts(&relay);
+    let token = invite_token(&alice, &group).await;
+    let (bob, mallory) = (&members[0], &members[1]);
+    let _ = bob.fetch_channel_messages(&general).await;
+    let _ = mallory.fetch_channel_messages(&general).await;
+    // From here on Alice, the only admin, is offline.
+
+    let mut dave = TestClient::new().await;
+    dave.sign_up("offline-dave@test.local").await;
+    let start = discord_claim::discord_claim_begin(&dave.state, group.clone(), None, Some(token), DiscordClaimReturn::App)
+        .await
+        .unwrap();
+    let back = relay.call("/__test/claim", json!({ "url": start.url, "user": ids.member }));
+    let q = query(back["location"].as_str().unwrap());
+    let claim = discord_claim::discord_claim_complete(&dave.state, q.get("attestation").cloned(), None).await.unwrap();
+    assert!(claim.joined && !claim.admin);
+    dave.poll().await;
+    let at = keys::test_position(&dave.state, &group).await.unwrap().expect("dave is in the group");
+    // Mallory adds wraps nobody can open at dave's epoch, before anyone else.
+    keys::test_post_garbage_wraps(&mallory.state, &group, mallory.user_id(), at).await.unwrap();
+    // Bob, a member, processes dave's join and adds good wraps beside them.
+    bob.poll().await;
+    bob.process_commits_for(&general).await;
+    let rows = dave.fetch_channel_messages(&general).await;
+    assert_eq!(imported(&rows).len(), 3, "the joiner reads the history with no admin online");
+    assert_eq!(keys::test_ingest_key_version(&dave.state, &group).await.unwrap(), Some(1), "nobody rotated for the garbage");
+}
+
 /// The device test peer's seam (`discord_move_peer`): a moved group seeded without the relay,
 /// joined through its Discord invite with a claim for the seeded test server.
 #[tokio::test(flavor = "multi_thread")]

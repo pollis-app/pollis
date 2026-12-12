@@ -536,45 +536,66 @@ async fn read_keystate(
 /// What one stored entry is to this device.
 #[derive(Debug, PartialEq, Eq)]
 enum EntryRead {
-    /// Opened, and the halves are what was registered for it.
-    Good(Zeroizing<Vec<u8>>),
-    /// Wrapped at an epoch this device holds no KEK for (it joined later, or the wrap is not
-    /// re-wrapped yet): not a fault.
+    /// A wrap opened to the registered halves; `newest` is the newest epoch of such a wrap.
+    Good { entry: Zeroizing<Vec<u8>>, newest: (i64, i64) },
+    /// No wrap at an epoch this device holds a KEK for (it joined later, or nobody has re-wrapped
+    /// yet): not a fault.
     NotYet,
-    /// Wrapped at an epoch this device holds, yet it does not open, or its halves are not the
-    /// registered ones, or it claims a later epoch than the DS's head then: a confirmed
-    /// mismatch.
+    /// Wraps at epochs this device holds, and none opens to the registered halves (or the entry
+    /// claims a later epoch than the DS's head then): a confirmed mismatch.
     Bad,
 }
 
+/// An opened entry and the epoch of the wrap it came from.
+type GoodWrap = (Zeroizing<Vec<u8>>, (i64, i64));
+
+/// Try every wrap of `e` this device holds the epoch for. A wrap that does not open, or opens to
+/// other halves, is ignored: any member adds wraps, so one bad wrap spoils nothing.
 fn read_entry(conn: &Connection, group_id: &str, current: Option<&Kek>, e: &pollis_api::ingest::StoredIngestEntry) -> EntryRead {
-    let kek = match current {
-        Some(k) if (k.generation, k.epoch) == (e.generation, e.epoch) => Some(Zeroizing::new(k.kek.to_vec())),
-        _ => file_keys::kept_kek(conn, group_id, e.generation, e.epoch).map(|k| ingest_kek(&k)),
-    };
-    let Some(kek) = kek else {
-        return EntryRead::NotYet;
-    };
-    let decoded = (
-        crate::commands::ds_reads::decode_b64("ingest entry", &e.wrapped),
-        crate::commands::ds_reads::decode_b64("ingest entry nonce", &e.nonce),
-    );
-    let (Ok(wrapped), Ok(nonce)) = decoded else {
-        return EntryRead::Bad;
-    };
-    let Ok(plain) = file_keys::open(&kek, &nonce, &wrapped) else {
-        return EntryRead::Bad;
-    };
-    if plain.len() != INGEST_RING_ENTRY_LEN {
-        return EntryRead::Bad;
+    let mut tried = false;
+    let mut good: Option<GoodWrap> = None;
+    let mut late = false;
+    for w in &e.wraps {
+        let kek = match current {
+            Some(k) if (k.generation, k.epoch) == (w.generation, w.epoch) => Some(Zeroizing::new(k.kek.to_vec())),
+            _ => file_keys::kept_kek(conn, group_id, w.generation, w.epoch).map(|k| ingest_kek(&k)),
+        };
+        let Some(kek) = kek else {
+            continue;
+        };
+        tried = true;
+        let decoded = (
+            crate::commands::ds_reads::decode_b64("ingest entry", &w.wrapped),
+            crate::commands::ds_reads::decode_b64("ingest entry nonce", &w.nonce),
+        );
+        let (Ok(wrapped), Ok(nonce)) = decoded else {
+            continue;
+        };
+        let Ok(plain) = file_keys::open(&kek, &nonce, &wrapped) else {
+            continue;
+        };
+        if plain.len() != INGEST_RING_ENTRY_LEN {
+            continue;
+        }
+        let entry = Zeroizing::new(plain);
+        let one = Ring(BTreeMap::from([(e.key_id, entry.clone())]));
+        if !one.matches(e.key_id, &e.public_key, &e.signing_public) {
+            continue;
+        }
+        if one.added_at(e.key_id).is_some_and(|at| at > (e.head_generation, e.head_epoch)) {
+            late = true;
+            continue;
+        }
+        let at = (w.generation, w.epoch);
+        if good.as_ref().is_none_or(|(_, newest)| at > *newest) {
+            good = Some((entry, at));
+        }
     }
-    let entry = Zeroizing::new(plain);
-    let one = Ring(BTreeMap::from([(e.key_id, entry.clone())]));
-    let claims_later = one.added_at(e.key_id).is_some_and(|at| at > (e.head_generation, e.head_epoch));
-    if !one.matches(e.key_id, &e.public_key, &e.signing_public) || claims_later {
-        return EntryRead::Bad;
+    match good {
+        Some((entry, newest)) => EntryRead::Good { entry, newest },
+        None if tried || late => EntryRead::Bad,
+        None => EntryRead::NotYet,
     }
-    EntryRead::Good(entry)
 }
 
 /// Read the DS's entries into the cache: each entry on its own, skipping what this device
@@ -589,13 +610,14 @@ async fn adopt_from_server(state: &Arc<AppState>, group_id: &str, user_id: &str)
     with_conn(state, |conn| {
         let current = current_kek(conn, group_id);
         let mut opened = BTreeMap::new();
+        // The oldest, over the entries opened, of each one's newest good wrap: re-wrap past it.
         let mut oldest_wrap: Option<(i64, i64)> = None;
         let mut newest_bad = false;
         for e in &ks.entries {
             match read_entry(conn, group_id, current.as_ref(), e) {
-                EntryRead::Good(entry) => {
+                EntryRead::Good { entry, newest } => {
                     opened.insert(e.key_id, entry);
-                    oldest_wrap = Some(oldest_wrap.map_or((e.generation, e.epoch), |w| w.min((e.generation, e.epoch))));
+                    oldest_wrap = Some(oldest_wrap.map_or(newest, |w| w.min(newest)));
                 }
                 EntryRead::NotYet => {}
                 EntryRead::Bad => {
@@ -613,10 +635,7 @@ async fn adopt_from_server(state: &Arc<AppState>, group_id: &str, user_id: &str)
         if opened.is_empty() {
             return Ok(read_cache(conn, group_id)?.map(|c| c.ring));
         }
-        let wrapped_at = match read_cache(conn, group_id)? {
-            Some(c) => c.wrapped_at.min(oldest_wrap.unwrap_or(c.wrapped_at)),
-            None => oldest_wrap.unwrap_or((0, 0)),
-        };
+        let wrapped_at = oldest_wrap.unwrap_or((0, 0));
         write_cache(conn, group_id, &Ring(opened), wrapped_at)?;
         Ok(read_cache(conn, group_id)?.map(|c| c.ring))
     })
@@ -736,8 +755,9 @@ pub async fn on_member_removed(state: &Arc<AppState>, group_id: &str, user_id: &
     }
 }
 
-/// Settle an owed rotation and re-wrap the held entries when this device is past their wrap.
-/// Only admin devices re-wrap.
+/// Settle an owed rotation, and add wraps of the held entries at this device's epoch when the
+/// DS has none there that opens. Any member's device does (a later joiner reads history with
+/// no admin online); a wrap never replaces another, so a bad one spoils nothing.
 pub async fn maybe_rewrap(state: &Arc<AppState>, group_id: &str, user_id: &str) {
     let owed = with_conn(state, |conn| {
         let rotation: Option<i64> = conn
@@ -771,12 +791,18 @@ pub async fn maybe_rewrap(state: &Arc<AppState>, group_id: &str, user_id: &str) 
             .map(|k| (c.ring, Kek { kek: ingest_kek(&k.kek), generation: k.generation, epoch: k.epoch })))
     })
     .await;
-    let Ok(Some((ring, kek))) = staged else {
+    let Ok(Some((_, kek))) = staged else {
         return;
     };
-    if !is_admin(state, group_id, user_id).await {
+    // Another device may have added them already: read again before adding ours.
+    let _ = adopt_from_server(state, group_id, user_id).await;
+    let Some(c) = cached(state, group_id).await.ok().flatten() else {
+        return;
+    };
+    if c.wrapped_at >= kek.position() {
         return;
     }
+    let ring = c.ring;
     if let Err(e) = post_rewrap(state, group_id, &ring, &kek, user_id).await {
         crate::diag!("[ingest-keys] re-wrap failed for {group_id} (will retry): {e}");
         return;
@@ -899,6 +925,43 @@ pub async fn test_rotate_misbehaving(
     Ok(())
 }
 
+/// Test harness only: add a wrap nobody can open for every entry, at `(generation, epoch)`, as
+/// a misbehaving member would.
+#[cfg(feature = "test-harness")]
+pub async fn test_post_garbage_wraps(state: &Arc<AppState>, group_id: &str, user_id: &str, at: (i64, i64)) -> Result<()> {
+    let ks = read_keystate(state, group_id, user_id).await?.ok_or(Error::User(UserError::DiscordMoveFailed))?;
+    let entries = ks
+        .entries
+        .iter()
+        .map(|e| {
+            let (nonce, wrapped) = file_keys::seal(&[0x42u8; 32], &[0u8; INGEST_RING_ENTRY_LEN])?;
+            Ok(pollis_api::ingest::IngestEntryWrap { key_id: e.key_id, wrapped: b64(&wrapped), nonce: b64(&nonce) })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let body = pollis_api::ingest::UpsertIngestKeystateBody {
+        group_id: group_id.to_string(),
+        wrapped_keyring: String::new(),
+        nonce: String::new(),
+        key_version: ks.key_version,
+        generation: at.0,
+        epoch: at.1,
+        public_key: String::new(),
+        signing_public: None,
+        entries,
+        device_id: device_id(state).await?,
+        actor_id: Some(user_id.to_string()),
+        op: IngestKeystateOp::Rewrap,
+    };
+    let _: pollis_api::ingest::IngestKeystateUpserted = crate::commands::mls::ds_post_json(state, &body).await?;
+    Ok(())
+}
+
+/// Test harness only: this device's `(generation, epoch)` in the group.
+#[cfg(feature = "test-harness")]
+pub async fn test_position(state: &Arc<AppState>, group_id: &str) -> Result<Option<(i64, i64)>> {
+    with_conn(state, |conn| Ok(current_kek(conn, group_id).map(|k| k.position()))).await
+}
+
 /// Test harness only: record a removal's owed rotation without reading the ring, as a device
 /// whose ring read failed would.
 #[cfg(feature = "test-harness")]
@@ -965,46 +1028,51 @@ mod tests {
         assert!(repair_allowed(Some(1_000), 1_000 + REPAIR_EVERY_MS));
     }
 
-    fn stored(id: i64, entry: &[u8], kek: &Kek, reg: &Ring, reg_id: i64, head: (i64, i64)) -> pollis_api::ingest::StoredIngestEntry {
+    fn wrap(entry: &[u8], kek: &Kek) -> pollis_api::ingest::StoredIngestWrap {
         let (nonce, wrapped) = file_keys::seal(&kek.kek, entry).unwrap();
+        pollis_api::ingest::StoredIngestWrap { generation: kek.generation, epoch: kek.epoch, wrapped: b64(&wrapped), nonce: b64(&nonce) }
+    }
+
+    fn stored(id: i64, wraps: Vec<pollis_api::ingest::StoredIngestWrap>, reg: &Ring, reg_id: i64, head: (i64, i64)) -> pollis_api::ingest::StoredIngestEntry {
         let k = reg.relay_key(reg_id).unwrap();
         pollis_api::ingest::StoredIngestEntry {
             key_id: id,
-            wrapped: b64(&wrapped),
-            nonce: b64(&nonce),
-            generation: kek.generation,
-            epoch: kek.epoch,
             public_key: k["public_key"].as_str().unwrap().into(),
             signing_public: k["signing_public"].as_str().unwrap().into(),
             head_generation: head.0,
             head_epoch: head.1,
+            wraps,
         }
     }
 
     #[test]
-    fn each_entry_is_read_on_its_own_and_a_bad_one_spoils_only_itself() {
+    fn every_wrap_is_tried_and_a_bad_one_spoils_nothing() {
         let conn = rusqlite::Connection::open_in_memory().unwrap();
         crate::db::local::apply_local_schema(&conn).unwrap();
         let kek = Kek { kek: Zeroizing::new(vec![5u8; 32]), generation: 0, epoch: 4 };
+        let garbage_kek = Kek { kek: Zeroizing::new(vec![6u8; 32]), generation: 0, epoch: 4 };
         let ring = Ring::fresh(0, 4);
-        let good = stored(1, ring.entry(1).unwrap(), &kek, &ring, 1, (0, 4));
-        assert!(matches!(read_entry(&conn, "g", Some(&kek), &good), EntryRead::Good(_)));
-        // Wrapped under a KEK nobody holds: does not open.
-        let other = Kek { kek: Zeroizing::new(vec![6u8; 32]), generation: 0, epoch: 4 };
-        let unopenable = stored(2, ring.entry(1).unwrap(), &other, &ring, 1, (0, 4));
-        assert_eq!(read_entry(&conn, "g", Some(&kek), &unopenable), EntryRead::Bad);
+        let entry = ring.entry(1).unwrap();
+        let good = stored(1, vec![wrap(entry, &kek)], &ring, 1, (0, 4));
+        assert!(matches!(read_entry(&conn, "g", Some(&kek), &good), EntryRead::Good { newest: (0, 4), .. }));
+        // A member's wrap nobody can open, and one of another entry, beside the good one.
+        let other = Ring::fresh(0, 4);
+        let mixed = stored(1, vec![wrap(entry, &garbage_kek), wrap(other.entry(1).unwrap(), &kek), wrap(entry, &kek)], &ring, 1, (0, 4));
+        assert!(matches!(read_entry(&conn, "g", Some(&kek), &mixed), EntryRead::Good { .. }), "a bad wrap spoils nothing");
+        // Only bad wraps at an epoch this device holds: a confirmed mismatch.
+        let bad = stored(1, vec![wrap(entry, &garbage_kek)], &ring, 1, (0, 4));
+        assert_eq!(read_entry(&conn, "g", Some(&kek), &bad), EntryRead::Bad);
         // Opens, but the registered halves are another key's.
-        let elsewhere = Ring::fresh(0, 4);
-        let mismatched = stored(1, ring.entry(1).unwrap(), &kek, &elsewhere, 1, (0, 4));
+        let mismatched = stored(1, vec![wrap(entry, &kek)], &other, 1, (0, 4));
         assert_eq!(read_entry(&conn, "g", Some(&kek), &mismatched), EntryRead::Bad);
         // Claims a later epoch than the DS's head when it was registered.
         let late = Ring::fresh(i64::MAX, i64::MAX);
-        let claims = stored(1, late.entry(1).unwrap(), &kek, &late, 1, (0, 4));
+        let claims = stored(1, vec![wrap(late.entry(1).unwrap(), &kek)], &late, 1, (0, 4));
         assert_eq!(read_entry(&conn, "g", Some(&kek), &claims), EntryRead::Bad);
-        // Wrapped at an epoch this device holds no KEK for: not yet, not a fault.
-        let mut later = good.clone();
-        later.epoch = 9;
-        assert_eq!(read_entry(&conn, "g", Some(&kek), &later), EntryRead::NotYet);
+        // Only wraps at epochs this device holds no KEK for: not yet, not a fault.
+        let later = Kek { kek: Zeroizing::new(vec![5u8; 32]), generation: 0, epoch: 9 };
+        let not_yet = stored(1, vec![wrap(entry, &later)], &ring, 1, (0, 4));
+        assert_eq!(read_entry(&conn, "g", Some(&kek), &not_yet), EntryRead::NotYet);
     }
 
     #[test]

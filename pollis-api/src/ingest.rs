@@ -33,7 +33,7 @@ pub const IMPORT_SENDER_ID: &str = "discord-import";
 
 // --- Clients: the ingest key ring --------------------------------------------------------
 
-/// Write the group's ingest key ring, one entry at a time (#1180). Admins only, for every op.
+/// Write the group's ingest key ring (#1180). Mint and rotate: admins only. Rewrap: any member.
 ///
 /// - `mint`: entry 1. `rotate`: a new entry, `key_version` = the DS's newest + 1; both public
 ///   halves must differ from the newest's, and a group gets at most
@@ -41,8 +41,10 @@ pub const IMPORT_SENDER_ID: &str = "discord-import";
 ///   every removal brings, always counts). For both, `wrapped_keyring` / `nonce` wrap that one
 ///   entry ([`INGEST_RING_ENTRY_LEN`] bytes) under the epoch's ingest KEK, and the DS registers
 ///   its public halves with the group's head `(generation, epoch)` read from its own log.
-/// - `rewrap`: `entries` re-wrap existing entries at `(generation, epoch)`; each is taken only
-///   when newer than that entry's wrap. `wrapped_keyring` / `nonce` / `public_key` are unused.
+/// - `rewrap`: `entries` add wraps of existing entries at `(generation, epoch)`, beside the ones
+///   there (never replacing one); it registers nothing. Each member may add at most
+///   [`WRAPS_PER_MEMBER_PER_HOUR`] wraps per group per hour, and each entry keeps the wraps of
+///   its newest [`WRAPS_PER_ENTRY`] epochs. `wrapped_keyring` / `nonce` / `public_key` are unused.
 ///
 /// Each entry is wrapped on its own, so an entry nobody can open spoils only itself.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -121,11 +123,6 @@ pub struct StoredIngestKeystate {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredIngestEntry {
     pub key_id: i64,
-    /// base64: the entry, wrapped under the ingest KEK of `(generation, epoch)`.
-    pub wrapped: String,
-    pub nonce: String,
-    pub generation: i64,
-    pub epoch: i64,
     /// What the admin device that wrote the entry registered: both public halves (base64) and
     /// the group's head `(generation, epoch)` then, from the DS's own log (the
     /// `(generation, epoch)` inside an entry is the writer's word only).
@@ -133,7 +130,24 @@ pub struct StoredIngestEntry {
     pub signing_public: String,
     pub head_generation: i64,
     pub head_epoch: i64,
+    /// Every wrap of the entry, newest epoch first. Any member adds them; a device tries each
+    /// wrap it holds the epoch for and ignores one that does not open to these halves.
+    pub wraps: Vec<StoredIngestWrap>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoredIngestWrap {
+    pub generation: i64,
+    pub epoch: i64,
+    /// base64: the entry, wrapped under the ingest KEK of `(generation, epoch)`.
+    pub wrapped: String,
+    pub nonce: String,
+}
+
+/// Wraps kept per entry: the newest this many epochs.
+pub const WRAPS_PER_ENTRY: i64 = 64;
+/// Wraps one member may add per group per hour.
+pub const WRAPS_PER_MEMBER_PER_HOUR: i64 = 256;
 
 // --- Clients: the move -------------------------------------------------------------------
 

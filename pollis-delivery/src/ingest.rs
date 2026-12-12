@@ -158,11 +158,11 @@ pub async fn upsert_keystate(State(state): State<AppState>, req: RawRequest) -> 
     })
 }
 
-/// One ingest keystate write (#1180). Admins only, whatever the op: the ingest key is the
-/// admins' to control. Mint and rotate append one entry, wrapped on its own, and register its
-/// public halves with the group's head read from the DS's own log; a rotation changes both
-/// halves and is held to [`ROTATIONS_PER_HOUR`] at one head. A re-wrap refreshes existing
-/// entries' wraps. The role check, the head and the writes share one transaction.
+/// One ingest keystate write (#1180). Mint and rotate are admins' only: they append one entry,
+/// with its first wrap, and register its public halves with the group's head read from the
+/// DS's own log; a rotation changes both halves and is held to [`ROTATIONS_PER_HOUR`] at one
+/// head. A re-wrap, by any member, only adds wraps. The role check and the writes share one
+/// transaction.
 pub async fn apply_upsert_keystate(
     conn: &Connection,
     log_conn: &Connection,
@@ -278,29 +278,59 @@ pub async fn apply_upsert_keystate(
         return Ok(KeystateOutcome::Ok { updated: false });
     }
     tx.execute(
-        "INSERT INTO ingest_entry (group_id, key_id, wrapped, nonce, wrap_generation, wrap_epoch, public_key, \
-             signing_public, head_generation, head_epoch, created_at_ms) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-        libsql::params![
-            body.group_id.clone(),
-            body.key_version,
-            wrapped,
-            nonce,
-            body.generation,
-            body.epoch,
-            public_key,
-            signing_public,
-            head_generation,
-            head_epoch,
-            now
-        ],
+        "INSERT INTO ingest_entry (group_id, key_id, public_key, signing_public, head_generation, head_epoch, created_at_ms) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        libsql::params![body.group_id.clone(), body.key_version, public_key, signing_public, head_generation, head_epoch, now],
     )
     .await?;
+    add_wrap(&tx, &body.group_id, body.key_version, (body.generation, body.epoch), &wrapped, &nonce, &actor, now).await?;
     tx.commit().await?;
     Ok(KeystateOutcome::Ok { updated: true })
 }
 
-/// Re-wrap existing entries at `(generation, epoch)`: each only when newer than its wrap.
+/// Add one wrap of an entry, beside any there; then keep the entry's newest
+/// [`WRAPS_PER_ENTRY`] epochs. `true`: a new wrap.
+#[allow(clippy::too_many_arguments)]
+async fn add_wrap(
+    conn: &Connection,
+    group_id: &str,
+    key_id: i64,
+    at: (i64, i64),
+    wrapped: &[u8],
+    nonce: &[u8],
+    posted_by: &str,
+    now: i64,
+) -> anyhow::Result<bool> {
+    let added = conn
+        .execute(
+            "INSERT OR IGNORE INTO ingest_wrap \
+                 (group_id, key_id, generation, epoch, wrap_sha256, wrapped, nonce, posted_by, created_at_ms) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            libsql::params![
+                group_id.to_string(),
+                key_id,
+                at.0,
+                at.1,
+                hex::encode(Sha256::digest(wrapped)),
+                wrapped.to_vec(),
+                nonce.to_vec(),
+                posted_by.to_string(),
+                now
+            ],
+        )
+        .await?;
+    conn.execute(
+        "DELETE FROM ingest_wrap WHERE group_id = ?1 AND key_id = ?2 AND (generation, epoch) NOT IN \
+             (SELECT DISTINCT generation, epoch FROM ingest_wrap WHERE group_id = ?1 AND key_id = ?2 \
+              ORDER BY generation DESC, epoch DESC LIMIT ?3)",
+        libsql::params![group_id.to_string(), key_id, WRAPS_PER_ENTRY],
+    )
+    .await?;
+    Ok(added > 0)
+}
+
+/// Add wraps of existing entries at `(generation, epoch)`, by any member. Nothing is replaced
+/// and nothing registered, so a wrap nobody can open spoils nothing: members try every wrap.
 async fn apply_rewrap(conn: &Connection, actor: &str, body: &UpsertIngestKeystateBody) -> anyhow::Result<KeystateOutcome> {
     if body.entries.is_empty() || body.entries.len() > MAX_KEY_VERSION as usize {
         return Ok(KeystateOutcome::Invalid("a re-wrap names between 1 and 1024 entries"));
@@ -316,22 +346,36 @@ async fn apply_rewrap(conn: &Connection, actor: &str, body: &UpsertIngestKeystat
         decoded.push((e.key_id, w, n));
     }
     let tx = crate::db::write_tx(conn).await?;
-    if crate::groups::group_role(&tx, &body.group_id, actor).await?.as_deref() != Some("admin") {
+    if !crate::groups::is_member(&tx, &body.group_id, actor).await? {
         return Ok(KeystateOutcome::Forbidden);
     }
-    let mut updated = 0;
+    let now = now_ms();
+    let mut rows = tx
+        .query(
+            "SELECT COUNT(*) FROM ingest_wrap WHERE group_id = ?1 AND posted_by = ?2 AND created_at_ms > ?3",
+            libsql::params![body.group_id.clone(), actor.to_string(), now - 60 * 60 * 1000],
+        )
+        .await?;
+    let recent: i64 = rows.next().await?.map(|r| r.get(0)).transpose()?.unwrap_or(0);
+    drop(rows);
+    if recent + decoded.len() as i64 > WRAPS_PER_MEMBER_PER_HOUR {
+        return Ok(KeystateOutcome::Invalid("too many re-wraps of this group's ingest key this hour"));
+    }
+    let entries = crate::util::query_strings(
+        &tx,
+        "SELECT CAST(key_id AS TEXT) FROM ingest_entry WHERE group_id = ?1",
+        libsql::params![body.group_id.clone()],
+    )
+    .await?;
+    let mut updated = false;
     for (key_id, w, n) in decoded {
-        updated += tx
-            .execute(
-                "UPDATE ingest_entry SET wrapped = ?3, nonce = ?4, wrap_generation = ?5, wrap_epoch = ?6 \
-                 WHERE group_id = ?1 AND key_id = ?2 \
-                   AND (?5 > wrap_generation OR (?5 = wrap_generation AND ?6 > wrap_epoch))",
-                libsql::params![body.group_id.clone(), key_id, w, n, body.generation, body.epoch],
-            )
-            .await?;
+        if !entries.contains(&key_id.to_string()) {
+            continue;
+        }
+        updated |= add_wrap(&tx, &body.group_id, key_id, (body.generation, body.epoch), &w, &n, actor, now).await?;
     }
     tx.commit().await?;
-    Ok(KeystateOutcome::Ok { updated: updated > 0 })
+    Ok(KeystateOutcome::Ok { updated })
 }
 
 pub async fn read_keystate(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
@@ -351,7 +395,7 @@ pub async fn read_keystate(State(state): State<AppState>, req: RawRequest) -> Re
     };
     let mut rows = conn
         .query(
-            "SELECT key_id, wrapped, nonce, wrap_generation, wrap_epoch, public_key, signing_public, head_generation, head_epoch \
+            "SELECT key_id, public_key, signing_public, head_generation, head_epoch \
              FROM ingest_entry WHERE group_id = ?1 ORDER BY key_id",
             libsql::params![parsed.group_id.clone()],
         )
@@ -360,15 +404,31 @@ pub async fn read_keystate(State(state): State<AppState>, req: RawRequest) -> Re
     while let Some(row) = rows.next().await? {
         entries.push(StoredIngestEntry {
             key_id: row.get(0)?,
-            wrapped: b64(&row.get::<Vec<u8>>(1)?),
-            nonce: b64(&row.get::<Vec<u8>>(2)?),
-            generation: row.get(3)?,
-            epoch: row.get(4)?,
-            public_key: b64(&row.get::<Vec<u8>>(5)?),
-            signing_public: b64(&row.get::<Vec<u8>>(6)?),
-            head_generation: row.get(7)?,
-            head_epoch: row.get(8)?,
+            public_key: b64(&row.get::<Vec<u8>>(1)?),
+            signing_public: b64(&row.get::<Vec<u8>>(2)?),
+            head_generation: row.get(3)?,
+            head_epoch: row.get(4)?,
+            wraps: Vec::new(),
         });
+    }
+    drop(rows);
+    let mut rows = conn
+        .query(
+            "SELECT key_id, generation, epoch, wrapped, nonce FROM ingest_wrap WHERE group_id = ?1 \
+             ORDER BY key_id, generation DESC, epoch DESC",
+            libsql::params![parsed.group_id.clone()],
+        )
+        .await?;
+    while let Some(row) = rows.next().await? {
+        let key_id: i64 = row.get(0)?;
+        if let Some(e) = entries.iter_mut().find(|e| e.key_id == key_id) {
+            e.wraps.push(StoredIngestWrap {
+                generation: row.get(1)?,
+                epoch: row.get(2)?,
+                wrapped: b64(&row.get::<Vec<u8>>(3)?),
+                nonce: b64(&row.get::<Vec<u8>>(4)?),
+            });
+        }
     }
     let keystate = Some(StoredIngestKeystate { key_version, public_key: Some(b64(&public_key)), entries });
     Ok(ok_response::<IngestKeystateBody>(IngestKeystateResponse { keystate }))
