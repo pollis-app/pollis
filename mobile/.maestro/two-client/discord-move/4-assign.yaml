@@ -47,7 +47,7 @@ tags:
       id: "section-move-assigned"
     direction: DOWN
     timeout: 30000
-- assertVisible: ".*Shown as ${MAESTRO_PEER_HANDLE}.*"
+- assertVisible: ".*Shown as @?${MAESTRO_PEER_HANDLE}.*"
 - takeScreenshot: discord-move-20-assigned
 
 # Unassign: Carol is back among the unclaimed.
