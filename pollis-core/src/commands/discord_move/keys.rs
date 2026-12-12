@@ -515,8 +515,35 @@ async fn post_entry(
         actor_id: Some(actor_id.to_string()),
         op,
     };
-    let pollis_api::ingest::IngestKeystateUpserted::Ok { updated } = crate::commands::mls::ds_post_json(state, &body).await?;
+    let pollis_api::ingest::IngestKeystateUpserted::Ok { updated } = crate::commands::mls::ds_post_json(state, &body).await.map_err(|e| logged(group_id, "keystate write", body.op, e))?;
     Ok(updated)
+}
+
+/// What a DS refusal of an ingest key call says, for the log: its status and the DS's error
+/// code and message only (never the request or anything else in the answer).
+fn refusal_summary(e: &Error) -> Option<String> {
+    let Error::Other(inner) = e else {
+        return None;
+    };
+    let refused = inner.downcast_ref::<crate::commands::mls::ds_client::DsRefused>()?;
+    let body: serde_json::Value = serde_json::from_str(&refused.body).unwrap_or(serde_json::Value::Null);
+    let pick = |k: &str| body[k].as_str().map(|v| v.chars().take(200).collect::<String>());
+    Some(format!(
+        "{} error={} code={} message={}",
+        refused.status.as_u16(),
+        pick("error").unwrap_or_default(),
+        pick("code").unwrap_or_default(),
+        pick("message").unwrap_or_default()
+    ))
+}
+
+/// Log a refused ingest key call (#1180) so it is diagnosable from the device's log.
+fn logged(group_id: &str, what: &str, op: impl std::fmt::Debug, e: Error) -> Error {
+    match refusal_summary(&e) {
+        Some(summary) => crate::diag!("[ingest-keys] {group_id}: {what} {op:?} refused: {summary}"),
+        None => crate::diag!("[ingest-keys] {group_id}: {what} {op:?} failed: {e}"),
+    }
+    e
 }
 
 async fn device_id(state: &Arc<AppState>) -> Result<String> {
@@ -545,7 +572,7 @@ async fn read_keystate_page(
         after_key_id,
         from,
     };
-    let resp: pollis_api::ingest::IngestKeystateResponse = crate::commands::mls::ds_post_json(state, &body).await?;
+    let resp: pollis_api::ingest::IngestKeystateResponse = crate::commands::mls::ds_post_json(state, &body).await.map_err(|e| logged(group_id, "keystate read", (), e))?;
     Ok(resp.keystate)
 }
 
@@ -948,7 +975,7 @@ async fn post_rewrap(state: &Arc<AppState>, group_id: &str, ring: &Ring, ids: &[
         actor_id: Some(actor_id.to_string()),
         op: IngestKeystateOp::Rewrap,
     };
-    let pollis_api::ingest::IngestKeystateUpserted::Ok { updated } = crate::commands::mls::ds_post_json(state, &body).await?;
+    let pollis_api::ingest::IngestKeystateUpserted::Ok { updated } = crate::commands::mls::ds_post_json(state, &body).await.map_err(|e| logged(group_id, "keystate write", body.op, e))?;
     Ok(updated)
 }
 
@@ -1017,7 +1044,7 @@ pub async fn test_rotate_misbehaving(
         actor_id: Some(user_id.to_string()),
         op: IngestKeystateOp::Rotate,
     };
-    let pollis_api::ingest::IngestKeystateUpserted::Ok { updated } = crate::commands::mls::ds_post_json(state, &body).await?;
+    let pollis_api::ingest::IngestKeystateUpserted::Ok { updated } = crate::commands::mls::ds_post_json(state, &body).await.map_err(|e| logged(group_id, "keystate write", body.op, e))?;
     if !updated {
         return Err(Error::Other(anyhow::anyhow!("misbehaving rotation not stored")));
     }
@@ -1146,6 +1173,19 @@ pub async fn test_ingest_key_version(state: &Arc<AppState>, group_id: &str) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refusal_is_summarised_from_the_ds_error_fields_only() {
+        let e = crate::commands::mls::ds_client::DsRefused::error(
+            "ds_post",
+            "/v1/ingest/keystate",
+            reqwest::StatusCode::BAD_REQUEST,
+            r#"{"error":"invalid_request","code":"invalid_request","message":"nonce must be 12 bytes","secret":"x"}"#.into(),
+        );
+        let summary = refusal_summary(&e).unwrap();
+        assert_eq!(summary, "400 error=invalid_request code=invalid_request message=nonce must be 12 bytes");
+        assert!(refusal_summary(&Error::Crypto("x".into())).is_none());
+    }
 
     #[test]
     fn a_rotation_report_counts_only_when_the_relay_names_the_id_reported() {
