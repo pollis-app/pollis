@@ -12,6 +12,8 @@ pub mod tray;
 #[cfg(feature = "native-shell")]
 pub mod single_instance;
 #[cfg(feature = "native-shell")]
+pub mod auth_window;
+#[cfg(feature = "native-shell")]
 pub mod join_links;
 #[cfg(all(feature = "native-shell", target_os = "windows"))]
 mod webview_form_data;
@@ -804,6 +806,8 @@ pub fn run() {
             commands::server::parse_join_link,
             commands::server::join_server,
             commands::server::take_join_link,
+            auth_window::auth_window_open,
+            auth_window::auth_window_close,
             commands::install_kind::detect_managed_install,
             commands::install_kind::detect_read_only_location,
             commands::voice::subscribe_voice_events,

@@ -8,6 +8,7 @@ import {
   displayTime,
   forwardedAuthorName,
   notOnPollis,
+  isMovedIn,
   originLabels,
   originViaKey,
   originFromWire,
@@ -189,4 +190,7 @@ test("a moved group's origin carries its claimant and whether the author is on P
   assert.equal(notOnPollis(originFromWire({ ...base, on_pollis: true }), null), false);
   assert.equal(originFromWire({ ...base, claimed_user_id: "u_ann", on_pollis: true })?.claimed_user_id, "u_ann");
   assert.equal(notOnPollis(null, null), false);
+  assert.equal(isMovedIn({ sender_id: "discord-import", origin: plain }), true);
+  assert.equal(isMovedIn({ sender_id: "u_bot", origin: plain }), false);
+  assert.equal(isMovedIn({ sender_id: "discord-import", origin: null }), false);
 });

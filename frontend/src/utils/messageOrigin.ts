@@ -3,6 +3,17 @@
 // design's "unclaimed" author), never as a Pollis member. Pure. mobile/lib/messageOrigin.ts is a byte copy
 // (mobile/tests/message-origin.test.ts fails on drift).
 
+/**
+ * The `sender_id` of a message a moved group brought in from Discord (#1180): posted by no Pollis
+ * account, so rows draw the origin's author (or the member who claimed them) instead.
+ */
+export const IMPORT_SENDER_ID = "discord-import";
+
+/** Whether a message was brought in by a group's move rather than posted or forwarded in Pollis. */
+export function isMovedIn(m: { sender_id: string; origin?: MessageOrigin | null }): boolean {
+  return !!m.origin && m.sender_id === IMPORT_SENDER_ID;
+}
+
 /** The platforms an origin may name. */
 type OriginSource = "discord" | "slack" | "telegram" | "matrix";
 
