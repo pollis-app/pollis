@@ -1,4 +1,4 @@
-import { ScrollView, View } from "react-native";
+import { ScrollView } from "react-native";
 import { useTranslation } from "react-i18next";
 import { SheetOverlay } from "../chat/SheetOverlay";
 import { Group, SectionTitle } from "../ui";
@@ -35,8 +35,7 @@ export function ChannelTargetSheet({
       testID="sheet-move-target"
     >
       {/* A server with many channels here scrolls inside the sheet. */}
-      <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: space.md }}>
-      <View accessibilityRole="radiogroup" style={{ gap: space.md }}>
+      <ScrollView accessibilityRole="radiogroup" style={{ flexShrink: 1 }} contentContainerStyle={{ gap: space.md }}>
         <Group surface="high">
           <RadioRow
             testID="radio-move-target-create"
@@ -71,7 +70,6 @@ export function ChannelTargetSheet({
             onPress={() => pick({ action: "skip" })}
           />
         </Group>
-      </View>
       </ScrollView>
     </SheetOverlay>
   );
