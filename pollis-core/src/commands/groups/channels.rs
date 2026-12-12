@@ -49,12 +49,14 @@ pub async fn create_channel(
         creator_id: Some(_creator_id),
         category_id: category_id.clone(),
     };
-    crate::commands::mls::ds_post_ok(state, &body).await?;
+    // The DS picks the slug (#2523): only it sees the group's other channels.
+    let pollis_api::groups::CreatedChannel::Ok { slug } =
+        crate::commands::mls::ds_post_json(state, &body).await?;
 
     // Tell other members a channel appeared (#874).
     notify_group(state, &group_id, "create_channel").await;
 
-    Ok(Channel { id, group_id, name, description, channel_type, category_id })
+    Ok(Channel { id, group_id, name, description, channel_type, slug, category_id })
 }
 
 /// Tell the group's other members (and this account's other devices) that its
@@ -196,6 +198,7 @@ pub async fn update_channel(
         name,
         description,
         channel_type,
+        slug,
     } = crate::commands::mls::ds_post_json(state, &body).await?;
     let group_id = if group_id.is_empty() {
         updated_group_id.clone()
@@ -217,6 +220,7 @@ pub async fn update_channel(
         name,
         description,
         channel_type,
+        slug,
         // The update response does not carry it; callers re-read the list.
         category_id: None,
     })

@@ -277,6 +277,7 @@ mod tests {
             name: name.into(),
             description: None,
             channel_type: kind.into(),
+            slug: None,
             category_id: None,
         }
     }

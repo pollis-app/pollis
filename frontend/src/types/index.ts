@@ -70,7 +70,8 @@ export * from './discordBridge';
 export interface Channel {
   id: string; // ULID
   group_id: string;
-  slug?: string;
+  /** Unique within the group, derived from the name by the server (#2523); null from a server that predates slugs. */
+  slug?: string | null;
   name: string;
   description?: string;
   channel_type: 'text' | 'voice';

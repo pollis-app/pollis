@@ -457,7 +457,7 @@ export async function updateUserProfile(
 import { deriveSlug } from '../utils/urlRouting';
 
 type RawGroup = { id: string; name: string; description?: string; owner_id: string; created_at: string };
-type RawChannel = { id: string; group_id: string; name: string; description?: string; channel_type?: string; category_id?: string | null };
+type RawChannel = { id: string; group_id: string; name: string; description?: string; channel_type?: string; slug?: string | null; category_id?: string | null };
 
 function toGroup(g: RawGroup): Group {
   const ts = new Date(g.created_at).getTime();
@@ -476,7 +476,7 @@ function toChannel(c: RawChannel): Channel {
   return {
     id: c.id,
     group_id: c.group_id,
-    slug: '',
+    slug: c.slug ?? '',
     name: c.name,
     description: c.description || '',
     channel_type: (c.channel_type === 'voice' ? 'voice' : 'text'),

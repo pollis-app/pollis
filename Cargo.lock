@@ -2200,6 +2200,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "deunicode"
+version = "1.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "abd57806937c9cc163efc8ea3910e00a62e2aeb0b8119f1793a978088f8f6b04"
+
+[[package]]
 name = "device-info"
 version = "0.1.1"
 dependencies = [
@@ -6915,6 +6921,7 @@ name = "pollis-api"
 version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
+ "deunicode",
  "serde",
  "serde_json",
  "sha2 0.10.9",

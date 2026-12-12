@@ -39,6 +39,10 @@ use crate::writes::{
 };
 use crate::AppState;
 
+/// The opt-in default channels a new group can start with.
+const DEFAULT_TEXT_CHANNEL_NAME: &str = "General";
+const DEFAULT_VOICE_CHANNEL_NAME: &str = "Voice Chat";
+
 // Request bodies live in `pollis-api`, shared with pollis-core.
 pub use pollis_api::groups::*;
 
@@ -248,19 +252,19 @@ pub async fn apply_create_group(
         libsql::params![body.id.clone(), owner.clone()],
     )
     .await?;
-    if let Some(text_id) = &body.default_text_channel_id {
+    for (channel_id, name, kind) in [
+        (&body.default_text_channel_id, DEFAULT_TEXT_CHANNEL_NAME, "text"),
+        (&body.default_voice_channel_id, DEFAULT_VOICE_CHANNEL_NAME, "voice"),
+    ] {
+        let Some(channel_id) = channel_id else {
+            continue;
+        };
+        // #2523: assigned in the transaction, so the second default sees the first.
+        let slug = crate::channel_slug::assign_slug(&tx, &body.id, name, None).await?;
         tx.execute(
-            "INSERT INTO channels (id, group_id, name, description, channel_type) \
-             VALUES (?1, ?2, 'General', NULL, 'text')",
-            libsql::params![text_id.clone(), body.id.clone()],
-        )
-        .await?;
-    }
-    if let Some(voice_id) = &body.default_voice_channel_id {
-        tx.execute(
-            "INSERT INTO channels (id, group_id, name, description, channel_type) \
-             VALUES (?1, ?2, 'Voice Chat', NULL, 'voice')",
-            libsql::params![voice_id.clone(), body.id.clone()],
+            "INSERT INTO channels (id, group_id, name, description, channel_type, slug) \
+             VALUES (?1, ?2, ?3, NULL, ?4, ?5)",
+            libsql::params![channel_id.clone(), body.id.clone(), name, kind, slug],
         )
         .await?;
     }
@@ -476,7 +480,24 @@ pub async fn create_channel(
         Err(resp) => return Ok(resp),
     };
     let conn = state.db.conn().await?;
-    outcome_response::<CreateChannelBody>(apply_create_channel(&conn, authed.as_deref(), &parsed).await?)
+    match apply_create_channel(&conn, authed.as_deref(), &parsed).await? {
+        // #2523: answer with the slug the DS chose, which the client cannot predict.
+        WriteOutcome::Ok => {
+            let slug = match channel_row(&conn, &parsed.id).await? {
+                Some(UpdatedChannel::Ok { slug, .. }) => slug,
+                None => None,
+            };
+            Ok(crate::writes::ok_response::<CreateChannelBody>(
+                pollis_api::groups::CreatedChannel::Ok { slug },
+            ))
+        }
+        WriteOutcome::Forbidden => Ok(AuthRejection::Forbidden.into_response()),
+        WriteOutcome::EpochBehind {
+            head_generation,
+            head_epoch,
+        } => Ok(crate::writes::epoch_behind_response(head_generation, head_epoch)),
+        WriteOutcome::Invalid(msg) => Ok(crate::writes::bad_request(msg)),
+    }
 }
 
 /// INSERT a channel. Authz: the actor is a current member of the owning group.
@@ -516,9 +537,10 @@ pub async fn apply_create_channel(
     // The block it joins, read before the insert: it goes at the bottom (#2031).
     let mut block = crate::channel_order::block_channels(&tx, &body.group_id, category).await?;
     claim_conversation_id(&tx, &body.id, ConversationKind::Channel).await?;
+    let slug = crate::channel_slug::assign_slug(&tx, &body.group_id, &body.name, None).await?;
     tx.execute(
-        "INSERT INTO channels (id, group_id, name, description, channel_type, category_id) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO channels (id, group_id, name, description, channel_type, category_id, slug) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         libsql::params![
             body.id.clone(),
             body.group_id.clone(),
@@ -526,6 +548,7 @@ pub async fn apply_create_channel(
             body.description.clone(),
             body.channel_type.clone(),
             body.category_id.clone(),
+            slug,
         ],
     )
     .await?;
@@ -569,7 +592,7 @@ async fn channel_row(
 ) -> anyhow::Result<Option<UpdatedChannel>> {
     let mut rows = conn
         .query(
-            "SELECT id, group_id, name, description, channel_type FROM channels WHERE id = ?1",
+            "SELECT id, group_id, name, description, channel_type, slug FROM channels WHERE id = ?1",
             libsql::params![channel_id.to_string()],
         )
         .await?;
@@ -582,6 +605,7 @@ async fn channel_row(
             channel_type: row
                 .get::<Option<String>>(4)?
                 .unwrap_or_else(|| "text".to_string()),
+            slug: row.get(5)?,
         })),
         None => Ok(None),
     }
@@ -604,20 +628,25 @@ pub async fn apply_update_channel(
     if authed.is_some() && !is_admin(conn, &group_id, &requester).await? {
         return Ok(WriteOutcome::Forbidden);
     }
+    let tx = crate::db::write_tx(conn).await?;
     if let Some(n) = &body.name {
-        conn.execute(
-            "UPDATE channels SET name = ?1 WHERE id = ?2",
-            libsql::params![n.clone(), body.channel_id.clone()],
+        // #2523: the slug follows the name, still unique in the group.
+        let slug =
+            crate::channel_slug::assign_slug(&tx, &group_id, n, Some(&body.channel_id)).await?;
+        tx.execute(
+            "UPDATE channels SET name = ?1, slug = ?2 WHERE id = ?3",
+            libsql::params![n.clone(), slug, body.channel_id.clone()],
         )
         .await?;
     }
     if let Some(d) = &body.description {
-        conn.execute(
+        tx.execute(
             "UPDATE channels SET description = ?1 WHERE id = ?2",
             libsql::params![d.clone(), body.channel_id.clone()],
         )
         .await?;
     }
+    tx.commit().await?;
     Ok(WriteOutcome::Ok)
 }
 

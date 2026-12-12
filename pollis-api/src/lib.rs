@@ -40,6 +40,7 @@ pub mod account_reads;
 pub mod bootstrap;
 pub mod bots;
 pub mod bot_apps;
+pub mod channel_slug;
 pub mod broker;
 pub mod client_policy;
 pub mod commit;
@@ -201,7 +202,7 @@ endpoints! {
     Client   groups::UpdateGroupBody            => "/v1/groups/update",                  groups::UpdatedGroup;
     Client   groups::DeleteGroupBody            => "/v1/groups/delete",                  StatusOk;
     Client   groups::LeaveGroupBody             => "/v1/groups/leave",                   StatusOk;
-    Client   groups::CreateChannelBody          => "/v1/channels/create",                StatusOk;
+    Client   groups::CreateChannelBody          => "/v1/channels/create",                groups::CreatedChannel;
     Client   groups::UpdateChannelBody          => "/v1/channels/update",                groups::UpdatedChannel;
     Client   groups::DeleteChannelBody          => "/v1/channels/delete",                StatusOk;
     Client   groups::MoveChannelBody            => "/v1/channels/move",                  StatusOk;
