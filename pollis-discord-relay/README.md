@@ -1,59 +1,73 @@
 # pollis-discord-relay
 
-A Cloudflare Worker with Durable Objects. It passes Discord messages, edits and deletes to the
-Discord bridge App (#1180). It holds the official Pollis Discord application's bot token and
-OAuth client secret. It never sees Pollis content and holds no Pollis key. It has no Turso, R2 or
-KV binding.
+A Cloudflare Worker with Durable Objects. It moves a Discord server's history into a Pollis group
+(#1180, `docs/discord-move.md`). Pollis runs it; it **writes** into the group through the Delivery
+Service, sealing every message to the group's ingest public key (`worker/seal.ts`), and can read
+nothing it wrote. It holds the official Pollis Discord application's bot token, OAuth client
+secret, claim key and move ticket key; never a Pollis key. It has no Turso, R2 or KV binding.
 
 ## What it holds
 
 | Durable Object | One per | Holds |
 |---|---|---|
-| `Installation` | App installation | SHA-256 of the installation secret; its links (Discord server id and name, PKCE challenge, status, selected channels with their Pollis channel ids, backfill choice); edits/deletes not yet acknowledged |
-| `Guild` | Discord server | which installation and link the server is bound to, and the selected channel ids |
-| `DiscordApi` | singleton | Discord rate-limit buckets (in memory); the global creation quota for installations |
+| `Move` | Pollis group | the group ↔ server binding, the channel map and one cursor per channel, the newest ingest public key and its id, job state and counters, the writer secret, the invite URL |
+| `Guild` | Discord server | which group's move the server is bound to, and the mapped channel ids |
+| `DiscordApi` | singleton | Discord rate-limit buckets (in memory); the global quota for claim sign-ins |
 | `Gateway` | singleton (shard 0) | one Gateway connection; its session id, resume URL and sequence number |
 
-Retention, by alarm: a pending link 15 minutes; linked but not configured 24 hours; an
-installation with no pull for 30 days is unlinked everywhere (the bot leaves) and deleted;
-buffered events 7 days or 1,000 per installation, oldest first.
+Retention, by alarm (`worker/move.ts`): a move waiting for Discord's Add to server 15 minutes; a
+bound server with no channels chosen 7 days (then the bot leaves); a finished move 7 days after
+Finish; Undo deletes everything at once.
 
-Never stored: message content (apart from buffered edits, which name the files a message still
-has, without links), attachments or their URLs, member lists, user OAuth tokens, client IPs,
-request headers, anything about a claim (#2465) beyond one global per-minute counter. A pull
-passes each attachment's signed `cdn.discordapp.com` link through for the App to download the
-file while it is valid (#2462); links on any other host are dropped. Nothing logs; Workers Logs and Logpush are
-off in both configs.
+Never stored: message content, attachments or their URLs, member lists, user OAuth tokens, client
+IPs, request headers, anything about a claim beyond one global per-minute counter. Nothing logs;
+Workers Logs and Logpush are off in both configs.
+
+## How a move runs
+
+1. An admin's app gets a ticket from the DS (`POST /v1/ingest/ticket`, admins only) and calls
+   `POST /v1/moves/begin`. The relay checks the ticket (HMAC under `MOVE_TICKET_KEY`, which the DS
+   shares), registers a fresh writer secret with the DS and answers Discord's Add to server URL.
+2. `/oauth/callback` (state `move.<group>.<nonce>`): the bot is in the server; the authorizing user
+   must own it or hold Administrator or Manage Server. The server is bound to the group in the
+   `Guild` object and on the DS (one server per group, both ways). The browser goes back to
+   `pollis://discord-move?group=<id>&result=ok` (or `&error=…`).
+3. `preview` gives the app the server's structure; `configure` takes the channel map and the
+   group's Discord invite, which the bot posts and pins.
+4. The alarm backfills each channel oldest first, as fast as Discord's rate limits allow (the
+   `DiscordApi` object), sealing each message and posting it through the DS. Each file is
+   downloaded from Discord's CDN, sealed as a shared object (#2109, `worker/files.ts`) and
+   uploaded only when the DS has none. Record ids are derived from the Discord ids
+   (`worker/ids.ts`), so a message seen twice is stored once and an edit names its target.
+5. Live: the Gateway's new messages, edits and deletes are forwarded the same way.
+6. `remind` posts the invite again (at most hourly); `finish` locks the channels (optional: denies
+   Send Messages to `@everyone`, posts a pointer), records the finish on the DS (the writer is
+   revoked) and leaves; `undo` leaves and forgets.
 
 ## Endpoints
 
-App (`Authorization: Bearer <installation secret>`; the installation id is derived from the
-secret, so the header alone routes the request):
+App (`{ group_id, ticket, … }`, all `POST`): `/v1/moves/begin`, `/v1/moves/preview`,
+`/v1/moves/configure`, `/v1/moves/remind`, `/v1/moves/undo`, `/v1/moves/finish`. Shapes:
+`docs/discord-move.md` → "Relay API".
 
-- `POST /v1/installations` (no auth) → `{ installation_id, secret }`. Global limit 60 a minute.
-- `POST /v1/links` `{ challenge }` → `{ link_id, authorize_url, expires_at }`.
-- `POST /v1/pull` `{ cursors, max, ack_events }` → `{ links, channels, messages, events, more, retry_after_ms }`.
-- `POST /v1/unlink` `{ link_id }` → `{}`.
+Discord: `GET /oauth/callback` (the application's one redirect URL, shared by moves and claims).
 
-Admin device (auth = the PKCE verifier):
+Claims (#2465, `worker/claim.ts`; no auth, nothing stored):
 
-- `POST /v1/links/{link_id}/preview` `{ installation_id, verifier }`
-- `POST /v1/links/{link_id}/config` `{ installation_id, verifier, channels, backfill }`
-- `POST /v1/links/{link_id}/unlink` `{ installation_id, verifier }`
-
-Discord: `GET /oauth/callback` (the application's redirect URL).
-
-Claiming forwarded messages (#2465, `worker/claim.ts`; no auth, nothing stored):
-
-- `GET /claim/start?n=<nonce>&ret=<app|port>` → 302 to Discord's sign-in, `scope=identify` only,
-  with `state=claim.<n>.<ret>` and the same redirect URL as linking.
+- `GET /claim/start?n=<nonce>&ret=<app|port>[&g=<server id>]` → 302 to Discord's sign-in,
+  `scope=identify` only, with `state=claim.<n>.<ret>[.<g>]`.
 - `/oauth/callback` with a `claim.` state reads `/users/@me` with the user token, drops it, and
   302s to `pollis://discord-claim?attestation=…` (`ret=app`) or
-  `http://127.0.0.1:<port>/discord-claim?attestation=…`; `?error=access_denied|failed|rate_limited`
-  instead on failure. The attestation is `<payload b64url>.<Ed25519 signature b64url>` over
-  `"pollis-discord-claim-attestation-v1\0" ‖ {"v":1,"kid","discord_user_id","n","iat"}`. The
-  apps hold the public keys (`pollis-core/src/commands/discord_claim.rs`, `CLAIM_KEYS`). Limit:
-  120 claim sign-ins a minute over everyone (`DiscordApi` object), nothing per client.
+  `http://127.0.0.1:<port>/discord-claim?attestation=…`. The attestation is
+  `<payload b64url>.<Ed25519 signature b64url>` over
+  `"pollis-discord-claim-attestation-v1\0" ‖ {"v":1,"kid","discord_user_id","n","iat"[,"guild"]}`.
+  With `g` (a server moving into Pollis), `guild: {id, manage}` says the person is a member and
+  whether they own it or hold Administrator or Manage Server: the proof that admits them to the
+  moved group (as an admin when `manage`). The apps and the DS hold the public keys
+  (`pollis-api/src/discord_claim.rs`, `CLAIM_KEYS`).
+
+The dev relay's stand-ins for Discord (`TEST_SIGNIN`, dev only, `worker/testsignin.ts`):
+`/test-signin/add`, `/test-signin/add/confirm`, `/test-signin/claim`.
 
 Errors are `{ "error": "<code>", "message": "<plain English>" }`; a `rate_limited` error also
 carries `retry_after_ms`.
@@ -65,14 +79,23 @@ carries `retry_after_ms`.
 | `DISCORD_BOT_TOKEN` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_BOT_TOKEN` |
 | `DISCORD_CLIENT_SECRET` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_CLIENT_SECRET` |
 | `DISCORD_CLAIM_KEY` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_CLAIM_KEY`: Ed25519, PKCS#8 DER in base64 |
-| `DISCORD_CLAIM_KID` | var | `dev-1` / `prod-1`, as the apps' `CLAIM_KEYS` name it |
-| `DISCORD_CLIENT_ID` | var | the application's id (placeholder `__DISCORD_CLIENT_ID__` until it exists) |
+| `MOVE_TICKET_KEY` | secret (Secrets Store) | `DISCORD_RELAY_{DEV,PROD}_MOVE_KEY`: base64 of 32 bytes, the DS's `POLLIS_DS_DISCORD_MOVE_KEY` |
+| `DISCORD_CLAIM_KID` | var | `dev-1` / `prod-1`, as `CLAIM_KEYS` names it |
+| `DISCORD_CLIENT_ID` | var | the application's id |
 | `PUBLIC_ORIGIN` | var | `https://discord-relay-dev.pollis.com` / `https://discord-relay.pollis.com` |
 | `DISCORD_API` | var | `https://discord.com/api/v10` |
+| `DS_URL` | var | `https://api-dev.pollis.com` / `https://api.pollis.com` |
+| `TEST_SIGNIN` | var | `1` on dev only |
 
-Discord application settings: bot permissions View Channels + Read Message History (66560);
-Message Content intent on; Server Members intent off; Public Bot on; Requires OAuth2 Code Grant
-on; one redirect URL per environment (`<PUBLIC_ORIGIN>/oauth/callback`).
+## Discord application settings
+
+- **Bot permissions** `2251800082213904`: View Channels, Send Messages (the invite, reminders, the
+  pointer when a channel locks), Manage Messages and Pin Messages (pinning the invite), Embed
+  Links, Read Message History (the copy), Manage Channels and Manage Roles (the lock's permission
+  overwrite).
+- **Privileged Gateway Intents:** Message Content on; Server Members off; Presence off.
+- **Installation / Bot:** Public Bot on; Requires OAuth2 Code Grant on.
+- **OAuth2 redirect:** `<PUBLIC_ORIGIN>/oauth/callback`, one per environment.
 
 ## Local development and tests
 
@@ -80,18 +103,17 @@ on; one redirect URL per environment (`<PUBLIC_ORIGIN>/oauth/callback`).
 pnpm install --filter pollis-discord-relay   # from the repo root
 cd pollis-discord-relay
 pnpm typecheck
-pnpm test        # node --test; Discord is mocked (worker-tests/harness.ts), no network
+pnpm test        # node --test; Discord and the DS are mocked (worker-tests/harness.ts), no network
 pnpm dev         # wrangler dev --local; Discord calls need real secrets in .dev.vars
 ```
 
-`smoke.test.ts` boots the Worker in workerd through wrangler's local mode and skips itself if
-that cannot start.
+`smoke.test.ts` boots the Worker in workerd through wrangler's local mode and skips itself if that
+cannot start. `e2e-server.ts` serves the relay over a mocked Discord for the flows suite
+(`src-tauri/tests/flows/discord_move.rs`), against the in-process DS.
 
-## Deploy (not done yet)
+## Deploy
 
-Nothing is deployed and no Cloudflare resource exists for this Worker yet. See
-`docs/deployments.md` → "Discord relay" for the steps. In short: create the Discord application,
-put the two secrets in Doppler and the Secrets Store, fill in `DISCORD_CLIENT_ID`, then
-`pnpm deploy:dev` (and later `pnpm deploy:prod`), and check `POST /v1/installations` answers 201.
+`docs/deployments.md` → "Discord relay". The DS deploys first: the relay registers its writer there.
 
-`GET /v1/health` answers 200 once the Discord application id is configured (503 `not_configured` before). The Pollis apps show "Bring in a Discord server" only while it answers 200.
+`GET /v1/health` answers 200 once the Discord application id is configured (503 `not_configured`
+before). The Pollis apps list Discord in Bring in history only while it answers 200.

@@ -314,7 +314,9 @@ async fn an_existing_group_merges_by_slug_claims_join_and_promote_and_a_removal_
     drain(&relay, &group);
     let news_rows = alice.fetch_channel_messages(&news).await;
     assert_eq!(imported(&news_rows).len(), 3);
-    assert_eq!(alice.list_group_channels(&group).await.len(), 3, "#general, #announcements and the new #quiet");
+    let names: Vec<String> = alice.list_group_channels(&group).await.iter().map(|c| c["name"].as_str().unwrap_or("").to_lowercase()).collect();
+    assert_eq!(names.iter().filter(|n| *n == "announcements").count(), 1, "merged, not created again: {names:?}");
+    assert!(names.iter().any(|n| n == "quiet"), "created: {names:?}");
     capture_posts(&relay);
     let token = invite_token(&alice, &group).await;
 
@@ -353,6 +355,8 @@ async fn an_existing_group_merges_by_slug_claims_join_and_promote_and_a_removal_
     assert!(claim.joined && !claim.admin);
     // Carol reads the history from before she joined: the ingest key reached her.
     let quiet = alice.list_group_channels(&group).await.into_iter().find(|c| c["name"] == "quiet").unwrap()["id"].as_str().unwrap().to_string();
+    // A member's device that processes her join re-wraps the ring at the new epoch.
+    alice.process_commits_for(&general).await;
     carol.poll().await;
     let carol_news = carol.fetch_channel_messages(&news).await;
     assert_eq!(imported(&carol_news).len(), 3, "a later joiner reads the imported history");
@@ -378,6 +382,8 @@ async fn an_existing_group_merges_by_slug_claims_join_and_promote_and_a_removal_
     let by_owner = imported(&rows).into_iter().find(|m| m["origin"]["author_id"] == ids.owner.as_str()).unwrap();
     assert_eq!(by_owner["origin"]["claimed_user_id"], bob.user_id());
     assert_eq!(by_owner["origin"]["on_pollis"], true);
+    // Carol's device reads the assignment record like any other.
+    carol.fetch_channel_messages(&general).await;
     let status = discord_move::discord_move_status(&carol.state, group.clone()).await.expect("any member reads the status");
     assert_eq!(status.people.moved, 1, "{:?}", status.people);
 
@@ -427,4 +433,52 @@ async fn undo_removes_every_imported_message_from_every_device_and_frees_the_ser
     assert!(imported(&bob.fetch_channel_messages(&general).await).is_empty(), "every device follows the reset");
     // The server is free again: the same group can move it again.
     link(&alice, &relay, &group, &ids).await;
+}
+
+/// The device test peer's seam (`discord_move_peer`): a moved group seeded without the relay,
+/// joined through its Discord invite with a claim for the seeded test server.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn the_test_peers_seeded_move_is_joined_and_read_like_a_real_one() {
+    use pollis_core::commands::discord_move::dev_seed::{seed_live_move, Imported};
+    wipe().await;
+    let mut alice = TestClient::new().await;
+    alice.sign_up("seed-alice@test.local").await;
+    let group = alice.create_group("Seeded").await;
+    let general = alice.general_channel_id(&group).await;
+    let guild = "10000000000000070";
+    let now = chrono::Utc::now().timestamp_millis();
+    let messages: Vec<Imported> = ["Alice", "Bob", "Carol"]
+        .iter()
+        .enumerate()
+        .map(|(i, name)| Imported {
+            discord_message_id: (1_000_000 + i).to_string(),
+            author_id: format!("1000000000000020{}", i + 1),
+            author_name: name.to_string(),
+            text: format!("{name} says hi"),
+            sent_at_ms: now - 3_600_000 + i as i64,
+        })
+        .collect();
+    let token = seed_live_move(&alice.state, &group, guild, "Test Server", &general, "10000000000000072", &messages)
+        .await
+        .expect("seed");
+    let status = discord_move::discord_move_status(&alice.state, group.clone()).await.unwrap();
+    assert_eq!(status.state, "live");
+    assert_eq!(status.server_name.as_deref(), Some("Test Server"));
+
+    let mut bob = TestClient::new().await;
+    bob.sign_up("seed-bob@test.local").await;
+    let start = discord_claim::discord_claim_begin(&bob.state, group.clone(), None, Some(token), DiscordClaimReturn::App)
+        .await
+        .unwrap();
+    assert!(start.url.contains(&format!("&g={guild}")), "{}", start.url);
+    let n = query(&start.url).get("n").cloned().unwrap();
+    let att = discord_claim::test_key::attest_with("10000000000000202", &n, chrono::Utc::now().timestamp_millis(), Some((guild, true)));
+    let claim = discord_claim::discord_claim_complete(&bob.state, Some(att), None).await.expect("bob joins");
+    assert!(claim.joined && claim.admin);
+    bob.poll().await;
+    alice.process_commits_for(&general).await;
+    let rows = bob.fetch_channel_messages(&general).await;
+    let texts: Vec<&str> = imported(&rows).iter().filter_map(|m| m["content"].as_str()).collect();
+    assert!(texts.contains(&"Bob says hi") && texts.contains(&"Alice says hi"), "{texts:?}");
 }
