@@ -1,0 +1,122 @@
+appId: ${MAESTRO_APP_ID}
+env:
+  # The dev relay's stand-in button (TEST_SIGNIN only), as named in docs/discord-move.md.
+  TEST_ADD_TO_SERVER: ${typeof TEST_ADD_TO_SERVER === 'undefined' ? 'Add the test server' : TEST_ADD_TO_SERVER}
+---
+# The admin's whole Discord move (#1180) on one device, from the move's start page, against the
+# dev relay's stand-in for Discord's "Add to server" screen, which binds a seeded test server and
+# returns result=ok. Review (a channel's target sheet, a switch), Start copying, the progress card,
+# Remind, Remove everything (back to the start), then a second move finished with the lock on.
+
+- runFlow:
+    file: discord-move-begin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "move-review"
+    timeout: 60000
+- takeScreenshot: discord-move-30-review
+
+# A channel's target sheet: a vertical radio list; pick "Not brought in", then turn it back on.
+- tapOn:
+    id: "row-move-channel-.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "sheet-move-target"
+    timeout: 5000
+- takeScreenshot: discord-move-31-target-sheet
+- tapOn:
+    id: "radio-move-target-skip"
+- extendedWaitUntil:
+    notVisible:
+      id: "sheet-move-target"
+    timeout: 5000
+- tapOn:
+    id: "toggle-move-channel-.*"
+    index: 0
+
+# Start copying: the progress card follows the status.
+- scrollUntilVisible:
+    element:
+      id: "btn-move-start"
+    direction: DOWN
+- tapOn:
+    id: "btn-move-start"
+- extendedWaitUntil:
+    visible:
+      id: "move-progress"
+    timeout: 60000
+- assertVisible:
+    id: "stat-move-channels"
+- takeScreenshot: discord-move-32-progress
+
+# Remind on Discord.
+- scrollUntilVisible:
+    element:
+      id: "btn-move-remind"
+    direction: DOWN
+- tapOn:
+    id: "btn-move-remind"
+- extendedWaitUntil:
+    visible: ".*(Reminder posted on Discord|Couldn't post the reminder).*"
+    timeout: 30000
+- takeScreenshot: discord-move-33-reminded
+
+# Remove everything: asks first, then the move is back at its start.
+- scrollUntilVisible:
+    element:
+      id: "btn-move-undo"
+    direction: DOWN
+- tapOn:
+    id: "btn-move-undo"
+- extendedWaitUntil:
+    visible:
+      id: "sheet-move-undo"
+    timeout: 5000
+- takeScreenshot: discord-move-34-undo-sheet
+- tapOn:
+    id: "btn-move-undo-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "move-start"
+    timeout: 60000
+
+# Again, to the end: Finish move with the lock switch left on.
+- runFlow:
+    file: discord-move-begin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "move-review"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "btn-move-start"
+    direction: DOWN
+- tapOn:
+    id: "btn-move-start"
+- extendedWaitUntil:
+    visible:
+      id: "move-progress"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "btn-move-finish"
+    direction: DOWN
+- tapOn:
+    id: "btn-move-finish"
+- extendedWaitUntil:
+    visible:
+      id: "sheet-move-finish"
+    timeout: 5000
+- assertVisible:
+    id: "toggle-move-lock"
+    checked: true
+- takeScreenshot: discord-move-35-finish-sheet
+- tapOn:
+    id: "btn-move-finish-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "move-finished"
+    timeout: 60000
+- assertVisible: ".*The Discord channels are locked.*"
+- takeScreenshot: discord-move-36-finished

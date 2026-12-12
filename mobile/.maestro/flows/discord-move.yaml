@@ -7,10 +7,12 @@ tags:
 # history page; Slack, Telegram and Matrix say what they need; Discord's page begins the move and
 # opens Discord's "Add to server" screen in the system sign-in sheet, which is closed here; the
 # relay's return link is stubbed as a cancelled authorisation (pollis://discord-move?error=…), and
-# Cancel puts the move back to its start. Discord's own screen cannot be driven on a device; the
-# review, progress card, claim, assign and labels run against a seeded move in
-# scripts/maestro-discord-move.sh (two-client/discord-move/). The Discord row shows only while the
-# relay answers its health check (`move_sources`); without it the list says so.
+# Cancel puts the move back to its start. Then the whole admin path runs for real against the dev
+# relay's stand-in for Discord's "Add to server" page (TEST_SIGNIN only; subflows/
+# discord-move-admin.yaml): review, Start copying, the progress card, Remind, Remove everything,
+# and Finish move with the lock on. Claim, assign and labels need a second account and run in
+# scripts/maestro-discord-move.sh (two-client/discord-move/). The Discord row shows only while
+# the relay answers its health check (`move_sources`); without it the list says so.
 
 - runFlow: ../subflows/home.yaml
 - tapOn:
@@ -130,6 +132,9 @@ tags:
             id: "move-start"
           timeout: 20000
       - takeScreenshot: discord-move-08-cancelled
+      # The whole admin path, through the dev relay's stand-in for "Add to server".
+      - runFlow:
+          file: ../subflows/discord-move-admin.yaml
       - tapOn:
           id: "btn-back"
       - extendedWaitUntil:
@@ -137,7 +142,8 @@ tags:
             id: "screen-group-history"
           timeout: 5000
 
-# Account → Connected accounts: no group of this account has moved yet.
+# Account → Connected accounts: the moved group, with Connect Discord (the admin has not claimed),
+# or nothing when the relay was not live and no move ran.
 - tapOn:
     id: "btn-back"
 - extendedWaitUntil:
@@ -154,7 +160,7 @@ tags:
     id: "row-self-connected-accounts"
 - extendedWaitUntil:
     visible:
-      id: "text-connected-empty"
+      id: "(text-connected-empty|btn-connected-connect-.*)"
     timeout: 20000
 - takeScreenshot: discord-move-09-connected-accounts
 - tapOn:
