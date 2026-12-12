@@ -101,7 +101,7 @@ export const JoinByInvite: React.FC<JoinByInviteProps> = ({
           token={complete}
           groupId={discord.group_id}
           groupName={groupName ?? ""}
-          serverName={discord.server_name}
+          serverName={discord.server_name ?? ""}
           onJoined={(groupId) => finish({ to: "/groups/$groupId", params: { groupId } })}
         />
       ) : (

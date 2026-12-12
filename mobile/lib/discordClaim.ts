@@ -7,6 +7,8 @@ export interface ClaimableOrigin {
   source: string;
   author_id: string;
   author_is_bot?: boolean;
+  /** The member the core attributes the author to (a claim or an admin's assignment, #1180). */
+  claimed_user_id?: string | null;
 }
 
 /** The claim fields the rules read; both clients' claim types have them. */
@@ -39,19 +41,33 @@ export function acceptedClaim<C extends ClaimLike>(
 }
 
 /**
- * The member a forwarded message is shown as: the one holding the accepted claim of its Discord
- * author, if they are in the member list. Null keeps the Discord author (unclaimed).
+ * Who holds a forwarded message's author: the member the core attributed it to (a moved group's
+ * claim or an admin's assignment, #1180), else the accepted claim's member. Null: unclaimed.
+ */
+export function claimantId(
+  origin: ClaimableOrigin | null | undefined,
+  claims: readonly ClaimLike[] | null | undefined,
+): string | null {
+  if (!claimable(origin)) {
+    return null;
+  }
+  return origin.claimed_user_id ?? acceptedClaim(origin, claims)?.userId ?? null;
+}
+
+/**
+ * The member a forwarded message is shown as: its claimant (`claimantId`), if they are in the
+ * member list. Null keeps the Discord author (unclaimed).
  */
 export function claimedMember<M extends MemberLike>(
   origin: ClaimableOrigin | null | undefined,
   claims: readonly ClaimLike[] | null | undefined,
   members: readonly M[] | null | undefined,
 ): M | null {
-  const claim = acceptedClaim(origin, claims);
-  if (!claim || !members) {
+  const id = claimantId(origin, claims);
+  if (!id || !members) {
     return null;
   }
-  return members.find((m) => m.user_id === claim.userId) ?? null;
+  return members.find((m) => m.user_id === id) ?? null;
 }
 
 /**
@@ -66,7 +82,7 @@ export function canClaim(
   if (!claimable(origin) || !selfId) {
     return false;
   }
-  return acceptedClaim(origin, claims)?.userId !== selfId;
+  return claimantId(origin, claims) !== selfId;
 }
 
 /** The claims a viewer may withdraw: their own, or every claim for an admin. */

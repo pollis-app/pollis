@@ -933,10 +933,9 @@ function emptyMoveStatus(): MockDiscordMove['status'] {
   };
 }
 
-/** #1180: the status changed; the core fires `discord-move-status` with it. */
+/** #1180: the status changed; the DS wakes the group's room with `discord_move_status`. */
 function emitMoveStatus(groupId: string): void {
-  const move = discordMoveMock(groupId);
-  (window as any).__tauriEmit?.('discord-move-status', { group_id: groupId, status: { ...move.status } });
+  queueMicrotask(() => (window as any).__emitRealtimeEvent?.({ type: 'discord_move_status', group_id: groupId }));
 }
 
 /** #1180: the move's admin-only actions refuse a member as the core does. */
@@ -3747,7 +3746,7 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       const { token } = args as { token: string };
       const gated = store.discordInvites[token];
       if (gated) {
-        return { group_name: gated.group_name, discord: { group_id: gated.group_id, server_name: gated.server_name } };
+        return { group_name: gated.group_name, discord: { group_id: gated.group_id, server_name: gated.server_name, guild_id: 'gld_1' } };
       }
       const previews = (preload.invitePreviews ?? {}) as Record<string, string>;
       if (!(token in previews)) {
@@ -4252,7 +4251,7 @@ const openChannels: Channel<unknown>[] = [];
 
 /**
  * #1180: the relay reports progress: merge `frame` into the status, optionally bring in `messages`
- * (by channel) and `authors`, and fire `discord-move-status` as the core does.
+ * (by channel) and `authors`, and wake the group's room with `discord_move_status`, as the DS does.
  */
 (window as any).__discordMoveProgress = (
   groupId: string,

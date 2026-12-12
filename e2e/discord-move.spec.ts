@@ -6,7 +6,7 @@
 //   window's return (`pollis://discord-move?…`) moves the page to review by itself.
 // - Review: channels match by slug, private ones start off, every target can be changed, and the
 //   retention warning shows. Start copying sends exactly the chosen mapping.
-// - Progress updates live from `discord-move-status`, with no timer. Remind posts on Discord.
+// - Progress updates live from the realtime `discord_move_status` wake, with no timer. Remind posts on Discord.
 //   "Remove everything from Discord" and Finish move are confirmed in the page; Finish has the
 //   lock-channels switch, on by default.
 // - A cancelled Discord step is reported in the page, and the move can start again.
@@ -167,7 +167,7 @@ for (const skin of SKINS) {
       await expect(page.getByTestId("sidebar-row-channel-c_moved_d_help")).toBeVisible();
       await expect(page.getByTestId("move-count-channels")).toHaveText("0 of 4");
 
-      // Progress arrives as status events; the page re-reads nothing on a timer.
+      // Progress arrives as a realtime wake: one re-read per wake, never a timer.
       const reads = await invokeCount(page, "discord_move_status");
       await progress(page, {
         channels: { done: 2, total: 4 },
@@ -184,7 +184,7 @@ for (const skin of SKINS) {
       await expect(page.getByTestId("move-eta")).toHaveText("About 10 minutes left");
       await expect(page.getByTestId("move-progress-bar")).toHaveAttribute("aria-valuenow", "25");
       await expect(page.getByTestId("move-invite")).toHaveText("The invite is pinned on Discord.");
-      expect(await invokeCount(page, "discord_move_status")).toBe(reads);
+      expect(await invokeCount(page, "discord_move_status")).toBe(reads + 1);
       await page.screenshot({ path: `${SHOTS}/${skin}-5-copying.png`, fullPage: true });
 
       // Remind on Discord.

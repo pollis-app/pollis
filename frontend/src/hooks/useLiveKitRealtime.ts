@@ -15,6 +15,7 @@ import { retryDsIfOffline } from './queries/useDsStatus';
 import { flushOutbox, lastMessageQueryKeys, messageQueryKeys, useDMConversations, markIngested, refreshDMActivity } from './queries/useMessages';
 import { receiptQueryKeys } from './queries/useReceipts';
 import { discordClaimQueryKeys } from './queries/useDiscordClaims';
+import { invalidateMoveStatus } from './queries/useDiscordMove';
 import { invalidateVoiceRoom, voiceQueryKeys } from './queries/useVoiceParticipants';
 import { usePreferences } from './queries/usePreferences';
 import { groupQueryKeys, useMutedChannels, useUserGroupsWithChannels } from './queries/useGroups';
@@ -105,6 +106,11 @@ type RealtimeEvent =
   | {
     // #1182: a host joined one of this admin's bots; DS-only.
     type: 'bots_changed';
+    group_id: string;
+  }
+  | {
+    // #1180: a group's move from Discord changed.
+    type: 'discord_move_status';
     group_id: string;
   }
   | {
@@ -493,6 +499,13 @@ export function useLiveKitRealtime() {
         return;
       }
 
+      // A group's move from Discord changed (#1180): its progress, state or people moved.
+      if (event.type === 'discord_move_status') {
+        if (event.group_id) {
+          invalidateMoveStatus(queryClientRef.current, event.group_id);
+        }
+        return;
+      }
       if (event.type === 'join_requests_changed') {
         // The per-group key also feeds the cross-group aggregate (#874).
         queryClientRef.current.invalidateQueries({

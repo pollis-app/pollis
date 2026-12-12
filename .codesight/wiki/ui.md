@@ -615,7 +615,7 @@ The design and the command contract are `docs/discord-move.md`. Desktop's six su
   `discord_move_complete`, wherever the admin is. Then come review (`MoveReview`) and the
   progress card (`MoveProgress`), with Remind, "Remove everything from Discord" and Finish move.
   Finish carries the lock-channels switch, on by default. Every confirmation is in the page.
-  Progress follows the `discord-move-status` event; there is no timer.
+  Progress follows the realtime `discord_move_status` wake (`useLiveKitRealtime` re-reads the status); there is no timer.
 - **Connected accounts** (`/connected-accounts`, settings): the moved groups, each with Connect
   Discord. The claim flow (`useClaimDiscordMessages`) runs in the same sign-in window and keeps
   its loopback return. Closing the window cancels the wait.
@@ -1497,7 +1497,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **DiscordInviteJoin** — props: token, groupId, groupName, serverName, onJoined — `frontend/src/components/Move/DiscordInviteJoin.tsx`. A moved group's Discord invite (#1180): Connect Discord (`discord_claim_begin` with `inviteToken`) joins and claims at once; "Ask an admin" is the ordinary join request. Replaces the Join button in `JoinByInvite`.
 - **ImportedAuthorsSection** — props: groupId, isAdmin — `frontend/src/components/Move/ImportedAuthorsSection.tsx`. The member list's "From Discord, not claimed" and "assigned by an admin" sections (#1180), from `imported_authors`. An admin's Assign opens an inline panel in the row (a member `RadioList`), never a dialog; Unassign sends `userId: null`.
 - **MoveJoinPrompt** — props: groupId, channelId — `frontend/src/components/Move/MoveJoinPrompt.tsx`. The strip above a moved group's channel (#1180): "Connect Discord to show your old messages as yours". Gone once the member holds a claim or assignment; "Not now" is remembered per account and group (`utils/movePrompt.ts`).
-- **MoveProgress** — props: groupId, status — `frontend/src/components/Move/MoveProgress.tsx`. Bring in history's progress card (#1180), live from `discord-move-status`: channels, messages, files, people, ETA, invite pinned; Remind; Finish move (lock switch, on by default) and "Remove everything from Discord", both confirmed in the page.
+- **MoveProgress** — props: groupId, status — `frontend/src/components/Move/MoveProgress.tsx`. Bring in history's progress card (#1180), live from the realtime `discord_move_status` wake: channels, messages, files, people, ETA, invite pinned; Remind; Finish move (lock switch, on by default) and "Remove everything from Discord", both confirmed in the page.
 - **MoveReview** — props: preview, pollisChannels, isPending, error, onSubmit, cancel — `frontend/src/components/Move/MoveReview.tsx`. The review step (#1180): every Discord channel under its category, a `Switch` to bring it in (private ones start off) and a `Select` for where it goes (new channel or an existing one); the retention warning; Start copying sends `utils/discordMove.ts`'s mapping.
 - **MoveSourceList** — props: sources, status, onOpen — `frontend/src/components/Move/MoveSourceList.tsx`. Bring in history's sources (#1180) as `NavRow`s, from `move_sources`: Discord runs in the page, Slack/Telegram/Matrix open `ImportPage` with `?source=&group=`.
 

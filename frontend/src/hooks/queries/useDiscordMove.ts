@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useIsMutating, useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { appLinkParams, invoke, listen, onAuthWindowReturned, openAuthWindow } from "../../bridge";
+import { appLinkParams, invoke, onAuthWindowReturned, openAuthWindow } from "../../bridge";
 import type {
   ImportedAuthor,
   MoveMappingEntry,
@@ -18,7 +18,6 @@ import { messageQueryKeys } from "./useMessages";
  */
 export const discordMoveQueryKeys = {
   sources: ["discordMove", "sources"] as const,
-  allStatuses: ["discordMove", "status"] as const,
   status: (groupId: string) => ["discordMove", "status", groupId] as const,
   preview: (groupId: string) => ["discordMove", "preview", groupId] as const,
   importedAuthors: (groupId: string | null) => ["discordClaims", "imported", groupId] as const,
@@ -40,66 +39,23 @@ export function isMoved(status: MoveStatus | null | undefined): boolean {
   return !!status && (status.state === "copying" || status.state === "live" || status.state === "finished");
 }
 
-// One `discord-move-status` listener however many components read a status.
-let statusReaders = 0;
-let stopListening: (() => void) | null = null;
-
-function listenForStatus(queryClient: QueryClient): () => void {
-  statusReaders += 1;
-  if (statusReaders === 1) {
-    let cancelled = false;
-    let unlisten: (() => void) | null = null;
-    void listen<{ group_id?: unknown; status?: MoveStatus }>("discord-move-status", (payload) => {
-      const groupId = typeof payload?.group_id === "string" ? payload.group_id : null;
-      if (!groupId) {
-        void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.allStatuses });
-        return;
-      }
-      if (payload.status && typeof payload.status.state === "string") {
-        queryClient.setQueryData(discordMoveQueryKeys.status(groupId), payload.status);
-      } else {
-        void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.status(groupId) });
-      }
-    }).then((u) => {
-      if (cancelled) {
-        u();
-      } else {
-        unlisten = u;
-      }
-    });
-    stopListening = () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }
-  return () => {
-    statusReaders -= 1;
-    if (statusReaders === 0) {
-      stopListening?.();
-      stopListening = null;
-    }
-  };
-}
-
 /**
- * The group's move, readable by any member. Kept current by the core's `discord-move-status`
- * event, never by a timer.
+ * The group's move, readable by any member. Kept current by the realtime stream's
+ * `discord_move_status` event (`useLiveKitRealtime`), never by a timer.
  */
 export function useDiscordMoveStatus(groupId: string | null, enabled = true) {
-  const queryClient = useQueryClient();
-  const on = !!groupId && enabled;
-  useEffect(() => {
-    if (!on) {
-      return;
-    }
-    return listenForStatus(queryClient);
-  }, [queryClient, on]);
   return useQuery({
     queryKey: discordMoveQueryKeys.status(groupId ?? ""),
     queryFn: () => invoke<MoveStatus>("discord_move_status", { groupId }),
-    enabled: on,
+    enabled: !!groupId && enabled,
     staleTime: 1000 * 30,
   });
+}
+
+/** The realtime stream says a group's move changed: re-read its status and its authors. */
+export function invalidateMoveStatus(queryClient: QueryClient, groupId: string): void {
+  void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.status(groupId) });
+  void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.importedAuthors(groupId) });
 }
 
 /** The relay's channel matches, once the bot is on the server. Admins, state `review`. */
