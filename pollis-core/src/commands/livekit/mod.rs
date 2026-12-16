@@ -91,6 +91,22 @@ pub(super) struct MembershipWake {
     pub(super) is_leave: bool,
 }
 
+/// What the renderer receives for one data packet the DS published with no participant (the
+/// inbox send path), for the flows harness, which has no LiveKit to carry it.
+#[cfg(any(test, feature = "test-harness"))]
+pub fn dispatch_ds_packet_for_test(payload: &serde_json::Value) -> Vec<RealtimeEvent> {
+    struct Recording(std::sync::Mutex<Vec<RealtimeEvent>>);
+    impl crate::sink::EventSink<RealtimeEvent> for Recording {
+        fn send(&self, event: RealtimeEvent) -> Result<(), String> {
+            self.0.lock().unwrap_or_else(|e| e.into_inner()).push(event);
+            Ok(())
+        }
+    }
+    let sink = Recording(std::sync::Mutex::new(Vec::new()));
+    dispatch_data(payload.to_string().as_bytes(), None, &sink);
+    sink.0.into_inner().unwrap_or_else(|e| e.into_inner())
+}
+
 pub(super) fn dispatch_data(
     payload: &[u8],
     sender: Option<&PacketSender>,
@@ -360,6 +376,35 @@ pub(super) fn dispatch_data(
                 });
             }
         }
+        Some(kind @ ("all_mention" | "user_mention")) => {
+            // The sender is the attributed actor (DS stamp or publishing participant), as for
+            // `call_invite`; a mention nobody can be attributed to is dropped.
+            let field = |k: &str| data.get(k).and_then(|v| v.as_str()).map(str::to_owned);
+            if let (Some(group_id), Some(channel_id), Some(who)) =
+                (field("group_id"), field("channel_id"), attributed(sender, &data))
+            {
+                let event = if kind == "all_mention" {
+                    RealtimeEvent::AllMention {
+                        group_id,
+                        channel_id,
+                        sender_id: who.user_id,
+                        sender_username: who.username,
+                    }
+                } else {
+                    RealtimeEvent::UserMention {
+                        group_id,
+                        channel_id,
+                        sender_id: who.user_id,
+                        sender_username: who.username,
+                    }
+                };
+                let _ = channel.send(event);
+            }
+        }
+        Some("device_revoked") => {
+            // Content-free: the renderer re-checks with the DS before acting.
+            let _ = channel.send(RealtimeEvent::DeviceRevoked);
+        }
         Some("call_canceled") => {
             if let Some(call_id) = data.get("call_id").and_then(|v| v.as_str()) {
                 let _ = channel.send(RealtimeEvent::CallCanceled {
@@ -602,6 +647,88 @@ mod tests {
             username: None,
         };
         assert!(run(payload, Some(&someone)).is_empty());
+    }
+
+    /// @all and @username pings reach the renderer, attributed to the DS's verified stamp (the
+    /// inbox send path) or the publishing participant, never a body claim; one with no sender
+    /// or no channel is dropped. Before this they were dropped for every kind.
+    #[test]
+    fn mention_pings_reach_the_renderer_attributed() {
+        for kind in ["all_mention", "user_mention"] {
+            let stamped = serde_json::json!({
+                "type": kind, "group_id": "g1", "channel_id": "c1",
+                "sender_id": "alice", "sender_username": "alice",
+            });
+            let events = run(stamped, None);
+            let event = serde_json::to_value(&events[..]).unwrap();
+            assert_eq!(
+                event,
+                serde_json::json!([{
+                    "type": kind, "group_id": "g1", "channel_id": "c1",
+                    "sender_id": "alice", "sender_username": "alice",
+                }]),
+                "{kind}"
+            );
+
+            // A participant-published copy is attributed to the participant, whatever the body says.
+            let claimed = serde_json::json!({
+                "type": kind, "group_id": "g1", "channel_id": "c1",
+                "sender_id": "mallory", "sender_username": "mallory",
+            });
+            let bob = PacketSender { user_id: "bob".into(), username: Some("bob".into()) };
+            let events = serde_json::to_value(run(claimed, Some(&bob))).unwrap();
+            assert_eq!(events[0]["sender_id"], "bob", "{kind}");
+            assert_eq!(events[0]["sender_username"], "bob", "{kind}");
+
+            // No attributable sender, or no channel: dropped.
+            assert!(run(serde_json::json!({ "type": kind, "group_id": "g1", "channel_id": "c1" }), None).is_empty());
+            assert!(run(serde_json::json!({ "type": kind, "group_id": "g1", "sender_id": "alice" }), None).is_empty());
+        }
+    }
+
+    /// Every realtime `type` the core or the DS sends (a `"type": "<kind>"` literal in either
+    /// crate's source) has an arm in `dispatch_data`, so none is dropped silently. The mention
+    /// pings and the device-revoked nudge were, for as long as they existed.
+    #[test]
+    fn every_sent_kind_has_a_dispatch_arm() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let dispatch = std::fs::read_to_string(root.join("src/commands/livekit/mod.rs")).unwrap();
+        let arms = &dispatch[dispatch.find("pub(super) fn dispatch_data").unwrap()..dispatch.find("#[cfg(test)]").unwrap()];
+        let mut sent = std::collections::BTreeSet::new();
+        let mut stack = vec![root.join("src"), root.join("../pollis-delivery/src")];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                if path.extension().is_none_or(|e| e != "rs") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+                for piece in code.split("\"type\": \"").skip(1) {
+                    if let Some(kind) = piece.split('"').next() {
+                        if !kind.is_empty() && kind.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
+                            sent.insert(kind.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        assert!(sent.contains("user_mention") && sent.contains("new_message"), "scan found {sent:?}");
+        let missing: Vec<&String> = sent.iter().filter(|k| !arms.contains(&format!("\"{k}\""))).collect();
+        assert!(missing.is_empty(), "sent but never dispatched: {missing:?}");
+    }
+
+    /// The device-revoked nudge reaches the renderer, which re-checks before acting.
+    #[test]
+    fn device_revoked_reaches_the_renderer() {
+        let payload = crate::commands::livekit_signalling::device_revoked_payload();
+        assert!(matches!(run(payload.clone(), None)[..], [RealtimeEvent::DeviceRevoked]));
+        let me = PacketSender { user_id: "me".into(), username: None };
+        assert!(matches!(run(payload, Some(&me))[..], [RealtimeEvent::DeviceRevoked]));
     }
 
     /// #1431: the mute nudge is forwarded from the DS, dropped from a participant.

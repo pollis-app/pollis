@@ -59,10 +59,8 @@ type RealtimeEvent =
     sender_username: string | null;
   }
   | {
-    // To every device of the user; only the revoked one signs out.
+    // To every device of the user, content-free; each re-checks and only the revoked one signs out.
     type: 'device_revoked';
-    device_id: string;
-    user_id: string;
   }
   | {
     type: 'dm_created';
