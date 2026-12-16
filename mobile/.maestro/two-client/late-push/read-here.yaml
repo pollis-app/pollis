@@ -1,0 +1,31 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# LATE PUSH (#2536), driven by scripts/maestro-late-push.sh. A message from
+# ${MAESTRO_PEER_HANDLE} came in while this phone's push connection was cut. Bring the app back,
+# open the DM so the message is stored and read here, then go back to the Direct tab; the script
+# then sends the app to the background and lets the held push through.
+
+- launchApp:
+    stopApp: false
+- runFlow: ../../subflows/unlock-if-locked.yaml
+- tapOn:
+    id: "tab-direct"
+- extendedWaitUntil:
+    visible: ".*${MAESTRO_PEER_HANDLE}.*"
+    timeout: 60000
+- tapOn:
+    text: ".*${MAESTRO_PEER_HANDLE}.*"
+- extendedWaitUntil:
+    visible: ".*${MAESTRO_LATE_TEXT}.*"
+    timeout: 60000
+- takeScreenshot: late-push-read-here
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "tab-direct"
+- extendedWaitUntil:
+    notVisible:
+      id: "unread-.*"
+    timeout: 30000

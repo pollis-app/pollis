@@ -759,6 +759,25 @@ app process, and its tap cold-starts the app through the PIN at "second one" (th
 same flow). The tray must empty after each tap. `FILLER=30` also sends 30 pushes the
 phone fetches one at a time ahead of the reaction, which FCM may then deliver late.
 
+**Late push (automated, real pushes, #2536):** `[LATE_WAIT=620] mobile/scripts/maestro-late-push.sh <device>`
+— `pollis-tui`'s `cross_read_peer` example, as cross-device unread (the phone
+enrolls as the owner's second device; `two-client/cross-device-unread/1-enroll.yaml`,
+`2-open-dm.yaml`). Needs a Release build of #2536 against a dev DS whose fetch
+answers `dismissed` (#2537). With the app in the background: (1) an unread
+message is posted normally (Android `posting rich`; iOS the extension's fetch
+shows it, not quiet); (2, Android) with Play services firewalled both ways the
+sender writes and the owner device reads it, then the connection comes back and
+the push arrives late: `posting silent (… dismissed)`, nothing in the tray;
+(3, Android) the same, but the phone itself opens and reads the DM
+(`two-client/late-push/read-here.yaml`) and the push is held past the core's
+10-minute fallback, so the fetch finds nothing new: `posting silent (mode=full
+items=0 dismissed)`, where it used to post "New message". iOS runs part 1 only:
+a simulator's pushes cannot be held back (one sent to a shut-down simulator is
+dropped), so the extension's late cases are covered by
+`plugins/notification-service/harness/run.sh`. Needs `adb root` (a google_apis
+emulator); the outcome lines are `PollisRichPush` in logcat and the extension's
+`log show --info` under `com.pollis.ios.NotificationService`, content-free.
+
 **Long handles and the sign-out sheet (automated, #1971):** `mobile/scripts/maestro-long-handles.sh <device>`
 — the pending-badges peer (`pending_badge_peer`), renamed through
 `POLLIS_PEER_USERNAME` / `POLLIS_PEER_DISPLAY_NAME`. The device signs up with
