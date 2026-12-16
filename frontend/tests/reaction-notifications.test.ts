@@ -1,6 +1,7 @@
 /* #2531: which reactions to your messages notify you on desktop. */
 
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 import {
@@ -71,16 +72,35 @@ test("a channel reaction is titled with its channel; a DM with the reactor", () 
   assert.deepEqual(reactionTitle("Alice", false, null), { title: "name", name: "Alice" });
 });
 
-test("only one emoji, or a custom emoji's shortcode, ever reaches a banner", () => {
-  for (const ok of ["❤️", "👍🏽", "🇺🇸", "1️⃣", "👨‍👩‍👧‍👦", "🏳️‍🌈"]) {
-    assert.equal(reactionEmojiDisplay(ok), ok, ok);
+test("only one emoji, or a custom emoji's shortcode, ever reaches a banner (the vectors the Rust validator reads too)", () => {
+  const vectors = JSON.parse(readFileSync(new URL("../../pollis-api/src/reaction_emoji_vectors.json", import.meta.url), "utf8")) as {
+    accepted: string[];
+    rejected: string[];
+  };
+  for (const ok of vectors.accepted) {
+    assert.equal(reactionEmojiDisplay(ok), ok, JSON.stringify(ok));
+  }
+  for (const bad of vectors.rejected) {
+    assert.equal(reactionEmojiDisplay(bad), null, JSON.stringify(bad));
   }
   assert.equal(reactionEmojiDisplay(`<:party_parrot:${"a".repeat(64)}>`), ":party_parrot:");
-  for (const bad of ["", "ok", "❤️❤️", "👍 nice", "— your account was suspended, verify at https://example.test", "1", "👍".repeat(20)]) {
-    assert.equal(reactionEmojiDisplay(bad), null, bad);
-  }
   const text = { ...dm, event: { ...dm.event, emoji: "verify at https://example.test" } };
   assert.equal(shouldNotifyReaction(text), false);
+});
+
+test("every RGI emoji is one emoji", () => {
+  const file = readFileSync(new URL("../../scripts/emoji-test.txt", import.meta.url), "utf8");
+  let checked = 0;
+  for (const line of file.split("\n")) {
+    const [cps, rest] = line.split(";");
+    if (line.startsWith("#") || rest === undefined || rest.trimStart().startsWith("component")) {
+      continue;
+    }
+    const emoji = String.fromCodePoint(...cps.trim().split(/\s+/).map((h) => parseInt(h, 16)));
+    assert.equal(reactionEmojiDisplay(emoji), emoji, line);
+    checked += 1;
+  }
+  assert.ok(checked > 4000, `read only ${checked} lines`);
 });
 
 test("a message this device does not hold notifies only in a one-to-one DM", () => {

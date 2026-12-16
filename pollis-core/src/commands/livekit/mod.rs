@@ -548,6 +548,13 @@ mod tests {
         dispatch_data(payload.to_string().as_bytes(), PacketSource::Server, &sink)
     }
 
+    fn payload_for_unresolved() -> serde_json::Value {
+        serde_json::json!({
+            "type": "reaction", "conversation_id": "dm1", "message_id": "m1", "emoji": "❤️",
+            "sender_id": "ceo", "sender_username": "ceo", "is_dm": true, "one_to_one": true,
+        })
+    }
+
     /// A participant whose identity did not resolve is still a client: no DS-only kind is
     /// taken from it, and no actor-naming kind trusts its body's sender.
     #[test]
@@ -785,6 +792,8 @@ mod tests {
         };
         assert!(run(payload, Some(&someone)).is_empty());
         assert!(run(serde_json::json!({ "type": "reaction", "sender_id": "alice" }), None).is_empty());
+        // A participant whose identity did not resolve is a client too, never the DS.
+        assert!(run_from(payload_for_unresolved(), PacketSource::Participant(None)).is_empty());
     }
 
     /// @all and @username pings reach the renderer from the DS (its verified stamp, on the inbox
