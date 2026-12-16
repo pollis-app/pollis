@@ -21,10 +21,11 @@ tags:
     timeout: 20000
 - tapOn:
     id: "row-user-.*"
+# Creating the DM is MLS group setup against the dev DS: allow it time.
 - extendedWaitUntil:
     visible:
       id: "input-composer"
-    timeout: 30000
+    timeout: 120000
 - tapOn:
     id: "input-composer"
 - inputText: "good job"

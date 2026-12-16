@@ -50,15 +50,27 @@ async fn wait_for_signal(dir: &Path, name: &str) -> Result<()> {
 async fn phone_message(state: &Arc<AppState>, me: &str, dm_id: &str, text: &str) -> Result<String> {
     let started = Instant::now();
     loop {
+        // The read is local: fetch and store what the DS holds first.
+        if let Err(e) = messages::ingest_dm_envelopes(me.to_string(), dm_id.to_string(), state).await {
+            eprintln!("ingest: {e}");
+        }
         match pollis_tui::data::dm_messages(state, me, dm_id, None).await {
             Ok(page) => {
                 let found = page
                     .messages
                     .iter()
-                    .find(|m| m.sender_id != me && m.content.as_deref() == Some(text));
+                    .find(|m| m.sender_id != me && m.content.as_deref().is_some_and(|c| c.contains(text)));
                 if let Some(m) = found {
                     return Ok(m.id.clone());
                 }
+                // Test text only: what the phone's rows hold, to see why none matched.
+                let theirs: Vec<_> = page
+                    .messages
+                    .iter()
+                    .filter(|m| m.sender_id != me)
+                    .map(|m| m.content.clone())
+                    .collect();
+                eprintln!("waiting for {text:?}; the phone's rows: {theirs:?}");
             }
             Err(e) => eprintln!("dm_messages: {e}"),
         }

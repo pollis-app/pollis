@@ -9,7 +9,9 @@ tags:
 # peer buried it under 30 filler messages, so a tap that only opened the chat would land
 # on "filler 30" with ${TEXT} far above.
 
-- tapOn: "Reacted ${EMOJI} to “${TEXT}”"
+# By its text, not the emoji (the shade may expose an emoji's variation selector differently);
+# the script already checked the exact text, emoji included.
+- tapOn: "Reacted .* to “${TEXT}”"
 - runFlow:
     when:
       visible:
