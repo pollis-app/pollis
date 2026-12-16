@@ -41,7 +41,7 @@ final class NotificationService: UNNotificationServiceExtension {
       let ms = Int(Date().timeIntervalSince(started) * 1000)
       let peakKB = PollisShared.peakFootprintKB()
       if let result, result.ok {
-        log.info("fetch ok mode=\(result.mode ?? "?", privacy: .public) items=\(result.items?.count ?? 0, privacy: .public) dismissed=\(result.dismissed == true, privacy: .public) ms=\(ms, privacy: .public) peakKB=\(peakKB, privacy: .public)")
+        log.info("fetch ok mode=\(result.mode ?? "?", privacy: .public) items=\(result.items?.count ?? 0, privacy: .public) dismissed=\(result.dismissed == true, privacy: .public) covered=\(result.covered == true, privacy: .public) ms=\(ms, privacy: .public) peakKB=\(peakKB, privacy: .public)")
       } else {
         log.info("fetch failed reason=\(result?.reason ?? "unparsable", privacy: .public) ms=\(ms, privacy: .public) peakKB=\(peakKB, privacy: .public)")
       }
@@ -95,11 +95,13 @@ final class NotificationService: UNNotificationServiceExtension {
     // iOS will not let an extension drop a push without the filtering entitlement, so a muted
     // conversation still shows the generic text — exactly what it showed before #1599.
     guard mode == "full" || mode == "name", let newest = visible.last else {
-      // Already read before it arrived (the DS dismissed its handle), or everything it fetched
-      // is muted or read: the quietest form iOS allows, since it cannot be dropped. An answer
-      // that is merely empty (not delivered yet) keeps the ordinary generic banner.
+      // Already read before it arrived (the DS dismissed its handle), already shown by an
+      // earlier push's fetch (a burst), or everything it fetched is muted or read: the quietest
+      // form iOS allows, since it cannot be dropped. An answer that is merely empty (not
+      // delivered yet) keeps the ordinary generic banner.
       let items = result.items ?? []
-      let settled = result.dismissed == true || (!items.isEmpty && items.allSatisfy { $0.muted })
+      let settled = result.dismissed == true || result.covered == true
+        || (!items.isEmpty && items.allSatisfy { $0.muted })
       log.info("generic text, quiet=\(settled, privacy: .public)")
       completion(settled ? quiet(generic(from: original)) : generic(from: original))
       return
@@ -360,6 +362,8 @@ struct PollisNotifyResult: Decodable {
   let reason: String?
   // The push's handle was dismissed before it arrived (read on another device). Absent = false.
   let dismissed: Bool?
+  // An earlier push's fetch on this device already showed this push's message. Absent = false.
+  let covered: Bool?
 
   static func parse(_ data: Data) -> PollisNotifyResult? {
     try? JSONDecoder().decode(PollisNotifyResult.self, from: data)

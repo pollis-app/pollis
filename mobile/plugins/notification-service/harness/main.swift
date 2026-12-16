@@ -109,6 +109,19 @@ for fixture in [
   check("not dismissed: generic", c.title == L10n.genericTitle, fixture)
   check("not dismissed: not quiet", c.interruptionLevel != .passive, fixture)
 }
+// A burst: the first push's fetch showed every message, so the next answers `covered`.
+for fixture in [
+  "{\"ok\":true,\"mode\":\"full\",\"items\":[],\"covered\":true}",
+  "{\"ok\":true,\"mode\":\"name\",\"items\":[],\"covered\":true}",
+] {
+  c = run(fixture)
+  check("covered: generic text", c.title == L10n.genericTitle, fixture)
+  check("covered: passive, silent, last", c.interruptionLevel == .passive && c.relevanceScore == 0 && c.sound == nil, fixture)
+}
+c = run("{\"ok\":false,\"reason\":\"timeout\",\"covered\":true}")
+check("covered on a failure: not quiet", c.interruptionLevel != .passive)
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(item(""))],\"covered\":true}")
+check("covered with a visible item: shown", c.title == "Ana" && c.interruptionLevel != .passive, c.title)
 // Something left to show wins over the flag.
 c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(item(""))],\"dismissed\":true}")
 check("dismissed with a visible item: shown", c.title == "Ana" && c.interruptionLevel != .passive, c.title)

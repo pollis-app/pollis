@@ -76,6 +76,18 @@ class RichPushTest {
   }
 
   @Test
+  fun aBurstPushAnEarlierFetchShowedPostsNothing() {
+    // The first push of a burst stored and showed every message; the next finds nothing new.
+    assertEquals(RichPush.Plan.Silent, RichPush.plan("""{"ok":true,"mode":"full","items":[],"covered":true}"""))
+    assertEquals(RichPush.Plan.Silent, RichPush.plan("""{"ok":true,"mode":"name","items":[],"covered":true}"""))
+    assertEquals(RichPush.Plan.Generic, RichPush.plan("""{"ok":false,"reason":"timeout","covered":true}"""))
+    assertEquals(RichPush.Plan.Generic, RichPush.plan("""{"ok":true,"mode":"full","items":[],"covered":false}"""))
+    val shown = RichPush.plan("""{"ok":true,"mode":"full","items":[${item()}],"covered":true}""")
+    assertTrue(shown is RichPush.Plan.Rich)
+    assertEquals("mode=full items=0 covered", RichPush.outcomeDetail("""{"ok":true,"mode":"full","items":[],"covered":true}"""))
+  }
+
+  @Test
   fun onlyTheExplicitAnswerIsSilent() {
     // Empty but not dismissed (not delivered yet, or nothing found): the generic text, never silence.
     assertEquals(RichPush.Plan.Generic, RichPush.plan(reply("full")))

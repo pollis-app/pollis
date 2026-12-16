@@ -79,7 +79,8 @@ object RichPush {
     }
     val items = root.optJSONArray("items")?.length() ?: 0
     val dismissed = if (root.optBoolean("dismissed", false)) " dismissed" else ""
-    return "mode=" + root.optString("mode", "full") + " items=" + items + dismissed
+    val covered = if (root.optBoolean("covered", false)) " covered" else ""
+    return "mode=" + root.optString("mode", "full") + " items=" + items + dismissed + covered
   }
 
   enum class BodyKey { ATTACHMENT, IMAGE, VIDEO, VOICE, SENSITIVE }
@@ -184,13 +185,14 @@ object RichPush {
     if (!root.optBoolean("ok", false)) {
       return Plan.Generic
     }
-    // The push's message was read (or cleared) on another device before this push arrived: the
-    // DS has dismissed its handle, and the core sends this only when nothing in the answer is
-    // left to show. Only that explicit answer posts nothing; an answer that is merely empty (the
-    // message not delivered yet, a fetch that found nothing) keeps the generic text, so a
-    // message is never lost silently.
-    val dismissed = root.optBoolean("dismissed", false)
-    val empty = if (dismissed) Plan.Silent else Plan.Generic
+    // Nothing left to tell, said explicitly by the core, which sends these only when nothing in
+    // the answer is left to show: `dismissed`, the push's message was read (or cleared) before
+    // it arrived (the DS dismissed its handle); `covered`, an earlier push's fetch on this device
+    // already showed it (a burst: the first fetch stores and shows them all). Only those post
+    // nothing; an answer that is merely empty (the message not delivered yet, a fetch that found
+    // nothing) keeps the generic text, so a message is never lost silently.
+    val settled = root.optBoolean("dismissed", false) || root.optBoolean("covered", false)
+    val empty = if (settled) Plan.Silent else Plan.Generic
     val mode = root.optString("mode", "full")
     if (mode == "none") {
       return empty
