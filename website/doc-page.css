@@ -749,3 +749,41 @@
     color: var(--c-text);
   }
 }
+
+/* App screenshots (/migrate): one image per site theme, the other hidden. */
+.doc-shot {
+  margin: 1.25rem 0 1.75rem;
+}
+
+.doc-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--c-border);
+}
+
+.doc-shot figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--c-text-muted);
+}
+
+.doc-shot .doc-shot-light {
+  display: none;
+}
+
+:root[data-theme="light"] .doc-shot .doc-shot-dark {
+  display: none;
+}
+
+:root[data-theme="light"] .doc-shot .doc-shot-light {
+  display: block;
+}
+
+/* A heading inside a section (/migrate). */
+.doc-subsection-title {
+  font-size: 1.1rem;
+  color: var(--c-text);
+  margin: 2rem 0 0.5rem;
+}
