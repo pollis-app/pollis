@@ -1,0 +1,9 @@
+New
+• Notifications when someone reacts to your message; choose where in Preferences.
+• Move a server from Discord into a group, with its channels and history.
+• Connect your Discord account to claim the messages you wrote there.
+
+Fixes
+• No more stray "New message" for messages you already read.
+• Several messages at once show as one notification.
+• Other fixes and improvements.

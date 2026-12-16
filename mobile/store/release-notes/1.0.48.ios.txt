@@ -1,0 +1,10 @@
+New
+• Get a notification when someone reacts to your message, in direct messages or in channels too. Choose which in Preferences → Notifications; tapping it opens the message.
+• Move a server from Discord into a group: pick where each channel goes, bring in its history, and invite its members with a reminder on Discord.
+• Members of a moved group can connect their Discord account to claim the messages they wrote there.
+
+Fixes
+• A notification for a message you already read on another device no longer shows a stray "New message".
+• Several messages arriving at once now show as one notification, without an extra "New message".
+• Two channels in a group can no longer have the same name.
+• Other fixes and improvements.
