@@ -17,17 +17,29 @@ export const RICH_PUSH_CAP = "rich";
 // binary from before #1734 keeps today's pushes.
 export const DM_REQUEST_PUSH_CAP = "dm_request";
 
+// "reaction" (#2531): this binary renders a reaction push ("Alice reacted ❤️ to …") and its JS
+// opens a tap at the reacted message. Only a binary whose native half rewrites pushes can show
+// one (without it the push reads "New message"), so it is asked for only with `rich` on this
+// platform AND the embedded `extra.reactionPush === true` (app.json). The DS pushes no reaction
+// to a token without it.
+export const REACTION_PUSH_CAP = "reaction";
+
 export function pushCapsFor(embeddedExtra: unknown, platform: string): string[] {
   if (typeof embeddedExtra !== "object" || embeddedExtra === null) {
     return [];
   }
   const caps: string[] = [];
   const rich = (embeddedExtra as { richPush?: unknown }).richPush;
-  if (typeof rich === "object" && rich !== null && (rich as Record<string, unknown>)[platform] === true) {
+  const isRich =
+    typeof rich === "object" && rich !== null && (rich as Record<string, unknown>)[platform] === true;
+  if (isRich) {
     caps.push(RICH_PUSH_CAP);
   }
   if ((embeddedExtra as { dmRequestPush?: unknown }).dmRequestPush === true) {
     caps.push(DM_REQUEST_PUSH_CAP);
+  }
+  if (isRich && (embeddedExtra as { reactionPush?: unknown }).reactionPush === true) {
+    caps.push(REACTION_PUSH_CAP);
   }
   return caps;
 }

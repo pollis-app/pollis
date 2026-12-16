@@ -42,6 +42,20 @@ const USER_COLUMNS: &[(&str, &str)] = &[
     ("mls_welcome", "recipient_id"),
     ("mls_welcome", "submitted_by"),
     ("push_token", "user_id"),
+    ("push_handle", "user_id"),
+    ("push_handle", "actor_id"),
+    ("bot", "user_id"),
+    ("bot", "created_by"),
+    ("bot_pairing_request", "user_id"),
+    ("bot_pairing_request", "reviewed_by"),
+    ("history_transfer", "user_id"),
+    ("history_transfer_budget", "user_id"),
+    ("directory_lookup_budget", "user_id"),
+    ("pinned_message", "pinned_by"),
+    ("push_held", "user_id"),
+    ("verification_sync", "user_id"),
+    ("vault_message", "user_id"),
+    ("attachment_lease", "user_id"),
     ("read_cursor_sync", "user_id"),
     ("security_event", "user_id"),
     ("user_block", "blocker_id"),
@@ -744,6 +758,8 @@ async fn every_user_scoped_table_is_accounted_for() {
         "pinned_by", "reporter_id", "reported_id", "submitted_by",
         // #2387: a bot's installation is keyed by the bot's user id.
         "installation_id", "approver_user_id",
+        // #2531: the reactor a reaction push handle names.
+        "actor_id",
     ];
 
     let mut tables: Vec<String> = Vec::new();
@@ -1120,4 +1136,51 @@ async fn group_deletion_drops_the_membership_version() {
         count_where(&c, "conversation_membership_version", "conversation_id", "owner_g").await,
         0
     );
+}
+
+/// Every user-naming COLUMN of a purged table is in `USER_COLUMNS`, so the deletion test checks
+/// it: a table can be purged by one column and still name the user in another (#2531: a
+/// reaction handle names its reactor in `actor_id`, beside the recipient's `user_id`).
+#[tokio::test]
+async fn every_user_naming_column_of_a_purged_table_is_checked() {
+    let c = conn().await;
+    const USERISH: &[&str] = &[
+        "user_id", "sender_id", "recipient_id", "blocker_id", "blocked_id",
+        "inviter_id", "invitee_id", "requester_id", "created_by", "owner_id",
+        "reviewed_by", "added_by", "claimer_id", "target_user_id", "added_user_id",
+        "pinned_by", "reporter_id", "reported_id", "submitted_by", "actor_id",
+    ];
+    let mut unchecked: Vec<String> = Vec::new();
+    for table in USER_PURGED_TABLES {
+        let mut rows = c.query(&format!("PRAGMA table_info({table})"), ()).await.unwrap();
+        while let Some(r) = rows.next().await.unwrap() {
+            let col: String = r.get(1).unwrap();
+            if USERISH.contains(&col.as_str()) && !USER_COLUMNS.contains(&(*table, col.as_str())) {
+                unchecked.push(format!("{table}.{col}"));
+            }
+        }
+    }
+    assert!(unchecked.is_empty(), "user-naming columns no deletion test checks: {unchecked:?}");
+}
+
+/// #2531: deleting the reactor removes the reaction handles that name them on other accounts.
+#[tokio::test]
+async fn account_deletion_removes_reaction_handles_naming_the_reactor() {
+    let c = conn().await;
+    seed_user(&c, "victim", "bystander", true).await;
+    exec(
+        &c,
+        "INSERT INTO push_handle (handle, user_id, conversation_id, kind, message_id, actor_id, emoji) \
+         VALUES ('h-react', 'bystander', 'dm-x', 'reaction', 'm1', 'victim', '❤️')",
+    )
+    .await;
+    exec(
+        &c,
+        "INSERT INTO push_handle (handle, user_id, conversation_id, kind) \
+         VALUES ('h-other', 'bystander', 'dm-x', 'dm')",
+    )
+    .await;
+    assert!(matches!(delete_account(&c, "victim").await, WriteOutcome::Ok));
+    assert_eq!(count_where(&c, "push_handle", "actor_id", "victim").await, 0);
+    assert_eq!(count_where(&c, "push_handle", "handle", "h-other").await, 1, "the bystander's own push stays");
 }

@@ -122,10 +122,30 @@ object RichPush {
     data class Request(val conversationId: String, val requester: String) : Plan() {
       override val outcome = "request"
     }
+    /**
+     * #2531: someone reacted to one of my messages. Title the reactor (a channel: "Ana in
+     * #general"), body "Reacted ❤️ to “good job”", or "… to your message" when [text] is null (the
+     * reacted message is not held here, has no text, or the setting is "Name only"). Its own
+     * notification on the reactions channel; the tap opens the conversation at that message.
+     */
+    data class Reaction(
+      val conversationId: String,
+      val messageId: String,
+      val isDm: Boolean,
+      val channelName: String?,
+      val reactor: String,
+      val emoji: String,
+      val text: String?,
+    ) : Plan() {
+      override val outcome = "reaction"
+    }
   }
 
   /** The `kind` of a fetched item that is a pending DM request (pollis_notify.h). */
   const val KIND_DM_REQUEST = "dm_request"
+
+  /** The `kind` of a fetched item that is a reaction to one of my messages (#2531). */
+  const val KIND_REACTION = "reaction"
 
   /**
    * True when the user is already looking at this push's conversation: the app is in the foreground
@@ -134,7 +154,12 @@ object RichPush {
    * other conversation still post.
    */
   fun suppressForOpenConversation(plan: Plan, foreground: Boolean, openConversationId: String?): Boolean =
-    foreground && openConversationId != null && plan is Plan.Rich && plan.conversationId == openConversationId
+    foreground && openConversationId != null && when (plan) {
+      is Plan.Rich -> plan.conversationId == openConversationId
+      // The open chat shows the reaction itself.
+      is Plan.Reaction -> plan.conversationId == openConversationId
+      else -> false
+    }
 
   private fun bodyKey(raw: String?): BodyKey? = when (raw) {
     "attachment" -> BodyKey.ATTACHMENT
@@ -182,6 +207,10 @@ object RichPush {
       // Only when everything fetched is muted; an unreadable item never counts as muted.
       return if (muted == items.length()) Plan.Silent else Plan.Generic
     }
+    // #2531: a reaction push is about the reaction, even when the fetch also stored messages.
+    visible.lastOrNull { it.obj.optString("kind", "message") == KIND_REACTION }?.let { item ->
+      return reactionPlan(item.obj, item.conversationId, mode)
+    }
     // One notification per push, for the newest message's conversation.
     val latest = visible.last()
     if (latest.obj.optString("kind", "message") == KIND_DM_REQUEST) {
@@ -210,6 +239,33 @@ object RichPush {
       isDm = isDm,
       conversationTitle = if (isDm) null else latest.obj.str("conversation_title"),
       messages = messages,
+    )
+  }
+
+  private val WHITESPACE = Regex("\\s+")
+
+  /** The reacted message's preview as quoted, on one line; the core already bounds its length. */
+  fun reactionQuote(body: String?): String? {
+    val line = body?.replace(WHITESPACE, " ")?.trim()
+    return if (line.isNullOrEmpty()) null else line
+  }
+
+  private fun reactionPlan(obj: JSONObject, conversationId: String, mode: String): Plan {
+    val reactor = obj.str("sender_name") ?: return Plan.Generic
+    val emoji = obj.str("emoji") ?: return Plan.Generic
+    val messageId = obj.str("message_id") ?: return Plan.Generic
+    val isDm = obj.optBoolean("is_dm", false)
+    // "Name only" hides what was written, so it never quotes the message; nor is a placeholder
+    // (a photo, a file) quoted: "your message" says enough.
+    val text = if (mode == "name" || bodyKey(obj.str("body_key")) != null) null else reactionQuote(obj.str("body"))
+    return Plan.Reaction(
+      conversationId = conversationId,
+      messageId = messageId,
+      isDm = isDm,
+      channelName = if (isDm) null else obj.str("channel_name"),
+      reactor = reactor,
+      emoji = emoji,
+      text = text,
     )
   }
 }

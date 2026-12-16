@@ -46,6 +46,47 @@ pub struct UpdateProfileBody {
     pub avatar_url: Option<String>,
 }
 
+/// #2531: the synced preference key (top level of the `user_preferences` JSON blob) that says
+/// which reactions to the user's messages notify them: `"off"`, `"dms"` or `"all"`.
+pub const REACTION_NOTIFICATIONS_PREF: &str = "reaction_notifications";
+
+/// #2531: the parsed [`REACTION_NOTIFICATIONS_PREF`]. Absent or unrecognised = [`Self::Dms`],
+/// the default: reactions in DMs notify, reactions in group channels do not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ReactionNotifications {
+    Off,
+    #[default]
+    Dms,
+    All,
+}
+
+impl ReactionNotifications {
+    pub fn from_pref(value: Option<&str>) -> Self {
+        match value {
+            Some("off") => Self::Off,
+            Some("all") => Self::All,
+            _ => Self::Dms,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Dms => "dms",
+            Self::All => "all",
+        }
+    }
+
+    /// Whether a reaction in a DM (`is_dm`) or a group channel notifies.
+    pub fn allows(self, is_dm: bool) -> bool {
+        match self {
+            Self::Off => false,
+            Self::Dms => is_dm,
+            Self::All => true,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct SavePreferencesBody {
     /// The owner of the preferences; when signed it must equal the authenticated
@@ -294,4 +335,22 @@ pub struct MyAliasesBody {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MyAliasesResponse {
     pub aliases: Vec<GroupAliasWire>,
+}
+
+#[cfg(test)]
+mod reaction_pref_tests {
+    use super::*;
+
+    #[test]
+    fn absent_or_unknown_is_dms_only() {
+        assert_eq!(ReactionNotifications::from_pref(None), ReactionNotifications::Dms);
+        assert_eq!(ReactionNotifications::from_pref(Some("loud")), ReactionNotifications::Dms);
+        assert!(ReactionNotifications::Dms.allows(true));
+        assert!(!ReactionNotifications::Dms.allows(false));
+        assert!(!ReactionNotifications::Off.allows(true));
+        assert!(ReactionNotifications::All.allows(false));
+        for v in ["off", "dms", "all"] {
+            assert_eq!(ReactionNotifications::from_pref(Some(v)).as_str(), v);
+        }
+    }
 }

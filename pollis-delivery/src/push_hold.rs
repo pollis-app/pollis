@@ -281,7 +281,7 @@ pub fn spawn_boot_release(db: std::sync::Arc<crate::db::Db>) {
                 return;
             }
         };
-        let n = release_all(&conn, crate::push::EXPO_PUSH_URL).await;
+        let n = release_all(&conn, crate::push::expo_push_url()).await;
         if n > 0 {
             tracing::info!("push hold: released {n} held push(es) at boot");
         }
@@ -364,7 +364,7 @@ pub async fn push_activity(
     };
     apply_report(
         state.db.clone(),
-        crate::push::EXPO_PUSH_URL,
+        crate::push::expo_push_url(),
         &user_id,
         &device_id,
         parsed.active,

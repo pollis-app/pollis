@@ -320,6 +320,7 @@ mod tests {
             }],
             account_keys_for: vec!["bob".into(), "carol".into()],
             dismissed: false,
+            reaction: None,
         }
     }
 

@@ -753,6 +753,7 @@ pub fn run() {
             commands::messages::remove_reaction,
             commands::messages::get_reactions,
             commands::messages::get_reactions_for_messages,
+            commands::messages::get_reacted_message,
             commands::messages::mark_messages_read,
             commands::messages::get_unread_counts,
             commands::messages::mark_conversation_read,

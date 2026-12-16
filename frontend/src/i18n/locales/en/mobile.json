@@ -333,6 +333,10 @@
     "groupTitle": "{{sender}} · {{conversation}}",
     "requestTitle": "Message request",
     "requestBody": "{{sender}} wants to message you",
+    "channelReactions": "Reactions",
+    "reactionGroupTitle": "{{sender}} in #{{channel}}",
+    "reactionBody": "Reacted {{emoji}} to “{{text}}”",
+    "reactionBodyNoText": "Reacted {{emoji}} to your message",
     "fetchingChannel": "Message delivery",
     "fetchingBody": "Checking for new messages"
   },
@@ -430,6 +434,9 @@
       "notificationsOffSettings": "Off. Turn on in system Settings",
       "notificationsOffTap": "Off. Tap to turn on",
       "notificationsOn": "On",
+      "reactionNotifications": {
+        "description": "Muted channels and blocked people never notify you."
+      },
       "readReceiptsSub": "If off, you won't see other people's either",
       "swatch": {
         "amber": "Amber",

@@ -55,6 +55,8 @@ import { PressButton } from "../ui/PressButton";
 import { FOCUS_RING } from "../ui/focusRing";
 import { StatusBarDismissButton } from "./StatusBarDismissButton";
 import { useDiscordMoveReturns } from "../../hooks/queries/useDiscordMove";
+import { useMessagePermalink } from "../../hooks/useMessagePermalink";
+import { routeForConversation } from "../../utils/urlRouting";
 
 const SIDEBAR_DEFAULT_LS_KEY = "pollis.sidebar_open_by_default";
 
@@ -121,6 +123,29 @@ export const AppShell: React.FC = observer(() => {
 
   const { data: groupsWithChannels } = useUserGroupsWithChannels();
   const { query: prefsQuery } = usePreferences();
+  const { openPermalink } = useMessagePermalink();
+
+  // The status-bar alert opens its conversation, a reaction's at its message (#2531); a
+  // channel alert opens the channel, not a DM route.
+  const openStatusBarAlert = useCallback(
+    async (alert: { roomId: string; messageId?: string }) => {
+      if (alert.messageId && (await openPermalink(alert.roomId, alert.messageId))) {
+        return;
+      }
+      const route = routeForConversation(alert.roomId, groupsWithChannels ?? []);
+      if (route.kind === "channel") {
+        appStore.setSelectedGroupId(route.groupId);
+        appStore.setSelectedChannelId(route.channelId);
+        router.navigate({
+          to: "/groups/$groupId/channels/$channelId",
+          params: { groupId: route.groupId, channelId: route.channelId },
+        });
+        return;
+      }
+      router.navigate({ to: "/dms/$conversationId", params: { conversationId: route.conversationId } });
+    },
+    [openPermalink, groupsWithChannels, router],
+  );
 
   // Mirror the preference into localStorage for the next launch.
   const sidebarDefault = prefsQuery.data?.sidebar_open_by_default;
@@ -776,7 +801,7 @@ export const AppShell: React.FC = observer(() => {
             className={`text-secondary font-mono status-bar-blink flex items-center gap-1 cursor-pointer border-0 bg-transparent p-0 rounded-chip ${FOCUS_RING}`}
             style={{ color: barInk }}
             onClick={() => {
-              router.navigate({ to: "/dms/$conversationId", params: { conversationId: statusBarAlert.roomId } });
+              void openStatusBarAlert(statusBarAlert);
               setStatusBarAlert(null);
             }}
           >

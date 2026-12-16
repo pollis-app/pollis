@@ -3,6 +3,18 @@
 export interface Presented {
   identifier: string;
   data: unknown;
+  /** When the system posted it, in epoch ms (expo's `Notification.date`; Android's postTime). */
+  postedAt?: number;
+}
+
+/**
+ * Whether a tray notification was already there when the read happened (#2531). A read clears
+ * only what it could have covered: on Android a backgrounded app is frozen, so a dismissal begun
+ * as the user left a chat can finish only when the next push wakes the process, and must not
+ * take that push's notification with it. Unknown time (an older SDK) keeps the old behaviour.
+ */
+export function postedBy(n: Presented, readAt: number): boolean {
+  return typeof n.postedAt !== "number" || !Number.isFinite(n.postedAt) || n.postedAt <= readAt;
 }
 
 export const MAX_HANDLES = 100;
@@ -97,4 +109,25 @@ export function trayHandles(presented: Presented[]): string[] {
     }
   }
   return [...out];
+}
+
+/** The resolved kind of a reaction push's handle (#2531). */
+const REACTION_KIND = "reaction";
+
+/**
+ * Whether a tray notification resolved to `routing` is cleared when `conversationId` is read.
+ * `fromCursorSync`: the read was learned from another device's cursor (#1508 path 4), which
+ * carries no time, so a reaction that arrived after that read would go too; it stays (#2531).
+ * The DS never dismisses a reaction either: it leaves the tray on a tap, when its conversation is
+ * read on this device, or at the handle's TTL.
+ */
+export function dismissesOnRead(
+  routing: { conversationId: string; kind: string } | null,
+  conversationId: string,
+  fromCursorSync: boolean,
+): boolean {
+  if (!routing || routing.conversationId !== conversationId) {
+    return false;
+  }
+  return !(fromCursorSync && routing.kind === REACTION_KIND);
 }

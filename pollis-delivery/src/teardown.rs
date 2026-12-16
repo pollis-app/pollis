@@ -353,6 +353,9 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
     // #1122: the only durable record that a notification for some conversation
     // went to this user. A deleted account must not leave it behind.
     conn.execute("DELETE FROM push_handle WHERE user_id = ?1", uid()).await?;
+    // #2531: a reaction handle of someone else's names this user as the reactor (`actor_id`)
+    // beside the message they reacted to; it goes too, so nothing keeps the deleted account.
+    conn.execute("DELETE FROM push_handle WHERE actor_id = ?1", uid()).await?;
     // #2056: a push held for this user while they were at a desktop.
     conn.execute("DELETE FROM push_held WHERE user_id = ?1", uid()).await?;
 

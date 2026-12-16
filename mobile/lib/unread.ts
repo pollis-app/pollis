@@ -25,6 +25,16 @@ export function resumedToForeground(previous: string, next: string): boolean {
 }
 
 /**
+ * Can anything read a conversation on this phone right now (#2531)? Only with the app in the
+ * foreground: a read moves the account's cursor, sends read receipts and clears notifications,
+ * so code that runs while the app is in the background (a push wake thawing a frozen process,
+ * a background ingest) must never count as the user looking. The chat reads on returning.
+ */
+export function readsNow(appState: string | null | undefined): boolean {
+  return appState === "active";
+}
+
+/**
  * Does a message arriving in `conversationId` read it on this phone (#2056)? Only while that chat
  * is on screen AND the app is in the foreground: a background ingest (a push wake, a reconnect)
  * must not mark read what nobody saw. Returning to the foreground reads it then.

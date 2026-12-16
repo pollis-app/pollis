@@ -35,6 +35,29 @@ import { onHistoryTransferHint, type HistoryTransferHint } from './queries/useHi
 import { isTypedCodeRequest } from '../utils/enrollmentPrompt';
 import i18n from '../i18n';
 import { warmVoiceChannel } from '../utils/voiceWarmup';
+import {
+  normalizeReactionNotifications,
+  reactionEmojiDisplay,
+  reactionTitle,
+  shouldNotifyReaction,
+  type ReactionEvent,
+  type ReactionNotifications,
+} from '../utils/reactionNotifications';
+import {
+  REVOKE_RECHECK_TIMEOUT_MS,
+  channelIdsOf,
+  mentionChannelKnown,
+  shouldRecheckRevocation,
+  withTimeout,
+} from '../utils/realtimeGuards';
+
+/** What the local DB holds of a reacted message (`get_reacted_message`, #2531). */
+interface ReactedMessage {
+  held: boolean;
+  not_mine: boolean;
+  text: string | null;
+  body_key: string | null;
+}
 
 // Mirrors the RealtimeEvent enum in pollis-core/src/realtime.rs.
 type RealtimeEvent =
@@ -59,10 +82,8 @@ type RealtimeEvent =
     sender_username: string | null;
   }
   | {
-    // To every device of the user; only the revoked one signs out.
+    // To every device of the user, content-free; each re-checks and only the revoked one signs out.
     type: 'device_revoked';
-    device_id: string;
-    user_id: string;
   }
   | {
     type: 'dm_created';
@@ -182,6 +203,8 @@ type RealtimeEvent =
     type: 'call_canceled';
     call_id: string;
   }
+  // #2531: someone reacted to one of our messages. DS-originated; the sender is the verified reactor.
+  | ({ type: 'reaction' } & ReactionEvent)
   | {
     type: 'typing';
     channel_id: string | null;
@@ -245,15 +268,25 @@ export function useLiveKitRealtime() {
   }, [groupsWithChannels, dmConversations, currentUser?.id]);
 
   const roomNameMapRef = useRef<Map<string, string>>(new Map());
+  // Bare channel names, for "Alice in #general" (#2531).
+  const channelNameMapRef = useRef<Map<string, string>>(new Map());
+  // The channels this account can see: a mention for any other is dropped.
+  const knownChannelIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const map = new Map<string, string>();
+    const channelNames = new Map<string, string>();
+    const channelIds = new Set<string>();
     if (groupsWithChannels) {
       for (const group of groupsWithChannels) {
         for (const channel of group.channels) {
           map.set(channel.id, `${group.name} / #${channel.name}`);
+          channelNames.set(channel.id, channel.name);
+          channelIds.add(channel.id);
         }
       }
     }
+    channelNameMapRef.current = channelNames;
+    knownChannelIdsRef.current = channelIds;
     if (dmConversations) {
       for (const conv of dmConversations) {
         map.set(conv.id, conv.user2_identifier);
@@ -272,8 +305,16 @@ export function useLiveKitRealtime() {
   const queryClientRef = useRef(queryClient);
   useEffect(() => { queryClientRef.current = queryClient; }, [queryClient]);
 
+  // One registration re-check per window, however many device-revoked nudges arrive.
+  const revokeCheckRef = useRef<{ lastAt: number | null; inFlight: boolean }>({ lastAt: null, inFlight: false });
+
   const currentUserIdRef = useRef<string | null>(currentUser?.id ?? null);
   useEffect(() => { currentUserIdRef.current = currentUser?.id ?? null; }, [currentUser?.id]);
+
+  // #2531: the synced "Reactions to my messages" setting, re-checked here as the DS checked it.
+  const reactionPref = normalizeReactionNotifications(prefsQuery.data?.reaction_notifications);
+  const reactionPrefRef = useRef<ReactionNotifications>(reactionPref);
+  useEffect(() => { reactionPrefRef.current = reactionPref; }, [reactionPref]);
 
   const activeVoiceChannelId = useObserver(() =>
     appStore.voiceState.kind === 'idle' ? null : appStore.voiceState.channelId,
@@ -718,10 +759,13 @@ export function useLiveKitRealtime() {
       // Confirm with the backend before signing out (a forged nudge can't); errors count as registered.
       if (event.type === 'device_revoked') {
         const userId = currentUserIdRef.current;
-        if (!userId) {
+        const check = revokeCheckRef.current;
+        if (!userId || !shouldRecheckRevocation(check.lastAt, check.inFlight, performance.now())) {
           return;
         }
-        invoke<boolean>('is_current_device_registered', { userId })
+        check.inFlight = true;
+        // Bounded, so a hung call cannot leave the debounce stuck in flight.
+        withTimeout(invoke<boolean>('is_current_device_registered', { userId }), REVOKE_RECHECK_TIMEOUT_MS)
           .then((stillRegistered) => {
             if (stillRegistered) {
               return;
@@ -729,7 +773,67 @@ export function useLiveKitRealtime() {
             console.warn('[realtime] this device was revoked — signing out');
             deviceWasRevoked();
           })
-          .catch(logIgnored);
+          .catch(logIgnored)
+          .finally(() => {
+            check.inFlight = false;
+            check.lastAt = performance.now();
+          });
+        return;
+      }
+
+      // #2531: someone reacted to one of our messages. Re-check the setting, skip it while the
+      // conversation is actively read (#2056), and quote the message only if it is ours.
+      if (event.type === 'reaction') {
+        const activelyReading =
+          userActivityStore.isActive &&
+          (event.conversation_id === selectedChannelIdRef.current ||
+            event.conversation_id === selectedConversationIdRef.current);
+        const base = {
+          event,
+          selfId: currentUserIdRef.current,
+          pref: reactionPrefRef.current,
+          activelyReading,
+          notMine: false,
+          held: true,
+        };
+        if (!shouldNotifyReaction(base)) {
+          return;
+        }
+        let reacted: ReactedMessage = { held: false, not_mine: false, text: null, body_key: null };
+        try {
+          reacted = await invoke<ReactedMessage>('get_reacted_message', {
+            conversationId: event.conversation_id,
+            messageId: event.message_id,
+            userId: currentUser.id,
+          });
+        } catch (e) {
+          logIgnored(e);
+        }
+        if (!shouldNotifyReaction({ ...base, notMine: reacted.not_mine, held: reacted.held })) {
+          return;
+        }
+        // Checked by shouldNotifyReaction: one emoji, or a custom emoji's `:name:`.
+        const emoji = reactionEmojiDisplay(event.emoji) ?? '';
+        const handle = event.sender_username ?? i18n.t('nav:statusBar.someone');
+        // Named as the channel's group shows the reactor (#2003); a DM, by main profile.
+        const name = event.is_dm
+          ? handle
+          : await channelAliasName(queryClientRef.current, currentUser.id, event.conversation_id, event.sender_id, handle);
+        const copy = reactionTitle(name, event.is_dm, channelNameMapRef.current.get(event.conversation_id));
+        const title = copy.title === 'name'
+          ? copy.name
+          : i18n.t('chat:notify.reactionTitleChannel', { name: copy.name, channel: copy.channel });
+        const body = reacted.text
+          ? i18n.t('chat:notify.reactionBody', { emoji, text: reacted.text })
+          : i18n.t('chat:notify.reactionBodyNoText', { emoji });
+        notify('reaction', {
+          roomId: event.conversation_id,
+          cooldownKey: event.message_id,
+          messageId: event.message_id,
+          title,
+          body,
+          senderUsername: name,
+        });
         return;
       }
 
@@ -741,6 +845,18 @@ export function useLiveKitRealtime() {
       // `user_mention` category. Skip our own.
       if (event.type === 'all_mention' || event.type === 'user_mention') {
         if (event.sender_id === currentUserIdRef.current) {
+          return;
+        }
+        // Only a channel this account can see (the DS checks the group too).
+        // The list may not have loaded yet, or the channel was just created: one fresh read first.
+        const known = await mentionChannelKnown(event.channel_id, knownChannelIdsRef.current, async () =>
+          channelIdsOf(
+            await invoke<{ channels: { id: string }[] }[]>('list_user_groups_with_channels', {
+              userId: currentUser.id,
+            }),
+          ),
+        );
+        if (!known) {
           return;
         }
         // #2056: a mention in the channel the user is actively reading is already seen.

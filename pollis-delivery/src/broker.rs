@@ -790,6 +790,55 @@ async fn may_reach_inbox(
     Ok(rows.next().await?.is_some())
 }
 
+/// The per-kind rule on top of the target gate.
+///
+/// * `device_revoked` goes only to the signer's own inbox: it tells the account's devices to
+///   re-check, and is nobody else's business.
+/// * `all_mention` / `user_mention` go only to an inbox (never a shared room), name a channel,
+///   and the signer and the recipient must both be members of the group that owns it; the
+///   payload's `group_id` must be that group. Without this any shared DM row (a request) or
+///   pending invite reached an inbox with a mention for a made-up channel, once per id.
+pub(crate) async fn kind_fits_target(
+    conn: &Connection,
+    kind: ClientPayloadKind,
+    target: &SendTarget,
+    user_id: &str,
+    payload: &serde_json::Value,
+) -> anyhow::Result<bool> {
+    match kind {
+        ClientPayloadKind::DeviceRevoked => Ok(matches!(target, SendTarget::OwnInbox)),
+        ClientPayloadKind::AllMention | ClientPayloadKind::UserMention => {
+            let recipient = match target {
+                SendTarget::OwnInbox => user_id,
+                SendTarget::PeerInbox(peer) => peer.as_str(),
+                SendTarget::Conversation(_) => return Ok(false),
+            };
+            let (Some(channel_id), Some(group_id)) = (
+                payload.get("channel_id").and_then(|v| v.as_str()),
+                payload.get("group_id").and_then(|v| v.as_str()),
+            ) else {
+                return Ok(false);
+            };
+            let mut rows = conn
+                .query(
+                    "SELECT 1 FROM channels c \
+                     JOIN group_member me ON me.group_id = c.group_id AND me.user_id = ?2 \
+                     JOIN group_member them ON them.group_id = c.group_id AND them.user_id = ?3 \
+                     WHERE c.id = ?1 AND c.group_id = ?4 LIMIT 1",
+                    libsql::params![
+                        channel_id.to_string(),
+                        user_id.to_string(),
+                        recipient.to_string(),
+                        group_id.to_string()
+                    ],
+                )
+                .await?;
+            Ok(rows.next().await?.is_some())
+        }
+        _ => Ok(true),
+    }
+}
+
 /// `groups.name` for `group_id`, if the row exists. Bound, never interpolated.
 async fn lookup_group_name(conn: &Connection, group_id: &str) -> anyhow::Result<Option<String>> {
     let mut rows = conn
@@ -849,6 +898,9 @@ pub async fn livekit_send_data(
             SendTarget::Conversation(room) => is_member(&conn, room, &user_id).await?,
         };
         if !allowed {
+            return Ok(AuthRejection::Forbidden.into_response());
+        }
+        if !kind_fits_target(&conn, kind, &target, &user_id, &parsed.payload).await? {
             return Ok(AuthRejection::Forbidden.into_response());
         }
         // #2387: a bot only wakes its own group about messages.

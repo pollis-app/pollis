@@ -1,0 +1,14 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# REACTION PUSH (#2531), part 1 of 4 — driven by scripts/maestro-reaction-push.sh.
+# Sign up a fresh account. The script then grants the notification permission with
+# `pm grant`, so the first chat opened in part 2 does not stop on the system prompt.
+
+- runFlow: ../../subflows/sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tab-direct"
+    timeout: 30000
+- takeScreenshot: reaction-push-01-signed-up

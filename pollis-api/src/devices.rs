@@ -104,6 +104,40 @@ pub const PUSH_CAP_DM_REQUEST: &str = "dm_request";
 /// [`PUSH_CAP_DM_REQUEST`].
 pub const PUSH_KIND_DM_REQUEST: &str = "dm_request";
 
+/// #2531: the client knows the `reaction` push kind. Only a token with it is ever pushed for a
+/// reaction: a build without it would show a reaction as "New message" and open the chat at its
+/// newest message.
+pub const PUSH_CAP_REACTION: &str = "reaction";
+
+/// #2531: the push kind of a reaction to one of the user's messages, as minted in
+/// `push_handle.kind` and returned by `/v1/push/resolve` and `/v1/push/fetch`. Only ever minted
+/// for a token with [`PUSH_CAP_REACTION`].
+pub const PUSH_KIND_REACTION: &str = "reaction";
+
+/// #2531: what a `reaction` push handle names, answered by `/v1/push/fetch` to its owner only.
+/// Lives exactly as long as the handle (`PUSH_HANDLE_TTL_DAYS`); nothing else on the DS links
+/// the author to the message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PushReaction {
+    /// The verified reactor (the signer of the add), never a body field.
+    pub reactor_id: String,
+    pub emoji: String,
+    /// The reacted message: the notified user's own message.
+    pub message_id: String,
+    /// The conversation is a DM (true) or a group channel (false), as the DS knows it.
+    #[serde(default)]
+    pub is_dm: bool,
+    /// A DM of exactly two members: the reacted message can only be the notified user's, so a
+    /// device that does not hold it may still say "your message". Anywhere else the author
+    /// cannot be checked without the local copy, so nothing is shown.
+    #[serde(default)]
+    pub one_to_one: bool,
+    /// The handle was already dismissed: the conversation was read on one of the user's
+    /// devices after the reaction, so a phone should not show it.
+    #[serde(default)]
+    pub dismissed: bool,
+}
+
 /// The MLS code point of `MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`
 /// — the post-quantum suite, and since #669 the only suite Pollis uses. It is
 /// also the default for any request that does not name one.
@@ -190,6 +224,15 @@ pub struct ResolvePushHandleResponse {
     /// low-entropy, but it still told the provider DM-vs-channel every time.
     #[serde(default)]
     pub kind: Option<String>,
+    /// #2531: for a [`PUSH_KIND_REACTION`] handle, the reacted message, so a tap opens the
+    /// conversation at it. Absent for every other kind and from an older DS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+    /// #2531: whether the conversation is a DM (true) or a group channel (false), so a tap can
+    /// route before any list is loaded. Set for every kind by a DS that knows it; absent from
+    /// an older DS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_dm: Option<bool>,
 }
 
 /// Everything a push notification's fetch needs, in one round trip (#1804).
@@ -250,6 +293,10 @@ pub struct PushFetchResponse {
     /// handle, an unknown one, and from a DS that predates it.
     #[serde(default)]
     pub dismissed: bool,
+    /// #2531: for a [`PUSH_KIND_REACTION`] handle, who reacted with what to which message.
+    /// Nothing else is fetched for a reaction (no envelopes, no Welcomes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaction: Option<PushReaction>,
 }
 
 /// Most conversations one dismiss request may name. A client sends the

@@ -1147,6 +1147,286 @@ async fn a_wake_after_the_push_read_is_not_covered_by_the_push_pass() {
     assert!(settle(Duration::from_secs(30)).await, "the deferred posts finished");
 }
 
+// ── Reaction notifications (#2531) ──────────────────────────────────────────────────────────
+
+/// Register `client`'s phone as a current build: rich, and knows the `reaction` kind.
+async fn register_reaction_phone(client: &TestClient, token: &str) {
+    client.activate();
+    pollis_core::commands::push::register_push_token(
+        client.user_id().to_string(),
+        token.to_string(),
+        "android".to_string(),
+        vec!["rich".to_string(), "reaction".to_string()],
+        None,
+        &client.state,
+    )
+    .await
+    .expect("register push token");
+}
+
+async fn react(client: &TestClient, message_id: &str, emoji: &str) {
+    client.activate();
+    pollis_core::commands::messages::add_reaction(
+        message_id.to_string(),
+        client.user_id().to_string(),
+        emoji.to_string(),
+        &client.state,
+    )
+    .await
+    .expect("add_reaction");
+}
+
+async fn set_reaction_pref(client: &TestClient, value: &str) {
+    client.activate();
+    pollis_core::commands::user::save_preferences(
+        client.user_id().to_string(),
+        serde_json::json!({ "reaction_notifications": value }).to_string(),
+        &client.state,
+    )
+    .await
+    .expect("save_preferences");
+}
+
+/// `user`'s reaction handles, oldest first.
+async fn reaction_handles(user: &str) -> Vec<String> {
+    let remote = writable_remote().await;
+    let conn = remote.conn().await.expect("conn");
+    let mut rows = conn
+        .query(
+            "SELECT handle FROM push_handle WHERE user_id = ?1 AND kind = 'reaction' ORDER BY rowid",
+            libsql::params![user.to_string()],
+        )
+        .await
+        .expect("push_handle read");
+    let mut out = Vec::new();
+    while let Some(r) = rows.next().await.expect("row") {
+        out.push(r.get::<String>(0).unwrap());
+    }
+    out
+}
+
+/// The notification runs off the request path; wait for `user` to have `n` reaction handles,
+/// then a moment more so a wrong extra one would show up too.
+async fn settled_reaction_handles(user: &str, n: usize) -> Vec<String> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while reaction_handles(user).await.len() < n && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    reaction_handles(user).await
+}
+
+/// #2531: a reaction in a DM pushes the message's author (and only their phone that knows the
+/// kind), the push resolves to "alice reacted ❤️ to “good job”", nobody is told about their
+/// own reaction, re-adding the same reaction says nothing, and "Off" is silent.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_dm_reaction_pushes_the_author_only() {
+    wipe().await;
+    let _mobile = MobileBuild::on();
+    let mut alice = TestClient::new().await;
+    let mut bob = TestClient::new().await;
+    let alice_p = alice.sign_up("alice@test.local").await;
+    let bob_p = bob.sign_up("bob@test.local").await;
+    set_content(&bob, "full").await;
+    let dm = alice.create_dm(&[alice_p.id.as_str(), bob_p.id.as_str()]).await;
+    bob.accept_dm_request(&dm).await;
+    register_reaction_phone(&alice, "ExponentPushToken[react-alice]").await;
+    register_reaction_phone(&bob, "ExponentPushToken[react-bob]").await;
+
+    let good_job = bob.send_channel_message_id(&dm, "good job").await;
+    let mine = alice.send_channel_message_id(&dm, "thanks").await;
+    alice.fetch_dm_messages(&dm).await;
+    bob.fetch_dm_messages(&dm).await;
+
+    react(&alice, &good_job, "❤️").await;
+    let handles = settled_reaction_handles(&bob_p.id, 1).await;
+    assert_eq!(handles.len(), 1, "the author is pushed once");
+    assert_eq!(crate::fake_expo::pushed_for(&handles), vec!["ExponentPushToken[react-bob]"]);
+    assert!(reaction_handles(&alice_p.id).await.is_empty(), "nothing for the reactor");
+
+    let out = headless(&bob, Some(handles[0].clone()), Duration::from_secs(20)).await;
+    let shown = items(&out);
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    let item = &shown[0];
+    assert_eq!(item.kind, fetch::KIND_REACTION);
+    assert_eq!(item.conversation_id, dm);
+    assert_eq!(item.message_id, good_job);
+    assert_eq!(item.sender_name, alice_p.username);
+    assert_eq!(item.sender_id.as_deref(), Some(alice_p.id.as_str()));
+    assert_eq!(item.emoji.as_deref(), Some("❤️"));
+    assert_eq!(item.body, "good job");
+    assert!(item.is_dm && !item.muted && !item.read && !item.mention, "{item:?}");
+    assert!(item.channel_name.is_none());
+
+    // #2531: reading the DM afterwards, and the late, coalesced dismissal that follows, clear
+    // bob's message pushes but never the reaction.
+    bob.invoke_json(
+        "mark_conversation_read",
+        serde_json::json!({ "conversationId": dm, "userId": bob_p.id }),
+    )
+    .await;
+    // The core's 2 s debounce, the DS's 2 s coalescing, then the `{d}`.
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    assert!(
+        !crate::fake_expo::dismissed_handles().is_empty(),
+        "the read did clear bob's message pushes"
+    );
+    assert!(
+        !crate::fake_expo::dismissed_handles().contains(&handles[0]),
+        "a read must never put a reaction in a {{d}}"
+    );
+
+    // Your own reaction to your own message tells nobody.
+    react(&alice, &mine, "👍").await;
+    // The same reaction again (already there) tells nobody either.
+    react(&alice, &good_job, "❤️").await;
+    assert_eq!(settled_reaction_handles(&bob_p.id, 2).await.len(), 1);
+    assert!(reaction_handles(&alice_p.id).await.is_empty());
+
+    // "Off": silent.
+    set_reaction_pref(&bob, "off").await;
+    let another = bob.send_channel_message_id(&dm, "another").await;
+    alice.fetch_dm_messages(&dm).await;
+    react(&alice, &another, "🎉").await;
+    assert_eq!(settled_reaction_handles(&bob_p.id, 2).await.len(), 1, "off is silent");
+}
+
+/// #2531: in a group channel a reaction pushes only with "Direct messages and channels", and a
+/// muted channel stays silent even then.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_channel_reaction_pushes_only_with_all_and_never_when_muted() {
+    wipe().await;
+    let _mobile = MobileBuild::on();
+    let mut alice = TestClient::new().await;
+    let mut bob = TestClient::new().await;
+    alice.sign_up("alice@test.local").await;
+    let bob_p = bob.sign_up("bob@test.local").await;
+    set_content(&bob, "full").await;
+    let group_id = alice.create_group("Reactions").await;
+    alice.invite(&group_id, &bob_p.username).await;
+    let invite = bob.first_pending_invite().await.expect("pending invite");
+    bob.accept_invite(invite["id"].as_str().expect("invite id")).await;
+    bob.poll().await;
+    alice.poll().await;
+    let general = alice.general_channel_id(&group_id).await;
+    bob.ingest_channel(&general).await;
+    // The sidebar listing names the channel locally, as the app does at launch.
+    bob.invoke_json("list_user_groups_with_channels", serde_json::json!({ "userId": bob_p.id })).await;
+    register_reaction_phone(&bob, "ExponentPushToken[react-bob-ch]").await;
+
+    let first = bob.send_channel_message_id(&general, "first").await;
+    alice.ingest_channel(&general).await;
+    react(&alice, &first, "❤️").await;
+    assert!(settled_reaction_handles(&bob_p.id, 1).await.is_empty(), "the default is DMs only");
+
+    set_reaction_pref(&bob, "all").await;
+    let second = bob.send_channel_message_id(&general, "second").await;
+    alice.ingest_channel(&general).await;
+    react(&alice, &second, "🔥").await;
+    let handles = settled_reaction_handles(&bob_p.id, 1).await;
+    assert_eq!(handles.len(), 1, "\"all\" includes channels");
+    assert_eq!(crate::fake_expo::pushed_for(&handles), vec!["ExponentPushToken[react-bob-ch]"]);
+    let shown = items(&headless(&bob, Some(handles[0].clone()), Duration::from_secs(20)).await);
+    let item = shown.first().expect("one item");
+    assert_eq!(item.kind, fetch::KIND_REACTION);
+    assert!(!item.is_dm);
+    assert_eq!(item.channel_name.as_deref(), Some("General"));
+    assert!(item.conversation_title.as_deref().is_some_and(|t| t.ends_with("#General")), "{item:?}");
+    assert_eq!(item.body, "second");
+
+    bob.invoke_json(
+        "set_channel_muted",
+        serde_json::json!({ "userId": bob_p.id, "channelId": general, "muted": true }),
+    )
+    .await;
+    let third = bob.send_channel_message_id(&general, "third").await;
+    alice.ingest_channel(&general).await;
+    react(&alice, &third, "👀").await;
+    assert_eq!(settled_reaction_handles(&bob_p.id, 2).await.len(), 1, "a muted channel is silent");
+}
+
+/// #2531: the mobile reaction-push check's own sequence, end to end. A phone install whose push
+/// token moved from an earlier account (#2219), a DM the phone opened and the peer accepted, the
+/// phone's two messages, 30 filler messages from the peer that the phone reads, then one
+/// reaction on each message. Both reactions are pushed to the phone, in the same envelope as a
+/// rich Android message push (data-only `{h}`, high priority), and the decision counts say so.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn the_reaction_push_harness_sequence_pushes_both_reactions() {
+    wipe().await;
+    let _mobile = MobileBuild::on();
+    let mut earlier = TestClient::new().await;
+    let mut peer = TestClient::new().await;
+    let mut phone = TestClient::new().await;
+    let _ = earlier.sign_up("earlier@test.local").await;
+    let peer_p = peer.sign_up("peer@test.local").await;
+    let phone_p = phone.sign_up("phone@test.local").await;
+    set_content(&phone, "full").await;
+
+    // The install's token belonged to an earlier account; the install secret moves it.
+    const TOKEN: &str = "ExponentPushToken[react-harness]";
+    let secret = pollis_core::commands::push::new_push_install_secret();
+    let caps = vec!["rich".to_string(), "dm_request".to_string(), "reaction".to_string()];
+    for who in [&earlier, &phone] {
+        who.activate();
+        pollis_core::commands::push::register_push_token(
+            who.user_id().to_string(),
+            TOKEN.to_string(),
+            "android".to_string(),
+            caps.clone(),
+            Some(secret.clone()),
+            &who.state,
+        )
+        .await
+        .expect("register push token");
+    }
+
+    // The phone opens the DM (a request); the peer accepts it.
+    let dm = phone.create_dm(&[phone_p.id.as_str(), peer_p.id.as_str()]).await;
+    peer.accept_dm_request(&dm).await;
+    let good_job = phone.send_channel_message_id(&dm, "good job").await;
+    let second = phone.send_channel_message_id(&dm, "second one").await;
+    peer.fetch_dm_messages(&dm).await;
+    for n in 1..=30 {
+        peer.send_channel_message(&dm, &format!("filler {n}")).await;
+    }
+    phone.fetch_dm_messages(&dm).await;
+    phone.invoke_json(
+        "mark_conversation_read",
+        serde_json::json!({ "conversationId": dm, "userId": phone_p.id }),
+    )
+    .await;
+    // The read's debounce and dismissal coalescing, as on the phone.
+    tokio::time::sleep(Duration::from_secs(5)).await;
+
+    let before = pollis_delivery::reaction_notify::stats().snapshot();
+    react(&peer, &good_job, "❤️").await;
+    react(&peer, &second, "🎉").await;
+    let handles = settled_reaction_handles(&phone_p.id, 2).await;
+    assert_eq!(handles.len(), 2, "both reactions are pushed");
+    assert_eq!(crate::fake_expo::pushed_for(&handles), vec![TOKEN.to_string(), TOKEN.to_string()]);
+    for push in crate::fake_expo::sent_for(&handles) {
+        assert_eq!(push["priority"], "high", "{push}");
+        assert!(push.get("title").is_none() && push.get("notification").is_none(), "data-only: {push}");
+        assert_eq!(push["data"].as_object().map(|o| o.len()), Some(1), "only {{h}}: {push}");
+    }
+    assert!(!crate::fake_expo::dismissed_handles().iter().any(|h| handles.contains(h)));
+    let after = pollis_delivery::reaction_notify::stats().snapshot();
+    let pushed = |v: &serde_json::Value| v["outcomes"]["pushed"].as_u64().unwrap_or(0);
+    assert_eq!(pushed(&after) - pushed(&before), 2);
+
+    // And the phone's fetch shows each.
+    for (h, text) in [(&handles[0], "good job"), (&handles[1], "second one")] {
+        let shown = items(&headless(&phone, Some(h.clone()), Duration::from_secs(20)).await);
+        assert_eq!(shown.len(), 1, "{shown:?}");
+        assert_eq!(shown[0].kind, fetch::KIND_REACTION);
+        assert_eq!(shown[0].body, text);
+        assert!(!shown[0].muted, "{shown:?}");
+    }
+}
+
 /// A push that lands after its conversation was read: the DS says the handle was dismissed,
 /// nothing in the answer is left to show, so the fetch says `dismissed` and hosts post nothing.
 /// A push for a message not yet read is not.

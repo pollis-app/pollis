@@ -40,7 +40,7 @@ use libsql::Connection;
 use pollis_api::devices::{
     DismissEntry, DismissPushBody, DismissPushResponse, DismissedPushHandlesBody,
     DismissedPushHandlesResponse, PushFetchBody, PushFetchResponse, ResolvePushHandleBody,
-    ResolvePushHandleResponse, PUSH_KIND_DM_REQUEST,
+    PushReaction, ResolvePushHandleResponse, PUSH_KIND_DM_REQUEST, PUSH_KIND_REACTION,
     DISMISSED_QUERY_MAX_HANDLES, DISMISS_MAX_CONVERSATIONS,
 };
 use rand::rngs::OsRng;
@@ -54,6 +54,24 @@ use crate::util::{BIND_CHUNK, MAX_BIND_PARAMS, placeholders};
 
 /// Expo's push service endpoint. Accepts a JSON array of up to 100 messages.
 pub(crate) const EXPO_PUSH_URL: &str = "https://exp.host/--/api/v2/push/send";
+
+/// Where this process posts pushes instead of [`EXPO_PUSH_URL`]: an in-process test DS points
+/// it at a fake Expo, so no test push ever leaves the machine (or prunes a test token on Expo's
+/// "not registered"). Never set in production.
+static EXPO_PUSH_URL_OVERRIDE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Point this process's pushes at `url` (tests). First call wins; false if already set.
+pub fn set_expo_push_url(url: &str) -> bool {
+    EXPO_PUSH_URL_OVERRIDE.set(url.to_string()).is_ok()
+}
+
+/// The push endpoint every production caller uses: Expo's, unless a test DS overrode it.
+pub fn expo_push_url() -> &'static str {
+    EXPO_PUSH_URL_OVERRIDE
+        .get()
+        .map(String::as_str)
+        .unwrap_or(EXPO_PUSH_URL)
+}
 
 /// Expo's receipts endpoint. Accepts up to 1000 ticket ids per request.
 const EXPO_RECEIPTS_URL: &str = "https://exp.host/--/api/v2/push/getReceipts";
@@ -135,7 +153,7 @@ pub async fn notify_new_message(
     audience: &PushAudience,
     message: Option<&PushMessage>,
 ) -> anyhow::Result<()> {
-    notify_new_message_at(conn, EXPO_PUSH_URL, conversation_id, sender_id, audience, message).await
+    notify_new_message_at(conn, expo_push_url(), conversation_id, sender_id, audience, message).await
 }
 
 /// The message a push is for (#2056): the envelope's own id and delivery stamp,
@@ -257,12 +275,12 @@ pub async fn dm_push_plan(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Membership {
+pub(crate) enum Membership {
     Accepted,
     Pending,
 }
 
-async fn membership(
+pub(crate) async fn membership(
     conn: &Connection,
     dm_channel_id: &str,
     user_id: &str,
@@ -393,7 +411,7 @@ pub async fn notify_dm_request(
     requester_id: &str,
     recipients: &[String],
 ) -> anyhow::Result<()> {
-    notify_dm_request_at(conn, EXPO_PUSH_URL, dm_channel_id, requester_id, recipients).await
+    notify_dm_request_at(conn, expo_push_url(), dm_channel_id, requester_id, recipients).await
 }
 
 /// [`notify_dm_request`] against an explicit Expo URL, for tests.
@@ -464,7 +482,7 @@ pub async fn push_recipients(
 }
 
 /// Every user who muted `channel_id` (#1431); a failed read counts as nobody.
-async fn muted_by(conn: &Connection, channel_id: &str) -> Vec<String> {
+pub(crate) async fn muted_by(conn: &Connection, channel_id: &str) -> Vec<String> {
     let mut out = Vec::new();
     let rows = conn
         .query(
@@ -889,6 +907,8 @@ pub async fn ops_push(State(state): State<AppState>, headers: HeaderMap) -> Resp
             "now": crate::util::now_unix(),
             "pending_receipts": pending,
             "counts": stats().snapshot(),
+            // #2531: reaction notification decisions, by outcome.
+            "reactions": crate::reaction_notify::stats().snapshot(),
         })),
     )
         .into_response()
@@ -932,11 +952,13 @@ async fn conversation_recipients(
 pub struct PushCaps {
     rich: bool,
     dm_request: bool,
+    reaction: bool,
 }
 
 impl PushCaps {
     const RICH: i64 = 1;
     const DM_REQUEST: i64 = 2;
+    const REACTION: i64 = 4;
 
     /// The registration's `caps`, reduced to the ones this DS knows. Missing or unknown = none.
     pub fn from_wire(caps: &[String]) -> Self {
@@ -945,6 +967,9 @@ impl PushCaps {
             dm_request: caps
                 .iter()
                 .any(|c| c == pollis_api::devices::PUSH_CAP_DM_REQUEST),
+            reaction: caps
+                .iter()
+                .any(|c| c == pollis_api::devices::PUSH_CAP_REACTION),
         }
     }
 
@@ -953,6 +978,7 @@ impl PushCaps {
         Self {
             rich: bits & Self::RICH != 0,
             dm_request: bits & Self::DM_REQUEST != 0,
+            reaction: bits & Self::REACTION != 0,
         }
     }
 
@@ -963,6 +989,9 @@ impl PushCaps {
         }
         if self.dm_request {
             bits |= Self::DM_REQUEST;
+        }
+        if self.reaction {
+            bits |= Self::REACTION;
         }
         bits
     }
@@ -975,6 +1004,11 @@ impl PushCaps {
     /// The client knows the `dm_request` push kind (#1734).
     pub fn dm_request(self) -> bool {
         self.dm_request
+    }
+
+    /// The client knows the `reaction` push kind (#2531).
+    pub fn reaction(self) -> bool {
+        self.reaction
     }
 }
 
@@ -1113,7 +1147,6 @@ pub async fn mint_push_handles_for(
     kind: &str,
     message: Option<&PushMessage>,
 ) -> HashMap<String, String> {
-    use base64::Engine as _;
     // One handle per recipient user, minted in memory.
     let mut minted: Vec<(String, String)> = Vec::with_capacity(user_ids.len());
     let mut seen = std::collections::HashSet::with_capacity(user_ids.len());
@@ -1121,10 +1154,7 @@ pub async fn mint_push_handles_for(
         if !seen.insert(user.as_str()) {
             continue;
         }
-        let mut raw = [0u8; 16];
-        OsRng.fill_bytes(&mut raw);
-        let handle = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw);
-        minted.push((user.clone(), handle));
+        minted.push((user.clone(), fresh_handle()));
     }
     // Written a chunk per statement (#2182): each chunk is ONE autocommit
     // INSERT, awaited here, so every handle is committed before the caller
@@ -1159,6 +1189,166 @@ pub async fn mint_push_handles_for(
         }
     }
     out
+}
+
+/// 128 random bits, base64url: one notification's opaque handle (#1122).
+fn fresh_handle() -> String {
+    use base64::Engine as _;
+    let mut raw = [0u8; 16];
+    OsRng.fill_bytes(&mut raw);
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw)
+}
+
+/// Push a reaction to one of `target`'s messages (#2531) to every device of theirs that knows
+/// the `reaction` kind. Returns how many tokens were pushed (0: no capable device, or the
+/// handle could not be written, so there is nothing a tap could resolve).
+///
+/// The handle records the reactor and emoji beside the reacted message, for the rich fetch;
+/// `message_sent_at` stays NULL, so a read clears it by time. The push is the same `{h}` every
+/// message push is, so the providers learn nothing new.
+pub async fn push_reaction(
+    conn: &Connection,
+    expo_url: &str,
+    conversation_id: &str,
+    target: &str,
+    message_id: &str,
+    reactor: &str,
+    emoji: &str,
+) -> anyhow::Result<usize> {
+    let tokens: Vec<PushTarget> = push_tokens(conn, &[target.to_string()])
+        .await?
+        .into_iter()
+        .filter(|t| t.caps.reaction())
+        .collect();
+    if tokens.is_empty() {
+        return Ok(0);
+    }
+    let handle = fresh_handle();
+    let wrote = conn
+        .execute(
+            "INSERT INTO push_handle \
+             (handle, user_id, conversation_id, kind, message_id, actor_id, emoji) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(handle) DO NOTHING",
+            libsql::params![
+                handle.clone(),
+                target.to_string(),
+                conversation_id.to_string(),
+                PUSH_KIND_REACTION,
+                message_id.to_string(),
+                reactor.to_string(),
+                emoji.to_string()
+            ],
+        )
+        .await;
+    if let Err(e) = wrote {
+        // No ids: push logs name no one (#1423).
+        tracing::warn!("reaction push handle insert failed: {e}");
+        return Ok(0);
+    }
+    let messages: Vec<serde_json::Value> = tokens
+        .iter()
+        .map(|t| expo_message(&t.token, t.platform.as_deref(), t.caps, Some(&handle)))
+        .collect();
+    let push_tokens: Vec<String> = tokens.into_iter().map(|t| t.token).collect();
+    send_all(conn, expo_url, &messages, &push_tokens).await;
+    Ok(push_tokens.len())
+}
+
+/// Whether `target` holds a live `reaction` handle from `reactor` for `message_id` (#2531): they
+/// were already told about this reactor on this message. A failed read counts as no.
+pub async fn reaction_handle_exists(conn: &Connection, target: &str, reactor: &str, message_id: &str) -> bool {
+    let rows = conn
+        .query(
+            "SELECT 1 FROM push_handle \
+             WHERE user_id = ?1 AND kind = ?2 AND actor_id = ?3 AND message_id = ?4 \
+               AND created_at >= datetime('now', ?5) LIMIT 1",
+            libsql::params![
+                target.to_string(),
+                PUSH_KIND_REACTION,
+                reactor.to_string(),
+                message_id.to_string(),
+                format!("-{PUSH_HANDLE_TTL_DAYS} days")
+            ],
+        )
+        .await;
+    match rows {
+        Ok(mut rows) => matches!(rows.next().await, Ok(Some(_))),
+        Err(e) => {
+            tracing::debug!("reaction handle read skipped: {e}");
+            false
+        }
+    }
+}
+
+/// What a `reaction` handle of `user_id`'s names (#2531), inside the TTL; `None` for any other
+/// kind, someone else's handle, or an expired one.
+pub async fn lookup_reaction_handle(
+    conn: &Connection,
+    user_id: &str,
+    handle: &str,
+) -> anyhow::Result<Option<PushReaction>> {
+    let mut rows = conn
+        .query(
+            "SELECT actor_id, emoji, message_id, dismissed_at IS NOT NULL, conversation_id FROM push_handle \
+             WHERE handle = ?1 AND user_id = ?2 AND kind = ?3 \
+               AND created_at >= datetime('now', ?4) \
+             LIMIT 1",
+            libsql::params![
+                handle.to_string(),
+                user_id.to_string(),
+                PUSH_KIND_REACTION,
+                format!("-{PUSH_HANDLE_TTL_DAYS} days")
+            ],
+        )
+        .await?;
+    let Some(row) = rows.next().await? else {
+        return Ok(None);
+    };
+    let (Some(reactor_id), Some(emoji), Some(message_id)) = (
+        row.get::<Option<String>>(0)?,
+        row.get::<Option<String>>(1)?,
+        row.get::<Option<String>>(2)?,
+    ) else {
+        return Ok(None);
+    };
+    let conversation_id: String = row.get(4)?;
+    drop(rows);
+    let dismissed = row.get::<i64>(3)? != 0;
+    let is_dm = is_dm(conn, &conversation_id).await?;
+    let one_to_one = is_dm && dm_member_count(conn, &conversation_id).await? == 2;
+    Ok(Some(PushReaction {
+        reactor_id,
+        emoji,
+        message_id,
+        is_dm,
+        one_to_one,
+        dismissed,
+    }))
+}
+
+/// How many members a DM has (#2531: a two-member DM is one-to-one).
+pub(crate) async fn dm_member_count(conn: &Connection, dm_channel_id: &str) -> anyhow::Result<i64> {
+    let mut rows = conn
+        .query(
+            "SELECT COUNT(*) FROM dm_channel_member WHERE dm_channel_id = ?1",
+            libsql::params![dm_channel_id.to_string()],
+        )
+        .await?;
+    Ok(match rows.next().await? {
+        Some(row) => row.get::<i64>(0)?,
+        None => 0,
+    })
+}
+
+/// Whether a resolved handle's conversation is a DM (#2531, for tap routing): the kind says so
+/// for every kind but a reaction, which can be either and is read from the conversation.
+async fn handle_is_dm(conn: &Connection, conversation_id: &str, kind: &str) -> anyhow::Result<bool> {
+    Ok(match kind {
+        "dm" => true,
+        k if k == PUSH_KIND_DM_REQUEST => true,
+        "channel" => false,
+        _ => is_dm(conn, conversation_id).await?,
+    })
 }
 
 /// Bind parameters per `push_handle` row in [`insert_push_handles`].
@@ -1199,7 +1389,7 @@ async fn insert_push_handles(
     Ok(())
 }
 
-async fn is_dm(conn: &Connection, conversation_id: &str) -> anyhow::Result<bool> {
+pub(crate) async fn is_dm(conn: &Connection, conversation_id: &str) -> anyhow::Result<bool> {
     let mut rows = conn
         .query(
             "SELECT 1 FROM dm_channel WHERE id = ?1 LIMIT 1",
@@ -1235,12 +1425,27 @@ pub async fn resolve_push_handle(
     };
     let conn = state.db.conn().await?;
     let found = lookup_push_handle(&conn, &who, &parsed.handle).await?;
-    let (conversation_id, kind) = match found {
-        Some((c, k)) => (Some(c), Some(k)),
-        None => (None, None),
+    let Some((conversation_id, kind)) = found else {
+        return Ok(crate::writes::ok_response::<ResolvePushHandleBody>(
+            ResolvePushHandleResponse { conversation_id: None, kind: None, message_id: None, is_dm: None },
+        ));
     };
+    // #2531: a reaction opens at the reacted message; every kind says DM or channel.
+    let message_id = if kind == PUSH_KIND_REACTION {
+        lookup_reaction_handle(&conn, &who, &parsed.handle)
+            .await?
+            .map(|r| r.message_id)
+    } else {
+        None
+    };
+    let is_dm = Some(handle_is_dm(&conn, &conversation_id, &kind).await?);
     Ok(crate::writes::ok_response::<ResolvePushHandleBody>(
-        ResolvePushHandleResponse { conversation_id, kind },
+        ResolvePushHandleResponse {
+            conversation_id: Some(conversation_id),
+            kind: Some(kind),
+            message_id,
+            is_dm,
+        },
     ))
 }
 
@@ -1294,6 +1499,7 @@ async fn push_fetch_answer(
         account_keys: Vec::new(),
         account_keys_for: Vec::new(),
         dismissed: false,
+        reaction: None,
     };
     let found = {
         let conn = state.db.conn().await?;
@@ -1303,6 +1509,14 @@ async fn push_fetch_answer(
         return Ok(answer);
     };
     answer.dismissed = dismissed;
+    // #2531: a reaction fetches nothing but what its handle names.
+    if kind == PUSH_KIND_REACTION {
+        let conn = state.db.conn().await?;
+        answer.reaction = lookup_reaction_handle(&conn, &who.user_id, &parsed.handle).await?;
+        answer.conversation_id = Some(conversation_id);
+        answer.kind = Some(kind);
+        return Ok(answer);
+    }
     let (want_envelopes, want_dm, want_welcomes) = match kind.as_str() {
         "dm" => (true, true, true),
         "channel" => (true, false, true),
@@ -1529,8 +1743,14 @@ pub async fn mark_dismissed(
         let (through_at, through_id) = cutoff.through_params();
         let rows = conn
             .query(
+                // #2531: never a reaction. A read report says the cursor moved, by position
+                // and by when THIS device moved it (a cursor sync, an ingest, a read made just
+                // before the reaction), never that the user saw a reaction to an older message;
+                // treating it as one cleared reactions seconds after they posted. A reaction
+                // leaves the tray when it is tapped or its conversation is opened on the phone.
                 "SELECT handle FROM push_handle \
                  WHERE user_id = ?1 AND conversation_id = ?2 AND dismissed_at IS NULL \
+                   AND kind <> ?7 \
                    AND (created_at <= datetime(?3, 'unixepoch') \
                         OR (?5 IS NOT NULL AND message_sent_at IS NOT NULL \
                             AND (message_sent_at, message_id) <= (?5, ?6))) \
@@ -1542,7 +1762,8 @@ pub async fn mark_dismissed(
                     cutoff.at_unix,
                     format!("-{PUSH_HANDLE_TTL_DAYS} days"),
                     through_at,
-                    through_id
+                    through_id,
+                    PUSH_KIND_REACTION
                 ],
             )
             .await;
@@ -1713,13 +1934,16 @@ pub async fn outstanding_handles(
     for conversation_id in conversation_ids {
         let rows = conn
             .query(
+                // #2531: not a reaction; settling a request is no sign one was seen.
                 "SELECT handle FROM push_handle \
                  WHERE user_id = ?1 AND conversation_id = ?2 AND dismissed_at IS NULL \
+                   AND kind <> ?4 \
                    AND created_at >= datetime('now', ?3)",
                 libsql::params![
                     user_id.to_string(),
                     conversation_id.clone(),
-                    format!("-{PUSH_HANDLE_TTL_DAYS} days")
+                    format!("-{PUSH_HANDLE_TTL_DAYS} days"),
+                    PUSH_KIND_REACTION
                 ],
             )
             .await;
@@ -1755,7 +1979,7 @@ pub async fn dismiss_conversations_now(
     dismiss_conversations_at(
         db,
         conn,
-        EXPO_PUSH_URL,
+        expo_push_url(),
         DISMISS_COALESCE,
         user_id,
         conversation_ids,
@@ -1818,7 +2042,7 @@ pub async fn dismiss_push(
     let dismissed = u32::try_from(handles.len()).unwrap_or(u32::MAX);
     queue_dismissals(
         state.db.clone(),
-        EXPO_PUSH_URL.to_string(),
+        expo_push_url().to_string(),
         DISMISS_COALESCE,
         &who,
         handles,
@@ -1852,7 +2076,7 @@ pub async fn read_dismissed_push_handles(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// The `Authorization` header the fan-out would actually put on the wire.
@@ -1932,18 +2156,22 @@ mod tests {
     const NONE: PushCaps = PushCaps {
         rich: false,
         dm_request: false,
+        reaction: false,
     };
     const RICH: PushCaps = PushCaps {
         rich: true,
         dm_request: false,
+        reaction: false,
     };
     const DM_REQUEST: PushCaps = PushCaps {
         rich: false,
         dm_request: true,
+        reaction: false,
     };
     const RICH_DM_REQUEST: PushCaps = PushCaps {
         rich: true,
         dm_request: true,
+        reaction: false,
     };
 
     /// Every combination a send can build, so the privacy checks cover them all.
@@ -2078,10 +2306,17 @@ mod tests {
         assert_eq!(wire(&["future"]).bits(), 0);
         assert_eq!(PushCaps::from_bits(0), NONE);
         assert_eq!(PushCaps::from_bits(1), RICH);
-        assert_eq!(PushCaps::from_bits(0b100), NONE);
-        assert_eq!(PushCaps::from_bits(0b101), RICH);
-        assert_eq!(PushCaps::from_bits(0b110), DM_REQUEST);
-        assert_eq!(PushCaps::from_bits(0b111), RICH_DM_REQUEST);
+        assert_eq!(PushCaps::from_bits(0b1000), NONE);
+        assert_eq!(PushCaps::from_bits(0b1001), RICH);
+        assert_eq!(PushCaps::from_bits(0b1010), DM_REQUEST);
+        assert_eq!(PushCaps::from_bits(0b1011), RICH_DM_REQUEST);
+        // #2531: bit 4 is `reaction`.
+        assert!(PushCaps::from_bits(0b100).reaction());
+        assert!(!PushCaps::from_bits(0b011).reaction());
+        assert_eq!(wire(&["reaction"]).bits(), 4);
+        assert_eq!(wire(&["rich", "dm_request", "reaction"]).bits(), 7);
+        assert_eq!(PushCaps::from_bits(7).bits(), 7);
+        assert!(!wire(&["REACTION", "reactions"]).reaction());
         assert_eq!(wire(&["dm_request"]), DM_REQUEST);
         assert_eq!(wire(&["dm_request"]).bits(), 2);
         assert_eq!(wire(&["rich", "dm_request"]).bits(), 3);
@@ -2134,7 +2369,7 @@ mod tests {
         }
     }
 
-    async fn conn() -> Connection {
+    pub(crate) async fn conn() -> Connection {
         let db = libsql::Builder::new_local(":memory:").build().await.unwrap();
         let conn = db.connect().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=OFF;").await.unwrap();
@@ -2249,7 +2484,7 @@ mod tests {
     }
 
     /// A stand-in for Expo over a real socket; keeps what it was sent.
-    async fn fake_expo(
+    pub(crate) async fn fake_expo(
         status: u16,
         body: serde_json::Value,
     ) -> (String, std::sync::Arc<Mutex<Vec<serde_json::Value>>>) {
@@ -2275,7 +2510,7 @@ mod tests {
         (format!("http://{addr}/"), seen)
     }
 
-    async fn add_token(c: &Connection, token: &str, user: &str) {
+    pub(crate) async fn add_token(c: &Connection, token: &str, user: &str) {
         c.execute(
             "INSERT INTO push_token (token, user_id, platform, updated_at) \
              VALUES (?1, ?2, 'android', '2026-10-24T00:00:00Z')",
@@ -3454,4 +3689,47 @@ mod tests {
             .expect("the fan-out does not fail on its tickets");
         assert_eq!(seen.lock().unwrap().iter().map(|(m, _)| m).sum::<usize>(), n);
     }
+
+    /// #2531: no read report and no settled request ever puts a reaction in a `{d}`: message
+    /// pushes, a read on another device, a reaction, then the read reports and dismissals
+    /// arriving late or coalesced. The message pushes clear; the reaction stays.
+    #[tokio::test]
+    async fn no_dismissal_path_ever_clears_a_reaction() {
+        let c = conn().await;
+        let now = chrono::Utc::now().timestamp();
+        for (handle, kind, at) in [("h-m1", "dm", now - 20), ("h-m2", "dm", now - 10), ("h-react", "reaction", now - 5)] {
+            c.execute(
+                "INSERT INTO push_handle (handle, user_id, conversation_id, kind, message_id, created_at) \
+                 VALUES (?1, 'bob', 'dm1', ?2, 'm1', datetime(?3, 'unixepoch'))",
+                libsql::params![handle, kind, at],
+            )
+            .await
+            .unwrap();
+        }
+        let entry = |secs_ago: u32, through: Option<&str>| DismissEntry {
+            conversation_id: "dm1".into(),
+            read_secs_ago: secs_ago,
+            through: through.map(|id| pollis_api::devices::ReadPosition {
+                sent_at: "9999-01-01T00:00:00Z".into(),
+                message_id: id.into(),
+            }),
+        };
+        // A read made before the reaction, delivered late: the messages clear, not the reaction.
+        let mut cleared = mark_dismissed(&c, "bob", &[entry(8, None)], now).await;
+        cleared.sort();
+        assert_eq!(cleared, vec!["h-m1".to_string(), "h-m2".to_string()]);
+        // Reads after it, by time and by a position past everything, coalesced in one report.
+        assert!(mark_dismissed(&c, "bob", &[entry(0, None), entry(1, Some("zzz"))], now + 5).await.is_empty());
+        // A settled request (accept, leave, block): `dismiss_conversations_at` is mark_dismissed
+        // with a cutoff of now plus these handles, taken before the write.
+        assert!(outstanding_handles(&c, "bob", &["dm1".to_string()]).await.is_empty());
+        // The reconcile endpoint reports it as not dismissed.
+        assert!(dismissed_handles(&c, "bob", &["h-react".to_string()]).await.is_empty());
+        let mut rows = c
+            .query("SELECT dismissed_at IS NULL FROM push_handle WHERE handle = 'h-react'", ())
+            .await
+            .unwrap();
+        assert_eq!(rows.next().await.unwrap().unwrap().get::<i64>(0).unwrap(), 1);
+    }
+
 }
