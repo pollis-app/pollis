@@ -142,7 +142,7 @@ The order:
    locale, so it cannot share the session.
 
 Flows that change account-wide settings put them back: `profile-prefs`
-(accent, reduced motion), `notification-content`, `i18n` (English, also in
+(accent, reduced motion), `notification-content`, `reaction-notifications`, `i18n` (English, also in
 its `onFlowComplete`). Flows that cannot share the account and why:
 
 | Flow | Why it keeps a fresh account |
@@ -193,6 +193,7 @@ A flow file still runs alone with a bare `maestro test`: `home.yaml` signs
 | `keyboard-back` | #2098 going back with the keyboard up leaves the screen gone back to at full height: thread → chat by the header back, by the iPhone edge swipe (completed, completed then Home and back, and let go early) and by Android Back; chat → group and back; the group search (a tab switch with the keyboard up), Cancel, Groups. After each, the `keyboard-closed` probe and a point tap at `COMPOSER_POINT`, the composer's bounds with nothing padding the screen, must focus the composer | no |
 | `message-links` | #1682 a long press on a URL in a message opens the link sheet (not the message sheet) with its host, Copy link copies (checked by pasting the system clipboard back into the composer, not only by the 2 s "Copied" label, #1813), Open in browser leaves the app for the system browser; a tap on an `xn--` host opens the confirm sheet showing the ASCII host; a `javascript:` URL stays plain text. Each message is one long wrapping link, because a nested `<Text>` span has no id and a text selector taps the row's centre | no |
 | `message-retention` | #2292 Account → Preferences → Local message history: Forever selected by default; picking 30 days shows the row busy until the sweep lands, re-entering and a relaunch read it back from the core, and it ends on Forever. Per device: it never syncs to another device (pinned by the flows test `message_retention`) | no |
+| `reaction-notifications` | #2531 Account → Preferences → Reactions to my messages: a three-row radio list with Direct messages only selected by default; picking Direct messages and channels, then re-entering, reads it back from the synced preferences; Off selects; it ends on the default | no |
 | `link-previews` | #1987 sender-generated link previews: Account → Preferences' Link previews switch is on by default and turns off and on, a link in the draft shows `composer-link-preview` (a real fetch of github.com from the device), × removes it and it stays off for that draft (the message goes out with no card), a fresh draft previews again and the sent message carries `message-link-preview`, a long press on the card opens the row's sheet, an edit that drops the link drops the card, and a tap on a card leaves for the browser | no |
 | `pinned-links` | #2127 links in the pinned list draw as in the timeline: a sent `https://github.com/` message with its card is pinned from the message sheet, the pin's body (`text-pin-*`) is a link whose long press opens the link sheet with the real host (not the row's jump), the pin carries the same `message-link-preview` card, and a tap on it leaves for the browser, not back to the conversation | no |
 | `thread-links` | #2143 a thread reply draws as the conversation does: a `**here** https://github.com/` reply sent from the thread screen (with its `composer-link-preview`) shows the bold word with its markers gone, the link (a long press opens the link sheet with the real host, not the message sheet) and the same `message-link-preview` card, whose tap leaves for the browser | no |
@@ -740,6 +741,20 @@ notification, same handle). Tapping it opens `screen-dm-requests`, not the chat,
 and the request is accepted (`3-tap-opens-requests.yaml`). Stranger B's request
 is then accepted from the request list without tapping its notification, and
 the tray must empty (`4-accept-clears.yaml`).
+
+**Reaction push (automated, Android, real pushes, #2531):** `mobile/scripts/maestro-reaction-push.sh <android-device>`
+— `pollis-tui`'s `reaction_push_peer` example (dev DS running #2531). Needs a
+Release build of a #2531 binary (it registers the `reaction` capability) on an
+emulator with Play services. The device signs up, opens a DM with the peer and
+writes "good job" and "second one"; it stays in the chat while the peer buries
+both under 30 filler messages, then registers and backgrounds
+(`two-client/reaction-push/1-signup.yaml`, `2-open-dm-and-background.yaml`).
+The peer's ❤️ on "good job" must leave exactly one notification, "<peer>" /
+"Reacted ❤️ to “good job”", on the `reactions` channel (`dumpsys notification`);
+tapping it opens the DM at that message, not at "filler 30"
+(`3-tap-opens-at-message.yaml`). With the app killed, the peer's 🎉 on "second
+one" is posted with no app process, and its tap cold-starts the app through the
+PIN at "second one" (the same flow). The tray must empty after each tap.
 
 **Long handles and the sign-out sheet (automated, #1971):** `mobile/scripts/maestro-long-handles.sh <device>`
 — the pending-badges peer (`pending_badge_peer`), renamed through

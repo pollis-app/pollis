@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# A reaction to my message pushes the phone, reads "Reacted ❤️ to “good job”", and a tap opens
+# the conversation at that message (#2531), on ONE Android device plus a dev-DS peer.
+#
+#   mobile/scripts/maestro-reaction-push.sh <android-device-id>
+#
+# The peer is `pollis-tui`'s `reaction_push_peer` example. The device must actually RECEIVE
+# pushes, so this needs:
+#   * an Android emulator/phone with Google Play services (FCM);
+#   * a Release build of a #2531 binary (it registers the `reaction` push capability) against a
+#     DS running #2531's code (the dev DS once deployed).
+# Android only: the tray is read with `dumpsys notification`, which iOS has no equivalent of.
+#
+#   1. the device signs up; the notification permission is granted;
+#   2. it opens a DM with the peer (accepted), writes "good job" and "second one", and waits in
+#      the chat while the peer buries both under 30 filler messages (read there, so nothing is
+#      posted); then it registers its token and goes to the background;
+#   3. the peer reacts ❤️ to "good job" -> one notification, "<peer>" / "Reacted ❤️ to “good
+#      job”", on the `reactions` channel; tapping it opens the DM at "good job";
+#   4. the app is killed, the peer reacts 🎉 to "second one" -> the notification is posted with
+#      no app process; the tap cold-starts the app, through the PIN, at "second one".
+set -euo pipefail
+# shellcheck source=maestro-app-id.sh
+source "$(dirname "$0")/maestro-app-id.sh"
+
+DEVICE="${1:?usage: maestro-reaction-push.sh <android-device-id>}"
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$HERE/.." && pwd)"
+ENV_FILE="$HERE/.maestro/.env"
+FLOWS="$HERE/.maestro/two-client/reaction-push"
+APP=com.pollis.mobile
+
+ENV_ARGS=()
+while IFS= read -r line; do
+  case "$line" in ''|\#*|MAESTRO_EMAIL=*|MAESTRO_PEER_HANDLE=*) continue;; esac
+  ENV_ARGS+=(-e "$line")
+done < "$ENV_FILE"
+BASE="$(sed -n 's/^MAESTRO_EMAIL=//p' "$ENV_FILE" | head -1)"
+BASE="${BASE:-pollis-e2e+primary@example.com}"
+STAMP="$(date +%Y%m%d%H%M%S)"
+PRIMARY_EMAIL="${BASE%@*}-react-$STAMP@${BASE#*@}"
+PEER_EMAIL="${BASE%@*}-reactpeer-$STAMP@${BASE#*@}"
+
+if [ -z "${POLLIS_DEV_ACCESS_KEY:-}" ] && command -v doppler >/dev/null; then
+  POLLIS_DEV_ACCESS_KEY="$(doppler secrets get POLLIS_DEV_ACCESS_KEY -p pollis -c dev_personal --plain 2>/dev/null | cut -d, -f1 || true)"
+fi
+export POLLIS_DEV_ACCESS_KEY="${POLLIS_DEV_ACCESS_KEY:-}"
+export POLLIS_DELIVERY_URL="${POLLIS_DELIVERY_URL:-https://api-dev.pollis.com}"
+export R2_S3_ENDPOINT="${R2_S3_ENDPOINT:-https://unused.invalid}"
+export R2_PUBLIC_URL="${R2_PUBLIC_URL:-https://unused.invalid}"
+export LIVEKIT_URL="${LIVEKIT_URL:-wss://unused.invalid}"
+
+# The app's notification records in the tray, one line each, without Android's own
+# AUTOGROUP_SUMMARY.
+tray_records() {
+  adb -s "$DEVICE" shell dumpsys notification --noredact \
+    | grep "NotificationRecord(.*pkg=$APP" | grep -v GROUP_SUMMARY || true
+}
+tray_count() { tray_records | grep -c . || true; }
+dump_tray() { adb -s "$DEVICE" shell dumpsys notification --noredact | grep -A40 "pkg=$APP" >&2 || true; }
+
+await_tray() {
+  for _ in $(seq 1 "$2"); do
+    [ "$(tray_count)" -eq "$1" ] && return 0
+    sleep 1
+  done
+  echo "tray holds $(tray_count) notification(s), expected $1" >&2
+  dump_tray
+  exit 1
+}
+
+# The one notification in the tray reads "$1" / "$2" and is on the reactions channel.
+assert_reaction() {
+  local dump title text channel
+  dump="$(adb -s "$DEVICE" shell dumpsys notification --noredact | sed -n "/NotificationRecord(.*pkg=$APP/,/NotificationRecord(/p")"
+  title="$(printf '%s\n' "$dump" | sed -n 's/.*android\.title=String (\(.*\))$/\1/p' | head -1)"
+  text="$(printf '%s\n' "$dump" | sed -n 's/.*android\.text=String (\(.*\))$/\1/p' | head -1)"
+  channel="$(printf '%s\n' "$dump" | grep -oE "mId='[^']*'" | head -1 | sed "s/mId='\(.*\)'/\1/")"
+  echo "    title:   $title"
+  echo "    text:    $text"
+  echo "    channel: $channel"
+  if [ "$title" != "$1" ] || [ "$text" != "$2" ] || [ "$channel" != "reactions" ]; then
+    echo "expected \"$1\" / \"$2\" on channel reactions" >&2
+    dump_tray
+    exit 1
+  fi
+}
+
+echo "==> building the peer"
+(cd "$REPO" && cargo build -q -p pollis-tui --example reaction_push_peer)
+PEER_BIN="${CARGO_TARGET_DIR:-$REPO/target}/debug/examples/reaction_push_peer"
+PEER_DIR="$(mktemp -d)"
+mkdir -p "$PEER_DIR/signals"
+trap 'kill "${PEER_PID:-}" 2>/dev/null || true; rm -rf "$PEER_DIR"' EXIT
+
+await_peer() {
+  local want="$1"
+  for _ in $(seq 1 "$2"); do
+    grep -q "^$want" "$PEER_DIR/peer.out" 2>/dev/null && return 0
+    if ! kill -0 "$PEER_PID" 2>/dev/null; then
+      grep -q "^$want" "$PEER_DIR/peer.out" 2>/dev/null && return 0
+      cat "$PEER_DIR/peer.err" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  echo "the peer never printed $want" >&2
+  cat "$PEER_DIR/peer.err" >&2
+  exit 1
+}
+
+echo "==> the peer signs up ($PEER_EMAIL)"
+env REACTION_PEER_SIGNAL_DIR="$PEER_DIR/signals" POLLIS_DATA_DIR="$PEER_DIR/data" \
+  "$PEER_BIN" "$PEER_EMAIL" >"$PEER_DIR/peer.out" 2>"$PEER_DIR/peer.err" &
+PEER_PID=$!
+await_peer PEER_HANDLE= 90
+PEER="$(sed -n 's/^PEER_HANDLE=//p' "$PEER_DIR/peer.out")"
+echo "    peer: $PEER"
+
+echo "==> 1/4 device signs up ($PRIMARY_EMAIL)"
+maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e MAESTRO_EMAIL="$PRIMARY_EMAIL" "$FLOWS/1-signup.yaml"
+adb -s "$DEVICE" shell pm grant "$APP" android.permission.POST_NOTIFICATIONS
+
+echo "==> 2/4 device opens the DM, writes, registers and goes to the background"
+maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e MAESTRO_PEER_HANDLE="$PEER" \
+  "$FLOWS/2-open-dm-and-background.yaml"
+await_peer PEER_FILLED 300
+# The filler arrived while the chat was on screen, so it was read there and posted nothing.
+await_tray 0 30
+
+echo "==> 3/4 the peer reacts ❤️ to \"good job\" (app in the background)"
+touch "$PEER_DIR/signals/go-react-1"
+await_peer PEER_REACTED_1 120
+await_tray 1 90
+assert_reaction "$PEER" "Reacted ❤️ to “good job”"
+adb -s "$DEVICE" shell cmd statusbar expand-notifications
+sleep 2
+maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e EMOJI="❤️" -e TEXT="good job" -e PART=03 \
+  "$FLOWS/3-tap-opens-at-message.yaml"
+await_tray 0 20
+echo "    opened at the message; tray empty"
+
+echo "==> 4/4 the app is killed; the peer reacts 🎉 to \"second one\""
+adb -s "$DEVICE" shell am force-stop "$APP"
+touch "$PEER_DIR/signals/go-react-2"
+await_peer PEER_REACTED_2 120
+await_tray 1 90
+assert_reaction "$PEER" "Reacted 🎉 to “second one”"
+adb -s "$DEVICE" shell cmd statusbar expand-notifications
+sleep 2
+maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e EMOJI="🎉" -e TEXT="second one" -e PART=04 \
+  "$FLOWS/3-tap-opens-at-message.yaml"
+await_tray 0 30
+wait "$PEER_PID" || { cat "$PEER_DIR/peer.err" >&2; exit 1; }
+PEER_PID=""
+echo "==> reaction-push passed"

@@ -1,0 +1,74 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# REACTION PUSH (#2531), part 2 of 4. Open a DM with the peer (${MAESTRO_PEER_HANDLE},
+# who accepts it), write the two messages the peer will react to, then leave and come
+# back once so the push token is registered (with the `reaction` capability this build
+# embeds, #1423), and go to the background for good.
+
+- tapOn:
+    id: "tab-direct"
+- tapOn:
+    id: "btn-new-dm"
+- tapOn:
+    id: "input-user-search"
+- inputText: "${MAESTRO_PEER_HANDLE}"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "row-user-.*"
+    timeout: 20000
+- tapOn:
+    id: "row-user-.*"
+- extendedWaitUntil:
+    visible:
+      id: "input-composer"
+    timeout: 30000
+- tapOn:
+    id: "input-composer"
+- inputText: "good job"
+- hideKeyboard
+- tapOn:
+    id: "btn-send"
+- extendedWaitUntil:
+    visible: ".*: good job, .*"
+    timeout: 15000
+- tapOn:
+    id: "input-composer"
+- inputText: "second one"
+- hideKeyboard
+- tapOn:
+    id: "btn-send"
+- extendedWaitUntil:
+    visible: ".*: second one, .*"
+    timeout: 15000
+- runFlow: ../../subflows/message-settled.yaml
+# The peer now buries both under 30 filler messages. Stay in the chat until the last one
+# lands: read here, they post no notification, so the tray later holds only the reactions.
+- extendedWaitUntil:
+    visible: ".*: filler 30, .*"
+    timeout: 300000
+# Leave the chat, so the open conversation never suppresses the push.
+- runFlow:
+    when:
+      visible:
+        id: "btn-back"
+    commands:
+      - tapOn:
+          id: "btn-back"
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- runFlow: ../../subflows/unlock-if-locked.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tab-direct"
+    timeout: 30000
+# Registration is a DS round trip after the foreground event; there is no UI for it.
+- extendedWaitUntil:
+    visible:
+      id: "never-shown-registration-grace"
+    timeout: 8000
+    optional: true
+- pressKey: Home
