@@ -1498,15 +1498,22 @@ async fn push_fetch_answer(
         catch_up: None,
         account_keys: Vec::new(),
         account_keys_for: Vec::new(),
+        dismissed: false,
+        message_id: None,
         reaction: None,
     };
     let found = {
         let conn = state.db.conn().await?;
-        lookup_push_handle(&conn, &who.user_id, &parsed.handle).await?
+        lookup_push_handle_state(&conn, &who.user_id, &parsed.handle).await?
     };
-    let Some((conversation_id, kind)) = found else {
+    let Some((conversation_id, kind, dismissed, message_id)) = found else {
         return Ok(answer);
     };
+    answer.dismissed = dismissed;
+    // A reaction's message is in `reaction`; a message handle's is the message it was for.
+    if kind != PUSH_KIND_REACTION {
+        answer.message_id = message_id;
+    }
     // #2531: a reaction fetches nothing but what its handle names.
     if kind == PUSH_KIND_REACTION {
         let conn = state.db.conn().await?;
@@ -1596,9 +1603,21 @@ pub async fn lookup_push_handle(
     user_id: &str,
     handle: &str,
 ) -> anyhow::Result<Option<(String, String)>> {
+    Ok(lookup_push_handle_state(conn, user_id, handle)
+        .await?
+        .map(|(conversation_id, kind, _, _)| (conversation_id, kind)))
+}
+
+/// [`lookup_push_handle`], plus whether the handle was already dismissed (a read on one of
+/// the user's devices since it was minted, #1508) and the message it was minted for.
+pub async fn lookup_push_handle_state(
+    conn: &Connection,
+    user_id: &str,
+    handle: &str,
+) -> anyhow::Result<Option<(String, String, bool, Option<String>)>> {
     let mut rows = conn
         .query(
-            "SELECT conversation_id, kind FROM push_handle \
+            "SELECT conversation_id, kind, dismissed_at IS NOT NULL, message_id FROM push_handle \
              WHERE handle = ?1 AND user_id = ?2 \
                AND created_at >= datetime('now', ?3) \
              LIMIT 1",
@@ -1610,7 +1629,12 @@ pub async fn lookup_push_handle(
         )
         .await?;
     match rows.next().await? {
-        Some(row) => Ok(Some((row.get::<String>(0)?, row.get::<String>(1)?))),
+        Some(row) => Ok(Some((
+            row.get::<String>(0)?,
+            row.get::<String>(1)?,
+            row.get::<i64>(2)? != 0,
+            row.get::<Option<String>>(3)?,
+        ))),
         None => Ok(None),
     }
 }

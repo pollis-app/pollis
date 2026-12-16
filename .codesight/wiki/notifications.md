@@ -754,7 +754,28 @@ Android FCM handler both call one plain C function in `pollis-core`
   with formatting markers removed by the renderers' parser (`notify/preview.rs`, #2142). Attachments become a
   placeholder plus `body_key` (`image|video|voice|attachment|sensitive`).
   `muted` is a muted channel with no direct `@username` of this user
-  (`mention`), the same rule `push_recipients` uses. Failures are reasons
+  (`mention`), the same rule `push_recipients` uses. A top-level `dismissed`
+  (additive; absent = false) is true when the DS says the push's handle was
+  already dismissed (`PushFetchResponse::dismissed`: its conversation was read on
+  one of the account's devices since the push was minted) and no item is left to
+  show (none, or every one `muted`): a push that lands after the chat was read.
+  Hosts then post nothing on Android and the least intrusive form on iOS, instead
+  of the generic "New message", which an empty answer used to force because it
+  could also mean "not delivered yet" or "deleted". It comes only from the DS,
+  never from a local "nothing unread" check, which cannot see an undelivered
+  message; a fetch through the older resolve says false. Tests:
+  `pollis-delivery/tests/push_fetch.rs::a_dismissed_handle_says_so`,
+  `notify::fetch::tests::dismissed_only_when_nothing_is_left_to_show`,
+  `rich_push::a_push_after_the_read_says_dismissed`. A top-level `covered`
+  (additive; absent = false) is true when there are no items and this push's own
+  message (the DS's `PushFetchResponse::message_id`, from the handle row) is
+  stored here and was among what an earlier fetch on this device offered
+  (`ui_state` `notify_offered`, the newest 64): a burst, where the first push's
+  banner already showed the second's message. Hosts treat it like `dismissed`.
+  Keyed on that one message, never on "nothing new", so a message that was never
+  shown is never silenced; never set for a reaction, from an older DS that names no
+  message, or on a failure. Tests: `notify::fetch::tests::a_push_is_covered_only_by_its_own_already_offered_message`,
+  `rich_push::the_second_push_of_a_burst_is_covered_by_the_first`. Failures are reasons
   (`not_logged_in|lock_busy|timeout|network|decrypt|internal`); the host then
   shows the generic text. A headless fetch whose budget is already spent when the
   ingest would start reports `timeout` without starting it: `timeout_at` polls its

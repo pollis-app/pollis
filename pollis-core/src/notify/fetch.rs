@@ -28,6 +28,13 @@ const FALLBACK_SECS: i64 = 600;
 /// `ui_state` key: the last message offered by that fallback, so it is offered once.
 const FALLBACK_SHOWN_KEY: &str = "notify_fallback_shown";
 
+/// `ui_state` key: the messages fetches on this device offered for presentation, newest last,
+/// at most [`OFFERED_MAX`]; how a later push for one of them knows it was already shown.
+const OFFERED_KEY: &str = "notify_offered";
+
+/// Most offered message ids remembered.
+const OFFERED_MAX: usize = 64;
+
 /// A message a notification may preview: someone else's, real, decrypted, not deleted.
 /// Never a row copied from a sibling device (#1735): history, not news.
 const LIVE_INBOUND: &str = "sender_id != ?1 AND content IS NOT NULL AND undecryptable IS NULL \
@@ -119,6 +126,14 @@ pub enum Outcome {
     Ok {
         mode: NotificationContent,
         items: Vec<Item>,
+        /// The DS said this push's handle was already dismissed (the conversation was read
+        /// since), and nothing in `items` is left to show (every item is muted, or there are
+        /// none). Hosts post nothing on Android and the least intrusive form on iOS.
+        dismissed: bool,
+        /// This push's own message is stored here and an earlier fetch on this device already
+        /// offered it (a burst: the first push's banner covered the second's message), and the
+        /// answer has no items. Hosts treat it like `dismissed`.
+        covered: bool,
     },
     Failed(Reason),
 }
@@ -126,10 +141,12 @@ pub enum Outcome {
 impl Outcome {
     pub fn to_json(&self) -> String {
         let v = match self {
-            Outcome::Ok { mode, items } => serde_json::json!({
+            Outcome::Ok { mode, items, dismissed, covered } => serde_json::json!({
                 "ok": true,
                 "mode": mode.as_str(),
                 "items": items,
+                "dismissed": dismissed,
+                "covered": covered,
             }),
             Outcome::Failed(reason) => serde_json::json!({ "ok": false, "reason": reason }),
         };
@@ -169,6 +186,8 @@ pub async fn run_in_app(app: &Arc<AppState>, handle: Option<&str>, budget: Durat
             return Some(Outcome::Ok {
                 mode,
                 items: Vec::new(),
+                dismissed: false,
+                covered: false,
             });
         }
         // The app lives on in this process: its watermark and receipt posts run after the
@@ -234,6 +253,8 @@ pub async fn run(p: Params) -> Outcome {
             return Outcome::Ok {
                 mode: NotificationContent::None,
                 items: Vec::new(),
+                dismissed: false,
+                covered: false,
             }
         }
         Err(e) => {
@@ -335,6 +356,8 @@ async fn run_locked(
             Outcome::Ok {
                 mode,
                 items: Vec::new(),
+                dismissed: false,
+                covered: false,
             },
             None,
         );
@@ -390,6 +413,12 @@ struct Target {
     is_dm: bool,
     /// A pending DM request (#1734): nothing is ingested or previewed for it.
     request: bool,
+    /// The DS said the handle was already dismissed (`PushFetchResponse::dismissed`); false
+    /// when the fetch went through the older resolve.
+    dismissed: bool,
+    /// The message the handle was minted for, from the DS (`PushFetchResponse::message_id`);
+    /// `None` from an older DS or for a handle minted without one.
+    message_id: Option<String>,
     /// A reaction to one of this user's messages (#2531): nothing is ingested for it either.
     reaction: Option<pollis_api::devices::PushReaction>,
     /// The fetch's scope, so a DM request's lookups read the same prefetch (#1804).
@@ -492,6 +521,8 @@ async fn ingest_once(
         return Ok(None);
     };
     let had_fetch = fetched.is_some();
+    let dismissed = fetched.as_ref().is_some_and(|f| f.dismissed);
+    let message_id = fetched.as_ref().and_then(|f| f.message_id.clone());
     // #2531: what a reaction handle names comes only with the one-request fetch; an older DS
     // answers the resolve alone, which is not enough to say anything, so the host shows the
     // generic text.
@@ -510,6 +541,8 @@ async fn ingest_once(
                 conversation_id,
                 is_dm: true,
                 request: true,
+                dismissed,
+                message_id: None,
                 reaction: None,
                 scope,
             }))
@@ -523,6 +556,9 @@ async fn ingest_once(
                 conversation_id,
                 is_dm: reaction.is_dm,
                 request: false,
+                // The DS never dismisses a reaction handle (#2531); its own word is used anyway.
+                dismissed,
+                message_id: None,
                 reaction: Some(reaction),
                 scope,
             }));
@@ -543,6 +579,8 @@ async fn ingest_once(
         conversation_id,
         is_dm,
         request: false,
+        dismissed,
+        message_id,
         reaction: None,
         scope,
     }))
@@ -810,10 +848,15 @@ async fn finish(
     if let Some(t) = target.as_ref().filter(|t| t.request) {
         let lookup = request_item(state, user_id, &t.conversation_id, deadline);
         return match scope::run(Arc::clone(&t.scope), lookup).await {
-            Ok(item) => Outcome::Ok {
-                mode,
-                items: item.into_iter().collect(),
-            },
+            Ok(item) => {
+                let items: Vec<Item> = item.into_iter().collect();
+                Outcome::Ok {
+                    dismissed: dismissed_answer(t.dismissed, &items),
+                    covered: false,
+                    mode,
+                    items,
+                }
+            }
             Err(reason) => {
                 crate::diag!("[notify] request lookup failed: {reason:?}");
                 Outcome::Failed(reason)
@@ -824,9 +867,13 @@ async fn finish(
     if let Some((t, reaction)) = target.as_ref().and_then(|t| t.reaction.clone().map(|r| (t, r))) {
         let lookup = reaction_item(state, user_id, mode, t, reaction, deadline);
         let item = scope::run(Arc::clone(&t.scope), lookup).await;
+        let items: Vec<Item> = item.into_iter().collect();
         return Outcome::Ok {
+            dismissed: dismissed_answer(t.dismissed, &items),
+            // A reaction is never covered by message rows.
+            covered: false,
             mode,
-            items: item.into_iter().collect(),
+            items,
         };
     }
     // #2056: learn reads made elsewhere first, so a message the user already read on their
@@ -850,13 +897,21 @@ async fn finish(
             return Outcome::Failed(failure.unwrap_or(Reason::Internal));
         }
     };
+    let handle_dismissed = target.as_ref().is_some_and(|t| t.dismissed);
     if rows.is_empty() {
         if let Some(reason) = failure {
             return Outcome::Failed(reason);
         }
+        let covered = {
+            let message_id = target.as_ref().and_then(|t| t.message_id.as_deref());
+            let guard = state.local_db.lock().await;
+            guard.as_ref().is_some_and(|db| covered_answer(db.conn(), message_id))
+        };
         return Outcome::Ok {
             mode,
             items: Vec::new(),
+            dismissed: dismissed_answer(handle_dismissed, &[]),
+            covered,
         };
     }
 
@@ -920,7 +975,60 @@ async fn finish(
             channel_name: None,
         });
     }
-    Outcome::Ok { mode, items }
+    Outcome::Ok {
+        dismissed: dismissed_answer(handle_dismissed, &items),
+        covered: false,
+        mode,
+        items,
+    }
+}
+
+/// The answer's `covered`: this push's own message (the DS's word on which one) is stored here
+/// and was among what an earlier fetch on this device offered. Keyed on that one message, never
+/// on "nothing new in the conversation", so a message that was never shown is never silenced.
+fn covered_answer(conn: &rusqlite::Connection, message_id: Option<&str>) -> bool {
+    let Some(id) = message_id.filter(|m| !m.is_empty()) else {
+        return false;
+    };
+    let stored = conn
+        .query_row("SELECT 1 FROM message WHERE id = ?1", rusqlite::params![id], |_| Ok(()))
+        .is_ok();
+    stored && offered_ids(conn).iter().any(|o| o == id)
+}
+
+/// What fetches on this device have offered, newest last.
+fn offered_ids(conn: &rusqlite::Connection) -> Vec<String> {
+    conn.query_row(
+        "SELECT value FROM ui_state WHERE key = ?1",
+        rusqlite::params![OFFERED_KEY],
+        |r| r.get::<_, String>(0),
+    )
+    .ok()
+    .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
+    .unwrap_or_default()
+}
+
+/// Remember `ids` as offered for presentation, keeping the newest [`OFFERED_MAX`].
+fn record_offered<'a>(conn: &rusqlite::Connection, ids: impl IntoIterator<Item = &'a str>) {
+    let mut offered = offered_ids(conn);
+    for id in ids {
+        offered.retain(|o| o != id);
+        offered.push(id.to_string());
+    }
+    let excess = offered.len().saturating_sub(OFFERED_MAX);
+    offered.drain(..excess);
+    let _ = conn.execute(
+        "INSERT INTO ui_state (key, value, updated_at) VALUES (?1, ?2, datetime('now'))
+         ON CONFLICT(key) DO UPDATE SET value = ?2, updated_at = datetime('now')",
+        rusqlite::params![OFFERED_KEY, serde_json::to_string(&offered).unwrap_or_default()],
+    );
+}
+
+/// The answer's `dismissed`: the DS said the handle was dismissed AND nothing in the answer is
+/// left to show. Never from a local "nothing unread" check, which cannot see a message the DS
+/// has not delivered yet.
+fn dismissed_answer(handle_dismissed: bool, items: &[Item]) -> bool {
+    handle_dismissed && items.iter().all(|i| i.muted)
 }
 
 /// What to preview: the inbound, real, live messages THIS call stored (above `floor`), oldest
@@ -981,6 +1089,7 @@ async fn select_rows(
     if let Some(last) = rows.last() {
         // So the fallback below never offers this one again.
         remember(&last.id);
+        record_offered(conn, rows.iter().map(|r| r.id.as_str()));
         return Ok(rows);
     }
     if conv.is_none() {
@@ -1013,6 +1122,7 @@ async fn select_rows(
         return Ok(Vec::new());
     }
     remember(&row.id);
+    record_offered(conn, [row.id.as_str()]);
     Ok(vec![row])
 }
 
@@ -1269,6 +1379,73 @@ mod tests {
         assert!(r.is_err());
     }
 
+    fn local_with(ids: &[&str]) -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::local::apply_local_schema(&conn).unwrap();
+        for id in ids {
+            conn.execute(
+                "INSERT INTO message (id, conversation_id, sender_id, ciphertext, content, sent_at)
+                 VALUES (?1, 'c1', 'them', X'00', 'body', '2026-01-01T00:00:00Z')",
+                rusqlite::params![id],
+            )
+            .unwrap();
+        }
+        conn
+    }
+
+    /// A burst: the first push's fetch offered both messages, so the second push, whose own
+    /// message is one of them, is covered. A message stored but never offered is not; neither
+    /// is one this device does not hold, nor any push an older DS named no message for.
+    #[test]
+    fn a_push_is_covered_only_by_its_own_already_offered_message() {
+        let conn = local_with(&["m1", "m2", "m3"]);
+        record_offered(&conn, ["m1", "m2"]);
+        assert!(covered_answer(&conn, Some("m2")), "the burst's second push");
+        assert!(covered_answer(&conn, Some("m1")));
+        assert!(!covered_answer(&conn, Some("m3")), "stored, never offered");
+        assert!(!covered_answer(&conn, Some("m4")), "offered nowhere, not held");
+        assert!(!covered_answer(&conn, None), "an older DS names no message");
+        record_offered(&conn, ["m9"]);
+        assert!(!covered_answer(&conn, Some("m9")), "offered but not stored");
+        // Only the newest are kept.
+        let many: Vec<String> = (0..OFFERED_MAX + 5).map(|i| format!("x{i}")).collect();
+        record_offered(&conn, many.iter().map(String::as_str));
+        assert_eq!(offered_ids(&conn).len(), OFFERED_MAX);
+        assert!(!covered_answer(&conn, Some("m2")), "aged out");
+        let json = Outcome::Ok { mode: NotificationContent::Full, items: vec![], dismissed: false, covered: true }.to_json();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["covered"], true);
+    }
+
+    /// A dismissed handle makes the answer `dismissed` only when nothing in it is left to show.
+    #[test]
+    fn dismissed_only_when_nothing_is_left_to_show() {
+        let item = |muted: bool| Item {
+            conversation_id: "c".into(),
+            message_id: "m".into(),
+            sender_name: "alice".into(),
+            conversation_title: None,
+            is_dm: true,
+            body: "hi".into(),
+            body_key: None,
+            muted,
+            mention: false,
+            read: muted,
+            kind: KIND_MESSAGE,
+            emoji: None,
+            sender_id: None,
+            channel_name: None,
+        };
+        assert!(dismissed_answer(true, &[]));
+        assert!(dismissed_answer(true, &[item(true), item(true)]));
+        assert!(!dismissed_answer(true, &[item(true), item(false)]), "something still to show");
+        assert!(!dismissed_answer(false, &[]), "only the DS's word counts");
+        let json = Outcome::Ok { mode: NotificationContent::Full, items: vec![], dismissed: true, covered: false }.to_json();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["dismissed"], true);
+        assert_eq!(v["ok"], true);
+    }
+
     /// #2531: a reaction hides when the author cannot be vouched for or the emoji is text.
     #[test]
     fn a_reaction_hides_unless_its_author_and_emoji_check_out() {
@@ -1311,8 +1488,12 @@ mod tests {
                 sender_id: None,
                 channel_name: None,
             }],
+            dismissed: false,
+            covered: false,
         };
         let v: serde_json::Value = serde_json::from_str(&ok.to_json()).unwrap();
+        assert_eq!(v["dismissed"], false);
+        assert_eq!(v["covered"], false);
         assert_eq!(v["ok"], true);
         assert_eq!(v["mode"], "full");
         assert_eq!(v["items"][0]["sender_name"], "alice");

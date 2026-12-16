@@ -288,6 +288,16 @@ pub struct PushFetchResponse {
     /// omitted key from one it never asked about.
     #[serde(default)]
     pub account_keys_for: Vec<String>,
+    /// The handle was already dismissed: the conversation was read on one of the user's
+    /// devices since it was minted (#1508). A host may then post nothing. False for a live
+    /// handle, an unknown one, and from a DS that predates it.
+    #[serde(default)]
+    pub dismissed: bool,
+    /// The message the handle was minted for (`push_handle.message_id`, #2056), so a device can
+    /// tell a push whose message it already showed from one it never did. Absent for a handle
+    /// minted without one (a DM request, one older than #2056) and from an older DS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
     /// #2531: for a [`PUSH_KIND_REACTION`] handle, who reacted with what to which message.
     /// Nothing else is fetched for a reaction (no envelopes, no Welcomes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
