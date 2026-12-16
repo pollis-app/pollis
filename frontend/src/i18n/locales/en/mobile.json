@@ -333,6 +333,10 @@
     "groupTitle": "{{sender}} · {{conversation}}",
     "requestTitle": "Message request",
     "requestBody": "{{sender}} wants to message you",
+    "channelReactions": "Reactions",
+    "reactionGroupTitle": "{{sender}} in {{conversation}}",
+    "reactionBody": "Reacted {{emoji}} to “{{text}}”",
+    "reactionBodyNoText": "Reacted {{emoji}} to your message",
     "fetchingChannel": "Message delivery",
     "fetchingBody": "Checking for new messages"
   },

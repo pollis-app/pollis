@@ -22,6 +22,8 @@ import com.pollisnative.R
 class RichPushNotifier(private val context: Context) {
   companion object {
     const val CHANNEL_ID = "default"
+    /** #2531: reactions to my messages, a channel of their own. */
+    const val REACTIONS_CHANNEL_ID = "reactions"
     const val NOTIFICATION_ID = 0
     /** Local-only: which conversation a posted notification is for, so the next one folds it in. */
     const val EXTRA_CONVERSATION = "pollis.conversation"
@@ -37,7 +39,43 @@ class RichPushNotifier(private val context: Context) {
       RichPush.Plan.Generic -> notify(handle, generic(handle, data, messageId, sentTime).build())
       is RichPush.Plan.Rich -> notify(handle, rich(handle, plan, data, messageId, sentTime))
       is RichPush.Plan.Request -> notify(handle, request(handle, plan, data, messageId, sentTime))
+      is RichPush.Plan.Reaction -> notify(handle, reaction(handle, plan, data, messageId, sentTime), REACTIONS_CHANNEL_ID)
     }
+  }
+
+  /**
+   * #2531: a reaction to one of my messages, on its own `reactions` channel (so it can be silenced
+   * apart from messages in the system settings). Never folded into the conversation's message
+   * stack, and never folds it: it is not a message, and the stack's newest handle is the one a
+   * read clears. Same tag = `h`, id 0 and tap intent as every post, so #1508 clears it and a tap
+   * routes by `h` to the reacted message.
+   */
+  private fun reaction(handle: String, plan: RichPush.Plan.Reaction, data: Map<String, String>, messageId: String?, sentTime: Long): android.app.Notification {
+    val title = if (plan.isDm || plan.conversationTitle == null) {
+      plan.reactor
+    } else {
+      context.getString(R.string.pollis_push_reaction_group_title, plan.reactor, plan.conversationTitle)
+    }
+    val body = if (plan.text != null) {
+      context.getString(R.string.pollis_push_reaction_body, plan.emoji, plan.text)
+    } else {
+      context.getString(R.string.pollis_push_reaction_body_no_text, plan.emoji)
+    }
+    val builder = NotificationCompat.Builder(context, REACTIONS_CHANNEL_ID)
+      .setSmallIcon(smallIcon())
+      .setAutoCancel(true)
+      .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+      .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+      .setWhen(if (sentTime > 0) sentTime else System.currentTimeMillis())
+      .setShowWhen(true)
+      .setOnlyAlertOnce(true)
+      .setContentIntent(tapIntent(handle, data, messageId, sentTime))
+      .setContentTitle(title)
+      .setContentText(body)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+    accentColor()?.let { builder.setColor(it) }
+    safeAvatar(plan.reactor, rounded = false)?.let { builder.setLargeIcon(it) }
+    return builder.build()
   }
 
   /**
@@ -58,11 +96,15 @@ class RichPushNotifier(private val context: Context) {
     return builder.build()
   }
 
-  private fun notify(handle: String, notification: android.app.Notification) {
+  private fun notify(handle: String, notification: android.app.Notification, channel: String = CHANNEL_ID) {
     if (!manager.areNotificationsEnabled()) {
       return
     }
-    ensureChannel()
+    if (channel == REACTIONS_CHANNEL_ID) {
+      ensureNotificationChannel(context, REACTIONS_CHANNEL_ID, R.string.pollis_push_channel_reactions, NotificationManager.IMPORTANCE_DEFAULT)
+    } else {
+      ensureChannel()
+    }
     try {
       manager.notify(handle, NOTIFICATION_ID, notification)
     } catch (e: SecurityException) {

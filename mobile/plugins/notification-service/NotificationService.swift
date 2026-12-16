@@ -94,12 +94,36 @@ final class NotificationService: UNNotificationServiceExtension {
     // "Nothing", every pending message muted, or nothing new: the generic text, localised.
     // iOS will not let an extension drop a push without the filtering entitlement, so a muted
     // conversation still shows the generic text — exactly what it showed before #1599.
-    guard mode == "full" || mode == "name", let item = visible.last else {
+    guard mode == "full" || mode == "name", let newest = visible.last else {
       completion(generic(from: original))
       return
     }
 
     let content = (original.mutableCopy() as? UNMutableNotificationContent) ?? UNMutableNotificationContent()
+    // #2531: a reaction push is about the reaction, even when the fetch also stored messages. A
+    // plain banner with exactly our title and body (a communication notification would retitle a
+    // channel's with the group name); `userInfo` keeps `h`, so a tap opens the reacted message.
+    if let reaction = visible.last(where: { $0.isReaction }) {
+      guard let emoji = reaction.emoji, !emoji.isEmpty, !reaction.senderName.isEmpty else {
+        completion(generic(from: original))
+        return
+      }
+      let conversation = reaction.conversationTitle?.isEmpty == false ? reaction.conversationTitle : nil
+      if !reaction.isDm, let conversation {
+        content.title = String(format: L10n.reactionGroupTitle, reaction.senderName, conversation)
+      } else {
+        content.title = reaction.senderName
+      }
+      if let text = reactionQuote(of: reaction, mode: mode) {
+        content.body = String(format: L10n.reactionBody, emoji, text)
+      } else {
+        content.body = String(format: L10n.reactionBodyNoText, emoji)
+      }
+      content.threadIdentifier = reaction.conversationId
+      completion(content)
+      return
+    }
+    let item = newest
     // #1734: a pending DM request names who is asking and nothing they wrote. A plain banner, not
     // a communication notification: it is not a message from a contact yet. `userInfo` keeps `h`,
     // so a tap resolves it to the request list.
@@ -121,6 +145,26 @@ final class NotificationService: UNNotificationServiceExtension {
     content.threadIdentifier = item.conversationId
 
     communicationContent(content, item: item, groupName: isGroup ? conversation : nil, completion: completion)
+  }
+
+  /// Longest quoted text in a reaction's body (the Android handler's REACTION_QUOTE_MAX).
+  static let reactionQuoteMax = 80
+
+  /// The reacted message's text as quoted, or nil for "your message": "Name only", a placeholder
+  /// (photo, file), or no text held on this device. One line, at most `reactionQuoteMax` characters.
+  static func reactionQuote(of item: PollisNotifyItem, mode: String) -> String? {
+    if mode != "full" || item.bodyKey != nil {
+      return nil
+    }
+    let line = item.body.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
+    if line.isEmpty {
+      return nil
+    }
+    if line.count <= reactionQuoteMax {
+      return line
+    }
+    let cut = line.prefix(reactionQuoteMax - 1).trimmingCharacters(in: .whitespaces)
+    return cut + "…"
   }
 
   static func preview(of item: PollisNotifyItem) -> String {
@@ -262,7 +306,11 @@ struct PollisNotifyItem: Decodable {
   // "message", or "dm_request" for a pending DM request (#1734). Absent (an older core) = message.
   let kind: String
 
+  // #2531: the emoji of a "reaction" item (absent on every other kind).
+  let emoji: String?
+
   var isRequest: Bool { kind == "dm_request" }
+  var isReaction: Bool { kind == "reaction" }
 
   enum CodingKeys: String, CodingKey {
     case conversationId = "conversation_id"
@@ -274,6 +322,7 @@ struct PollisNotifyItem: Decodable {
     case bodyKey = "body_key"
     case muted
     case kind
+    case emoji
   }
 
   init(from decoder: Decoder) throws {
@@ -288,6 +337,7 @@ struct PollisNotifyItem: Decodable {
     // Unknown means do not show.
     muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? true
     kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "message"
+    emoji = try c.decodeIfPresent(String.self, forKey: .emoji)
   }
 }
 
@@ -329,4 +379,7 @@ enum L10n {
   static var sensitive: String { NSLocalizedString("bodySensitive", comment: "") }
   static var requestTitle: String { NSLocalizedString("requestTitle", comment: "") }
   static var requestBody: String { NSLocalizedString("requestBody", comment: "") }
+  static var reactionGroupTitle: String { NSLocalizedString("reactionGroupTitle", comment: "") }
+  static var reactionBody: String { NSLocalizedString("reactionBody", comment: "") }
+  static var reactionBodyNoText: String { NSLocalizedString("reactionBodyNoText", comment: "") }
 }
