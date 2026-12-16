@@ -643,12 +643,16 @@ puts `data`. What it shows:
 | ok, mode `full` | title = sender (group: "sender · conversation"), body = preview or a localised placeholder for `body_key`, `threadIdentifier` = conversation id, and a Messages-style communication notification with the app's letter avatar (a circle for the sender, a rounded square for a group) |
 | ok, mode `name` | the same title, body "Sent a message" |
 | ok, a `reaction` item (#2531) | a plain banner: title = reactor (channel: "reactor in #channel"), body "Reacted ❤️ to “good job”", or "Reacted ❤️ to your message" when the text is not held, is an attachment, or the mode is `name` |
-| ok, mode `none`, nothing new, or every item muted | localised "New message / You have a new message" |
+| ok, mode `none` or nothing new | localised "New message / You have a new message" |
+| ok, `dismissed` (the message was read on another device before the push arrived), or every item muted or read | the same localised "New message", **passive**: no sound, no banner, relevance 0, so it sits in Notification Center until #1508's reconcile clears it (Android posts nothing) |
 | `ok:false` (not logged in, lock busy, timeout, …), no App Group, `serviceExtensionTimeWillExpire` | the same localised "New message" (never the DS's English text as it arrived) |
 
-A muted item still gets the generic text, not silence: dropping a push needs
-Apple's `com.apple.developer.usernotifications.filtering` entitlement, which we
-do not have. The DS already skips muted channels, so this only happens when a
+A muted, read or dismissed push still gets the generic text, not silence, only
+passive: dropping a push needs Apple's
+`com.apple.developer.usernotifications.filtering` entitlement, which we do not
+have. Only the explicit `dismissed` answer (the DS dismissed the handle) or an
+all-muted answer is quiet; a merely empty one (the message not delivered yet)
+and every failure keep the ordinary banner, so a message is never lost quietly. The DS already skips muted channels, so this only happens when a
 fetch catches up on a muted conversation alongside the one that pushed. The
 intent carries no message text, so the system's interaction store never holds
 any. `userInfo` is never touched, so a tap routes by `h` exactly as before and

@@ -62,6 +62,33 @@ class RichPushTest {
     assertEquals(RichPush.Plan.Generic, RichPush.plan(reply("none", item())))
   }
 
+  private fun dismissedReply(mode: String, vararg items: String) =
+    """{"ok":true,"mode":"$mode","items":[${items.joinToString(",")}],"dismissed":true}"""
+
+  @Test
+  fun aPushReadBeforeItArrivedPostsNothing() {
+    // The DS dismissed the handle: the message was read on another device first.
+    assertEquals(RichPush.Plan.Silent, RichPush.plan(dismissedReply("full")))
+    assertEquals(RichPush.Plan.Silent, RichPush.plan(dismissedReply("name")))
+    assertEquals(RichPush.Plan.Silent, RichPush.plan(dismissedReply("none")))
+    assertEquals(RichPush.Plan.Silent, RichPush.plan("""{"ok":true,"mode":"full","dismissed":true}"""))
+    assertEquals(RichPush.Plan.Silent, RichPush.plan(dismissedReply("full", item(muted = true))))
+  }
+
+  @Test
+  fun onlyTheExplicitAnswerIsSilent() {
+    // Empty but not dismissed (not delivered yet, or nothing found): the generic text, never silence.
+    assertEquals(RichPush.Plan.Generic, RichPush.plan(reply("full")))
+    assertEquals(RichPush.Plan.Generic, RichPush.plan("""{"ok":true,"mode":"full","items":[],"dismissed":false}"""))
+    // A failed fetch is never silent, whatever else it carries.
+    assertEquals(RichPush.Plan.Generic, RichPush.plan("""{"ok":false,"reason":"network","dismissed":true}"""))
+    // An unreadable item is not muted: still generic.
+    assertEquals(RichPush.Plan.Generic, RichPush.plan(reply("full", """{"muted":false}""")))
+    // Something left to show wins over the flag.
+    val shown = RichPush.plan(dismissedReply("full", item(conv = "c2", body = "later")))
+    assertTrue(shown is RichPush.Plan.Rich)
+  }
+
   @Test
   fun mutedPostsNothing() {
     assertEquals(RichPush.Plan.Silent, RichPush.plan(reply("full", item(muted = true), item(conv = "c2", muted = true))))
