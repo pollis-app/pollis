@@ -104,7 +104,7 @@ function preload(theme: Theme, opts: { role?: "admin" | "member"; moved?: boolea
         ? [
             imported("m_ann", 0, "Welcome to the new home of Rust club!", origin("2001", "Ann", 0)),
             imported("m_bo", 1, "The meetup notes are pinned in #showcase.", origin("2002", "Bo", 1, { claimed_user_id: CARA, on_pollis: true })),
-            imported("m_dan", 2, "Thanks, see everyone on Thursday.", origin("2003", "dan_k", 2)),
+            imported("m_rowan", 2, "Thanks, see everyone on Thursday.", origin("2003", "rowan", 2)),
           ]
         : [],
     },
@@ -200,7 +200,7 @@ test.describe("website /migrate screenshots", () => {
       await page.getByTestId(`channel-option-${GENERAL}`).click();
       await expect(page.getByTestId("move-prompt")).toBeVisible();
       await expect(page.getByTestId("message-m_ann")).toContainText("from Discord");
-      await expect(page.getByTestId("message-m_dan")).toContainText("not on Pollis");
+      await expect(page.getByTestId("message-m_rowan")).toContainText("not on Pollis");
       await shot(page, "messages", theme);
     });
   }
