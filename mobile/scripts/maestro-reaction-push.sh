@@ -156,7 +156,8 @@ await_tray 0 30
 echo "==> 3/4 the peer reacts ❤️ to \"good job\" (app in the background)"
 touch "$PEER_DIR/signals/go-react-1"
 await_peer PEER_REACTED_1 120
-await_tray 1 90
+# Late pushes for the filler (already read) are fetched one at a time ahead of it; allow for them.
+await_tray 1 240
 assert_reaction "$PEER" "Reacted ❤️ to “good job”"
 assert_reaction_stays
 adb -s "$DEVICE" shell cmd statusbar expand-notifications
@@ -178,7 +179,7 @@ else
 fi
 touch "$PEER_DIR/signals/go-react-2"
 await_peer PEER_REACTED_2 120
-await_tray 1 90
+await_tray 1 240
 assert_reaction "$PEER" "Reacted 🎉 to “second one”"
 assert_reaction_stays
 adb -s "$DEVICE" shell cmd statusbar expand-notifications
