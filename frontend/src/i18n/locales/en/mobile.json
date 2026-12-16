@@ -435,11 +435,7 @@
       "notificationsOffTap": "Off. Tap to turn on",
       "notificationsOn": "On",
       "reactionNotifications": {
-        "all": "Direct messages and channels",
-        "description": "Muted channels and blocked people never notify you.",
-        "dms": "Direct messages only",
-        "heading": "Reactions to my messages",
-        "off": "Off"
+        "description": "Muted channels and blocked people never notify you."
       },
       "readReceiptsSub": "If off, you won't see other people's either",
       "swatch": {

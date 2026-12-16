@@ -982,7 +982,9 @@ Tests: `pollis-delivery/src/reaction_notify.rs` (each check, the audience, activ
   `reaction_notifications` key through `usePreferences().save`, which merges over the cached blob;
   the rows stay disabled until that blob has loaded, so a write can never be a merge over nothing.
   The picked row shows at once and is busy until the save lands. Absent or unknown reads as
-  `dms` (`mobile/lib/reactionNotifications.ts`). Copy: `mobile:self.preferences.reactionNotifications.*`.
+  `dms` (`mobile/lib/reactionNotifications.ts`). The heading and the three labels are desktop's
+  `settings:notifications.reactions*` keys; only the note under the list is mobile's own
+  (`mobile:self.preferences.reactionNotifications.description`).
   Maestro: `reaction-notifications.yaml`.
 - **Capability.** `lib/push/caps.ts` adds `reaction` only when the binary also claims `rich` for
   this platform and embeds `extra.reactionPush === true` (`mobile/app.json`): without the native

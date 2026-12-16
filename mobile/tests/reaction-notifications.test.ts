@@ -55,14 +55,18 @@ test("the setting is a vertical radio list in Notifications, never chips", () =>
   assert.match(screen, /<NotificationsSetting \/>\s*<\/Group>\s*<ReactionNotificationsSetting \/>/);
 });
 
-test("its copy is in the mobile catalogue", () => {
-  const en = JSON.parse(read("../../frontend/src/i18n/locales/en/mobile.json"));
-  const copy = en.self.preferences.reactionNotifications;
-  assert.equal(copy.heading, "Reactions to my messages");
-  assert.equal(copy.off, "Off");
-  assert.equal(copy.dms, "Direct messages only");
-  assert.equal(copy.all, "Direct messages and channels");
-  assert.equal(typeof copy.description, "string");
+test("its labels are desktop's shared keys; only the note is mobile's own", () => {
+  const settings = JSON.parse(read("../../frontend/src/i18n/locales/en/settings.json")).notifications;
+  assert.equal(settings.reactionsLabel, "Reactions to my messages");
+  assert.equal(settings.reactionsOff, "Off");
+  assert.equal(settings.reactionsDms, "Direct messages only");
+  assert.equal(settings.reactionsAll, "Direct messages and channels");
+  const screen = read("../app/self/preferences.tsx");
+  for (const key of ["reactionsLabel", "reactionsOff", "reactionsDms", "reactionsAll"]) {
+    assert.match(screen, new RegExp(`t\\("notifications\\.${key}"\\)`));
+  }
+  const mobile = JSON.parse(read("../../frontend/src/i18n/locales/en/mobile.json"));
+  assert.deepEqual(Object.keys(mobile.self.preferences.reactionNotifications), ["description"]);
 });
 
 test("reaction is claimed only by a binary that renders it: rich on this platform and the embedded flag", () => {

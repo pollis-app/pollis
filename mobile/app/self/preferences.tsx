@@ -161,11 +161,11 @@ function NotificationContentSetting() {
 function reactionNotificationsLabel(t: TFunction, value: ReactionNotifications): string {
   switch (value) {
     case "off":
-      return t("mobile:self.preferences.reactionNotifications.off");
+      return t("notifications.reactionsOff");
     case "dms":
-      return t("mobile:self.preferences.reactionNotifications.dms");
+      return t("notifications.reactionsDms");
     case "all":
-      return t("mobile:self.preferences.reactionNotifications.all");
+      return t("notifications.reactionsAll");
   }
 }
 
@@ -174,7 +174,7 @@ function reactionNotificationsLabel(t: TFunction, value: ReactionNotifications):
 function ReactionNotificationsSetting() {
   const { t } = useTranslation("settings");
   const { value, set, saving, loaded } = useReactionNotifications();
-  const heading = t("mobile:self.preferences.reactionNotifications.heading");
+  const heading = t("notifications.reactionsLabel");
 
   return (
     <View
