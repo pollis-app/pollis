@@ -275,12 +275,12 @@ pub async fn dm_push_plan(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Membership {
+pub(crate) enum Membership {
     Accepted,
     Pending,
 }
 
-async fn membership(
+pub(crate) async fn membership(
     conn: &Connection,
     dm_channel_id: &str,
     user_id: &str,
@@ -482,7 +482,7 @@ pub async fn push_recipients(
 }
 
 /// Every user who muted `channel_id` (#1431); a failed read counts as nobody.
-async fn muted_by(conn: &Connection, channel_id: &str) -> Vec<String> {
+pub(crate) async fn muted_by(conn: &Connection, channel_id: &str) -> Vec<String> {
     let mut out = Vec::new();
     let rows = conn
         .query(

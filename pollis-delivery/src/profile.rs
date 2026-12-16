@@ -252,7 +252,7 @@ pub async fn apply_update_profile(
     Ok(ProfileOutcome::Ok)
 }
 
-async fn current_username(conn: &Connection, user_id: &str) -> anyhow::Result<Option<String>> {
+pub(crate) async fn current_username(conn: &Connection, user_id: &str) -> anyhow::Result<Option<String>> {
     let mut rows = conn
         .query(
             "SELECT username FROM users WHERE id = ?1",

@@ -60,6 +60,8 @@ const CATEGORIES: Record<Category, CategoryConfig> = {
   // to you) — that alert is the difference. NOT mutable: a direct mention
   // reaches you in a muted channel (#1431).
   user_mention:      { sound: 'ping',  osNotif: true,               alert: true, cooldownMs: 2500, cooldownGroup: 'channel' },
+  // #2531: a reaction to your message; cooldown per message (`cooldownKey`), silenced by a mute.
+  reaction:          { sound: 'ping',  osNotif: true,               alert: true, cooldownMs: 10000, mutable: true },
 };
 ```
 
@@ -69,10 +71,10 @@ const CATEGORIES: Record<Category, CategoryConfig> = {
 |---|---|---|---|
 | `sound` | Plays a sfx (`'ping'`/`'join'`/`'leave'`, and the self-gate cues `'mute'`/`'unmute'`/`'deafen'`/`'undeafen'`) via the `play_sfx` Rust command | `allow_sound_effects` | Cooldownable |
 | `osNotif` | Fires an OS notification banner via the bridge's `sendNotification` (→ `tauri-plugin-notification`) | `allow_desktop_notifications` + OS permission | Cooldownable |
-| `alert` | Sets the blinking status-bar alert (`appStore.setStatusBarAlert`) | none | Cleared on navigation; a message alert (`direct_message`, `user_mention`) also clears when a cursor sync shows its conversation read on another device (#1628) |
+| `alert` | Sets the blinking status-bar alert (`appStore.setStatusBarAlert`) | none | Cleared on navigation; a message alert (`direct_message`, `user_mention`, `reaction`) also clears when a cursor sync shows its conversation read on another device (#1628). A click opens the conversation (a channel's route for a channel id, else the DM), and a `reaction` alert's `messageId` at that message (`AppShell` → `useMessagePermalink().openPermalink`) |
 | `overlay` | Sets `pendingEnrollmentApproval` so the UI takes over | none | Used only by enrollment |
 | `honorsRingtonePref` | Gates the ringtone on the **device-local** call-ringtone toggle, independent of the account-level `allow_sound_effects` | `allowCallRingtone` | Used only by `incoming_call` |
-| `cooldownMs` | Suppresses repeat sound + OS-notif within the window | — | Keyed by `(cooldownGroup ?? category, roomId)` |
+| `cooldownMs` | Suppresses repeat sound + OS-notif within the window | — | Keyed by `(cooldownGroup ?? category, cooldownKey ?? roomId)`; `reaction` passes the message id as `cooldownKey` |
 | `mutable` | Silenced (sound + OS notif) while `payload.roomId` is a muted channel (#1431); the badge still counts | `setMutedChannels` | `channel_message`, `all_mention` |
 
 There is no `badge` field any more (#1628). Unread counts are Rust's (`get_unread_counts`, derived from the read cursor), refetched after every ingest, read and cursor sync and copied into `appStore.unreadCounts` whole; a local `incrementUnread` drifted from them and was never corrected, so it is gone (a guard in `frontend/tests/message-wake.test.ts` keeps it gone).
@@ -953,11 +955,15 @@ Why the DS originates the ping rather than the reactor's client sending it throu
 - **Tap routing:** the bridge's `resolve_push_handle` answers `{ conversationId, kind: "reaction", messageId, isDm }` for a reaction handle (`ResolvePushHandleResponse.message_id` / `is_dm`, kept in the core's handle cache). `isDm` is set for every kind (`dm`/`dm_request` true, `channel` false, a reaction from its conversation), so a cold-start tap can pick the Direct or Groups tab before any list loads; absent from an older DS. `usePushNotifications` opens the conversation and jumps to `messageId` (`messageJumpStore`). Older DS: no `messageId`, open the conversation.
 - **Foreground:** a `reaction` push ingests nothing; the inbox ping is desktop's (mobile may ignore it).
 
-**Desktop.** `useLiveKitRealtime` takes `reaction`: drops its own, re-checks the synced setting locally, drops it while the conversation is actively read (#2056 rules: `userActivityStore.isActive` and on screen), reads the reacted message's preview through `get_reaction_preview` (`commands/messages/reactions.rs`, the local DB only; `null` when not held or not this user's), names the reactor as the group shows them (#2003), and calls `notify('reaction', …)`: title the reactor, or "Alice in #general" (`chat:notify.reactionTitleChannel`); body `chat:notify.reactionBody` ("Reacted {{emoji}} to “{{text}}”") or `chat:notify.reactionBodyNoText` ("Reacted {{emoji}} to your message"). The `reaction` category pings and raises the OS notification, is cooldown-gated per message (`roomId` = message id), is `mutable` against the channel mute, and raises the status-bar alert with the message attached: clicking it opens the conversation scrolled to the message (`useMessagePermalink().openPermalink`). Desktop OS banners take no click action (the notification plugin has none on desktop, as for every other category), so the alert is the click target.
+**Desktop.** `useLiveKitRealtime` takes `reaction`: drops its own, re-checks the synced setting locally, drops it while the conversation is actively read (#2056 rules: `userActivityStore.isActive` and on screen), reads the reacted message through `get_reacted_message` (`commands/messages/reactions.rs`, the local DB only: the quote, or `not_mine` when this device holds it and someone else wrote it, which drops the notification), the pure decisions in `frontend/src/utils/reactionNotifications.ts` (`frontend/tests/reaction-notifications.test.ts`), names the reactor as the group shows them (#2003), and calls `notify('reaction', …)`: title the reactor, or "Alice in #general" (`chat:notify.reactionTitleChannel`); body `chat:notify.reactionBody` ("Reacted {{emoji}} to “{{text}}”") or `chat:notify.reactionBodyNoText` ("Reacted {{emoji}} to your message"). The `reaction` category pings and raises the OS notification, is cooldown-gated per message (`cooldownKey` = message id, 10 s), is `mutable` against the channel mute (`roomId` = the conversation), and raises the status-bar alert with the message attached: clicking it opens the conversation scrolled to the message (`useMessagePermalink().openPermalink`). Desktop OS banners take no click action (the notification plugin has none on desktop, as for every other category), so the alert is the click target.
 
 **Compatibility.** Every change is additive: `notify_user_id` and the fetch/resolve fields are skipped when absent; an older DS ignores the field (no notifications); an older client sends none; an older mobile build has no `reaction` cap and is never pushed. The DS can ship first; the core, desktop and mobile halves ship with their releases (mobile needs a store build).
 
-Tests: `pollis-delivery/src/reaction_notify.rs` (each check, the audience, hold-drop, capability, rate window, remove/re-add), `pollis-core` `reactions::tests`, `notify::fetch` reaction item tests, `src-tauri/tests/flows/reaction_notify.rs` (two clients: DM react pushes the author only; setting off is silent; a channel react pushes only with "all"; a muted channel is silent), Playwright `e2e/reaction-notifications.spec.ts` (both skins).
+**The fetch, in core.** `notify::fetch` takes `PushFetchResponse.reaction` (`PushReaction { reactor_id, emoji, message_id, is_dm, dismissed }`, read from the handle by `push::lookup_reaction_handle`; nothing else is fetched) into `reaction_item`: the reactor named as message senders are (`alias_names` in a channel, else `user_cache::usernames`), `conversation_meta` with the DS's `is_dm`, the channel's bare name from `conversation_cache`, the mute from `channel_mutes`, the quote from `reactions::reacted_message`. An older DS (no `/v1/push/fetch`) gives no item, so the host shows the generic text.
+
+**Tests and the harness's Expo.** The in-process test DS posts every push to an in-process fake Expo (`push::set_expo_push_url`, set by `AppState::with_expo_push_url` in `src-tauri/tests/flows/harness.rs`; `flows/fake_expo.rs` records what was sent): before, flows pushes reached the real Expo, whose "not registered" tickets pruned the tests' tokens mid-test. Production never sets it.
+
+Tests: `pollis-delivery/src/reaction_notify.rs` (each check, the audience, active-desktop drop, capability, rate window), `messages::reaction_membership_tests::only_a_new_reaction_names_its_author_to_notify`, `pollis-delivery/tests/push_fetch.rs` (a reaction's fetch and resolve, every kind's `is_dm`), `push::tests::caps_are_allowlisted`, pollis-core `reactions::tests`, `commands::push::tests` (resolve JSON and cache), `livekit::tests::a_reaction_is_honoured_only_from_the_ds`, `src-tauri/tests/flows/rich_push.rs` (`a_dm_reaction_pushes_the_author_only`: two clients, the author's phone only, the real fetch shows "good job", own and repeated reactions and "Off" silent; `a_channel_reaction_pushes_only_with_all_and_never_when_muted`), Playwright `e2e/reaction-notifications.spec.ts` (both skins: the setting, DM and channel copy, the alert opening the message, off/default/mute/own/not-mine/reading silent, one notification per message).
 
 ## Files
 
@@ -978,6 +984,8 @@ Tests: `pollis-delivery/src/reaction_notify.rs` (each check, the audience, hold-
 | `mobile/modules/pollis-native/android/src/main/java/com/pollisnative/push/` · `PollisNotify.kt` · `cpp-adapter.cpp` | Android rich push: FCM service, fetch with deadline, MessagingStyle posting, JNI shim (#1599) |
 | `mobile/plugins/withRichPush.js` | Replaces expo's FCM service with ours; marks the binary rich-capable (#1599) |
 | `pollis-delivery/src/profile.rs` | `set_channel_mute` / `read_channel_mutes` (#1431) |
+| `pollis-delivery/src/reaction_notify.rs` · `push.rs` (`push_reaction`, `lookup_reaction_handle`) | Reaction notifications (#2531): the checks, the push, the DS-originated `reaction` ping |
+| `frontend/src/utils/reactionNotifications.ts` | The desktop's reaction decisions and the `reaction_notifications` preference (#2531) |
 | `mobile/plugins/withNotificationServiceExtension.js` · `mobile/plugins/notification-service/` | iOS NSE target, entitlements, Localizable.strings, and the Swift rewrite (#1599) |
 | `mobile/modules/pollis-native/ios/PollisAppGroup.mm` | Points the core at the App Group data dir + shared keychain group before init (#1599) |
 | `frontend/src/utils/sfx.ts` | `playSfx()` wrapper around `play_sfx` Rust command |
@@ -998,6 +1006,7 @@ Tests: `pollis-delivery/src/reaction_notify.rs` (each check, the audience, hold-
 - #1431 — channel messages push by default; per-channel, per-account mute.
 - #1508 — a read on any client clears that conversation's push notifications from every phone.
 - #1599 — rich push: the device decrypts and shows sender + preview (Android half above).
+- #2531 — reaction notifications: DMs by default, channels optional, desktop ping and phone push.
 - #1734 — a DM request pushes the phone once (created, then its first message), shows the requester's name, and a tap opens the request list.
 - #186 — original audit + dispatcher refactor (PR #202).
 

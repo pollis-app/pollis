@@ -64,7 +64,8 @@ pub async fn decide(conn: &Connection, n: &ReactionNotice) -> anyhow::Result<Opt
     }
     let is_dm = crate::push::is_dm(conn, &n.conversation_id).await?;
     let member = if is_dm {
-        accepted_dm_member(conn, &n.conversation_id, &n.target_id).await?
+        crate::push::membership(conn, &n.conversation_id, &n.target_id).await?
+            == Some(crate::push::Membership::Accepted)
     } else {
         crate::profile::is_channel_member(conn, &n.conversation_id, &n.target_id).await?
     };
@@ -77,7 +78,8 @@ pub async fn decide(conn: &Connection, n: &ReactionNotice) -> anyhow::Result<Opt
     if !preference(conn, &n.target_id).await.allows(is_dm) {
         return Ok(None);
     }
-    if !is_dm && muted(conn, &n.target_id, &n.conversation_id).await {
+    // A failed mute read counts as not muted, as the message push does.
+    if !is_dm && crate::push::muted_by(conn, &n.conversation_id).await.contains(&n.target_id) {
         return Ok(None);
     }
     Ok(Some(is_dm))
@@ -91,7 +93,7 @@ pub async fn notify_at(conn: &Connection, expo_url: &str, n: &ReactionNotice) ->
     if !claim_window(n, Instant::now()) {
         return Ok(Outcome::default());
     }
-    let username = username(conn, &n.reactor_id).await;
+    let username = crate::profile::current_username(conn, &n.reactor_id).await.ok().flatten();
     let ping = ping_payload(n, is_dm, username.as_deref());
     // #2056: at a desktop, the desktop's own notification is the one; a reaction is not held.
     let pushed = if crate::push_hold::is_active(&n.target_id) {
@@ -151,9 +153,11 @@ pub fn ping_payload(n: &ReactionNotice, is_dm: bool, reactor_username: Option<&s
     })
 }
 
-fn window() -> &'static Mutex<HashMap<(String, String, String), Instant>> {
-    static W: std::sync::OnceLock<Mutex<HashMap<(String, String, String), Instant>>> =
-        std::sync::OnceLock::new();
+/// `(reactor, message, target) -> last notified`.
+type Window = Mutex<HashMap<(String, String, String), Instant>>;
+
+fn window() -> &'static Window {
+    static W: std::sync::OnceLock<Window> = std::sync::OnceLock::new();
     W.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -175,17 +179,6 @@ fn claim_window(n: &ReactionNotice, now: Instant) -> bool {
     }
     map.insert(key, now);
     true
-}
-
-async fn accepted_dm_member(conn: &Connection, dm_channel_id: &str, user_id: &str) -> anyhow::Result<bool> {
-    let mut rows = conn
-        .query(
-            "SELECT 1 FROM dm_channel_member \
-             WHERE dm_channel_id = ?1 AND user_id = ?2 AND accepted_at IS NOT NULL LIMIT 1",
-            libsql::params![dm_channel_id.to_string(), user_id.to_string()],
-        )
-        .await?;
-    Ok(rows.next().await?.is_some())
 }
 
 /// The target's `reaction_notifications`; absent, malformed or unreadable = the default.
@@ -212,34 +205,6 @@ async fn preference(conn: &Connection, user_id: &str) -> ReactionNotifications {
         }
     };
     ReactionNotifications::from_pref(value.as_deref())
-}
-
-/// A failed read counts as not muted, as the message push does.
-async fn muted(conn: &Connection, user_id: &str, channel_id: &str) -> bool {
-    let rows = conn
-        .query(
-            "SELECT 1 FROM channel_mute WHERE user_id = ?1 AND channel_id = ?2 LIMIT 1",
-            libsql::params![user_id.to_string(), channel_id.to_string()],
-        )
-        .await;
-    match rows {
-        Ok(mut rows) => matches!(rows.next().await, Ok(Some(_))),
-        Err(e) => {
-            tracing::debug!("channel_mute read skipped: {e}");
-            false
-        }
-    }
-}
-
-async fn username(conn: &Connection, user_id: &str) -> Option<String> {
-    let mut rows = conn
-        .query(
-            "SELECT username FROM users WHERE id = ?1",
-            libsql::params![user_id.to_string()],
-        )
-        .await
-        .ok()?;
-    rows.next().await.ok()??.get::<Option<String>>(0).ok()?
 }
 
 #[cfg(test)]
@@ -437,10 +402,11 @@ mod tests {
         let again = ReactionNotice { emoji: "👍".into(), ..n.clone() };
         assert!(run(&c, &again).await.0.is_none());
         // Past the window it notifies again.
-        let mut map = window().lock().unwrap();
-        let key = ("alice".to_string(), "m-toggle".to_string(), "bob".to_string());
-        map.insert(key, Instant::now() - REACTION_NOTIFY_WINDOW - Duration::from_secs(1));
-        drop(map);
+        {
+            let mut map = window().lock().unwrap();
+            let key = ("alice".to_string(), "m-toggle".to_string(), "bob".to_string());
+            map.insert(key, Instant::now() - REACTION_NOTIFY_WINDOW - Duration::from_secs(1));
+        }
         assert!(run(&c, &n).await.0.is_some());
     }
 }
