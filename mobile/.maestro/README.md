@@ -742,19 +742,22 @@ and the request is accepted (`3-tap-opens-requests.yaml`). Stranger B's request
 is then accepted from the request list without tapping its notification, and
 the tray must empty (`4-accept-clears.yaml`).
 
-**Reaction push (automated, Android, real pushes, #2531):** `mobile/scripts/maestro-reaction-push.sh <android-device>`
+**Reaction push (automated, Android, real pushes, #2531):** `[FILLER=3] mobile/scripts/maestro-reaction-push.sh <android-device>`
 — `pollis-tui`'s `reaction_push_peer` example (dev DS running #2531). Needs a
 Release build of a #2531 binary (it registers the `reaction` capability) on an
 emulator with Play services. The device signs up, opens a DM with the peer and
-writes "good job" and "second one"; it stays in the chat while the peer buries
-both under 30 filler messages, then registers and backgrounds
+writes "good job" and "second one"; it stays in the chat while the peer writes
+`FILLER` more (default 3), then registers and backgrounds
 (`two-client/reaction-push/1-signup.yaml`, `2-open-dm-and-background.yaml`).
 The peer's ❤️ on "good job" must leave exactly one notification, "<peer>" /
-"Reacted ❤️ to “good job”", on the `reactions` channel (`dumpsys notification`);
-tapping it opens the DM at that message, not at "filler 30"
-(`3-tap-opens-at-message.yaml`). With the app killed, the peer's 🎉 on "second
-one" is posted with no app process, and its tap cold-starts the app through the
-PIN at "second one" (the same flow). The tray must empty after each tap.
+"Reacted ❤️ to “good job”", on the `reactions` channel (`dumpsys notification`),
+still there 15 s later with the shade closed; tapping it opens the DM at that
+message (`3-tap-opens-at-message.yaml`; with `FILLER=30` the message is buried and
+the flow also checks the chat did not open at "filler 30"). With the app process
+killed (`am kill`, not force-stop), the peer's 🎉 on "second one" is posted with no
+app process, and its tap cold-starts the app through the PIN at "second one" (the
+same flow). The tray must empty after each tap. `FILLER=30` also sends 30 pushes the
+phone fetches one at a time ahead of the reaction, which FCM may then deliver late.
 
 **Long handles and the sign-out sheet (automated, #1971):** `mobile/scripts/maestro-long-handles.sh <device>`
 — the pending-badges peer (`pending_badge_peer`), renamed through

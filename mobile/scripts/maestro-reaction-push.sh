@@ -2,7 +2,7 @@
 # A reaction to my message pushes the phone, reads "Reacted ❤️ to “good job”", and a tap opens
 # the conversation at that message (#2531), on ONE Android device plus a dev-DS peer.
 #
-#   mobile/scripts/maestro-reaction-push.sh <android-device-id>
+#   [FILLER=3] mobile/scripts/maestro-reaction-push.sh <android-device-id>
 #
 # The peer is `pollis-tui`'s `reaction_push_peer` example. The device must actually RECEIVE
 # pushes, so this needs:
@@ -13,8 +13,9 @@
 #
 #   1. the device signs up; the notification permission is granted;
 #   2. it opens a DM with the peer (accepted), writes "good job" and "second one", and waits in
-#      the chat while the peer buries both under 30 filler messages (read there, so nothing is
-#      posted); then it registers its token and goes to the background;
+#      the chat while the peer writes FILLER more (default 3, read there, so nothing is posted);
+#      then it registers its token and goes to the background. FILLER=30 buries both off
+#      screen, a deeper check that the tap jumps to the message (and a burst of 30 pushes);
 #   3. the peer reacts ❤️ to "good job" -> one notification, "<peer>" / "Reacted ❤️ to “good
 #      job”", on the `reactions` channel; tapping it opens the DM at "good job";
 #   4. the app process is killed (am kill), the peer reacts 🎉 to "second one" -> the notification is posted with
@@ -29,6 +30,7 @@ REPO="$(cd "$HERE/.." && pwd)"
 ENV_FILE="$HERE/.maestro/.env"
 FLOWS="$HERE/.maestro/two-client/reaction-push"
 APP=com.pollis.mobile
+FILLER="${FILLER:-3}"
 
 ENV_ARGS=()
 while IFS= read -r line; do
@@ -132,7 +134,7 @@ await_peer() {
 }
 
 echo "==> the peer signs up ($PEER_EMAIL)"
-env REACTION_PEER_SIGNAL_DIR="$PEER_DIR/signals" POLLIS_DATA_DIR="$PEER_DIR/data" \
+env REACTION_PEER_SIGNAL_DIR="$PEER_DIR/signals" POLLIS_DATA_DIR="$PEER_DIR/data" REACTION_PEER_FILLER="$FILLER" \
   "$PEER_BIN" "$PEER_EMAIL" >"$PEER_DIR/peer.out" 2>"$PEER_DIR/peer.err" &
 PEER_PID=$!
 await_peer PEER_HANDLE= 90
@@ -146,7 +148,7 @@ maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e MAESTRO_EMAIL="$PRIMARY_EMAI
 adb -s "$DEVICE" shell pm grant "$APP" android.permission.POST_NOTIFICATIONS
 
 echo "==> 2/4 device opens the DM, writes, registers and goes to the background"
-maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e MAESTRO_PEER_HANDLE="$PEER" \
+maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e MAESTRO_PEER_HANDLE="$PEER" -e FILLER="$FILLER" \
   "$FLOWS/2-open-dm-and-background.yaml"
 await_peer PEER_FILLED 300
 # The filler arrived while the chat was on screen, so it was read there and posted nothing;
@@ -156,13 +158,14 @@ await_tray 0 30
 echo "==> 3/4 the peer reacts ❤️ to \"good job\" (app in the background)"
 touch "$PEER_DIR/signals/go-react-1"
 await_peer PEER_REACTED_1 120
+echo "    reacted at $(date -u +%H:%M:%SZ)"
 # Late pushes for the filler (already read) are fetched one at a time ahead of it; allow for them.
 await_tray 1 240
 assert_reaction "$PEER" "Reacted ❤️ to “good job”"
 assert_reaction_stays
 adb -s "$DEVICE" shell cmd statusbar expand-notifications
 sleep 2
-maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e EMOJI="❤️" -e TEXT="good job" -e PART=03 \
+maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e EMOJI="❤️" -e TEXT="good job" -e PART=03 -e FILLER="$FILLER" \
   "$FLOWS/3-tap-opens-at-message.yaml"
 await_tray 0 20
 echo "    opened at the message; tray empty"
@@ -179,12 +182,13 @@ else
 fi
 touch "$PEER_DIR/signals/go-react-2"
 await_peer PEER_REACTED_2 120
+echo "    reacted at $(date -u +%H:%M:%SZ)"
 await_tray 1 240
 assert_reaction "$PEER" "Reacted 🎉 to “second one”"
 assert_reaction_stays
 adb -s "$DEVICE" shell cmd statusbar expand-notifications
 sleep 2
-maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e EMOJI="🎉" -e TEXT="second one" -e PART=04 \
+maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e EMOJI="🎉" -e TEXT="second one" -e PART=04 -e FILLER="$FILLER" \
   "$FLOWS/3-tap-opens-at-message.yaml"
 await_tray 0 30
 wait "$PEER_PID" || { cat "$PEER_DIR/peer.err" >&2; exit 1; }

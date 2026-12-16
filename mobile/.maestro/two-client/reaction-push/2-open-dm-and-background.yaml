@@ -45,16 +45,16 @@ tags:
     visible: ".*: second one, .*"
     timeout: 15000
 - runFlow: ../../subflows/message-settled.yaml
-# The peer now buries both under 30 filler messages. Stay in the chat until the last one
-# lands: read here, they post no notification, so the tray later holds only the reactions.
+# The peer now writes ${FILLER} more messages. Stay in the chat until the last one lands:
+# read here, they post no notification, so the tray later holds only the reactions.
 - extendedWaitUntil:
-    visible: ".*: filler 30, .*"
+    visible: ".*: filler ${FILLER}, .*"
     timeout: 180000
     optional: true
 # The live wake-up can be lost when the dev DS cannot reach LiveKit; re-opening the DM ingests.
 - runFlow:
     when:
-      notVisible: ".*: filler 30, .*"
+      notVisible: ".*: filler ${FILLER}, .*"
     commands:
       - runFlow:
           when:
@@ -68,7 +68,7 @@ tags:
       - tapOn:
           text: ".*${MAESTRO_PEER_HANDLE}.*"
       - extendedWaitUntil:
-          visible: ".*: filler 30, .*"
+          visible: ".*: filler ${FILLER}, .*"
           timeout: 120000
 # Leave the chat, so the open conversation never suppresses the push.
 - runFlow:

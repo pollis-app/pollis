@@ -3,8 +3,8 @@
 //! Signs up a fresh account on the DS named by `POLLIS_DELIVERY_URL` (the dev DS; it fixes the
 //! OTP), prints its handle, and waits for the phone under test to open a DM with it (a request,
 //! which it accepts). It then waits for the phone's two messages ("good job", "second one"),
-//! buries them under filler messages, so a tap that only opened the chat would land below them,
-//! and reacts when the script says so (a file in `REACTION_PEER_SIGNAL_DIR`):
+//! writes a few more after them (`REACTION_PEER_FILLER`, default 3), and reacts when the script
+//! says so (a file in `REACTION_PEER_SIGNAL_DIR`):
 //!
 //! - `go-react-1`: ❤️ on "good job" → `PEER_REACTED_1`;
 //! - `go-react-2`: 🎉 on "second one" → `PEER_REACTED_2`.
@@ -31,8 +31,9 @@ const WAIT: Duration = Duration::from_secs(600);
 /// The phone's messages the peer reacts to; the script and flows look for the same text.
 const FIRST: &str = "good job";
 const SECOND: &str = "second one";
-/// Enough rows after them that the chat opens with both off screen.
-const FILLER: usize = 30;
+/// Messages after them (`REACTION_PEER_FILLER`): a few, as a real chat would have. 30 or more
+/// puts both off screen, for a deeper check that the tap jumps to the message.
+const DEFAULT_FILLER: usize = 3;
 
 async fn wait_for_signal(dir: &Path, name: &str) -> Result<()> {
     let started = Instant::now();
@@ -119,7 +120,11 @@ async fn main() -> Result<()> {
 
     let first = phone_message(&state, &me.id, &dm_id, FIRST).await?;
     let second = phone_message(&state, &me.id, &dm_id, SECOND).await?;
-    for n in 1..=FILLER {
+    let filler = std::env::var("REACTION_PEER_FILLER")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(DEFAULT_FILLER);
+    for n in 1..=filler {
         messages::send_message(
             dm_id.clone(),
             me.id.clone(),
