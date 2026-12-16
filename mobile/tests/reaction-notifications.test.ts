@@ -147,8 +147,8 @@ test("a read learned from another device's cursor keeps reaction notifications; 
   // Opening the conversation on this device: everything for it goes.
   assert.equal(dismissesOnRead(reaction, "c1", false), true);
   assert.equal(dismissesOnRead(message, "c1", false), true);
-  // A moved cursor carries no time: a reaction that came after that read must stay (the DS's
-  // silent push clears it only for a read made after it). Messages still go.
+  // A moved cursor carries no time: a reaction that came after that read must stay (the DS
+  // never clears one either). Messages still go.
   assert.equal(dismissesOnRead(reaction, "c1", true), false);
   assert.equal(dismissesOnRead(message, "c1", true), true);
   // Another conversation, or a handle that did not resolve, is never touched.

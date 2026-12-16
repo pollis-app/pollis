@@ -105,9 +105,9 @@ const REACTION_KIND = "reaction";
 /**
  * Whether a tray notification resolved to `routing` is cleared when `conversationId` is read.
  * `fromCursorSync`: the read was learned from another device's cursor (#1508 path 4), which
- * carries no time, so a reaction that arrived after that read would go too. There a reaction is
- * left to the DS's silent `{d}` push, which clears it only for a read made after it (#2531);
- * reading the conversation on this device still clears it.
+ * carries no time, so a reaction that arrived after that read would go too; it stays (#2531).
+ * The DS never dismisses a reaction either: it leaves the tray on a tap, when its conversation is
+ * read on this device, or at the handle's TTL.
  */
 export function dismissesOnRead(
   routing: { conversationId: string; kind: string } | null,

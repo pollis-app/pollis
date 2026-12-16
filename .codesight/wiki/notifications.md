@@ -1010,9 +1010,10 @@ Tests: `pollis-delivery/src/reaction_notify.rs` (each check, the audience, activ
   and a tap routes by `h`. One #1508 path leaves it alone: a read learned from another device's
   cursor (path 4, `refreshReadCursors` → `dismissConversationNotifications(id, { fromCursorSync:
   true })`) carries no time, so it would also clear a reaction that arrived after that read;
-  `dismissesOnRead` (`lib/push/dismiss.ts`) skips `reaction` handles there and leaves them to the
-  DS's silent `{d}`, which clears one only for a read made after it was minted. Reading the
-  conversation on this device clears it as before (both platforms). It never folds into, or folds, the conversation's `MessagingStyle` stack
+  `dismissesOnRead` (`lib/push/dismiss.ts`) skips `reaction` handles there. The DS never puts a
+  reaction handle in a `{d}` or answers it from `/v1/push/dismissed` either, so a reaction leaves
+  the tray only when it is tapped, when its conversation is opened on this phone (path 1), or at
+  the handle's TTL (both platforms). It never folds into, or folds, the conversation's `MessagingStyle` stack
   (its extras carry no `pollis.conversation`). A muted/read item posts nothing (`Plan.Silent`), and
   the conversation on screen in the foreground posts nothing (`suppressForOpenConversation`).
 - **Tap.** `resolve_push_handle` → `lib/push/routing.ts` `readRouting` keeps `messageId` (and
