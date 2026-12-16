@@ -28,6 +28,7 @@ export * from "./useTransparency";
 export * from "./useVault";
 export * from "./useUnread";
 export * from "./useNotificationContent";
+export * from "./useReactionNotifications";
 export * from "./useHistoryTransfer";
 export * from "./useDeviceUnlock";
 export * from "./useBots";

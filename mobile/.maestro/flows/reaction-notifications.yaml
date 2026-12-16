@@ -1,0 +1,64 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - parity
+---
+# REACTION NOTIFICATIONS (#2531) — "Reactions to my messages", the three-row
+# radio list in Preferences → Notifications. An account setting in the synced
+# preferences blob, so leaving and re-entering the screen reads it back from
+# the account. Self-contained; ends back on the default (Direct messages only).
+
+- runFlow: ../subflows/home.yaml
+
+- tapOn:
+    id: "tab-self"
+- tapOn:
+    id: "row-self-preferences"
+- assertVisible:
+    id: "screen-self-preferences"
+- scrollUntilVisible:
+    element:
+      id: "radio-reaction-notifications-all"
+    direction: DOWN
+- assertVisible:
+    id: "radio-reaction-notifications-dms"
+    selected: true
+- assertVisible:
+    id: "radio-reaction-notifications-off"
+    selected: false
+- takeScreenshot: reaction-notifications-01-default
+
+- tapOn:
+    id: "radio-reaction-notifications-all"
+- assertVisible:
+    id: "radio-reaction-notifications-all"
+    selected: true
+- assertVisible:
+    id: "radio-reaction-notifications-dms"
+    selected: false
+
+# Re-enter: the screen reads the value back from the synced preferences.
+- tapOn:
+    id: "btn-back"
+- tapOn:
+    id: "row-self-preferences"
+- scrollUntilVisible:
+    element:
+      id: "radio-reaction-notifications-all"
+    direction: DOWN
+- assertVisible:
+    id: "radio-reaction-notifications-all"
+    selected: true
+- takeScreenshot: reaction-notifications-02-all
+
+- tapOn:
+    id: "radio-reaction-notifications-off"
+- assertVisible:
+    id: "radio-reaction-notifications-off"
+    selected: true
+
+# Back to the default so later flows see stock behaviour.
+- tapOn:
+    id: "radio-reaction-notifications-dms"
+- assertVisible:
+    id: "radio-reaction-notifications-dms"
+    selected: true

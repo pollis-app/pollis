@@ -39,7 +39,7 @@ test("the bridge's arms take the hook's argument names", () => {
 
 test("the setting is a radio list, one row per choice, after the permission row", () => {
   const screen = read("../app/self/preferences.tsx");
-  assert.match(screen, /<NotificationsSetting \/>\s*<\/Group>\s*<NotificationContentSetting \/>/);
+  assert.match(screen, /<NotificationsSetting \/>\s*<\/Group>\s*<ReactionNotificationsSetting \/>\s*<NotificationContentSetting \/>/);
   assert.match(screen, /<RadioRow[\s\S]*?testID=\{`radio-notification-content-\$\{opt\}`\}/);
   assert.match(screen, /accessibilityRole="radiogroup"/);
   assert.doesNotMatch(screen, /ChoiceChip/);

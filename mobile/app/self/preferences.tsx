@@ -20,7 +20,12 @@ import {
   useNotificationContent,
   useLinkPreviewsEnabled,
   useMessageRetention,
+  useReactionNotifications,
 } from "../../hooks/queries";
+import {
+  REACTION_NOTIFICATIONS_OPTIONS,
+  type ReactionNotifications,
+} from "../../lib/reactionNotifications";
 import { MESSAGE_RETENTION_DAYS, retentionChoice } from "../../lib/messageRetention";
 import {
   NOTIFICATION_CONTENT_OPTIONS,
@@ -148,6 +153,56 @@ function NotificationContentSetting() {
       </Text>
       <Text style={[ty.meta, { textAlign: "left" }]}>
         {t("mobile:self.preferences.notificationContent.pinNote")}
+      </Text>
+    </View>
+  );
+}
+
+function reactionNotificationsLabel(t: TFunction, value: ReactionNotifications): string {
+  switch (value) {
+    case "off":
+      return t("mobile:self.preferences.reactionNotifications.off");
+    case "dms":
+      return t("mobile:self.preferences.reactionNotifications.dms");
+    case "all":
+      return t("mobile:self.preferences.reactionNotifications.all");
+  }
+}
+
+// #2531: which reactions to my messages notify me. An account setting in the synced blob, so the
+// choice made here is desktop's too; the Delivery Service reads it before pushing a reaction.
+function ReactionNotificationsSetting() {
+  const { t } = useTranslation("settings");
+  const { value, set, saving, loaded } = useReactionNotifications();
+  const heading = t("mobile:self.preferences.reactionNotifications.heading");
+
+  return (
+    <View
+      testID="pref-reaction-notifications"
+      accessibilityRole="radiogroup"
+      accessibilityLabel={heading}
+      style={{ gap: space.sm }}
+    >
+      <Group title={heading}>
+        {REACTION_NOTIFICATIONS_OPTIONS.map((opt) => (
+          <RadioRow
+            key={opt}
+            testID={`radio-reaction-notifications-${opt}`}
+            label={reactionNotificationsLabel(t, opt)}
+            selected={value === opt}
+            busy={saving && value === opt}
+            disabled={!loaded || saving}
+            onPress={() => {
+              if (value !== opt) {
+                set(opt);
+              }
+            }}
+          />
+        ))}
+      </Group>
+      {/* #1231: "left" is the start edge under RTL. */}
+      <Text style={[ty.meta, { textAlign: "left" }]}>
+        {t("mobile:self.preferences.reactionNotifications.description")}
       </Text>
     </View>
   );
@@ -336,6 +391,7 @@ export default function Preferences() {
           <Group title={t("notifications.heading")}>
             <NotificationsSetting />
           </Group>
+          <ReactionNotificationsSetting />
           <NotificationContentSetting />
         </View>
       </ScrollView>
