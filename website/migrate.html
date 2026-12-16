@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pollis — Move a group to Pollis</title>
+  <meta name="description"
+    content="How to bring a group's history into Pollis: move a Discord server with its channels, messages, pins and files, or import a Slack, Telegram or Element (Matrix) export." />
+  <meta name="theme-color" content="#0f1117" />
+
+  <meta property="og:title" content="Pollis — Move a group to Pollis" />
+  <meta property="og:description"
+    content="Move a Discord server with its channels, messages, pins and files, or import a Slack, Telegram or Element (Matrix) export." />
+  <meta property="og:type" content="website" />
+
+  <!-- Theme (dark by default): sets data-theme before first paint and adds the nav picker. -->
+  <script src="theme.js"></script>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap"
+    rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="doc-page.css" />
+</head>
+
+<body>
+  <header class="site-nav">
+    <div class="site-nav-inner">
+      <a href="index.html" class="site-nav-brand" aria-label="Pollis home"><img src="wordmark.svg" alt="Pollis" width="72" height="27" /></a>
+      <nav class="site-nav-links" aria-label="Primary">
+        <a href="index.html#download">Download</a>
+        <a href="security.html">Security</a>
+        <a href="faq.html">FAQ</a>
+        <a href="learn.html">Learn</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="doc-main reading-surface">
+
+      <div class="doc-header doc-header--tight">
+        <h1 class="doc-title">Move a group to Pollis</h1>
+        <p class="doc-subtitle">
+          Bring a community's history with it: move a Discord server, or import an export from Slack, Telegram or
+          Element. Everything happens in the Pollis app you already use.
+        </p>
+      </div>
+
+      <nav class="doc-toc doc-toc--sticky" aria-label="On this page">
+        <a href="#start">Where to start</a>
+        <a href="#discord">Move a Discord server</a>
+        <a href="#members">For members</a>
+        <a href="#files">Slack, Telegram and Element</a>
+      </nav>
+
+      <!-- ═══════════════════════════════════════════════════════════ -->
+      <section class="doc-section doc-part" id="start" aria-labelledby="start-title">
+        <span class="doc-kicker">For group admins</span>
+        <h2 class="doc-section-title" id="start-title">Where to start</h2>
+        <p>
+          Bringing in history is done by an admin of the Pollis group, from the group itself. There are two ways in:
+        </p>
+        <ul>
+          <li><strong>A new group.</strong> When you create a group, the line <strong>Moving a group from another
+            app? See how</strong> under the form creates it and takes you straight to the next step.</li>
+          <li><strong>A group you already have.</strong> Open the group and choose <strong>Bring in history</strong>.
+            In the phone app (version 1.0.48 or later), it's in the group's settings.</li>
+        </ul>
+        <figure class="doc-shot">
+          <img class="doc-shot-dark" src="media/migrate/new-group-dark.webp" width="1200" height="760" loading="lazy"
+            alt="The Create group page, with the line “Moving a group from another app? See how” under the Create Group button." />
+          <img class="doc-shot-light" src="media/migrate/new-group-light.webp" width="1200" height="760" loading="lazy"
+            alt="The Create group page, with the line “Moving a group from another app? See how” under the Create Group button." />
+          <figcaption>Creating a group: the line under the form starts a move.</figcaption>
+        </figure>
+        <p>
+          <strong>Bring in history</strong> lists where you can bring history from: <strong>Discord</strong>, which
+          Pollis copies for you, and exports from <strong>Slack</strong>, <strong>Telegram</strong> and
+          <strong>Matrix</strong> (Element), which you choose as files.
+        </p>
+        <figure class="doc-shot">
+          <img class="doc-shot-dark" src="media/migrate/bring-in-history-dark.webp" width="1200" height="760" loading="lazy"
+            alt="The Bring in history page, listing Discord, Slack, Telegram and Matrix." />
+          <img class="doc-shot-light" src="media/migrate/bring-in-history-light.webp" width="1200" height="760" loading="lazy"
+            alt="The Bring in history page, listing Discord, Slack, Telegram and Matrix." />
+          <figcaption>Bring in history, in the group.</figcaption>
+        </figure>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════════════════ -->
+      <section class="doc-section doc-part" id="discord" aria-labelledby="discord-title">
+        <span class="doc-kicker">For group admins</span>
+        <h2 class="doc-section-title" id="discord-title">Move a Discord server</h2>
+        <p>
+          Pollis copies the server's channels, messages, pins and files into your group, and keeps new Discord
+          messages coming until you finish the move. You need to be an admin of the Pollis group, and on Discord
+          you need to own the server or have <strong>Administrator</strong> or <strong>Manage Server</strong> on
+          it. A group can bring in one Discord server.
+        </p>
+        <ol class="doc-steps">
+          <li><strong class="doc-step-title">Add the Pollis bot to the server.</strong> In Bring in history, choose
+            <strong>Discord</strong>, then <strong>Add to Discord</strong>. Discord's own page opens in a Pollis
+            window: pick the server and choose <strong>Authorize</strong>. Pollis carries on by itself when you're
+            done.</li>
+          <li><strong class="doc-step-title">Choose where each channel goes.</strong> A Discord channel with the
+            same name as one in your group is merged into it, and the rest become new channels, in a category named
+            after their Discord category. You can change where any channel goes, or leave it out.
+            <strong>Private Discord channels are off</strong> until you turn them on, because everyone in the Pollis
+            group will see them.</li>
+          <li><strong class="doc-step-title">Start copying.</strong> History comes over as fast as Discord allows,
+            and the page shows how far it has got. Copied messages arrive quietly, without notifications. The bot
+            pins an invite to your group on Discord, and <strong>Remind on Discord</strong> posts it again in the
+            moved channels.</li>
+          <li><strong class="doc-step-title">Finish the move.</strong> Once everyone has moved, choose
+            <strong>Finish move</strong>. New Discord messages stop coming over and the bot leaves the server. You
+            can lock the Discord channels too: they become read-only, with a last message pointing to Pollis.
+            Everything already copied stays in your group.</li>
+        </ol>
+        <figure class="doc-shot">
+          <img class="doc-shot-dark" src="media/migrate/review-dark.webp" width="1200" height="1180" loading="lazy"
+            alt="Choose where each channel goes: #general merges into #general, #help and #showcase become new channels, and the private channel #mods is switched off." />
+          <img class="doc-shot-light" src="media/migrate/review-light.webp" width="1200" height="1180" loading="lazy"
+            alt="Choose where each channel goes: #general merges into #general, #help and #showcase become new channels, and the private channel #mods is switched off." />
+          <figcaption>Choosing where each channel goes. The private channel starts off.</figcaption>
+        </figure>
+        <figure class="doc-shot">
+          <img class="doc-shot-dark" src="media/migrate/progress-dark.webp" width="1200" height="760" loading="lazy"
+            alt="Copying from Rust club: a progress bar, counts of channels, messages, files and people moved, and the buttons Finish move, Remind on Discord and Remove everything from Discord." />
+          <img class="doc-shot-light" src="media/migrate/progress-light.webp" width="1200" height="760" loading="lazy"
+            alt="Copying from Rust club: a progress bar, counts of channels, messages, files and people moved, and the buttons Finish move, Remind on Discord and Remove everything from Discord." />
+          <figcaption>The copy in progress, with Finish move and Remove everything from Discord.</figcaption>
+        </figure>
+
+        <h3 class="doc-subsection-title" id="undo">Changed your mind?</h3>
+        <p>
+          Until you finish the move, <strong>Remove everything from Discord</strong> undoes it: every copied message
+          and file is deleted from the group and the bot leaves the server. The group's channels stay, and nothing
+          changes on Discord. You can start again afterwards.
+        </p>
+
+        <h3 class="doc-subsection-title" id="what-moves">What moves</h3>
+        <ul>
+          <li><strong>Channels:</strong> text and announcement channels, and the chat of voice and stage channels,
+            in Discord's order.</li>
+          <li><strong>Messages</strong>, with their replies, under their original dates. Until you finish, edits and
+            deletions on Discord follow too.</li>
+          <li><strong>Pins</strong> and <strong>files</strong>.</li>
+        </ul>
+        <p>
+          If your group deletes messages after a set time, that time counts from when each message was first sent
+          on Discord, so older history is removed soon after it arrives. The review page tells you when this
+          applies.
+        </p>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════════════════ -->
+      <section class="doc-section doc-part" id="members" aria-labelledby="members-title">
+        <span class="doc-kicker">For everyone in the group</span>
+        <h2 class="doc-section-title" id="members-title">For members</h2>
+        <p>
+          Messages brought in from Discord carry a <strong>from Discord</strong> label and show the name their
+          author used there. When an author hasn't moved to Pollis, their messages also say
+          <strong>not on Pollis</strong>, the same as messages from someone who left the group. Their messages stay,
+          and they can claim them whenever they join.
+        </p>
+        <figure class="doc-shot">
+          <img class="doc-shot-dark" src="media/migrate/messages-dark.webp" width="1200" height="760" loading="lazy"
+            alt="A moved channel: a bar asks “Connect Discord to show your old messages as yours”, and each message is labelled “from Discord”, two of them also “not on Pollis”." />
+          <img class="doc-shot-light" src="media/migrate/messages-light.webp" width="1200" height="760" loading="lazy"
+            alt="A moved channel: a bar asks “Connect Discord to show your old messages as yours”, and each message is labelled “from Discord”, two of them also “not on Pollis”." />
+          <figcaption>A moved channel, with the Connect Discord prompt and the “from Discord” labels.</figcaption>
+        </figure>
+
+        <h3 class="doc-subsection-title" id="join">Joining a group that moved</h3>
+        <p>
+          Open the invite the bot pinned on Discord. Pollis asks you to <strong>Connect Discord to join</strong>:
+          sign in to Discord on its own page, and Pollis checks that you're on the server, then adds you to the
+          group. If you can't use that Discord account, choose <strong>Ask an admin</strong> instead.
+        </p>
+
+        <h3 class="doc-subsection-title" id="claim">Showing your old messages as yours</h3>
+        <p>
+          In a group that moved, a bar at the top of its channels offers <strong>Connect Discord</strong>. Connect
+          the Discord account you used on the server, and your old messages show your Pollis name. Joining with
+          Connect Discord does this too. You can also do it later from <strong>Account</strong>, then
+          <strong>Connected accounts</strong>. Pollis checks your Discord account once, then forgets the link.
+        </p>
+        <p>
+          If you own the Discord server, or have Administrator or Manage Server on it, connecting also makes you an
+          admin of the Pollis group, as you are on Discord.
+        </p>
+        <p>
+          For someone who can't connect, a group admin can match their Discord messages to them in the group's
+          <strong>Members</strong> page, under <strong>From Discord, not claimed</strong>. Everyone in the group can
+          see who assigned what.
+        </p>
+
+        <h3 class="doc-subsection-title" id="in-the-app">All in the app</h3>
+        <p>
+          Everything above happens in the Pollis app you already use. Discord's page opens inside Pollis when it's
+          needed, to add the bot or to confirm your account. There's no separate website to visit, no extra Pollis
+          sign-in and no second device.
+        </p>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════════════════ -->
+      <section class="doc-section doc-part" id="files" aria-labelledby="files-title">
+        <span class="doc-kicker">For group admins</span>
+        <h2 class="doc-section-title" id="files-title">Slack, Telegram and Element</h2>
+        <p>
+          From these apps you bring history in from an export: a file the app gives you. Make the export, then in
+          the desktop app choose <strong>Bring in history</strong> and the app it came from, and choose the file.
+          Pollis never needs your login for any of them. Importing again later adds only what's missing.
+        </p>
+        <ul>
+          <li><strong>Slack:</strong> a workspace admin downloads the export from Slack's settings
+            (<strong>Import/Export Data</strong>, then <strong>Export</strong>). Choose the ZIP as downloaded, or the
+            folder it unpacks to. Pollis recreates the workspace's channels, their purpose and topic, its custom
+            emoji, and each channel's messages. Everyone whose Slack email belongs to a Pollis account gets an
+            invite to the group.</li>
+          <li><strong>Telegram:</strong> in Telegram Desktop, open the group, then <strong>⋮</strong> and
+            <strong>Export chat history</strong>. Choose <strong>Machine-readable JSON</strong> and the media to
+            include, then choose the folder it writes. Each topic becomes a channel, with its messages, replies,
+            pins and files.</li>
+          <li><strong>Element (Matrix):</strong> in Element, open each room's info, then <strong>Export
+            chat</strong>: JSON, with attachments. Choose one export, or a folder holding several, one per room.
+            Each room becomes a channel, with its messages, replies, threads, pins and files.</li>
+        </ul>
+        <p>
+          Imported messages carry a label naming the app they came from. Telegram and Matrix share no email
+          addresses, so nobody is invited automatically from them: share the group's invite link with the people
+          you'd like to join.
+        </p>
+      </section>
+
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <div class="site-footer-col">
+        <h2 class="site-footer-title">Get Pollis</h2>
+        <ul>
+          <li><a href="index.html#download">Desktop</a></li>
+          <li><a href="android.html">Android</a></li>
+          <li><a href="index.html#terminal">Terminal client</a></li>
+          <li><a href="https://status.pollis.com/" target="_blank" rel="noopener noreferrer">Status</a></li>
+          <li><a href="https://github.com/pollis-app/pollis" target="_blank" rel="noopener noreferrer">Source code</a></li>
+        </ul>
+      </div>
+      <div class="site-footer-col">
+        <h2 class="site-footer-title">How it works</h2>
+        <ul>
+          <li><a href="security.html">Security</a></li>
+          <li><a href="learn.html">Learn</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="transparency.html">Key transparency</a></li>
+          <li><a href="artifacts.html">Release artifacts</a></li>
+          <li><a href="assurance.html">Assurance</a></li>
+          <li><a href="open-source.html">Open source</a></li>
+          <li><a href="bots.html">Bots</a></li>
+          <li><a href="migrate.html" aria-current="page">Move a group</a></li>
+        </ul>
+      </div>
+      <div class="site-footer-col">
+        <h2 class="site-footer-title">Policies</h2>
+        <ul>
+          <li><a href="privacy.html">Privacy</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          <li><a href="retention.html">Retention</a></li>
+          <li><a href="subprocessors.html">Subprocessors</a></li>
+          <li><a href="legal-requests.html">Legal requests</a></li>
+          <li><a href="device-security.html">Lost device</a></li>
+        </ul>
+      </div>
+    </div>
+    <p class="site-footer-copy" id="year-copyright">© 2026 Pollis. All rights reserved.</p>
+  </footer>
+
+  <script src="script.js"></script>
+  <script>
+    document.getElementById("year-copyright").textContent =
+      "© " + new Date().getFullYear() + " Pollis. All rights reserved.";
+  </script>
+</body>
+
+</html>
