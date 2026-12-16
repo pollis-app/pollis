@@ -51,29 +51,21 @@ class RichPushNotifier(private val context: Context) {
    * routes by `h` to the reacted message.
    */
   private fun reaction(handle: String, plan: RichPush.Plan.Reaction, data: Map<String, String>, messageId: String?, sentTime: Long): android.app.Notification {
-    val title = if (plan.isDm || plan.conversationTitle == null) {
+    val title = if (plan.isDm || plan.channelName == null) {
       plan.reactor
     } else {
-      context.getString(R.string.pollis_push_reaction_group_title, plan.reactor, plan.conversationTitle)
+      context.getString(R.string.pollis_push_reaction_group_title, plan.reactor, plan.channelName)
     }
     val body = if (plan.text != null) {
       context.getString(R.string.pollis_push_reaction_body, plan.emoji, plan.text)
     } else {
       context.getString(R.string.pollis_push_reaction_body_no_text, plan.emoji)
     }
-    val builder = NotificationCompat.Builder(context, REACTIONS_CHANNEL_ID)
-      .setSmallIcon(smallIcon())
-      .setAutoCancel(true)
+    val builder = base(handle, data, messageId, sentTime, REACTIONS_CHANNEL_ID)
       .setCategory(NotificationCompat.CATEGORY_SOCIAL)
-      .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-      .setWhen(if (sentTime > 0) sentTime else System.currentTimeMillis())
-      .setShowWhen(true)
-      .setOnlyAlertOnce(true)
-      .setContentIntent(tapIntent(handle, data, messageId, sentTime))
       .setContentTitle(title)
       .setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-    accentColor()?.let { builder.setColor(it) }
     safeAvatar(plan.reactor, rounded = false)?.let { builder.setLargeIcon(it) }
     return builder.build()
   }
@@ -117,8 +109,8 @@ class RichPushNotifier(private val context: Context) {
     ensureNotificationChannel(context, CHANNEL_ID, R.string.pollis_push_channel_messages, NotificationManager.IMPORTANCE_DEFAULT)
   }
 
-  private fun base(handle: String, data: Map<String, String>, messageId: String?, sentTime: Long): NotificationCompat.Builder {
-    val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+  private fun base(handle: String, data: Map<String, String>, messageId: String?, sentTime: Long, channel: String = CHANNEL_ID): NotificationCompat.Builder {
+    val builder = NotificationCompat.Builder(context, channel)
       .setSmallIcon(smallIcon())
       .setAutoCancel(true)
       .setCategory(NotificationCompat.CATEGORY_MESSAGE)

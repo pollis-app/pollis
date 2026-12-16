@@ -108,9 +108,9 @@ final class NotificationService: UNNotificationServiceExtension {
         completion(generic(from: original))
         return
       }
-      let conversation = reaction.conversationTitle?.isEmpty == false ? reaction.conversationTitle : nil
-      if !reaction.isDm, let conversation {
-        content.title = String(format: L10n.reactionGroupTitle, reaction.senderName, conversation)
+      let channel = reaction.channelName?.isEmpty == false ? reaction.channelName : nil
+      if !reaction.isDm, let channel {
+        content.title = String(format: L10n.reactionGroupTitle, reaction.senderName, channel)
       } else {
         content.title = reaction.senderName
       }
@@ -147,24 +147,15 @@ final class NotificationService: UNNotificationServiceExtension {
     communicationContent(content, item: item, groupName: isGroup ? conversation : nil, completion: completion)
   }
 
-  /// Longest quoted text in a reaction's body (the Android handler's REACTION_QUOTE_MAX).
-  static let reactionQuoteMax = 80
-
-  /// The reacted message's text as quoted, or nil for "your message": "Name only", a placeholder
-  /// (photo, file), or no text held on this device. One line, at most `reactionQuoteMax` characters.
+  /// The reacted message's preview as quoted, or nil for "your message": "Name only", a
+  /// placeholder (photo, file), or no text held on this device. One line; the core bounds its
+  /// length (the Android handler's `RichPush.reactionQuote`).
   static func reactionQuote(of item: PollisNotifyItem, mode: String) -> String? {
     if mode != "full" || item.bodyKey != nil {
       return nil
     }
     let line = item.body.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
-    if line.isEmpty {
-      return nil
-    }
-    if line.count <= reactionQuoteMax {
-      return line
-    }
-    let cut = line.prefix(reactionQuoteMax - 1).trimmingCharacters(in: .whitespaces)
-    return cut + "…"
+    return line.isEmpty ? nil : line
   }
 
   static func preview(of item: PollisNotifyItem) -> String {
@@ -308,6 +299,8 @@ struct PollisNotifyItem: Decodable {
 
   // #2531: the emoji of a "reaction" item (absent on every other kind).
   let emoji: String?
+  // #2531: a reaction item's bare channel name ("general"), for "Alice in #general".
+  let channelName: String?
 
   var isRequest: Bool { kind == "dm_request" }
   var isReaction: Bool { kind == "reaction" }
@@ -323,6 +316,7 @@ struct PollisNotifyItem: Decodable {
     case muted
     case kind
     case emoji
+    case channelName = "channel_name"
   }
 
   init(from decoder: Decoder) throws {
@@ -338,6 +332,7 @@ struct PollisNotifyItem: Decodable {
     muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? true
     kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "message"
     emoji = try c.decodeIfPresent(String.self, forKey: .emoji)
+    channelName = try c.decodeIfPresent(String.self, forKey: .channelName)
   }
 }
 

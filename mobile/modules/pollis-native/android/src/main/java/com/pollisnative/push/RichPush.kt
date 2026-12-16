@@ -132,7 +132,7 @@ object RichPush {
       val conversationId: String,
       val messageId: String,
       val isDm: Boolean,
-      val conversationTitle: String?,
+      val channelName: String?,
       val reactor: String,
       val emoji: String,
       val text: String?,
@@ -242,22 +242,12 @@ object RichPush {
     )
   }
 
-  /** Longest quoted text in a reaction's body; the core already bounds it, this keeps a banner short. */
-  private const val REACTION_QUOTE_MAX = 80
-
   private val WHITESPACE = Regex("\\s+")
 
-  /** The reacted message's text as quoted: one line, trimmed, at most [REACTION_QUOTE_MAX] characters. */
+  /** The reacted message's preview as quoted, on one line; the core already bounds its length. */
   fun reactionQuote(body: String?): String? {
     val line = body?.replace(WHITESPACE, " ")?.trim()
-    if (line.isNullOrEmpty()) {
-      return null
-    }
-    if (line.codePointCount(0, line.length) <= REACTION_QUOTE_MAX) {
-      return line
-    }
-    val end = line.offsetByCodePoints(0, REACTION_QUOTE_MAX - 1)
-    return line.substring(0, end).trimEnd() + "…"
+    return if (line.isNullOrEmpty()) null else line
   }
 
   private fun reactionPlan(obj: JSONObject, conversationId: String, mode: String): Plan {
@@ -272,7 +262,7 @@ object RichPush {
       conversationId = conversationId,
       messageId = messageId,
       isDm = isDm,
-      conversationTitle = if (isDm) null else obj.str("conversation_title"),
+      channelName = if (isDm) null else obj.str("channel_name"),
       reactor = reactor,
       emoji = emoji,
       text = text,

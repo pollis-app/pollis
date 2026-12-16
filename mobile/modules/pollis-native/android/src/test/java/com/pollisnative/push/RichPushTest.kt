@@ -235,11 +235,12 @@ class RichPushTest {
     bodyKey: String? = null,
     muted: Boolean = false,
     emoji: String? = "❤️",
-    title: String? = null,
+    channel: String? = null,
   ): String {
     val bk = if (bodyKey == null) "null" else "\"$bodyKey\""
-    val t = if (title == null) "null" else "\"$title\""
-    val e = if (emoji == null) "" else ""","emoji":"$emoji""""
+    val t = if (channel == null) "null" else "\"Team › #$channel\""
+    val cn = if (channel == null) "" else ""","channel_name":"$channel""""
+    val e = (if (emoji == null) "" else ""","emoji":"$emoji"""") + cn
     return """{"conversation_id":"r1","message_id":"m7","sender_name":"Alice","conversation_title":$t,"is_dm":$dm,"body":"$body","body_key":$bk,"muted":$muted,"mention":false,"read":false,"kind":"reaction"$e}"""
   }
 
@@ -250,10 +251,10 @@ class RichPushTest {
       RichPush.Plan.Reaction("r1", "m7", true, null, "Alice", "❤️", "good job"),
       RichPush.plan(reply("full", reaction())),
     )
-    // A channel keeps its title, for "Alice in #general".
+    // A channel carries its bare name, for "Alice in #general".
     assertEquals(
-      RichPush.Plan.Reaction("r1", "m7", false, "#general", "Alice", "❤️", "good job"),
-      RichPush.plan(reply("full", reaction(dm = false, title = "#general"))),
+      RichPush.Plan.Reaction("r1", "m7", false, "general", "Alice", "❤️", "good job"),
+      RichPush.plan(reply("full", reaction(dm = false, channel = "general"))),
     )
     // Not held here, a photo, or "Name only": "your message", never a quote.
     assertNull((RichPush.plan(reply("full", reaction(body = ""))) as RichPush.Plan.Reaction).text)
@@ -274,12 +275,12 @@ class RichPushTest {
   }
 
   @Test
-  fun aReactionQuoteIsOneShortLine() {
+  fun aReactionQuoteIsOneLine() {
     assertEquals("good job", RichPush.reactionQuote("  good\n  job "))
     assertNull(RichPush.reactionQuote("   "))
     assertNull(RichPush.reactionQuote(null))
-    assertEquals("a".repeat(79) + "…", RichPush.reactionQuote("a".repeat(120)))
-    assertEquals("a".repeat(80), RichPush.reactionQuote("a".repeat(80)))
+    // The core bounds the preview; the host does not cut it again.
+    assertEquals("a".repeat(200), RichPush.reactionQuote("a".repeat(200)))
   }
 
   private fun obj(s: String): JSONObject? = try {

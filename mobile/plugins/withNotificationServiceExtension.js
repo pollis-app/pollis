@@ -48,6 +48,7 @@ const STRING_KEYS = [
 const PLACEHOLDERS = { sender: "%1$@", conversation: "%2$@" };
 // #2531: the reaction bodies take the emoji first, then the quoted text.
 const KEY_PLACEHOLDERS = {
+  reactionGroupTitle: { sender: "%1$@", channel: "%2$@" },
   reactionBody: { emoji: "%1$@", text: "%2$@" },
   reactionBodyNoText: { emoji: "%1$@" },
 };

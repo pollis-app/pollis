@@ -7,7 +7,7 @@ import * as Application from "expo-application";
 import * as SecureStore from "expo-secure-store";
 import { invoke } from "../native";
 import i18n from "../../i18n";
-import { readPayloadRouting } from "./routing";
+import { readPayloadRouting, readRouting, type Routing } from "./routing";
 import { takeLaunchTap } from "./launchTap";
 import { createPushRegistrar, createTokenEchoFilter, type EnsureOptions } from "./registration";
 import { handleOfPresented, trayHandles, type Presented } from "./dismiss";
@@ -184,7 +184,7 @@ export interface PushHandlers {
   onDataReceived: (conversationId: string, kind: string) => void;
 }
 
-export type Routing = { conversationId: string; kind: string };
+export type { Routing } from "./routing";
 
 // Resolve a payload to something routable; null means open the app.
 export async function resolveNotificationRouting(data: unknown): Promise<Routing | null> {
@@ -193,16 +193,10 @@ export async function resolveNotificationRouting(data: unknown): Promise<Routing
     return null;
   }
   try {
-    const resolved = await invoke<Routing | null>("resolve_push_handle", {
+    const resolved = await invoke<Record<string, unknown> | null>("resolve_push_handle", {
       handle: decided.handle,
     });
-    if (
-      resolved &&
-      typeof resolved.conversationId === "string" &&
-      typeof resolved.kind === "string"
-    ) {
-      return resolved;
-    }
+    return readRouting(resolved);
   } catch {
     // Offline or expired handle: degrade to opening the app rather than guess.
   }

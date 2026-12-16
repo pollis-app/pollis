@@ -8,6 +8,15 @@ import {
   DEFAULT_REACTION_NOTIFICATIONS,
   coerceReactionNotifications,
 } from "../lib/reactionNotifications.ts";
+import { pushCapsFor, REACTION_PUSH_CAP, RICH_PUSH_CAP, DM_REQUEST_PUSH_CAP } from "../lib/push/caps.ts";
+import {
+  REACTION_KIND,
+  conversationKindOf,
+  ingestsOnArrival,
+  tapNavigation,
+  tapTarget,
+} from "../lib/push/tapNavigation.ts";
+import { readRouting } from "../lib/push/routing.ts";
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
@@ -54,4 +63,84 @@ test("its copy is in the mobile catalogue", () => {
   assert.equal(copy.dms, "Direct messages only");
   assert.equal(copy.all, "Direct messages and channels");
   assert.equal(typeof copy.description, "string");
+});
+
+test("reaction is claimed only by a binary that renders it: rich on this platform and the embedded flag", () => {
+  assert.deepEqual(pushCapsFor({ richPush: { ios: true }, reactionPush: true }, "ios"), [
+    RICH_PUSH_CAP,
+    REACTION_PUSH_CAP,
+  ]);
+  assert.deepEqual(
+    pushCapsFor({ richPush: { android: true }, dmRequestPush: true, reactionPush: true }, "android"),
+    [RICH_PUSH_CAP, DM_REQUEST_PUSH_CAP, REACTION_PUSH_CAP],
+  );
+  // No native rewrite (POLLIS_IOS_NSE=off, the other platform): a reaction would read "New message".
+  assert.deepEqual(pushCapsFor({ richPush: { android: true }, reactionPush: true }, "ios"), []);
+  assert.deepEqual(pushCapsFor({ reactionPush: true }, "android"), []);
+  // An older binary embeds no flag.
+  assert.deepEqual(pushCapsFor({ richPush: { ios: true } }, "ios"), [RICH_PUSH_CAP]);
+  assert.deepEqual(pushCapsFor({ richPush: { ios: true }, reactionPush: "true" }, "ios"), [RICH_PUSH_CAP]);
+  assert.equal(REACTION_PUSH_CAP, "reaction");
+});
+
+test("this build embeds the reaction flag", () => {
+  const extra = JSON.parse(read("../app.json")).expo.extra;
+  assert.equal(extra.reactionPush, true);
+});
+
+test("a reaction tap opens its conversation at the reacted message", () => {
+  assert.deepEqual(tapTarget(REACTION_KIND, "c1", "m7"), {
+    to: "conversation",
+    conversationId: "c1",
+    messageId: "m7",
+  });
+  // An older DS resolves no message: just the conversation.
+  assert.deepEqual(tapTarget(REACTION_KIND, "c1", undefined), { to: "conversation", conversationId: "c1" });
+  assert.deepEqual(tapTarget(REACTION_KIND, "c1", ""), { to: "conversation", conversationId: "c1" });
+  // A message handle never jumps, whatever else it carries.
+  assert.deepEqual(tapTarget("dm", "c1", "m7"), { to: "conversation", conversationId: "c1" });
+  // The chat already on top is not stacked again; the jump still happens there.
+  assert.equal(tapNavigation("/chat/c1", "c1"), "none");
+});
+
+test("a reaction's conversation kind comes from isDm, else from the loaded groups", () => {
+  assert.equal(conversationKindOf("dm", undefined, false), "dm");
+  assert.equal(conversationKindOf("channel", undefined, false), "channel");
+  assert.equal(conversationKindOf(REACTION_KIND, true, true), "dm");
+  assert.equal(conversationKindOf(REACTION_KIND, false, false), "channel");
+  assert.equal(conversationKindOf(REACTION_KIND, undefined, true), "channel");
+  assert.equal(conversationKindOf(REACTION_KIND, undefined, false), "dm");
+  assert.equal(conversationKindOf("dm_request", undefined, false), null);
+});
+
+test("a reaction push in the foreground ingests nothing", () => {
+  assert.equal(ingestsOnArrival(REACTION_KIND), false);
+  assert.equal(ingestsOnArrival("dm_request"), false);
+  assert.equal(ingestsOnArrival("dm"), true);
+  assert.equal(ingestsOnArrival("channel"), true);
+});
+
+test("the resolved handle is read field by field", () => {
+  assert.deepEqual(readRouting({ conversationId: "c1", kind: "reaction", messageId: "m7", isDm: false }), {
+    conversationId: "c1",
+    kind: "reaction",
+    messageId: "m7",
+    isDm: false,
+  });
+  assert.deepEqual(readRouting({ conversationId: "c1", kind: "dm" }), { conversationId: "c1", kind: "dm" });
+  assert.deepEqual(readRouting({ conversationId: "c1", kind: "dm", messageId: 3, isDm: "yes" }), {
+    conversationId: "c1",
+    kind: "dm",
+  });
+  assert.equal(readRouting(null), null);
+  assert.equal(readRouting({ kind: "dm" }), null);
+});
+
+test("the push hook queues the jump before navigating, for warm and cold taps alike", () => {
+  const hook = read("../hooks/usePushNotifications.ts");
+  assert.match(hook, /tapTarget\(conv\.kind, conv\.conversationId, conv\.messageId\)/);
+  assert.match(hook, /messageJumpStore\.request\(conv\.conversationId, target\.messageId\)[\s\S]*tapNavigation\(/);
+  assert.match(hook, /conversationKindOf\(conv\.kind, conv\.isDm, isKnownChannel\)/);
+  // A cold start goes through the same gate as a warm tap.
+  assert.match(hook, /takeLaunchNotificationData\(\)[\s\S]*gate\.tap\(launched\)/);
 });

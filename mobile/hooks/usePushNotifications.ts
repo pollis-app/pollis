@@ -12,10 +12,14 @@ import {
 import { createTapGate, type TapGate } from "../lib/push/tapGate";
 import {
   DM_REQUESTS_PATH,
+  conversationKindOf,
+  ingestsOnArrival,
   requestsTapNavigation,
   tapNavigation,
   tapTarget,
 } from "../lib/push/tapNavigation";
+import { messageJumpStore } from "../stores/messageJumpStore";
+import { useUserGroupsWithChannels } from "./queries/useUserGroups";
 import { useQueryClient } from "@tanstack/react-query";
 import { dmQueryKeys } from "./queries/useDMChannels";
 import { syncOpenConversationToNative } from "../lib/push/openConversation";
@@ -23,13 +27,6 @@ import { isInSignedInApp } from "../lib/enrollmentPrompt";
 import { useIngestConversation, type ConversationKind } from "./queries/useMessages";
 import { useOpenConversation } from "./useOpenConversation";
 import { usePushRegistration } from "./usePushRegistration";
-
-function toConversationKind(kind: string): ConversationKind | null {
-  if (kind === "channel" || kind === "dm") {
-    return kind;
-  }
-  return null;
-}
 
 export function usePushNotifications() {
   const router = useRouter();
@@ -50,6 +47,9 @@ export function usePushNotifications() {
   openRef.current = openConversation;
   const ingestRef = useRef(ingest);
   ingestRef.current = ingest;
+  const { data: groups } = useUserGroupsWithChannels();
+  const groupsRef = useRef(groups);
+  groupsRef.current = groups;
   const queryClient = useQueryClient();
   const queryClientRef = useRef(queryClient);
   queryClientRef.current = queryClient;
@@ -62,8 +62,9 @@ export function usePushNotifications() {
         if (!conv) {
           return;
         }
+        const target = tapTarget(conv.kind, conv.conversationId, conv.messageId);
         // #1734: a request opens the request list, never a chat the user has not accepted.
-        if (tapTarget(conv.kind, conv.conversationId).to === "requests") {
+        if (target.to === "requests") {
           const navToRequests = requestsTapNavigation(pathnameRef.current);
           if (navToRequests === "replace") {
             routerRef.current.replace(DM_REQUESTS_PATH);
@@ -72,11 +73,18 @@ export function usePushNotifications() {
           }
           return;
         }
+        // #2531: a reaction opens at the reacted message. Queued before navigating, so the chat
+        // claims it whether it opens now or is already on screen.
+        if (target.messageId) {
+          messageJumpStore.request(conv.conversationId, target.messageId);
+        }
         const nav = tapNavigation(pathnameRef.current, conv.conversationId);
         if (nav === "none") {
           return;
         }
-        const ck = toConversationKind(conv.kind);
+        const isKnownChannel =
+          groupsRef.current?.some((g) => g.channels.some((c) => c.id === conv.conversationId)) ?? false;
+        const ck: ConversationKind | null = conversationKindOf(conv.kind, conv.isDm, isKnownChannel);
         if (ck) {
           openRef.current({ id: conv.conversationId, kind: ck }, { replace: nav === "replace" });
           return;
@@ -115,9 +123,9 @@ export function usePushNotifications() {
           });
           return;
         }
-        const ck = toConversationKind(kind);
-        if (ck) {
-          void ingestRef.current(conversationId, ck);
+        // A reaction brings no message to ingest (#2531).
+        if (ingestsOnArrival(kind)) {
+          void ingestRef.current(conversationId, kind as ConversationKind);
         }
       },
     });

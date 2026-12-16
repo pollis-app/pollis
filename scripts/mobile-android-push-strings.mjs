@@ -41,7 +41,7 @@ export const KEYS = {
 export const ARGS = {
   groupTitle: ["sender", "conversation"],
   requestBody: ["sender"],
-  reactionGroupTitle: ["sender", "conversation"],
+  reactionGroupTitle: ["sender", "channel"],
   reactionBody: ["emoji", "text"],
   reactionBodyNoText: ["emoji"],
 };

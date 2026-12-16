@@ -334,7 +334,7 @@
     "requestTitle": "Message request",
     "requestBody": "{{sender}} wants to message you",
     "channelReactions": "Reactions",
-    "reactionGroupTitle": "{{sender}} in {{conversation}}",
+    "reactionGroupTitle": "{{sender}} in #{{channel}}",
     "reactionBody": "Reacted {{emoji}} to “{{text}}”",
     "reactionBodyNoText": "Reacted {{emoji}} to your message",
     "fetchingChannel": "Message delivery",
