@@ -614,7 +614,7 @@ pub async fn apply_set_channel_mute(
 
 /// True when `channel_id` names a group CHANNEL (not a DM, not a group) whose
 /// group `user_id` belongs to.
-async fn is_channel_member(
+pub(crate) async fn is_channel_member(
     conn: &Connection,
     channel_id: &str,
     user_id: &str,

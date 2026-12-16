@@ -56,6 +56,7 @@ pub mod profile;
 pub mod push;
 pub mod push_hold;
 pub mod ratelimit;
+pub mod reaction_notify;
 pub mod reads;
 pub mod reports;
 pub mod redact;

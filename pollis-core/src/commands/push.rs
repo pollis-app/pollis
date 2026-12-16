@@ -125,6 +125,17 @@ fn refused_as_held_elsewhere(e: &crate::error::Error) -> bool {
     }
 }
 
+/// What a push handle resolves to (#1122): its conversation and kind, plus (#2531) the reacted
+/// message for a `reaction` handle and whether the conversation is a DM (`None` from an older
+/// DS), so a tap can route before any list is loaded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedPushHandle {
+    pub conversation_id: String,
+    pub kind: String,
+    pub message_id: Option<String>,
+    pub is_dm: Option<bool>,
+}
+
 /// Trade an opaque push handle for the conversation it was minted for (#1122).
 ///
 /// `None`: unknown, expired or not this user's, indistinguishable on purpose. Cached, not
@@ -133,6 +144,16 @@ pub async fn resolve_push_handle(
     handle: String,
     state: &Arc<AppState>,
 ) -> Result<Option<(String, String)>> {
+    Ok(resolve_push_handle_full(handle, state)
+        .await?
+        .map(|r| (r.conversation_id, r.kind)))
+}
+
+/// [`resolve_push_handle`] with everything the DS answers (#2531).
+pub async fn resolve_push_handle_full(
+    handle: String,
+    state: &Arc<AppState>,
+) -> Result<Option<ResolvedPushHandle>> {
     if let Some(hit) = handle_cache_get(&handle).await {
         return Ok(Some(hit));
     }
@@ -141,39 +162,61 @@ pub async fn resolve_push_handle(
     };
     let resp: pollis_api::devices::ResolvePushHandleResponse =
         crate::commands::mls::ds_client::ds_post_json(state, &body).await?;
-    match (resp.conversation_id, resp.kind) {
-        (Some(c), Some(k)) => {
-            handle_cache_put(&handle, &c, &k).await;
-            Ok(Some((c, k)))
-        }
-        _ => Ok(None),
+    let resolved = resolved_from(resp);
+    if let Some(r) = &resolved {
+        handle_cache_put(&handle, r.clone()).await;
     }
+    Ok(resolved)
+}
+
+/// The DS's answer as a [`ResolvedPushHandle`]; `None` unless it named both a conversation
+/// and a kind.
+fn resolved_from(resp: pollis_api::devices::ResolvePushHandleResponse) -> Option<ResolvedPushHandle> {
+    match (resp.conversation_id, resp.kind) {
+        (Some(conversation_id), Some(kind)) => Some(ResolvedPushHandle {
+            conversation_id,
+            kind,
+            message_id: resp.message_id,
+            is_dm: resp.is_dm,
+        }),
+        _ => None,
+    }
+}
+
+/// The bridge's JSON for a resolved handle: `{ conversationId, kind }`, plus `messageId` for a
+/// reaction and `isDm` when the DS said (#2531).
+pub fn resolved_json(r: &ResolvedPushHandle) -> serde_json::Value {
+    let mut v = serde_json::json!({ "conversationId": r.conversation_id, "kind": r.kind });
+    if let Some(m) = &r.message_id {
+        v["messageId"] = serde_json::Value::from(m.as_str());
+    }
+    if let Some(is_dm) = r.is_dm {
+        v["isDm"] = serde_json::Value::Bool(is_dm);
+    }
+    v
 }
 
 /// Resolved handles, in memory only.
 ///
 /// Persisting them would re-create locally what #1122 removed from the wire.
 static HANDLE_CACHE: std::sync::LazyLock<
-    tokio::sync::Mutex<std::collections::HashMap<String, (String, String)>>,
+    tokio::sync::Mutex<std::collections::HashMap<String, ResolvedPushHandle>>,
 > = std::sync::LazyLock::new(|| tokio::sync::Mutex::new(std::collections::HashMap::new()));
 
 /// Bound on the cache, so a stream of notifications cannot grow it without end.
 const HANDLE_CACHE_MAX: usize = 256;
 
-async fn handle_cache_get(handle: &str) -> Option<(String, String)> {
+async fn handle_cache_get(handle: &str) -> Option<ResolvedPushHandle> {
     HANDLE_CACHE.lock().await.get(handle).cloned()
 }
 
-async fn handle_cache_put(handle: &str, conversation_id: &str, kind: &str) {
+async fn handle_cache_put(handle: &str, resolved: ResolvedPushHandle) {
     let mut map = HANDLE_CACHE.lock().await;
     // A full cache is dropped; every entry is re-resolvable, so the cost is one round trip.
     if map.len() >= HANDLE_CACHE_MAX {
         map.clear();
     }
-    map.insert(
-        handle.to_string(),
-        (conversation_id.to_string(), kind.to_string()),
-    );
+    map.insert(handle.to_string(), resolved);
 }
 
 // Clearing read notifications (#1508). The DS learns only what read receipts tell it (#892).
@@ -357,6 +400,58 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
     use std::time::{Duration, Instant};
+
+    /// #2531: a reaction resolves with its message and DM flag, and the bridge carries both;
+    /// an older DS's answer (neither) still routes, and an empty one is unknown.
+    #[test]
+    fn a_resolved_handle_carries_its_message_and_dm_flag() {
+        use pollis_api::devices::ResolvePushHandleResponse;
+        let reaction = resolved_from(ResolvePushHandleResponse {
+            conversation_id: Some("dm1".into()),
+            kind: Some("reaction".into()),
+            message_id: Some("m1".into()),
+            is_dm: Some(true),
+        })
+        .unwrap();
+        assert_eq!(
+            resolved_json(&reaction),
+            serde_json::json!({ "conversationId": "dm1", "kind": "reaction", "messageId": "m1", "isDm": true })
+        );
+        let older = resolved_from(ResolvePushHandleResponse {
+            conversation_id: Some("ch1".into()),
+            kind: Some("channel".into()),
+            message_id: None,
+            is_dm: None,
+        })
+        .unwrap();
+        assert_eq!(
+            resolved_json(&older),
+            serde_json::json!({ "conversationId": "ch1", "kind": "channel" })
+        );
+        let channel = ResolvedPushHandle { is_dm: Some(false), ..older };
+        assert_eq!(resolved_json(&channel)["isDm"], false);
+        assert!(resolved_from(ResolvePushHandleResponse {
+            conversation_id: None,
+            kind: None,
+            message_id: None,
+            is_dm: None,
+        })
+        .is_none());
+    }
+
+    /// The cache keeps the whole answer, so a tap after the background fetch still routes to
+    /// the message.
+    #[tokio::test]
+    async fn the_cache_keeps_the_message_and_dm_flag() {
+        let r = ResolvedPushHandle {
+            conversation_id: "dm1".into(),
+            kind: "reaction".into(),
+            message_id: Some("m1".into()),
+            is_dm: Some(true),
+        };
+        handle_cache_put("h-cache-2531", r.clone()).await;
+        assert_eq!(handle_cache_get("h-cache-2531").await, Some(r));
+    }
 
     #[test]
     fn report_ages_err_old_never_young() {

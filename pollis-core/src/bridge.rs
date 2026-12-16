@@ -1837,10 +1837,9 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
         // #1122: resolve the opaque push handle. Null when unknown, expired or not ours.
         "resolve_push_handle" => {
             let handle: String = arg(&args, "handle")?;
-            let resolved = crate::commands::push::resolve_push_handle(handle, &state()?).await?;
-            ok(resolved.map(|(conversation_id, kind)| {
-                serde_json::json!({ "conversationId": conversation_id, "kind": kind })
-            }))
+            // #2531: `messageId` for a reaction, `isDm` whenever the DS says.
+            let resolved = crate::commands::push::resolve_push_handle_full(handle, &state()?).await?;
+            ok(resolved.as_ref().map(crate::commands::push::resolved_json))
         }
 
         // #1508: which of the tray's notifications were read since on any

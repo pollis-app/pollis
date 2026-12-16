@@ -220,6 +220,11 @@ pub struct ResolvePushHandleResponse {
     /// conversation at it. Absent for every other kind and from an older DS.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message_id: Option<String>,
+    /// #2531: whether the conversation is a DM (true) or a group channel (false), so a tap can
+    /// route before any list is loaded. Set for every kind by a DS that knows it; absent from
+    /// an older DS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_dm: Option<bool>,
 }
 
 /// Everything a push notification's fetch needs, in one round trip (#1804).
