@@ -23,6 +23,28 @@ tag date, UTC.
 
 ---
 
+## v1.19.30 — 2026-12-16
+
+- **Reaction notifications.** When someone reacts to one of your messages,
+  Pollis can tell you: "Alice reacted ❤️ to “good job”". Preferences →
+  Notifications → **Reactions to my messages** lets you choose Off, Direct
+  messages only (the default) or Direct messages and channels. The choice syncs
+  to your other devices, a muted channel stays quiet, and only a real emoji
+  notifies.
+- **Move a server from Discord.** A group's settings → **Bring in history**
+  can now move a Discord server into the group: its channels, messages, pins
+  and files. People who were on Discord can connect their account to claim their
+  messages; Discord admins become admins in Pollis. Everything happens in the
+  app you already use, with no extra sign-in or device.
+- **@mention notifications on desktop.** When someone mentions you, or everyone,
+  in a channel, the desktop app now notifies you. These notifications had not
+  been reaching the desktop app.
+- **Channel names are unique within a group.** Creating or renaming a channel
+  to a name the group already uses is refused, on every device.
+- **Smaller fixes.** The status-bar alert for a channel message now opens the
+  channel, not a direct message. A device removed from your account notices
+  straight away instead of at its next request.
+
 ## v1.19.29 — 2026-12-11
 
 - **Security updates.** Updated third-party components to their latest
