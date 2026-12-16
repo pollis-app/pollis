@@ -99,7 +99,7 @@ test("the nudge and a reconnect converge cursors and dismiss what was read elsew
   assert.match(realtime, /case "realtime_reconnected":[\s\S]*?refreshReadCursors\(userId, qc\)/);
   const hook = read("hooks/queries/useUnread.ts");
   assert.match(hook, /invoke<string\[\]>\("refresh_read_cursors", \{ userId \}\)/);
-  assert.match(hook, /dismissConversationNotifications\(id\)/);
+  assert.match(hook, /dismissConversationNotifications\(id[,)]/);
 });
 
 const groups = [

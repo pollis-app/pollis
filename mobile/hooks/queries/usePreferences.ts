@@ -15,6 +15,8 @@ export interface MobilePreferencesPatch {
   mobile_behavior?: Record<string, boolean>;
   /** Desktop-shared on purpose: the core's receipt chokepoints read exactly this key (default true). */
   send_read_receipts?: boolean;
+  /** Desktop-shared (#2531): which reactions to my messages notify me; absent reads as "dms". */
+  reaction_notifications?: "off" | "dms" | "all";
 }
 
 /** Desktop keys ride along as `unknown` so a merge never drops them. */

@@ -47,7 +47,7 @@ test("the request list already on top is not stacked again; a chat is replaced",
 
 test("the push hook routes a request through tapTarget and refreshes the list on arrival", () => {
   const src = read("hooks/usePushNotifications.ts");
-  assert.match(src, /tapTarget\(conv\.kind, conv\.conversationId\)/);
+  assert.match(src, /tapTarget\(conv\.kind, conv\.conversationId[,)]/);
   assert.match(src, /DM_REQUESTS_PATH/);
   assert.match(src, /dmQueryKeys\.requests/);
 });

@@ -115,6 +115,39 @@ let requestItem = try! JSONDecoder().decode(PollisNotifyItem.self, from: Data(re
 check("request kind decodes", requestItem.isRequest)
 check("no kind (older core) = a message", !dmItemIsRequest())
 
+// #2531: a reaction to one of my messages: the reactor, the emoji and the reacted text.
+func reaction(dm: Bool = true, body: String = "good job", bodyKey: String? = nil, muted: Bool = false, emoji: String? = "❤️", channel: String? = nil) -> String {
+  let bk = bodyKey.map { "\"\($0)\"" } ?? "null"
+  let t = channel.map { "\"Team › #\($0)\"" } ?? "null"
+  let e = (emoji.map { ",\"emoji\":\"\($0)\"" } ?? "") + (channel.map { ",\"channel_name\":\"\($0)\"" } ?? "")
+  return "{\"conversation_id\":\"r1\",\"message_id\":\"m7\",\"sender_name\":\"Alice\",\"conversation_title\":\(t),\"is_dm\":\(dm),\"body\":\"\(body)\",\"body_key\":\(bk),\"muted\":\(muted),\"mention\":false,\"read\":false,\"kind\":\"reaction\"\(e)}"
+}
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(reaction())]}")
+check("reaction (DM): title is the reactor", c.title == "Alice", c.title)
+check("reaction (DM): quotes the message", c.body == "Reacted ❤️ to “good job”", c.body)
+check("reaction: thread = conversation", c.threadIdentifier == "r1", c.threadIdentifier)
+check("reaction: routing data untouched", keepsHandle(c))
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(reaction(dm: false, channel: "general"))]}")
+check("reaction (channel): Alice in #general", c.title == "Alice in #general", c.title)
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(reaction(body: ""))]}")
+check("reaction, text not held: your message", c.body == "Reacted ❤️ to your message", c.body)
+c = run("{\"ok\":true,\"mode\":\"name\",\"items\":[\(reaction())]}")
+check("reaction under Name only: never quotes", c.title == "Alice" && c.body == "Reacted ❤️ to your message", c.body)
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(reaction(body: "", bodyKey: "image"))]}")
+check("reaction to a photo: your message", c.body == "Reacted ❤️ to your message", c.body)
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(reaction(body: "good\\n  job"))]}")
+check("reaction: the quote is one line", c.body == "Reacted ❤️ to “good job”", c.body)
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(reaction(dm: false))]}")
+check("reaction (channel, no name): the reactor alone", c.title == "Alice", c.title)
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(reaction(muted: true))]}")
+check("reaction already read / muted: generic", c.title == L10n.genericTitle && c.body == L10n.genericBody, c.title)
+c = run("{\"ok\":true,\"mode\":\"none\",\"items\":[]}")
+check("reaction under Nothing: generic", c.title == L10n.genericTitle)
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(reaction(emoji: nil))]}")
+check("reaction without an emoji: generic", c.title == L10n.genericTitle, c.title)
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(reaction()),\(item(""))]}")
+check("reaction wins over a message stored by the same fetch", c.title == "Alice" && c.body.hasPrefix("Reacted"), c.body)
+
 c = run("{\"ok\":false,\"reason\":\"lock_busy\"}")
 check("failure: the generic text, not the DS's", c.title == L10n.genericTitle && c.body == L10n.genericBody && keepsHandle(c), "\(c.title) / \(c.body)")
 

@@ -1,0 +1,35 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# REACTION PUSH (#2531), part 3 of 4 (the app in the background) and part 4 (the app
+# killed: the tap cold-starts it, through the PIN). The tray holds exactly the reaction
+# notification "<peer>" / "Reacted ${EMOJI} to “${TEXT}”" (the script checked) and the
+# script has pulled the shade down. The tap must open the DM at the reacted message. With
+# FILLER=30 the peer buries it, so a tap that only opened the chat would land on "filler 30"
+# with ${TEXT} far above; the last step checks that only then.
+
+# By its text, not the emoji (the shade may expose an emoji's variation selector differently);
+# the script already checked the exact text, emoji included.
+- tapOn: "Reacted .* to “${TEXT}”"
+- runFlow:
+    when:
+      visible:
+        id: "screen-auth-pin"
+    commands:
+      - runFlow: ../../subflows/enter-pin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "input-composer"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ".*: ${TEXT}, .*"
+    timeout: 30000
+# Not the newest message: the jump moved the list, it did not open at the bottom.
+- runFlow:
+    when:
+      true: ${FILLER >= 20}
+    commands:
+      - assertNotVisible: ".*: filler ${FILLER}, .*"
+- takeScreenshot: reaction-push-${PART}-at-message
+- pressKey: Home

@@ -642,6 +642,7 @@ puts `data`. What it shows:
 |---|---|
 | ok, mode `full` | title = sender (group: "sender · conversation"), body = preview or a localised placeholder for `body_key`, `threadIdentifier` = conversation id, and a Messages-style communication notification with the app's letter avatar (a circle for the sender, a rounded square for a group) |
 | ok, mode `name` | the same title, body "Sent a message" |
+| ok, a `reaction` item (#2531) | a plain banner: title = reactor (channel: "reactor in #channel"), body "Reacted ❤️ to “good job”", or "Reacted ❤️ to your message" when the text is not held, is an attachment, or the mode is `name` |
 | ok, mode `none`, nothing new, or every item muted | localised "New message / You have a new message" |
 | `ok:false` (not logged in, lock busy, timeout, …), no App Group, `serviceExtensionTimeWillExpire` | the same localised "New message" (never the DS's English text as it arrived) |
 
@@ -2033,6 +2034,14 @@ Current state:
   (never a preview), and a tap opens `/dm/requests` (`lib/push/tapNavigation.ts`).
   Accept, leave and block clear it everywhere through the #1508 silent push.
   See `.codesight/wiki/notifications.md` → "DM requests".
+- **Reaction pushes (#2531).** Preferences → Notifications → "Reactions to my messages" (Off /
+  Direct messages only, the default / Direct messages and channels) writes the synced
+  `reaction_notifications` key, merged like every preferences write. A binary that claims `rich`
+  and embeds `extra.reactionPush` (`app.json`) also claims the `reaction` push cap; the NSE and
+  the Android handler (`Plan.Reaction`, channel `reactions`) show "Alice" / "Alice in #general"
+  and "Reacted ❤️ to “good job”" (or "… to your message"), and a tap opens the conversation at
+  the reacted message (`messageJumpStore`). See `.codesight/wiki/notifications.md` → "Reaction
+  notifications on the phone".
 - **Unread badges are persisted (#1422, desktop's #844):**
   `hooks/queries/useUnread.ts` reads `get_unread_counts` into
   `appStore.unreadCounts` (whole-set replace, `lib/unread.ts`) on landing in

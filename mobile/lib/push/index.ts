@@ -7,10 +7,10 @@ import * as Application from "expo-application";
 import * as SecureStore from "expo-secure-store";
 import { invoke } from "../native";
 import i18n from "../../i18n";
-import { readPayloadRouting } from "./routing";
+import { readPayloadRouting, readRouting, type Routing } from "./routing";
 import { takeLaunchTap } from "./launchTap";
 import { createPushRegistrar, createTokenEchoFilter, type EnsureOptions } from "./registration";
-import { handleOfPresented, trayHandles, type Presented } from "./dismiss";
+import { dismissesOnRead, handleOfPresented, postedBy, trayHandles, type Presented } from "./dismiss";
 import { dismissHandles } from "./dismissTask";
 import { pushCapsFor } from "./caps";
 import { createInstallSecret } from "./installSecret";
@@ -184,7 +184,7 @@ export interface PushHandlers {
   onDataReceived: (conversationId: string, kind: string) => void;
 }
 
-export type Routing = { conversationId: string; kind: string };
+export type { Routing } from "./routing";
 
 // Resolve a payload to something routable; null means open the app.
 export async function resolveNotificationRouting(data: unknown): Promise<Routing | null> {
@@ -193,16 +193,10 @@ export async function resolveNotificationRouting(data: unknown): Promise<Routing
     return null;
   }
   try {
-    const resolved = await invoke<Routing | null>("resolve_push_handle", {
+    const resolved = await invoke<Record<string, unknown> | null>("resolve_push_handle", {
       handle: decided.handle,
     });
-    if (
-      resolved &&
-      typeof resolved.conversationId === "string" &&
-      typeof resolved.kind === "string"
-    ) {
-      return resolved;
-    }
+    return readRouting(resolved);
   } catch {
     // Offline or expired handle: degrade to opening the app rather than guess.
   }
@@ -257,21 +251,34 @@ async function presentedTray(): Promise<Presented[]> {
   return presented.map((n) => ({
     identifier: n.request.identifier,
     data: n.request.content.data,
+    postedAt: n.date,
   }));
 }
 
-/** Clear this device's notifications for `conversationId` now; unresolved handles are left to the other paths. */
-export async function dismissConversationNotifications(conversationId: string): Promise<void> {
+/**
+ * Clear this device's tray notifications for a conversation that was read, but only those
+ * already posted when it was read (`postedBy`). `fromCursorSync` (#1508 path 4, a read learned
+ * from another device) keeps reaction notifications: see `dismissesOnRead`. Unresolved handles
+ * are left to the other paths.
+ */
+export async function dismissConversationNotifications(
+  conversationId: string,
+  opts: { fromCursorSync?: boolean } = {},
+): Promise<void> {
+  // Taken before any await: the tray is read later, possibly after Android thawed the process.
+  const readAt = Date.now();
   try {
     const tray = await presentedTray();
-    const withHandle = tray.filter((n) => handleOfPresented(n) !== null);
+    const withHandle = tray.filter((n) => handleOfPresented(n) !== null && postedBy(n, readAt));
     if (withHandle.length === 0) {
       return;
     }
     const matches = await Promise.all(
       withHandle.map(async (n) => {
         const routing = await resolveNotificationRouting({ h: handleOfPresented(n) });
-        return routing?.conversationId === conversationId ? handleOfPresented(n) : null;
+        return dismissesOnRead(routing, conversationId, opts.fromCursorSync === true)
+          ? handleOfPresented(n)
+          : null;
       }),
     );
     await dismissHandles(matches.filter((h): h is string => h !== null));

@@ -30,6 +30,10 @@ export const KEYS = {
   requestBody: "pollis_push_request_body",
   fetchingChannel: "pollis_push_fetching_channel",
   fetchingBody: "pollis_push_fetching_body",
+  channelReactions: "pollis_push_channel_reactions",
+  reactionGroupTitle: "pollis_push_reaction_group_title",
+  reactionBody: "pollis_push_reaction_body",
+  reactionBodyNoText: "pollis_push_reaction_body_no_text",
 };
 
 // i18next `{{name}}` placeholders -> positional Android format args, fixed per key so a
@@ -37,6 +41,9 @@ export const KEYS = {
 export const ARGS = {
   groupTitle: ["sender", "conversation"],
   requestBody: ["sender"],
+  reactionGroupTitle: ["sender", "channel"],
+  reactionBody: ["emoji", "text"],
+  reactionBodyNoText: ["emoji"],
 };
 
 /** `{{sender}} · {{conversation}}` -> `%1$s · %2$s`; throws on a placeholder the key does not declare. */

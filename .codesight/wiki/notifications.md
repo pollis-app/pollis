@@ -391,6 +391,14 @@ phone's tray. Four paths, all matching on the notification's opaque handle `h`
    calls `dismissConversationNotifications` (`mobile/lib/push/index.ts`): each
    tray notification's handle is resolved with the same `resolve_push_handle` a
    tap uses (cached in core) and the ones for that conversation are dismissed.
+   Only those already posted when it was read (`postedBy`, `lib/push/dismiss.ts`,
+   against the read time taken before the first await; #2531): Android freezes a
+   backgrounded app, so a dismissal started as the user left a chat could finish
+   only when the next push thawed the process, and used to take that push's
+   notification with it. `markConversationRead` itself does nothing unless the
+   app is in the foreground (`readsNow`, `lib/unread.ts`): no local mark, no
+   cursor push, no dismissal; read receipts were already held while not active
+   (`useReadReceipts`).
 2. **Any client read it.** `pollis-core`'s `mark_conversation_read`, when the
    cursor moves, queues the conversation (`commands::push::schedule_push_dismiss`,
    2 s debounce) and reports `{ conversation_id, read_secs_ago, through }` to
@@ -973,6 +981,66 @@ Why the DS originates the ping rather than the reactor's client sending it throu
 
 Tests: `pollis-delivery/src/reaction_notify.rs` (each check, the audience, active-desktop drop, capability, rate window), `messages::reaction_membership_tests::only_a_new_reaction_names_its_author_to_notify`, `pollis-delivery/tests/push_fetch.rs` (a reaction's fetch and resolve, every kind's `is_dm`), `push::tests::caps_are_allowlisted`, pollis-core `reactions::tests`, `commands::push::tests` (resolve JSON and cache), `livekit::tests::a_reaction_is_honoured_only_from_the_ds`, `src-tauri/tests/flows/rich_push.rs` (`a_dm_reaction_pushes_the_author_only`: two clients, the author's phone only, the real fetch shows "good job", own and repeated reactions and "Off" silent; `a_channel_reaction_pushes_only_with_all_and_never_when_muted`), Playwright `e2e/reaction-notifications.spec.ts` (both skins: the setting, DM and channel copy, the alert opening the message, off/default/mute/own/not-mine/reading silent, one notification per message).
 
+### Reaction notifications on the phone (#2531, mobile)
+
+- **Setting.** Account → Preferences → Notifications: "Reactions to my messages", a vertical
+  radio list (`RadioRow`, Off / Direct messages only / Direct messages and channels) between the
+  permission row and Notification content. `useReactionNotifications`
+  (`mobile/hooks/queries/useReactionNotifications.ts`) reads and writes the synced
+  `reaction_notifications` key through `usePreferences().save`, which merges over the cached blob;
+  the rows stay disabled until that blob has loaded, so a write can never be a merge over nothing.
+  The picked row shows at once and is busy until the save lands. Absent or unknown reads as
+  `dms` (`mobile/lib/reactionNotifications.ts`). The heading and the three labels are desktop's
+  `settings:notifications.reactions*` keys; only the note under the list is mobile's own
+  (`mobile:self.preferences.reactionNotifications.description`).
+  Maestro: `reaction-notifications.yaml`.
+- **Capability.** `lib/push/caps.ts` adds `reaction` only when the binary also claims `rich` for
+  this platform and embeds `extra.reactionPush === true` (`mobile/app.json`): without the native
+  rewrite the push would read "New message". An OTA bundle on an older binary reads that binary's
+  config, so it never claims it.
+- **iOS NSE.** A `reaction` item (the newest one, if the fetch also returned messages) is a plain
+  banner — no `INSendMessageIntent`, which would retitle a channel's with the group name. Title:
+  `sender_name`, or "<sender_name> in #<channel_name>" (`mobile.push.reactionGroupTitle`) when the
+  item is a channel's and has a `channel_name`. Body: "Reacted <emoji> to “<body>”"
+  (`reactionBody`, the preview on one line), or "Reacted <emoji> to your message"
+  (`reactionBodyNoText`) when `body` is empty, the message is an attachment (`body_key`) or the
+  mode is `name`. In practice "your message" is a one-to-one DM's: the core returns a reaction
+  whose text it does not hold in any other conversation, or one with an invalid emoji, as
+  read/muted, so it shows nothing (Android) or the generic text (iOS); the hosts still render such
+  an item if an older core sends one. `emoji` arrives in display form (`:name:` for a group's
+  custom emoji) and is shown as is. `threadIdentifier` = the conversation; `userInfo` untouched.
+  A muted or read item, no emoji, "Nothing" or any failure gives the localised generic text.
+- **Android.** `RichPush.plan` returns `Plan.Reaction` for the same item;
+  `RichPushNotifier.reaction` posts it on its own channel, `reactions` ("Reactions",
+  `pollis_push_channel_reactions`, importance default), so it can be silenced apart from messages
+  in the system settings. Category social, the reactor's letter avatar, `BigTextStyle`. Same
+  `base()` as every post: tag = `h`, id 0, the one `PushTapActivity` tap intent, so #1508 clears it
+  and a tap routes by `h`. One #1508 path leaves it alone: a read learned from another device's
+  cursor (path 4, `refreshReadCursors` → `dismissConversationNotifications(id, { fromCursorSync:
+  true })`) carries no time, so it would also clear a reaction that arrived after that read;
+  `dismissesOnRead` (`lib/push/dismiss.ts`) skips `reaction` handles there. The DS never puts a
+  reaction handle in a `{d}` or answers it from `/v1/push/dismissed` either, so a reaction leaves
+  the tray only when it is tapped, when its conversation is opened on this phone (path 1), or at
+  the handle's TTL (both platforms). It never folds into, or folds, the conversation's `MessagingStyle` stack
+  (its extras carry no `pollis.conversation`). A muted/read item posts nothing (`Plan.Silent`), and
+  the conversation on screen in the foreground posts nothing (`suppressForOpenConversation`).
+- **Tap.** `resolve_push_handle` → `lib/push/routing.ts` `readRouting` keeps `messageId` (and
+  `isDm` when the core gives it). `tapTarget("reaction", conv, messageId)` carries the message;
+  `usePushNotifications` calls `messageJumpStore.request` before navigating, so the chat claims it
+  whether it opens now, is already on top (`tapNavigation` → "none") or is the iPad's right pane,
+  and it pages back until the row renders, as pins do. Cold starts take the same gate
+  (`takeLaunchNotificationData`). A reaction handle's kind is "reaction", so `conversationKindOf`
+  uses `isDm`, else whether a loaded group lists the conversation as a channel. An older DS
+  resolves no `messageId`: the conversation opens at its newest message. A reaction push in the
+  foreground ingests nothing (`ingestsOnArrival`).
+- **Copy** lives in `mobile.push.*` (Android string resources via
+  `scripts/mobile-android-push-strings.mjs`; the NSE's Localizable.strings via
+  `withNotificationServiceExtension.js`, whose `KEY_PLACEHOLDERS` gives the reaction bodies their
+  own argument order: emoji, then text).
+- **Tests.** `mobile/tests/reaction-notifications.test.ts` (setting, capability, routing),
+  `RichPushTest.aReactionIsAReactionPlan` / `aReactionQuoteIsOneLine`, the NSE harness's reaction
+  rows (`plugins/notification-service/harness`), Maestro `reaction-notifications.yaml`.
+
 ## Files
 
 | File | Role |
@@ -985,7 +1053,8 @@ Tests: `pollis-delivery/src/reaction_notify.rs` (each check, the audience, activ
 | `frontend/src/components/Message/MessageBody.tsx` | Splits mention tokens out, delegates the rest to `LinkifiedText` |
 | `pollis-core/src/commands/messages/send.rs` | `mention_audience()` / `direct_mentions()` — the inbox fanout and the push audience |
 | `pollis-delivery/src/push.rs` | `PushAudience` + `push_recipients` — membership intersection and the per-channel mute; `dismiss_push` / `read_dismissed_push_handles` — clearing read notifications (#1508); `dm_push_plan` / `notify_dm_request` / `dismiss_conversations_now` — DM requests (#1734) |
-| `mobile/lib/push/tapNavigation.ts` · `mobile/lib/push/caps.ts` | Tap routing by kind (`dm_request` → `/dm/requests`) and the `rich` / `dm_request` capabilities the binary claims (#1599, #1734) |
+| `mobile/lib/push/tapNavigation.ts` · `mobile/lib/push/caps.ts` · `mobile/lib/push/routing.ts` | Tap routing by kind (`dm_request` → `/dm/requests`; `reaction` → the conversation at the reacted message) and the `rich` / `dm_request` / `reaction` capabilities the binary claims (#1599, #1734, #2531) |
+| `mobile/hooks/queries/useReactionNotifications.ts` · `mobile/lib/reactionNotifications.ts` | The "Reactions to my messages" radio list over the synced `reaction_notifications` key (#2531) |
 | `pollis-core/src/commands/push.rs` | `schedule_push_dismiss` (debounced report from `mark_conversation_read`), `dismissed_push_handles` (#1508) |
 | `mobile/app/self/preferences.tsx` · `mobile/hooks/queries/useNotificationContent.ts` | The notification-content radio list (#1599); rows are `mobile/components/RadioRow.tsx` |
 | `mobile/lib/push/dismiss.ts` · `dismissTask.ts` · `index.ts` | Tray matching by handle, the background task for the silent push, same-device dismissal and the foreground catch-up (#1508) |
