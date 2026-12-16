@@ -70,6 +70,21 @@ await_tray() {
   exit 1
 }
 
+# The reaction notification must stay: nothing but a read after it may clear it (#2531). Wait
+# with the shade closed, then check it is still the same one.
+assert_reaction_stays() {
+  local before after
+  before="$(tray_records | sed -n 's/.* tag=\([^ ]*\) .*/\1/p' | head -1)"
+  sleep 15
+  after="$(tray_records | sed -n 's/.* tag=\([^ ]*\) .*/\1/p' | head -1)"
+  if [ -z "$after" ] || [ "$after" != "$before" ]; then
+    echo "the reaction notification ${before:0:4}… was cleared within 15 s (now: ${after:-none})" >&2
+    adb -s "$DEVICE" logcat -d -b events | grep "notification_cancel.*${before}" >&2 || true
+    exit 1
+  fi
+  echo "    still in the tray 15 s later"
+}
+
 # The one reaction notification in the tray reads "$1" / "$2" and is on the reactions channel.
 assert_reaction() {
   local dump title text channel
@@ -143,6 +158,7 @@ touch "$PEER_DIR/signals/go-react-1"
 await_peer PEER_REACTED_1 120
 await_tray 1 90
 assert_reaction "$PEER" "Reacted ❤️ to “good job”"
+assert_reaction_stays
 adb -s "$DEVICE" shell cmd statusbar expand-notifications
 sleep 2
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e EMOJI="❤️" -e TEXT="good job" -e PART=03 \
@@ -164,6 +180,7 @@ touch "$PEER_DIR/signals/go-react-2"
 await_peer PEER_REACTED_2 120
 await_tray 1 90
 assert_reaction "$PEER" "Reacted 🎉 to “second one”"
+assert_reaction_stays
 adb -s "$DEVICE" shell cmd statusbar expand-notifications
 sleep 2
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e EMOJI="🎉" -e TEXT="second one" -e PART=04 \
