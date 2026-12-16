@@ -29,6 +29,9 @@ ignoredBuiltDependencies:
 # `error` events, all unchanged in 0.12, which also drops fstream and with it
 # rimraf 2 and glob 7.
 overrides:
+  # semver ReDoS in range parsing (advisory 2026-12-16): patch-level floors inside each major.
+  semver@>=6.0.0 <6.3.2: ^6.3.2
+  semver@>=7.0.0 <7.8.6: ^7.8.6
   undici@>=7.0.0 <7.30.1: ^7.30.1
   ws@>=8.0.0 <8.23.0: ^8.23.0
   tar-fs@>=3.0.0 <3.1.1: ^3.1.1
