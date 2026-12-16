@@ -391,6 +391,14 @@ phone's tray. Four paths, all matching on the notification's opaque handle `h`
    calls `dismissConversationNotifications` (`mobile/lib/push/index.ts`): each
    tray notification's handle is resolved with the same `resolve_push_handle` a
    tap uses (cached in core) and the ones for that conversation are dismissed.
+   Only those already posted when it was read (`postedBy`, `lib/push/dismiss.ts`,
+   against the read time taken before the first await; #2531): Android freezes a
+   backgrounded app, so a dismissal started as the user left a chat could finish
+   only when the next push thawed the process, and used to take that push's
+   notification with it. `markConversationRead` itself does nothing unless the
+   app is in the foreground (`readsNow`, `lib/unread.ts`): no local mark, no
+   cursor push, no dismissal; read receipts were already held while not active
+   (`useReadReceipts`).
 2. **Any client read it.** `pollis-core`'s `mark_conversation_read`, when the
    cursor moves, queues the conversation (`commands::push::schedule_push_dismiss`,
    2 s debounce) and reports `{ conversation_id, read_secs_ago, through }` to

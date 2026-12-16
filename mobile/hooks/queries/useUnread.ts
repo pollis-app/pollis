@@ -8,7 +8,12 @@ import { useSegments } from "expo-router";
 import { invoke } from "../../lib/native";
 import { queryClient as sharedQueryClient } from "../../lib/queryClient";
 import { isInSignedInApp } from "../../lib/enrollmentPrompt";
-import { createReadCursorConverge, resumedToForeground, type UnreadCount } from "../../lib/unread";
+import {
+  createReadCursorConverge,
+  readsNow,
+  resumedToForeground,
+  type UnreadCount,
+} from "../../lib/unread";
 import { appStore } from "../../stores/appStore";
 import { dismissConversationNotifications, reconcileReadNotifications } from "../../lib/push";
 
@@ -36,8 +41,15 @@ export function refreshUnread(qc: QueryClient = sharedQueryClient): void {
   void qc.invalidateQueries({ queryKey: unreadQueryKeys.all });
 }
 
-/** Mark read up to the newest message this device holds (Rust resolves it), and clear this device's tray. */
+/**
+ * Mark read up to the newest message this device holds (Rust resolves it), and clear this
+ * device's tray. Only with the app in the foreground (`readsNow`, #2531): in the background it
+ * moves no cursor, sends no receipt and clears nothing; the open chat reads on returning.
+ */
 export function markConversationRead(conversationId: string): void {
+  if (!readsNow(AppState.currentState)) {
+    return;
+  }
   appStore.markRead(conversationId);
   void dismissConversationNotifications(conversationId);
   const userId = appStore.currentUser?.id;

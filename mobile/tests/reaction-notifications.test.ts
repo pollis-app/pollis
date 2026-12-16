@@ -17,7 +17,8 @@ import {
   tapTarget,
 } from "../lib/push/tapNavigation.ts";
 import { readRouting } from "../lib/push/routing.ts";
-import { dismissesOnRead } from "../lib/push/dismiss.ts";
+import { dismissesOnRead, postedBy } from "../lib/push/dismiss.ts";
+import { readsNow } from "../lib/unread.ts";
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
@@ -159,6 +160,44 @@ test("a read learned from another device's cursor keeps reaction notifications; 
   assert.match(unread, /dismissConversationNotifications\(id, \{ fromCursorSync: true \}\)/);
   assert.match(unread, /markConversationRead[\s\S]*?void dismissConversationNotifications\(conversationId\);/);
   assert.match(read("../lib/push/index.ts"), /dismissesOnRead\(routing, conversationId, opts\.fromCursorSync === true\)/);
+});
+
+// Seen on Android: leaving the chat read it and started clearing its notifications, the app went
+// to the background and Android froze the process mid-way; the next push (a reaction) thawed it,
+// the tray was read only then, and the reaction posted 37 s after the read was cleared with it.
+test("a read clears only what was already in the tray when it was read", () => {
+  const readAt = 1_000_000;
+  const at = (postedAt?: number) => ({ identifier: "x", data: { h: "AAAA" }, postedAt });
+  assert.equal(postedBy(at(readAt - 5_000), readAt), true);
+  assert.equal(postedBy(at(readAt), readAt), true);
+  // Posted after the read: the user never saw it, so the read does not cover it.
+  assert.equal(postedBy(at(readAt + 37_000), readAt), false);
+  // No time known (an older SDK): as before, it may go.
+  assert.equal(postedBy(at(undefined), readAt), true);
+  assert.equal(postedBy(at(Number.NaN), readAt), true);
+  const push = read("../lib/push/index.ts");
+  // The read time is taken before the first await, and every candidate is filtered by it.
+  assert.match(
+    push,
+    /dismissConversationNotifications\([\s\S]*?\): Promise<void> \{\s*\/\/[^\n]*\n\s*const readAt = Date\.now\(\);\s*try \{\s*const tray = await presentedTray\(\);/,
+  );
+  assert.match(push, /handleOfPresented\(n\) !== null && postedBy\(n, readAt\)/);
+  assert.match(push, /postedAt: n\.date,/);
+});
+
+test("nothing reads a conversation while the app is in the background", () => {
+  assert.equal(readsNow("active"), true);
+  for (const state of ["background", "inactive", "unknown", "extension", null, undefined]) {
+    assert.equal(readsNow(state), false, String(state));
+  }
+  // The guard comes first: no local mark, no tray dismissal, no cursor push (and so no receipt).
+  const unread = read("../hooks/queries/useUnread.ts");
+  assert.match(
+    unread,
+    /export function markConversationRead\(conversationId: string\): void \{\s*if \(!readsNow\(AppState\.currentState\)\) \{\s*return;\s*\}\s*appStore\.markRead\(conversationId\);/,
+  );
+  // Receipts were already held while not active.
+  assert.match(read("../hooks/useReadReceipts.ts"), /if \(AppState\.currentState !== "active"\) \{/);
 });
 
 test("the push hook queues the jump before navigating, for warm and cold taps alike", () => {

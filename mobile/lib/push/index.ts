@@ -10,7 +10,7 @@ import i18n from "../../i18n";
 import { readPayloadRouting, readRouting, type Routing } from "./routing";
 import { takeLaunchTap } from "./launchTap";
 import { createPushRegistrar, createTokenEchoFilter, type EnsureOptions } from "./registration";
-import { dismissesOnRead, handleOfPresented, trayHandles, type Presented } from "./dismiss";
+import { dismissesOnRead, handleOfPresented, postedBy, trayHandles, type Presented } from "./dismiss";
 import { dismissHandles } from "./dismissTask";
 import { pushCapsFor } from "./caps";
 import { createInstallSecret } from "./installSecret";
@@ -251,22 +251,25 @@ async function presentedTray(): Promise<Presented[]> {
   return presented.map((n) => ({
     identifier: n.request.identifier,
     data: n.request.content.data,
+    postedAt: n.date,
   }));
 }
 
-/** Clear this device's notifications for `conversationId` now; unresolved handles are left to the other paths. */
 /**
- * Clear this device's tray notifications for a conversation that was read. `fromCursorSync`
- * (#1508 path 4, a read learned from another device) keeps reaction notifications: see
- * `dismissesOnRead`.
+ * Clear this device's tray notifications for a conversation that was read, but only those
+ * already posted when it was read (`postedBy`). `fromCursorSync` (#1508 path 4, a read learned
+ * from another device) keeps reaction notifications: see `dismissesOnRead`. Unresolved handles
+ * are left to the other paths.
  */
 export async function dismissConversationNotifications(
   conversationId: string,
   opts: { fromCursorSync?: boolean } = {},
 ): Promise<void> {
+  // Taken before any await: the tray is read later, possibly after Android thawed the process.
+  const readAt = Date.now();
   try {
     const tray = await presentedTray();
-    const withHandle = tray.filter((n) => handleOfPresented(n) !== null);
+    const withHandle = tray.filter((n) => handleOfPresented(n) !== null && postedBy(n, readAt));
     if (withHandle.length === 0) {
       return;
     }

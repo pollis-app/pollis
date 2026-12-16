@@ -3,6 +3,18 @@
 export interface Presented {
   identifier: string;
   data: unknown;
+  /** When the system posted it, in epoch ms (expo's `Notification.date`; Android's postTime). */
+  postedAt?: number;
+}
+
+/**
+ * Whether a tray notification was already there when the read happened (#2531). A read clears
+ * only what it could have covered: on Android a backgrounded app is frozen, so a dismissal begun
+ * as the user left a chat can finish only when the next push wakes the process, and must not
+ * take that push's notification with it. Unknown time (an older SDK) keeps the old behaviour.
+ */
+export function postedBy(n: Presented, readAt: number): boolean {
+  return typeof n.postedAt !== "number" || !Number.isFinite(n.postedAt) || n.postedAt <= readAt;
 }
 
 export const MAX_HANDLES = 100;
