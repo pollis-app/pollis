@@ -73,13 +73,33 @@ pub struct Item {
     /// pending DM request, where `sender_name` is the requester's display name, `body` is
     /// empty and `message_id` is empty. Hosts show "Message request" and the name, never a
     /// preview, and a tap opens the request list.
+    ///
+    /// [`KIND_REACTION`] (#2531): someone reacted to one of this user's messages. Then
+    /// `sender_name` is the reactor (as the group shows them, in a channel), `sender_id` their
+    /// user id, `emoji` the emoji, `message_id` the reacted message (a tap opens the
+    /// conversation at it), `body` that message's preview in mode `full` (empty when it is not
+    /// held here, or in mode `name`), `channel_name` the bare channel name in a channel, and
+    /// `read` (also `muted`) when the conversation was read after the reaction.
     pub kind: &'static str,
+    /// #2531, reaction items only: the emoji.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
+    /// #2531, reaction items only: the reactor's user id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sender_id: Option<String>,
+    /// #2531, reaction items in a channel only: the channel's bare name ("general"), for
+    /// "Alice in #general".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_name: Option<String>,
 }
 
 /// [`Item::kind`] of a message.
 pub const KIND_MESSAGE: &str = "message";
 /// [`Item::kind`] of a pending DM request (#1734); also the push handle's kind.
 pub const KIND_DM_REQUEST: &str = pollis_api::devices::PUSH_KIND_DM_REQUEST;
+/// [`Item::kind`] of a reaction to one of this user's messages (#2531); also the push
+/// handle's kind.
+pub const KIND_REACTION: &str = pollis_api::devices::PUSH_KIND_REACTION;
 
 /// Why there is nothing to show; the host falls back to the generic text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -576,6 +596,9 @@ async fn request_item_once(
         mention: false,
         read: false,
         kind: KIND_DM_REQUEST,
+        emoji: None,
+        sender_id: None,
+        channel_name: None,
     }))
 }
 
@@ -726,6 +749,9 @@ async fn finish(
             mention,
             read,
             kind: KIND_MESSAGE,
+            emoji: None,
+            sender_id: None,
+            channel_name: None,
         });
     }
     Outcome::Ok { mode, items }
@@ -1093,6 +1119,9 @@ mod tests {
                 mention: false,
                 read: false,
                 kind: KIND_MESSAGE,
+                emoji: None,
+                sender_id: None,
+                channel_name: None,
             }],
         };
         let v: serde_json::Value = serde_json::from_str(&ok.to_json()).unwrap();

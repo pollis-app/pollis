@@ -14,20 +14,33 @@ pub struct Reaction {
     pub count: u32,
 }
 
-/// The conversation this device has the message filed under, if it holds it.
-/// The DS gates on this once envelope GC has collected the row (#1161); decryption proved membership.
-async fn local_conversation_of(state: &Arc<AppState>, message_id: &str) -> Result<Option<String>> {
+/// The conversation this device has the message filed under, and its author, if it holds it.
+/// The DS gates on the conversation once envelope GC has collected the row (#1161); decryption
+/// proved membership. The author is who a reaction notifies (#2531): sealed sender means only a
+/// member's decrypted copy knows it.
+async fn local_message_of(
+    state: &Arc<AppState>,
+    message_id: &str,
+) -> Result<Option<(String, Option<String>)>> {
     use rusqlite::OptionalExtension as _;
     super::with_local_conn(state, |conn| {
         Ok(conn
             .query_row(
-                "SELECT conversation_id FROM message WHERE id = ?1",
+                "SELECT conversation_id, sender_id FROM message WHERE id = ?1",
                 rusqlite::params![message_id],
-                |row| row.get::<_, String>(0),
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
             )
             .optional()?)
     })
     .await
+}
+
+/// Whom a reaction by `reactor` to a message written by `author` notifies (#2531): the author,
+/// unless it is the reactor or unknown.
+pub(crate) fn reaction_notify_target(reactor: &str, author: Option<&str>) -> Option<String> {
+    author
+        .filter(|a| !a.is_empty() && *a != reactor && *a != "sealed")
+        .map(str::to_owned)
 }
 
 /// Add an emoji reaction to a message.
@@ -38,12 +51,16 @@ pub async fn add_reaction(
     emoji: String,
     state: &Arc<AppState>,
 ) -> Result<()> {
-    let conversation_id = local_conversation_of(state, &message_id).await?;
+    let local = local_message_of(state, &message_id).await?;
+    let notify_user_id = local
+        .as_ref()
+        .and_then(|(_, author)| reaction_notify_target(&user_id, author.as_deref()));
     let body = pollis_api::messages::AddReaction(pollis_api::messages::ReactionBody {
         message_id,
         emoji,
         user_id: Some(user_id),
-        conversation_id,
+        conversation_id: local.map(|(c, _)| c),
+        notify_user_id,
     });
     crate::commands::mls::ds_post_ok(state, &body).await?;
 
@@ -58,12 +75,14 @@ pub async fn remove_reaction(
     emoji: String,
     state: &Arc<AppState>,
 ) -> Result<()> {
-    let conversation_id = local_conversation_of(state, &message_id).await?;
+    let conversation_id = local_message_of(state, &message_id).await?.map(|(c, _)| c);
+    // Removing a reaction never notifies (#2531).
     let body = pollis_api::messages::RemoveReaction(pollis_api::messages::ReactionBody {
         message_id,
         emoji,
         user_id: Some(user_id),
         conversation_id,
+        notify_user_id: None,
     });
     crate::commands::mls::ds_post_ok(state, &body).await?;
 
@@ -175,6 +194,17 @@ mod tests {
         assert_eq!(out["m2"].len(), 1);
         assert_eq!(out["m2"][0].count, 2);
         assert!(!out.contains_key("not-requested"));
+    }
+
+    /// #2531: a reaction notifies the message's author, never the reactor, and nobody when the
+    /// author is unknown.
+    #[test]
+    fn a_reaction_notifies_the_author_only() {
+        assert_eq!(reaction_notify_target("me", Some("alice")), Some("alice".to_string()));
+        assert_eq!(reaction_notify_target("me", Some("me")), None);
+        assert_eq!(reaction_notify_target("me", None), None);
+        assert_eq!(reaction_notify_target("me", Some("")), None);
+        assert_eq!(reaction_notify_target("me", Some("sealed")), None);
     }
 
     #[test]

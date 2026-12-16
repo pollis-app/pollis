@@ -129,6 +129,19 @@ pub enum RealtimeEvent {
     CallCanceled {
         call_id: String,
     },
+    /// #2531: someone reacted to one of this user's messages. DS-originated only (sent from
+    /// `POST /v1/reactions/add` after every check the push makes); `sender_id` /
+    /// `sender_username` are the VERIFIED reactor. A participant-published copy is dropped.
+    Reaction {
+        conversation_id: String,
+        message_id: String,
+        emoji: String,
+        sender_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sender_username: Option<String>,
+        /// A DM (true) or a group channel (false), as the DS knows it.
+        is_dm: bool,
+    },
     /// Ephemeral typing signal, re-sent every few seconds; receivers age entries out on a TTL.
     Typing {
         channel_id: Option<String>,

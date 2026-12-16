@@ -319,6 +319,7 @@ mod tests {
                 identity_version: 1,
             }],
             account_keys_for: vec!["bob".into(), "carol".into()],
+            reaction: None,
         }
     }
 

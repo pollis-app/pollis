@@ -1240,7 +1240,7 @@ pub async fn resolve_push_handle(
         None => (None, None),
     };
     Ok(crate::writes::ok_response::<ResolvePushHandleBody>(
-        ResolvePushHandleResponse { conversation_id, kind },
+        ResolvePushHandleResponse { conversation_id, kind, message_id: None },
     ))
 }
 
@@ -1293,6 +1293,7 @@ async fn push_fetch_answer(
         catch_up: None,
         account_keys: Vec::new(),
         account_keys_for: Vec::new(),
+        reaction: None,
     };
     let found = {
         let conn = state.db.conn().await?;

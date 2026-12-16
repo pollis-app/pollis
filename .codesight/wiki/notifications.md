@@ -917,6 +917,48 @@ knows no language, so it is never shown as it arrived. `userInfo` is never modif
 dismissal still work by `data.h`. Build, signing and portal details:
 `mobile/CLAUDE.md` → "Notification Service Extension".
 
+## Reaction notifications (#2531)
+
+Someone reacting to one of your messages tells you, on desktop and on your phone ("Alice reacted ❤️ to “good job”"; in a channel "Alice in #general"). Setting: Preferences → Notifications → **Reactions to my messages**, a vertical radio list — Off / Direct messages only (default) / Direct messages and channels — stored as the synced key `reaction_notifications: "off" | "dms" | "all"` in the preferences blob (`pollis_api::profile::REACTION_NOTIFICATIONS_PREF`, parsed by `ReactionNotifications::from_pref`; absent or unknown = `"dms"`). Desktop and mobile read the same key; mobile's preference writes merge, so it survives them.
+
+**Wire.** Sealed sender (000065) means the DS cannot know who wrote a message, but the reactor's core decrypted it. So `add_reaction` (`pollis-core/src/commands/messages/reactions.rs`) reads the local row's author and, when it isn't the reactor, sends it as `ReactionBody.notify_user_id` on `POST /v1/reactions/add`. Additive: an older client sends none and notifies nobody; an older DS ignores the field. `remove_reaction` never sends it.
+
+**The DS decides (`pollis_delivery::reaction_notify`), once, for both outputs.** After the add lands, only when every one holds:
+
+- `notify_user_id` is present and is not the (verified) reactor;
+- the row was newly inserted (`INSERT … RETURNING`), not a reaction that already existed;
+- the target is a member of the conversation (a DM: an accepted member; a channel: a member of its group);
+- no block in either direction (`profile::is_blocked_either_way`);
+- the target's `reaction_notifications` allows this kind of conversation (`dms`: DMs only; `all`: DMs and group channels);
+- for a channel, the target has not muted it (`channel_mute`);
+- rate sanity: at most one notification per (reactor, message, target) per `REACTION_NOTIFY_WINDOW` (60 s, in memory), so toggling emoji does not spam.
+
+Then it sends **both**:
+
+1. **An inbox ping** to `inbox-<target>`, DS-originated (`broker::room_send_data`, as `channel_mutes_changed`): `{ "type": "reaction", "conversation_id", "message_id", "emoji", "sender_id", "sender_username", "is_dm" }`, the sender being the verified signer of the add and `users.username`. `reaction` is not a `ClientPayloadKind`, so no client can publish one through `/v1/livekit/send-data`, and the core drops a participant-published copy (`dispatch_data`), so the stamp can only be the DS's. Core forwards it as `RealtimeEvent::Reaction`.
+2. **A push** — unless any desktop of the target is active (#2056 `push_hold::is_active`). A reaction push is **dropped, never held**: the desktop raises its own notification from the ping. Only tokens advertising the `reaction` capability (`PUSH_CAP_REACTION`, bit 4 of `push_token.caps`) are pushed; an older build gets nothing. The handle is minted with `kind = "reaction"` (`PUSH_KIND_REACTION`), and the push is byte-for-byte the message envelope (`{h}`; rich iOS `mutableContent`, rich Android data-only high priority; generic "New message" text otherwise), so the providers learn nothing new.
+
+Why the DS originates the ping rather than the reactor's client sending it through `/v1/livekit/send-data`: the checks above (membership, blocks, the target's setting, mute, newly-inserted, rate) all live at the one place that already has the facts, in the same request; a client-sent ping would need every one of them duplicated in the send-data gate, plus a second request from the reactor whose only job is to ask the DS to repeat what it just decided.
+
+**Privacy.** The DS learns that the reactor says the target wrote that message — a member-to-member fact any member already knows. It is kept only on the push handle (`push_handle.actor_id`, `push_handle.emoji`, and the target message in `push_handle.message_id`, migration 000070), which is swept with the handle after `PUSH_HANDLE_TTL_DAYS`, and in the 60 s in-memory rate window. Reaction handles carry no `message_sent_at`, so a read clears them by time (`push/dismiss`), never by position. The ping travels the target's inbox room only.
+
+**Mobile contract (Worker B builds on this).**
+
+- **Capability:** register with `caps` including `"reaction"` (only from the binary's embedded config, like `dm_request`), or the DS never pushes a reaction.
+- **Payload:** unchanged `{h}`; nothing in it says "reaction".
+- **Rich fetch:** `pollis_notify_fetch` resolves a `reaction` handle to ONE item (no ingest, no envelopes), JSON fields as every item plus three additive ones:
+  `{ "kind": "reaction", "conversation_id", "message_id": <reacted message>, "sender_name": <reactor; group alias in a channel>, "sender_id": <reactor id>, "emoji": "❤️", "is_dm", "conversation_title": <channels: as message items, "Group › #name">, "channel_name": <channels: "general">, "body": <the reacted message's preview, truncated like message previews; "" when not held locally or in mode "name">, "body_key": <attachment key of that message or null>, "muted", "read", "mention": false }`.
+  `read` (and `muted`) is true when the handle was already dismissed (the conversation was read after the reaction) or the reacted message held here is not this user's own; `muted` also when the channel is muted now. Hosts post nothing for a muted item (Android) or the generic text (iOS). Mode `none` returns before any fetch, as always.
+- **Host copy** (`mobile.push.*`, shared catalogues): title = `sender_name` (DM) or "<sender_name> in #<channel_name>" (channel); body "Reacted <emoji> to “<body>”", or "Reacted <emoji> to your message" when `body` is empty. Android: `RichPush.Plan.Reaction`; iOS NSE: a plain banner, `threadIdentifier` = conversation.
+- **Tap routing:** the bridge's `resolve_push_handle` answers `{ conversationId, kind: "reaction", messageId }` for a reaction handle (`ResolvePushHandleResponse.message_id`); `usePushNotifications` opens the conversation and jumps to `messageId` (`messageJumpStore`). Older DS: no `messageId`, open the conversation.
+- **Foreground:** a `reaction` push ingests nothing; the inbox ping is desktop's (mobile may ignore it).
+
+**Desktop.** `useLiveKitRealtime` takes `reaction`: drops its own, re-checks the synced setting locally, drops it while the conversation is actively read (#2056 rules: `userActivityStore.isActive` and on screen), reads the reacted message's preview through `get_reaction_preview` (`commands/messages/reactions.rs`, the local DB only; `null` when not held or not this user's), names the reactor as the group shows them (#2003), and calls `notify('reaction', …)`: title the reactor, or "Alice in #general" (`chat:notify.reactionTitleChannel`); body `chat:notify.reactionBody` ("Reacted {{emoji}} to “{{text}}”") or `chat:notify.reactionBodyNoText` ("Reacted {{emoji}} to your message"). The `reaction` category pings and raises the OS notification, is cooldown-gated per message (`roomId` = message id), is `mutable` against the channel mute, and raises the status-bar alert with the message attached: clicking it opens the conversation scrolled to the message (`useMessagePermalink().openPermalink`). Desktop OS banners take no click action (the notification plugin has none on desktop, as for every other category), so the alert is the click target.
+
+**Compatibility.** Every change is additive: `notify_user_id` and the fetch/resolve fields are skipped when absent; an older DS ignores the field (no notifications); an older client sends none; an older mobile build has no `reaction` cap and is never pushed. The DS can ship first; the core, desktop and mobile halves ship with their releases (mobile needs a store build).
+
+Tests: `pollis-delivery/src/reaction_notify.rs` (each check, the audience, hold-drop, capability, rate window, remove/re-add), `pollis-core` `reactions::tests`, `notify::fetch` reaction item tests, `src-tauri/tests/flows/reaction_notify.rs` (two clients: DM react pushes the author only; setting off is silent; a channel react pushes only with "all"; a muted channel is silent), Playwright `e2e/reaction-notifications.spec.ts` (both skins).
+
 ## Files
 
 | File | Role |

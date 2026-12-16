@@ -6127,6 +6127,7 @@ mod reaction_membership_tests {
             emoji: "🔥".to_string(),
             user_id: None,
             conversation_id: conversation_id.map(str::to_string),
+            notify_user_id: None,
         }
     }
 

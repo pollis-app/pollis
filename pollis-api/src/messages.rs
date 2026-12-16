@@ -120,6 +120,14 @@ pub struct ReactionBody {
     /// The conversation the reacted-to message belongs to, for the membership check (#1161); required once the envelope is GC'd.
     #[serde(default)]
     pub conversation_id: Option<String>,
+    /// #2531: the reacted message's author, whom an ADD may notify. Sealed sender (000065) means
+    /// the DS cannot know who wrote a message; the reactor's core does, from its decrypted copy.
+    /// The DS notifies only a member of the conversation who is not the reactor, has no block
+    /// with them either way, and allows it in `reaction_notifications`; it is never stored
+    /// beyond the push handle. Absent (an older client, your own message) = nobody is notified.
+    /// Ignored on remove.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notify_user_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
