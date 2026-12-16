@@ -5,15 +5,17 @@
 
 import { useEffect } from "react";
 import { AppState } from "react-native";
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useObserver } from "mobx-react-lite";
 import { invoke } from "../../lib/native";
 import { appStore } from "../../stores/appStore";
 import { groupQueryKeys } from "./useUserGroups";
 import { finishOnce, openAuthSheet } from "../../lib/authSheet";
 import {
+  discordMoveQueryKeys,
   MOVE_RETURN_URL,
   moveReturnParams,
+  refreshMoveQueries,
   returnKey,
   type ImportedAuthor,
   type MappingEntry,
@@ -22,13 +24,7 @@ import {
   type MoveStatus,
 } from "../../lib/discordMove";
 
-export const discordMoveQueryKeys = {
-  all: ["discordMove"] as const,
-  sources: ["discordMove", "sources"] as const,
-  status: (groupId: string | null) => ["discordMove", "status", groupId] as const,
-  preview: (groupId: string | null) => ["discordMove", "preview", groupId] as const,
-  authors: (groupId: string | null) => ["discordMove", "authors", groupId] as const,
-};
+export { discordMoveQueryKeys };
 
 /** The sources Bring in history lists. A failure reads as none: the section then says so. */
 export function useMoveSources(enabled: boolean) {
@@ -82,11 +78,6 @@ export function useDiscordMovePreview(groupId: string | null, enabled: boolean) 
   });
 }
 
-function refreshMove(queryClient: QueryClient, groupId: string | null): void {
-  void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.status(groupId) });
-  void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.preview(groupId) });
-}
-
 /** The once-only key of one return from Discord's "Add to server" screen. */
 export function moveReturnKey(groupId: string, params: Record<string, string>): string {
   return `discord-move:${groupId}:${returnKey(params)}`;
@@ -135,7 +126,7 @@ export function useBeginDiscordMove(groupId: string | null) {
       }
       return "closed";
     },
-    onSettled: () => refreshMove(queryClient, groupId),
+    onSettled: () => refreshMoveQueries(queryClient, groupId),
   });
 }
 
@@ -147,7 +138,7 @@ export function useConfigureDiscordMove(groupId: string | null) {
     meta: { haptic: { success: "success", error: "error" } },
     mutationFn: async (mapping: MappingEntry[]) => await invoke("discord_move_configure", { groupId, mapping }),
     onSuccess: () => {
-      refreshMove(queryClient, groupId);
+      refreshMoveQueries(queryClient, groupId);
       void queryClient.invalidateQueries({ queryKey: groupQueryKeys.all });
     },
   });
@@ -159,7 +150,7 @@ function useMoveAction(groupId: string | null, cmd: string, haptic: "toggle" | "
     // Each action names its own feel.
     meta: { haptic: { success: haptic, error: "error" } },
     mutationFn: async (args?: Record<string, unknown>) => await invoke(cmd, { groupId, ...(args ?? {}) }),
-    onSettled: () => refreshMove(queryClient, groupId),
+    onSettled: () => refreshMoveQueries(queryClient, groupId),
   });
 }
 

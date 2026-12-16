@@ -3,8 +3,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { QueryClient, QueryObserver } from "@tanstack/query-core";
+
 import {
   appLinkParams,
+  discordMoveQueryKeys,
   etaMinutes,
   flatParams,
   fraction,
@@ -18,6 +21,7 @@ import {
   moveStep,
   orderedSources,
   reconcileChoices,
+  refreshMoveQueries,
   returnKey,
   showJoinPrompt,
   unclaimedAuthors,
@@ -211,4 +215,42 @@ test("an app link's return is finished once, and only for a short while", async 
   clock += 31_000;
   assert.equal(finishStarted("k1", now), false);
   assert.equal(await run(), 2);
+});
+
+test("a new linking never reviews the channels of the server an Undo removed", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const key = discordMoveQueryKeys.preview("g1");
+  // Each linking binds its own server: the fetch answers the one linked now.
+  let server = "old-server";
+  let release: () => void = () => {};
+  const observer = new QueryObserver(qc, {
+    queryKey: key,
+    queryFn: () => new Promise<string>((resolve) => (release = () => resolve(server))),
+    staleTime: 30_000,
+  });
+  const seen: (string | undefined)[] = [];
+  const unsubscribe = observer.subscribe((r) => seen.push(r.data));
+  release();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(qc.getQueryData(key), "old-server");
+
+  // Undo, then begin again: the review must wait for the new server, never show the old one.
+  server = "new-server";
+  seen.length = 0;
+  refreshMoveQueries(qc, "g1");
+  assert.equal(qc.getQueryData(key), undefined);
+  release();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(qc.getQueryData(key), "new-server");
+  assert.ok(!seen.includes("old-server"), `the old server's preview was shown: ${JSON.stringify(seen)}`);
+  unsubscribe();
+  qc.clear();
+});
+
+test("refreshing the move re-reads its status", async () => {
+  const qc = new QueryClient();
+  qc.setQueryData(discordMoveQueryKeys.status("g1"), { state: "none" });
+  refreshMoveQueries(qc, "g1");
+  assert.equal(qc.getQueryState(discordMoveQueryKeys.status("g1"))?.isInvalidated, true);
+  qc.clear();
 });

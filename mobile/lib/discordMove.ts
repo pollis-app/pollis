@@ -2,6 +2,8 @@
 // `discord_move_*`, `imported_authors` and `assign_imported_author` commands (docs/discord-move.md),
 // and the pure rules of the mobile screens built on them. No React, no bridge: tests/discord-move.test.ts.
 
+import type { QueryClient } from "@tanstack/react-query";
+
 /** A source the Bring in history list offers: Discord moves live, the rest import an export file. */
 export interface MoveSource {
   id: "discord" | "slack" | "telegram" | "matrix";
@@ -134,6 +136,26 @@ export function groupByCategory(channels: readonly PreviewChannel[]): { category
     groups[i].channels.push(c);
   }
   return groups;
+}
+
+export const discordMoveQueryKeys = {
+  all: ["discordMove"] as const,
+  sources: ["discordMove", "sources"] as const,
+  status: (groupId: string | null) => ["discordMove", "status", groupId] as const,
+  preview: (groupId: string | null) => ["discordMove", "preview", groupId] as const,
+  authors: (groupId: string | null) => ["discordMove", "authors", groupId] as const,
+};
+
+/**
+ * After a move action: re-read the status, and drop the review's channel matches outright. Each
+ * linking binds its own Discord server, so a preview kept from an earlier one (before an Undo) would
+ * show that server's channels on the next review, and Start copying would send ids the relay no
+ * longer knows. Reset, not invalidate: an invalidated query keeps showing its old data while it
+ * refetches; a reset one shows the spinner until the fresh matches arrive (desktop removes it).
+ */
+export function refreshMoveQueries(queryClient: QueryClient, groupId: string | null): void {
+  void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.status(groupId) });
+  void queryClient.resetQueries({ queryKey: discordMoveQueryKeys.preview(groupId) });
 }
 
 /** The page a Discord move shows for its state. */
