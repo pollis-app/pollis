@@ -51,6 +51,7 @@ interface ReactedMessage {
   text: string | null;
   body_key: string | null;
 }
+import { isKnownChannel, shouldRecheckRevocation } from '../utils/realtimeGuards';
 
 // Mirrors the RealtimeEvent enum in pollis-core/src/realtime.rs.
 type RealtimeEvent =
@@ -75,10 +76,8 @@ type RealtimeEvent =
     sender_username: string | null;
   }
   | {
-    // To every device of the user; only the revoked one signs out.
+    // To every device of the user, content-free; each re-checks and only the revoked one signs out.
     type: 'device_revoked';
-    device_id: string;
-    user_id: string;
   }
   | {
     type: 'dm_created';
@@ -265,18 +264,23 @@ export function useLiveKitRealtime() {
   const roomNameMapRef = useRef<Map<string, string>>(new Map());
   // Bare channel names, for "Alice in #general" (#2531).
   const channelNameMapRef = useRef<Map<string, string>>(new Map());
+  // The channels this account can see: a mention for any other is dropped.
+  const knownChannelIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const map = new Map<string, string>();
     const channelNames = new Map<string, string>();
+    const channelIds = new Set<string>();
     if (groupsWithChannels) {
       for (const group of groupsWithChannels) {
         for (const channel of group.channels) {
           map.set(channel.id, `${group.name} / #${channel.name}`);
           channelNames.set(channel.id, channel.name);
+          channelIds.add(channel.id);
         }
       }
     }
     channelNameMapRef.current = channelNames;
+    knownChannelIdsRef.current = channelIds;
     if (dmConversations) {
       for (const conv of dmConversations) {
         map.set(conv.id, conv.user2_identifier);
@@ -294,6 +298,9 @@ export function useLiveKitRealtime() {
 
   const queryClientRef = useRef(queryClient);
   useEffect(() => { queryClientRef.current = queryClient; }, [queryClient]);
+
+  // One registration re-check per window, however many device-revoked nudges arrive.
+  const revokeCheckRef = useRef<{ lastAt: number | null; inFlight: boolean }>({ lastAt: null, inFlight: false });
 
   const currentUserIdRef = useRef<string | null>(currentUser?.id ?? null);
   useEffect(() => { currentUserIdRef.current = currentUser?.id ?? null; }, [currentUser?.id]);
@@ -746,9 +753,11 @@ export function useLiveKitRealtime() {
       // Confirm with the backend before signing out (a forged nudge can't); errors count as registered.
       if (event.type === 'device_revoked') {
         const userId = currentUserIdRef.current;
-        if (!userId) {
+        const check = revokeCheckRef.current;
+        if (!userId || !shouldRecheckRevocation(check.lastAt, check.inFlight, Date.now())) {
           return;
         }
+        check.inFlight = true;
         invoke<boolean>('is_current_device_registered', { userId })
           .then((stillRegistered) => {
             if (stillRegistered) {
@@ -757,7 +766,11 @@ export function useLiveKitRealtime() {
             console.warn('[realtime] this device was revoked — signing out');
             deviceWasRevoked();
           })
-          .catch(logIgnored);
+          .catch(logIgnored)
+          .finally(() => {
+            check.inFlight = false;
+            check.lastAt = Date.now();
+          });
         return;
       }
 
@@ -825,6 +838,10 @@ export function useLiveKitRealtime() {
       // `user_mention` category. Skip our own.
       if (event.type === 'all_mention' || event.type === 'user_mention') {
         if (event.sender_id === currentUserIdRef.current) {
+          return;
+        }
+        // Only a channel this account can see (the DS checks the group too).
+        if (!isKnownChannel(event.channel_id, knownChannelIdsRef.current)) {
           return;
         }
         // #2056: a mention in the channel the user is actively reading is already seen.

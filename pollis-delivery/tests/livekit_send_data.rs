@@ -730,3 +730,71 @@ fn the_empty_room_classifier_is_narrow() {
         "no response from servers"
     ));
 }
+
+async fn seed_channel(db: &Db, channel: &str, group: &str) {
+    let conn = db.conn().await.unwrap();
+    conn.execute(
+        "INSERT OR IGNORE INTO conversation (id, kind) VALUES (?1, 'channel')",
+        libsql::params![channel],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT OR IGNORE INTO channels (id, group_id, name) VALUES (?1, ?2, 'general')",
+        libsql::params![channel, group],
+    )
+    .await
+    .unwrap();
+}
+
+fn mention(kind: &str, group: &str, channel: &str) -> serde_json::Value {
+    serde_json::json!({ "type": kind, "group_id": group, "channel_id": channel })
+}
+
+/// A mention reaches an inbox only from a member of the channel's group to a member of it, for
+/// that group: a DM request, a pending invite or a made-up channel id is not enough, and a
+/// mention never goes to a shared room.
+#[tokio::test]
+async fn a_mention_needs_a_channel_both_members_share() {
+    let db = fresh_db().await;
+    let alice = seed_actor(&db, "alice").await;
+    let mallory = seed_actor(&db, "mallory").await;
+    seed_group(&db, "g1", &["alice", "bob"]).await;
+    seed_channel(&db, "c1", "g1").await;
+    seed_group(&db, "g2", &["mallory"]).await;
+    seed_channel(&db, "c2", "g2").await;
+    // mallory has a DM request open with bob: enough for a badge, not for a mention.
+    seed_dm(&db, "dm-1", "mallory", "bob", false).await;
+    let h = harness(db).await;
+
+    for kind in ["user_mention", "all_mention"] {
+        assert_eq!(send(&h, signed_send(&alice, "inbox-bob", mention(kind, "g1", "c1"))).await, StatusCode::OK, "{kind}");
+        // A stranger with a DM request, whatever channel it names.
+        for (g, c) in [("g1", "c1"), ("g2", "c2"), ("g1", "made-up")] {
+            let status = send(&h, signed_send(&mallory, "inbox-bob", mention(kind, g, c))).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{kind} {g}/{c}");
+        }
+        // A member, naming a channel of another group, or the wrong group, or none.
+        assert_eq!(send(&h, signed_send(&alice, "inbox-bob", mention(kind, "g2", "c2"))).await, StatusCode::FORBIDDEN);
+        assert_eq!(send(&h, signed_send(&alice, "inbox-bob", mention(kind, "g2", "c1"))).await, StatusCode::FORBIDDEN);
+        let bare = serde_json::json!({ "type": kind, "group_id": "g1" });
+        assert_eq!(send(&h, signed_send(&alice, "inbox-bob", bare)).await, StatusCode::FORBIDDEN);
+        // Never into a shared room.
+        assert_eq!(send(&h, signed_send(&alice, "g1", mention(kind, "g1", "c1"))).await, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(h.seen.lock().unwrap().len(), 2, "only the two real mentions reached LiveKit");
+}
+
+/// `device_revoked` goes only to the signer's own inbox: never a peer's, never a shared room.
+#[tokio::test]
+async fn device_revoked_goes_only_to_your_own_inbox() {
+    let db = fresh_db().await;
+    let alice = seed_actor(&db, "alice").await;
+    seed_group(&db, "g1", &["alice", "bob"]).await;
+    let h = harness(db).await;
+    let nudge = serde_json::json!({ "type": "device_revoked" });
+    assert_eq!(send(&h, signed_send(&alice, "inbox-bob", nudge.clone())).await, StatusCode::FORBIDDEN);
+    assert_eq!(send(&h, signed_send(&alice, "g1", nudge.clone())).await, StatusCode::FORBIDDEN);
+    assert_eq!(send(&h, signed_send(&alice, "inbox-alice", nudge)).await, StatusCode::OK);
+    assert_eq!(h.seen.lock().unwrap().len(), 1);
+}
