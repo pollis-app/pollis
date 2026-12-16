@@ -377,8 +377,13 @@ pub(super) fn dispatch_data(
             }
         }
         Some(kind @ ("all_mention" | "user_mention")) => {
-            // The sender is the attributed actor (DS stamp or publishing participant), as for
-            // `call_invite`; a mention nobody can be attributed to is dropped.
+            // DS-originated only: a real mention goes through `/v1/livekit/send-data` to the
+            // named member's inbox, where the DS checks both are in the channel's group and
+            // stamps the verified signer. Any participant can publish into a shared room, so a
+            // participant copy (a blocked member, say) is dropped, whatever it claims.
+            if sender.is_some() {
+                return None;
+            }
             let field = |k: &str| data.get(k).and_then(|v| v.as_str()).map(str::to_owned);
             if let (Some(group_id), Some(channel_id), Some(who)) =
                 (field("group_id"), field("channel_id"), attributed(sender, &data))
@@ -402,7 +407,11 @@ pub(super) fn dispatch_data(
             }
         }
         Some("device_revoked") => {
-            // Content-free: the renderer re-checks with the DS before acting.
+            // DS-originated only (the DS accepts it only for the signer's own inbox); content-free,
+            // and the renderer re-checks with the DS before acting.
+            if sender.is_some() {
+                return None;
+            }
             let _ = channel.send(RealtimeEvent::DeviceRevoked);
         }
         Some("call_canceled") => {
@@ -649,8 +658,8 @@ mod tests {
         assert!(run(payload, Some(&someone)).is_empty());
     }
 
-    /// @all and @username pings reach the renderer, attributed to the DS's verified stamp (the
-    /// inbox send path) or the publishing participant, never a body claim; one with no sender
+    /// @all and @username pings reach the renderer from the DS (its verified stamp, on the inbox
+    /// path); a participant-published copy is dropped whatever it claims, and one with no sender
     /// or no channel is dropped. Before this they were dropped for every kind.
     #[test]
     fn mention_pings_reach_the_renderer_attributed() {
@@ -670,15 +679,11 @@ mod tests {
                 "{kind}"
             );
 
-            // A participant-published copy is attributed to the participant, whatever the body says.
-            let claimed = serde_json::json!({
-                "type": kind, "group_id": "g1", "channel_id": "c1",
-                "sender_id": "mallory", "sender_username": "mallory",
-            });
-            let bob = PacketSender { user_id: "bob".into(), username: Some("bob".into()) };
-            let events = serde_json::to_value(run(claimed, Some(&bob))).unwrap();
-            assert_eq!(events[0]["sender_id"], "bob", "{kind}");
-            assert_eq!(events[0]["sender_username"], "bob", "{kind}");
+            // Published by a participant into a shared room (any member can): dropped, so a
+            // member the user blocked cannot raise a mute-proof mention past the DS's gate.
+            let published = serde_json::json!({ "type": kind, "group_id": "g1", "channel_id": "c1" });
+            let mallory = PacketSender { user_id: "mallory".into(), username: Some("mallory".into()) };
+            assert!(run(published, Some(&mallory)).is_empty(), "{kind}");
 
             // No attributable sender, or no channel: dropped.
             assert!(run(serde_json::json!({ "type": kind, "group_id": "g1", "channel_id": "c1" }), None).is_empty());
@@ -722,13 +727,14 @@ mod tests {
         assert!(missing.is_empty(), "sent but never dispatched: {missing:?}");
     }
 
-    /// The device-revoked nudge reaches the renderer, which re-checks before acting.
+    /// The device-revoked nudge reaches the renderer from the DS only; a participant copy (any
+    /// member of a shared room could publish one) is dropped.
     #[test]
-    fn device_revoked_reaches_the_renderer() {
+    fn device_revoked_reaches_the_renderer_only_from_the_ds() {
         let payload = crate::commands::livekit_signalling::device_revoked_payload();
         assert!(matches!(run(payload.clone(), None)[..], [RealtimeEvent::DeviceRevoked]));
-        let me = PacketSender { user_id: "me".into(), username: None };
-        assert!(matches!(run(payload, Some(&me))[..], [RealtimeEvent::DeviceRevoked]));
+        let someone = PacketSender { user_id: "mallory".into(), username: None };
+        assert!(run(payload, Some(&someone)).is_empty());
     }
 
     /// #1431: the mute nudge is forwarded from the DS, dropped from a participant.
