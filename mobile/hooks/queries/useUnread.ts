@@ -69,7 +69,8 @@ export function refreshReadCursors(
     run = createReadCursorConverge({
       refresh: () => invoke<string[]>("refresh_read_cursors", { userId }),
       refreshUnread: () => refreshUnread(qc),
-      dismiss: (id) => dismissConversationNotifications(id),
+      // #2531: a read learned from another device keeps reaction notifications (DS-cleared).
+      dismiss: (id) => dismissConversationNotifications(id, { fromCursorSync: true }),
       warn: (message, e) => console.warn(message, e),
     });
     converges.set(userId, run);

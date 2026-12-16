@@ -996,17 +996,23 @@ Tests: `pollis-delivery/src/reaction_notify.rs` (each check, the audience, activ
   item is a channel's and has a `channel_name`. Body: "Reacted <emoji> to “<body>”"
   (`reactionBody`, the preview on one line), or "Reacted <emoji> to your message"
   (`reactionBodyNoText`) when `body` is empty, the message is an attachment (`body_key`) or the
-  mode is `name`. In practice "your message" is a DM's: the core returns a channel reaction whose
-  text it does not hold as read/muted, so a channel shows nothing (Android) or the generic text
-  (iOS); the hosts still render such an item if an older core sends one. `threadIdentifier` = the
-  conversation; `userInfo` untouched. A muted or read item,
-  no emoji, "Nothing" or any failure gives the localised generic text.
+  mode is `name`. In practice "your message" is a one-to-one DM's: the core returns a reaction
+  whose text it does not hold in any other conversation, or one with an invalid emoji, as
+  read/muted, so it shows nothing (Android) or the generic text (iOS); the hosts still render such
+  an item if an older core sends one. `emoji` arrives in display form (`:name:` for a group's
+  custom emoji) and is shown as is. `threadIdentifier` = the conversation; `userInfo` untouched.
+  A muted or read item, no emoji, "Nothing" or any failure gives the localised generic text.
 - **Android.** `RichPush.plan` returns `Plan.Reaction` for the same item;
   `RichPushNotifier.reaction` posts it on its own channel, `reactions` ("Reactions",
   `pollis_push_channel_reactions`, importance default), so it can be silenced apart from messages
   in the system settings. Category social, the reactor's letter avatar, `BigTextStyle`. Same
   `base()` as every post: tag = `h`, id 0, the one `PushTapActivity` tap intent, so #1508 clears it
-  and a tap routes by `h`. It never folds into, or folds, the conversation's `MessagingStyle` stack
+  and a tap routes by `h`. One #1508 path leaves it alone: a read learned from another device's
+  cursor (path 4, `refreshReadCursors` → `dismissConversationNotifications(id, { fromCursorSync:
+  true })`) carries no time, so it would also clear a reaction that arrived after that read;
+  `dismissesOnRead` (`lib/push/dismiss.ts`) skips `reaction` handles there and leaves them to the
+  DS's silent `{d}`, which clears one only for a read made after it was minted. Reading the
+  conversation on this device clears it as before (both platforms). It never folds into, or folds, the conversation's `MessagingStyle` stack
   (its extras carry no `pollis.conversation`). A muted/read item posts nothing (`Plan.Silent`), and
   the conversation on screen in the foreground posts nothing (`suppressForOpenConversation`).
 - **Tap.** `resolve_push_handle` → `lib/push/routing.ts` `readRouting` keeps `messageId` (and

@@ -98,3 +98,24 @@ export function trayHandles(presented: Presented[]): string[] {
   }
   return [...out];
 }
+
+/** The resolved kind of a reaction push's handle (#2531). */
+const REACTION_KIND = "reaction";
+
+/**
+ * Whether a tray notification resolved to `routing` is cleared when `conversationId` is read.
+ * `fromCursorSync`: the read was learned from another device's cursor (#1508 path 4), which
+ * carries no time, so a reaction that arrived after that read would go too. There a reaction is
+ * left to the DS's silent `{d}` push, which clears it only for a read made after it (#2531);
+ * reading the conversation on this device still clears it.
+ */
+export function dismissesOnRead(
+  routing: { conversationId: string; kind: string } | null,
+  conversationId: string,
+  fromCursorSync: boolean,
+): boolean {
+  if (!routing || routing.conversationId !== conversationId) {
+    return false;
+  }
+  return !(fromCursorSync && routing.kind === REACTION_KIND);
+}

@@ -17,6 +17,7 @@ import {
   tapTarget,
 } from "../lib/push/tapNavigation.ts";
 import { readRouting } from "../lib/push/routing.ts";
+import { dismissesOnRead } from "../lib/push/dismiss.ts";
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
@@ -138,6 +139,26 @@ test("the resolved handle is read field by field", () => {
   });
   assert.equal(readRouting(null), null);
   assert.equal(readRouting({ kind: "dm" }), null);
+});
+
+test("a read learned from another device's cursor keeps reaction notifications; a read here clears them", () => {
+  const reaction = { conversationId: "c1", kind: "reaction" };
+  const message = { conversationId: "c1", kind: "dm" };
+  // Opening the conversation on this device: everything for it goes.
+  assert.equal(dismissesOnRead(reaction, "c1", false), true);
+  assert.equal(dismissesOnRead(message, "c1", false), true);
+  // A moved cursor carries no time: a reaction that came after that read must stay (the DS's
+  // silent push clears it only for a read made after it). Messages still go.
+  assert.equal(dismissesOnRead(reaction, "c1", true), false);
+  assert.equal(dismissesOnRead(message, "c1", true), true);
+  // Another conversation, or a handle that did not resolve, is never touched.
+  assert.equal(dismissesOnRead(reaction, "c2", false), false);
+  assert.equal(dismissesOnRead(null, "c1", false), false);
+  // The cursor-sync path passes the flag; this device's own read does not.
+  const unread = read("../hooks/queries/useUnread.ts");
+  assert.match(unread, /dismissConversationNotifications\(id, \{ fromCursorSync: true \}\)/);
+  assert.match(unread, /markConversationRead[\s\S]*?void dismissConversationNotifications\(conversationId\);/);
+  assert.match(read("../lib/push/index.ts"), /dismissesOnRead\(routing, conversationId, opts\.fromCursorSync === true\)/);
 });
 
 test("the push hook queues the jump before navigating, for warm and cold taps alike", () => {

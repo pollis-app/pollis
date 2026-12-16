@@ -10,7 +10,7 @@ import i18n from "../../i18n";
 import { readPayloadRouting, readRouting, type Routing } from "./routing";
 import { takeLaunchTap } from "./launchTap";
 import { createPushRegistrar, createTokenEchoFilter, type EnsureOptions } from "./registration";
-import { handleOfPresented, trayHandles, type Presented } from "./dismiss";
+import { dismissesOnRead, handleOfPresented, trayHandles, type Presented } from "./dismiss";
 import { dismissHandles } from "./dismissTask";
 import { pushCapsFor } from "./caps";
 import { createInstallSecret } from "./installSecret";
@@ -255,7 +255,15 @@ async function presentedTray(): Promise<Presented[]> {
 }
 
 /** Clear this device's notifications for `conversationId` now; unresolved handles are left to the other paths. */
-export async function dismissConversationNotifications(conversationId: string): Promise<void> {
+/**
+ * Clear this device's tray notifications for a conversation that was read. `fromCursorSync`
+ * (#1508 path 4, a read learned from another device) keeps reaction notifications: see
+ * `dismissesOnRead`.
+ */
+export async function dismissConversationNotifications(
+  conversationId: string,
+  opts: { fromCursorSync?: boolean } = {},
+): Promise<void> {
   try {
     const tray = await presentedTray();
     const withHandle = tray.filter((n) => handleOfPresented(n) !== null);
@@ -265,7 +273,9 @@ export async function dismissConversationNotifications(conversationId: string): 
     const matches = await Promise.all(
       withHandle.map(async (n) => {
         const routing = await resolveNotificationRouting({ h: handleOfPresented(n) });
-        return routing?.conversationId === conversationId ? handleOfPresented(n) : null;
+        return dismissesOnRead(routing, conversationId, opts.fromCursorSync === true)
+          ? handleOfPresented(n)
+          : null;
       }),
     );
     await dismissHandles(matches.filter((h): h is string => h !== null));
