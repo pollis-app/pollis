@@ -644,14 +644,14 @@ puts `data`. What it shows:
 | ok, mode `name` | the same title, body "Sent a message" |
 | ok, a `reaction` item (#2531) | a plain banner: title = reactor (channel: "reactor in #channel"), body "Reacted ❤️ to “good job”", or "Reacted ❤️ to your message" when the text is not held, is an attachment, or the mode is `name` |
 | ok, mode `none` or nothing new | localised "New message / You have a new message" |
-| ok, `dismissed` (the message was read on another device before the push arrived), or every item muted or read | the same localised "New message", **passive**: no sound, no banner, relevance 0, so it sits in Notification Center until #1508's reconcile clears it (Android posts nothing) |
+| ok, `dismissed` (the message was read before the push arrived), `covered` (an earlier push's fetch already showed it: a burst), or every item muted or read | the same localised "New message", **passive**: no sound, no banner, relevance 0, so it sits in Notification Center until #1508's reconcile clears it (Android posts nothing) |
 | `ok:false` (not logged in, lock busy, timeout, …), no App Group, `serviceExtensionTimeWillExpire` | the same localised "New message" (never the DS's English text as it arrived) |
 
 A muted, read or dismissed push still gets the generic text, not silence, only
 passive: dropping a push needs Apple's
 `com.apple.developer.usernotifications.filtering` entitlement, which we do not
-have. Only the explicit `dismissed` answer (the DS dismissed the handle) or an
-all-muted answer is quiet; a merely empty one (the message not delivered yet)
+have. Only the explicit `dismissed` / `covered` answers or an all-muted answer
+is quiet; a merely empty one (the message not delivered yet)
 and every failure keep the ordinary banner, so a message is never lost quietly. The DS already skips muted channels, so this only happens when a
 fetch catches up on a muted conversation alongside the one that pushed. The
 intent carries no message text, so the system's interaction store never holds
