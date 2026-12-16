@@ -41,7 +41,7 @@ final class NotificationService: UNNotificationServiceExtension {
       let ms = Int(Date().timeIntervalSince(started) * 1000)
       let peakKB = PollisShared.peakFootprintKB()
       if let result, result.ok {
-        log.info("fetch ok mode=\(result.mode ?? "?", privacy: .public) items=\(result.items?.count ?? 0, privacy: .public) ms=\(ms, privacy: .public) peakKB=\(peakKB, privacy: .public)")
+        log.info("fetch ok mode=\(result.mode ?? "?", privacy: .public) items=\(result.items?.count ?? 0, privacy: .public) dismissed=\(result.dismissed == true, privacy: .public) ms=\(ms, privacy: .public) peakKB=\(peakKB, privacy: .public)")
       } else {
         log.info("fetch failed reason=\(result?.reason ?? "unparsable", privacy: .public) ms=\(ms, privacy: .public) peakKB=\(peakKB, privacy: .public)")
       }
@@ -100,6 +100,7 @@ final class NotificationService: UNNotificationServiceExtension {
       // that is merely empty (not delivered yet) keeps the ordinary generic banner.
       let items = result.items ?? []
       let settled = result.dismissed == true || (!items.isEmpty && items.allSatisfy { $0.muted })
+      log.info("generic text, quiet=\(settled, privacy: .public)")
       completion(settled ? quiet(generic(from: original)) : generic(from: original))
       return
     }

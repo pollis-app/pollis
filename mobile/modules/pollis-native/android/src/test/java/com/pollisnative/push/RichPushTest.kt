@@ -226,6 +226,7 @@ class RichPushTest {
     assertEquals("mode=none items=0", RichPush.outcomeDetail(reply("none")))
     assertEquals("mode=full items=1", RichPush.outcomeDetail(reply("full", item(body = "secret"))))
     assertEquals("no reply", RichPush.outcomeDetail(null))
+    assertEquals("mode=full items=0 dismissed", RichPush.outcomeDetail(dismissedReply("full")))
   }
 
   @Test

@@ -78,7 +78,8 @@ object RichPush {
       return "reason=" + root.optString("reason", "unknown")
     }
     val items = root.optJSONArray("items")?.length() ?: 0
-    return "mode=" + root.optString("mode", "full") + " items=" + items
+    val dismissed = if (root.optBoolean("dismissed", false)) " dismissed" else ""
+    return "mode=" + root.optString("mode", "full") + " items=" + items + dismissed
   }
 
   enum class BodyKey { ATTACHMENT, IMAGE, VIDEO, VOICE, SENSITIVE }
