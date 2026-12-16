@@ -8,8 +8,10 @@
 # `owner` is the account's first device, `sender` another account writing to it. The phone
 # enrolls into the owner's account, opens the DM once (notification permission) and goes to the
 # background. Then:
-#   1. unread: the sender writes -> a normal notification (Android: posted, rich; iOS: the
-#      extension's fetch shows it, not quiet); the owner device reads it -> it clears;
+#   1. unread: the sender writes twice -> one normal notification with both (Android: posted,
+#      rich; iOS: the extension's fetch shows them); the second push finds both already shown
+#      (`covered`) -> nothing more posted (Android), quiet (iOS), never a second "New message";
+#      the owner device reads them -> it clears;
 #   2. (Android) read elsewhere, late: the phone's push connection is cut (Play services is
 #      firewalled both ways), the sender writes, the owner device reads it,
 #      then the connection comes back and the held push arrives -> nothing is posted;
@@ -50,7 +52,7 @@ while IFS= read -r line; do
 done < "$ENV_FILE"
 BASE="$(sed -n 's/^MAESTRO_EMAIL=//p' "$ENV_FILE" | head -1)"
 BASE="${BASE:-pollis-e2e+primary@example.com}"
-STAMP="$(date +%Y%m%d%H%M%S)"
+STAMP="$(date +%Y%m%d%H%M%S)-$$"
 OWNER_EMAIL="${BASE%@*}-late-$STAMP@${BASE#*@}"
 SENDER_EMAIL="${BASE%@*}-latepeer-$STAMP@${BASE#*@}"
 
@@ -224,18 +226,24 @@ run_flow "$UNREAD_FLOWS/2-open-dm.yaml" -e MAESTRO_PEER_HANDLE="$HANDLE"
 to_background
 sleep 5
 
-echo "==> 1 unread: the sender writes, a normal notification shows"
+echo "==> 1 unread: the sender writes twice, one normal notification shows both"
 [ "$ANDROID" = 1 ] && adb -s "$DEVICE" logcat -c
 SINCE="$(now_ios)"
 signal go-1
 sender_says PEER_SENT_1 120
+# The second push of the burst finds both already shown by the first fetch: `covered`, so
+# nothing more is posted (Android) or it lands quiet (iOS), never a second "New message".
 if [ "$ANDROID" = 1 ]; then
   await_outcome rich 120
-  [ "$(tray_count)" -ge 1 ] || { echo "the unread message was not posted" >&2; exit 1; }
+  if outcomes | grep -v "posting rich" | grep -vq "covered"; then
+    echo "the burst's second push was not answered covered and silent" >&2
+    exit 1
+  fi
+  [ "$(tray_count)" -ge 1 ] || { echo "the unread messages were not posted" >&2; exit 1; }
 else
   await_nse "$SINCE" "fetch ok mode=full items=[1-9]" 120
-  if nse_lines "$SINCE" | grep -q "quiet=true"; then
-    echo "an unread message landed quiet" >&2
+  if nse_lines "$SINCE" | grep -q "generic text, quiet=false"; then
+    echo "the burst's second push showed the ordinary generic banner" >&2
     exit 1
   fi
 fi
