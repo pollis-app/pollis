@@ -20,7 +20,8 @@ export type Category =
   | 'enrollment'
   | 'incoming_call'
   | 'all_mention'
-  | 'user_mention';
+  | 'user_mention'
+  | 'reaction';
 
 type CategoryConfig = {
   sound?: SfxName;
@@ -63,10 +64,18 @@ const CATEGORIES: Record<Category, CategoryConfig> = {
   // to a room, not to you) — that alert is the difference. NOT
   // mutable: a direct mention reaches you in a muted channel (#1431).
   user_mention:      { sound: 'ping',  osNotif: true,               alert: true, cooldownMs: 2500, cooldownGroup: 'channel' },
+  // #2531: someone reacted to your message. Personal, so it names the reactor in the status-bar
+  // alert (which opens the message); cooldown per MESSAGE (`cooldownKey`), so toggling emoji
+  // sounds once; a muted channel stays silent.
+  reaction:          { sound: 'ping',  osNotif: true,               alert: true, cooldownMs: 10000, mutable: true },
 };
 
 export type NotifyPayload = {
   roomId?: string;
+  /** Cooldown bucket instead of `roomId` (a reaction's message id, #2531). */
+  cooldownKey?: string;
+  /** The message the status-bar alert opens at (#2531). */
+  messageId?: string;
   title?: string;
   body?: string;
   senderUsername?: string;
@@ -133,7 +142,7 @@ export function notify(category: Category, payload: NotifyPayload = {}): void {
     return;
   }
 
-  const cooldownKey = `${config.cooldownGroup ?? category}:${payload.roomId ?? '_global'}`;
+  const cooldownKey = `${config.cooldownGroup ?? category}:${payload.cooldownKey ?? payload.roomId ?? '_global'}`;
   const now = Date.now();
   const cooled = config.cooldownMs !== undefined
     && now - (cooldowns.get(cooldownKey) ?? 0) < config.cooldownMs;
@@ -164,8 +173,9 @@ export function notify(category: Category, payload: NotifyPayload = {}): void {
     appStore.setStatusBarAlert({
       senderUsername: payload.senderUsername,
       roomId: payload.roomId,
+      messageId: payload.messageId,
       // A read elsewhere clears a message alert (#1628); a request or invite waits for action.
-      readable: category === 'direct_message' || category === 'user_mention',
+      readable: category === 'direct_message' || category === 'user_mention' || category === 'reaction',
     });
   }
 

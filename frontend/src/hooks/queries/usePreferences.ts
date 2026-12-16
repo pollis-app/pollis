@@ -25,6 +25,11 @@ import {
 } from "../../types/voice-state";
 import { voiceSession } from "../../voice";
 import {
+  normalizeReactionNotifications,
+  REACTION_NOTIFICATIONS_PREF,
+  type ReactionNotifications,
+} from "../../utils/reactionNotifications";
+import {
   INCOMING_CALL_TAKEOVER_DEFAULT,
   INCOMING_CALL_TAKEOVER_PREF,
 } from "../../utils/incomingCallTakeover";
@@ -82,6 +87,8 @@ export interface PreferencesData {
   incoming_call_takeover?: boolean;
   /** DM receipts (#857), default true. Reciprocal: off emits and records none. Enforced in Rust; synced. */
   send_read_receipts?: boolean;
+  /** #2531: which reactions to my messages notify me (`off` / `dms` / `all`); absent = `dms`. Synced; the DS reads it too. */
+  reaction_notifications?: ReactionNotifications;
   /** Pre-AGC mic boost in dB. 0..=20; 0 = off. */
   mic_boost_db?: number;
   auto_gain_control?: boolean;
@@ -339,6 +346,9 @@ export function usePreferences() {
           INCOMING_CALL_TAKEOVER_DEFAULT,
         ),
         send_read_receipts: getPreference<boolean>(json, "send_read_receipts", true),
+        reaction_notifications: normalizeReactionNotifications(
+          getPreference<string | undefined>(json, REACTION_NOTIFICATIONS_PREF, undefined),
+        ),
         mic_boost_db: getPreference<number>(json, "mic_boost_db", APM_DEFAULTS.mic_boost_db),
         auto_gain_control: getPreference<boolean>(json, "auto_gain_control", APM_DEFAULTS.auto_gain_control),
         agc_target_dbfs: getPreference<number>(json, "agc_target_dbfs", APM_DEFAULTS.agc_target_dbfs),

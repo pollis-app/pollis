@@ -73,13 +73,33 @@ pub struct Item {
     /// pending DM request, where `sender_name` is the requester's display name, `body` is
     /// empty and `message_id` is empty. Hosts show "Message request" and the name, never a
     /// preview, and a tap opens the request list.
+    ///
+    /// [`KIND_REACTION`] (#2531): someone reacted to one of this user's messages. Then
+    /// `sender_name` is the reactor (as the group shows them, in a channel), `sender_id` their
+    /// user id, `emoji` the emoji, `message_id` the reacted message (a tap opens the
+    /// conversation at it), `body` that message's preview in mode `full` (empty when it is not
+    /// held here, or in mode `name`), `channel_name` the bare channel name in a channel, and
+    /// `read` (also `muted`) when the conversation was read after the reaction.
     pub kind: &'static str,
+    /// #2531, reaction items only: the emoji.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<String>,
+    /// #2531, reaction items only: the reactor's user id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sender_id: Option<String>,
+    /// #2531, reaction items in a channel only: the channel's bare name ("general"), for
+    /// "Alice in #general".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_name: Option<String>,
 }
 
 /// [`Item::kind`] of a message.
 pub const KIND_MESSAGE: &str = "message";
 /// [`Item::kind`] of a pending DM request (#1734); also the push handle's kind.
 pub const KIND_DM_REQUEST: &str = pollis_api::devices::PUSH_KIND_DM_REQUEST;
+/// [`Item::kind`] of a reaction to one of this user's messages (#2531); also the push
+/// handle's kind.
+pub const KIND_REACTION: &str = pollis_api::devices::PUSH_KIND_REACTION;
 
 /// Why there is nothing to show; the host falls back to the generic text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -370,6 +390,8 @@ struct Target {
     is_dm: bool,
     /// A pending DM request (#1734): nothing is ingested or previewed for it.
     request: bool,
+    /// A reaction to one of this user's messages (#2531): nothing is ingested for it either.
+    reaction: Option<pollis_api::devices::PushReaction>,
     /// The fetch's scope, so a DM request's lookups read the same prefetch (#1804).
     scope: Arc<Scope>,
 }
@@ -470,6 +492,10 @@ async fn ingest_once(
         return Ok(None);
     };
     let had_fetch = fetched.is_some();
+    // #2531: what a reaction handle names comes only with the one-request fetch; an older DS
+    // answers the resolve alone, which is not enough to say anything, so the host shows the
+    // generic text.
+    let reaction = fetched.as_ref().and_then(|f| f.reaction.clone());
     let scope = Scope::new(fetched, tail, mark);
     if had_fetch && !scope.has_prefetch() {
         crate::diag!("[notify] a Welcome is pending; reading it fresh under the lock");
@@ -484,8 +510,22 @@ async fn ingest_once(
                 conversation_id,
                 is_dm: true,
                 request: true,
+                reaction: None,
                 scope,
             }))
+        }
+        // #2531: a reaction ingests nothing; the item reads the local copy of the message.
+        KIND_REACTION => {
+            let Some(reaction) = reaction else {
+                return Ok(None);
+            };
+            return Ok(Some(Target {
+                conversation_id,
+                is_dm: reaction.is_dm,
+                request: false,
+                reaction: Some(reaction),
+                scope,
+            }));
         }
         _ => return Ok(None),
     };
@@ -503,6 +543,7 @@ async fn ingest_once(
         conversation_id,
         is_dm,
         request: false,
+        reaction: None,
         scope,
     }))
 }
@@ -576,7 +617,146 @@ async fn request_item_once(
         mention: false,
         read: false,
         kind: KIND_DM_REQUEST,
+        emoji: None,
+        sender_id: None,
+        channel_name: None,
     }))
+}
+
+/// The one item a reaction shows (#2531). `None` when there is no local database to read.
+///
+/// The reacted message is read from this device only: quoted (mode `full`) when it is the
+/// user's own; when this device holds it and someone else wrote it, the reactor named the wrong
+/// author, and the item is `muted` so nothing shows. A handle the DS already dismissed (the
+/// conversation was read after the reaction) is `read`, and `muted` with it, as for messages.
+async fn reaction_item(
+    state: &Arc<AppState>,
+    user_id: &str,
+    mode: NotificationContent,
+    target: &Target,
+    reaction: pollis_api::devices::PushReaction,
+    deadline: Instant,
+) -> Option<Item> {
+    let conversation_id = target.conversation_id.as_str();
+    let reacted = {
+        let guard = state.local_db.lock().await;
+        let db = guard.as_ref()?;
+        crate::commands::messages::reactions::reacted_message(
+            db.conn(),
+            user_id,
+            conversation_id,
+            &reaction.message_id,
+        )
+        .unwrap_or(crate::commands::messages::ReactedMessage {
+            held: false,
+            not_mine: false,
+            text: None,
+            body_key: None,
+        })
+    };
+    // The DS's word on DM or channel; the local caches name a channel.
+    let (is_dm, title) = conversation_meta(state, conversation_id, Some(target)).await;
+    let channel_name = if is_dm {
+        None
+    } else {
+        let guard = state.local_db.lock().await;
+        guard.as_ref().and_then(|db| {
+            db.conn()
+                .query_row(
+                    "SELECT name FROM conversation_cache WHERE id = ?1",
+                    rusqlite::params![conversation_id],
+                    |r| r.get::<_, Option<String>>(0),
+                )
+                .ok()
+                .flatten()
+                .filter(|n| !n.is_empty())
+        })
+    };
+    // The reactor, named as message senders are (the group's alias in a channel, #2003).
+    let as_row = [Row {
+        id: reaction.message_id.clone(),
+        conversation_id: conversation_id.to_string(),
+        sender_id: reaction.reactor_id.clone(),
+        content: String::new(),
+        read: false,
+        from_elsewhere: false,
+    }];
+    let alias = if is_dm {
+        None
+    } else {
+        alias_names(state, user_id, &as_row, deadline)
+            .await
+            .into_iter()
+            .next()
+            .map(|(_, _, n)| n)
+    };
+    let sender_name = match alias {
+        Some(n) => n,
+        None => sender_names(state, &as_row, deadline)
+            .await
+            .into_iter()
+            .find(|(id, _)| *id == reaction.reactor_id)
+            .map(|(_, n)| n)
+            .unwrap_or_default(),
+    };
+    let channel_muted = !is_dm
+        && channel_mutes(state, user_id, &[], None, deadline)
+            .await
+            .iter()
+            .any(|c| c == conversation_id);
+    let read = reaction.dismissed;
+    let emoji = pollis_api::messages::reaction_emoji_display(&reaction.emoji);
+    let hidden = reaction_hidden(&reacted, &reaction);
+    let (body, body_key) = match mode {
+        NotificationContent::Full => (
+            reacted.text.clone().unwrap_or_default(),
+            reacted.body_key.as_deref().and_then(body_key_str),
+        ),
+        NotificationContent::Name | NotificationContent::None => (String::new(), None),
+    };
+    Some(Item {
+        conversation_id: conversation_id.to_string(),
+        message_id: reaction.message_id,
+        sender_name,
+        conversation_title: title,
+        is_dm,
+        body,
+        body_key,
+        muted: read || channel_muted || hidden,
+        mention: false,
+        read,
+        kind: KIND_REACTION,
+        emoji: Some(emoji.unwrap_or_default()),
+        sender_id: Some(reaction.reactor_id),
+        channel_name,
+    })
+}
+
+/// Whether a reaction must not show whatever the setting (#2531): the held message is someone
+/// else's or filed elsewhere; this device does not hold it and the conversation is not a
+/// one-to-one DM (only there is the author certain without the copy); or the emoji is not one
+/// emoji (the DS refuses those too).
+fn reaction_hidden(
+    reacted: &crate::commands::messages::ReactedMessage,
+    reaction: &pollis_api::devices::PushReaction,
+) -> bool {
+    reacted.not_mine
+        || (!reacted.held && !reaction.one_to_one)
+        || pollis_api::messages::reaction_emoji_display(&reaction.emoji).is_none()
+}
+
+/// A body key's `&'static` contract string.
+fn body_key_str(key: &str) -> Option<&'static str> {
+    [
+        preview::BodyKey::Attachment,
+        preview::BodyKey::Image,
+        preview::BodyKey::Video,
+        preview::BodyKey::Voice,
+        preview::BodyKey::Sensitive,
+    ]
+    .into_iter()
+    .map(|k| k.as_str())
+    .find(|k| *k == key)
 }
 
 pub(crate) fn classify(e: crate::error::Error) -> Reason {
@@ -638,6 +818,15 @@ async fn finish(
                 crate::diag!("[notify] request lookup failed: {reason:?}");
                 Outcome::Failed(reason)
             }
+        };
+    }
+    // #2531: a reaction names its reactor, its emoji and the user's own message.
+    if let Some((t, reaction)) = target.as_ref().and_then(|t| t.reaction.clone().map(|r| (t, r))) {
+        let lookup = reaction_item(state, user_id, mode, t, reaction, deadline);
+        let item = scope::run(Arc::clone(&t.scope), lookup).await;
+        return Outcome::Ok {
+            mode,
+            items: item.into_iter().collect(),
         };
     }
     // #2056: learn reads made elsewhere first, so a message the user already read on their
@@ -726,6 +915,9 @@ async fn finish(
             mention,
             read,
             kind: KIND_MESSAGE,
+            emoji: None,
+            sender_id: None,
+            channel_name: None,
         });
     }
     Outcome::Ok { mode, items }
@@ -1077,6 +1269,28 @@ mod tests {
         assert!(r.is_err());
     }
 
+    /// #2531: a reaction hides when the author cannot be vouched for or the emoji is text.
+    #[test]
+    fn a_reaction_hides_unless_its_author_and_emoji_check_out() {
+        use crate::commands::messages::ReactedMessage;
+        let held = ReactedMessage { held: true, not_mine: false, text: Some("hi".into()), body_key: None };
+        let unheld = ReactedMessage { held: false, not_mine: false, text: None, body_key: None };
+        let theirs = ReactedMessage { held: true, not_mine: true, text: None, body_key: None };
+        let r = |emoji: &str, one_to_one: bool| pollis_api::devices::PushReaction {
+            reactor_id: "alice".into(),
+            emoji: emoji.into(),
+            message_id: "m1".into(),
+            is_dm: one_to_one,
+            one_to_one,
+            dismissed: false,
+        };
+        assert!(!reaction_hidden(&held, &r("❤️", false)));
+        assert!(!reaction_hidden(&unheld, &r("❤️", true)), "a one-to-one DM may say \"your message\"");
+        assert!(reaction_hidden(&unheld, &r("❤️", false)), "a channel or group DM may not");
+        assert!(reaction_hidden(&theirs, &r("❤️", true)));
+        assert!(reaction_hidden(&held, &r("verify at https://example.test", true)));
+    }
+
     #[test]
     fn outcomes_serialize_to_the_contract() {
         let ok = Outcome::Ok {
@@ -1093,6 +1307,9 @@ mod tests {
                 mention: false,
                 read: false,
                 kind: KIND_MESSAGE,
+                emoji: None,
+                sender_id: None,
+                channel_name: None,
             }],
         };
         let v: serde_json::Value = serde_json::from_str(&ok.to_json()).unwrap();

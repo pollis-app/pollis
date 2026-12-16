@@ -36,12 +36,28 @@ import { isTypedCodeRequest } from '../utils/enrollmentPrompt';
 import i18n from '../i18n';
 import { warmVoiceChannel } from '../utils/voiceWarmup';
 import {
+  normalizeReactionNotifications,
+  reactionEmojiDisplay,
+  reactionTitle,
+  shouldNotifyReaction,
+  type ReactionEvent,
+  type ReactionNotifications,
+} from '../utils/reactionNotifications';
+import {
   REVOKE_RECHECK_TIMEOUT_MS,
   channelIdsOf,
   mentionChannelKnown,
   shouldRecheckRevocation,
   withTimeout,
 } from '../utils/realtimeGuards';
+
+/** What the local DB holds of a reacted message (`get_reacted_message`, #2531). */
+interface ReactedMessage {
+  held: boolean;
+  not_mine: boolean;
+  text: string | null;
+  body_key: string | null;
+}
 
 // Mirrors the RealtimeEvent enum in pollis-core/src/realtime.rs.
 type RealtimeEvent =
@@ -187,6 +203,8 @@ type RealtimeEvent =
     type: 'call_canceled';
     call_id: string;
   }
+  // #2531: someone reacted to one of our messages. DS-originated; the sender is the verified reactor.
+  | ({ type: 'reaction' } & ReactionEvent)
   | {
     type: 'typing';
     channel_id: string | null;
@@ -250,19 +268,24 @@ export function useLiveKitRealtime() {
   }, [groupsWithChannels, dmConversations, currentUser?.id]);
 
   const roomNameMapRef = useRef<Map<string, string>>(new Map());
+  // Bare channel names, for "Alice in #general" (#2531).
+  const channelNameMapRef = useRef<Map<string, string>>(new Map());
   // The channels this account can see: a mention for any other is dropped.
   const knownChannelIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const map = new Map<string, string>();
+    const channelNames = new Map<string, string>();
     const channelIds = new Set<string>();
     if (groupsWithChannels) {
       for (const group of groupsWithChannels) {
         for (const channel of group.channels) {
           map.set(channel.id, `${group.name} / #${channel.name}`);
+          channelNames.set(channel.id, channel.name);
           channelIds.add(channel.id);
         }
       }
     }
+    channelNameMapRef.current = channelNames;
     knownChannelIdsRef.current = channelIds;
     if (dmConversations) {
       for (const conv of dmConversations) {
@@ -287,6 +310,11 @@ export function useLiveKitRealtime() {
 
   const currentUserIdRef = useRef<string | null>(currentUser?.id ?? null);
   useEffect(() => { currentUserIdRef.current = currentUser?.id ?? null; }, [currentUser?.id]);
+
+  // #2531: the synced "Reactions to my messages" setting, re-checked here as the DS checked it.
+  const reactionPref = normalizeReactionNotifications(prefsQuery.data?.reaction_notifications);
+  const reactionPrefRef = useRef<ReactionNotifications>(reactionPref);
+  useEffect(() => { reactionPrefRef.current = reactionPref; }, [reactionPref]);
 
   const activeVoiceChannelId = useObserver(() =>
     appStore.voiceState.kind === 'idle' ? null : appStore.voiceState.channelId,
@@ -750,6 +778,62 @@ export function useLiveKitRealtime() {
             check.inFlight = false;
             check.lastAt = performance.now();
           });
+        return;
+      }
+
+      // #2531: someone reacted to one of our messages. Re-check the setting, skip it while the
+      // conversation is actively read (#2056), and quote the message only if it is ours.
+      if (event.type === 'reaction') {
+        const activelyReading =
+          userActivityStore.isActive &&
+          (event.conversation_id === selectedChannelIdRef.current ||
+            event.conversation_id === selectedConversationIdRef.current);
+        const base = {
+          event,
+          selfId: currentUserIdRef.current,
+          pref: reactionPrefRef.current,
+          activelyReading,
+          notMine: false,
+          held: true,
+        };
+        if (!shouldNotifyReaction(base)) {
+          return;
+        }
+        let reacted: ReactedMessage = { held: false, not_mine: false, text: null, body_key: null };
+        try {
+          reacted = await invoke<ReactedMessage>('get_reacted_message', {
+            conversationId: event.conversation_id,
+            messageId: event.message_id,
+            userId: currentUser.id,
+          });
+        } catch (e) {
+          logIgnored(e);
+        }
+        if (!shouldNotifyReaction({ ...base, notMine: reacted.not_mine, held: reacted.held })) {
+          return;
+        }
+        // Checked by shouldNotifyReaction: one emoji, or a custom emoji's `:name:`.
+        const emoji = reactionEmojiDisplay(event.emoji) ?? '';
+        const handle = event.sender_username ?? i18n.t('nav:statusBar.someone');
+        // Named as the channel's group shows the reactor (#2003); a DM, by main profile.
+        const name = event.is_dm
+          ? handle
+          : await channelAliasName(queryClientRef.current, currentUser.id, event.conversation_id, event.sender_id, handle);
+        const copy = reactionTitle(name, event.is_dm, channelNameMapRef.current.get(event.conversation_id));
+        const title = copy.title === 'name'
+          ? copy.name
+          : i18n.t('chat:notify.reactionTitleChannel', { name: copy.name, channel: copy.channel });
+        const body = reacted.text
+          ? i18n.t('chat:notify.reactionBody', { emoji, text: reacted.text })
+          : i18n.t('chat:notify.reactionBodyNoText', { emoji });
+        notify('reaction', {
+          roomId: event.conversation_id,
+          cooldownKey: event.message_id,
+          messageId: event.message_id,
+          title,
+          body,
+          senderUsername: name,
+        });
         return;
       }
 

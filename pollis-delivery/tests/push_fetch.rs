@@ -218,3 +218,64 @@ async fn a_body_naming_another_user_is_forbidden() {
     .await;
     assert_eq!(status, axum::http::StatusCode::FORBIDDEN);
 }
+
+/// #2531: a reaction handle answers who reacted with what to which message, and nothing else
+/// (no envelopes, no Welcomes, no keys); the resolve answers the message and that it is a DM.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reaction_names_the_reaction_and_fetches_nothing_else() {
+    let db = fresh_db().await;
+    let alice = seed_account(&db, "alice", Some(b"alice-key")).await;
+    let bob = seed_account(&db, "bob", Some(b"bob-key")).await;
+    seed_dm(&db, &["alice", "bob"]).await;
+    db.conn()
+        .await
+        .unwrap()
+        .execute(
+            "INSERT INTO push_handle (handle, user_id, conversation_id, kind, message_id, actor_id, emoji) \
+             VALUES ('h-react', 'alice', ?1, 'reaction', 'env-1', 'bob', '❤️')",
+            libsql::params![DM],
+        )
+        .await
+        .unwrap();
+    let state = AppState::new(Arc::clone(&db), true);
+
+    let got = post(&state, &alice, "/v1/push/fetch", serde_json::json!({ "handle": "h-react" })).await;
+    assert_eq!(got["conversation_id"], DM);
+    assert_eq!(got["kind"], pollis_api::devices::PUSH_KIND_REACTION);
+    assert_eq!(
+        got["reaction"],
+        serde_json::json!({ "reactor_id": "bob", "emoji": "❤️", "message_id": "env-1", "is_dm": true, "one_to_one": true, "dismissed": false })
+    );
+    assert!(got["welcomes"].is_null());
+    assert!(got["catch_up"].is_null());
+    assert_eq!(got["account_keys"], serde_json::json!([]));
+
+    let resolved = post(&state, &alice, "/v1/push/resolve", serde_json::json!({ "handle": "h-react" })).await;
+    assert_eq!(resolved["kind"], "reaction");
+    assert_eq!(resolved["message_id"], "env-1");
+    assert_eq!(resolved["is_dm"], true);
+
+    // Someone else's reaction handle reads as unknown.
+    let theirs = post(&state, &bob, "/v1/push/fetch", serde_json::json!({ "handle": "h-react" })).await;
+    assert!(theirs["kind"].is_null());
+    assert!(theirs["reaction"].is_null());
+}
+
+/// #2531: every resolved handle says DM or channel, so a tap can route before lists load.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_resolved_handle_says_whether_it_is_a_dm() {
+    let db = fresh_db().await;
+    let alice = seed_account(&db, "alice", None).await;
+    seed_dm(&db, &["alice", "bob"]).await;
+    let dm = handle_for(&db, "alice", "dm").await;
+    let channel = handle_for(&db, "alice", "channel").await;
+    let state = AppState::new(Arc::clone(&db), true);
+    let dm = post(&state, &alice, "/v1/push/resolve", serde_json::json!({ "handle": dm })).await;
+    assert_eq!(dm["is_dm"], true);
+    assert!(dm.get("message_id").is_none());
+    let channel = post(&state, &alice, "/v1/push/resolve", serde_json::json!({ "handle": channel })).await;
+    assert_eq!(channel["is_dm"], false);
+    let unknown = post(&state, &alice, "/v1/push/resolve", serde_json::json!({ "handle": "nope" })).await;
+    assert!(unknown["kind"].is_null());
+    assert!(unknown.get("is_dm").is_none());
+}

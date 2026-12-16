@@ -110,6 +110,136 @@ pub struct DeleteMessageBody {
     pub delete_token: Option<String>,
 }
 
+/// Longest emoji sequence a reaction notification shows (#2531), in bytes. The longest RGI
+/// sequences (family ZWJ with skin tones, subdivision flags) are about 35.
+pub const NOTIFIABLE_EMOJI_MAX_BYTES: usize = 64;
+
+/// What a reaction notification may show for a reaction's `emoji` (#2531): the emoji itself when
+/// it is ONE emoji (a single pictograph, a ZWJ sequence, a flag, a keycap, with its modifiers),
+/// `:name:` for a custom emoji token (`<:name:<64 hex>>`), or `None`: then the reaction is kept
+/// but nobody is notified, so free text cannot reach a lock screen or an OS banner.
+pub fn reaction_emoji_display(emoji: &str) -> Option<String> {
+    if let Some(name) = custom_emoji_name(emoji) {
+        return Some(format!(":{name}:"));
+    }
+    is_single_emoji(emoji).then(|| emoji.to_string())
+}
+
+/// `<:name:hash>` → `name` (name `[a-z0-9_]{2,32}`, hash 64 lowercase hex), the renderers' token.
+fn custom_emoji_name(s: &str) -> Option<&str> {
+    let inner = s.strip_prefix("<:")?.strip_suffix('>')?;
+    let (name, hash) = inner.split_once(':')?;
+    let name_ok = (2..=32).contains(&name.len())
+        && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    let hash_ok = hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    (name_ok && hash_ok).then_some(name)
+}
+
+/// A pictograph an emoji element can start with (Extended_Pictographic by its blocks). The
+/// Enclosed Alphanumeric Supplement (U+1F100..=1F1FF) is text-like (boxed and circled letters
+/// spell words), so only its emoji are in: 🅰 🅱 🅾 🅿 🆎 and 🆑..🆚; the regional indicators
+/// there count only in pairs, as a flag.
+fn is_pictograph(c: u32) -> bool {
+    matches!(c,
+        0x00A9 | 0x00AE | 0x203C | 0x2049 | 0x2122 | 0x2139 | 0x2194..=0x2199 | 0x21A9..=0x21AA
+        | 0x231A..=0x231B | 0x2328 | 0x23CF | 0x23E9..=0x23F3 | 0x23F8..=0x23FA | 0x24C2
+        | 0x25AA..=0x25AB | 0x25B6 | 0x25C0 | 0x25FB..=0x25FE | 0x2600..=0x27BF
+        | 0x2934..=0x2935 | 0x2B05..=0x2B07 | 0x2B1B..=0x2B1C | 0x2B50 | 0x2B55 | 0x3030 | 0x303D
+        | 0x3297 | 0x3299 | 0x1F000..=0x1F0FF
+        | 0x1F170..=0x1F171 | 0x1F17E..=0x1F17F | 0x1F18E | 0x1F191..=0x1F19A
+        | 0x1F200..=0x1F3FA | 0x1F400..=0x1FAFF)
+}
+
+/// Code points that may follow a ZWJ: every one that does in an RGI ZWJ sequence
+/// (scripts/emoji-test.txt, Emoji 16.0; a test re-derives it from the file). A ZWJ joining
+/// anything else (👍‍👍, boxed letters) is not an emoji.
+fn is_zwj_tail(c: u32) -> bool {
+    matches!(c,
+        0x2194..=0x2195 | 0x2620 | 0x2640 | 0x2642 | 0x2695..=0x2696 | 0x26A7 | 0x2708 | 0x2744
+        | 0x2764 | 0x27A1 | 0x2B1B | 0x1F308 | 0x1F32B | 0x1F33E | 0x1F373 | 0x1F37C | 0x1F384
+        | 0x1F393 | 0x1F3A4 | 0x1F3A8 | 0x1F3EB | 0x1F3ED | 0x1F466..=0x1F469 | 0x1F48B
+        | 0x1F4A5 | 0x1F4A8 | 0x1F4AB | 0x1F4BB..=0x1F4BC | 0x1F525 | 0x1F527 | 0x1F52C
+        | 0x1F5E8 | 0x1F680 | 0x1F692 | 0x1F7E9 | 0x1F7EB | 0x1F91D | 0x1F9AF..=0x1F9B3
+        | 0x1F9BA | 0x1F9BC..=0x1F9BD | 0x1F9D1..=0x1F9D2 | 0x1FA79 | 0x1FAF2)
+}
+
+/// Emoji modifier bases: the code points an RGI emoji puts a skin tone on (scripts/emoji-test.txt;
+/// a test re-derives it from the file).
+fn is_modifier_base(c: u32) -> bool {
+    matches!(c,
+        0x261D | 0x26F9 | 0x270A..=0x270D | 0x1F385 | 0x1F3C2..=0x1F3C4 | 0x1F3C7
+        | 0x1F3CA..=0x1F3CC | 0x1F442..=0x1F443 | 0x1F446..=0x1F450 | 0x1F466..=0x1F469
+        | 0x1F46B..=0x1F46E | 0x1F470..=0x1F478 | 0x1F47C | 0x1F481..=0x1F483
+        | 0x1F485..=0x1F487 | 0x1F48F | 0x1F491 | 0x1F4AA | 0x1F574..=0x1F575 | 0x1F57A
+        | 0x1F590 | 0x1F595..=0x1F596 | 0x1F645..=0x1F647 | 0x1F64B..=0x1F64F | 0x1F6A3
+        | 0x1F6B4..=0x1F6B6 | 0x1F6C0 | 0x1F6CC | 0x1F90C | 0x1F90F | 0x1F918..=0x1F91F
+        | 0x1F926 | 0x1F930..=0x1F939 | 0x1F93D..=0x1F93E | 0x1F977 | 0x1F9B5..=0x1F9B6
+        | 0x1F9B8..=0x1F9B9 | 0x1F9BB | 0x1F9CD..=0x1F9CF | 0x1F9D1..=0x1F9DD
+        | 0x1FAC3..=0x1FAC5 | 0x1FAF0..=0x1FAF8)
+}
+
+const VS16: u32 = 0xFE0F;
+const ZWJ: u32 = 0x200D;
+const KEYCAP: u32 = 0x20E3;
+const BLACK_FLAG: u32 = 0x1F3F4;
+const TAG_END: u32 = 0xE007F;
+
+fn is_skin_tone(c: u32) -> bool {
+    (0x1F3FB..=0x1F3FF).contains(&c)
+}
+
+fn is_regional_indicator(c: u32) -> bool {
+    (0x1F1E6..=0x1F1FF).contains(&c)
+}
+
+/// One emoji, by the grammar of RGI sequences:
+///
+/// * a flag: two regional indicators;
+/// * a keycap: `0-9`, `#` or `*`, an optional VS16, U+20E3;
+/// * a subdivision flag: 🏴, tag characters, U+E007F;
+/// * else ZWJ-joined elements, each a pictograph with at most ONE modifier: a VS16, or a skin
+///   tone right after a modifier base. Every element after a ZWJ must be one RGI sequences join.
+///
+/// So boxed letters, chains of thumbs, tags after anything but 🏴 and stacked modifiers cannot
+/// spell text in a notification.
+fn is_single_emoji(s: &str) -> bool {
+    if s.is_empty() || s.len() > NOTIFIABLE_EMOJI_MAX_BYTES {
+        return false;
+    }
+    let cps: Vec<u32> = s.chars().map(|c| c as u32).collect();
+    // A flag.
+    if cps.len() == 2 && cps.iter().all(|c| is_regional_indicator(*c)) {
+        return true;
+    }
+    // A keycap.
+    if let Some(&first) = cps.first() {
+        if first < 0x80 && (char::from_u32(first).is_some_and(|c| c.is_ascii_digit()) || first == u32::from(b'#') || first == u32::from(b'*')) {
+            return cps[1..] == [KEYCAP] || cps[1..] == [VS16, KEYCAP];
+        }
+    }
+    // A subdivision flag.
+    if cps.first() == Some(&BLACK_FLAG) && cps.len() > 2 && cps.last() == Some(&TAG_END) {
+        return cps[1..cps.len() - 1].iter().all(|c| (0xE0020..=0xE007E).contains(c));
+    }
+    // ZWJ-joined elements.
+    for (i, element) in cps.split(|c| *c == ZWJ).enumerate() {
+        let Some((&base, modifiers)) = element.split_first() else {
+            // An empty element: a leading, trailing or doubled ZWJ.
+            return false;
+        };
+        if !is_pictograph(base) || (i > 0 && !is_zwj_tail(base)) {
+            return false;
+        }
+        match modifiers {
+            [] => {}
+            [VS16] => {}
+            [tone] if is_skin_tone(*tone) && is_modifier_base(base) => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct ReactionBody {
     pub message_id: String,
@@ -120,6 +250,14 @@ pub struct ReactionBody {
     /// The conversation the reacted-to message belongs to, for the membership check (#1161); required once the envelope is GC'd.
     #[serde(default)]
     pub conversation_id: Option<String>,
+    /// #2531: the reacted message's author, whom an ADD may notify. Sealed sender (000065) means
+    /// the DS cannot know who wrote a message; the reactor's core does, from its decrypted copy.
+    /// The DS notifies only a member of the conversation who is not the reactor, has no block
+    /// with them either way, and allows it in `reaction_notifications`; it is never stored
+    /// beyond the push handle. Absent (an older client, your own message) = nobody is notified.
+    /// Ignored on remove.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notify_user_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -341,3 +479,68 @@ pub struct AddReaction(pub ReactionBody);
 #[derive(Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RemoveReaction(pub ReactionBody);
+
+#[cfg(test)]
+mod reaction_emoji_tests {
+    use super::*;
+
+    /// The vectors both validators read (the frontend's `reactionEmojiDisplay` tests too).
+    fn vectors() -> serde_json::Value {
+        serde_json::from_str(include_str!("reaction_emoji_vectors.json")).unwrap()
+    }
+
+    #[test]
+    fn the_shared_vectors_hold() {
+        let v = vectors();
+        for ok in v["accepted"].as_array().unwrap() {
+            let ok = ok.as_str().unwrap();
+            assert_eq!(reaction_emoji_display(ok).as_deref(), Some(ok), "{ok:?} {:x?}", ok.chars().map(|c| c as u32).collect::<Vec<_>>());
+        }
+        for bad in v["rejected"].as_array().unwrap() {
+            let bad = bad.as_str().unwrap();
+            assert_eq!(reaction_emoji_display(bad), None, "{bad:?} {:x?}", bad.chars().map(|c| c as u32).collect::<Vec<_>>());
+        }
+    }
+
+    /// Every RGI emoji (all qualification levels) is one emoji, and the ZWJ-tail and
+    /// modifier-base tables are exactly what the file uses.
+    #[test]
+    fn every_rgi_emoji_is_accepted_and_the_tables_match_the_file() {
+        let file = include_str!("../../scripts/emoji-test.txt");
+        let mut tails = std::collections::BTreeSet::new();
+        let mut bases = std::collections::BTreeSet::new();
+        let mut checked = 0;
+        for line in file.lines() {
+            let Some((cps, rest)) = line.split_once(';') else { continue };
+            if line.starts_with('#') || rest.trim_start().starts_with("component") {
+                continue;
+            }
+            let cps: Vec<u32> = cps.split_whitespace().map(|h| u32::from_str_radix(h, 16).unwrap()).collect();
+            for (i, c) in cps.iter().enumerate() {
+                if *c == ZWJ {
+                    tails.insert(cps[i + 1]);
+                }
+                if is_skin_tone(*c) && i > 0 {
+                    bases.insert(cps[i - 1]);
+                }
+            }
+            let s: String = cps.iter().map(|c| char::from_u32(*c).unwrap()).collect();
+            assert!(reaction_emoji_display(&s).is_some(), "RGI {s:?} {cps:x?} refused");
+            checked += 1;
+        }
+        assert!(checked > 4000, "read only {checked} lines");
+        for c in 0x20..=0x1FFFF_u32 {
+            assert_eq!(is_zwj_tail(c), tails.contains(&c), "ZWJ tail table differs at {c:x}");
+            assert_eq!(is_modifier_base(c), bases.contains(&c), "modifier base table differs at {c:x}");
+        }
+    }
+
+    #[test]
+    fn a_custom_emoji_token_shows_as_its_shortcode() {
+        let hash = "a".repeat(64);
+        assert_eq!(reaction_emoji_display(&format!("<:party_parrot:{hash}>")).as_deref(), Some(":party_parrot:"));
+        assert_eq!(reaction_emoji_display(&format!("<:Bad Name:{hash}>")), None);
+        assert_eq!(reaction_emoji_display("<:party:short>"), None);
+        assert_eq!(reaction_emoji_display(&format!("<:x:{hash}>")), None);
+    }
+}

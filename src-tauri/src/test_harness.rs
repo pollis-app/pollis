@@ -184,6 +184,7 @@ pub fn build_client_app(state: Arc<AppState>) -> Result<(App<MockRuntime>, Webvi
             crate::commands::messages::remove_reaction,
             crate::commands::messages::get_reactions,
             crate::commands::messages::get_reactions_for_messages,
+            crate::commands::messages::get_reacted_message,
             crate::commands::messages::mark_messages_read,
             crate::commands::messages::get_unread_counts,
             crate::commands::messages::mark_conversation_read,

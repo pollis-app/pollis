@@ -82,7 +82,12 @@
     "desktopLabel": "Desktop notifications",
     "soundEffectsLabel": "Sound effects",
     "callTakeoverLabel": "Full-screen incoming calls",
-    "callTakeoverDescription": "When someone calls you in a DM, the call takes over the screen with Accept and Decline, then returns you where you were. Off: the status-bar alert, ringtone and notification still arrive as usual."
+    "callTakeoverDescription": "When someone calls you in a DM, the call takes over the screen with Accept and Decline, then returns you where you were. Off: the status-bar alert, ringtone and notification still arrive as usual.",
+    "reactionsLabel": "Reactions to my messages",
+    "reactionsDescription": "Choose which reactions to your messages notify you, on this computer and on your phone.",
+    "reactionsOff": "Off",
+    "reactionsDms": "Direct messages only",
+    "reactionsAll": "Direct messages and channels"
   },
   "readReceipts": {
     "heading": "Read receipts",

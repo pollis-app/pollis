@@ -4,6 +4,8 @@
 //! cargo test --features test-harness --test flows
 //! ```
 
+#[path = "flows/fake_expo.rs"]
+mod fake_expo;
 #[path = "flows/fake_r2.rs"]
 mod fake_r2;
 #[path = "flows/harness.rs"]

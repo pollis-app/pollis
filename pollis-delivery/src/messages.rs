@@ -1262,7 +1262,12 @@ pub async fn add_reaction(
         Err(resp) => return Ok(resp),
     };
     let conn = state.db.conn().await?;
-    outcome_response::<AddReaction>(apply_add_reaction(&conn, authed.as_deref(), &parsed.0).await?)
+    let (outcome, notice) = apply_add_reaction_noting(&conn, authed.as_deref(), &parsed.0).await?;
+    // #2531: tell the author, off the request path, after every check.
+    if let Some(notice) = notice {
+        crate::reaction_notify::spawn(state.clone(), notice);
+    }
+    outcome_response::<AddReaction>(outcome)
 }
 
 pub async fn remove_reaction(
@@ -1311,32 +1316,76 @@ pub async fn apply_add_reaction(
     authed: Option<&str>,
     body: &ReactionBody,
 ) -> anyhow::Result<WriteOutcome> {
+    Ok(apply_add_reaction_noting(conn, authed, body).await?.0)
+}
+
+/// [`apply_add_reaction`], plus the notification it may raise (#2531): only for a reaction
+/// this call newly inserted (re-adding one that exists notifies nobody) whose body names an
+/// author to notify. Whether that author is then told is [`crate::reaction_notify::decide`]'s.
+pub async fn apply_add_reaction_noting(
+    conn: &Connection,
+    authed: Option<&str>,
+    body: &ReactionBody,
+) -> anyhow::Result<(WriteOutcome, Option<crate::reaction_notify::ReactionNotice>)> {
     let user = match resolve_actor(authed, body.user_id.as_deref()) {
         Ok(u) => u,
-        Err(o) => return Ok(o),
+        Err(o) => return Ok((o, None)),
     };
     let conversation = reaction_conversation(conn, body).await?;
     if authed.is_some() {
         let Some(conv) = conversation.as_deref() else {
-            return Ok(WriteOutcome::Forbidden);
+            return Ok((WriteOutcome::Forbidden, None));
         };
         if !is_member(conn, conv, &user).await? {
-            return Ok(WriteOutcome::Forbidden);
+            return Ok((WriteOutcome::Forbidden, None));
         }
     }
     // Records the gated conversation (#1433) for the read gate after GC.
     let id = Ulid::new().to_string();
     let now = now_rfc3339();
-    conn.execute(
+    // RETURNING answers the inserted row with OUR id, an updated one with its old id, and
+    // nothing when the conflict's WHERE skipped the update: only the first is new.
+    let returned = crate::db::returning_row(
+        conn,
         "INSERT INTO message_reaction (id, message_id, user_id, emoji, created_at, conversation_id) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
          ON CONFLICT(message_id, user_id, emoji) DO UPDATE \
             SET conversation_id = excluded.conversation_id \
-          WHERE message_reaction.conversation_id IS NULL",
-        libsql::params![id, body.message_id.clone(), user, body.emoji.clone(), now, conversation],
+          WHERE message_reaction.conversation_id IS NULL \
+         RETURNING id",
+        libsql::params![
+            id.clone(),
+            body.message_id.clone(),
+            user.clone(),
+            body.emoji.clone(),
+            now,
+            conversation.clone()
+        ],
+        |row| Ok(row.get::<String>(0)?),
     )
     .await?;
-    Ok(WriteOutcome::Ok)
+    let inserted = returned.as_deref() == Some(id.as_str());
+    let notice = match (inserted, conversation, body.notify_user_id.as_deref()) {
+        (true, Some(conversation_id), Some(target)) if !target.is_empty() && target != user => {
+            Some(crate::reaction_notify::ReactionNotice {
+                conversation_id,
+                message_id: body.message_id.clone(),
+                emoji: body.emoji.clone(),
+                reactor_id: user,
+                target_id: target.to_string(),
+            })
+        }
+        (false, _, Some(_)) => {
+            crate::reaction_notify::stats().count("not_new");
+            None
+        }
+        (true, _, None) => {
+            crate::reaction_notify::stats().count("no_author");
+            None
+        }
+        _ => None,
+    };
+    Ok((WriteOutcome::Ok, notice))
 }
 
 pub async fn apply_remove_reaction(
@@ -6127,7 +6176,44 @@ mod reaction_membership_tests {
             emoji: "🔥".to_string(),
             user_id: None,
             conversation_id: conversation_id.map(str::to_string),
+            notify_user_id: None,
         }
+    }
+
+    /// #2531: only a reaction this call inserted names someone to notify; re-adding the same
+    /// one, or a body naming nobody or the reactor, notifies nobody.
+    #[tokio::test]
+    async fn only_a_new_reaction_names_its_author_to_notify() {
+        let c = conn().await;
+        seed_envelope(&c, "m-live", "g1").await;
+        let mut b = body("m-live", Some("g1"));
+        b.notify_user_id = Some("bob".into());
+        let (out, notice) = apply_add_reaction_noting(&c, Some("alice"), &b).await.unwrap();
+        assert!(matches!(out, WriteOutcome::Ok));
+        let notice = notice.expect("a new reaction notifies");
+        assert_eq!(notice.reactor_id, "alice");
+        assert_eq!(notice.target_id, "bob");
+        assert_eq!(notice.conversation_id, "g1");
+        assert_eq!(notice.message_id, "m-live");
+
+        let (_, again) = apply_add_reaction_noting(&c, Some("alice"), &b).await.unwrap();
+        assert!(again.is_none(), "re-adding the same reaction notifies nobody");
+
+        let mut other = body("m-live", Some("g1"));
+        other.emoji = "👍".into();
+        let (_, none) = apply_add_reaction_noting(&c, Some("alice"), &other).await.unwrap();
+        assert!(none.is_none(), "no notify_user_id, nobody");
+
+        other.emoji = "🎉".into();
+        other.notify_user_id = Some("alice".into());
+        let (_, own) = apply_add_reaction_noting(&c, Some("alice"), &other).await.unwrap();
+        assert!(own.is_none(), "never the reactor");
+
+        let mut refused = body("m-live", Some("g1"));
+        refused.notify_user_id = Some("bob".into());
+        let (out, n) = apply_add_reaction_noting(&c, Some("mallory"), &refused).await.unwrap();
+        assert!(matches!(out, WriteOutcome::Forbidden));
+        assert!(n.is_none());
     }
 
     async fn reaction_count(c: &Connection, message_id: &str) -> i64 {

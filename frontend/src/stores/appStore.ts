@@ -15,7 +15,13 @@ type EnrollmentApproval = { requestId: string; newDeviceId: string };
 export type IncomingCall = { callId: string; roomName: string; callerId: string; callerUsername: string };
 type OutgoingCall = { callId: string; calleeId: string };
 // `readable`: the alert is about a message, so reading the conversation anywhere clears it (#1628).
-type StatusBarAlert = { senderUsername: string; roomId: string; readable?: boolean };
+type StatusBarAlert = {
+  senderUsername: string;
+  roomId: string;
+  readable?: boolean;
+  /** #2531: a reaction's alert opens the conversation at this message. */
+  messageId?: string;
+};
 
 class AppStore implements AppState {
   currentUser: User | null = null;

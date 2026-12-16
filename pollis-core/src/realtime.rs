@@ -129,6 +129,22 @@ pub enum RealtimeEvent {
     CallCanceled {
         call_id: String,
     },
+    /// #2531: someone reacted to one of this user's messages. DS-originated only (sent from
+    /// `POST /v1/reactions/add` after every check the push makes); `sender_id` /
+    /// `sender_username` are the VERIFIED reactor. A participant-published copy is dropped.
+    Reaction {
+        conversation_id: String,
+        message_id: String,
+        emoji: String,
+        sender_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sender_username: Option<String>,
+        /// A DM (true) or a group channel (false), as the DS knows it.
+        is_dm: bool,
+        /// A two-member DM: the only place a device without the message may say "your message".
+        #[serde(default)]
+        one_to_one: bool,
+    },
     /// `@all` in a group channel (#267), to each member's inbox. The sender is the attributed
     /// actor (the DS's verified stamp, or the publishing participant), never a body claim.
     AllMention {
