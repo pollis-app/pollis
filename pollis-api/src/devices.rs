@@ -293,6 +293,11 @@ pub struct PushFetchResponse {
     /// handle, an unknown one, and from a DS that predates it.
     #[serde(default)]
     pub dismissed: bool,
+    /// The message the handle was minted for (`push_handle.message_id`, #2056), so a device can
+    /// tell a push whose message it already showed from one it never did. Absent for a handle
+    /// minted without one (a DM request, one older than #2056) and from an older DS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
     /// #2531: for a [`PUSH_KIND_REACTION`] handle, who reacted with what to which message.
     /// Nothing else is fetched for a reaction (no envelopes, no Welcomes).
     #[serde(default, skip_serializing_if = "Option::is_none")]

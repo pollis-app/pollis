@@ -24,7 +24,7 @@ extern "C" {
 // `budget_ms` bounds the whole call (0 = 20000); at most 40% of it is spent waiting for the app
 // to release state.lock.
 //
-//   {"ok":true,"mode":"full|name|none","dismissed":false,"items":[{"conversation_id":"...",
+//   {"ok":true,"mode":"full|name|none","dismissed":false,"covered":false,"items":[{"conversation_id":"...",
 //     "message_id":"...","sender_name":"...","conversation_title":"..."|null,
 //     "is_dm":true,"body":"...",
 //     "body_key":"attachment|image|video|voice|sensitive"|null,
@@ -43,7 +43,12 @@ extern "C" {
 // handle was already dismissed (the conversation was read on one of the account's devices since)
 // and no item is left to show (none, or all "muted"): hosts post nothing on Android and use the
 // least intrusive form on iOS, which cannot drop a push. It comes only from the DS; a fetch that
-// could not ask it (an older DS) says false. mode "none" with no items means the user chose Nothing, or has not unlocked the app
+// could not ask it (an older DS) says false. "covered" (absent = false) is true when there are
+// no items, this push's own message (named by the DS's handle row) is stored on the device, and
+// an earlier fetch on this device already offered it: a burst whose first banner showed this
+// message too. Hosts treat it like "dismissed" (Android posts silently or not at all, iOS uses
+// the passive form). It is never set for a reaction, for a message never offered, from an
+// older DS that names no message, or on a failure. mode "none" with no items means the user chose Nothing, or has not unlocked the app
 // since installing this build: show the generic text.
 // "kind" (#1734; absent from older cores = "message"): "dm_request" is a pending DM request
 // the user has not accepted. Nothing in it is fetched or decrypted; the one item has the
