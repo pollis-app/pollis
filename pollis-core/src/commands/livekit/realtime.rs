@@ -159,6 +159,7 @@ pub async fn connect_rooms(
                                     }
                                     RoomEvent::DataReceived { payload, participant, .. } => {
                                         // #836: resolve the publisher; `None` for DS-side emitters.
+                                        let had_participant = participant.is_some();
                                         let sender = match participant {
                                             Some(p) => {
                                                 let wire = p.identity().to_string();
@@ -180,7 +181,14 @@ pub async fn connect_rooms(
                                             (lk.channel.clone(), lk.wake_only)
                                         };
                                         if let Some(ch) = channel {
-                                            let wake = super::dispatch_data(payload.as_slice(), sender.as_ref(), ch.as_ref());
+                                            // No participant = the server; a participant that did not
+                                            // resolve is still a client, never the DS.
+                                            let source = if had_participant {
+                                                super::PacketSource::Participant(sender.as_ref())
+                                            } else {
+                                                super::PacketSource::Server
+                                            };
+                                            let wake = super::dispatch_data(payload.as_slice(), source, ch.as_ref());
                                             // Membership wake: catch up; on a LEAVE stage the remove (`mls::apply_membership_wake`).
                                             // A wake-only listener (the bot runtime) leaves that to its next job.
                                             if let Some(super::MembershipWake { conversation_id, is_leave }) = wake.filter(|_| !wake_only) {

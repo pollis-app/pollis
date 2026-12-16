@@ -154,3 +154,66 @@ async fn only_a_member_can_mute_and_leaving_drops_the_mute() {
     bob.leave_group(&group_id).await;
     assert!(muted(&bob).await.is_empty(), "leaving the group drops its mutes");
 }
+
+/// What bob's desktop core hands its renderer for the ping the DS publishes to his inbox: the
+/// client's payload as the DS sanitizes it (identity stripped, the verified signer stamped),
+/// then the core's realtime dispatch. These were dropped by the dispatch, so desktop mention
+/// notifications never fired. Needs the realtime dispatch (the `media` build; headless has a stub).
+#[cfg(feature = "media")]
+fn delivered_to_renderer(ping: &serde_json::Value, inbox: &str, signer_id: &str, signer_name: &str) -> serde_json::Value {
+    use pollis_delivery::broker::{sanitize_client_payload, ClientPayloadKind, SendTarget, StampedSender};
+    let kind = ClientPayloadKind::from_wire(ping["type"].as_str().expect("type")).expect("a client kind");
+    let stamped = sanitize_client_payload(
+        ping,
+        kind,
+        &SendTarget::classify(inbox, signer_id),
+        &StampedSender { user_id: signer_id, username: Some(signer_name), group_name: None },
+    );
+    let events = pollis_core::commands::livekit::dispatch_ds_packet_for_test(&stamped);
+    assert_eq!(events.len(), 1, "the ping reaches the renderer: {stamped}");
+    serde_json::to_value(&events[0]).expect("event json")
+}
+
+#[cfg(feature = "media")]
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_mention_raises_the_named_members_desktop_event() {
+    wipe().await;
+    let mut alice = TestClient::new().await;
+    let mut bob = TestClient::new().await;
+    let mut carol = TestClient::new().await;
+    let alice_p = alice.sign_up("alice@test.local").await;
+    let bob_p = bob.sign_up("bob@test.local").await;
+    let carol_p = carol.sign_up("carol@test.local").await;
+    let group_id = alice.create_group("Mention Pings").await;
+    for (who, profile) in [(&bob, &bob_p), (&carol, &carol_p)] {
+        alice.invite(&group_id, &profile.username).await;
+        let invite = who.first_pending_invite().await.expect("pending invite");
+        who.accept_invite(invite["id"].as_str().expect("invite id")).await;
+        who.poll().await;
+    }
+    alice.poll().await;
+    let channel = alice.general_channel_id(&group_id).await;
+    let bob_inbox = format!("inbox-{}", bob_p.id);
+    let carol_inbox = format!("inbox-{}", carol_p.id);
+
+    alice
+        .send_channel_message_id(&channel, &format!("@all and @{} especially", bob_p.username))
+        .await;
+    let to_bob = await_wake_up(&bob_inbox, |p| p["type"] == "user_mention").await.expect("bob is pinged");
+    // Accepted by the DS's gate (503 = no LiveKit here to carry it, not a refusal).
+    assert_eq!(to_bob.status, 503, "{to_bob:?}");
+    let to_carol = await_wake_up(&carol_inbox, |p| p["type"] == "all_mention").await.expect("carol is pinged");
+    assert_eq!(to_carol.status, 503, "{to_carol:?}");
+
+    let bob_event = delivered_to_renderer(&to_bob.payload, &bob_inbox, &alice_p.id, &alice_p.username);
+    assert_eq!(bob_event["type"], "user_mention");
+    assert_eq!(bob_event["channel_id"], channel.as_str());
+    assert_eq!(bob_event["group_id"], group_id.as_str());
+    assert_eq!(bob_event["sender_id"], alice_p.id.as_str());
+    assert_eq!(bob_event["sender_username"], alice_p.username.as_str());
+
+    let carol_event = delivered_to_renderer(&to_carol.payload, &carol_inbox, &alice_p.id, &alice_p.username);
+    assert_eq!(carol_event["type"], "all_mention");
+    assert_eq!(carol_event["sender_id"], alice_p.id.as_str());
+}

@@ -164,6 +164,39 @@ for (const skin of SKINS) {
       await expect(sidebarMark(page, RANDOM)).toBeVisible();
     });
 
+    agnosticTest("a mention for a channel this account cannot see is dropped", async ({ page }) => {
+      await boot(page, skin, {
+        notificationPermission: true,
+        preferences: { skin, allow_desktop_notifications: true, allow_sound_effects: true },
+      });
+      await page.evaluate(() => {
+        (window as unknown as { __resetTauriInvokeCounts: () => void }).__resetTauriInvokeCounts();
+      });
+      await mention(page, "user_mention", "c_made_up");
+      await page.waitForTimeout(800);
+      expect(await count(page, "plugin:notification|notify")).toBe(0);
+      await expect(page.getByTestId("status-bar-alert")).toHaveCount(0);
+      // The same mention for a real channel does notify.
+      await mention(page, "user_mention", RANDOM);
+      await expect.poll(() => count(page, "plugin:notification|notify")).toBe(1);
+    });
+
+    agnosticTest("a mention for a channel created after the list loaded still notifies", async ({ page }) => {
+      await boot(page, skin, {
+        notificationPermission: true,
+        preferences: { skin, allow_desktop_notifications: true, allow_sound_effects: true },
+      });
+      // A channel the cached list does not have yet: the handler reads the list once more.
+      await page.evaluate((groupId) => {
+        const w = window as unknown as { __tauriMock: { channels: Record<string, unknown[]> } };
+        w.__tauriMock.channels[groupId].push({ id: "c_fresh", group_id: groupId, name: "fresh" });
+        (window as unknown as { __resetTauriInvokeCounts: () => void }).__resetTauriInvokeCounts();
+      }, GROUP_ID);
+      await mention(page, "user_mention", "c_fresh");
+      await expect.poll(() => count(page, "plugin:notification|notify")).toBe(1);
+      expect(await count(page, "list_user_groups_with_channels")).toBeGreaterThan(0);
+    });
+
     agnosticTest("chatter notifies by default; a muted channel only on a direct @mention", async ({ page }) => {
       await boot(page, skin, {
         mutedChannels: [GENERAL],

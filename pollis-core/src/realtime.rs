@@ -129,6 +129,28 @@ pub enum RealtimeEvent {
     CallCanceled {
         call_id: String,
     },
+    /// `@all` in a group channel (#267), to each member's inbox. The sender is the attributed
+    /// actor (the DS's verified stamp, or the publishing participant), never a body claim.
+    AllMention {
+        group_id: String,
+        channel_id: String,
+        sender_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sender_username: Option<String>,
+    },
+    /// `@username` in a group channel (#843), to the named members' inboxes only. Attributed
+    /// like [`RealtimeEvent::AllMention`].
+    UserMention {
+        group_id: String,
+        channel_id: String,
+        sender_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sender_username: Option<String>,
+    },
+    /// One of this account's devices was revoked: every device re-checks whether it is still
+    /// registered (`is_current_device_registered`) and only the revoked one signs out. Carries
+    /// nothing, so nothing in it needs trusting.
+    DeviceRevoked,
     /// Ephemeral typing signal, re-sent every few seconds; receivers age entries out on a TTL.
     Typing {
         channel_id: Option<String>,
