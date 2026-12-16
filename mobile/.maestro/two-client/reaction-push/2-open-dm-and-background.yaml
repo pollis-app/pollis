@@ -49,7 +49,27 @@ tags:
 # lands: read here, they post no notification, so the tray later holds only the reactions.
 - extendedWaitUntil:
     visible: ".*: filler 30, .*"
-    timeout: 300000
+    timeout: 180000
+    optional: true
+# The live wake-up can be lost when the dev DS cannot reach LiveKit; re-opening the DM ingests.
+- runFlow:
+    when:
+      notVisible: ".*: filler 30, .*"
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: "btn-back"
+          commands:
+            - tapOn:
+                id: "btn-back"
+      - tapOn:
+          id: "tab-direct"
+      - tapOn:
+          text: ".*${MAESTRO_PEER_HANDLE}.*"
+      - extendedWaitUntil:
+          visible: ".*: filler 30, .*"
+          timeout: 120000
 # Leave the chat, so the open conversation never suppresses the push.
 - runFlow:
     when:

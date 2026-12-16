@@ -80,6 +80,7 @@ assert_reaction() {
   echo "    title:   $title"
   echo "    text:    $text"
   echo "    channel: $channel"
+  echo "    handle:  $(tray_records | sed -n 's/.* tag=\([^ ]*\) .*/\1/p' | head -1 | cut -c1-4)…"
   # The keyboard may have capitalised the message's first letter ("Good job"): compare the
   # body case-insensitively, the title and channel exactly.
   local want_lc got_lc
@@ -123,6 +124,8 @@ await_peer PEER_HANDLE= 90
 PEER="$(sed -n 's/^PEER_HANDLE=//p' "$PEER_DIR/peer.out")"
 echo "    peer: $PEER"
 
+# A run that failed mid-tap can leave the shade open over the app.
+adb -s "$DEVICE" shell cmd statusbar collapse >/dev/null 2>&1 || true
 echo "==> 1/4 device signs up ($PRIMARY_EMAIL)"
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e MAESTRO_EMAIL="$PRIMARY_EMAIL" "$FLOWS/1-signup.yaml"
 adb -s "$DEVICE" shell pm grant "$APP" android.permission.POST_NOTIFICATIONS
