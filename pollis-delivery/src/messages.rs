@@ -1375,6 +1375,14 @@ pub async fn apply_add_reaction_noting(
                 target_id: target.to_string(),
             })
         }
+        (false, _, Some(_)) => {
+            crate::reaction_notify::stats().count("not_new");
+            None
+        }
+        (true, _, None) => {
+            crate::reaction_notify::stats().count("no_author");
+            None
+        }
         _ => None,
     };
     Ok((WriteOutcome::Ok, notice))

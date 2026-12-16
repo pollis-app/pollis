@@ -59,13 +59,18 @@ pub struct Outcome {
 
 /// Every check but the window. `Some(is_dm)` when the target should be told.
 pub async fn decide(conn: &Connection, n: &ReactionNotice) -> anyhow::Result<Option<bool>> {
+    Ok(decide_why(conn, n).await?.ok())
+}
+
+/// [`decide`], naming the check that said no (an [`Outcome`] reason for the counts).
+async fn decide_why(conn: &Connection, n: &ReactionNotice) -> anyhow::Result<Result<bool, &'static str>> {
     if n.target_id.is_empty() || n.target_id == n.reactor_id {
-        return Ok(None);
+        return Ok(Err("self"));
     }
     // Only one emoji (or a custom emoji's token) is ever shown; any other text keeps the
     // reaction and notifies nobody, so it can never reach a banner or a lock screen.
     if pollis_api::messages::reaction_emoji_display(&n.emoji).is_none() {
-        return Ok(None);
+        return Ok(Err("not_an_emoji"));
     }
     let is_dm = crate::push::is_dm(conn, &n.conversation_id).await?;
     let member = if is_dm {
@@ -75,33 +80,43 @@ pub async fn decide(conn: &Connection, n: &ReactionNotice) -> anyhow::Result<Opt
         crate::profile::is_channel_member(conn, &n.conversation_id, &n.target_id).await?
     };
     if !member {
-        return Ok(None);
+        return Ok(Err("not_a_member"));
     }
     if crate::profile::is_blocked_either_way(conn, &n.reactor_id, &n.target_id).await? {
-        return Ok(None);
+        return Ok(Err("blocked"));
     }
     if !preference(conn, &n.target_id).await.allows(is_dm) {
-        return Ok(None);
+        return Ok(Err("preference"));
     }
     // A failed mute read counts as not muted, as the message push does.
     if !is_dm && crate::push::muted_by(conn, &n.conversation_id).await.contains(&n.target_id) {
-        return Ok(None);
+        return Ok(Err("muted"));
     }
-    Ok(Some(is_dm))
+    Ok(Ok(is_dm))
 }
 
 /// Decide, then push and build the ping. `expo_url` is Expo's in production, a fake in tests.
 pub async fn notify_at(conn: &Connection, expo_url: &str, n: &ReactionNotice) -> anyhow::Result<Outcome> {
-    let Some(is_dm) = decide(conn, n).await? else {
-        return Ok(Outcome::default());
+    let is_dm = match decide_why(conn, n).await? {
+        Ok(is_dm) => is_dm,
+        Err(reason) => {
+            stats().count(reason);
+            return Ok(Outcome::default());
+        }
     };
     // Already told about this reactor on this message (a remove and re-add, any emoji): the
     // handle lives for the push TTL, so this outlasts the in-memory window and a restart.
     if crate::push::reaction_handle_exists(conn, &n.target_id, &n.reactor_id, &n.message_id).await {
+        stats().count("already_notified");
         return Ok(Outcome::default());
     }
     let now = Instant::now();
-    if !claim_window(n, now) || !claim_pair(n, now) {
+    if !claim_window(n, now) {
+        stats().count("repeat_window");
+        return Ok(Outcome::default());
+    }
+    if !claim_pair(n, now) {
+        stats().count("pair_cap");
         return Ok(Outcome::default());
     }
     let username = crate::profile::current_username(conn, &n.reactor_id).await.ok().flatten();
@@ -109,9 +124,10 @@ pub async fn notify_at(conn: &Connection, expo_url: &str, n: &ReactionNotice) ->
     let ping = ping_payload(n, is_dm, one_to_one, username.as_deref());
     // #2056: at a desktop, the desktop's own notification is the one; a reaction is not held.
     let pushed = if crate::push_hold::is_active(&n.target_id) {
+        stats().count("ping_only_desktop_active");
         0
     } else {
-        crate::push::push_reaction(
+        let pushed = crate::push::push_reaction(
             conn,
             expo_url,
             &n.conversation_id,
@@ -120,7 +136,10 @@ pub async fn notify_at(conn: &Connection, expo_url: &str, n: &ReactionNotice) ->
             &n.reactor_id,
             &n.emoji,
         )
-        .await?
+        .await?;
+        stats().count(if pushed > 0 { "pushed" } else { "ping_only_no_capable_device" });
+        stats().add_tokens(pushed);
+        pushed
     };
     Ok(Outcome { ping: Some(ping), pushed })
 }
@@ -197,6 +216,56 @@ fn claim_window(n: &ReactionNotice, now: Instant) -> bool {
     }
     map.insert(key, now);
     true
+}
+
+/// Reaction notification outcomes since the process started, for `GET /v1/ops/push` (#2531):
+/// one count per decision, by reason, and the tokens pushed. Counts only, in memory: no user,
+/// message, conversation, emoji or time of any single reaction.
+#[derive(Default)]
+pub struct ReactionStats {
+    inner: Mutex<ReactionCounts>,
+}
+
+#[derive(Default, Clone, serde::Serialize)]
+struct ReactionCounts {
+    since: u64,
+    /// Decisions by outcome: `pushed`, `ping_only_desktop_active`, `ping_only_no_capable_device`,
+    /// or the check that said no (`no_author`, `not_new`, `self`, `not_an_emoji`, `not_a_member`,
+    /// `blocked`, `preference`, `muted`, `already_notified`, `repeat_window`, `pair_cap`).
+    outcomes: std::collections::BTreeMap<&'static str, u64>,
+    /// Tokens the `pushed` decisions reached.
+    tokens_pushed: u64,
+}
+
+impl ReactionStats {
+    fn with(&self, f: impl FnOnce(&mut ReactionCounts)) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if g.since == 0 {
+            g.since = crate::util::now_unix();
+        }
+        f(&mut g);
+    }
+
+    /// Count one decision.
+    pub fn count(&self, outcome: &'static str) {
+        self.with(|g| *g.outcomes.entry(outcome).or_default() += 1);
+    }
+
+    fn add_tokens(&self, n: usize) {
+        self.with(|g| g.tokens_pushed += n as u64);
+    }
+
+    /// The counts as served on `GET /v1/ops/push` under `reactions`.
+    pub fn snapshot(&self) -> serde_json::Value {
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        serde_json::to_value(g).unwrap_or(serde_json::Value::Null)
+    }
+}
+
+/// Process-wide, like [`crate::push::stats`].
+pub fn stats() -> &'static ReactionStats {
+    static STATS: std::sync::OnceLock<ReactionStats> = std::sync::OnceLock::new();
+    STATS.get_or_init(ReactionStats::default)
 }
 
 /// At most this many notifications from one reactor to one target per [`REACTION_NOTIFY_WINDOW`],
@@ -497,6 +566,25 @@ mod tests {
             }
         }
         assert_eq!(told, REACTION_NOTIFY_PAIR_CAP);
+    }
+
+    /// Every decision is counted by outcome, with no id in the counts.
+    #[tokio::test]
+    async fn each_decision_is_counted_by_outcome() {
+        let c = fixture().await;
+        let before = stats().snapshot();
+        let count = |v: &serde_json::Value, k: &str| v["outcomes"][k].as_u64().unwrap_or(0);
+        run(&c, &notice("dm1", "m-count-1", "alice", "bob")).await;
+        run(&c, &notice("dm1", "m-count-1", "alice", "bob")).await;
+        run(&c, &notice("dm1", "m-count-2", "bob", "bob")).await;
+        let after = stats().snapshot();
+        assert!(count(&after, "pushed") > count(&before, "pushed"));
+        assert!(count(&after, "already_notified") > count(&before, "already_notified"));
+        assert!(count(&after, "self") > count(&before, "self"));
+        let wire = after.to_string();
+        for id in ["alice", "bob", "dm1", "m-count"] {
+            assert!(!wire.contains(id), "{id} in {wire}");
+        }
     }
 
     #[tokio::test]

@@ -1346,3 +1346,83 @@ async fn a_channel_reaction_pushes_only_with_all_and_never_when_muted() {
     react(&alice, &third, "👀").await;
     assert_eq!(settled_reaction_handles(&bob_p.id, 2).await.len(), 1, "a muted channel is silent");
 }
+
+/// #2531: the mobile reaction-push check's own sequence, end to end. A phone install whose push
+/// token moved from an earlier account (#2219), a DM the phone opened and the peer accepted, the
+/// phone's two messages, 30 filler messages from the peer that the phone reads, then one
+/// reaction on each message. Both reactions are pushed to the phone, in the same envelope as a
+/// rich Android message push (data-only `{h}`, high priority), and the decision counts say so.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn the_reaction_push_harness_sequence_pushes_both_reactions() {
+    wipe().await;
+    let _mobile = MobileBuild::on();
+    let mut earlier = TestClient::new().await;
+    let mut peer = TestClient::new().await;
+    let mut phone = TestClient::new().await;
+    let _ = earlier.sign_up("earlier@test.local").await;
+    let peer_p = peer.sign_up("peer@test.local").await;
+    let phone_p = phone.sign_up("phone@test.local").await;
+    set_content(&phone, "full").await;
+
+    // The install's token belonged to an earlier account; the install secret moves it.
+    const TOKEN: &str = "ExponentPushToken[react-harness]";
+    let secret = pollis_core::commands::push::new_push_install_secret();
+    let caps = vec!["rich".to_string(), "dm_request".to_string(), "reaction".to_string()];
+    for who in [&earlier, &phone] {
+        who.activate();
+        pollis_core::commands::push::register_push_token(
+            who.user_id().to_string(),
+            TOKEN.to_string(),
+            "android".to_string(),
+            caps.clone(),
+            Some(secret.clone()),
+            &who.state,
+        )
+        .await
+        .expect("register push token");
+    }
+
+    // The phone opens the DM (a request); the peer accepts it.
+    let dm = phone.create_dm(&[phone_p.id.as_str(), peer_p.id.as_str()]).await;
+    peer.accept_dm_request(&dm).await;
+    let good_job = phone.send_channel_message_id(&dm, "good job").await;
+    let second = phone.send_channel_message_id(&dm, "second one").await;
+    peer.fetch_dm_messages(&dm).await;
+    for n in 1..=30 {
+        peer.send_channel_message(&dm, &format!("filler {n}")).await;
+    }
+    phone.fetch_dm_messages(&dm).await;
+    phone.invoke_json(
+        "mark_conversation_read",
+        serde_json::json!({ "conversationId": dm, "userId": phone_p.id }),
+    )
+    .await;
+    // The read's debounce and dismissal coalescing, as on the phone.
+    tokio::time::sleep(Duration::from_secs(5)).await;
+
+    let before = pollis_delivery::reaction_notify::stats().snapshot();
+    react(&peer, &good_job, "❤️").await;
+    react(&peer, &second, "🎉").await;
+    let handles = settled_reaction_handles(&phone_p.id, 2).await;
+    assert_eq!(handles.len(), 2, "both reactions are pushed");
+    assert_eq!(crate::fake_expo::pushed_for(&handles), vec![TOKEN.to_string(), TOKEN.to_string()]);
+    for push in crate::fake_expo::sent_for(&handles) {
+        assert_eq!(push["priority"], "high", "{push}");
+        assert!(push.get("title").is_none() && push.get("notification").is_none(), "data-only: {push}");
+        assert_eq!(push["data"].as_object().map(|o| o.len()), Some(1), "only {{h}}: {push}");
+    }
+    assert!(!crate::fake_expo::dismissed_handles().iter().any(|h| handles.contains(h)));
+    let after = pollis_delivery::reaction_notify::stats().snapshot();
+    let pushed = |v: &serde_json::Value| v["outcomes"]["pushed"].as_u64().unwrap_or(0);
+    assert_eq!(pushed(&after) - pushed(&before), 2);
+
+    // And the phone's fetch shows each.
+    for (h, text) in [(&handles[0], "good job"), (&handles[1], "second one")] {
+        let shown = items(&headless(&phone, Some(h.clone()), Duration::from_secs(20)).await);
+        assert_eq!(shown.len(), 1, "{shown:?}");
+        assert_eq!(shown[0].kind, fetch::KIND_REACTION);
+        assert_eq!(shown[0].body, text);
+        assert!(!shown[0].muted, "{shown:?}");
+    }
+}

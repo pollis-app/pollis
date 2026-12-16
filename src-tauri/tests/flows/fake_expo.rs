@@ -19,6 +19,16 @@ pub(crate) fn pushed_for(handles: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Every message pushed with one of `handles` (`data.h`), in order.
+pub(crate) fn sent_for(handles: &[String]) -> Vec<serde_json::Value> {
+    SENT.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .filter(|m| m["data"]["h"].as_str().is_some_and(|h| handles.iter().any(|x| x == h)))
+        .cloned()
+        .collect()
+}
+
 /// Every handle a silent `{d}` dismissal named.
 pub(crate) fn dismissed_handles() -> Vec<String> {
     SENT.lock()

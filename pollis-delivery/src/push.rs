@@ -907,6 +907,8 @@ pub async fn ops_push(State(state): State<AppState>, headers: HeaderMap) -> Resp
             "now": crate::util::now_unix(),
             "pending_receipts": pending,
             "counts": stats().snapshot(),
+            // #2531: reaction notification decisions, by outcome.
+            "reactions": crate::reaction_notify::stats().snapshot(),
         })),
     )
         .into_response()
