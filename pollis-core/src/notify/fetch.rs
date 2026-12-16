@@ -99,6 +99,10 @@ pub enum Outcome {
     Ok {
         mode: NotificationContent,
         items: Vec<Item>,
+        /// The DS said this push's handle was already dismissed (the conversation was read
+        /// since), and nothing in `items` is left to show (every item is muted, or there are
+        /// none). Hosts post nothing on Android and the least intrusive form on iOS.
+        dismissed: bool,
     },
     Failed(Reason),
 }
@@ -106,10 +110,11 @@ pub enum Outcome {
 impl Outcome {
     pub fn to_json(&self) -> String {
         let v = match self {
-            Outcome::Ok { mode, items } => serde_json::json!({
+            Outcome::Ok { mode, items, dismissed } => serde_json::json!({
                 "ok": true,
                 "mode": mode.as_str(),
                 "items": items,
+                "dismissed": dismissed,
             }),
             Outcome::Failed(reason) => serde_json::json!({ "ok": false, "reason": reason }),
         };
@@ -149,6 +154,7 @@ pub async fn run_in_app(app: &Arc<AppState>, handle: Option<&str>, budget: Durat
             return Some(Outcome::Ok {
                 mode,
                 items: Vec::new(),
+                dismissed: false,
             });
         }
         // The app lives on in this process: its watermark and receipt posts run after the
@@ -214,6 +220,7 @@ pub async fn run(p: Params) -> Outcome {
             return Outcome::Ok {
                 mode: NotificationContent::None,
                 items: Vec::new(),
+                dismissed: false,
             }
         }
         Err(e) => {
@@ -315,6 +322,7 @@ async fn run_locked(
             Outcome::Ok {
                 mode,
                 items: Vec::new(),
+                dismissed: false,
             },
             None,
         );
@@ -370,6 +378,9 @@ struct Target {
     is_dm: bool,
     /// A pending DM request (#1734): nothing is ingested or previewed for it.
     request: bool,
+    /// The DS said the handle was already dismissed (`PushFetchResponse::dismissed`); false
+    /// when the fetch went through the older resolve.
+    dismissed: bool,
     /// The fetch's scope, so a DM request's lookups read the same prefetch (#1804).
     scope: Arc<Scope>,
 }
@@ -470,6 +481,7 @@ async fn ingest_once(
         return Ok(None);
     };
     let had_fetch = fetched.is_some();
+    let dismissed = fetched.as_ref().is_some_and(|f| f.dismissed);
     let scope = Scope::new(fetched, tail, mark);
     if had_fetch && !scope.has_prefetch() {
         crate::diag!("[notify] a Welcome is pending; reading it fresh under the lock");
@@ -484,6 +496,7 @@ async fn ingest_once(
                 conversation_id,
                 is_dm: true,
                 request: true,
+                dismissed,
                 scope,
             }))
         }
@@ -503,6 +516,7 @@ async fn ingest_once(
         conversation_id,
         is_dm,
         request: false,
+        dismissed,
         scope,
     }))
 }
@@ -630,10 +644,14 @@ async fn finish(
     if let Some(t) = target.as_ref().filter(|t| t.request) {
         let lookup = request_item(state, user_id, &t.conversation_id, deadline);
         return match scope::run(Arc::clone(&t.scope), lookup).await {
-            Ok(item) => Outcome::Ok {
-                mode,
-                items: item.into_iter().collect(),
-            },
+            Ok(item) => {
+                let items: Vec<Item> = item.into_iter().collect();
+                Outcome::Ok {
+                    dismissed: dismissed_answer(t.dismissed, &items),
+                    mode,
+                    items,
+                }
+            }
             Err(reason) => {
                 crate::diag!("[notify] request lookup failed: {reason:?}");
                 Outcome::Failed(reason)
@@ -661,6 +679,7 @@ async fn finish(
             return Outcome::Failed(failure.unwrap_or(Reason::Internal));
         }
     };
+    let handle_dismissed = target.as_ref().is_some_and(|t| t.dismissed);
     if rows.is_empty() {
         if let Some(reason) = failure {
             return Outcome::Failed(reason);
@@ -668,6 +687,7 @@ async fn finish(
         return Outcome::Ok {
             mode,
             items: Vec::new(),
+            dismissed: dismissed_answer(handle_dismissed, &[]),
         };
     }
 
@@ -728,7 +748,18 @@ async fn finish(
             kind: KIND_MESSAGE,
         });
     }
-    Outcome::Ok { mode, items }
+    Outcome::Ok {
+        dismissed: dismissed_answer(handle_dismissed, &items),
+        mode,
+        items,
+    }
+}
+
+/// The answer's `dismissed`: the DS said the handle was dismissed AND nothing in the answer is
+/// left to show. Never from a local "nothing unread" check, which cannot see a message the DS
+/// has not delivered yet.
+fn dismissed_answer(handle_dismissed: bool, items: &[Item]) -> bool {
+    handle_dismissed && items.iter().all(|i| i.muted)
 }
 
 /// What to preview: the inbound, real, live messages THIS call stored (above `floor`), oldest
@@ -1077,6 +1108,32 @@ mod tests {
         assert!(r.is_err());
     }
 
+    /// A dismissed handle makes the answer `dismissed` only when nothing in it is left to show.
+    #[test]
+    fn dismissed_only_when_nothing_is_left_to_show() {
+        let item = |muted: bool| Item {
+            conversation_id: "c".into(),
+            message_id: "m".into(),
+            sender_name: "alice".into(),
+            conversation_title: None,
+            is_dm: true,
+            body: "hi".into(),
+            body_key: None,
+            muted,
+            mention: false,
+            read: muted,
+            kind: KIND_MESSAGE,
+        };
+        assert!(dismissed_answer(true, &[]));
+        assert!(dismissed_answer(true, &[item(true), item(true)]));
+        assert!(!dismissed_answer(true, &[item(true), item(false)]), "something still to show");
+        assert!(!dismissed_answer(false, &[]), "only the DS's word counts");
+        let json = Outcome::Ok { mode: NotificationContent::Full, items: vec![], dismissed: true }.to_json();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["dismissed"], true);
+        assert_eq!(v["ok"], true);
+    }
+
     #[test]
     fn outcomes_serialize_to_the_contract() {
         let ok = Outcome::Ok {
@@ -1094,8 +1151,10 @@ mod tests {
                 read: false,
                 kind: KIND_MESSAGE,
             }],
+            dismissed: false,
         };
         let v: serde_json::Value = serde_json::from_str(&ok.to_json()).unwrap();
+        assert_eq!(v["dismissed"], false);
         assert_eq!(v["ok"], true);
         assert_eq!(v["mode"], "full");
         assert_eq!(v["items"][0]["sender_name"], "alice");

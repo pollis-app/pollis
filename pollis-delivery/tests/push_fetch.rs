@@ -218,3 +218,33 @@ async fn a_body_naming_another_user_is_forbidden() {
     .await;
     assert_eq!(status, axum::http::StatusCode::FORBIDDEN);
 }
+
+/// A dismissed handle (its conversation read since it was minted) is answered `dismissed`;
+/// a live one and an unknown one are not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dismissed_handle_says_so() {
+    let db = fresh_db().await;
+    let alice = seed_account(&db, "alice", Some(b"alice-key")).await;
+    let _bob = seed_account(&db, "bob", Some(b"bob-key")).await;
+    seed_dm(&db, &["alice", "bob"]).await;
+    let live = handle_for(&db, "alice", "dm").await;
+    let read = handle_for(&db, "alice", "dm").await;
+    db.conn()
+        .await
+        .unwrap()
+        .execute(
+            "UPDATE push_handle SET dismissed_at = datetime('now') WHERE handle = ?1",
+            libsql::params![read.clone()],
+        )
+        .await
+        .unwrap();
+    let state = AppState::new(Arc::clone(&db), true);
+    let fetch = |h: String| {
+        let state = state.clone();
+        let alice = &alice;
+        async move { post(&state, alice, "/v1/push/fetch", serde_json::json!({ "handle": h })).await }
+    };
+    assert_eq!(fetch(read).await["dismissed"], true);
+    assert_eq!(fetch(live).await["dismissed"], false);
+    assert_eq!(fetch("never-minted".into()).await["dismissed"], false);
+}

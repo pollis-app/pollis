@@ -24,7 +24,7 @@ extern "C" {
 // `budget_ms` bounds the whole call (0 = 20000); at most 40% of it is spent waiting for the app
 // to release state.lock.
 //
-//   {"ok":true,"mode":"full|name|none","items":[{"conversation_id":"...",
+//   {"ok":true,"mode":"full|name|none","dismissed":false,"items":[{"conversation_id":"...",
 //     "message_id":"...","sender_name":"...","conversation_title":"..."|null,
 //     "is_dm":true,"body":"...",
 //     "body_key":"attachment|image|video|voice|sensitive"|null,
@@ -39,7 +39,11 @@ extern "C" {
 // and the message does not @mention this user (hosts must not show it); "mention" is true when
 // it does. "read" (#2056; absent from older cores = false) is true when the message was already
 // read on another of the account's devices; such an item is also "muted", so hosts post nothing
-// for it. mode "none" with no items means the user chose Nothing, or has not unlocked the app
+// for it. "dismissed" (absent from older cores = false) is true when the DS says this push's
+// handle was already dismissed (the conversation was read on one of the account's devices since)
+// and no item is left to show (none, or all "muted"): hosts post nothing on Android and use the
+// least intrusive form on iOS, which cannot drop a push. It comes only from the DS; a fetch that
+// could not ask it (an older DS) says false. mode "none" with no items means the user chose Nothing, or has not unlocked the app
 // since installing this build: show the generic text.
 // "kind" (#1734; absent from older cores = "message"): "dm_request" is a pending DM request
 // the user has not accepted. Nothing in it is fetched or decrypted; the one item has the

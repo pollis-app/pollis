@@ -245,6 +245,11 @@ pub struct PushFetchResponse {
     /// omitted key from one it never asked about.
     #[serde(default)]
     pub account_keys_for: Vec<String>,
+    /// The handle was already dismissed: the conversation was read on one of the user's
+    /// devices since it was minted (#1508). A host may then post nothing. False for a live
+    /// handle, an unknown one, and from a DS that predates it.
+    #[serde(default)]
+    pub dismissed: bool,
 }
 
 /// Most conversations one dismiss request may name. A client sends the

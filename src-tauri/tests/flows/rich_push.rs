@@ -388,7 +388,7 @@ async fn fallbacks_and_modes() {
     let none = headless(&bob, None, Duration::from_secs(5)).await;
     assert_eq!(
         none,
-        Outcome::Ok { mode: NotificationContent::None, items: vec![] },
+        Outcome::Ok { mode: NotificationContent::None, items: vec![], dismissed: false },
         "no escrow yet"
     );
     set_content(&bob, "full").await;
@@ -453,7 +453,7 @@ async fn fallbacks_and_modes() {
     assert!(!escrowed(&bob).await, "Nothing deletes the escrow");
     alice.send_channel_message(&dm, "nothing to see").await;
     let out = headless(&bob, Some(handle_for(&bob_p.id, &dm, "dm").await), Duration::from_secs(5)).await;
-    assert_eq!(out, Outcome::Ok { mode: NotificationContent::None, items: vec![] });
+    assert_eq!(out, Outcome::Ok { mode: NotificationContent::None, items: vec![], dismissed: false });
     assert_eq!(
         escrow::get_notification_content(&bob.state).await.unwrap(),
         NotificationContent::None
@@ -468,7 +468,7 @@ async fn fallbacks_and_modes() {
         .unwrap();
     alice.send_channel_message(&dm, "still nothing").await;
     let out = headless(&bob, Some(handle_for(&bob_p.id, &dm, "dm").await), Duration::from_secs(20)).await;
-    assert_eq!(out, Outcome::Ok { mode: NotificationContent::None, items: vec![] });
+    assert_eq!(out, Outcome::Ok { mode: NotificationContent::None, items: vec![], dismissed: false });
     assert!(!escrowed(&bob).await, "the extension deletes a stale escrow under Nothing");
     assert!(
         !stored_contents(&bob).await.iter().any(|c| c == "still nothing"),
@@ -844,7 +844,7 @@ async fn a_dm_request_shows_the_requester_and_never_a_preview() {
     set_content(&bob, "none").await;
     let handle = handle_for(&bob_p.id, &dm, "dm_request").await;
     let out = headless(&bob, Some(handle), Duration::from_secs(5)).await;
-    assert_eq!(out, Outcome::Ok { mode: NotificationContent::None, items: vec![] });
+    assert_eq!(out, Outcome::Ok { mode: NotificationContent::None, items: vec![], dismissed: false });
 
     // Accepted: the message reaches the app, as with any DM.
     set_content(&bob, "full").await;
@@ -1145,4 +1145,72 @@ async fn a_wake_after_the_push_read_is_not_covered_by_the_push_pass() {
         "the wake for \"second\" returned without fetching it: {stored:?}"
     );
     assert!(settle(Duration::from_secs(30)).await, "the deferred posts finished");
+}
+
+/// A push that lands after its conversation was read: the DS says the handle was dismissed,
+/// nothing in the answer is left to show, so the fetch says `dismissed` and hosts post nothing.
+/// A push for a message not yet read is not.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_push_after_the_read_says_dismissed() {
+    wipe().await;
+    let _mobile = MobileBuild::on();
+    let mut alice = TestClient::new().await;
+    let mut bob = TestClient::new().await;
+    let alice_p = alice.sign_up("alice@test.local").await;
+    let bob_p = bob.sign_up("bob@test.local").await;
+    set_content(&bob, "full").await;
+    let dm = alice.create_dm(&[alice_p.id.as_str(), bob_p.id.as_str()]).await;
+    bob.accept_dm_request(&dm).await;
+    alice.fetch_dm_messages(&dm).await;
+    bob.fetch_dm_messages(&dm).await;
+
+    alice.send_channel_message(&dm, "read before the push lands").await;
+    // The push for it, minted when it was sent; its delivery is late.
+    let late = handle_for(&bob_p.id, &dm, "dm").await;
+    bob.fetch_dm_messages(&dm).await;
+    // The read's report covers handles minted before it (its age rounds up, plus a second).
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    bob.invoke_json(
+        "mark_conversation_read",
+        serde_json::json!({ "conversationId": dm, "userId": bob_p.id }),
+    )
+    .await;
+    let remote = writable_remote().await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        let conn = remote.conn().await.unwrap();
+        let mut rows = conn
+            .query(
+                "SELECT dismissed_at IS NOT NULL FROM push_handle WHERE handle = ?1",
+                libsql::params![late.clone()],
+            )
+            .await
+            .unwrap();
+        let done = rows.next().await.unwrap().is_some_and(|r| r.get::<i64>(0).unwrap() != 0);
+        if done {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the read never dismissed the handle");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+
+    let out = headless(&bob, Some(late), Duration::from_secs(20)).await;
+    let Outcome::Ok { items, dismissed, .. } = &out else {
+        panic!("fetch failed: {out:?}");
+    };
+    assert!(*dismissed, "{out:?}");
+    assert!(items.iter().all(|i| i.muted), "{items:?}");
+    let json: serde_json::Value = serde_json::from_str(&out.to_json()).unwrap();
+    assert_eq!(json["dismissed"], true);
+
+    // A message not read yet: its push is live, and the answer is not dismissed.
+    alice.send_channel_message(&dm, "not read yet").await;
+    let live = handle_for(&bob_p.id, &dm, "dm").await;
+    let out = headless(&bob, Some(live), Duration::from_secs(20)).await;
+    let Outcome::Ok { items, dismissed, .. } = &out else {
+        panic!("fetch failed: {out:?}");
+    };
+    assert!(!*dismissed, "{out:?}");
+    assert!(items.iter().any(|i| i.body == "not read yet" && !i.muted), "{items:?}");
 }
