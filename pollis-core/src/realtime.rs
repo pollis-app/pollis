@@ -141,6 +141,9 @@ pub enum RealtimeEvent {
         sender_username: Option<String>,
         /// A DM (true) or a group channel (false), as the DS knows it.
         is_dm: bool,
+        /// A two-member DM: the only place a device without the message may say "your message".
+        #[serde(default)]
+        one_to_one: bool,
     },
     /// Ephemeral typing signal, re-sent every few seconds; receivers age entries out on a TTL.
     Typing {

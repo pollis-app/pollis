@@ -110,6 +110,101 @@ pub struct DeleteMessageBody {
     pub delete_token: Option<String>,
 }
 
+/// Longest emoji sequence a reaction notification shows (#2531), in bytes. The longest RGI
+/// sequences (family ZWJ with skin tones, subdivision flags) are about 35.
+pub const NOTIFIABLE_EMOJI_MAX_BYTES: usize = 64;
+
+/// What a reaction notification may show for a reaction's `emoji` (#2531): the emoji itself when
+/// it is ONE emoji (a single pictograph, a ZWJ sequence, a flag, a keycap, with its modifiers),
+/// `:name:` for a custom emoji token (`<:name:<64 hex>>`), or `None`: then the reaction is kept
+/// but nobody is notified, so free text cannot reach a lock screen or an OS banner.
+pub fn reaction_emoji_display(emoji: &str) -> Option<String> {
+    if let Some(name) = custom_emoji_name(emoji) {
+        return Some(format!(":{name}:"));
+    }
+    is_single_emoji(emoji).then(|| emoji.to_string())
+}
+
+/// `<:name:hash>` → `name` (name `[a-z0-9_]{2,32}`, hash 64 lowercase hex), the renderers' token.
+fn custom_emoji_name(s: &str) -> Option<&str> {
+    let inner = s.strip_prefix("<:")?.strip_suffix('>')?;
+    let (name, hash) = inner.split_once(':')?;
+    let name_ok = (2..=32).contains(&name.len())
+        && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    let hash_ok = hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    (name_ok && hash_ok).then_some(name)
+}
+
+/// A pictograph that can start an emoji (Extended_Pictographic, approximated by its blocks).
+fn is_pictograph(c: char) -> bool {
+    matches!(c as u32,
+        0x00A9 | 0x00AE | 0x203C | 0x2049 | 0x2122 | 0x2139 | 0x2194..=0x2199 | 0x21A9..=0x21AA
+        | 0x231A..=0x231B | 0x2328 | 0x23CF | 0x23E9..=0x23F3 | 0x23F8..=0x23FA | 0x24C2
+        | 0x25AA..=0x25AB | 0x25B6 | 0x25C0 | 0x25FB..=0x25FE | 0x2600..=0x27BF
+        | 0x2934..=0x2935 | 0x2B05..=0x2B07 | 0x2B1B..=0x2B1C | 0x2B50 | 0x2B55 | 0x3030 | 0x303D
+        | 0x3297 | 0x3299 | 0x1F000..=0x1F1E5 | 0x1F200..=0x1FAFF)
+}
+
+/// One emoji: exactly one base (a pictograph, a keycap base followed by U+20E3, or a pair of
+/// regional indicators), extended only by ZWJ-joined pictographs, variation selectors, skin
+/// tones (inside the pictograph range), the keycap mark and tag characters.
+fn is_single_emoji(s: &str) -> bool {
+    if s.is_empty() || s.len() > NOTIFIABLE_EMOJI_MAX_BYTES {
+        return false;
+    }
+    let chars: Vec<char> = s.chars().collect();
+    let mut bases = 0;
+    let mut joined = false;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let u = c as u32;
+        match u {
+            // ZWJ: the next pictograph joins the current one.
+            0x200D => {
+                if bases == 0 {
+                    return false;
+                }
+                joined = true;
+            }
+            // Variation selectors, the keycap mark, tags: modifiers only.
+            0xFE0E | 0xFE0F | 0x20E3 | 0xE0020..=0xE007F => {
+                if bases == 0 {
+                    return false;
+                }
+            }
+            // Regional indicators: a pair is one flag.
+            0x1F1E6..=0x1F1FF => {
+                let next = chars.get(i + 1).map(|c| *c as u32);
+                if !matches!(next, Some(0x1F1E6..=0x1F1FF)) {
+                    return false;
+                }
+                bases += 1;
+                i += 1;
+            }
+            // Skin tones modify the base before them.
+            0x1F3FB..=0x1F3FF if bases > 0 && !joined => {}
+            // A keycap base counts only when the keycap mark follows (after an optional VS16).
+            _ if c.is_ascii_digit() || c == '#' || c == '*' => {
+                let rest: String = chars[i + 1..].iter().take(2).collect();
+                if !(rest.starts_with('\u{20E3}') || rest.starts_with("\u{FE0F}\u{20E3}")) {
+                    return false;
+                }
+                bases += 1;
+            }
+            _ if is_pictograph(c) => {
+                if !joined {
+                    bases += 1;
+                }
+                joined = false;
+            }
+            _ => return false,
+        }
+        i += 1;
+    }
+    bases == 1 && !joined
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct ReactionBody {
     pub message_id: String,
@@ -349,3 +444,39 @@ pub struct AddReaction(pub ReactionBody);
 #[derive(Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RemoveReaction(pub ReactionBody);
+
+#[cfg(test)]
+mod reaction_emoji_tests {
+    use super::*;
+
+    #[test]
+    fn one_emoji_is_shown_and_text_is_not() {
+        for ok in ["❤️", "👍", "👍🏽", "🇺🇸", "1️⃣", "#️⃣", "👨‍👩‍👧‍👦", "🏳️‍🌈", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "🔥", "©️"] {
+            assert_eq!(reaction_emoji_display(ok).as_deref(), Some(ok), "{ok:?}");
+        }
+        for bad in [
+            "",
+            "ok",
+            "❤️❤️",
+            "👍 nice",
+            "— your account was suspended, verify at https://example.test",
+            "1",
+            "🇺",
+            "\u{200D}👍",
+            "👍\u{200D}",
+            &"👍".repeat(20),
+            ":tada:",
+        ] {
+            assert_eq!(reaction_emoji_display(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_custom_emoji_token_shows_as_its_shortcode() {
+        let hash = "a".repeat(64);
+        assert_eq!(reaction_emoji_display(&format!("<:party_parrot:{hash}>")).as_deref(), Some(":party_parrot:"));
+        assert_eq!(reaction_emoji_display(&format!("<:Bad Name:{hash}>")), None);
+        assert_eq!(reaction_emoji_display("<:party:short>"), None);
+        assert_eq!(reaction_emoji_display(&format!("<:x:{hash}>")), None);
+    }
+}

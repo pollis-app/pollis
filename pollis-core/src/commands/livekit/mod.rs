@@ -380,6 +380,7 @@ pub(super) fn dispatch_data(
                     sender_id,
                     sender_username: field("sender_username"),
                     is_dm: data.get("is_dm").and_then(|v| v.as_bool()).unwrap_or(false),
+                    one_to_one: data.get("one_to_one").and_then(|v| v.as_bool()).unwrap_or(false),
                 });
             }
         }
@@ -636,7 +637,7 @@ mod tests {
             "sender_id": "alice", "sender_username": "alice", "is_dm": true,
         });
         let events = run(payload.clone(), None);
-        let [RealtimeEvent::Reaction { conversation_id, message_id, emoji, sender_id, sender_username, is_dm }] =
+        let [RealtimeEvent::Reaction { conversation_id, message_id, emoji, sender_id, sender_username, is_dm, .. }] =
             &events[..]
         else {
             panic!("expected one reaction event");

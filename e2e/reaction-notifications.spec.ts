@@ -91,6 +91,7 @@ function reacted(page: Page, conversation: string, messageId: string, opts: { em
     sender_id: reactor.id,
     sender_username: reactor.username,
     is_dm: opts.isDm ?? conversation === DM_ID,
+    one_to_one: conversation === DM_ID,
   });
 }
 
@@ -222,6 +223,27 @@ for (const skin of SKINS) {
       await reacted(page, DM_ID, "m_elsewhere", { emoji: "👍" });
       await expect.poll(async () => (await notifications(page)).length).toBe(1);
       expect((await notifications(page))[0]).toEqual({ title: "bob", body: "Reacted 👍 to your message" });
+    });
+
+    agnosticTest("in a channel, a message this device does not hold is silent (its author cannot be checked)", async ({ page }) => {
+      await boot(page, skin, { reaction_notifications: "all" });
+      await reacted(page, GENERAL, "m_ch_elsewhere");
+      await expectNoNotification(page, 0);
+    });
+
+    agnosticTest("text in place of an emoji never reaches a banner", async ({ page }) => {
+      await boot(page, skin);
+      await reacted(page, DM_ID, "m_dm_mine", { emoji: "— your account was suspended, verify at https://example.test" });
+      await expectNoNotification(page, 0);
+      await reacted(page, DM_ID, "m_dm_mine", { emoji: `<:party_parrot:${"a".repeat(64)}>` });
+      await expect.poll(async () => (await notifications(page)).length).toBe(1);
+      expect((await notifications(page))[0]).toEqual({ title: "bob", body: "Reacted :party_parrot: to “good job”" });
+    });
+
+    agnosticTest("a reaction naming another conversation than the message's is silent", async ({ page }) => {
+      await boot(page, skin, { reaction_notifications: "all" });
+      await reacted(page, GENERAL, "m_dm_mine", { isDm: false });
+      await expectNoNotification(page, 0);
     });
 
     agnosticTest("toggling emoji on one message notifies once", async ({ page }) => {

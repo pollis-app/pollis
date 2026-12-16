@@ -1514,9 +1514,10 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
         }
         // #2531: what a reaction notification may quote of the reacted message.
         "get_reacted_message" => {
+            let conversation_id: String = arg(&args, "conversationId")?;
             let message_id: String = arg(&args, "messageId")?;
             let user_id: String = arg(&args, "userId")?;
-            ok(messages::get_reacted_message(message_id, user_id, &state()?).await?)
+            ok(messages::get_reacted_message(conversation_id, message_id, user_id, &state()?).await?)
         }
         "edit_message" => {
             let conversation_id: String = arg(&args, "conversationId")?;

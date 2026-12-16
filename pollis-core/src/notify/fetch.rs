@@ -641,12 +641,18 @@ async fn reaction_item(
     let reacted = {
         let guard = state.local_db.lock().await;
         let db = guard.as_ref()?;
-        crate::commands::messages::reactions::reacted_message(db.conn(), user_id, &reaction.message_id)
-            .unwrap_or(crate::commands::messages::ReactedMessage {
-                not_mine: false,
-                text: None,
-                body_key: None,
-            })
+        crate::commands::messages::reactions::reacted_message(
+            db.conn(),
+            user_id,
+            conversation_id,
+            &reaction.message_id,
+        )
+        .unwrap_or(crate::commands::messages::ReactedMessage {
+            held: false,
+            not_mine: false,
+            text: None,
+            body_key: None,
+        })
     };
     // The DS's word on DM or channel; the local caches name a channel.
     let (is_dm, title) = conversation_meta(state, conversation_id, Some(target)).await;
@@ -699,6 +705,8 @@ async fn reaction_item(
             .iter()
             .any(|c| c == conversation_id);
     let read = reaction.dismissed;
+    let emoji = pollis_api::messages::reaction_emoji_display(&reaction.emoji);
+    let hidden = reaction_hidden(&reacted, &reaction);
     let (body, body_key) = match mode {
         NotificationContent::Full => (
             reacted.text.clone().unwrap_or_default(),
@@ -714,14 +722,27 @@ async fn reaction_item(
         is_dm,
         body,
         body_key,
-        muted: read || reacted.not_mine || channel_muted,
+        muted: read || channel_muted || hidden,
         mention: false,
         read,
         kind: KIND_REACTION,
-        emoji: Some(reaction.emoji),
+        emoji: Some(emoji.unwrap_or_default()),
         sender_id: Some(reaction.reactor_id),
         channel_name,
     })
+}
+
+/// Whether a reaction must not show whatever the setting (#2531): the held message is someone
+/// else's or filed elsewhere; this device does not hold it and the conversation is not a
+/// one-to-one DM (only there is the author certain without the copy); or the emoji is not one
+/// emoji (the DS refuses those too).
+fn reaction_hidden(
+    reacted: &crate::commands::messages::ReactedMessage,
+    reaction: &pollis_api::devices::PushReaction,
+) -> bool {
+    reacted.not_mine
+        || (!reacted.held && !reaction.one_to_one)
+        || pollis_api::messages::reaction_emoji_display(&reaction.emoji).is_none()
 }
 
 /// A body key's `&'static` contract string.
@@ -1246,6 +1267,28 @@ mod tests {
         )
         .await;
         assert!(r.is_err());
+    }
+
+    /// #2531: a reaction hides when the author cannot be vouched for or the emoji is text.
+    #[test]
+    fn a_reaction_hides_unless_its_author_and_emoji_check_out() {
+        use crate::commands::messages::ReactedMessage;
+        let held = ReactedMessage { held: true, not_mine: false, text: Some("hi".into()), body_key: None };
+        let unheld = ReactedMessage { held: false, not_mine: false, text: None, body_key: None };
+        let theirs = ReactedMessage { held: true, not_mine: true, text: None, body_key: None };
+        let r = |emoji: &str, one_to_one: bool| pollis_api::devices::PushReaction {
+            reactor_id: "alice".into(),
+            emoji: emoji.into(),
+            message_id: "m1".into(),
+            is_dm: one_to_one,
+            one_to_one,
+            dismissed: false,
+        };
+        assert!(!reaction_hidden(&held, &r("❤️", false)));
+        assert!(!reaction_hidden(&unheld, &r("❤️", true)), "a one-to-one DM may say \"your message\"");
+        assert!(reaction_hidden(&unheld, &r("❤️", false)), "a channel or group DM may not");
+        assert!(reaction_hidden(&theirs, &r("❤️", true)));
+        assert!(reaction_hidden(&held, &r("verify at https://example.test", true)));
     }
 
     #[test]

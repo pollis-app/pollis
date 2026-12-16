@@ -37,6 +37,7 @@ import i18n from '../i18n';
 import { warmVoiceChannel } from '../utils/voiceWarmup';
 import {
   normalizeReactionNotifications,
+  reactionEmojiDisplay,
   reactionTitle,
   shouldNotifyReaction,
   type ReactionEvent,
@@ -45,6 +46,7 @@ import {
 
 /** What the local DB holds of a reacted message (`get_reacted_message`, #2531). */
 interface ReactedMessage {
+  held: boolean;
   not_mine: boolean;
   text: string | null;
   body_key: string | null;
@@ -772,22 +774,26 @@ export function useLiveKitRealtime() {
           pref: reactionPrefRef.current,
           activelyReading,
           notMine: false,
+          held: true,
         };
         if (!shouldNotifyReaction(base)) {
           return;
         }
-        let reacted: ReactedMessage = { not_mine: false, text: null, body_key: null };
+        let reacted: ReactedMessage = { held: false, not_mine: false, text: null, body_key: null };
         try {
           reacted = await invoke<ReactedMessage>('get_reacted_message', {
+            conversationId: event.conversation_id,
             messageId: event.message_id,
             userId: currentUser.id,
           });
         } catch (e) {
           logIgnored(e);
         }
-        if (!shouldNotifyReaction({ ...base, notMine: reacted.not_mine })) {
+        if (!shouldNotifyReaction({ ...base, notMine: reacted.not_mine, held: reacted.held })) {
           return;
         }
+        // Checked by shouldNotifyReaction: one emoji, or a custom emoji's `:name:`.
+        const emoji = reactionEmojiDisplay(event.emoji) ?? '';
         const handle = event.sender_username ?? i18n.t('nav:statusBar.someone');
         // Named as the channel's group shows the reactor (#2003); a DM, by main profile.
         const name = event.is_dm
@@ -798,8 +804,8 @@ export function useLiveKitRealtime() {
           ? copy.name
           : i18n.t('chat:notify.reactionTitleChannel', { name: copy.name, channel: copy.channel });
         const body = reacted.text
-          ? i18n.t('chat:notify.reactionBody', { emoji: event.emoji, text: reacted.text })
-          : i18n.t('chat:notify.reactionBodyNoText', { emoji: event.emoji });
+          ? i18n.t('chat:notify.reactionBody', { emoji, text: reacted.text })
+          : i18n.t('chat:notify.reactionBodyNoText', { emoji });
         notify('reaction', {
           roomId: event.conversation_id,
           cooldownKey: event.message_id,

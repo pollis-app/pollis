@@ -62,6 +62,11 @@ pub async fn decide(conn: &Connection, n: &ReactionNotice) -> anyhow::Result<Opt
     if n.target_id.is_empty() || n.target_id == n.reactor_id {
         return Ok(None);
     }
+    // Only one emoji (or a custom emoji's token) is ever shown; any other text keeps the
+    // reaction and notifies nobody, so it can never reach a banner or a lock screen.
+    if pollis_api::messages::reaction_emoji_display(&n.emoji).is_none() {
+        return Ok(None);
+    }
     let is_dm = crate::push::is_dm(conn, &n.conversation_id).await?;
     let member = if is_dm {
         crate::push::membership(conn, &n.conversation_id, &n.target_id).await?
@@ -90,11 +95,18 @@ pub async fn notify_at(conn: &Connection, expo_url: &str, n: &ReactionNotice) ->
     let Some(is_dm) = decide(conn, n).await? else {
         return Ok(Outcome::default());
     };
-    if !claim_window(n, Instant::now()) {
+    // Already told about this reactor on this message (a remove and re-add, any emoji): the
+    // handle lives for the push TTL, so this outlasts the in-memory window and a restart.
+    if crate::push::reaction_handle_exists(conn, &n.target_id, &n.reactor_id, &n.message_id).await {
+        return Ok(Outcome::default());
+    }
+    let now = Instant::now();
+    if !claim_window(n, now) || !claim_pair(n, now) {
         return Ok(Outcome::default());
     }
     let username = crate::profile::current_username(conn, &n.reactor_id).await.ok().flatten();
-    let ping = ping_payload(n, is_dm, username.as_deref());
+    let one_to_one = is_dm && crate::push::dm_member_count(conn, &n.conversation_id).await? == 2;
+    let ping = ping_payload(n, is_dm, one_to_one, username.as_deref());
     // #2056: at a desktop, the desktop's own notification is the one; a reaction is not held.
     let pushed = if crate::push_hold::is_active(&n.target_id) {
         0
@@ -141,7 +153,12 @@ pub fn spawn(state: AppState, n: ReactionNotice) {
 }
 
 /// The DS-originated inbox ping (`RealtimeEvent::Reaction` in pollis-core).
-pub fn ping_payload(n: &ReactionNotice, is_dm: bool, reactor_username: Option<&str>) -> serde_json::Value {
+pub fn ping_payload(
+    n: &ReactionNotice,
+    is_dm: bool,
+    one_to_one: bool,
+    reactor_username: Option<&str>,
+) -> serde_json::Value {
     serde_json::json!({
         "type": "reaction",
         "conversation_id": n.conversation_id,
@@ -150,6 +167,7 @@ pub fn ping_payload(n: &ReactionNotice, is_dm: bool, reactor_username: Option<&s
         "sender_id": n.reactor_id,
         "sender_username": reactor_username,
         "is_dm": is_dm,
+        "one_to_one": one_to_one,
     })
 }
 
@@ -178,6 +196,40 @@ fn claim_window(n: &ReactionNotice, now: Instant) -> bool {
         }
     }
     map.insert(key, now);
+    true
+}
+
+/// At most this many notifications from one reactor to one target per [`REACTION_NOTIFY_WINDOW`],
+/// across messages, so reacting down someone's history does not flood them.
+pub const REACTION_NOTIFY_PAIR_CAP: usize = 10;
+
+/// `(reactor, target) -> recent notifications`.
+type PairWindow = Mutex<HashMap<(String, String), Vec<Instant>>>;
+
+fn pair_window() -> &'static PairWindow {
+    static W: std::sync::OnceLock<PairWindow> = std::sync::OnceLock::new();
+    W.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Count one notification from the reactor to the target; false once the cap is reached.
+fn claim_pair(n: &ReactionNotice, now: Instant) -> bool {
+    let key = (n.reactor_id.clone(), n.target_id.clone());
+    let mut map = pair_window().lock().unwrap_or_else(|e| e.into_inner());
+    if map.len() >= MAX_WINDOW_ENTRIES && !map.contains_key(&key) {
+        map.retain(|_, at| {
+            at.retain(|t| now.saturating_duration_since(*t) < REACTION_NOTIFY_WINDOW);
+            !at.is_empty()
+        });
+        if map.len() >= MAX_WINDOW_ENTRIES {
+            map.clear();
+        }
+    }
+    let recent = map.entry(key).or_default();
+    recent.retain(|t| now.saturating_duration_since(*t) < REACTION_NOTIFY_WINDOW);
+    if recent.len() >= REACTION_NOTIFY_PAIR_CAP {
+        return false;
+    }
+    recent.push(now);
     true
 }
 
@@ -295,6 +347,7 @@ mod tests {
         assert_eq!(ping["sender_id"], "alice");
         assert_eq!(ping["sender_username"], "alice");
         assert_eq!(ping["is_dm"], true);
+        assert_eq!(ping["one_to_one"], true);
         assert_eq!(ping["message_id"], "m-dm-1");
         assert_eq!(ping["emoji"], "❤️");
 
@@ -394,9 +447,63 @@ mod tests {
         assert_eq!(rows.next().await.unwrap().unwrap().get::<i64>(0).unwrap(), 0);
     }
 
+    /// Free text as a "reaction" keeps the reaction but notifies nobody; a custom emoji token does.
+    #[tokio::test]
+    async fn only_an_emoji_notifies() {
+        let c = fixture().await;
+        for text in ["— your account was suspended, verify at https://example.test", "❤️❤️", "ok"] {
+            let n = ReactionNotice { emoji: text.into(), ..notice("dm1", &format!("m-text-{}", text.len()), "alice", "bob") };
+            let (ping, tokens) = run(&c, &n).await;
+            assert!(ping.is_none() && tokens.is_empty(), "{text:?}");
+        }
+        let token = format!("<:party_parrot:{}>", "a".repeat(64));
+        let n = ReactionNotice { emoji: token, ..notice("dm1", "m-custom", "alice", "bob") };
+        assert!(run(&c, &n).await.0.is_some());
+    }
+
+    /// A remove and re-add after the window is still one notification: the live handle says
+    /// the target was already told about this reactor on this message.
+    #[tokio::test]
+    async fn a_re_add_after_the_window_does_not_notify_again() {
+        let c = fixture().await;
+        let n = notice("dm1", "m-readd", "alice", "bob");
+        assert!(run(&c, &n).await.0.is_some());
+        {
+            let mut map = window().lock().unwrap();
+            let key = ("alice".to_string(), "m-readd".to_string(), "bob".to_string());
+            map.insert(key, Instant::now() - REACTION_NOTIFY_WINDOW - Duration::from_secs(1));
+        }
+        let (ping, tokens) = run(&c, &ReactionNotice { emoji: "👍".into(), ..n }).await;
+        assert!(ping.is_none() && tokens.is_empty());
+    }
+
+    /// One reactor reaching one target is capped across messages.
+    #[tokio::test]
+    async fn one_reactor_is_capped_per_target() {
+        let c = fixture().await;
+        c.execute("DELETE FROM push_token", ()).await.unwrap();
+        let mut told = 0;
+        for i in 0..(REACTION_NOTIFY_PAIR_CAP + 5) {
+            if run(&c, &notice("ch1", &format!("m-cap-{i}"), "carol", "alice")).await.0.is_some() {
+                told += 1;
+            }
+        }
+        // alice's default is DMs only: switch her to all first.
+        assert_eq!(told, 0);
+        set_pref(&c, "alice", "all").await;
+        for i in 0..(REACTION_NOTIFY_PAIR_CAP + 5) {
+            if run(&c, &notice("ch1", &format!("m-cap2-{i}"), "carol", "alice")).await.0.is_some() {
+                told += 1;
+            }
+        }
+        assert_eq!(told, REACTION_NOTIFY_PAIR_CAP);
+    }
+
     #[tokio::test]
     async fn toggling_the_same_message_notifies_once_per_window() {
         let c = fixture().await;
+        // No phone, so no handle: only the in-memory window holds the toggle back.
+        c.execute("DELETE FROM push_token", ()).await.unwrap();
         let n = notice("dm1", "m-toggle", "alice", "bob");
         assert!(run(&c, &n).await.0.is_some());
         let again = ReactionNotice { emoji: "👍".into(), ..n.clone() };

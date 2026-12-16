@@ -127,6 +127,11 @@ pub struct PushReaction {
     /// The conversation is a DM (true) or a group channel (false), as the DS knows it.
     #[serde(default)]
     pub is_dm: bool,
+    /// A DM of exactly two members: the reacted message can only be the notified user's, so a
+    /// device that does not hold it may still say "your message". Anywhere else the author
+    /// cannot be checked without the local copy, so nothing is shown.
+    #[serde(default)]
+    pub one_to_one: bool,
     /// The handle was already dismissed: the conversation was read on one of the user's
     /// devices after the reaction, so a phone should not show it.
     #[serde(default)]

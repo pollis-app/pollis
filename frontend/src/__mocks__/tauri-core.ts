@@ -2113,16 +2113,16 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
     }
     // #2531: what a reaction notification may quote, from the local copy only (the core's rule).
     case 'get_reacted_message': {
-      const { messageId, userId } = args as { messageId: string; userId: string };
+      const { conversationId, messageId, userId } = args as { conversationId: string; messageId: string; userId: string };
       const held = Object.values(store.messages).flat().find((m) => m.id === messageId);
       if (!held) {
-        return { not_mine: false, text: null, body_key: null };
+        return { held: false, not_mine: false, text: null, body_key: null };
       }
-      if (held.sender_id !== userId) {
-        return { not_mine: true, text: null, body_key: null };
+      if (held.sender_id !== userId || held.conversation_id !== conversationId) {
+        return { held: true, not_mine: true, text: null, body_key: null };
       }
       const text = (held.content ?? '').slice(0, 200);
-      return { not_mine: false, text: text.length > 0 ? text : null, body_key: null };
+      return { held: true, not_mine: false, text: text.length > 0 ? text : null, body_key: null };
     }
     case 'add_reaction': {
       const { messageId, userId, emoji } = args as { messageId: string; userId: string; emoji: string };

@@ -1252,6 +1252,32 @@ pub async fn push_reaction(
     Ok(push_tokens.len())
 }
 
+/// Whether `target` holds a live `reaction` handle from `reactor` for `message_id` (#2531): they
+/// were already told about this reactor on this message. A failed read counts as no.
+pub async fn reaction_handle_exists(conn: &Connection, target: &str, reactor: &str, message_id: &str) -> bool {
+    let rows = conn
+        .query(
+            "SELECT 1 FROM push_handle \
+             WHERE user_id = ?1 AND kind = ?2 AND actor_id = ?3 AND message_id = ?4 \
+               AND created_at >= datetime('now', ?5) LIMIT 1",
+            libsql::params![
+                target.to_string(),
+                PUSH_KIND_REACTION,
+                reactor.to_string(),
+                message_id.to_string(),
+                format!("-{PUSH_HANDLE_TTL_DAYS} days")
+            ],
+        )
+        .await;
+    match rows {
+        Ok(mut rows) => matches!(rows.next().await, Ok(Some(_))),
+        Err(e) => {
+            tracing::debug!("reaction handle read skipped: {e}");
+            false
+        }
+    }
+}
+
 /// What a `reaction` handle of `user_id`'s names (#2531), inside the TTL; `None` for any other
 /// kind, someone else's handle, or an expired one.
 pub async fn lookup_reaction_handle(
@@ -1287,13 +1313,29 @@ pub async fn lookup_reaction_handle(
     drop(rows);
     let dismissed = row.get::<i64>(3)? != 0;
     let is_dm = is_dm(conn, &conversation_id).await?;
+    let one_to_one = is_dm && dm_member_count(conn, &conversation_id).await? == 2;
     Ok(Some(PushReaction {
         reactor_id,
         emoji,
         message_id,
         is_dm,
+        one_to_one,
         dismissed,
     }))
+}
+
+/// How many members a DM has (#2531: a two-member DM is one-to-one).
+pub(crate) async fn dm_member_count(conn: &Connection, dm_channel_id: &str) -> anyhow::Result<i64> {
+    let mut rows = conn
+        .query(
+            "SELECT COUNT(*) FROM dm_channel_member WHERE dm_channel_id = ?1",
+            libsql::params![dm_channel_id.to_string()],
+        )
+        .await?;
+    Ok(match rows.next().await? {
+        Some(row) => row.get::<i64>(0)?,
+        None => 0,
+    })
 }
 
 /// Whether a resolved handle's conversation is a DM (#2531, for tap routing): the kind says so
