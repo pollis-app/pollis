@@ -55,6 +55,24 @@ use crate::util::{BIND_CHUNK, MAX_BIND_PARAMS, placeholders};
 /// Expo's push service endpoint. Accepts a JSON array of up to 100 messages.
 pub(crate) const EXPO_PUSH_URL: &str = "https://exp.host/--/api/v2/push/send";
 
+/// Where this process posts pushes instead of [`EXPO_PUSH_URL`]: an in-process test DS points
+/// it at a fake Expo, so no test push ever leaves the machine (or prunes a test token on Expo's
+/// "not registered"). Never set in production.
+static EXPO_PUSH_URL_OVERRIDE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Point this process's pushes at `url` (tests). First call wins; false if already set.
+pub fn set_expo_push_url(url: &str) -> bool {
+    EXPO_PUSH_URL_OVERRIDE.set(url.to_string()).is_ok()
+}
+
+/// The push endpoint every production caller uses: Expo's, unless a test DS overrode it.
+pub fn expo_push_url() -> &'static str {
+    EXPO_PUSH_URL_OVERRIDE
+        .get()
+        .map(String::as_str)
+        .unwrap_or(EXPO_PUSH_URL)
+}
+
 /// Expo's receipts endpoint. Accepts up to 1000 ticket ids per request.
 const EXPO_RECEIPTS_URL: &str = "https://exp.host/--/api/v2/push/getReceipts";
 
@@ -135,7 +153,7 @@ pub async fn notify_new_message(
     audience: &PushAudience,
     message: Option<&PushMessage>,
 ) -> anyhow::Result<()> {
-    notify_new_message_at(conn, EXPO_PUSH_URL, conversation_id, sender_id, audience, message).await
+    notify_new_message_at(conn, expo_push_url(), conversation_id, sender_id, audience, message).await
 }
 
 /// The message a push is for (#2056): the envelope's own id and delivery stamp,
@@ -393,7 +411,7 @@ pub async fn notify_dm_request(
     requester_id: &str,
     recipients: &[String],
 ) -> anyhow::Result<()> {
-    notify_dm_request_at(conn, EXPO_PUSH_URL, dm_channel_id, requester_id, recipients).await
+    notify_dm_request_at(conn, expo_push_url(), dm_channel_id, requester_id, recipients).await
 }
 
 /// [`notify_dm_request`] against an explicit Expo URL, for tests.
@@ -1243,7 +1261,7 @@ pub async fn lookup_reaction_handle(
 ) -> anyhow::Result<Option<PushReaction>> {
     let mut rows = conn
         .query(
-            "SELECT actor_id, emoji, message_id, dismissed_at IS NOT NULL FROM push_handle \
+            "SELECT actor_id, emoji, message_id, dismissed_at IS NOT NULL, conversation_id FROM push_handle \
              WHERE handle = ?1 AND user_id = ?2 AND kind = ?3 \
                AND created_at >= datetime('now', ?4) \
              LIMIT 1",
@@ -1265,11 +1283,16 @@ pub async fn lookup_reaction_handle(
     ) else {
         return Ok(None);
     };
+    let conversation_id: String = row.get(4)?;
+    drop(rows);
+    let dismissed = row.get::<i64>(3)? != 0;
+    let is_dm = is_dm(conn, &conversation_id).await?;
     Ok(Some(PushReaction {
         reactor_id,
         emoji,
         message_id,
-        dismissed: row.get::<i64>(3)? != 0,
+        is_dm,
+        dismissed,
     }))
 }
 
@@ -1888,7 +1911,7 @@ pub async fn dismiss_conversations_now(
     dismiss_conversations_at(
         db,
         conn,
-        EXPO_PUSH_URL,
+        expo_push_url(),
         DISMISS_COALESCE,
         user_id,
         conversation_ids,
@@ -1951,7 +1974,7 @@ pub async fn dismiss_push(
     let dismissed = u32::try_from(handles.len()).unwrap_or(u32::MAX);
     queue_dismissals(
         state.db.clone(),
-        EXPO_PUSH_URL.to_string(),
+        expo_push_url().to_string(),
         DISMISS_COALESCE,
         &who,
         handles,

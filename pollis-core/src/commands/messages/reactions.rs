@@ -43,6 +43,62 @@ pub(crate) fn reaction_notify_target(reactor: &str, author: Option<&str>) -> Opt
         .map(str::to_owned)
 }
 
+/// The reacted message as this device holds it (#2531), for a reaction notification.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReactedMessage {
+    /// This device holds the message and someone else wrote it: the notification is not for
+    /// this user (a reactor can only claim who the author is), so nothing should show.
+    pub not_mine: bool,
+    /// The message's preview, truncated and stripped like a push preview; `None` when it is not
+    /// held here, deleted, or only an attachment placeholder.
+    pub text: Option<String>,
+    /// The attachment kind (`image`, `video`, …) when the message carries one.
+    pub body_key: Option<String>,
+}
+
+/// What a notification about a reaction to `message_id` may show of it, read from the local DB
+/// only (#2531). Pure over the connection, so the push fetch and the desktop share it.
+pub(crate) fn reacted_message(
+    conn: &rusqlite::Connection,
+    user_id: &str,
+    message_id: &str,
+) -> crate::error::Result<ReactedMessage> {
+    use rusqlite::OptionalExtension as _;
+    let row: Option<(Option<String>, Option<String>, bool)> = conn
+        .query_row(
+            "SELECT sender_id, content, deleted_at IS NOT NULL FROM message WHERE id = ?1",
+            rusqlite::params![message_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let Some((sender, content, deleted)) = row else {
+        return Ok(ReactedMessage { not_mine: false, text: None, body_key: None });
+    };
+    if sender.as_deref().is_some_and(|s| !s.is_empty() && s != user_id) {
+        return Ok(ReactedMessage { not_mine: true, text: None, body_key: None });
+    }
+    let Some(content) = content.filter(|_| !deleted) else {
+        return Ok(ReactedMessage { not_mine: false, text: None, body_key: None });
+    };
+    let (body, key) = crate::notify::preview::preview(&content);
+    let placeholder_only = key.is_some_and(|k| body == k.placeholder());
+    let text = Some(body).filter(|b| !b.is_empty() && !placeholder_only);
+    Ok(ReactedMessage {
+        not_mine: false,
+        text,
+        body_key: key.map(|k| k.as_str().to_string()),
+    })
+}
+
+/// [`reacted_message`] for the signed-in user (desktop's reaction notification, #2531).
+pub async fn get_reacted_message(
+    message_id: String,
+    user_id: String,
+    state: &Arc<AppState>,
+) -> Result<ReactedMessage> {
+    super::with_local_conn(state, move |conn| reacted_message(conn, &user_id, &message_id)).await
+}
+
 /// Add an emoji reaction to a message.
 /// Silently succeeds if the reaction already exists (UNIQUE constraint).
 pub async fn add_reaction(
@@ -205,6 +261,47 @@ mod tests {
         assert_eq!(reaction_notify_target("me", None), None);
         assert_eq!(reaction_notify_target("me", Some("")), None);
         assert_eq!(reaction_notify_target("me", Some("sealed")), None);
+    }
+
+    fn local() -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::local::apply_local_schema(&conn).unwrap();
+        for (id, sender, content) in [
+            ("mine", "me", "good **job**"),
+            ("theirs", "alice", "not yours"),
+            ("photo", "me", r#"{"_att":[{"type":"image/png"}],"_txt":""}"#),
+            ("captioned", "me", r#"{"_att":[{"type":"image/png"}],"_txt":"look"}"#),
+        ] {
+            conn.execute(
+                "INSERT INTO message (id, conversation_id, sender_id, ciphertext, content, sent_at)
+                 VALUES (?1, 'c1', ?2, X'00', ?3, '2026-01-01T00:00:00Z')",
+                rusqlite::params![id, sender, content],
+            )
+            .unwrap();
+        }
+        conn
+    }
+
+    /// #2531: the notification shows the reacted message only when it is this user's own, as
+    /// a push preview would, and "your message" when there is no text to quote.
+    #[test]
+    fn the_reacted_message_is_quoted_only_when_it_is_mine() {
+        let conn = local();
+        let mine = reacted_message(&conn, "me", "mine").unwrap();
+        assert_eq!(mine.text.as_deref(), Some("good job"));
+        assert!(!mine.not_mine);
+        let theirs = reacted_message(&conn, "me", "theirs").unwrap();
+        assert!(theirs.not_mine);
+        assert!(theirs.text.is_none());
+        let missing = reacted_message(&conn, "me", "nope").unwrap();
+        assert!(!missing.not_mine && missing.text.is_none());
+        let photo = reacted_message(&conn, "me", "photo").unwrap();
+        assert!(photo.text.is_none());
+        assert_eq!(photo.body_key.as_deref(), Some("image"));
+        let captioned = reacted_message(&conn, "me", "captioned").unwrap();
+        assert_eq!(captioned.text.as_deref(), Some("look"));
+        conn.execute("UPDATE message SET deleted_at = '2026-01-02' WHERE id = 'mine'", []).unwrap();
+        assert!(reacted_message(&conn, "me", "mine").unwrap().text.is_none());
     }
 
     #[test]

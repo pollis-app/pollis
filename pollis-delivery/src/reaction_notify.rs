@@ -121,7 +121,7 @@ pub fn spawn(state: AppState, n: ReactionNotice) {
                 return;
             }
         };
-        let outcome = match notify_at(&conn, crate::push::EXPO_PUSH_URL, &n).await {
+        let outcome = match notify_at(&conn, crate::push::expo_push_url(), &n).await {
             Ok(o) => o,
             Err(e) => {
                 // No ids: push logs name no one (#1423).

@@ -390,6 +390,8 @@ struct Target {
     is_dm: bool,
     /// A pending DM request (#1734): nothing is ingested or previewed for it.
     request: bool,
+    /// A reaction to one of this user's messages (#2531): nothing is ingested for it either.
+    reaction: Option<pollis_api::devices::PushReaction>,
     /// The fetch's scope, so a DM request's lookups read the same prefetch (#1804).
     scope: Arc<Scope>,
 }
@@ -490,6 +492,10 @@ async fn ingest_once(
         return Ok(None);
     };
     let had_fetch = fetched.is_some();
+    // #2531: what a reaction handle names comes only with the one-request fetch; an older DS
+    // answers the resolve alone, which is not enough to say anything, so the host shows the
+    // generic text.
+    let reaction = fetched.as_ref().and_then(|f| f.reaction.clone());
     let scope = Scope::new(fetched, tail, mark);
     if had_fetch && !scope.has_prefetch() {
         crate::diag!("[notify] a Welcome is pending; reading it fresh under the lock");
@@ -504,8 +510,22 @@ async fn ingest_once(
                 conversation_id,
                 is_dm: true,
                 request: true,
+                reaction: None,
                 scope,
             }))
+        }
+        // #2531: a reaction ingests nothing; the item reads the local copy of the message.
+        KIND_REACTION => {
+            let Some(reaction) = reaction else {
+                return Ok(None);
+            };
+            return Ok(Some(Target {
+                conversation_id,
+                is_dm: reaction.is_dm,
+                request: false,
+                reaction: Some(reaction),
+                scope,
+            }));
         }
         _ => return Ok(None),
     };
@@ -523,6 +543,7 @@ async fn ingest_once(
         conversation_id,
         is_dm,
         request: false,
+        reaction: None,
         scope,
     }))
 }
@@ -602,6 +623,121 @@ async fn request_item_once(
     }))
 }
 
+/// The one item a reaction shows (#2531). `None` when there is no local database to read.
+///
+/// The reacted message is read from this device only: quoted (mode `full`) when it is the
+/// user's own; when this device holds it and someone else wrote it, the reactor named the wrong
+/// author, and the item is `muted` so nothing shows. A handle the DS already dismissed (the
+/// conversation was read after the reaction) is `read`, and `muted` with it, as for messages.
+async fn reaction_item(
+    state: &Arc<AppState>,
+    user_id: &str,
+    mode: NotificationContent,
+    target: &Target,
+    reaction: pollis_api::devices::PushReaction,
+    deadline: Instant,
+) -> Option<Item> {
+    let conversation_id = target.conversation_id.as_str();
+    let reacted = {
+        let guard = state.local_db.lock().await;
+        let db = guard.as_ref()?;
+        crate::commands::messages::reactions::reacted_message(db.conn(), user_id, &reaction.message_id)
+            .unwrap_or(crate::commands::messages::ReactedMessage {
+                not_mine: false,
+                text: None,
+                body_key: None,
+            })
+    };
+    // The DS's word on DM or channel; the local caches name a channel.
+    let (is_dm, title) = conversation_meta(state, conversation_id, Some(target)).await;
+    let channel_name = if is_dm {
+        None
+    } else {
+        let guard = state.local_db.lock().await;
+        guard.as_ref().and_then(|db| {
+            db.conn()
+                .query_row(
+                    "SELECT name FROM conversation_cache WHERE id = ?1",
+                    rusqlite::params![conversation_id],
+                    |r| r.get::<_, Option<String>>(0),
+                )
+                .ok()
+                .flatten()
+                .filter(|n| !n.is_empty())
+        })
+    };
+    // The reactor, named as message senders are (the group's alias in a channel, #2003).
+    let as_row = [Row {
+        id: reaction.message_id.clone(),
+        conversation_id: conversation_id.to_string(),
+        sender_id: reaction.reactor_id.clone(),
+        content: String::new(),
+        read: false,
+        from_elsewhere: false,
+    }];
+    let alias = if is_dm {
+        None
+    } else {
+        alias_names(state, user_id, &as_row, deadline)
+            .await
+            .into_iter()
+            .next()
+            .map(|(_, _, n)| n)
+    };
+    let sender_name = match alias {
+        Some(n) => n,
+        None => sender_names(state, &as_row, deadline)
+            .await
+            .into_iter()
+            .find(|(id, _)| *id == reaction.reactor_id)
+            .map(|(_, n)| n)
+            .unwrap_or_default(),
+    };
+    let channel_muted = !is_dm
+        && channel_mutes(state, user_id, &[], None, deadline)
+            .await
+            .iter()
+            .any(|c| c == conversation_id);
+    let read = reaction.dismissed;
+    let (body, body_key) = match mode {
+        NotificationContent::Full => (
+            reacted.text.clone().unwrap_or_default(),
+            reacted.body_key.as_deref().and_then(body_key_str),
+        ),
+        NotificationContent::Name | NotificationContent::None => (String::new(), None),
+    };
+    Some(Item {
+        conversation_id: conversation_id.to_string(),
+        message_id: reaction.message_id,
+        sender_name,
+        conversation_title: title,
+        is_dm,
+        body,
+        body_key,
+        muted: read || reacted.not_mine || channel_muted,
+        mention: false,
+        read,
+        kind: KIND_REACTION,
+        emoji: Some(reaction.emoji),
+        sender_id: Some(reaction.reactor_id),
+        channel_name,
+    })
+}
+
+/// A body key's `&'static` contract string.
+fn body_key_str(key: &str) -> Option<&'static str> {
+    [
+        preview::BodyKey::Attachment,
+        preview::BodyKey::Image,
+        preview::BodyKey::Video,
+        preview::BodyKey::Voice,
+        preview::BodyKey::Sensitive,
+    ]
+    .into_iter()
+    .map(|k| k.as_str())
+    .find(|k| *k == key)
+}
+
 pub(crate) fn classify(e: crate::error::Error) -> Reason {
     match e {
         crate::error::Error::Network(_) => Reason::Network,
@@ -661,6 +797,15 @@ async fn finish(
                 crate::diag!("[notify] request lookup failed: {reason:?}");
                 Outcome::Failed(reason)
             }
+        };
+    }
+    // #2531: a reaction names its reactor, its emoji and the user's own message.
+    if let Some((t, reaction)) = target.as_ref().and_then(|t| t.reaction.clone().map(|r| (t, r))) {
+        let lookup = reaction_item(state, user_id, mode, t, reaction, deadline);
+        let item = scope::run(Arc::clone(&t.scope), lookup).await;
+        return Outcome::Ok {
+            mode,
+            items: item.into_iter().collect(),
         };
     }
     // #2056: learn reads made elsewhere first, so a message the user already read on their

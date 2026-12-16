@@ -15,7 +15,7 @@ mod origin;
 mod outbox;
 pub(crate) mod pending_change;
 pub mod persisted;
-mod reactions;
+pub(crate) mod reactions;
 mod read;
 mod read_state;
 mod receipts;
@@ -240,7 +240,8 @@ pub use receipts::{get_conversation_receipts, mark_messages_read, MessageReceipt
 pub(crate) use receipts::{ensure_receipt_owed, owed_table_exists};
 
 pub use reactions::{
-    add_reaction, get_reactions, get_reactions_for_messages, remove_reaction, Reaction,
+    add_reaction, get_reacted_message, get_reactions, get_reactions_for_messages, remove_reaction,
+    ReactedMessage, Reaction,
 };
 
 pub use retention::{get_message_retention, run_message_eviction, set_message_retention};

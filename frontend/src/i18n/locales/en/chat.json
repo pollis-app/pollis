@@ -192,7 +192,10 @@
     "newMessageBody": "{{name}}: New message",
     "mentionTitle": "New mention",
     "allMentionBody": "{{name}} mentioned @all",
-    "userMentionBody": "{{name}} mentioned you"
+    "userMentionBody": "{{name}} mentioned you",
+    "reactionTitleChannel": "{{name}} in #{{channel}}",
+    "reactionBody": "Reacted {{emoji}} to “{{text}}”",
+    "reactionBodyNoText": "Reacted {{emoji}} to your message"
   },
   "fileSize": {
     "bytes": "{{size}}B",

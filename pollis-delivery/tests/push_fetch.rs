@@ -244,7 +244,7 @@ async fn a_reaction_names_the_reaction_and_fetches_nothing_else() {
     assert_eq!(got["kind"], pollis_api::devices::PUSH_KIND_REACTION);
     assert_eq!(
         got["reaction"],
-        serde_json::json!({ "reactor_id": "bob", "emoji": "❤️", "message_id": "env-1", "dismissed": false })
+        serde_json::json!({ "reactor_id": "bob", "emoji": "❤️", "message_id": "env-1", "is_dm": true, "dismissed": false })
     );
     assert!(got["welcomes"].is_null());
     assert!(got["catch_up"].is_null());

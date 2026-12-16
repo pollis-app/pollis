@@ -64,6 +64,12 @@ import { appStore } from "../stores/appStore";
 import { observer } from "mobx-react-lite";
 import { loadDeviceCallRingtone, saveDeviceCallRingtone } from "../utils/notify";
 import { INCOMING_CALL_TAKEOVER_DEFAULT } from "../utils/incomingCallTakeover";
+import {
+  REACTION_NOTIFICATIONS_DEFAULT,
+  normalizeReactionNotifications,
+  type ReactionNotifications,
+} from "../utils/reactionNotifications";
+import { RadioList } from "../components/ui/RadioList";
 import { isMac } from "../utils/platform";
 import { useShortcutLabel } from "../keyboard";
 import { useRightPanel } from "../components/Layout/RightPanel/useRightPanel";
@@ -99,6 +105,8 @@ export const PreferencesPage: React.FC = observer(() => {
   const [allowDesktopNotifications, setAllowDesktopNotifications] = useState<boolean>(true);
   const [allowSoundEffects, setAllowSoundEffects] = useState<boolean>(true);
   const [incomingCallTakeover, setIncomingCallTakeover] = useState<boolean>(INCOMING_CALL_TAKEOVER_DEFAULT);
+  const [reactionNotifications, setReactionNotifications] =
+    useState<ReactionNotifications>(REACTION_NOTIFICATIONS_DEFAULT);
   const [sendReadReceipts, setSendReadReceipts] = useState<boolean>(true);
   const [allowCallRingtone, setAllowCallRingtone] = useState<boolean>(true);
   const [sidebarOpenByDefault, setSidebarOpenByDefault] = useState<boolean>(true);
@@ -147,6 +155,7 @@ export const PreferencesPage: React.FC = observer(() => {
       if (query.data.incoming_call_takeover !== undefined) {
         setIncomingCallTakeover(query.data.incoming_call_takeover);
       }
+      setReactionNotifications(normalizeReactionNotifications(query.data.reaction_notifications));
       if (query.data.send_read_receipts !== undefined) {
         setSendReadReceipts(query.data.send_read_receipts);
       }
@@ -184,6 +193,7 @@ export const PreferencesPage: React.FC = observer(() => {
     skin?: Skin;
     notifications?: boolean; soundEffects?: boolean;
     incomingCallTakeover?: boolean;
+    reactionNotifications?: ReactionNotifications;
     sendReadReceipts?: boolean;
     sidebarOpenByDefault?: boolean;
     rightPanelOpenByDefault?: boolean;
@@ -197,6 +207,7 @@ export const PreferencesPage: React.FC = observer(() => {
     const notif = opts.notifications ?? allowDesktopNotifications;
     const sfx = opts.soundEffects ?? allowSoundEffects;
     const takeover = opts.incomingCallTakeover ?? incomingCallTakeover;
+    const reactions = opts.reactionNotifications ?? reactionNotifications;
     const receipts = opts.sendReadReceipts ?? sendReadReceipts;
     const sidebar = opts.sidebarOpenByDefault ?? sidebarOpenByDefault;
     const rightPanel = opts.rightPanelOpenByDefault ?? rightPanelOpenByDefault;
@@ -215,6 +226,7 @@ export const PreferencesPage: React.FC = observer(() => {
       allow_desktop_notifications: notif,
       allow_sound_effects: sfx,
       incoming_call_takeover: takeover,
+      reaction_notifications: reactions,
       send_read_receipts: receipts,
       sidebar_open_by_default: sidebar,
       right_panel_open_by_default: rightPanel,
@@ -225,7 +237,7 @@ export const PreferencesPage: React.FC = observer(() => {
       relay_serving_wifi_only: relay.wifi_only,
       relay_serving_power_only: relay.power_only,
     });
-  }, [savePrefs, query.data, accentHex, bgHex, skin, allowDesktopNotifications, allowSoundEffects, incomingCallTakeover, sendReadReceipts, sidebarOpenByDefault, closeToTray, menubarIcon, overlayMode, relayServing]);
+  }, [savePrefs, query.data, accentHex, bgHex, skin, allowDesktopNotifications, allowSoundEffects, incomingCallTakeover, reactionNotifications, sendReadReceipts, sidebarOpenByDefault, closeToTray, menubarIcon, overlayMode, relayServing]);
 
   // Apply `val` live, never throwing: errors show inline and the control snaps to the real mode.
   const applyOverlayMode = useCallback(async (val: OverlayMode, persist: boolean) => {
@@ -397,6 +409,12 @@ export const PreferencesPage: React.FC = observer(() => {
   const handleAllowSoundEffects = (val: boolean) => {
     setAllowSoundEffects(val);
     save({ soundEffects: val });
+  };
+
+  const handleReactionNotifications = (val: string) => {
+    const next = normalizeReactionNotifications(val);
+    setReactionNotifications(next);
+    save({ reactionNotifications: next });
   };
 
   const handleIncomingCallTakeover = (val: boolean) => {
@@ -705,6 +723,26 @@ export const PreferencesPage: React.FC = observer(() => {
             <p className="text-secondary font-mono text-muted">
               {t("notifications.callTakeoverDescription")}
             </p>
+          </div>
+          {/* #2531: a pick-one setting, so a vertical radio list. */}
+          <div className="flex flex-col gap-1.5">
+            <span id="pref-reaction-notifications-label" className="text-body font-mono text-fg">
+              {t("notifications.reactionsLabel")}
+            </span>
+            <p className="text-secondary font-mono text-muted">
+              {t("notifications.reactionsDescription")}
+            </p>
+            <RadioList
+              aria-label={t("notifications.reactionsLabel")}
+              data-testid="pref-reaction-notifications"
+              value={reactionNotifications}
+              onChange={handleReactionNotifications}
+              options={[
+                { value: "off", label: t("notifications.reactionsOff") },
+                { value: "dms", label: t("notifications.reactionsDms") },
+                { value: "all", label: t("notifications.reactionsAll") },
+              ]}
+            />
           </div>
         </section>
 

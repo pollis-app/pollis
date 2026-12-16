@@ -535,7 +535,9 @@ async fn spawn_in_process_delivery(main: Arc<Db>, log: Arc<Db>, r2_url: &str) ->
         .with_discord_move(pollis_delivery::ingest::MoveConfig {
             ticket_key: Some(MOVE_TICKET_KEY),
             prod_claims: false,
-        });
+        })
+        // Every push goes to an in-process Expo, never the real one (#2531).
+        .with_expo_push_url(&crate::fake_expo::spawn());
 
     // The very map the auth gate consults, for `expire_ds_device_keys`.
     let _ = DS_DEVICE_KEYS.set(real_state.device_keys.clone());

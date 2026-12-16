@@ -360,6 +360,29 @@ pub(super) fn dispatch_data(
                 });
             }
         }
+        Some("reaction") => {
+            // #2531: DS-originated only, so its sender is the verified reactor; a participant
+            // copy is dropped, whatever it claims.
+            if sender.is_some() {
+                return None;
+            }
+            let field = |k: &str| data.get(k).and_then(|v| v.as_str()).map(str::to_owned);
+            if let (Some(conversation_id), Some(message_id), Some(emoji), Some(sender_id)) = (
+                field("conversation_id"),
+                field("message_id"),
+                field("emoji"),
+                field("sender_id"),
+            ) {
+                let _ = channel.send(RealtimeEvent::Reaction {
+                    conversation_id,
+                    message_id,
+                    emoji,
+                    sender_id,
+                    sender_username: field("sender_username"),
+                    is_dm: data.get("is_dm").and_then(|v| v.as_bool()).unwrap_or(false),
+                });
+            }
+        }
         Some("call_canceled") => {
             if let Some(call_id) = data.get("call_id").and_then(|v| v.as_str()) {
                 let _ = channel.send(RealtimeEvent::CallCanceled {
@@ -602,6 +625,34 @@ mod tests {
             username: None,
         };
         assert!(run(payload, Some(&someone)).is_empty());
+    }
+
+    /// #2531: the reaction ping is forwarded from the DS with its verified reactor, dropped
+    /// from a participant (a client cannot forge one), and dropped when it names no message.
+    #[test]
+    fn a_reaction_is_honoured_only_from_the_ds() {
+        let payload = serde_json::json!({
+            "type": "reaction", "conversation_id": "dm1", "message_id": "m1", "emoji": "❤️",
+            "sender_id": "alice", "sender_username": "alice", "is_dm": true,
+        });
+        let events = run(payload.clone(), None);
+        let [RealtimeEvent::Reaction { conversation_id, message_id, emoji, sender_id, sender_username, is_dm }] =
+            &events[..]
+        else {
+            panic!("expected one reaction event");
+        };
+        assert_eq!(
+            (conversation_id.as_str(), message_id.as_str(), emoji.as_str(), sender_id.as_str()),
+            ("dm1", "m1", "❤️", "alice")
+        );
+        assert_eq!(sender_username.as_deref(), Some("alice"));
+        assert!(*is_dm);
+        let someone = PacketSender {
+            user_id: "mallory".into(),
+            username: None,
+        };
+        assert!(run(payload, Some(&someone)).is_empty());
+        assert!(run(serde_json::json!({ "type": "reaction", "sender_id": "alice" }), None).is_empty());
     }
 
     /// #1431: the mute nudge is forwarded from the DS, dropped from a participant.

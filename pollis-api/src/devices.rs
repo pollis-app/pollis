@@ -124,6 +124,9 @@ pub struct PushReaction {
     pub emoji: String,
     /// The reacted message: the notified user's own message.
     pub message_id: String,
+    /// The conversation is a DM (true) or a group channel (false), as the DS knows it.
+    #[serde(default)]
+    pub is_dm: bool,
     /// The handle was already dismissed: the conversation was read on one of the user's
     /// devices after the reaction, so a phone should not show it.
     #[serde(default)]

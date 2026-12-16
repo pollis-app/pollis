@@ -200,6 +200,13 @@ impl AppState {
     }
 
     /// Override the broker config (LiveKit + R2 secrets).
+    /// Post every push to `url` instead of Expo, for an in-process test DS (see
+    /// [`push::set_expo_push_url`]: process-wide, first call wins).
+    pub fn with_expo_push_url(self, url: &str) -> Self {
+        push::set_expo_push_url(url);
+        self
+    }
+
     pub fn with_broker_config(mut self, config: broker::BrokerConfig) -> Self {
         self.broker = config;
         self
