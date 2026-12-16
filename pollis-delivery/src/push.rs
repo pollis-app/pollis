@@ -1727,17 +1727,17 @@ pub async fn mark_dismissed(
         let (through_at, through_id) = cutoff.through_params();
         let rows = conn
             .query(
-                // #2531: a reaction is cleared only by a read that happened AFTER it was minted
-                // (strictly later, by the DS clock: arrival minus the reported age), never by
-                // a read position or a read in the same second. A read the phone made just
-                // before the reaction, reported just after it, used to clear a reaction the
-                // user never saw.
+                // #2531: never a reaction. A read report says the cursor moved, by position
+                // and by when THIS device moved it (a cursor sync, an ingest, a read made just
+                // before the reaction), never that the user saw a reaction to an older message;
+                // treating it as one cleared reactions seconds after they posted. A reaction
+                // leaves the tray when it is tapped or its conversation is opened on the phone.
                 "SELECT handle FROM push_handle \
                  WHERE user_id = ?1 AND conversation_id = ?2 AND dismissed_at IS NULL \
-                   AND ((kind <> ?7 AND (created_at <= datetime(?3, 'unixepoch') \
-                         OR (?5 IS NOT NULL AND message_sent_at IS NOT NULL \
-                             AND (message_sent_at, message_id) <= (?5, ?6)))) \
-                        OR (kind = ?7 AND created_at < datetime(?3, 'unixepoch'))) \
+                   AND kind <> ?7 \
+                   AND (created_at <= datetime(?3, 'unixepoch') \
+                        OR (?5 IS NOT NULL AND message_sent_at IS NOT NULL \
+                            AND (message_sent_at, message_id) <= (?5, ?6))) \
                    AND created_at >= datetime('now', ?4) \
                  ORDER BY created_at",
                 libsql::params![
@@ -1918,13 +1918,16 @@ pub async fn outstanding_handles(
     for conversation_id in conversation_ids {
         let rows = conn
             .query(
+                // #2531: not a reaction; settling a request is no sign one was seen.
                 "SELECT handle FROM push_handle \
                  WHERE user_id = ?1 AND conversation_id = ?2 AND dismissed_at IS NULL \
+                   AND kind <> ?4 \
                    AND created_at >= datetime('now', ?3)",
                 libsql::params![
                     user_id.to_string(),
                     conversation_id.clone(),
-                    format!("-{PUSH_HANDLE_TTL_DAYS} days")
+                    format!("-{PUSH_HANDLE_TTL_DAYS} days"),
+                    PUSH_KIND_REACTION
                 ],
             )
             .await;
@@ -3671,20 +3674,22 @@ pub(crate) mod tests {
         assert_eq!(seen.lock().unwrap().iter().map(|(m, _)| m).sum::<usize>(), n);
     }
 
-    /// #2531: a read clears a reaction only when it happened after the reaction was minted. A
-    /// read the phone made just before the reaction (or in the same second), reported just
-    /// after it, leaves it; a later read clears it; and a read position never does.
+    /// #2531: no read report and no settled request ever puts a reaction in a `{d}`: message
+    /// pushes, a read on another device, a reaction, then the read reports and dismissals
+    /// arriving late or coalesced. The message pushes clear; the reaction stays.
     #[tokio::test]
-    async fn a_read_from_before_a_reaction_does_not_clear_it() {
+    async fn no_dismissal_path_ever_clears_a_reaction() {
         let c = conn().await;
-        let minted = chrono::Utc::now().timestamp() - 30;
-        c.execute(
-            "INSERT INTO push_handle (handle, user_id, conversation_id, kind, message_id, actor_id, emoji, created_at) \
-             VALUES ('h-react', 'bob', 'dm1', 'reaction', 'm1', 'alice', '❤️', datetime(?1, 'unixepoch'))",
-            libsql::params![minted],
-        )
-        .await
-        .unwrap();
+        let now = chrono::Utc::now().timestamp();
+        for (handle, kind, at) in [("h-m1", "dm", now - 20), ("h-m2", "dm", now - 10), ("h-react", "reaction", now - 5)] {
+            c.execute(
+                "INSERT INTO push_handle (handle, user_id, conversation_id, kind, message_id, created_at) \
+                 VALUES (?1, 'bob', 'dm1', ?2, 'm1', datetime(?3, 'unixepoch'))",
+                libsql::params![handle, kind, at],
+            )
+            .await
+            .unwrap();
+        }
         let entry = |secs_ago: u32, through: Option<&str>| DismissEntry {
             conversation_id: "dm1".into(),
             read_secs_ago: secs_ago,
@@ -3693,14 +3698,22 @@ pub(crate) mod tests {
                 message_id: id.into(),
             }),
         };
-        // Read 2 s before the mint, reported 3 s after it.
-        assert!(mark_dismissed(&c, "bob", &[entry(5, None)], minted + 3).await.is_empty());
-        // Read in the same second as the mint.
-        assert!(mark_dismissed(&c, "bob", &[entry(0, None)], minted).await.is_empty());
-        // A read position past everything, from before the mint, still does not.
-        assert!(mark_dismissed(&c, "bob", &[entry(5, Some("zzz"))], minted + 3).await.is_empty());
-        // Read 2 s after the mint: cleared.
-        assert_eq!(mark_dismissed(&c, "bob", &[entry(1, None)], minted + 3).await, vec!["h-react".to_string()]);
+        // A read made before the reaction, delivered late: the messages clear, not the reaction.
+        let mut cleared = mark_dismissed(&c, "bob", &[entry(8, None)], now).await;
+        cleared.sort();
+        assert_eq!(cleared, vec!["h-m1".to_string(), "h-m2".to_string()]);
+        // Reads after it, by time and by a position past everything, coalesced in one report.
+        assert!(mark_dismissed(&c, "bob", &[entry(0, None), entry(1, Some("zzz"))], now + 5).await.is_empty());
+        // A settled request (accept, leave, block): `dismiss_conversations_at` is mark_dismissed
+        // with a cutoff of now plus these handles, taken before the write.
+        assert!(outstanding_handles(&c, "bob", &["dm1".to_string()]).await.is_empty());
+        // The reconcile endpoint reports it as not dismissed.
+        assert!(dismissed_handles(&c, "bob", &["h-react".to_string()]).await.is_empty());
+        let mut rows = c
+            .query("SELECT dismissed_at IS NULL FROM push_handle WHERE handle = 'h-react'", ())
+            .await
+            .unwrap();
+        assert_eq!(rows.next().await.unwrap().unwrap().get::<i64>(0).unwrap(), 1);
     }
 
 }

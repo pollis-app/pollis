@@ -19,6 +19,17 @@ pub(crate) fn pushed_for(handles: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Every handle a silent `{d}` dismissal named.
+pub(crate) fn dismissed_handles() -> Vec<String> {
+    SENT.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .filter_map(|m| m["data"]["d"].as_array().cloned())
+        .flatten()
+        .filter_map(|h| h.as_str().map(str::to_owned))
+        .collect()
+}
+
 async fn handle(Json(batch): Json<serde_json::Value>) -> (StatusCode, Json<serde_json::Value>) {
     let messages = batch.as_array().cloned().unwrap_or_default();
     // One ok ticket per message and no ids: nothing is pruned, nothing waits for a receipt.

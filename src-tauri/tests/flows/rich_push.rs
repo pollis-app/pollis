@@ -1259,6 +1259,24 @@ async fn a_dm_reaction_pushes_the_author_only() {
     assert!(item.is_dm && !item.muted && !item.read && !item.mention, "{item:?}");
     assert!(item.channel_name.is_none());
 
+    // #2531: reading the DM afterwards, and the late, coalesced dismissal that follows, clear
+    // bob's message pushes but never the reaction.
+    bob.invoke_json(
+        "mark_conversation_read",
+        serde_json::json!({ "conversationId": dm, "userId": bob_p.id }),
+    )
+    .await;
+    // The core's 2 s debounce, the DS's 2 s coalescing, then the `{d}`.
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    assert!(
+        !crate::fake_expo::dismissed_handles().is_empty(),
+        "the read did clear bob's message pushes"
+    );
+    assert!(
+        !crate::fake_expo::dismissed_handles().contains(&handles[0]),
+        "a read must never put a reaction in a {{d}}"
+    );
+
     // Your own reaction to your own message tells nobody.
     react(&alice, &mine, "👍").await;
     // The same reaction again (already there) tells nobody either.
