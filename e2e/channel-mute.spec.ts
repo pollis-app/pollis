@@ -181,6 +181,22 @@ for (const skin of SKINS) {
       await expect.poll(() => count(page, "plugin:notification|notify")).toBe(1);
     });
 
+    agnosticTest("a mention for a channel created after the list loaded still notifies", async ({ page }) => {
+      await boot(page, skin, {
+        notificationPermission: true,
+        preferences: { skin, allow_desktop_notifications: true, allow_sound_effects: true },
+      });
+      // A channel the cached list does not have yet: the handler reads the list once more.
+      await page.evaluate((groupId) => {
+        const w = window as unknown as { __tauriMock: { channels: Record<string, unknown[]> } };
+        w.__tauriMock.channels[groupId].push({ id: "c_fresh", group_id: groupId, name: "fresh" });
+        (window as unknown as { __resetTauriInvokeCounts: () => void }).__resetTauriInvokeCounts();
+      }, GROUP_ID);
+      await mention(page, "user_mention", "c_fresh");
+      await expect.poll(() => count(page, "plugin:notification|notify")).toBe(1);
+      expect(await count(page, "list_user_groups_with_channels")).toBeGreaterThan(0);
+    });
+
     agnosticTest("chatter notifies by default; a muted channel only on a direct @mention", async ({ page }) => {
       await boot(page, skin, {
         mutedChannels: [GENERAL],

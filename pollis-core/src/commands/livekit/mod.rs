@@ -65,12 +65,20 @@ pub(super) struct PacketSender {
 ///
 /// Only two sources: the publishing participant, or the DS's verified stamp.
 /// Body claims (`caller_id`, …) are never read: they let anyone spoof a ring.
-fn attributed(sender: Option<&PacketSender>, data: &serde_json::Value) -> Option<PacketSender> {
+fn attributed(source: PacketSource<'_>, data: &serde_json::Value) -> Option<PacketSender> {
+    let sender = match source {
+        PacketSource::Participant(sender) => sender,
+        PacketSource::Server => None,
+    };
     if let Some(who) = sender {
         return Some(PacketSender {
             user_id: who.user_id.clone(),
             username: who.username.clone(),
         });
+    }
+    // A participant we could not resolve is nobody: its body claims are never read.
+    if !source.is_server() {
+        return None;
     }
     let user_id = data.get("sender_id").and_then(|v| v.as_str())?;
     Some(PacketSender {
@@ -80,6 +88,30 @@ fn attributed(sender: Option<&PacketSender>, data: &serde_json::Value) -> Option
             .and_then(|v| v.as_str())
             .map(str::to_owned),
     })
+}
+
+/// Where a data packet came from. A packet with NO participant was sent by the server (the DS's
+/// `SendData`); a packet WITH one came from a client, whether or not its identity resolved. The
+/// DS-only kinds trust only the first: an unresolved participant (a failed identity lookup, or
+/// one the SDK does not know yet) is still a client, never the DS.
+#[derive(Clone, Copy)]
+pub(super) enum PacketSource<'a> {
+    Server,
+    Participant(Option<&'a PacketSender>),
+}
+
+impl<'a> PacketSource<'a> {
+    pub(super) fn is_server(self) -> bool {
+        matches!(self, PacketSource::Server)
+    }
+
+    /// The resolved publishing participant, if any.
+    pub(super) fn sender(self) -> Option<&'a PacketSender> {
+        match self {
+            PacketSource::Participant(sender) => sender,
+            PacketSource::Server => None,
+        }
+    }
 }
 
 /// What a `membership_changed` wake-up asks the receiving device to do, beyond
@@ -103,15 +135,16 @@ pub fn dispatch_ds_packet_for_test(payload: &serde_json::Value) -> Vec<RealtimeE
         }
     }
     let sink = Recording(std::sync::Mutex::new(Vec::new()));
-    dispatch_data(payload.to_string().as_bytes(), None, &sink);
+    dispatch_data(payload.to_string().as_bytes(), PacketSource::Server, &sink);
     sink.0.into_inner().unwrap_or_else(|e| e.into_inner())
 }
 
 pub(super) fn dispatch_data(
     payload: &[u8],
-    sender: Option<&PacketSender>,
+    source: PacketSource<'_>,
     channel: &dyn crate::sink::EventSink<RealtimeEvent>,
 ) -> Option<MembershipWake> {
+    let sender = source.sender();
     let text = match std::str::from_utf8(payload) {
         Ok(s) => s,
         Err(_) => return None,
@@ -142,7 +175,7 @@ pub(super) fn dispatch_data(
                 .get("conversation_id")
                 .and_then(|v| v.as_str())
             {
-                let who = attributed(sender, &data);
+                let who = attributed(source, &data);
                 let _ = channel.send(RealtimeEvent::DmCreated {
                     conversation_id: conversation_id.to_owned(),
                     sender_id: who.as_ref().map(|w| w.user_id.clone()),
@@ -164,7 +197,7 @@ pub(super) fn dispatch_data(
             let _ = channel.send(RealtimeEvent::MembershipChanged {
                 conversation_id: conv_id.clone(),
                 kind,
-                inviter_username: attributed(sender, &data).and_then(|who| who.username),
+                inviter_username: attributed(source, &data).and_then(|who| who.username),
                 group_name: data
                     .get("group_name")
                     .and_then(|v| v.as_str())
@@ -250,7 +283,7 @@ pub(super) fn dispatch_data(
         }
         Some("enrollment_requested") => {
             // DS-originated only; a participant copy (own device) is dropped.
-            if sender.is_some() {
+            if !source.is_server() {
                 return None;
             }
             // Never read `verification_code` (#1096): no server-supplied pre-fill.
@@ -273,14 +306,14 @@ pub(super) fn dispatch_data(
         }
         Some("channel_mutes_changed") => {
             // DS-originated only, like `enrollment_requested`.
-            if sender.is_some() {
+            if !source.is_server() {
                 return None;
             }
             let _ = channel.send(RealtimeEvent::ChannelMutesChanged);
         }
         Some("group_aliases_changed") => {
             // DS-originated only (#2003), like `channel_mutes_changed`.
-            if sender.is_some() {
+            if !source.is_server() {
                 return None;
             }
             let _ = channel.send(RealtimeEvent::GroupAliasesChanged {
@@ -289,7 +322,7 @@ pub(super) fn dispatch_data(
         }
         Some("history_transfer") => {
             // DS-originated only (#1735), like `read_cursors_changed`.
-            if sender.is_some() {
+            if !source.is_server() {
                 return None;
             }
             if let (Some(transfer_id), Some(event)) = (
@@ -306,7 +339,7 @@ pub(super) fn dispatch_data(
         }
         Some("bot_host_approval") => {
             // DS-originated only (#1182), like `enrollment_requested`.
-            if sender.is_some() {
+            if !source.is_server() {
                 return None;
             }
             if let Some(request_id) = data.get("request_id").and_then(|v| v.as_str()) {
@@ -317,7 +350,7 @@ pub(super) fn dispatch_data(
         }
         Some("bot_app_approval") => {
             // DS-originated only (#2005), like `bot_host_approval`.
-            if sender.is_some() {
+            if !source.is_server() {
                 return None;
             }
             let seq = data.get("seq").and_then(|v| v.as_i64()).unwrap_or(0);
@@ -325,7 +358,7 @@ pub(super) fn dispatch_data(
         }
         Some("bots_changed") => {
             // DS-originated only (#1182), like `group_aliases_changed`.
-            if sender.is_some() {
+            if !source.is_server() {
                 return None;
             }
             if let Some(group_id) = data.get("group_id").and_then(|v| v.as_str()) {
@@ -336,7 +369,7 @@ pub(super) fn dispatch_data(
         }
         Some("profile_changed") => {
             // DS-originated only (#2084), like `group_aliases_changed`.
-            if sender.is_some() {
+            if !source.is_server() {
                 return None;
             }
             if let Some(user_id) = data.get("user_id").and_then(|v| v.as_str()) {
@@ -347,14 +380,14 @@ pub(super) fn dispatch_data(
         }
         Some("read_cursors_changed") => {
             // DS-originated only (#1628), like `channel_mutes_changed`.
-            if sender.is_some() {
+            if !source.is_server() {
                 return None;
             }
             let _ = channel.send(RealtimeEvent::ReadCursorsChanged);
         }
         Some("verifications_changed") => {
             // DS-originated only (#2482), like `read_cursors_changed`.
-            if sender.is_some() {
+            if !source.is_server() {
                 return None;
             }
             let _ = channel.send(RealtimeEvent::VerificationsChanged);
@@ -365,7 +398,7 @@ pub(super) fn dispatch_data(
             if let (Some(call_id), Some(room_name), Some(caller)) = (
                 data.get("call_id").and_then(|v| v.as_str()),
                 data.get("room_name").and_then(|v| v.as_str()),
-                attributed(sender, &data),
+                attributed(source, &data),
             ) {
                 let caller_username = caller.username.unwrap_or_else(|| caller.user_id.clone());
                 let _ = channel.send(RealtimeEvent::CallInvite {
@@ -379,7 +412,7 @@ pub(super) fn dispatch_data(
         Some("reaction") => {
             // #2531: DS-originated only, so its sender is the verified reactor; a participant
             // copy is dropped, whatever it claims.
-            if sender.is_some() {
+            if !source.is_server() {
                 return None;
             }
             let field = |k: &str| data.get(k).and_then(|v| v.as_str()).map(str::to_owned);
@@ -405,12 +438,12 @@ pub(super) fn dispatch_data(
             // named member's inbox, where the DS checks both are in the channel's group and
             // stamps the verified signer. Any participant can publish into a shared room, so a
             // participant copy (a blocked member, say) is dropped, whatever it claims.
-            if sender.is_some() {
+            if !source.is_server() {
                 return None;
             }
             let field = |k: &str| data.get(k).and_then(|v| v.as_str()).map(str::to_owned);
             if let (Some(group_id), Some(channel_id), Some(who)) =
-                (field("group_id"), field("channel_id"), attributed(sender, &data))
+                (field("group_id"), field("channel_id"), attributed(source, &data))
             {
                 let event = if kind == "all_mention" {
                     RealtimeEvent::AllMention {
@@ -433,7 +466,7 @@ pub(super) fn dispatch_data(
         Some("device_revoked") => {
             // DS-originated only (the DS accepts it only for the signer's own inbox); content-free,
             // and the renderer re-checks with the DS before acting.
-            if sender.is_some() {
+            if !source.is_server() {
                 return None;
             }
             let _ = channel.send(RealtimeEvent::DeviceRevoked);
@@ -495,15 +528,59 @@ mod tests {
         }
     }
 
+    /// `None` = the server sent it; `Some` = a resolved participant published it.
     fn run(payload: serde_json::Value, sender: Option<&PacketSender>) -> Vec<RealtimeEvent> {
+        let source = match sender {
+            Some(who) => PacketSource::Participant(Some(who)),
+            None => PacketSource::Server,
+        };
+        run_from(payload, source)
+    }
+
+    fn run_from(payload: serde_json::Value, source: PacketSource<'_>) -> Vec<RealtimeEvent> {
         let sink = Recording(Mutex::new(Vec::new()));
-        dispatch_data(payload.to_string().as_bytes(), sender, &sink);
+        dispatch_data(payload.to_string().as_bytes(), source, &sink);
         sink.0.into_inner().unwrap()
     }
 
     fn wake(payload: serde_json::Value) -> Option<MembershipWake> {
         let sink = Recording(Mutex::new(Vec::new()));
-        dispatch_data(payload.to_string().as_bytes(), None, &sink)
+        dispatch_data(payload.to_string().as_bytes(), PacketSource::Server, &sink)
+    }
+
+    /// A participant whose identity did not resolve is still a client: no DS-only kind is
+    /// taken from it, and no actor-naming kind trusts its body's sender.
+    #[test]
+    fn an_unresolved_participant_is_never_the_ds() {
+        let unresolved = PacketSource::Participant(None);
+        let ds_only = [
+            serde_json::json!({ "type": "user_mention", "group_id": "g1", "channel_id": "c1", "sender_id": "ceo", "sender_username": "ceo" }),
+            serde_json::json!({ "type": "all_mention", "group_id": "g1", "channel_id": "c1", "sender_id": "ceo" }),
+            serde_json::json!({ "type": "device_revoked" }),
+            serde_json::json!({ "type": "channel_mutes_changed" }),
+            serde_json::json!({ "type": "read_cursors_changed" }),
+            serde_json::json!({ "type": "verifications_changed" }),
+            serde_json::json!({ "type": "enrollment_requested", "request_id": "r1", "new_device_id": "d2" }),
+            serde_json::json!({ "type": "group_aliases_changed", "group_id": "g1" }),
+            serde_json::json!({ "type": "profile_changed", "user_id": "u1" }),
+            serde_json::json!({ "type": "bots_changed", "group_id": "g1" }),
+            serde_json::json!({ "type": "bot_host_approval", "request_id": "r1" }),
+            serde_json::json!({ "type": "bot_app_approval", "seq": 1 }),
+            serde_json::json!({ "type": "history_transfer", "transfer_id": "t1", "event": "x" }),
+        ];
+        for payload in ds_only {
+            assert!(!run(payload.clone(), None).is_empty(), "the DS's copy arrives: {payload}");
+            assert!(run_from(payload.clone(), unresolved).is_empty(), "taken from an unresolved participant: {payload}");
+        }
+        // A ring claiming a caller in its body, from a participant we could not resolve: dropped.
+        let ring = serde_json::json!({
+            "type": "call_invite", "call_id": "c1", "room_name": "call-c1",
+            "sender_id": "ceo", "sender_username": "The CEO",
+        });
+        assert!(run_from(ring, unresolved).is_empty());
+        let request = serde_json::json!({ "type": "dm_created", "conversation_id": "dm1", "sender_id": "ceo", "sender_username": "ceo" });
+        let events = serde_json::to_value(run_from(request, unresolved)).unwrap();
+        assert!(events[0].get("sender_id").is_none(), "{events}");
     }
 
     /// Every client-published wake-up type must reach the renderer.

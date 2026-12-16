@@ -43,6 +43,13 @@ import {
   type ReactionEvent,
   type ReactionNotifications,
 } from '../utils/reactionNotifications';
+import {
+  REVOKE_RECHECK_TIMEOUT_MS,
+  channelIdsOf,
+  mentionChannelKnown,
+  shouldRecheckRevocation,
+  withTimeout,
+} from '../utils/realtimeGuards';
 
 /** What the local DB holds of a reacted message (`get_reacted_message`, #2531). */
 interface ReactedMessage {
@@ -51,7 +58,6 @@ interface ReactedMessage {
   text: string | null;
   body_key: string | null;
 }
-import { isKnownChannel, shouldRecheckRevocation } from '../utils/realtimeGuards';
 
 // Mirrors the RealtimeEvent enum in pollis-core/src/realtime.rs.
 type RealtimeEvent =
@@ -754,11 +760,12 @@ export function useLiveKitRealtime() {
       if (event.type === 'device_revoked') {
         const userId = currentUserIdRef.current;
         const check = revokeCheckRef.current;
-        if (!userId || !shouldRecheckRevocation(check.lastAt, check.inFlight, Date.now())) {
+        if (!userId || !shouldRecheckRevocation(check.lastAt, check.inFlight, performance.now())) {
           return;
         }
         check.inFlight = true;
-        invoke<boolean>('is_current_device_registered', { userId })
+        // Bounded, so a hung call cannot leave the debounce stuck in flight.
+        withTimeout(invoke<boolean>('is_current_device_registered', { userId }), REVOKE_RECHECK_TIMEOUT_MS)
           .then((stillRegistered) => {
             if (stillRegistered) {
               return;
@@ -769,7 +776,7 @@ export function useLiveKitRealtime() {
           .catch(logIgnored)
           .finally(() => {
             check.inFlight = false;
-            check.lastAt = Date.now();
+            check.lastAt = performance.now();
           });
         return;
       }
@@ -841,7 +848,15 @@ export function useLiveKitRealtime() {
           return;
         }
         // Only a channel this account can see (the DS checks the group too).
-        if (!isKnownChannel(event.channel_id, knownChannelIdsRef.current)) {
+        // The list may not have loaded yet, or the channel was just created: one fresh read first.
+        const known = await mentionChannelKnown(event.channel_id, knownChannelIdsRef.current, async () =>
+          channelIdsOf(
+            await invoke<{ channels: { id: string }[] }[]>('list_user_groups_with_channels', {
+              userId: currentUser.id,
+            }),
+          ),
+        );
+        if (!known) {
           return;
         }
         // #2056: a mention in the channel the user is actively reading is already seen.
