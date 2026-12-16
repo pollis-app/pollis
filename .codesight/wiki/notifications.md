@@ -996,7 +996,10 @@ Tests: `pollis-delivery/src/reaction_notify.rs` (each check, the audience, activ
   item is a channel's and has a `channel_name`. Body: "Reacted <emoji> to “<body>”"
   (`reactionBody`, the preview on one line), or "Reacted <emoji> to your message"
   (`reactionBodyNoText`) when `body` is empty, the message is an attachment (`body_key`) or the
-  mode is `name`. `threadIdentifier` = the conversation; `userInfo` untouched. A muted or read item,
+  mode is `name`. In practice "your message" is a DM's: the core returns a channel reaction whose
+  text it does not hold as read/muted, so a channel shows nothing (Android) or the generic text
+  (iOS); the hosts still render such an item if an older core sends one. `threadIdentifier` = the
+  conversation; `userInfo` untouched. A muted or read item,
   no emoji, "Nothing" or any failure gives the localised generic text.
 - **Android.** `RichPush.plan` returns `Plan.Reaction` for the same item;
   `RichPushNotifier.reaction` posts it on its own channel, `reactions` ("Reactions",

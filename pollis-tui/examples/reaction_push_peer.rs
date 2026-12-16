@@ -59,7 +59,11 @@ async fn phone_message(state: &Arc<AppState>, me: &str, dm_id: &str, text: &str)
                 let found = page
                     .messages
                     .iter()
-                    .find(|m| m.sender_id != me && m.content.as_deref().is_some_and(|c| c.contains(text)));
+                    // The phone's keyboard may capitalise the first letter ("Good job").
+                    .find(|m| {
+                        m.sender_id != me
+                            && m.content.as_deref().is_some_and(|c| c.to_lowercase().contains(text))
+                    });
                 if let Some(m) = found {
                     return Ok(m.id.clone());
                 }

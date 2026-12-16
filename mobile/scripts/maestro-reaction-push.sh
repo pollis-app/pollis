@@ -17,7 +17,7 @@
 #      posted); then it registers its token and goes to the background;
 #   3. the peer reacts ❤️ to "good job" -> one notification, "<peer>" / "Reacted ❤️ to “good
 #      job”", on the `reactions` channel; tapping it opens the DM at "good job";
-#   4. the app is killed, the peer reacts 🎉 to "second one" -> the notification is posted with
+#   4. the app process is killed (am kill), the peer reacts 🎉 to "second one" -> the notification is posted with
 #      no app process; the tap cold-starts the app, through the PIN, at "second one".
 set -euo pipefail
 # shellcheck source=maestro-app-id.sh
@@ -51,10 +51,11 @@ export R2_PUBLIC_URL="${R2_PUBLIC_URL:-https://unused.invalid}"
 export LIVEKIT_URL="${LIVEKIT_URL:-wss://unused.invalid}"
 
 # The app's notification records in the tray, one line each, without Android's own
-# AUTOGROUP_SUMMARY.
+# AUTOGROUP_SUMMARY. Only the `reactions` channel counts: a push FCM held for an account an
+# earlier run signed out of can still arrive and post the generic "New message" on `default`.
 tray_records() {
   adb -s "$DEVICE" shell dumpsys notification --noredact \
-    | grep "NotificationRecord(.*pkg=$APP" | grep -v GROUP_SUMMARY || true
+    | grep "NotificationRecord(.*pkg=$APP" | grep -v GROUP_SUMMARY | grep "channel=reactions" || true
 }
 tray_count() { tray_records | grep -c . || true; }
 dump_tray() { adb -s "$DEVICE" shell dumpsys notification --noredact | grep -A40 "pkg=$APP" >&2 || true; }
@@ -69,17 +70,22 @@ await_tray() {
   exit 1
 }
 
-# The one notification in the tray reads "$1" / "$2" and is on the reactions channel.
+# The one reaction notification in the tray reads "$1" / "$2" and is on the reactions channel.
 assert_reaction() {
   local dump title text channel
-  dump="$(adb -s "$DEVICE" shell dumpsys notification --noredact | sed -n "/NotificationRecord(.*pkg=$APP/,/NotificationRecord(/p")"
+  dump="$(adb -s "$DEVICE" shell dumpsys notification --noredact | sed -n "/NotificationRecord(.*pkg=$APP.*channel=reactions/,/NotificationRecord(/p")"
   title="$(printf '%s\n' "$dump" | sed -n 's/.*android\.title=String (\(.*\))$/\1/p' | head -1)"
   text="$(printf '%s\n' "$dump" | sed -n 's/.*android\.text=String (\(.*\))$/\1/p' | head -1)"
   channel="$(printf '%s\n' "$dump" | grep -oE "mId='[^']*'" | head -1 | sed "s/mId='\(.*\)'/\1/")"
   echo "    title:   $title"
   echo "    text:    $text"
   echo "    channel: $channel"
-  if [ "$title" != "$1" ] || [ "$text" != "$2" ] || [ "$channel" != "reactions" ]; then
+  # The keyboard may have capitalised the message's first letter ("Good job"): compare the
+  # body case-insensitively, the title and channel exactly.
+  local want_lc got_lc
+  want_lc="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')"
+  got_lc="$(printf '%s' "$text" | tr '[:upper:]' '[:lower:]')"
+  if [ "$title" != "$1" ] || [ "$got_lc" != "$want_lc" ] || [ "$channel" != "reactions" ]; then
     echo "expected \"$1\" / \"$2\" on channel reactions" >&2
     dump_tray
     exit 1
@@ -125,7 +131,8 @@ echo "==> 2/4 device opens the DM, writes, registers and goes to the background"
 maestro --device "$DEVICE" test "${ENV_ARGS[@]}" -e MAESTRO_PEER_HANDLE="$PEER" \
   "$FLOWS/2-open-dm-and-background.yaml"
 await_peer PEER_FILLED 300
-# The filler arrived while the chat was on screen, so it was read there and posted nothing.
+# The filler arrived while the chat was on screen, so it was read there and posted nothing;
+# no reaction notification is up yet.
 await_tray 0 30
 
 echo "==> 3/4 the peer reacts ❤️ to \"good job\" (app in the background)"
@@ -141,7 +148,15 @@ await_tray 0 20
 echo "    opened at the message; tray empty"
 
 echo "==> 4/4 the app is killed; the peer reacts 🎉 to \"second one\""
-adb -s "$DEVICE" shell am force-stop "$APP"
+# `am kill`, not force-stop: a force-stopped app is in the stopped state and FCM delivers it
+# nothing, which no user's phone does (as maestro-push-dismiss.sh).
+adb -s "$DEVICE" shell am kill "$APP"
+sleep 2
+if adb -s "$DEVICE" shell pidof "$APP" >/dev/null 2>&1; then
+  echo "    note: an app process is still up after am kill; the tap may not be a cold start" >&2
+else
+  echo "    app process gone"
+fi
 touch "$PEER_DIR/signals/go-react-2"
 await_peer PEER_REACTED_2 120
 await_tray 1 90
