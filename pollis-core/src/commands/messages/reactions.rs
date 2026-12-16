@@ -269,8 +269,8 @@ mod tests {
         for (id, sender, content) in [
             ("mine", "me", "good **job**"),
             ("theirs", "alice", "not yours"),
-            ("photo", "me", r#"{"_att":[{"type":"image/png"}],"_txt":""}"#),
-            ("captioned", "me", r#"{"_att":[{"type":"image/png"}],"_txt":"look"}"#),
+            ("photo", "me", r#"{"_att":[{"ct":"image/png"}],"_txt":""}"#),
+            ("captioned", "me", r#"{"_att":[{"ct":"image/png"}],"_txt":"look"}"#),
         ] {
             conn.execute(
                 "INSERT INTO message (id, conversation_id, sender_id, ciphertext, content, sent_at)

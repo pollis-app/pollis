@@ -144,8 +144,9 @@ for (const skin of SKINS) {
       await expect(alert).toBeVisible();
       await expect(alert).toContainText("bob");
       await page.screenshot({ path: `artifacts/reaction-notification-${skin}.png` });
+      await expect(page.getByTestId("message-m_dm_mine")).toHaveCount(0);
       await alert.click();
-      await expect(page).toHaveURL(new RegExp(`/dms/${DM_ID}`));
+      // The memory router keeps the URL; the conversation on screen is the proof.
       await expect(page.getByTestId("message-m_dm_mine")).toBeVisible();
       await expect(page.getByTestId("status-bar-alert")).toHaveCount(0);
     });
@@ -166,6 +167,7 @@ for (const skin of SKINS) {
       );
       expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y);
       expect(boxes[2]!.y).toBeGreaterThan(boxes[1]!.y);
+      await list.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `artifacts/reaction-notifications-setting-${skin}.png` });
 
       await page.getByTestId("pref-reaction-notifications-all").click();
@@ -190,7 +192,7 @@ for (const skin of SKINS) {
         body: "Reacted 🔥 to “see you thursday”",
       });
       await page.getByTestId("status-bar-alert").click();
-      await expect(page).toHaveURL(new RegExp(`/groups/${GROUP_ID}/channels/${GENERAL}`));
+      await expect(page.getByTestId("message-input")).toBeVisible();
       await expect(page.getByTestId("message-m_ch_mine")).toBeVisible();
     });
 
