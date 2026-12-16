@@ -82,6 +82,49 @@ check("nothing: no thread leak", c.threadIdentifier.isEmpty)
 let muted = item("").replacingOccurrences(of: "\"muted\":false", with: "\"muted\":true")
 c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(muted)]}")
 check("all muted: generic, nothing named", c.title == L10n.genericTitle && !c.body.contains("hi"), c.title)
+check("all muted: quiet", c.interruptionLevel == .passive && c.relevanceScore == 0 && c.sound == nil)
+
+// #2531 follow-up: a push that arrives after its message was read elsewhere. The DS dismissed its
+// handle; iOS cannot drop it without the filtering entitlement, so it lands as quietly as allowed.
+for fixture in [
+  "{\"ok\":true,\"mode\":\"full\",\"items\":[],\"dismissed\":true}",
+  "{\"ok\":true,\"mode\":\"name\",\"items\":[],\"dismissed\":true}",
+  "{\"ok\":true,\"mode\":\"none\",\"items\":[],\"dismissed\":true}",
+  "{\"ok\":true,\"mode\":\"full\",\"dismissed\":true}",
+  "{\"ok\":true,\"mode\":\"full\",\"items\":[\(muted)],\"dismissed\":true}",
+] {
+  c = run(fixture)
+  check("dismissed: generic text, nothing named", c.title == L10n.genericTitle && c.body == L10n.genericBody, c.title)
+  check("dismissed: passive, silent, last", c.interruptionLevel == .passive && c.relevanceScore == 0 && c.sound == nil, fixture)
+  check("dismissed: routing data untouched", keepsHandle(c))
+}
+// Merely empty (not delivered yet) or a failed fetch: the ordinary banner, never the quiet one.
+for fixture in [
+  "{\"ok\":true,\"mode\":\"full\",\"items\":[]}",
+  "{\"ok\":true,\"mode\":\"full\",\"items\":[],\"dismissed\":false}",
+  "{\"ok\":false,\"reason\":\"network\",\"dismissed\":true}",
+  "{\"ok\":false,\"reason\":\"timeout\"}",
+] {
+  c = run(fixture)
+  check("not dismissed: generic", c.title == L10n.genericTitle, fixture)
+  check("not dismissed: not quiet", c.interruptionLevel != .passive, fixture)
+}
+// A burst: the first push's fetch showed every message, so the next answers `covered`.
+for fixture in [
+  "{\"ok\":true,\"mode\":\"full\",\"items\":[],\"covered\":true}",
+  "{\"ok\":true,\"mode\":\"name\",\"items\":[],\"covered\":true}",
+] {
+  c = run(fixture)
+  check("covered: generic text", c.title == L10n.genericTitle, fixture)
+  check("covered: passive, silent, last", c.interruptionLevel == .passive && c.relevanceScore == 0 && c.sound == nil, fixture)
+}
+c = run("{\"ok\":false,\"reason\":\"timeout\",\"covered\":true}")
+check("covered on a failure: not quiet", c.interruptionLevel != .passive)
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(item(""))],\"covered\":true}")
+check("covered with a visible item: shown", c.title == "Ana" && c.interruptionLevel != .passive, c.title)
+// Something left to show wins over the flag.
+c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(item(""))],\"dismissed\":true}")
+check("dismissed with a visible item: shown", c.title == "Ana" && c.interruptionLevel != .passive, c.title)
 
 c = run("{\"ok\":true,\"mode\":\"full\",\"items\":[\(group),\(muted)]}")
 check("muted newest is skipped for an unmuted one", c.title.contains("Ana") && c.threadIdentifier == "g1", c.threadIdentifier)

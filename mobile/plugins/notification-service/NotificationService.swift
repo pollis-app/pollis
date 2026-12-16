@@ -41,7 +41,7 @@ final class NotificationService: UNNotificationServiceExtension {
       let ms = Int(Date().timeIntervalSince(started) * 1000)
       let peakKB = PollisShared.peakFootprintKB()
       if let result, result.ok {
-        log.info("fetch ok mode=\(result.mode ?? "?", privacy: .public) items=\(result.items?.count ?? 0, privacy: .public) ms=\(ms, privacy: .public) peakKB=\(peakKB, privacy: .public)")
+        log.info("fetch ok mode=\(result.mode ?? "?", privacy: .public) items=\(result.items?.count ?? 0, privacy: .public) dismissed=\(result.dismissed == true, privacy: .public) covered=\(result.covered == true, privacy: .public) ms=\(ms, privacy: .public) peakKB=\(peakKB, privacy: .public)")
       } else {
         log.info("fetch failed reason=\(result?.reason ?? "unparsable", privacy: .public) ms=\(ms, privacy: .public) peakKB=\(peakKB, privacy: .public)")
       }
@@ -95,7 +95,15 @@ final class NotificationService: UNNotificationServiceExtension {
     // iOS will not let an extension drop a push without the filtering entitlement, so a muted
     // conversation still shows the generic text — exactly what it showed before #1599.
     guard mode == "full" || mode == "name", let newest = visible.last else {
-      completion(generic(from: original))
+      // Already read before it arrived (the DS dismissed its handle), already shown by an
+      // earlier push's fetch (a burst), or everything it fetched is muted or read: the quietest
+      // form iOS allows, since it cannot be dropped. An answer that is merely empty (not
+      // delivered yet) keeps the ordinary generic banner.
+      let items = result.items ?? []
+      let settled = result.dismissed == true || result.covered == true
+        || (!items.isEmpty && items.allSatisfy { $0.muted })
+      log.info("generic text, quiet=\(settled, privacy: .public)")
+      completion(settled ? quiet(generic(from: original)) : generic(from: original))
       return
     }
 
@@ -174,6 +182,17 @@ final class NotificationService: UNNotificationServiceExtension {
     content.title = L10n.genericTitle
     content.body = L10n.genericBody
     return content
+  }
+
+  /// No sound, no lit screen, no banner over what the user is doing: a passive notification
+  /// lands in Notification Center only, ranked last in its stack. The #1508 reconcile clears it
+  /// by its handle on the next foreground return.
+  static func quiet(_ content: UNNotificationContent) -> UNNotificationContent {
+    let quiet = (content.mutableCopy() as? UNMutableNotificationContent) ?? UNMutableNotificationContent()
+    quiet.sound = nil
+    quiet.interruptionLevel = .passive
+    quiet.relevanceScore = 0
+    return quiet
   }
 
   // The Messages-style look: the sender's (or group's) letter avatar and the group name. Needs
@@ -341,6 +360,10 @@ struct PollisNotifyResult: Decodable {
   let mode: String?
   let items: [PollisNotifyItem]?
   let reason: String?
+  // The push's handle was dismissed before it arrived (read on another device). Absent = false.
+  let dismissed: Bool?
+  // An earlier push's fetch on this device already showed this push's message. Absent = false.
+  let covered: Bool?
 
   static func parse(_ data: Data) -> PollisNotifyResult? {
     try? JSONDecoder().decode(PollisNotifyResult.self, from: data)

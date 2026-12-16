@@ -78,7 +78,9 @@ object RichPush {
       return "reason=" + root.optString("reason", "unknown")
     }
     val items = root.optJSONArray("items")?.length() ?: 0
-    return "mode=" + root.optString("mode", "full") + " items=" + items
+    val dismissed = if (root.optBoolean("dismissed", false)) " dismissed" else ""
+    val covered = if (root.optBoolean("covered", false)) " covered" else ""
+    return "mode=" + root.optString("mode", "full") + " items=" + items + dismissed + covered
   }
 
   enum class BodyKey { ATTACHMENT, IMAGE, VIDEO, VOICE, SENSITIVE }
@@ -99,7 +101,7 @@ object RichPush {
      */
     abstract val outcome: String
 
-    /** Every item is muted: post nothing. */
+    /** Every item is muted (read ones included), or the push was already read: post nothing. */
     object Silent : Plan() {
       override val outcome = "silent"
     }
@@ -183,13 +185,21 @@ object RichPush {
     if (!root.optBoolean("ok", false)) {
       return Plan.Generic
     }
+    // Nothing left to tell, said explicitly by the core, which sends these only when nothing in
+    // the answer is left to show: `dismissed`, the push's message was read (or cleared) before
+    // it arrived (the DS dismissed its handle); `covered`, an earlier push's fetch on this device
+    // already showed it (a burst: the first fetch stores and shows them all). Only those post
+    // nothing; an answer that is merely empty (the message not delivered yet, a fetch that found
+    // nothing) keeps the generic text, so a message is never lost silently.
+    val settled = root.optBoolean("dismissed", false) || root.optBoolean("covered", false)
+    val empty = if (settled) Plan.Silent else Plan.Generic
     val mode = root.optString("mode", "full")
     if (mode == "none") {
-      return Plan.Generic
+      return empty
     }
-    val items = root.optJSONArray("items") ?: return Plan.Generic
+    val items = root.optJSONArray("items") ?: return empty
     if (items.length() == 0) {
-      return Plan.Generic
+      return empty
     }
     data class Item(val obj: JSONObject, val conversationId: String)
     val visible = ArrayList<Item>()
@@ -205,7 +215,7 @@ object RichPush {
     }
     if (visible.isEmpty()) {
       // Only when everything fetched is muted; an unreadable item never counts as muted.
-      return if (muted == items.length()) Plan.Silent else Plan.Generic
+      return if (muted == items.length()) Plan.Silent else empty
     }
     // #2531: a reaction push is about the reaction, even when the fetch also stored messages.
     visible.lastOrNull { it.obj.optString("kind", "message") == KIND_REACTION }?.let { item ->
