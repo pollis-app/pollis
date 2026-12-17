@@ -791,6 +791,7 @@ async fn an_edit_older_than_the_stored_one_for_its_target_is_dropped() {
     let (s, b) = post_records(serde_json::json!([at(record("e-refetch", "edit", Some("m1"), 1), 1_001)])).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(b["stored"], 0, "{b}");
+    assert_eq!(b["superseded"], serde_json::json!(["e-refetch"]), "the relay is told, to note the files again");
     let ids: Vec<String> = records(&w, MEMBER).await.records.into_iter().map(|r| r.id).collect();
     assert_eq!(ids, vec!["m1".to_string(), "e-live".to_string()]);
 }
@@ -803,4 +804,22 @@ async fn a_twin_slug_is_found_whatever_punctuation_its_name_has() {
     assert_eq!(register(&w, WRITER, true).await, StatusCode::OK);
     assert_eq!(bind(&w, WRITER, "dragons den").await, StatusCode::OK);
     assert_eq!(group_name(&w, G1).await, "dragons den 2");
+}
+
+#[tokio::test]
+async fn a_twin_slug_is_found_through_unicode_case_folding() {
+    // The Kelvin sign lowercases to `k`, `İ` to `i` and a dot: LIKE folds neither.
+    for (other, server, want) in [("\u{212A}ilns", "kilns", "kilns 2"), ("\u{0130}nk Club", "ink club", "ink club 2")] {
+        let w = world().await;
+        w.db.conn()
+            .await
+            .unwrap()
+            .execute("UPDATE groups SET name = ?1 WHERE id = 'grp-2'", libsql::params![other])
+            .await
+            .unwrap();
+        post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+        assert_eq!(register(&w, WRITER, true).await, StatusCode::OK);
+        assert_eq!(bind(&w, WRITER, server).await, StatusCode::OK);
+        assert_eq!(group_name(&w, G1).await, want, "{other}");
+    }
 }

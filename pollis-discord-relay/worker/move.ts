@@ -125,8 +125,9 @@ export interface MoveMeta {
   legacy_refetched?: boolean;
   /** A legacy re-fetch under way: one cursor per channel (#2545). */
   refetch?: Record<string, string> | null;
-  /** The noted misses are being re-fetched (#2545). */
+  /** The noted misses are being re-fetched (#2545), walked in key order from this key. */
   refetch_missed?: boolean;
+  refetch_cursor?: string;
   /** When the last re-fetch began (at most one a day), how many there were, failed steps. */
   last_refetch_at?: number;
   refetch_round?: number;
@@ -194,7 +195,29 @@ interface Pending {
   sent_at_ms: number;
   body: unknown;
   attachments: string[];
+  /** What its files leave to note and count once it is stored (#2545). */
+  settle?: Settle;
 }
+
+/** What one message's files leave to note and count, once its record is stored (#2545). */
+interface Settle {
+  key: string;
+  /** Attachment ids worth trying again. */
+  retry: string[];
+  /** A re-fetch: the attachment ids it tried (null: a first copy). */
+  only: string[] | null;
+  counts: FileOutcomes;
+  /** The record that carries the files brought, if any. */
+  record?: string;
+}
+
+/** A noted miss: attachment ids, and the re-fetch round that noted it (0: the first copy). */
+interface Note {
+  a: string[];
+  r: number;
+}
+
+type StepOutcome = { kind: "progress" | "failed" | "stopped" } | { kind: "rate_limited"; retry_after_ms: number };
 
 const chanKey = (id: string) => `chan:${id}`;
 
@@ -816,8 +839,12 @@ export class Move {
     return { ok: true, key_id: next.key_id, pinned: pinnedIds(pinned) };
   }
 
-  /** Seal, sign and post records to the pinned key. `false`: not stored (try again later). */
-  private async post(meta: MoveMeta, pending: Pending[]): Promise<boolean> {
+  /**
+   * Seal, sign and post records to the pinned key. `false`: not stored (try again later).
+   * Else the ids of edits the DS set aside because a newer one of their message stood (#2545).
+   */
+  private async post(meta: MoveMeta, pending: Pending[]): Promise<Set<string> | false> {
+    const superseded = new Set<string>();
     const key = await this.pinned();
     if (!key || !meta.writer) {
       return false;
@@ -868,28 +895,31 @@ export class Move {
         // `stale_key`: a member rotated and has not told the relay yet; it will.
         return false;
       }
+      for (const id of Array.isArray(r.body.superseded) ? r.body.superseded : []) {
+        superseded.add(String(id));
+      }
     }
-    return true;
+    return superseded;
   }
 
   /**
    * Files of one message: stored as shared objects, or named as missing. `only`: retry just
-   * these attachment ids (a re-fetch). A failure worth trying again (a download or an upload
-   * that failed, not a file too large or without a link) is noted by attachment id under
-   * `missed:<channel>:<message>` (#2545): Discord ids only, no name or content.
+   * these attachment ids (a re-fetch). Nothing is written here: what to note and count comes
+   * back as `settle`, applied by [`settle`] once the record that carries the files is stored,
+   * so a refused post loses no note and counts nothing twice.
    */
-  private async files(meta: MoveMeta, channelId: string, messageId_: string, attachments: RelayAttachment[], only?: Set<string>) {
+  private async files(meta: MoveMeta, channelId: string, discordMessageId: string, attachments: RelayAttachment[], only?: Set<string>) {
     const refs: FileRef[] = [];
     const missing: { name: string; size: number }[] = [];
     const retry: string[] = [];
-    const counted: FileOutcomes = {};
+    const counts: FileOutcomes = {};
     if (meta.files_tracked_since === undefined) {
       // A move from before #2545: its misses are noted from now on; older ones are re-fetched
       // whole (`refetch`).
       meta.files_tracked_since = now(this.env);
     }
     const count = (k: FileOutcome, a: RelayAttachment) => {
-      counted[k] = (counted[k] ?? 0) + 1;
+      counts[k] = (counts[k] ?? 0) + 1;
       if (k !== "brought") {
         missing.push({ name: a.filename, size: a.size });
       }
@@ -918,7 +948,6 @@ export class Move {
         continue;
       }
       count("brought", a);
-      meta.files_done += 1;
       refs.push({
         id: sealed.id,
         sha256: sealed.sha256,
@@ -928,28 +957,44 @@ export class Move {
         ...(a.width !== undefined && a.height !== undefined ? { width: a.width, height: a.height } : {}),
       });
     }
-    const key = missedKey(channelId, messageId_);
-    if (retry.length > 0) {
-      await this.state.storage.put(key, retry);
-    } else if (only) {
-      await this.state.storage.delete(key);
-    }
-    await this.countFiles(counted);
-    for (const [k, v] of Object.entries(counted) as [FileOutcome, number][]) {
-      const mine = meta.file_outcomes ?? {};
-      mine[k] = (mine[k] ?? 0) + v;
-      meta.file_outcomes = mine;
-    }
-    return { refs, missing };
+    const settle: Settle = { key: missedKey(channelId, discordMessageId), retry, only: only ? [...only] : null, counts };
+    return { refs, missing, settle };
   }
 
-  /** Add one message's file outcomes to every move's counts (#2545). */
-  private async countFiles(counted: FileOutcomes): Promise<void> {
-    if (Object.keys(counted).length === 0) {
+  /**
+   * What `files` found, once its record is stored: the note of files to try again (written,
+   * or removed when a re-fetch brought them all), the counts, and `files_done`. A re-fetch's
+   * edit the DS set aside for a newer one brought nothing that stays, so its note stands as
+   * it was, for the next day's run.
+   */
+  private async settle(meta: MoveMeta, settles: Settle[], superseded: Set<string>): Promise<void> {
+    const total: FileOutcomes = {};
+    for (const s of settles) {
+      const round = s.only ? (meta.refetch_round ?? 0) : 0;
+      if (s.record && superseded.has(s.record)) {
+        await this.state.storage.put(s.key, { a: s.only ?? s.retry, r: round } satisfies Note);
+        continue;
+      }
+      if (s.retry.length > 0) {
+        await this.state.storage.put(s.key, { a: s.retry, r: round } satisfies Note);
+      } else if (s.only) {
+        await this.state.storage.delete(s.key);
+      }
+      for (const [k, v] of Object.entries(s.counts) as [FileOutcome, number][]) {
+        total[k] = (total[k] ?? 0) + v;
+      }
+    }
+    if (Object.keys(total).length === 0) {
       return;
     }
+    const mine = meta.file_outcomes ?? {};
+    for (const [k, v] of Object.entries(total) as [FileOutcome, number][]) {
+      mine[k] = (mine[k] ?? 0) + v;
+    }
+    meta.file_outcomes = mine;
+    meta.files_done += total.brought ?? 0;
     try {
-      await callDoJson(this.env.DISCORD_API_DO, SINGLETON, "file_outcomes_add", counted);
+      await callDoJson(this.env.DISCORD_API_DO, SINGLETON, "file_outcomes_add", total);
     } catch {
       // Counts are diagnostics: a lost one changes nothing else.
     }
@@ -961,7 +1006,7 @@ export class Move {
       return null;
     }
     const id = await messageId(meta.group_id, ch.discord_id, m.id);
-    const { refs, missing } = await this.files(meta, ch.discord_id, m.id, m.attachments);
+    const { refs, missing, settle } = await this.files(meta, ch.discord_id, m.id, m.attachments);
     const deleted = m.author.id === DELETED_USER_ID || /^deleted_user_[0-9a-f]+$/.test(m.author.username);
     return {
       id,
@@ -971,6 +1016,7 @@ export class Move {
       quiet,
       sent_at_ms: m.timestamp,
       attachments: refs.map((r) => r.id),
+      settle,
       body: {
         v: 1,
         discord_channel_id: ch.discord_id,
@@ -1048,7 +1094,7 @@ export class Move {
         pending.push(rec);
       }
     }
-    if (pending.length > 0 && !(await this.post(meta, pending))) {
+    if (pending.length > 0 && (await this.post(meta, pending)) === false) {
       // The DS refused (a rotation not reported yet, a restart): try again shortly, unless
       // the move stopped meanwhile.
       if (await this.current(meta)) {
@@ -1061,6 +1107,7 @@ export class Move {
     if (!(await this.current(meta))) {
       return;
     }
+    await this.settle(meta, pending.flatMap((p) => (p.settle ? [p.settle] : [])), new Set());
     meta.messages_done += pending.length;
     if (batch.length > 0) {
       ch.cursor = batch[batch.length - 1].id;
@@ -1157,10 +1204,13 @@ export class Move {
     if (!rec) {
       return { forwarded: false };
     }
-    const ok = await this.post(meta, [rec]);
+    const ok = (await this.post(meta, [rec])) !== false;
     // Undone (or stopped) while forwarding: write nothing back.
     if (!(await this.current(meta))) {
       return { forwarded: ok };
+    }
+    if (ok && rec.settle) {
+      await this.settle(meta, [rec.settle], new Set());
     }
     if (rec.kind === "message" && isSnowflake(body.id)) {
       if (ok) {
@@ -1199,8 +1249,8 @@ export class Move {
   /**
    * Bring in the files a move missed, at most once a day: for a move from before #2545 (every
    * file of its older messages was missed), every copied channel read again; then each message
-   * with a noted miss, read alone, retrying only the files noted. Each posts an edit that adds
-   * the files brought. Runs once the copy is live.
+   * with a noted miss, read alone, retrying only the files noted. One pass a day, each message
+   * once in it. Each posts an edit that adds the files brought. Runs once the copy is live.
    */
   private async refetch(body: Record<string, unknown>) {
     const { meta } = await this.admin(body);
@@ -1224,6 +1274,7 @@ export class Move {
     meta.last_refetch_at = t;
     meta.refetch_round = (meta.refetch_round ?? 0) + 1;
     meta.refetch_failures = 0;
+    meta.refetch_cursor = "";
     meta.refetch = owed.legacy ? Object.fromEntries((await this.channels()).map((c) => [c.discord_id, "0"])) : null;
     meta.refetch_missed = owed.missed || owed.legacy;
     await this.save(meta);
@@ -1233,36 +1284,54 @@ export class Move {
     return { started: true, running: true, file_outcomes };
   }
 
-  /** One step of the re-fetch; a step that throws is retried later, and given up after a few. */
+  /** One step of the re-fetch; a step that fails is retried with a backoff, given up after six. */
   private async refetchStep(): Promise<void> {
+    let outcome: StepOutcome;
     try {
-      await this.refetchStepInner();
+      outcome = await this.refetchStepInner();
     } catch {
-      const meta = await this.meta();
-      if (!meta || !(await this.current(meta))) {
-        return;
-      }
+      outcome = { kind: "failed" };
+    }
+    const meta = await this.meta();
+    if (!meta || !(await this.current(meta)) || outcome.kind === "stopped") {
+      return;
+    }
+    const t = now(this.env);
+    let next: number;
+    if (outcome.kind === "failed") {
+      // Counted over the whole pass: a step that half works does not reset it.
       meta.refetch_failures = (meta.refetch_failures ?? 0) + 1;
       if (meta.refetch_failures >= REFETCH_MAX_FAILURES) {
-        // Given up for today; the next run (a day on) starts again from what is still noted.
+        // Given up for today; the next run (a day on) starts from what is still noted.
         meta.refetch = null;
         meta.refetch_missed = false;
       }
-      await this.save(meta);
-      await this.state.storage.setAlarm(
-        meta.refetch || meta.refetch_missed
-          ? now(this.env) + REFETCH_RETRY_MS * 2 ** (meta.refetch_failures - 1)
-          : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS,
-      );
+      next = t + REFETCH_RETRY_MS * 2 ** (meta.refetch_failures - 1);
+    } else if (outcome.kind === "rate_limited") {
+      next = t + Math.max(outcome.retry_after_ms, 250);
+    } else {
+      next = t;
     }
+    await this.save(meta);
+    await this.state.storage.setAlarm(meta.refetch || meta.refetch_missed ? next : (meta.copy_started_at ?? t) + RUNNING_TTL_MS);
   }
 
-  private async refetchStepInner(): Promise<void> {
+  private async refetchStepInner(): Promise<StepOutcome> {
     const meta = await this.meta();
     if (!meta || meta.state !== "live" || (!meta.refetch && !meta.refetch_missed)) {
-      return;
+      return { kind: "stopped" };
     }
     const pending: Pending[] = [];
+    const settles: Settle[] = [];
+    const take = (got: { rec: Pending | null; settle: Settle } | null) => {
+      if (got) {
+        settles.push(got.settle);
+        if (got.rec) {
+          pending.push(got.rec);
+        }
+      }
+    };
+    let result: StepOutcome = { kind: "progress" };
     let advance: () => void;
     if (meta.refetch && Object.keys(meta.refetch).length > 0) {
       // A move from before #2545: read the channels again, every file of the messages older
@@ -1279,8 +1348,10 @@ export class Move {
           auth: "bot",
         });
         if (r.kind === "rate_limited") {
-          await this.state.storage.setAlarm(now(this.env) + Math.max(r.retry_after_ms, 250));
-          return;
+          return { kind: "rate_limited", retry_after_ms: r.retry_after_ms };
+        }
+        if (r.kind !== "ok" && r.status !== 403 && r.status !== 404) {
+          return { kind: "failed" };
         }
         batch =
           r.kind === "ok" && Array.isArray(r.body)
@@ -1292,10 +1363,7 @@ export class Move {
         const since = meta.files_tracked_since ?? 0;
         for (const m of batch) {
           if (m.timestamp < since) {
-            const rec = await this.repairRecord(meta, ch, m);
-            if (rec) {
-              pending.push(rec);
-            }
+            take(await this.repairRecord(meta, ch, m));
           }
         }
       }
@@ -1313,89 +1381,112 @@ export class Move {
         }
       };
     } else {
-      // Each message with a noted miss, read alone; only its noted files are tried again.
-      const keys = [...(await this.state.storage.list<string[]>({ prefix: MISSED_PREFIX, limit: REFETCH_MESSAGES_PER_STEP })).entries()];
-      for (const [key, attachmentIds] of keys) {
+      // Each message with a noted miss, read alone, walking the notes in key order from where
+      // the last step stopped, once a pass; a note written in this pass (a file that failed
+      // again, or the legacy pass's) waits for the next day's.
+      const keys = [
+        ...(
+          await this.state.storage.list<Note | string[]>({
+            prefix: MISSED_PREFIX,
+            startAfter: meta.refetch_cursor || undefined,
+            limit: REFETCH_MESSAGES_PER_STEP,
+          })
+        ).entries(),
+      ];
+      let walked = meta.refetch_cursor ?? "";
+      let stopped = false;
+      for (const [key, raw] of keys) {
+        const note: Note = Array.isArray(raw) ? { a: raw, r: 0 } : raw;
+        if (note.r === meta.refetch_round) {
+          walked = key;
+          continue;
+        }
         const [channelId, discordMessageId] = key.slice(MISSED_PREFIX.length).split(":");
         const ch = await this.state.storage.get<MoveChannel>(chanKey(channelId));
         const r = ch
           ? await discord(this.env, { method: "GET", path: `/channels/${channelId}/messages/${discordMessageId}`, auth: "bot" })
           : null;
         if (r?.kind === "rate_limited") {
+          result = { kind: "rate_limited", retry_after_ms: r.retry_after_ms };
+          stopped = true;
           break;
         }
         if (!ch || !r || (r.kind === "error" && (r.status === 404 || r.status === 403))) {
           // The message or its channel is gone (or unreadable): nothing left to bring.
           await this.state.storage.delete(key);
+          walked = key;
           continue;
         }
         if (r.kind !== "ok") {
-          // Discord did not answer: this step is retried later (`refetchStep`).
-          throw new Error("discord did not answer");
+          result = { kind: "failed" };
+          stopped = true;
+          break;
         }
-        const rec = await this.repairRecord(meta, ch, normalizeMessage(r.body as Record<string, unknown>, channelId), new Set(attachmentIds));
-        if (rec) {
-          pending.push(rec);
-        }
+        take(await this.repairRecord(meta, ch, normalizeMessage(r.body as Record<string, unknown>, channelId), new Set(note.a)));
+        walked = key;
       }
+      const ended = !stopped && keys.length < REFETCH_MESSAGES_PER_STEP;
       advance = () => {
-        if (keys.length < REFETCH_MESSAGES_PER_STEP) {
+        meta.refetch_cursor = walked;
+        if (ended) {
           meta.refetch_missed = false;
         }
       };
     }
-    if (pending.length > 0 && !(await this.post(meta, pending))) {
-      if (await this.current(meta)) {
-        await this.save(meta);
-        await this.state.storage.setAlarm(now(this.env) + 5_000);
-      }
-      return;
+    const stored = pending.length > 0 ? await this.post(meta, pending) : new Set<string>();
+    if (stored === false) {
+      // Nothing settled: the same messages are read again at the next try, notes untouched.
+      return (await this.current(meta)) ? { kind: "failed" } : { kind: "stopped" };
     }
     if (!(await this.current(meta))) {
-      return;
+      return { kind: "stopped" };
     }
+    await this.settle(meta, settles, stored);
     advance();
-    meta.refetch_failures = 0;
     await this.save(meta);
     await this.report(meta, {});
-    await this.state.storage.setAlarm(
-      meta.refetch || meta.refetch_missed ? now(this.env) : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS,
-    );
+    return result;
   }
 
   /**
-   * The edit that adds a message's files brought this time (#2545), or null when none came.
+   * The edit that adds a message's files brought this time (#2545), and what to note of it.
    * `only`: the attachment ids noted as missed (else every file is tried, a legacy pass).
    * `files` is what apps from #2545 on add to the message; `keep` lists every file it has, so
    * an older app, which takes this as a plain edit, still names them all. Its time is just
-   * after the message's own last edit, so a later Discord edit still wins, and its id is
-   * derived from it, so a repeated re-fetch posts nothing twice.
+   * after the message's own last edit (one more each day's run), so a later Discord edit still
+   * wins, and its id is derived from it, so a repeated post stores nothing twice.
    */
-  private async repairRecord(meta: MoveMeta, ch: MoveChannel, m: RelayMessage, only?: Set<string>): Promise<Pending | null> {
+  private async repairRecord(meta: MoveMeta, ch: MoveChannel, m: RelayMessage, only?: Set<string>): Promise<{ rec: Pending | null; settle: Settle } | null> {
     if (!COPIED_TYPES.has(m.type) || m.author.id === this.env.DISCORD_CLIENT_ID || m.attachments.length === 0) {
       return null;
     }
-    const { refs } = await this.files(meta, ch.discord_id, m.id, m.attachments, only);
+    const { refs, settle } = await this.files(meta, ch.discord_id, m.id, m.attachments, only);
+    // A legacy pass's message is noted (in this round) like any re-fetched one.
+    settle.only = settle.only ?? m.attachments.flatMap((a) => (a.id ? [a.id] : []));
     if (refs.length === 0) {
-      return null;
+      return { rec: null, settle };
     }
-    // One later than the last re-fetch's, so each day's run posts its own edit.
     const at = (m.edited_timestamp ?? m.timestamp) + (meta.refetch_round ?? 1);
+    const id = await editId(meta.group_id, ch.discord_id, m.id, at);
+    settle.record = id;
     return {
-      id: await editId(meta.group_id, ch.discord_id, m.id, at),
-      conversation_id: ch.pollis_channel_id,
-      kind: "edit",
-      target_id: await messageId(meta.group_id, ch.discord_id, m.id),
-      quiet: true,
-      sent_at_ms: at,
-      attachments: refs.map((f) => f.id),
-      body: {
-        v: 1,
-        discord_message_id: m.id,
-        edited_at: m.edited_timestamp,
-        content: m.content,
-        keep: m.attachments.map((a) => ({ name: a.filename, size: a.size })),
-        files: refs,
+      settle,
+      rec: {
+        id,
+        conversation_id: ch.pollis_channel_id,
+        kind: "edit",
+        target_id: await messageId(meta.group_id, ch.discord_id, m.id),
+        quiet: true,
+        sent_at_ms: at,
+        attachments: refs.map((f) => f.id),
+        body: {
+          v: 1,
+          discord_message_id: m.id,
+          edited_at: m.edited_timestamp,
+          content: m.content,
+          keep: m.attachments.map((a) => ({ name: a.filename, size: a.size })),
+          files: refs,
+        },
       },
     };
   }

@@ -13,7 +13,10 @@ import assert from "node:assert/strict";
 
 import { announceChannel, channelSlug, escapeMarkdown, everyonePermissions } from "../worker/guild-channels.ts";
 import { inviteText } from "../worker/move.ts";
-import { download } from "../worker/files.ts";
+import { download, MAX_FILE_BYTES } from "../worker/files.ts";
+import { checkState, signState, STATE_DOMAIN } from "../worker/ticket.ts";
+import { readSecret } from "../worker/env.ts";
+import { messageId } from "../worker/ids.ts";
 import { pickupHash, PICKUP_TTL_MS } from "../worker/claim-pickup.ts";
 import { base64url } from "../worker/crypto.ts";
 import type { Env } from "../worker/env.ts";
@@ -248,7 +251,7 @@ test("files: what became of each is counted; only a miss worth retrying is noted
   const noted = [...storage.data.keys()].filter((k) => k.startsWith("missed:"));
   assert.equal(noted.length, 25);
   assert.match(noted[0], new RegExp(`^missed:${CH.GENERAL}:[0-9]+$`));
-  assert.deepEqual(storage.data.get(noted[0]), ["1"]);
+  assert.deepEqual(storage.data.get(noted[0]), { a: ["1"], r: 0 });
   const totals = await (await relay.api.get(relay.api.idFromName("singleton")).fetch(
     new Request("https://do/file_outcomes", { method: "POST", body: "{}" }),
   )).json();
@@ -365,6 +368,145 @@ test("refetch: a step that keeps failing is retried with a backoff, then given u
   assert.ok(Number(meta.refetch_failures) >= 6);
   const alarm = relay.moves.storage(GROUP).alarm as number;
   assert.ok(alarm > relay.clock.t + 24 * 60 * 60 * 1000, "back to the move's own alarm");
+});
+
+/** A live move whose #general files all failed once (404), with `extra` more such messages. */
+async function failedMove(extra = 0) {
+  const relay = makeRelay();
+  for (let i = 0; i < extra; i++) {
+    relay.mock.addMessage(CH.GENERAL, Date.parse("2026-11-02T00:00:00Z") + i * 1000, `extra ${i}0`, U_PLAIN);
+  }
+  relay.mock.cdnStatus.set("https://cdn.discordapp.com/attachments/a.png", 404);
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" }]);
+  await drain(relay);
+  assert.equal(relay.ds.states.get(GROUP), "live");
+  return relay;
+}
+
+function counting(relay: Relay) {
+  const calls = { cdn: 0, message: 0 };
+  const files = relay.env.FILE_FETCH as (r: Request) => Promise<Response>;
+  relay.env.FILE_FETCH = async (r: Request) => {
+    if (new URL(r.url).hostname === "cdn.discordapp.com") {
+      calls.cdn += 1;
+    }
+    return files(r);
+  };
+  const api = relay.env.DISCORD_FETCH as (r: Request) => Promise<Response>;
+  relay.env.DISCORD_FETCH = async (r: Request) => {
+    if (/\/channels\/[0-9]+\/messages\/[0-9]+$/.test(new URL(r.url).pathname)) {
+      calls.message += 1;
+    }
+    return api(r);
+  };
+  return calls;
+}
+
+const noted = (relay: Relay) => [...relay.moves.storage(GROUP).data.keys()].filter((k) => k.startsWith("missed:"));
+const refetchNow = async (relay: Relay) => relay.call("POST", "/v1/moves/refetch", { body: { group_id: GROUP, ticket: await ticket(relay) } });
+
+test("refetch: 30 notes that keep failing are each tried once, then the pass ends until the next day", async () => {
+  const relay = await failedMove(5);
+  assert.equal(noted(relay).length, 30);
+  const calls = counting(relay);
+  assert.equal((await refetchNow(relay)).json.started, true);
+  for (let i = 0; i < 50; i++) {
+    await relay.advance(1000);
+  }
+  assert.equal(calls.message, 30, "each noted message read once");
+  assert.equal(calls.cdn, 30, "each noted file downloaded once");
+  const meta = relay.moves.storage(GROUP).data.get("meta") as Record<string, unknown>;
+  assert.equal(meta.refetch_missed, false, "the pass ended");
+  assert.equal(noted(relay).length, 30, "still noted, for the next day");
+  assert.equal((meta.file_outcomes as Record<string, number>).download_4xx, 60, "the copy's 30, then this pass's 30");
+  assert.equal((await refetchNow(relay)).json.started, false, "not again today");
+  relay.clock.t += 24 * 60 * 60 * 1000;
+  relay.mock.cdnStatus.clear();
+  assert.equal((await refetchNow(relay)).json.started, true);
+  await drain(relay);
+  assert.equal(noted(relay).length, 0, "the next day's pass brought them");
+});
+
+test("refetch: Discord's rate limit is waited out, and the pass goes on from where it stopped", async () => {
+  const relay = await failedMove();
+  relay.mock.cdnStatus.clear();
+  assert.equal((await refetchNow(relay)).json.started, true);
+  relay.mock.forced429.push({ re: /\/messages\/[0-9]+$/, retry_after: 30, global: false });
+  const t0 = relay.clock.t;
+  await relay.moves.runDueAlarms(relay.clock.t);
+  const storage = relay.moves.storage(GROUP);
+  assert.ok((storage.alarm as number) >= t0 + 30_000, "rescheduled after Discord's wait");
+  assert.equal((storage.data.get("meta") as Record<string, unknown>).refetch_missed, true, "not given up");
+  assert.equal(noted(relay).length, 25);
+  await relay.advance(31_000);
+  await drain(relay);
+  assert.equal(noted(relay).length, 0);
+});
+
+test("refetch: a refused post leaves the notes and counts nothing twice", async () => {
+  const relay = await failedMove();
+  relay.mock.cdnStatus.clear();
+  const before = relay.ds.records.length;
+  assert.equal((await refetchNow(relay)).json.started, true);
+  relay.ds.refuseRecords = 1;
+  await relay.moves.runDueAlarms(relay.clock.t);
+  assert.equal(noted(relay).length, 25, "nothing lost to the refused post");
+  assert.equal(relay.ds.records.length, before);
+  await relay.advance(60_000);
+  await drain(relay);
+  assert.equal(noted(relay).length, 0);
+  assert.equal(relay.ds.records.length - before, 25);
+  const meta = relay.moves.storage(GROUP).data.get("meta") as Record<string, unknown>;
+  assert.equal((meta.file_outcomes as Record<string, number>).brought, 25, "each brought file counted once");
+  assert.equal(meta.files_done, 25);
+});
+
+test("refetch: an edit the DS sets aside for a newer one leaves its note for the next day", async () => {
+  const relay = await failedMove();
+  relay.mock.cdnStatus.clear();
+  const first = relay.ds.records.find((r) => r.kind === "message" && r.attachments.length === 0 && r.conversation_id === "01JPOLLISGENERAL") as never;
+  // A Discord edit of the first noted message that the DS holds, newer than any re-fetch.
+  const target = [...relay.moves.storage(GROUP).data.keys()].filter((k) => k.startsWith("missed:")).sort()[0];
+  const discordId = target.split(":")[2];
+  const pollisId = await messageId(GROUP, CH.GENERAL, discordId);
+  relay.ds.records.push({ ...(first as object), id: "e-newer", kind: "edit", target_id: pollisId, sent_at_ms: 9e15, attachments: [] } as never);
+  assert.equal((await refetchNow(relay)).json.started, true);
+  await drain(relay);
+  assert.deepEqual(noted(relay), [target], "only the set-aside one is still noted");
+  const note = relay.moves.storage(GROUP).data.get(target) as { a: string[]; r: number };
+  assert.deepEqual(note.a, ["1"]);
+});
+
+test("the OAuth state's key is derived from the move key, not the move key itself", async () => {
+  const relay = makeRelay();
+  const signed = (await signState(relay.env, "claim.x")) as string;
+  const raw = await readSecret(relay.env.MOVE_TICKET_KEY);
+  const plain = await crypto.subtle.importKey("raw", Uint8Array.from(atob(raw as string), (c) => c.charCodeAt(0)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const underMoveKey = base64url(new Uint8Array(await crypto.subtle.sign("HMAC", plain, new TextEncoder().encode(`${STATE_DOMAIN}\0claim.x`))));
+  assert.notEqual(signed.split(".").pop(), underMoveKey);
+  assert.equal(await checkState(relay.env, `claim.x.${underMoveKey}`), null, "a state signed with the move key itself is refused");
+  assert.equal(await checkState(relay.env, signed), "claim.x");
+});
+
+test("download: a declared length over the cap is refused unread; a longer stream stops at the cap", async () => {
+  let pulled = 0;
+  const big = (declare: boolean) =>
+    new Response(
+      new ReadableStream({
+        pull(c) {
+          pulled += 1024 * 1024;
+          c.enqueue(new Uint8Array(1024 * 1024));
+        },
+      }),
+      { headers: declare ? { "content-length": String(30 * 1024 * 1024) } : {} },
+    );
+  const env = (declare: boolean) => ({ FILE_FETCH: async () => big(declare) }) as unknown as Env;
+  assert.deepEqual(await download(env(true), "https://cdn.discordapp.com/x", 1), { kind: "too_large" });
+  assert.ok(pulled <= 2 * 1024 * 1024, `read before refusing: ${pulled}`);
+  pulled = 0;
+  assert.deepEqual(await download(env(false), "https://cdn.discordapp.com/x", 1), { kind: "too_large" });
+  assert.ok(pulled <= MAX_FILE_BYTES + 3 * 1024 * 1024, `read no further than the cap: ${pulled}`);
 });
 
 // ---- item 5, claims: collected by the device that started them ----

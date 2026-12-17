@@ -35,8 +35,10 @@ export class FakeStorage implements DoStorage {
     }
     return true;
   }
-  async list<T>(options: { prefix?: string; limit?: number } = {}): Promise<Map<string, T>> {
-    const keys = [...this.data.keys()].filter((k) => k.startsWith(options.prefix ?? "")).sort();
+  async list<T>(options: { prefix?: string; startAfter?: string; limit?: number } = {}): Promise<Map<string, T>> {
+    const keys = [...this.data.keys()]
+      .filter((k) => k.startsWith(options.prefix ?? "") && (options.startAfter === undefined || k > options.startAfter))
+      .sort();
     const out = new Map<string, T>();
     for (const k of keys.slice(0, options.limit ?? keys.length)) {
       out.set(k, structuredClone(this.data.get(k)) as T);
@@ -511,6 +513,8 @@ export class FakeDs {
   finished = new Map<string, boolean>();
   /** Why Discord's step failed, per group (`/v1/relay/link-error`, #2545). */
   linkErrors = new Map<string, string>();
+  /** The next this many record posts are refused (503), as a DS restart would. */
+  refuseRecords = 0;
   /** Groups whose writer was registered with `name_from_server` (#2545). */
   nameFromServer = new Set<string>();
   bucket = new Map<string, Uint8Array>();
@@ -566,14 +570,24 @@ export class FakeDs {
         if (recs.some((r) => typeof r.sig !== "string" || !r.sig || typeof r.sig_kid !== "string" || !r.sig_kid)) {
           return refuse(400, "bad_request");
         }
+        if (this.refuseRecords > 0) {
+          this.refuseRecords -= 1;
+          return refuse(503, "unavailable");
+        }
         let stored = 0;
+        const superseded: string[] = [];
         for (const r of recs) {
+          // As the DS: an edit older than one stored for its target is set aside (#2545).
+          if (r.kind === "edit" && this.records.some((x) => x.kind === "edit" && x.target_id === r.target_id && x.sent_at_ms > r.sent_at_ms)) {
+            superseded.push(r.id);
+            continue;
+          }
           if (!this.records.some((x) => x.id === r.id)) {
             this.records.push(r);
             stored += 1;
           }
         }
-        return ok({ status: "ok", stored });
+        return ok({ status: "ok", stored, ...(superseded.length > 0 ? { superseded } : {}) });
       }
       case "/v1/relay/progress":
         this.progress.set(g, { ...(this.progress.get(g) ?? {}), ...body });

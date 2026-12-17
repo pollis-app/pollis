@@ -565,10 +565,16 @@ pub struct RelayRecord {
     pub sig_kid: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
 pub enum RelayPostRecordsResponse {
-    Ok { stored: u32 },
+    Ok {
+        stored: u32,
+        /// Edits not stored because a newer edit of their message stands (#2545): a re-fetch
+        /// notes their files again. An older DS sends none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        superseded: Vec<String>,
+    },
 }
 
 /// Progress, for every member's status card. Absent fields keep their value.

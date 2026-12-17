@@ -68,12 +68,33 @@ export async function checkKeyTicket(env: Env, ticket: unknown, groupId: string)
  */
 export const STATE_DOMAIN = "pollis-relay-oauth-state-v1";
 
+/** The label of the state key, derived from the move key (HKDF-SHA256), so it is a key of its own. */
+export const STATE_KEY_INFO = "pollis-relay-oauth-state-key-v1";
+
+let stateKeyCache: { raw: string; key: CryptoKey } | null = null;
+
+/** The state's HMAC key: HKDF-SHA256 of the move key under [`STATE_KEY_INFO`], never the move key. */
+async function stateKey(raw: string): Promise<CryptoKey> {
+  if (stateKeyCache?.raw === raw) {
+    return stateKeyCache.key;
+  }
+  const ikm = await crypto.subtle.importKey("raw", Uint8Array.from(atob(raw.trim()), (c) => c.charCodeAt(0)), "HKDF", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: new TextEncoder().encode(STATE_KEY_INFO) },
+    ikm,
+    256,
+  );
+  const derived = await crypto.subtle.importKey("raw", bits, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  stateKeyCache = { raw, key: derived };
+  return derived;
+}
+
 export async function signState(env: Env, state: string): Promise<string | null> {
   const raw = await readSecret(env.MOVE_TICKET_KEY);
   if (!raw) {
     return null;
   }
-  const mac = await crypto.subtle.sign("HMAC", await key(raw), new TextEncoder().encode(`${STATE_DOMAIN}\0${state}`));
+  const mac = await crypto.subtle.sign("HMAC", await stateKey(raw), new TextEncoder().encode(`${STATE_DOMAIN}\0${state}`));
   return `${state}.${base64url(new Uint8Array(mac))}`;
 }
 

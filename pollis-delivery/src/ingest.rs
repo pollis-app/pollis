@@ -1061,7 +1061,9 @@ async fn owed_name(conn: &Connection, group_id: &str) -> anyhow::Result<Option<S
 /// finds the first group whose name derives to the slug, so a twin of another group's would be
 /// unreachable. Only names that could derive to it (or a suffixed form) are read: `derive_slug`
 /// keeps a name's ASCII letters and digits in order, so each such name holds the slug's letters
-/// and digits in that order (LIKE ignores ASCII case).
+/// and digits in that order (LIKE ignores ASCII case). A name with any non-ASCII character is
+/// read too: `derive_slug` lowercases with Unicode first (the Kelvin sign is `k`, `İ` is `i`
+/// and a dot), which LIKE does not know.
 async fn new_group_name(conn: &Connection, group_id: &str, server_name: &str) -> anyhow::Result<Option<String>> {
     let base = pollis_api::directory::derive_slug(server_name);
     let mut taken = std::collections::HashSet::new();
@@ -1071,7 +1073,7 @@ async fn new_group_name(conn: &Connection, group_id: &str, server_name: &str) ->
         let pattern: String = std::iter::once('%').chain(letters.chars().flat_map(|c| [c, '%'])).collect();
         let mut rows = conn
             .query(
-                "SELECT name FROM groups WHERE id != ?1 AND name LIKE ?2",
+                "SELECT name FROM groups WHERE id != ?1 AND (name LIKE ?2 OR name GLOB '*[^ -~]*')",
                 libsql::params![group_id.to_string(), pattern],
             )
             .await?;
@@ -1101,7 +1103,7 @@ pub async fn relay_link_error(State(state): State<AppState>, req: RawRequest) ->
 /// Why records were refused.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RecordsOutcome {
-    Stored { stored: u32, conversations: Vec<String>, released: Vec<String> },
+    Stored { stored: u32, conversations: Vec<String>, released: Vec<String>, superseded: Vec<String> },
     /// Sealed to a key that is not the newest: fetch it and seal again.
     StaleKey,
     /// The move is not copying or live.
@@ -1117,7 +1119,7 @@ pub async fn relay_records(State(state): State<AppState>, req: RawRequest) -> Re
         };
     let outcome = apply_records(&conn, move_state, &parsed).await?;
     Ok(match outcome {
-        RecordsOutcome::Stored { stored, conversations, released } => {
+        RecordsOutcome::Stored { stored, conversations, released, superseded } => {
             if state.broker.r2_ready().is_some() {
                 for hash in &released {
                     if let Err(e) = crate::messages::reclaim_released_attachment(&conn, &state.broker, hash).await {
@@ -1128,7 +1130,7 @@ pub async fn relay_records(State(state): State<AppState>, req: RawRequest) -> Re
             for c in &conversations {
                 wake_records(&state, &parsed.group_id, c).await;
             }
-            ok_response::<RelayPostRecordsBody>(RelayPostRecordsResponse::Ok { stored })
+            ok_response::<RelayPostRecordsBody>(RelayPostRecordsResponse::Ok { stored, superseded })
         }
         RecordsOutcome::StaleKey => conflict("stale_key", "records must be sealed to the group's newest ingest key"),
         RecordsOutcome::NotWriting => conflict("not_writing", "the move is not copying"),
@@ -1214,6 +1216,7 @@ pub async fn apply_records(
     let mut stored = 0u32;
     let mut conversations: Vec<String> = Vec::new();
     let mut released: Vec<String> = Vec::new();
+    let mut superseded: Vec<String> = Vec::new();
     for (r, ct) in body.records.iter().zip(decoded) {
         let exists = {
             let mut rows = tx
@@ -1263,6 +1266,7 @@ pub async fn apply_records(
                     rows.next().await?.is_some()
                 };
                 if newer {
+                    superseded.push(r.id.clone());
                     continue;
                 }
                 // The files an earlier edit brought in (a re-fetch, #2545) stay with the
@@ -1323,7 +1327,7 @@ pub async fn apply_records(
     // A file a dropped record held may still be held by another record or message.
     crate::messages::mark_released_objects(&tx, &released).await?;
     tx.commit().await?;
-    Ok(RecordsOutcome::Stored { stored, conversations, released })
+    Ok(RecordsOutcome::Stored { stored, conversations, released, superseded })
 }
 
 /// Delete the group's records matching `predicate` (`?1` = group, `?2` = `arg`) and their

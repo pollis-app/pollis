@@ -169,8 +169,12 @@ those files. For a move from before #2545, whose older messages had every file m
 reads the copied channels once and retries every file of the messages from before it began
 noting. Each message with files brought gets an edit whose `files` are those files; the apps add
 them, keeping the words and the edit mark (an older app takes it as a plain edit that keeps
-every file's line). At most one re-fetch a day per move; a step Discord does not answer is
-retried with a backoff and given up after six. An admin's device asks once per run of the app
+every file's line). At most one re-fetch a day per move, and each noted message is read once
+in it (the notes are walked in order; one written during the pass waits for the next day's).
+Notes and counts are written only once the edit is stored, so a refused post loses nothing,
+and an edit the DS sets aside for a newer one (it answers `superseded`) leaves its note. A
+rate limit is waited out; a failing step (Discord or the DS not answering) is retried with a
+backoff and the pass given up after six, counted over the whole pass. An admin's device asks once per run of the app
 when it reads a copying or live move. On the DS an edit older than the one stored for its
 target is dropped, and the files a replaced edit brought pass to the message.
 
