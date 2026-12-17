@@ -525,7 +525,7 @@ pub async fn read_move(conn: &Connection, group_id: &str) -> anyhow::Result<Opti
         .query(
             "SELECT state, guild_id, server_name, channels_done, channels_total, messages_done, \
                     messages_total, files_done, files_total, eta_seconds, invite_pinned, \
-                    lock_channels, invite_link_id \
+                    lock_channels, invite_link_id, link_error \
              FROM discord_move WHERE group_id = ?1",
             libsql::params![group_id.to_string()],
         )
@@ -548,6 +548,7 @@ pub async fn read_move(conn: &Connection, group_id: &str) -> anyhow::Result<Opti
         invite_pinned: row.get::<i64>(10)? != 0,
         lock_channels: row.get::<Option<i64>>(11)?.map(|v| v != 0),
         invite_link_id: row.get(12)?,
+        link_error: row.get::<Option<String>>(13)?.as_deref().and_then(LinkError::parse),
     }))
 }
 
@@ -898,13 +899,23 @@ pub async fn relay_register(State(state): State<AppState>, req: RawRequest) -> R
     let affected = conn
         .execute(
             "INSERT INTO discord_move (group_id, state, writer_hash) VALUES (?1, 'linking', ?2) \
-             ON CONFLICT(group_id) DO UPDATE SET writer_hash = excluded.writer_hash, updated_at = datetime('now') \
+             ON CONFLICT(group_id) DO UPDATE SET writer_hash = excluded.writer_hash, link_error = NULL, \
+                 updated_at = datetime('now') \
              WHERE discord_move.state = 'linking'",
             libsql::params![parsed.group_id.clone(), parsed.writer_hash.to_ascii_lowercase()],
         )
         .await?;
     if affected == 0 {
         return Ok(conflict("in_progress", "this group's move already has a Discord server"));
+    }
+    // A group made for this move (#2545) owes a rename to the server's name. Only ever added
+    // here: a later begin without the flag, or an Undo, leaves the debt until a bind pays it.
+    if parsed.name_from_server {
+        conn.execute(
+            "INSERT OR IGNORE INTO discord_move_name_owed (group_id) VALUES (?1)",
+            libsql::params![parsed.group_id.clone()],
+        )
+        .await?;
     }
     wake_status(&state, &parsed.group_id).await;
     let reset = ingest_head(&conn, &parsed.group_id).await?.map(|h| h.reset).unwrap_or(0);
@@ -958,23 +969,100 @@ pub async fn relay_bind(State(state): State<AppState>, req: RawRequest) -> Resul
         }
     }
     drop(rows);
-    let result = conn
-        .execute(
-            "UPDATE discord_move SET guild_id = ?2, server_name = ?3, state = 'review', updated_at = datetime('now') \
-             WHERE group_id = ?1 AND (state = 'linking' OR (state = 'review' AND guild_id = ?2))",
-            libsql::params![parsed.group_id.clone(), parsed.guild_id.clone(), name],
-        )
-        .await;
-    match result {
-        Ok(0) => return Ok(conflict("in_progress", "this group's move already has a Discord server")),
-        Ok(_) => {}
-        Err(e) if e.to_string().contains("UNIQUE") => {
+    match apply_bind(&conn, &parsed.group_id, &parsed.guild_id, &name).await? {
+        BindOutcome::InProgress => return Ok(conflict("in_progress", "this group's move already has a Discord server")),
+        BindOutcome::ServerTaken => {
             return Ok(conflict("server_taken", "this Discord server is moving, or moved, into another group"));
         }
-        Err(e) => return Err(e.into()),
+        BindOutcome::Bound { renamed } => {
+            if renamed {
+                // Every member's sidebar shows the new name (as an admin's rename does).
+                let event = serde_json::json!({ "type": "membership_changed", "group_id": parsed.group_id });
+                if state.broker.livekit_ready().is_some() {
+                    let _ = crate::broker::room_send_data(&state, &parsed.group_id, &event).await;
+                }
+            }
+        }
     }
     wake_status(&state, &parsed.group_id).await;
     Ok(ok_response::<RelayBindServerBody>(pollis_api::StatusOk::Ok))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum BindOutcome {
+    Bound { renamed: bool },
+    InProgress,
+    ServerTaken,
+}
+
+/// Bind `guild_id` to the group's move, in one transaction with the rename a move started
+/// from New group owes (#2545): the group takes the server's name, with the collision rule
+/// of [`pollis_api::directory::unique_group_name`], once.
+pub async fn apply_bind(conn: &Connection, group_id: &str, guild_id: &str, server_name: &str) -> anyhow::Result<BindOutcome> {
+    let tx = crate::db::write_tx(conn).await?;
+    let result = tx
+        .execute(
+            "UPDATE discord_move SET guild_id = ?2, server_name = ?3, state = 'review', link_error = NULL, \
+                 updated_at = datetime('now') \
+             WHERE group_id = ?1 AND (state = 'linking' OR (state = 'review' AND guild_id = ?2))",
+            libsql::params![group_id.to_string(), guild_id.to_string(), server_name.to_string()],
+        )
+        .await;
+    match result {
+        Ok(0) => return Ok(BindOutcome::InProgress),
+        Ok(_) => {}
+        Err(e) if e.to_string().contains("UNIQUE") => return Ok(BindOutcome::ServerTaken),
+        Err(e) => return Err(e.into()),
+    }
+    let mut rows = tx
+        .query("SELECT 1 FROM discord_move_name_owed WHERE group_id = ?1", libsql::params![group_id.to_string()])
+        .await?;
+    let owed = rows.next().await?.is_some();
+    drop(rows);
+    let mut renamed = false;
+    if owed {
+        // Join-by-slug finds the first group whose name derives to the slug, so a twin of
+        // another group's slug would be unreachable: the same scan `group_by_slug` makes.
+        let mut taken = std::collections::HashSet::new();
+        let mut rows = tx
+            .query("SELECT name FROM groups WHERE id != ?1", libsql::params![group_id.to_string()])
+            .await?;
+        while let Some(row) = rows.next().await? {
+            taken.insert(pollis_api::directory::derive_slug(&row.get::<String>(0)?));
+        }
+        drop(rows);
+        if let Some(name) = pollis_api::directory::unique_group_name(server_name, |s| taken.contains(s)) {
+            tx.execute(
+                "UPDATE groups SET name = ?2 WHERE id = ?1",
+                libsql::params![group_id.to_string(), name],
+            )
+            .await?;
+            renamed = true;
+        }
+        tx.execute(
+            "DELETE FROM discord_move_name_owed WHERE group_id = ?1",
+            libsql::params![group_id.to_string()],
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(BindOutcome::Bound { renamed })
+}
+
+/// How Discord's step failed (#2545), while the move is still linking: the apps read it from
+/// the status, and the room is woken so they do at once.
+pub async fn relay_link_error(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (parsed, conn, _) = match relay_gate::<RelayLinkErrorBody>(&state, &req, |b| &b.group_id).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    conn.execute(
+        "UPDATE discord_move SET link_error = ?2, updated_at = datetime('now') WHERE group_id = ?1 AND state = 'linking'",
+        libsql::params![parsed.group_id.clone(), parsed.error.as_str()],
+    )
+    .await?;
+    wake_status(&state, &parsed.group_id).await;
+    Ok(ok_response::<RelayLinkErrorBody>(pollis_api::StatusOk::Ok))
 }
 
 /// Why records were refused.

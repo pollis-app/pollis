@@ -610,6 +610,40 @@ pub fn derive_slug(name: &str) -> String {
     result.trim_matches('-').to_string()
 }
 
+/// The name a group moved from Discord takes (#2545): the server's name, made a valid group
+/// name, with the channel-slug collision rule (` 2`, ` 3`, … so the slug gains `-2`, `-3`)
+/// when another group's name already derives to its slug.
+///
+/// `taken(slug)` answers whether another group's name derives to `slug` (join-by-slug finds
+/// the first such group, so a twin would be unreachable). `None`: nothing usable is left of
+/// the name, and the group keeps the one it has.
+pub fn unique_group_name(server_name: &str, taken: impl Fn(&str) -> bool) -> Option<String> {
+    let max = crate::profile::DISPLAY_NAME_MAX_LEN;
+    let cleaned: String = server_name
+        .chars()
+        .filter(|c| !crate::profile::is_refused_display_char(*c))
+        .collect();
+    let clean: String = cleaned.trim().chars().take(max).collect::<String>().trim_end().to_string();
+    if clean.is_empty() {
+        return None;
+    }
+    let base = derive_slug(&clean);
+    // A name with no slug (all emoji, say) is never found by slug, so it collides with nothing.
+    if base.is_empty() || !taken(&base) {
+        return Some(clean);
+    }
+    let mut n: u32 = 2;
+    loop {
+        let suffix = format!(" {n}");
+        let head: String = clean.chars().take(max - suffix.chars().count()).collect();
+        let candidate = format!("{}{suffix}", head.trim_end());
+        if !taken(&derive_slug(&candidate)) {
+            return Some(candidate);
+        }
+        n += 1;
+    }
+}
+
 /// Id-only enumeration of everything the caller participates in.
 ///
 /// For the cold-launch sweep, account deletion and enrollment finalization.
@@ -632,4 +666,55 @@ pub struct DirectoryConversationsResponse {
     /// the caller did not ask, or when the two share no two-person DM.
     #[serde(default)]
     pub dm_with: Option<String>,
+}
+
+#[cfg(test)]
+mod unique_group_name_tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    fn taken(set: &[&str]) -> impl Fn(&str) -> bool {
+        let set: HashSet<String> = set.iter().map(|s| s.to_string()).collect();
+        move |s: &str| set.contains(s)
+    }
+
+    #[test]
+    fn a_free_name_is_kept() {
+        assert_eq!(unique_group_name("Gardeners Club", taken(&[])).as_deref(), Some("Gardeners Club"));
+    }
+
+    #[test]
+    fn a_taken_name_gains_the_channel_style_suffix() {
+        assert_eq!(unique_group_name("Gardeners", taken(&["gardeners"])).as_deref(), Some("Gardeners 2"));
+        assert_eq!(
+            unique_group_name("Gardeners", taken(&["gardeners", "gardeners-2", "gardeners-3"])).as_deref(),
+            Some("Gardeners 4")
+        );
+    }
+
+    #[test]
+    fn refused_characters_go_and_the_result_is_a_valid_name() {
+        let got = unique_group_name("  <Gardeners>\u{202E} ", taken(&[])).unwrap();
+        assert_eq!(got, "Gardeners");
+        assert!(crate::profile::is_valid_display_name(&got));
+    }
+
+    #[test]
+    fn a_long_taken_name_is_shortened_to_fit_its_suffix() {
+        let long = "a".repeat(100);
+        let got = unique_group_name(&long, taken(&[long.as_str()])).unwrap();
+        assert_eq!(got.chars().count(), 100);
+        assert!(got.ends_with(" 2"));
+        assert!(crate::profile::is_valid_display_name(&got));
+    }
+
+    #[test]
+    fn nothing_usable_keeps_the_provisional_name() {
+        assert_eq!(unique_group_name("  \u{202E}<>  ", taken(&[])), None);
+    }
+
+    #[test]
+    fn a_name_without_a_slug_collides_with_nothing() {
+        assert_eq!(unique_group_name("🎮🎮", taken(&[""])).as_deref(), Some("🎮🎮"));
+    }
 }

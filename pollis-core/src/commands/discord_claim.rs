@@ -5,10 +5,10 @@
 //!    Discord relay's `/claim/start?n=…`, which runs Discord's OAuth with `identify` only.
 //! 2. The relay reads the Discord user id, drops the user token, and answers with an
 //!    attestation `{kid, discord_user_id, n, iat}` signed with its claim key (Ed25519). It
-//!    stores nothing and never learns the Pollis account or group: it only sees `n`. The
-//!    browser brings the attestation back to the app: desktop through a one-shot loopback
-//!    listener ([`discord_claim_wait`]), mobile through `pollis://discord-claim`
-//!    ([`discord_claim_complete`]).
+//!    never learns the Pollis account or group: it only sees `n`. It keeps the attestation
+//!    for at most 15 minutes, for the device that started the claim to collect with the
+//!    pickup secret derived from `r` ([`discord_claim_pickup`], #2545), so the sign-in works
+//!    in any browser, the Discord app, or a copied link on another device.
 //! 3. The device posts a **claim record** (the attestation and `r`) to the group as a `0xFB`
 //!    claim control frame (`messages::framing`), which leaves no message row anywhere and which
 //!    clients from before claims drop unseen. No server table is involved.
@@ -37,8 +37,6 @@ use crate::state::AppState;
 const PENDING_TTL: Duration = Duration::from_secs(15 * 60);
 /// How far an attestation's `iat` may be from this device's clock when it completes a claim.
 const FRESH_MS: i64 = pollis_api::discord_claim::FRESH_MS;
-/// The path the relay sends the browser back to, on the loopback listener and in the app link.
-pub const RETURN_PATH: &str = "/discord-claim";
 
 // The attestation, its keys and the nonce are shared with the DS, which checks the same proof
 // when a claim admits someone to a moved group (#1180).
@@ -271,22 +269,22 @@ pub fn evaluate(records: &[Stored], admins: &HashSet<String>, prod: bool) -> Vec
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DiscordClaimReturn {
-    /// A one-shot listener on 127.0.0.1 (desktop); finish with [`discord_claim_wait`].
-    Loopback,
-    /// `pollis://discord-claim` (mobile); finish with [`discord_claim_complete`].
+    /// The relay's own result page (#2545), in any browser or the Discord app, on any device;
+    /// the device that started the claim collects it with [`discord_claim_pickup`]. Both apps.
+    Page,
+    /// `pollis://discord-claim?attestation=…`; finish with [`discord_claim_complete`]. What
+    /// mobile builds before #2545 used; the flows tests drive it with the test key.
     App,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscordClaimStart {
-    /// The blinded nonce: names this claim to [`discord_claim_wait`] / [`discord_claim_cancel`].
+    /// The blinded nonce: names this claim to [`discord_claim_pickup`] / [`discord_claim_cancel`].
     pub nonce: String,
-    /// The relay page to open in the browser.
+    /// The relay page to open in the browser (or to copy into one).
     pub url: String,
 }
-
-type Returned = std::result::Result<String, String>;
 
 struct Pending {
     group_id: String,
@@ -297,7 +295,25 @@ struct Pending {
     user_id: String,
     r: [u8; 32],
     started: Instant,
-    returned: Option<tokio::sync::oneshot::Receiver<Returned>>,
+}
+
+/// What collects a claim's result from the relay (#2545): derived from `r` under its own
+/// domain, so the relay never sees `r` and the start link carries only its hash.
+pub const PICKUP_DOMAIN: &[u8] = b"pollis-claim-pickup-v1\0";
+
+/// The pickup secret for `r`.
+pub fn pickup_secret(r: &[u8; 32]) -> [u8; 32] {
+    use sha2::Digest as _;
+    let mut h = sha2::Sha256::new();
+    h.update(PICKUP_DOMAIN);
+    h.update(r);
+    h.finalize().into()
+}
+
+/// What the start link carries: the pickup secret's SHA-256, base64url.
+pub fn pickup_hash(secret: &[u8; 32]) -> String {
+    use sha2::Digest as _;
+    B64.encode(sha2::Sha256::digest(secret))
 }
 
 static PENDING: LazyLock<Mutex<HashMap<String, Pending>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -347,20 +363,14 @@ pub async fn discord_claim_begin(
     let mut r = [0u8; 32];
     rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut r);
     let n = claim_nonce(&group_id, &user_id, &r);
-    let (ret, returned) = match redirect {
-        DiscordClaimReturn::App => ("app".to_string(), None),
-        DiscordClaimReturn::Loopback => {
-            let (port, rx) = loopback::listen(PENDING_TTL).await?;
-            (port.to_string(), Some(rx))
-        }
+    let ret = match redirect {
+        DiscordClaimReturn::App => "app".to_string(),
+        DiscordClaimReturn::Page => format!("page-{}", pickup_hash(&pickup_secret(&r))),
     };
     {
         let mut map = pending();
         map.retain(|_, p| p.started.elapsed() < PENDING_TTL);
-        map.insert(
-            n.clone(),
-            Pending { group_id, conversation_id, invite_token, user_id, r, started: Instant::now(), returned },
-        );
+        map.insert(n.clone(), Pending { group_id, conversation_id, invite_token, user_id, r, started: Instant::now() });
     }
     let url = start_url(state, &n, &ret, guild.as_deref());
     Ok(DiscordClaimStart { nonce: n, url })
@@ -380,28 +390,52 @@ fn returned_error(code: &str) -> Error {
     }
 }
 
-/// Desktop: wait for the browser to come back to the loopback listener, then post the claim.
-pub async fn discord_claim_wait(state: &Arc<AppState>, nonce: String) -> Result<DiscordClaim> {
-    let rx = {
-        let mut map = pending();
-        let entry = map.get_mut(&nonce).ok_or(Error::User(UserError::DiscordClaimFailed))?;
-        entry.returned.take().ok_or(Error::User(UserError::DiscordClaimFailed))?
-    };
-    let returned = match tokio::time::timeout(PENDING_TTL, rx).await {
-        Ok(Ok(returned)) => returned,
-        // The listener gave up, or the wait ran out.
-        _ => {
-            pending().remove(&nonce);
-            return Err(Error::User(UserError::DiscordClaimCancelled));
+/// What the relay holds for a claim (`POST /claim/pickup`).
+#[derive(Debug, Deserialize)]
+struct PickedUp {
+    #[serde(default)]
+    attestation: Option<String>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+/// Collect a claim started with [`DiscordClaimReturn::Page`] (#2545) and post it. `None`:
+/// Discord's step has not come back yet. The apps call it when the window or app comes back
+/// to the front, and on the result page's `pollis://discord-claim?n=<nonce>` link.
+///
+/// Only this device can collect: the relay hands the result over for the pickup secret,
+/// which only `r` derives, and then forgets it.
+pub async fn discord_claim_pickup(state: &Arc<AppState>, nonce: String) -> Result<Option<DiscordClaim>> {
+    let secret = {
+        let map = pending();
+        match map.get(&nonce) {
+            Some(p) if p.started.elapsed() < PENDING_TTL => pickup_secret(&p.r),
+            Some(_) => {
+                drop(map);
+                pending().remove(&nonce);
+                return Err(Error::User(UserError::DiscordClaimCancelled));
+            }
+            None => return Err(Error::User(UserError::DiscordClaimFailed)),
         }
     };
-    match returned {
-        Ok(token) => finish(state, Some(&nonce), &token).await,
-        Err(code) => {
-            pending().remove(&nonce);
-            Err(returned_error(&code))
-        }
+    let (status, body) = crate::commands::discord_move::relay_post_raw(
+        state,
+        "/claim/pickup",
+        serde_json::json!({ "n": nonce, "p": B64.encode(secret) }),
+    )
+    .await?;
+    if status != 200 {
+        return Err(Error::User(UserError::DiscordRelayUnreachable));
     }
+    let picked: PickedUp = serde_json::from_value(body).map_err(|_| Error::User(UserError::DiscordRelayUnreachable))?;
+    if let Some(token) = picked.attestation.filter(|a| !a.is_empty()) {
+        return finish(state, Some(&nonce), &token).await.map(Some);
+    }
+    if let Some(code) = picked.error.filter(|e| !e.is_empty()) {
+        pending().remove(&nonce);
+        return Err(returned_error(&code));
+    }
+    Ok(None)
 }
 
 /// Mobile: the attestation (or error) from `pollis://discord-claim?attestation=…`.
@@ -569,90 +603,6 @@ pub async fn discord_claim_withdraw(
     Ok(())
 }
 
-// --- Loopback return (desktop) ---------------------------------------------------------------
-
-mod loopback {
-    use std::time::Duration;
-
-    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-
-    use super::{Returned, RETURN_PATH};
-    use crate::error::{Error, Result};
-
-    const PAGE: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Pollis</title><style>:root{color-scheme:light dark}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:Canvas;color:CanvasText}main{max-width:32rem;margin:15vh auto 0;padding:0 1rem}</style></head><body><main><h1>Back to Pollis</h1><p>You can close this tab and go back to Pollis.</p></main></body></html>";
-
-    /// The query of a `GET /discord-claim?...` request line, if that is what it is.
-    pub(super) fn parse_request(head: &str) -> Option<Returned> {
-        let line = head.lines().next()?;
-        let mut parts = line.split(' ');
-        if parts.next()? != "GET" {
-            return None;
-        }
-        let target = parts.next()?;
-        let (path, query) = target.split_once('?').unwrap_or((target, ""));
-        if path != RETURN_PATH {
-            return None;
-        }
-        let pairs: Vec<(String, String)> = url::form_urlencoded::parse(query.as_bytes()).into_owned().collect();
-        let get = |k: &str| pairs.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone());
-        if let Some(att) = get("attestation").filter(|a| !a.is_empty()) {
-            return Some(Ok(att));
-        }
-        Some(Err(get("error").unwrap_or_else(|| "failed".into())))
-    }
-
-    /// Listen on 127.0.0.1 (a free port) for the browser's one return, for at most `ttl`.
-    pub(super) async fn listen(ttl: Duration) -> Result<(u16, tokio::sync::oneshot::Receiver<Returned>)> {
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .map_err(|e| Error::Other(anyhow::anyhow!("claim listener: {e}")))?;
-        let port = listener.local_addr().map_err(|e| Error::Other(anyhow::anyhow!("claim listener: {e}")))?.port();
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        tokio::spawn(async move {
-            let serve = async {
-                loop {
-                    let Ok((mut sock, _)) = listener.accept().await else {
-                        return None;
-                    };
-                    let mut buf = vec![0u8; 8192];
-                    let mut len = 0;
-                    // A request head arrives at once from a browser; bounded either way.
-                    let read = tokio::time::timeout(Duration::from_secs(5), async {
-                        while len < buf.len() {
-                            match sock.read(&mut buf[len..]).await {
-                                Ok(0) | Err(_) => break,
-                                Ok(n) => {
-                                    len += n;
-                                    if buf[..len].windows(4).any(|w| w == b"\r\n\r\n") {
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    })
-                    .await;
-                    let head = String::from_utf8_lossy(&buf[..len]).into_owned();
-                    let parsed = if read.is_ok() { parse_request(&head) } else { None };
-                    let (status, body) = if parsed.is_some() { ("200 OK", PAGE) } else { ("404 Not Found", "") };
-                    let response = format!(
-                        "HTTP/1.1 {status}\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\ncache-control: no-store\r\nreferrer-policy: no-referrer\r\nconnection: close\r\n\r\n{body}",
-                        body.len()
-                    );
-                    let _ = sock.write_all(response.as_bytes()).await;
-                    let _ = sock.shutdown().await;
-                    if parsed.is_some() {
-                        return parsed;
-                    }
-                }
-            };
-            if let Ok(Some(returned)) = tokio::time::timeout(ttl, serve).await {
-                let _ = tx.send(returned);
-            }
-        });
-        Ok((port, rx))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -762,38 +712,6 @@ mod tests {
         assert!(!kid_allowed("prod-1", false));
     }
 
-    #[test]
-    fn the_loopback_return_is_read_from_the_request_line() {
-        assert_eq!(
-            loopback::parse_request("GET /discord-claim?attestation=abc.def HTTP/1.1\r\nHost: x\r\n\r\n"),
-            Some(Ok("abc.def".into()))
-        );
-        assert_eq!(
-            loopback::parse_request("GET /discord-claim?error=access_denied HTTP/1.1\r\n\r\n"),
-            Some(Err("access_denied".into()))
-        );
-        assert_eq!(loopback::parse_request("GET /favicon.ico HTTP/1.1\r\n\r\n"), None);
-        assert_eq!(loopback::parse_request("POST /discord-claim?attestation=a HTTP/1.1\r\n\r\n"), None);
-    }
-
-    #[tokio::test]
-    async fn the_loopback_listener_hands_back_one_return() {
-        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-        let (port, rx) = loopback::listen(Duration::from_secs(10)).await.unwrap();
-        // A stray request first; the listener keeps waiting.
-        let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-        s.write_all(b"GET /favicon.ico HTTP/1.1\r\n\r\n").await.unwrap();
-        let mut out = Vec::new();
-        s.read_to_end(&mut out).await.unwrap();
-        assert!(String::from_utf8_lossy(&out).starts_with("HTTP/1.1 404"));
-        let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-        s.write_all(b"GET /discord-claim?attestation=x.y HTTP/1.1\r\n\r\n").await.unwrap();
-        let mut out = Vec::new();
-        s.read_to_end(&mut out).await.unwrap();
-        assert!(String::from_utf8_lossy(&out).starts_with("HTTP/1.1 200"));
-        assert_eq!(rx.await.unwrap(), Ok("x.y".to_string()));
-    }
-
     /// Signed by the relay's own code (`pollis-discord-relay/worker-tests/claim.test.ts`, same
     /// vector) with the test key and a fixed clock: the two implementations agree.
     #[test]
@@ -809,6 +727,20 @@ mod tests {
                 guild: None,
             })
         );
+    }
+
+    #[test]
+    fn the_pickup_secret_is_bound_to_r_and_never_is_r() {
+        let r = [7u8; 32];
+        let p = pickup_secret(&r);
+        assert_ne!(p, r);
+        assert_ne!(pickup_secret(&[8u8; 32]), p);
+        // The start link carries a hash, never the secret itself: 43 base64url characters.
+        let h = pickup_hash(&p);
+        assert_eq!(h.len(), 43);
+        assert_ne!(h, B64.encode(p));
+        // Pinned with the relay (`worker-tests/claim.test.ts`): it checks SHA-256(p) == h.
+        assert_eq!(pickup_hash(&[0u8; 32]), "Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU");
     }
 
     #[test]

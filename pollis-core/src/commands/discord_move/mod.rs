@@ -211,6 +211,13 @@ pub struct MoveBegin {
     pub authorize_url: String,
 }
 
+/// A move into a group made for it ([`discord_move_begin_new_group`]).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MoveBeginNewGroup {
+    pub group_id: String,
+    pub authorize_url: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct MoveServer {
     pub id: String,
@@ -289,6 +296,9 @@ pub struct MoveStatus {
     pub people: People,
     pub invite_pinned: bool,
     pub lock_channels: Option<bool>,
+    /// Why Discord's step failed, while `linking` (#2545): `access_denied`, `not_allowed`,
+    /// `server_taken`, `expired`, `busy` or `failed`.
+    pub link_error: Option<String>,
 }
 
 impl MoveStatus {
@@ -304,6 +314,7 @@ impl MoveStatus {
             people: People { moved: 0, total: 0 },
             invite_pinned: false,
             lock_channels: None,
+            link_error: None,
         }
     }
 }
@@ -341,6 +352,34 @@ pub async fn relay_available(state: &Arc<AppState>) -> bool {
 pub async fn discord_move_begin(state: &Arc<AppState>, group_id: String) -> Result<MoveBegin> {
     require_supported(state)?;
     let user_id = crate::commands::mls::current_user_id(state).await?;
+    begin(state, &group_id, &user_id, false).await
+}
+
+/// Start a move into a new group (#2545): the group is made with `provisional_name` and no
+/// channels (the move brings Discord's in), and takes the Discord server's name when the
+/// server is linked (the DS renames it, with the slug collision rule). If the move cannot
+/// start, the group is deleted again.
+pub async fn discord_move_begin_new_group(state: &Arc<AppState>, provisional_name: String) -> Result<MoveBeginNewGroup> {
+    require_supported(state)?;
+    let user_id = crate::commands::mls::current_user_id(state).await?;
+    let name = provisional_name.trim().to_string();
+    if !pollis_api::profile::is_valid_display_name(&name) {
+        return Err(Error::User(UserError::DiscordMoveFailed));
+    }
+    let group = groups::create_group(name, None, user_id.clone(), Some(false), Some(false), state).await?;
+    match begin(state, &group.id, &user_id, true).await {
+        Ok(MoveBegin { authorize_url }) => Ok(MoveBeginNewGroup { group_id: group.id, authorize_url }),
+        Err(e) => {
+            if let Err(del) = groups::delete_group(group.id.clone(), user_id.clone(), state).await {
+                crate::diag!("[discord_move] begin_new_group: removing {} after a failed begin: {del}", group.id);
+            }
+            Err(e)
+        }
+    }
+}
+
+async fn begin(state: &Arc<AppState>, group_id: &str, user_id: &str, name_from_server: bool) -> Result<MoveBegin> {
+    let (group_id, user_id) = (group_id.to_string(), user_id.to_string());
     admin_group(state, &user_id, &group_id).await?;
     if let Some(m) = read_move(state, &group_id, &user_id).await? {
         if m.state != MoveState::Linking {
@@ -356,7 +395,20 @@ pub async fn discord_move_begin(state: &Arc<AppState>, group_id: String) -> Resu
     // Discord step this admin's browser is about to complete.
     let key = ring.relay_key(ring.version()).ok_or(Error::User(UserError::DiscordMoveFailed))?;
     let ticket = ticket(state, &group_id, &user_id).await?;
-    let resp = relay_post(state, "/v1/moves/begin", serde_json::json!({ "group_id": group_id, "ticket": ticket, "key": key })).await?;
+    // `return: "page"` (#2545): Discord's step ends on the relay's own page, opened in any
+    // browser; the app learns the outcome from the move's status, not from a redirect.
+    let resp = relay_post(
+        state,
+        "/v1/moves/begin",
+        serde_json::json!({
+            "group_id": group_id,
+            "ticket": ticket,
+            "key": key,
+            "return": "page",
+            "name_from_server": name_from_server,
+        }),
+    )
+    .await?;
     let authorize_url = resp
         .get("authorize_url")
         .and_then(|v| v.as_str())
@@ -371,7 +423,12 @@ pub async fn discord_move_begin(state: &Arc<AppState>, group_id: String) -> Resu
     Ok(MoveBegin { authorize_url })
 }
 
-/// The relay's return from Discord's screen (`pollis://discord-move?…`).
+/// Where Discord's step stands (#2545). The apps call it whenever the group's
+/// `discord_move_status` event arrives, when the window or app comes back to the front, and
+/// with the query of a `pollis://discord-move?…` link if one arrives (`params` may be empty).
+///
+/// State `linking`: still waiting on Discord. `review` (or later): linked. Discord's step
+/// failed (an `error` param, or the failure the relay recorded): the matching error.
 pub async fn discord_move_complete(
     state: &Arc<AppState>,
     group_id: String,
@@ -381,19 +438,29 @@ pub async fn discord_move_complete(
         return Err(Error::User(UserError::DiscordMoveFailed));
     }
     if let Some(code) = params.get("error").filter(|e| !e.is_empty()) {
-        return Err(Error::User(match code.as_str() {
-            "access_denied" => UserError::DiscordMoveCancelled,
-            "not_allowed" => UserError::DiscordMoveNotAllowed,
-            "server_taken" => UserError::DiscordMoveServerTaken,
-            "busy" => UserError::DiscordRelayUnreachable,
-            _ => UserError::DiscordMoveFailed,
-        }));
+        return Err(link_error(code));
     }
     let status = discord_move_status(state, group_id).await?;
-    if status.state == "linking" || status.state == "none" {
-        return Err(Error::User(UserError::DiscordMoveFailed));
+    if status.state == "none" {
+        return Err(Error::User(UserError::DiscordMoveNotStarted));
+    }
+    if status.state == "linking" {
+        if let Some(code) = status.link_error.as_deref() {
+            return Err(link_error(code));
+        }
     }
     Ok(status)
+}
+
+/// How Discord's Add to server failed, as the relay names it.
+fn link_error(code: &str) -> Error {
+    Error::User(match code {
+        "access_denied" => UserError::DiscordMoveCancelled,
+        "not_allowed" => UserError::DiscordMoveNotAllowed,
+        "server_taken" => UserError::DiscordMoveServerTaken,
+        "busy" => UserError::DiscordRelayUnreachable,
+        _ => UserError::DiscordMoveFailed,
+    })
 }
 
 async fn read_move(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<Option<MoveStatusWire>> {
@@ -420,6 +487,7 @@ pub async fn discord_move_status(state: &Arc<AppState>, group_id: String) -> Res
         people,
         invite_pinned: m.invite_pinned,
         lock_channels: m.lock_channels,
+        link_error: m.link_error.map(|e| e.as_str().to_string()),
     })
 }
 
