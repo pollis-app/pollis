@@ -29,6 +29,8 @@ export interface Env {
   GUILD: DoNamespace;
   DISCORD_API_DO: DoNamespace;
   GATEWAY: DoNamespace;
+  /** A claim's result, held for the device that started it (#2545, claim-pickup.ts). */
+  CLAIM_PICKUP: DoNamespace;
 
   DISCORD_CLIENT_ID: string;
   PUBLIC_ORIGIN: string;
@@ -101,7 +103,7 @@ export interface DoStorage {
   /** Several keys in one write (all or none). */
   put(entries: Record<string, unknown>): Promise<void>;
   delete(key: string | string[]): Promise<unknown>;
-  list<T = unknown>(options?: { prefix?: string; limit?: number }): Promise<Map<string, T>>;
+  list<T = unknown>(options?: { prefix?: string; startAfter?: string; limit?: number }): Promise<Map<string, T>>;
   deleteAll(): Promise<void>;
   getAlarm(): Promise<number | null>;
   setAlarm(scheduledTime: number): Promise<void>;

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use pollis_core::commands::discord_move::{
     self as core,
     authors::{self, ImportedAuthor},
-    MappingEntry, MoveBegin, MovePreview, MoveSource, MoveStatus,
+    MappingEntry, MoveBegin, MoveBeginNewGroup, MovePreview, MoveSource, MoveStatus,
 };
 use pollis_core::error::Result;
 use pollis_core::state::AppState;
@@ -20,6 +20,14 @@ pub async fn move_sources(state: State<'_, Arc<AppState>>) -> Result<Vec<MoveSou
 #[tauri::command]
 pub async fn discord_move_begin(group_id: String, state: State<'_, Arc<AppState>>) -> Result<MoveBegin> {
     core::discord_move_begin(&state, group_id).await
+}
+
+#[tauri::command]
+pub async fn discord_move_begin_new_group(
+    provisional_name: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<MoveBeginNewGroup> {
+    core::discord_move_begin_new_group(&state, provisional_name).await
 }
 
 #[tauri::command]

@@ -1,0 +1,30 @@
+name: Migrations immutable
+
+# A migration file already on main is never modified, renamed or deleted (#2545): the runner
+# records each version once, so an edited applied migration never reaches a database that ran
+# it, and dev and prod would run different histories. A schema change is a new numbered file.
+# No toolchain, no build: one git diff.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "pollis-schema/migrations/**"
+      - "pollis-schema/migrations-log/**"
+      - "scripts/check-migrations-immutable.sh"
+      - ".github/workflows/migrations-immutable.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  immutable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: No migration on main changed
+        run: ./scripts/check-migrations-immutable.sh "origin/${{ github.base_ref }}"
