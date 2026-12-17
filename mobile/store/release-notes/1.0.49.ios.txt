@@ -1,0 +1,12 @@
+New
+• Move a server from Discord into a group: the group takes the server's name, you pick where each channel goes side by side, and its history and files come over.
+• Discord opens in Safari or the Discord app to approve the move, with a link you can copy into any browser.
+• Members of a moved group can connect their Discord account to claim the messages they wrote there.
+• Invite links open straight in Pollis, and you can paste one into Find group.
+• Get a notification when someone reacts to your message, in direct messages or in channels too. Choose which in Preferences → Notifications; tapping it opens the message.
+
+Fixes
+• A notification for a message you already read on another device no longer shows a stray "New message".
+• Several messages arriving at once now show as one notification, without an extra "New message".
+• Two channels in a group can no longer have the same name.
+• Other fixes and improvements.

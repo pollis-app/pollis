@@ -1,0 +1,9 @@
+New
+• Moving from Discord: the group takes the server's name, and channels are reviewed side by side.
+• Discord opens in your browser or the Discord app, with a link you can copy.
+• Invite links open straight in Pollis; you can also paste one into Find group.
+
+Fixes
+• Files from Discord now arrive as files.
+• Undoing a move reads "Delete copied history"; nothing on Discord is deleted.
+• Other fixes and improvements.
