@@ -6,10 +6,11 @@ tags:
 # scripts/maestro-discord-forwarded.sh, still in ${GROUP_NAME}'s #General after
 # part 2 (its reply bar open). A forwarded Discord message offers "Claim your
 # messages" (a Discord bot's does not); it opens the group's claims page with
-# nobody's claim yet. Signing in with Discord opens the browser and the page
-# waits, with Cancel; the relay's answer comes back through
-# pollis://discord-claim, here a cancelled sign-in, which the app link screen
-# reports in place before going back. A real Discord sign-in cannot be driven
+# nobody's claim yet. Signing in with Discord opens the browser (#2545: never a
+# sign-in sheet) and the page waits, with Copy link, Check again and Cancel; the
+# relay's page brings the app back through pollis://discord-claim?n=<nonce>,
+# here a stale nonce, which the app link screen reports in place before going
+# back to the page, still waiting. A real Discord sign-in cannot be driven
 # on a device; the core's acceptance of a signed claim is the flows test
 # `discord_claim` and the relay's `worker-tests/claim.test.ts`.
 
@@ -73,7 +74,7 @@ tags:
     timeout: 20000
 - takeScreenshot: discord-claim-02-page
 
-# Signing in opens the browser; back in Pollis the page waits for Discord, with Cancel.
+# Signing in opens the browser; back in Pollis the page waits for Discord, with Copy link and Cancel.
 - tapOn:
     id: "btn-discord-claim-start"
 - launchApp:
@@ -83,6 +84,12 @@ tags:
       id: "discord-claim-waiting"
     timeout: 15000
 - assertVisible: "Waiting for Discord…"
+- tapOn:
+    id: "discord-claim-waiting-actions-copy"
+- extendedWaitUntil:
+    visible:
+      id: "discord-claim-waiting-actions-copied"
+    timeout: 5000
 - takeScreenshot: discord-claim-03-waiting
 - tapOn:
     id: "btn-discord-claim-cancel"
@@ -91,23 +98,33 @@ tags:
       id: "btn-discord-claim-start"
     timeout: 5000
 
-# The relay sends the browser back with a cancelled sign-in: said in place, then back.
+# An app link for a claim this device no longer waits on: said in place, then back to the
+# page, which still waits on its own claim until Cancel.
 - tapOn:
     id: "btn-discord-claim-start"
-- openLink: "pollis://discord-claim?error=access_denied"
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "discord-claim-waiting"
+    timeout: 15000
+- openLink: "pollis://discord-claim?n=stale-nonce"
 - extendedWaitUntil:
     visible:
       id: "discord-claim-failed"
     timeout: 15000
-- assertVisible: "Signing in with Discord was cancelled."
-- takeScreenshot: discord-claim-04-cancelled
+- takeScreenshot: discord-claim-04-stale
 - tapOn:
     id: "btn-discord-claim-done"
 - extendedWaitUntil:
     visible:
-      id: "screen-group-discord-claims"
+      id: "discord-claim-waiting"
     timeout: 10000
-- assertVisible:
-    id: "btn-discord-claim-start"
+- tapOn:
+    id: "btn-discord-claim-cancel"
+- extendedWaitUntil:
+    visible:
+      id: "btn-discord-claim-start"
+    timeout: 5000
 - assertNotVisible:
     id: "discord-claim-waiting"

@@ -1,8 +1,8 @@
-// pollis://discord-move?group=<id>&result=ok|error=<code> (#1180): Pollis's Discord relay sends the
-// browser here after Discord's "Add to server" screen. On iOS the sign-in sheet hands the link
-// straight to `useBeginDiscordMove` and this route never opens; on Android (and on a cold start)
-// the router brings it here. Either way the return is finished once (`completeMoveReturn`). On
-// success this screen gets out of the way: the move page underneath already shows the review.
+// pollis://discord-move?group=<id>&result=ok|error=<code> (#1180): the relay's page after Discord's
+// "Add to server" screen offers this link ("Open Pollis"), and older relays redirect to it. It is a
+// convenience: the move page already learns the outcome from the move's status (#2545,
+// `useMoveLinkWatch`). The return is finished once (`completeMoveReturn`); on success this screen
+// gets out of the way, since the move page underneath already shows the review.
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,8 +14,7 @@ import { Screen, Header, Body, Button } from "../components/ui";
 import { ErrorText } from "../components/groups/FormBits";
 import { Text } from "../components/Text";
 import { semantic, type as ty, space } from "../theme/tokens";
-import { completeMoveReturn, discordMoveQueryKeys, moveReturnGroup, moveReturnKey } from "../hooks/queries/useDiscordMove";
-import { finishStarted } from "../lib/authSheet";
+import { completeMoveReturn, discordMoveQueryKeys, moveReturnGroup } from "../hooks/queries/useDiscordMove";
 import { flatParams } from "../lib/discordMove";
 import { useThemeRerender } from "../components/theme";
 
@@ -49,9 +48,6 @@ function DiscordMoveReturn() {
       setFailure(t("move.linking.failed"));
       return;
     }
-    // Android delivers the link here as well as to the sign-in sheet, whose page already shows
-    // the outcome: then this screen only gets out of the way, whatever the outcome.
-    const elsewhere = finishStarted(moveReturnKey(groupId, params));
     completeMoveReturn(groupId, params)
       .then(() => {
         void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.status(groupId) });
@@ -59,10 +55,6 @@ function DiscordMoveReturn() {
       })
       .catch((e: unknown) => {
         void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.status(groupId) });
-        if (elsewhere) {
-          leave();
-          return;
-        }
         setFailure((e as Error | null)?.message || t("move.linking.failed"));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps

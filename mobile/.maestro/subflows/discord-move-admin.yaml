@@ -13,9 +13,12 @@ appId: ${MAESTRO_APP_ID}
     timeout: 60000
 - takeScreenshot: discord-move-30-review
 
-# A channel's target sheet: a vertical radio list; pick "Not brought in", then turn it back on.
+# Two paired columns per channel (#2545): the count sits under "From <server>", and a channel's
+# select opens its target sheet, a vertical radio list; pick "Not brought in", then turn it back on.
+- assertVisible:
+    id: "text-move-count"
 - tapOn:
-    id: "row-move-channel-.*"
+    id: "btn-move-target-.*"
     index: 0
 - extendedWaitUntil:
     visible:
@@ -45,6 +48,8 @@ appId: ${MAESTRO_APP_ID}
     timeout: 60000
 - assertVisible:
     id: "stat-move-channels"
+- assertVisible:
+    id: "move-actions"
 - takeScreenshot: discord-move-32-progress
 
 # Remind on Discord.

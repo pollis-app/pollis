@@ -19,7 +19,7 @@ import {
   mappingFromChoices,
   moveReturnParams,
   moveStep,
-  orderedSources,
+  discordSource,
   reconcileChoices,
   refreshMoveQueries,
   returnKey,
@@ -182,14 +182,17 @@ test("the member list's unclaimed authors: most messages first, then by name", (
   assert.deepEqual(unclaimedAuthors(null), []);
 });
 
-test("sources: Discord first, then the file imports; unknown ones dropped", () => {
-  const out = orderedSources([
+test("sources: only Discord's live move; the file imports are desktop's", () => {
+  const all = [
     { id: "matrix", kind: "file" },
     { id: "discord", kind: "live" },
     { id: "slack", kind: "file" },
-    { id: "irc" as "slack", kind: "file" },
-  ]);
-  assert.deepEqual(out.map((s) => s.id), ["discord", "slack", "matrix"]);
+    { id: "telegram", kind: "file" },
+  ] as const;
+  assert.deepEqual(discordSource(all), { id: "discord", kind: "live" });
+  assert.equal(discordSource(all.filter((s) => s.id !== "discord")), null);
+  assert.equal(discordSource([{ id: "discord", kind: "file" }]), null);
+  assert.equal(discordSource(null), null);
 });
 
 test("an app link's return is finished once, and only for a short while", async () => {

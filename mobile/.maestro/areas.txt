@@ -117,7 +117,6 @@ mobile/components/move/*                       discord-move
 mobile/hooks/queries/useDiscordMove.ts         discord-move
 mobile/hooks/queries/useDiscordClaims.ts       discord-move discord-forwarded
 mobile/lib/discordMove.ts                      discord-move
-mobile/lib/authSheet.ts                        discord-move
 mobile/lib/finishOnce.ts                       discord-move
 mobile/lib/swipeReply*                         reply
 mobile/lib/mentions*                           messaging

@@ -11,11 +11,13 @@ import { useDiscordMoveStatus, useImportedAuthors } from "../../hooks/queries/us
 import { useBeginDiscordClaim, useDiscordClaims } from "../../hooks/queries/useDiscordClaims";
 import { isMovedGroup, showJoinPrompt } from "../../lib/discordMove";
 import { readPromptDismissed, writePromptDismissed } from "./promptDismissal";
+import { ClaimWaiting } from "./ClaimWaiting";
 
 /**
  * The prompt on a moved group (#1180): "Connect Discord to show your old messages as yours", above
  * the channel list, until the member connects or taps Not now. Connecting opens Discord's sign-in
- * in the system sheet; a Discord admin comes back a Pollis admin, and is told so.
+ * in the Discord app or the browser, and the prompt waits with Copy link (#2545); a Discord admin
+ * comes back a Pollis admin, and is told so.
  */
 export function ConnectDiscordPrompt({ groupId }: { groupId: string }) {
   const { t } = useTranslation("import");
@@ -74,7 +76,8 @@ export function ConnectDiscordPrompt({ groupId }: { groupId: string }) {
           {(begin.error as Error | null)?.message || t("move.prompt.failed")}
         </ErrorText>
       ) : null}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
+      {begin.isPending ? <ClaimWaiting testID="move-prompt-waiting" /> : null}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md, display: begin.isPending ? "none" : "flex" }}>
         <Button
           variant="primary"
           testID="btn-move-prompt-connect"

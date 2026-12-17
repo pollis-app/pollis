@@ -4,7 +4,8 @@ tags:
 ---
 # MOVING A GROUP FROM DISCORD (#1180), the admin's side as far as one device can drive it:
 # New group's "Moving a group from another app? See how" creates the group and opens its Bring in
-# history page; Slack, Telegram and Matrix say what they need; Discord's page begins the move and
+# history page, which offers Discord alone (#2545: Slack, Telegram and Matrix imports read an export
+# file on desktop, so this app does not list them); Discord's page begins the move and
 # opens Discord's "Add to server" screen in the system sign-in sheet, which is closed here; the
 # relay's return link is stubbed as a cancelled authorisation (pollis://discord-move?error=…), and
 # Cancel puts the move back to its start. Then the whole admin path runs for real against the dev
@@ -42,26 +43,10 @@ tags:
     timeout: 3000
 - takeScreenshot: discord-move-01-bring-in-history
 
-# Slack: an export file, which this app cannot open; the sheet says what is needed.
-- runFlow:
-    when:
-      visible:
-        id: "row-move-source-slack"
-    commands:
-      - tapOn:
-          id: "row-move-source-slack"
-      - extendedWaitUntil:
-          visible:
-            id: "sheet-move-file-slack"
-          timeout: 5000
-      - assertVisible: "Import from Slack"
-      - takeScreenshot: discord-move-02-slack-sheet
-      - tapOn:
-          id: "btn-sheet-close"
-      - extendedWaitUntil:
-          notVisible:
-            id: "sheet-move-file-slack"
-          timeout: 5000
+# No file imports here, and no "Bring in from" header (#2545).
+- assertNotVisible:
+    id: "row-move-source-slack"
+- assertNotVisible: "Bring in from"
 
 # Discord, once the relay is live.
 - runFlow:
