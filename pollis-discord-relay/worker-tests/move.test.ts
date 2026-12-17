@@ -448,7 +448,7 @@ test("live: new messages, edits and deletes are forwarded through the Gateway pa
   assert.equal((await other.json()).forwarded, false);
 });
 
-test("remind: at most once an hour, in every mapped channel", async () => {
+test("remind: at most once an hour, once, in #general (#2545), never in every channel", async () => {
   const relay = makeRelay();
   await linkMove(relay, U_OWNER, G1);
   await configureMove(relay, [{ discord_id: CH.QUIET, pollis_channel_id: "p1" }, { discord_id: CH.EMPTY, pollis_channel_id: "p2" }]);
@@ -456,8 +456,14 @@ test("remind: at most once an hour, in every mapped channel", async () => {
   const before = relay.mock.posts.length;
   const r = await relay.call("POST", "/v1/moves/remind", { body: { group_id: GROUP, ticket: await ticket(relay), moved: 3, total: 9 } });
   assert.equal(r.status, 200, r.text);
-  assert.equal(relay.mock.posts.length, before + 2);
-  assert.ok(relay.mock.posts[before].content.startsWith("3 of 9 have moved"));
+  assert.equal(r.json.posted, 1);
+  assert.equal(relay.mock.posts.length, before + 1);
+  assert.equal(relay.mock.posts[before].channel, CH.GENERAL, "the public #general, though it is not copied");
+  assert.equal(
+    relay.mock.posts[before].content,
+    "3 of 9 have moved so far.\n\nThis community is moving to **Dragons** on Pollis, with its history.\n\n" +
+      "Join here: https://pollis.com/invite/sel.secret\n\n1. Sign in\n2. Choose **Connect Discord** to bring your messages with you.",
+  );
   const again = await relay.call("POST", "/v1/moves/remind", { body: { group_id: GROUP, ticket: await ticket(relay) } });
   assert.equal(again.status, 429);
   assert.equal(again.json.error, "remind_too_soon");

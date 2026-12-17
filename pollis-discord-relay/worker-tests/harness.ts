@@ -4,7 +4,7 @@
  * Delivery Service and bucket (`DS_FETCH`, `FILE_FETCH`). No network anywhere.
  */
 
-import worker, { DiscordApi, Gateway, Guild, Move } from "../worker/index.ts";
+import worker, { ClaimPickup, DiscordApi, Gateway, Guild, Move } from "../worker/index.ts";
 import { rotationMessage } from "../worker/move.ts";
 import { ticketMac } from "../worker/ticket.ts";
 import { aad, base64 as b64std } from "../worker/seal.ts";
@@ -188,6 +188,8 @@ export class MockDiscord {
   locks: { channel: string; target: string; deny: string }[] = [];
   /** Attachment bytes served by the CDN, by URL. */
   cdn = new Map<string, Uint8Array>();
+  /** A status the CDN answers instead, by URL (#2545). */
+  cdnStatus = new Map<string, number>();
 
   constructor(clock: { t: number }) {
     this.clock = clock;
@@ -502,6 +504,10 @@ export class FakeDs {
   objects = new Set<string>();
   uploads = 0;
   finished = new Map<string, boolean>();
+  /** Why Discord's step failed, per group (`/v1/relay/link-error`, #2545). */
+  linkErrors = new Map<string, string>();
+  /** Groups whose writer was registered with `name_from_server` (#2545). */
+  nameFromServer = new Set<string>();
   bucket = new Map<string, Uint8Array>();
   log: string[] = [];
 
@@ -523,6 +529,10 @@ export class FakeDs {
       }
       this.writers.set(g, String(body.writer_hash));
       this.states.set(g, "linking");
+      this.linkErrors.delete(g);
+      if (body.name_from_server === true) {
+        this.nameFromServer.add(g);
+      }
       return ok({ status: "ok", reset: this.reset });
     }
     const bearer = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
@@ -581,6 +591,11 @@ export class FakeDs {
         this.objects.add(id);
         return ok();
       }
+      case "/v1/relay/link-error":
+        if (this.states.get(g) === "linking") {
+          this.linkErrors.set(g, String(body.error));
+        }
+        return ok();
       case "/v1/relay/finish":
         this.finished.set(g, body.lock_channels === true);
         this.states.set(g, "finished");
@@ -603,6 +618,7 @@ export interface Relay {
   guilds: FakeNamespace<Guild>;
   api: FakeNamespace<DiscordApi>;
   gateways: FakeNamespace<Gateway>;
+  pickups: FakeNamespace<ClaimPickup>;
   call(method: string, path: string, opts?: { body?: unknown; secret?: string; raw?: string }): Promise<{ status: number; json: any; text: string; headers: Headers }>;
   runAlarms(): Promise<void>;
   advance(ms: number): Promise<void>;
@@ -624,7 +640,16 @@ export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 
   ds.publicKey = TEST_PUBLIC_KEY_HOLDER.value;
   const files = async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
+    // workerd refuses any other redirect mode when the Request is built (#2545); Node does
+    // not, so the harness does it for workerd.
+    if (req.redirect !== "follow" && req.redirect !== "manual") {
+      throw new TypeError(`Invalid redirect value, must be one of "follow" or "manual"`);
+    }
     if (url.hostname === "cdn.discordapp.com") {
+      const status = mock.cdnStatus.get(url.origin + url.pathname);
+      if (status !== undefined) {
+        return new Response(null, { status, headers: status >= 300 && status < 400 ? { location: "https://elsewhere.test/" } : {} });
+      }
       const bytes = mock.cdn.get(url.origin + url.pathname) ?? new TextEncoder().encode(`file at ${url.pathname}`);
       return new Response(bytes, { status: 200 });
     }
@@ -659,7 +684,8 @@ export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 
   const guilds = new FakeNamespace((s) => new Guild(s, env));
   const api = new FakeNamespace((s) => new DiscordApi(s, env));
   const gateways = new FakeNamespace((s) => new Gateway(s, env));
-  Object.assign(env, { MOVE: moves, GUILD: guilds, DISCORD_API_DO: api, GATEWAY: gateways });
+  const pickups = new FakeNamespace((s) => new ClaimPickup(s, env));
+  Object.assign(env, { MOVE: moves, GUILD: guilds, DISCORD_API_DO: api, GATEWAY: gateways, CLAIM_PICKUP: pickups });
 
   const relay: Relay = {
     env,
@@ -670,6 +696,7 @@ export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 
     guilds,
     api,
     gateways,
+    pickups,
     async call(method, path, opts = {}) {
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (opts.secret) {
@@ -689,6 +716,7 @@ export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 
     async runAlarms() {
       await moves.runDueAlarms(clock.t);
       await guilds.runDueAlarms(clock.t);
+      await pickups.runDueAlarms(clock.t);
     },
     async advance(ms: number) {
       clock.t += ms;

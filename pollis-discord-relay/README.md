@@ -39,36 +39,50 @@ Workers Logs and Logpush are off in both configs.
    have their own storage keys, which only begin and an accepted rotation write.
 2. `/oauth/callback` (state `move.<group>.<nonce>`): the bot is in the server; the authorizing user
    must own it or hold Administrator or Manage Server. The server is bound to the group in the
-   `Guild` object and on the DS (one server per group, both ways). The browser goes back to
-   `pollis://discord-move?group=<id>&result=ok` (or `&error=…`).
+   `Guild` object and on the DS (one server per group, both ways), which renames a group made
+   for the move (`name_from_server` at begin) to the server's name. An app that began with
+   `return: "page"` (#2545) gets the result page, with an "Open Pollis" link to
+   `pollis://discord-move?group=<id>&result=ok` (or `&error=…`), and a failure is reported to
+   the DS (`/v1/relay/link-error`) so the app reads it from the move's status; an older app is
+   redirected to that link.
 3. `preview` gives the app the server's structure; `configure` takes the channel map and the
-   group's Discord invite, which the bot posts and pins.
+   group's Discord invite, which the bot posts and pins in the one channel it posts in
+   (`worker/guild-channels.ts`: the public `general`, else the first public text channel).
 4. The alarm backfills each channel oldest first, as fast as Discord's rate limits allow (the
    `DiscordApi` object), sealing each message and posting it through the DS. Each file is
-   downloaded from Discord's CDN, sealed as a shared object (#2109, `worker/files.ts`) and
-   uploaded only when the DS has none. Record ids are derived from the Discord ids
+   downloaded from Discord's CDN (`redirect: "manual"`: workerd refuses `"error"`, #2545;
+   `worker-tests/workerd-files.test.ts` runs it in workerd), sealed as a shared object (#2109,
+   `worker/files.ts`) and uploaded only when the DS has none. What became of each file is
+   counted (per move and over all moves; counts only). Record ids are derived from the Discord ids
    (`worker/ids.ts`), so a message seen twice is stored once and an edit names its target.
 5. Live: the Gateway's new messages, edits and deletes are forwarded the same way.
-6. `remind` posts the invite again (at most hourly); `finish` locks the channels (optional: denies
-   Send Messages to `@everyone`, posts a pointer), records the finish on the DS (the writer is
-   revoked) and leaves; `undo` leaves and forgets.
+6. `remind` posts the invite again, once, in that channel (at most hourly); `refetch` reads the
+   copied channels again and posts edits adding the files a move missed; `finish` locks the
+   channels (optional: one pointer post, then denies Send Messages to `@everyone` on each),
+   records the finish on the DS (the writer is revoked) and leaves; `undo` leaves and forgets.
 
 ## Endpoints
 
 App (`{ group_id, ticket, … }`, all `POST`): `/v1/moves/begin`, `/v1/moves/preview`,
-`/v1/moves/configure`, `/v1/moves/remind`, `/v1/moves/undo`, `/v1/moves/finish`, `/v1/moves/key`
+`/v1/moves/configure`, `/v1/moves/remind`, `/v1/moves/refetch`, `/v1/moves/undo`, `/v1/moves/finish`, `/v1/moves/key`
 (admin key ticket). Shapes:
 `docs/discord-move.md` → "Relay API".
 
 Discord: `GET /oauth/callback` (the application's one redirect URL, shared by moves and claims).
 
-Claims (#2465, `worker/claim.ts`; no auth, nothing stored):
+Claims (#2465, `worker/claim.ts`; no auth):
 
-- `GET /claim/start?n=<nonce>&ret=<app|port>[&g=<server id>]` → 302 to Discord's sign-in,
+- `GET /claim/start?n=<nonce>&ret=<page-h|app|port>[&g=<server id>]` → 302 to Discord's sign-in,
   `scope=identify` only, with `state=claim.<n>.<ret>[.<g>]`.
-- `/oauth/callback` with a `claim.` state reads `/users/@me` with the user token, drops it, and
-  302s to `pollis://discord-claim?attestation=…` (`ret=app`) or
-  `http://127.0.0.1:<port>/discord-claim?attestation=…`. The attestation is
+- `/oauth/callback` with a `claim.` state reads `/users/@me` with the user token, drops it, and,
+  for `ret=page-<h>` (#2545, both apps), keeps the attestation (or the error) in a
+  `ClaimPickup` object keyed by `n` for at most 15 minutes and shows the result page (an
+  "Open Pollis" link to `pollis://discord-claim?n=<n>`, never the attestation); for older apps
+  it 302s to `pollis://discord-claim?attestation=…` (`ret=app`) or
+  `http://127.0.0.1:<port>/discord-claim?attestation=…`.
+- `POST /claim/pickup { n, p }` → `{ attestation }` or `{ error }` once, to whoever presents
+  `p` with `SHA-256(p) = h` (only the device holding the claim's secret derives it), else
+  `{ state: "waiting" }`; then the object forgets it. The attestation is
   `<payload b64url>.<Ed25519 signature b64url>` over
   `"pollis-discord-claim-attestation-v1\0" ‖ {"v":1,"kid","discord_user_id","n","iat"[,"guild"]}`.
   With `g` (a server moving into Pollis), `guild: {id, manage}` says the person is a member and

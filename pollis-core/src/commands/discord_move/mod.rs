@@ -476,6 +476,9 @@ pub async fn discord_move_status(state: &Arc<AppState>, group_id: String) -> Res
         return Ok(MoveStatus::none());
     };
     let people = authors::people(state, &group_id, &user_id).await.unwrap_or(People { moved: 0, total: 0 });
+    if matches!(m.state, MoveState::Copying | MoveState::Live) {
+        refetch_once(state, &group_id);
+    }
     Ok(MoveStatus {
         state: m.state.as_str().into(),
         server_name: m.server_name,
@@ -700,6 +703,46 @@ async fn simple_action(state: &Arc<AppState>, group_id: &str, path: &str, extra:
     }
     relay_post(state, path, body).await?;
     Ok(user_id)
+}
+
+/// Ask the relay to bring in the files this move named as missing (#2545). It re-reads the
+/// copied channels and adds what it brings to each message; it does nothing when no file has
+/// been missed since the last time. `true`: a re-fetch is running.
+pub async fn discord_move_refetch_files(state: &Arc<AppState>, group_id: String) -> Result<bool> {
+    let user_id = crate::commands::mls::current_user_id(state).await?;
+    admin_group(state, &user_id, &group_id).await?;
+    let ticket = ticket(state, &group_id, &user_id).await?;
+    let resp = relay_post(state, "/v1/moves/refetch", serde_json::json!({ "group_id": group_id, "ticket": ticket })).await?;
+    // Counts only (brought, too_large, download_4xx, …): what became of the move's files.
+    if let Some(outcomes) = resp.get("file_outcomes") {
+        crate::diag!("[discord_move] files of {group_id}: {outcomes}");
+    }
+    Ok(resp.get("running").and_then(|v| v.as_bool()).unwrap_or(false))
+}
+
+/// Once per run of the app and group, an admin's device asks for a re-fetch when it reads a
+/// copying or live move: a move from before #2545 brought no files, and this brings them in
+/// without anyone starting over. In the background; a member's device is refused quietly.
+fn refetch_once(state: &Arc<AppState>, group_id: &str) {
+    static ASKED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+        std::sync::LazyLock::new(Default::default);
+    if !ASKED.lock().unwrap_or_else(|p| p.into_inner()).insert(group_id.to_string()) {
+        return;
+    }
+    let (state, group_id) = (state.clone(), group_id.to_string());
+    tokio::spawn(async move {
+        let user_id = match crate::commands::mls::current_user_id(&state).await {
+            Ok(u) => u,
+            Err(_) => return,
+        };
+        if !matches!(groups::authz::group_role(&state, &group_id, &user_id).await, Ok(Some(r)) if r.is_admin()) {
+            return;
+        }
+        if let Err(e) = discord_move_refetch_files(&state, group_id.clone()).await {
+            crate::diag!("[discord_move] re-fetch for {group_id}: {e}");
+            ASKED.lock().unwrap_or_else(|p| p.into_inner()).remove(&group_id);
+        }
+    });
 }
 
 /// The bot posts a reminder with the invite in each mapped channel (at most once an hour).

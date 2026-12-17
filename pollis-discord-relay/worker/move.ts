@@ -31,12 +31,14 @@ import {
 import { discord, type DiscordResult } from "./discord-api.ts";
 import { dsPost } from "./ds.ts";
 import { type DoState, type Env, now, SINGLETON } from "./env.ts";
-import { download, type FileRef, sealFile, storeFile } from "./files.ts";
+import { download, type FileOutcome, type FileOutcomes, type FileRef, sealFile, storeFile } from "./files.ts";
 import { badRequest, callDo, callDoJson, HttpError, json, opOf, toResponse } from "./http.ts";
 import { deleteId, editId, messageId } from "./ids.ts";
 import { checkTicket, checkKeyTicket } from "./ticket.ts";
 import { signRecord } from "./claim.ts";
 import { redirectUri } from "./urls.ts";
+import { resultPage } from "./page.ts";
+import { announceChannel, escapeMarkdown } from "./guild-channels.ts";
 import { newTestGuildId, TEST_SERVER_NAME, testSigninOn } from "./testsignin.ts";
 
 export const OAUTH_TTL_MS = 15 * 60 * 1000;
@@ -107,6 +109,17 @@ export interface MoveMeta {
   run_id: string;
   finished_at: number | null;
   copy_started_at: number | null;
+  /**
+   * The app started this run with `return: "page"` (#2545): Discord's step ends on the
+   * relay's result page, not a redirect into the app. Absent for older apps.
+   */
+  return_page?: boolean;
+  /** What became of this move's files (#2545): counts only, never a name or an id. */
+  file_outcomes?: FileOutcomes;
+  /** Files not brought since the last re-fetch; absent for moves from before it (#2545). */
+  files_missing?: number;
+  /** A re-fetch of missing files is under way: one cursor per channel (#2545). */
+  refetch?: Record<string, string> | null;
 }
 
 export interface PinnedKey {
@@ -175,6 +188,36 @@ function discordFailure(r: DiscordResult): HttpError {
   return new HttpError(502, "discord_error", "Discord did not answer as expected.");
 }
 
+/** Discord's step's outcome, as the result page words it (#2545). */
+export const LINK_PAGES: Record<string, { status: number; title: string; text: string }> = {
+  ok: { status: 200, title: "Linked to Discord", text: "Go back to Pollis to choose which channels to bring in. You can close this page." },
+  access_denied: { status: 200, title: "Cancelled", text: "Nothing was added to your Discord server. Go back to Pollis to try again." },
+  not_allowed: {
+    status: 403,
+    title: "You can't move this server",
+    text: "Only the server's owner, or someone with Administrator or Manage Server there, can move it to Pollis.",
+  },
+  server_taken: { status: 409, title: "This server is already moving", text: "That Discord server is moving, or has moved, into another Pollis group." },
+  expired: { status: 410, title: "This link has expired", text: "Go back to Pollis and open Discord again." },
+  busy: { status: 503, title: "Discord is busy", text: "Discord asked Pollis to slow down. Go back to Pollis and try again in a minute." },
+  failed: { status: 502, title: "Something went wrong", text: "Go back to Pollis and try again." },
+};
+
+/**
+ * The end of Discord's Add to server: the result page for an app that asked for it (it reads
+ * the outcome from the move's status), else the redirect into the app older builds expect.
+ */
+export function linkResult(page_: boolean, groupId: string, params: Record<string, string>, serverName?: string | null): Response {
+  if (!page_) {
+    return backToApp(groupId, params);
+  }
+  const code = params.error ?? "ok";
+  const p = LINK_PAGES[code] ?? LINK_PAGES.failed;
+  const title = code === "ok" && serverName ? `Linked to ${serverName}` : p.title;
+  const qs = new URLSearchParams({ group: groupId, ...params });
+  return resultPage(p.status, title, p.text, `pollis://discord-move?${qs}`);
+}
+
 /** Where the browser goes back to after Discord's Add to server: the app, on every platform. */
 export function backToApp(groupId: string, params: Record<string, string>): Response {
   const qs = new URLSearchParams({ group: groupId, ...params });
@@ -182,6 +225,37 @@ export function backToApp(groupId: string, params: Record<string, string>): Resp
     status: 302,
     headers: { location: `pollis://discord-move?${qs}`, "cache-control": "no-store", "referrer-policy": "no-referrer" },
   });
+}
+
+/** The group's name in bold (markdown escaped), or Pollis itself when it has none. */
+function groupLabel(groupName: string | null): string {
+  return groupName ? `**${escapeMarkdown(groupName)}** on Pollis` : "Pollis";
+}
+
+/**
+ * The post that starts a move (and the body of each reminder), #2545:
+ *
+ *     This community is moving to **<group>** on Pollis, with its history.
+ *
+ *     Join here: <invite link>
+ *
+ *     1. Sign in
+ *     2. Choose **Connect Discord** to bring your messages with you.
+ */
+export function inviteText(groupName: string | null, inviteUrl: string): string {
+  return [
+    `This community is moving to ${groupLabel(groupName)}, with its history.`,
+    "",
+    `Join here: ${inviteUrl}`,
+    "",
+    "1. Sign in",
+    "2. Choose **Connect Discord** to bring your messages with you.",
+  ].join("\n");
+}
+
+/** The last post, once, when a finished move locks the channels. */
+export function movedText(groupName: string | null, inviteUrl: string): string {
+  return `This community has moved to ${groupLabel(groupName)}: ${inviteUrl}`;
 }
 
 export function authorizeUrl(env: Env, groupId: string, nonce: string): string {
@@ -234,6 +308,8 @@ export class Move {
           return json(await this.configure(body));
         case "remind":
           return json(await this.remind(body));
+        case "refetch":
+          return json(await this.refetch(body));
         case "undo":
           return json(await this.undo(body));
         case "finish":
@@ -324,7 +400,13 @@ export class Move {
       throw badRequest("key must be the group's newest ingest key: { key_id, public_key, signing_public }.");
     }
     const writer = newWriterSecret();
-    const reg = await dsPost(this.env, "/v1/relay/writer", { group_id: groupId, ticket: body.ticket, writer_hash: await sha256hex(writer) });
+    const reg = await dsPost(this.env, "/v1/relay/writer", {
+      group_id: groupId,
+      ticket: body.ticket,
+      writer_hash: await sha256hex(writer),
+      // A group made for this move takes the server's name when it is bound (#2545).
+      name_from_server: body.name_from_server === true,
+    });
     if (reg.status !== 200) {
       throw new HttpError(reg.status === 409 ? 409 : 502, reg.code ?? "ds_error", "The delivery server refused the move.");
     }
@@ -353,10 +435,13 @@ export class Move {
       finished_at: null,
       copy_started_at: null,
       run_id: randomId(),
+      // Counted from the start (#2545): only a move from before the counts re-fetches unasked.
+      files_missing: 0,
     };
     meta.writer = writer;
     meta.reset = reset;
     meta.run_id = randomId();
+    meta.return_page = body.return === "page";
     await this.state.storage.put({ [KEY_KEY]: key, [SIGNERS_KEY]: { [String(key.key_id)]: key.signing_public } });
     meta.oauth = { nonce: randomId(), expires_at: t + OAUTH_TTL_MS };
     await this.save(meta);
@@ -380,17 +465,17 @@ export class Move {
       throw new HttpError(404, "not_found", "No such endpoint.");
     }
     if (!meta || meta.state !== "linking" || !meta.oauth || meta.oauth.nonce !== body.nonce || meta.oauth.expires_at <= t) {
-      return backToApp(groupId, { error: "expired" });
+      return this.linkFailed(meta, groupId, body.nonce, "expired");
     }
     const guildId = newTestGuildId();
     const bind = await callDoJson<{ ok: boolean }>(this.env.GUILD, guildId, "bind", { guild_id: guildId, group_id: groupId });
     if (!bind.body.ok) {
-      return backToApp(groupId, { error: "server_taken" });
+      return this.linkFailed(meta, groupId, body.nonce, "server_taken");
     }
     const ds = await dsPost(this.env, "/v1/relay/bind", { group_id: groupId, guild_id: guildId, server_name: TEST_SERVER_NAME }, meta.writer ?? "");
     if (ds.status !== 200) {
       await callDo(this.env.GUILD, guildId, "unbind_and_leave", { guild_id: guildId, group_id: groupId });
-      return backToApp(groupId, { error: ds.code === "server_taken" ? "server_taken" : "failed" });
+      return this.linkFailed(meta, groupId, body.nonce, ds.code === "server_taken" ? "server_taken" : "failed");
     }
     meta.state = "review";
     meta.oauth = null;
@@ -399,14 +484,28 @@ export class Move {
     meta.linked_at = t;
     await this.save(meta);
     await this.state.storage.setAlarm(t + REVIEW_TTL_MS);
-    return backToApp(groupId, { result: "ok" });
+    return linkResult(meta.return_page === true, groupId, { result: "ok" }, TEST_SERVER_NAME);
+  }
+
+  /**
+   * Discord's step failed: the DS records why (#2545), so the app learns it from the move's
+   * status without a redirect, and the browser gets the result page (or the old redirect).
+   * Only the run whose link this was reports: a stale link must not fail a newer attempt.
+   */
+  private async linkFailed(meta: MoveMeta | undefined, groupId: string, nonce: unknown, code: string): Promise<Response> {
+    const ours = !!meta && meta.state === "linking" && !!meta.oauth && meta.oauth.nonce === nonce;
+    if (ours && meta?.writer) {
+      await dsPost(this.env, "/v1/relay/link-error", { group_id: groupId, error: code }, meta.writer);
+    }
+    // No move here any more (it expired): an app that asked for the page is the likelier one.
+    return linkResult(meta ? meta.return_page === true : true, groupId, { error: code });
   }
 
   private async oauth(body: Record<string, unknown>): Promise<Response> {
     const groupId = String(body.group_id ?? "");
     const meta = await this.meta();
     const t = now(this.env);
-    const fail = (code: string) => backToApp(groupId, { error: code });
+    const fail = (code: string) => this.linkFailed(meta, groupId, body.nonce, code);
     if (!meta || meta.state !== "linking" || !meta.oauth || meta.oauth.nonce !== body.nonce || meta.oauth.expires_at <= t) {
       return fail("expired");
     }
@@ -480,7 +579,7 @@ export class Move {
     meta.linked_at = t;
     await this.save(meta);
     await this.state.storage.setAlarm(t + REVIEW_TTL_MS);
-    return backToApp(groupId, { result: "ok" });
+    return linkResult(meta.return_page === true, groupId, { result: "ok" }, name);
   }
 
   // ---- review and configure ----
@@ -551,8 +650,9 @@ export class Move {
     meta.state = "copying";
     meta.copy_started_at = now(this.env);
     await this.save(meta);
-    // The invite, pinned in the first channel.
-    meta.invite_pinned = await this.pinInvite(meta, picked[0].discord_id);
+    // The invite, pinned in the one channel the bot posts in (#2545).
+    const target = announceChannel(meta.guild_id, chans.body as unknown[], picked.map((c) => c.discord_id));
+    meta.invite_pinned = target ? await this.pinInvite(meta, target) : false;
     await this.save(meta);
     await this.report(meta, { state: "copying" });
     await this.state.storage.setAlarm(now(this.env));
@@ -560,9 +660,21 @@ export class Move {
     return { ok: true, channels: picked.length };
   }
 
+  /** The post that starts a move, and each reminder's body (#2545). */
   private inviteText(meta: MoveMeta): string {
-    const name = meta.group_name ? `**${meta.group_name}**` : "Pollis";
-    return `This community is moving to ${name} on Pollis, with its history. Join here: ${meta.invite_url}\nSign in, then choose Connect Discord to bring your messages with you.`;
+    return inviteText(meta.group_name, meta.invite_url ?? "");
+  }
+
+  /** The one channel the bot posts in, read fresh (#2545); null when Discord does not answer. */
+  private async postChannel(meta: MoveMeta, mapped: string[]): Promise<string | null> {
+    if (!meta.guild_id) {
+      return null;
+    }
+    const chans = await discord(this.env, { method: "GET", path: `/guilds/${meta.guild_id}/channels`, auth: "bot" });
+    if (chans.kind !== "ok" || !Array.isArray(chans.body)) {
+      return mapped[0] ?? null;
+    }
+    return announceChannel(meta.guild_id, chans.body, mapped);
   }
 
   private async pinInvite(meta: MoveMeta, channelId: string): Promise<boolean> {
@@ -734,22 +846,31 @@ export class Move {
   private async files(meta: MoveMeta, attachments: RelayAttachment[]) {
     const refs: FileRef[] = [];
     const missing: { name: string; size: number }[] = [];
-    for (const a of attachments) {
-      const bytes = a.url ? await download(this.env, a.url, a.size) : null;
-      if (!bytes || !meta.writer) {
+    const counted: FileOutcomes = {};
+    const count = (k: FileOutcome, a: RelayAttachment) => {
+      counted[k] = (counted[k] ?? 0) + 1;
+      if (k !== "brought") {
         missing.push({ name: a.filename, size: a.size });
+      }
+    };
+    for (const a of attachments) {
+      if (!a.url || !meta.writer) {
+        count("no_link", a);
         continue;
       }
+      const got = await download(this.env, a.url, a.size);
+      if (got.kind !== "ok") {
+        count(got.kind, a);
+        continue;
+      }
+      const bytes = got.bytes;
       const sealed = await sealFile(bytes);
       const stored = await storeFile(this.env, meta.group_id, meta.writer, sealed);
-      if (stored.kind === "stale") {
-        missing.push({ name: a.filename, size: a.size });
-        continue;
-      }
       if (stored.kind !== "stored") {
-        missing.push({ name: a.filename, size: a.size });
+        count("upload_failed", a);
         continue;
       }
+      count("brought", a);
       meta.files_done += 1;
       refs.push({
         id: sealed.id,
@@ -760,7 +881,26 @@ export class Move {
         ...(a.width !== undefined && a.height !== undefined ? { width: a.width, height: a.height } : {}),
       });
     }
+    await this.countFiles(meta, counted, missing.length);
     return { refs, missing };
+  }
+
+  /** Add one message's file outcomes to the move's counts and to every move's (#2545). */
+  private async countFiles(meta: MoveMeta, counted: FileOutcomes, missing: number): Promise<void> {
+    if (Object.keys(counted).length === 0) {
+      return;
+    }
+    const mine = meta.file_outcomes ?? {};
+    for (const [k, v] of Object.entries(counted) as [FileOutcome, number][]) {
+      mine[k] = (mine[k] ?? 0) + v;
+    }
+    meta.file_outcomes = mine;
+    meta.files_missing = (meta.files_missing ?? 0) + missing;
+    try {
+      await callDoJson(this.env.DISCORD_API_DO, SINGLETON, "file_outcomes_add", counted);
+    } catch {
+      // Counts are diagnostics: a lost one changes nothing else.
+    }
   }
 
   /** The record for a Discord message, or null for a kind the move does not copy. */
@@ -818,7 +958,8 @@ export class Move {
       await this.save(meta);
       await this.report(meta, { state: "live" });
       if (await this.current(meta)) {
-        await this.state.storage.setAlarm((meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS);
+        // A re-fetch asked for while copying runs now.
+        await this.state.storage.setAlarm(meta.refetch ? now(this.env) : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS);
       }
       return;
     }
@@ -992,6 +1133,143 @@ export class Move {
     return { forwarded: ok };
   }
 
+  // ---- re-fetching missing files (#2545) ----
+
+  /**
+   * Bring in the files a move named as missing: read every copied channel again and, for each
+   * message with files, post an edit that adds the ones brought this time. Only when some may
+   * be missing: a move from before the outcome counts (all of whose files were missed, #2545),
+   * or one that has missed files since its last re-fetch. Runs once the copy is live.
+   */
+  private async refetch(body: Record<string, unknown>) {
+    const { meta } = await this.admin(body);
+    if (meta.state !== "copying" && meta.state !== "live") {
+      throw new HttpError(409, "not_started", "This move is not copying.");
+    }
+    // Counts only (#2545): the admin's device writes them to its diagnostics.
+    const file_outcomes = meta.file_outcomes ?? {};
+    if (meta.refetch) {
+      return { started: false, running: true, file_outcomes };
+    }
+    if (meta.files_missing === 0) {
+      return { started: false, running: false, file_outcomes };
+    }
+    const chans = await this.channels();
+    meta.refetch = Object.fromEntries(chans.map((c) => [c.discord_id, "0"]));
+    meta.files_missing = 0;
+    await this.save(meta);
+    if (meta.state === "live") {
+      await this.state.storage.setAlarm(now(this.env));
+    }
+    return { started: true, running: true, file_outcomes };
+  }
+
+  /** One page of the re-fetch: the next page of the first channel not read again yet. */
+  private async refetchStep(): Promise<void> {
+    const meta = await this.meta();
+    if (!meta || meta.state !== "live" || !meta.refetch) {
+      return;
+    }
+    const ids = Object.keys(meta.refetch);
+    const ch = ids.length > 0 ? await this.state.storage.get<MoveChannel>(chanKey(ids[0])) : undefined;
+    if (!ch) {
+      // Done (or the channel is gone): on to the next, or back to waiting.
+      if (ids.length > 0) {
+        delete meta.refetch[ids[0]];
+      }
+      if (Object.keys(meta.refetch).length === 0) {
+        meta.refetch = null;
+      }
+      await this.save(meta);
+      await this.state.storage.setAlarm(meta.refetch ? now(this.env) : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS);
+      return;
+    }
+    const cursor = meta.refetch[ch.discord_id];
+    const r = await discord(this.env, {
+      method: "GET",
+      path: `/channels/${ch.discord_id}/messages`,
+      query: { after: cursor, limit: String(PAGE) },
+      auth: "bot",
+    });
+    if (r.kind === "rate_limited") {
+      await this.state.storage.setAlarm(now(this.env) + Math.max(r.retry_after_ms, 250));
+      return;
+    }
+    if (!(await this.current(meta))) {
+      return;
+    }
+    const batch =
+      r.kind === "ok" && Array.isArray(r.body)
+        ? (r.body as Record<string, unknown>[])
+            .filter((m) => isSnowflake(m.id) && snowflakeGt(m.id as string, cursor))
+            .sort((a, b) => (BigInt(a.id as string) < BigInt(b.id as string) ? -1 : 1))
+            .map((m) => normalizeMessage(m, ch.discord_id))
+        : [];
+    const pending: Pending[] = [];
+    for (const m of batch) {
+      const rec = await this.repairRecord(meta, ch, m);
+      if (rec) {
+        pending.push(rec);
+      }
+    }
+    if (pending.length > 0 && !(await this.post(meta, pending))) {
+      if (await this.current(meta)) {
+        await this.save(meta);
+        await this.state.storage.setAlarm(now(this.env) + 5_000);
+      }
+      return;
+    }
+    if (!(await this.current(meta))) {
+      return;
+    }
+    if (batch.length === PAGE) {
+      meta.refetch[ch.discord_id] = batch[batch.length - 1].id;
+    } else {
+      delete meta.refetch[ch.discord_id];
+    }
+    if (Object.keys(meta.refetch).length === 0) {
+      meta.refetch = null;
+    }
+    await this.save(meta);
+    await this.report(meta, {});
+    await this.state.storage.setAlarm(meta.refetch ? now(this.env) : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS);
+  }
+
+  /**
+   * The edit that adds a message's files brought this time (#2545), or null when it has none
+   * or none came. `files` is what apps from #2545 on add to the message; `keep` lists every
+   * file it has, so an older app, which takes this as a plain edit, still names them all.
+   * Its time is just after the message's own last edit, so a later Discord edit still wins,
+   * and its id is derived from it, so a repeated re-fetch posts nothing twice.
+   */
+  private async repairRecord(meta: MoveMeta, ch: MoveChannel, m: RelayMessage): Promise<Pending | null> {
+    if (!COPIED_TYPES.has(m.type) || m.author.id === this.env.DISCORD_CLIENT_ID || m.attachments.length === 0) {
+      return null;
+    }
+    const { refs } = await this.files(meta, m.attachments);
+    if (refs.length === 0) {
+      return null;
+    }
+    const at = (m.edited_timestamp ?? m.timestamp) + 1;
+    return {
+      id: await editId(meta.group_id, ch.discord_id, m.id, at),
+      conversation_id: ch.pollis_channel_id,
+      kind: "edit",
+      target_id: await messageId(meta.group_id, ch.discord_id, m.id),
+      quiet: true,
+      sent_at_ms: at,
+      attachments: refs.map((f) => f.id),
+      body: {
+        v: 1,
+        discord_message_id: m.id,
+        edited_at: m.edited_timestamp,
+        content: m.content,
+        keep: m.attachments.map((a) => ({ name: a.filename, size: a.size })),
+        files: refs,
+      },
+    };
+  }
+
   // ---- remind, finish, undo ----
 
   private async remind(body: Record<string, unknown>) {
@@ -1007,17 +1285,19 @@ export class Move {
     }
     const moved = typeof body.moved === "number" ? Math.max(0, Math.floor(body.moved)) : null;
     const total = typeof body.total === "number" ? Math.max(0, Math.floor(body.total)) : null;
-    const line = moved !== null && total !== null && total > 0 ? `${moved} of ${total} have moved so far. ` : "";
+    const line = moved !== null && total !== null && total > 0 ? `${moved} of ${total} have moved so far.\n\n` : "";
+    // Once, in one channel (#2545), never in every channel.
     let posted = 0;
-    for (const ch of await this.channels()) {
+    const target = await this.postChannel(meta, (await this.channels()).map((c) => c.discord_id));
+    if (target) {
       const r = await discord(this.env, {
         method: "POST",
-        path: `/channels/${ch.discord_id}/messages`,
+        path: `/channels/${target}/messages`,
         auth: "bot",
         json: { content: `${line}${this.inviteText(meta)}`, allowed_mentions: { parse: [] } },
       });
       if (r.kind === "ok") {
-        posted += 1;
+        posted = 1;
       }
     }
     meta.last_remind_at = t;
@@ -1033,6 +1313,16 @@ export class Move {
     const lock = body.lock_channels === true;
     const chans = await this.channels();
     if (lock && meta.guild_id) {
+      // Where everyone went, said once (#2545); then every copied channel is locked.
+      const target = await this.postChannel(meta, chans.map((c) => c.discord_id));
+      if (target && meta.invite_url) {
+        await discord(this.env, {
+          method: "POST",
+          path: `/channels/${target}/messages`,
+          auth: "bot",
+          json: { content: movedText(meta.group_name, meta.invite_url), allowed_mentions: { parse: [] } },
+        });
+      }
       for (const ch of chans) {
         await this.lockChannel(meta, ch.discord_id);
       }
@@ -1056,7 +1346,7 @@ export class Move {
     return { ok: true };
   }
 
-  /** `@everyone` may no longer send; the channel says where everyone went. */
+  /** `@everyone` may no longer send in `channelId`. */
   private async lockChannel(meta: MoveMeta, channelId: string): Promise<void> {
     const guildId = meta.guild_id as string;
     const ch = await discord(this.env, { method: "GET", path: `/channels/${channelId}`, auth: "bot" });
@@ -1064,14 +1354,6 @@ export class Move {
     const current = (overwrites ?? []).find((o) => o.id === guildId);
     const allow = BigInt(typeof current?.allow === "string" ? current.allow : "0") & ~SEND_MESSAGES;
     const deny = BigInt(typeof current?.deny === "string" ? current.deny : "0") | SEND_MESSAGES;
-    if (meta.invite_url) {
-      await discord(this.env, {
-        method: "POST",
-        path: `/channels/${channelId}/messages`,
-        auth: "bot",
-        json: { content: `This channel has moved to Pollis: ${meta.invite_url}`, allowed_mentions: { parse: [] } },
-      });
-    }
     await discord(this.env, {
       method: "PUT",
       path: `/channels/${channelId}/permissions/${guildId}`,
@@ -1151,6 +1433,15 @@ export class Move {
     if ((meta.state === "copying" || meta.state === "live") && (meta.copy_started_at ?? t) + RUNNING_TTL_MS <= t) {
       // Never finished: stop forwarding, the bot leaves, the relay forgets.
       await this.stop(meta);
+      return;
+    }
+    if (meta.state === "live" && meta.refetch && !this.pumping) {
+      this.pumping = true;
+      try {
+        await this.refetchStep();
+      } finally {
+        this.pumping = false;
+      }
       return;
     }
     if (meta.state === "live") {

@@ -56,7 +56,9 @@ test("start: refuses a bad nonce or return target", async () => {
   }
 });
 
-test("only the app link and a loopback port are return targets", () => {
+test("only the result page, the app link and a loopback port are return targets", () => {
+  assert.equal(returnTarget(`page-${"h".repeat(43)}`), "page");
+  assert.equal(returnTarget("page-short"), null);
   assert.equal(returnTarget("app"), "pollis://discord-claim");
   assert.equal(returnTarget("51234"), "http://127.0.0.1:51234/discord-claim");
   assert.equal(returnTarget("80"), null);

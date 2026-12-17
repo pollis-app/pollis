@@ -6,9 +6,14 @@
 //   (`pollis-core/src/commands/discord_claim.rs`), so the relay never learns the Pollis account
 //   or group. It carries `n` through Discord's `state` and stores nothing: no table, no token,
 //   no Discord id. The user token is used once to read `/users/@me` and dropped.
-// - The browser is sent back to the app: `pollis://discord-claim` (mobile) or the desktop app's
-//   one-shot listener on `http://127.0.0.1:<port>/discord-claim`. Nothing else is accepted as a
-//   return target, so an attestation never goes to a third-party site.
+// - Where the attestation goes (`ret`):
+//   - `page-<h>` (#2545, both apps): the relay's own result page, in any browser, the Discord
+//     app, or another device; the attestation waits in a `ClaimPickup` object for the device
+//     holding the pickup secret whose SHA-256 is `h` (claim-pickup.ts), at most 15 minutes.
+//   - `app`, or a port (builds before #2545): the browser is redirected to
+//     `pollis://discord-claim`, or the desktop's one-shot listener on 127.0.0.1.
+//   Nothing else is accepted as a return target, so an attestation never goes to a third-party
+//   site.
 // - Rate limit: one global counter a minute in the `DiscordApi` object (no per-client anything,
 //   so no client address or header is read).
 //
@@ -26,7 +31,8 @@ import { canManageGuild, isSnowflake } from "./discord.ts";
 import { type Env, now, readSecret, SINGLETON } from "./env.ts";
 import { callDoJson } from "./http.ts";
 import { redirectUri } from "./urls.ts";
-import { page } from "./page.ts";
+import { page, resultPage } from "./page.ts";
+import { PICKUP_HASH_RE } from "./claim-pickup.ts";
 import { claimPage, isTestId, TEST_USERS, testSigninOn } from "./testsignin.ts";
 
 export const CLAIM_STATE_PREFIX = "claim.";
@@ -35,11 +41,15 @@ export const ATTESTATION_DOMAIN = "pollis-discord-claim-attestation-v1\0";
 export const RETURN_PATH = "/discord-claim";
 
 const N_RE = /^[A-Za-z0-9_-]{43}$/;
-const RET_RE = /^(app|[0-9]{4,5})$/;
+const RET_RE = /^(app|[0-9]{4,5}|page-[A-Za-z0-9_-]{43})$/;
+const PAGE_PREFIX = "page-";
 const G_RE = /^[0-9]{17,20}$/;
 
 /** Where the browser goes back to: the app's link, or the desktop's loopback listener. */
 export function returnTarget(ret: string): string | null {
+  if (ret.startsWith(PAGE_PREFIX)) {
+    return PICKUP_HASH_RE.test(ret.slice(PAGE_PREFIX.length)) ? "page" : null;
+  }
   if (ret === "app") {
     return `pollis:/${RETURN_PATH}`;
   }
@@ -53,10 +63,25 @@ export function returnTarget(ret: string): string | null {
   return `http://127.0.0.1:${port}${RETURN_PATH}`;
 }
 
-function back(ret: string, params: Record<string, string>): Response {
+/** A claim's outcome, as its result page words it (#2545). */
+const CLAIM_PAGES: Record<string, { status: number; title: string; text: string }> = {
+  ok: { status: 200, title: "Signed in with Discord", text: "Go back to Pollis to finish. You can close this page." },
+  access_denied: { status: 200, title: "Cancelled", text: "Nothing was shared with Pollis. Go back to Pollis to try again." },
+  rate_limited: { status: 503, title: "Discord is busy", text: "Discord asked Pollis to slow down. Go back to Pollis and try again in a minute." },
+  failed: { status: 502, title: "Something went wrong", text: "Go back to Pollis and try again." },
+};
+
+async function back(env: Env, n: string, ret: string, params: Record<string, string>): Promise<Response> {
   const target = returnTarget(ret);
   if (!target) {
     return page(400, "This link is not valid", "Start again from Pollis.");
+  }
+  if (target === "page") {
+    // Held for the device with the pickup secret; the page only says how it went.
+    await callDoJson(env.CLAIM_PICKUP, n, "put", { h: ret.slice(PAGE_PREFIX.length), ...params });
+    const code = params.attestation ? "ok" : params.error ?? "failed";
+    const p = CLAIM_PAGES[code] ?? CLAIM_PAGES.failed;
+    return resultPage(p.status, p.title, p.text, `pollis://discord-claim?${new URLSearchParams({ n })}`);
   }
   return new Response(null, {
     status: 302,
@@ -149,15 +174,15 @@ export async function claimCallback(url: URL, env: Env, state: string): Promise<
   }
   const err = url.searchParams.get("error");
   if (err) {
-    return back(ret, { error: err === "access_denied" ? "access_denied" : "failed" });
+    return await back(env, n, ret, { error: err === "access_denied" ? "access_denied" : "failed" });
   }
   const code = url.searchParams.get("code");
   if (!code) {
-    return back(ret, { error: "failed" });
+    return await back(env, n, ret, { error: "failed" });
   }
   const quota = await callDoJson<{ ok: boolean }>(env.DISCORD_API_DO, SINGLETON, "claim_quota", {});
   if (!quota.body.ok) {
-    return back(ret, { error: "rate_limited" });
+    return await back(env, n, ret, { error: "rate_limited" });
   }
   const token = await discord(env, {
     method: "POST",
@@ -166,30 +191,30 @@ export async function claimCallback(url: URL, env: Env, state: string): Promise<
     form: { grant_type: "authorization_code", code, redirect_uri: redirectUri(env) },
   });
   if (token.kind === "rate_limited") {
-    return back(ret, { error: "rate_limited" });
+    return await back(env, n, ret, { error: "rate_limited" });
   }
   const accessToken = token.kind === "ok" ? (token.body as { access_token?: unknown }).access_token : undefined;
   if (typeof accessToken !== "string") {
-    return back(ret, { error: "failed" });
+    return await back(env, n, ret, { error: "failed" });
   }
   // The signed-in Discord user, read with their token, which is then dropped.
   const me = await discord(env, { method: "GET", path: "/users/@me", auth: "bearer", bearer: accessToken });
   if (me.kind === "rate_limited") {
-    return back(ret, { error: "rate_limited" });
+    return await back(env, n, ret, { error: "rate_limited" });
   }
   const user = me.kind === "ok" ? (me.body as { id?: unknown; bot?: unknown }) : null;
   if (!user || !isSnowflake(user.id) || user.bot === true) {
-    return back(ret, { error: "failed" });
+    return await back(env, n, ret, { error: "failed" });
   }
   const guild = g ? await guildProof(env, g, user.id) : null;
   if (guild === "busy") {
-    return back(ret, { error: "rate_limited" });
+    return await back(env, n, ret, { error: "rate_limited" });
   }
   const attestation = await attest(env, user.id, n, guild);
   if (!attestation) {
-    return back(ret, { error: "failed" });
+    return await back(env, n, ret, { error: "failed" });
   }
-  return back(ret, { attestation });
+  return await back(env, n, ret, { attestation });
 }
 
 /**
@@ -238,9 +263,9 @@ export async function testClaim(url: URL, env: Env): Promise<Response> {
   }
   const attestation = await attest(env, user.id, n, { id: g, manage: user.manage });
   if (!attestation) {
-    return back(ret, { error: "failed" });
+    return await back(env, n, ret, { error: "failed" });
   }
-  return back(ret, { attestation });
+  return await back(env, n, ret, { attestation });
 }
 
 /** What the relay's signature on an imported record covers first (pinned in `pollis-api`). */

@@ -11,13 +11,16 @@
       { "name": "MOVE", "class_name": "Move" },
       { "name": "GUILD", "class_name": "Guild" },
       { "name": "DISCORD_API_DO", "class_name": "DiscordApi" },
-      { "name": "GATEWAY", "class_name": "Gateway" }
+      { "name": "GATEWAY", "class_name": "Gateway" },
+      { "name": "CLAIM_PICKUP", "class_name": "ClaimPickup" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Installation", "Guild", "DiscordApi", "Gateway"] },
     // #1180: the group-run bridge App path is gone; a move is one Move object per group.
-    { "tag": "v2", "deleted_classes": ["Installation"], "new_sqlite_classes": ["Move"] }
+    { "tag": "v2", "deleted_classes": ["Installation"], "new_sqlite_classes": ["Move"] },
+    // #2545: a claim's result, held briefly for the device that started it.
+    { "tag": "v3", "new_sqlite_classes": ["ClaimPickup"] }
   ],
   "vars": {
     // The dev Discord application's client id (public). Filled in when the application exists.

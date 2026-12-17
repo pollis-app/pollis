@@ -29,6 +29,8 @@ export interface Env {
   GUILD: DoNamespace;
   DISCORD_API_DO: DoNamespace;
   GATEWAY: DoNamespace;
+  /** A claim's result, held for the device that started it (#2545, claim-pickup.ts). */
+  CLAIM_PICKUP: DoNamespace;
 
   DISCORD_CLIENT_ID: string;
   PUBLIC_ORIGIN: string;

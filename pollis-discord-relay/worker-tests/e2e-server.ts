@@ -11,13 +11,14 @@
  * (seed 7 × 32, kid `test-1`), which only test builds accept. Test-only routes under
  * `/__test/` stand in for Discord itself:
  *   GET  /__test/ids                                  the mock's guild, channels and users
- *   POST /__test/authorize { url, user?, guild? }     the admin finishes Add to server → { location }
- *   POST /__test/claim { url, user }                  someone signs in for a claim → { location }
+ *   POST /__test/authorize { url, user?, guild? }     the admin finishes Add to server → { location, status, page }
+ *   POST /__test/claim { url, user }                  someone signs in for a claim → { location, status, page }
  *   POST /__test/message { channel?, content, author?, live? }  someone writes in Discord
  *   POST /__test/edit { channel?, id, content }       the Gateway reports an edit
  *   POST /__test/delete { channel?, id }              the Gateway reports a delete
  *   POST /__test/drain { group }                      run the backfill until it waits or is done
  *   POST /__test/cdn { path, bytes_b64 }              what Discord's CDN serves at a path
+ *   POST /__test/cdn_status { path, status }          the CDN answers `status` there instead (null: serve again)
  *   POST /__test/posts                                what the bot posted, pinned and locked
  *   POST /__test/auto                                 from now on, run due alarms as Cloudflare would
  *   POST /__test/pin_key { group }                    the move seals to a key that is not the ring's
@@ -44,6 +45,10 @@ const claimKey = btoa(String.fromCharCode(...prefix, ...seed));
 const files = async (req: Request): Promise<Response> => {
   const url = new URL(req.url);
   if (url.hostname === "cdn.discordapp.com") {
+    const status = relay.mock.cdnStatus.get(url.origin + url.pathname);
+    if (status !== undefined) {
+      return new Response(null, { status });
+    }
     const bytes = relay.mock.cdn.get(url.origin + url.pathname) ?? new TextEncoder().encode(`file at ${url.pathname}`);
     return new Response(bytes, { status: 200 });
   }
@@ -101,7 +106,8 @@ const server = createServer(async (req, res) => {
         const guild = input.guild ?? G1;
         const code = relay.mock.authorize(input.user ?? U_OWNER, guild);
         const back = await callback(relay, state, { code, guild_id: guild, permissions: "0" });
-        send(res, 200, "application/json", JSON.stringify({ location: back.headers.get("location") }));
+        // A page (`return: "page"`, #2545) or the old redirect into the app.
+        send(res, 200, "application/json", JSON.stringify({ location: back.headers.get("location"), status: back.status, page: back.text }));
         return;
       }
       case "/__test/claim": {
@@ -110,7 +116,7 @@ const server = createServer(async (req, res) => {
         const state = new URL(r.headers.get("location") as string).searchParams.get("state") as string;
         const code = relay.mock.identify(input.user ?? U_PLAIN);
         const back = await callback(relay, state, { code });
-        send(res, 200, "application/json", JSON.stringify({ location: back.headers.get("location") }));
+        send(res, 200, "application/json", JSON.stringify({ location: back.headers.get("location"), status: back.status, page: back.text }));
         return;
       }
       case "/__test/message": {
@@ -160,6 +166,15 @@ const server = createServer(async (req, res) => {
         return;
       case "/__test/posts":
         send(res, 200, "application/json", JSON.stringify({ posts: relay.mock.posts, pins: relay.mock.pins, locks: relay.mock.locks }));
+        return;
+      case "/__test/cdn_status":
+        // What Discord's CDN answers at a path instead of the file (#2545); `status: null` clears it.
+        if (input.status === null) {
+          relay.mock.cdnStatus.delete(`https://cdn.discordapp.com${input.path}`);
+        } else {
+          relay.mock.cdnStatus.set(`https://cdn.discordapp.com${input.path}`, Number(input.status));
+        }
+        send(res, 200, "application/json", "{}");
         return;
       case "/__test/cdn":
         relay.mock.cdn.set(`https://cdn.discordapp.com${input.path}`, Uint8Array.from(atob(input.bytes_b64), (c) => c.charCodeAt(0)));

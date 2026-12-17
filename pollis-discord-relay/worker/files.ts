@@ -118,24 +118,67 @@ export async function storeFile(env: Env, groupId: string, writer: string, f: Se
   return { kind: "failed" };
 }
 
-/** Download one attachment from Discord's CDN, bounded. `null`: too large or not fetched. */
-export async function download(env: Env, url: string, size: number): Promise<Uint8Array | null> {
+/**
+ * Download one attachment from Discord's CDN, bounded.
+ *
+ * `redirect: "manual"`, never `"error"`: Cloudflare's runtime refuses `"error"` when the
+ * Request is built. It threw before any download, so every real file was named missing
+ * (#2545); Node accepts it, which is why the Node tests never saw it. A redirect is not
+ * followed and counts as a failed download, like any non-2xx answer: the link is Discord's
+ * own signed CDN URL, which answers directly.
+ */
+export async function download(env: Env, url: string, size: number): Promise<Downloaded> {
   if (size > MAX_FILE_BYTES) {
-    return null;
+    return { kind: "too_large" };
   }
   const test = testSigninOn(env) ? testFile(url) : null;
   if (test) {
-    return test;
+    return { kind: "ok", bytes: test };
   }
   const get = env.FILE_FETCH ?? ((r: Request) => fetch(r));
+  let res: Response;
   try {
-    const res = await get(new Request(url, { method: "GET", redirect: "error" }));
-    if (!res.ok) {
-      return null;
-    }
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    return bytes.length > MAX_FILE_BYTES ? null : bytes;
+    res = await get(new Request(url, { method: "GET", redirect: "manual" }));
   } catch {
-    return null;
+    return { kind: "download_network" };
   }
+  if (res.status < 200 || res.status >= 300) {
+    await res.body?.cancel();
+    return { kind: statusOutcome(res.status) };
+  }
+  try {
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    return bytes.length > MAX_FILE_BYTES ? { kind: "too_large" } : { kind: "ok", bytes };
+  } catch {
+    return { kind: "download_network" };
+  }
+}
+
+/**
+ * What became of one attachment (#2545): counted per move and over all moves, never with a
+ * name, an id or a link.
+ */
+export const FILE_OUTCOME_KINDS = [
+  "brought",
+  "too_large",
+  "no_link",
+  "download_3xx",
+  "download_4xx",
+  "download_5xx",
+  "download_network",
+  "upload_failed",
+] as const;
+export type FileOutcome = (typeof FILE_OUTCOME_KINDS)[number];
+export type FileOutcomes = Partial<Record<FileOutcome, number>>;
+
+export type Downloaded =
+  | { kind: "ok"; bytes: Uint8Array }
+  | { kind: "too_large" | "download_3xx" | "download_4xx" | "download_5xx" | "download_network" };
+
+/** The outcome a non-2xx answer's status names. */
+export function statusOutcome(status: number): "download_3xx" | "download_4xx" | "download_5xx" {
+  if (status >= 300 && status < 400) {
+    return "download_3xx";
+  }
+  return status >= 500 ? "download_5xx" : "download_4xx";
 }

@@ -1218,6 +1218,17 @@ pub async fn apply_records(
                 if tombstoned(target.clone().unwrap_or_default()).await? {
                     continue;
                 }
+                // The files an earlier edit brought in (a re-fetch, #2545) stay with the
+                // message: the edit replacing it keeps them, so its references pass to the
+                // message itself before it goes (only a stored message takes them).
+                tx.execute(
+                    "INSERT OR IGNORE INTO attachment_ref (content_hash, message_id) \
+                     SELECT a.content_hash, ?2 FROM attachment_ref a \
+                     WHERE a.message_id IN (SELECT id FROM ingest_record WHERE group_id = ?1 AND target_id = ?2 AND kind = 'edit') \
+                       AND EXISTS (SELECT 1 FROM ingest_record WHERE group_id = ?1 AND id = ?2 AND kind = 'message')",
+                    libsql::params![body.group_id.clone(), target.clone()],
+                )
+                .await?;
                 released.extend(drop_records(&tx, &body.group_id, "target_id = ?2 AND kind = 'edit'", target.clone()).await?);
             }
             IngestKind::Delete => {
