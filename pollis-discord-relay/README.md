@@ -47,7 +47,8 @@ Workers Logs and Logpush are off in both configs.
    redirected to that link.
 3. `preview` gives the app the server's structure; `configure` takes the channel map and the
    group's Discord invite, which the bot posts and pins in the one channel it posts in
-   (`worker/guild-channels.ts`: the public `general`, else the first public text channel).
+   (`worker/guild-channels.ts`: the public `general`, else the first public text channel;
+   none verifiably public, no post).
 4. The alarm backfills each channel oldest first, as fast as Discord's rate limits allow (the
    `DiscordApi` object), sealing each message and posting it through the DS. Each file is
    downloaded from Discord's CDN (`redirect: "manual"`: workerd refuses `"error"`, #2545;
@@ -56,8 +57,9 @@ Workers Logs and Logpush are off in both configs.
    counted (per move and over all moves; counts only). Record ids are derived from the Discord ids
    (`worker/ids.ts`), so a message seen twice is stored once and an edit names its target.
 5. Live: the Gateway's new messages, edits and deletes are forwarded the same way.
-6. `remind` posts the invite again, once, in that channel (at most hourly); `refetch` reads the
-   copied channels again and posts edits adding the files a move missed; `finish` locks the
+6. `remind` posts the invite again, once, in that channel (at most hourly); `refetch` (at
+   most daily) retries the files a move noted as missed, by Discord ids, and posts edits adding
+   them; `finish` locks the
    channels (optional: one pointer post, then denies Send Messages to `@everyone` on each),
    records the finish on the DS (the writer is revoked) and leaves; `undo` leaves and forgets.
 

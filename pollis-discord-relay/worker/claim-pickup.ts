@@ -72,16 +72,18 @@ export class ClaimPickup {
         if (!PICKUP_HASH_RE.test(h)) {
           return json({ ok: false });
         }
-        // The first result for a nonce stands: a crafted link with the same `n` and another
-        // `h` cannot replace it.
-        if (live && !sameString(live.h, h)) {
+        const attestation = typeof body.attestation === "string" ? body.attestation : null;
+        // The first result for a nonce stands, whatever its `h`: neither a second sign-in
+        // through a copied link nor a crafted one replaces it. Only a sign-in that worked may
+        // replace a held error of the same link (the person tried again after cancelling).
+        if (live && !(live.attestation === null && attestation !== null && sameString(live.h, h))) {
           return json({ ok: false });
         }
         const next: Held = {
           h,
-          attestation: typeof body.attestation === "string" ? body.attestation : null,
-          error: typeof body.error === "string" ? body.error : null,
-          expires_at: t + PICKUP_TTL_MS,
+          attestation,
+          error: attestation ? null : typeof body.error === "string" ? body.error : "failed",
+          expires_at: live ? live.expires_at : t + PICKUP_TTL_MS,
         };
         await this.state.storage.put("held", next);
         await this.state.storage.setAlarm(next.expires_at);

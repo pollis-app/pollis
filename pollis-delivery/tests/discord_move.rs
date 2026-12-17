@@ -759,3 +759,48 @@ async fn refs_of(w: &World, object: &str) -> Vec<String> {
     }
     out
 }
+
+#[tokio::test]
+async fn a_name_an_admin_chose_meanwhile_is_kept() {
+    let w = world().await;
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    assert_eq!(register(&w, WRITER, true).await, StatusCode::OK);
+    // The admin renames the group before Discord's step ends.
+    w.db.conn().await.unwrap().execute("UPDATE groups SET name = 'Chosen' WHERE id = 'grp-1'", ()).await.unwrap();
+    assert_eq!(bind(&w, WRITER, "Gardeners").await, StatusCode::OK);
+    assert_eq!(group_name(&w, G1).await, "Chosen");
+    let mut rows = w.db.conn().await.unwrap().query("SELECT 1 FROM discord_move_name_owed", ()).await.unwrap();
+    assert!(rows.next().await.unwrap().is_none(), "the debt is dropped");
+}
+
+#[tokio::test]
+async fn an_edit_older_than_the_stored_one_for_its_target_is_dropped() {
+    let w = world().await;
+    copying(&w).await;
+    let at = |mut r: serde_json::Value, ms: i64| {
+        r["sent_at_ms"] = ms.into();
+        r
+    };
+    let post_records = |records: serde_json::Value| {
+        post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": records}))
+    };
+    post_records(serde_json::json!([record("m1", "message", None, 1)])).await;
+    // A live Discord edit lands first; a re-fetch's edit with an earlier time comes after.
+    let (s, _) = post_records(serde_json::json!([at(record("e-live", "edit", Some("m1"), 1), 2_000)])).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, b) = post_records(serde_json::json!([at(record("e-refetch", "edit", Some("m1"), 1), 1_001)])).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(b["stored"], 0, "{b}");
+    let ids: Vec<String> = records(&w, MEMBER).await.records.into_iter().map(|r| r.id).collect();
+    assert_eq!(ids, vec!["m1".to_string(), "e-live".to_string()]);
+}
+
+#[tokio::test]
+async fn a_twin_slug_is_found_whatever_punctuation_its_name_has() {
+    let w = world().await;
+    w.db.conn().await.unwrap().execute("UPDATE groups SET name = 'Dragon''s  Den!' WHERE id = 'grp-2'", ()).await.unwrap();
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    assert_eq!(register(&w, WRITER, true).await, StatusCode::OK);
+    assert_eq!(bind(&w, WRITER, "dragons den").await, StatusCode::OK);
+    assert_eq!(group_name(&w, G1).await, "dragons den 2");
+}

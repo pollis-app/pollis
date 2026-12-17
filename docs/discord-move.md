@@ -64,7 +64,9 @@ get a redirect to that link.
 
 New group's "see how" path (#2545): makes a group named `provisionalName` (the app's
 translated placeholder) with no channels, then begins as above. When a server is bound the DS
-renames the group to the server's name, once: characters a group name refuses are dropped, and
+renames the group to the server's name, once, and only while it still has its provisional name
+(an admin's own rename meanwhile stands): characters a group name refuses, and invisible marks,
+are dropped, and
 when another group's name has the same slug (join-by-slug finds the first), ` 2`, ` 3`, … is
 added, as channel slugs do. The rename stays owed through an Undo and a later plain begin,
 until a server is bound. If begin fails, the group is deleted again.
@@ -144,8 +146,10 @@ inside the group). At most once an hour; earlier calls fail with `DiscordMoveRem
 
 Every bot post goes to one channel (#2545): the server's public text channel whose slug is
 `general`, else its first public text channel in Discord's order (category position, then
-channel position), else the first copied channel. "Public": `@everyone` is not denied View
-Channel on it or its category. The invite (posted and pinned at configure) reads:
+channel position). "Public": the `@everyone` role holds View Channel (or Administrator) and the
+channel's own `@everyone` overwrite does not deny it (a channel synced with its category holds
+a copy of the category's overwrites). When no channel is verifiably public, or Discord does not
+answer, the bot posts nothing (the status's `invite_pinned` stays false). The invite (posted and pinned at configure) reads:
 
 ```
 This community is moving to **<group>** on Pollis, with its history.
@@ -158,12 +162,17 @@ Join here: <invite link>
 
 ### `discord_move_refetch_files({ groupId })` (admins, states `copying` / `live`)
 
-Returns `true` while a re-fetch runs (#2545). The relay reads the copied channels again and,
-for each message with files, posts an edit whose `files` are the ones it brought this time; the
-apps add them to the message, keeping its words and its edit time (an older app takes it as a
-plain edit that keeps every file's line). A no-op when no file has been missed since the last
-re-fetch. An admin's device asks once per run of the app when it reads a copying or live move,
-so a move from before #2545 (whose files were all missed) gets them without starting over.
+Returns `true` while a re-fetch runs (#2545). The relay notes each file worth trying again (a
+failed download or upload; not one too large or without a link) by its Discord ids
+(`missed:<channel>:<message>`), and a re-fetch reads each such message alone and retries only
+those files. For a move from before #2545, whose older messages had every file missed, it also
+reads the copied channels once and retries every file of the messages from before it began
+noting. Each message with files brought gets an edit whose `files` are those files; the apps add
+them, keeping the words and the edit mark (an older app takes it as a plain edit that keeps
+every file's line). At most one re-fetch a day per move; a step Discord does not answer is
+retried with a backoff and given up after six. An admin's device asks once per run of the app
+when it reads a copying or live move. On the DS an edit older than the one stored for its
+target is dropped, and the files a replaced edit brought pass to the message.
 
 ### `discord_move_undo({ groupId })` (admins, any state before `finished`)
 
@@ -186,7 +195,11 @@ status (state `finished`).
   Open `url` with the OS as for the move (or copy it to any browser, on any device): Discord's
   sign-in ends on the relay's result page (#2545).
 - `discord_claim_pickup({ nonce })` returns the claim, or `null` while Discord's step has not
-  ended. The relay holds the attestation for at most 15 minutes and hands it, once, only to the
+  ended. The relay signs the OAuth state it hands Discord (with a 15-minute expiry), so a
+  callback it did not start is refused, and the first result for a link stands (a sign-in may
+  replace a held error, never the reverse). What a signed link cannot rule out: someone holding
+  a copied link can finish Discord's sign-in first, as themselves; the claim the device then
+  posts names that Discord account, and the person sees it in Connected accounts. The relay holds the attestation for at most 15 minutes and hands it, once, only to the
   device presenting the pickup secret `p = SHA-256("pollis-claim-pickup-v1\0" ‖ r)` (the start
   link carries `SHA-256(p)`; `r` never leaves the device). Call it on focus / foreground and on
   the page's `pollis://discord-claim?n=<nonce>` link. The claim now has `groupId`,

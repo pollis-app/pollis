@@ -146,9 +146,39 @@ export async function download(env: Env, url: string, size: number): Promise<Dow
     await res.body?.cancel();
     return { kind: statusOutcome(res.status) };
   }
+  // Refused before reading when the length says it is too large, and read no further than
+  // the cap when it does not say.
+  const declared = Number(res.headers.get("content-length") ?? "NaN");
+  if (Number.isFinite(declared) && declared > MAX_FILE_BYTES) {
+    await res.body?.cancel();
+    return { kind: "too_large" };
+  }
   try {
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    return bytes.length > MAX_FILE_BYTES ? { kind: "too_large" } : { kind: "ok", bytes };
+    const reader = res.body?.getReader();
+    if (!reader) {
+      return { kind: "ok", bytes: new Uint8Array(0) };
+    }
+    const parts: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      total += value.length;
+      if (total > MAX_FILE_BYTES) {
+        await reader.cancel();
+        return { kind: "too_large" };
+      }
+      parts.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let at = 0;
+    for (const p of parts) {
+      bytes.set(p, at);
+      at += p.length;
+    }
+    return { kind: "ok", bytes };
   } catch {
     return { kind: "download_network" };
   }

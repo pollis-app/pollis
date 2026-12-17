@@ -59,3 +59,31 @@ export async function checkKeyTicket(env: Env, ticket: unknown, groupId: string)
   const want = base64url(new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(`${TICKET_DOMAIN}\0${g}\0${u}\0${exp}\0key`))));
   return timingSafeEqual(want, mac) ? u : null;
 }
+
+/**
+ * The OAuth `state` the relay hands Discord is signed (#2545): `<state>.<mac>`, an HMAC under
+ * the move key over `"pollis-relay-oauth-state-v1\0" ‖ state`. A callback whose state the
+ * relay did not make (through `/claim/start` or a move's begin) is refused before anything is
+ * kept. A holder of a real link can still run it; the signature only rules out invented ones.
+ */
+export const STATE_DOMAIN = "pollis-relay-oauth-state-v1";
+
+export async function signState(env: Env, state: string): Promise<string | null> {
+  const raw = await readSecret(env.MOVE_TICKET_KEY);
+  if (!raw) {
+    return null;
+  }
+  const mac = await crypto.subtle.sign("HMAC", await key(raw), new TextEncoder().encode(`${STATE_DOMAIN}\0${state}`));
+  return `${state}.${base64url(new Uint8Array(mac))}`;
+}
+
+/** The state without its signature, when the relay signed it; else null. */
+export async function checkState(env: Env, signed: string): Promise<string | null> {
+  const dot = signed.lastIndexOf(".");
+  if (dot <= 0 || signed.length > 512) {
+    return null;
+  }
+  const state = signed.slice(0, dot);
+  const want = await signState(env, state);
+  return want !== null && timingSafeEqual(want, signed) ? state : null;
+}

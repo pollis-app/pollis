@@ -11,7 +11,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { announceChannel, channelSlug, escapeMarkdown } from "../worker/guild-channels.ts";
+import { announceChannel, channelSlug, escapeMarkdown, everyonePermissions } from "../worker/guild-channels.ts";
 import { inviteText } from "../worker/move.ts";
 import { download } from "../worker/files.ts";
 import { pickupHash, PICKUP_TTL_MS } from "../worker/claim-pickup.ts";
@@ -20,6 +20,7 @@ import type { Env } from "../worker/env.ts";
 import {
   CH,
   callback,
+  claimState,
   configureMove,
   deviceKey,
   drain,
@@ -137,9 +138,11 @@ test("finish with lock: one closing post in #general, every copied channel locke
   assert.deepEqual(relay.mock.locks.map((l) => l.channel).sort(), [CH.EMPTY, CH.QUIET].sort());
 });
 
-test("the post channel: #general if public; else the first public text channel in Discord's order", () => {
+test("the post channel: #general if @everyone sees it; else the first such text channel; else none", () => {
   const g = "900";
-  const hide = [{ id: g, type: 0, allow: "0", deny: String(1n << 10n) }];
+  const VIEW = 1n << 10n;
+  const deny = [{ id: g, type: 0, allow: "0", deny: String(VIEW) }];
+  const allow = [{ id: g, type: 0, allow: String(VIEW), deny: "0" }];
   const cat = (id: string, position: number, overwrites: unknown[] = []) => ({ id, type: 4, name: `c${id}`, position, permission_overwrites: overwrites });
   const text = (id: string, name: string, position: number, parent: string | null, overwrites: unknown[] = []) => ({
     id,
@@ -150,18 +153,51 @@ test("the post channel: #general if public; else the first public text channel i
     permission_overwrites: overwrites,
   });
   // A public #general wins wherever it is; a channel slugged general counts ("💬general").
-  assert.equal(announceChannel(g, [cat("1", 0), text("11", "chat", 0, "1"), text("12", "💬general", 5, "1")], []), "12");
+  assert.equal(announceChannel(g, [cat("1", 0), text("11", "chat", 0, "1"), text("12", "💬general", 5, "1")], VIEW), "12");
   assert.equal(channelSlug("💬General"), "general");
-  // A hidden #general does not; nor does a channel in a hidden category.
-  assert.equal(
-    announceChannel(g, [cat("1", 1), cat("2", 0, hide), text("21", "general", 0, "2"), text("11", "b", 1, "1"), text("12", "a", 0, "1")], []),
-    "12",
-  );
+  // A #general @everyone may not view does not.
+  assert.equal(announceChannel(g, [text("21", "general", 0, null, deny), text("12", "a", 1, null)], VIEW), "12");
+  // Only the channel's own overwrites count (a category's apply through the synced copy).
+  assert.equal(announceChannel(g, [cat("2", 0, deny), text("21", "general", 0, "2")], VIEW), "21");
   // No category comes first, then categories by position, then the channel's own position.
-  assert.equal(announceChannel(g, [cat("1", 0), text("11", "x", 0, "1"), text("31", "y", 9, null)], []), "31");
-  assert.equal(announceChannel(g, [cat("1", 1), cat("2", 0), text("11", "x", 0, "1"), text("21", "y", 3, "2")], []), "21");
-  // Announcement and voice channels are not text channels; nothing public: the first copied.
-  assert.equal(announceChannel(g, [{ id: "5", type: 5, name: "general", position: 0 }, text("6", "p", 0, null, hide)], ["7", "8"]), "7");
+  assert.equal(announceChannel(g, [cat("1", 0), text("11", "x", 0, "1"), text("31", "y", 9, null)], VIEW), "31");
+  assert.equal(announceChannel(g, [cat("1", 1), cat("2", 0), text("11", "x", 0, "1"), text("21", "y", 3, "2")], VIEW), "21");
+  // @everyone without View Channel: only a channel that allows it to @everyone is public.
+  assert.equal(announceChannel(g, [text("11", "general", 0, null), text("12", "open", 1, null, allow)], 0n), "12");
+  // Administrator sees everything.
+  assert.equal(announceChannel(g, [text("11", "general", 0, null, deny)], 1n << 3n), "11");
+  // Nothing verifiably public, or the role unknown: post nothing (never a copied private channel).
+  assert.equal(announceChannel(g, [{ id: "5", type: 5, name: "general", position: 0 }, text("6", "p", 0, null, deny)], VIEW), null);
+  assert.equal(announceChannel(g, [text("11", "general", 0, null)], null), null);
+  assert.equal(everyonePermissions({ roles: [{ id: g, permissions: "1024" }] }, g), VIEW);
+  assert.equal(everyonePermissions({ roles: [] }, g), null);
+});
+
+test("no public channel: the invite is neither posted nor pinned, reminders post nothing", async () => {
+  const relay = makeRelay();
+  // @everyone may view nothing on this server.
+  const guild = relay.mock.guilds.get(G1) as { roles: { id: string; permissions: string }[] };
+  guild.roles[0].permissions = "0";
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.QUIET, pollis_channel_id: "p1" }]);
+  assert.equal(relay.mock.posts.length, 0);
+  assert.equal(relay.mock.pins.length, 0);
+  await drain(relay);
+  const r = await relay.call("POST", "/v1/moves/remind", { body: { group_id: GROUP, ticket: await ticket(relay) } });
+  assert.equal(r.json.posted, 0);
+  assert.equal(relay.mock.posts.length, 0);
+});
+
+test("a move callback with a state the relay did not sign records nothing", async () => {
+  const relay = makeRelay();
+  const state = await begin(relay, { return: "page" });
+  const unsigned = state.slice(0, state.lastIndexOf("."));
+  const r = await callback(relay, unsigned, { error: "access_denied" });
+  assert.equal(r.status, 400);
+  assert.equal(relay.ds.linkErrors.has(GROUP), false);
+  // The signed one still works.
+  const code = relay.mock.authorize(U_OWNER, G1);
+  assert.equal((await callback(relay, state, { code, guild_id: G1, permissions: "0" })).status, 200);
 });
 
 // ---- item 13: files ----
@@ -199,16 +235,20 @@ test("every relay Request uses only options workerd accepts", async () => {
   }
 });
 
-test("files: what became of each is counted, per move and over all moves; nothing else kept", async () => {
+test("files: what became of each is counted; only a miss worth retrying is noted, by Discord ids", async () => {
   const relay = makeRelay();
   // The file every "…0" message in #general carries is gone at the CDN.
   relay.mock.cdnStatus.set("https://cdn.discordapp.com/attachments/a.png", 404);
   await linkMove(relay, U_OWNER, G1);
   await configureMove(relay, [{ discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" }]);
   await drain(relay);
-  const meta = relay.moves.storage(GROUP).data.get("meta") as Record<string, unknown>;
+  const storage = relay.moves.storage(GROUP);
+  const meta = storage.data.get("meta") as Record<string, unknown>;
   assert.deepEqual(meta.file_outcomes, { download_4xx: 25 });
-  assert.equal(meta.files_missing, 25);
+  const noted = [...storage.data.keys()].filter((k) => k.startsWith("missed:"));
+  assert.equal(noted.length, 25);
+  assert.match(noted[0], new RegExp(`^missed:${CH.GENERAL}:[0-9]+$`));
+  assert.deepEqual(storage.data.get(noted[0]), ["1"]);
   const totals = await (await relay.api.get(relay.api.idFromName("singleton")).fetch(
     new Request("https://do/file_outcomes", { method: "POST", body: "{}" }),
   )).json();
@@ -218,7 +258,26 @@ test("files: what became of each is counted, per move and over all moves; nothin
   assert.deepEqual(first.missing, [{ name: "a.png", size: 1234 }]);
 });
 
-test("refetch: a live move brings in the files it missed, as edits that add them; once", async () => {
+test("files: too large or without a link is not noted, so a re-fetch has nothing to do", async () => {
+  const relay = makeRelay();
+  for (const list of relay.mock.messages.values()) {
+    for (const m of list as { attachments: { size: number }[] }[]) {
+      for (const a of m.attachments) {
+        a.size = 30 * 1024 * 1024;
+      }
+    }
+  }
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" }]);
+  await drain(relay);
+  const storage = relay.moves.storage(GROUP);
+  assert.deepEqual((storage.data.get("meta") as Record<string, unknown>).file_outcomes, { too_large: 25 });
+  assert.equal([...storage.data.keys()].filter((k) => k.startsWith("missed:")).length, 0);
+  const r = await relay.call("POST", "/v1/moves/refetch", { body: { group_id: GROUP, ticket: await ticket(relay) } });
+  assert.equal(r.json.started, false, "nothing worth retrying");
+});
+
+test("refetch: retries only the noted files, posts edits that add them, at most once a day", async () => {
   const relay = makeRelay();
   relay.mock.cdnStatus.set("https://cdn.discordapp.com/attachments/a.png", 302);
   await linkMove(relay, U_OWNER, G1);
@@ -226,44 +285,86 @@ test("refetch: a live move brings in the files it missed, as edits that add them
   await drain(relay);
   assert.equal(relay.ds.states.get(GROUP), "live");
   const messages = relay.ds.records.length;
-  // The CDN answers again (as it would have, but for the relay's own bug).
   relay.mock.cdnStatus.clear();
+  const cdnCalls: string[] = [];
+  const files = relay.env.FILE_FETCH as (r: Request) => Promise<Response>;
+  relay.env.FILE_FETCH = async (r: Request) => {
+    if (new URL(r.url).hostname === "cdn.discordapp.com") {
+      cdnCalls.push(r.url);
+    }
+    return files(r);
+  };
   const r = await relay.call("POST", "/v1/moves/refetch", { body: { group_id: GROUP, ticket: await ticket(relay) } });
   assert.equal(r.status, 200, r.text);
-  assert.deepEqual(r.json, { started: true, running: true, file_outcomes: { download_3xx: 25 } });
+  assert.equal(r.json.started, true);
+  assert.deepEqual(r.json.file_outcomes, { download_3xx: 25 });
   await drain(relay);
+  assert.equal(cdnCalls.length, 25, "only the noted files, each once");
   const edits = relay.ds.records.slice(messages);
   assert.equal(edits.length, 25);
   assert.ok(edits.every((e) => e.kind === "edit" && e.quiet && e.attachments.length === 1));
   const edit = await openRecord(GROUP, edits[0] as never);
   assert.equal(edit.files.length, 1);
-  assert.match(edit.files[0].id, /^v2-[0-9a-f]{64}$/);
   assert.deepEqual(edit.keep, [{ name: "a.png", size: 1234 }]);
   assert.equal(edit.edited_at, null, "the message's own edit time stays");
-  assert.equal(edits[0].sent_at_ms, (relay.ds.records[0] as { sent_at_ms: number }).sent_at_ms + 1);
-  // Nothing missing now: asking again does nothing; a run already going says so.
+  const storage = relay.moves.storage(GROUP);
+  assert.equal([...storage.data.keys()].filter((k) => k.startsWith("missed:")).length, 0, "nothing noted now");
+  const meta = storage.data.get("meta") as Record<string, unknown>;
+  assert.equal(meta.files_done, 25, "each file counted once");
+  // Nothing noted: asking again does nothing. And within a day, nothing even if there were.
   const again = await relay.call("POST", "/v1/moves/refetch", { body: { group_id: GROUP, ticket: await ticket(relay) } });
   assert.equal(again.json.started, false);
-  assert.equal(again.json.running, false);
-  assert.equal(again.json.file_outcomes.brought, 25);
-  const meta = relay.moves.storage(GROUP).data.get("meta") as Record<string, unknown>;
-  assert.equal(meta.refetch, null);
-  assert.equal(meta.files_missing, 0);
+  storage.data.set(`missed:${CH.GENERAL}:1`, ["1"]);
+  assert.equal((await relay.call("POST", "/v1/moves/refetch", { body: { group_id: GROUP, ticket: await ticket(relay) } })).json.started, false);
+  relay.clock.t += 24 * 60 * 60 * 1000;
+  assert.equal((await relay.call("POST", "/v1/moves/refetch", { body: { group_id: GROUP, ticket: await ticket(relay) } })).json.started, true);
 });
 
-test("refetch: a move from before the counts (files_missing unknown) runs once; a member may not ask", async () => {
+test("refetch: a move from before #2545 re-reads its older messages whole, once; a member may not ask", async () => {
   const relay = makeRelay();
   await linkMove(relay, U_OWNER, G1);
-  await configureMove(relay, [{ discord_id: CH.QUIET, pollis_channel_id: "p1" }]);
+  await configureMove(relay, [{ discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" }]);
   await drain(relay);
   const storage = relay.moves.storage(GROUP);
+  // As a move copied before #2545 would look: no tracking, no misses noted.
   const meta = storage.data.get("meta") as Record<string, unknown>;
-  delete meta.files_missing;
+  delete meta.files_tracked_since;
   storage.data.set("meta", meta);
-  const r = await relay.call("POST", "/v1/moves/refetch", { body: { group_id: GROUP, ticket: await ticket(relay) } });
-  assert.equal(r.json.started, true);
+  const messages = relay.ds.records.length;
   const bad = await relay.call("POST", "/v1/moves/refetch", { body: { group_id: GROUP, ticket: "nope" } });
   assert.equal(bad.status, 401);
+  relay.clock.t += 1000;
+  const r = await relay.call("POST", "/v1/moves/refetch", { body: { group_id: GROUP, ticket: await ticket(relay) } });
+  assert.equal(r.json.started, true);
+  await drain(relay);
+  assert.equal(relay.ds.records.length - messages, 25, "an edit for each older message with a file");
+  const after = storage.data.get("meta") as Record<string, unknown>;
+  assert.equal(after.legacy_refetched, true);
+  relay.clock.t += 24 * 60 * 60 * 1000;
+  assert.equal((await relay.call("POST", "/v1/moves/refetch", { body: { group_id: GROUP, ticket: await ticket(relay) } })).json.started, false, "once");
+});
+
+test("refetch: a step that keeps failing is retried with a backoff, then given up; nothing stays stuck", async () => {
+  const relay = makeRelay();
+  relay.mock.cdnStatus.set("https://cdn.discordapp.com/attachments/a.png", 404);
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" }]);
+  await drain(relay);
+  relay.mock.cdnStatus.clear();
+  const r = await relay.call("POST", "/v1/moves/refetch", { body: { group_id: GROUP, ticket: await ticket(relay) } });
+  assert.equal(r.json.started, true);
+  // Discord throws on every call now.
+  relay.env.DISCORD_FETCH = async () => {
+    throw new Error("down");
+  };
+  for (let i = 0; i < 10; i++) {
+    await relay.advance(60 * 60 * 1000);
+  }
+  const meta = relay.moves.storage(GROUP).data.get("meta") as Record<string, unknown>;
+  assert.equal(meta.refetch_missed, false, "given up for today");
+  assert.ok(Number(meta.refetch_failures) >= 6);
+  const alarm = relay.moves.storage(GROUP).alarm as number;
+  assert.ok(alarm > relay.clock.t + 24 * 60 * 60 * 1000, "back to the move's own alarm");
 });
 
 // ---- item 5, claims: collected by the device that started them ----
@@ -285,7 +386,7 @@ test("claim page: the attestation waits for the device with the pickup secret, o
   const start = await relay.call("GET", `/claim/start?n=${N}&ret=page-${h}`);
   assert.equal(start.status, 302);
   const state = new URL(start.headers.get("location") as string).searchParams.get("state") as string;
-  assert.equal(state, `claim.${N}.page-${h}`);
+  assert.ok(state.startsWith(`claim.${N}.page-${h}.-.`), state);
   const code = relay.mock.identify(U_PLAIN);
   const back = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state })}`);
   assert.equal(back.status, 200);
@@ -307,22 +408,66 @@ test("claim page: the attestation waits for the device with the pickup secret, o
   assert.equal(relay.pickups.storage(N).data.size, 0);
 });
 
-test("claim page: an error waits too; nothing is kept past 15 minutes; the first result stands", async () => {
+test("claim page: a forged callback (a state the relay did not sign) keeps nothing", async () => {
   const relay = makeRelay();
   const N = "C".repeat(43);
   const { p, h } = await pickupPair(5);
-  await relay.call("GET", `/oauth/callback?${new URLSearchParams({ error: "access_denied", state: `claim.${N}.page-${h}` })}`);
-  // A crafted link with the same nonce and another hash does not replace it.
-  const other = await pickupPair(6);
-  await relay.call("GET", `/oauth/callback?${new URLSearchParams({ error: "access_denied", state: `claim.${N}.page-${other.h}` })}`);
-  assert.deepEqual((await relay.call("POST", "/claim/pickup", { body: { n: N, p: other.p } })).json, { state: "waiting" });
-  assert.deepEqual((await relay.call("POST", "/claim/pickup", { body: { n: N, p } })).json, { error: "access_denied" });
+  // The review's case: `?error=` with a hand-made state, no Discord sign-in.
+  const forged = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ error: "access_denied", state: `claim.${N}.page-${h}` })}`);
+  assert.equal(forged.status, 400);
+  assert.equal(relay.pickups.instances.size, 0, "nothing held");
+  // A signed state whose signature was altered, or whose time ran out, is refused too.
+  const state = await claimState(relay, N, `page-${h}`);
+  const tampered = state.slice(0, -2) + (state.endsWith("AA") ? "BB" : "AA");
+  assert.equal((await relay.call("GET", `/oauth/callback?${new URLSearchParams({ error: "access_denied", state: tampered })}`)).status, 400);
+  relay.clock.t += 15 * 60_000 + 1;
+  assert.equal((await relay.call("GET", `/oauth/callback?${new URLSearchParams({ error: "access_denied", state })}`)).status, 400);
+  assert.deepEqual((await relay.call("POST", "/claim/pickup", { body: { n: N, p } })).json, { state: "waiting" });
+});
 
-  const M = "D".repeat(43);
-  await relay.call("GET", `/oauth/callback?${new URLSearchParams({ error: "access_denied", state: `claim.${M}.page-${h}` })}`);
+test("claim page: the first result stands; a later error or sign-in through the same link replaces nothing", async () => {
+  const relay = makeRelay();
+  const N = "E".repeat(43);
+  const { p, h } = await pickupPair(7);
+  const state = await claimState(relay, N, `page-${h}`);
+  // The real sign-in lands first.
+  const first = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code: relay.mock.identify(U_PLAIN), state })}`);
+  assert.equal(first.status, 200);
+  // Then a copied link's holder: an error callback, then their own sign-in. Neither replaces it.
+  const poison = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ error: "access_denied", state })}`);
+  assert.equal(poison.status, 409);
+  assert.ok(poison.text.includes("could not be saved"), poison.text);
+  const replace = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code: relay.mock.identify(U_OWNER), state })}`);
+  assert.equal(replace.status, 409);
+  const got = await relay.call("POST", "/claim/pickup", { body: { n: N, p } });
+  const b64 = got.json.attestation.split(".")[0].replace(/-/g, "+").replace(/_/g, "/");
+  const payload = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0))));
+  assert.equal(payload.discord_user_id, U_PLAIN, "the first sign-in's account");
+});
+
+test("claim page: a sign-in may replace a held error of the same link, never the reverse; 15 minutes at most", async () => {
+  const relay = makeRelay();
+  const N = "F".repeat(43);
+  const { p, h } = await pickupPair(8);
+  const state = await claimState(relay, N, `page-${h}`);
+  await relay.call("GET", `/oauth/callback?${new URLSearchParams({ error: "access_denied", state })}`);
+  const retry = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code: relay.mock.identify(U_PLAIN), state })}`);
+  assert.equal(retry.status, 200, "cancelled, then tried again");
+  assert.equal(typeof (await relay.call("POST", "/claim/pickup", { body: { n: N, p } })).json.attestation, "string");
+  // A held error is not replaced by a sign-in through a link with another hash.
+  const M = "G".repeat(43);
+  const other = await pickupPair(9);
+  await relay.call("GET", `/oauth/callback?${new URLSearchParams({ error: "access_denied", state: await claimState(relay, M, `page-${h}`) })}`);
+  const crafted = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code: relay.mock.identify(U_OWNER), state: await claimState(relay, M, `page-${other.h}`) })}`);
+  assert.equal(crafted.status, 409);
+  assert.deepEqual((await relay.call("POST", "/claim/pickup", { body: { n: M, p: other.p } })).json, { state: "waiting" });
+  assert.deepEqual((await relay.call("POST", "/claim/pickup", { body: { n: M, p } })).json, { error: "access_denied" });
+  // Kept at most 15 minutes.
+  const K = "H".repeat(43);
+  await relay.call("GET", `/oauth/callback?${new URLSearchParams({ error: "access_denied", state: await claimState(relay, K, `page-${h}`) })}`);
   await relay.advance(PICKUP_TTL_MS + 1);
-  assert.equal(relay.pickups.storage(M).data.size, 0);
-  assert.deepEqual((await relay.call("POST", "/claim/pickup", { body: { n: M, p } })).json, { state: "waiting" });
+  assert.equal(relay.pickups.storage(K).data.size, 0);
+  assert.deepEqual((await relay.call("POST", "/claim/pickup", { body: { n: K, p } })).json, { state: "waiting" });
 });
 
 test("claim pickup refuses a malformed request", async () => {

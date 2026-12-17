@@ -4,8 +4,15 @@
 //
 // - `n` is a blinded nonce the app computed from the group, the member and a secret it keeps
 //   (`pollis-core/src/commands/discord_claim.rs`), so the relay never learns the Pollis account
-//   or group. It carries `n` through Discord's `state` and stores nothing: no table, no token,
-//   no Discord id. The user token is used once to read `/users/@me` and dropped.
+//   or group. It carries `n` through Discord's `state`, signed by the relay with an expiry
+//   (`claim.<n>.<ret>.<g|->.<exp>.<mac>`, #2545), so a callback the relay did not start is
+//   refused. The user token is used once to read `/users/@me` and dropped. For `ret=page-…` the
+//   signed attestation (which names the Discord id) is held for the device that started the
+//   claim, at most 15 minutes, then forgotten; for the older returns nothing is stored.
+// - The holder of a copied start link can race the person it was meant for: whoever finishes
+//   Discord's sign-in first decides what the link's device collects (the first result stands,
+//   claim-pickup.ts). The pickup still goes only to the device that started the claim, and the
+//   claim it posts names the Discord account that actually signed in.
 // - Where the attestation goes (`ret`):
 //   - `page-<h>` (#2545, both apps): the relay's own result page, in any browser, the Discord
 //     app, or another device; the attestation waits in a `ClaimPickup` object for the device
@@ -29,6 +36,7 @@ import { base64url } from "./crypto.ts";
 import { discord } from "./discord-api.ts";
 import { canManageGuild, isSnowflake } from "./discord.ts";
 import { type Env, now, readSecret, SINGLETON } from "./env.ts";
+import { checkState, signState } from "./ticket.ts";
 import { callDoJson } from "./http.ts";
 import { redirectUri } from "./urls.ts";
 import { page, resultPage } from "./page.ts";
@@ -78,7 +86,11 @@ async function back(env: Env, n: string, ret: string, params: Record<string, str
   }
   if (target === "page") {
     // Held for the device with the pickup secret; the page only says how it went.
-    await callDoJson(env.CLAIM_PICKUP, n, "put", { h: ret.slice(PAGE_PREFIX.length), ...params });
+    const put = await callDoJson<{ ok: boolean }>(env.CLAIM_PICKUP, n, "put", { h: ret.slice(PAGE_PREFIX.length), ...params });
+    if (!put.body.ok) {
+      // This link already has a result (the first sign-in through it stands).
+      return page(409, "This sign-in could not be saved", "This link was already used. Start again from Pollis.");
+    }
     const code = params.attestation ? "ok" : params.error ?? "failed";
     const p = CLAIM_PAGES[code] ?? CLAIM_PAGES.failed;
     return resultPage(p.status, p.title, p.text, `pollis://discord-claim?${new URLSearchParams({ n })}`);
@@ -93,8 +105,37 @@ async function back(env: Env, n: string, ret: string, params: Record<string, str
   });
 }
 
-/** `GET /claim/start?n=<nonce>&ret=<app|port>`: on to Discord's sign-in, `identify` only. */
-export function claimStart(url: URL, env: Env): Response {
+/** How long a started claim's signed state is good for: Discord's step must end by then. */
+export const CLAIM_STATE_TTL_MS = 15 * 60 * 1000;
+
+/** A claim's state as `/claim/start` signed it: its parts, or null (not ours, or expired). */
+export async function parseClaimState(env: Env, signed: string): Promise<{ n: string; ret: string; g: string | null } | null> {
+  if (!signed.startsWith(CLAIM_STATE_PREFIX)) {
+    return null;
+  }
+  const state = await checkState(env, signed);
+  if (!state) {
+    return null;
+  }
+  const [n, ret, gRaw, expRaw, extra] = state.slice(CLAIM_STATE_PREFIX.length).split(".");
+  const g = gRaw === "-" ? null : gRaw;
+  const exp = Number(expRaw);
+  if (
+    extra !== undefined ||
+    !N_RE.test(n ?? "") ||
+    !RET_RE.test(ret ?? "") ||
+    !returnTarget(ret) ||
+    (g !== null && !G_RE.test(g ?? "")) ||
+    !/^[0-9]+$/.test(expRaw ?? "") ||
+    exp < now(env)
+  ) {
+    return null;
+  }
+  return { n, ret, g };
+}
+
+/** `GET /claim/start?n=<nonce>&ret=<page-h|app|port>`: on to Discord's sign-in, `identify` only. */
+export async function claimStart(url: URL, env: Env): Promise<Response> {
   const n = url.searchParams.get("n") ?? "";
   const ret = url.searchParams.get("ret") ?? "";
   const g = url.searchParams.get("g");
@@ -104,9 +145,13 @@ export function claimStart(url: URL, env: Env): Response {
   if (!/^\d{17,20}$/.test(env.DISCORD_CLIENT_ID ?? "")) {
     return page(503, "Not available yet", "Claiming Discord messages is not available yet.");
   }
+  const state = await signState(env, `${CLAIM_STATE_PREFIX}${n}.${ret}.${g ?? "-"}.${now(env) + CLAIM_STATE_TTL_MS}`);
+  if (!state) {
+    return page(503, "Not available yet", "Claiming Discord messages is not available yet.");
+  }
   // The dev relay's test servers: sign in as one of their members instead of with Discord.
   if (g && isTestId(g) && testSigninOn(env)) {
-    return claimPage(env, `${CLAIM_STATE_PREFIX}${n}.${ret}.${g}`);
+    return claimPage(env, state);
   }
   const location =
     "https://discord.com/oauth2/authorize" +
@@ -114,7 +159,7 @@ export function claimStart(url: URL, env: Env): Response {
     "&scope=identify" +
     "&response_type=code" +
     `&redirect_uri=${encodeURIComponent(redirectUri(env))}` +
-    `&state=${CLAIM_STATE_PREFIX}${n}.${ret}${g ? `.${g}` : ""}`;
+    `&state=${encodeURIComponent(state)}`;
   return new Response(null, {
     status: 302,
     headers: { location, "cache-control": "no-store", "referrer-policy": "no-referrer" },
@@ -166,12 +211,14 @@ export async function attest(
   return `${base64url(payload)}.${base64url(sig)}`;
 }
 
-/** Discord's redirect for a claim (`state` = `claim.<n>.<ret>`). */
+/** Discord's redirect for a claim (`state` as `/claim/start` signed it). */
 export async function claimCallback(url: URL, env: Env, state: string): Promise<Response> {
-  const [n, ret, g, extra] = state.slice(CLAIM_STATE_PREFIX.length).split(".");
-  if (extra !== undefined || !N_RE.test(n ?? "") || !RET_RE.test(ret ?? "") || !returnTarget(ret) || (g !== undefined && !G_RE.test(g))) {
+  const parsed = await parseClaimState(env, state);
+  if (!parsed) {
     return page(400, "This link is not valid", "Start claiming your messages again from Pollis.");
   }
+  const { n, ret } = parsed;
+  const g = parsed.g ?? undefined;
   const err = url.searchParams.get("error");
   if (err) {
     return await back(env, n, ret, { error: err === "access_denied" ? "access_denied" : "failed" });
@@ -245,22 +292,12 @@ async function guildProof(env: Env, guildId: string, userId: string): Promise<{ 
 
 /** The dev relay's sign-in stand-in: `state` as `/claim/start` made it, `user` a test user. */
 export async function testClaim(url: URL, env: Env): Promise<Response> {
-  const state = url.searchParams.get("state") ?? "";
   const user = TEST_USERS.find((u) => u.key === url.searchParams.get("user"));
-  const [n, ret, g, extra] = state.slice(CLAIM_STATE_PREFIX.length).split(".");
-  if (
-    !testSigninOn(env) ||
-    !state.startsWith(CLAIM_STATE_PREFIX) ||
-    extra !== undefined ||
-    !user ||
-    !N_RE.test(n ?? "") ||
-    !RET_RE.test(ret ?? "") ||
-    !returnTarget(ret) ||
-    !g ||
-    !isTestId(g)
-  ) {
+  const parsed = testSigninOn(env) ? await parseClaimState(env, url.searchParams.get("state") ?? "") : null;
+  if (!parsed || !user || !parsed.g || !isTestId(parsed.g)) {
     return page(404, "Not found", "No such page.");
   }
+  const { n, ret, g } = parsed;
   const attestation = await attest(env, user.id, n, { id: g, manage: user.manage });
   if (!attestation) {
     return await back(env, n, ret, { error: "failed" });

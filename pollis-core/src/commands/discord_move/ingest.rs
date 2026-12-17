@@ -811,11 +811,21 @@ fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, pl
             let keep: Option<Vec<KeptFile>> =
                 body.keep.map(|k| k.into_iter().map(|f| KeptFile { name: f.name, size: f.size }).collect());
             if let Some(brought) = body.files.as_deref() {
-                // A re-fetch: the files go in, the words and the edit time stay.
+                // A re-fetch: the files go in, the words stay, and so does the edit mark: the
+                // message's own Discord edit time, when it has one, is kept (a member who read
+                // only the re-fetch, not the edit it replaced on the server, still sees it).
                 let refetched = refetched_content(&content, &body.content, brought, keep.as_deref(), endpoint);
+                let origin = body.edited_at.and_then(|at| {
+                    origin.and_then(|o| MessageOrigin::from_json(o.as_bytes())).map(|mut o| {
+                        o.edited_at = Some(o.edited_at.map_or(at, |e| e.max(at)));
+                        o.to_json()
+                    })
+                });
                 conn.execute(
-                    "UPDATE message SET content = ?2 WHERE id = ?1 AND sender_id = ?3 AND deleted_at IS NULL",
-                    rusqlite::params![target, refetched, IMPORT_SENDER_ID],
+                    "UPDATE message SET content = ?2, edited_at = COALESCE(edited_at, ?3), \
+                         forward_origin = COALESCE(?4, forward_origin) \
+                     WHERE id = ?1 AND sender_id = ?5 AND deleted_at IS NULL",
+                    rusqlite::params![target, refetched, body.edited_at.map(rfc3339), origin, IMPORT_SENDER_ID],
                 )?;
                 note_edit(conn, group_id, target, rec.sent_at_ms)?;
                 return Ok(());
@@ -1073,6 +1083,28 @@ mod tests {
         apply(&conn, "g", &again, &refetch, "https://e").unwrap();
         let stored: serde_json::Value = serde_json::from_str(&content(&conn, "m3").unwrap()).unwrap();
         assert_eq!(stored["_att"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_refetch_keeps_the_messages_discord_edit_time() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::local::apply_local_schema(&conn).unwrap();
+        // A member who never saw the Discord edit (the server replaced it by the re-fetch):
+        // the re-fetch carries the message's edit time, so it still shows as edited.
+        apply(&conn, "g", &signed("m4", IngestKind::Message, None), &msg_body("4", "edited words"), "https://e").unwrap();
+        let mut e = signed("e4", IngestKind::Edit, Some("m4"));
+        e.sent_at_ms = 901;
+        let refetch = serde_json::to_vec(&serde_json::json!({
+            "v": 1, "discord_message_id": "4", "edited_at": 900, "content": "edited words",
+            "keep": [{"name": "a.png", "size": 3}],
+            "files": [{"id": format!("v2-{}", "e".repeat(64)), "sha256": "f".repeat(64), "name": "a.png", "size": 3}]
+        }))
+        .unwrap();
+        apply(&conn, "g", &e, &refetch, "https://e").unwrap();
+        let (edited, origin): (Option<String>, String) =
+            conn.query_row("SELECT edited_at, forward_origin FROM message WHERE id = 'm4'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!(edited, Some(rfc3339(900)));
+        assert_eq!(MessageOrigin::from_json(origin.as_bytes()).unwrap().edited_at, Some(900));
     }
 
     #[test]

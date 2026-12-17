@@ -2,15 +2,16 @@
 // invite at the start, each reminder and the closing message all go there.
 //
 // The public text channel whose slug is `general`; else the first public text channel in
-// Discord's order (category position, then channel position); else the first channel the
-// move copies. "Public" means `@everyone` is not denied View Channel on it or its category.
+// Discord's order (category position, then channel position). "Public" means `@everyone` can
+// view it: the `@everyone` role holds View Channel (or Administrator), and the channel's own
+// `@everyone` overwrite does not deny it. A channel's overwrites are its own (one synced with
+// its category holds a copy of the category's), so only those count, as Discord counts them.
+// When no channel is verifiably public, or Discord did not answer, the bot posts nothing.
 
-import { VIEW_CHANNEL } from "./discord.ts";
+import { ADMINISTRATOR, VIEW_CHANNEL } from "./discord.ts";
 
 /** Discord's plain text channel type. */
 export const TEXT_CHANNEL = 0;
-/** Discord's category channel type. */
-export const CATEGORY_CHANNEL = 4;
 
 interface ChannelLike {
   id?: unknown;
@@ -33,32 +34,48 @@ export function channelSlug(name: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-/** Whether `@everyone` (role id = server id) is denied View Channel by these overwrites. */
-function hidden(overwrites: unknown, guildId: string): boolean {
-  if (!Array.isArray(overwrites)) {
-    return false;
+function bits(v: unknown): bigint {
+  return typeof v === "string" && /^[0-9]+$/.test(v) ? BigInt(v) : 0n;
+}
+
+/** The `@everyone` role's permissions (its id is the server's), or null when not listed. */
+export function everyonePermissions(guild: unknown, guildId: string): bigint | null {
+  const roles = (guild as { roles?: unknown } | null)?.roles;
+  if (!Array.isArray(roles)) {
+    return null;
   }
-  const everyone = (overwrites as Record<string, unknown>[]).find((o) => o?.id === guildId);
-  const deny = typeof everyone?.deny === "string" && /^[0-9]+$/.test(everyone.deny) ? BigInt(everyone.deny) : 0n;
-  return (deny & VIEW_CHANNEL) !== 0n;
+  const everyone = (roles as Record<string, unknown>[]).find((r) => r?.id === guildId);
+  return everyone ? bits(everyone.permissions) : null;
+}
+
+/** Whether `@everyone` can view `c`: the role's permissions with the channel's own overwrite. */
+function visibleToEveryone(c: ChannelLike, guildId: string, everyone: bigint): boolean {
+  if ((everyone & ADMINISTRATOR) !== 0n) {
+    return true;
+  }
+  let perms = everyone;
+  if (Array.isArray(c.permission_overwrites)) {
+    const o = (c.permission_overwrites as Record<string, unknown>[]).find((x) => x?.id === guildId);
+    if (o) {
+      perms = (perms & ~bits(o.deny)) | bits(o.allow);
+    }
+  }
+  return (perms & VIEW_CHANNEL) !== 0n;
 }
 
 const pos = (c: ChannelLike | undefined) => (typeof c?.position === "number" ? c.position : Number.MAX_SAFE_INTEGER);
 
 /**
- * The one channel the bot posts in. `channels` is Discord's `GET /guilds/{id}/channels`;
- * `mapped` the Discord ids the move copies, in the app's order (the fallback).
+ * The one channel the bot posts in, or null (post nothing). `channels` is Discord's
+ * `GET /guilds/{id}/channels`; `everyone` the `@everyone` role's permissions (null: unknown).
  */
-export function announceChannel(guildId: string, channels: unknown[], mapped: string[]): string | null {
+export function announceChannel(guildId: string, channels: unknown[], everyone: bigint | null): string | null {
+  if (everyone === null) {
+    return null;
+  }
   const all = channels.filter((c): c is ChannelLike => typeof c === "object" && c !== null);
   const byId = new Map(all.map((c) => [String(c.id), c]));
-  const publicText = all.filter((c) => {
-    if (c.type !== TEXT_CHANNEL || typeof c.id !== "string") {
-      return false;
-    }
-    const parent = typeof c.parent_id === "string" ? byId.get(c.parent_id) : undefined;
-    return !hidden(c.permission_overwrites, guildId) && !(parent && hidden(parent.permission_overwrites, guildId));
-  });
+  const publicText = all.filter((c) => c.type === TEXT_CHANNEL && typeof c.id === "string" && visibleToEveryone(c, guildId, everyone));
   const general = publicText.find((c) => typeof c.name === "string" && channelSlug(c.name) === "general");
   if (general) {
     return general.id as string;
@@ -72,10 +89,7 @@ export function announceChannel(guildId: string, channels: unknown[], mapped: st
       pos(a) - pos(b) ||
       (BigInt(a.id as string) < BigInt(b.id as string) ? -1 : 1),
   );
-  if (sorted.length > 0) {
-    return sorted[0].id as string;
-  }
-  return mapped[0] ?? null;
+  return sorted.length > 0 ? (sorted[0].id as string) : null;
 }
 
 /** Discord markdown's special characters, escaped, so a group name prints as written. */

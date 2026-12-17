@@ -715,7 +715,7 @@ pub async fn discord_move_refetch_files(state: &Arc<AppState>, group_id: String)
     let resp = relay_post(state, "/v1/moves/refetch", serde_json::json!({ "group_id": group_id, "ticket": ticket })).await?;
     // Counts only (brought, too_large, download_4xx, …): what became of the move's files.
     if let Some(outcomes) = resp.get("file_outcomes") {
-        crate::diag!("[discord_move] files of {group_id}: {outcomes}");
+        crate::diag!("[discord_move] a move's files: {outcomes}");
     }
     Ok(resp.get("running").and_then(|v| v.as_bool()).unwrap_or(false))
 }
@@ -739,8 +739,8 @@ fn refetch_once(state: &Arc<AppState>, group_id: &str) {
             return;
         }
         if let Err(e) = discord_move_refetch_files(&state, group_id.clone()).await {
-            crate::diag!("[discord_move] re-fetch for {group_id}: {e}");
-            ASKED.lock().unwrap_or_else(|p| p.into_inner()).remove(&group_id);
+            // Asked once per run either way: a failing ask is not repeated on every read.
+            crate::diag!("[discord_move] a re-fetch was not asked for: {e}");
         }
     });
 }

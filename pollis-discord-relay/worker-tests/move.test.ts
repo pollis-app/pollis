@@ -52,7 +52,7 @@ test("begin: needs an admin's ticket; answers Discord's Add to server with the b
   const url = new URL(r.json.authorize_url);
   assert.equal(url.searchParams.get("scope"), "bot identify");
   assert.equal(url.searchParams.get("permissions"), BOT_PERMISSIONS);
-  assert.match(url.searchParams.get("state") as string, new RegExp(`^move\\.${GROUP}\\.[a-z2-7]{26}$`));
+  assert.match(url.searchParams.get("state") as string, new RegExp(`^move\\.${GROUP}\\.[a-z2-7]{26}\\.[A-Za-z0-9_-]{43}$`));
   assert.equal(relay.ds.states.get(GROUP), "linking");
 });
 

@@ -14,12 +14,19 @@ import { type Env, SINGLETON } from "./env.ts";
 import { Gateway } from "./gateway.ts";
 import { Guild } from "./guild.ts";
 import { callDo, HttpError, json, readJsonObject, toResponse } from "./http.ts";
+import { checkState } from "./ticket.ts";
 import { backToApp, Move, MOVE_STATE_PREFIX } from "./move.ts";
 import { page } from "./page.ts";
 
 export { ClaimPickup, DiscordApi, Gateway, Guild, Move };
 
 const GROUP_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** `<group>.<nonce>` of a move state the relay signed (#2545); "" for any other. */
+async function moveState(env: Env, signed: string): Promise<string> {
+  const state = signed.startsWith(MOVE_STATE_PREFIX) ? await checkState(env, signed) : null;
+  return state ? state.slice(MOVE_STATE_PREFIX.length) : "";
+}
 
 async function oauthCallback(url: URL, env: Env): Promise<Response> {
   const state = url.searchParams.get("state") ?? "";
@@ -28,7 +35,7 @@ async function oauthCallback(url: URL, env: Env): Promise<Response> {
     return claimCallback(url, env, state);
   }
   if (state.startsWith(MOVE_STATE_PREFIX)) {
-    const [groupId, nonce, extra] = state.slice(MOVE_STATE_PREFIX.length).split(".");
+    const [groupId, nonce, extra] = (await moveState(env, state)).split(".");
     if (extra !== undefined || !GROUP_RE.test(groupId ?? "") || !/^[a-z2-7]{26}$/.test(nonce ?? "")) {
       return page(400, "This link has expired", "Start again from Pollis.");
     }
@@ -73,7 +80,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       return testClaim(url, env);
     }
     const state = url.searchParams.get("state") ?? "";
-    const [groupId, nonce, extra] = state.startsWith(MOVE_STATE_PREFIX) ? state.slice(MOVE_STATE_PREFIX.length).split(".") : [];
+    const [groupId, nonce, extra] = (await moveState(env, state)).split(".");
     if (extra !== undefined || !GROUP_RE.test(groupId ?? "") || !/^[a-z2-7]{26}$/.test(nonce ?? "")) {
       throw new HttpError(404, "not_found", "No such endpoint.");
     }

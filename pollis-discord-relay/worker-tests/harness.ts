@@ -448,6 +448,11 @@ export class MockDiscord {
       const ch = this.guildOf(m[1])?.channels.find((c) => c.id === m?.[1]);
       return ch ? this.respond(200, structuredClone(ch), route) : this.respond(404, { message: "Unknown Channel" }, route);
     }
+    m = /^\/channels\/([0-9]+)\/messages\/([0-9]+)$/.exec(path);
+    if (m && req.method === "GET") {
+      const one = (this.messages.get(m[1]) ?? []).find((x) => x.id === m?.[2]);
+      return one ? this.respond(200, structuredClone(one), route) : this.respond(404, { message: "Unknown Message", code: 10008 }, route);
+    }
     m = /^\/channels\/([0-9]+)\/messages$/.exec(path);
     if (m && req.method === "GET") {
       const g = this.guildOf(m[1]);
@@ -731,6 +736,15 @@ export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 
 export async function ticket(relay: Relay, group = GROUP, user = "01JADMIN"): Promise<string> {
   const exp = relay.clock.t + 60_000;
   return `${group}.${user}.${exp}.${await ticketMac(MOVE_KEY, group, user, exp)}`;
+}
+
+/** A claim state as `/claim/start` signs it (#2545). */
+export async function claimState(relay: Relay, n: string, ret: string, g?: string): Promise<string> {
+  const r = await relay.call("GET", `/claim/start?${new URLSearchParams({ n, ret, ...(g ? { g } : {}) })}`);
+  if (r.status !== 302) {
+    throw new Error(`claim/start: ${r.status} ${r.text}`);
+  }
+  return new URL(r.headers.get("location") as string).searchParams.get("state") as string;
 }
 
 export async function callback(relay: Relay, state: string, params: Record<string, string>) {

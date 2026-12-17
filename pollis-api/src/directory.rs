@@ -619,9 +619,12 @@ pub fn derive_slug(name: &str) -> String {
 /// the name, and the group keeps the one it has.
 pub fn unique_group_name(server_name: &str, taken: impl Fn(&str) -> bool) -> Option<String> {
     let max = crate::profile::DISPLAY_NAME_MAX_LEN;
+    // Also the invisible marks a display name allows but a server name has no use for: the
+    // Arabic letter mark and the zero-width characters.
     let cleaned: String = server_name
         .chars()
         .filter(|c| !crate::profile::is_refused_display_char(*c))
+        .filter(|c| !matches!(c, '\u{061C}' | '\u{200B}'..='\u{200D}' | '\u{2060}' | '\u{FEFF}'))
         .collect();
     let clean: String = cleaned.trim().chars().take(max).collect::<String>().trim_end().to_string();
     if clean.is_empty() {
@@ -706,6 +709,12 @@ mod unique_group_name_tests {
         assert_eq!(got.chars().count(), 100);
         assert!(got.ends_with(" 2"));
         assert!(crate::profile::is_valid_display_name(&got));
+    }
+
+    #[test]
+    fn invisible_marks_go() {
+        assert_eq!(unique_group_name("Gar\u{200B}deners\u{061C}\u{FEFF}", taken(&[])).as_deref(), Some("Gardeners"));
+        assert_eq!(unique_group_name("\u{200D}\u{2060}", taken(&[])), None);
     }
 
     #[test]

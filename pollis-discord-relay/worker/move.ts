@@ -34,11 +34,11 @@ import { type DoState, type Env, now, SINGLETON } from "./env.ts";
 import { download, type FileOutcome, type FileOutcomes, type FileRef, sealFile, storeFile } from "./files.ts";
 import { badRequest, callDo, callDoJson, HttpError, json, opOf, toResponse } from "./http.ts";
 import { deleteId, editId, messageId } from "./ids.ts";
-import { checkTicket, checkKeyTicket } from "./ticket.ts";
+import { checkTicket, checkKeyTicket, signState } from "./ticket.ts";
 import { signRecord } from "./claim.ts";
 import { redirectUri } from "./urls.ts";
 import { resultPage } from "./page.ts";
-import { announceChannel, escapeMarkdown } from "./guild-channels.ts";
+import { announceChannel, escapeMarkdown, everyonePermissions } from "./guild-channels.ts";
 import { newTestGuildId, TEST_SERVER_NAME, testSigninOn } from "./testsignin.ts";
 
 export const OAUTH_TTL_MS = 15 * 60 * 1000;
@@ -116,11 +116,32 @@ export interface MoveMeta {
   return_page?: boolean;
   /** What became of this move's files (#2545): counts only, never a name or an id. */
   file_outcomes?: FileOutcomes;
-  /** Files not brought since the last re-fetch; absent for moves from before it (#2545). */
-  files_missing?: number;
-  /** A re-fetch of missing files is under way: one cursor per channel (#2545). */
+  /**
+   * Since when this move notes the files it missed (`missed:` keys, #2545): 0 for a move begun
+   * with #2545; for an older one, when the relay first saw it again. Messages before it had
+   * every file missed and are re-fetched whole, once (`legacy_refetched`).
+   */
+  files_tracked_since?: number;
+  legacy_refetched?: boolean;
+  /** A legacy re-fetch under way: one cursor per channel (#2545). */
   refetch?: Record<string, string> | null;
+  /** The noted misses are being re-fetched (#2545). */
+  refetch_missed?: boolean;
+  /** When the last re-fetch began (at most one a day), how many there were, failed steps. */
+  last_refetch_at?: number;
+  refetch_round?: number;
+  refetch_failures?: number;
 }
+
+/** Outcomes worth trying again later; too large and no link stay as they are. */
+export const RETRYABLE = new Set<FileOutcome>(["download_3xx", "download_4xx", "download_5xx", "download_network", "upload_failed"]);
+export const MISSED_PREFIX = "missed:";
+const missedKey = (channelId: string, messageId_: string) => `${MISSED_PREFIX}${channelId}:${messageId_}`;
+/** At most one re-fetch a day per move. */
+export const REFETCH_EVERY_MS = 24 * 60 * 60 * 1000;
+export const REFETCH_MESSAGES_PER_STEP = 25;
+export const REFETCH_RETRY_MS = 30_000;
+export const REFETCH_MAX_FAILURES = 6;
 
 export interface PinnedKey {
   key_id: number;
@@ -258,7 +279,8 @@ export function movedText(groupName: string | null, inviteUrl: string): string {
   return `This community has moved to ${groupLabel(groupName)}: ${inviteUrl}`;
 }
 
-export function authorizeUrl(env: Env, groupId: string, nonce: string): string {
+/** `state` is the signed `move.<group>.<nonce>` (#2545, `ticket.ts` `signState`). */
+export function authorizeUrl(env: Env, state: string): string {
   return (
     "https://discord.com/oauth2/authorize" +
     `?client_id=${encodeURIComponent(env.DISCORD_CLIENT_ID)}` +
@@ -266,7 +288,7 @@ export function authorizeUrl(env: Env, groupId: string, nonce: string): string {
     `&permissions=${BOT_PERMISSIONS}` +
     "&response_type=code" +
     `&redirect_uri=${encodeURIComponent(redirectUri(env))}` +
-    `&state=${MOVE_STATE_PREFIX}${groupId}.${nonce}`
+    `&state=${encodeURIComponent(state)}`
   );
 }
 
@@ -435,8 +457,8 @@ export class Move {
       finished_at: null,
       copy_started_at: null,
       run_id: randomId(),
-      // Counted from the start (#2545): only a move from before the counts re-fetches unasked.
-      files_missing: 0,
+      // Misses noted from the start (#2545): no legacy re-fetch for this move.
+      files_tracked_since: 0,
     };
     meta.writer = writer;
     meta.reset = reset;
@@ -446,7 +468,11 @@ export class Move {
     meta.oauth = { nonce: randomId(), expires_at: t + OAUTH_TTL_MS };
     await this.save(meta);
     await this.state.storage.setAlarm(meta.oauth.expires_at);
-    const real = authorizeUrl(this.env, groupId, meta.oauth.nonce);
+    const signed = await signState(this.env, `${MOVE_STATE_PREFIX}${groupId}.${meta.oauth.nonce}`);
+    if (!signed) {
+      throw new HttpError(503, "not_configured", "The relay has no move key.");
+    }
+    const real = authorizeUrl(this.env, signed);
     if (testSigninOn(this.env)) {
       // The dev relay: a test server, or the real screen.
       const origin = this.env.PUBLIC_ORIGIN.replace(/\/+$/, "");
@@ -651,7 +677,7 @@ export class Move {
     meta.copy_started_at = now(this.env);
     await this.save(meta);
     // The invite, pinned in the one channel the bot posts in (#2545).
-    const target = announceChannel(meta.guild_id, chans.body as unknown[], picked.map((c) => c.discord_id));
+    const target = await this.postChannel(meta);
     meta.invite_pinned = target ? await this.pinInvite(meta, target) : false;
     await this.save(meta);
     await this.report(meta, { state: "copying" });
@@ -665,16 +691,20 @@ export class Move {
     return inviteText(meta.group_name, meta.invite_url ?? "");
   }
 
-  /** The one channel the bot posts in, read fresh (#2545); null when Discord does not answer. */
-  private async postChannel(meta: MoveMeta, mapped: string[]): Promise<string | null> {
+  /**
+   * The one channel the bot posts in, read fresh (#2545): null (post nothing) when none is
+   * verifiably public, or when Discord does not answer.
+   */
+  private async postChannel(meta: MoveMeta): Promise<string | null> {
     if (!meta.guild_id) {
       return null;
     }
+    const guild = await discord(this.env, { method: "GET", path: `/guilds/${meta.guild_id}`, auth: "bot" });
     const chans = await discord(this.env, { method: "GET", path: `/guilds/${meta.guild_id}/channels`, auth: "bot" });
-    if (chans.kind !== "ok" || !Array.isArray(chans.body)) {
-      return mapped[0] ?? null;
+    if (guild.kind !== "ok" || chans.kind !== "ok" || !Array.isArray(chans.body)) {
+      return null;
     }
-    return announceChannel(meta.guild_id, chans.body, mapped);
+    return announceChannel(meta.guild_id, chans.body, everyonePermissions(guild.body, meta.guild_id));
   }
 
   private async pinInvite(meta: MoveMeta, channelId: string): Promise<boolean> {
@@ -842,18 +872,35 @@ export class Move {
     return true;
   }
 
-  /** Files of one message: stored as shared objects, or named as missing. */
-  private async files(meta: MoveMeta, attachments: RelayAttachment[]) {
+  /**
+   * Files of one message: stored as shared objects, or named as missing. `only`: retry just
+   * these attachment ids (a re-fetch). A failure worth trying again (a download or an upload
+   * that failed, not a file too large or without a link) is noted by attachment id under
+   * `missed:<channel>:<message>` (#2545): Discord ids only, no name or content.
+   */
+  private async files(meta: MoveMeta, channelId: string, messageId_: string, attachments: RelayAttachment[], only?: Set<string>) {
     const refs: FileRef[] = [];
     const missing: { name: string; size: number }[] = [];
+    const retry: string[] = [];
     const counted: FileOutcomes = {};
+    if (meta.files_tracked_since === undefined) {
+      // A move from before #2545: its misses are noted from now on; older ones are re-fetched
+      // whole (`refetch`).
+      meta.files_tracked_since = now(this.env);
+    }
     const count = (k: FileOutcome, a: RelayAttachment) => {
       counted[k] = (counted[k] ?? 0) + 1;
       if (k !== "brought") {
         missing.push({ name: a.filename, size: a.size });
       }
+      if (RETRYABLE.has(k) && a.id) {
+        retry.push(a.id);
+      }
     };
     for (const a of attachments) {
+      if (only && !(a.id && only.has(a.id))) {
+        continue;
+      }
       if (!a.url || !meta.writer) {
         count("no_link", a);
         continue;
@@ -881,21 +928,26 @@ export class Move {
         ...(a.width !== undefined && a.height !== undefined ? { width: a.width, height: a.height } : {}),
       });
     }
-    await this.countFiles(meta, counted, missing.length);
+    const key = missedKey(channelId, messageId_);
+    if (retry.length > 0) {
+      await this.state.storage.put(key, retry);
+    } else if (only) {
+      await this.state.storage.delete(key);
+    }
+    await this.countFiles(counted);
+    for (const [k, v] of Object.entries(counted) as [FileOutcome, number][]) {
+      const mine = meta.file_outcomes ?? {};
+      mine[k] = (mine[k] ?? 0) + v;
+      meta.file_outcomes = mine;
+    }
     return { refs, missing };
   }
 
-  /** Add one message's file outcomes to the move's counts and to every move's (#2545). */
-  private async countFiles(meta: MoveMeta, counted: FileOutcomes, missing: number): Promise<void> {
+  /** Add one message's file outcomes to every move's counts (#2545). */
+  private async countFiles(counted: FileOutcomes): Promise<void> {
     if (Object.keys(counted).length === 0) {
       return;
     }
-    const mine = meta.file_outcomes ?? {};
-    for (const [k, v] of Object.entries(counted) as [FileOutcome, number][]) {
-      mine[k] = (mine[k] ?? 0) + v;
-    }
-    meta.file_outcomes = mine;
-    meta.files_missing = (meta.files_missing ?? 0) + missing;
     try {
       await callDoJson(this.env.DISCORD_API_DO, SINGLETON, "file_outcomes_add", counted);
     } catch {
@@ -909,7 +961,7 @@ export class Move {
       return null;
     }
     const id = await messageId(meta.group_id, ch.discord_id, m.id);
-    const { refs, missing } = await this.files(meta, m.attachments);
+    const { refs, missing } = await this.files(meta, ch.discord_id, m.id, m.attachments);
     const deleted = m.author.id === DELETED_USER_ID || /^deleted_user_[0-9a-f]+$/.test(m.author.username);
     return {
       id,
@@ -959,7 +1011,9 @@ export class Move {
       await this.report(meta, { state: "live" });
       if (await this.current(meta)) {
         // A re-fetch asked for while copying runs now.
-        await this.state.storage.setAlarm(meta.refetch ? now(this.env) : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS);
+        await this.state.storage.setAlarm(
+          meta.refetch || meta.refetch_missed ? now(this.env) : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS,
+        );
       }
       return;
     }
@@ -1135,11 +1189,18 @@ export class Move {
 
   // ---- re-fetching missing files (#2545) ----
 
+  /** Whether a re-fetch has anything to do: a legacy pass still owed, or a noted miss. */
+  private async refetchOwed(meta: MoveMeta): Promise<{ legacy: boolean; missed: boolean }> {
+    const legacy = (meta.files_tracked_since ?? now(this.env)) > 0 && meta.legacy_refetched !== true;
+    const missed = (await this.state.storage.list({ prefix: MISSED_PREFIX, limit: 1 })).size > 0;
+    return { legacy, missed };
+  }
+
   /**
-   * Bring in the files a move named as missing: read every copied channel again and, for each
-   * message with files, post an edit that adds the ones brought this time. Only when some may
-   * be missing: a move from before the outcome counts (all of whose files were missed, #2545),
-   * or one that has missed files since its last re-fetch. Runs once the copy is live.
+   * Bring in the files a move missed, at most once a day: for a move from before #2545 (every
+   * file of its older messages was missed), every copied channel read again; then each message
+   * with a noted miss, read alone, retrying only the files noted. Each posts an edit that adds
+   * the files brought. Runs once the copy is live.
    */
   private async refetch(body: Record<string, unknown>) {
     const { meta } = await this.admin(body);
@@ -1148,69 +1209,140 @@ export class Move {
     }
     // Counts only (#2545): the admin's device writes them to its diagnostics.
     const file_outcomes = meta.file_outcomes ?? {};
-    if (meta.refetch) {
+    if (meta.refetch || meta.refetch_missed) {
       return { started: false, running: true, file_outcomes };
     }
-    if (meta.files_missing === 0) {
+    if (meta.files_tracked_since === undefined) {
+      meta.files_tracked_since = now(this.env);
+    }
+    const owed = await this.refetchOwed(meta);
+    const t = now(this.env);
+    if ((!owed.legacy && !owed.missed) || (meta.last_refetch_at !== undefined && t - meta.last_refetch_at < REFETCH_EVERY_MS)) {
+      await this.save(meta);
       return { started: false, running: false, file_outcomes };
     }
-    const chans = await this.channels();
-    meta.refetch = Object.fromEntries(chans.map((c) => [c.discord_id, "0"]));
-    meta.files_missing = 0;
+    meta.last_refetch_at = t;
+    meta.refetch_round = (meta.refetch_round ?? 0) + 1;
+    meta.refetch_failures = 0;
+    meta.refetch = owed.legacy ? Object.fromEntries((await this.channels()).map((c) => [c.discord_id, "0"])) : null;
+    meta.refetch_missed = owed.missed || owed.legacy;
     await this.save(meta);
     if (meta.state === "live") {
-      await this.state.storage.setAlarm(now(this.env));
+      await this.state.storage.setAlarm(t);
     }
     return { started: true, running: true, file_outcomes };
   }
 
-  /** One page of the re-fetch: the next page of the first channel not read again yet. */
+  /** One step of the re-fetch; a step that throws is retried later, and given up after a few. */
   private async refetchStep(): Promise<void> {
-    const meta = await this.meta();
-    if (!meta || meta.state !== "live" || !meta.refetch) {
-      return;
-    }
-    const ids = Object.keys(meta.refetch);
-    const ch = ids.length > 0 ? await this.state.storage.get<MoveChannel>(chanKey(ids[0])) : undefined;
-    if (!ch) {
-      // Done (or the channel is gone): on to the next, or back to waiting.
-      if (ids.length > 0) {
-        delete meta.refetch[ids[0]];
+    try {
+      await this.refetchStepInner();
+    } catch {
+      const meta = await this.meta();
+      if (!meta || !(await this.current(meta))) {
+        return;
       }
-      if (Object.keys(meta.refetch).length === 0) {
+      meta.refetch_failures = (meta.refetch_failures ?? 0) + 1;
+      if (meta.refetch_failures >= REFETCH_MAX_FAILURES) {
+        // Given up for today; the next run (a day on) starts again from what is still noted.
         meta.refetch = null;
+        meta.refetch_missed = false;
       }
       await this.save(meta);
-      await this.state.storage.setAlarm(meta.refetch ? now(this.env) : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS);
+      await this.state.storage.setAlarm(
+        meta.refetch || meta.refetch_missed
+          ? now(this.env) + REFETCH_RETRY_MS * 2 ** (meta.refetch_failures - 1)
+          : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS,
+      );
+    }
+  }
+
+  private async refetchStepInner(): Promise<void> {
+    const meta = await this.meta();
+    if (!meta || meta.state !== "live" || (!meta.refetch && !meta.refetch_missed)) {
       return;
     }
-    const cursor = meta.refetch[ch.discord_id];
-    const r = await discord(this.env, {
-      method: "GET",
-      path: `/channels/${ch.discord_id}/messages`,
-      query: { after: cursor, limit: String(PAGE) },
-      auth: "bot",
-    });
-    if (r.kind === "rate_limited") {
-      await this.state.storage.setAlarm(now(this.env) + Math.max(r.retry_after_ms, 250));
-      return;
-    }
-    if (!(await this.current(meta))) {
-      return;
-    }
-    const batch =
-      r.kind === "ok" && Array.isArray(r.body)
-        ? (r.body as Record<string, unknown>[])
-            .filter((m) => isSnowflake(m.id) && snowflakeGt(m.id as string, cursor))
-            .sort((a, b) => (BigInt(a.id as string) < BigInt(b.id as string) ? -1 : 1))
-            .map((m) => normalizeMessage(m, ch.discord_id))
-        : [];
     const pending: Pending[] = [];
-    for (const m of batch) {
-      const rec = await this.repairRecord(meta, ch, m);
-      if (rec) {
-        pending.push(rec);
+    let advance: () => void;
+    if (meta.refetch && Object.keys(meta.refetch).length > 0) {
+      // A move from before #2545: read the channels again, every file of the messages older
+      // than when misses began to be noted.
+      const ids = Object.keys(meta.refetch);
+      const ch = await this.state.storage.get<MoveChannel>(chanKey(ids[0]));
+      const cursor = meta.refetch[ids[0]];
+      let batch: RelayMessage[] = [];
+      if (ch) {
+        const r = await discord(this.env, {
+          method: "GET",
+          path: `/channels/${ch.discord_id}/messages`,
+          query: { after: cursor, limit: String(PAGE) },
+          auth: "bot",
+        });
+        if (r.kind === "rate_limited") {
+          await this.state.storage.setAlarm(now(this.env) + Math.max(r.retry_after_ms, 250));
+          return;
+        }
+        batch =
+          r.kind === "ok" && Array.isArray(r.body)
+            ? (r.body as Record<string, unknown>[])
+                .filter((m) => isSnowflake(m.id) && snowflakeGt(m.id as string, cursor))
+                .sort((a, b) => (BigInt(a.id as string) < BigInt(b.id as string) ? -1 : 1))
+                .map((m) => normalizeMessage(m, ch.discord_id))
+            : [];
+        const since = meta.files_tracked_since ?? 0;
+        for (const m of batch) {
+          if (m.timestamp < since) {
+            const rec = await this.repairRecord(meta, ch, m);
+            if (rec) {
+              pending.push(rec);
+            }
+          }
+        }
       }
+      const refetch = meta.refetch;
+      advance = () => {
+        const last = batch[batch.length - 1];
+        if (ch && batch.length === PAGE && last && last.timestamp < (meta.files_tracked_since ?? 0)) {
+          refetch[ids[0]] = last.id;
+        } else {
+          delete refetch[ids[0]];
+        }
+        if (Object.keys(refetch).length === 0) {
+          meta.refetch = null;
+          meta.legacy_refetched = true;
+        }
+      };
+    } else {
+      // Each message with a noted miss, read alone; only its noted files are tried again.
+      const keys = [...(await this.state.storage.list<string[]>({ prefix: MISSED_PREFIX, limit: REFETCH_MESSAGES_PER_STEP })).entries()];
+      for (const [key, attachmentIds] of keys) {
+        const [channelId, discordMessageId] = key.slice(MISSED_PREFIX.length).split(":");
+        const ch = await this.state.storage.get<MoveChannel>(chanKey(channelId));
+        const r = ch
+          ? await discord(this.env, { method: "GET", path: `/channels/${channelId}/messages/${discordMessageId}`, auth: "bot" })
+          : null;
+        if (r?.kind === "rate_limited") {
+          break;
+        }
+        if (!ch || !r || (r.kind === "error" && (r.status === 404 || r.status === 403))) {
+          // The message or its channel is gone (or unreadable): nothing left to bring.
+          await this.state.storage.delete(key);
+          continue;
+        }
+        if (r.kind !== "ok") {
+          // Discord did not answer: this step is retried later (`refetchStep`).
+          throw new Error("discord did not answer");
+        }
+        const rec = await this.repairRecord(meta, ch, normalizeMessage(r.body as Record<string, unknown>, channelId), new Set(attachmentIds));
+        if (rec) {
+          pending.push(rec);
+        }
+      }
+      advance = () => {
+        if (keys.length < REFETCH_MESSAGES_PER_STEP) {
+          meta.refetch_missed = false;
+        }
+      };
     }
     if (pending.length > 0 && !(await this.post(meta, pending))) {
       if (await this.current(meta)) {
@@ -1222,35 +1354,33 @@ export class Move {
     if (!(await this.current(meta))) {
       return;
     }
-    if (batch.length === PAGE) {
-      meta.refetch[ch.discord_id] = batch[batch.length - 1].id;
-    } else {
-      delete meta.refetch[ch.discord_id];
-    }
-    if (Object.keys(meta.refetch).length === 0) {
-      meta.refetch = null;
-    }
+    advance();
+    meta.refetch_failures = 0;
     await this.save(meta);
     await this.report(meta, {});
-    await this.state.storage.setAlarm(meta.refetch ? now(this.env) : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS);
+    await this.state.storage.setAlarm(
+      meta.refetch || meta.refetch_missed ? now(this.env) : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS,
+    );
   }
 
   /**
-   * The edit that adds a message's files brought this time (#2545), or null when it has none
-   * or none came. `files` is what apps from #2545 on add to the message; `keep` lists every
-   * file it has, so an older app, which takes this as a plain edit, still names them all.
-   * Its time is just after the message's own last edit, so a later Discord edit still wins,
-   * and its id is derived from it, so a repeated re-fetch posts nothing twice.
+   * The edit that adds a message's files brought this time (#2545), or null when none came.
+   * `only`: the attachment ids noted as missed (else every file is tried, a legacy pass).
+   * `files` is what apps from #2545 on add to the message; `keep` lists every file it has, so
+   * an older app, which takes this as a plain edit, still names them all. Its time is just
+   * after the message's own last edit, so a later Discord edit still wins, and its id is
+   * derived from it, so a repeated re-fetch posts nothing twice.
    */
-  private async repairRecord(meta: MoveMeta, ch: MoveChannel, m: RelayMessage): Promise<Pending | null> {
+  private async repairRecord(meta: MoveMeta, ch: MoveChannel, m: RelayMessage, only?: Set<string>): Promise<Pending | null> {
     if (!COPIED_TYPES.has(m.type) || m.author.id === this.env.DISCORD_CLIENT_ID || m.attachments.length === 0) {
       return null;
     }
-    const { refs } = await this.files(meta, m.attachments);
+    const { refs } = await this.files(meta, ch.discord_id, m.id, m.attachments, only);
     if (refs.length === 0) {
       return null;
     }
-    const at = (m.edited_timestamp ?? m.timestamp) + 1;
+    // One later than the last re-fetch's, so each day's run posts its own edit.
+    const at = (m.edited_timestamp ?? m.timestamp) + (meta.refetch_round ?? 1);
     return {
       id: await editId(meta.group_id, ch.discord_id, m.id, at),
       conversation_id: ch.pollis_channel_id,
@@ -1288,7 +1418,7 @@ export class Move {
     const line = moved !== null && total !== null && total > 0 ? `${moved} of ${total} have moved so far.\n\n` : "";
     // Once, in one channel (#2545), never in every channel.
     let posted = 0;
-    const target = await this.postChannel(meta, (await this.channels()).map((c) => c.discord_id));
+    const target = await this.postChannel(meta);
     if (target) {
       const r = await discord(this.env, {
         method: "POST",
@@ -1314,7 +1444,7 @@ export class Move {
     const chans = await this.channels();
     if (lock && meta.guild_id) {
       // Where everyone went, said once (#2545); then every copied channel is locked.
-      const target = await this.postChannel(meta, chans.map((c) => c.discord_id));
+      const target = await this.postChannel(meta);
       if (target && meta.invite_url) {
         await discord(this.env, {
           method: "POST",
@@ -1335,8 +1465,11 @@ export class Move {
       await callDo(this.env.GUILD, meta.guild_id, "unbind_and_leave", { guild_id: meta.guild_id, group_id: meta.group_id });
     }
     await this.state.storage.delete(chans.map((c) => chanKey(c.discord_id)));
+    await this.state.storage.delete([...(await this.state.storage.list({ prefix: MISSED_PREFIX })).keys()]);
     const t = now(this.env);
     meta.state = "finished";
+    meta.refetch = null;
+    meta.refetch_missed = false;
     meta.writer = null;
     await this.state.storage.delete([KEY_KEY, SIGNERS_KEY]);
     meta.invite_url = null;
@@ -1435,7 +1568,7 @@ export class Move {
       await this.stop(meta);
       return;
     }
-    if (meta.state === "live" && meta.refetch && !this.pumping) {
+    if (meta.state === "live" && (meta.refetch || meta.refetch_missed) && !this.pumping) {
       this.pumping = true;
       try {
         await this.refetchStep();
