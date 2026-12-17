@@ -513,9 +513,10 @@ async fn a_new_group_takes_the_servers_name_and_files_it_missed_are_brought_in_l
     // The CDN answers again; the admin's device asks for the missing files.
     relay.call("/__test/cdn_status", json!({ "path": "/attachments/a.png", "status": null }));
     assert!(discord_move::discord_move_refetch_files(&alice.state, group.clone()).await.expect("refetch"));
-    relay.call("/__test/drain", json!({ "group": group }));
+    let drained = relay.call("/__test/drain", json!({ "group": group }));
     let after = zero(&alice.fetch_channel_messages(&general).await);
-    let att: Value = serde_json::from_str(after["content"].as_str().unwrap()).expect("now a message with a file");
+    let att: Value = serde_json::from_str(after["content"].as_str().unwrap())
+        .unwrap_or_else(|_| panic!("now a message with a file: {after} / relay: {drained}"));
     assert_eq!(att["_att"][0]["name"], "a.png");
     assert_eq!(att["_txt"], "general 240", "the words stay; no line names the file as missing now");
     assert_eq!(after["edited_at"], before["edited_at"], "not shown as edited");

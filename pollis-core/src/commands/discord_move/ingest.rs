@@ -647,24 +647,54 @@ fn shared_files(refs: &[FileRef], endpoint: &str) -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// A re-fetch's content (#2545): `current`'s files plus `brought` (each once), then the
-/// message's words with a line for each file of `keep` still not there.
+/// A re-fetch's content (#2545): the message's words, the files it had, the files `brought`
+/// now (each once, whatever `keep` says of their size), and a line for each other file of
+/// `keep` still not there.
 fn refetched_content(current: &str, text: &str, brought: &[FileRef], keep: Option<&[KeptFile]>, endpoint: &str) -> String {
     use serde_json::Value;
-    let mut files: Vec<Value> = current
+    let brought_files = shared_files(brought, endpoint);
+    let is_brought = |f: &Value| brought_files.iter().any(|b| b.get("hash") == f.get("hash"));
+    let existing: Vec<Value> = current
         .starts_with('{')
         .then(|| serde_json::from_str::<Value>(current).ok())
         .flatten()
         .and_then(|v| v.get("_att").and_then(Value::as_array).cloned())
         .unwrap_or_default();
-    for f in shared_files(brought, endpoint) {
-        let hash = f.get("hash").cloned();
-        if !files.iter().any(|g| g.get("hash") == hash.as_ref()) {
-            files.push(f);
+    // What `keep` says besides the files brought now (one entry each, by name).
+    let rest: Option<Vec<KeptFile>> = keep.map(|k| {
+        let mut rest: Vec<KeptFile> = k.iter().map(|f| KeptFile { name: f.name.clone(), size: f.size }).collect();
+        for b in brought {
+            if let Some(i) = rest.iter().position(|f| f.name == b.name) {
+                rest.remove(i);
+            }
         }
+        rest
+    });
+    let others: Vec<Value> = existing.into_iter().filter(|f| !is_brought(f)).collect();
+    let had_others = !others.is_empty();
+    let others = if had_others { serde_json::json!({ "_att": others }).to_string() } else { String::new() };
+    let base = forwarded_edit_content(&others, text, rest.as_deref());
+    // An envelope only when some of the other files stayed (words alone may look like JSON).
+    let parsed = had_others
+        .then(|| serde_json::from_str::<Value>(&base).ok())
+        .flatten()
+        .filter(|v| v.get("_att").is_some_and(Value::is_array));
+    let (mut files, words) = match parsed {
+        Some(v) => (
+            v.get("_att").and_then(Value::as_array).cloned().unwrap_or_default(),
+            v.get("_txt").and_then(Value::as_str).unwrap_or_default().to_string(),
+        ),
+        None => (Vec::new(), base),
+    };
+    files.extend(brought_files);
+    if files.is_empty() {
+        return words;
     }
-    let merged = if files.is_empty() { String::new() } else { serde_json::json!({ "_att": files }).to_string() };
-    forwarded_edit_content(&merged, text, keep)
+    let mut env = serde_json::json!({ "_att": files });
+    if !words.is_empty() {
+        env["_txt"] = words.into();
+    }
+    env.to_string()
 }
 
 fn origin_of(body: &MessageBody) -> Option<MessageOrigin> {
