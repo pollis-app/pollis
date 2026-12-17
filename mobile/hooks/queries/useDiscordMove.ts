@@ -79,7 +79,7 @@ export function useDiscordMovePreview(groupId: string | null, enabled: boolean) 
 }
 
 /** The once-only key of one return from Discord's "Add to server" screen. */
-export function moveReturnKey(groupId: string, params: Record<string, string>): string {
+function moveReturnKey(groupId: string, params: Record<string, string>): string {
   return `discord-move:${groupId}:${returnKey(params)}`;
 }
 

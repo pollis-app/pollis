@@ -78,7 +78,7 @@ export interface ImportedAuthor {
  * Where the app link `pollis://discord-move?group=<id>&result=ok` (or `&error=<code>`) lands; the
  * relay sends the browser there after Discord's screen.
  */
-export const MOVE_RETURN_URL = "pollis://discord-move";
+const MOVE_RETURN_URL = "pollis://discord-move";
 
 /** The choices the review starts from: the relay's proposals, keyed by Discord channel. */
 export function initialChoices(preview: MovePreview): Record<string, ChannelChoice> {
@@ -317,10 +317,3 @@ export function discordSource(sources: readonly MoveSource[] | null | undefined)
   return sources?.find((s) => s.id === "discord" && s.kind === "live") ?? null;
 }
 
-/** Each source's own name (a brand, never translated). */
-export const SOURCE_NAMES: Record<MoveSource["id"], string> = {
-  discord: "Discord",
-  slack: "Slack",
-  telegram: "Telegram",
-  matrix: "Matrix",
-};
