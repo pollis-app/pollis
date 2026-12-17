@@ -31,6 +31,9 @@
         ]
       },
       "bundleIdentifier": "com.pollis.ios",
+      "associatedDomains": [
+        "applinks:pollis.com"
+      ],
       "privacyManifests": {
         "NSPrivacyTracking": false,
         "NSPrivacyTrackingDomains": [],
@@ -78,6 +81,23 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.pollis.mobile",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "pollis.com",
+              "pathPrefix": "/invite/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ],
       "googleServicesFile": "./google-services.json",
       "permissions": [
         "android.permission.CAMERA"

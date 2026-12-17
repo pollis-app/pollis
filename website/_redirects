@@ -15,3 +15,9 @@
 # to /artifacts#signing-keys.
 /continuity              /faq#shutdown  301
 /continuity.html         /faq#shutdown  301
+
+# Group invite links (https://pollis.com/invite/<token>, minted by the app) show
+# website/invite.html. A rewrite (200), not a redirect: the address keeps the token,
+# which only the page's own script reads. The target is extensionless because Pages
+# redirects /invite.html to /invite.
+/invite/*                /invite  200

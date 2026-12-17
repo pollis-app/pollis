@@ -1,0 +1,15 @@
+# Cloudflare Pages response headers for pollis.com. Read from the root of website/,
+# like _redirects; redirects run first.
+
+# Group invite pages carry the invite token in their address: no referrer on any
+# request they make, and kept out of search indexes.
+/invite/*
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex
+
+# Universal links (iOS) and app links (Android) for /invite/*. The association
+# file has no extension, so name its type.
+/.well-known/apple-app-site-association
+  Content-Type: application/json
+/.well-known/assetlinks.json
+  Content-Type: application/json

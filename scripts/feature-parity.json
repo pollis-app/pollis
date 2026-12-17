@@ -26,7 +26,8 @@
     "set_video_wants": "Real-time media: which video tracks the desktop's tiles want decoded. Video is desktop-only by product decision (mobile is LiveKit data-only).",
     "get_reactions": "Desktop rows keep a per-message cache key, so a row whose cache is cold and that no page batch covered reads its one message (#2115). Mobile holds one map per conversation and reads only through get_reactions_for_messages.",
     "discord_claim_wait": "Claiming forwarded Discord messages (#2465): desktop gets Discord's sign-in back on a one-shot loopback listener and waits for it here; mobile gets it through the pollis://discord-claim app link and finishes with discord_claim_complete.",
-    "take_join_link": "Join links (#2401): the desktop shell receives pollis://join/… links itself (launch arguments, a second launch's hand-off, macOS Apple Events) and the renderer takes them with this. Mobile gets the same links from Expo's Linking and checks them with parse_join_link, so it has no shell command to call."
+    "take_join_link": "Join links (#2401): the desktop shell receives pollis://join/… links itself (launch arguments, a second launch's hand-off, macOS Apple Events) and the renderer takes them with this. Mobile gets the same links from Expo's Linking and checks them with parse_join_link, so it has no shell command to call.",
+    "take_invite_link": "Group invite links: the desktop shell receives pollis://invite/<token> (the Open in Pollis button on pollis.com/invite/…) the same three ways as join links and the renderer takes the token with this, then opens its invite page. Mobile routes the same link to app/invite/[token] through Expo Router, so it has no shell command to call."
   },
   "mobile_only": {
     "version": "uniffi build/version probe used by the mobile diagnostics screen; desktop reads its version from Tauri.",

@@ -1,4 +1,4 @@
-/** Join links the desktop app was opened with (#2401), over `src-tauri/src/join_links.rs`. */
+/** Join and invite links the desktop app was opened with (#2401), over `src-tauri/src/join_links.rs`. */
 
 import { invoke, subscribe } from "./invoke";
 import { hasTauri } from "./runtime";
@@ -33,4 +33,20 @@ export function onJoinLinkReceived(cb: () => void): () => void {
     return () => {};
   }
   return subscribe("join-link:received", () => cb());
+}
+
+/** The token of the `pollis://invite/<token>` link waiting in the shell, once; `null` when none is. */
+export async function takeInviteLink(): Promise<string | null> {
+  if (!hasTauri()) {
+    return null;
+  }
+  return (await invoke<string | null>("take_invite_link")) ?? null;
+}
+
+/** Subscribe to "an invite link arrived". */
+export function onInviteLinkReceived(cb: () => void): () => void {
+  if (!hasTauri()) {
+    return () => {};
+  }
+  return subscribe("invite-link:received", () => cb());
 }

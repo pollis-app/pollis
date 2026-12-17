@@ -908,6 +908,23 @@
         "cli"
       ]
     },
+    "website/invite": {
+      "kind": "website-page",
+      "about": "Group invite landing (/invite/<token>, rewritten in website/_redirects): Open in Pollis, copy the link, downloads. The token stays in the page",
+      "source": "website/invite.html",
+      "url": "https://pollis.com/invite/",
+      "checked_by": []
+    },
+    "website/app-links": {
+      "kind": "website-asset",
+      "about": "iOS universal links and Android app links for /invite/*: the apps' association files",
+      "source": "website/.well-known/apple-app-site-association",
+      "rendered": [
+        "website/.well-known/assetlinks.json"
+      ],
+      "url": "https://pollis.com/.well-known/apple-app-site-association",
+      "checked_by": []
+    },
     "website/security.txt": {
       "kind": "website-asset",
       "about": "RFC 9116 security contact",

@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.pollis.mobile",
+      "sha256_cert_fingerprints": [
+        "A9:91:CF:8D:0D:3C:4F:D9:28:0B:85:37:F7:08:9F:62:1E:C6:CC:09:74:2A:45:FF:56:8D:06:14:1C:F5:24:EB"
+      ]
+    }
+  }
+]

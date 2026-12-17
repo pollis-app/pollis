@@ -67,6 +67,7 @@ if [ "$PLATFORM" = ios ]; then
     grep -q group.com.pollis.ios "$f" && grep -q 8JT3WH45NZ.com.pollis.shared "$f" || fail "$f lacks the app group / keychain group"
   done
   grep -q usernotifications.communication ios/Pollis/Pollis.entitlements || fail "app lacks the communication entitlement"
+  grep -q applinks:pollis.com ios/Pollis/Pollis.entitlements || fail "app lacks the pollis.com associated domain (invite links)"
   grep -q 8JT3WH45NZ.com.pollis.app ios/PollisShare/PollisShare.entitlements || fail "share extension lacks the app-only keychain group"
   grep -q 8JT3WH45NZ.com.pollis.app ios/PollisNotificationService/PollisNotificationService.entitlements && fail "the NSE must not hold the app-only keychain group"
   grep -q IntentsSupported ios/PollisShare/PollisShare-Info.plist && fail "the share extension must not declare IntentsSupported"
