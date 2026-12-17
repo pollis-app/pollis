@@ -11,6 +11,8 @@ interface LinkButtonProps {
   size?: "inherit" | "meta";
   /** A runtime colour (a status line's own colour), which wins over `tone`. */
   color?: string;
+  /** While what it started is running, so it can't be started twice. */
+  disabled?: boolean;
   "data-testid"?: string;
 }
 
@@ -21,13 +23,15 @@ export const LinkButton: React.FC<LinkButtonProps> = ({
   tone = "accent",
   size = "inherit",
   color,
+  disabled,
   "data-testid": testId,
 }) => (
   <button
     type="button"
     data-testid={testId}
     onClick={onClick}
-    className={`inline p-0 border-0 bg-transparent underline cursor-pointer rounded-chip ${
+    disabled={disabled}
+    className={`inline p-0 border-0 bg-transparent underline cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 rounded-chip ${
       size === "meta" ? "text-meta self-start" : ""
     } ${tone === "muted" ? "text-muted hover:text-fg" : "text-accent"} ${FOCUS_RING}`}
     style={color ? { color } : undefined}

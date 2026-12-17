@@ -13,6 +13,8 @@ interface SelectProps<T extends string> {
   options: SelectOption<T>[];
   /** Shown above the control and tied to it, so it is the control's accessible name. */
   label: string;
+  /** Keep the label for screen readers only, where a column heading already says it (a table cell). */
+  hideLabel?: boolean;
   disabled?: boolean;
   "data-testid"?: string;
 }
@@ -22,11 +24,11 @@ interface SelectProps<T extends string> {
  * `border-line-strong` edge turning `accent` on focus, the per-skin `rounded-control` corner
  * and the shared focus ring. The caret sits at the end edge, so it flips under `dir=rtl`.
  */
-export function Select<T extends string>({ value, onChange, options, label, disabled, "data-testid": testId }: SelectProps<T>) {
+export function Select<T extends string>({ value, onChange, options, label, hideLabel, disabled, "data-testid": testId }: SelectProps<T>) {
   const id = useId();
   return (
     <div className="flex flex-col gap-1 max-w-[21rem]">
-      <label htmlFor={id} className="text-muted">
+      <label htmlFor={id} className={hideLabel ? "sr-only" : "text-muted"}>
         {label}
       </label>
       <div className="relative">

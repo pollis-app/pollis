@@ -62,6 +62,11 @@ export interface MoveStatus {
   invite_pinned: boolean;
   /** The choice made at Finish move; null before it. */
   lock_channels: boolean | null;
+  /**
+   * Why Discord's approval didn't go through, while `linking` (#2545); null when it hasn't failed.
+   * `discord_move_complete` answers it with the matching error. Absent from an older DS.
+   */
+  link_error?: "access_denied" | "not_allowed" | "server_taken" | "expired" | "busy" | "failed" | null;
 }
 
 /** Someone whose messages were brought in, as the member list shows them. */

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useIsMutating, useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { appLinkParams, invoke, onAuthWindowReturned, openAuthWindow } from "../../bridge";
+import { appLinkParams, invoke, onAppLink, shellOpen } from "../../bridge";
 import type {
   ImportedAuthor,
   MoveMappingEntry,
@@ -56,6 +56,11 @@ export function useDiscordMoveStatus(groupId: string | null, enabled = true) {
 export function invalidateMoveStatus(queryClient: QueryClient, groupId: string): void {
   void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.status(groupId) });
   void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.importedAuthors(groupId) });
+  // A move waiting on Discord that this device is watching: the wake may be the approval (#2545).
+  const cached = queryClient.getQueryData<MoveStatus>(discordMoveQueryKeys.status(groupId));
+  if (cached?.state === "linking" && isWatching(queryClient, groupId)) {
+    checkMoveLink(queryClient, groupId);
+  }
 }
 
 /** The relay's channel matches, once the bot is on the server. Admins, state `review`. */
@@ -77,13 +82,45 @@ function settleStatus(queryClient: QueryClient, groupId: string, status: MoveSta
   void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.status(groupId) });
 }
 
-/** Start: the core returns Discord's "Add to server" page, which opens in the app's sign-in window. */
-export function useBeginDiscordMove(groupId: string, windowTitle: string) {
+/** Where this session's newest "Add to server" page for a group is kept, for Copy link. */
+const authorizeUrlKey = (groupId: string) => ["discordMove", "authorizeUrl", groupId] as const;
+
+/** Groups whose Bring in history page is open on the waiting step. */
+const watchedMoves = new Set<string>();
+
+/** This device is waiting on Discord for the group: it opened Discord's page, or the page is open. */
+function isWatching(queryClient: QueryClient, groupId: string): boolean {
+  return watchedMoves.has(groupId) || !!queryClient.getQueryData<string>(authorizeUrlKey(groupId));
+}
+
+/**
+ * Open Discord's "Add to server" page in the system browser (#2545), never an app-owned window.
+ * If the browser can't be opened, the page's Copy link still has it.
+ */
+function openAuthorizePage(queryClient: QueryClient, groupId: string, url: string): void {
+  queryClient.setQueryData(authorizeUrlKey(groupId), url);
+  void shellOpen(url).catch(() => {});
+}
+
+/** The newest "Add to server" page this session opened for the group, or null. */
+export function useMoveAuthorizeUrl(groupId: string): string | null {
+  const queryClient = useQueryClient();
+  const { data } = useQuery({
+    queryKey: authorizeUrlKey(groupId),
+    queryFn: () => queryClient.getQueryData<string>(authorizeUrlKey(groupId)) ?? null,
+    enabled: false,
+    staleTime: Infinity,
+  });
+  return data ?? null;
+}
+
+/** Start: the core returns Discord's "Add to server" page, which opens in the system browser. */
+export function useBeginDiscordMove(groupId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
       const { authorize_url } = await invoke<{ authorize_url: string }>("discord_move_begin", { groupId });
-      await openAuthWindow(authorize_url, windowTitle);
+      openAuthorizePage(queryClient, groupId, authorize_url);
       return authorize_url;
     },
     onSettled: () => {
@@ -92,18 +129,46 @@ export function useBeginDiscordMove(groupId: string, windowTitle: string) {
   });
 }
 
+/**
+ * New group's "See how" (#2545): the core creates a group with no channels, named
+ * `provisionalName` until the server is linked (the DS then renames it after the server), and
+ * starts its move. Discord's page opens in the system browser.
+ */
+export function useBeginNewGroupMove() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (provisionalName: string) => {
+      const out = await invoke<{ group_id: string; authorize_url: string }>("discord_move_begin_new_group", { provisionalName });
+      openAuthorizePage(queryClient, out.group_id, out.authorize_url);
+      return out;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: groupQueryKeys.all });
+    },
+  });
+}
+
 /** The mutation key of one group's `discord_move_complete`, so its page can show it running or failed. */
 const completeMoveKey = (groupId: string) => ["discordMove", "complete", groupId] as const;
 
-/** Hand Discord's return (`pollis://discord-move?group=…&result=ok|error=…`) to the core. */
-function completeMove(queryClient: QueryClient, groupId: string, params: Record<string, string>) {
+/**
+ * Ask the core whether Discord's approval came through (#2545): it answers with the status
+ * (`linking`: keep waiting; `review`: go on) or the refusal as an error. `params` are an app
+ * link's query when one arrived (`pollis://discord-move?…`), else empty. One at a time per group.
+ */
+export function checkMoveLink(queryClient: QueryClient, groupId: string, params: Record<string, string> = {}): void {
+  if (queryClient.isMutating({ mutationKey: completeMoveKey(groupId) }) > 0) {
+    return;
+  }
   const mutation = queryClient.getMutationCache().build<MoveStatus, unknown, Record<string, string>, unknown>(queryClient, {
     mutationKey: completeMoveKey(groupId),
     mutationFn: (p) => invoke<MoveStatus>("discord_move_complete", { groupId, params: p }),
-    onSuccess: (status) => settleStatus(queryClient, groupId, status),
-    onSettled: () => {
-      queryClient.removeQueries({ queryKey: discordMoveQueryKeys.preview(groupId) });
-      void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.status(groupId) });
+    onSuccess: (status) => {
+      if (status && status.state !== "linking") {
+        queryClient.removeQueries({ queryKey: authorizeUrlKey(groupId) });
+        queryClient.removeQueries({ queryKey: discordMoveQueryKeys.preview(groupId) });
+      }
+      settleStatus(queryClient, groupId, status);
     },
   });
   void mutation.execute(params).catch(() => {
@@ -112,17 +177,46 @@ function completeMove(queryClient: QueryClient, groupId: string, params: Record<
 }
 
 /**
- * Catch Discord's return from the sign-in window, wherever the admin is in the app when it comes:
- * mounted once, in the app shell.
+ * The waiting step's own triggers (#2545), while the page shows it: once on arrival and whenever
+ * the window regains focus (the admin coming back from the browser). No timer.
+ */
+export function useWatchMoveLink(groupId: string, waiting: boolean) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!waiting) {
+      return;
+    }
+    watchedMoves.add(groupId);
+    checkMoveLink(queryClient, groupId);
+    const onFocus = () => checkMoveLink(queryClient, groupId);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      watchedMoves.delete(groupId);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [queryClient, groupId, waiting]);
+}
+
+/**
+ * Catch the relay result page's "Open Pollis" link (`pollis://discord-move?…`), wherever the admin
+ * is in the app when it comes: mounted once, in the app shell. A convenience; the status event and
+ * the window's focus do the same.
  */
 export function useDiscordMoveReturns() {
   const queryClient = useQueryClient();
   useEffect(
     () =>
-      onAuthWindowReturned((url) => {
+      onAppLink((url) => {
         const params = appLinkParams(url, "discord-move");
-        if (params && params.group) {
-          completeMove(queryClient, params.group, params);
+        if (!params) {
+          return;
+        }
+        if (params.group) {
+          checkMoveLink(queryClient, params.group, params);
+          return;
+        }
+        for (const groupId of watchedMoves) {
+          checkMoveLink(queryClient, groupId, params);
         }
       }),
     [queryClient],

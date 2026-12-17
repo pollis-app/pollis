@@ -321,7 +321,11 @@ interface MockDiscordMove {
     people: { moved: number; total: number };
     invite_pinned: boolean;
     lock_channels: boolean | null;
+    /** #2545: why Discord's approval failed, while linking. */
+    link_error: string | null;
   };
+  /** #2545: started from New group: the DS renames the group after the server at link time. */
+  nameFromServer?: boolean;
   /** The relay's view of the server once the bot is on it; `discord_move_preview` returns it. */
   preview: {
     server: { id: string; name: string };
@@ -372,9 +376,6 @@ interface MockStore {
   importedAuthors: Record<string, MockImportedAuthor[]>;
   /** #1180: `assign_imported_author` calls, in order. */
   assignments: { groupId: string; source: string; externalId: string; userId: string | null }[];
-  /** #1180: the app-owned sign-in window's opens, in order; `authWindowOpen` while it is up. */
-  authWindows: { url: string; title: string }[];
-  authWindowOpen: boolean;
   /** #1180: Discord-gated invites, by token. */
   discordInvites: Record<string, MockDiscordInvite>;
   /** #1180: whether the relay is offered (`move_sources` lists Discord). */
@@ -588,8 +589,6 @@ const store: MockStore = {
   discordMoves: (preload.discordMoves as Record<string, MockDiscordMove> | undefined) ?? {},
   importedAuthors: (preload.importedAuthors as Record<string, MockImportedAuthor[]> | undefined) ?? {},
   assignments: [],
-  authWindows: [],
-  authWindowOpen: false,
   discordInvites: (preload.discordInvites as Record<string, MockDiscordInvite> | undefined) ?? {},
   discordRelay: preload.discordRelay !== false,
   discordClaims: (preload.discordClaims as Record<string, MockDiscordClaim[]> | undefined) ?? {},
@@ -883,10 +882,9 @@ interface MockDiscordClaim {
 }
 
 /** #2465: claims waiting on the browser, by nonce; a spec settles them with `__discordClaimReturns`. */
-const discordClaimWaits = new Map<
-  string,
-  { groupId: string; resolve: (v: unknown) => void; reject: (e: unknown) => void }
->();
+const discordClaimWaits = new Map<string, { groupId: string }>();
+/** #2545: what the relay holds for a claim until the app picks it up (`discord_claim_pickup`). */
+const discordClaimResults = new Map<string, { claim: unknown } | { error: string }>();
 const discordClaimStarted = new Map<string, string>();
 /** #1180: claims started from a Discord-gated invite: finishing one joins the group. */
 const discordClaimInvites = new Map<string, string>();
@@ -930,6 +928,7 @@ function emptyMoveStatus(): MockDiscordMove['status'] {
     people: { moved: 0, total: 0 },
     invite_pinned: false,
     lock_channels: null,
+    link_error: null,
   };
 }
 
@@ -2391,24 +2390,6 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
         { id: 'matrix', kind: 'file' },
       ];
 
-    // The app-owned sign-in window (#1180): recorded; a spec plays what comes back.
-    case 'auth_window_open': {
-      const { url, title } = args as { url: string; title: string };
-      if (!/^https:\/\//.test(url)) {
-        throw 'auth_window_bad_url';
-      }
-      store.authWindows.push({ url, title });
-      store.authWindowOpen = true;
-      return null;
-    }
-    case 'auth_window_close': {
-      if (store.authWindowOpen) {
-        store.authWindowOpen = false;
-        queueMicrotask(() => (window as any).__tauriEmit?.('auth-window:closed'));
-      }
-      return null;
-    }
-
     case 'discord_move_status': {
       const { groupId } = args as { groupId: string };
       if (roleInGroup(groupId) === null) {
@@ -2428,34 +2409,49 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       emitMoveStatus(groupId);
       return { authorize_url: `https://discord.com/oauth2/authorize?client_id=mock&state=mv_${groupId}_${move.begins}` };
     }
+    case 'discord_move_begin_new_group': {
+      // #2545: a group with no channels, named for now; the DS renames it after the server.
+      const { provisionalName } = args as { provisionalName: string };
+      const group: MockGroup = {
+        id: generateId(),
+        name: provisionalName,
+        owner_id: store.session?.id ?? 'u_me',
+        created_at: nowIso(),
+        current_user_role: 'admin',
+      };
+      store.groups.push(group);
+      store.channels[group.id] = [];
+      const move = discordMoveMock(group.id);
+      move.nameFromServer = true;
+      move.begins += 1;
+      move.status = { ...emptyMoveStatus(), state: 'linking' };
+      return {
+        group_id: group.id,
+        authorize_url: `https://discord.com/oauth2/authorize?client_id=mock&state=mv_${group.id}_${move.begins}`,
+      };
+    }
     case 'discord_move_complete': {
+      // #2545: asked whenever the page may have news: status while waiting or once linked, the
+      // refusal as an error.
       const { groupId, params } = args as { groupId: string; params: Record<string, string> };
       requireMoveAdminMock(groupId);
       const move = discordMoveMock(groupId);
       move.completes.push({ ...params });
-      if (move.status.state !== 'linking') {
-        throw 'core_error:discord_move_not_started: no move is waiting on Discord';
-      }
       const refusal: Record<string, string> = {
         access_denied: 'discord_move_cancelled',
         not_allowed: 'discord_move_not_allowed',
         server_taken: 'discord_move_server_taken',
+        expired: 'discord_move_expired',
         busy: 'discord_relay_unreachable',
       };
-      if (params.error) {
-        const code = refusal[params.error] ?? 'discord_move_failed';
-        throw `core_error:${code}: ${params.error}`;
+      const error = params.error ?? (move.status.state === 'linking' ? move.status.link_error : null);
+      if (error) {
+        const code = refusal[error] ?? 'discord_move_failed';
+        throw `core_error:${code}: ${error}`;
       }
-      if (!move.preview) {
-        throw 'core_error:discord_move_failed: the relay has no server for this move';
+      if (move.status.state !== 'linking' && move.status.state !== 'review') {
+        throw 'core_error:discord_move_not_started: no move is waiting on Discord';
       }
-      move.status = {
-        ...move.status,
-        state: 'review',
-        server_name: move.preview.server.name,
-        server_id: move.preview.server.id,
-      };
-      emitMoveStatus(groupId);
       return { ...move.status };
     }
     case 'discord_move_preview': {
@@ -2583,26 +2579,34 @@ function handleCommand(command: string, args: Record<string, unknown>): unknown 
       }
       const nonce = `n_${discordClaimStarted.size + 1}_${Date.now()}`;
       discordClaimStarted.set(nonce, groupId);
+      discordClaimWaits.set(nonce, { groupId });
       if (inviteToken) {
         discordClaimInvites.set(nonce, inviteToken);
       }
       return { nonce, url: `https://discord-relay-dev.pollis.com/claim/start?n=${nonce}&ret=49152` };
     }
-    case 'discord_claim_wait': {
+    case 'discord_claim_pickup': {
+      // #2545: null while Discord's page is still open; the result once, then the nonce is spent.
       const { nonce } = args as { nonce: string };
-      const groupId = discordClaimStarted.get(nonce);
-      if (!groupId) {
-        throw 'core_error:discord_claim_failed: no claim started';
+      const result = discordClaimResults.get(nonce);
+      if (result) {
+        discordClaimResults.delete(nonce);
+        discordClaimStarted.delete(nonce);
+        if ('error' in result) {
+          throw result.error;
+        }
+        return result.claim;
       }
-      return new Promise((resolve, reject) => {
-        discordClaimWaits.set(nonce, { groupId, resolve, reject });
-      });
+      if (discordClaimWaits.has(nonce)) {
+        return null;
+      }
+      throw 'core_error:discord_claim_failed: no claim started';
     }
     case 'discord_claim_cancel': {
       const { nonce } = args as { nonce: string };
-      const wait = discordClaimWaits.get(nonce);
-      discordClaimWaits.delete(nonce);
-      wait?.reject('core_error:discord_claim_cancelled: cancelled');
+      if (discordClaimWaits.delete(nonce)) {
+        discordClaimResults.set(nonce, { error: 'core_error:discord_claim_cancelled: cancelled' });
+      }
       return null;
     }
     case 'discord_claim_withdraw': {
@@ -4243,22 +4247,51 @@ const openChannels: Channel<unknown>[] = [];
 };
 
 /**
- * #1180: Discord's page sends the sign-in window back to the app: the relay knows `server` (the
- * preview the review shows) and the window returns `pollis://discord-move?group=…&result=ok`, or
- * `&error=<code>`. The window closes, as the shell's does.
+ * #2545: Discord's page, in the browser, comes back to the relay: with `preview` the server is
+ * linked (state `review`; a move started from New group renames the group after the server and
+ * the DS sends `membership_changed`), with `error` the approval failed (`link_error`). The DS wakes
+ * the group's room either way. `appLink` also opens the result page's `pollis://discord-move`
+ * link in the app.
  */
 (window as any).__discordMoveReturns = (
   groupId: string,
-  outcome: { error?: string; preview?: MockDiscordMove['preview'] } = {},
+  outcome: { error?: string; preview?: MockDiscordMove['preview']; appLink?: boolean; silent?: boolean } = {},
 ) => {
   const move = discordMoveMock(groupId);
   if (outcome.preview) {
     move.preview = outcome.preview;
   }
-  const query = outcome.error ? `error=${encodeURIComponent(outcome.error)}` : 'result=ok';
-  store.authWindowOpen = false;
-  (window as any).__tauriEmit?.('auth-window:returned', { url: `pollis://discord-move?group=${encodeURIComponent(groupId)}&${query}` });
-  (window as any).__tauriEmit?.('auth-window:closed');
+  if (outcome.error) {
+    move.status = { ...move.status, link_error: outcome.error };
+  } else if (move.preview) {
+    move.status = {
+      ...move.status,
+      state: 'review',
+      link_error: null,
+      server_name: move.preview.server.name,
+      server_id: move.preview.server.id,
+    };
+    if (move.nameFromServer) {
+      const group = store.groups.find((g) => g.id === groupId);
+      if (group) {
+        const taken = new Set(store.groups.filter((g) => g.id !== groupId).map((g) => g.name.toLowerCase()));
+        let name = move.preview.server.name;
+        for (let n = 2; taken.has(name.toLowerCase()); n += 1) {
+          name = `${move.preview.server.name} ${n}`;
+        }
+        group.name = name;
+      }
+      move.nameFromServer = false;
+      queueMicrotask(() => (window as any).__emitRealtimeEvent?.({ type: 'membership_changed', conversation_id: groupId }));
+    }
+  }
+  if (!outcome.silent) {
+    emitMoveStatus(groupId);
+  }
+  if (outcome.appLink) {
+    const query = outcome.error ? `error=${encodeURIComponent(outcome.error)}` : 'result=ok';
+    (window as any).__tauriEmit?.('app-link:received', { url: `pollis://discord-move?group=${encodeURIComponent(groupId)}&${query}` });
+  }
   return true;
 };
 
@@ -4287,27 +4320,26 @@ const openChannels: Channel<unknown>[] = [];
  * #2465: the browser comes back from Discord for every claim waiting on it: signed in as
  * `discordUserId` (the claim is posted, or refused as taken), or with a Discord `error`.
  */
-(window as any).__discordClaimReturns = (outcome: { discordUserId?: string; error?: string; admin?: boolean }) => {
+(window as any).__discordClaimReturns = (outcome: { discordUserId?: string; error?: string; admin?: boolean; appLink?: boolean }) => {
   let settled = 0;
   for (const [nonce, wait] of [...discordClaimWaits]) {
     discordClaimWaits.delete(nonce);
     settled += 1;
-    store.authWindowOpen = false;
     const inviteToken = discordClaimInvites.get(nonce);
     discordClaimInvites.delete(nonce);
     if (outcome.error) {
-      wait.reject(`core_error:${outcome.error}: ${outcome.error}`);
+      discordClaimResults.set(nonce, { error: `core_error:${outcome.error}: ${outcome.error}` });
       continue;
     }
     const discordUserId = outcome.discordUserId ?? '';
     const me = store.session?.id ?? '';
     const held = discordClaimsView(wait.groupId).find((c) => c.accepted && c.discordUserId === discordUserId);
     if (held && held.userId !== me) {
-      wait.reject('core_error:discord_claim_taken: already claimed');
+      discordClaimResults.set(nonce, { error: 'core_error:discord_claim_taken: already claimed' });
       continue;
     }
     if (held) {
-      wait.resolve(held);
+      discordClaimResults.set(nonce, { claim: held });
       continue;
     }
     const claim = { claimId: `claim_${Date.now()}_${settled}`, discordUserId, userId: me, claimedAt: Date.now() };
@@ -4339,7 +4371,13 @@ const openChannels: Channel<unknown>[] = [];
       author.assigned_by_admin = false;
     }
     attributeImportedMock(wait.groupId, discordUserId, me);
-    wait.resolve({ ...claim, accepted: true, groupId: wait.groupId, joined, admin: outcome.admin === true });
+    discordClaimResults.set(nonce, { claim: { ...claim, accepted: true, groupId: wait.groupId, joined, admin: outcome.admin === true } });
+  }
+  // #2545: the relay's result page; the app picks the result up on focus or from its link.
+  if (outcome.appLink) {
+    for (const nonce of discordClaimResults.keys()) {
+      (window as any).__tauriEmit?.('app-link:received', { url: `pollis://discord-claim?n=${encodeURIComponent(nonce)}` });
+    }
   }
   return settled;
 };

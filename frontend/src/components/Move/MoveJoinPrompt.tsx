@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { observer } from "mobx-react-lite";
 import { Button } from "../ui/Button";
+import { DiscordWaitingActions } from "./DiscordWaitingActions";
 import { isMoved, useDiscordMoveStatus, useImportedAuthors } from "../../hooks/queries/useDiscordMove";
 import { useClaimDiscordMessages, useDiscordClaims } from "../../hooks/queries/useDiscordClaims";
 import { appStore } from "../../stores/appStore";
@@ -26,7 +27,7 @@ export const MoveJoinPrompt: React.FC<MoveJoinPromptProps> = observer(({ groupId
   const moved = isMoved(status);
   const { data: claims } = useDiscordClaims(moved ? groupId : null);
   const { data: authors } = useImportedAuthors(groupId, moved);
-  const claim = useClaimDiscordMessages(groupId, t("move.discord.windowTitle"));
+  const claim = useClaimDiscordMessages(groupId);
   const [dismissed, setDismissed] = useState(() => movePromptDismissed(selfId, groupId));
 
   if (!moved || !selfId || dismissed || !claims || !authors) {
@@ -71,18 +72,24 @@ export const MoveJoinPrompt: React.FC<MoveJoinPromptProps> = observer(({ groupId
         >
           {t("move.prompt.connect")}
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          data-testid="move-prompt-dismiss"
-          disabled={claim.isPending}
-          onClick={() => {
-            setMovePromptDismissed(selfId, groupId);
-            setDismissed(true);
-          }}
-        >
-          {t("move.prompt.dismiss")}
-        </Button>
+        {claim.isPending && <DiscordWaitingActions size="sm" url={claim.linkUrl} onCheckAgain={claim.checkAgain} testIdPrefix="move-prompt" />}
+        {claim.isPending ? (
+          <Button size="sm" variant="ghost" data-testid="move-prompt-cancel" onClick={claim.cancel}>
+            {t("move.linking.cancel")}
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="ghost"
+            data-testid="move-prompt-dismiss"
+            onClick={() => {
+              setMovePromptDismissed(selfId, groupId);
+              setDismissed(true);
+            }}
+          >
+            {t("move.prompt.dismiss")}
+          </Button>
+        )}
       </div>
     </div>
   );

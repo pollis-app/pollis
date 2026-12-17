@@ -1,7 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { NavRow } from "../ui/NavRow";
-import { SectionHeader } from "../ui/SectionHeader";
+import { SettingsSection } from "../ui/SettingsSection";
 import type { MoveSource, MoveStatus } from "../../types/discordMove";
 
 interface MoveSourceListProps {
@@ -11,28 +11,45 @@ interface MoveSourceListProps {
 }
 
 /**
- * Bring in history's sources (#1180): one row each, the same whatever the source. Discord runs
- * here; the file sources open the import page. A group moves from one Discord server only, so the
- * Discord row is gone once it has moved.
+ * Bring in history's sources (#1180, #2545): Discord in its own section with what it does, then
+ * the file sources together under "Or from an export on this device". Discord runs here; the file
+ * sources open the import page. A group moves from one Discord server only, so the Discord
+ * section is gone once it has moved.
  */
 export const MoveSourceList: React.FC<MoveSourceListProps> = ({ sources, status, onOpen }) => {
   const { t } = useTranslation("import");
-  const shown = sources.filter((s) => !(s.id === "discord" && status.state === "finished"));
+  const discord = sources.find((s) => s.id === "discord" && status.state !== "finished");
+  const files = sources.filter((s) => s.kind === "file" && s.id !== "discord");
   return (
-    <section className="flex flex-col gap-3" data-testid="move-sources">
-      <SectionHeader>{t("move.sourcesTitle")}</SectionHeader>
-      <ul className="flex flex-col gap-3">
-        {shown.map((s) => (
-          <li key={s.id} className="flex flex-col gap-1">
-            <NavRow data-testid={`move-source-${s.id}`} onClick={() => onOpen(s)}>
-              {t(`sourceName.${s.id}`)}
-            </NavRow>
-            <p className="px-4 text-secondary text-muted">
-              {s.kind === "live" ? t("move.source.discordDetail") : t("move.source.fileDetail")}
-            </p>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <div className="flex flex-col" data-testid="move-sources">
+      {discord && (
+        <SettingsSection
+          testId="move-sources-discord"
+          title={t("move.source.discordTitle")}
+          description={t("move.source.discordDetail")}
+        >
+          <NavRow data-testid="move-source-discord" onClick={() => onOpen(discord)}>
+            {t("move.source.discordRow")}
+          </NavRow>
+        </SettingsSection>
+      )}
+      {files.length > 0 && (
+        <SettingsSection
+          testId="move-sources-files"
+          titleTestId="move-sources-files-title"
+          title={discord ? t("move.source.filesTitle") : t("move.source.filesTitleAlone")}
+        >
+          <ul className="flex flex-col gap-2">
+            {files.map((s) => (
+              <li key={s.id}>
+                <NavRow data-testid={`move-source-${s.id}`} onClick={() => onOpen(s)}>
+                  {t(`sourceName.${s.id}`)}
+                </NavRow>
+              </li>
+            ))}
+          </ul>
+        </SettingsSection>
+      )}
+    </div>
   );
 };

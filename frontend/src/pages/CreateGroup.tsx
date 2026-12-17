@@ -16,6 +16,7 @@ import { Switch } from "../components/ui/Switch";
 import { LinkButton } from "../components/ui/LinkButton";
 import type { Group } from "../types";
 import { EmptyState } from "../components/ui/EmptyState";
+import { useBeginNewGroupMove } from "../hooks/queries/useDiscordMove";
 
 /** Where to go once the group exists: the group, or its Bring in history (#1180). */
 type CreateGroupNext = "group" | "history";
@@ -34,8 +35,25 @@ export const CreateGroup: React.FC<CreateGroupProps> = observer(({ onSuccess }) 
   const [createVoiceChannel, setCreateVoiceChannel] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const moveFromDiscord = useBeginNewGroupMove();
 
-  const create = async (next: CreateGroupNext) => {
+  // Moving a group (#1180, #2545): no name is asked for. The core creates the group, which takes
+  // the Discord server's name once it is linked, and Discord's page opens in the browser.
+  const startMove = () => {
+    if (isLoading || moveFromDiscord.isPending) {
+      return;
+    }
+    setError(null);
+    moveFromDiscord.mutate(t("import:move.newGroupProvisionalName"), {
+      onSuccess: ({ group_id }) => {
+        setSelectedGroupId(group_id);
+        onSuccess?.(group_id, "history");
+      },
+      onError: (err) => setError(errorMessage(err, t("import:move.discord.beginFailed"))),
+    });
+  };
+
+  const create = async () => {
     if (isLoading) {
       return;
     }
@@ -77,7 +95,7 @@ export const CreateGroup: React.FC<CreateGroupProps> = observer(({ onSuccess }) 
       addGroup(groupData);
       setSelectedGroupId(groupData.id);
       queryClient.invalidateQueries({ queryKey: groupQueryKeys.userGroupsWithChannels(currentUser.id) });
-      onSuccess?.(group.id, next);
+      onSuccess?.(group.id, "group");
     } catch (err) {
       setError(errorMessage(err, t("createGroup.createFailed")));
     } finally {
@@ -87,7 +105,7 @@ export const CreateGroup: React.FC<CreateGroupProps> = observer(({ onSuccess }) 
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void create("group");
+    void create();
   };
 
   if (!currentUser) {
@@ -171,11 +189,11 @@ export const CreateGroup: React.FC<CreateGroupProps> = observer(({ onSuccess }) 
         </Button>
       </FormActions>
 
-      {/* Moving a group (#1180): creates the group first, then opens its Bring in history. */}
+      {/* Moving a group (#2545): starts a Discord move into a new group named after the server. */}
       <p className="text-secondary text-muted" data-testid="create-group-moving">
         {t("import:move.newGroup.question")}{" "}
-        <LinkButton data-testid="create-group-see-how" onClick={() => void create("history")}>
-          {t("import:move.newGroup.seeHow")}
+        <LinkButton data-testid="create-group-see-how" disabled={isLoading || moveFromDiscord.isPending} onClick={startMove}>
+          {moveFromDiscord.isPending ? t("import:move.discord.beginning") : t("import:move.newGroup.seeHow")}
         </LinkButton>
       </p>
     </PageColumn>

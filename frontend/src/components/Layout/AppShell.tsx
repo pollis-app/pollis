@@ -55,6 +55,7 @@ import { PressButton } from "../ui/PressButton";
 import { FOCUS_RING } from "../ui/focusRing";
 import { StatusBarDismissButton } from "./StatusBarDismissButton";
 import { useDiscordMoveReturns } from "../../hooks/queries/useDiscordMove";
+import { useDiscordClaimReturns } from "../../hooks/queries/useDiscordClaims";
 import { useMessagePermalink } from "../../hooks/useMessagePermalink";
 import { routeForConversation } from "../../utils/urlRouting";
 
@@ -92,6 +93,7 @@ export const AppShell: React.FC = observer(() => {
   const router = useRouter();
   // #1180: Discord's return from the sign-in window, wherever the admin is when it comes.
   useDiscordMoveReturns();
+  useDiscordClaimReturns();
 
   const {
     setGroups,

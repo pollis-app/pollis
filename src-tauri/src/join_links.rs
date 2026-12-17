@@ -71,17 +71,45 @@ fn parse(raw: &str) -> Option<ReceivedJoinLink> {
     }
 }
 
+/// Emitted to the renderer for a Discord result link (#2545); the payload carries it.
+pub const APP_LINK_EVENT: &str = "app-link:received";
+
+/// The Discord flows' result links (#2545): the relay's result page offers "Open Pollis" as
+/// `pollis://discord-move?…` (a move's Add to server) or `pollis://discord-claim?n=…` (Connect
+/// Discord). A convenience only: the renderer also checks when the window regains focus.
+fn is_discord_result_link(raw: &str) -> bool {
+    let raw = raw.trim().to_ascii_lowercase();
+    ["pollis://discord-move", "pollis://discord-claim"].iter().any(|prefix| {
+        raw.strip_prefix(prefix)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['?', '/']))
+    })
+}
+
+#[derive(Clone, Serialize)]
+struct AppLink {
+    url: String,
+}
+
 /// Keep a join link from `candidates` (launch arguments or opened URLs), bring the window
-/// forward, and tell the renderer.
+/// forward, and tell the renderer. A Discord result link goes to the renderer as it is.
 pub fn receive<I, S>(app: &AppHandle, candidates: I)
 where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
+    let candidates: Vec<String> = candidates.into_iter().map(|c| c.as_ref().to_owned()).collect();
+    let mut raised = false;
+    for link in candidates.iter().filter(|c| is_discord_result_link(c)) {
+        if !raised {
+            crate::tray::show_main_window(app);
+            raised = true;
+        }
+        let _ = app.emit(APP_LINK_EVENT, AppLink { url: link.trim().to_owned() });
+    }
     let Some(pending) = app.try_state::<PendingJoinLink>() else {
         return;
     };
-    if pending.offer(candidates) {
+    if pending.offer(&candidates) {
         crate::tray::show_main_window(app);
         let _ = app.emit(JOIN_LINK_EVENT, ());
     }
@@ -115,5 +143,16 @@ mod tests {
         let web = JoinSecret { identity: IdentityDigest([7; 32]), cert_sha256: None, invite: None }
             .link("https://chat.acme.lan");
         assert!(!PendingJoinLink::default().offer([web]));
+    }
+
+    #[test]
+    fn only_the_discord_result_links_go_to_the_renderer() {
+        assert!(is_discord_result_link("pollis://discord-move?group=g&result=ok"));
+        assert!(is_discord_result_link("POLLIS://discord-claim?n=abc"));
+        assert!(is_discord_result_link("pollis://discord-move"));
+        assert!(!is_discord_result_link("pollis://discord-movement"));
+        assert!(!is_discord_result_link("pollis://join/chat.acme.lan#x"));
+        assert!(!is_discord_result_link("https://discord.com/oauth2/authorize"));
+        assert!(!is_discord_result_link("--minimized"));
     }
 }

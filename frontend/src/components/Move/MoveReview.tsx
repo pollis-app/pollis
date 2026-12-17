@@ -5,7 +5,7 @@ import { FormActions } from "../ui/FormActions";
 import { Button } from "../ui/Button";
 import { Switch } from "../ui/Switch";
 import { Select } from "../ui/Select";
-import { SectionHeader } from "../ui/SectionHeader";
+import { SETTINGS_SECTION_HEADING } from "../ui/SettingsSection";
 import type { MoveMappingEntry, MovePreview, MovePreviewChannel } from "../../types/discordMove";
 import { initialChoices, mappingFrom, NEW_CHANNEL, type ChannelChoice } from "../../utils/discordMove";
 
@@ -20,8 +20,10 @@ interface MoveReviewProps {
 }
 
 /**
- * The review step (#1180): every Discord channel, by category, with where it goes. Matches by
- * slug merge, the rest are created, private channels start off. The admin may change any of it.
+ * The review step (#1180, #2545): a table of every Discord channel, under its category, with its
+ * switch on the left and where it goes on the right; the count sits under the server's name.
+ * Matches by slug merge, the rest are created, private channels start off. The admin may change
+ * any of it.
  */
 export const MoveReview: React.FC<MoveReviewProps> = ({ preview, pollisChannels, isPending, error, onSubmit, cancel }) => {
   const { t } = useTranslation("import");
@@ -48,53 +50,88 @@ export const MoveReview: React.FC<MoveReviewProps> = ({ preview, pollisChannels,
   return (
     <div className="flex flex-col gap-8" data-testid="move-review">
       <FormLead title={t("move.review.title")}>{t("move.review.lead")}</FormLead>
-      <p className="text-secondary text-muted" data-testid="move-review-server">
-        {t("move.review.from", { server: preview.server.name })}
-      </p>
-      {sections.map((section, i) => (
-        <section key={`${section.category ?? ""}:${i}`} className="flex flex-col gap-4">
-          <SectionHeader>{section.category ?? t("move.review.noCategory")}</SectionHeader>
-          {section.channels.map((c) => {
-            const choice = choices[c.discord_id];
-            return (
-              <div key={c.discord_id} className="flex flex-col gap-2" data-testid={`move-channel-${c.discord_id}`}>
-                <Switch
-                  label={t("move.review.include", { name: c.name })}
-                  description={c.private ? t("move.review.private") : undefined}
-                  checked={choice.include}
-                  disabled={isPending}
-                  onChange={(on) => set(c.discord_id, { include: on })}
-                  data-testid={`move-channel-include-${c.discord_id}`}
-                />
-                {choice.include && (
-                  <div className="ps-12">
-                    <Select
-                      label={t("move.review.target")}
-                      value={choice.target}
+      <div className="flex flex-col gap-1">
+        <p className="text-secondary text-fg" data-testid="move-review-server">
+          {t("move.review.from", { server: preview.server.name })}
+        </p>
+        <p className="text-secondary text-muted" data-testid="move-review-count" aria-live="polite">
+          {included > 0 ? t("move.review.count", { count: included }) : t("move.review.nothingSelected")}
+        </p>
+      </div>
+      <table className="w-full table-fixed border-collapse" data-testid="move-review-table">
+        <colgroup>
+          <col className="w-[55%]" />
+          <col className="w-[45%]" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col" className={`${SETTINGS_SECTION_HEADING} text-start pe-4`}>
+              {t("move.review.columnChannel")}
+            </th>
+            <th scope="col" className={`${SETTINGS_SECTION_HEADING} text-start`}>
+              {t("move.review.target")}
+            </th>
+          </tr>
+        </thead>
+        {sections.map((section, i) => (
+          <tbody key={`${section.category ?? ""}:${i}`}>
+            <tr>
+              <th
+                scope="colgroup"
+                colSpan={2}
+                className="pt-5 pb-1 text-start text-secondary font-medium text-muted"
+                data-testid={`move-review-category-${i}`}
+              >
+                {section.category ?? t("move.review.noCategory")}
+              </th>
+            </tr>
+            {section.channels.map((c) => {
+              const choice = choices[c.discord_id];
+              return (
+                <tr key={c.discord_id} className="align-top" data-testid={`move-channel-${c.discord_id}`}>
+                  <td className="pt-4 pb-2 pe-4 break-words">
+                    <Switch
+                      id={`move-channel-switch-${c.discord_id}`}
+                      label={t("move.review.include", { name: c.name })}
+                      description={c.private ? t("move.review.private") : undefined}
+                      checked={choice.include}
                       disabled={isPending}
-                      onChange={(target) => set(c.discord_id, { target })}
-                      data-testid={`move-channel-target-${c.discord_id}`}
-                      options={[
-                        { value: NEW_CHANNEL, label: t("move.review.targetNew", { slug: c.slug }) },
-                        ...pollisChannels.map((p) => ({ value: p.id, label: t("move.review.targetExisting", { name: p.name }) })),
-                      ]}
+                      onChange={(on) => set(c.discord_id, { include: on })}
+                      data-testid={`move-channel-include-${c.discord_id}`}
                     />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </section>
-      ))}
+                  </td>
+                  <td className="py-2">
+                    {choice.include ? (
+                      <Select
+                        label={t("move.review.targetFor", { name: c.name })}
+                        hideLabel
+                        value={choice.target}
+                        disabled={isPending}
+                        onChange={(target) => set(c.discord_id, { target })}
+                        data-testid={`move-channel-target-${c.discord_id}`}
+                        options={[
+                          { value: NEW_CHANNEL, label: t("move.review.targetNew", { slug: c.slug }) },
+                          ...pollisChannels.map((p) => ({ value: p.id, label: t("move.review.targetExisting", { name: p.name }) })),
+                        ]}
+                      />
+                    ) : (
+                      <p className="py-1.5 text-body text-muted" data-testid={`move-channel-skipped-${c.discord_id}`}>
+                        {t("move.review.skipped")}
+                      </p>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        ))}
+      </table>
       <div className="flex flex-col gap-3">
         {preview.retention_warning && (
           <p className="text-secondary text-warning" role="note" data-testid="move-retention-warning">
             {t("move.review.retention")}
           </p>
         )}
-        <p className="text-secondary text-muted" data-testid="move-review-count">
-          {included > 0 ? t("move.review.count", { count: included }) : t("move.review.nothingSelected")}
-        </p>
         {error && (
           <p className="text-secondary text-danger" role="alert" data-testid="move-review-error">
             {error}
