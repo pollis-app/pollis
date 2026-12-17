@@ -208,6 +208,16 @@ for (const skin of SKINS) {
 
       // Narrow: drop #ops, keep 7 days of history, drop the one host.
       await page.getByTestId("bot-app-pending-grants-channel-c_ops").click();
+      // #2545: a checked and an unchecked box, both filled, neither bordered.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      const boxes = page.getByTestId("bot-app-pending-grants-channel-c_alerts").locator("xpath=../..");
+      await boxes.scrollIntoViewIfNeeded();
+      await boxes.screenshot({ path: `artifacts/controls/${skin}-checkboxes.png` });
+      for (const id of ["c_alerts", "c_ops"]) {
+        const box = page.getByTestId(`bot-app-pending-grants-channel-${id}`);
+        await expect(box).toHaveCSS("border-top-width", "0px");
+        expect(await box.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+      }
       await page.getByTestId("bot-app-pending-grants-history").fill("7");
       await page.getByTestId("bot-app-pending-grants-egress-api.linear.app").click();
       await expect(page.getByTestId("bot-app-pending-grants-channel-c_ops")).toHaveAttribute("aria-checked", "false");

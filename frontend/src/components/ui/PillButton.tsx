@@ -40,7 +40,7 @@ export const PillButton: React.FC<PillButtonProps> = ({
       aria-pressed={ariaPressed}
       title={title}
       onClick={onClick}
-      className={`flex items-center justify-center font-mono leading-[1.4] transition-colors cursor-pointer rounded-chip border border-solid border-[var(--pill-accent)] bg-[var(--pill-accent)] text-bg hover:bg-bg hover:text-[var(--pill-accent)] ${
+      className={`flex items-center justify-center font-mono leading-[1.4] transition-colors cursor-pointer rounded-chip border-0 bg-[var(--pill-accent)] text-bg hover:opacity-[0.85] ${
         square ? "p-1" : "px-2 py-0.5 gap-1.5"
       } ${FOCUS_RING}`}
       // The accent is a runtime colour (the voice state's), so it rides a CSS variable.

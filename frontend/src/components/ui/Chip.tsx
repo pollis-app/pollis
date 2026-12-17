@@ -20,8 +20,8 @@ interface ChipProps {
 
 /**
  * A small pressable chip (#1967): a preset, a remembered account, a key combo to rebind. The chip
- * radius, a `borderStrong` edge, and the one focus ring; `selected` is the accent edge on the
- * `active` tint, never a solid accent fill (docs/design/README.md).
+ * radius, a filled surface with no edge (#2545), and the one focus ring on keyboard focus;
+ * `selected` is the accent fill with the dark glyph (docs/design/README.md).
  */
 export const Chip: React.FC<ChipProps> = ({
   children,
@@ -43,9 +43,9 @@ export const Chip: React.FC<ChipProps> = ({
     aria-label={ariaLabel}
     aria-pressed={ariaPressed}
     data-testid={testId}
-    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-chip border text-secondary text-fg transition-colors enabled:cursor-pointer disabled:cursor-default disabled:opacity-60 ${
+    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-chip border-0 text-secondary transition-colors enabled:cursor-pointer disabled:cursor-default disabled:opacity-60 ${
       machine ? "font-machine" : "font-mono"
-    } ${selected ? "border-accent bg-active" : "border-line-strong bg-transparent enabled:hover:bg-hover"} ${FOCUS_RING}`}
+    } ${selected ? "bg-accent text-on-accent" : "bg-surface-raised text-fg enabled:hover:bg-hover"} ${FOCUS_RING}`}
     style={style}
   >
     {children}

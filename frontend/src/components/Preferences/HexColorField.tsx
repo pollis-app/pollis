@@ -31,7 +31,7 @@ export const HexColorField: React.FC<HexColorFieldProps> = ({
   <div className="flex items-center gap-2">
     <label
       className={`flex-shrink-0 w-10 h-10 p-0 rounded-control cursor-pointer overflow-hidden ${
-        outlined ? "outline outline-2 outline-accent -outline-offset-1" : ""
+        outlined ? "p-1 bg-surface-raised" : ""
       } ${FOCUS_WITHIN_RING}`}
       title={title}
     >
@@ -61,7 +61,7 @@ export const HexColorField: React.FC<HexColorFieldProps> = ({
       }}
       maxLength={7}
       spellCheck={false}
-      className={`w-24 rounded-control text-secondary font-mono font-machine px-2 py-1 bg-surface border border-line ${isValidHex(hexInput) ? "text-fg" : "text-danger"} ${FOCUS_RING}`}
+      className={`w-24 rounded-control text-secondary font-mono font-machine px-2 py-1 bg-surface-raised border-0 ${isValidHex(hexInput) ? "text-fg" : "text-danger"} ${FOCUS_RING}`}
     />
   </div>
 );

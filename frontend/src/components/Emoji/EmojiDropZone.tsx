@@ -86,10 +86,10 @@ export const EmojiDropZone: React.FC<EmojiDropZoneProps> = ({
   }, [disabled, handlePaths, t]);
 
   const stateClass = disabled
-    ? "border-line bg-surface cursor-not-allowed opacity-50"
+    ? "bg-surface-raised cursor-not-allowed opacity-50"
     : isDragOver
-      ? "border-accent bg-active cursor-copy"
-      : "border-line bg-surface cursor-pointer hover:border-line-strong hover:bg-hover";
+      ? "bg-active cursor-copy"
+      : "bg-surface-raised cursor-pointer hover:bg-hover";
 
   return (
     <PressButton
@@ -98,7 +98,7 @@ export const EmojiDropZone: React.FC<EmojiDropZoneProps> = ({
       disabled={disabled}
       data-testid="group-emoji-dropzone"
       data-dragover={isDragOver ? "true" : "false"}
-      className={`w-full flex flex-col items-center justify-center gap-2 px-4 py-6 border-2 border-dashed rounded-panel transition-colors ${FOCUS_RING} ${stateClass}`}
+      className={`w-full flex flex-col items-center justify-center gap-2 px-4 py-6 border-0 rounded-panel transition-colors ${FOCUS_RING} ${stateClass}`}
     >
       {children ?? (
         <>

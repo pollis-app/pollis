@@ -73,10 +73,10 @@ Cool, Green, Purple. Both colours sync across devices as `accent_color` and `bac
 | `textMuted` | `text-muted` | `muted` | `#b5a07d` | `#a99b84` | Tertiary: timestamps, hints, placeholders. |
 | `border` | `border-line` | `hair` | accent 16% | accent 22% | Decorative separators only. |
 | `borderSoft` | `border-line-soft` | `hairSoft` | accent 10% | accent 12% | Quiet separators inside a group. |
-| `borderStrong` | `border-line-strong` | `edge` | `#a78956` | accent 66% | The edge of every control (input, outlined button, checkbox). |
+| `borderStrong` | `border-line-strong` | `edge` | `#a78956` | accent 66% | The control-edge tone (3:1 on every ground): an unchecked checkbox's and an unselected radio's fill, the off track of a switch. Never drawn as a border on a control (#2545). |
 | `accent` | `bg-accent`, `text-accent` | `accent` | `#fabf5a` | `#fabf5a` | The primary action, the selected marker, unread badges, focus. |
 | `onAccent` | `text-on-accent` | `onAccent` | `#0a0907` | `#0a0907` | Ink on an accent fill. Never white. |
-| `accentFaint` / `Soft` / `Mid` | `bg-accent-faint` … | `accentFaint` … | accent over bg at 10 / 16 / 22% | same | Tinted fills (selected chips, pressed rows). |
+| `accentFaint` / `Soft` / `Mid` | `bg-accent-faint` … | `accentFaint` … | accent over bg at 10 / 16 / 22% | same | Tinted fills (pressed rows, a reacted pill). |
 | `danger` | `bg-danger`, `text-danger` | `danger` | `#ff6b6b` | `#ff6b6b` | Destructive actions and errors. The one red. |
 | `onDanger` | `text-on-danger` | `onDanger` | `#0a0907` | `#0a0907` | Ink on a danger fill. |
 | `warning` | `text-warning` | `warning` | `#f0c674` | `#f0c674` | Degraded connection, a changed key, a key that failed its audit. |
@@ -96,7 +96,9 @@ background the ramp flips toward black.
 - **The accent is rare.** In Modern and Mobile, it marks the one primary action on a screen, the
   current selection, unread counts and focus. A selection is the `active` tint plus a marker (the
   radio dot, the sidebar's edge), never a solid accent fill, in every look: not a selected radio
-  row, not a focused composer, not the status bar (#1965). It is not a text colour for names, headings or
+  row, not a focused composer, not the status bar (#1965). The small pressable things are the
+  exception (#2545): a chosen chip or segment, a checked checkbox and a selected radio dot are the
+  accent fill with the dark glyph. It is not a text colour for names, headings or
   links in running text. (Terminal is the exception: its text is the accent by design.)
 - **One red.** Every destructive action uses `danger`: remove, kick, revoke, reject, decline,
   block, leave, delete, discard, wipe. Desktop `<Button variant="danger">`; mobile
@@ -104,10 +106,15 @@ background the ramp flips toward black.
   `semantic.danger`. A destructive action never wears the accent, so it can never look like the
   affirmative choice beside it. The only other red in the app is the Windows title-bar close
   hover, which copies the operating system.
-- **Inputs are filled, never bordered (#2545).** Text fields, text areas, selects and OTP cells
-  sit on `surfaceRaised` with no edge; keyboard focus draws the one focus ring, and an error is
-  said in the line under the field. Outlined buttons and checkboxes keep `borderStrong`
-  (`border-line-strong`). `border` / `line` is for separators that carry no meaning.
+- **Controls are filled, never bordered (#2545).** Buttons, chips and pills, inputs (text
+  fields, text areas, selects, OTP cells), checkboxes, radios and switches draw no edge at rest,
+  in every look; the only edge on a control is the keyboard focus ring. `primary` is the accent
+  fill with the dark glyph, `danger` the red fill, `secondary` the `surfaceRaised` fill. Inputs
+  sit on `surfaceRaised`, and an error is said in the line under the field. An unchecked checkbox
+  or an unselected radio is a filled square or circle in `borderStrong` (3:1 on every ground), a
+  checked one the accent with the dark mark; a switch's track is filled either way.
+  `border` / `line` is for separators that carry no meaning. `e2e/filled-controls.spec.ts`
+  checks both looks.
 - **Step surfaces in order.** `bg` → `surface` → `surfaceRaised` → `surfaceHigh`. Don't skip a
   step for contrast; use a border.
 
@@ -166,13 +173,13 @@ body 16 against desktop 15 is platform-normal). Desktop sizes are rem at a 15px 
   preference: `xs` (a row's inline action) and `sm` (a compact button beside content) in
   `text-meta`, `md` (a form's own action, the default) in `text-secondary`; padding tells them
   apart. A call site never sets a button's text size, letter-spacing or casing. Labels are
-  sentence case ("Approve", not "approve") in every look. `secondary` is a neutral outline; the
-  accent belongs to `primary`.
+  sentence case ("Approve", not "approve") in every look. `secondary` is a neutral raised fill, no
+  outline; the accent belongs to `primary`.
 - **No hand-rolled `<button>` outside `components/ui/`** (#1967). A text action is a `Button`; an
   icon-only one is an `IconButton` (`aria-label` required, `sm` for a header or row action, `md`
   for window chrome); a link-styled action in a sentence or under a status is a `LinkButton`; a
-  preset, a remembered account or a key combo to rebind is a `Chip` (`selected` is the accent edge
-  on the `active` tint); a shortcut beside an action is a `Kbd`. A whole row, a grid cell or a
+  preset, a remembered account or a key combo to rebind is a `Chip` (filled; `selected` is the accent
+  fill with the dark glyph); a shortcut beside an action is a `Kbd`. A whole row, a grid cell or a
   tile whose look is its own is a `PressButton` (`activateOn="click"` when it sends, saves,
   toggles or destroys), so press activation stays one implementation.
 - **Focus** is one ring on every control, desktop: 2px, offset by `bg`, keyboard focus only
