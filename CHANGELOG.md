@@ -23,6 +23,24 @@ tag date, UTC.
 
 ---
 
+## v1.19.31 — 2026-12-17
+
+- **Moving from Discord, smoother.**
+  - Starting a new group from Discord no longer asks for a name: the group takes the server's
+    name, with a number added if that name is taken.
+  - Discord's approval pages open in your browser, or you can copy the link into any browser,
+    instead of a window inside Pollis. The same goes for Connect Discord.
+  - Files and images now come across. Before this, they arrived as an "Attachment" line only.
+    A move that's still running fetches the files it missed.
+  - The bot posts its invite and reminders in one channel, not every channel.
+  - The channel review is a clearer table.
+  - Undo now reads "Delete copied history". It deletes what was copied into Pollis and never
+    touches Discord.
+- **Invite links open in Pollis.** Opening a pollis.com invite link on this computer takes you to the
+  invite in the app, and you can still paste one under Join a Group.
+- **Cleaner controls.** Buttons, fields, dropdowns, checkboxes and chips are filled instead of
+  outlined, in both looks. A focus ring still shows when you move through them with the keyboard.
+
 ## v1.19.30 — 2026-12-16
 
 - **Reaction notifications.** When someone reacts to one of your messages,
