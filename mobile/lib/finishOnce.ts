@@ -1,8 +1,9 @@
-// One app-link return finished once (lib/authSheet.ts): the sheet's answer and the router's copy
-// of the same link share one promise. Pure: tests/discord-move.test.ts.
+// One app-link return finished once (`pollis://discord-move`): the same link delivered twice (a
+// cold start and the router, a double tap on the relay's page) shares one promise. Pure:
+// tests/discord-move.test.ts.
 
 const inflight = new Map<string, Promise<unknown>>();
-// A finished one is kept briefly: the router's copy of a link can arrive just after the sheet's
+// A finished one is kept briefly: a second copy of a link can arrive just after the first
 // has finished. Not for long, since a later attempt may come back with the very same link.
 const finished = new Map<string, { p: Promise<unknown>; at: number }>();
 const KEEP_MS = 30_000;

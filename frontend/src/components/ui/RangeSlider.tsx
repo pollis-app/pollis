@@ -40,7 +40,7 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
       >
         {label}
         <span
-          className="inline-block ms-2 px-1.5 py-0.5 font-mono font-bold text-secondary bg-active border border-line-strong text-accent rounded-chip"
+          className="inline-block ms-2 px-1.5 py-0.5 font-mono font-bold text-secondary bg-active text-accent rounded-chip"
         >
           {value}
         </span>

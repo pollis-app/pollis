@@ -18,6 +18,12 @@
 //! until the renderer takes it (`take_invite_link`), after [`INVITE_LINK_EVENT`]; the renderer
 //! opens its invite page with the token filled in, and nothing is redeemed until the user presses
 //! Join.
+//!
+//! Discord's result links (#2545) arrive the same way too: the relay's result page offers "Open
+//! Pollis" as `pollis://discord-move?…` (a move's Add to server) or `pollis://discord-claim?n=…`
+//! (Connect Discord). The newest waits in [`PendingDiscordLink`] until the renderer takes it
+//! (`take_discord_link`), after [`DISCORD_LINK_EVENT`]. A convenience only: the renderer also asks
+//! the core when the window regains focus.
 
 use std::sync::Mutex;
 
@@ -30,6 +36,9 @@ pub const JOIN_LINK_EVENT: &str = "join-link:received";
 
 /// Emitted to the renderer when an invite link arrives; it then calls `take_invite_link`.
 pub const INVITE_LINK_EVENT: &str = "invite-link:received";
+
+/// Emitted to the renderer when a Discord result link arrives; it then calls `take_discord_link`.
+pub const DISCORD_LINK_EVENT: &str = "discord-link:received";
 
 /// The app-link form of a group invite link.
 const INVITE_LINK_PREFIX: &str = "pollis://invite/";
@@ -62,6 +71,28 @@ impl AppLink for InviteToken {
     fn from_candidate(raw: &str) -> Option<Self> {
         invite_token(raw).map(InviteToken)
     }
+}
+
+/// A Discord flow's result link, as it arrived (the renderer reads its query).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct DiscordResultLink(pub String);
+
+impl AppLink for DiscordResultLink {
+    fn from_candidate(raw: &str) -> Option<Self> {
+        let raw = raw.trim();
+        is_discord_result_link(raw).then(|| DiscordResultLink(raw.to_owned()))
+    }
+}
+
+/// `pollis://discord-move…` or `pollis://discord-claim…`, the scheme and path in any case.
+fn is_discord_result_link(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    ["pollis://discord-move", "pollis://discord-claim"].iter().any(|prefix| {
+        lower
+            .strip_prefix(prefix)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['?', '/']))
+    })
 }
 
 /// The newest app link of one kind not yet taken by the renderer.
@@ -102,6 +133,9 @@ pub type PendingJoinLink = Pending<ReceivedJoinLink>;
 
 /// The newest invite link's token not yet taken by the renderer.
 pub type PendingInviteLink = Pending<InviteToken>;
+
+/// The newest Discord result link not yet taken by the renderer.
+pub type PendingDiscordLink = Pending<DiscordResultLink>;
 
 /// The token of a `pollis://invite/<selector>.<secret>` link: its shape only, as
 /// `invite_token::parse` checks it. Whether it admits anyone is the server's call, on Join.
@@ -145,8 +179,8 @@ fn parse(raw: &str) -> Option<ReceivedJoinLink> {
     }
 }
 
-/// Keep a join link or an invite link from `candidates` (launch arguments or opened URLs), bring
-/// the window forward, and tell the renderer.
+/// Keep a join link, an invite link or a Discord result link from `candidates` (launch arguments
+/// or opened URLs), bring the window forward, and tell the renderer.
 pub fn receive<I, S>(app: &AppHandle, candidates: I)
 where
     I: IntoIterator<Item = S>,
@@ -158,6 +192,7 @@ where
         .collect();
     keep::<ReceivedJoinLink>(app, &candidates, JOIN_LINK_EVENT);
     keep::<InviteToken>(app, &candidates, INVITE_LINK_EVENT);
+    keep::<DiscordResultLink>(app, &candidates, DISCORD_LINK_EVENT);
 }
 
 fn keep<T: AppLink + Send + 'static>(app: &AppHandle, candidates: &[String], event: &str) {
@@ -221,6 +256,26 @@ mod tests {
         ]));
         assert_eq!(pending.take(), Some(InviteToken(TOKEN.to_owned())));
         assert!(pending.take().is_none(), "taken once");
+    }
+
+    #[test]
+    fn only_a_discord_result_link_is_kept_and_taken_once() {
+        let pending = PendingDiscordLink::default();
+        assert!(!pending.offer([
+            "--minimized".to_string(),
+            "pollis://discord-movement".to_string(),
+            "https://discord.com/oauth2/authorize".to_string(),
+            format!("pollis://invite/{TOKEN}"),
+            app_link(),
+        ]));
+        assert!(pending.take().is_none());
+        assert!(pending.offer(["pollis://discord-move?group=g&result=ok"]));
+        assert_eq!(pending.take(), Some(DiscordResultLink("pollis://discord-move?group=g&result=ok".into())));
+        assert!(pending.take().is_none(), "taken once");
+        assert!(pending.offer([" POLLIS://discord-claim?n=abc "]));
+        assert_eq!(pending.take(), Some(DiscordResultLink("POLLIS://discord-claim?n=abc".into())));
+        assert!(!PendingJoinLink::default().offer(["pollis://discord-move?group=g"]));
+        assert!(!PendingInviteLink::default().offer(["pollis://discord-claim?n=abc"]));
     }
 
     #[test]

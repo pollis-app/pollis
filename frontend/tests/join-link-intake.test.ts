@@ -4,7 +4,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { installInviteLinkIntake, installJoinLinkIntake } from "../src/utils/joinLinkIntake.ts";
+import { installDiscordLinkIntake, installInviteLinkIntake, installJoinLinkIntake } from "../src/utils/joinLinkIntake.ts";
+import { appLinkParams, discordLinkStore } from "../src/stores/discordLinkStore.ts";
 import { inviteLinkStore } from "../src/stores/inviteLinkStore.ts";
 import { joinLinkStore } from "../src/stores/joinLinkStore.ts";
 import type { ReceivedJoinLink } from "../src/bridge/joinLinks.ts";
@@ -82,4 +83,21 @@ test("invite tokens from the shell reach inviteLinkStore, newest first", async (
   stop();
   assert.equal(joinLinkStore.pending, null, "an invite is not a join link");
   inviteLinkStore.clear();
+});
+
+test("a Discord result link reaches its store, and only its own flow takes it (#2545)", async () => {
+  installDiscordLinkIntake(async () => "pollis://discord-claim?n=abc", () => () => {});
+  await settle();
+  assert.equal(discordLinkStore.take("discord-move"), null, "a claim link is not the move's");
+  assert.ok(discordLinkStore.pending, "left for the claim flow");
+  assert.deepEqual(discordLinkStore.take("discord-claim"), { n: "abc" });
+  assert.equal(discordLinkStore.pending, null, "taken once");
+});
+
+test("appLinkParams reads only pollis://<path> links", () => {
+  assert.deepEqual(appLinkParams("pollis://discord-move?group=g&result=ok", "discord-move"), { group: "g", result: "ok" });
+  assert.deepEqual(appLinkParams("POLLIS://Discord-Move/?error=access_denied", "discord-move"), { error: "access_denied" });
+  assert.equal(appLinkParams("pollis://discord-movement?x=1", "discord-move"), null);
+  assert.equal(appLinkParams("https://discord-move?x=1", "discord-move"), null);
+  assert.equal(appLinkParams("not a url", "discord-move"), null);
 });

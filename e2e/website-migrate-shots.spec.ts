@@ -149,11 +149,13 @@ test.describe("website /migrate screenshots", () => {
     test(`the admin's move, ${theme}`, async ({ page }) => {
       await boot(page, preload(theme));
 
-      // New group: the quiet "Moving a group from another app?" line.
+      // New group: the quiet "Moving a group from another app?" line, which needs no name (#2545).
       await page.getByTestId("menu-item-groups").click();
       await page.getByTestId("menu-item-create-group").click();
       await expect(page.getByTestId("create-group-moving")).toBeVisible();
-      await page.locator("#create-group-name").fill("Rustaceans");
+      // See how: no name asked for; Discord's page opens in the browser, with Copy link here.
+      await page.getByTestId("create-group-see-how").click();
+      await expect(page.getByTestId("move-linking")).toBeVisible();
       await shot(page, "new-group", theme);
 
       // Bring in history, from the group.

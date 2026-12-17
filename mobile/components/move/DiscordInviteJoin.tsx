@@ -6,6 +6,7 @@ import { ErrorText } from "../groups/FormBits";
 import { semantic, type as ty, space } from "../../theme/tokens";
 import { useBeginDiscordClaim, type DiscordClaimResult } from "../../hooks/queries/useDiscordClaims";
 import { useRequestGroupAccess } from "../../hooks/queries";
+import { ClaimWaiting } from "./ClaimWaiting";
 
 /**
  * An invite a moved group pinned on Discord (#1180) admits by Connect Discord: the claim proves the
@@ -59,6 +60,7 @@ export function DiscordInviteJoin({
       >
         {claim.isPending ? t("move.join.connecting") : t("move.join.connect")}
       </Button>
+      {claim.isPending ? <ClaimWaiting testID="discord-invite-waiting" /> : null}
       {ask.isSuccess ? (
         <View testID="text-discord-invite-asked">
           <Text style={[ty.secondary, { textAlign: "center" }]}>{t("move.join.requested")}</Text>

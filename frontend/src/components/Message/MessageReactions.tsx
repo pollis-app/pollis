@@ -154,8 +154,8 @@ export const MessageReactions: React.FC<MessageReactionsProps> = observer(({ mes
               openPanel(reaction.emoji);
             }}
             title={tooltip(reaction.emoji, reaction.count)}
-            className={`panel-raised flex items-center gap-1 px-1.5 py-0.5 text-secondary font-mono transition-colors duration-75 hover:opacity-90 ${FOCUS_RING} ${
-              reacted ? "text-accent border-line-strong" : "text-muted"
+            className={`flex items-center gap-1 px-1.5 py-0.5 rounded-panel text-secondary font-mono transition-colors duration-75 hover:opacity-90 ${FOCUS_RING} ${
+              reacted ? "bg-active text-accent" : "bg-surface-raised text-muted"
             } ${pops(reaction.emoji) ? "motion-pop" : ""} ${bumpClass(reaction.emoji)}`}
             aria-label={t("reactions.pillLabel", {
               emoji: spokenEmoji(reaction.emoji),

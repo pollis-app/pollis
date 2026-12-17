@@ -13,9 +13,10 @@ import { presenceStore } from "./stores/presenceStore";
 import { voiceSession } from "./voice";
 import { audioLevels } from "./voice/audioLevels";
 import { appHandlesPaste, readClipboardText } from "./bridge";
-import { onInviteLinkReceived, onJoinLinkReceived, takeInviteLink, takeJoinLink } from "./bridge/joinLinks";
+import { onDiscordLinkReceived, onInviteLinkReceived, onJoinLinkReceived, takeDiscordLink, takeInviteLink, takeJoinLink } from "./bridge/joinLinks";
 import { installAppPaste } from "./utils/appPaste";
-import { installInviteLinkIntake, installJoinLinkIntake } from "./utils/joinLinkIntake";
+import { installDiscordLinkIntake, installInviteLinkIntake, installJoinLinkIntake } from "./utils/joinLinkIntake";
+import { discordLinkStore } from "./stores/discordLinkStore";
 import { joinLinkStore } from "./stores/joinLinkStore";
 import { initTheme } from "./utils/colorUtils";
 import { initMotion } from "./utils/motion";
@@ -48,9 +49,12 @@ appHandlesPaste()
 installJoinLinkIntake(takeJoinLink, onJoinLinkReceived);
 // A pollis://invite/<token> link (the Open in Pollis button on pollis.com/invite/…), held for the app shell.
 installInviteLinkIntake(takeInviteLink, onInviteLinkReceived);
+// A Discord result link (the relay page's Open Pollis, #2545), held for the move and claim flows.
+installDiscordLinkIntake(takeDiscordLink, onDiscordLinkReceived);
 
 if (import.meta.env.VITE_PLAYWRIGHT === 'true') {
   (window as any).__pollisJoinLinks = joinLinkStore;
+  (window as any).__pollisDiscordLinks = discordLinkStore;
   (window as any).__pollisStore = appStore;
   (window as any).__pollisVoice = voiceSession;
   (window as any).__pollisAudioLevels = audioLevels;

@@ -213,6 +213,12 @@ export class FakeDiscord {
       const ch = guildId ? channelsOf(guildId).find((x) => x.id === m?.[1]) : undefined;
       return ch ? ok({ ...ch, permission_overwrites: this.overwrites.get(ch.id) ?? ch.permission_overwrites }) : { kind: "error", status: 404, body: null };
     }
+    m = /^\/channels\/([0-9]+)\/messages\/([0-9]+)$/.exec(c.path);
+    if (m && c.method === "GET") {
+      const guildId = this.guildOfChannel(m[1]);
+      const one = guildId ? [...seededMessages(guildId, m[1]), ...(this.posted.get(m[1]) ?? [])].find((x) => x.id === m?.[2]) : undefined;
+      return one ? ok(one) : { kind: "error", status: 404, body: { message: "Unknown Message" } };
+    }
     m = /^\/channels\/([0-9]+)\/messages$/.exec(c.path);
     if (m && c.method === "GET") {
       const guildId = this.guildOfChannel(m[1]);

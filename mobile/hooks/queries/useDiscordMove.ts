@@ -1,20 +1,20 @@
 // Moving a group from another app (#1180): Bring in history's sources, the Discord move's status,
 // review and actions, and the imported authors. Desktop calls the same core commands
-// (docs/discord-move.md); Discord's screen opens in the system sign-in sheet (lib/authSheet.ts)
-// and its answer comes back through `pollis://discord-move` (app/discord-move.tsx).
+// (docs/discord-move.md); Discord's screen opens where the phone opens links, and the move's status
+// says when it is done (`useMoveLinkWatch`); a `pollis://discord-move` link also lands
+// (app/discord-move.tsx).
 
-import { useEffect } from "react";
-import { AppState } from "react-native";
+import { useEffect, useState } from "react";
+import { AppState, Linking } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useObserver } from "mobx-react-lite";
 import { invoke } from "../../lib/native";
 import { appStore } from "../../stores/appStore";
 import { groupQueryKeys } from "./useUserGroups";
-import { finishOnce, openAuthSheet } from "../../lib/authSheet";
+import { finishOnce } from "../../lib/finishOnce";
 import {
   discordMoveQueryKeys,
-  MOVE_RETURN_URL,
-  moveReturnParams,
   refreshMoveQueries,
   returnKey,
   type ImportedAuthor,
@@ -79,7 +79,7 @@ export function useDiscordMovePreview(groupId: string | null, enabled: boolean) 
 }
 
 /** The once-only key of one return from Discord's "Add to server" screen. */
-export function moveReturnKey(groupId: string, params: Record<string, string>): string {
+function moveReturnKey(groupId: string, params: Record<string, string>): string {
   return `discord-move:${groupId}:${returnKey(params)}`;
 }
 
@@ -89,8 +89,6 @@ export function completeMoveReturn(groupId: string, params: Record<string, strin
     await invoke<MoveStatus>("discord_move_complete", { groupId, params }),
   );
 }
-
-export type BeginOutcome = "linked" | "closed";
 
 // The group this device last opened Discord's screen for: the app link names its group, and a
 // link that does not (an older relay, or a test stub) is taken to be about that one.
@@ -102,32 +100,116 @@ export function moveReturnGroup(params: Readonly<Record<string, string>>): strin
 }
 
 /**
- * Begin: the relay's "Add to server" page opens in the sign-in sheet; its answer is finished here
- * (iOS) or by the app link's route (Android), and the status then reads `review`.
+ * Discord's "Add to server" page opens where the phone opens links (#2545): `Linking.openURL`, so
+ * the Discord app takes it if it can (Android), else the default browser; never a sign-in sheet
+ * or an in-app browser. The page's address is kept per group for Copy link.
+ */
+async function openDiscord(groupId: string, url: string): Promise<void> {
+  authorizeUrls.set(groupId, url);
+  lastBegunGroup = groupId;
+  void KeyboardController.dismiss();
+  try {
+    await Linking.openURL(url);
+  } catch {
+    // Nothing could open it: Copy link is beside the button.
+  }
+}
+
+/** The last "Add to server" address this device opened for the group, for Copy link. */
+export function authorizeUrlFor(groupId: string | null): string | null {
+  return groupId ? (authorizeUrls.get(groupId) ?? null) : null;
+}
+
+const authorizeUrls = new Map<string, string>();
+
+/**
+ * Begin: a fresh "Add to server" address from the relay, opened unless `open` is false (Copy link
+ * on a page that has none yet). The move then waits in `linking`; `useMoveLinkWatch` sees it end.
  */
 export function useBeginDiscordMove(groupId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     // Discord's screen opening is the feedback; a tick says the tap took.
     meta: { haptic: { success: "toggle", error: "error" } },
-    mutationFn: async (): Promise<BeginOutcome> => {
+    mutationFn: async ({ open = true }: { open?: boolean } = {}): Promise<string> => {
       if (!groupId) {
         throw new Error("no group");
       }
       const { authorize_url } = await invoke<{ authorize_url: string }>("discord_move_begin", { groupId });
-      lastBegunGroup = groupId;
-      const outcome = await openAuthSheet(authorize_url, MOVE_RETURN_URL);
-      if (outcome.kind === "returned") {
-        const params = moveReturnParams(outcome.url);
-        if (params && moveReturnGroup(params) === groupId) {
-          await completeMoveReturn(groupId, params);
-          return "linked";
-        }
+      if (open) {
+        await openDiscord(groupId, authorize_url);
+      } else {
+        authorizeUrls.set(groupId, authorize_url);
+        lastBegunGroup = groupId;
       }
-      return "closed";
+      return authorize_url;
     },
     onSettled: () => refreshMoveQueries(queryClient, groupId),
   });
+}
+
+/**
+ * New group → "Moving a group from another app? See how" (#2545): the core creates a group under
+ * a provisional name and begins its move; the DS renames it to the Discord server's name once the
+ * server is linked. Discord's page opens as for Begin; resolves with the new group's id.
+ */
+export function useBeginDiscordMoveNewGroup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    // As Begin: Discord's page opening is the feedback; a tick says the tap took.
+    meta: { haptic: { success: "toggle", error: "error" } },
+    mutationFn: async (provisionalName: string): Promise<string> => {
+      const { group_id, authorize_url } = await invoke<{ group_id: string; authorize_url: string }>(
+        "discord_move_begin_new_group",
+        { provisionalName },
+      );
+      await openDiscord(group_id, authorize_url);
+      return group_id;
+    },
+    onSuccess: (groupId) => {
+      void queryClient.invalidateQueries({ queryKey: groupQueryKeys.all });
+      refreshMoveQueries(queryClient, groupId);
+    },
+  });
+}
+
+/**
+ * While a move waits on Discord (#2545): every time its status is read (the DS's
+ * `discord_move_status` nudge, which it sends on success and on failure, and every return to the
+ * foreground, both of which re-read it), ask the core whether the link is done. `linking` keeps
+ * waiting; anything else re-reads the move; a refusal (`link_error`) is the error shown. A
+ * `pollis://discord-move` link, if the relay's page sends one, is finished by its route. No timer.
+ */
+export function useMoveLinkWatch(groupId: string | null, status: { data: MoveStatus | null | undefined; dataUpdatedAt: number }) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const waiting = !!groupId && status.data?.state === "linking";
+  useEffect(() => {
+    if (!waiting || !groupId) {
+      return;
+    }
+    let live = true;
+    invoke<MoveStatus>("discord_move_complete", { groupId, params: {} })
+      .then((next) => {
+        if (!live) {
+          return;
+        }
+        setError(null);
+        if (next && next.state !== "linking") {
+          refreshMoveQueries(queryClient, groupId);
+          void queryClient.invalidateQueries({ queryKey: groupQueryKeys.all });
+        }
+      })
+      .catch((e: unknown) => {
+        if (live) {
+          setError((e as Error | null)?.message || "");
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [waiting, groupId, status.dataUpdatedAt, queryClient]);
+  return { error: waiting ? error : null, clear: () => setError(null) };
 }
 
 /** Start copying with the reviewed matches; new channels are created. */
@@ -159,7 +241,7 @@ export function useRemindDiscordMove(groupId: string | null) {
   return useMoveAction(groupId, "discord_move_remind", "toggle");
 }
 
-/** Remove everything brought in from Discord (Undo). */
+/** Delete copied history: everything brought in from Discord (Undo). */
 export function useUndoDiscordMove(groupId: string | null) {
   const queryClient = useQueryClient();
   const m = useMoveAction(groupId, "discord_move_undo", "destructive");

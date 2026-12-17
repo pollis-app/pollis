@@ -117,7 +117,6 @@ mobile/components/move/*                       discord-move
 mobile/hooks/queries/useDiscordMove.ts         discord-move
 mobile/hooks/queries/useDiscordClaims.ts       discord-move discord-forwarded
 mobile/lib/discordMove.ts                      discord-move
-mobile/lib/authSheet.ts                        discord-move
 mobile/lib/finishOnce.ts                       discord-move
 mobile/lib/swipeReply*                         reply
 mobile/lib/mentions*                           messaging
@@ -197,6 +196,7 @@ mobile/components/ExportArchive.tsx            export
 mobile/app/self/saved.tsx                      empty-states
 mobile/app/approve-device.tsx                  copy-state
 mobile/app/invite/*                            copy-state deep-link
+mobile/lib/inviteToken.ts                      copy-state
 mobile/app/m/*                                 deep-link
 mobile/lib/push/*                              notification-content push-account-switch push-sign-out-release
 mobile/lib/outbox*                             outbox rapid-send

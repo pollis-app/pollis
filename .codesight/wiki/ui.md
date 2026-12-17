@@ -604,21 +604,29 @@ optimistic moves that mirror the DS and the one-slot steps for keyboard and scre
 The design and the command contract are `docs/discord-move.md`. Desktop's six surfaces:
 
 - **New group**: the quiet line "Moving a group from another app? See how" under the form. It
-  creates the group, then opens its Bring in history (`CreateGroup`'s `onSuccess(id, "history")`).
+  asks for no name (#2545): `discord_move_begin_new_group` makes a group named "New group from
+  Discord" (`import:move.newGroupProvisionalName`) and starts its move; the DS renames it after the
+  server once linked (collisions get " 2", " 3"…). Then its Bring in history opens on the waiting step.
 - **Bring in history** (`/groups/$groupId/history`, admins, group menu row "Bring in history"):
-  `BringInHistoryPage` over `discord_move_status`. The sources come from `move_sources`; Slack,
-  Telegram and Matrix open `ImportPage` with `?source=&group=`. Discord's Add-to-server page opens
-  in the **app-owned sign-in window** (`src-tauri/src/auth_window.rs`, `bridge/authWindow.ts`):
-  a webview with no command access, never the system browser. Its navigation to
-  `pollis://discord-move?group=…&result=ok|error=…` is caught, the window closes, and
-  `useDiscordMoveReturns` (mounted once in `AppShell`) hands the query to
-  `discord_move_complete`, wherever the admin is. Then come review (`MoveReview`) and the
-  progress card (`MoveProgress`), with Remind, "Remove everything from Discord" and Finish move.
-  Finish carries the lock-channels switch, on by default. Every confirmation is in the page.
+  `BringInHistoryPage` over `discord_move_status`. The sources come from `move_sources`
+  (`MoveSourceList`, #2545): Discord in its own `SettingsSection` with its description, then
+  Slack, Telegram and Matrix together under "Or from an export on this device"; they open
+  `ImportPage` with `?source=&group=`. Discord's Add-to-server page opens in the **system
+  browser** (`shellOpen`), with Copy link and Check again (`DiscordWaitingActions`). The waiting
+  step asks `discord_move_complete({ params: {} })` on arrival, on window focus
+  (`useWatchMoveLink`), on every `discord_move_status` wake for a group this device is waiting on
+  (`invalidateMoveStatus`), and on the relay page's `pollis://discord-move?…` link
+  (`useDiscordMoveReturns`, mounted once in `AppShell`); no timer. Then come review
+  (`MoveReview`: a table, the Discord channel and its switch on the left, "Goes to" on the right,
+  categories as section rows, the count under "From <server>") and the progress card
+  (`MoveProgress`: Finish move and Remind on Discord in one row, "Delete copied history"
+  apart in its own "Undo the move" section). Finish carries the lock-channels switch, on by
+  default. Every confirmation is in the page.
   Progress follows the realtime `discord_move_status` wake (`useLiveKitRealtime` re-reads the status); there is no timer.
 - **Connected accounts** (`/connected-accounts`, settings): the moved groups, each with Connect
-  Discord. The claim flow (`useClaimDiscordMessages`) runs in the same sign-in window and keeps
-  its loopback return. Closing the window cancels the wait.
+  Discord. The claim flow (`useClaimDiscordMessages`) opens Discord's sign-in in the system
+  browser too, with Copy link, Check again and Cancel; `discord_claim_pickup` collects the result
+  on window focus, Check again and the `pollis://discord-claim?n=…` link (`useDiscordClaimReturns`).
 - **Joining**: a moved group's invite (`preview_group_invite_link`'s `discord`) shows
   `DiscordInviteJoin` in place of Join: Connect Discord (`inviteToken`) joins and claims at once,
   and "Ask an admin" sends the ordinary join request. Inside the group, `MoveJoinPrompt` asks the
@@ -1333,7 +1341,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 > there or in a section above.
 
 <!-- BEGIN GENERATED: component inventory (scripts/ui-inventory.mjs) -->
-**283 `.tsx` files** under `frontend/src`, by directory. Regenerate with
+**285 `.tsx` files** under `frontend/src`, by directory. Regenerate with
 `node scripts/ui-inventory.mjs`; `--check` fails if this is stale.
 
 ### `(root)` (3)
@@ -1492,14 +1500,15 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **UndecryptableMessage** — props: message, skin — `frontend/src/components/Message/UndecryptableMessage.tsx`
 - **UnsentMessageActions** — props: message — `frontend/src/components/Message/UnsentMessageActions.tsx`. "[Not sent]", one line on why (`unsentReason`: the outbox will resend a `failed` row; a `rejected` or never-stored one "couldn't be delivered", #1668), then Retry / Discard beside an own message the durable outbox has not delivered (#1335), rendered by both skins' `MessageItem` and by the thread panel's `ThreadMessageRow`; Retry is absent when the send failed before the core stored it (an upload). Mobile's counterpart is `mobile/components/chat/UnsentActions.tsx`.
 
-### `components/Move` (6)
+### `components/Move` (7)
 
 - **DiscordInviteJoin** — props: token, groupId, groupName, serverName, onJoined — `frontend/src/components/Move/DiscordInviteJoin.tsx`. A moved group's Discord invite (#1180): Connect Discord (`discord_claim_begin` with `inviteToken`) joins and claims at once; "Ask an admin" is the ordinary join request. Replaces the Join button in `JoinByInvite`.
+- **DiscordWaitingActions** — props: url, onCheckAgain, checking, size, testIdPrefix — `frontend/src/components/Move/DiscordWaitingActions.tsx`. While a Discord page is open in the system browser (#2545): Check again and Copy link (`move.link.*`), in the waiting step's `FormActions` row. Used by Bring in history's linking step and every Connect Discord wait.
 - **ImportedAuthorsSection** — props: groupId, isAdmin — `frontend/src/components/Move/ImportedAuthorsSection.tsx`. The member list's "From Discord, not claimed" and "assigned by an admin" sections (#1180), from `imported_authors`. An admin's Assign opens an inline panel in the row (a member `RadioList`), never a dialog; Unassign sends `userId: null`.
 - **MoveJoinPrompt** — props: groupId, channelId — `frontend/src/components/Move/MoveJoinPrompt.tsx`. The strip above a moved group's channel (#1180): "Connect Discord to show your old messages as yours". Gone once the member holds a claim or assignment; "Not now" is remembered per account and group (`utils/movePrompt.ts`).
-- **MoveProgress** — props: groupId, status — `frontend/src/components/Move/MoveProgress.tsx`. Bring in history's progress card (#1180), live from the realtime `discord_move_status` wake: channels, messages, files, people, ETA, invite pinned; Remind; Finish move (lock switch, on by default) and "Remove everything from Discord", both confirmed in the page.
-- **MoveReview** — props: preview, pollisChannels, isPending, error, onSubmit, cancel — `frontend/src/components/Move/MoveReview.tsx`. The review step (#1180): every Discord channel under its category, a `Switch` to bring it in (private ones start off) and a `Select` for where it goes (new channel or an existing one); the retention warning; Start copying sends `utils/discordMove.ts`'s mapping.
-- **MoveSourceList** — props: sources, status, onOpen — `frontend/src/components/Move/MoveSourceList.tsx`. Bring in history's sources (#1180) as `NavRow`s, from `move_sources`: Discord runs in the page, Slack/Telegram/Matrix open `ImportPage` with `?source=&group=`.
+- **MoveProgress** — props: groupId, status — `frontend/src/components/Move/MoveProgress.tsx`. Bring in history's progress card (#1180), live from the realtime `discord_move_status` wake: channels, messages, files, people, ETA, invite pinned; Remind; Finish move (lock switch, on by default) and "Delete copied history" (the undo; nothing on Discord changes), both confirmed in the page.
+- **MoveReview** — props: preview, pollisChannels, isPending, error, onSubmit, cancel — `frontend/src/components/Move/MoveReview.tsx`. The review step (#1180, #2545): a table, the Discord channel with its `Switch` on the left (private ones start off) and a `Select` for where it goes on the right (label kept for screen readers, `hideLabel`), categories as section rows; the count under "From <server>"; the retention warning; Start copying sends `utils/discordMove.ts`'s mapping.
+- **MoveSourceList** — props: sources, status, onOpen — `frontend/src/components/Move/MoveSourceList.tsx`. Bring in history's sources (#1180, #2545) as `NavRow`s, from `move_sources`: Discord in its own `SettingsSection` (runs in the page), then Slack/Telegram/Matrix under "Or from an export on this device" (open `ImportPage` with `?source=&group=`).
 
 ### `components/Preferences` (5)
 
@@ -1530,7 +1539,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SecurityEventRow** — `frontend/src/components/Security/SecurityEventRow.tsx`. One read-only audit row (heading, detail, time read as UTC); copy per kind from `describeSecurityEvent` in `securityEvents.ts`, which also holds the quick-filter table. Mobile twin: `mobile/components/self/SecurityEventRow.tsx`, whose relative time never shrinks or wraps (#1548: "just now" lost "now").
 - **SecurityStatusLine** — props: testId, status, icon, label, color, reason, singleLine, children — `frontend/src/components/Security/SecurityStatusLine.tsx`. Icon + label + reason layout shared by `AccountKeyAuditLine` and `BuildVerifyLine` (#1731).
 
-### `components/ui` (59)
+### `components/ui` (60)
 
 - **AudioPlayer** — props: src, title, className, autoPlay, loop, preload — `frontend/src/components/ui/AudioPlayer.tsx`
 - **Avatar** — props: avatarKey, size, alt, testId, variant, presence, letter — `frontend/src/components/ui/Avatar.tsx`
@@ -1547,6 +1556,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **ComposerLinkPreview** — props: state, onRemove — `frontend/src/components/ui/ComposerLinkPreview.tsx`. The draft's preview above `ChatInput` and inside `EditMessageBar` (#1987): loading on the same frame as a paste, then the card with ×. Mobile: `mobile/components/chat/ComposerLinkPreview.tsx`.
 - **ConfirmBar** — props: testId, heading, body, cancelLabel, cancelTestId, onCancel, confirmLabel, confirmTestId, onConfirm, isPending, pendingLabel — `frontend/src/components/ui/ConfirmBar.tsx`. The one confirmation inside a conversation (#1968): replaces the chat input with the consequence and a `danger` action that holds focus (Enter confirms; Escape, handled by the caller, or the `X` cancels). Delete message / channel in `MainContent`, delete in the Vault.
 - **ConfirmBlock** — props: question, consequence, children, error, errorTestId, confirmLabel, onConfirm, isPending, pendingLabel, confirmDisabled, confirmTestId, cancel, testId — `frontend/src/components/ui/ConfirmBlock.tsx`. The one confirmation in a page column (#1968): the question naming its object, the consequence, an optional field (a typed name), the error, then the page's only `danger` button and a ghost Cancel, which is the default focus unless a field takes it. Used by `ConfirmPage`, Conversation settings, and the Security page's in-place revokes.
+- **CopyButton** — props: value, labels, ariaLabels, variant, size, className — `frontend/src/components/ui/CopyButton.tsx`. Copy a value through the clipboard bridge with the idle/copied/failed `data-copy-state` (#898); `CodeSnippet` and `DiscordWaitingActions` use it.
 - **DotMatrix** — props: algorithm, dotSize, spacing, speed, className, style — `frontend/src/components/ui/DotMatrix.tsx`
 - **EditMessageBar** — props: heading, cancelLabel, hint, value, onChange, onSave, onCancel, isSaving, testId, inputTestId, cancelTestId, preview — `frontend/src/components/ui/EditMessageBar.tsx`. The bar that replaces the composer while a message is being edited: heading row with a cancel `X`, a textarea that inverts to accent-on-focus like the composer (`is-focused`), and the Enter/Shift+Enter/Esc hint. The channel/DM log (`MainContent`) and the Vault both render it — they used to carry two divergent inline copies (the Vault's had a Save button and no focus inversion). Enter saves; Escape is the caller's, handled at page level in capture phase. Mounting focuses with the caret at the end, so callers `key` it by the edited message id.
 - **EmojiSuggestList** — props: entries, activeIndex, query, onSelect, onHover — `frontend/src/components/ui/EmojiSuggestList.tsx`
@@ -1560,7 +1570,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **InlineInput** — props: value, onChange, onSubmit, onCancel, ariaLabel, placeholder, disabled, maxLength — `frontend/src/components/ui/InlineInput.tsx`. A one-line field edited in place in a list row (a category name, #2031): no label, no border, the raised fill; focused and selected on mount, Enter submits, Escape cancels. A form's field is `TextInput`.
 - **InputOtp** — props: length, value, onChange, disabled, autoFocus, mask — `frontend/src/components/ui/InputOtp.tsx`
 - **Kbd** — props: children — `frontend/src/components/ui/Kbd.tsx`
-- **LinkButton** — props: children, onClick, tone, size, color — `frontend/src/components/ui/LinkButton.tsx`
+- **LinkButton** — props: children, onClick, tone, size, color, disabled — `frontend/src/components/ui/LinkButton.tsx`
 - **LinkifiedText** — props: text — `frontend/src/components/ui/LinkifiedText.tsx`. URL detection and `ensureProtocol` live in `frontend/src/utils/links.ts`, shared with `MediaLinkUnfurl`; the `/g` regex is reset inside the single shared scanner, which is what makes it safe to share (#874). `href`, `title` and the click all go through `parseLink`; the rules are under "Message links" above (#1682). Mobile's counterpart is `mobile/components/chat/MessageLink.tsx`.
 - **LoadingSpinner** — props: size, className, tone — `frontend/src/components/ui/LoaderSpinner.tsx`
 - **MentionSuggestList** — props: candidates, activeIndex, query, onSelect, onHover — `frontend/src/components/ui/MentionSuggestList.tsx`
@@ -1583,7 +1593,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **SasCodeInput** — props: label, description, value, onChange, disabled, autoFocus — `frontend/src/components/ui/SasCodeInput.tsx`. The typed-code field (#1096 rule: typed, never pre-filled; `normalizeSasInput`), shared by `EnrollmentApprovalPrompt` and bot pairing (#1182).
 - **ScrambleText** — props: text, placeholderLength, typeSpeed, scrambleInterval, className — `frontend/src/components/ui/ScrambleText.tsx`
 - **SectionHeader** — props: children, bordered — `frontend/src/components/ui/SectionHeader.tsx`. A panel section's title (#1964): Terminal's sticky sidebar-style bar in spaced capitals, Modern a sentence-case `text-muted` label. Members, Pinned.
-- **Select** — props: value, onChange, options, label, disabled — `frontend/src/components/ui/Select.tsx`. A pick-one dropdown with its `<label>` (#1964), drawn like `TextInput`: the UI face, `border-line-strong`, `rounded-control`, the shared focus ring (`ui/focusRing.ts`).
+- **Select** — props: value, onChange, options, label, hideLabel, disabled — `frontend/src/components/ui/Select.tsx`. A pick-one dropdown with its `<label>` (#1964), drawn like `TextInput`: the UI face, `border-line-strong`, `rounded-control`, the shared focus ring (`ui/focusRing.ts`).
 - **SettingsSection** — props: title, description, children, testId, titleTestId — `frontend/src/components/ui/SettingsSection.tsx`
 - **SuggestList** — props: items, activeIndex, query, testId, label, matchingKey, itemKey, optionTestId, renderItem, onSelect, onHover — `frontend/src/components/ui/SuggestList.tsx`. Generic composer autocomplete shell behind `EmojiSuggestList` and `MentionSuggestList` (#1731).
 - **Switch** — props: label, checked, onChange, disabled, className, id, description — `frontend/src/components/ui/Switch.tsx`
@@ -1624,7 +1634,7 @@ wire text onto that attribute on every change; `e2e/lib/harness.js` grows
 - **BlockedPage** — `frontend/src/pages/BlockedPage.tsx`
 - **BotPage** — `frontend/src/pages/BotPage.tsx`
 - **BotsPage** — `frontend/src/pages/BotsPage.tsx`
-- **BringInHistoryPage** — `frontend/src/pages/BringInHistoryPage.tsx`. Group settings → Bring in history (`/groups/$groupId/history`, #1180): a state machine over `discord_move_status` (sources → intro → linking in the app-owned window → review → progress → finished). Discord's return is caught app-wide by `useDiscordMoveReturns` in `AppShell`.
+- **BringInHistoryPage** — `frontend/src/pages/BringInHistoryPage.tsx`. Group settings → Bring in history (`/groups/$groupId/history`, #1180): a state machine over `discord_move_status` (sources → intro → linking, with Discord's page in the system browser → review → progress → finished). The relay page's `pollis://discord-move` link is caught app-wide by `useDiscordMoveReturns` in `AppShell`.
 - **CallPage** — `frontend/src/pages/Call.tsx`
 - **ChangePinPage** — `frontend/src/pages/ChangePinPage.tsx`
 - **ChannelPage** — `frontend/src/pages/Channel.tsx`

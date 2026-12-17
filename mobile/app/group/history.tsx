@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, View } from "react-native";
 import { observer } from "mobx-react-lite";
@@ -7,17 +6,17 @@ import { Hint, ErrorText } from "../../components/groups/FormBits";
 import { Icon } from "../../components/icons";
 import { MoveProgressCard } from "../../components/move/MoveProgressCard";
 import { MoveFinishedCard } from "../../components/move/MoveFinishedCard";
-import { FileSourceSheet } from "../../components/move/FileSourceSheet";
 import { semantic, space } from "../../theme/tokens";
 import { useNav, useRouteParams } from "../../components/pane/paneContext";
 import { useGroupAccess } from "../../hooks/useGroupAccess";
 import { useDiscordMoveStatus, useMoveSources } from "../../hooks/queries/useDiscordMove";
-import { SOURCE_NAMES, orderedSources, type MoveSource } from "../../lib/discordMove";
+import { discordSource } from "../../lib/discordMove";
 import { useThemeRerender } from "../../components/theme";
 
 /**
- * Group settings → Bring in history (#1180): the Discord move's card while one runs, and the
- * sources. Discord opens its move page; Slack, Telegram and Matrix say what they need.
+ * Group settings → Bring in history (#1180): the Discord move's card while one runs, and Discord's
+ * own section, which opens its move page. Slack, Telegram and Matrix import an export file with
+ * the on-device importer, which only desktop has, so this app does not offer them (#2545).
  */
 function BringInHistory() {
   useThemeRerender();
@@ -28,15 +27,11 @@ function BringInHistory() {
   const { group, iAmAdmin } = useGroupAccess(gid);
   const sources = useMoveSources(iAmAdmin);
   const status = useDiscordMoveStatus(gid);
-  const [fileSource, setFileSource] = useState<Exclude<MoveSource["id"], "discord"> | null>(null);
   const state = status.data?.state ?? "none";
   const server = status.data?.server_name ?? "Discord";
   const running = state === "copying" || state === "live";
 
-  const sourceSub = (s: MoveSource): string => {
-    if (s.kind === "file") {
-      return t("mobile:move.file.detail");
-    }
+  const discordSub = (): string => {
     if (state === "finished") {
       return t("move.finished.title", { server });
     }
@@ -46,7 +41,7 @@ function BringInHistory() {
     return t("move.source.discordDetail");
   };
 
-  const list = orderedSources(sources.data);
+  const discord = discordSource(sources.data);
   return (
     <Screen testID="screen-group-history" aboveTabBar={router.inPane}>
       <Header onBack={router.onBack} title={t("move.menuRow")} subtitle={group?.name} />
@@ -60,41 +55,27 @@ function BringInHistory() {
           <ActivityIndicator color={semantic.accent} />
         ) : sources.isError ? (
           <ErrorText testID="text-move-sources-failed">{t("move.loadFailed")}</ErrorText>
-        ) : list.length === 0 ? (
+        ) : !discord ? (
           <View testID="text-move-no-sources">
             <Hint>{t("mobile:move.noSources")}</Hint>
           </View>
         ) : (
-          <Group title={t("move.sourcesTitle")} style={{ paddingTop: space.md }}>
-            {list.map((s) => (
-              <ListRow
-                key={s.id}
-                testID={`row-move-source-${s.id}`}
-                glyph={
-                  s.kind === "live" ? (
-                    <Icon.server size={20} color={semantic.dim} />
-                  ) : (
-                    <Icon.file size={20} color={semantic.dim} />
-                  )
+          <Group title={t("move.source.discordTitle")} style={{ paddingTop: space.md }}>
+            <ListRow
+              testID="row-move-source-discord"
+              glyph={<Icon.server size={20} color={semantic.dim} />}
+              name={t("move.source.discordRow")}
+              sub={discordSub()}
+              chevron
+              onPress={() => {
+                if (gid) {
+                  router.push({ pathname: "/group/discord-move", params: { groupId: gid } });
                 }
-                name={SOURCE_NAMES[s.id]}
-                sub={sourceSub(s)}
-                chevron
-                onPress={() => {
-                  if (s.id === "discord") {
-                    if (gid) {
-                      router.push({ pathname: "/group/discord-move", params: { groupId: gid } });
-                    }
-                  } else {
-                    setFileSource(s.id);
-                  }
-                }}
-              />
-            ))}
+              }}
+            />
           </Group>
         )}
       </Body>
-      {fileSource ? <FileSourceSheet source={fileSource} onClose={() => setFileSource(null)} /> : null}
     </Screen>
   );
 }

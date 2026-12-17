@@ -114,13 +114,16 @@ fn ids(relay: &Relay) -> Ids {
     }
 }
 
-/// Begin, Discord's Add to server as the server's owner, and the app's return.
+/// Begin, Discord's Add to server as the server's owner, and the app learning it (#2545): the
+/// browser ends on the relay's page, and the app reads the outcome from the move's status.
 async fn link(admin: &TestClient, relay: &Relay, group: &str, ids: &Ids) {
     let begin = discord_move::discord_move_begin(&admin.state, group.into()).await.expect("begin");
+    let waiting = discord_move::discord_move_complete(&admin.state, group.into(), HashMap::new()).await.expect("waiting");
+    assert_eq!(waiting.state, "linking", "still waiting on Discord is not an error");
     let back = relay.call("/__test/authorize", json!({ "url": begin.authorize_url, "user": ids.owner }));
-    let params = query(back["location"].as_str().unwrap());
-    assert_eq!(params.get("result").map(String::as_str), Some("ok"), "{back}");
-    let status = discord_move::discord_move_complete(&admin.state, group.into(), params).await.expect("complete");
+    assert!(back["location"].is_null(), "no redirect into the app: {back}");
+    assert!(back["page"].as_str().unwrap().contains("pollis://discord-move?group="), "{back}");
+    let status = discord_move::discord_move_complete(&admin.state, group.into(), HashMap::new()).await.expect("complete");
     assert_eq!(status.state, "review");
     assert_eq!(status.server_name.as_deref(), Some("Dragon's Den <&>"));
 }
@@ -330,15 +333,24 @@ async fn an_existing_group_merges_by_slug_claims_join_and_promote_and_a_removal_
         Err(Error::User(UserError::DiscordProofRequired))
     ));
     // Bob signs in as the server's moderator (Manage Server): he joins, as an admin.
-    let start = discord_claim::discord_claim_begin(&bob.state, group.clone(), None, Some(token.clone()), DiscordClaimReturn::App)
+    // Discord's sign-in ends on the relay's page (#2545); Bob's device collects the result.
+    let start = discord_claim::discord_claim_begin(&bob.state, group.clone(), None, Some(token.clone()), DiscordClaimReturn::Page)
         .await
         .unwrap();
     assert!(start.url.contains("&g="), "the claim names the moving server: {}", start.url);
+    assert!(start.url.contains("&ret=page-"), "{}", start.url);
+    assert!(discord_claim::discord_claim_pickup(&bob.state, start.nonce.clone()).await.unwrap().is_none(), "not back yet");
     let back = relay.call("/__test/claim", json!({ "url": start.url, "user": ids.moderator }));
-    let q = query(back["location"].as_str().unwrap());
-    let claim = discord_claim::discord_claim_complete(&bob.state, q.get("attestation").cloned(), q.get("error").cloned())
+    assert!(back["location"].is_null(), "no redirect into the app: {back}");
+    assert!(!back["page"].as_str().unwrap().contains("attestation"), "the page carries no attestation");
+    let claim = discord_claim::discord_claim_pickup(&bob.state, start.nonce.clone())
         .await
-        .expect("bob's claim");
+        .expect("bob's claim")
+        .expect("collected");
+    assert!(
+        discord_claim::discord_claim_pickup(&bob.state, start.nonce.clone()).await.is_err(),
+        "collected once"
+    );
     assert!(claim.joined && claim.admin && claim.accepted);
     let roles = alice.group_member_roles(&group).await;
     assert!(roles.iter().any(|(u, r)| u == bob.user_id() && r == "admin"), "{roles:?}");
@@ -433,6 +445,83 @@ async fn undo_removes_every_imported_message_from_every_device_and_frees_the_ser
     assert!(imported(&bob.fetch_channel_messages(&general).await).is_empty(), "every device follows the reset");
     // The server is free again: the same group can move it again.
     link(&alice, &relay, &group, &ids).await;
+}
+
+async fn group_name(client: &TestClient, group: &str) -> String {
+    pollis_core::commands::groups::list_user_groups_with_channels(client.user_id().into(), &client.state)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|g| g.id == group)
+        .expect("a member")
+        .name
+}
+
+/// #2545: New group from Discord takes the server's name when it is linked, even after a
+/// cancel (Undo) and a second begin; the move's failure reaches the app with no redirect; and
+/// files a move missed are brought in later, as edits that add them.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_new_group_takes_the_servers_name_and_files_it_missed_are_brought_in_later() {
+    wipe().await;
+    set_shared_attachments(true);
+    let relay = Relay::start().await;
+    let ids = ids(&relay);
+    let mut alice = TestClient::new().await;
+    alice.sign_up("named-alice@test.local").await;
+    // A group with the server's name already exists: the new one gains the suffix.
+    alice.create_group("Dragon's Den").await;
+
+    let started = discord_move::discord_move_begin_new_group(&alice.state, "New group from Discord".into()).await.expect("begin");
+    let group = started.group_id.clone();
+    assert_eq!(group_name(&alice, &group).await, "New group from Discord");
+    assert!(alice.list_group_channels(&group).await.is_empty(), "the move brings the channels");
+    // Cancelled before linking, then begun again as a plain begin: the rename is still owed.
+    discord_move::discord_move_undo(&alice.state, group.clone()).await.expect("undo");
+    // The admin is not the server's owner: the failure reaches the app from the status.
+    let begin = discord_move::discord_move_begin(&alice.state, group.clone()).await.expect("begin again");
+    let back = relay.call("/__test/authorize", json!({ "url": begin.authorize_url, "user": ids.member }));
+    assert_eq!(back["status"], 403, "{back}");
+    assert!(matches!(
+        discord_move::discord_move_complete(&alice.state, group.clone(), HashMap::new()).await,
+        Err(Error::User(UserError::DiscordMoveNotAllowed))
+    ));
+    assert_eq!(group_name(&alice, &group).await, "New group from Discord", "nothing bound, nothing renamed");
+    link(&alice, &relay, &group, &ids).await;
+    // `<` and `>` are not allowed in a group name; "dragon-s-den" is taken.
+    assert_eq!(group_name(&alice, &group).await, "Dragon's Den & 2");
+
+    // The CDN refuses every file (as the relay's own bug made it look): they are named missing.
+    relay.call("/__test/cdn_status", json!({ "path": "/attachments/a.png", "status": 404 }));
+    let mapping = vec![MappingEntry { discord_id: ids.general.clone(), action: MappingAction::Create, pollis_channel_id: None }];
+    discord_move::discord_move_configure(&alice.state, group.clone(), mapping).await.unwrap();
+    drain(&relay, &group);
+    let general = alice.list_group_channels(&group).await.into_iter().find(|c| c["name"] == "general").unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let zero = |rows: &[Value]| {
+        rows.iter()
+            .find(|m| m["sender_id"] == IMPORT_SENDER && m["content"].as_str().is_some_and(|c| c.contains("general 240")))
+            .cloned()
+            .expect("general 240")
+    };
+    let before = zero(&alice.fetch_channel_messages(&general).await);
+    assert!(before["content"].as_str().unwrap().contains("a.png"), "{before}");
+    assert!(!before["content"].as_str().unwrap().contains("\"_att\""), "{before}");
+
+    // The CDN answers again; the admin's device asks for the missing files.
+    relay.call("/__test/cdn_status", json!({ "path": "/attachments/a.png", "status": null }));
+    assert!(discord_move::discord_move_refetch_files(&alice.state, group.clone()).await.expect("refetch"));
+    let drained = relay.call("/__test/drain", json!({ "group": group }));
+    let after = zero(&alice.fetch_channel_messages(&general).await);
+    let att: Value = serde_json::from_str(after["content"].as_str().unwrap())
+        .unwrap_or_else(|_| panic!("now a message with a file: {after} / relay: {drained}"));
+    assert_eq!(att["_att"][0]["name"], "a.png");
+    assert_eq!(att["_txt"], "general 240", "the words stay; no line names the file as missing now");
+    assert_eq!(after["edited_at"], before["edited_at"], "not shown as edited");
+    // Nothing more is missing: asking again starts nothing.
+    assert!(!discord_move::discord_move_refetch_files(&alice.state, group.clone()).await.unwrap());
 }
 
 /// A removal's rotation is owed even by a device that has not read the ring yet: it is kept,

@@ -4,7 +4,7 @@
  * Delivery Service and bucket (`DS_FETCH`, `FILE_FETCH`). No network anywhere.
  */
 
-import worker, { DiscordApi, Gateway, Guild, Move } from "../worker/index.ts";
+import worker, { ClaimPickup, DiscordApi, Gateway, Guild, Move } from "../worker/index.ts";
 import { rotationMessage } from "../worker/move.ts";
 import { ticketMac } from "../worker/ticket.ts";
 import { aad, base64 as b64std } from "../worker/seal.ts";
@@ -35,8 +35,10 @@ export class FakeStorage implements DoStorage {
     }
     return true;
   }
-  async list<T>(options: { prefix?: string; limit?: number } = {}): Promise<Map<string, T>> {
-    const keys = [...this.data.keys()].filter((k) => k.startsWith(options.prefix ?? "")).sort();
+  async list<T>(options: { prefix?: string; startAfter?: string; limit?: number } = {}): Promise<Map<string, T>> {
+    const keys = [...this.data.keys()]
+      .filter((k) => k.startsWith(options.prefix ?? "") && (options.startAfter === undefined || k > options.startAfter))
+      .sort();
     const out = new Map<string, T>();
     for (const k of keys.slice(0, options.limit ?? keys.length)) {
       out.set(k, structuredClone(this.data.get(k)) as T);
@@ -188,6 +190,8 @@ export class MockDiscord {
   locks: { channel: string; target: string; deny: string }[] = [];
   /** Attachment bytes served by the CDN, by URL. */
   cdn = new Map<string, Uint8Array>();
+  /** A status the CDN answers instead, by URL (#2545). */
+  cdnStatus = new Map<string, number>();
 
   constructor(clock: { t: number }) {
     this.clock = clock;
@@ -446,6 +450,11 @@ export class MockDiscord {
       const ch = this.guildOf(m[1])?.channels.find((c) => c.id === m?.[1]);
       return ch ? this.respond(200, structuredClone(ch), route) : this.respond(404, { message: "Unknown Channel" }, route);
     }
+    m = /^\/channels\/([0-9]+)\/messages\/([0-9]+)$/.exec(path);
+    if (m && req.method === "GET") {
+      const one = (this.messages.get(m[1]) ?? []).find((x) => x.id === m?.[2]);
+      return one ? this.respond(200, structuredClone(one), route) : this.respond(404, { message: "Unknown Message", code: 10008 }, route);
+    }
     m = /^\/channels\/([0-9]+)\/messages$/.exec(path);
     if (m && req.method === "GET") {
       const g = this.guildOf(m[1]);
@@ -502,6 +511,12 @@ export class FakeDs {
   objects = new Set<string>();
   uploads = 0;
   finished = new Map<string, boolean>();
+  /** Why Discord's step failed, per group (`/v1/relay/link-error`, #2545). */
+  linkErrors = new Map<string, string>();
+  /** The next this many record posts are refused (503), as a DS restart would. */
+  refuseRecords = 0;
+  /** Groups whose writer was registered with `name_from_server` (#2545). */
+  nameFromServer = new Set<string>();
   bucket = new Map<string, Uint8Array>();
   log: string[] = [];
 
@@ -523,6 +538,10 @@ export class FakeDs {
       }
       this.writers.set(g, String(body.writer_hash));
       this.states.set(g, "linking");
+      this.linkErrors.delete(g);
+      if (body.name_from_server === true) {
+        this.nameFromServer.add(g);
+      }
       return ok({ status: "ok", reset: this.reset });
     }
     const bearer = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
@@ -551,14 +570,24 @@ export class FakeDs {
         if (recs.some((r) => typeof r.sig !== "string" || !r.sig || typeof r.sig_kid !== "string" || !r.sig_kid)) {
           return refuse(400, "bad_request");
         }
+        if (this.refuseRecords > 0) {
+          this.refuseRecords -= 1;
+          return refuse(503, "unavailable");
+        }
         let stored = 0;
+        const superseded: string[] = [];
         for (const r of recs) {
+          // As the DS: an edit older than one stored for its target is set aside (#2545).
+          if (r.kind === "edit" && this.records.some((x) => x.kind === "edit" && x.target_id === r.target_id && x.sent_at_ms > r.sent_at_ms)) {
+            superseded.push(r.id);
+            continue;
+          }
           if (!this.records.some((x) => x.id === r.id)) {
             this.records.push(r);
             stored += 1;
           }
         }
-        return ok({ status: "ok", stored });
+        return ok({ status: "ok", stored, ...(superseded.length > 0 ? { superseded } : {}) });
       }
       case "/v1/relay/progress":
         this.progress.set(g, { ...(this.progress.get(g) ?? {}), ...body });
@@ -581,6 +610,11 @@ export class FakeDs {
         this.objects.add(id);
         return ok();
       }
+      case "/v1/relay/link-error":
+        if (this.states.get(g) === "linking") {
+          this.linkErrors.set(g, String(body.error));
+        }
+        return ok();
       case "/v1/relay/finish":
         this.finished.set(g, body.lock_channels === true);
         this.states.set(g, "finished");
@@ -603,6 +637,7 @@ export interface Relay {
   guilds: FakeNamespace<Guild>;
   api: FakeNamespace<DiscordApi>;
   gateways: FakeNamespace<Gateway>;
+  pickups: FakeNamespace<ClaimPickup>;
   call(method: string, path: string, opts?: { body?: unknown; secret?: string; raw?: string }): Promise<{ status: number; json: any; text: string; headers: Headers }>;
   runAlarms(): Promise<void>;
   advance(ms: number): Promise<void>;
@@ -624,7 +659,16 @@ export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 
   ds.publicKey = TEST_PUBLIC_KEY_HOLDER.value;
   const files = async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
+    // workerd refuses any other redirect mode when the Request is built (#2545); Node does
+    // not, so the harness does it for workerd.
+    if (req.redirect !== "follow" && req.redirect !== "manual") {
+      throw new TypeError(`Invalid redirect value, must be one of "follow" or "manual"`);
+    }
     if (url.hostname === "cdn.discordapp.com") {
+      const status = mock.cdnStatus.get(url.origin + url.pathname);
+      if (status !== undefined) {
+        return new Response(null, { status, headers: status >= 300 && status < 400 ? { location: "https://elsewhere.test/" } : {} });
+      }
       const bytes = mock.cdn.get(url.origin + url.pathname) ?? new TextEncoder().encode(`file at ${url.pathname}`);
       return new Response(bytes, { status: 200 });
     }
@@ -659,7 +703,8 @@ export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 
   const guilds = new FakeNamespace((s) => new Guild(s, env));
   const api = new FakeNamespace((s) => new DiscordApi(s, env));
   const gateways = new FakeNamespace((s) => new Gateway(s, env));
-  Object.assign(env, { MOVE: moves, GUILD: guilds, DISCORD_API_DO: api, GATEWAY: gateways });
+  const pickups = new FakeNamespace((s) => new ClaimPickup(s, env));
+  Object.assign(env, { MOVE: moves, GUILD: guilds, DISCORD_API_DO: api, GATEWAY: gateways, CLAIM_PICKUP: pickups });
 
   const relay: Relay = {
     env,
@@ -670,6 +715,7 @@ export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 
     guilds,
     api,
     gateways,
+    pickups,
     async call(method, path, opts = {}) {
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (opts.secret) {
@@ -689,6 +735,7 @@ export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 
     async runAlarms() {
       await moves.runDueAlarms(clock.t);
       await guilds.runDueAlarms(clock.t);
+      await pickups.runDueAlarms(clock.t);
     },
     async advance(ms: number) {
       clock.t += ms;
@@ -703,6 +750,15 @@ export function makeRelay(overrides: Record<string, unknown> = {}, start = T0 + 
 export async function ticket(relay: Relay, group = GROUP, user = "01JADMIN"): Promise<string> {
   const exp = relay.clock.t + 60_000;
   return `${group}.${user}.${exp}.${await ticketMac(MOVE_KEY, group, user, exp)}`;
+}
+
+/** A claim state as `/claim/start` signs it (#2545). */
+export async function claimState(relay: Relay, n: string, ret: string, g?: string): Promise<string> {
+  const r = await relay.call("GET", `/claim/start?${new URLSearchParams({ n, ret, ...(g ? { g } : {}) })}`);
+  if (r.status !== 302) {
+    throw new Error(`claim/start: ${r.status} ${r.text}`);
+  }
+  return new URL(r.headers.get("location") as string).searchParams.get("state") as string;
 }
 
 export async function callback(relay: Relay, state: string, params: Record<string, string>) {

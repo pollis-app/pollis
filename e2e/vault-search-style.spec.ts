@@ -245,9 +245,10 @@ for (const skin of SKINS) {
       await expect(input).toBeVisible();
       // `.pollis-input` was this view's own one-off treatment.
       await expect(input).not.toHaveClass(/pollis-input/);
-      // TextInput's signature: a 2px border it owns.
+      // TextInput's signature (#2545): the raised fill, and no border.
+      await expect(input).toHaveClass(/bg-surface-raised/);
       const border = await input.evaluate((el) => getComputedStyle(el).borderTopWidth);
-      expect(parseFloat(border)).toBe(2);
+      expect(parseFloat(border)).toBe(0);
 
       await page.screenshot({ path: `artifacts/search-input-${skin}.png` });
     });

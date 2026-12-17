@@ -7,18 +7,26 @@
 // Logpush are off in both configs (worker-tests/no-client-ip.test.ts).
 
 import { CLAIM_STATE_PREFIX, claimCallback, claimStart, testClaim } from "./claim.ts";
+import { ClaimPickup, PICKUP_HASH_RE } from "./claim-pickup.ts";
 import { addPage, testSigninOn } from "./testsignin.ts";
 import { DiscordApi } from "./discord-api.ts";
 import { type Env, SINGLETON } from "./env.ts";
 import { Gateway } from "./gateway.ts";
 import { Guild } from "./guild.ts";
-import { callDo, HttpError, readJsonObject, toResponse } from "./http.ts";
+import { callDo, HttpError, json, readJsonObject, toResponse } from "./http.ts";
+import { checkState } from "./ticket.ts";
 import { backToApp, Move, MOVE_STATE_PREFIX } from "./move.ts";
 import { page } from "./page.ts";
 
-export { DiscordApi, Gateway, Guild, Move };
+export { ClaimPickup, DiscordApi, Gateway, Guild, Move };
 
 const GROUP_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** `<group>.<nonce>` of a move state the relay signed (#2545); "" for any other. */
+async function moveState(env: Env, signed: string): Promise<string> {
+  const state = signed.startsWith(MOVE_STATE_PREFIX) ? await checkState(env, signed) : null;
+  return state ? state.slice(MOVE_STATE_PREFIX.length) : "";
+}
 
 async function oauthCallback(url: URL, env: Env): Promise<Response> {
   const state = url.searchParams.get("state") ?? "";
@@ -27,7 +35,7 @@ async function oauthCallback(url: URL, env: Env): Promise<Response> {
     return claimCallback(url, env, state);
   }
   if (state.startsWith(MOVE_STATE_PREFIX)) {
-    const [groupId, nonce, extra] = state.slice(MOVE_STATE_PREFIX.length).split(".");
+    const [groupId, nonce, extra] = (await moveState(env, state)).split(".");
     if (extra !== undefined || !GROUP_RE.test(groupId ?? "") || !/^[a-z2-7]{26}$/.test(nonce ?? "")) {
       return page(400, "This link has expired", "Start again from Pollis.");
     }
@@ -47,6 +55,7 @@ const MOVE_OPS: Record<string, string> = {
   "/v1/moves/preview": "preview",
   "/v1/moves/configure": "configure",
   "/v1/moves/remind": "remind",
+  "/v1/moves/refetch": "refetch",
   "/v1/moves/undo": "undo",
   "/v1/moves/finish": "finish",
   "/v1/moves/key": "key",
@@ -71,7 +80,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       return testClaim(url, env);
     }
     const state = url.searchParams.get("state") ?? "";
-    const [groupId, nonce, extra] = state.startsWith(MOVE_STATE_PREFIX) ? state.slice(MOVE_STATE_PREFIX.length).split(".") : [];
+    const [groupId, nonce, extra] = (await moveState(env, state)).split(".");
     if (extra !== undefined || !GROUP_RE.test(groupId ?? "") || !/^[a-z2-7]{26}$/.test(nonce ?? "")) {
       throw new HttpError(404, "not_found", "No such endpoint.");
     }
@@ -89,6 +98,20 @@ async function route(request: Request, env: Env): Promise<Response> {
       throw new HttpError(405, "method_not_allowed", "Use GET.");
     }
     return claimStart(url, env);
+  }
+  // #2545: the device that started a claim collects its result with the pickup secret.
+  if (path === "/claim/pickup") {
+    if (request.method !== "POST") {
+      throw new HttpError(405, "method_not_allowed", "Use POST.");
+    }
+    const body = await readJsonObject(request);
+    const n = typeof body.n === "string" ? body.n : "";
+    const p = typeof body.p === "string" ? body.p : "";
+    if (!/^[A-Za-z0-9_-]{43}$/.test(n) || !PICKUP_HASH_RE.test(p)) {
+      throw new HttpError(400, "bad_request", "n and p must be 43 base64url characters.");
+    }
+    const res = await callDo(env.CLAIM_PICKUP, n, "take", { p });
+    return json(await res.json());
   }
   // The apps list Discord in Bring in history only when this answers 200: a relay without
   // its Discord application (the placeholder id) is not ready for anyone.

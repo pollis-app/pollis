@@ -9,22 +9,15 @@ import { detachChannel } from "../src/utils/detachChannel.ts";
 
 // The control radius buttons use, and the shared focus ring (#1964).
 const RING =
-  "font-mono text-body rounded-control focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg transition-all bg-surface text-fg border-2";
+  "font-mono text-body rounded-control focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg transition-all";
 
-test("TextInput / TextArea class: the border tracks error, then focus", () => {
+test("TextInput / TextArea class: filled, never bordered (#2545)", () => {
   assert.equal(
-    fieldControlClass("placeholder-leading-1", undefined, false),
-    `w-full py-2 placeholder-leading-1 ${RING} border-line-strong`,
+    fieldControlClass("placeholder-leading-1"),
+    `w-full py-2 placeholder-leading-1 ${RING} bg-surface-raised text-fg border-0`,
   );
-  assert.equal(
-    fieldControlClass("resize-none", undefined, true),
-    `w-full py-2 resize-none ${RING} border-accent`,
-  );
-  // An error wins over focus.
-  assert.equal(
-    fieldControlClass("resize-none", "bad", true),
-    `w-full py-2 resize-none ${RING} border-danger`,
-  );
+  assert.equal(fieldControlClass("resize-none"), `w-full py-2 resize-none ${RING} bg-surface-raised text-fg border-0`);
+  assert.doesNotMatch(fieldControlClass("x"), /border-(line|accent|danger)/);
 });
 
 test("TextInput / TextArea style: chevron padding only when focused and enabled; disabled dims", () => {

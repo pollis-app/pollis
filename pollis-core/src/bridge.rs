@@ -1160,6 +1160,10 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let group_id: String = arg(&args, "groupId")?;
             ok(crate::commands::discord_move::discord_move_begin(&state()?, group_id).await?)
         }
+        "discord_move_begin_new_group" => {
+            let provisional_name: String = arg(&args, "provisionalName")?;
+            ok(crate::commands::discord_move::discord_move_begin_new_group(&state()?, provisional_name).await?)
+        }
         "discord_move_complete" => {
             let group_id: String = arg(&args, "groupId")?;
             let params: std::collections::HashMap<String, String> = arg(&args, "params")?;
@@ -1202,7 +1206,8 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let user_id: Option<String> = arg_opt(&args, "userId")?;
             ok(crate::commands::discord_move::authors::assign_imported_author(&state()?, group_id, source, external_id, user_id).await?)
         }
-        // #2465: claiming forwarded Discord messages. Mobile returns through `pollis://discord-claim`.
+        // #2465: claiming forwarded Discord messages. Discord's step ends on the relay's page
+        // (#2545), opened with the OS; `discord_claim_pickup` collects it.
         "discord_claim_begin" => {
             let group_id: String = arg(&args, "groupId")?;
             let conversation_id: Option<String> = arg_opt(&args, "conversationId")?;
@@ -1212,14 +1217,13 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
                 group_id,
                 conversation_id,
                 invite_token,
-                crate::commands::discord_claim::DiscordClaimReturn::App,
+                crate::commands::discord_claim::DiscordClaimReturn::Page,
             )
             .await?)
         }
-        "discord_claim_complete" => {
-            let attestation: Option<String> = arg_opt(&args, "attestation")?;
-            let error: Option<String> = arg_opt(&args, "error")?;
-            ok(crate::commands::discord_claim::discord_claim_complete(&state()?, attestation, error).await?)
+        "discord_claim_pickup" => {
+            let nonce: String = arg(&args, "nonce")?;
+            ok(crate::commands::discord_claim::discord_claim_pickup(&state()?, nonce).await?)
         }
         "discord_claim_cancel" => {
             let nonce: String = arg(&args, "nonce")?;
@@ -2109,6 +2113,7 @@ mod tests {
             // #1180
             "move_sources",
             "discord_move_begin",
+            "discord_move_begin_new_group",
             "discord_move_complete",
             "discord_move_preview",
             "discord_move_configure",
@@ -2120,7 +2125,7 @@ mod tests {
             "assign_imported_author",
             // #2465
             "discord_claim_begin",
-            "discord_claim_complete",
+            "discord_claim_pickup",
             "discord_claim_cancel",
             "discord_claims",
             "discord_claim_withdraw",

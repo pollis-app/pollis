@@ -111,6 +111,8 @@ export interface RelayMessage {
  * is valid, never stored here.
  */
 export interface RelayAttachment {
+  /** Discord's attachment id: notes which files a re-fetch should try again (#2545). */
+  id?: string;
   filename: string;
   size: number;
   content_type: string | null;
@@ -192,6 +194,7 @@ export function normalizeMessage(raw: Record<string, unknown>, channelId: string
     timestamp: isoToMs(raw.timestamp) ?? 0,
     edited_timestamp: isoToMs(raw.edited_timestamp),
     attachments: attachments.map((a) => ({
+      ...(isSnowflake(a.id) ? { id: a.id } : {}),
       filename: String(a.filename ?? ""),
       size: typeof a.size === "number" ? a.size : 0,
       content_type: typeof a.content_type === "string" ? a.content_type : null,

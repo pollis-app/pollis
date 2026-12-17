@@ -35,12 +35,14 @@ relay writes only through Pollis's DS).
 
 Creates the group's ingest key ring on this device if it has none, registers it (wrapped) with
 the DS, and asks the relay for Discord's **Add to server** URL, giving the relay the ring's newest
-public key itself (see "Who chooses the key"). Open it in the app's own auth
-surface: an app-owned window on desktop, the system auth session on mobile. Calling it again
-while the move is still `linking` returns a fresh URL; once a server is bound it fails with
-`DiscordMoveInProgress`.
+public key itself (see "Who chooses the key"). Open it with the OS (#2545): the system
+browser on desktop, `Linking.openURL` on mobile (the Discord app when it takes the link,
+else the default browser), never an app-owned window or auth sheet, and offer "Copy link"
+too (the link works in any browser, on any device). Calling it again while the move is still
+`linking` returns a fresh URL; once a server is bound it fails with `DiscordMoveInProgress`.
 
-Discord's screen ends at the relay, which always sends the browser to
+Discord's screen ends at the relay, on its result page (the core sends `return: "page"`), with
+an "Open Pollis" link to
 
 ```
 pollis://discord-move?group=<group id>&result=ok
@@ -50,15 +52,33 @@ pollis://discord-move?group=<group id>&error=<code>
 `<code>` is one of `access_denied` (the admin cancelled), `not_allowed` (the Discord account is
 not the server's owner and has neither Administrator nor Manage Server), `server_taken` (that
 server is moving, or moved, into another Pollis group), `expired`, `busy` or `failed`. The
-desktop window catches the navigation to `pollis://discord-move?…`, closes itself and passes the
-query on; mobile receives it through the auth session.
+relay records a failure on the DS (the status's `link_error`) and wakes the room, so the app
+needs no redirect: the link is a convenience. Builds before #2545 send no `return` and still
+get a redirect to that link.
+
+### `discord_move_begin_new_group({ provisionalName })` (any signed-in user)
+
+```ts
+{ group_id: string, authorize_url: string }
+```
+
+New group's "see how" path (#2545): makes a group named `provisionalName` (the app's
+translated placeholder) with no channels, then begins as above. When a server is bound the DS
+renames the group to the server's name, once, and only while it still has its provisional name
+(an admin's own rename meanwhile stands): characters a group name refuses, and invisible marks,
+are dropped, and
+when another group's name has the same slug (join-by-slug finds the first), ` 2`, ` 3`, … is
+added, as channel slugs do. The rename stays owed through an Undo and a later plain begin,
+until a server is bound. If begin fails, the group is deleted again.
 
 ### `discord_move_complete({ groupId, params })` (admins)
 
-`params` is the query as a `{ [key]: string }` map. Returns `discord_move_status`'s shape (below),
-in state `review` on success. An `error` param becomes the matching error:
-`DiscordMoveCancelled`, `DiscordMoveNotAllowed`, `DiscordMoveServerTaken`,
-`DiscordRelayUnreachable` (`busy`) or `DiscordMoveFailed`.
+`params` is a `pollis://discord-move` query as a `{ [key]: string }` map, or `{}`. Returns
+`discord_move_status`'s shape (below): state `linking` while Discord's step has not ended,
+`review` once linked. An `error` param, or the `link_error` the relay recorded, becomes the
+matching error: `DiscordMoveCancelled`, `DiscordMoveNotAllowed`, `DiscordMoveServerTaken`,
+`DiscordRelayUnreachable` (`busy`) or `DiscordMoveFailed`. The apps call it on the group's
+`discord_move_status` event, when the window or app comes back to the front, and on the link.
 
 ### `discord_move_preview({ groupId })` (admins, state `review`)
 
@@ -100,7 +120,8 @@ Returns the status (state `copying`). A channel left out of `mapping` is skipped
   eta_seconds: number | null,
   people: { moved: number, total: number },
   invite_pinned: boolean,
-  lock_channels: boolean | null }
+  lock_channels: boolean | null,
+  link_error: "access_denied" | "not_allowed" | "server_taken" | "expired" | "busy" | "failed" | null }
 ```
 
 - `copying`: backfill is running. `live`: backfill is done and new Discord messages, edits and
@@ -119,9 +140,46 @@ the app re-reads `discord_move_status` (mobile also on every return to the foreg
 
 ### `discord_move_remind({ groupId })` (admins, states `copying` / `live`)
 
-The bot posts a reminder with the invite in each mapped Discord channel ("31 of 48 have moved so
-far"; the admin's device sends the counts, since claims are only readable inside the group). At
-most once an hour; earlier calls fail with `DiscordMoveRemindTooSoon`.
+The bot posts a reminder with the invite once, in one channel ("31 of 48 have moved so far."
+above the invite text; the admin's device sends the counts, since claims are only readable
+inside the group). At most once an hour; earlier calls fail with `DiscordMoveRemindTooSoon`.
+
+Every bot post goes to one channel (#2545): the server's public text channel whose slug is
+`general`, else its first public text channel in Discord's order (category position, then
+channel position). "Public": the `@everyone` role holds View Channel (or Administrator) and the
+channel's own `@everyone` overwrite does not deny it (a channel synced with its category holds
+a copy of the category's overwrites). When no channel is verifiably public, or Discord does not
+answer, the bot posts nothing (the status's `invite_pinned` stays false). The invite (posted and pinned at configure) reads:
+
+```
+This community is moving to **<group>** on Pollis, with its history.
+
+Join here: <invite link>
+
+1. Sign in
+2. Choose **Connect Discord** to bring your messages with you.
+```
+
+### `discord_move_refetch_files({ groupId })` (admins, states `copying` / `live`)
+
+Returns `true` while a re-fetch runs (#2545). The relay notes each file worth trying again (a
+failed download or upload; not one too large or without a link) by its Discord ids
+(`missed:<channel>:<message>`), and a re-fetch reads each such message alone and retries only
+those files. For a move from before #2545, whose older messages had every file missed, it also
+reads the copied channels once and retries every file of the messages from before it began
+noting. Each message with files brought gets an edit whose `files` are those files; the apps add
+them, keeping the words and the edit mark (an older app takes it as a plain edit that keeps
+every file's line). At most one re-fetch a day per move, and each noted message is read once
+in it (the notes are walked in order; one written during the pass waits for the next day's).
+Notes and counts are written only once the edit is stored, so a refused post loses nothing,
+and an edit the DS sets aside for a newer one (it answers `superseded`) leaves its note. A
+message Discord will not serve, or a batch the DS refuses, keeps its notes for the next day
+and the walk goes on past it; a note whose message has no file left is dropped. A rate limit
+is waited out (at most an hour, never past the move's own end). The legacy walk keeps its
+channel cursors across days: a page Discord does not answer is read again later, and six
+steps in a row that get nowhere give the day up, the next day's run going on from there. An admin's device asks once per run of the app
+when it reads a copying or live move. On the DS an edit older than the one stored for its
+target is dropped, and the files a replaced edit brought pass to the message.
 
 ### `discord_move_undo({ groupId })` (admins, any state before `finished`)
 
@@ -131,8 +189,9 @@ group's channels stay (renderers confirm first). Returns the status (state `none
 
 ### `discord_move_finish({ groupId, lockChannels })` (admins, states `copying` / `live`)
 
-Stops forwarding. With `lockChannels`, the bot denies Send Messages to `@everyone` on each mapped
-Discord channel and posts a last message pointing to Pollis. Then the bot leaves. Returns the
+Stops forwarding. With `lockChannels`, the bot posts a last message pointing to Pollis once,
+in the one channel above ("This community has moved to **<group>** on Pollis: <invite link>"),
+and denies Send Messages to `@everyone` on each mapped Discord channel. Then the bot leaves. Returns the
 status (state `finished`).
 
 ### Claiming (extends `discord_claim_*`)
@@ -140,8 +199,18 @@ status (state `finished`).
 - `discord_claim_begin({ groupId, conversationId?, inviteToken? })` → `{ nonce, url }` as before.
   `conversationId` may be omitted (the core picks the group's first channel). For someone who is
   not a member yet, pass the invite token they opened: finishing the claim then joins them.
-- `discord_claim_wait({ nonce })` (desktop) and `discord_claim_complete({ attestation, error })`
-  (mobile) return the claim, now with `groupId` and `joined: boolean` and `admin: boolean`:
+  Open `url` with the OS as for the move (or copy it to any browser, on any device): Discord's
+  sign-in ends on the relay's result page (#2545).
+- `discord_claim_pickup({ nonce })` returns the claim, or `null` while Discord's step has not
+  ended. The relay signs the OAuth state it hands Discord (with a 15-minute expiry), so a
+  callback it did not start is refused, and the first result for a link stands (a sign-in may
+  replace a held error, never the reverse). What a signed link cannot rule out: someone holding
+  a copied link can finish Discord's sign-in first, as themselves; the claim the device then
+  posts names that Discord account, and the person sees it in Connected accounts. The relay holds the attestation for at most 15 minutes and hands it, once, only to the
+  device presenting the pickup secret `p = SHA-256("pollis-claim-pickup-v1\0" ‖ r)` (the start
+  link carries `SHA-256(p)`; `r` never leaves the device). Call it on focus / foreground and on
+  the page's `pollis://discord-claim?n=<nonce>` link. The claim now has `groupId`,
+  `joined: boolean` and `admin: boolean`:
   ```ts
   { claimId, discordUserId, userId, claimedAt, accepted, groupId, joined, admin }
   ```
@@ -377,18 +446,24 @@ on the DS (admins only).
 | `/v1/moves/begin` | `key: { key_id, public_key, signing_public }` | `{ authorize_url }` (registers a fresh writer with the DS) |
 | `/v1/moves/preview` | — | `{ guild, channels }`: Discord's `GET /guilds/{id}` and `/channels`, trimmed |
 | `/v1/moves/configure` | `channels: [{ discord_id, pollis_channel_id }]`, `invite_url`, `group_name` | `{ ok, channels }`; pins the invite, starts the copy |
-| `/v1/moves/remind` | `moved?`, `total?` | `{ posted }`, or 429 `remind_too_soon` |
+| `/v1/moves/begin` (#2545) | `return: "page"`, `name_from_server` | as above; the callback answers with the result page; the writer carries `name_from_server` to the DS |
+| `/v1/moves/remind` | `moved?`, `total?` | `{ posted }` (0 or 1: one channel), or 429 `remind_too_soon` |
+| `/v1/moves/refetch` | — | `{ started, running, file_outcomes }` (counts: `brought`, `too_large`, `no_link`, `download_3xx`/`4xx`/`5xx`/`network`, `upload_failed`) |
 | `/v1/moves/undo` | — | `{ ok }`: the bot leaves, the relay forgets the move |
 | `/v1/moves/finish` | `lock_channels` | `{ ok }`: locks, records it on the DS, the bot leaves |
 | `/v1/moves/key` | admin key ticket, `key_id`, `public_key`, `signing_public`, `sigs: [{ key_id, sig }]` (at most 16) | `{ ok, key_id, pinned }`; 403 `bad_signature`; 409 `key_behind`, `key_mismatch`, `key_unregistered`; every answer has the `key_id` the relay holds and the 4 most recently `pinned` entry ids, which may sign |
 
-`GET /oauth/callback` with `state=move.<group>.<nonce>` ends Discord's Add to server and redirects to
-`pollis://discord-move?…`. Claims (`/claim/start?n=…&ret=…&g=<server id>`) are as in
-`pollis-discord-relay/README.md`.
+`GET /oauth/callback` with `state=move.<group>.<nonce>` ends Discord's Add to server on the result
+page (or, for an older app, redirects to `pollis://discord-move?…`). Claims
+(`/claim/start?n=…&ret=page-<h>&g=<server id>`, then `POST /claim/pickup { n, p }` →
+`{ attestation } | { error } | { state: "waiting" }`) are as in `pollis-discord-relay/README.md`.
+What became of the files is counted, never with a name or id: per move (`/v1/moves/refetch`
+answers them as `file_outcomes`, which an admin's device writes to its diagnostics) and over all
+moves (the `DiscordApi` object's `file_outcomes`).
 
 The DS endpoints the relay writes through (`Audience::Relay` in `pollis-api/src/lib.rs`, writer
 secret as `Authorization: Bearer pmw_…`): `/v1/relay/writer` (ticket, no bearer), `/v1/relay/bind`,
-`/v1/relay/key`, `/v1/relay/records`, `/v1/relay/progress`, `/v1/relay/attachments/claim`,
+`/v1/relay/key`, `/v1/relay/link-error`, `/v1/relay/records`, `/v1/relay/progress`, `/v1/relay/attachments/claim`,
 `/v1/relay/attachments/register`, `/v1/relay/finish`. The clients' ones: `/v1/ingest/keystate`,
 `/v1/read/ingest-keystate`, `/v1/ingest/ticket`, `/v1/read/discord-move`, `/v1/ingest/undo`,
 `/v1/ingest/invite`, `/v1/read/ingest`, `/v1/ingest/claim-role`.
@@ -435,8 +510,8 @@ for it.
 
 ## Deploying
 
-Order: the DS first (migrations `000068_discord_move` and `000069_ingest_record_sig`, the move
-key), then the relay (its begin
+Order: the DS first (migrations `000068_discord_move`, `000069_ingest_record_sig` and
+`000071_discord_move_link`, `000072_discord_move_name_owed_provisional`, the move key), then the relay (its begin
 registers a writer with the DS), then the apps. A DS from this change with an older relay is
 harmless; an older DS with this relay fails every move. Secrets: `docs/deployments.md` → "Secrets:
 where each one lives" → "The Discord move keys".

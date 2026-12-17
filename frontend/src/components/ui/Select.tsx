@@ -13,20 +13,22 @@ interface SelectProps<T extends string> {
   options: SelectOption<T>[];
   /** Shown above the control and tied to it, so it is the control's accessible name. */
   label: string;
+  /** Keep the label for screen readers only, where a column heading already says it (a table cell). */
+  hideLabel?: boolean;
   disabled?: boolean;
   "data-testid"?: string;
 }
 
 /**
- * A pick-one dropdown (#1964). Drawn like `TextInput`: the UI face (mono only in Terminal),
- * `border-line-strong` edge turning `accent` on focus, the per-skin `rounded-control` corner
- * and the shared focus ring. The caret sits at the end edge, so it flips under `dir=rtl`.
+ * A pick-one dropdown (#1964). Drawn like `TextInput`: the UI face (mono only in Terminal), a
+ * filled surface with no border (#2545), the per-skin `rounded-control` corner and the shared
+ * focus ring on keyboard focus. The caret sits at the end edge, so it flips under `dir=rtl`.
  */
-export function Select<T extends string>({ value, onChange, options, label, disabled, "data-testid": testId }: SelectProps<T>) {
+export function Select<T extends string>({ value, onChange, options, label, hideLabel, disabled, "data-testid": testId }: SelectProps<T>) {
   const id = useId();
   return (
     <div className="flex flex-col gap-1 max-w-[21rem]">
-      <label htmlFor={id} className="text-muted">
+      <label htmlFor={id} className={hideLabel ? "sr-only" : "text-muted"}>
         {label}
       </label>
       <div className="relative">
@@ -36,7 +38,7 @@ export function Select<T extends string>({ value, onChange, options, label, disa
           disabled={disabled}
           data-testid={testId}
           onChange={(e) => onChange(e.target.value as T)}
-          className={`w-full appearance-none cursor-pointer py-1.5 ps-2 pe-7 font-mono text-body rounded-control bg-surface text-fg border-2 border-line-strong focus:border-accent disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
+          className={`w-full appearance-none cursor-pointer py-1.5 ps-2 pe-7 font-mono text-body rounded-control bg-surface-raised text-fg border-0 disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
         >
           {options.map((o) => (
             <option key={o.value} value={o.value}>

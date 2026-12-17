@@ -47,7 +47,7 @@ for (const env of ["dev", "prod"]) {
       assert.equal(config[key], undefined, key);
     }
     const dos = (config.durable_objects as { bindings: { class_name: string }[] }).bindings.map((b) => b.class_name);
-    assert.deepEqual(dos.sort(), ["DiscordApi", "Gateway", "Guild", "Move"]);
+    assert.deepEqual(dos.sort(), ["ClaimPickup", "DiscordApi", "Gateway", "Guild", "Move"]);
     const migrations = config.migrations as { new_sqlite_classes: string[] }[];
     assert.deepEqual([...migrations[0].new_sqlite_classes].sort(), ["DiscordApi", "Gateway", "Guild", "Installation"]);
     const secrets = (config.secrets_store_secrets as { binding: string }[]).map((s) => s.binding).sort();

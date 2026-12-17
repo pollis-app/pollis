@@ -30,7 +30,7 @@ export function ChannelTargetSheet({
   };
   return (
     <SheetOverlay
-      title={t("mobile:move.review.targetTitle", { name: channel.name })}
+      title={t("move.review.targetFor", { name: channel.name })}
       onClose={onClose}
       testID="sheet-move-target"
     >
@@ -65,7 +65,7 @@ export function ChannelTargetSheet({
         <Group surface="high">
           <RadioRow
             testID="radio-move-target-skip"
-            label={t("mobile:move.review.targetSkip")}
+            label={t("move.review.skipped")}
             selected={choice.action === "skip"}
             onPress={() => pick({ action: "skip" })}
           />

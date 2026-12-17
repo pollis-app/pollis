@@ -59,6 +59,8 @@ export interface MoveStatus {
   invite_pinned: boolean;
   /** The Finish move choice, once made. */
   lock_channels: boolean | null;
+  /** Why linking the server failed, while the move is still `linking` (#2545); absent on older cores. */
+  link_error?: "access_denied" | "not_allowed" | "server_taken" | "expired" | "busy" | "failed" | null;
 }
 
 /** One author of imported messages: a Discord account, until someone claims or is assigned it. */
@@ -76,7 +78,7 @@ export interface ImportedAuthor {
  * Where the app link `pollis://discord-move?group=<id>&result=ok` (or `&error=<code>`) lands; the
  * relay sends the browser there after Discord's screen.
  */
-export const MOVE_RETURN_URL = "pollis://discord-move";
+const MOVE_RETURN_URL = "pollis://discord-move";
 
 /** The choices the review starts from: the relay's proposals, keyed by Discord channel. */
 export function initialChoices(preview: MovePreview): Record<string, ChannelChoice> {
@@ -306,18 +308,12 @@ export function showJoinPrompt(input: {
   return !hasClaimed(input.authors, input.selfId, input.claims);
 }
 
-/** The sources in the order the list shows them: live moves first, then file imports. */
-export function orderedSources(sources: readonly MoveSource[] | null | undefined): MoveSource[] {
-  const order: MoveSource["id"][] = ["discord", "slack", "telegram", "matrix"];
-  return [...(sources ?? [])]
-    .filter((s) => order.includes(s.id))
-    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+/**
+ * The one source this app offers: Discord's live move, while the relay answers. Slack, Telegram
+ * and Matrix come from an export file read by the on-device importer, which only desktop has, so
+ * Bring in history leaves them out here (#2545).
+ */
+export function discordSource(sources: readonly MoveSource[] | null | undefined): MoveSource | null {
+  return sources?.find((s) => s.id === "discord" && s.kind === "live") ?? null;
 }
 
-/** Each source's own name (a brand, never translated). */
-export const SOURCE_NAMES: Record<MoveSource["id"], string> = {
-  discord: "Discord",
-  slack: "Slack",
-  telegram: "Telegram",
-  matrix: "Matrix",
-};

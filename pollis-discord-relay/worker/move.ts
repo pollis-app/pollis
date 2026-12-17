@@ -31,12 +31,14 @@ import {
 import { discord, type DiscordResult } from "./discord-api.ts";
 import { dsPost } from "./ds.ts";
 import { type DoState, type Env, now, SINGLETON } from "./env.ts";
-import { download, type FileRef, sealFile, storeFile } from "./files.ts";
+import { download, type FileOutcome, type FileOutcomes, type FileRef, sealFile, storeFile } from "./files.ts";
 import { badRequest, callDo, callDoJson, HttpError, json, opOf, toResponse } from "./http.ts";
 import { deleteId, editId, messageId } from "./ids.ts";
-import { checkTicket, checkKeyTicket } from "./ticket.ts";
+import { checkTicket, checkKeyTicket, signState } from "./ticket.ts";
 import { signRecord } from "./claim.ts";
 import { redirectUri } from "./urls.ts";
+import { resultPage } from "./page.ts";
+import { announceChannel, escapeMarkdown, everyonePermissions } from "./guild-channels.ts";
 import { newTestGuildId, TEST_SERVER_NAME, testSigninOn } from "./testsignin.ts";
 
 export const OAUTH_TTL_MS = 15 * 60 * 1000;
@@ -107,7 +109,60 @@ export interface MoveMeta {
   run_id: string;
   finished_at: number | null;
   copy_started_at: number | null;
+  /**
+   * The app started this run with `return: "page"` (#2545): Discord's step ends on the
+   * relay's result page, not a redirect into the app. Absent for older apps.
+   */
+  return_page?: boolean;
+  /** What became of this move's files (#2545): counts only, never a name or an id. */
+  file_outcomes?: FileOutcomes;
+  /**
+   * Since when this move notes the files it missed (`missed:` keys, #2545): 0 for a move begun
+   * with #2545; for an older one, when the relay first saw it again. Messages before it had
+   * every file missed and are re-fetched whole, once (`legacy_refetched`).
+   */
+  files_tracked_since?: number;
+  legacy_refetched?: boolean;
+  /**
+   * A legacy re-fetch's channel cursors (#2545): kept until every channel is read, across
+   * give-ups and days, so a long walk resumes where it stopped.
+   */
+  refetch?: Record<string, string> | null;
+  /** The day's pass was given up: the cursors stay for the next day's (#2545). */
+  refetch_paused?: boolean;
+  /** The noted misses are being re-fetched (#2545), walked in key order from this key. */
+  refetch_missed?: boolean;
+  refetch_cursor?: string;
+  /** When the last re-fetch began (at most one a day), how many there were, failed steps. */
+  last_refetch_at?: number;
+  refetch_round?: number;
+  refetch_failures?: number;
 }
+
+/** Outcomes worth trying again later; too large and no link stay as they are. */
+export const RETRYABLE = new Set<FileOutcome>(["download_3xx", "download_4xx", "download_5xx", "download_network", "upload_failed"]);
+export const MISSED_PREFIX = "missed:";
+const missedKey = (channelId: string, messageId_: string) => `${MISSED_PREFIX}${channelId}:${messageId_}`;
+/** At most one re-fetch a day per move. */
+export const REFETCH_EVERY_MS = 24 * 60 * 60 * 1000;
+export const REFETCH_MESSAGES_PER_STEP = 25;
+export const REFETCH_RETRY_MS = 30_000;
+/** The longest a re-fetch waits for Discord's rate limit before trying again. */
+export const REFETCH_MAX_WAIT_MS = 60 * 60 * 1000;
+
+/** A re-fetch is running: a legacy walk not given up for the day, or the walk over the notes. */
+function refetchRunning(meta: MoveMeta): boolean {
+  return (!!meta.refetch && !meta.refetch_paused) || meta.refetch_missed === true;
+}
+
+/** Discord's rate-limit wait, bounded: at most an hour; not a finite, positive number: the default. */
+export function rateLimitWait(ms: number): number {
+  if (!Number.isFinite(ms) || ms < 0) {
+    return REFETCH_RETRY_MS;
+  }
+  return Math.min(Math.max(ms, 250), REFETCH_MAX_WAIT_MS);
+}
+export const REFETCH_MAX_FAILURES = 6;
 
 export interface PinnedKey {
   key_id: number;
@@ -160,7 +215,29 @@ interface Pending {
   sent_at_ms: number;
   body: unknown;
   attachments: string[];
+  /** What its files leave to note and count once it is stored (#2545). */
+  settle?: Settle;
 }
+
+/** What one message's files leave to note and count, once its record is stored (#2545). */
+interface Settle {
+  key: string;
+  /** Attachment ids worth trying again. */
+  retry: string[];
+  /** A re-fetch: the attachment ids it tried (null: a first copy). */
+  only: string[] | null;
+  counts: FileOutcomes;
+  /** The record that carries the files brought, if any. */
+  record?: string;
+}
+
+/** A noted miss: attachment ids, and the re-fetch round that noted it (0: the first copy). */
+interface Note {
+  a: string[];
+  r: number;
+}
+
+type StepOutcome = { kind: "progress" | "failed" | "stopped" } | { kind: "rate_limited"; retry_after_ms: number };
 
 const chanKey = (id: string) => `chan:${id}`;
 
@@ -175,6 +252,36 @@ function discordFailure(r: DiscordResult): HttpError {
   return new HttpError(502, "discord_error", "Discord did not answer as expected.");
 }
 
+/** Discord's step's outcome, as the result page words it (#2545). */
+export const LINK_PAGES: Record<string, { status: number; title: string; text: string }> = {
+  ok: { status: 200, title: "Linked to Discord", text: "Go back to Pollis to choose which channels to bring in. You can close this page." },
+  access_denied: { status: 200, title: "Cancelled", text: "Nothing was added to your Discord server. Go back to Pollis to try again." },
+  not_allowed: {
+    status: 403,
+    title: "You can't move this server",
+    text: "Only the server's owner, or someone with Administrator or Manage Server there, can move it to Pollis.",
+  },
+  server_taken: { status: 409, title: "This server is already moving", text: "That Discord server is moving, or has moved, into another Pollis group." },
+  expired: { status: 410, title: "This link has expired", text: "Go back to Pollis and open Discord again." },
+  busy: { status: 503, title: "Discord is busy", text: "Discord asked Pollis to slow down. Go back to Pollis and try again in a minute." },
+  failed: { status: 502, title: "Something went wrong", text: "Go back to Pollis and try again." },
+};
+
+/**
+ * The end of Discord's Add to server: the result page for an app that asked for it (it reads
+ * the outcome from the move's status), else the redirect into the app older builds expect.
+ */
+export function linkResult(page_: boolean, groupId: string, params: Record<string, string>, serverName?: string | null): Response {
+  if (!page_) {
+    return backToApp(groupId, params);
+  }
+  const code = params.error ?? "ok";
+  const p = LINK_PAGES[code] ?? LINK_PAGES.failed;
+  const title = code === "ok" && serverName ? `Linked to ${serverName}` : p.title;
+  const qs = new URLSearchParams({ group: groupId, ...params });
+  return resultPage(p.status, title, p.text, `pollis://discord-move?${qs}`);
+}
+
 /** Where the browser goes back to after Discord's Add to server: the app, on every platform. */
 export function backToApp(groupId: string, params: Record<string, string>): Response {
   const qs = new URLSearchParams({ group: groupId, ...params });
@@ -184,7 +291,39 @@ export function backToApp(groupId: string, params: Record<string, string>): Resp
   });
 }
 
-export function authorizeUrl(env: Env, groupId: string, nonce: string): string {
+/** The group's name in bold (markdown escaped), or Pollis itself when it has none. */
+function groupLabel(groupName: string | null): string {
+  return groupName ? `**${escapeMarkdown(groupName)}** on Pollis` : "Pollis";
+}
+
+/**
+ * The post that starts a move (and the body of each reminder), #2545:
+ *
+ *     This community is moving to **<group>** on Pollis, with its history.
+ *
+ *     Join here: <invite link>
+ *
+ *     1. Sign in
+ *     2. Choose **Connect Discord** to bring your messages with you.
+ */
+export function inviteText(groupName: string | null, inviteUrl: string): string {
+  return [
+    `This community is moving to ${groupLabel(groupName)}, with its history.`,
+    "",
+    `Join here: ${inviteUrl}`,
+    "",
+    "1. Sign in",
+    "2. Choose **Connect Discord** to bring your messages with you.",
+  ].join("\n");
+}
+
+/** The last post, once, when a finished move locks the channels. */
+export function movedText(groupName: string | null, inviteUrl: string): string {
+  return `This community has moved to ${groupLabel(groupName)}: ${inviteUrl}`;
+}
+
+/** `state` is the signed `move.<group>.<nonce>` (#2545, `ticket.ts` `signState`). */
+export function authorizeUrl(env: Env, state: string): string {
   return (
     "https://discord.com/oauth2/authorize" +
     `?client_id=${encodeURIComponent(env.DISCORD_CLIENT_ID)}` +
@@ -192,7 +331,7 @@ export function authorizeUrl(env: Env, groupId: string, nonce: string): string {
     `&permissions=${BOT_PERMISSIONS}` +
     "&response_type=code" +
     `&redirect_uri=${encodeURIComponent(redirectUri(env))}` +
-    `&state=${MOVE_STATE_PREFIX}${groupId}.${nonce}`
+    `&state=${encodeURIComponent(state)}`
   );
 }
 
@@ -234,6 +373,8 @@ export class Move {
           return json(await this.configure(body));
         case "remind":
           return json(await this.remind(body));
+        case "refetch":
+          return json(await this.refetch(body));
         case "undo":
           return json(await this.undo(body));
         case "finish":
@@ -324,7 +465,13 @@ export class Move {
       throw badRequest("key must be the group's newest ingest key: { key_id, public_key, signing_public }.");
     }
     const writer = newWriterSecret();
-    const reg = await dsPost(this.env, "/v1/relay/writer", { group_id: groupId, ticket: body.ticket, writer_hash: await sha256hex(writer) });
+    const reg = await dsPost(this.env, "/v1/relay/writer", {
+      group_id: groupId,
+      ticket: body.ticket,
+      writer_hash: await sha256hex(writer),
+      // A group made for this move takes the server's name when it is bound (#2545).
+      name_from_server: body.name_from_server === true,
+    });
     if (reg.status !== 200) {
       throw new HttpError(reg.status === 409 ? 409 : 502, reg.code ?? "ds_error", "The delivery server refused the move.");
     }
@@ -353,15 +500,22 @@ export class Move {
       finished_at: null,
       copy_started_at: null,
       run_id: randomId(),
+      // Misses noted from the start (#2545): no legacy re-fetch for this move.
+      files_tracked_since: 0,
     };
     meta.writer = writer;
     meta.reset = reset;
     meta.run_id = randomId();
+    meta.return_page = body.return === "page";
     await this.state.storage.put({ [KEY_KEY]: key, [SIGNERS_KEY]: { [String(key.key_id)]: key.signing_public } });
     meta.oauth = { nonce: randomId(), expires_at: t + OAUTH_TTL_MS };
     await this.save(meta);
     await this.state.storage.setAlarm(meta.oauth.expires_at);
-    const real = authorizeUrl(this.env, groupId, meta.oauth.nonce);
+    const signed = await signState(this.env, `${MOVE_STATE_PREFIX}${groupId}.${meta.oauth.nonce}`);
+    if (!signed) {
+      throw new HttpError(503, "not_configured", "The relay has no move key.");
+    }
+    const real = authorizeUrl(this.env, signed);
     if (testSigninOn(this.env)) {
       // The dev relay: a test server, or the real screen.
       const origin = this.env.PUBLIC_ORIGIN.replace(/\/+$/, "");
@@ -380,17 +534,17 @@ export class Move {
       throw new HttpError(404, "not_found", "No such endpoint.");
     }
     if (!meta || meta.state !== "linking" || !meta.oauth || meta.oauth.nonce !== body.nonce || meta.oauth.expires_at <= t) {
-      return backToApp(groupId, { error: "expired" });
+      return this.linkFailed(meta, groupId, body.nonce, "expired");
     }
     const guildId = newTestGuildId();
     const bind = await callDoJson<{ ok: boolean }>(this.env.GUILD, guildId, "bind", { guild_id: guildId, group_id: groupId });
     if (!bind.body.ok) {
-      return backToApp(groupId, { error: "server_taken" });
+      return this.linkFailed(meta, groupId, body.nonce, "server_taken");
     }
     const ds = await dsPost(this.env, "/v1/relay/bind", { group_id: groupId, guild_id: guildId, server_name: TEST_SERVER_NAME }, meta.writer ?? "");
     if (ds.status !== 200) {
       await callDo(this.env.GUILD, guildId, "unbind_and_leave", { guild_id: guildId, group_id: groupId });
-      return backToApp(groupId, { error: ds.code === "server_taken" ? "server_taken" : "failed" });
+      return this.linkFailed(meta, groupId, body.nonce, ds.code === "server_taken" ? "server_taken" : "failed");
     }
     meta.state = "review";
     meta.oauth = null;
@@ -399,14 +553,28 @@ export class Move {
     meta.linked_at = t;
     await this.save(meta);
     await this.state.storage.setAlarm(t + REVIEW_TTL_MS);
-    return backToApp(groupId, { result: "ok" });
+    return linkResult(meta.return_page === true, groupId, { result: "ok" }, TEST_SERVER_NAME);
+  }
+
+  /**
+   * Discord's step failed: the DS records why (#2545), so the app learns it from the move's
+   * status without a redirect, and the browser gets the result page (or the old redirect).
+   * Only the run whose link this was reports: a stale link must not fail a newer attempt.
+   */
+  private async linkFailed(meta: MoveMeta | undefined, groupId: string, nonce: unknown, code: string): Promise<Response> {
+    const ours = !!meta && meta.state === "linking" && !!meta.oauth && meta.oauth.nonce === nonce;
+    if (ours && meta?.writer) {
+      await dsPost(this.env, "/v1/relay/link-error", { group_id: groupId, error: code }, meta.writer);
+    }
+    // No move here any more (it expired): an app that asked for the page is the likelier one.
+    return linkResult(meta ? meta.return_page === true : true, groupId, { error: code });
   }
 
   private async oauth(body: Record<string, unknown>): Promise<Response> {
     const groupId = String(body.group_id ?? "");
     const meta = await this.meta();
     const t = now(this.env);
-    const fail = (code: string) => backToApp(groupId, { error: code });
+    const fail = (code: string) => this.linkFailed(meta, groupId, body.nonce, code);
     if (!meta || meta.state !== "linking" || !meta.oauth || meta.oauth.nonce !== body.nonce || meta.oauth.expires_at <= t) {
       return fail("expired");
     }
@@ -480,7 +648,7 @@ export class Move {
     meta.linked_at = t;
     await this.save(meta);
     await this.state.storage.setAlarm(t + REVIEW_TTL_MS);
-    return backToApp(groupId, { result: "ok" });
+    return linkResult(meta.return_page === true, groupId, { result: "ok" }, name);
   }
 
   // ---- review and configure ----
@@ -551,8 +719,9 @@ export class Move {
     meta.state = "copying";
     meta.copy_started_at = now(this.env);
     await this.save(meta);
-    // The invite, pinned in the first channel.
-    meta.invite_pinned = await this.pinInvite(meta, picked[0].discord_id);
+    // The invite, pinned in the one channel the bot posts in (#2545).
+    const target = await this.postChannel(meta);
+    meta.invite_pinned = target ? await this.pinInvite(meta, target) : false;
     await this.save(meta);
     await this.report(meta, { state: "copying" });
     await this.state.storage.setAlarm(now(this.env));
@@ -560,9 +729,25 @@ export class Move {
     return { ok: true, channels: picked.length };
   }
 
+  /** The post that starts a move, and each reminder's body (#2545). */
   private inviteText(meta: MoveMeta): string {
-    const name = meta.group_name ? `**${meta.group_name}**` : "Pollis";
-    return `This community is moving to ${name} on Pollis, with its history. Join here: ${meta.invite_url}\nSign in, then choose Connect Discord to bring your messages with you.`;
+    return inviteText(meta.group_name, meta.invite_url ?? "");
+  }
+
+  /**
+   * The one channel the bot posts in, read fresh (#2545): null (post nothing) when none is
+   * verifiably public, or when Discord does not answer.
+   */
+  private async postChannel(meta: MoveMeta): Promise<string | null> {
+    if (!meta.guild_id) {
+      return null;
+    }
+    const guild = await discord(this.env, { method: "GET", path: `/guilds/${meta.guild_id}`, auth: "bot" });
+    const chans = await discord(this.env, { method: "GET", path: `/guilds/${meta.guild_id}/channels`, auth: "bot" });
+    if (guild.kind !== "ok" || chans.kind !== "ok" || !Array.isArray(chans.body)) {
+      return null;
+    }
+    return announceChannel(meta.guild_id, chans.body, everyonePermissions(guild.body, meta.guild_id));
   }
 
   private async pinInvite(meta: MoveMeta, channelId: string): Promise<boolean> {
@@ -674,8 +859,12 @@ export class Move {
     return { ok: true, key_id: next.key_id, pinned: pinnedIds(pinned) };
   }
 
-  /** Seal, sign and post records to the pinned key. `false`: not stored (try again later). */
-  private async post(meta: MoveMeta, pending: Pending[]): Promise<boolean> {
+  /**
+   * Seal, sign and post records to the pinned key. `false`: not stored (try again later).
+   * Else the ids of edits the DS set aside because a newer one of their message stood (#2545).
+   */
+  private async post(meta: MoveMeta, pending: Pending[]): Promise<Set<string> | false> {
+    const superseded = new Set<string>();
     const key = await this.pinned();
     if (!key || !meta.writer) {
       return false;
@@ -726,31 +915,59 @@ export class Move {
         // `stale_key`: a member rotated and has not told the relay yet; it will.
         return false;
       }
+      for (const id of Array.isArray(r.body.superseded) ? r.body.superseded : []) {
+        superseded.add(String(id));
+      }
     }
-    return true;
+    return superseded;
   }
 
-  /** Files of one message: stored as shared objects, or named as missing. */
-  private async files(meta: MoveMeta, attachments: RelayAttachment[]) {
+  /**
+   * Files of one message: stored as shared objects, or named as missing. `only`: retry just
+   * these attachment ids (a re-fetch). Nothing is written here: what to note and count comes
+   * back as `settle`, applied by [`settle`] once the record that carries the files is stored,
+   * so a refused post loses no note and counts nothing twice.
+   */
+  private async files(meta: MoveMeta, channelId: string, discordMessageId: string, attachments: RelayAttachment[], only?: Set<string>) {
     const refs: FileRef[] = [];
     const missing: { name: string; size: number }[] = [];
-    for (const a of attachments) {
-      const bytes = a.url ? await download(this.env, a.url, a.size) : null;
-      if (!bytes || !meta.writer) {
+    const retry: string[] = [];
+    const counts: FileOutcomes = {};
+    if (meta.files_tracked_since === undefined) {
+      // A move from before #2545: its misses are noted from now on; older ones are re-fetched
+      // whole (`refetch`).
+      meta.files_tracked_since = now(this.env);
+    }
+    const count = (k: FileOutcome, a: RelayAttachment) => {
+      counts[k] = (counts[k] ?? 0) + 1;
+      if (k !== "brought") {
         missing.push({ name: a.filename, size: a.size });
+      }
+      if (RETRYABLE.has(k) && a.id) {
+        retry.push(a.id);
+      }
+    };
+    for (const a of attachments) {
+      if (only && !(a.id && only.has(a.id))) {
         continue;
       }
+      if (!a.url || !meta.writer) {
+        count("no_link", a);
+        continue;
+      }
+      const got = await download(this.env, a.url, a.size);
+      if (got.kind !== "ok") {
+        count(got.kind, a);
+        continue;
+      }
+      const bytes = got.bytes;
       const sealed = await sealFile(bytes);
       const stored = await storeFile(this.env, meta.group_id, meta.writer, sealed);
-      if (stored.kind === "stale") {
-        missing.push({ name: a.filename, size: a.size });
-        continue;
-      }
       if (stored.kind !== "stored") {
-        missing.push({ name: a.filename, size: a.size });
+        count("upload_failed", a);
         continue;
       }
-      meta.files_done += 1;
+      count("brought", a);
       refs.push({
         id: sealed.id,
         sha256: sealed.sha256,
@@ -760,7 +977,47 @@ export class Move {
         ...(a.width !== undefined && a.height !== undefined ? { width: a.width, height: a.height } : {}),
       });
     }
-    return { refs, missing };
+    const settle: Settle = { key: missedKey(channelId, discordMessageId), retry, only: only ? [...only] : null, counts };
+    return { refs, missing, settle };
+  }
+
+  /**
+   * What `files` found, once its record is stored: the note of files to try again (written,
+   * or removed when a re-fetch brought them all), the counts, and `files_done`. A re-fetch's
+   * edit the DS set aside for a newer one brought nothing that stays, so its note stands as
+   * it was, for the next day's run.
+   */
+  private async settle(meta: MoveMeta, settles: Settle[], superseded: Set<string>): Promise<void> {
+    const total: FileOutcomes = {};
+    for (const s of settles) {
+      const round = s.only ? (meta.refetch_round ?? 0) : 0;
+      if (s.record && superseded.has(s.record)) {
+        await this.state.storage.put(s.key, { a: s.only ?? s.retry, r: round } satisfies Note);
+        continue;
+      }
+      if (s.retry.length > 0) {
+        await this.state.storage.put(s.key, { a: s.retry, r: round } satisfies Note);
+      } else if (s.only) {
+        await this.state.storage.delete(s.key);
+      }
+      for (const [k, v] of Object.entries(s.counts) as [FileOutcome, number][]) {
+        total[k] = (total[k] ?? 0) + v;
+      }
+    }
+    if (Object.keys(total).length === 0) {
+      return;
+    }
+    const mine = meta.file_outcomes ?? {};
+    for (const [k, v] of Object.entries(total) as [FileOutcome, number][]) {
+      mine[k] = (mine[k] ?? 0) + v;
+    }
+    meta.file_outcomes = mine;
+    meta.files_done += total.brought ?? 0;
+    try {
+      await callDoJson(this.env.DISCORD_API_DO, SINGLETON, "file_outcomes_add", total);
+    } catch {
+      // Counts are diagnostics: a lost one changes nothing else.
+    }
   }
 
   /** The record for a Discord message, or null for a kind the move does not copy. */
@@ -769,7 +1026,7 @@ export class Move {
       return null;
     }
     const id = await messageId(meta.group_id, ch.discord_id, m.id);
-    const { refs, missing } = await this.files(meta, m.attachments);
+    const { refs, missing, settle } = await this.files(meta, ch.discord_id, m.id, m.attachments);
     const deleted = m.author.id === DELETED_USER_ID || /^deleted_user_[0-9a-f]+$/.test(m.author.username);
     return {
       id,
@@ -779,6 +1036,7 @@ export class Move {
       quiet,
       sent_at_ms: m.timestamp,
       attachments: refs.map((r) => r.id),
+      settle,
       body: {
         v: 1,
         discord_channel_id: ch.discord_id,
@@ -818,7 +1076,10 @@ export class Move {
       await this.save(meta);
       await this.report(meta, { state: "live" });
       if (await this.current(meta)) {
-        await this.state.storage.setAlarm((meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS);
+        // A re-fetch asked for while copying runs now.
+        await this.state.storage.setAlarm(
+          refetchRunning(meta) ? now(this.env) : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS,
+        );
       }
       return;
     }
@@ -829,7 +1090,7 @@ export class Move {
       auth: "bot",
     });
     if (r.kind === "rate_limited") {
-      await this.state.storage.setAlarm(now(this.env) + Math.max(r.retry_after_ms, 250));
+      await this.state.storage.setAlarm(now(this.env) + rateLimitWait(r.retry_after_ms));
       return;
     }
     if (!(await this.current(meta))) {
@@ -853,7 +1114,7 @@ export class Move {
         pending.push(rec);
       }
     }
-    if (pending.length > 0 && !(await this.post(meta, pending))) {
+    if (pending.length > 0 && (await this.post(meta, pending)) === false) {
       // The DS refused (a rotation not reported yet, a restart): try again shortly, unless
       // the move stopped meanwhile.
       if (await this.current(meta)) {
@@ -866,6 +1127,7 @@ export class Move {
     if (!(await this.current(meta))) {
       return;
     }
+    await this.settle(meta, pending.flatMap((p) => (p.settle ? [p.settle] : [])), new Set());
     meta.messages_done += pending.length;
     if (batch.length > 0) {
       ch.cursor = batch[batch.length - 1].id;
@@ -962,10 +1224,13 @@ export class Move {
     if (!rec) {
       return { forwarded: false };
     }
-    const ok = await this.post(meta, [rec]);
+    const ok = (await this.post(meta, [rec])) !== false;
     // Undone (or stopped) while forwarding: write nothing back.
     if (!(await this.current(meta))) {
       return { forwarded: ok };
+    }
+    if (ok && rec.settle) {
+      await this.settle(meta, [rec.settle], new Set());
     }
     if (rec.kind === "message" && isSnowflake(body.id)) {
       if (ok) {
@@ -992,6 +1257,285 @@ export class Move {
     return { forwarded: ok };
   }
 
+  // ---- re-fetching missing files (#2545) ----
+
+  /** Whether a re-fetch has anything to do: a legacy pass still owed, or a noted miss. */
+  private async refetchOwed(meta: MoveMeta): Promise<{ legacy: boolean; missed: boolean }> {
+    const legacy = (meta.files_tracked_since ?? now(this.env)) > 0 && meta.legacy_refetched !== true;
+    const missed = (await this.state.storage.list({ prefix: MISSED_PREFIX, limit: 1 })).size > 0;
+    return { legacy, missed };
+  }
+
+  /**
+   * Bring in the files a move missed, at most once a day: for a move from before #2545 (every
+   * file of its older messages was missed), every copied channel read again; then each message
+   * with a noted miss, read alone, retrying only the files noted. One pass a day, each message
+   * once in it. Each posts an edit that adds the files brought. Runs once the copy is live.
+   */
+  private async refetch(body: Record<string, unknown>) {
+    const { meta } = await this.admin(body);
+    if (meta.state !== "copying" && meta.state !== "live") {
+      throw new HttpError(409, "not_started", "This move is not copying.");
+    }
+    // Counts only (#2545): the admin's device writes them to its diagnostics.
+    const file_outcomes = meta.file_outcomes ?? {};
+    if (refetchRunning(meta)) {
+      return { started: false, running: true, file_outcomes };
+    }
+    if (meta.files_tracked_since === undefined) {
+      meta.files_tracked_since = now(this.env);
+    }
+    const owed = await this.refetchOwed(meta);
+    const t = now(this.env);
+    if ((!owed.legacy && !owed.missed) || (meta.last_refetch_at !== undefined && t - meta.last_refetch_at < REFETCH_EVERY_MS)) {
+      await this.save(meta);
+      return { started: false, running: false, file_outcomes };
+    }
+    meta.last_refetch_at = t;
+    meta.refetch_round = (meta.refetch_round ?? 0) + 1;
+    meta.refetch_failures = 0;
+    meta.refetch_cursor = "";
+    meta.refetch_paused = false;
+    // A legacy walk resumes from its cursors; only a first one starts every channel at 0.
+    meta.refetch = owed.legacy ? (meta.refetch ?? Object.fromEntries((await this.channels()).map((c) => [c.discord_id, "0"]))) : null;
+    meta.refetch_missed = owed.missed || owed.legacy;
+    await this.save(meta);
+    if (meta.state === "live") {
+      await this.state.storage.setAlarm(t);
+    }
+    return { started: true, running: true, file_outcomes };
+  }
+
+  /** One step of the re-fetch; a step that fails is retried with a backoff, given up after six. */
+  private async refetchStep(): Promise<void> {
+    let outcome: StepOutcome;
+    try {
+      outcome = await this.refetchStepInner();
+    } catch {
+      outcome = { kind: "failed" };
+    }
+    const meta = await this.meta();
+    if (!meta || !(await this.current(meta)) || outcome.kind === "stopped") {
+      return;
+    }
+    const t = now(this.env);
+    const expiry = (meta.copy_started_at ?? t) + RUNNING_TTL_MS;
+    let next: number;
+    if (outcome.kind === "failed") {
+      // Steps in a row that got nowhere; one that moves on starts the count again.
+      meta.refetch_failures = (meta.refetch_failures ?? 0) + 1;
+      if (meta.refetch_failures >= REFETCH_MAX_FAILURES) {
+        // Given up for today. The legacy cursors and the notes stay: the next day's run goes
+        // on from them.
+        meta.refetch_paused = true;
+        meta.refetch_missed = false;
+      }
+      next = t + REFETCH_RETRY_MS * 2 ** (meta.refetch_failures - 1);
+    } else if (outcome.kind === "rate_limited") {
+      meta.refetch_failures = 0;
+      next = t + rateLimitWait(outcome.retry_after_ms);
+    } else {
+      meta.refetch_failures = 0;
+      next = t;
+    }
+    await this.save(meta);
+    // Never past the move's own end: the alarm that stops a move left running too long.
+    await this.state.storage.setAlarm(refetchRunning(meta) ? Math.min(next, expiry) : expiry);
+  }
+
+  private async refetchStepInner(): Promise<StepOutcome> {
+    const meta = await this.meta();
+    if (!meta || meta.state !== "live" || !refetchRunning(meta)) {
+      return { kind: "stopped" };
+    }
+    const pending: Pending[] = [];
+    const settles: Settle[] = [];
+    const take = (got: { rec: Pending | null; settle: Settle } | null) => {
+      if (got) {
+        settles.push(got.settle);
+        if (got.rec) {
+          pending.push(got.rec);
+        }
+      }
+    };
+    let result: StepOutcome = { kind: "progress" };
+    let advance: () => void;
+    let notedWalk = false;
+    if (meta.refetch && Object.keys(meta.refetch).length > 0 && !meta.refetch_paused) {
+      // A move from before #2545: read the channels again, every file of the messages older
+      // than when misses began to be noted.
+      const ids = Object.keys(meta.refetch);
+      const ch = await this.state.storage.get<MoveChannel>(chanKey(ids[0]));
+      const cursor = meta.refetch[ids[0]];
+      let batch: RelayMessage[] = [];
+      if (ch) {
+        const r = await discord(this.env, {
+          method: "GET",
+          path: `/channels/${ch.discord_id}/messages`,
+          query: { after: cursor, limit: String(PAGE) },
+          auth: "bot",
+        });
+        if (r.kind === "rate_limited") {
+          return { kind: "rate_limited", retry_after_ms: r.retry_after_ms };
+        }
+        if (r.kind !== "ok" && r.status !== 403 && r.status !== 404) {
+          // Discord did not answer this page (a 5xx): the same page, later. Nothing moves on.
+          return { kind: "failed" };
+        }
+        batch =
+          r.kind === "ok" && Array.isArray(r.body)
+            ? (r.body as Record<string, unknown>[])
+                .filter((m) => isSnowflake(m.id) && snowflakeGt(m.id as string, cursor))
+                .sort((a, b) => (BigInt(a.id as string) < BigInt(b.id as string) ? -1 : 1))
+                .map((m) => normalizeMessage(m, ch.discord_id))
+            : [];
+        const since = meta.files_tracked_since ?? 0;
+        for (const m of batch) {
+          if (m.timestamp < since) {
+            take(await this.repairRecord(meta, ch, m));
+          }
+        }
+      }
+      const refetch = meta.refetch;
+      advance = () => {
+        const last = batch[batch.length - 1];
+        if (ch && batch.length === PAGE && last && last.timestamp < (meta.files_tracked_since ?? 0)) {
+          refetch[ids[0]] = last.id;
+        } else {
+          delete refetch[ids[0]];
+        }
+        if (Object.keys(refetch).length === 0) {
+          meta.refetch = null;
+          meta.legacy_refetched = true;
+        }
+      };
+    } else {
+      // Each message with a noted miss, read alone, walking the notes in key order from where
+      // the last step stopped, once a pass; a note written in this pass (a file that failed
+      // again, or the legacy pass's) waits for the next day's.
+      const keys = [
+        ...(
+          await this.state.storage.list<Note | string[]>({
+            prefix: MISSED_PREFIX,
+            startAfter: meta.refetch_cursor || undefined,
+            limit: REFETCH_MESSAGES_PER_STEP,
+          })
+        ).entries(),
+      ];
+      let walked = meta.refetch_cursor ?? "";
+      let stopped = false;
+      for (const [key, raw] of keys) {
+        const note: Note = Array.isArray(raw) ? { a: raw, r: 0 } : raw;
+        if (note.r === meta.refetch_round) {
+          walked = key;
+          continue;
+        }
+        const [channelId, discordMessageId] = key.slice(MISSED_PREFIX.length).split(":");
+        const ch = await this.state.storage.get<MoveChannel>(chanKey(channelId));
+        const r = ch
+          ? await discord(this.env, { method: "GET", path: `/channels/${channelId}/messages/${discordMessageId}`, auth: "bot" })
+          : null;
+        if (r?.kind === "rate_limited") {
+          result = { kind: "rate_limited", retry_after_ms: r.retry_after_ms };
+          stopped = true;
+          break;
+        }
+        if (!ch || !r || (r.kind === "error" && (r.status === 404 || r.status === 403))) {
+          // The message or its channel is gone (or unreadable): nothing left to bring.
+          await this.state.storage.delete(key);
+          walked = key;
+          continue;
+        }
+        if (r.kind !== "ok") {
+          // Discord does not answer for this message: its note waits for tomorrow, the walk
+          // goes on to the others.
+          walked = key;
+          continue;
+        }
+        const got = await this.repairRecord(meta, ch, normalizeMessage(r.body as Record<string, unknown>, channelId), new Set(note.a));
+        if (!got) {
+          // No file left to bring (the message lost them, or is not one the move copies).
+          await this.state.storage.delete(key);
+        }
+        take(got);
+        walked = key;
+      }
+      const ended = !stopped && keys.length < REFETCH_MESSAGES_PER_STEP;
+      advance = () => {
+        meta.refetch_cursor = walked;
+        if (ended) {
+          meta.refetch_missed = false;
+        }
+      };
+      notedWalk = true;
+    }
+    const stored = pending.length > 0 ? await this.post(meta, pending) : new Set<string>();
+    if (stored === false) {
+      if (!(await this.current(meta))) {
+        return { kind: "stopped" };
+      }
+      if (notedWalk) {
+        // The DS refused this batch: its notes stay, untouched, for tomorrow, and the walk
+        // moves past them so the later notes are still reached.
+        advance();
+        await this.save(meta);
+      }
+      // A legacy page has no notes to fall back on: the same page is read again later.
+      return { kind: "failed" };
+    }
+    if (!(await this.current(meta))) {
+      return { kind: "stopped" };
+    }
+    await this.settle(meta, settles, stored);
+    advance();
+    await this.save(meta);
+    await this.report(meta, {});
+    return result;
+  }
+
+  /**
+   * The edit that adds a message's files brought this time (#2545), and what to note of it.
+   * `only`: the attachment ids noted as missed (else every file is tried, a legacy pass).
+   * `files` is what apps from #2545 on add to the message; `keep` lists every file it has, so
+   * an older app, which takes this as a plain edit, still names them all. Its time is just
+   * after the message's own last edit (one more each day's run), so a later Discord edit still
+   * wins, and its id is derived from it, so a repeated post stores nothing twice.
+   */
+  private async repairRecord(meta: MoveMeta, ch: MoveChannel, m: RelayMessage, only?: Set<string>): Promise<{ rec: Pending | null; settle: Settle } | null> {
+    if (!COPIED_TYPES.has(m.type) || m.author.id === this.env.DISCORD_CLIENT_ID || m.attachments.length === 0) {
+      return null;
+    }
+    const { refs, settle } = await this.files(meta, ch.discord_id, m.id, m.attachments, only);
+    // A legacy pass's message is noted (in this round) like any re-fetched one.
+    settle.only = settle.only ?? m.attachments.flatMap((a) => (a.id ? [a.id] : []));
+    if (refs.length === 0) {
+      return { rec: null, settle };
+    }
+    const at = (m.edited_timestamp ?? m.timestamp) + (meta.refetch_round ?? 1);
+    const id = await editId(meta.group_id, ch.discord_id, m.id, at);
+    settle.record = id;
+    return {
+      settle,
+      rec: {
+        id,
+        conversation_id: ch.pollis_channel_id,
+        kind: "edit",
+        target_id: await messageId(meta.group_id, ch.discord_id, m.id),
+        quiet: true,
+        sent_at_ms: at,
+        attachments: refs.map((f) => f.id),
+        body: {
+          v: 1,
+          discord_message_id: m.id,
+          edited_at: m.edited_timestamp,
+          content: m.content,
+          keep: m.attachments.map((a) => ({ name: a.filename, size: a.size })),
+          files: refs,
+        },
+      },
+    };
+  }
+
   // ---- remind, finish, undo ----
 
   private async remind(body: Record<string, unknown>) {
@@ -1007,17 +1551,19 @@ export class Move {
     }
     const moved = typeof body.moved === "number" ? Math.max(0, Math.floor(body.moved)) : null;
     const total = typeof body.total === "number" ? Math.max(0, Math.floor(body.total)) : null;
-    const line = moved !== null && total !== null && total > 0 ? `${moved} of ${total} have moved so far. ` : "";
+    const line = moved !== null && total !== null && total > 0 ? `${moved} of ${total} have moved so far.\n\n` : "";
+    // Once, in one channel (#2545), never in every channel.
     let posted = 0;
-    for (const ch of await this.channels()) {
+    const target = await this.postChannel(meta);
+    if (target) {
       const r = await discord(this.env, {
         method: "POST",
-        path: `/channels/${ch.discord_id}/messages`,
+        path: `/channels/${target}/messages`,
         auth: "bot",
         json: { content: `${line}${this.inviteText(meta)}`, allowed_mentions: { parse: [] } },
       });
       if (r.kind === "ok") {
-        posted += 1;
+        posted = 1;
       }
     }
     meta.last_remind_at = t;
@@ -1033,6 +1579,16 @@ export class Move {
     const lock = body.lock_channels === true;
     const chans = await this.channels();
     if (lock && meta.guild_id) {
+      // Where everyone went, said once (#2545); then every copied channel is locked.
+      const target = await this.postChannel(meta);
+      if (target && meta.invite_url) {
+        await discord(this.env, {
+          method: "POST",
+          path: `/channels/${target}/messages`,
+          auth: "bot",
+          json: { content: movedText(meta.group_name, meta.invite_url), allowed_mentions: { parse: [] } },
+        });
+      }
       for (const ch of chans) {
         await this.lockChannel(meta, ch.discord_id);
       }
@@ -1045,8 +1601,11 @@ export class Move {
       await callDo(this.env.GUILD, meta.guild_id, "unbind_and_leave", { guild_id: meta.guild_id, group_id: meta.group_id });
     }
     await this.state.storage.delete(chans.map((c) => chanKey(c.discord_id)));
+    await this.state.storage.delete([...(await this.state.storage.list({ prefix: MISSED_PREFIX })).keys()]);
     const t = now(this.env);
     meta.state = "finished";
+    meta.refetch = null;
+    meta.refetch_missed = false;
     meta.writer = null;
     await this.state.storage.delete([KEY_KEY, SIGNERS_KEY]);
     meta.invite_url = null;
@@ -1056,7 +1615,7 @@ export class Move {
     return { ok: true };
   }
 
-  /** `@everyone` may no longer send; the channel says where everyone went. */
+  /** `@everyone` may no longer send in `channelId`. */
   private async lockChannel(meta: MoveMeta, channelId: string): Promise<void> {
     const guildId = meta.guild_id as string;
     const ch = await discord(this.env, { method: "GET", path: `/channels/${channelId}`, auth: "bot" });
@@ -1064,14 +1623,6 @@ export class Move {
     const current = (overwrites ?? []).find((o) => o.id === guildId);
     const allow = BigInt(typeof current?.allow === "string" ? current.allow : "0") & ~SEND_MESSAGES;
     const deny = BigInt(typeof current?.deny === "string" ? current.deny : "0") | SEND_MESSAGES;
-    if (meta.invite_url) {
-      await discord(this.env, {
-        method: "POST",
-        path: `/channels/${channelId}/messages`,
-        auth: "bot",
-        json: { content: `This channel has moved to Pollis: ${meta.invite_url}`, allowed_mentions: { parse: [] } },
-      });
-    }
     await discord(this.env, {
       method: "PUT",
       path: `/channels/${channelId}/permissions/${guildId}`,
@@ -1151,6 +1702,15 @@ export class Move {
     if ((meta.state === "copying" || meta.state === "live") && (meta.copy_started_at ?? t) + RUNNING_TTL_MS <= t) {
       // Never finished: stop forwarding, the bot leaves, the relay forgets.
       await this.stop(meta);
+      return;
+    }
+    if (meta.state === "live" && refetchRunning(meta) && !this.pumping) {
+      this.pumping = true;
+      try {
+        await this.refetchStep();
+      } finally {
+        this.pumping = false;
+      }
       return;
     }
     if (meta.state === "live") {

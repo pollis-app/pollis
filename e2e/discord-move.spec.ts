@@ -1,14 +1,17 @@
-// Moving a group from Discord (#1180), desktop, both skins: the admin's whole flow.
-// - New group shows a quiet "Moving a group from another app? See how" line, which creates the
-//   group and opens its Bring in history page.
-// - Bring in history lists the sources. Slack opens the import page, aimed at this group.
-// - Discord: "Add to Discord" opens Discord's page in the app's own window, never the browser. The
-//   window's return (`pollis://discord-move?…`) moves the page to review by itself.
-// - Review: channels match by slug, private ones start off, every target can be changed, and the
-//   retention warning shows. Start copying sends exactly the chosen mapping.
-// - Progress updates live from the realtime `discord_move_status` wake, with no timer. Remind posts on Discord.
-//   "Remove everything from Discord" and Finish move are confirmed in the page; Finish has the
-//   lock-channels switch, on by default.
+// Moving a group from Discord (#1180, #2545), desktop, both skins: the admin's whole flow.
+// - New group shows a quiet "Moving a group from another app? See how" line, which asks for no
+//   name: it starts a move into a new group that takes the Discord server's name once linked.
+// - Bring in history: Discord in its own section, then Slack, Telegram and Matrix together under
+//   "Or from an export on this device", with no "Bring in from" header. Slack opens the import page.
+// - Discord: "Add to Discord" opens Discord's page in the system browser, never an app window, with
+//   Copy link and Check again. The page learns the result from the realtime status wake, the
+//   window's focus, or the relay page's `pollis://discord-move` link.
+// - Review: a table, the Discord channel and its switch on the left, where it goes on the right,
+//   categories as section rows; the count sits under "From <server>". Channels match by slug,
+//   private ones start off, every target can be changed. Start copying sends the chosen mapping.
+// - Progress updates live from the realtime `discord_move_status` wake, with no timer. Finish move
+//   (primary) and Remind on Discord share a row; "Delete copied history" stands apart in
+//   its own section, red. Both are confirmed in the page; Finish has the lock switch, on by default.
 // - A cancelled Discord step is reported in the page, and the move can start again.
 
 import { test, expect, type Page } from "./lib/zero-loss";
@@ -79,15 +82,20 @@ function move(page: Page): Promise<MockMove> {
   );
 }
 
-function authWindows(page: Page): Promise<{ url: string; title: string }[]> {
-  return page.evaluate(() => (window as unknown as { __tauriMock: { authWindows: { url: string; title: string }[] } }).__tauriMock.authWindows);
+function clipboard(page: Page): Promise<string> {
+  return page.evaluate(() => (window as unknown as { __tauriMock: { clipboard: string } }).__tauriMock.clipboard);
+}
+
+/** The admin comes back from the browser: the window regains focus. */
+function backToApp(page: Page) {
+  return page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
 
 function opened(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as { __pollisOpened?: string[] }).__pollisOpened ?? []);
 }
 
-function discordReturns(page: Page, outcome: { error?: string; preview?: unknown }) {
+function discordReturns(page: Page, outcome: { error?: string; preview?: unknown; appLink?: boolean; silent?: boolean }) {
   return page.evaluate(
     ([g, o]) => (window as unknown as { __discordMoveReturns: (g: string, o: unknown) => boolean }).__discordMoveReturns(g as string, o),
     [WORK, outcome] as const,
@@ -117,6 +125,22 @@ for (const skin of SKINS) {
       for (const id of ["discord", "slack", "telegram", "matrix"]) {
         await expect(page.getByTestId(`move-source-${id}`)).toBeVisible();
       }
+      // Discord in its own section with what it does; the exports together, said once.
+      await expect(page.getByTestId("move-sources")).not.toContainText("Bring in from");
+      await expect(page.getByTestId("move-sources-discord")).toContainText("From Discord");
+      await expect(page.getByTestId("move-sources-discord")).toContainText("keeps it in step");
+      await expect(page.getByTestId("move-sources-discord").getByTestId("move-source-slack")).toHaveCount(0);
+      await expect(page.getByTestId("move-sources-files-title")).toHaveText("Or from an export on this device");
+      for (const id of ["slack", "telegram", "matrix"]) {
+        await expect(page.getByTestId("move-sources-files").getByTestId(`move-source-${id}`)).toBeVisible();
+      }
+      await expect(page.getByTestId("move-sources")).not.toContainText("From an export on this computer");
+      // Rows are filled, never bordered; an accent edge there is only the keyboard focus ring.
+      await expect(page.getByTestId("move-source-discord")).toHaveCSS("border-top-width", "0px");
+      const focusedRow = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? null);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await expect(page.getByTestId("move-source-discord")).toHaveCSS("box-shadow", "none");
+      expect(typeof focusedRow === "string" || focusedRow === null).toBe(true);
       await page.screenshot({ path: `${SHOTS}/${skin}-1-sources.png` });
 
       // Discord: the intro, then Discord's page in the app's own window.
@@ -125,19 +149,46 @@ for (const skin of SKINS) {
       await page.screenshot({ path: `${SHOTS}/${skin}-2-intro.png` });
       await page.getByTestId("move-discord-begin").click();
       await expect(page.getByTestId("move-linking")).toBeVisible();
-      await expect.poll(async () => (await authWindows(page)).length).toBe(1);
-      const [win] = await authWindows(page);
-      expect(win.url).toMatch(/^https:\/\/discord\.com\/oauth2\/authorize/);
-      expect(win.title).toBe("Discord");
-      expect(await opened(page)).toEqual([]);
+      // Discord's page opens in the system browser; the same link is there to copy.
+      await expect.poll(async () => (await opened(page)).length).toBe(1);
+      const [url] = await opened(page);
+      expect(url).toMatch(/^https:\/\/discord\.com\/oauth2\/authorize/);
+      await page.getByTestId("move-copy-link").click();
+      await expect(page.getByTestId("move-copy-link")).toHaveText("Link copied");
+      expect(await clipboard(page)).toBe(url);
+      await expect(page.getByTestId("move-linking")).toContainText("copy the link into any browser");
       await page.screenshot({ path: `${SHOTS}/${skin}-3-linking.png` });
 
-      // Discord's page comes back: review, by itself.
+      // Still waiting: coming back to the app asks, and the page keeps waiting.
+      const asked = (await move(page)).completes.length;
+      await backToApp(page);
+      await expect.poll(async () => (await move(page)).completes.length).toBe(asked + 1);
+      await expect(page.getByTestId("move-linking")).toBeVisible();
+
+      // Discord's page goes through: the status wake moves the page to review, by itself.
       await discordReturns(page, { preview: PREVIEW });
       await expect(page.getByTestId("move-review")).toBeVisible();
-      expect((await move(page)).completes).toEqual([{ group: WORK, result: "ok" }]);
+      expect((await move(page)).completes.every((c) => Object.keys(c).length === 0)).toBe(true);
       await expect(page.getByTestId("move-review-server")).toHaveText("From Rust club");
       await expect(page.getByTestId("move-retention-warning")).toBeVisible();
+      // A table: one row per channel, "Goes to" said once as the column heading.
+      const table = page.getByTestId("move-review-table");
+      await expect(table.locator("thead th")).toHaveText(["Discord channel", "Goes to"]);
+      await expect(table.getByText("Goes to", { exact: true })).toHaveCount(1);
+      await expect(table.locator("tbody th[scope='colgroup']")).toHaveText(["No category", "Support", "Staff"]);
+      await expect(page.getByTestId("move-channel-target-d_general")).toHaveAccessibleName("Where #general goes");
+      await expect(page.getByTestId("move-channel-skipped-d_mods")).toHaveText("Not brought in");
+      // The selects are filled, with no border at rest (the house rule for inputs).
+      await expect(page.getByTestId("move-channel-target-d_general")).toHaveCSS("border-top-width", "0px");
+      // Each row's switch and select sit side by side.
+      const sw = await page.getByTestId("move-channel-include-d_help").boundingBox();
+      const sel = await page.getByTestId("move-channel-target-d_help").boundingBox();
+      expect(sw && sel && sel.x > sw.x + sw.width && Math.abs(sel.y - sw.y) < 24).toBe(true);
+      // The count sits directly under "From <server>", above the table.
+      const from = await page.getByTestId("move-review-server").boundingBox();
+      const countBox = await page.getByTestId("move-review-count").boundingBox();
+      const tableBox = await table.boundingBox();
+      expect(from && countBox && tableBox && countBox.y > from.y && countBox.y - (from.y + from.height) < 16 && countBox.y < tableBox.y).toBe(true);
       // Matches merge, the rest are created, the private channel starts off.
       await expect(page.getByTestId("move-channel-include-d_general")).toBeChecked();
       await expect(page.getByTestId("move-channel-target-d_general")).toHaveValue(GENERAL);
@@ -187,6 +238,19 @@ for (const skin of SKINS) {
       expect(await invokeCount(page, "discord_move_status")).toBe(reads + 1);
       await page.screenshot({ path: `${SHOTS}/${skin}-5-copying.png`, fullPage: true });
 
+      // The actions: Finish move (primary) and Remind on Discord in one row; Delete copied history
+      // apart, in its own section below, in the one red.
+      const finishBox = await page.getByTestId("move-finish").boundingBox();
+      const remindBox = await page.getByTestId("move-remind").boundingBox();
+      const undoBox = await page.getByTestId("move-undo").boundingBox();
+      expect(finishBox && remindBox && Math.abs(finishBox.y - remindBox.y) < 4 && remindBox.x > finishBox.x).toBe(true);
+      expect(finishBox && undoBox && undoBox.y > finishBox.y + finishBox.height + 24).toBe(true);
+      await expect(page.getByTestId("move-undo-section")).toContainText("Undo the move");
+      await expect(page.getByTestId("move-undo-section").getByTestId("move-finish")).toHaveCount(0);
+      const undoBg = await page.getByTestId("move-undo").evaluate((el) => getComputedStyle(el).backgroundColor);
+      const finishBg = await page.getByTestId("move-finish").evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(undoBg).not.toBe(finishBg);
+
       // Remind on Discord.
       await page.getByTestId("move-remind").click();
       await expect(page.getByTestId("move-reminded")).toBeVisible();
@@ -198,9 +262,9 @@ for (const skin of SKINS) {
       await expect(page.getByTestId("move-progress")).toContainText("Moving from Rust club");
       await expect(page.getByTestId("move-eta")).toHaveCount(0);
 
-      // Remove everything: confirmed in the page, and cancelled.
+      // Delete copied history: confirmed in the page, and cancelled.
       await page.getByTestId("move-undo").click();
-      await expect(page.getByTestId("move-undo-confirm")).toContainText("Remove everything brought in from Rust club?");
+      await expect(page.getByTestId("move-undo-confirm")).toContainText("Delete everything copied from Rust club? Nothing on Discord is deleted.");
       await expect(page.locator("dialog, [role='dialog']")).toHaveCount(0);
       await page.screenshot({ path: `${SHOTS}/${skin}-6-undo-confirm.png` });
       await page.getByTestId("move-undo-cancel").click();
@@ -225,7 +289,7 @@ for (const skin of SKINS) {
       await page.screenshot({ path: `${SHOTS}/${skin}-8-finished.png` });
     });
 
-    test("removing everything from Discord takes the group back to the start", async ({ page }) => {
+    test("deleting copied history takes the group back to the start", async ({ page }) => {
       await boot(page, skin);
       await openBringInHistory(page);
       await page.getByTestId("move-source-discord").click();
@@ -252,7 +316,7 @@ test("a cancelled Discord step is reported in the page, and Discord opens again"
   await discordReturns(page, { error: "access_denied" });
   await expect(page.getByTestId("move-complete-error")).toHaveText("Adding Pollis to the server was cancelled on Discord.");
   await page.getByTestId("move-open-again").click();
-  await expect.poll(async () => (await authWindows(page)).length).toBe(2);
+  await expect.poll(async () => (await opened(page)).length).toBe(2);
   // The next return goes through.
   await discordReturns(page, { preview: PREVIEW });
   await expect(page.getByTestId("move-review")).toBeVisible();
@@ -285,17 +349,75 @@ test("a member sees no Bring in history", async ({ page }) => {
   await expect(page.getByTestId("menu-item-bring-in-history")).toHaveCount(0);
 });
 
+test("the relay page's Open Pollis link finishes the wait without a status wake", async ({ page }) => {
+  await boot(page, "modern");
+  await openBringInHistory(page);
+  await page.getByTestId("move-source-discord").click();
+  await page.getByTestId("move-discord-begin").click();
+  await expect(page.getByTestId("move-linking")).toBeVisible();
+  // No wake reaches the app; the result page's pollis:// link does.
+  await discordReturns(page, { preview: PREVIEW, silent: true, appLink: true });
+  await expect(page.getByTestId("move-review")).toBeVisible();
+  expect((await move(page)).completes).toContainEqual({ group: WORK, result: "ok" });
+});
+
+test("Check again asks the core while the page waits on Discord", async ({ page }) => {
+  await boot(page, "terminal");
+  await openBringInHistory(page);
+  await page.getByTestId("move-source-discord").click();
+  await page.getByTestId("move-discord-begin").click();
+  await expect(page.getByTestId("move-linking")).toBeVisible();
+  await discordReturns(page, { preview: PREVIEW, silent: true });
+  await page.getByTestId("move-check-again").click();
+  await expect(page.getByTestId("move-review")).toBeVisible();
+});
+
 for (const skin of SKINS) {
-  test(`New group's "See how" creates the group, then opens Bring in history — ${skin}`, async ({ page }) => {
+  test(`New group's "See how" starts a Discord move with no name, and the group takes the server's name — ${skin}`, async ({ page }) => {
     await boot(page, skin);
     await page.getByTestId("menu-item-groups").click();
     await page.getByTestId("menu-item-create-group").click();
     await expect(page.getByTestId("create-group-moving")).toHaveText("Moving a group from another app? See how");
     await page.screenshot({ path: `${SHOTS}/${skin}-new-group.png` });
-    await page.locator("#create-group-name").fill("Rustaceans");
+    // Nothing typed: no name is asked for.
     await page.getByTestId("create-group-see-how").click();
     await expect(page.getByTestId("move-page")).toBeVisible();
-    await expect(page.getByTestId("move-sources")).toBeVisible();
-    await expect(page.getByTestId("move-source-discord")).toBeVisible();
+    await expect(page.getByTestId("create-group-error")).toHaveCount(0);
+    await expect(page.getByTestId("move-linking")).toBeVisible();
+    await expect.poll(async () => (await opened(page)).length).toBe(1);
+    expect((await opened(page))[0]).toMatch(/^https:\/\/discord\.com\/oauth2\/authorize/);
+    const groupId = await page.evaluate(
+      () => (window as unknown as { __tauriMock: { groups: { id: string; name: string }[] } }).__tauriMock.groups.find((g) => g.name === "New group from Discord")?.id,
+    );
+    expect(groupId).toBeTruthy();
+    await page.screenshot({ path: `${SHOTS}/${skin}-new-group-linking.png` });
+    // Linked: the group is renamed after the server ("Rust club" is free, so as it is).
+    await page.evaluate(
+      ([g, o]) => (window as unknown as { __discordMoveReturns: (g: string, o: unknown) => boolean }).__discordMoveReturns(g as string, o),
+      [groupId, { preview: PREVIEW }] as const,
+    );
+    await expect(page.getByTestId("move-review")).toBeVisible();
+    await expect(page.getByTestId("move-review-server")).toHaveText("From Rust club");
+    await expect(page.getByText("Bring in history — Rust club")).toBeVisible();
   });
 }
+
+test("a server whose name another group has takes a suffix", async ({ page }) => {
+  await page.addInitScript((data) => {
+    (window as unknown as Record<string, unknown>).__POLLIS_PRELOAD__ = data;
+  }, { ...preloadFor("modern"), groups: [...preloadFor("modern").groups, { id: "g_rc", name: "Rust club", owner_id: ME.id, created_at: "2026-01-01T00:00:00Z", current_user_role: "admin" }] });
+  await page.goto("/");
+  await expect(page.getByTestId("app-ready")).toBeAttached();
+  await page.getByTestId("menu-item-groups").click();
+  await page.getByTestId("menu-item-create-group").click();
+  await page.getByTestId("create-group-see-how").click();
+  await expect(page.getByTestId("move-linking")).toBeVisible();
+  const groupId = await page.evaluate(
+    () => (window as unknown as { __tauriMock: { groups: { id: string; name: string }[] } }).__tauriMock.groups.find((g) => g.name === "New group from Discord")?.id,
+  );
+  await page.evaluate(
+    ([g, o]) => (window as unknown as { __discordMoveReturns: (g: string, o: unknown) => boolean }).__discordMoveReturns(g as string, o),
+    [groupId, { preview: PREVIEW }] as const,
+  );
+  await expect(page.getByText("Bring in history — Rust club 2")).toBeVisible();
+});
