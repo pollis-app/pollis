@@ -56,6 +56,7 @@ import { FOCUS_RING } from "../ui/focusRing";
 import { StatusBarDismissButton } from "./StatusBarDismissButton";
 import { useDiscordMoveReturns } from "../../hooks/queries/useDiscordMove";
 import { useDiscordClaimReturns } from "../../hooks/queries/useDiscordClaims";
+import { useInviteLinkArrivals } from "../../hooks/useInviteLinkArrivals";
 import { useMessagePermalink } from "../../hooks/useMessagePermalink";
 import { routeForConversation } from "../../utils/urlRouting";
 
@@ -91,9 +92,12 @@ export const AppShell: React.FC = observer(() => {
   });
   const queryClient = useQueryClient();
   const router = useRouter();
-  // #1180: Discord's return from the sign-in window, wherever the admin is when it comes.
+  // #2545: the relay page's pollis://discord-move and pollis://discord-claim links, wherever the
+  // person is when one comes.
   useDiscordMoveReturns();
   useDiscordClaimReturns();
+  // A pollis://invite/<token> link the app was opened with opens its invite page.
+  useInviteLinkArrivals();
 
   const {
     setGroups,

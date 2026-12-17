@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { appLinkParams, invoke, onAppLink, shellOpen } from "../../bridge";
+import { reaction } from "mobx";
+import { invoke, shellOpen } from "../../bridge";
+import { discordLinkStore } from "../../stores/discordLinkStore";
 import type { DiscordClaim, DiscordClaimStart } from "../../types/discordClaim";
 import { groupQueryKeys } from "./useGroups";
 import { messageQueryKeys } from "./useMessages";
@@ -140,12 +142,16 @@ export function useClaimDiscordMessages(groupId: string) {
 export function useDiscordClaimReturns() {
   useEffect(
     () =>
-      onAppLink((url) => {
-        const params = appLinkParams(url, "discord-claim");
-        if (params?.n) {
-          pickupDiscordClaim(params.n);
-        }
-      }),
+      reaction(
+        () => discordLinkStore.pending,
+        () => {
+          const params = discordLinkStore.take("discord-claim");
+          if (params?.n) {
+            pickupDiscordClaim(params.n);
+          }
+        },
+        { fireImmediately: true },
+      ),
     [],
   );
 }

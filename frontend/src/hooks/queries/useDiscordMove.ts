@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { useIsMutating, useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { appLinkParams, invoke, onAppLink, shellOpen } from "../../bridge";
+import { reaction } from "mobx";
+import { invoke, shellOpen } from "../../bridge";
+import { discordLinkStore } from "../../stores/discordLinkStore";
 import type {
   ImportedAuthor,
   MoveMappingEntry,
@@ -206,19 +208,23 @@ export function useDiscordMoveReturns() {
   const queryClient = useQueryClient();
   useEffect(
     () =>
-      onAppLink((url) => {
-        const params = appLinkParams(url, "discord-move");
-        if (!params) {
-          return;
-        }
-        if (params.group) {
-          checkMoveLink(queryClient, params.group, params);
-          return;
-        }
-        for (const groupId of watchedMoves) {
-          checkMoveLink(queryClient, groupId, params);
-        }
-      }),
+      reaction(
+        () => discordLinkStore.pending,
+        () => {
+          const params = discordLinkStore.take("discord-move");
+          if (!params) {
+            return;
+          }
+          if (params.group) {
+            checkMoveLink(queryClient, params.group, params);
+            return;
+          }
+          for (const groupId of watchedMoves) {
+            checkMoveLink(queryClient, groupId, params);
+          }
+        },
+        { fireImmediately: true },
+      ),
     [queryClient],
   );
 }

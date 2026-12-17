@@ -407,6 +407,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::verified_update::PendingUpdate::default())
         .manage(join_links::PendingJoinLink::default())
+        .manage(join_links::PendingInviteLink::default())
+        .manage(join_links::PendingDiscordLink::default())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(move |app| {
             // #2401: a join link this process was launched with (Windows, Linux).
@@ -807,6 +809,8 @@ pub fn run() {
             commands::server::parse_join_link,
             commands::server::join_server,
             commands::server::take_join_link,
+            commands::server::take_invite_link,
+            commands::server::take_discord_link,
             commands::install_kind::detect_managed_install,
             commands::install_kind::detect_read_only_location,
             commands::voice::subscribe_voice_events,
@@ -924,7 +928,7 @@ pub fn run() {
             if let tauri::RunEvent::Reopen { .. } = _event {
                 tray::show_main_window(_app);
             }
-            // #2401: a `pollis://join/…` link opened on macOS arrives as an Apple Event.
+            // #2401: a `pollis://join/…`, `pollis://invite/…` or Discord result link opened on macOS arrives as an Apple Event.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = &_event {
                 join_links::receive(_app, urls.iter().map(|u| u.to_string()));

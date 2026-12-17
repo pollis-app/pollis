@@ -4290,7 +4290,7 @@ const openChannels: Channel<unknown>[] = [];
   }
   if (outcome.appLink) {
     const query = outcome.error ? `error=${encodeURIComponent(outcome.error)}` : 'result=ok';
-    (window as any).__tauriEmit?.('app-link:received', { url: `pollis://discord-move?group=${encodeURIComponent(groupId)}&${query}` });
+    (window as any).__pollisDiscordLinks?.receive(`pollis://discord-move?group=${encodeURIComponent(groupId)}&${query}`);
   }
   return true;
 };
@@ -4376,7 +4376,7 @@ const openChannels: Channel<unknown>[] = [];
   // #2545: the relay's result page; the app picks the result up on focus or from its link.
   if (outcome.appLink) {
     for (const nonce of discordClaimResults.keys()) {
-      (window as any).__tauriEmit?.('app-link:received', { url: `pollis://discord-claim?n=${encodeURIComponent(nonce)}` });
+      (window as any).__pollisDiscordLinks?.receive(`pollis://discord-claim?n=${encodeURIComponent(nonce)}`);
     }
   }
   return settled;

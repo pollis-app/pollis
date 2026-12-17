@@ -46,7 +46,6 @@ export { stageAttachment, discardStagedAttachment } from "./bridge/staging";
 
 export { check } from "./bridge/updater";
 
-export { onAppLink, appLinkParams } from "./bridge/appLinks";
 
 export {
   setTrayUnread,

@@ -51,3 +51,22 @@ pub fn take_join_link(
 ) -> Option<crate::join_links::ReceivedJoinLink> {
     pending.take()
 }
+
+/// The token of the invite link the app was opened with, once; `None` when there is none waiting.
+#[cfg(feature = "native-shell")]
+#[tauri::command]
+pub fn take_invite_link(
+    pending: State<'_, crate::join_links::PendingInviteLink>,
+) -> Option<crate::join_links::InviteToken> {
+    pending.take()
+}
+
+/// The Discord result link (`pollis://discord-move?…`, `pollis://discord-claim?n=…`) the app was
+/// opened with, once (#2545); `None` when there is none waiting.
+#[cfg(feature = "native-shell")]
+#[tauri::command]
+pub fn take_discord_link(
+    pending: State<'_, crate::join_links::PendingDiscordLink>,
+) -> Option<crate::join_links::DiscordResultLink> {
+    pending.take()
+}
