@@ -35,7 +35,7 @@ export function ClaimWaiting({ testID = "claim-waiting", cancelTestID }: { testI
 
   return (
     <View style={{ gap: space.md }} testID={testID}>
-      <Hint>{t("chat:discordClaim.waiting")}</Hint>
+      <Hint>{t("move.claim.waiting")}</Hint>
       <Button
         full
         variant="secondary"
@@ -62,7 +62,7 @@ export function ClaimWaiting({ testID = "claim-waiting", cancelTestID }: { testI
           void pickUpDiscordClaim().finally(() => setChecking(false));
         }}
       >
-        {t("mobile:move.claimCheckAgain")}
+        {t("move.link.checkAgain")}
       </Button>
       <Button full variant="subtle" testID={cancelTestID ?? `${testID}-cancel`} onPress={() => void cancelDiscordClaim()}>
         {t("common:actions.cancel")}

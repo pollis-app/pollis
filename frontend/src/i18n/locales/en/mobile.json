@@ -899,7 +899,6 @@
     "accountsRowSub": "Claim the messages you wrote before a group moved here",
     "authors": {
       "change": "Change"
-    },
-    "claimCheckAgain": "Check again"
+    }
   }
 }

@@ -226,7 +226,6 @@
     "lead": "Copy a community's channels, messages and files into this group from the app it used before.",
     "adminOnly": "Only admins can bring in history.",
     "loadFailed": "Couldn't load the move.",
-    "sourcesTitle": "Bring in from",
     "source": {
       "discordDetail": "Pollis copies the server and keeps it in step until you finish the move.",
       "fileDetail": "From an export on this computer"
