@@ -251,6 +251,7 @@ endpoints! {
     Relay    ingest::RelayRegisterWriterBody    => "/v1/relay/writer",                   ingest::RelayWriterRegistered;
     Relay    ingest::RelayIngestKeyBody         => "/v1/relay/key",                      ingest::RelayIngestKeyResponse;
     Relay    ingest::RelayBindServerBody        => "/v1/relay/bind",                     StatusOk;
+    Relay    ingest::RelayLinkErrorBody         => "/v1/relay/link-error",               StatusOk;
     Relay    ingest::RelayPostRecordsBody       => "/v1/relay/records",                  ingest::RelayPostRecordsResponse, idempotent;
     Relay    ingest::RelayProgressBody          => "/v1/relay/progress",                 StatusOk;
     Relay    ingest::RelayAttachmentClaimBody   => "/v1/relay/attachments/claim",        ingest::RelayAttachmentClaimResponse;

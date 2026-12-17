@@ -12,7 +12,6 @@ pub mod tray;
 #[cfg(feature = "native-shell")]
 pub mod single_instance;
 #[cfg(feature = "native-shell")]
-pub mod auth_window;
 #[cfg(feature = "native-shell")]
 pub mod join_links;
 #[cfg(all(feature = "native-shell", target_os = "windows"))]
@@ -409,6 +408,7 @@ pub fn run() {
         .manage(commands::verified_update::PendingUpdate::default())
         .manage(join_links::PendingJoinLink::default())
         .manage(join_links::PendingInviteLink::default())
+        .manage(join_links::PendingDiscordLink::default())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(move |app| {
             // #2401: a join link this process was launched with (Windows, Linux).
@@ -630,6 +630,7 @@ pub fn run() {
             commands::bots::send_command_request,
             commands::discord_move::move_sources,
             commands::discord_move::discord_move_begin,
+            commands::discord_move::discord_move_begin_new_group,
             commands::discord_move::discord_move_complete,
             commands::discord_move::discord_move_preview,
             commands::discord_move::discord_move_configure,
@@ -640,7 +641,7 @@ pub fn run() {
             commands::discord_move::imported_authors,
             commands::discord_move::assign_imported_author,
             commands::discord_claim::discord_claim_begin,
-            commands::discord_claim::discord_claim_wait,
+            commands::discord_claim::discord_claim_pickup,
             commands::discord_claim::discord_claim_cancel,
             commands::discord_claim::discord_claims,
             commands::discord_claim::discord_claim_withdraw,
@@ -809,8 +810,7 @@ pub fn run() {
             commands::server::join_server,
             commands::server::take_join_link,
             commands::server::take_invite_link,
-            auth_window::auth_window_open,
-            auth_window::auth_window_close,
+            commands::server::take_discord_link,
             commands::install_kind::detect_managed_install,
             commands::install_kind::detect_read_only_location,
             commands::voice::subscribe_voice_events,
@@ -928,7 +928,7 @@ pub fn run() {
             if let tauri::RunEvent::Reopen { .. } = _event {
                 tray::show_main_window(_app);
             }
-            // #2401: a `pollis://join/…` or `pollis://invite/…` link opened on macOS arrives as an Apple Event.
+            // #2401: a `pollis://join/…`, `pollis://invite/…` or Discord result link opened on macOS arrives as an Apple Event.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = &_event {
                 join_links::receive(_app, urls.iter().map(|u| u.to_string()));

@@ -237,8 +237,8 @@ export const VaultPage: React.FC = observer(() => {
         aria-selected={view === "chat"}
         data-testid="vault-view-chat"
         onClick={() => setView("chat")}
-        className={`flex items-center gap-1 rounded-chip border px-2 py-0.5 text-meta uppercase tracking-widest ${
-          view === "chat" ? "border-accent bg-active text-fg" : "border-line text-muted hover:text-fg"
+        className={`flex items-center gap-1 rounded-chip px-2 py-0.5 text-meta uppercase tracking-widest ${
+          view === "chat" ? "bg-accent text-on-accent" : "bg-surface-raised text-muted hover:text-fg"
         }`}
       >
         <MessageSquare size={12} aria-hidden />
@@ -250,8 +250,8 @@ export const VaultPage: React.FC = observer(() => {
         aria-selected={view === "media"}
         data-testid="vault-view-media"
         onClick={() => setView("media")}
-        className={`flex items-center gap-1 rounded-chip border px-2 py-0.5 text-meta uppercase tracking-widest ${
-          view === "media" ? "border-accent bg-active text-fg" : "border-line text-muted hover:text-fg"
+        className={`flex items-center gap-1 rounded-chip px-2 py-0.5 text-meta uppercase tracking-widest ${
+          view === "media" ? "bg-accent text-on-accent" : "bg-surface-raised text-muted hover:text-fg"
         }`}
       >
         <ImageIcon size={12} aria-hidden />

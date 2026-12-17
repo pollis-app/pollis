@@ -227,13 +227,17 @@
     "adminOnly": "Only admins can bring in history.",
     "loadFailed": "Couldn't load the move.",
     "source": {
+      "discordTitle": "From Discord",
       "discordDetail": "Pollis copies the server and keeps it in step until you finish the move.",
-      "fileDetail": "From an export on this computer"
+      "discordRow": "Move a Discord server",
+      "filesTitle": "Or from an export on this device",
+      "filesTitleAlone": "From an export on this device"
     },
     "newGroup": {
       "question": "Moving a group from another app?",
       "seeHow": "See how"
     },
+    "newGroupProvisionalName": "New group from Discord",
     "discord": {
       "windowTitle": "Discord",
       "introTitle": "Move a Discord server",
@@ -244,9 +248,15 @@
       "back": "Back",
       "beginFailed": "Couldn't start the move."
     },
+    "link": {
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "copyFailed": "Couldn't copy the link.",
+      "checkAgain": "Check again"
+    },
     "linking": {
       "title": "Finish on Discord",
-      "lead": "Pick the server in the Discord window, then choose Authorize. This page carries on by itself.",
+      "lead": "Pick the server on Discord's page, then choose Authorize. If it didn't open, copy the link into any browser. This page carries on by itself.",
       "openAgain": "Open Discord again",
       "completing": "Connecting the server…",
       "failed": "Couldn't connect the server.",
@@ -260,6 +270,9 @@
       "include": "#{{name}}",
       "private": "Private on Discord. Everyone in this group will see it.",
       "target": "Goes to",
+      "targetFor": "Where #{{name}} goes",
+      "columnChannel": "Discord channel",
+      "skipped": "Not brought in",
       "targetNew": "New channel #{{slug}}",
       "targetExisting": "#{{name}}",
       "noCategory": "No category",
@@ -300,6 +313,8 @@
       "lock": "Lock the Discord channels",
       "lockDetail": "They become read-only, with a last message pointing here.",
       "finishFailed": "Couldn't finish the move.",
+      "undoHeading": "Undo the move",
+      "undoLead": "Deletes everything copied from Discord and takes the bot off the server. Nothing changes on Discord.",
       "undo": "Remove everything from Discord",
       "undoQuestion": "Remove everything brought in from {{server}}?",
       "undoConsequence": "Every copied message and file is deleted from this group and the bot leaves the server. The channels stay, and nothing changes on Discord.",
@@ -324,7 +339,7 @@
     },
     "claim": {
       "lead": "Connect Discord to show your name on the messages you wrote there. Pollis checks your Discord account once, then forgets the link.",
-      "waiting": "Finish signing in in the Discord window.",
+      "waiting": "Finish signing in on Discord's page. If it didn't open, copy the link into any browser.",
       "claimed": "Done. Your Discord messages now show your name."
     },
     "join": {

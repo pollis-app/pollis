@@ -3,7 +3,7 @@
 //   never moved adds "not on Pollis". A claimed author is drawn as the member.
 // - Members: "From Discord, not claimed" lists the authors. An admin assigns one in place, with no
 //   dialog: a pick-one list of members. The labels and the name follow. Unassign undoes it.
-// - Joining: the invite pinned on Discord admits through Connect Discord, in the app's own window.
+// - Joining: the invite pinned on Discord admits through Connect Discord, in the system browser.
 //   The claim joins the group and the member's old messages show as theirs. "Ask an admin" sends
 //   an ordinary join request instead.
 // - The prompt in a moved group: "Connect Discord to show your old messages as yours". It goes
@@ -143,15 +143,19 @@ async function openMembers(page: Page) {
   await expect(page.getByTestId("members-list")).toBeVisible();
 }
 
-function authWindows(page: Page): Promise<{ url: string }[]> {
-  return page.evaluate(() => (window as unknown as { __tauriMock: { authWindows: { url: string }[] } }).__tauriMock.authWindows);
+/** What the system browser was asked to open (#2545): Discord's sign-in. */
+function opened(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as { __pollisOpened?: string[] }).__pollisOpened ?? []);
 }
 
-function claimReturns(page: Page, outcome: { discordUserId: string; admin?: boolean }) {
-  return page.evaluate(
+/** Discord's page goes through in the browser, and the member comes back to the app (focus). */
+async function claimReturns(page: Page, outcome: { discordUserId: string; admin?: boolean }) {
+  const settled = await page.evaluate(
     (o) => (window as unknown as { __discordClaimReturns: (o: unknown) => number }).__discordClaimReturns(o),
     outcome,
   );
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  return settled;
 }
 
 const FROM = { modern: "from Discord", terminal: "[from discord]" };
@@ -242,7 +246,9 @@ for (const skin of SKINS) {
       await page.screenshot({ path: `${SHOTS}/${skin}-prompt.png` });
 
       await page.getByTestId("move-prompt-connect").click();
-      await expect.poll(async () => (await authWindows(page)).length).toBe(1);
+      await expect.poll(async () => (await opened(page)).length).toBe(1);
+      await expect(page.getByTestId("move-prompt-copy-link")).toBeVisible();
+      await expect(page.getByTestId("move-prompt-cancel")).toBeVisible();
       expect(await claimReturns(page, { discordUserId: "2004" })).toBe(1);
       await expect(page.getByTestId("move-prompt-done")).toHaveText("Your Discord messages now show as yours.");
       await expect(page.getByTestId("message-m_mine").getByTestId("message-author")).toHaveText("Mia");
@@ -289,7 +295,8 @@ for (const skin of SKINS) {
     await page.screenshot({ path: `${SHOTS}/${skin}-invite.png` });
 
     await page.getByTestId("discord-invite-connect").click();
-    await expect.poll(async () => (await authWindows(page)).length).toBe(1);
+    await expect.poll(async () => (await opened(page)).length).toBe(1);
+    await expect(page.getByTestId("discord-invite-copy-link")).toBeVisible();
     const args = await page.evaluate(() => (window as unknown as { __tauriLastArgs: Record<string, unknown> }).__tauriLastArgs);
     expect((args as Record<string, Record<string, unknown>>).discord_claim_begin).toEqual({ groupId: RUST, inviteToken: TOKEN });
     expect(await claimReturns(page, { discordUserId: "3001", admin: true })).toBe(1);
@@ -317,7 +324,8 @@ for (const skin of SKINS) {
     await expect(row).toContainText("Moved from Rust club");
     await page.screenshot({ path: `${SHOTS}/${skin}-connected-accounts.png` });
     await page.getByTestId(`connected-group-connect-${WORK}`).click();
-    await expect.poll(async () => (await authWindows(page)).length).toBe(1);
+    await expect.poll(async () => (await opened(page)).length).toBe(1);
+    await expect(page.getByTestId(`connected-group-${WORK}-copy-link`)).toBeVisible();
     await claimReturns(page, { discordUserId: "2004" });
     await expect(page.getByTestId(`connected-group-state-${WORK}`)).toHaveText("Your messages show as yours.");
     await expect(page.getByTestId(`connected-group-connect-${WORK}`)).toHaveCount(0);

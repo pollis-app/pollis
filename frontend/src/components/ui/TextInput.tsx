@@ -78,7 +78,7 @@ export const TextInput: React.FC<TextInputProps> = ({
           required={required}
           aria-label={label ? undefined : ariaLabel}
           aria-invalid={!!error}
-          className={fieldControlClass("placeholder-leading-1", error, isFocused)}
+          className={fieldControlClass("placeholder-leading-1")}
           style={fieldControlStyle(isFocused, disabled)}
         />
       </div>

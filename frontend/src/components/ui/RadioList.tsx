@@ -81,9 +81,9 @@ export const RadioList: React.FC<RadioListProps> = ({
           >
             <span
               aria-hidden
-              className={`flex items-center justify-center shrink-0 w-4 h-4 rounded-full ${selected ? "border-2 border-accent" : "bg-line-strong"}`}
+              className={`flex items-center justify-center shrink-0 w-4 h-4 rounded-full ${selected ? "bg-accent" : "bg-line-strong"}`}
             >
-              {selected && <span className="w-2 h-2 rounded-full bg-accent" />}
+              {selected && <span className="w-1.5 h-1.5 rounded-full bg-on-accent" />}
             </span>
             <span className="min-w-0 flex flex-col">
               <span className="truncate text-body" lang={option.lang}>{option.label}</span>

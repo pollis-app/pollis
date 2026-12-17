@@ -116,6 +116,7 @@ pub const CONVERSATION_PURGED_TABLES: &[&str] = &[
     // #1180: a group's Discord move, its imported records, its ingest key ring and its
     // Undo counter.
     "discord_move",
+    "discord_move_name_owed",
     "ingest_record",
     "ingest_keystate",
     "ingest_entry",
@@ -216,6 +217,11 @@ pub const EXEMPT_FROM_USER_PURGE: &[(&str, &str)] = &[
     (
         "ingest_reset",
         "Group-owned (#1180): a counter. Names no account.",
+    ),
+    (
+        "discord_move_name_owed",
+        "Group-owned (#2545): the group takes its Discord server's name when one is \
+         bound. Names no account.",
     ),
 ];
 
@@ -600,6 +606,7 @@ pub async fn purge_group(conn: &Connection, group_id: &str) -> anyhow::Result<Ve
     conn.execute("DELETE FROM ingest_wrap_post WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM ingest_reset WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM discord_move WHERE group_id = ?1", gid()).await?;
+    conn.execute("DELETE FROM discord_move_name_owed WHERE group_id = ?1", gid()).await?;
 
     // The roster-departure counter (#1874), keyed by the group id.
     conn.execute("DELETE FROM conversation_membership_version WHERE conversation_id = ?1", gid()).await?;

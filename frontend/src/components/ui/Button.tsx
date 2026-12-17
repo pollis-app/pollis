@@ -71,13 +71,14 @@ export const Button: React.FC<ButtonProps> = ({
 
   // Destructive actions are the one red (`danger`, design/theme.ts), filled like primary so a
   // remove/revoke/leave never reads as the affirmative accent beside it (docs/design/README.md).
+  // No variant is bordered (#2545): secondary is a raised fill; only keyboard focus draws a ring.
   const variantClass = isDanger
-    ? "border-2 border-transparent bg-danger text-on-danger enabled:hover:opacity-[0.85]"
+    ? "border-0 bg-danger text-on-danger enabled:hover:opacity-[0.85]"
     : isPrimary
-      ? "border-2 border-transparent bg-accent text-on-accent enabled:hover:opacity-[0.85]"
+      ? "border-0 bg-accent text-on-accent enabled:hover:opacity-[0.85]"
       : isGhost
-        ? "border-none bg-transparent text-muted enabled:hover:text-fg"
-        : "border-2 border-line-strong bg-transparent text-fg enabled:hover:bg-hover";
+        ? "border-0 bg-transparent text-muted enabled:hover:text-fg"
+        : "border-0 bg-surface-raised text-fg enabled:hover:bg-hover";
 
   // Three sizes, all on the type scale (#1964): `xs` for a row's inline action, `sm` for a
   // compact button beside content, `md` for a form's own action. They differ in padding;

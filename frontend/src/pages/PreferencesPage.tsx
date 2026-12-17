@@ -541,12 +541,9 @@ export const PreferencesPage: React.FC = observer(() => {
                 selected={accentHex === preset.c}
                 aria-pressed={accentHex === preset.c}
                 onClick={() => handleAccentColor(preset.c)}
-                // Each preset previews its own colour, a runtime value.
-                style={{
-                  background: `${preset.c}26`,
-                  borderColor: accentHex === preset.c ? preset.c : `${preset.c}66`,
-                  color: preset.c,
-                }}
+                // Each preset previews its own colour, a runtime value: the chosen one as a solid fill
+                // (its dark glyph is the accent's own `on-accent`), the rest as a tint in their ink.
+                style={accentHex === preset.c ? { background: preset.c } : { background: `${preset.c}26`, color: preset.c }}
               >
                 {accentPresetLabel(preset.n)}
               </Chip>
@@ -580,9 +577,9 @@ export const PreferencesPage: React.FC = observer(() => {
                 selected={bgHex === preset.c}
                 aria-pressed={bgHex === preset.c}
                 onClick={() => handleBgColor(preset.c)}
-                // Each preset previews its own colour, a runtime value.
-                style={{ background: preset.c }}
               >
+                {/* Each preset previews its own colour, a runtime value, as a swatch on the chip's fill. */}
+                <span aria-hidden="true" className="inline-block size-3 rounded-full" style={{ background: preset.c }} />
                 {backgroundPresetLabel(preset.n)}
               </Chip>
             ))}

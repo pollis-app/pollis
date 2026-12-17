@@ -6,10 +6,11 @@ import { invoke } from "../bridge";
 import { PageShell } from "../components/Layout/PageShell";
 import { PageColumn } from "../components/ui/PageColumn";
 import { FormLead } from "../components/ui/FormLead";
-import { SectionHeader } from "../components/ui/SectionHeader";
+import { SettingsSection } from "../components/ui/SettingsSection";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Button } from "../components/ui/Button";
 import { LoadingSpinner } from "../components/ui/LoaderSpinner";
+import { DiscordWaitingActions } from "../components/Move/DiscordWaitingActions";
 import { useUserGroupsWithChannels } from "../hooks/queries/useGroups";
 import { discordMoveQueryKeys, isMoved, useImportedAuthors } from "../hooks/queries/useDiscordMove";
 import { useClaimDiscordMessages, useDiscordClaims } from "../hooks/queries/useDiscordClaims";
@@ -40,8 +41,7 @@ export const ConnectedAccountsPage: React.FC = observer(() => {
     <PageShell title={t("move.accounts.pageTitle")} scrollable>
       <PageColumn spacing="sections" paneTestId="connected-accounts-page">
         <FormLead title={t("move.accounts.pageTitle")}>{t("move.accounts.lead")}</FormLead>
-        <section className="flex flex-col gap-3">
-          <SectionHeader>{t("move.accounts.discord")}</SectionHeader>
+        <SettingsSection title={t("move.accounts.discord")} testId="connected-accounts-discord-section">
           {loading ? (
             <LoadingSpinner />
           ) : moved.length === 0 ? (
@@ -61,7 +61,7 @@ export const ConnectedAccountsPage: React.FC = observer(() => {
               ))}
             </ul>
           )}
-        </section>
+        </SettingsSection>
       </PageColumn>
     </PageShell>
   );
@@ -79,7 +79,7 @@ const ConnectedGroupRow: React.FC<ConnectedGroupRowProps> = observer(({ groupId,
   const selfId = appStore.currentUser?.id ?? null;
   const { data: claims = [] } = useDiscordClaims(groupId);
   const { data: authors = [] } = useImportedAuthors(groupId);
-  const claim = useClaimDiscordMessages(groupId, t("move.discord.windowTitle"));
+  const claim = useClaimDiscordMessages(groupId);
   const claimed = claims.some((c) => c.accepted && c.userId === selfId) || authors.some((a) => a.claimed_by === selfId && !a.assigned_by_admin);
   const assigned = !claimed && authors.some((a) => a.claimed_by === selfId && a.assigned_by_admin);
 
@@ -114,6 +114,14 @@ const ConnectedGroupRow: React.FC<ConnectedGroupRowProps> = observer(({ groupId,
           }}
         >
           {t("move.accounts.connect")}
+        </Button>
+      )}
+      {claim.isPending && (
+        <DiscordWaitingActions size="sm" url={claim.linkUrl} onCheckAgain={claim.checkAgain} testIdPrefix={`connected-group-${groupId}`} />
+      )}
+      {claim.isPending && (
+        <Button size="sm" variant="ghost" data-testid={`connected-group-cancel-${groupId}`} onClick={claim.cancel}>
+          {t("move.accounts.cancel")}
         </Button>
       )}
     </li>

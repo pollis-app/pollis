@@ -12,6 +12,7 @@
 
 import { type DoState, type Env, discordApiBase, now, readSecret, sleep, SINGLETON } from "./env.ts";
 import { callDoJson, json, opOf } from "./http.ts";
+import { FILE_OUTCOME_KINDS } from "./files.ts";
 import { FakeDiscord, testSigninOn } from "./testsignin.ts";
 
 export const GLOBAL_PER_SECOND = 45;
@@ -132,6 +133,8 @@ export function retryAfterMs(headers: Headers, body: unknown): number {
   return Number.isFinite(h) && h > 0 ? Math.ceil(h * 1000) : 1000;
 }
 
+const FILE_OUTCOMES_KEY = "file_outcomes";
+
 export class DiscordApi {
   state: DoState;
   env: Env;
@@ -150,6 +153,23 @@ export class DiscordApi {
     }
     if (op === "claim_quota") {
       return json(await this.quota("claims", CLAIMS_PER_MINUTE));
+    }
+    // #2545: what became of every move's files, summed. Counts only: no move, group, server,
+    // file name or link is kept with them.
+    if (op === "file_outcomes_add") {
+      const totals = (await this.state.storage.get<Record<string, number>>(FILE_OUTCOMES_KEY)) ?? {};
+      for (const k of FILE_OUTCOME_KINDS) {
+        const v = (body as Record<string, unknown>)[k];
+        if (typeof v === "number" && Number.isInteger(v) && v > 0) {
+          totals[k] = (totals[k] ?? 0) + v;
+        }
+      }
+      await this.state.storage.put(FILE_OUTCOMES_KEY, totals);
+      return json({ ok: true });
+    }
+    if (op === "file_outcomes") {
+      const totals = (await this.state.storage.get<Record<string, number>>(FILE_OUTCOMES_KEY)) ?? {};
+      return json(Object.fromEntries(FILE_OUTCOME_KINDS.map((k) => [k, totals[k] ?? 0])));
     }
     return json({ error: "not_found" }, 404);
   }

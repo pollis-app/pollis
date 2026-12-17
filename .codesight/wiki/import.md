@@ -60,10 +60,15 @@ through the group's Discord-gated invite and make server managers admins.
   relay's `GET /claim/start?n=…&ret=…`, which sends the browser to Discord's sign-in with
   `identify` only. The shared `/oauth/callback` (a `state` of `claim.<n>.<ret>`) reads
   `/users/@me`, drops the token, and returns `<payload>.<sig>`: Ed25519 over
-  `"pollis-discord-claim-attestation-v1\0" ‖ {v, kid, discord_user_id, n, iat}`, to
-  `pollis://discord-claim` (mobile) or the desktop's one-shot listener on
-  `http://127.0.0.1:<port>/discord-claim`, and to nothing else. The relay stores nothing; its
-  only limit is one global counter a minute (`CLAIMS_PER_MINUTE`). The device posts the
+  `"pollis-discord-claim-attestation-v1\0" ‖ {v, kid, discord_user_id, n, iat}`. Both apps
+  (#2545) start with `ret=page-<h>`, `h = SHA-256(p)`, `p = SHA-256("pollis-claim-pickup-v1\0" ‖ r)`:
+  the browser (any browser, the Discord app, another device from a copied link) ends on the
+  relay's result page with an "Open Pollis" link (`pollis://discord-claim?n=<n>`), and the
+  attestation waits up to 15 minutes in a `ClaimPickup` object keyed by `n`, handed once to
+  `POST /claim/pickup {n, p}` (`discord_claim_pickup`, on focus / foreground / the link). Builds
+  before #2545 (`ret=app`, or a loopback port) still get the redirect. The relay keeps no
+  account or group, and the pickup only that briefly; its only limit is one global counter a
+  minute (`CLAIMS_PER_MINUTE`). The device posts the
   attestation and `r` as a `0xFB` **claim control frame** (no message row anywhere; clients from
   before claims drop it at the UTF-8 check). Every client keeps a record only when the
   signature verifies against `CLAIM_KEYS` (prod clients accept only prod keys) and `n`
@@ -73,6 +78,27 @@ through the group's Discord-gated invite and make server managers admins.
   claims show the member's name and avatar on that id's forwarded messages, with the Discord
   badge kept. A member who joins later sees a claim only if it reaches their device (claims
   are group messages like any other).
+- **Opening Discord, naming, posts and files** (#2545): every Discord step opens with the OS
+  (system browser, or the Discord app when it takes the link; iOS's Discord app does not take
+  an authorize link with `response_type`, so that one is Safari), never an app-owned window,
+  with "Copy link" beside it. Begin sends `return: "page"`: Add to server ends on the relay's
+  result page, the relay reports a failure to the DS (`/v1/relay/link-error`, the status's
+  `link_error`), and the app reads the outcome with `discord_move_complete(groupId, {})` on the
+  status event, focus / foreground, or the `pollis://discord-move` link. New group's "see how"
+  calls `discord_move_begin_new_group`: the group takes the server's name at bind
+  (`discord_move_name_owed`, migration `000071`; `pollis_api::directory::unique_group_name`:
+  refused characters dropped, ` 2`, ` 3`, … when another group's name has its slug). The bot
+  posts once, in one channel (`worker/guild-channels.ts`: the public `general`, else the first
+  public text channel in Discord's order), for the invite, each reminder and the closing post;
+  the invite text has line breaks and numbered steps. Files: the relay's CDN download built its
+  Request with `redirect: "error"`, which workerd refuses, so every real file was named missing;
+  it is `"manual"` now (a redirect is a failed download), run in workerd by
+  `worker-tests/workerd-files.test.ts`. Outcomes are counted per move (`meta.file_outcomes`) and
+  over all moves (`DiscordApi` `file_outcomes`), counts only. A live move's missed files come
+  in by a re-fetch (`/v1/moves/refetch`, asked once per run by an admin's device): edits whose
+  `files` the app merges into the message (words and edit time kept; older apps see a plain
+  edit that keeps every file's line); a later Discord edit passes those files' references on
+  to the message on the DS.
 - **Visibility:** backfilled messages are ordinary bot posts, so a member who joins later
   doesn't see them unless history is copied to them (deliberate; said on the page and in the
   guide).
