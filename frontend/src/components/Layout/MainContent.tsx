@@ -980,6 +980,7 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
           <TypingIndicator
             channelId={selectedChannelId ?? null}
             conversationId={selectedChannelId ? null : selectedConversationId ?? null}
+            skin={skin}
           />
           <ChatInput
             ref={chatInputRef}

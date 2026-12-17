@@ -29,7 +29,7 @@ const PRELOAD = {
   bookmarks: [],
 };
 
-async function boot(page: Page) {
+async function boot(page: Page, skin?: "modern" | "terminal") {
   await page.addInitScript((preload) => {
     (window as unknown as Record<string, unknown>).__POLLIS_PRELOAD__ = preload;
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {
@@ -45,7 +45,7 @@ async function boot(page: Page) {
       runCallback: () => {},
       invoke: () => Promise.resolve(null),
     };
-  }, PRELOAD);
+  }, skin ? { ...PRELOAD, preferences: { skin } } : PRELOAD);
   await page.goto("/");
   await expect(page.getByTestId("sidebar")).toBeVisible();
   await page.keyboard.press(process.platform === "darwin" ? "Meta+KeyK" : "Control+KeyK");
@@ -210,3 +210,24 @@ test("in a DM the typing line never moves the messages", async ({ page }) => {
   await expect(line).toHaveText("");
   expect(await geometry()).toEqual(idle);
 });
+
+for (const skin of ["modern", "terminal"] as const) {
+  test(`${skin}: the typing line starts where message text starts`, async ({ page }) => {
+    await boot(page, skin);
+    await emit(page, typing("u-bob", "bob", true));
+    const indicator = page.getByTestId("typing-indicator");
+    await expect(indicator).toContainText("bob");
+    // Modern: the text column after the avatar. Terminal: the line after the timestamp column.
+    const row = page.getByTestId(`message-${MSG_ID}`);
+    const textLeft =
+      skin === "modern"
+        ? await row.getByTestId("message-content").evaluate((el) => el.getBoundingClientRect().left)
+        : await row.getByTestId("message-timestamp").evaluate((el) => el.getBoundingClientRect().right);
+    const typingLeft = await indicator.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().left;
+    });
+    expect(Math.abs(typingLeft - textLeft)).toBeLessThanOrEqual(1);
+  });
+}
