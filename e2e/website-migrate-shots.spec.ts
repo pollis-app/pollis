@@ -176,7 +176,7 @@ test.describe("website /migrate screenshots", () => {
       await shot(page, "review", theme);
       await page.setViewportSize({ width: 1200, height: 760 });
 
-      // Copying, with Finish move and Remove everything.
+      // Copying, with Finish move and Delete copied history.
       await page.getByTestId("move-review-submit").click();
       await expect(page.getByTestId("move-progress")).toBeVisible();
       await progress(page, {

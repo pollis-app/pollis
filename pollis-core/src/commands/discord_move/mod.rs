@@ -645,7 +645,8 @@ pub async fn discord_move_remind(state: &Arc<AppState>, group_id: String) -> Res
     Ok(())
 }
 
-/// Remove everything the move brought in, on the DS and on this device, and send the bot away.
+/// Delete the history the move copied into Pollis, on the DS and on this device, and send the bot
+/// away. Nothing on Discord is deleted.
 /// Every other member's device follows the DS's reset counter.
 pub async fn discord_move_undo(state: &Arc<AppState>, group_id: String) -> Result<MoveStatus> {
     let user_id = crate::commands::mls::current_user_id(state).await?;
