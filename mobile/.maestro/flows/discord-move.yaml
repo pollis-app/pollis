@@ -84,13 +84,31 @@ tags:
 - runFlow:
     file: ../subflows/discord-move-admin.yaml
 
-# Back is the Groups tab, the moved group selected; its Bring in history offers Discord alone.
+# Back is the Groups tab, the moved group selected, named after the server (#2545).
 - tapOn:
     id: "btn-back"
 - extendedWaitUntil:
     visible:
       id: "btn-group-menu"
     timeout: 15000
+- assertVisible: ".*Test Server.*"
+
+# The test server's first #general message carries hello.txt: it arrives as a real file, never
+# as an "Attachment:" line.
+- tapOn: "general"
+- extendedWaitUntil:
+    visible:
+      id: "btn-attachment-.*"
+    timeout: 60000
+- assertNotVisible: ".*Attachment:.*"
+- takeScreenshot: discord-move-03a-attachment
+- runFlow: ../subflows/back-on-phone.yaml
+- extendedWaitUntil:
+    visible:
+      id: "btn-group-menu"
+    timeout: 15000
+
+# Its Bring in history offers Discord alone.
 - tapOn:
     id: "btn-group-menu"
 - tapOn:
