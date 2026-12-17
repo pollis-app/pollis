@@ -62,7 +62,7 @@ export const TextArea: React.FC<TextAreaProps> = ({
           autoCapitalize="off"
           spellCheck={false}
           aria-invalid={!!error}
-          className={fieldControlClass("resize-none", error, isFocused)}
+          className={fieldControlClass("resize-none")}
           style={fieldControlStyle(isFocused, disabled)}
         />
       </div>

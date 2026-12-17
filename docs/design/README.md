@@ -104,9 +104,10 @@ background the ramp flips toward black.
   `semantic.danger`. A destructive action never wears the accent, so it can never look like the
   affirmative choice beside it. The only other red in the app is the Windows title-bar close
   hover, which copies the operating system.
-- **Controls have a visible edge.** Inputs, outlined buttons, checkboxes and OTP cells use
-  `borderStrong` (`border-line-strong`); a focused input uses `accent`. `border` / `line` is for
-  separators that carry no meaning.
+- **Inputs are filled, never bordered (#2545).** Text fields, text areas, selects and OTP cells
+  sit on `surfaceRaised` with no edge; keyboard focus draws the one focus ring, and an error is
+  said in the line under the field. Outlined buttons and checkboxes keep `borderStrong`
+  (`border-line-strong`). `border` / `line` is for separators that carry no meaning.
 - **Step surfaces in order.** `bg` → `surface` → `surfaceRaised` → `surfaceHigh`. Don't skip a
   step for contrast; use a border.
 

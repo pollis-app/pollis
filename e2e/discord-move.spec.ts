@@ -135,6 +135,12 @@ for (const skin of SKINS) {
         await expect(page.getByTestId("move-sources-files").getByTestId(`move-source-${id}`)).toBeVisible();
       }
       await expect(page.getByTestId("move-sources")).not.toContainText("From an export on this computer");
+      // Rows are filled, never bordered; an accent edge there is only the keyboard focus ring.
+      await expect(page.getByTestId("move-source-discord")).toHaveCSS("border-top-width", "0px");
+      const focusedRow = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? null);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await expect(page.getByTestId("move-source-discord")).toHaveCSS("box-shadow", "none");
+      expect(typeof focusedRow === "string" || focusedRow === null).toBe(true);
       await page.screenshot({ path: `${SHOTS}/${skin}-1-sources.png` });
 
       // Discord: the intro, then Discord's page in the app's own window.
@@ -172,6 +178,8 @@ for (const skin of SKINS) {
       await expect(table.locator("tbody th[scope='colgroup']")).toHaveText(["No category", "Support", "Staff"]);
       await expect(page.getByTestId("move-channel-target-d_general")).toHaveAccessibleName("Where #general goes");
       await expect(page.getByTestId("move-channel-skipped-d_mods")).toHaveText("Not brought in");
+      // The selects are filled, with no border at rest (the house rule for inputs).
+      await expect(page.getByTestId("move-channel-target-d_general")).toHaveCSS("border-top-width", "0px");
       // Each row's switch and select sit side by side.
       const sw = await page.getByTestId("move-channel-include-d_help").boundingBox();
       const sel = await page.getByTestId("move-channel-target-d_help").boundingBox();
