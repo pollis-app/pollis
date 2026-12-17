@@ -14,16 +14,35 @@ tags:
     id: "btn-move-prompt-connect"
 - runFlow:
     when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "${TEST_SIGNIN_BOB}"
+          timeout: 60000
+      - takeScreenshot: discord-move-13-test-signin
+      - tapOn: "${TEST_SIGNIN_BOB}"
+# Android: Chrome's tabbed browser exposes only its address bar to the view tree, not the page, so
+# Bob's button, the second of three under one line of text, is tapped where it sits on the Pixel 8.
+- runFlow:
+    when:
       platform: Android
     commands:
       - waitForAnimationToEnd:
           timeout: 8000
       - runFlow: ../../subflows/android-chrome-first-run.yaml
-- extendedWaitUntil:
-    visible: "${TEST_SIGNIN_BOB}"
-    timeout: 60000
-- takeScreenshot: discord-move-13-test-signin
-- tapOn: "${TEST_SIGNIN_BOB}"
+      # The relay's address, then (optional: the bar can lag the redirect) its stand-in page.
+      - extendedWaitUntil:
+          visible: ".*relay-dev\\.pollis\\.com/.*"
+          timeout: 60000
+      - extendedWaitUntil:
+          visible: ".*relay-dev\\.pollis\\.com/test-signin.*"
+          timeout: 15000
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - takeScreenshot: discord-move-13-test-signin
+      - tapOn:
+          point: "50%,42%"
 
 # The relay's page says to go back to Pollis; the return to the foreground collects the claim.
 - waitForAnimationToEnd:

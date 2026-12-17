@@ -11,6 +11,18 @@ appId: ${MAESTRO_APP_ID}
     timeout: 20000
 - tapOn:
     id: "btn-move-begin"
+# iOS: Safari's page is in the view tree, so the button is found by its text.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "Add Test Server"
+          timeout: 60000
+      - tapOn: "Add Test Server"
+# Android: Chrome's tabbed browser exposes only its address bar to the view tree, not the page, so
+# the stand-in's one button (the full-width "Add Test Server" under two lines of text) is tapped
+# where it sits on the Pixel 8.
 - runFlow:
     when:
       platform: Android
@@ -18,10 +30,19 @@ appId: ${MAESTRO_APP_ID}
       - waitForAnimationToEnd:
           timeout: 8000
       - runFlow: android-chrome-first-run.yaml
-- extendedWaitUntil:
-    visible: "Add Test Server"
-    timeout: 60000
-- tapOn: "Add Test Server"
+      # The relay's address, then (optional: the bar can lag the redirect) its stand-in page.
+      - extendedWaitUntil:
+          visible: ".*relay-dev\\.pollis\\.com/.*"
+          timeout: 60000
+      - extendedWaitUntil:
+          visible: ".*relay-dev\\.pollis\\.com/test-signin.*"
+          timeout: 15000
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - takeScreenshot: discord-move-29-add-page
+      - tapOn:
+          point: "50%,38%"
 - waitForAnimationToEnd:
     timeout: 5000
 - launchApp:
