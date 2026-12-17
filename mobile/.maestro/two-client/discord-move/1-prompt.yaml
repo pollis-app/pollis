@@ -8,8 +8,9 @@ tags:
 # email and pinned a Discord-proof invite (${INVITE_TOKEN}). The account accepts the email invite:
 # the group has moved, nobody has claimed for this account, so the Connect Discord prompt sits
 # above the channels; the pinned invite's landing page offers Connect Discord (and Ask an admin)
-# instead of Join. Connect Discord opens Discord's sign-in in the system sheet, which is closed
-# here (backing out leaves the prompt); part 2 signs through the dev relay's test sign-in page.
+# instead of Join. Connect Discord opens Discord's sign-in in the browser (#2545), and back in the
+# app the prompt waits with Copy link, Check again and Cancel; Cancel leaves the prompt. Part 2
+# signs through the dev relay's test sign-in page.
 
 - runFlow: ../../subflows/sign-in.yaml
 - tapOn:
@@ -93,30 +94,28 @@ tags:
       id: "move-prompt"
     timeout: 30000
 
-# Connect Discord from the prompt: the sign-in sheet opens; close it as a person backing out would.
+# Connect Discord from the prompt: the browser opens; back in the app the prompt waits.
 - tapOn:
     id: "btn-move-prompt-connect"
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - extendedWaitUntil:
-          visible: "Cancel"
-          timeout: 20000
-          optional: true
-      - takeScreenshot: discord-move-12-connect-sheet
-      - tapOn:
-          text: "Cancel"
-          optional: true
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - waitForAnimationToEnd:
-          timeout: 8000
-      - takeScreenshot: discord-move-12-connect-sheet
-      - back
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: discord-move-12-connect-browser
+- launchApp:
+    stopApp: false
 - extendedWaitUntil:
     visible:
-      id: "move-prompt"
+      id: "move-prompt-waiting"
+    timeout: 20000
+- tapOn:
+    id: "move-prompt-waiting-copy"
+- extendedWaitUntil:
+    visible:
+      id: "move-prompt-waiting-copied"
+    timeout: 5000
+- takeScreenshot: discord-move-12b-connect-waiting
+- tapOn:
+    id: "move-prompt-waiting-cancel"
+- extendedWaitUntil:
+    visible:
+      id: "btn-move-prompt-connect"
     timeout: 20000

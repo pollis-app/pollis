@@ -1724,19 +1724,22 @@ Current state:
 - **Moving a group from Discord (#1180):** the same core commands as desktop
   (`docs/discord-move.md`), hooks in `hooks/queries/useDiscordMove.ts` and
   `useDiscordClaims.ts`, pure rules in `lib/discordMove.ts` (`tests/discord-move.test.ts`).
-  Group settings → Bring in history (`app/group/history.tsx`) lists `move_sources`: Discord
-  opens `app/group/discord-move.tsx` (begin → linking → review → progress → finished, one page
-  following `discord_move_status`); Slack, Telegram and Matrix open a sheet saying what their
-  export needs, since the on-device file importer is desktop-only. Discord's own screens (Add to
-  server, Connect Discord) open in the **system sign-in sheet**, `lib/authSheet.ts` over
-  `expo-web-browser`'s `openAuthSessionAsync` (ASWebAuthenticationSession / Custom Tabs; a
-  native module, so store builds only), never `Linking.openURL`. The relay sends the browser
-  back to `pollis://discord-move?group=…&result=ok|error=…` or `pollis://discord-claim?…`: on
-  iOS the sheet hands it straight back; on Android the router also opens `app/discord-move.tsx`
-  / `app/discord-claim.tsx`. Both roads finish through `lib/finishOnce.ts`, keyed by the link's
-  query, so a return is finished once and the route steps aside when the sheet's caller already
-  shows it. Status is re-read on the DS's `discord_move_status` inbox nudge
-  (`useInboxRealtime`) and on every foreground return, never on a timer. Members see the
+  Group settings → Bring in history (`app/group/history.tsx`) shows Discord's section alone
+  (while `move_sources` lists it live): Slack, Telegram and Matrix need the on-device file
+  importer, which only desktop has, so they are not offered (#2545). It opens
+  `app/group/discord-move.tsx` (begin → linking → review → progress → finished, one page
+  following `discord_move_status`). New group's "See how" asks for no name: it calls
+  `discord_move_begin_new_group` and lands on the move page; the DS renames the group to the
+  Discord server's name once linked. Discord's own screens (Add to server, Connect Discord) open
+  with **`Linking.openURL`** (the Discord app where it takes the link, else the default
+  browser), never a sign-in sheet or an in-app browser, with Copy link beside them (#2545). No
+  return link is needed: while `linking`, every status read (the DS's `discord_move_status` inbox
+  nudge via `useInboxRealtime`, and every foreground return) calls
+  `discord_move_complete({params: {}})` (`useMoveLinkWatch`); a Connect Discord claim waits in
+  `pendingClaimStore` and is collected with `discord_claim_pickup` on every foreground return,
+  Check again, or the relay page's `pollis://discord-claim?n=<nonce>` (`ClaimWaiting`,
+  `app/discord-claim.tsx`). `pollis://discord-move?…` still lands on `app/discord-move.tsx`,
+  finished once by `lib/finishOnce.ts`. Never on a timer. Members see the
   Connect Discord prompt above a moved group's channels (`components/move/ConnectDiscordPrompt`,
   "Not now" kept per user and group in SecureStore), Account → Connected accounts, the member
   list's "From Discord, not claimed" section with an admin's Assign sheet, and the

@@ -2,31 +2,35 @@ appId: ${MAESTRO_APP_ID}
 tags:
   - two-client
 ---
-# MOVING A GROUP FROM DISCORD (#1180), part 2. Connect Discord again; this time the sign-in sheet
+# MOVING A GROUP FROM DISCORD (#1180), part 2. Connect Discord again; this time the browser page
 # is signed through: the dev relay (TEST_SIGNIN only) serves a stand-in for Discord's page for the
 # peer's seeded server, and "${TEST_SIGNIN_BOB}" signs a real attestation for this device's own
-# claim as Bob, a Discord admin, then sends the sheet back to pollis://discord-claim exactly as
-# the real flow does. The claim lands in place: the prompt says so and that this account is now an
-# admin (as on Discord); Account → Connected accounts lists the group as claimed.
+# claim as Bob, a Discord admin, which the relay holds for this device (#2545). Back in the app the
+# claim is picked up on the return to the foreground and lands in place: the prompt says so and
+# that this account is now an admin (as on Discord); Account → Connected accounts lists the group
+# as claimed.
 
 - tapOn:
     id: "btn-move-prompt-connect"
-# iOS asks before a sign-in sheet opens.
 - runFlow:
     when:
-      platform: iOS
+      platform: Android
     commands:
-      - extendedWaitUntil:
-          visible: "Continue"
-          timeout: 20000
-      - tapOn: "Continue"
+      - waitForAnimationToEnd:
+          timeout: 8000
+      - runFlow: ../../subflows/android-chrome-first-run.yaml
 - extendedWaitUntil:
     visible: "${TEST_SIGNIN_BOB}"
     timeout: 60000
 - takeScreenshot: discord-move-13-test-signin
 - tapOn: "${TEST_SIGNIN_BOB}"
 
-# Back in the app. Android also delivers the link to its route, which steps aside on its own.
+# The relay's page says to go back to Pollis; the return to the foreground collects the claim.
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: discord-move-13b-relay-done
+- launchApp:
+    stopApp: false
 - extendedWaitUntil:
     visible:
       id: "move-prompt-done"

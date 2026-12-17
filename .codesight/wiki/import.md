@@ -30,16 +30,21 @@ under their original time; backfill is quiet. Claims prove server membership, ad
 through the group's Discord-gated invite and make server managers admins.
 
 - **Mobile** (`mobile/`, same commands over the bridge): Group settings → Bring in history
-  (`app/group/history.tsx`) lists `move_sources`; Slack, Telegram and Matrix open a sheet saying
-  what export they need (the file importer is desktop-only), Discord opens
-  `app/group/discord-move.tsx`, one page over `discord_move_status` (start, linking, review with a
-  radio target sheet per channel, the progress card with Remind / Finish / Remove everything
-  sheets, finished). Discord's own pages (Add to server, Connect Discord) open in the system
-  sign-in sheet (`lib/authSheet.ts`, `expo-web-browser`), never the browser; the return
-  `pollis://discord-move` / `pollis://discord-claim` reaches the app from the sheet (iOS) and
-  through the router too (Android: `app/discord-move.tsx`, `app/discord-claim.tsx`), and
-  `lib/finishOnce.ts` finishes it once. The status is re-read on the room packet
-  `discord_move_status` and on every foreground return. Members get the Connect Discord prompt
+  (`app/group/history.tsx`) shows only Discord's section, while `move_sources` lists it live: Slack,
+  Telegram and Matrix import an export file with the on-device importer, which only desktop has,
+  so mobile does not offer them (#2545). New group's "See how" asks for no name
+  (`discord_move_begin_new_group`; the DS renames the group to the server's name at link time).
+  Discord opens `app/group/discord-move.tsx`, one page over `discord_move_status` (start, linking
+  with Copy link, the review as paired rows of channel and switch, then a "Goes to" select that
+  opens a radio target sheet, the count under "From <server>", the progress card with Finish move
+  as the primary, Remind under it and "Undo the move" apart, finished). Discord's own pages (Add
+  to server, Connect Discord) open with `Linking.openURL` (the Discord app if it takes the link,
+  else the default browser; never a sign-in sheet), with Copy link. The move learns it is linked
+  from `discord_move_complete({params: {}})`, called on each status read while `linking` (the
+  room packet `discord_move_status` and every foreground return re-read it); a claim is collected
+  with `discord_claim_pickup` on every foreground return, Check again, and the relay page's
+  `pollis://discord-claim?n=<nonce>` link. `pollis://discord-move` still lands
+  (`app/discord-move.tsx`, finished once by `lib/finishOnce.ts`) but is never the only road. Members get the Connect Discord prompt
   above a moved group's channels, Account → Connected accounts, the invite landing's Connect
   Discord / Ask an admin for a Discord-gated link, the member list's "From Discord, not claimed"
   section with an admin's Assign sheet, and the "from Discord" / "not on Pollis" tags
