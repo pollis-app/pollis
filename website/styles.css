@@ -507,14 +507,14 @@ a:hover {
   color: var(--c-on-accent);
 }
 
+/* Filled, never outlined: a tinted fill one step up from the surface it sits on. */
 .btn-secondary {
-  background: var(--c-surface);
-  border-color: var(--c-border-strong);
+  background: var(--c-surface-raised);
   color: var(--c-text);
 }
 
 .btn-secondary:hover {
-  background: var(--c-surface-raised);
+  background: color-mix(in srgb, var(--c-text) 10%, var(--c-surface-raised));
   color: var(--c-text);
 }
 
@@ -647,15 +647,15 @@ a.download-card:hover {
   font-size: 0.85rem;
   font-weight: 700;
   padding: 0.3rem 0.65rem;
-  border: 1px solid var(--c-border-strong);
+  background: var(--c-surface-raised);
   border-radius: 6px;
   text-decoration: none;
   color: var(--c-text-body);
-  transition: border-color 0.15s, color 0.15s;
+  transition: background 0.15s, color 0.15s;
 }
 
 .linux-format-link:hover {
-  border-color: var(--c-accent);
+  background: color-mix(in srgb, var(--c-accent) 14%, var(--c-surface-raised));
   color: var(--c-accent);
 }
 
