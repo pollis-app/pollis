@@ -1,0 +1,17 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "8JT3WH45NZ.com.pollis.ios"
+        ],
+        "components": [
+          {
+            "/": "/invite/*",
+            "comment": "Group invite links open in the app; every other path stays on the website."
+          }
+        ]
+      }
+    ]
+  }
+}

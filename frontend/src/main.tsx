@@ -13,9 +13,9 @@ import { presenceStore } from "./stores/presenceStore";
 import { voiceSession } from "./voice";
 import { audioLevels } from "./voice/audioLevels";
 import { appHandlesPaste, readClipboardText } from "./bridge";
-import { onJoinLinkReceived, takeJoinLink } from "./bridge/joinLinks";
+import { onInviteLinkReceived, onJoinLinkReceived, takeInviteLink, takeJoinLink } from "./bridge/joinLinks";
 import { installAppPaste } from "./utils/appPaste";
-import { installJoinLinkIntake } from "./utils/joinLinkIntake";
+import { installInviteLinkIntake, installJoinLinkIntake } from "./utils/joinLinkIntake";
 import { joinLinkStore } from "./stores/joinLinkStore";
 import { initTheme } from "./utils/colorUtils";
 import { initMotion } from "./utils/motion";
@@ -46,6 +46,8 @@ appHandlesPaste()
 
 // A pollis://join/… link the app was opened with (#2401), held for the join screens.
 installJoinLinkIntake(takeJoinLink, onJoinLinkReceived);
+// A pollis://invite/<token> link (the Open in Pollis button on pollis.com/invite/…), held for the app shell.
+installInviteLinkIntake(takeInviteLink, onInviteLinkReceived);
 
 if (import.meta.env.VITE_PLAYWRIGHT === 'true') {
   (window as any).__pollisJoinLinks = joinLinkStore;
