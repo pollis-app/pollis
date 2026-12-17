@@ -519,6 +519,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(<ingest::DiscordClaimRoleBody as DsRequest>::PATH, post(ingest::claim_role))
         .route(<ingest::RelayRegisterWriterBody as DsRequest>::PATH, post(ingest::relay_register))
         .route(<ingest::RelayBindServerBody as DsRequest>::PATH, post(ingest::relay_bind))
+        .route(<ingest::RelayLinkErrorBody as DsRequest>::PATH, post(ingest::relay_link_error))
         .route(<ingest::RelayIngestKeyBody as DsRequest>::PATH, post(ingest::relay_key))
         .route(<ingest::RelayPostRecordsBody as DsRequest>::PATH, post(ingest::relay_records))
         .route(<ingest::RelayProgressBody as DsRequest>::PATH, post(ingest::relay_progress))

@@ -292,6 +292,9 @@ pub struct MoveStatusWire {
     /// The Discord-gated invite link the relay pins, once made.
     #[serde(default)]
     pub invite_link_id: Option<String>,
+    /// Why Discord's step failed, while still `linking` (#2545). An older DS sends none.
+    #[serde(default)]
+    pub link_error: Option<LinkError>,
 }
 
 /// Undo a move: every record and file reference of the group goes, the writer is revoked,
@@ -431,6 +434,10 @@ pub struct RelayRegisterWriterBody {
     pub group_id: String,
     pub ticket: String,
     pub writer_hash: String,
+    /// The group was made for this move with a provisional name (#2545): binding the server
+    /// renames it to the server's name, once. An older relay sends nothing: no rename.
+    #[serde(default)]
+    pub name_from_server: bool,
 }
 
 /// The writer is registered. `reset`: the group's Undo counter, which the relay signs into
@@ -475,6 +482,57 @@ pub struct RelayBindServerBody {
     pub group_id: String,
     pub guild_id: String,
     pub server_name: String,
+}
+
+/// How Discord's Add to server failed, while the move is still `linking` (#2545): the apps
+/// read it from the move's status instead of catching the browser's redirect.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RelayLinkErrorBody {
+    pub group_id: String,
+    pub error: LinkError,
+}
+
+/// Why Discord's Add to server did not bind a server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkError {
+    /// The admin cancelled on Discord's screen.
+    AccessDenied,
+    /// The Discord account is not the server's owner and has neither Administrator nor
+    /// Manage Server.
+    NotAllowed,
+    /// That server is moving, or moved, into another Pollis group.
+    ServerTaken,
+    /// The Add to server link ran out (15 minutes) or a newer one replaced it.
+    Expired,
+    /// Discord is rate limiting the relay.
+    Busy,
+    Failed,
+}
+
+impl LinkError {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LinkError::AccessDenied => "access_denied",
+            LinkError::NotAllowed => "not_allowed",
+            LinkError::ServerTaken => "server_taken",
+            LinkError::Expired => "expired",
+            LinkError::Busy => "busy",
+            LinkError::Failed => "failed",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<LinkError> {
+        Some(match s {
+            "access_denied" => LinkError::AccessDenied,
+            "not_allowed" => LinkError::NotAllowed,
+            "server_taken" => LinkError::ServerTaken,
+            "expired" => LinkError::Expired,
+            "busy" => LinkError::Busy,
+            "failed" => LinkError::Failed,
+            _ => return None,
+        })
+    }
 }
 
 /// Store records. Each must be sealed to the newest key (409 `stale_key` otherwise) and name a
