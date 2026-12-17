@@ -153,7 +153,9 @@
       "requestPending": "Request pending",
       "title": "Find group",
       "slugLabel": "Group slug",
-      "requestAccess": "Request access"
+      "requestAccess": "Request access",
+      "inviteHint": "Have an invite link? Paste it here instead.",
+      "openInvite": "Open invite"
     },
     "emoji": {
       "loadFailed": "Couldn't load this group's emoji.",

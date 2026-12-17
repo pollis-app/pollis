@@ -196,6 +196,7 @@ mobile/components/ExportArchive.tsx            export
 mobile/app/self/saved.tsx                      empty-states
 mobile/app/approve-device.tsx                  copy-state
 mobile/app/invite/*                            copy-state deep-link
+mobile/lib/inviteToken.ts                      copy-state
 mobile/app/m/*                                 deep-link
 mobile/lib/push/*                              notification-content push-account-switch push-sign-out-release
 mobile/lib/outbox*                             outbox rapid-send

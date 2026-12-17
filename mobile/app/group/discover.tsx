@@ -2,12 +2,14 @@ import { useState } from "react";
 import { View } from "react-native";
 import { Text } from "../../components/Text";
 import { useTranslation } from "react-i18next";
+import { useRouter } from "expo-router";
 import { Screen, Header, Body, Field, Button, Card } from "../../components/ui";
 import { LabeledField, Hint, ErrorText } from "../../components/groups/FormBits";
 import { Icon } from "../../components/icons";
 import { semantic, type as ty, fonts, space, typeSize } from "../../theme/tokens";
 import { useGroupBySlug, useRequestGroupAccess, useMyJoinRequest } from "../../hooks/queries";
 import { useThemeRerender } from "../../components/theme";
+import { completeInviteToken } from "../../lib/inviteToken";
 
 export default function Discover() {
   useThemeRerender();
@@ -16,7 +18,15 @@ export default function Discover() {
   // Looked up on submit, never per keystroke: slug lookups share a tight per-IP budget (#1216).
   const [submitted, setSubmitted] = useState("");
   const search = useGroupBySlug(submitted || null);
+  const router = useRouter();
+  // A pasted invite link or code (#2545, desktop's Join a Group) opens the invite landing,
+  // which shows the group and asks before joining; it never joins on arrival (#1094).
+  const invite = completeInviteToken(slug);
   const submit = () => {
+    if (invite) {
+      router.push({ pathname: "/invite/[token]", params: { token: invite } });
+      return;
+    }
     const s = slug.trim().replace(/^#/, "");
     if (s.length >= 2) {
       setSubmitted(s);
@@ -55,19 +65,26 @@ export default function Discover() {
             onChangeText={setSlug}
             onSubmitEditing={submit}
             returnKeyType="search"
+            autoCapitalize="none"
+            autoCorrect={false}
             placeholder={t("group.slugPlaceholder")}
             testID="input-group-search"
             accessibilityLabel={t("mobile:group.discover.slugLabel")}
             icon={<Icon.search size={18} color={semantic.muted} />}
           />
         </LabeledField>
+        <Hint>{t("mobile:group.discover.inviteHint")}</Hint>
         <Button
           testID="btn-group-search"
           full
-          disabled={slug.trim().replace(/^#/, "").length < 2 || search.isFetching}
+          disabled={!invite && (slug.trim().replace(/^#/, "").length < 2 || search.isFetching)}
           onPress={submit}
         >
-          {search.isFetching ? t("group.searching") : t("group.submit")}
+          {invite
+            ? t("mobile:group.discover.openInvite")
+            : search.isFetching
+              ? t("group.searching")
+              : t("group.submit")}
         </Button>
 
         {search.isLoading && !!submitted ? <Hint>{t("group.searching")}</Hint> : null}
