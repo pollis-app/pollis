@@ -504,7 +504,7 @@ for it.
 ## Deploying
 
 Order: the DS first (migrations `000068_discord_move`, `000069_ingest_record_sig` and
-`000071_discord_move_link`, the move key), then the relay (its begin
+`000071_discord_move_link`, `000072_discord_move_name_owed_provisional`, the move key), then the relay (its begin
 registers a writer with the DS), then the apps. A DS from this change with an older relay is
 harmless; an older DS with this relay fails every move. Secrets: `docs/deployments.md` → "Secrets:
 where each one lives" → "The Discord move keys".
