@@ -66,28 +66,30 @@
           Bringing in history is done by an admin of the Pollis group, from the group itself. There are two ways in:
         </p>
         <ul>
-          <li><strong>A new group.</strong> When you create a group, the line <strong>Moving a group from another
-            app? See how</strong> under the form creates it and takes you straight to the next step.</li>
+          <li><strong>A new group from Discord.</strong> On the Create group page, choose <strong>Moving a group
+            from another app? See how</strong> under the form. You don't type a name: Pollis makes the group, names
+            it after your Discord server once the bot is on it (adding a number if you already have a group by that
+            name), and takes you straight to Discord. You can rename it later.</li>
           <li><strong>A group you already have.</strong> Open the group and choose <strong>Bring in history</strong>.
             In the phone app (version 1.0.48 or later), it's in the group's settings.</li>
         </ul>
         <figure class="doc-shot">
           <img class="doc-shot-dark" src="media/migrate/new-group-dark.webp" width="1200" height="760" loading="lazy"
-            alt="The Create group page, with the line “Moving a group from another app? See how” under the Create Group button." />
+            alt="Finish on Discord, in a new group: pick the server on Discord's page, then choose Authorize, with the buttons Open Discord again, Check again, Copy link and Cancel." />
           <img class="doc-shot-light" src="media/migrate/new-group-light.webp" width="1200" height="760" loading="lazy"
-            alt="The Create group page, with the line “Moving a group from another app? See how” under the Create Group button." />
-          <figcaption>Creating a group: the line under the form starts a move.</figcaption>
+            alt="Finish on Discord, in a new group: pick the server on Discord's page, then choose Authorize, with the buttons Open Discord again, Check again, Copy link and Cancel." />
+          <figcaption>After See how: Discord's page is open in your browser, and Pollis waits for it.</figcaption>
         </figure>
         <p>
-          <strong>Bring in history</strong> lists where you can bring history from: <strong>Discord</strong>, which
-          Pollis copies for you, and exports from <strong>Slack</strong>, <strong>Telegram</strong> and
-          <strong>Matrix</strong> (Element), which you choose as files.
+          <strong>Bring in history</strong> shows where you can bring history from: <strong>Discord</strong>, which
+          Pollis copies for you, then, on the desktop app, exports from <strong>Slack</strong>,
+          <strong>Telegram</strong> and <strong>Matrix</strong> (Element), which you choose as files.
         </p>
         <figure class="doc-shot">
           <img class="doc-shot-dark" src="media/migrate/bring-in-history-dark.webp" width="1200" height="760" loading="lazy"
-            alt="The Bring in history page, listing Discord, Slack, Telegram and Matrix." />
+            alt="The Bring in history page: From Discord, with Move a Discord server, then Or from an export on this device, with Slack, Telegram and Matrix." />
           <img class="doc-shot-light" src="media/migrate/bring-in-history-light.webp" width="1200" height="760" loading="lazy"
-            alt="The Bring in history page, listing Discord, Slack, Telegram and Matrix." />
+            alt="The Bring in history page: From Discord, with Move a Discord server, then Or from an export on this device, with Slack, Telegram and Matrix." />
           <figcaption>Bring in history, in the group.</figcaption>
         </figure>
       </section>
@@ -104,9 +106,10 @@
         </p>
         <ol class="doc-steps">
           <li><strong class="doc-step-title">Add the Pollis bot to the server.</strong> In Bring in history, choose
-            <strong>Discord</strong>, then <strong>Add to Discord</strong>. Discord's own page opens in a Pollis
-            window: pick the server and choose <strong>Authorize</strong>. Pollis carries on by itself when you're
-            done.</li>
+            <strong>Move a Discord server</strong>, then <strong>Add to Discord</strong>. Discord's own page opens
+            in your browser, or in the Discord app on Android: pick the server and choose <strong>Authorize</strong>.
+            If it doesn't open, <strong>Copy link</strong> gives you the link for any browser. Pollis carries on by
+            itself when you come back.</li>
           <li><strong class="doc-step-title">Choose where each channel goes.</strong> A Discord channel with the
             same name as one in your group is merged into it, and the rest become new channels, in a category named
             after their Discord category. You can change where any channel goes, or leave it out.
@@ -114,8 +117,8 @@
             group will see them.</li>
           <li><strong class="doc-step-title">Start copying.</strong> History comes over as fast as Discord allows,
             and the page shows how far it has got. Copied messages arrive quietly, without notifications. The bot
-            pins an invite to your group on Discord, and <strong>Remind on Discord</strong> posts it again in the
-            moved channels.</li>
+            pins an invite to your group on Discord, and <strong>Remind on Discord</strong> posts it again, once, in
+            the server's #general channel (or its first public text channel).</li>
           <li><strong class="doc-step-title">Finish the move.</strong> Once everyone has moved, choose
             <strong>Finish move</strong>. New Discord messages stop coming over and the bot leaves the server. You
             can lock the Discord channels too: they become read-only, with a last message pointing to Pollis.
@@ -123,24 +126,24 @@
         </ol>
         <figure class="doc-shot">
           <img class="doc-shot-dark" src="media/migrate/review-dark.webp" width="1200" height="1180" loading="lazy"
-            alt="Choose where each channel goes: #general merges into #general, #help and #showcase become new channels, and the private channel #mods is switched off." />
+            alt="Choose where each channel goes: a table of Discord channels and where each goes. #general merges into #general, #help and #showcase become new channels, and the private channel #mods is switched off and not brought in." />
           <img class="doc-shot-light" src="media/migrate/review-light.webp" width="1200" height="1180" loading="lazy"
-            alt="Choose where each channel goes: #general merges into #general, #help and #showcase become new channels, and the private channel #mods is switched off." />
+            alt="Choose where each channel goes: a table of Discord channels and where each goes. #general merges into #general, #help and #showcase become new channels, and the private channel #mods is switched off and not brought in." />
           <figcaption>Choosing where each channel goes. The private channel starts off.</figcaption>
         </figure>
         <figure class="doc-shot">
           <img class="doc-shot-dark" src="media/migrate/progress-dark.webp" width="1200" height="760" loading="lazy"
-            alt="Copying from Rust club: a progress bar, counts of channels, messages, files and people moved, and the buttons Finish move, Remind on Discord and Remove everything from Discord." />
+            alt="Copying from Rust club: a progress bar, counts of channels, messages, files and people moved, the buttons Finish move and Remind on Discord, and below them, under Undo the move, Delete copied history, which deletes only what was copied into Pollis." />
           <img class="doc-shot-light" src="media/migrate/progress-light.webp" width="1200" height="760" loading="lazy"
-            alt="Copying from Rust club: a progress bar, counts of channels, messages, files and people moved, and the buttons Finish move, Remind on Discord and Remove everything from Discord." />
-          <figcaption>The copy in progress, with Finish move and Remove everything from Discord.</figcaption>
+            alt="Copying from Rust club: a progress bar, counts of channels, messages, files and people moved, the buttons Finish move and Remind on Discord, and below them, under Undo the move, Delete copied history, which deletes only what was copied into Pollis." />
+          <figcaption>The copy in progress, with Finish move and, set apart, Delete copied history.</figcaption>
         </figure>
 
         <h3 class="doc-subsection-title" id="undo">Changed your mind?</h3>
         <p>
-          Until you finish the move, <strong>Remove everything from Discord</strong> undoes it: every copied message
-          and file is deleted from the group and the bot leaves the server. The group's channels stay, and nothing
-          changes on Discord. You can start again afterwards.
+          Until you finish the move, <strong>Delete copied history</strong> undoes it: every message and file copied
+          into the Pollis group is deleted, and the bot leaves the server. Nothing on Discord is deleted or changed,
+          and the group's channels stay. You can start again afterwards.
         </p>
 
         <h3 class="doc-subsection-title" id="what-moves">What moves</h3>
@@ -179,14 +182,16 @@
         <h3 class="doc-subsection-title" id="join">Joining a group that moved</h3>
         <p>
           Open the invite the bot pinned on Discord. Pollis asks you to <strong>Connect Discord to join</strong>:
-          sign in to Discord on its own page, and Pollis checks that you're on the server, then adds you to the
+          sign in to Discord on its own page, which opens in your browser (or <strong>Copy link</strong> it into
+          one), and Pollis checks that you're on the server, then adds you to the
           group. If you can't use that Discord account, choose <strong>Ask an admin</strong> instead.
         </p>
 
         <h3 class="doc-subsection-title" id="claim">Showing your old messages as yours</h3>
         <p>
           In a group that moved, a bar at the top of its channels offers <strong>Connect Discord</strong>. Connect
-          the Discord account you used on the server, and your old messages show your Pollis name. Joining with
+          the Discord account you used on the server on Discord's page, which opens in your browser, and your old
+          messages show your Pollis name. Joining with
           Connect Discord does this too. You can also do it later from <strong>Account</strong>, then
           <strong>Connected accounts</strong>. Pollis checks your Discord account once, then forgets the link.
         </p>
