@@ -1,6 +1,7 @@
 import type { ReceivedJoinLink } from "../bridge/joinLinks.ts";
 import { joinLinkStore } from "../stores/joinLinkStore.ts";
 import { inviteLinkStore } from "../stores/inviteLinkStore.ts";
+import { discordLinkStore } from "../stores/discordLinkStore.ts";
 
 /** Pull links of one kind from the shell: the one the app was launched with, then each later one. */
 function installIntake<T>(
@@ -44,4 +45,15 @@ export function installInviteLinkIntake(
   onReceived: (cb: () => void) => () => void,
 ): () => void {
   return installIntake(take, onReceived, (token) => inviteLinkStore.receive(token), "invite-link");
+}
+
+/**
+ * Move Discord result links (#2545) from the shell into `discordLinkStore`, the same way. Returns
+ * the unsubscribe.
+ */
+export function installDiscordLinkIntake(
+  take: () => Promise<string | null>,
+  onReceived: (cb: () => void) => () => void,
+): () => void {
+  return installIntake(take, onReceived, (url) => discordLinkStore.receive(url), "discord-link");
 }

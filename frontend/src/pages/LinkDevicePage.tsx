@@ -264,7 +264,7 @@ const ShowCode: React.FC<{ handle: api.DeviceLinkHandle; onCancel: () => void }>
           data-testid="link-device-copy"
           activateOn="click"
           onClick={copy}
-          className={`text-start flex flex-col gap-3 p-5 rounded-panel border border-accent bg-surface hover:bg-hover ${FOCUS_RING}`}
+          className={`text-start flex flex-col gap-3 p-5 rounded-panel bg-surface-raised hover:bg-hover ${FOCUS_RING}`}
         >
           <code className="font-mono text-row text-fg break-all leading-relaxed" data-testid="link-device-payload">
             {handle.qr_payload}

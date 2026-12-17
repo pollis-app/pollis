@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useSearch } from "@tanstack/react-router";
 import { observer } from "mobx-react-lite";
@@ -8,14 +8,14 @@ import { FormLead } from "../components/ui/FormLead";
 import { FormActions } from "../components/ui/FormActions";
 import { ConfirmBlock } from "../components/ui/ConfirmBlock";
 import { EmptyState } from "../components/ui/EmptyState";
-import { SectionHeader } from "../components/ui/SectionHeader";
+import { SettingsSection } from "../components/ui/SettingsSection";
 import { Button } from "../components/ui/Button";
 import { LoadingSpinner } from "../components/ui/LoaderSpinner";
+import { DiscordWaitingActions } from "../components/Move/DiscordWaitingActions";
 import { useBotGroup } from "../hooks/queries/useBots";
 import { useGroupMembers } from "../hooks/queries/useGroups";
 import { useGroupAliases } from "../hooks/queries/useGroupAliases";
 import {
-  cancelDiscordClaim,
   useClaimDiscordMessages,
   useDiscordClaims,
   useWithdrawDiscordClaim,
@@ -44,8 +44,8 @@ export function validateDiscordClaimsSearch(search: Record<string, unknown>): Di
 }
 
 /**
- * Claim your Discord messages (#2465, #1180). Signing in with Discord happens in the app's own
- * window; this page waits for it in place (with Cancel), then lists the group's claims: a member
+ * Claim your Discord messages (#2465, #1180). Signing in with Discord happens in the system
+ * browser (#2545); this page waits for it in place (with Copy link and Cancel), then lists the group's claims: a member
  * unclaims their own, an admin revokes any. Every confirmation is in place, never a dialog.
  */
 export const DiscordClaimsPage: React.FC = observer(() => {
@@ -56,9 +56,8 @@ export const DiscordClaimsPage: React.FC = observer(() => {
   const { data: members = [] } = useGroupMembers(groupId);
   const aliases = useGroupAliases(groupId);
   const claims = useDiscordClaims(groupId);
-  const claim = useClaimDiscordMessages(groupId, t("import:move.discord.windowTitle"));
+  const claim = useClaimDiscordMessages(groupId);
   const withdraw = useWithdrawDiscordClaim(groupId);
-  const nonceRef = useRef<string | null>(null);
   const [confirming, setConfirming] = useState<DiscordClaim | null>(null);
   const selfId = appStore.currentUser?.id ?? null;
 
@@ -85,18 +84,7 @@ export const DiscordClaimsPage: React.FC = observer(() => {
       return;
     }
     withdraw.reset();
-    claim.mutate({
-      conversationId: channelId,
-      onStarted: (nonce) => {
-        nonceRef.current = nonce;
-      },
-    });
-  };
-  const cancel = () => {
-    const nonce = nonceRef.current;
-    if (nonce) {
-      void cancelDiscordClaim(nonce);
-    }
+    claim.mutate({ conversationId: channelId });
   };
 
   // Opened from a forwarded message whose Discord author someone else already claimed.
@@ -113,7 +101,9 @@ export const DiscordClaimsPage: React.FC = observer(() => {
           <h2 className="text-title text-fg">{t("discordClaim.waitingTitle")}</h2>
         </div>
         <p className="text-body leading-relaxed text-muted">{t("import:move.claim.waiting")}</p>
-        <FormActions cancel={{ onClick: cancel, testId: "discord-claim-cancel" }} />
+        <FormActions cancel={{ onClick: claim.cancel, testId: "discord-claim-cancel" }}>
+          <DiscordWaitingActions url={claim.linkUrl} onCheckAgain={claim.checkAgain} testIdPrefix="discord-claim" />
+        </FormActions>
       </div>
     );
   } else {
@@ -245,10 +235,9 @@ export const DiscordClaimsPage: React.FC = observer(() => {
     <PageShell title={t("discordClaim.pageTitle", { group: group.name })} scrollable>
       <PageColumn spacing="sections" paneTestId="discord-claims-page">
         {claimBody}
-        <div className="flex flex-col gap-3">
-          <SectionHeader>{t("discordClaim.listTitle")}</SectionHeader>
+        <SettingsSection testId="discord-claims-section" titleTestId="discord-claims-title" title={t("discordClaim.listTitle")}>
           {listBody}
-        </div>
+        </SettingsSection>
       </PageColumn>
     </PageShell>
   );

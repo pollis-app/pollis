@@ -1,6 +1,7 @@
 // Claiming Discord messages (#2465, #1180), desktop: "Claim your messages" on a Discord message
-// opens the claims page, which waits in place while Discord's sign-in runs in the app's own window,
-// never the system browser (Cancel ends the wait). Once claimed, that Discord author's messages show the member's
+// opens the claims page, which waits in place while Discord's sign-in runs in the system browser
+// (#2545), never an app window, with Copy link, Check again and Cancel. The result is picked up
+// when the window regains focus or the relay page's `pollis://discord-claim` link arrives. Once claimed, that Discord author's messages show the member's
 // name and avatar, still with the Discord badge. A member unclaims their own claim; an admin
 // revokes anyone's; a Discord account another member holds is refused as taken. No dialogs.
 
@@ -139,18 +140,21 @@ async function claimFrom(page: Page, id: string) {
   await expect(page.getByTestId("discord-claims-page")).toBeVisible();
 }
 
-/** The app-owned sign-in window's opens (#1180), and what the system browser was asked to open. */
-function authWindows(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    (window as unknown as { __tauriMock: { authWindows: { url: string }[] } }).__tauriMock.authWindows.map((w) => w.url),
-  );
+function clipboard(page: Page): Promise<string> {
+  return page.evaluate(() => (window as unknown as { __tauriMock: { clipboard: string } }).__tauriMock.clipboard);
 }
 
+/** The member comes back from the browser: the window regains focus. */
+function backToApp(page: Page) {
+  return page.evaluate(() => window.dispatchEvent(new Event("focus")));
+}
+
+/** What the system browser was asked to open. */
 function opened(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as { __pollisOpened?: string[] }).__pollisOpened ?? []);
 }
 
-function discordReturns(page: Page, outcome: { discordUserId?: string; error?: string }) {
+function discordReturns(page: Page, outcome: { discordUserId?: string; error?: string; appLink?: boolean }) {
   return page.evaluate(
     (o) => (window as unknown as { __discordClaimReturns: (o: unknown) => number }).__discordClaimReturns(o),
     outcome,
@@ -165,11 +169,20 @@ for (const skin of ["modern", "terminal"] as const) {
 
     await claimFrom(page, "m_a1");
     await page.getByTestId("discord-claim-start").click();
-    // Waits in place while the app's own window shows Discord's page; the browser is never used.
+    // Waits in place while the system browser shows Discord's page; the link is there to copy.
     await expect(page.getByTestId("discord-claim-waiting")).toBeVisible();
-    await expect.poll(() => authWindows(page)).toContainEqual(expect.stringContaining("/claim/start?n="));
-    expect(await opened(page)).toEqual([]);
+    await expect.poll(() => opened(page)).toContainEqual(expect.stringContaining("/claim/start?n="));
+    const [url] = await opened(page);
+    await page.getByTestId("discord-claim-copy-link").click();
+    await expect(page.getByTestId("discord-claim-copy-link")).toHaveText("Link copied");
+    expect(await clipboard(page)).toBe(url);
+    await expect(page.getByTestId("discord-claim-check-again")).toBeVisible();
+    // Coming back before Discord is done: still waiting.
+    await backToApp(page);
+    await expect(page.getByTestId("discord-claim-waiting")).toBeVisible();
+    await page.screenshot({ path: `${SHOTS}/${skin}-waiting.png` });
     expect(await discordReturns(page, { discordUserId: "1001" })).toBe(1);
+    await backToApp(page);
     await expect(page.getByTestId("discord-claim-done")).toBeVisible();
     await expect(page.getByTestId("discord-claims-list")).toContainText("Mia (you)");
     await expect(page.getByTestId("discord-claims-list")).toContainText("1001");
@@ -212,6 +225,27 @@ test("cancelling while Discord's page is open ends the wait in place", async ({ 
   await expect(page.getByTestId("discord-claim-start")).toBeEnabled();
 });
 
+test("the relay page's Open Pollis link picks the claim up", async ({ page }) => {
+  await boot(page);
+  await claimFrom(page, "m_a1");
+  await page.getByTestId("discord-claim-start").click();
+  await expect(page.getByTestId("discord-claim-waiting")).toBeVisible();
+  expect(await discordReturns(page, { discordUserId: "1001", appLink: true })).toBe(1);
+  await expect(page.getByTestId("discord-claim-done")).toBeVisible();
+});
+
+test("the claims list uses the settings section heading", async ({ page }) => {
+  await boot(page, { claims: [{ claimId: "c_mine", discordUserId: "1001", userId: ME.id, claimedAt: SENT }] });
+  await page.getByTestId(`sidebar-row-group-${WORK}`).click();
+  await page.getByTestId("menu-item-discord-claims").click();
+  const title = page.getByTestId("discord-claims-title");
+  await expect(title).toHaveText("Claims in this group");
+  // The Preferences heading: a hairline under it, not the panel bar.
+  await expect(title).toHaveCSS("border-bottom-style", "solid");
+  await expect(title).toHaveClass(/border-b/);
+  await expect(title).not.toHaveClass(/sticky/);
+});
+
 test("a member unclaims their own claim in place", async ({ page }) => {
   await boot(page, { claims: [{ claimId: "c_mine", discordUserId: "1001", userId: ME.id, claimedAt: SENT }] });
   await expect(page.getByTestId("message-m_a1").getByTestId("message-author")).toHaveText("Mia");
@@ -236,6 +270,7 @@ test("a member cannot revoke someone else's claim; a Discord account held by ano
   await page.getByTestId("discord-claim-start").click();
   await expect(page.getByTestId("discord-claim-waiting")).toBeVisible();
   await discordReturns(page, { discordUserId: "1001" });
+  await page.getByTestId("discord-claim-check-again").click();
   await expect(page.getByTestId("discord-claim-error")).toContainText("Another member has already claimed this Discord account");
   await page.screenshot({ path: `${SHOTS}/taken.png` });
 });

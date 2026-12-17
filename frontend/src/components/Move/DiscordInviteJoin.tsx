@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
 import { FormActions } from "../ui/FormActions";
 import { LinkButton } from "../ui/LinkButton";
+import { DiscordWaitingActions } from "./DiscordWaitingActions";
 import { useClaimDiscordMessages } from "../../hooks/queries/useDiscordClaims";
 import { useRequestGroupAccess } from "../../hooks/queries/useGroups";
 import { errorMessage } from "../../utils/errorMessage";
@@ -23,7 +24,7 @@ interface DiscordInviteJoinProps {
  */
 export const DiscordInviteJoin: React.FC<DiscordInviteJoinProps> = ({ token, groupId, groupName, serverName, onJoined }) => {
   const { t } = useTranslation("import");
-  const claim = useClaimDiscordMessages(groupId, t("move.discord.windowTitle"));
+  const claim = useClaimDiscordMessages(groupId);
   const ask = useRequestGroupAccess();
 
   return (
@@ -52,6 +53,12 @@ export const DiscordInviteJoin: React.FC<DiscordInviteJoinProps> = ({ token, gro
         >
           {t("move.join.connect")}
         </Button>
+        {claim.isPending && <DiscordWaitingActions url={claim.linkUrl} onCheckAgain={claim.checkAgain} testIdPrefix="discord-invite" />}
+        {claim.isPending && (
+          <Button variant="ghost" data-testid="discord-invite-cancel" onClick={claim.cancel}>
+            {t("move.linking.cancel")}
+          </Button>
+        )}
       </FormActions>
       {ask.isSuccess ? (
         <p className="text-secondary text-dim" role="status" data-testid="discord-invite-asked">

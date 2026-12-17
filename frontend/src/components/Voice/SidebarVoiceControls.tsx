@@ -18,7 +18,7 @@ import {
 /** Each mic state gets its own shape and colour; colours are restated under `hover:` since `IconButton`'s hover paints accent. */
 const MIC_TONE: Record<MicIndicator, string> = {
   live: "bg-active text-accent hover:text-accent",
-  "ptt-idle": "border border-dashed border-line-strong text-dim hover:text-dim",
+  "ptt-idle": "bg-surface-raised text-dim hover:text-dim",
   muted: "text-danger hover:text-danger",
   deafened: "text-danger hover:text-danger",
 };

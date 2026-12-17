@@ -1,4 +1,5 @@
 import React from "react";
+import { FOCUS_RING } from "./focusRing";
 
 interface CheckboxProps {
   label: string;
@@ -41,11 +42,12 @@ export const Checkbox: React.FC<CheckboxProps> = ({
         role="checkbox"
         aria-checked={checked}
         tabIndex={0}
-        className={`flex-shrink-0 flex items-center justify-center mt-px border-2 rounded-chip ${checked ? "border-accent bg-accent" : "border-line-strong bg-transparent"}`}
+        // Filled, never outlined (#2545): unchecked is the control-edge tone (3:1 on every ground), checked the accent with the dark mark.
+        className={`flex-shrink-0 flex items-center justify-center mt-px border-0 rounded-chip ${checked ? "bg-accent" : "bg-line-strong"} ${FOCUS_RING}`}
         style={{
           width: 16,
           height: 16,
-          transition: "background 150ms, border-color 150ms",
+          transition: "background 150ms",
           opacity: disabled ? 0.5 : 1,
           cursor: disabled ? "not-allowed" : "pointer",
         }}
@@ -60,7 +62,7 @@ export const Checkbox: React.FC<CheckboxProps> = ({
           >
             <path
               d="M2 5L4 7L8 3"
-              stroke="var(--c-bg)"
+              stroke="var(--c-on-accent)"
               strokeWidth="1.5"
               strokeLinecap="round"
               strokeLinejoin="round"

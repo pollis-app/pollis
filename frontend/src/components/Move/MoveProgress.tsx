@@ -6,6 +6,7 @@ import { Button } from "../ui/Button";
 import { Switch } from "../ui/Switch";
 import { ConfirmBlock } from "../ui/ConfirmBlock";
 import { ProgressBar } from "../ui/ProgressBar";
+import { SettingsSection } from "../ui/SettingsSection";
 import {
   useFinishDiscordMove,
   useRemindDiscordMove,
@@ -25,8 +26,9 @@ type Confirming = "none" | "finish" | "undo";
 
 /**
  * The move's progress card (#1180), live from the status event: channels, messages, files and
- * people moved; Remind on Discord; Finish move (lock channels on by default) and Remove everything
- * from Discord, each confirmed here in the page, never in a dialog.
+ * people moved. Its actions (#2545): Finish move (the primary; lock channels on by default) beside
+ * Remind on Discord, then Remove everything from Discord apart in its own section. Finish and
+ * Remove are each confirmed here in the page, never in a dialog.
  */
 export const MoveProgress: React.FC<MoveProgressProps> = ({ groupId, status }) => {
   const { t } = useTranslation("import");
@@ -126,54 +128,65 @@ export const MoveProgress: React.FC<MoveProgressProps> = ({ groupId, status }) =
     );
   } else {
     actions = (
-      <div className="flex flex-col gap-3">
-        {remind.isSuccess && (
-          <p className="text-secondary text-dim" role="status" data-testid="move-reminded">
-            {t("move.progress.reminded")}
-          </p>
-        )}
-        {remind.isError && (
-          <p className="text-secondary text-danger" role="alert" data-testid="move-remind-error">
-            {errorMessage(remind.error, t("move.progress.remindFailed"))}
-          </p>
-        )}
-        <FormActions>
-          <Button
-            data-testid="move-finish"
-            activateOn="press"
-            onClick={() => {
-              finish.reset();
-              setLock(true);
-              setConfirming("finish");
-            }}
-          >
-            {t("move.progress.finish")}
-          </Button>
-          <Button
-            variant="ghost"
-            data-testid="move-remind"
-            isLoading={remind.isPending}
-            loadingText={t("move.progress.reminding")}
-            disabled={remind.isPending}
-            onClick={() => {
-              if (!remind.isPending) {
-                remind.mutate();
-              }
-            }}
-          >
-            {t("move.progress.remind")}
-          </Button>
-          <Button
-            variant="danger"
-            data-testid="move-undo"
-            onClick={() => {
-              undo.reset();
-              setConfirming("undo");
-            }}
-          >
-            {t("move.progress.undo")}
-          </Button>
-        </FormActions>
+      <div className="flex flex-col gap-10" data-testid="move-actions">
+        <div className="flex flex-col gap-3">
+          <FormActions>
+            <Button
+              data-testid="move-finish"
+              activateOn="press"
+              onClick={() => {
+                finish.reset();
+                setLock(true);
+                setConfirming("finish");
+              }}
+            >
+              {t("move.progress.finish")}
+            </Button>
+            <Button
+              variant="ghost"
+              data-testid="move-remind"
+              isLoading={remind.isPending}
+              loadingText={t("move.progress.reminding")}
+              disabled={remind.isPending}
+              onClick={() => {
+                if (!remind.isPending) {
+                  remind.mutate();
+                }
+              }}
+            >
+              {t("move.progress.remind")}
+            </Button>
+          </FormActions>
+          {remind.isSuccess && (
+            <p className="text-secondary text-dim" role="status" data-testid="move-reminded">
+              {t("move.progress.reminded")}
+            </p>
+          )}
+          {remind.isError && (
+            <p className="text-secondary text-danger" role="alert" data-testid="move-remind-error">
+              {errorMessage(remind.error, t("move.progress.remindFailed"))}
+            </p>
+          )}
+        </div>
+        {/* The destructive action stands apart, in its own section under the other two. */}
+        <SettingsSection
+          testId="move-undo-section"
+          title={t("move.progress.undoHeading")}
+          description={t("move.progress.undoLead")}
+        >
+          <FormActions>
+            <Button
+              variant="danger"
+              data-testid="move-undo"
+              onClick={() => {
+                undo.reset();
+                setConfirming("undo");
+              }}
+            >
+              {t("move.progress.undo")}
+            </Button>
+          </FormActions>
+        </SettingsSection>
       </div>
     );
   }

@@ -320,25 +320,9 @@ input[type="range"]::-moz-range-thumb {
     background: var(--c-hover);
   }
 
-  /* Input / textarea ───────────────────────────────────────────── */
-  .pollis-input {
-    @apply w-full rounded-panel px-3 py-2 text-body outline-none transition-colors duration-150;
-    background: var(--c-surface-high);
-    border: 2px solid var(--c-border);
-    color: var(--c-text);
-  }
-
-  .pollis-input::placeholder {
-    color: var(--c-text-muted);
-  }
-
   input::placeholder,
   textarea::placeholder {
     color: var(--c-text-muted);
-  }
-
-  .pollis-input:focus {
-    border-color: var(--c-border-active);
   }
 
   /* Chat input placeholder: muted, focused or not; focus is the `active` tint, so the
@@ -368,43 +352,6 @@ input[type="range"]::-moz-range-thumb {
     text-overflow: ellipsis;
   }
 
-  .pollis-textarea {
-    @apply pollis-input resize-none;
-  }
-
-  /* Buttons ────────────────────────────────────────────────────── */
-  .btn-primary {
-    @apply px-4 py-2 text-body font-mono rounded-panel cursor-pointer font-medium;
-    background: var(--c-accent);
-    color: var(--c-bg);
-  }
-
-  .btn-primary:hover {
-    background: var(--c-accent-bright);
-  }
-
-  .btn-primary:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-
-  .btn-ghost {
-    @apply px-3 py-2 text-body rounded-panel cursor-pointer;
-    color: var(--c-text-dim);
-    border: 2px solid var(--c-border);
-  }
-
-  .btn-ghost:hover {
-    color: var(--c-accent);
-    border-color: var(--c-border-active);
-  }
-
-  .btn-ghost:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-
-  /* Message link ──────────────────────────────────────────────── */
   .message-link {
     overflow-wrap: anywhere;
     text-decoration: underline;

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { PageShell } from "../components/Layout/PageShell";
 import { PageColumn } from "../components/ui/PageColumn";
 import { FormLead } from "../components/ui/FormLead";
@@ -11,6 +12,7 @@ import { LoadingSpinner } from "../components/ui/LoaderSpinner";
 import { MoveSourceList } from "../components/Move/MoveSourceList";
 import { MoveReview } from "../components/Move/MoveReview";
 import { MoveProgress } from "../components/Move/MoveProgress";
+import { DiscordWaitingActions } from "../components/Move/DiscordWaitingActions";
 import { useBotGroup } from "../hooks/queries/useBots";
 import {
   useBeginDiscordMove,
@@ -18,15 +20,19 @@ import {
   useDiscordMovePreview,
   useDiscordMoveStatus,
   useMoveCompletion,
+  checkMoveLink,
+  useMoveAuthorizeUrl,
   useMoveSources,
   useUndoDiscordMove,
+  useWatchMoveLink,
 } from "../hooks/queries/useDiscordMove";
 import { errorMessage } from "../utils/errorMessage";
 import type { MoveSource } from "../types/discordMove";
 
 /**
  * Group settings → Bring in history (#1180). The sources; for Discord, a state machine over the
- * move's status: start (Discord's page opens in the app's own window), waiting for Discord,
+ * move's status: start (Discord's page opens in the system browser, with Copy link, #2545),
+ * waiting for Discord (the core is asked on the status event and on window focus),
  * review the channel matches, then the progress card until the move is finished. Slack, Telegram
  * and Matrix open the import page. Admins only; every confirmation is in the page.
  */
@@ -39,11 +45,15 @@ export const BringInHistoryPage: React.FC = () => {
   const status = useDiscordMoveStatus(groupId, isAdmin);
   const state = status.data?.state ?? null;
   const preview = useDiscordMovePreview(groupId, isAdmin && state === "review");
-  const begin = useBeginDiscordMove(groupId, t("move.discord.windowTitle"));
+  const queryClient = useQueryClient();
+  const begin = useBeginDiscordMove(groupId);
+  const authorizeUrl = useMoveAuthorizeUrl(groupId);
   const configure = useConfigureDiscordMove(groupId);
   const undo = useUndoDiscordMove(groupId);
   const completion = useMoveCompletion(groupId);
   const [discordIntro, setDiscordIntro] = useState(false);
+  // Waiting on Discord: ask the core on arrival and whenever the window regains focus (#2545).
+  useWatchMoveLink(groupId, isAdmin && state === "linking");
 
   if (groupLoading || !group) {
     return null;
@@ -150,7 +160,6 @@ export const BringInHistoryPage: React.FC = () => {
           cancel={{ label: t("move.linking.cancel"), testId: "move-linking-cancel", disabled: undo.isPending || completion.running, onClick: cancelMove }}
         >
           <Button
-            variant="ghost"
             data-testid="move-open-again"
             isLoading={begin.isPending}
             loadingText={t("move.discord.beginning")}
@@ -159,6 +168,12 @@ export const BringInHistoryPage: React.FC = () => {
           >
             {t("move.linking.openAgain")}
           </Button>
+          <DiscordWaitingActions
+            url={authorizeUrl}
+            checking={completion.running}
+            onCheckAgain={() => checkMoveLink(queryClient, groupId)}
+            testIdPrefix="move"
+          />
         </FormActions>
       </div>
     );
