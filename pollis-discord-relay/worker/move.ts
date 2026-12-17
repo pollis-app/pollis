@@ -123,8 +123,13 @@ export interface MoveMeta {
    */
   files_tracked_since?: number;
   legacy_refetched?: boolean;
-  /** A legacy re-fetch under way: one cursor per channel (#2545). */
+  /**
+   * A legacy re-fetch's channel cursors (#2545): kept until every channel is read, across
+   * give-ups and days, so a long walk resumes where it stopped.
+   */
   refetch?: Record<string, string> | null;
+  /** The day's pass was given up: the cursors stay for the next day's (#2545). */
+  refetch_paused?: boolean;
   /** The noted misses are being re-fetched (#2545), walked in key order from this key. */
   refetch_missed?: boolean;
   refetch_cursor?: string;
@@ -142,6 +147,21 @@ const missedKey = (channelId: string, messageId_: string) => `${MISSED_PREFIX}${
 export const REFETCH_EVERY_MS = 24 * 60 * 60 * 1000;
 export const REFETCH_MESSAGES_PER_STEP = 25;
 export const REFETCH_RETRY_MS = 30_000;
+/** The longest a re-fetch waits for Discord's rate limit before trying again. */
+export const REFETCH_MAX_WAIT_MS = 60 * 60 * 1000;
+
+/** A re-fetch is running: a legacy walk not given up for the day, or the walk over the notes. */
+function refetchRunning(meta: MoveMeta): boolean {
+  return (!!meta.refetch && !meta.refetch_paused) || meta.refetch_missed === true;
+}
+
+/** Discord's rate-limit wait, bounded: at most an hour; not a finite, positive number: the default. */
+export function rateLimitWait(ms: number): number {
+  if (!Number.isFinite(ms) || ms < 0) {
+    return REFETCH_RETRY_MS;
+  }
+  return Math.min(Math.max(ms, 250), REFETCH_MAX_WAIT_MS);
+}
 export const REFETCH_MAX_FAILURES = 6;
 
 export interface PinnedKey {
@@ -1058,7 +1078,7 @@ export class Move {
       if (await this.current(meta)) {
         // A re-fetch asked for while copying runs now.
         await this.state.storage.setAlarm(
-          meta.refetch || meta.refetch_missed ? now(this.env) : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS,
+          refetchRunning(meta) ? now(this.env) : (meta.copy_started_at ?? now(this.env)) + RUNNING_TTL_MS,
         );
       }
       return;
@@ -1070,7 +1090,7 @@ export class Move {
       auth: "bot",
     });
     if (r.kind === "rate_limited") {
-      await this.state.storage.setAlarm(now(this.env) + Math.max(r.retry_after_ms, 250));
+      await this.state.storage.setAlarm(now(this.env) + rateLimitWait(r.retry_after_ms));
       return;
     }
     if (!(await this.current(meta))) {
@@ -1259,7 +1279,7 @@ export class Move {
     }
     // Counts only (#2545): the admin's device writes them to its diagnostics.
     const file_outcomes = meta.file_outcomes ?? {};
-    if (meta.refetch || meta.refetch_missed) {
+    if (refetchRunning(meta)) {
       return { started: false, running: true, file_outcomes };
     }
     if (meta.files_tracked_since === undefined) {
@@ -1275,7 +1295,9 @@ export class Move {
     meta.refetch_round = (meta.refetch_round ?? 0) + 1;
     meta.refetch_failures = 0;
     meta.refetch_cursor = "";
-    meta.refetch = owed.legacy ? Object.fromEntries((await this.channels()).map((c) => [c.discord_id, "0"])) : null;
+    meta.refetch_paused = false;
+    // A legacy walk resumes from its cursors; only a first one starts every channel at 0.
+    meta.refetch = owed.legacy ? (meta.refetch ?? Object.fromEntries((await this.channels()).map((c) => [c.discord_id, "0"]))) : null;
     meta.refetch_missed = owed.missed || owed.legacy;
     await this.save(meta);
     if (meta.state === "live") {
@@ -1297,28 +1319,33 @@ export class Move {
       return;
     }
     const t = now(this.env);
+    const expiry = (meta.copy_started_at ?? t) + RUNNING_TTL_MS;
     let next: number;
     if (outcome.kind === "failed") {
-      // Counted over the whole pass: a step that half works does not reset it.
+      // Steps in a row that got nowhere; one that moves on starts the count again.
       meta.refetch_failures = (meta.refetch_failures ?? 0) + 1;
       if (meta.refetch_failures >= REFETCH_MAX_FAILURES) {
-        // Given up for today; the next run (a day on) starts from what is still noted.
-        meta.refetch = null;
+        // Given up for today. The legacy cursors and the notes stay: the next day's run goes
+        // on from them.
+        meta.refetch_paused = true;
         meta.refetch_missed = false;
       }
       next = t + REFETCH_RETRY_MS * 2 ** (meta.refetch_failures - 1);
     } else if (outcome.kind === "rate_limited") {
-      next = t + Math.max(outcome.retry_after_ms, 250);
+      meta.refetch_failures = 0;
+      next = t + rateLimitWait(outcome.retry_after_ms);
     } else {
+      meta.refetch_failures = 0;
       next = t;
     }
     await this.save(meta);
-    await this.state.storage.setAlarm(meta.refetch || meta.refetch_missed ? next : (meta.copy_started_at ?? t) + RUNNING_TTL_MS);
+    // Never past the move's own end: the alarm that stops a move left running too long.
+    await this.state.storage.setAlarm(refetchRunning(meta) ? Math.min(next, expiry) : expiry);
   }
 
   private async refetchStepInner(): Promise<StepOutcome> {
     const meta = await this.meta();
-    if (!meta || meta.state !== "live" || (!meta.refetch && !meta.refetch_missed)) {
+    if (!meta || meta.state !== "live" || !refetchRunning(meta)) {
       return { kind: "stopped" };
     }
     const pending: Pending[] = [];
@@ -1333,7 +1360,8 @@ export class Move {
     };
     let result: StepOutcome = { kind: "progress" };
     let advance: () => void;
-    if (meta.refetch && Object.keys(meta.refetch).length > 0) {
+    let notedWalk = false;
+    if (meta.refetch && Object.keys(meta.refetch).length > 0 && !meta.refetch_paused) {
       // A move from before #2545: read the channels again, every file of the messages older
       // than when misses began to be noted.
       const ids = Object.keys(meta.refetch);
@@ -1351,6 +1379,7 @@ export class Move {
           return { kind: "rate_limited", retry_after_ms: r.retry_after_ms };
         }
         if (r.kind !== "ok" && r.status !== 403 && r.status !== 404) {
+          // Discord did not answer this page (a 5xx): the same page, later. Nothing moves on.
           return { kind: "failed" };
         }
         batch =
@@ -1418,11 +1447,17 @@ export class Move {
           continue;
         }
         if (r.kind !== "ok") {
-          result = { kind: "failed" };
-          stopped = true;
-          break;
+          // Discord does not answer for this message: its note waits for tomorrow, the walk
+          // goes on to the others.
+          walked = key;
+          continue;
         }
-        take(await this.repairRecord(meta, ch, normalizeMessage(r.body as Record<string, unknown>, channelId), new Set(note.a)));
+        const got = await this.repairRecord(meta, ch, normalizeMessage(r.body as Record<string, unknown>, channelId), new Set(note.a));
+        if (!got) {
+          // No file left to bring (the message lost them, or is not one the move copies).
+          await this.state.storage.delete(key);
+        }
+        take(got);
         walked = key;
       }
       const ended = !stopped && keys.length < REFETCH_MESSAGES_PER_STEP;
@@ -1432,11 +1467,21 @@ export class Move {
           meta.refetch_missed = false;
         }
       };
+      notedWalk = true;
     }
     const stored = pending.length > 0 ? await this.post(meta, pending) : new Set<string>();
     if (stored === false) {
-      // Nothing settled: the same messages are read again at the next try, notes untouched.
-      return (await this.current(meta)) ? { kind: "failed" } : { kind: "stopped" };
+      if (!(await this.current(meta))) {
+        return { kind: "stopped" };
+      }
+      if (notedWalk) {
+        // The DS refused this batch: its notes stay, untouched, for tomorrow, and the walk
+        // moves past them so the later notes are still reached.
+        advance();
+        await this.save(meta);
+      }
+      // A legacy page has no notes to fall back on: the same page is read again later.
+      return { kind: "failed" };
     }
     if (!(await this.current(meta))) {
       return { kind: "stopped" };
@@ -1659,7 +1704,7 @@ export class Move {
       await this.stop(meta);
       return;
     }
-    if (meta.state === "live" && (meta.refetch || meta.refetch_missed) && !this.pumping) {
+    if (meta.state === "live" && refetchRunning(meta) && !this.pumping) {
       this.pumping = true;
       try {
         await this.refetchStep();

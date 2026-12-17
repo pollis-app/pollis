@@ -173,8 +173,11 @@ every file's line). At most one re-fetch a day per move, and each noted message 
 in it (the notes are walked in order; one written during the pass waits for the next day's).
 Notes and counts are written only once the edit is stored, so a refused post loses nothing,
 and an edit the DS sets aside for a newer one (it answers `superseded`) leaves its note. A
-rate limit is waited out; a failing step (Discord or the DS not answering) is retried with a
-backoff and the pass given up after six, counted over the whole pass. An admin's device asks once per run of the app
+message Discord will not serve, or a batch the DS refuses, keeps its notes for the next day
+and the walk goes on past it; a note whose message has no file left is dropped. A rate limit
+is waited out (at most an hour, never past the move's own end). The legacy walk keeps its
+channel cursors across days: a page Discord does not answer is read again later, and six
+steps in a row that get nowhere give the day up, the next day's run going on from there. An admin's device asks once per run of the app
 when it reads a copying or live move. On the DS an edit older than the one stored for its
 target is dropped, and the files a replaced edit brought pass to the message.
 

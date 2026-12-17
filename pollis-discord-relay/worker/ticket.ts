@@ -61,8 +61,9 @@ export async function checkKeyTicket(env: Env, ticket: unknown, groupId: string)
 }
 
 /**
- * The OAuth `state` the relay hands Discord is signed (#2545): `<state>.<mac>`, an HMAC under
- * the move key over `"pollis-relay-oauth-state-v1\0" ‖ state`. A callback whose state the
+ * The OAuth `state` the relay hands Discord is signed (#2545): `<state>.<mac>`, an HMAC over
+ * `"pollis-relay-oauth-state-v1\0" ‖ state` under the state key, which is HKDF-SHA256 of the
+ * move key with its own label ([`STATE_KEY_INFO`]), never the move key itself. A callback whose state the
  * relay did not make (through `/claim/start` or a move's begin) is refused before anything is
  * kept. A holder of a real link can still run it; the signature only rules out invented ones.
  */

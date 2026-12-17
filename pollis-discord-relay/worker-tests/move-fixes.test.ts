@@ -12,7 +12,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { announceChannel, channelSlug, escapeMarkdown, everyonePermissions } from "../worker/guild-channels.ts";
-import { inviteText } from "../worker/move.ts";
+import { inviteText, rateLimitWait, RUNNING_TTL_MS } from "../worker/move.ts";
 import { download, MAX_FILE_BYTES } from "../worker/files.ts";
 import { checkState, signState, STATE_DOMAIN } from "../worker/ticket.ts";
 import { readSecret } from "../worker/env.ts";
@@ -347,7 +347,7 @@ test("refetch: a move from before #2545 re-reads its older messages whole, once;
   assert.equal((await relay.call("POST", "/v1/moves/refetch", { body: { group_id: GROUP, ticket: await ticket(relay) } })).json.started, false, "once");
 });
 
-test("refetch: a step that keeps failing is retried with a backoff, then given up; nothing stays stuck", async () => {
+test("refetch: when Discord answers for no noted message, each is tried once, its note kept; nothing stays stuck", async () => {
   const relay = makeRelay();
   relay.mock.cdnStatus.set("https://cdn.discordapp.com/attachments/a.png", 404);
   await linkMove(relay, U_OWNER, G1);
@@ -357,17 +357,20 @@ test("refetch: a step that keeps failing is retried with a backoff, then given u
   const r = await relay.call("POST", "/v1/moves/refetch", { body: { group_id: GROUP, ticket: await ticket(relay) } });
   assert.equal(r.json.started, true);
   // Discord throws on every call now.
+  let calls = 0;
   relay.env.DISCORD_FETCH = async () => {
+    calls += 1;
     throw new Error("down");
   };
   for (let i = 0; i < 10; i++) {
     await relay.advance(60 * 60 * 1000);
   }
-  const meta = relay.moves.storage(GROUP).data.get("meta") as Record<string, unknown>;
-  assert.equal(meta.refetch_missed, false, "given up for today");
-  assert.ok(Number(meta.refetch_failures) >= 6);
-  const alarm = relay.moves.storage(GROUP).alarm as number;
-  assert.ok(alarm > relay.clock.t + 24 * 60 * 60 * 1000, "back to the move's own alarm");
+  const storage = relay.moves.storage(GROUP);
+  const meta = storage.data.get("meta") as Record<string, unknown>;
+  assert.equal(meta.refetch_missed, false, "the pass ended");
+  assert.equal([...storage.data.keys()].filter((k) => k.startsWith("missed:")).length, 25, "every note kept for tomorrow");
+  assert.ok(calls <= 25 * 3, `each message tried once (the API's own retries aside): ${calls}`);
+  assert.ok((storage.alarm as number) > relay.clock.t + 24 * 60 * 60 * 1000, "back to the move's own alarm");
 });
 
 /** A live move whose #general files all failed once (404), with `extra` more such messages. */
@@ -444,22 +447,148 @@ test("refetch: Discord's rate limit is waited out, and the pass goes on from whe
   assert.equal(noted(relay).length, 0);
 });
 
-test("refetch: a refused post leaves the notes and counts nothing twice", async () => {
-  const relay = await failedMove();
+test("refetch: a batch the DS refuses is passed over, its notes kept for tomorrow; the later notes are still reached", async () => {
+  const relay = await failedMove(5);
   relay.mock.cdnStatus.clear();
   const before = relay.ds.records.length;
+  assert.equal(noted(relay).length, 30);
   assert.equal((await refetchNow(relay)).json.started, true);
   relay.ds.refuseRecords = 1;
-  await relay.moves.runDueAlarms(relay.clock.t);
-  assert.equal(noted(relay).length, 25, "nothing lost to the refused post");
-  assert.equal(relay.ds.records.length, before);
-  await relay.advance(60_000);
+  for (let i = 0; i < 20; i++) {
+    await relay.advance(60_000);
+  }
+  assert.equal(relay.ds.records.length - before, 5, "the second batch is brought");
+  assert.equal(noted(relay).length, 25, "the refused batch's notes stay");
+  const meta = relay.moves.storage(GROUP).data.get("meta") as Record<string, unknown>;
+  assert.equal(meta.refetch_missed, false, "the pass ended");
+  assert.equal((meta.file_outcomes as Record<string, number>).brought, 5, "only what was stored is counted");
+  relay.clock.t += 24 * 60 * 60 * 1000;
+  assert.equal((await refetchNow(relay)).json.started, true);
   await drain(relay);
   assert.equal(noted(relay).length, 0);
-  assert.equal(relay.ds.records.length - before, 25);
-  const meta = relay.moves.storage(GROUP).data.get("meta") as Record<string, unknown>;
-  assert.equal((meta.file_outcomes as Record<string, number>).brought, 25, "each brought file counted once");
-  assert.equal(meta.files_done, 25);
+  const after = relay.moves.storage(GROUP).data.get("meta") as Record<string, unknown>;
+  assert.equal((after.file_outcomes as Record<string, number>).brought, 30, "each brought file counted once");
+  assert.equal(after.files_done, 30);
+});
+
+test("refetch: one message Discord will not serve does not hold up the others", async () => {
+  const relay = await failedMove();
+  relay.mock.cdnStatus.clear();
+  const bad = noted(relay).sort()[0];
+  const badId = bad.split(":")[2];
+  const api = relay.env.DISCORD_FETCH as (r: Request) => Promise<Response>;
+  relay.env.DISCORD_FETCH = async (r: Request) =>
+    new URL(r.url).pathname.endsWith(`/messages/${badId}`) ? new Response("{}", { status: 500 }) : api(r);
+  assert.equal((await refetchNow(relay)).json.started, true);
+  await drain(relay);
+  assert.deepEqual(noted(relay), [bad], "every other note brought; the bad one waits");
+});
+
+test("refetch: a note whose message has no file left is dropped, not read every day", async () => {
+  const relay = await failedMove();
+  relay.mock.cdnStatus.clear();
+  const key = noted(relay).sort()[0];
+  const id = key.split(":")[2];
+  for (const list of relay.mock.messages.values()) {
+    for (const m of list as { id: string; attachments: unknown[] }[]) {
+      if (m.id === id) {
+        m.attachments = [];
+      }
+    }
+  }
+  assert.equal((await refetchNow(relay)).json.started, true);
+  await drain(relay);
+  assert.ok(!noted(relay).includes(key));
+});
+
+test("refetch: Discord's wait is bounded, and never pushes past the move's own end", async () => {
+  for (const wait of [1e306, Infinity]) {
+    const relay = await failedMove();
+    relay.mock.cdnStatus.clear();
+    assert.equal((await refetchNow(relay)).json.started, true);
+    relay.mock.forced429.push({ re: /\/messages\/[0-9]+$/, retry_after: wait, global: false });
+    await relay.moves.runDueAlarms(relay.clock.t);
+    const storage = relay.moves.storage(GROUP);
+    const alarm = storage.alarm as number;
+    assert.ok(Number.isFinite(alarm) && alarm <= relay.clock.t + 60 * 60 * 1000, `${wait}: ${alarm - relay.clock.t}`);
+    // A move about to reach its end: its own alarm comes first.
+    const meta = storage.data.get("meta") as Record<string, unknown>;
+    meta.copy_started_at = relay.clock.t - RUNNING_TTL_MS + 60_000;
+    storage.data.set("meta", meta);
+    relay.mock.forced429.push({ re: /\/messages\/[0-9]+$/, retry_after: 600, global: false });
+    await relay.moves.runDueAlarms(alarm);
+    assert.ok((storage.alarm as number) <= (meta.copy_started_at as number) + RUNNING_TTL_MS, "not past the move's end");
+  }
+  assert.equal(rateLimitWait(-5), rateLimitWait(Number.NaN));
+});
+
+test("refetch: one pass handles a message once: the legacy walk's new notes wait for the next day", async () => {
+  const relay = makeRelay();
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" }]);
+  await drain(relay);
+  const storage = relay.moves.storage(GROUP);
+  const meta = storage.data.get("meta") as Record<string, unknown>;
+  delete meta.files_tracked_since;
+  storage.data.set("meta", meta);
+  relay.clock.t += 1000;
+  // The legacy walk's downloads fail: it notes all 25 in this round.
+  relay.mock.cdnStatus.set("https://cdn.discordapp.com/attachments/a.png", 404);
+  const calls = counting(relay);
+  assert.equal((await refetchNow(relay)).json.started, true);
+  await drain(relay);
+  assert.equal(noted(relay).length, 25);
+  assert.equal(calls.message, 0, "the noted walk of the same pass passes over them");
+  assert.equal(calls.cdn, 25, "each file tried once in the pass");
+  relay.clock.t += 24 * 60 * 60 * 1000;
+  relay.mock.cdnStatus.clear();
+  assert.equal((await refetchNow(relay)).json.started, true);
+  await drain(relay);
+  assert.equal(noted(relay).length, 0, "the next day's pass brings them");
+  assert.equal(calls.message, 25);
+});
+
+test("refetch: a long legacy walk with Discord errors along the way finishes over days, never reading a page twice", async () => {
+  const relay = makeRelay();
+  // 1,000 more messages in #general: 13 pages, all older than when notes began.
+  for (let i = 0; i < 1000; i++) {
+    relay.mock.addMessage(CH.GENERAL, Date.parse("2026-11-02T00:00:00Z") + i * 1000, `bulk ${i}`, U_PLAIN);
+  }
+  await linkMove(relay, U_OWNER, G1);
+  await configureMove(relay, [{ discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" }]);
+  await drain(relay);
+  const storage = relay.moves.storage(GROUP);
+  const meta = storage.data.get("meta") as Record<string, unknown>;
+  delete meta.files_tracked_since;
+  storage.data.set("meta", meta);
+  relay.clock.t += 1000;
+  // Page reads answer 500 now and then, and at one point six times running (a give-up).
+  const served = new Map<string, number>();
+  let n = 0;
+  const api = relay.env.DISCORD_FETCH as (r: Request) => Promise<Response>;
+  relay.env.DISCORD_FETCH = async (r: Request) => {
+    const url = new URL(r.url);
+    if (/\/channels\/[0-9]+\/messages$/.test(url.pathname) && r.method === "GET") {
+      n += 1;
+      if (n % 3 === 0 || (n >= 8 && n < 14)) {
+        return new Response("{}", { status: 500 });
+      }
+      const after = url.searchParams.get("after") ?? "";
+      served.set(after, (served.get(after) ?? 0) + 1);
+    }
+    return api(r);
+  };
+  for (let day = 0; day < 4 && (storage.data.get("meta") as Record<string, unknown>).legacy_refetched !== true; day++) {
+    await refetchNow(relay);
+    for (let i = 0; i < 60; i++) {
+      await relay.advance(20 * 60 * 1000);
+    }
+    relay.clock.t += 24 * 60 * 60 * 1000;
+  }
+  const done = storage.data.get("meta") as Record<string, unknown>;
+  assert.equal(done.legacy_refetched, true, "finished");
+  assert.ok([...served.values()].every((c) => c === 1), `a page read twice: ${JSON.stringify([...served])}`);
+  assert.equal(served.size, Math.ceil(1250 / 100), "every page read");
 });
 
 test("refetch: an edit the DS sets aside for a newer one leaves its note for the next day", async () => {
