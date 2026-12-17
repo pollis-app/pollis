@@ -21,6 +21,7 @@ import { acceptedClaim, withdrawable } from "../../lib/discordClaim";
 import { haptic } from "../../lib/haptics";
 import { appStore } from "../../stores/appStore";
 import { pendingClaimStore } from "../../stores/pendingClaimStore";
+import { ClaimWaiting } from "../../components/move/ClaimWaiting";
 import { useThemeRerender } from "../../components/theme";
 
 function errorText(err: unknown, fallback: string): string {
@@ -29,8 +30,8 @@ function errorText(err: unknown, fallback: string): string {
 
 /**
  * Claim your Discord messages (#2465), desktop's `DiscordClaimsPage` in native patterns. Any
- * member signs in with Discord in the browser (the app link brings the answer back to
- * `app/discord-claim.tsx`); the page lists the group's claims: one's own with Unclaim, every
+ * member signs in with Discord in the Discord app or the browser, and the answer is collected on
+ * the return to the app (#2545, `ClaimWaiting` for Copy link); the page lists the group's claims: one's own with Unclaim, every
  * claim with Revoke for an admin. Both are two taps on the row.
  */
 function DiscordClaimsScreen() {
@@ -90,10 +91,7 @@ function DiscordClaimsScreen() {
           <ActivityIndicator color={semantic.accent} />
           <Text style={[ty.heading, { flex: 1 }]}>{t("discordClaim.waitingTitle")}</Text>
         </View>
-        <Hint>{t("discordClaim.waiting")}</Hint>
-        <Button full variant="subtle" testID="btn-discord-claim-cancel" onPress={() => void cancelDiscordClaim()}>
-          {t("common:actions.cancel")}
-        </Button>
+        <ClaimWaiting testID="discord-claim-waiting-actions" cancelTestID="btn-discord-claim-cancel" />
       </View>
     );
   } else {
@@ -208,8 +206,13 @@ function DiscordClaimsScreen() {
       <Header onBack={router.onBack} title={t("discordClaim.menuRow")} subtitle={group?.name} />
       <Body contentContainerStyle={{ padding: space.xxl, gap: space.lg }}>
         {claimBody}
-        <SectionTitle style={{ paddingHorizontal: 0, paddingTop: space.md }}>{t("discordClaim.listTitle")}</SectionTitle>
-        {listBody}
+        {/* The section head Preferences uses (Group's title), above whatever the list shows (#2545). */}
+        <View style={{ gap: space.sm, paddingTop: space.md }}>
+          <SectionTitle style={{ paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 }}>
+            {t("discordClaim.listTitle")}
+          </SectionTitle>
+          {listBody}
+        </View>
         {withdraw.isError ? (
           <ErrorText testID="text-discord-claim-withdraw-error">
             {errorText(withdraw.error, t("discordClaim.withdrawFailed"))}

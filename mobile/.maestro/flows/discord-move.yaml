@@ -2,162 +2,143 @@ appId: ${MAESTRO_APP_ID}
 tags:
   - parity
 ---
-# MOVING A GROUP FROM DISCORD (#1180), the admin's side as far as one device can drive it:
-# New group's "Moving a group from another app? See how" creates the group and opens its Bring in
-# history page; Slack, Telegram and Matrix say what they need; Discord's page begins the move and
-# opens Discord's "Add to server" screen in the system sign-in sheet, which is closed here; the
-# relay's return link is stubbed as a cancelled authorisation (pollis://discord-move?error=…), and
-# Cancel puts the move back to its start. Then the whole admin path runs for real against the dev
-# relay's stand-in for Discord's "Add to server" page (TEST_SIGNIN only; subflows/
-# discord-move-admin.yaml): review, Start copying, the progress card, Remind, Remove everything,
-# and Finish move with the lock on. Claim, assign and labels need a second account and run in
-# scripts/maestro-discord-move.sh (two-client/discord-move/). The Discord row shows only while
-# the relay answers its health check (`move_sources`); without it the list says so.
+# MOVING A GROUP FROM DISCORD (#1180, #2545), the admin's side as far as one device can drive it:
+# New group's "Moving a group from another app? See how" asks for no name: the core creates the
+# group (named after the Discord server once linked) and begins its move, Discord's "Add to
+# server" page opens in the browser (never a sign-in sheet), and the form becomes the move's
+# linking page, with Copy link. The relay's return link is stubbed as a cancelled authorisation
+# (pollis://discord-move?error=…), reported in place, and Cancel puts the move back to its start.
+# Then the whole admin path runs for real against the dev relay's stand-in for Discord's "Add to
+# server" page (TEST_SIGNIN only; subflows/discord-move-admin.yaml): the review (paired rows, the
+# count under the server's name), Start copying, the progress card's action row, Remind, Remove
+# everything, and Finish move with the lock on. Last, the group's Bring in history offers Discord
+# alone (no "Bring in from" header, no Slack, Telegram or Matrix: their export importer is
+# desktop-only), and Account → Connected accounts. Claim, assign and labels need a second account
+# and run in scripts/maestro-discord-move.sh (two-client/discord-move/). It needs the relay live
+# (`move_sources`): without it Begin fails and says so.
 
 - runFlow: ../subflows/home.yaml
 - tapOn:
     id: "tab-groups"
 - runFlow: ../subflows/open-create-group.yaml
+- takeScreenshot: discord-move-00-new-group-line
 
-# Without a name, the line asks for one first.
+# No name typed: See how creates the group and opens Discord's page in the browser.
 - tapOn:
     id: "btn-new-group-move"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 8000
+      - runFlow: ../subflows/android-chrome-first-run.yaml
+- extendedWaitUntil:
+    visible: "Add Test Server|Add to server|Authorize"
+    timeout: 90000
+    optional: true
+- takeScreenshot: discord-move-01-browser
+# Back to the app, as a person switching back would.
+- launchApp:
+    stopApp: false
 - extendedWaitUntil:
     visible:
-      id: "text-new-group-name-first"
+      id: "move-linking"
+    timeout: 30000
+- assertVisible: "New group from Discord"
+- tapOn:
+    id: "btn-move-copy-link"
+- extendedWaitUntil:
+    visible:
+      id: "text-move-link-copied"
     timeout: 5000
-- takeScreenshot: discord-move-00-new-group-line
+- takeScreenshot: discord-move-02-linking
+
+# The relay's answer for a cancelled authorisation, delivered as the router would.
+- openLink: "pollis://discord-move?error=access_denied"
+- runFlow:
+    file: ../subflows/after-open-link.yaml
+    env:
+      SCREEN: "discord-move-return-failed"
+- extendedWaitUntil:
+    visible:
+      id: "discord-move-return-failed"
+    timeout: 20000
+- takeScreenshot: discord-move-07-return-cancelled
 - tapOn:
-    id: "input-group-name"
-- inputText: "E2E Move Group"
-- hideKeyboard
+    id: "btn-discord-move-return-back"
+- extendedWaitUntil:
+    visible:
+      id: "move-linking"
+    timeout: 10000
+# Cancel: the move is back at its start.
 - tapOn:
-    id: "btn-new-group-move"
-# Creating a group against the dev DS takes a while (#1893).
+    id: "btn-move-cancel"
+- extendedWaitUntil:
+    visible:
+      id: "move-start"
+    timeout: 20000
+- takeScreenshot: discord-move-08-cancelled
+
+# The whole admin path, through the dev relay's stand-in for "Add to server".
+- runFlow:
+    file: ../subflows/discord-move-admin.yaml
+
+# Back is the Groups tab, the moved group selected, named after the server (#2545).
+- tapOn:
+    id: "btn-back"
+- extendedWaitUntil:
+    visible:
+      id: "btn-group-menu"
+    timeout: 15000
+- assertVisible: ".*Test Server.*"
+
+# The test server's first #general message carries hello.txt: it arrives as a real file, never
+# as an "Attachment:" line.
+- tapOn: "general"
+- extendedWaitUntil:
+    visible:
+      id: "btn-attachment-.*"
+    timeout: 60000
+- assertNotVisible: ".*Attachment:.*"
+- takeScreenshot: discord-move-03a-attachment
+- runFlow: ../subflows/back-on-phone.yaml
+- extendedWaitUntil:
+    visible:
+      id: "btn-group-menu"
+    timeout: 15000
+
+# Its Bring in history offers Discord alone.
+- tapOn:
+    id: "btn-group-menu"
+- tapOn:
+    id: "btn-menu-group-settings"
+- scrollUntilVisible:
+    element:
+      id: "row-group-history"
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: "row-group-history"
 - extendedWaitUntil:
     visible:
       id: "screen-group-history"
-    timeout: 90000
-- waitForAnimationToEnd:
-    timeout: 3000
-- takeScreenshot: discord-move-01-bring-in-history
-
-# Slack: an export file, which this app cannot open; the sheet says what is needed.
-- runFlow:
-    when:
-      visible:
-        id: "row-move-source-slack"
-    commands:
-      - tapOn:
-          id: "row-move-source-slack"
-      - extendedWaitUntil:
-          visible:
-            id: "sheet-move-file-slack"
-          timeout: 5000
-      - assertVisible: "Import from Slack"
-      - takeScreenshot: discord-move-02-slack-sheet
-      - tapOn:
-          id: "btn-sheet-close"
-      - extendedWaitUntil:
-          notVisible:
-            id: "sheet-move-file-slack"
-          timeout: 5000
-
-# Discord, once the relay is live.
-- runFlow:
-    when:
-      notVisible:
-        id: "row-move-source-discord"
-    commands:
-      - takeScreenshot: discord-move-03-relay-not-live
-- runFlow:
-    when:
-      visible:
-        id: "row-move-source-discord"
-    commands:
-      - tapOn:
-          id: "row-move-source-discord"
-      - extendedWaitUntil:
-          visible:
-            id: "move-start"
-          timeout: 15000
-      - takeScreenshot: discord-move-04-start
-      - tapOn:
-          id: "btn-move-begin"
-      # iOS asks before a sign-in sheet opens; decline it, as a person backing out would.
-      - runFlow:
-          when:
-            platform: iOS
-          commands:
-            - extendedWaitUntil:
-                visible: "Cancel"
-                timeout: 20000
-                optional: true
-            - takeScreenshot: discord-move-05-sheet-prompt
-            - tapOn:
-                text: "Cancel"
-                optional: true
-      # Android opens a Custom Tab; Back closes it.
-      - runFlow:
-          when:
-            platform: Android
-          commands:
-            - waitForAnimationToEnd:
-                timeout: 8000
-            - runFlow: ../subflows/android-chrome-first-run.yaml
-            - extendedWaitUntil:
-                visible: "Add Test Server|Add to server|Authorize"
-                timeout: 30000
-                optional: true
-            - takeScreenshot: discord-move-05-custom-tab
-            - back
-            # Chrome's first run leaves a page behind the tab's own; Back until the app is back.
-            - runFlow:
-                when:
-                  notVisible:
-                    id: "screen-group-discord-move"
-                commands:
-                  - back
-      - extendedWaitUntil:
-          visible:
-            id: "move-linking"
-          timeout: 20000
-      - takeScreenshot: discord-move-06-linking
-      # The relay's answer for a cancelled authorisation, delivered as the router would.
-      - openLink: "pollis://discord-move?error=access_denied"
-      - extendedWaitUntil:
-          visible:
-            id: "discord-move-return-failed"
-          timeout: 20000
-      - takeScreenshot: discord-move-07-return-cancelled
-      - tapOn:
-          id: "btn-discord-move-return-back"
-      - extendedWaitUntil:
-          visible:
-            id: "move-linking"
-          timeout: 10000
-      # Cancel: the move is back at its start.
-      - tapOn:
-          id: "btn-move-cancel"
-      - extendedWaitUntil:
-          visible:
-            id: "move-start"
-          timeout: 20000
-      - takeScreenshot: discord-move-08-cancelled
-      # The whole admin path, through the dev relay's stand-in for "Add to server".
-      - runFlow:
-          file: ../subflows/discord-move-admin.yaml
-      - tapOn:
-          id: "btn-back"
-      - extendedWaitUntil:
-          visible:
-            id: "screen-group-history"
-          timeout: 5000
-
-# Account → Connected accounts: the moved group, with Connect Discord (the admin has not claimed),
-# or nothing when the relay was not live and no move ran.
+    timeout: 10000
+- assertVisible:
+    id: "row-move-source-discord"
+- assertNotVisible:
+    id: "row-move-source-slack"
+- assertNotVisible: "Bring in from"
+- assertNotVisible: ".*Slack.*"
+- takeScreenshot: discord-move-03-bring-in-history
 - tapOn:
     id: "btn-back"
+- tapOn:
+    id: "btn-back"
+
+# Account → Connected accounts: the moved group, with Connect Discord (the admin has not claimed).
 - extendedWaitUntil:
     visible:
       id: "btn-group-menu"

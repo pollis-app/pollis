@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { Text } from "../Text";
-import { Button, Card, Group, ListRow, SectionTitle, Toggle } from "../ui";
+import { Button, Card, Group, Toggle } from "../ui";
 import { Icon } from "../icons";
 import { Hint, ErrorText } from "../groups/FormBits";
 import { ChannelTargetSheet } from "./ChannelTargetSheet";
-import { semantic, type as ty, space } from "../../theme/tokens";
+import { r, semantic, type as ty, space } from "../../theme/tokens";
 import { joinList } from "../../i18n/list";
 import {
   groupByCategory,
@@ -20,11 +20,91 @@ import {
   type PreviewChannel,
 } from "../../lib/discordMove";
 
+// The switch's width (ui.tsx Toggle) plus the row's gap: the column heads line up with the names.
+const SWITCH_COLUMN = 44 + space.md;
+
+/**
+ * One channel of the review (#2545): two paired columns, the Discord channel with its switch,
+ * then where it goes, a filled select that opens the target sheet. A private channel says so
+ * under both columns.
+ */
+function ChannelRow({
+  channel,
+  on,
+  target,
+  disabled,
+  onToggle,
+  onEdit,
+}: {
+  channel: PreviewChannel;
+  on: boolean;
+  target: string;
+  disabled: boolean;
+  onToggle: () => void;
+  onEdit: () => void;
+}) {
+  const { t } = useTranslation("import");
+  const name = t("move.review.include", { name: channel.name });
+  return (
+    <View
+      testID={`row-move-channel-${channel.discord_id}`}
+      style={{ paddingVertical: space.sm, paddingStart: space.xl, paddingEnd: space.sm, gap: space.xs }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 44 }}>
+        <Toggle
+          testID={`toggle-move-channel-${channel.discord_id}`}
+          on={on}
+          disabled={disabled}
+          accessibilityLabel={name}
+          onPress={onToggle}
+        />
+        <Text
+          numberOfLines={1}
+          style={[ty.body, { flex: 1, minWidth: 0, color: on ? semantic.text : semantic.dim }]}
+        >
+          {name}
+        </Text>
+        <Pressable
+          testID={`btn-move-target-${channel.discord_id}`}
+          accessibilityRole="button"
+          accessibilityLabel={joinList(t("move.review.targetFor", { name: channel.name }), target)}
+          accessibilityHint={t("mobile:move.review.targetA11y", { name: channel.name })}
+          disabled={disabled}
+          onPress={onEdit}
+          style={({ pressed }) => ({
+            flex: 1,
+            minWidth: 0,
+            minHeight: 44,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: space.xs,
+            paddingHorizontal: space.md,
+            borderRadius: r.box,
+            backgroundColor: pressed && !disabled ? semantic.accentSoft : semantic.high,
+          })}
+        >
+          <Text
+            numberOfLines={1}
+            style={[ty.secondary, { flex: 1, minWidth: 0, color: on ? semantic.text : semantic.dim }]}
+          >
+            {target}
+          </Text>
+          <Icon.chevronDown size={16} color={semantic.muted} />
+        </Pressable>
+      </View>
+      {channel.private ? (
+        <Text style={[ty.meta, { paddingStart: SWITCH_COLUMN }]}>{t("move.review.private")}</Text>
+      ) : null}
+    </View>
+  );
+}
+
 /**
  * The review step (#1180): every Discord channel, by category, with where it goes. Matches by
  * slug merge, the rest are created, private channels start off; a row's switch turns it on or
- * off and a tap on the row opens the target sheet to change any match. The retention warning
- * sits on top when the group's retention would remove imported history.
+ * off and its select opens the target sheet to change any match. The count of channels sits under
+ * the server's name (#2545); the retention warning follows when the group's retention would
+ * remove imported history.
  */
 export function MoveReviewForm({
   preview,
@@ -55,7 +135,7 @@ export function MoveReviewForm({
       case "create":
         return t("move.review.targetNew", { slug: c.slug });
       default:
-        return t("mobile:move.review.targetSkip");
+        return t("move.review.skipped");
     }
   };
   const set = (id: string, c: ChannelChoice) => setChoices((prev) => ({ ...prev, [id]: c }));
@@ -74,6 +154,11 @@ export function MoveReviewForm({
       <View style={{ gap: space.sm }}>
         <Text style={ty.heading}>{t("move.review.title")}</Text>
         <Hint>{t("move.review.from", { server: preview.server.name })}</Hint>
+        <View testID="text-move-count">
+          <Text style={[ty.body, { color: semantic.text }]}>
+            {count > 0 ? t("move.review.count", { count }) : t("move.review.nothingSelected")}
+          </Text>
+        </View>
         <Hint>{t("move.review.lead")}</Hint>
       </View>
       {preview.retention_warning !== null ? (
@@ -83,49 +168,35 @@ export function MoveReviewForm({
         </Card>
       ) : null}
 
+      {/* The two columns' heads, once: the Discord channel, and where it goes. */}
+      <View
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+        style={{ flexDirection: "row", gap: space.md, paddingStart: space.xl + SWITCH_COLUMN, paddingEnd: space.sm }}
+      >
+        <Text style={[ty.section, { flex: 1 }]}>{t("move.review.columnChannel")}</Text>
+        <Text style={[ty.section, { flex: 1 }]}>{t("move.review.target")}</Text>
+      </View>
+
       {groupByCategory(preview.channels).map((g) => (
-        <View key={g.category ?? ""} style={{ gap: space.sm }}>
-          <SectionTitle style={{ paddingHorizontal: 0, paddingTop: space.md, paddingBottom: 0 }}>
-            {g.category ?? t("move.review.noCategory")}
-          </SectionTitle>
-          <Group>
-            {g.channels.map((c) => {
-              const choice = choices[c.discord_id] ?? { action: "skip" as const };
-              const on = choice.action !== "skip";
-              const target = targetLabel(c, choice);
-              const name = t("move.review.include", { name: c.name });
-              const sub = c.private ? joinList(target, t("move.review.private")) : target;
-              return (
-                <ListRow
-                  key={c.discord_id}
-                  testID={`row-move-channel-${c.discord_id}`}
-                  glyph={<Icon.hash size={18} color={on ? semantic.dim : semantic.muted} />}
-                  name={name}
-                  sub={sub}
-                  nameStyle={on ? undefined : { color: semantic.dim }}
-                  accessibilityLabel={joinList(name, sub)}
-                  accessibilityHint={t("mobile:move.review.targetA11y", { name: c.name })}
-                  disabled={isPending}
-                  onPress={() => setEditing(c)}
-                  end={
-                    <Toggle
-                      testID={`toggle-move-channel-${c.discord_id}`}
-                      on={on}
-                      disabled={isPending}
-                      accessibilityLabel={name}
-                      onPress={() => toggle(c)}
-                    />
-                  }
-                />
-              );
-            })}
-          </Group>
-        </View>
+        <Group key={g.category ?? ""} title={g.category ?? t("move.review.noCategory")}>
+          {g.channels.map((c) => {
+            const choice = choices[c.discord_id] ?? { action: "skip" as const };
+            return (
+              <ChannelRow
+                key={c.discord_id}
+                channel={c}
+                on={choice.action !== "skip"}
+                target={targetLabel(c, choice)}
+                disabled={isPending}
+                onToggle={() => toggle(c)}
+                onEdit={() => setEditing(c)}
+              />
+            );
+          })}
+        </Group>
       ))}
 
-      <Hint>
-        {count > 0 ? t("move.review.count", { count }) : t("move.review.nothingSelected")}
-      </Hint>
       {error ? <ErrorText testID="text-move-start-failed">{error}</ErrorText> : null}
       <Button
         full

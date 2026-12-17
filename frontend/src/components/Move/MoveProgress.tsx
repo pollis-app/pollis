@@ -27,7 +27,7 @@ type Confirming = "none" | "finish" | "undo";
 /**
  * The move's progress card (#1180), live from the status event: channels, messages, files and
  * people moved. Its actions (#2545): Finish move (the primary; lock channels on by default) beside
- * Remind on Discord, then Remove everything from Discord apart in its own section. Finish and
+ * Remind on Discord, then Delete copied history (the undo) apart in its own section. Finish and
  * Remove are each confirmed here in the page, never in a dialog.
  */
 export const MoveProgress: React.FC<MoveProgressProps> = ({ groupId, status }) => {

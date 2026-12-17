@@ -10,7 +10,7 @@
 //   categories as section rows; the count sits under "From <server>". Channels match by slug,
 //   private ones start off, every target can be changed. Start copying sends the chosen mapping.
 // - Progress updates live from the realtime `discord_move_status` wake, with no timer. Finish move
-//   (primary) and Remind on Discord share a row; "Remove everything from Discord" stands apart in
+//   (primary) and Remind on Discord share a row; "Delete copied history" stands apart in
 //   its own section, red. Both are confirmed in the page; Finish has the lock switch, on by default.
 // - A cancelled Discord step is reported in the page, and the move can start again.
 
@@ -238,7 +238,7 @@ for (const skin of SKINS) {
       expect(await invokeCount(page, "discord_move_status")).toBe(reads + 1);
       await page.screenshot({ path: `${SHOTS}/${skin}-5-copying.png`, fullPage: true });
 
-      // The actions: Finish move (primary) and Remind on Discord in one row; Remove everything
+      // The actions: Finish move (primary) and Remind on Discord in one row; Delete copied history
       // apart, in its own section below, in the one red.
       const finishBox = await page.getByTestId("move-finish").boundingBox();
       const remindBox = await page.getByTestId("move-remind").boundingBox();
@@ -262,9 +262,9 @@ for (const skin of SKINS) {
       await expect(page.getByTestId("move-progress")).toContainText("Moving from Rust club");
       await expect(page.getByTestId("move-eta")).toHaveCount(0);
 
-      // Remove everything: confirmed in the page, and cancelled.
+      // Delete copied history: confirmed in the page, and cancelled.
       await page.getByTestId("move-undo").click();
-      await expect(page.getByTestId("move-undo-confirm")).toContainText("Remove everything brought in from Rust club?");
+      await expect(page.getByTestId("move-undo-confirm")).toContainText("Delete everything copied from Rust club? Nothing on Discord is deleted.");
       await expect(page.locator("dialog, [role='dialog']")).toHaveCount(0);
       await page.screenshot({ path: `${SHOTS}/${skin}-6-undo-confirm.png` });
       await page.getByTestId("move-undo-cancel").click();
@@ -289,7 +289,7 @@ for (const skin of SKINS) {
       await page.screenshot({ path: `${SHOTS}/${skin}-8-finished.png` });
     });
 
-    test("removing everything from Discord takes the group back to the start", async ({ page }) => {
+    test("deleting copied history takes the group back to the start", async ({ page }) => {
       await boot(page, skin);
       await openBringInHistory(page);
       await page.getByTestId("move-source-discord").click();

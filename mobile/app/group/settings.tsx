@@ -279,7 +279,7 @@ function GroupSettings() {
 
         {iAmAdmin ? (
           <>
-            {/* Bring in history (#1180): Discord, Slack, Telegram, Matrix. */}
+            {/* Bring in history (#1180): a Discord move; file imports are desktop-only (#2545). */}
             <SectionTitle style={{ paddingHorizontal: 0 }}>{t("import:move.menuRow")}</SectionTitle>
             <Group>
               <ListRow

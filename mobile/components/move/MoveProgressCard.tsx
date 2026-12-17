@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { Text } from "../Text";
-import { Card, Group, ListRow } from "../ui";
+import { Button, Card, Group, ListRow } from "../ui";
 import { Icon } from "../icons";
 import { Hint, ErrorText } from "../groups/FormBits";
 import { ProgressBar } from "../auth/ProgressBar";
@@ -51,8 +51,9 @@ function StatRow({
 
 /**
  * The Discord progress card (#1180): channels, messages, files and people moved, redrawn whenever
- * the status changes; for admins, Remind on Discord, Finish move (a sheet with the lock switch,
- * on by default) and Remove everything from Discord (a sheet that asks first).
+ * the status changes; for admins, one action row (#2545): Finish move, the primary (a sheet with
+ * the lock switch, on by default), Remind on Discord under it, and apart from both, destructive,
+ * Delete copied history (a sheet that asks first; nothing on Discord changes).
  */
 export function MoveProgressCard({
   groupId,
@@ -113,31 +114,40 @@ export function MoveProgressCard({
 
       {isAdmin ? (
         <>
-          <Group>
-            <ListRow
-              testID="btn-move-remind"
-              glyph={<Icon.bell size={20} color={semantic.dim} />}
-              name={remind.isPending ? t("move.progress.reminding") : t("move.progress.remind")}
-              sub={remind.isSuccess ? t("move.progress.reminded") : undefined}
-              disabled={remind.isPending}
-              onPress={() => remind.mutate(undefined)}
-            />
-            <ListRow
+          <View style={{ gap: space.md }} testID="move-actions">
+            <Button
+              full
+              variant="primary"
               testID="btn-move-finish"
-              glyph={<Icon.check size={20} color={semantic.dim} />}
-              name={t("move.progress.finish")}
-              chevron
+              icon={<Icon.check size={20} />}
               onPress={() => setSheet("finish")}
-            />
-          </Group>
-          {remind.isError ? (
-            <ErrorText testID="text-move-remind-failed">
-              {errorText(remind.error, t("move.progress.remindFailed"))}
-            </ErrorText>
-          ) : null}
-          {/* Destructive, apart. */}
-          <View style={{ paddingTop: space.xxl }}>
-            <Group>
+            >
+              {t("move.progress.finish")}
+            </Button>
+            <Button
+              full
+              variant="secondary"
+              testID="btn-move-remind"
+              icon={<Icon.bell size={20} />}
+              loading={remind.isPending}
+              onPress={() => remind.mutate(undefined)}
+            >
+              {remind.isPending ? t("move.progress.reminding") : t("move.progress.remind")}
+            </Button>
+            {remind.isSuccess ? (
+              <View testID="text-move-reminded">
+                <Hint>{t("move.progress.reminded")}</Hint>
+              </View>
+            ) : null}
+            {remind.isError ? (
+              <ErrorText testID="text-move-remind-failed">
+                {errorText(remind.error, t("move.progress.remindFailed"))}
+              </ErrorText>
+            ) : null}
+          </View>
+          {/* Destructive, apart, under its own heading (#2545). */}
+          <View style={{ paddingTop: space.xxl, gap: space.sm }} testID="move-undo-section">
+            <Group title={t("move.progress.undoHeading")}>
               <ListRow
                 testID="btn-move-undo"
                 glyph={<Icon.trash size={20} color={semantic.danger} />}
@@ -146,6 +156,7 @@ export function MoveProgressCard({
                 onPress={() => setSheet("undo")}
               />
             </Group>
+            <Hint>{t("move.progress.undoLead")}</Hint>
           </View>
         </>
       ) : null}

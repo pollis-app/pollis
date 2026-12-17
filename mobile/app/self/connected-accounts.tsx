@@ -14,6 +14,7 @@ import { useUserGroupsWithChannels } from "../../hooks/queries";
 import { discordMoveQueryKeys, useImportedAuthors } from "../../hooks/queries/useDiscordMove";
 import { cancelDiscordClaim, useBeginDiscordClaim, useDiscordClaims } from "../../hooks/queries/useDiscordClaims";
 import { pendingClaimStore } from "../../stores/pendingClaimStore";
+import { ClaimWaiting } from "../../components/move/ClaimWaiting";
 import { isMovedGroup, type MoveStatus } from "../../lib/discordMove";
 
 /** One moved group: claimed (or assigned) already, or Connect Discord. */
@@ -54,11 +55,9 @@ function MovedGroupRow({ groupId, groupName, status }: { groupId: string; groupN
             <Button
               variant="subtle"
               testID={`btn-connected-cancel-${groupId}`}
-              disabled={begin.isPending}
-              loading={begin.isPending}
               onPress={() => void cancelDiscordClaim()}
             >
-              {begin.isPending ? t("move.accounts.connecting") : t("move.accounts.cancel")}
+              {t("move.accounts.cancel")}
             </Button>
           ) : (
             <Button variant="primary" testID={`btn-connected-connect-${groupId}`} onPress={() => begin.mutate({})}>
@@ -67,6 +66,11 @@ function MovedGroupRow({ groupId, groupName, status }: { groupId: string; groupN
           )
         }
       />
+      {waiting && !done ? (
+        <View style={{ paddingHorizontal: space.xxl, paddingBottom: space.md }}>
+          <ClaimWaiting testID={`connected-waiting-${groupId}`} />
+        </View>
+      ) : null}
       {begin.isError ? (
         <View style={{ paddingHorizontal: space.xxl, paddingBottom: space.md }}>
           <ErrorText testID={`text-connected-failed-${groupId}`}>

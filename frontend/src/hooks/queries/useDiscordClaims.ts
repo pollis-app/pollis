@@ -50,7 +50,7 @@ const claimWaiters = new Map<string, ClaimWaiter>();
  * Ask the core whether Discord's sign-in for `nonce` came through (#2545): a claim settles the
  * wait, `null` keeps it, an error (cancelled, expired, taken…) ends it. One check at a time.
  */
-export function pickupDiscordClaim(nonce: string, force = false): void {
+function pickupDiscordClaim(nonce: string, force = false): void {
   const waiter = claimWaiters.get(nonce);
   if (!waiter || (waiter.checking && !force)) {
     return;
@@ -157,7 +157,7 @@ export function useDiscordClaimReturns() {
 }
 
 /** Forget a claim waiting on Discord's page; the wait then ends as cancelled. */
-export async function cancelDiscordClaim(nonce: string): Promise<void> {
+async function cancelDiscordClaim(nonce: string): Promise<void> {
   try {
     await invoke<void>("discord_claim_cancel", { nonce });
   } finally {

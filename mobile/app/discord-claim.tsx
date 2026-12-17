@@ -1,19 +1,21 @@
-// pollis://discord-claim?attestation=…|error=… (#2465): Pollis's Discord relay sends the browser
-// back here after Discord's sign-in. The core checks the attestation against the claim it
-// started and posts the claim to the group; this screen shows that in place, then goes back to
-// the claims page it was started from.
+// pollis://discord-claim?n=<nonce> (#2465, #2545): the relay's page after Discord's sign-in offers
+// this link ("Open Pollis"). It only brings the app forward with the claim's nonce: the answer
+// itself is collected from the relay with `discord_claim_pickup`. When the screen the claim was
+// started from is still waiting on it, that screen shows the outcome and this one steps aside;
+// otherwise (the app was restarted) this screen collects it and shows it in place.
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { observer } from "mobx-react-lite";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Screen, Header, Body, Button } from "../components/ui";
 import { ErrorText } from "../components/groups/FormBits";
 import { Text } from "../components/Text";
 import { semantic, type as ty, space } from "../theme/tokens";
-import { claimReturnKey, useCompleteDiscordClaim } from "../hooks/queries/useDiscordClaims";
-import { finishStarted } from "../lib/authSheet";
+import { afterClaim, pickUpDiscordClaim, type DiscordClaimResult } from "../hooks/queries/useDiscordClaims";
+import { invoke } from "../lib/native";
 import { useOpenConversation } from "../hooks/useOpenConversation";
 import { pendingClaimStore } from "../stores/pendingClaimStore";
 import { useThemeRerender } from "../components/theme";
@@ -27,41 +29,21 @@ function DiscordClaimReturn() {
   useThemeRerender();
   const { t } = useTranslation("chat");
   const router = useRouter();
-  const params = useLocalSearchParams<{ attestation?: string; error?: string }>();
-  const complete = useCompleteDiscordClaim();
+  const queryClient = useQueryClient();
+  const params = useLocalSearchParams<{ n?: string }>();
   const { openGroup } = useOpenConversation();
   const started = useRef(false);
-  // Where the claim was started, read before the completion clears the pending claim.
+  // Where the claim was started, read before the pickup clears the pending claim.
   const [origin] = useState(() => {
     const p = pendingClaimStore.pending;
-    return p ? { groupId: p.groupId, channel: p.conversationId } : null;
+    return p ? { groupId: p.groupId, channel: p.conversationId, nonce: p.nonce } : null;
   });
-
-  useEffect(() => {
-    if (started.current) {
-      return;
-    }
-    started.current = true;
-    const input = { attestation: first(params.attestation) ?? undefined, error: first(params.error) ?? undefined };
-    // Android delivers the link here as well as to the sign-in sheet, whose caller (the screen
-    // the claim was begun from, still waiting on it) shows the outcome: this screen then only
-    // gets out of the way. Either road may arrive first.
-    const elsewhere = finishStarted(claimReturnKey(input)) || origin !== null;
-    complete.mutate(input, {
-      onSuccess: (claim) => {
-        // Connect Discord from a moved group's invite (#1180): the claim joined them, so the
-        // group is where they land, not this screen or the invite page under it.
-        if (!elsewhere && claim.joined && claim.groupId) {
-          openGroup(claim.groupId, { replace: true });
-        }
-      },
-      onSettled: () => {
-        if (elsewhere && router.canGoBack()) {
-          router.back();
-        }
-      },
-    });
-  }, [complete, params.attestation, params.error, router, openGroup, origin]);
+  const pickup = useMutation({
+    // The claim landing is an outcome worth feeling, and so is its refusal.
+    meta: { haptic: { success: "success", error: "error" } },
+    mutationFn: async (nonce: string) => await invoke<DiscordClaimResult | null>("discord_claim_pickup", { nonce }),
+    onSettled: () => afterClaim(queryClient),
+  });
 
   const done = () => {
     if (router.canGoBack()) {
@@ -73,8 +55,36 @@ function DiscordClaimReturn() {
     }
   };
 
+  useEffect(() => {
+    if (started.current) {
+      return;
+    }
+    started.current = true;
+    const nonce = first(params.n);
+    if (origin && (!nonce || nonce === origin.nonce)) {
+      // The screen it was started from is waiting on it, and shows the outcome.
+      void pickUpDiscordClaim(origin.nonce);
+      done();
+      return;
+    }
+    if (!nonce) {
+      done();
+      return;
+    }
+    pickup.mutate(nonce, {
+      onSuccess: (claim) => {
+        // Connect Discord from a moved group's invite (#1180): the claim joined them, so the
+        // group is where they land.
+        if (claim?.joined && claim.groupId) {
+          openGroup(claim.groupId, { replace: true });
+        }
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   let body: React.ReactNode;
-  if (complete.isSuccess) {
+  if (pickup.isSuccess && pickup.data) {
     body = (
       <View style={{ gap: space.lg }} testID="discord-claim-done">
         <Text style={ty.heading}>{t("discordClaim.claimed")}</Text>
@@ -83,11 +93,13 @@ function DiscordClaimReturn() {
         </Button>
       </View>
     );
-  } else if (complete.isError) {
+  } else if (pickup.isError || (pickup.isSuccess && !pickup.data)) {
     body = (
       <View style={{ gap: space.lg }} testID="discord-claim-failed">
         <Text style={ty.heading}>{t("discordClaim.failed")}</Text>
-        <ErrorText testID="text-discord-claim-error">{(complete.error as Error | null)?.message ?? ""}</ErrorText>
+        {pickup.isError ? (
+          <ErrorText testID="text-discord-claim-error">{(pickup.error as Error | null)?.message ?? ""}</ErrorText>
+        ) : null}
         <Button full variant="primary" testID="btn-discord-claim-done" onPress={done}>
           {t("common:actions.back")}
         </Button>
@@ -106,7 +118,7 @@ function DiscordClaimReturn() {
 
   return (
     <Screen testID="screen-discord-claim">
-      <Header title={t("discordClaim.leadTitle")} onBack={complete.isPending ? undefined : done} />
+      <Header title={t("discordClaim.leadTitle")} onBack={pickup.isPending ? undefined : done} />
       <Body contentContainerStyle={{ padding: space.xxl, gap: space.lg }}>{body}</Body>
     </Screen>
   );

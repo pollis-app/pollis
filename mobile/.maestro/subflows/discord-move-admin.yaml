@@ -3,7 +3,7 @@ appId: ${MAESTRO_APP_ID}
 # The admin's whole Discord move (#1180) on one device, from the move's start page, against the
 # dev relay's stand-in for Discord's "Add to server" screen, which binds a seeded test server and
 # returns result=ok. Review (a channel's target sheet, a switch), Start copying, the progress card,
-# Remind, Remove everything (back to the start), then a second move finished with the lock on.
+# Remind, Delete copied history (back to the start), then a second move finished with the lock on.
 
 - runFlow:
     file: discord-move-begin.yaml
@@ -13,9 +13,12 @@ appId: ${MAESTRO_APP_ID}
     timeout: 60000
 - takeScreenshot: discord-move-30-review
 
-# A channel's target sheet: a vertical radio list; pick "Not brought in", then turn it back on.
+# Two paired columns per channel (#2545): the count sits under "From <server>", and a channel's
+# select opens its target sheet, a vertical radio list; pick "Not brought in", then turn it back on.
+- assertVisible:
+    id: "text-move-count"
 - tapOn:
-    id: "row-move-channel-.*"
+    id: "btn-move-target-.*"
     index: 0
 - extendedWaitUntil:
     visible:
@@ -45,6 +48,8 @@ appId: ${MAESTRO_APP_ID}
     timeout: 60000
 - assertVisible:
     id: "stat-move-channels"
+- assertVisible:
+    id: "move-actions"
 - takeScreenshot: discord-move-32-progress
 
 # Remind on Discord.
@@ -59,7 +64,7 @@ appId: ${MAESTRO_APP_ID}
     timeout: 30000
 - takeScreenshot: discord-move-33-reminded
 
-# Remove everything: asks first, then the move is back at its start.
+# Delete copied history: asks first, then the move is back at its start.
 - scrollUntilVisible:
     element:
       id: "btn-move-undo"

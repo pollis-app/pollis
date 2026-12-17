@@ -1,17 +1,18 @@
 // Claiming Discord messages (#2465), and Connect Discord in a moved group (#1180), which also
 // proves Discord server membership to join and gives Discord admins the Pollis admin role.
-// Desktop calls the same bridge commands (frontend/src/hooks/queries/useDiscordClaims.ts). Mobile
-// opens Discord's sign-in in the system sign-in sheet (lib/authSheet.ts); its answer comes back to
-// the app link `pollis://discord-claim`, straight from the sheet on iOS and through the router on
-// Android (app/discord-claim.tsx). Both roads finish through `completeClaimReturn`, once.
+// Desktop calls the same bridge commands (frontend/src/hooks/queries/useDiscordClaims.ts). Discord's
+// sign-in opens where the phone opens links (#2545: the Discord app or the browser, never a sign-in
+// sheet), with Copy link beside it. The relay holds the answer for this device, which collects it
+// with `discord_claim_pickup` on every return to the foreground and when the relay's page sends
+// it back to `pollis://discord-claim?n=<nonce>` (app/discord-claim.tsx). No timer.
 
+import { AppState, Linking } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useObserver } from "mobx-react-lite";
 import { invoke } from "../../lib/native";
 import { appStore } from "../../stores/appStore";
 import { pendingClaimStore } from "../../stores/pendingClaimStore";
-import { finishOnce, openAuthSheet } from "../../lib/authSheet";
-import { appLinkParams, flatParams, returnKey } from "../../lib/discordMove";
 import { groupQueryKeys } from "./useUserGroups";
 import { discordMoveQueryKeys } from "./useDiscordMove";
 
@@ -30,8 +31,6 @@ export interface DiscordClaimResult extends DiscordClaim {
   joined?: boolean;
   admin?: boolean;
 }
-
-export const CLAIM_RETURN_URL = "pollis://discord-claim";
 
 interface DiscordClaimStart {
   nonce: string;
@@ -55,29 +54,46 @@ export function useDiscordClaims(groupId: string | null) {
   });
 }
 
-/** The once-only key of one return from Discord's sign-in. */
-export function claimReturnKey(params: Readonly<Record<string, string | string[] | undefined>>): string {
-  return `discord-claim:${returnKey(flatParams(params))}`;
-}
+// The claim this device is waiting on, and the mutation awaiting its answer.
+let waiter: { nonce: string; resolve: (o: ClaimOutcome) => void; reject: (e: unknown) => void } | null = null;
+let pickingUp = false;
 
-/** Finish one return from Discord's sign-in, whichever road it came by. */
-export function completeClaimReturn(
-  params: Readonly<Record<string, string | string[] | undefined>>,
-): Promise<DiscordClaimResult> {
-  const flat = flatParams(params);
-  return finishOnce(claimReturnKey(params), async () => {
-    try {
-      return await invoke<DiscordClaimResult>("discord_claim_complete", {
-        attestation: flat.attestation ?? null,
-        error: flat.error ?? null,
-      });
-    } finally {
+/**
+ * Ask the relay, through the core, whether the waiting claim's answer is in: on every return to
+ * the foreground, the app link, and Check again. Null keeps waiting; a claim or a refusal ends it.
+ * A nonce other than the waiting one (an old link) is ignored.
+ */
+export async function pickUpDiscordClaim(nonce?: string | null): Promise<void> {
+  const w = waiter;
+  if (!w || (nonce && nonce !== w.nonce) || pickingUp) {
+    return;
+  }
+  pickingUp = true;
+  try {
+    const claim = await invoke<DiscordClaimResult | null>("discord_claim_pickup", { nonce: w.nonce });
+    if (claim && waiter === w) {
+      waiter = null;
       pendingClaimStore.clear();
+      w.resolve({ kind: "claimed", claim });
     }
-  });
+  } catch (e) {
+    if (waiter === w) {
+      waiter = null;
+      pendingClaimStore.clear();
+      w.reject(e);
+    }
+  } finally {
+    pickingUp = false;
+  }
 }
 
-function afterClaim(queryClient: ReturnType<typeof useQueryClient>): void {
+AppState.addEventListener("change", (state) => {
+  if (state === "active" && waiter) {
+    void pickUpDiscordClaim();
+  }
+});
+
+export function afterClaim(queryClient: ReturnType<typeof useQueryClient>): void {
   void queryClient.invalidateQueries({ queryKey: discordClaimQueryKeys.all });
   // A claim re-attributes imported messages, may join a group, and may make an admin.
   void queryClient.invalidateQueries({ queryKey: discordMoveQueryKeys.all });
@@ -89,9 +105,11 @@ export type ClaimOutcome = { kind: "claimed"; claim: DiscordClaimResult } | { ki
 
 /**
  * Connect Discord: the core keeps the claim's secret half and the relay's Discord sign-in opens in
- * the sign-in sheet. A member passes no channel (the core picks the group's first) or the one the
- * claim was started from; someone not in the group yet passes the invite token they opened, and
- * finishing the claim joins them.
+ * the Discord app or the browser. The mutation stays pending, the claim waiting
+ * (`pendingClaimStore`), until the answer is picked up (`claimed`), the person cancels (`closed`)
+ * or the relay refuses (an error). A member passes no channel (the core picks the group's first)
+ * or the one the claim was started from; someone not in the group yet passes the invite token
+ * they opened, and finishing the claim joins them.
  */
 export function useBeginDiscordClaim(groupId: string | null) {
   const queryClient = useQueryClient();
@@ -111,45 +129,34 @@ export function useBeginDiscordClaim(groupId: string | null) {
       if (input.inviteToken) {
         args.inviteToken = input.inviteToken;
       }
+      // One claim waits at a time: a new one replaces the last.
+      await cancelDiscordClaim();
       const start = await invoke<DiscordClaimStart>("discord_claim_begin", args);
-      pendingClaimStore.start({ groupId, conversationId: input.conversationId ?? "", nonce: start.nonce });
-      let outcome;
-      try {
-        outcome = await openAuthSheet(start.url, CLAIM_RETURN_URL);
-      } catch (e) {
-        pendingClaimStore.clear();
-        void invoke("discord_claim_cancel", { nonce: start.nonce }).catch(() => undefined);
-        throw e;
-      }
-      if (outcome.kind === "returned") {
-        const params = appLinkParams(outcome.url, CLAIM_RETURN_URL);
-        if (params) {
-          return { kind: "claimed", claim: await completeClaimReturn(params) };
-        }
-      }
-      // Closed. On Android the app link may still be on its way through the router; otherwise the
-      // person shut the sheet, and the claim stays pending until they cancel or start again.
-      return { kind: "closed" };
+      const answer = new Promise<ClaimOutcome>((resolve, reject) => {
+        waiter = { nonce: start.nonce, resolve, reject };
+      });
+      pendingClaimStore.start({
+        groupId,
+        conversationId: input.conversationId ?? "",
+        nonce: start.nonce,
+        url: start.url,
+      });
+      void KeyboardController.dismiss();
+      // Nothing could open it: Copy link is beside the waiting line.
+      await Linking.openURL(start.url).catch(() => undefined);
+      return await answer;
     },
     onSettled: () => afterClaim(queryClient),
   });
 }
 
-/** Finish a claim from the app link's `attestation` or `error` (the router's copy of the return). */
-export function useCompleteDiscordClaim() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    // The claim landing is an outcome worth feeling, and so is its refusal.
-    meta: { haptic: { success: "success", error: "error" } },
-    mutationFn: async (params: Record<string, string | string[] | undefined>) => await completeClaimReturn(params),
-    onSettled: () => afterClaim(queryClient),
-  });
-}
-
-/** Forget a claim waiting on the browser. */
+/** Stop waiting on a claim: the relay forgets it, and the waiting mutation ends `closed`. */
 export async function cancelDiscordClaim(): Promise<void> {
-  const nonce = pendingClaimStore.pending?.nonce;
+  const nonce = pendingClaimStore.pending?.nonce ?? waiter?.nonce ?? null;
+  const w = waiter;
+  waiter = null;
   pendingClaimStore.clear();
+  w?.resolve({ kind: "closed" });
   if (nonce) {
     await invoke("discord_claim_cancel", { nonce }).catch(() => undefined);
   }

@@ -7,7 +7,8 @@ tags:
 #  2. "Search <group>" opens Self's search scoped to that group (a removable
 #     "In <group>" chip; a message in the group is found);
 #  3. the emoji sheet has its category tabs the first time it opens;
-#  4. an invite link's landing names the group before the Join press.
+#  4. an invite link's landing names the group before the Join press;
+#  5. the same link pasted into Find group opens that landing (#2545), never joining.
 # The open-source count following the filter is in open-source.yaml.
 #
 # Step 4 needs a DS with POST /v1/invite-links/preview. Against one without it
@@ -139,3 +140,25 @@ tags:
           id: "invite-confirm-title"
           text: "Join E2E Scope Group\\?"
 - takeScreenshot: copy-state-05-invite-named
+
+# --- 5. a pasted invite link in Find group opens the same landing, never joining (#2545) ---
+- openLink: "pollis://group/discover"
+- runFlow:
+    file: ../subflows/after-open-link.yaml
+    env:
+      SCREEN: "screen-group-discover"
+- tapOn:
+    id: "input-group-search"
+- inputText: "${maestro.copiedText}"
+- hideKeyboard
+- assertVisible: "Open invite"
+- tapOn:
+    id: "btn-group-search"
+- extendedWaitUntil:
+    visible:
+      id: "invite-confirm-title"
+      text: "Join .+\\?"
+    timeout: 20000
+- assertVisible:
+    id: "btn-invite-join"
+- takeScreenshot: copy-state-06-invite-pasted

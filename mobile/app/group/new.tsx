@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Pressable, View, type TextInput } from "react-native";
+import { useState } from "react";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import { Text } from "../../components/Text";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -18,6 +18,7 @@ import { Icon } from "../../components/icons";
 import { semantic, type as ty, fonts, layout, space } from "../../theme/tokens";
 import { joinList } from "../../i18n/list";
 import { useCreateGroup } from "../../hooks/queries";
+import { useBeginDiscordMoveNewGroup } from "../../hooks/queries/useDiscordMove";
 import { appStore } from "../../stores/appStore";
 import { writeLastGroupId } from "../../components/groups/lastGroup";
 import { observer } from "mobx-react-lite";
@@ -32,18 +33,30 @@ function NewGroup() {
   const [createTextChannel, setCreateTextChannel] = useState(false);
   const createGroup = useCreateGroup();
   const setSelectedGroupId = appStore.setSelectedGroupId;
-  const nameRef = useRef<TextInput>(null);
-  const [nameFirst, setNameFirst] = useState(false);
+  const moveNewGroup = useBeginDiscordMoveNewGroup();
+  const busy = createGroup.isPending || moveNewGroup.isPending;
 
-  // `thenHistory`: "Moving a group from another app? See how" (#1180) creates the group first,
-  // then opens its Bring in history page.
-  const onSubmit = (thenHistory = false) => {
+  // "Moving a group from another app? See how" (#1180, #2545) asks for no name: the group takes
+  // the Discord server's name once it is linked (renamable later). The core creates it, Discord's
+  // page opens, and the form becomes the new group's move page; back is the Groups tab.
+  const onMove = () => {
+    if (busy) {
+      return;
+    }
+    moveNewGroup.mutate(t("import:move.newGroupProvisionalName"), {
+      onSuccess: (groupId) => {
+        setSelectedGroupId(groupId);
+        if (appStore.currentUser) {
+          writeLastGroupId(appStore.currentUser.id, groupId);
+        }
+        router.replace({ pathname: "/group/discord-move", params: { groupId } });
+      },
+    });
+  };
+
+  const onSubmit = () => {
     const trimmedName = name.trim();
     if (!trimmedName) {
-      if (thenHistory) {
-        setNameFirst(true);
-        nameRef.current?.focus();
-      }
       return;
     }
     createGroup.mutate(
@@ -58,11 +71,6 @@ function NewGroup() {
           if (appStore.currentUser) {
             writeLastGroupId(appStore.currentUser.id, group.id);
           }
-          if (thenHistory) {
-            // The form becomes the new group's Bring in history page (#1180); back is the Groups tab.
-            router.replace({ pathname: "/group/history", params: { groupId: group.id } });
-            return;
-          }
           // Land on the Groups tab with the new group selected, not a standalone page.
           router.dismissTo("/(tabs)/groups");
         },
@@ -76,24 +84,14 @@ function NewGroup() {
       <Body contentContainerStyle={{ padding: space.xxl, gap: space.xxl }}>
         <LabeledField label={t("mobile:group.new.nameLabel")}>
           <Field
-            ref={nameRef}
             testID="input-group-name"
             accessibilityLabel={t("mobile:group.new.nameLabel")}
             autoCapitalize="words"
             value={name}
-            onChangeText={(v) => {
-              setName(v);
-              setNameFirst(false);
-            }}
+            onChangeText={setName}
             placeholder={t("createGroup.namePlaceholder")}
             icon={<Icon.users size={18} color={semantic.muted} />}
           />
-          {/* Under the field it asks for, where the keyboard leaves it in view. */}
-          {nameFirst ? (
-            <View testID="text-new-group-name-first">
-              <Hint>{t("mobile:move.nameFirst")}</Hint>
-            </View>
-          ) : null}
         </LabeledField>
         <LabeledField label={t("mobile:group.new.descriptionLabel")}>
           <Field
@@ -135,17 +133,26 @@ function NewGroup() {
           testID="btn-new-group-move"
           accessibilityRole="link"
           accessibilityLabel={joinList(t("import:move.newGroup.question"), t("import:move.newGroup.seeHow"))}
-          disabled={createGroup.isPending}
-          onPress={() => onSubmit(true)}
-          style={{ minHeight: layout.touchMin, justifyContent: "center" }}
+          accessibilityState={{ disabled: busy, busy: moveNewGroup.isPending }}
+          disabled={busy}
+          onPress={onMove}
+          style={{ minHeight: layout.touchMin, flexDirection: "row", alignItems: "center", gap: space.sm }}
         >
-          <Text style={ty.secondary}>
+          <Text style={[ty.secondary, { flexShrink: 1 }]}>
             {t("import:move.newGroup.question")}{" "}
             <Text style={[ty.secondary, { color: semantic.accent, fontFamily: fonts.medium }]}>
               {t("import:move.newGroup.seeHow")}
             </Text>
           </Text>
+          {moveNewGroup.isPending ? (
+            <ActivityIndicator testID="btn-new-group-move-busy" size="small" color={semantic.accent} />
+          ) : null}
         </Pressable>
+        {moveNewGroup.isError ? (
+          <ErrorText testID="text-new-group-move-failed">
+            {(moveNewGroup.error as Error).message || t("import:move.discord.beginFailed")}
+          </ErrorText>
+        ) : null}
         {createGroup.isError ? (
           <ErrorText>
             {(createGroup.error as Error).message || t("createGroup.createFailed")}
@@ -158,7 +165,7 @@ function NewGroup() {
           testID="btn-submit-group"
           variant="primary"
           onPress={() => onSubmit()}
-          disabled={!name.trim() || createGroup.isPending}
+          disabled={!name.trim() || busy}
         >
           {createGroup.isPending
             ? t("createGroup.submitting")
