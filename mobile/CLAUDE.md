@@ -774,6 +774,18 @@ work both extensions share is `plugins/iosExtensionTarget.js` (one embed phase h
   interpolate only `{{count}}` (the plugin refuses anything else).
 - **Logs** are outcomes only, subsystem `com.pollis.ios.Share`.
 
+**Invite links (universal links / app links).** `https://pollis.com/invite/<token>` opens the app on
+`app/invite/[token].tsx` (Expo Router maps an https link by its path, as it does `pollis://invite/<token>`).
+iOS: `ios.associatedDomains` `applinks:pollis.com` in `app.json`, matched by
+`website/.well-known/apple-app-site-association` (appID `8JT3WH45NZ.com.pollis.ios`, `/invite/*` only).
+The App ID `com.pollis.ios` needs the **Associated Domains** capability enabled in the developer portal
+before a store build carries the entitlement, or the export cannot mint a matching profile.
+Android: an `autoVerify` intent filter for `https://pollis.com/invite/…`, matched by
+`website/.well-known/assetlinks.json`, which must list every certificate that signs a shipped APK: the
+sideload key (`store/android-sideload-cert.sha256`) and Play's app-signing key (Play Console → App
+integrity → App signing). An install whose certificate is not listed opens the link in the browser,
+where the page's Open in Pollis button still reaches the app.
+
 **Developer portal, once, before a store build carries it** (team `8JT3WH45NZ`):
 
 1. Identifiers → register App ID `com.pollis.ios.Share` (explicit) with **App Groups**
