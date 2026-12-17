@@ -623,3 +623,203 @@ fn only_the_dev_ds_accepts_dev_claim_keys() {
     std::env::remove_var("POLLIS_DS_DISCORD_CLAIMS");
     assert!(MoveConfig::from_env().prod_claims, "unset is prod keys only");
 }
+
+// --- #2545 -------------------------------------------------------------------------------
+
+async fn group_name(w: &World, group: &str) -> String {
+    let conn = w.db.conn().await.unwrap();
+    let mut rows = conn.query("SELECT name FROM groups WHERE id = ?1", libsql::params![group]).await.unwrap();
+    rows.next().await.unwrap().unwrap().get(0).unwrap()
+}
+
+async fn register(w: &World, writer: &str, name_from_server: bool) -> StatusCode {
+    let ticket = mint_ticket(&KEY, G1, ADMIN, chrono::Utc::now().timestamp_millis() + 60_000);
+    let (s, _) = post(
+        w,
+        "/v1/relay/writer",
+        None,
+        serde_json::json!({"group_id": G1, "ticket": ticket, "writer_hash": sha_hex(writer), "name_from_server": name_from_server}),
+    )
+    .await;
+    s
+}
+
+async fn bind(w: &World, writer: &str, name: &str) -> StatusCode {
+    let (s, _) = post(w, "/v1/relay/bind", Some(writer), serde_json::json!({"group_id": G1, "guild_id": GUILD, "server_name": name})).await;
+    s
+}
+
+#[tokio::test]
+async fn a_group_made_for_a_move_takes_the_servers_name_once_with_the_slug_suffix() {
+    let w = world().await;
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    // "Two" is taken (grp-2): the server "two" takes "two 2" (slug two-2).
+    assert_eq!(register(&w, WRITER, true).await, StatusCode::OK);
+    assert_eq!(bind(&w, WRITER, "Two").await, StatusCode::OK);
+    assert_eq!(group_name(&w, G1).await, "Two 2");
+    // Once: undo, begin and bind another server, and the name stays.
+    let (s, _) = post(&w, "/v1/ingest/undo", None, serde_json::json!({"group_id": G1, "actor_id": ADMIN})).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(register(&w, WRITER, false).await, StatusCode::OK);
+    assert_eq!(bind(&w, WRITER, "Elsewhere").await, StatusCode::OK);
+    assert_eq!(group_name(&w, G1).await, "Two 2");
+}
+
+#[tokio::test]
+async fn a_cancelled_move_keeps_the_rename_owed_until_a_server_is_bound() {
+    let w = world().await;
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    assert_eq!(register(&w, WRITER, true).await, StatusCode::OK);
+    // Cancelled while linking (Undo), then begun again without the flag ("Open Discord again"
+    // is a plain begin): the rename is still owed.
+    let (s, _) = post(&w, "/v1/ingest/undo", None, serde_json::json!({"group_id": G1, "actor_id": ADMIN})).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(group_name(&w, G1).await, "One");
+    assert_eq!(register(&w, WRITER2, false).await, StatusCode::OK);
+    assert_eq!(register(&w, WRITER, false).await, StatusCode::OK);
+    assert_eq!(bind(&w, WRITER, "Gardeners <Club>").await, StatusCode::OK);
+    assert_eq!(group_name(&w, G1).await, "Gardeners Club");
+}
+
+#[tokio::test]
+async fn a_plain_begin_never_renames() {
+    let w = world().await;
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    assert_eq!(register(&w, WRITER, false).await, StatusCode::OK);
+    assert_eq!(bind(&w, WRITER, "Gardeners").await, StatusCode::OK);
+    assert_eq!(group_name(&w, G1).await, "One");
+}
+
+#[tokio::test]
+async fn the_link_outcome_is_in_the_status_while_linking_and_a_new_begin_clears_it() {
+    let w = world().await;
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    assert_eq!(register(&w, WRITER, false).await, StatusCode::OK);
+    let (s, _) = post(&w, "/v1/relay/link-error", Some(WRITER), serde_json::json!({"group_id": G1, "error": "not_allowed"})).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, b) = post(&w, "/v1/read/discord-move", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
+    assert_eq!(b["status"]["link_error"], "not_allowed");
+    // Only the move's writer reports it, and only a known code.
+    let (s, _) = post(&w, "/v1/relay/link-error", Some(WRITER2), serde_json::json!({"group_id": G1, "error": "failed"})).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    let (s, _) = post(&w, "/v1/relay/link-error", Some(WRITER), serde_json::json!({"group_id": G1, "error": "whatever"})).await;
+    assert!(s.is_client_error(), "{s}");
+    // A new begin clears it; so does binding.
+    assert_eq!(register(&w, WRITER, false).await, StatusCode::OK);
+    let (_, b) = post(&w, "/v1/read/discord-move", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
+    assert!(b["status"]["link_error"].is_null(), "{b}");
+    post(&w, "/v1/relay/link-error", Some(WRITER), serde_json::json!({"group_id": G1, "error": "busy"})).await;
+    assert_eq!(bind(&w, WRITER, "Gardeners").await, StatusCode::OK);
+    let (_, b) = post(&w, "/v1/read/discord-move", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
+    assert!(b["status"]["link_error"].is_null(), "{b}");
+    // Once bound, a late report changes nothing.
+    post(&w, "/v1/relay/link-error", Some(WRITER), serde_json::json!({"group_id": G1, "error": "failed"})).await;
+    let (_, b) = post(&w, "/v1/read/discord-move", None, serde_json::json!({"group_id": G1, "user_id": MEMBER})).await;
+    assert!(b["status"]["link_error"].is_null(), "{b}");
+}
+
+#[tokio::test]
+async fn the_files_a_refetch_edit_brought_stay_with_the_message_when_a_later_edit_replaces_it() {
+    let w = world().await;
+    copying(&w).await;
+    let object = format!("v2-{}", "a".repeat(64));
+    w.db.conn()
+        .await
+        .unwrap()
+        .execute(
+            "INSERT INTO attachment_object (content_hash, r2_key) VALUES (?1, ?2)",
+            libsql::params![object.clone(), format!("media/{object}.enc")],
+        )
+        .await
+        .unwrap();
+    let post_records = |records: serde_json::Value| post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": records}));
+    let (s, b) = post_records(serde_json::json!([record("m1", "message", None, 1)])).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    // The re-fetch's edit brings the file in.
+    let mut refetch = record("e1", "edit", Some("m1"), 1);
+    refetch["attachments"] = serde_json::json!([object]);
+    let (s, b) = post_records(serde_json::json!([refetch])).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    // A later Discord edit replaces that edit; the file stays referenced, by the message.
+    let (s, b) = post_records(serde_json::json!([record("e2", "edit", Some("m1"), 1)])).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(refs_of(&w, &object).await, vec!["m1".to_string()]);
+    // Deleting the message lets the file go with it.
+    let (s, _) = post_records(serde_json::json!([record("d1", "delete", Some("m1"), 1)])).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(refs_of(&w, &object).await.is_empty());
+}
+
+async fn refs_of(w: &World, object: &str) -> Vec<String> {
+    let conn = w.db.conn().await.unwrap();
+    let mut rows = conn.query("SELECT message_id FROM attachment_ref WHERE content_hash = ?1", libsql::params![object]).await.unwrap();
+    let mut out = Vec::new();
+    while let Some(r) = rows.next().await.unwrap() {
+        out.push(r.get::<String>(0).unwrap());
+    }
+    out
+}
+
+#[tokio::test]
+async fn a_name_an_admin_chose_meanwhile_is_kept() {
+    let w = world().await;
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    assert_eq!(register(&w, WRITER, true).await, StatusCode::OK);
+    // The admin renames the group before Discord's step ends.
+    w.db.conn().await.unwrap().execute("UPDATE groups SET name = 'Chosen' WHERE id = 'grp-1'", ()).await.unwrap();
+    assert_eq!(bind(&w, WRITER, "Gardeners").await, StatusCode::OK);
+    assert_eq!(group_name(&w, G1).await, "Chosen");
+    let mut rows = w.db.conn().await.unwrap().query("SELECT 1 FROM discord_move_name_owed", ()).await.unwrap();
+    assert!(rows.next().await.unwrap().is_none(), "the debt is dropped");
+}
+
+#[tokio::test]
+async fn an_edit_older_than_the_stored_one_for_its_target_is_dropped() {
+    let w = world().await;
+    copying(&w).await;
+    let at = |mut r: serde_json::Value, ms: i64| {
+        r["sent_at_ms"] = ms.into();
+        r
+    };
+    let post_records = |records: serde_json::Value| {
+        post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": records}))
+    };
+    post_records(serde_json::json!([record("m1", "message", None, 1)])).await;
+    // A live Discord edit lands first; a re-fetch's edit with an earlier time comes after.
+    let (s, _) = post_records(serde_json::json!([at(record("e-live", "edit", Some("m1"), 1), 2_000)])).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, b) = post_records(serde_json::json!([at(record("e-refetch", "edit", Some("m1"), 1), 1_001)])).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(b["stored"], 0, "{b}");
+    assert_eq!(b["superseded"], serde_json::json!(["e-refetch"]), "the relay is told, to note the files again");
+    let ids: Vec<String> = records(&w, MEMBER).await.records.into_iter().map(|r| r.id).collect();
+    assert_eq!(ids, vec!["m1".to_string(), "e-live".to_string()]);
+}
+
+#[tokio::test]
+async fn a_twin_slug_is_found_whatever_punctuation_its_name_has() {
+    let w = world().await;
+    w.db.conn().await.unwrap().execute("UPDATE groups SET name = 'Dragon''s  Den!' WHERE id = 'grp-2'", ()).await.unwrap();
+    post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    assert_eq!(register(&w, WRITER, true).await, StatusCode::OK);
+    assert_eq!(bind(&w, WRITER, "dragons den").await, StatusCode::OK);
+    assert_eq!(group_name(&w, G1).await, "dragons den 2");
+}
+
+#[tokio::test]
+async fn a_twin_slug_is_found_through_unicode_case_folding() {
+    // The Kelvin sign lowercases to `k`, `İ` to `i` and a dot: LIKE folds neither.
+    for (other, server, want) in [("\u{212A}ilns", "kilns", "kilns 2"), ("\u{0130}nk Club", "ink club", "ink club 2")] {
+        let w = world().await;
+        w.db.conn()
+            .await
+            .unwrap()
+            .execute("UPDATE groups SET name = ?1 WHERE id = 'grp-2'", libsql::params![other])
+            .await
+            .unwrap();
+        post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+        assert_eq!(register(&w, WRITER, true).await, StatusCode::OK);
+        assert_eq!(bind(&w, WRITER, server).await, StatusCode::OK);
+        assert_eq!(group_name(&w, G1).await, want, "{other}");
+    }
+}

@@ -13,7 +13,7 @@ import { ATTESTATION_DOMAIN, attest, recordSigMessage, returnTarget } from "../w
 import { base64url } from "../worker/crypto.ts";
 import { CLAIMS_PER_MINUTE } from "../worker/discord-api.ts";
 import type { Env } from "../worker/env.ts";
-import { CLAIM_KEY_PAIR, CLAIM_KID, CLIENT_ID, G1, G2, linkMove, makeRelay, ORIGIN, U_MOD, U_OWNER, U_OWNER2, U_PLAIN } from "./harness.ts";
+import { CLAIM_KEY_PAIR, CLAIM_KID, CLIENT_ID, claimState, G1, G2, linkMove, makeRelay, ORIGIN, U_MOD, U_OWNER, U_OWNER2, U_PLAIN } from "./harness.ts";
 
 const N = "A".repeat(43);
 const VECTOR =
@@ -44,7 +44,8 @@ test("start: sends the browser to Discord with identify only and the nonce in st
   assert.equal(loc.searchParams.get("scope"), "identify");
   assert.equal(loc.searchParams.get("client_id"), CLIENT_ID);
   assert.equal(loc.searchParams.get("redirect_uri"), `${ORIGIN}/oauth/callback`);
-  assert.equal(loc.searchParams.get("state"), `claim.${N}.app`);
+  // Signed, with an expiry (#2545): `claim.<n>.<ret>.<g|->.<exp>.<mac>`.
+  assert.match(loc.searchParams.get("state") as string, new RegExp(`^claim\\.${N}\\.app\\.-\\.[0-9]+\\.[A-Za-z0-9_-]{43}$`));
   assert.equal(loc.searchParams.get("permissions"), null);
 });
 
@@ -56,7 +57,9 @@ test("start: refuses a bad nonce or return target", async () => {
   }
 });
 
-test("only the app link and a loopback port are return targets", () => {
+test("only the result page, the app link and a loopback port are return targets", () => {
+  assert.equal(returnTarget(`page-${"h".repeat(43)}`), "page");
+  assert.equal(returnTarget("page-short"), null);
   assert.equal(returnTarget("app"), "pollis://discord-claim");
   assert.equal(returnTarget("51234"), "http://127.0.0.1:51234/discord-claim");
   assert.equal(returnTarget("80"), null);
@@ -67,7 +70,7 @@ test("only the app link and a loopback port are return targets", () => {
 test("callback: signs the Discord user id with the nonce and sends it back; stores nothing", async () => {
   const relay = makeRelay();
   const code = relay.mock.identify(U_PLAIN);
-  const r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state: `claim.${N}.51234` })}`);
+  const r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state: await claimState(relay, N, "51234") })}`);
   assert.equal(r.status, 302);
   const loc = new URL(r.headers.get("location") as string);
   assert.equal(loc.origin + loc.pathname, "http://127.0.0.1:51234/discord-claim");
@@ -85,9 +88,9 @@ test("callback: signs the Discord user id with the nonce and sends it back; stor
 
 test("callback: a cancelled or failed sign-in goes back as an error", async () => {
   const relay = makeRelay();
-  let r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ error: "access_denied", state: `claim.${N}.app` })}`);
+  let r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ error: "access_denied", state: await claimState(relay, N, "app") })}`);
   assert.equal(r.headers.get("location"), "pollis://discord-claim?error=access_denied");
-  r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code: "bogus", state: `claim.${N}.app` })}`);
+  r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code: "bogus", state: await claimState(relay, N, "app") })}`);
   assert.equal(r.headers.get("location"), "pollis://discord-claim?error=failed");
   r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code: "x", state: `claim.${N}.https:` })}`);
   assert.equal(r.status, 400);
@@ -97,10 +100,10 @@ test("callback: one global limit a minute, no per-client anything", async () => 
   const relay = makeRelay();
   await relay.api.storage("singleton").put("claims", { window: Math.floor(relay.clock.t / 60000), count: CLAIMS_PER_MINUTE });
   const code = relay.mock.identify(U_PLAIN);
-  const r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state: `claim.${N}.app` })}`);
+  const r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state: await claimState(relay, N, "app") })}`);
   assert.equal(r.headers.get("location"), "pollis://discord-claim?error=rate_limited");
   await relay.advance(60_000);
-  const again = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state: `claim.${N}.app` })}`);
+  const again = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state: await claimState(relay, N, "app") })}`);
   assert.match(again.headers.get("location") as string, /^pollis:\/\/discord-claim\?attestation=/);
 });
 
@@ -130,7 +133,7 @@ test("a claim for a moving server proves membership, and says who manages it (#1
   await linkMove(relay, U_OWNER, G1);
   const start = await relay.call("GET", `/claim/start?n=${N}&ret=app&g=${G1}`);
   const state = new URL(start.headers.get("location") as string).searchParams.get("state") as string;
-  assert.equal(state, `claim.${N}.app.${G1}`);
+  assert.ok(state.startsWith(`claim.${N}.app.${G1}.`), state);
   const claimAs = async (user: string, st = state) => {
     const code = relay.mock.identify(user);
     const r = await relay.call("GET", `/oauth/callback?${new URLSearchParams({ code, state: st })}`);
@@ -141,7 +144,7 @@ test("a claim for a moving server proves membership, and says who manages it (#1
   assert.deepEqual((await claimAs(U_MOD))?.guild, { id: G1, manage: true });
   assert.equal((await claimAs(U_OWNER2))?.guild, undefined, "not a member: no proof");
   // A server that is not moving proves nothing.
-  assert.equal((await claimAs(U_PLAIN, `claim.${N}.app.${G2}`))?.guild, undefined);
+  assert.equal((await claimAs(U_PLAIN, await claimState(relay, N, "app", G2)))?.guild, undefined);
 });
 
 /** Pinned in `pollis-api`'s `discord_claim::tests`: the apps verify exactly what the relay signs. */

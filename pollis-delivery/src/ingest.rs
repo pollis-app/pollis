@@ -912,7 +912,8 @@ pub async fn relay_register(State(state): State<AppState>, req: RawRequest) -> R
     // here: a later begin without the flag, or an Undo, leaves the debt until a bind pays it.
     if parsed.name_from_server {
         conn.execute(
-            "INSERT OR IGNORE INTO discord_move_name_owed (group_id) VALUES (?1)",
+            "INSERT OR IGNORE INTO discord_move_name_owed (group_id, provisional_name) \
+             SELECT id, name FROM groups WHERE id = ?1",
             libsql::params![parsed.group_id.clone()],
         )
         .await?;
@@ -999,6 +1000,11 @@ pub enum BindOutcome {
 /// from New group owes (#2545): the group takes the server's name, with the collision rule
 /// of [`pollis_api::directory::unique_group_name`], once.
 pub async fn apply_bind(conn: &Connection, group_id: &str, guild_id: &str, server_name: &str) -> anyhow::Result<BindOutcome> {
+    // The new name is worked out before the write transaction, so it holds no long read.
+    let rename = match owed_name(conn, group_id).await? {
+        Some(provisional) => Some((provisional, new_group_name(conn, group_id, server_name).await?)),
+        None => None,
+    };
     let tx = crate::db::write_tx(conn).await?;
     let result = tx
         .execute(
@@ -1014,30 +1020,18 @@ pub async fn apply_bind(conn: &Connection, group_id: &str, guild_id: &str, serve
         Err(e) if e.to_string().contains("UNIQUE") => return Ok(BindOutcome::ServerTaken),
         Err(e) => return Err(e.into()),
     }
-    let mut rows = tx
-        .query("SELECT 1 FROM discord_move_name_owed WHERE group_id = ?1", libsql::params![group_id.to_string()])
-        .await?;
-    let owed = rows.next().await?.is_some();
-    drop(rows);
     let mut renamed = false;
-    if owed {
-        // Join-by-slug finds the first group whose name derives to the slug, so a twin of
-        // another group's slug would be unreachable: the same scan `group_by_slug` makes.
-        let mut taken = std::collections::HashSet::new();
-        let mut rows = tx
-            .query("SELECT name FROM groups WHERE id != ?1", libsql::params![group_id.to_string()])
-            .await?;
-        while let Some(row) = rows.next().await? {
-            taken.insert(pollis_api::directory::derive_slug(&row.get::<String>(0)?));
-        }
-        drop(rows);
-        if let Some(name) = pollis_api::directory::unique_group_name(server_name, |s| taken.contains(s)) {
-            tx.execute(
-                "UPDATE groups SET name = ?2 WHERE id = ?1",
-                libsql::params![group_id.to_string(), name],
-            )
-            .await?;
-            renamed = true;
+    if let Some((provisional, name)) = rename {
+        // Only while the group still has the name it was made with: an admin who renamed it
+        // since keeps theirs.
+        if let Some(name) = name {
+            renamed = tx
+                .execute(
+                    "UPDATE groups SET name = ?2 WHERE id = ?1 AND name = ?3",
+                    libsql::params![group_id.to_string(), name, provisional],
+                )
+                .await?
+                > 0;
         }
         tx.execute(
             "DELETE FROM discord_move_name_owed WHERE group_id = ?1",
@@ -1047,6 +1041,47 @@ pub async fn apply_bind(conn: &Connection, group_id: &str, guild_id: &str, serve
     }
     tx.commit().await?;
     Ok(BindOutcome::Bound { renamed })
+}
+
+/// The provisional name a group made for its move still owes a rename from, if it does.
+async fn owed_name(conn: &Connection, group_id: &str) -> anyhow::Result<Option<String>> {
+    let mut rows = conn
+        .query(
+            "SELECT provisional_name FROM discord_move_name_owed WHERE group_id = ?1",
+            libsql::params![group_id.to_string()],
+        )
+        .await?;
+    Ok(match rows.next().await? {
+        Some(row) => Some(row.get(0)?),
+        None => None,
+    })
+}
+
+/// The server's name as a group name ([`pollis_api::directory::unique_group_name`]). Join-by-slug
+/// finds the first group whose name derives to the slug, so a twin of another group's would be
+/// unreachable. Only names that could derive to it (or a suffixed form) are read: `derive_slug`
+/// keeps a name's ASCII letters and digits in order, so each such name holds the slug's letters
+/// and digits in that order (LIKE ignores ASCII case). A name with any non-ASCII character is
+/// read too: `derive_slug` lowercases with Unicode first (the Kelvin sign is `k`, `İ` is `i`
+/// and a dot), which LIKE does not know.
+async fn new_group_name(conn: &Connection, group_id: &str, server_name: &str) -> anyhow::Result<Option<String>> {
+    let base = pollis_api::directory::derive_slug(server_name);
+    let mut taken = std::collections::HashSet::new();
+    let letters: String = base.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    if !letters.is_empty() {
+        // ASCII letters and digits between wildcards: nothing else in the pattern is special.
+        let pattern: String = std::iter::once('%').chain(letters.chars().flat_map(|c| [c, '%'])).collect();
+        let mut rows = conn
+            .query(
+                "SELECT name FROM groups WHERE id != ?1 AND (name LIKE ?2 OR name GLOB '*[^ -~]*')",
+                libsql::params![group_id.to_string(), pattern],
+            )
+            .await?;
+        while let Some(row) = rows.next().await? {
+            taken.insert(pollis_api::directory::derive_slug(&row.get::<String>(0)?));
+        }
+    }
+    Ok(pollis_api::directory::unique_group_name(server_name, |s| taken.contains(s)))
 }
 
 /// How Discord's step failed (#2545), while the move is still linking: the apps read it from
@@ -1068,7 +1103,7 @@ pub async fn relay_link_error(State(state): State<AppState>, req: RawRequest) ->
 /// Why records were refused.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RecordsOutcome {
-    Stored { stored: u32, conversations: Vec<String>, released: Vec<String> },
+    Stored { stored: u32, conversations: Vec<String>, released: Vec<String>, superseded: Vec<String> },
     /// Sealed to a key that is not the newest: fetch it and seal again.
     StaleKey,
     /// The move is not copying or live.
@@ -1084,7 +1119,7 @@ pub async fn relay_records(State(state): State<AppState>, req: RawRequest) -> Re
         };
     let outcome = apply_records(&conn, move_state, &parsed).await?;
     Ok(match outcome {
-        RecordsOutcome::Stored { stored, conversations, released } => {
+        RecordsOutcome::Stored { stored, conversations, released, superseded } => {
             if state.broker.r2_ready().is_some() {
                 for hash in &released {
                     if let Err(e) = crate::messages::reclaim_released_attachment(&conn, &state.broker, hash).await {
@@ -1095,7 +1130,7 @@ pub async fn relay_records(State(state): State<AppState>, req: RawRequest) -> Re
             for c in &conversations {
                 wake_records(&state, &parsed.group_id, c).await;
             }
-            ok_response::<RelayPostRecordsBody>(RelayPostRecordsResponse::Ok { stored })
+            ok_response::<RelayPostRecordsBody>(RelayPostRecordsResponse::Ok { stored, superseded })
         }
         RecordsOutcome::StaleKey => conflict("stale_key", "records must be sealed to the group's newest ingest key"),
         RecordsOutcome::NotWriting => conflict("not_writing", "the move is not copying"),
@@ -1181,6 +1216,7 @@ pub async fn apply_records(
     let mut stored = 0u32;
     let mut conversations: Vec<String> = Vec::new();
     let mut released: Vec<String> = Vec::new();
+    let mut superseded: Vec<String> = Vec::new();
     for (r, ct) in body.records.iter().zip(decoded) {
         let exists = {
             let mut rows = tx
@@ -1218,6 +1254,32 @@ pub async fn apply_records(
                 if tombstoned(target.clone().unwrap_or_default()).await? {
                     continue;
                 }
+                // An edit older than the one stored for its target is dropped (a re-fetch racing
+                // a live Discord edit, #2545): the newest edit, by its signed time, stands.
+                let newer = {
+                    let mut rows = tx
+                        .query(
+                            "SELECT 1 FROM ingest_record WHERE group_id = ?1 AND target_id = ?2 AND kind = 'edit' AND sent_at_ms > ?3",
+                            libsql::params![body.group_id.clone(), target.clone(), r.sent_at_ms],
+                        )
+                        .await?;
+                    rows.next().await?.is_some()
+                };
+                if newer {
+                    superseded.push(r.id.clone());
+                    continue;
+                }
+                // The files an earlier edit brought in (a re-fetch, #2545) stay with the
+                // message: the edit replacing it keeps them, so its references pass to the
+                // message itself before it goes (only a stored message takes them).
+                tx.execute(
+                    "INSERT OR IGNORE INTO attachment_ref (content_hash, message_id) \
+                     SELECT a.content_hash, ?2 FROM attachment_ref a \
+                     WHERE a.message_id IN (SELECT id FROM ingest_record WHERE group_id = ?1 AND target_id = ?2 AND kind = 'edit') \
+                       AND EXISTS (SELECT 1 FROM ingest_record WHERE group_id = ?1 AND id = ?2 AND kind = 'message')",
+                    libsql::params![body.group_id.clone(), target.clone()],
+                )
+                .await?;
                 released.extend(drop_records(&tx, &body.group_id, "target_id = ?2 AND kind = 'edit'", target.clone()).await?);
             }
             IngestKind::Delete => {
@@ -1265,7 +1327,7 @@ pub async fn apply_records(
     // A file a dropped record held may still be held by another record or message.
     crate::messages::mark_released_objects(&tx, &released).await?;
     tx.commit().await?;
-    Ok(RecordsOutcome::Stored { stored, conversations, released })
+    Ok(RecordsOutcome::Stored { stored, conversations, released, superseded })
 }
 
 /// Delete the group's records matching `predicate` (`?1` = group, `?2` = `arg`) and their

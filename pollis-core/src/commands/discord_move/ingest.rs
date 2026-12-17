@@ -575,6 +575,10 @@ struct EditBody {
     /// The files the message still has, by name and size; `None` keeps them all.
     #[serde(default)]
     keep: Option<Vec<Missing>>,
+    /// A re-fetch (#2545): files brought in now that the message named as missing. Its words
+    /// and its edit time stay as they are.
+    #[serde(default)]
+    files: Option<Vec<FileRef>>,
 }
 
 /// The name Discord gives an account deleted before the copy.
@@ -603,9 +607,20 @@ fn content_of(body: &MessageBody, endpoint: &str) -> String {
         }
         text.push_str(&line);
     }
-    let files: Vec<serde_json::Value> = body
-        .attachments
-        .iter()
+    let files: Vec<serde_json::Value> = shared_files(&body.attachments, endpoint);
+    if files.is_empty() {
+        return text;
+    }
+    let mut env = serde_json::json!({ "_att": files });
+    if !text.is_empty() {
+        env["_txt"] = text.into();
+    }
+    env.to_string()
+}
+
+/// The `_att` entries of the relay's stored files (the shared-object form, `v: 2`).
+fn shared_files(refs: &[FileRef], endpoint: &str) -> Vec<serde_json::Value> {
+    refs.iter()
         .filter(|f| pollis_api::messages::is_shared_object_id(&f.id))
         .map(|f| {
             let key = pollis_api::messages::shared_object_key(&f.id);
@@ -629,13 +644,55 @@ fn content_of(body: &MessageBody, endpoint: &str) -> String {
             }
             v
         })
-        .collect();
+        .collect()
+}
+
+/// A re-fetch's content (#2545): the message's words, the files it had, the files `brought`
+/// now (each once, whatever `keep` says of their size), and a line for each other file of
+/// `keep` still not there.
+fn refetched_content(current: &str, text: &str, brought: &[FileRef], keep: Option<&[KeptFile]>, endpoint: &str) -> String {
+    use serde_json::Value;
+    let brought_files = shared_files(brought, endpoint);
+    let is_brought = |f: &Value| brought_files.iter().any(|b| b.get("hash") == f.get("hash"));
+    let existing: Vec<Value> = current
+        .starts_with('{')
+        .then(|| serde_json::from_str::<Value>(current).ok())
+        .flatten()
+        .and_then(|v| v.get("_att").and_then(Value::as_array).cloned())
+        .unwrap_or_default();
+    // What `keep` says besides the files brought now (one entry each, by name).
+    let rest: Option<Vec<KeptFile>> = keep.map(|k| {
+        let mut rest: Vec<KeptFile> = k.iter().map(|f| KeptFile { name: f.name.clone(), size: f.size }).collect();
+        for b in brought {
+            if let Some(i) = rest.iter().position(|f| f.name == b.name) {
+                rest.remove(i);
+            }
+        }
+        rest
+    });
+    let others: Vec<Value> = existing.into_iter().filter(|f| !is_brought(f)).collect();
+    let had_others = !others.is_empty();
+    let others = if had_others { serde_json::json!({ "_att": others }).to_string() } else { String::new() };
+    let base = forwarded_edit_content(&others, text, rest.as_deref());
+    // An envelope only when some of the other files stayed (words alone may look like JSON).
+    let parsed = had_others
+        .then(|| serde_json::from_str::<Value>(&base).ok())
+        .flatten()
+        .filter(|v| v.get("_att").is_some_and(Value::is_array));
+    let (mut files, words) = match parsed {
+        Some(v) => (
+            v.get("_att").and_then(Value::as_array).cloned().unwrap_or_default(),
+            v.get("_txt").and_then(Value::as_str).unwrap_or_default().to_string(),
+        ),
+        None => (Vec::new(), base),
+    };
+    files.extend(brought_files);
     if files.is_empty() {
-        return text;
+        return words;
     }
     let mut env = serde_json::json!({ "_att": files });
-    if !text.is_empty() {
-        env["_txt"] = text.into();
+    if !words.is_empty() {
+        env["_txt"] = words.into();
     }
     env.to_string()
 }
@@ -753,6 +810,26 @@ fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, pl
             };
             let keep: Option<Vec<KeptFile>> =
                 body.keep.map(|k| k.into_iter().map(|f| KeptFile { name: f.name, size: f.size }).collect());
+            if let Some(brought) = body.files.as_deref() {
+                // A re-fetch: the files go in, the words stay, and so does the edit mark: the
+                // message's own Discord edit time, when it has one, is kept (a member who read
+                // only the re-fetch, not the edit it replaced on the server, still sees it).
+                let refetched = refetched_content(&content, &body.content, brought, keep.as_deref(), endpoint);
+                let origin = body.edited_at.and_then(|at| {
+                    origin.and_then(|o| MessageOrigin::from_json(o.as_bytes())).map(|mut o| {
+                        o.edited_at = Some(o.edited_at.map_or(at, |e| e.max(at)));
+                        o.to_json()
+                    })
+                });
+                conn.execute(
+                    "UPDATE message SET content = ?2, edited_at = COALESCE(edited_at, ?3), \
+                         forward_origin = COALESCE(?4, forward_origin) \
+                     WHERE id = ?1 AND sender_id = ?5 AND deleted_at IS NULL",
+                    rusqlite::params![target, refetched, body.edited_at.map(rfc3339), origin, IMPORT_SENDER_ID],
+                )?;
+                note_edit(conn, group_id, target, rec.sent_at_ms)?;
+                return Ok(());
+            }
             let edited = forwarded_edit_content(&content, &body.content, keep.as_deref());
             let origin = origin.and_then(|o| MessageOrigin::from_json(o.as_bytes())).map(|mut o| {
                 o.edited_at = body.edited_at;
@@ -969,6 +1046,65 @@ mod tests {
             .optional()
             .unwrap()
             .flatten()
+    }
+
+    #[test]
+    fn a_refetch_adds_the_files_a_message_missed_and_keeps_its_words_and_edit_time() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::local::apply_local_schema(&conn).unwrap();
+        let missed = serde_json::to_vec(&serde_json::json!({
+            "v": 1, "discord_message_id": "3", "author": {"id": "7", "name": "Ash"}, "sent_at": 5, "content": "look",
+            "missing": [{"name": "images.jpg", "size": 44100}, {"name": "big.zip", "size": 99}]
+        }))
+        .unwrap();
+        apply(&conn, "g", &signed("m3", IngestKind::Message, None), &missed, "https://e").unwrap();
+        assert_eq!(content(&conn, "m3").unwrap(), format!("look\n{}\n{}", file_line("images.jpg", 44100), file_line("big.zip", 99)));
+        let id = format!("v2-{}", "c".repeat(64));
+        let mut e = signed("e3", IngestKind::Edit, Some("m3"));
+        e.sent_at_ms = 6;
+        let refetch = serde_json::to_vec(&serde_json::json!({
+            "v": 1, "discord_message_id": "3", "edited_at": null, "content": "look",
+            "keep": [{"name": "images.jpg", "size": 44100}, {"name": "big.zip", "size": 99}],
+            "files": [{"id": id, "sha256": "d".repeat(64), "name": "images.jpg", "size": 44100, "content_type": "image/jpeg"}]
+        }))
+        .unwrap();
+        apply(&conn, "g", &e, &refetch, "https://e").unwrap();
+        let stored: serde_json::Value = serde_json::from_str(&content(&conn, "m3").unwrap()).unwrap();
+        assert_eq!(stored["_att"].as_array().unwrap().len(), 1);
+        assert_eq!(stored["_att"][0]["hash"], id.as_str());
+        assert_eq!(stored["_att"][0]["ct"], "image/jpeg");
+        // The one still missing keeps its line; the one brought in loses it.
+        assert_eq!(stored["_txt"], format!("look\n{}", file_line("big.zip", 99)));
+        let edited: Option<String> = conn.query_row("SELECT edited_at FROM message WHERE id = 'm3'", [], |r| r.get(0)).unwrap();
+        assert_eq!(edited, None, "a re-fetch is not an edit");
+        // Applied again (a replay): the file is not added twice.
+        let mut again = signed("e3b", IngestKind::Edit, Some("m3"));
+        again.sent_at_ms = 7;
+        apply(&conn, "g", &again, &refetch, "https://e").unwrap();
+        let stored: serde_json::Value = serde_json::from_str(&content(&conn, "m3").unwrap()).unwrap();
+        assert_eq!(stored["_att"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_refetch_keeps_the_messages_discord_edit_time() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::local::apply_local_schema(&conn).unwrap();
+        // A member who never saw the Discord edit (the server replaced it by the re-fetch):
+        // the re-fetch carries the message's edit time, so it still shows as edited.
+        apply(&conn, "g", &signed("m4", IngestKind::Message, None), &msg_body("4", "edited words"), "https://e").unwrap();
+        let mut e = signed("e4", IngestKind::Edit, Some("m4"));
+        e.sent_at_ms = 901;
+        let refetch = serde_json::to_vec(&serde_json::json!({
+            "v": 1, "discord_message_id": "4", "edited_at": 900, "content": "edited words",
+            "keep": [{"name": "a.png", "size": 3}],
+            "files": [{"id": format!("v2-{}", "e".repeat(64)), "sha256": "f".repeat(64), "name": "a.png", "size": 3}]
+        }))
+        .unwrap();
+        apply(&conn, "g", &e, &refetch, "https://e").unwrap();
+        let (edited, origin): (Option<String>, String) =
+            conn.query_row("SELECT edited_at, forward_origin FROM message WHERE id = 'm4'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!(edited, Some(rfc3339(900)));
+        assert_eq!(MessageOrigin::from_json(origin.as_bytes()).unwrap().edited_at, Some(900));
     }
 
     #[test]

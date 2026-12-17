@@ -36,8 +36,7 @@ pub async fn seed_test_move(state: &Arc<AppState>, group_id: &str, channel_id: &
     if page_url.path() != "/test-signin/add" {
         return Err(fail("the relay has no test servers (is this the dev relay?)"));
     }
-    // The shared seam's builder (overlay, TLS roots), without following redirects: the
-    // relay's answer is a redirect back to the app, which is read, not followed.
+    // The shared seam's builder (overlay, TLS roots), without following redirects.
     let overlay = state.overlay_handle();
     let client = pollis_relay::http::http_client_builder(overlay.as_deref())
         .redirect(reqwest::redirect::Policy::none())
@@ -50,18 +49,12 @@ pub async fn seed_test_move(state: &Arc<AppState>, group_id: &str, channel_id: &
         .and_then(|s| s.split('"').next())
         .map(|s| s.replace("&amp;", "&"))
         .ok_or_else(|| fail("no Add Test Server button"))?;
-    let back = client.get(local(state, &confirm)).send().await.map_err(|e| fail(&e.to_string()))?;
-    let location = back
-        .headers()
-        .get(reqwest::header::LOCATION)
-        .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| fail("the relay did not send the app back"))?
-        .to_string();
-    let params = location
-        .split_once('?')
-        .map(|(_, q)| url::form_urlencoded::parse(q.as_bytes()).into_owned().collect())
-        .unwrap_or_default();
-    super::discord_move_complete(state, group_id.to_string(), params).await?;
+    // The relay's result page (#2545); the outcome is read from the move's status.
+    client.get(local(state, &confirm)).send().await.map_err(|e| fail(&e.to_string()))?;
+    let linked = super::discord_move_complete(state, group_id.to_string(), Default::default()).await?;
+    if linked.state != "review" {
+        return Err(fail("the test server was not linked"));
+    }
 
     let preview = super::discord_move_preview(state, group_id.to_string()).await?;
     let general = preview.channels.iter().find(|c| c.name == "general").ok_or_else(|| fail("no #general"))?;
