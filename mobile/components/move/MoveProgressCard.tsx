@@ -53,7 +53,7 @@ function StatRow({
  * The Discord progress card (#1180): channels, messages, files and people moved, redrawn whenever
  * the status changes; for admins, one action row (#2545): Finish move, the primary (a sheet with
  * the lock switch, on by default), Remind on Discord under it, and apart from both, destructive,
- * Remove everything from Discord (a sheet that asks first).
+ * Delete copied history (a sheet that asks first; nothing on Discord changes).
  */
 export function MoveProgressCard({
   groupId,

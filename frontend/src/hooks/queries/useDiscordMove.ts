@@ -272,7 +272,7 @@ export function useRemindDiscordMove(groupId: string) {
   });
 }
 
-/** Remove everything brought in from Discord; the bot leaves the server. */
+/** Delete copied history: everything brought in from Discord; the bot leaves the server. */
 export function useUndoDiscordMove(groupId: string) {
   const queryClient = useQueryClient();
   return useMutation({

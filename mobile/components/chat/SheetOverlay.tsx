@@ -233,9 +233,10 @@ export function SheetOverlay({
               ]}
             >
               <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                {/* Three lines: a question title can carry its answer too ("… Nothing on Discord is deleted."). */}
                 <Text
                   accessibilityRole="header"
-                  numberOfLines={2}
+                  numberOfLines={3}
                   style={[ty.heading, { flex: 1, color: semantic.text }]}
                 >
                   {title ?? ""}

@@ -241,7 +241,7 @@ export function useRemindDiscordMove(groupId: string | null) {
   return useMoveAction(groupId, "discord_move_remind", "toggle");
 }
 
-/** Remove everything brought in from Discord (Undo). */
+/** Delete copied history: everything brought in from Discord (Undo). */
 export function useUndoDiscordMove(groupId: string | null) {
   const queryClient = useQueryClient();
   const m = useMoveAction(groupId, "discord_move_undo", "destructive");

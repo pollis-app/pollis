@@ -48,7 +48,7 @@ export function FinishMoveSheet({ groupId, server, onClose }: { groupId: string;
   );
 }
 
-/** Remove everything from Discord (Undo): the question as the title and one red row; Close cancels. */
+/** Delete copied history (Undo): the question as the title and one red row; Close cancels. */
 export function UndoMoveSheet({ groupId, server, onClose }: { groupId: string; server: string; onClose: () => void }) {
   const { t } = useTranslation("import");
   const undo = useUndoDiscordMove(groupId);
