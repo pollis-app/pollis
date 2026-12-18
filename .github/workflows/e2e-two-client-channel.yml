@@ -71,6 +71,18 @@ jobs:
             e2e/artifacts/*.png
             e2e/artifacts/*.html
 
+      # #2555: a secret channel on the same backend; three clients, one of them outside it.
+      - name: Run secret channel e2e (two-client-secret-channel.js)
+        if: success() || failure()
+        uses: ./.github/actions/desktop-e2e
+        with:
+          command: pnpm e2e two-client-secret-channel
+          working-directory: e2e
+          artifact-name: e2e-two-client-secret-channel-failure
+          artifacts-path: |
+            e2e/artifacts/*.png
+            e2e/artifacts/*.html
+
       - name: Stop backend fixtures
         if: always()
         run: bash e2e/scripts/stop-backend.sh
