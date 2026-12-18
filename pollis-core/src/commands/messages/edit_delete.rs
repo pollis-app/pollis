@@ -110,8 +110,9 @@ pub async fn delete_message(
         if role.role.as_deref() != Some("admin") {
             return Err(crate::error::Error::UserDetail(crate::error::UserError::GroupAdminOnly, "only group admins can delete other members' messages".into()));
         }
-        // The resolved group id, so the nudge addresses the group the check ran against.
-        let group_id = role.group_id.clone();
+        // The room of the channel's MLS group, so the nudge reaches its members only: a secret
+        // channel's own (#2555), a public channel's group.
+        let group_id = super::channel_room(state, &conversation_id, &role.group_id).await;
 
         // One DS transaction removes the envelope and pending edit and writes the tombstone; no capability (admin role).
         let body =
@@ -897,8 +898,9 @@ pub(super) async fn post_edit(
         release_ref(state, message_id, hash, "attachment").await;
     }
 
-    // Notify via LiveKit; non-fatal.
-    let is_channel = mls_group_id != *conversation_id;
+    // Notify via LiveKit; non-fatal. A secret channel (#2555) is a channel whose MLS group (and
+    // room) is its own id: the kind, not the ids, says which.
+    let is_channel = meta.kind != pollis_api::directory::ConversationKind::Dm;
     let room_id = mls_group_id;
     if is_channel {
         if let Err(e) = crate::commands::livekit::publish_edited_message_to_room(

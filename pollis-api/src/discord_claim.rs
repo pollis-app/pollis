@@ -46,12 +46,27 @@ pub mod test_key {
 
     /// An attestation for `n`, signed with the test key; `guild` = `(id, manage)`.
     pub fn attest_with(discord_user_id: &str, n: &str, iat: i64, guild: Option<(&str, bool)>) -> String {
+        attest_with_channels(discord_user_id, n, iat, guild, &[])
+    }
+
+    /// [`attest_with`], the guild proof also listing `channels` (#2555): the moved private
+    /// channels the holder could view on Discord, as the relay signs them.
+    pub fn attest_with_channels(
+        discord_user_id: &str,
+        n: &str,
+        iat: i64,
+        guild: Option<(&str, bool)>,
+        channels: &[&str],
+    ) -> String {
         use base64::Engine as _;
         use ed25519_dalek::Signer as _;
         let mut payload =
             serde_json::json!({ "v": 1, "kid": KID, "discord_user_id": discord_user_id, "n": n, "iat": iat });
         if let Some((id, manage)) = guild {
             payload["guild"] = serde_json::json!({ "id": id, "manage": manage });
+            if !channels.is_empty() {
+                payload["guild"]["channels"] = serde_json::json!(channels);
+            }
         }
         let payload = payload.to_string();
         let key = ed25519_dalek::SigningKey::from_bytes(&SEED);

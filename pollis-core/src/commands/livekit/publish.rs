@@ -183,7 +183,10 @@ pub async fn publish_voice_presence(
     joined: bool,
     state: &Arc<AppState>,
 ) -> Result<()> {
-    let room = connected_room(&state.livekit, &group_id).await;
+    // The channel's MLS group as the DS resolved it at join: a secret channel's own room
+    // (#2555), never its group's, whatever room the renderer named.
+    let room_id = crate::commands::messages::cached_channel_group(&channel_id).unwrap_or(group_id);
+    let room = connected_room(&state.livekit, &room_id).await;
 
     if let Some(room) = room {
         // #836/§5: identity-free; recipients see the publishing participant.
@@ -236,6 +239,12 @@ pub async fn publish_typing(
     is_typing: bool,
     state: &Arc<AppState>,
 ) -> Result<()> {
+    // A channel's typing goes to its MLS group's room as the DS resolved it when the channel was
+    // read: a secret channel's own (#2555), so the group's other members never see it.
+    let room_id = channel_id
+        .as_deref()
+        .and_then(crate::commands::messages::cached_channel_group)
+        .unwrap_or(room_id);
     let room = connected_room(&state.livekit, &room_id).await;
 
     let room = match room {

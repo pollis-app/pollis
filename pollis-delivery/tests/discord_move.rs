@@ -533,6 +533,81 @@ fn proof(group: &str, user: &str, guild: &str, manage: bool) -> DiscordProof {
     }
 }
 
+/// #2555: [`proof`] listing the moved private channels the holder could view on Discord.
+fn proof_with_channels(group: &str, user: &str, guild: &str, channels: &[&str]) -> DiscordProof {
+    let r = [4u8; 32];
+    let n = claim_nonce(group, user, &r);
+    DiscordProof {
+        attestation: test_key::attest_with_channels("1001", &n, chrono::Utc::now().timestamp_millis(), Some((guild, false)), channels),
+        r: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(r),
+    }
+}
+
+/// A secret channel of `group` with `admin-1` in it.
+async fn secret_channel(w: &World, id: &str, group: &str) {
+    let conn = w.db.conn().await.unwrap();
+    conn.execute("INSERT INTO conversation (id, kind) VALUES (?1, 'channel')", libsql::params![id]).await.unwrap();
+    conn.execute(
+        "INSERT INTO channels (id, group_id, name, visibility) VALUES (?1, ?2, ?1, 'secret')",
+        libsql::params![id, group],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO secret_channel_member (channel_id, user_id, added_by) VALUES (?1, 'admin-1', 'admin-1')",
+        libsql::params![id],
+    )
+    .await
+    .unwrap();
+}
+
+async fn secret_members(w: &World, channel: &str) -> Vec<String> {
+    let conn = w.db.conn().await.unwrap();
+    pollis_delivery::util::query_strings(
+        &conn,
+        "SELECT user_id FROM secret_channel_member WHERE channel_id = ?1 ORDER BY user_id",
+        libsql::params![channel],
+    )
+    .await
+    .unwrap()
+}
+
+/// #2555: a claim's signed list adds its holder to the group's secret channels it names, and
+/// nothing else: never a public channel, another group's channel or an unknown id.
+#[tokio::test]
+async fn a_claim_admits_to_the_groups_secret_channels_its_holder_could_view_and_nothing_else() {
+    let w = world().await;
+    copying(&w).await;
+    secret_channel(&w, "sec-1", G1).await;
+    secret_channel(&w, "sec-2", G1).await;
+    secret_channel(&w, "sec-other", G2).await;
+    let listed = ["sec-1", "ch-1", "sec-other", "nope"];
+    let (s, b) = post(&w, "/v1/ingest/claim-role", None, serde_json::json!({
+        "group_id": G1, "proof": proof_with_channels(G1, MEMBER, GUILD, &listed), "actor_id": MEMBER,
+    }))
+    .await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(secret_members(&w, "sec-1").await, ["admin-1", "member-1"]);
+    assert_eq!(secret_members(&w, "sec-2").await, ["admin-1"], "not listed: not added");
+    assert_eq!(secret_members(&w, "sec-other").await, ["admin-1"], "another group's channel");
+    // A claim through a gated invite: the joiner is in the group first, then in the channel.
+    let token = gated_link(&w).await;
+    let (s, b) = post(&w, "/v1/invite-links/redeem", None, serde_json::json!({
+        "token": token, "user_id": JOINER, "attempt_id": "a1", "now": "x",
+        "discord_proof": proof_with_channels(G1, JOINER, GUILD, &["sec-2"]),
+    }))
+    .await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(secret_members(&w, "sec-2").await, ["admin-1", "joiner-1"]);
+    // A proof for another server adds nobody anywhere.
+    let (s, _) = post(&w, "/v1/ingest/claim-role", None, serde_json::json!({
+        "group_id": G1, "proof": proof_with_channels(G1, MEMBER, "900000000000000002", &["sec-2"]), "actor_id": MEMBER,
+    }))
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    assert_eq!(secret_members(&w, "sec-2").await, ["admin-1", "joiner-1"]);
+}
+
 async fn gated_link(w: &World) -> String {
     let token = "sel123.secretsecretsecret";
     let (sel, secret) = token.split_once('.').unwrap();
