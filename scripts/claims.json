@@ -16639,20 +16639,22 @@
       "doc": "website/retention.html",
       "locator": {
         "heading": "What we have, and for how long",
-        "quote": "Until unlinked, or 30 days unused."
+        "quote": "Until the move is undone, or 7 days after it is finished. A move never finished: 180 days."
       },
-      "claim": "A Discord relay installation with no pull for 30 days is unlinked everywhere and deleted.",
+      "claim": "The Discord relay forgets a move at once on Undo, 7 days after Finish, and 180 days after the copy began if it is never finished (the bot leaves).",
       "kind": "number",
       "anchors": [
-        "pollis-discord-relay/worker/installation.ts"
+        "pollis-discord-relay/worker/move.ts"
       ],
       "evidence": [
-        "pollis-discord-relay/worker/installation.ts:31",
-        "pollis-discord-relay/worker/installation.ts:712"
+        "pollis-discord-relay/worker/move.ts:46",
+        "pollis-discord-relay/worker/move.ts:49",
+        "pollis-discord-relay/worker/move.ts:1681",
+        "pollis-discord-relay/worker/move.ts:1738"
       ],
-      "fact": "discord-relay-idle-days",
+      "fact": "discord-move-running-days",
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "74f8574d289981f951fdca68ccc81e7083238e61",
       "also_rendered_in": []
     },
     {
@@ -16660,20 +16662,21 @@
       "doc": "website/retention.html",
       "locator": {
         "heading": "What we have, and for how long",
-        "quote": "Pending edits and deletions: 7 days"
+        "quote": "A server whose channels were never chosen: 7 days"
       },
-      "claim": "Unacknowledged Discord edits/deletes are dropped after 7 days.",
+      "claim": "A Discord server bound to a move whose channels are never chosen is forgotten by the relay after 7 days, and the bot leaves.",
       "kind": "number",
       "anchors": [
-        "pollis-discord-relay/worker/installation.ts"
+        "pollis-discord-relay/worker/move.ts"
       ],
       "evidence": [
-        "pollis-discord-relay/worker/installation.ts:32",
-        "pollis-discord-relay/worker/installation.ts:729"
+        "pollis-discord-relay/worker/move.ts:45",
+        "pollis-discord-relay/worker/move.ts:573",
+        "pollis-discord-relay/worker/move.ts:1756"
       ],
-      "fact": "discord-relay-event-days",
+      "fact": "discord-move-review-days",
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "74f8574d289981f951fdca68ccc81e7083238e61",
       "also_rendered_in": []
     },
     {
@@ -18759,9 +18762,9 @@
       "doc": "website/assurance.html",
       "locator": {
         "heading": "3 · Supply chain",
-        "quote": "resolves to 1,141 crates."
+        "quote": "resolves to 1,142 crates."
       },
-      "claim": "Cargo.lock resolves to 1,141 crates.",
+      "claim": "Cargo.lock resolves to 1,142 crates.",
       "kind": "number",
       "anchors": [
         "Cargo.lock"
@@ -18770,7 +18773,7 @@
         "Cargo.lock:1"
       ],
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "74f8574d289981f951fdca68ccc81e7083238e61",
       "also_rendered_in": [],
       "fact": "rust-lockfile-crates"
     },
@@ -21380,46 +21383,45 @@
       "id": "policy-retention-25",
       "doc": "docs/metadata-retention-policy.md",
       "locator": {
-        "heading": "7.1 The Discord relay (#1180)",
-        "quote": "Never stored: Discord message content other than a pending edit's new text, attachments or their URLs, member lists, user OAuth tokens, client IPs, request headers."
+        "heading": "7.1 The Discord relay and moved groups (#1180)",
+        "quote": "Never stored by the relay: message content, attachments or their URLs, member lists, user OAuth tokens, client IPs, request headers."
       },
-      "claim": "The Discord relay stores no Discord content beyond pending edits, no attachments, member lists, OAuth tokens, client IPs or headers.",
+      "claim": "The Discord relay's Durable Object storage holds move state only (binding, channel map and cursors, ingest key, counters, file-miss notes of attachment ids): no message content, attachments or URLs, member lists, OAuth tokens, client IPs or headers.",
       "kind": "security",
       "anchors": [
-        "pollis-discord-relay/worker/installation.ts",
+        "pollis-discord-relay/worker/move.ts",
         "pollis-discord-relay/worker/index.ts",
-        "pollis-discord-relay/worker-tests/no-client-ip.test.ts",
-        "pollis-discord-relay/worker/discord.ts"
+        "pollis-discord-relay/worker-tests/no-client-ip.test.ts"
       ],
       "evidence": [
-        "pollis-discord-relay/worker/installation.ts:625",
-        "pollis-discord-relay/worker/discord.ts:132-152",
-        "pollis-discord-relay/worker/index.ts:4"
+        "pollis-discord-relay/worker/move.ts:6-9",
+        "pollis-discord-relay/worker/move.ts:246-249",
+        "pollis-discord-relay/worker/index.ts:6-7"
       ],
-      "status": "disputed",
-      "note": "Since #2462 a buffered Discord edit also keeps the edited message's file metadata (file name up to 255 characters, size and content type, at most 10 files; pollis-discord-relay/worker/installation.ts:625, worker/discord.ts:132-152). File contents and links are still never stored, so the Never-stored sentence holds for them; the section 7.1 retention row lists pending edits with their new text only and does not name the file metadata.",
-      "verified_sha": "0f7f6f6e970d9d8c61e7d4682c33daddf6fed98e",
+      "status": "verified",
+      "verified_sha": "74f8574d289981f951fdca68ccc81e7083238e61",
       "also_rendered_in": []
     },
     {
       "id": "policy-retention-26",
       "doc": "docs/metadata-retention-policy.md",
       "locator": {
-        "heading": "7.1 The Discord relay (#1180)",
-        "quote": "Until no pull for 30 days; then every link is unlinked (the bot leaves the Discord server) and the installation is deleted"
+        "heading": "7.1 The Discord relay and moved groups (#1180)",
+        "quote": "Until Finish move, Undo, or 180 days without Finish"
       },
-      "claim": "A Discord relay installation idle for 30 days is unlinked and deleted.",
+      "claim": "A running Discord move is kept by the relay until Finish, Undo, or 180 days without Finish.",
       "kind": "number",
       "anchors": [
-        "pollis-discord-relay/worker/installation.ts"
+        "pollis-discord-relay/worker/move.ts"
       ],
       "evidence": [
-        "pollis-discord-relay/worker/installation.ts:29",
-        "pollis-discord-relay/worker/installation.ts:700"
+        "pollis-discord-relay/worker/move.ts:49",
+        "pollis-discord-relay/worker/move.ts:1389",
+        "pollis-discord-relay/worker/move.ts:1769"
       ],
-      "fact": "discord-relay-idle-days",
+      "fact": "discord-move-running-days",
       "status": "verified",
-      "verified_sha": "df0c3e85c51f42b191e4f2bd83ffe4b0b969bfd0",
+      "verified_sha": "74f8574d289981f951fdca68ccc81e7083238e61",
       "also_rendered_in": []
     },
     {

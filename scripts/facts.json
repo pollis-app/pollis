@@ -141,50 +141,42 @@
       ]
     },
 
-    "discord-relay-idle-days": {
-      "value_from": { "file": "pollis-discord-relay/worker/installation.ts", "pattern": "IDLE_TTL_MS = ([\\d *]+);", "divide": 86400000 },
-      "unit": "days",
-      "asserted_in": [
-        { "file": "website/retention.html", "pattern": "Until unlinked, or {value} days unused" },
-        { "file": "docs/metadata-retention-policy.md", "pattern": "Until no pull for {value} days; then every link is unlinked" }
-      ]
-    },
-
-    "discord-relay-event-days": {
-      "value_from": { "file": "pollis-discord-relay/worker/installation.ts", "pattern": "EVENT_TTL_MS = ([\\d *]+);", "divide": 86400000 },
-      "unit": "days",
-      "asserted_in": [
-        { "file": "website/retention.html", "pattern": "Pending edits and deletions: {value} days" },
-        { "file": "docs/metadata-retention-policy.md", "pattern": "Until acknowledged; at most {value} days and" },
-        { "file": "pollis-discord-relay/README.md", "pattern": "buffered events {value} days or" }
-      ]
-    },
-
-    "discord-relay-event-cap": {
-      "value_from": { "file": "pollis-discord-relay/worker/installation.ts", "pattern": "EVENT_CAP = (\\d+);" },
-      "unit": "events",
-      "words": false,
-      "asserted_in": [
-        { "file": "docs/metadata-retention-policy.md", "pattern": "days and {value} per installation" },
-        { "file": "pollis-discord-relay/README.md", "pattern": "days or {value} per installation" }
-      ]
-    },
-
-    "discord-relay-pending-link-minutes": {
-      "value_from": { "file": "pollis-discord-relay/worker/installation.ts", "pattern": "PENDING_TTL_MS = ([\\d *]+);", "divide": 60000 },
+    "discord-move-oauth-minutes": {
+      "value_from": { "file": "pollis-discord-relay/worker/move.ts", "pattern": "OAUTH_TTL_MS = ([\\d *]+);", "divide": 60000 },
       "unit": "minutes",
       "asserted_in": [
-        { "file": "docs/metadata-retention-policy.md", "pattern": "PKCE challenge\\) \\| {value} minutes" },
-        { "file": "pollis-discord-relay/README.md", "pattern": "a pending link {value} minutes" }
+        { "file": "docs/metadata-retention-policy.md", "pattern": "Add to server \\(its one-time nonce, the writer secret\\) \\| {value} minutes" },
+        { "file": "pollis-discord-relay/README.md", "pattern": "a move waiting for Discord's Add to server {value} minutes" }
       ]
     },
 
-    "discord-relay-unconfigured-hours": {
-      "value_from": { "file": "pollis-discord-relay/worker/installation.ts", "pattern": "UNCONFIGURED_TTL_MS = ([\\d *]+);", "divide": 3600000 },
-      "unit": "hours",
+    "discord-move-review-days": {
+      "value_from": { "file": "pollis-discord-relay/worker/move.ts", "pattern": "REVIEW_TTL_MS = ([\\d *]+);", "divide": 86400000 },
+      "unit": "days",
       "asserted_in": [
-        { "file": "docs/metadata-retention-policy.md", "pattern": "no channels chosen \\| {value} hours; then unlinked" },
-        { "file": "pollis-discord-relay/README.md", "pattern": "linked but not configured {value} hours" }
+        { "file": "website/retention.html", "pattern": "A server whose channels were never chosen: {value} days" },
+        { "file": "docs/metadata-retention-policy.md", "pattern": "whose channels were never chosen \\| {value} days; then the bot leaves" },
+        { "file": "pollis-discord-relay/README.md", "pattern": "bound server with no channels chosen {value} days" }
+      ]
+    },
+
+    "discord-move-finished-days": {
+      "value_from": { "file": "pollis-discord-relay/worker/move.ts", "pattern": "FINISHED_TTL_MS = ([\\d *]+);", "divide": 86400000 },
+      "unit": "days",
+      "asserted_in": [
+        { "file": "website/retention.html", "pattern": "or {value} days after it is finished" },
+        { "file": "docs/metadata-retention-policy.md", "pattern": "no key\\) \\| {value} days after Finish" },
+        { "file": "pollis-discord-relay/README.md", "pattern": "a finished move {value} days after" }
+      ]
+    },
+
+    "discord-move-running-days": {
+      "value_from": { "file": "pollis-discord-relay/worker/move.ts", "pattern": "RUNNING_TTL_MS = ([\\d *]+);", "divide": 86400000 },
+      "unit": "days",
+      "asserted_in": [
+        { "file": "website/retention.html", "pattern": "A move never finished: {value} days" },
+        { "file": "docs/metadata-retention-policy.md", "pattern": "Undo, or {value} days without Finish" },
+        { "file": "pollis-discord-relay/README.md", "pattern": "copying or live {value} days without Finish" }
       ]
     },
 
