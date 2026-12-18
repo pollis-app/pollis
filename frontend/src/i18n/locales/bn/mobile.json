@@ -143,8 +143,7 @@
       "loadingChannels": "চ্যানেল লোড হচ্ছে…",
       "memberCount_one": "{{count}} জন সদস্য",
       "memberCount_other": "{{count}} জন সদস্য",
-      "menuLabel": "গ্রুপ মেনু",
-      "textChannels": "টেক্সট চ্যানেল"
+      "menuLabel": "গ্রুপ মেনু"
     },
     "discover": {
       "approved": "অনুমোদিত। গ্রুপ ট্যাব খুলুন।",

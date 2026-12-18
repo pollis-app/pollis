@@ -137,8 +137,7 @@
       "adminCount_other": "管理者 {{count}} 人",
       "loadingChannels": "チャンネルを読み込んでいます…",
       "memberCount_other": "メンバー {{count}} 人",
-      "menuLabel": "グループメニュー",
-      "textChannels": "テキストチャンネル"
+      "menuLabel": "グループメニュー"
     },
     "discover": {
       "approved": "承認されました。「グループ」タブを開いてください。",

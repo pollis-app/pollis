@@ -143,8 +143,7 @@
       "loadingChannels": "Chargement des canaux…",
       "memberCount_one": "{{count}} membre",
       "memberCount_other": "{{count}} membres",
-      "menuLabel": "Menu du groupe",
-      "textChannels": "Canaux textuels"
+      "menuLabel": "Menu du groupe"
     },
     "discover": {
       "approved": "Approuvé. Ouvrez l'onglet Groupes.",

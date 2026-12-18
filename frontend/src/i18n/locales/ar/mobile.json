@@ -167,8 +167,7 @@
       "memberCount_few": "{{count}} أعضاء",
       "memberCount_many": "{{count}} عضوًا",
       "memberCount_other": "{{count}} عضو",
-      "menuLabel": "قائمة المجموعة",
-      "textChannels": "القنوات النصية"
+      "menuLabel": "قائمة المجموعة"
     },
     "discover": {
       "approved": "تمت الموافقة. افتح تبويب المجموعات.",

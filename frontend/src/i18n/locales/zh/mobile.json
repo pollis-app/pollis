@@ -137,8 +137,7 @@
       "adminCount_other": "{{count}} 位管理员",
       "loadingChannels": "正在加载频道…",
       "memberCount_other": "{{count}} 位成员",
-      "menuLabel": "群组菜单",
-      "textChannels": "文字频道"
+      "menuLabel": "群组菜单"
     },
     "discover": {
       "approved": "已通过。请打开“群组”标签页。",

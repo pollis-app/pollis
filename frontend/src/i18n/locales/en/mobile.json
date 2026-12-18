@@ -143,8 +143,7 @@
       "loadingChannels": "Loading channels…",
       "memberCount_one": "{{count}} member",
       "memberCount_other": "{{count}} members",
-      "menuLabel": "Group menu",
-      "textChannels": "Text channels"
+      "menuLabel": "Group menu"
     },
     "discover": {
       "approved": "Approved. Open the Groups tab.",

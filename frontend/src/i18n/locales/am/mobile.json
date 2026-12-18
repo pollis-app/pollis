@@ -143,8 +143,7 @@
       "loadingChannels": "ቻናሎችን በመጫን ላይ…",
       "memberCount_one": "{{count}} አባል",
       "memberCount_other": "{{count}} አባላት",
-      "menuLabel": "የቡድን ምናሌ",
-      "textChannels": "የጽሑፍ ቻናሎች"
+      "menuLabel": "የቡድን ምናሌ"
     },
     "discover": {
       "approved": "ጸድቋል። የቡድኖች ትሩን ይክፈቱ።",

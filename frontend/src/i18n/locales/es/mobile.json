@@ -143,8 +143,7 @@
       "loadingChannels": "Cargando canales…",
       "memberCount_one": "{{count}} miembro",
       "memberCount_other": "{{count}} miembros",
-      "menuLabel": "Menú del grupo",
-      "textChannels": "Canales de texto"
+      "menuLabel": "Menú del grupo"
     },
     "discover": {
       "approved": "Aprobado. Abre la pestaña Grupos.",

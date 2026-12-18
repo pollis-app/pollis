@@ -143,8 +143,7 @@
       "loadingChannels": "ఛానెల్‌లు లోడ్ అవుతున్నాయి…",
       "memberCount_one": "{{count}} సభ్యుడు",
       "memberCount_other": "{{count}} సభ్యులు",
-      "menuLabel": "గ్రూప్ మెనూ",
-      "textChannels": "టెక్స్ట్ ఛానెల్‌లు"
+      "menuLabel": "గ్రూప్ మెనూ"
     },
     "discover": {
       "approved": "ఆమోదించబడింది. గ్రూప్‌లు ట్యాబ్‌ను తెరవండి.",

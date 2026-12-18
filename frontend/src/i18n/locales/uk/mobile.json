@@ -155,8 +155,7 @@
       "memberCount_few": "{{count}} учасники",
       "memberCount_many": "{{count}} учасників",
       "memberCount_other": "{{count}} учасника",
-      "menuLabel": "Меню групи",
-      "textChannels": "Текстові канали"
+      "menuLabel": "Меню групи"
     },
     "discover": {
       "approved": "Схвалено. Відкрийте вкладку «Групи».",
