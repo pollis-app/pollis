@@ -40,7 +40,7 @@ The whole spec follows from holding these two facts at once: **strip what's redu
 
 | Surface | What the operator sees today | Source |
 |---|---|---|
-| Turso — social graph | `group_member`, `dm_channel_member`, `user_block` rows (who is in what, who blocked whom) | `000000_baseline.sql:48-54,74-80,144-149` |
+| Turso — social graph | `group_member`, `dm_channel_member`, `secret_channel_member`, `user_block` rows (who is in what, who blocked whom); `channels.visibility` (which channels are secret) | `000000_baseline.sql:48-54,74-80,144-149`; `000073_secret_channels.sql` |
 | Turso — per-message | `message_envelope.sender_id`, `conversation_id`, `sent_at`, ciphertext **size** | `000000_baseline.sql:89-97`; `send.rs:143-151` |
 | Turso — MLS control plane | `mls_commit_log` (sender, epoch, timing), `mls_welcome` (recipient, timing), `mls_key_package` availability | `000000_baseline.sql:106-135` |
 | Turso — directory | `users` (id, email, username), `search_user_by_username` lookups | `000000_baseline.sql:162-169`; `user.rs:147-169` |
@@ -104,7 +104,7 @@ Pollis does not have per-message read receipts in the envelope path — delivery
 
 ## 3. Private Membership / Group Metadata (v3 — honestly bounded)
 
-**The exposure:** `group_member` / `dm_channel_member` are the social graph in rows (`000000_baseline.sql:48-54,74-80`). The server sees the complete "who is in what." This is the metadata that survives *even after* sealed sender and *even after* the relay overlay — it is the hardest problem, and the one where overclaiming is most tempting.
+**The exposure:** `group_member` / `dm_channel_member` / `secret_channel_member` are the social graph in rows (`000000_baseline.sql:48-54,74-80`). The server sees the complete "who is in what." This is the metadata that survives *even after* sealed sender and *even after* the relay overlay — it is the hardest problem, and the one where overclaiming is most tempting.
 
 ### 3.1 The irreducible core (say this first)
 

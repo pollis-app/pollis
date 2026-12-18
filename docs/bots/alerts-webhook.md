@@ -183,4 +183,4 @@ Every answer is JSON with a `status` field. Checks run in this order: installati
 | Text per post | 4,000 characters |
 | Request body | 64 KiB |
 | Rate, per installation | burst 10, then 30 a minute (configurable) |
-| Where it posts | the text channels of the bot's own group that an admin granted |
+| Where it posts | the channels of the bot's own group that an admin granted |

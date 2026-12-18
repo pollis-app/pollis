@@ -137,8 +137,7 @@
       "adminCount_other": "관리자 {{count}}명",
       "loadingChannels": "채널을 불러오는 중…",
       "memberCount_other": "멤버 {{count}}명",
-      "menuLabel": "그룹 메뉴",
-      "textChannels": "텍스트 채널"
+      "menuLabel": "그룹 메뉴"
     },
     "discover": {
       "approved": "승인되었습니다. 그룹 탭을 여세요.",

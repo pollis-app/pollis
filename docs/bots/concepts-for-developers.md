@@ -84,7 +84,7 @@ The actions a handler can return:
 
 | Action | Fields | Rules |
 |---|---|---|
-| `post` | `channel`, `text` | A granted text channel of the bot's own group, by id or by name (with or without `#`, any case); text not empty and at most 4,000 characters |
+| `post` | `channel`, `text` | A granted channel of the bot's own group, by id or by name (with or without `#`, any case); text not empty and at most 4,000 characters |
 | `reply` | message, `text` | A message in a granted channel; same text rules |
 | `react` | message, emoji | A message in a granted channel |
 | `edit_own` | message, `text` | A message this bot sent |

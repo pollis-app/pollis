@@ -793,7 +793,7 @@
     },
     "website/migrate": {
       "kind": "website-page",
-      "about": "Move a group to Pollis (#1180): where to start (New group, Bring in history), moving a Discord server (steps, private channels off, Undo until Finish, what moves), members claiming their messages (Connect Discord, the admin role carrying over, not-on-Pollis authors), and the Slack, Telegram and Element file imports. Screenshots in website/media/migrate/, from e2e/website-migrate-shots.spec.ts",
+      "about": "Move a group to Pollis (#1180): where to start (New group, Bring in history), moving a Discord server (steps, private channels as secret channels, Undo until Finish, what moves), members claiming their messages (Connect Discord, the admin role carrying over, not-on-Pollis authors), and the Slack, Telegram and Element file imports. Screenshots in website/media/migrate/, from e2e/website-migrate-shots.spec.ts",
       "source": "website/migrate.html",
       "url": "https://pollis.com/migrate",
       "checked_by": [

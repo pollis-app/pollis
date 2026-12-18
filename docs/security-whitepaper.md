@@ -57,7 +57,7 @@ Corrupt-index snapshots (`accounts.bad-<unix-ms>.json`) have the same contents a
 
 **Turso** holds metadata in plaintext:
 - user records (id, email, username, avatar URL);
-- the social graph: group membership, DM membership, blocks;
+- the social graph: group membership, secret-channel membership, DM membership, blocks;
 - conversation metadata: timestamps, MLS commit and Welcome timing, key-package availability;
 - device registration (cert blobs, `mls_signature_pub`, `mls_signature_pub_pq`), push tokens, and `security_event` rows.
 
@@ -375,11 +375,12 @@ Cross-signing protects the tree against rogue devices under an unchanged account
 
 ### 6.2 Group lifecycle
 
-- **One MLS group per Pollis group.** All channels in a group share its MLS group; the channel ID is metadata on the application message.
+- **One MLS group per Pollis group.** All public channels in a group share its MLS group; the channel ID is metadata on the application message.
+- **One MLS group per secret channel** (#2555). Its roster is the channel's own member list, a subset of the group's members; group admins are not added implicitly. A channel is public or secret from creation. Leaving or being removed from the group removes a member from every secret channel in it. A member who leaves is removed from the channel's MLS group by the next commit, which rekeys it. Messages sent before someone was added stay sealed from them, as in any MLS group. The DS serves a secret channel's envelopes, GroupInfo, commits, call tokens and push only to its members, and lists it only to them; by default, admins who are not members see only how many secret channels the group has, and can delete one. Only devices whose build can show a secret channel are given its keys. Like other membership, the channel's existence and member list are metadata the server holds (§1.2).
 - **One MLS group per DM.**
 - **Group ID:** the Pollis conversation ID (a ULID). A successor group created by a suite migration (§6.10) is `<conversation ID>#g<generation>`.
 - **Creation:** `init_mls_group` (`mls/group_state.rs`) seeds epoch 0 with `use_ratchet_tree_extension(true)`, so every Welcome carries the full ratchet tree.
-- **Membership changes** go through one function, `mls/reconcile.rs::reconcile_group_mls_impl`. It builds the desired roster from `group_member` ∪ `group_invite` (groups) or `dm_channel_member` (DMs), compares it with the actual tree, claims KeyPackages for missing devices, and emits one commit with all `Add` and `Remove` proposals. Pending invitees are added at invite time, so the Welcome already exists when they accept.
+- **Membership changes** go through one function, `mls/reconcile.rs::reconcile_group_mls_impl`. It builds the desired roster from `group_member` ∪ `group_invite` (groups), `secret_channel_member` (secret channels) or `dm_channel_member` (DMs), compares it with the actual tree, claims KeyPackages for missing devices, and emits one commit with all `Add` and `Remove` proposals. Pending invitees are added at invite time, so the Welcome already exists when they accept.
 
 ### 6.3 Commit/Welcome ordering
 
@@ -641,7 +642,7 @@ voice_key = MlsGroup::export_secret(
 )
 ```
 
-The group is the one protecting the channel's text (group channels share their group's MLS group; DMs use the conversation id). Every current member holds the exporter secret and derives the same key without the server; non-members and the SFU cannot. LiveKit's key provider then PBKDF2-derives the 128-bit frame key from it.
+The group is the one protecting the channel's text (public group channels share their group's MLS group; a secret channel and a DM each use their own). Every current member holds the exporter secret and derives the same key without the server; non-members and the SFU cannot. LiveKit's key provider then PBKDF2-derives the 128-bit frame key from it.
 
 **Key ring.** `FrameCryptor` keeps a 16-slot ring per participant. A sender encrypts with the slot its `key_index` names and writes that index into the frame trailer; a receiver decrypts with the slot the trailer names. In the SDK, `KeyProvider::set_shared_key(key, idx)` only stores a key (and rejects `idx >= 16`), and every cryptor starts on slot 0 and never advances on its own. Storing a new key therefore does not change what senders use.
 

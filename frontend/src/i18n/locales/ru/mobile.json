@@ -155,8 +155,7 @@
       "memberCount_few": "{{count}} участника",
       "memberCount_many": "{{count}} участников",
       "memberCount_other": "{{count}} участника",
-      "menuLabel": "Меню группы",
-      "textChannels": "Текстовые каналы"
+      "menuLabel": "Меню группы"
     },
     "discover": {
       "approved": "Одобрено. Откройте вкладку «Группы».",

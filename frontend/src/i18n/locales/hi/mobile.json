@@ -143,8 +143,7 @@
       "loadingChannels": "चैनल लोड हो रहे हैं…",
       "memberCount_one": "{{count}} सदस्य",
       "memberCount_other": "{{count}} सदस्य",
-      "menuLabel": "ग्रुप मेन्यू",
-      "textChannels": "टेक्स्ट चैनल"
+      "menuLabel": "ग्रुप मेन्यू"
     },
     "discover": {
       "approved": "मंज़ूरी मिल गई। ग्रुप टैब खोलें।",

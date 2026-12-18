@@ -29,7 +29,7 @@ const PREVIEW = {
     { discord_id: "d_general", name: "general", slug: "general", category: null, private: false, proposed: { action: "merge", pollis_channel_id: GENERAL } },
     { discord_id: "d_help", name: "help", slug: "help", category: "Support", private: false, proposed: { action: "create" } },
     { discord_id: "d_showcase", name: "showcase", slug: "showcase", category: "Community", private: false, proposed: { action: "create" } },
-    { discord_id: "d_mods", name: "mods", slug: "mods", category: "Staff", private: true, proposed: { action: "skip" } },
+    { discord_id: "d_mods", name: "mods", slug: "mods", category: "Staff", private: true, proposed: { action: "create" } },
   ],
 };
 
@@ -173,7 +173,7 @@ test.describe("website /migrate screenshots", () => {
       await expect(page.getByTestId("move-linking")).toBeVisible();
       await discordReturns(page, { preview: PREVIEW });
       await expect(page.getByTestId("move-review")).toBeVisible();
-      // Tall enough to show the private channel, off, at the end of the list.
+      // Tall enough to show the private channel, a new secret channel, at the end of the list.
       await page.setViewportSize({ width: 1200, height: 1180 });
       await shot(page, "review", theme);
       await page.setViewportSize({ width: 1200, height: 760 });

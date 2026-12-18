@@ -143,8 +143,7 @@
       "loadingChannels": "در حال بارگذاری کانال‌ها…",
       "memberCount_one": "{{count}} عضو",
       "memberCount_other": "{{count}} عضو",
-      "menuLabel": "منوی گروه",
-      "textChannels": "کانال‌های متنی"
+      "menuLabel": "منوی گروه"
     },
     "discover": {
       "approved": "تأیید شد. زبانه «گروه‌ها» را باز کنید.",
