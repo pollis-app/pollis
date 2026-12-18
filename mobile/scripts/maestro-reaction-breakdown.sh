@@ -47,10 +47,11 @@ export LIVEKIT_URL="${LIVEKIT_URL:-wss://unused.invalid}"
 
 echo "==> building the peer"
 (cd "$REPO" && cargo build -q -p pollis-tui --example reactions_peer)
-PEER_BIN="$REPO/target/debug/examples/reactions_peer"
+PEER_BIN="${CARGO_TARGET_DIR:-$REPO/target}/debug/examples/reactions_peer"
 PEER_DIR="$(mktemp -d)"
 PEER_OUT="$PEER_DIR/peer.out"
-trap 'kill "${PEER_PID:-}" 2>/dev/null || true; rm -rf "$PEER_DIR"' EXIT
+# Keep the script's exit status: under bash 3.2 a trap's last command replaces it.
+trap 'rc=$?; kill "${PEER_PID:-}" 2>/dev/null || true; rm -rf "$PEER_DIR"; exit "$rc"' EXIT
 
 # Wait (up to $2 seconds) for a line the peer prints; fail if it dies first.
 await_peer() {
@@ -78,14 +79,14 @@ if [ -n "${SHOTS_DIR:-}" ]; then
 fi
 
 echo "==> 1/2 device opens a DM with the peer"
-maestro --device "$DEVICE" test "${DEBUG_ARGS[@]}" "${ENV_ARGS[@]}" -e MAESTRO_EMAIL="$PRIMARY_EMAIL" \
+maestro --device "$DEVICE" test ${DEBUG_ARGS[@]+"${DEBUG_ARGS[@]}"} ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} -e MAESTRO_EMAIL="$PRIMARY_EMAIL" \
   -e MAESTRO_PEER_HANDLE="$HANDLE" "$FLOWS/1-open-dm.yaml"
 
 echo "==> peer sends and reacts"
 await_peer PEER_REACTED 300
 
 echo "==> 2/2 device reacts too and opens the breakdown"
-maestro --device "$DEVICE" test "${DEBUG_ARGS[@]}" "${ENV_ARGS[@]}" -e MAESTRO_PEER_HANDLE="$HANDLE" \
+maestro --device "$DEVICE" test ${DEBUG_ARGS[@]+"${DEBUG_ARGS[@]}"} ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} -e MAESTRO_PEER_HANDLE="$HANDLE" \
   "$FLOWS/2-who-reacted.yaml"
 
 echo "==> peer sees the device's reaction"
