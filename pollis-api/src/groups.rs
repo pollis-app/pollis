@@ -79,6 +79,11 @@ pub struct CreateChannelBody {
     /// the group. Must be empty for a public channel.
     #[serde(default)]
     pub member_ids: Vec<String>,
+    /// A secret channel made by a Discord move for a channel private on Discord
+    /// (#2555): the only kind a claim may add its holder to. Admins only, while
+    /// the group's move is in review.
+    #[serde(default)]
+    pub discord_move: bool,
 }
 
 /// `POST /v1/channels/secret/add` — add group members to a secret channel (#2555).

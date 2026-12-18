@@ -190,6 +190,11 @@ pub async fn insert_members(
         )
         .await?;
         tx.execute(
+            "DELETE FROM secret_channel_left WHERE channel_id = ?1 AND user_id = ?2",
+            libsql::params![channel_id.to_string(), user.clone()],
+        )
+        .await?;
+        tx.execute(
             "INSERT OR IGNORE INTO conversation_watermark \
                  (conversation_id, user_id, device_id, last_fetched_at, last_seq, reported_at) \
              SELECT ?1, ?2, ud.device_id, ?3, \
@@ -264,6 +269,23 @@ pub async fn admit_from_discord(
             Some((g, _)) if g == group_id => {}
             _ => continue,
         }
+        // Only a channel the move made for a private Discord channel, and never back into one
+        // its holder left.
+        let mut rows = conn
+            .query(
+                "SELECT (SELECT 1 FROM discord_move_secret_channel WHERE channel_id = ?1 AND group_id = ?2), \
+                        (SELECT 1 FROM secret_channel_left WHERE channel_id = ?1 AND user_id = ?3)",
+                libsql::params![channel.clone(), group_id.to_string(), user_id.to_string()],
+            )
+            .await?;
+        let (moved, left) = match rows.next().await? {
+            Some(row) => (row.get::<Option<i64>>(0)?.is_some(), row.get::<Option<i64>>(1)?.is_some()),
+            None => (false, false),
+        };
+        drop(rows);
+        if !moved || left {
+            continue;
+        }
         if is_secret_member(conn, channel, user_id).await? {
             continue;
         }
@@ -295,16 +317,25 @@ pub async fn reap_emptied(tx: &Connection, candidates: &[String]) -> anyhow::Res
             continue;
         }
         crate::teardown::purge_conversation_rows(tx, channel).await?;
-        tx.execute(
-            "DELETE FROM secret_channel_member WHERE channel_id = ?1",
-            libsql::params![channel.clone()],
-        )
-        .await?;
+        purge_secret_rows(tx, channel).await?;
         tx.execute("DELETE FROM channels WHERE id = ?1", libsql::params![channel.clone()])
             .await?;
         dead.push(channel.clone());
     }
     Ok(dead)
+}
+
+/// Every row naming secret channel `channel_id` beyond its history: members, its Discord move
+/// mark, who left it. For every teardown of it.
+pub async fn purge_secret_rows(conn: &Connection, channel_id: &str) -> anyhow::Result<()> {
+    for table in ["secret_channel_member", "discord_move_secret_channel", "secret_channel_left"] {
+        conn.execute(
+            &format!("DELETE FROM {table} WHERE channel_id = ?1"),
+            libsql::params![channel_id.to_string()],
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// Tell each secret channel in `channels` that a member left, so a member still online stages
@@ -416,6 +447,12 @@ pub async fn apply_leave(
     let tx = crate::db::write_tx(conn).await?;
     tx.execute(
         "DELETE FROM secret_channel_member WHERE channel_id = ?1 AND user_id = ?2",
+        libsql::params![body.channel_id.clone(), user.clone()],
+    )
+    .await?;
+    // A leave is a choice: no later Discord claim puts them back.
+    tx.execute(
+        "INSERT OR IGNORE INTO secret_channel_left (channel_id, user_id) VALUES (?1, ?2)",
         libsql::params![body.channel_id.clone(), user.clone()],
     )
     .await?;

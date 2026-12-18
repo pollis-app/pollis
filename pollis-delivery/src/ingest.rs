@@ -576,16 +576,23 @@ async fn wake_status(state: &AppState, group_id: &str) {
     }
 }
 
-/// Wake the group's room for new records in `conversation_id`.
+/// Wake the room of `conversation_id`'s MLS group for new records there: the group's, or a
+/// secret channel's own (#2555), so the group's other members never learn of it.
 async fn wake_records(state: &AppState, group_id: &str, conversation_id: &str) {
     let payload = serde_json::json!({
         "type": "new_message",
         "channel_id": conversation_id,
         "conversation_id": conversation_id,
     });
-    if state.broker.livekit_ready().is_some() {
-        let _ = crate::broker::room_send_data(state, group_id, &payload).await;
+    if state.broker.livekit_ready().is_none() {
+        return;
     }
+    let secret = match state.db.conn().await {
+        Ok(conn) => crate::directory::is_secret_channel(&conn, conversation_id).await.unwrap_or(true),
+        Err(_) => true,
+    };
+    let room = if secret { conversation_id } else { group_id };
+    let _ = crate::broker::room_send_data(state, room, &payload).await;
 }
 
 pub async fn undo(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
@@ -732,12 +739,14 @@ pub async fn fetch(State(state): State<AppState>, req: RawRequest) -> Result<Res
 
 /// The records of `group_id` that `reader` may read: every one but those of a secret channel
 /// (#2555) it is not in. As SQL over `ingest_record` (unaliased), the reader bound as `{reader}`.
+///
+/// Fails closed: a record whose channel is gone is served to nobody.
 fn readable_record_sql(reader: &str) -> String {
     format!(
-        "NOT EXISTS (SELECT 1 FROM channels c \
-                     WHERE c.id = ingest_record.conversation_id AND c.visibility = 'secret' \
-                       AND NOT {})",
-        crate::writes::secret_member_predicate("c.id", reader)
+        "EXISTS (SELECT 1 FROM channels rc \
+                 WHERE rc.id = ingest_record.conversation_id AND rc.group_id = ingest_record.group_id \
+                   AND (rc.visibility = 'public' OR {}))",
+        crate::writes::secret_member_predicate("rc.id", reader)
     )
 }
 
@@ -798,9 +807,10 @@ pub async fn ingest_head_for(
         "SELECT COALESCE((SELECT MAX(seq) FROM ingest_record WHERE group_id = ?1 AND {visible}), 0), \
                 COALESCE((SELECT reset FROM ingest_reset WHERE group_id = ?1), 0)"
     );
-    let mut rows = conn
-        .query(&sql, libsql::params![group_id.to_string(), reader.unwrap_or_default().to_string()])
-        .await?;
+    let mut rows = match reader {
+        Some(r) => conn.query(&sql, libsql::params![group_id.to_string(), r.to_string()]).await?,
+        None => conn.query(&sql, libsql::params![group_id.to_string()]).await?,
+    };
     Ok(match rows.next().await? {
         Some(row) => {
             let (seq, reset): (i64, i64) = (row.get(0)?, row.get(1)?);

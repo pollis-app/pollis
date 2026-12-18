@@ -558,6 +558,18 @@ pub async fn apply_create_channel(
     } else if !body.member_ids.is_empty() {
         return Ok(WriteOutcome::Invalid("member_ids are for a secret channel"));
     }
+    // A Discord move's secret channel: made by an admin, for a move in review (#2555).
+    if body.discord_move {
+        if !secret {
+            return Ok(WriteOutcome::Invalid("discord_move is for a secret channel"));
+        }
+        let in_review = crate::ingest::read_move(conn, &body.group_id)
+            .await?
+            .is_some_and(|m| m.state == pollis_api::ingest::MoveState::Review);
+        if !in_review || (authed.is_some() && !is_admin(conn, &body.group_id, &creator).await?) {
+            return Ok(WriteOutcome::Forbidden);
+        }
+    }
     // Placing a channel in a category is an arrangement (#2031): admins only.
     if body.category_id.is_some()
         && authed.is_some()
@@ -582,7 +594,13 @@ pub async fn apply_create_channel(
     // The block it joins, read before the insert: it goes at the bottom (#2031).
     let mut block = crate::channel_order::block_channels(&tx, &body.group_id, category).await?;
     claim_conversation_id(&tx, &body.id, ConversationKind::Channel).await?;
-    let slug = crate::channel_slug::assign_slug(&tx, &body.group_id, &body.name, None).await?;
+    // A secret channel's slug names nothing (#2555): it is drawn from its id, so a name it
+    // holds never shows as a taken slug (`general-2`) to the group's other members.
+    let slug = if secret {
+        pollis_api::channel_slug::derive_channel_slug(&format!("secret {}", body.id))
+    } else {
+        crate::channel_slug::assign_slug(&tx, &body.group_id, &body.name, None).await?
+    };
     tx.execute(
         "INSERT INTO channels (id, group_id, name, description, channel_type, category_id, slug, \
                                visibility) \
@@ -603,6 +621,13 @@ pub async fn apply_create_channel(
     crate::channel_order::renumber_block(&tx, category, &block).await?;
     if secret {
         crate::secret_channels::insert_members(&tx, &body.id, &members, &creator).await?;
+        if body.discord_move {
+            tx.execute(
+                "INSERT INTO discord_move_secret_channel (channel_id, group_id) VALUES (?1, ?2)",
+                libsql::params![body.id.clone(), body.group_id.clone()],
+            )
+            .await?;
+        }
     } else {
         seed_new_channel_watermarks(&tx, &body.id, &body.group_id).await?;
     }
@@ -686,16 +711,26 @@ pub async fn apply_update_channel(
     if authed.is_some() && !allowed {
         return Ok(WriteOutcome::Forbidden);
     }
+    let secret = crate::secret_channels::secret_channel(conn, &body.channel_id).await?.is_some();
     let tx = crate::db::write_tx(conn).await?;
     if let Some(n) = &body.name {
-        // #2523: the slug follows the name, still unique in the group.
-        let slug =
-            crate::channel_slug::assign_slug(&tx, &group_id, n, Some(&body.channel_id)).await?;
-        tx.execute(
-            "UPDATE channels SET name = ?1, slug = ?2 WHERE id = ?3",
-            libsql::params![n.clone(), slug, body.channel_id.clone()],
-        )
-        .await?;
+        if secret {
+            // A secret channel's slug stays its id's (#2555): it never follows the name.
+            tx.execute(
+                "UPDATE channels SET name = ?1 WHERE id = ?2",
+                libsql::params![n.clone(), body.channel_id.clone()],
+            )
+            .await?;
+        } else {
+            // #2523: the slug follows the name, still unique in the group.
+            let slug =
+                crate::channel_slug::assign_slug(&tx, &group_id, n, Some(&body.channel_id)).await?;
+            tx.execute(
+                "UPDATE channels SET name = ?1, slug = ?2 WHERE id = ?3",
+                libsql::params![n.clone(), slug, body.channel_id.clone()],
+            )
+            .await?;
+        }
     }
     if let Some(d) = &body.description {
         tx.execute(
@@ -776,11 +811,7 @@ pub async fn apply_delete_channel(
     }
     let tx = crate::db::write_tx(conn).await?;
     crate::teardown::purge_conversation_rows(&tx, &body.channel_id).await?;
-    tx.execute(
-        "DELETE FROM secret_channel_member WHERE channel_id = ?1",
-        libsql::params![body.channel_id.clone()],
-    )
-    .await?;
+    crate::secret_channels::purge_secret_rows(&tx, &body.channel_id).await?;
     tx.execute(
         "DELETE FROM channels WHERE id = ?1",
         libsql::params![body.channel_id.clone()],

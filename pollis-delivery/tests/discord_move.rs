@@ -543,8 +543,8 @@ fn proof_with_channels(group: &str, user: &str, guild: &str, channels: &[&str]) 
     }
 }
 
-/// A secret channel of `group` with `admin-1` in it.
-async fn secret_channel(w: &World, id: &str, group: &str) {
+/// A secret channel of `group` with `admin-1` in it; `moved` marks it made by the move.
+async fn secret_channel(w: &World, id: &str, group: &str, moved: bool) {
     let conn = w.db.conn().await.unwrap();
     conn.execute("INSERT INTO conversation (id, kind) VALUES (?1, 'channel')", libsql::params![id]).await.unwrap();
     conn.execute(
@@ -559,6 +559,14 @@ async fn secret_channel(w: &World, id: &str, group: &str) {
     )
     .await
     .unwrap();
+    if moved {
+        conn.execute(
+            "INSERT INTO discord_move_secret_channel (channel_id, group_id) VALUES (?1, ?2)",
+            libsql::params![id, group],
+        )
+        .await
+        .unwrap();
+    }
 }
 
 async fn secret_members(w: &World, channel: &str) -> Vec<String> {
@@ -578,10 +586,12 @@ async fn secret_members(w: &World, channel: &str) -> Vec<String> {
 async fn a_claim_admits_to_the_groups_secret_channels_its_holder_could_view_and_nothing_else() {
     let w = world().await;
     copying(&w).await;
-    secret_channel(&w, "sec-1", G1).await;
-    secret_channel(&w, "sec-2", G1).await;
-    secret_channel(&w, "sec-other", G2).await;
-    let listed = ["sec-1", "ch-1", "sec-other", "nope"];
+    secret_channel(&w, "sec-1", G1, true).await;
+    secret_channel(&w, "sec-2", G1, true).await;
+    secret_channel(&w, "sec-other", G2, true).await;
+    // A secret channel the move did not make: a mapping naming it must not open it.
+    secret_channel(&w, "sec-own", G1, false).await;
+    let listed = ["sec-1", "ch-1", "sec-other", "nope", "sec-own"];
     let (s, b) = post(&w, "/v1/ingest/claim-role", None, serde_json::json!({
         "group_id": G1, "proof": proof_with_channels(G1, MEMBER, GUILD, &listed), "actor_id": MEMBER,
     }))
@@ -590,6 +600,16 @@ async fn a_claim_admits_to_the_groups_secret_channels_its_holder_could_view_and_
     assert_eq!(secret_members(&w, "sec-1").await, ["admin-1", "member-1"]);
     assert_eq!(secret_members(&w, "sec-2").await, ["admin-1"], "not listed: not added");
     assert_eq!(secret_members(&w, "sec-other").await, ["admin-1"], "another group's channel");
+    assert_eq!(secret_members(&w, "sec-own").await, ["admin-1"], "a secret channel the move did not make");
+    // Someone who left is never put back by a later claim.
+    let (s, _) = post(&w, "/v1/channels/secret/leave", None, serde_json::json!({ "channel_id": "sec-1", "user_id": MEMBER })).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _) = post(&w, "/v1/ingest/claim-role", None, serde_json::json!({
+        "group_id": G1, "proof": proof_with_channels(G1, MEMBER, GUILD, &["sec-1"]), "actor_id": MEMBER,
+    }))
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(secret_members(&w, "sec-1").await, ["admin-1"], "a leave stands");
     // A claim through a gated invite: the joiner is in the group first, then in the channel.
     let token = gated_link(&w).await;
     let (s, b) = post(&w, "/v1/invite-links/redeem", None, serde_json::json!({

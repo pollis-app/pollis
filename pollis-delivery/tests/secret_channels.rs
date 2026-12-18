@@ -258,6 +258,84 @@ async fn only_members_list_a_secret_channel() {
     assert_eq!(convs["secret_channel_ids"], json!([]));
 }
 
+/// Being in one secret channel says nothing about another: every gate names the channel.
+#[tokio::test(flavor = "multi_thread")]
+async fn membership_of_one_secret_channel_admits_to_no_other() {
+    let f = fixture().await;
+    // Carol makes her own secret channel; she is still not in alice's.
+    let (status, _) = create_channel(&f, &f.carol, "carol-only", Some("secret"), &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    let g = bootstrap(&f, &f.carol, true).await;
+    assert_eq!(channel_ids(&g), vec![PUBLIC.to_string(), "carol-only".to_string()]);
+    let read = group_read(&f, &f.carol, GROUP).await;
+    assert_eq!(channel_ids(&read), vec![PUBLIC.to_string(), "carol-only".to_string()]);
+    let (_, convs) = post(&f.db, &f.carol, "/v1/directory/conversations", json!({})).await;
+    assert_eq!(convs["secret_channel_ids"], json!(["carol-only"]));
+    let (_, convs) = post(&f.db, &f.bob, "/v1/directory/conversations", json!({})).await;
+    assert_eq!(convs["secret_channel_ids"], json!([SECRET]));
+    assert_eq!(catch_up(&f, &f.carol, SECRET).await["authorized"], false);
+    assert_eq!(send(&f, &f.carol, SECRET, "x-carol").await, StatusCode::FORBIDDEN);
+    // dave is in one too, and still sees the other only as policy allows.
+    let (status, _) = create_channel(&f, &f.dave, "dave-only", Some("secret"), &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    let mut hidden: Vec<String> = bootstrap(&f, &f.dave, true).await["hidden_secret_channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["id"].as_str().unwrap().to_string())
+        .collect();
+    hidden.sort();
+    assert_eq!(hidden, vec!["carol-only".to_string(), SECRET.to_string()]);
+    // A secret channel's slug names nothing: a public channel of the same name keeps its own.
+    let (status, body) = post(
+        &f.db,
+        &f.bob,
+        "/v1/channels/create",
+        json!({ "id": "pub-2", "group_id": GROUP, "name": format!("name-{SECRET}"), "channel_type": "text" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["slug"], format!("name-{SECRET}"), "no `-2` tells anyone the name is taken");
+}
+
+/// The imported history of a secret channel is served to its members only, and to nobody once
+/// it is gone.
+#[tokio::test(flavor = "multi_thread")]
+async fn imported_records_follow_the_channel() {
+    let f = fixture().await;
+    let (status, _) = create_channel(&f, &f.carol, "carol-only", Some("secret"), &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    for (id, conv, seq) in [("r1", PUBLIC, 1), ("r2", SECRET, 2)] {
+        exec(
+            &f.db,
+            "INSERT INTO ingest_record (id, group_id, conversation_id, seq, kind, key_id, ciphertext, quiet, sent_at_ms) \
+             VALUES (?1, ?2, ?3, ?4, 'message', 1, X'00', 1, 0)",
+            libsql::params![id, GROUP, conv, seq],
+        )
+        .await;
+    }
+    let records = |who: &Account| {
+        let body = json!({ "group_id": GROUP, "after_seq": 0 });
+        let path = "/v1/read/ingest";
+        let req = signed(path, who, &body);
+        let db = &f.db;
+        async move {
+            let resp = router(db).oneshot(req).await.unwrap();
+            let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+            let v: Value = serde_json::from_slice(&bytes).unwrap();
+            v["records"].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(records(&f.bob).await, ["r1", "r2"]);
+    assert_eq!(records(&f.carol).await, ["r1"], "in a secret channel, but not this one");
+    assert_eq!(records(&f.dave).await, ["r1"]);
+    // Gone with the channel, never left behind for the group.
+    let (status, _) = post(&f.db, &f.dave, "/v1/channels/delete", json!({ "channel_id": SECRET })).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(count(&f.db, "SELECT COUNT(*) FROM ingest_record WHERE conversation_id = ?1", libsql::params![SECRET]).await, 0);
+    assert_eq!(records(&f.carol).await, ["r1"]);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn admin_policy_count_shows_only_that_it_exists() {
     let f = fixture().await;

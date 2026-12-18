@@ -24,6 +24,7 @@ const USER_COLUMNS: &[(&str, &str)] = &[
     ("dm_channel_member", "added_by"),
     ("secret_channel_member", "user_id"),
     ("secret_channel_member", "added_by"),
+    ("secret_channel_left", "user_id"),
     ("group_alias", "user_id"),
     ("group_emoji", "created_by"),
     ("group_join_request", "reviewed_by"),

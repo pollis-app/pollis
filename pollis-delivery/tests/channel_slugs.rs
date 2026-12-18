@@ -43,6 +43,7 @@ async fn create(c: &Connection, group: &str, id: &str, name: &str) {
         category_id: None,
         visibility: None,
         member_ids: Vec::new(),
+        discord_move: false,
     };
     let out = apply_create_channel(c, Some("alice"), &body).await.unwrap();
     assert!(matches!(out, WriteOutcome::Ok), "{out:?}");

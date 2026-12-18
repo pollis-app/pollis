@@ -456,12 +456,17 @@ pub(crate) fn member_predicate(conversation: &str, user: &str) -> String {
 /// Is `user` a member of the SECRET channel `channel` (#2555), as a SQL
 /// boolean: a `secret_channel_member` row AND a current membership of the
 /// channel's group. The one definition every secret-channel gate uses.
+///
+/// The inner tables carry aliases no caller uses (`spm_*`), so a caller passing its own
+/// `c.id` / `gm.user_id` is never captured by the subquery's scope: a shadowed alias would
+/// turn "in THIS channel" into "in ANY secret channel".
 pub(crate) fn secret_member_predicate(channel: &str, user: &str) -> String {
+    debug_assert!(!channel.contains("spm_") && !user.contains("spm_"));
     format!(
-        "EXISTS (SELECT 1 FROM secret_channel_member scm \
-                 JOIN channels c ON c.id = scm.channel_id AND c.visibility = 'secret' \
-                 JOIN group_member gm ON gm.group_id = c.group_id AND gm.user_id = scm.user_id \
-                 WHERE scm.channel_id = {channel} AND scm.user_id = {user})"
+        "EXISTS (SELECT 1 FROM secret_channel_member spm_m \
+                 JOIN channels spm_c ON spm_c.id = spm_m.channel_id AND spm_c.visibility = 'secret' \
+                 JOIN group_member spm_g ON spm_g.group_id = spm_c.group_id AND spm_g.user_id = spm_m.user_id \
+                 WHERE spm_m.channel_id = {channel} AND spm_m.user_id = {user})"
     )
 }
 

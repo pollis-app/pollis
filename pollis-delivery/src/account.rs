@@ -751,13 +751,22 @@ async fn reset_recover_in_tx(
     // #1874: every conversation it was in re-checks its tree before the next seal.
     crate::directory::bump_membership_versions_of(tx, &actor).await?;
 
+    // #2555: its secret channels, read before the memberships go, so one it leaves empty goes.
+    let secret_ids = crate::secret_channels::secret_channels_of(tx, &actor, None).await?;
+
     let mut dead_conversations = handoff_group_ownership(tx, &actor).await?;
 
+    tx.execute(
+        "DELETE FROM secret_channel_member WHERE user_id = ?1",
+        libsql::params![actor.clone()],
+    )
+    .await?;
     tx.execute(
         "DELETE FROM group_member WHERE user_id = ?1",
         libsql::params![actor.clone()],
     )
     .await?;
+    dead_conversations.extend(crate::secret_channels::reap_emptied(tx, &secret_ids).await?);
     // Every channel mute (#1431) hung on a membership that just went.
     tx.execute(
         "DELETE FROM channel_mute WHERE user_id = ?1",

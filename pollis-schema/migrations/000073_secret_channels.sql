@@ -91,3 +91,21 @@ FOR EACH ROW
 BEGIN
     DELETE FROM secret_channel_member WHERE channel_id = OLD.id;
 END;
+
+-- A secret channel a Discord move created for a channel private on Discord. A claim's signed
+-- list may add its holder to these only: never to a secret channel made any other way, which an
+-- admin running a move could otherwise name as a mapping target to let themselves in.
+CREATE TABLE IF NOT EXISTS discord_move_secret_channel (
+    channel_id TEXT PRIMARY KEY,
+    group_id   TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Someone who left a secret channel. A later Discord claim never puts them back; being added by
+-- a member does (and clears the row).
+CREATE TABLE IF NOT EXISTS secret_channel_left (
+    channel_id TEXT NOT NULL,
+    user_id    TEXT NOT NULL,
+    left_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (channel_id, user_id)
+);

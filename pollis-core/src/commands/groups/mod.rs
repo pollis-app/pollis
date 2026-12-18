@@ -24,6 +24,7 @@ pub use secret_channels::{
     add_secret_channel_members, leave_secret_channel, list_secret_channel_members,
 };
 pub(crate) use secret_channels::member_ids as secret_channel_member_ids;
+pub(crate) use channels::create_channel_for;
 
 pub use groups::{
     create_group, delete_group, list_user_groups, list_user_groups_with_channels,

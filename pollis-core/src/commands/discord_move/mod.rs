@@ -637,11 +637,13 @@ pub(crate) async fn configure_inner(
             MappingAction::Skip => continue,
             MappingAction::Merge => {
                 let id = entry.pollis_channel_id.clone().ok_or(Error::User(UserError::DiscordMoveFailed))?;
-                let Some(target) = g.channels.iter().find(|ch| ch.id == id) else {
+                if !g.channels.iter().any(|ch| ch.id == id) {
                     return Err(Error::User(UserError::ChannelGone));
-                };
-                // Private on Discord goes into a secret channel only, never one the whole group reads.
-                if c.private && target.visibility != pollis_api::directory::CHANNEL_SECRET {
+                }
+                // Private on Discord comes across as a new secret channel only: never into one the
+                // whole group reads, nor into an existing secret channel, which a claim must not
+                // open to the people who could view the Discord one (#2555).
+                if c.private {
                     return Err(Error::User(UserError::DiscordMoveFailed));
                 }
                 id
@@ -664,7 +666,7 @@ pub(crate) async fn configure_inner(
                 // Private on Discord: a secret channel (#2555). The admin moving it starts it; the
                 // people who could view it on Discord join as each claims their account.
                 let visibility = c.private.then(|| pollis_api::directory::CHANNEL_SECRET.to_string());
-                let created = groups::create_channel(
+                let created = groups::create_channel_for(
                     group_id.clone(),
                     name.clone(),
                     None,
@@ -672,6 +674,7 @@ pub(crate) async fn configure_inner(
                     category_id,
                     visibility,
                     None,
+                    c.private,
                     state,
                 )
                 .await?;

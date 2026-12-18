@@ -53,8 +53,9 @@ pub const USER_PURGED_TABLES: &[&str] = &[
     "groups",
     "message_envelope",
     "message_reaction",
-    // #2555: the account's secret-channel memberships.
+    // #2555: the account's secret-channel memberships, and the ones it left.
     "secret_channel_member",
+    "secret_channel_left",
     "mls_key_package",
     "mls_key_package_claim",
     // Commit-log-DB tables, purged by the delete handler after the main transaction.
@@ -106,8 +107,10 @@ pub const CONVERSATION_PURGED_TABLES: &[&str] = &[
     "groups",
     "message_envelope",
     "message_reaction",
-    // #2555: a secret channel's member list goes with it, and with its group.
+    // #2555: a secret channel's member list, leavers and Discord mark go with it and its group.
     "secret_channel_member",
+    "secret_channel_left",
+    "discord_move_secret_channel",
     "mls_commit_log",
     "mls_commit_since",
     "mls_group_info",
@@ -290,6 +293,7 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
     // Membership and the social graph. Secret-channel rows first (#2555): they
     // hang on the group membership (the caller tears down any it emptied).
     conn.execute("DELETE FROM secret_channel_member WHERE user_id = ?1", uid()).await?;
+    conn.execute("DELETE FROM secret_channel_left WHERE user_id = ?1", uid()).await?;
     conn.execute("DELETE FROM group_member WHERE user_id = ?1", uid()).await?;
     conn.execute("DELETE FROM dm_channel_member WHERE user_id = ?1", uid()).await?;
     conn.execute(
@@ -531,6 +535,22 @@ pub async fn purge_conversation_rows(
     conn.execute("DELETE FROM file_keystate WHERE conversation_id = ?1", cid()).await?;
     // Mutes of this channel (#1431). A no-op for a DM id, which nobody can mute.
     conn.execute("DELETE FROM channel_mute WHERE channel_id = ?1", cid()).await?;
+    // Its imported Discord records (#1180) go with its history, files released (#2555: a
+    // secret channel's would otherwise outlive the membership that guarded them).
+    let released = crate::util::query_strings(
+        conn,
+        "SELECT DISTINCT content_hash FROM attachment_ref \
+         WHERE message_id IN (SELECT id FROM ingest_record WHERE conversation_id = ?1)",
+        cid(),
+    )
+    .await?;
+    conn.execute(
+        "DELETE FROM attachment_ref WHERE message_id IN (SELECT id FROM ingest_record WHERE conversation_id = ?1)",
+        cid(),
+    )
+    .await?;
+    crate::messages::mark_released_objects(conn, &released).await?;
+    conn.execute("DELETE FROM ingest_record WHERE conversation_id = ?1", cid()).await?;
     Ok(())
 }
 
@@ -572,13 +592,15 @@ pub async fn purge_group(conn: &Connection, group_id: &str) -> anyhow::Result<Ve
     for channel_id in &channel_ids {
         purge_conversation_rows(conn, channel_id).await?;
     }
-    // Secret channels' member lists (#2555), before the channels that own them.
-    conn.execute(
-        "DELETE FROM secret_channel_member \
-         WHERE channel_id IN (SELECT id FROM channels WHERE group_id = ?1)",
-        gid(),
-    )
-    .await?;
+    // Secret channels' rows (#2555), before the channels that own them.
+    for table in ["secret_channel_member", "secret_channel_left"] {
+        conn.execute(
+            &format!("DELETE FROM {table} WHERE channel_id IN (SELECT id FROM channels WHERE group_id = ?1)"),
+            gid(),
+        )
+        .await?;
+    }
+    conn.execute("DELETE FROM discord_move_secret_channel WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM channels WHERE group_id = ?1", gid()).await?;
     // Its channel categories (#2031), after the channels that named them.
     conn.execute("DELETE FROM channel_category WHERE group_id = ?1", gid()).await?;

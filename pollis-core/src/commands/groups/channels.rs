@@ -76,6 +76,24 @@ pub async fn create_channel(
     member_ids: Option<Vec<String>>,
     state: &Arc<AppState>,
 ) -> Result<Channel> {
+    create_channel_for(group_id, name, description, channel_type, _creator_id, category_id, visibility, member_ids, false, state).await
+}
+
+/// [`create_channel`]; `discord_move` marks a secret channel a Discord move made for a channel
+/// private on Discord (#2555), the only kind a claim may add its holder to.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn create_channel_for(
+    group_id: String,
+    name: String,
+    description: Option<String>,
+    channel_type: Option<String>,
+    _creator_id: String,
+    category_id: Option<String>,
+    visibility: Option<String>,
+    member_ids: Option<Vec<String>>,
+    discord_move: bool,
+    state: &Arc<AppState>,
+) -> Result<Channel> {
     let visibility = visibility.unwrap_or_else(pollis_api::directory::public_visibility);
     let secret = visibility == pollis_api::directory::CHANNEL_SECRET;
     if !secret && visibility != pollis_api::directory::CHANNEL_PUBLIC {
@@ -111,6 +129,7 @@ pub async fn create_channel(
         category_id: category_id.clone(),
         visibility: secret.then(|| visibility.clone()),
         member_ids,
+        discord_move: secret && discord_move,
     };
     // The DS picks the slug (#2523): only it sees the group's other channels.
     let pollis_api::groups::CreatedChannel::Ok { slug } =
