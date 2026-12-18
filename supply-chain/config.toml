@@ -128,10 +128,6 @@ criteria = "safe-to-deploy"
 version = "1.0.1"
 criteria = "safe-to-deploy"
 
-[[exemptions.arbitrary]]
-version = "1.5.0"
-criteria = "safe-to-deploy"
-
 [[exemptions.arboard]]
 version = "3.6.1"
 criteria = "safe-to-deploy"
@@ -234,10 +230,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.base16ct]]
 version = "1.0.0"
-criteria = "safe-to-deploy"
-
-[[exemptions.base64]]
-version = "0.23.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.base64ct]]
@@ -694,10 +686,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.dtoa-short]]
 version = "0.3.5"
-criteria = "safe-to-deploy"
-
-[[exemptions.dunce]]
-version = "1.0.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.dyn-clone]]
@@ -1745,10 +1733,6 @@ version = "0.3.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.objc2-audio-toolbox]]
-version = "0.3.2"
-criteria = "safe-to-deploy"
-
-[[exemptions.objc2-av-foundation]]
 version = "0.3.2"
 criteria = "safe-to-deploy"
 
