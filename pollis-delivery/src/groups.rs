@@ -126,7 +126,7 @@ async fn add_member_rows(conn: &Connection, group_id: &str, user_id: &str) -> an
                     datetime('now')
              FROM channels c
              JOIN user_device ud ON ud.user_id = ?1 AND ud.revoked_at IS NULL
-             WHERE c.group_id = ?2",
+             WHERE c.group_id = ?2 AND c.visibility = 'public'",
             libsql::params![
                 user_id.to_string(),
                 group_id.to_string(),
@@ -406,13 +406,17 @@ pub async fn leave_group(
     let rooms = crate::broker::group_rooms(&conn, &parsed.group_id).await?;
     // #1182: the last person out takes the group's bots with it.
     let bots = crate::bots::bots_of_group(&conn, &parsed.group_id).await?;
-    let (outcome, dead_conversations) =
-        apply_leave_group(&conn, authed.as_deref(), &parsed).await?;
+    let (outcome, dead_conversations, left_secret) =
+        apply_leave_group_noting(&conn, authed.as_deref(), &parsed).await?;
     crate::account::evict_deleted_bots(&state, &conn, &bots).await?;
     if matches!(outcome, WriteOutcome::Ok) && !dead_conversations.is_empty() {
         let log_conn = state.log_db.conn().await?;
         crate::teardown::purge_conversation_log(&log_conn, &dead_conversations).await?;
     }
+    // #2555: the secret channels it left that still have members remove its leaves.
+    let surviving: Vec<String> =
+        left_secret.into_iter().filter(|c| !dead_conversations.contains(c)).collect();
+    crate::secret_channels::spawn_leave_wakes(&state, surviving);
     // Same reason as `remove_member`: leaving deletes the membership row, not
     // the LiveKit session that row authorized.
     if matches!(outcome, WriteOutcome::Ok) {
@@ -431,18 +435,30 @@ pub async fn apply_leave_group(
     authed: Option<&str>,
     body: &LeaveGroupBody,
 ) -> anyhow::Result<(WriteOutcome, Vec<String>)> {
+    let (outcome, dead, _) = apply_leave_group_noting(conn, authed, body).await?;
+    Ok((outcome, dead))
+}
+
+/// [`apply_leave_group`], also answering the secret channels (#2555) the leaver was in.
+pub async fn apply_leave_group_noting(
+    conn: &Connection,
+    authed: Option<&str>,
+    body: &LeaveGroupBody,
+) -> anyhow::Result<(WriteOutcome, Vec<String>, Vec<String>)> {
     let user = match resolve_actor(authed, body.user_id.as_deref()) {
         Ok(u) => u,
-        Err(o) => return Ok((o, Vec::new())),
+        Err(o) => return Ok((o, Vec::new(), Vec::new())),
     };
     if authed.is_some() && group_role(conn, &body.group_id, &user).await?.is_none() {
-        return Ok((WriteOutcome::Forbidden, Vec::new()));
+        return Ok((WriteOutcome::Forbidden, Vec::new(), Vec::new()));
     }
     // #1182: a bot leaves its group only by being deleted.
     if crate::bots::is_bot(conn, &user).await? {
-        return Ok((WriteOutcome::Forbidden, Vec::new()));
+        return Ok((WriteOutcome::Forbidden, Vec::new(), Vec::new()));
     }
     let tx = crate::db::write_tx(conn).await?;
+    // #2555: out of every secret channel of the group first, explicitly.
+    let left_secret = crate::secret_channels::leave_all_in_group(&tx, &body.group_id, &user).await?;
     tx.execute(
         "DELETE FROM group_member WHERE group_id = ?1 AND user_id = ?2",
         libsql::params![body.group_id.clone(), user.clone()],
@@ -462,13 +478,16 @@ pub async fn apply_leave_group(
         .await?;
     let group_is_empty = survivors.next().await?.is_none();
     drop(survivors);
-    let mut dead: Vec<String> = Vec::new();
-    if group_is_empty {
-        dead = crate::teardown::purge_group(&tx, &body.group_id).await?;
+    let dead = if group_is_empty {
+        let mut dead = crate::teardown::purge_group(&tx, &body.group_id).await?;
         dead.push(body.group_id.clone());
-    }
+        dead
+    } else {
+        // The last member out of a secret channel deletes it (#2555).
+        crate::secret_channels::reap_emptied(&tx, &left_secret).await?
+    };
     tx.commit().await?;
-    Ok((WriteOutcome::Ok, dead))
+    Ok((WriteOutcome::Ok, dead, left_secret))
 }
 
 pub async fn create_channel(
@@ -501,6 +520,9 @@ pub async fn create_channel(
 }
 
 /// INSERT a channel. Authz: the actor is a current member of the owning group.
+///
+/// A secret channel (#2555) is created with its members in the same transaction: the creator
+/// and `member_ids`, each a human member of the group. Nobody else is ever on it.
 pub async fn apply_create_channel(
     conn: &Connection,
     authed: Option<&str>,
@@ -512,6 +534,29 @@ pub async fn apply_create_channel(
     };
     if authed.is_some() && group_role(conn, &body.group_id, &creator).await?.is_none() {
         return Ok(WriteOutcome::Forbidden);
+    }
+    let secret = match body.visibility.as_deref() {
+        None | Some("public") => false,
+        Some("secret") => true,
+        Some(_) => return Ok(WriteOutcome::Invalid("visibility must be public or secret")),
+    };
+    // Everyone the secret channel starts with, the creator first.
+    let mut members: Vec<String> = Vec::new();
+    if secret {
+        if body.member_ids.len() > crate::secret_channels::MAX_MEMBERS_PER_REQUEST {
+            return Ok(WriteOutcome::Invalid("member_ids out of range"));
+        }
+        members.push(creator.clone());
+        for m in &body.member_ids {
+            if !members.contains(m) {
+                members.push(m.clone());
+            }
+        }
+        if !crate::secret_channels::all_human_group_members(conn, &body.group_id, &members).await? {
+            return Ok(WriteOutcome::Forbidden);
+        }
+    } else if !body.member_ids.is_empty() {
+        return Ok(WriteOutcome::Invalid("member_ids are for a secret channel"));
     }
     // Placing a channel in a category is an arrangement (#2031): admins only.
     if body.category_id.is_some()
@@ -539,8 +584,9 @@ pub async fn apply_create_channel(
     claim_conversation_id(&tx, &body.id, ConversationKind::Channel).await?;
     let slug = crate::channel_slug::assign_slug(&tx, &body.group_id, &body.name, None).await?;
     tx.execute(
-        "INSERT INTO channels (id, group_id, name, description, channel_type, category_id, slug) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO channels (id, group_id, name, description, channel_type, category_id, slug, \
+                               visibility) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         libsql::params![
             body.id.clone(),
             body.group_id.clone(),
@@ -549,12 +595,17 @@ pub async fn apply_create_channel(
             body.channel_type.clone(),
             body.category_id.clone(),
             slug,
+            if secret { "secret" } else { "public" },
         ],
     )
     .await?;
     block.push(body.id.clone());
     crate::channel_order::renumber_block(&tx, category, &block).await?;
-    seed_new_channel_watermarks(&tx, &body.id, &body.group_id).await?;
+    if secret {
+        crate::secret_channels::insert_members(&tx, &body.id, &members, &creator).await?;
+    } else {
+        seed_new_channel_watermarks(&tx, &body.id, &body.group_id).await?;
+    }
     tx.commit().await?;
     Ok(WriteOutcome::Ok)
 }
@@ -625,7 +676,14 @@ pub async fn apply_update_channel(
         Some(g) => g,
         None => return Ok(WriteOutcome::Forbidden),
     };
-    if authed.is_some() && !is_admin(conn, &group_id, &requester).await? {
+    // A secret channel (#2555) is named by its members, and only by them: an
+    // admin who is not in it does not even see its name.
+    let allowed = if crate::secret_channels::secret_channel(conn, &body.channel_id).await?.is_some() {
+        crate::secret_channels::is_secret_member(conn, &body.channel_id, &requester).await?
+    } else {
+        is_admin(conn, &group_id, &requester).await?
+    };
+    if authed.is_some() && !allowed {
         return Ok(WriteOutcome::Forbidden);
     }
     let tx = crate::db::write_tx(conn).await?;
@@ -659,8 +717,26 @@ pub async fn delete_channel(
         Err(resp) => return Ok(resp),
     };
     let conn = state.db.conn().await?;
+    // A secret channel's members, read before the rows go: they leave its room (#2555).
+    let secret_members = if crate::secret_channels::secret_channel(&conn, &parsed.channel_id)
+        .await?
+        .is_some()
+    {
+        crate::util::query_strings(
+            &conn,
+            "SELECT user_id FROM secret_channel_member WHERE channel_id = ?1",
+            libsql::params![parsed.channel_id.clone()],
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
     let outcome = apply_delete_channel(&conn, authed.as_deref(), &parsed).await?;
     if matches!(outcome, WriteOutcome::Ok) {
+        let room = std::slice::from_ref(&parsed.channel_id);
+        for member in &secret_members {
+            crate::broker::evict_user_from_rooms(&state, room, member).await;
+        }
         let log_conn = state.log_db.conn().await?;
         crate::teardown::purge_conversation_log(
             &log_conn,
@@ -686,11 +762,25 @@ pub async fn apply_delete_channel(
         Some(g) => g,
         None => return Ok(WriteOutcome::Forbidden),
     };
-    if authed.is_some() && !is_admin(conn, &group_id, &requester).await? {
+    // A secret channel (#2555): an admin may delete it when in it, or when its
+    // policy lets admins know it exists.
+    let allowed = match crate::secret_channels::secret_channel(conn, &body.channel_id).await? {
+        Some((_, policy)) => {
+            crate::secret_channels::may_delete(conn, &body.channel_id, &group_id, &policy, &requester)
+                .await?
+        }
+        None => is_admin(conn, &group_id, &requester).await?,
+    };
+    if authed.is_some() && !allowed {
         return Ok(WriteOutcome::Forbidden);
     }
     let tx = crate::db::write_tx(conn).await?;
     crate::teardown::purge_conversation_rows(&tx, &body.channel_id).await?;
+    tx.execute(
+        "DELETE FROM secret_channel_member WHERE channel_id = ?1",
+        libsql::params![body.channel_id.clone()],
+    )
+    .await?;
     tx.execute(
         "DELETE FROM channels WHERE id = ?1",
         libsql::params![body.channel_id.clone()],
@@ -709,11 +799,21 @@ pub async fn remove_member(
         Err(resp) => return Ok(resp),
     };
     let conn = state.db.conn().await?;
-    let outcome = apply_remove_member(&conn, authed.as_deref(), &parsed).await?;
+    // Read BEFORE the removal, whose teardown may delete emptied secret channels' rows.
+    let rooms = crate::broker::group_rooms(&conn, &parsed.group_id).await?;
+    let (outcome, left_secret, dead) =
+        apply_remove_member_noting(&conn, authed.as_deref(), &parsed).await?;
     // A LiveKit token is checked only at JOIN, so evict the ex-member (#18).
     if matches!(outcome, WriteOutcome::Ok) {
-        let rooms = crate::broker::group_rooms(&conn, &parsed.group_id).await?;
         crate::broker::evict_user_from_rooms(&state, &rooms, &parsed.user_id).await;
+        if !dead.is_empty() {
+            let log_conn = state.log_db.conn().await?;
+            crate::teardown::purge_conversation_log(&log_conn, &dead).await?;
+        }
+        // #2555: the secret channels it was in that still have members remove its leaves.
+        let surviving: Vec<String> =
+            left_secret.into_iter().filter(|c| !dead.contains(c)).collect();
+        crate::secret_channels::spawn_leave_wakes(&state, surviving);
     }
     outcome_response::<RemoveMemberBody>(outcome)
 }
@@ -725,21 +825,34 @@ pub async fn apply_remove_member(
     authed: Option<&str>,
     body: &RemoveMemberBody,
 ) -> anyhow::Result<WriteOutcome> {
+    Ok(apply_remove_member_noting(conn, authed, body).await?.0)
+}
+
+/// [`apply_remove_member`], also answering the secret channels (#2555) the removed member was
+/// in and the ones its removal emptied (torn down; the caller purges their commit log).
+pub async fn apply_remove_member_noting(
+    conn: &Connection,
+    authed: Option<&str>,
+    body: &RemoveMemberBody,
+) -> anyhow::Result<(WriteOutcome, Vec<String>, Vec<String>)> {
     let requester = match resolve_actor(authed, body.requester_id.as_deref()) {
         Ok(r) => r,
-        Err(o) => return Ok(o),
+        Err(o) => return Ok((o, Vec::new(), Vec::new())),
     };
     if authed.is_some()
         && requester != body.user_id
         && !is_admin(conn, &body.group_id, &requester).await?
     {
-        return Ok(WriteOutcome::Forbidden);
+        return Ok((WriteOutcome::Forbidden, Vec::new(), Vec::new()));
     }
     // #1182: a bot leaves its group only by being deleted (`/v1/bots/delete`).
     if crate::bots::is_bot(conn, &body.user_id).await? {
-        return Ok(WriteOutcome::Forbidden);
+        return Ok((WriteOutcome::Forbidden, Vec::new(), Vec::new()));
     }
     let tx = crate::db::write_tx(conn).await?;
+    // #2555: out of every secret channel of the group, explicitly, with the membership.
+    let left_secret =
+        crate::secret_channels::leave_all_in_group(&tx, &body.group_id, &body.user_id).await?;
     tx.execute(
         "DELETE FROM group_member WHERE group_id = ?1 AND user_id = ?2",
         libsql::params![body.group_id.clone(), body.user_id.clone()],
@@ -749,8 +862,10 @@ pub async fn apply_remove_member(
     crate::directory::bump_membership_version(&tx, &body.group_id).await?;
     // The removed member's channel mutes (#1431) go with the membership.
     crate::teardown::purge_member_channel_mutes(&tx, &body.group_id, &body.user_id).await?;
+    // The last member out of a secret channel deletes it (#2555).
+    let dead = crate::secret_channels::reap_emptied(&tx, &left_secret).await?;
     tx.commit().await?;
-    Ok(WriteOutcome::Ok)
+    Ok((WriteOutcome::Ok, left_secret, dead))
 }
 
 pub async fn set_member_role(

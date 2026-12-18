@@ -107,8 +107,9 @@ pub struct GroupInfoHead {
 pub enum ConversationKind {
     /// A DM channel. Its MLS group is keyed by the DM id itself.
     Dm,
-    /// A channel inside a group. Every channel of a group shares ONE MLS group,
-    /// keyed by the group id.
+    /// A channel inside a group. Every PUBLIC channel of a group shares ONE MLS
+    /// group, keyed by the group id; a SECRET channel (#2555) is its own MLS
+    /// group, keyed by the channel id (`mls_group_id` then equals the id asked).
     Channel,
     /// A group id given directly (the sweep and the MLS paths address groups
     /// this way).
@@ -246,6 +247,10 @@ pub struct ReactionWire {
 pub struct DirectoryBootstrapBody {
     #[serde(default)]
     pub user_id: Option<String>,
+    /// List the secret channels the caller is in (#2555). An older client
+    /// never asks, so it never meets one: it would treat one as public.
+    #[serde(default)]
+    pub secret_channels: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -292,6 +297,58 @@ pub struct ChannelWire {
     /// DS that predates categories omits it.
     #[serde(default)]
     pub category_id: Option<String>,
+    /// [`CHANNEL_PUBLIC`] or [`CHANNEL_SECRET`] (#2555). A DS that predates
+    /// secret channels omits it: every channel it lists is public.
+    #[serde(default = "public_visibility")]
+    pub visibility: String,
+}
+
+/// [`ChannelWire::visibility`] when absent.
+pub fn public_visibility() -> String {
+    CHANNEL_PUBLIC.to_string()
+}
+
+/// [`ChannelWire::visibility`] of a channel every group member sees.
+pub const CHANNEL_PUBLIC: &str = "public";
+/// [`ChannelWire::visibility`] of a channel only its own members see (#2555).
+pub const CHANNEL_SECRET: &str = "secret";
+
+/// A secret channel the caller is NOT in, as a group admin learns of it under
+/// the channel's `admin_visibility` (#2555): under `count` only its id, so it
+/// counts and can be deleted; under `details` its name and member count too.
+/// Under `none` it is not listed at all. Never a member list, never content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HiddenSecretChannelWire {
+    pub id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub member_count: Option<u32>,
+}
+
+/// One member of a secret channel (#2555).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecretChannelMemberWire {
+    pub user_id: String,
+    pub added_by: String,
+    pub added_at: String,
+}
+
+/// `POST /v1/read/secret-channel-members` — a secret channel's members, for
+/// its members only (#2555).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SecretChannelMembersBody {
+    pub channel_id: String,
+    #[serde(default)]
+    pub user_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SecretChannelMembersResponse {
+    /// `false` when the caller is not a member, or there is no such secret
+    /// channel; `members` is then empty. The two are not told apart.
+    pub authorized: bool,
+    pub members: Vec<SecretChannelMemberWire>,
 }
 
 /// A group's channel category (#2031). Lists carry them in display order.
@@ -313,6 +370,10 @@ pub struct GroupWithChannelsWire {
     /// In display order (#2031). Absent from a DS that predates categories.
     #[serde(default)]
     pub categories: Vec<ChannelCategoryWire>,
+    /// Admins only, when asked for secret channels (#2555): the group's secret
+    /// channels the caller is not in, as each one's `admin_visibility` allows.
+    #[serde(default)]
+    pub hidden_secret_channels: Vec<HiddenSecretChannelWire>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -377,6 +438,10 @@ pub struct DirectoryGroupBody {
     /// Include pending invites (#1506); opt-in, and an older DS answers none.
     #[serde(default)]
     pub want_invites: bool,
+    /// List the secret channels the caller is in, and (admins) the ones it is
+    /// not, as [`DirectoryBootstrapBody::secret_channels`] (#2555).
+    #[serde(default)]
+    pub secret_channels: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -411,6 +476,9 @@ pub struct DirectoryGroupResponse {
     /// Pending invites when asked (#1506); visible to every member, as invitees are in the roster.
     #[serde(default)]
     pub invites: Vec<GroupInviteWire>,
+    /// As [`GroupWithChannelsWire::hidden_secret_channels`] (#2555).
+    #[serde(default)]
+    pub hidden_secret_channels: Vec<HiddenSecretChannelWire>,
 }
 
 /// A pending invite as the group's member page lists it (#1506): who was
@@ -672,6 +740,10 @@ pub struct DirectoryConversationsResponse {
     /// the caller did not ask, or when the two share no two-person DM.
     #[serde(default)]
     pub dm_with: Option<String>,
+    /// The secret channels the caller is in (#2555): each is its own MLS group,
+    /// keyed by the channel id, as a DM is. Absent from an older DS.
+    #[serde(default)]
+    pub secret_channel_ids: Vec<String>,
 }
 
 #[cfg(test)]

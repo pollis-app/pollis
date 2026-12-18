@@ -403,8 +403,11 @@ pub(crate) fn resolve_actor(
 ///   - a **group id** — a group's text channels share one MLS group keyed by the
 ///     group id (membership via `group_member.group_id = conversation_id`);
 ///   - a **DM channel id** (membership via `dm_channel_member`);
-///   - a **channel id** — e.g. a voice channel's own MLS group (membership via
-///     the channel's owning group).
+///   - a **public channel id** (membership via the channel's owning group);
+///   - a **secret channel id** (#2555) — its own MLS group, membership via
+///     `secret_channel_member` AND the owning group, so a channel member who
+///     left the group is out whatever row survived. Group membership alone,
+///     admin included, never admits to a secret channel.
 pub async fn is_member(
     conn: &Connection,
     conversation_id: &str,
@@ -443,7 +446,22 @@ pub(crate) fn member_predicate(conversation: &str, user: &str) -> String {
                      WHERE group_id = {conversation} AND user_id = {user}) \
           OR EXISTS (SELECT 1 FROM channels c \
                      JOIN group_member gm ON gm.group_id = c.group_id \
-                     WHERE c.id = {conversation} AND gm.user_id = {user}))"
+                     WHERE c.id = {conversation} AND gm.user_id = {user} \
+                       AND c.visibility = 'public') \
+          OR {secret})",
+        secret = secret_member_predicate(conversation, user),
+    )
+}
+
+/// Is `user` a member of the SECRET channel `channel` (#2555), as a SQL
+/// boolean: a `secret_channel_member` row AND a current membership of the
+/// channel's group. The one definition every secret-channel gate uses.
+pub(crate) fn secret_member_predicate(channel: &str, user: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM secret_channel_member scm \
+                 JOIN channels c ON c.id = scm.channel_id AND c.visibility = 'secret' \
+                 JOIN group_member gm ON gm.group_id = c.group_id AND gm.user_id = scm.user_id \
+                 WHERE scm.channel_id = {channel} AND scm.user_id = {user})"
     )
 }
 
@@ -456,22 +474,29 @@ pub async fn in_desired_roster(
     conversation_id: &str,
     user_id: &str,
 ) -> anyhow::Result<bool> {
+    // A secret channel's roster is its own member list (#2555): a group invitee
+    // is not on it, nor is a group member nobody added.
+    let sql = format!(
+        "SELECT 1 WHERE \
+            EXISTS (SELECT 1 FROM dm_channel_member \
+                    WHERE dm_channel_id = ?1 AND user_id = ?2) \
+         OR EXISTS (SELECT 1 FROM group_member \
+                    WHERE group_id = ?1 AND user_id = ?2) \
+         OR EXISTS (SELECT 1 FROM group_invite \
+                    WHERE group_id = ?1 AND invitee_id = ?2) \
+         OR EXISTS (SELECT 1 FROM channels c \
+                    JOIN group_member gm ON gm.group_id = c.group_id \
+                    WHERE c.id = ?1 AND gm.user_id = ?2 AND c.visibility = 'public') \
+         OR EXISTS (SELECT 1 FROM channels c \
+                    JOIN group_invite gi ON gi.group_id = c.group_id \
+                    WHERE c.id = ?1 AND gi.invitee_id = ?2 AND c.visibility = 'public') \
+         OR {secret} \
+         LIMIT 1",
+        secret = secret_member_predicate("?1", "?2"),
+    );
     let mut rows = conn
         .query(
-            "SELECT 1 WHERE \
-                EXISTS (SELECT 1 FROM dm_channel_member \
-                        WHERE dm_channel_id = ?1 AND user_id = ?2) \
-             OR EXISTS (SELECT 1 FROM group_member \
-                        WHERE group_id = ?1 AND user_id = ?2) \
-             OR EXISTS (SELECT 1 FROM group_invite \
-                        WHERE group_id = ?1 AND invitee_id = ?2) \
-             OR EXISTS (SELECT 1 FROM channels c \
-                        JOIN group_member gm ON gm.group_id = c.group_id \
-                        WHERE c.id = ?1 AND gm.user_id = ?2) \
-             OR EXISTS (SELECT 1 FROM channels c \
-                        JOIN group_invite gi ON gi.group_id = c.group_id \
-                        WHERE c.id = ?1 AND gi.invitee_id = ?2) \
-             LIMIT 1",
+            &sql,
             libsql::params![conversation_id.to_string(), user_id.to_string()],
         )
         .await?;
@@ -945,7 +970,8 @@ pub async fn is_conversation_admin(
                         WHERE group_id = ?1 AND user_id = ?2 AND role = 'admin') \
              OR EXISTS (SELECT 1 FROM channels c \
                         JOIN group_member gm ON gm.group_id = c.group_id \
-                        WHERE c.id = ?1 AND gm.user_id = ?2 AND gm.role = 'admin') \
+                        WHERE c.id = ?1 AND gm.user_id = ?2 AND gm.role = 'admin' \
+                          AND c.visibility = 'public') \
              LIMIT 1",
             libsql::params![conversation_id.to_string(), user_id.to_string()],
         )
@@ -1160,6 +1186,12 @@ mod conversation_namespace_tests {
         {
             c.execute_batch(sql).await.expect("pre-948 schema");
         }
+        // The membership predicate reads the secret-channel schema (#2555).
+        let (_, _, secret) = pollis_schema::POST_BASELINE_MIGRATIONS
+            .iter()
+            .find(|(_, name, _)| *name == "secret_channels")
+            .expect("the secret-channel migration");
+        c.execute_batch(secret).await.expect("secret-channel schema");
         c
     }
 

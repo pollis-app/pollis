@@ -71,6 +71,35 @@ pub struct CreateChannelBody {
     /// arrangement, so it needs an admin; an older client never sends it.
     #[serde(default)]
     pub category_id: Option<String>,
+    /// `"public"` (absent: every group member sees it) or `"secret"` (#2555): only
+    /// its members see it. Fixed at creation.
+    #[serde(default)]
+    pub visibility: Option<String>,
+    /// A secret channel's first members besides the creator, each a member of
+    /// the group. Must be empty for a public channel.
+    #[serde(default)]
+    pub member_ids: Vec<String>,
+}
+
+/// `POST /v1/channels/secret/add` — add group members to a secret channel (#2555).
+/// Any current member of the channel may add any other member of its group.
+#[derive(Serialize, Deserialize)]
+pub struct AddSecretChannelMembersBody {
+    pub channel_id: String,
+    pub user_ids: Vec<String>,
+    /// The adder; bound to the authenticated user when signed.
+    #[serde(default)]
+    pub requester_id: Option<String>,
+}
+
+/// `POST /v1/channels/secret/leave` — leave a secret channel (#2555). The last
+/// member out deletes it, history and all.
+#[derive(Serialize, Deserialize)]
+pub struct LeaveSecretChannelBody {
+    pub channel_id: String,
+    /// The leaver; bound to the authenticated user when signed.
+    #[serde(default)]
+    pub user_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]

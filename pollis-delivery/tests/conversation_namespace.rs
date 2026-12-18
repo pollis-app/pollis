@@ -75,6 +75,8 @@ fn channel_body(id: &str, group_id: &str) -> CreateChannelBody {
         channel_type: "text".to_string(),
         creator_id: Some(OWNER.to_string()),
         category_id: None,
+        visibility: None,
+        member_ids: Vec::new(),
     }
 }
 

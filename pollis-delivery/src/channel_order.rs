@@ -364,8 +364,17 @@ async fn move_channel_in(
     authed: Option<&str>,
     body: &MoveChannelBody,
 ) -> anyhow::Result<WriteOutcome> {
-    if let Err(o) = arranging_admin(tx, authed, body.requester_id.as_deref(), &body.group_id).await? {
-        return Ok(o);
+    let actor = match arranging_admin(tx, authed, body.requester_id.as_deref(), &body.group_id).await? {
+        Ok(a) => a,
+        Err(o) => return Ok(o),
+    };
+    // A secret channel (#2555) is arranged only by an admin who is in it: the
+    // others do not see it in the list they would be arranging.
+    if authed.is_some()
+        && crate::secret_channels::secret_channel(tx, &body.channel_id).await?.is_some()
+        && !crate::secret_channels::is_secret_member(tx, &body.channel_id, &actor).await?
+    {
+        return Ok(WriteOutcome::Forbidden);
     }
     // The channel's own block, read in the transaction (the join drops a
     // category that is not this group's, so the channel reads as uncategorised).

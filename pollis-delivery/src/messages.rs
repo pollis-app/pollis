@@ -71,6 +71,9 @@ macro_rules! channel_member_device_rows {
     () => {
         "FROM group_member gm
        JOIN channels c ON c.id = ?1 AND c.group_id = gm.group_id
+                      AND (c.visibility = 'public'
+                           OR EXISTS (SELECT 1 FROM secret_channel_member scm
+                                      WHERE scm.channel_id = c.id AND scm.user_id = gm.user_id))
        JOIN user_device ud ON ud.user_id = gm.user_id AND ud.revoked_at IS NULL
                          AND ud.mls_signature_pub IS NOT NULL
        LEFT JOIN conversation_watermark cw
@@ -301,19 +304,23 @@ async fn conversation_for_message(
 
 /// The caller's role in the group that owns `conversation_id` (a text channel).
 /// `None` when the conversation is not a group channel (e.g. a DM, which has no
-/// `channels` row and no admin concept) or the caller is not a member.
+/// `channels` row and no admin concept) or the caller is not a member. For a
+/// secret channel (#2555) the caller must be in the channel itself: group
+/// admins moderate only what they can read.
 async fn channel_group_role(
     conn: &Connection,
     conversation_id: &str,
     user_id: &str,
 ) -> anyhow::Result<Option<String>> {
+    let sql = format!(
+        "SELECT gm.role FROM channels c \
+         JOIN group_member gm ON gm.group_id = c.group_id \
+         WHERE c.id = ?1 AND gm.user_id = ?2 \
+           AND (c.visibility = 'public' OR {})",
+        crate::writes::secret_member_predicate("?1", "?2"),
+    );
     let mut rows = conn
-        .query(
-            "SELECT gm.role FROM channels c \
-             JOIN group_member gm ON gm.group_id = c.group_id \
-             WHERE c.id = ?1 AND gm.user_id = ?2",
-            libsql::params![conversation_id.to_string(), user_id.to_string()],
-        )
+        .query(&sql, libsql::params![conversation_id.to_string(), user_id.to_string()])
         .await?;
     Ok(match rows.next().await? {
         Some(row) => Some(row.get::<String>(0)?),
@@ -3829,6 +3836,9 @@ DELETE FROM message_envelope
               END
        FROM group_member gm
        JOIN channels c ON c.id = ?1 AND c.group_id = gm.group_id
+                      AND (c.visibility = 'public'
+                           OR EXISTS (SELECT 1 FROM secret_channel_member scm
+                                      WHERE scm.channel_id = c.id AND scm.user_id = gm.user_id))
        JOIN user_device ud ON ud.user_id = gm.user_id AND ud.revoked_at IS NULL
                          AND ud.mls_signature_pub IS NOT NULL
        LEFT JOIN conversation_watermark cw

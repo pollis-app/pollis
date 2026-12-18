@@ -608,7 +608,12 @@ pub async fn member_since(
              UNION ALL \
              SELECT gm.joined_at FROM channels c \
                  JOIN group_member gm ON gm.group_id = c.group_id \
-                 WHERE c.id = ?1 AND gm.user_id = ?2 \
+                 WHERE c.id = ?1 AND gm.user_id = ?2 AND c.visibility = 'public' \
+             UNION ALL \
+             SELECT scm.added_at FROM secret_channel_member scm \
+                 JOIN channels c ON c.id = scm.channel_id AND c.visibility = 'secret' \
+                 JOIN group_member gm ON gm.group_id = c.group_id AND gm.user_id = scm.user_id \
+                 WHERE scm.channel_id = ?1 AND scm.user_id = ?2 \
              LIMIT 1",
             libsql::params![conversation_id.to_string(), user_id.to_string()],
         )

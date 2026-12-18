@@ -243,7 +243,10 @@ pub async fn seed_conversation_watermarks(
                 datetime('now') \
          FROM channels c \
          JOIN group_member gm ON gm.group_id = c.group_id AND gm.user_id = ?1 \
-         WHERE EXISTS (SELECT 1 FROM user_device ud \
+         WHERE (c.visibility = 'public' \
+                OR EXISTS (SELECT 1 FROM secret_channel_member scm \
+                           WHERE scm.channel_id = c.id AND scm.user_id = ?1)) \
+           AND EXISTS (SELECT 1 FROM user_device ud \
                         WHERE ud.device_id = ?2 AND ud.user_id = ?1 \
                           AND ud.mls_signature_pub IS NULL)",
         libsql::params![user_id.to_string(), device_id.to_string(), cursor.clone()],

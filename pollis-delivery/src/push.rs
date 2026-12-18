@@ -942,7 +942,12 @@ async fn conversation_recipients(
          UNION \
          SELECT gm.user_id FROM channels c \
          JOIN group_member gm ON gm.group_id = c.group_id \
-         WHERE c.id = ?1 AND gm.user_id <> ?2",
+         WHERE c.id = ?1 AND gm.user_id <> ?2 AND c.visibility = 'public' \
+         UNION \
+         SELECT scm.user_id FROM secret_channel_member scm \
+         JOIN channels c ON c.id = scm.channel_id AND c.visibility = 'secret' \
+         JOIN group_member gm ON gm.group_id = c.group_id AND gm.user_id = scm.user_id \
+         WHERE scm.channel_id = ?1 AND scm.user_id <> ?2",
         libsql::params![conversation_id.to_string(), sender_id.to_string()],
     )
     .await

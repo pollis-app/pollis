@@ -578,7 +578,13 @@ pub(crate) async fn current_member_devices(
                  SELECT user_id FROM group_member WHERE group_id = ?1 \
                  UNION \
                  SELECT gm.user_id FROM channels c \
-                     JOIN group_member gm ON gm.group_id = c.group_id WHERE c.id = ?1 \
+                     JOIN group_member gm ON gm.group_id = c.group_id \
+                     WHERE c.id = ?1 AND c.visibility = 'public' \
+                 UNION \
+                 SELECT scm.user_id FROM secret_channel_member scm \
+                     JOIN channels c ON c.id = scm.channel_id AND c.visibility = 'secret' \
+                     JOIN group_member gm ON gm.group_id = c.group_id AND gm.user_id = scm.user_id \
+                     WHERE scm.channel_id = ?1 \
              )",
             libsql::params![conversation_id.to_string()],
         )

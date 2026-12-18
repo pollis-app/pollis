@@ -22,6 +22,8 @@ const USER_COLUMNS: &[(&str, &str)] = &[
     ("dm_channel", "created_by"),
     ("dm_channel_member", "user_id"),
     ("dm_channel_member", "added_by"),
+    ("secret_channel_member", "user_id"),
+    ("secret_channel_member", "added_by"),
     ("group_alias", "user_id"),
     ("group_emoji", "created_by"),
     ("group_join_request", "reviewed_by"),
@@ -266,10 +268,24 @@ async fn seed_user(c: &Connection, u: &str, peer: &str, solo: bool) {
          VALUES ('{dm}', '{u}', '{u}')"
     )).await;
 
+    // #2555: a secret channel of the group, the user in it.
+    let sid = format!("{u}_sc");
+    exec(c, &format!("INSERT INTO conversation (id, kind) VALUES ('{sid}', 'channel')")).await;
+    exec(c, &format!(
+        "INSERT INTO channels (id, group_id, name, visibility) VALUES ('{sid}', '{gid}', 'plans', 'secret')"
+    )).await;
+    exec(c, &format!(
+        "INSERT INTO secret_channel_member (channel_id, user_id, added_by) VALUES ('{sid}', '{u}', '{u}')"
+    )).await;
+
     if !solo {
         // A second member keeps the group and DM alive through the teardown.
         exec(c, &format!(
             "INSERT INTO group_member (group_id, user_id, role) VALUES ('{gid}', '{peer}', 'member')"
+        )).await;
+        // And the secret channel, which the user added them to.
+        exec(c, &format!(
+            "INSERT INTO secret_channel_member (channel_id, user_id, added_by) VALUES ('{sid}', '{peer}', '{u}')"
         )).await;
         exec(c, &format!(
             "INSERT INTO dm_channel_member (dm_channel_id, user_id, added_by) \
@@ -743,7 +759,7 @@ async fn group_deletion_refuses_a_non_admin() {
     assert!(matches!(outcome, WriteOutcome::Forbidden));
     assert!(dead.is_empty());
     assert_eq!(count_where(&c, "groups", "id", "owner_g").await, 1);
-    assert_eq!(count_where(&c, "channels", "group_id", "owner_g").await, 1);
+    assert_eq!(count_where(&c, "channels", "group_id", "owner_g").await, 2, "general and the secret channel");
 }
 
 /// Every table naming a user must be purged by account deletion or exempted with a reason.

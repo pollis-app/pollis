@@ -819,12 +819,20 @@ pub(crate) async fn kind_fits_target(
             ) else {
                 return Ok(false);
             };
+            // A secret channel (#2555): both ends must be IN it, or a mention
+            // would tell a non-member the channel exists.
+            let sql = format!(
+                "SELECT 1 FROM channels c \
+                 JOIN group_member me ON me.group_id = c.group_id AND me.user_id = ?2 \
+                 JOIN group_member them ON them.group_id = c.group_id AND them.user_id = ?3 \
+                 WHERE c.id = ?1 AND c.group_id = ?4 \
+                   AND (c.visibility = 'public' OR ({} AND {})) LIMIT 1",
+                crate::writes::secret_member_predicate("?1", "?2"),
+                crate::writes::secret_member_predicate("?1", "?3"),
+            );
             let mut rows = conn
                 .query(
-                    "SELECT 1 FROM channels c \
-                     JOIN group_member me ON me.group_id = c.group_id AND me.user_id = ?2 \
-                     JOIN group_member them ON them.group_id = c.group_id AND them.user_id = ?3 \
-                     WHERE c.id = ?1 AND c.group_id = ?4 LIMIT 1",
+                    &sql,
                     libsql::params![
                         channel_id.to_string(),
                         user_id.to_string(),
@@ -1216,6 +1224,8 @@ pub async fn shared_dm_rooms(
 /// all (the ULID is the capability) and nothing in the DB can enumerate them.
 pub async fn user_rooms(conn: &Connection, user_id: &str) -> anyhow::Result<Vec<String>> {
     let mut out = vec![format!("inbox-{user_id}")];
+    // Every channel of their groups, secret ones included (#2555): this is for
+    // eviction, and evicting from a room they were never in is a no-op.
     let mut rows = conn
         .query(
             "SELECT group_id FROM group_member WHERE user_id = ?1 \

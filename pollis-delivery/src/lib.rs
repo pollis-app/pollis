@@ -61,6 +61,7 @@ pub mod reads;
 pub mod reports;
 pub mod redact;
 pub mod room_id;
+pub mod secret_channels;
 pub mod session;
 pub mod teardown;
 pub mod util;
@@ -455,6 +456,9 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(<groups::CreateChannelBody as DsRequest>::PATH, post(groups::create_channel))
         .route(<groups::UpdateChannelBody as DsRequest>::PATH, post(groups::update_channel))
         .route(<groups::DeleteChannelBody as DsRequest>::PATH, post(groups::delete_channel))
+        // Secret channels (#2555).
+        .route(<groups::AddSecretChannelMembersBody as DsRequest>::PATH, post(secret_channels::add_members))
+        .route(<groups::LeaveSecretChannelBody as DsRequest>::PATH, post(secret_channels::leave))
         // Channel categories and order (#2031).
         .route(<channel_order::MoveChannelBody as DsRequest>::PATH, post(channel_order::move_channel))
         .route(<channel_order::CreateChannelCategoryBody as DsRequest>::PATH, post(channel_order::create_category))
@@ -611,6 +615,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         .route(<directory::MessageLookupBody as DsRequest>::PATH, post(directory::message_lookup))
         .route(<directory::DirectoryBootstrapBody as DsRequest>::PATH, post(directory::bootstrap))
         .route(<directory::DirectoryGroupBody as DsRequest>::PATH, post(directory::group))
+        .route(<directory::SecretChannelMembersBody as DsRequest>::PATH, post(secret_channels::members))
         .route(<directory::DirectoryMembersBody as DsRequest>::PATH, post(directory::members))
         .route(<directory::DirectoryUsersBody as DsRequest>::PATH, post(directory::users))
         .route(<directory::GroupBySlugBody as DsRequest>::PATH, post(directory::group_by_slug))

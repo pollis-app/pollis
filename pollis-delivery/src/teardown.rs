@@ -53,6 +53,8 @@ pub const USER_PURGED_TABLES: &[&str] = &[
     "groups",
     "message_envelope",
     "message_reaction",
+    // #2555: the account's secret-channel memberships.
+    "secret_channel_member",
     "mls_key_package",
     "mls_key_package_claim",
     // Commit-log-DB tables, purged by the delete handler after the main transaction.
@@ -104,6 +106,8 @@ pub const CONVERSATION_PURGED_TABLES: &[&str] = &[
     "groups",
     "message_envelope",
     "message_reaction",
+    // #2555: a secret channel's member list goes with it, and with its group.
+    "secret_channel_member",
     "mls_commit_log",
     "mls_commit_since",
     "mls_group_info",
@@ -283,7 +287,9 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
     // The lookup budget (#1089): a recreated account gets a new id, so nothing to keep.
     conn.execute("DELETE FROM directory_lookup_budget WHERE user_id = ?1", uid()).await?;
 
-    // Membership and the social graph.
+    // Membership and the social graph. Secret-channel rows first (#2555): they
+    // hang on the group membership (the caller tears down any it emptied).
+    conn.execute("DELETE FROM secret_channel_member WHERE user_id = ?1", uid()).await?;
     conn.execute("DELETE FROM group_member WHERE user_id = ?1", uid()).await?;
     conn.execute("DELETE FROM dm_channel_member WHERE user_id = ?1", uid()).await?;
     conn.execute(
@@ -432,8 +438,8 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
 }
 
 /// Deal with the columns that name a user on a row belonging to something that
-/// outlives them: `groups.owner_id`, `dm_channel.created_by` and
-/// `dm_channel_member.added_by`.
+/// outlives them: `groups.owner_id`, `dm_channel.created_by`,
+/// `dm_channel_member.added_by` and `secret_channel_member.added_by`.
 ///
 /// Those rows outlive the user and the columns are `NOT NULL`, so each is handed on:
 /// * **`dm_channel.created_by` is an authorization input** (`apply_remove_dm_member`).
@@ -475,6 +481,12 @@ async fn hand_over_dangling_pointers(conn: &Connection, user_id: &str) -> anyhow
     // Pure audit field: collapse to the member's own id.
     conn.execute(
         "UPDATE dm_channel_member SET added_by = user_id WHERE added_by = ?1",
+        uid(),
+    )
+    .await?;
+    // The same audit field on a secret channel's member list (#2555).
+    conn.execute(
+        "UPDATE secret_channel_member SET added_by = user_id WHERE added_by = ?1",
         uid(),
     )
     .await?;
@@ -560,6 +572,13 @@ pub async fn purge_group(conn: &Connection, group_id: &str) -> anyhow::Result<Ve
     for channel_id in &channel_ids {
         purge_conversation_rows(conn, channel_id).await?;
     }
+    // Secret channels' member lists (#2555), before the channels that own them.
+    conn.execute(
+        "DELETE FROM secret_channel_member \
+         WHERE channel_id IN (SELECT id FROM channels WHERE group_id = ?1)",
+        gid(),
+    )
+    .await?;
     conn.execute("DELETE FROM channels WHERE group_id = ?1", gid()).await?;
     // Its channel categories (#2031), after the channels that named them.
     conn.execute("DELETE FROM channel_category WHERE group_id = ?1", gid()).await?;
