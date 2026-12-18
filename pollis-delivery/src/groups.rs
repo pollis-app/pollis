@@ -499,6 +499,13 @@ pub async fn create_channel(
         Err(resp) => return Ok(resp),
     };
     let conn = state.db.conn().await?;
+    // #2555: a secret channel's first members must each have a device that can show it.
+    if parsed.visibility.as_deref() == Some("secret") {
+        let behind = crate::secret_channels::users_needing_update(&conn, &parsed.member_ids).await?;
+        if !behind.is_empty() {
+            return Ok(crate::secret_channels::needs_update_response(behind));
+        }
+    }
     match apply_create_channel(&conn, authed.as_deref(), &parsed).await? {
         // #2523: answer with the slug the DS chose, which the client cannot predict.
         WriteOutcome::Ok => {
@@ -553,6 +560,10 @@ pub async fn apply_create_channel(
             }
         }
         if !crate::secret_channels::all_human_group_members(conn, &body.group_id, &members).await? {
+            return Ok(WriteOutcome::Forbidden);
+        }
+        // The creator included: an older build making one is refused (#2555).
+        if !crate::secret_channels::users_needing_update(conn, &members).await?.is_empty() {
             return Ok(WriteOutcome::Forbidden);
         }
     } else if !body.member_ids.is_empty() {

@@ -109,6 +109,13 @@ pub(crate) async fn catch_up_answer(
     if !first.member {
         return Ok(unauthorized(mls_group_id, kind));
     }
+    // #2555: nor for a device whose build cannot show the secret channel.
+    if kind == ConversationKind::Channel
+        && mls_group_id == parsed.conversation_id
+        && !crate::secret_channels::device_capable(&conn, &who, &device_id).await?
+    {
+        return Ok(unauthorized(mls_group_id, kind));
+    }
 
     let conversation_ids = match kind {
         ConversationKind::Dm => vec![mls_group_id.clone()],

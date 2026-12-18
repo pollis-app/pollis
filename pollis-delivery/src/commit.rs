@@ -269,6 +269,14 @@ pub async fn submit_commit_with(
             return Ok(SubmitVerdict::Forbidden);
         }
     }
+    // #2555: a secret channel's Welcome goes only to a device whose build can show it.
+    if !welcomes.is_empty() && crate::directory::is_secret_channel(main_conn, &body.conversation_id).await? {
+        for (w, _) in &welcomes {
+            if !crate::secret_channels::device_capable(main_conn, &w.recipient_id, &w.recipient_device_id).await? {
+                return Ok(SubmitVerdict::Forbidden);
+            }
+        }
+    }
 
     // Gate 4, before any write (#1851).
     if check == crate::leaf_cert::LeafCheck::Enforce {

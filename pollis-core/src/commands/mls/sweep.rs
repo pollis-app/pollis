@@ -565,7 +565,7 @@ async fn local_tree_drift(
 
     // 3. Registered devices for the roster, as reconcile uses.
     let roster_ids: Vec<String> = roster.iter().cloned().collect();
-    let valid_devices = crate::commands::ds_reads::registered_devices(state, &roster_ids).await?;
+    let valid_devices = crate::commands::ds_reads::registered_devices(state, &roster_ids, Some(conversation_id)).await?;
 
     // 4. A leaf is stale iff reconcile would remove it — see [`has_stale_leaf`].
     if has_stale_leaf(&tree_members, &roster, &valid_devices) {
@@ -580,6 +580,7 @@ async fn local_tree_drift(
         state,
         &roster_ids,
         Some(i64::from(u16::from(suite))),
+        Some(conversation_id),
     )
     .await?;
     if has_addable_device(&tree_members, &roster, &valid_devices, &claimable) {

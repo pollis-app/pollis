@@ -1000,8 +1000,8 @@ async fn reconcile_pass(
     //     are applied to them below, after 1b has landed).
     let (pinned, device_pairs, valid_devices, identity_rows) = tokio::join!(
         crate::commands::safety::batch_check_and_pin_account_keys(state, &peers),
-        crate::commands::ds_reads::claimable_devices(state, &ids, None),
-        crate::commands::ds_reads::registered_devices(state, &ids),
+        crate::commands::ds_reads::claimable_devices(state, &ids, None, Some(&conversation_id)),
+        crate::commands::ds_reads::registered_devices(state, &ids, Some(&conversation_id)),
         crate::commands::ds_reads::roster_identities(state, &ids),
     );
     if let Err(e) = pinned {

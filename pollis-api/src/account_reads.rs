@@ -100,6 +100,10 @@ pub struct KeyPackagesBody {
     pub pairs_for_user_ids: Vec<String>,
     #[serde(default)]
     pub pairs_ciphersuite: Option<i64>,
+    /// The conversation the pairs are for: a secret channel's (#2555) leave out every device
+    /// whose build cannot show it.
+    #[serde(default)]
+    pub pairs_for_conversation: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -130,6 +134,9 @@ pub struct DevicePair {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RegisteredDevicesBody {
     pub user_ids: Vec<String>,
+    /// As [`KeyPackagesBody::pairs_for_conversation`] (#2555).
+    #[serde(default)]
+    pub conversation_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

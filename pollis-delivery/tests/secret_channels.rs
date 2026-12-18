@@ -65,15 +65,23 @@ async fn seed_account(db: &Db, user_id: &str) -> Account {
         libsql::params![user_id],
     )
     .await;
-    let device_id = format!("{user_id}-dev");
+    seed_device(db, user_id, &format!("{user_id}-dev"), 1).await
+}
+
+/// Another device of `user_id`; `caps` 1 for a build that can show secret channels, 0 for an
+/// older one (#2555).
+async fn seed_device(db: &Db, user_id: &str, device_id: &str, caps: i64) -> Account {
+    let mut seed = [0u8; 32];
+    OsRng.fill_bytes(&mut seed);
+    let key = SigningKey::<MlDsa44>::from_seed(&seed.into());
     exec(
         db,
-        "INSERT INTO user_device (device_id, user_id, mls_signature_pub_pq, mls_signature_pub) \
-         VALUES (?1, ?2, ?3, X'01')",
-        libsql::params![device_id.clone(), user_id, key.verifying_key().encode().to_vec()],
+        "INSERT INTO user_device (device_id, user_id, mls_signature_pub_pq, mls_signature_pub, caps) \
+         VALUES (?1, ?2, ?3, X'01', ?4)",
+        libsql::params![device_id, user_id, key.verifying_key().encode().to_vec(), caps],
     )
     .await;
-    Account { user_id: user_id.to_string(), device_id, key }
+    Account { user_id: user_id.to_string(), device_id: device_id.to_string(), key }
 }
 
 async fn join_group(db: &Db, user: &str, role: &str) {
@@ -334,6 +342,86 @@ async fn imported_records_follow_the_channel() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(records(&f.carol).await, ["r1"]);
     assert_eq!(records(&f.bob).await, ["r1"]);
+}
+
+/// #2555: a device whose build cannot show a secret channel is never handed its keys, its room
+/// or its wakes; a person with no such device cannot be added until they update.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_build_never_gets_a_secret_channel() {
+    let f = fixture().await;
+    // bob also runs an older build on a second device.
+    let bob_old = seed_device(&f.db, "bob", "bob-old", 0).await;
+    let cu = catch_up(&f, &bob_old, SECRET).await;
+    assert_eq!(cu["authorized"], false, "no envelopes for the older device");
+    let (_, state) = post(
+        &f.db,
+        &bob_old,
+        "/v1/mls/conversation-state",
+        json!({ "queries": [{ "conversation_id": SECRET, "want_group_info_blob": true }], "device_id": bob_old.device_id }),
+    )
+    .await;
+    assert_eq!(state["states"][0]["authorized"], false, "no GroupInfo to join by");
+    let (status, _) = post(&f.db, &bob_old, "/v1/livekit/token", json!({ "room": SECRET, "kind": "realtime" })).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "no room");
+    let (status, _) = post(
+        &f.db,
+        &bob_old,
+        "/v1/commits",
+        json!({ "conversation_id": SECRET, "based_on_epoch": 0, "sender_id": "bob", "commit": b64(b"c"), "welcomes": [] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "no commit from it");
+    // Its own group is untouched.
+    assert_eq!(catch_up(&f, &bob_old, PUBLIC).await["authorized"], true);
+    // The reconcile's device lists leave it out, so it is never Welcomed.
+    for kp in ["kp-new", "kp-old"] {
+        let device = if kp == "kp-new" { "bob-dev" } else { "bob-old" };
+        exec(
+            &f.db,
+            "INSERT INTO mls_key_package (ref_hash, user_id, key_package, device_id) VALUES (?1, 'bob', X'01', ?2)",
+            libsql::params![kp, device],
+        )
+        .await;
+    }
+    let (_, pairs) = post(
+        &f.db,
+        &f.alice,
+        "/v1/read/key-packages",
+        json!({ "pairs_for_user_ids": ["bob"], "pairs_for_conversation": SECRET }),
+    )
+    .await;
+    assert_eq!(pairs["pairs"], json!([{ "user_id": "bob", "device_id": "bob-dev" }]));
+    let (_, pairs) = post(&f.db, &f.alice, "/v1/read/key-packages", json!({ "pairs_for_user_ids": ["bob"], "pairs_for_conversation": PUBLIC })).await;
+    assert_eq!(pairs["pairs"].as_array().unwrap().len(), 2, "a public channel takes every device");
+    let (_, registered) =
+        post(&f.db, &f.alice, "/v1/read/registered-devices", json!({ "user_ids": ["bob"], "conversation_id": SECRET })).await;
+    assert_eq!(registered["pairs"], json!([{ "user_id": "bob", "device_id": "bob-dev" }]));
+    // Push wakes only the device that can show it.
+    exec(&f.db, "INSERT INTO push_token (token, user_id, platform, updated_at, device_id) VALUES ('t-new', 'bob', 'ios', datetime('now'), 'bob-dev')", ()).await;
+    exec(&f.db, "INSERT INTO push_token (token, user_id, platform, updated_at, device_id) VALUES ('t-old', 'bob', 'ios', datetime('now'), 'bob-old')", ()).await;
+    let conn = f.db.conn().await.unwrap();
+    let mut woken = pollis_delivery::push::push_targets_in(&conn, SECRET, &["bob".to_string()]).await.unwrap();
+    assert_eq!(woken, vec![("t-new".to_string(), "bob".to_string())]);
+    woken = pollis_delivery::push::push_targets_in(&conn, PUBLIC, &["bob".to_string()]).await.unwrap();
+    assert_eq!(woken.len(), 2, "a public channel wakes every device");
+    // Someone on an older build alone cannot be added, and the refusal names them.
+    let erin = seed_device(&f.db, "erin", "erin-old", 0).await;
+    let _ = erin;
+    exec(&f.db, "INSERT INTO users (id, email, username) VALUES ('erin', 'erin@x', 'erin')", ()).await;
+    join_group(&f.db, "erin", "member").await;
+    let (status, body) =
+        post(&f.db, &f.bob, "/v1/channels/secret/add", json!({ "channel_id": SECRET, "user_ids": ["erin"] })).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "needs_update");
+    assert_eq!(body["user_ids"], json!(["erin"]));
+    let (status, body) = create_channel(&f, &f.bob, "sec-erin", Some("secret"), &["erin"]).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["user_ids"], json!(["erin"]));
+    // Once one of erin's devices updates, she can be added.
+    exec(&f.db, "UPDATE user_device SET caps = 1 WHERE device_id = 'erin-old'", ()).await;
+    let (status, _) =
+        post(&f.db, &f.bob, "/v1/channels/secret/add", json!({ "channel_id": SECRET, "user_ids": ["erin"] })).await;
+    assert_eq!(status, StatusCode::OK);
 }
 
 #[tokio::test(flavor = "multi_thread")]

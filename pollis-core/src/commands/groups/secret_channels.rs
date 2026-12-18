@@ -53,7 +53,9 @@ pub async fn add_secret_channel_members(
         user_ids,
         requester_id: Some(requester_id.clone()),
     };
-    crate::commands::mls::ds_post_ok(state, &body).await?;
+    if let Err(e) = crate::commands::mls::ds_post_ok(state, &body).await {
+        return Err(needs_update_named(state, &channel_id, &requester_id, e).await);
+    }
 
     // Ingest-before-advance (#440), then the reconcile adds the new devices.
     if let Err(e) = Box::pin(crate::commands::messages::catch_up_mls_group_interleaved(
@@ -163,6 +165,59 @@ pub(crate) async fn member_ids(
     Ok(resp
         .authorized
         .then(|| resp.members.into_iter().map(|m| m.user_id).collect()))
+}
+
+/// The DS's "they need to update first" (#2555) as the coded error the apps show, naming the
+/// people by the group's display names; any other error passes through.
+pub(crate) async fn needs_update_named(
+    state: &Arc<AppState>,
+    group_or_channel: &str,
+    requester_id: &str,
+    e: crate::error::Error,
+) -> crate::error::Error {
+    let Some(user_ids) = needs_update_ids(&e) else {
+        return e;
+    };
+    let members = crate::commands::ds_reads::group(state, group_or_channel, requester_id, false)
+        .await
+        .map(|g| g.members)
+        .unwrap_or_default();
+    let names: Vec<String> = user_ids
+        .iter()
+        .map(|id| {
+            members
+                .iter()
+                .find(|m| &m.user_id == id)
+                .and_then(|m| m.preferred_name.clone().or_else(|| m.username.clone()))
+                .unwrap_or_else(|| id.clone())
+        })
+        .collect();
+    crate::error::Error::UserDetail(
+        crate::error::UserError::SecretChannelNeedsUpdate,
+        crate::error::secret_channel_needs_update_english(&names.join(", ")),
+    )
+}
+
+/// The people a 409 `needs_update` names, when `e` is that refusal.
+fn needs_update_ids(e: &crate::error::Error) -> Option<Vec<String>> {
+    let crate::error::Error::Other(inner) = e else {
+        return None;
+    };
+    let refused = inner.downcast_ref::<crate::commands::mls::ds_client::DsRefused>()?;
+    if refused.status != reqwest::StatusCode::CONFLICT {
+        return None;
+    }
+    let body: serde_json::Value = serde_json::from_str(&refused.body).ok()?;
+    if body["code"] != pollis_api::groups::SECRET_CHANNEL_NEEDS_UPDATE {
+        return None;
+    }
+    Some(
+        body["user_ids"]
+            .as_array()?
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect(),
+    )
 }
 
 /// The group that owns `channel_id`, as the DS resolves it for the caller.

@@ -133,7 +133,12 @@ pub(crate) async fn create_channel_for(
     };
     // The DS picks the slug (#2523): only it sees the group's other channels.
     let pollis_api::groups::CreatedChannel::Ok { slug } =
-        crate::commands::mls::ds_post_json(state, &body).await?;
+        match crate::commands::mls::ds_post_json(state, &body).await {
+            Ok(created) => created,
+            Err(e) => {
+                return Err(super::secret_channels::needs_update_named(state, &group_id, &_creator_id, e).await)
+            }
+        };
 
     if secret {
         // Its own MLS group (#2555), its members added; wakes the group itself.

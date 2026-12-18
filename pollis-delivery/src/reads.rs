@@ -174,6 +174,16 @@ pub async fn conversation_state(
     for q in &parsed.queries {
         // Membership is the gate AND an answer (`is_member`) for the client's fail-closed join gate.
         let member = is_member(&main, &q.conversation_id, &who.user_id).await;
+        // #2555: a device that cannot show a secret channel gets nothing of it, so it builds no
+        // external commit; to it the channel is as to a non-member.
+        let member = match member {
+            Ok(true) if crate::directory::is_secret_channel(&main, &q.conversation_id).await?
+                && !crate::secret_channels::device_capable(&main, &who.user_id, &who.device_id).await? =>
+            {
+                Ok(false)
+            }
+            other => other,
+        };
         let authorized = matches!(member, Ok(true));
         if !authorized {
             states.push(ConversationState {

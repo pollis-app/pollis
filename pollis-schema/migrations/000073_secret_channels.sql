@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS secret_channel_member (
 CREATE INDEX IF NOT EXISTS idx_secret_channel_member_user
     ON secret_channel_member (user_id);
 
+-- What a device's build can do (bit 1: it can show secret channels). Reported with every key
+-- package publish, so a build that predates it reports nothing and is never handed a secret
+-- channel's keys or wakes; it joins once it updates.
+ALTER TABLE user_device ADD COLUMN caps INTEGER NOT NULL DEFAULT 0 CHECK (caps >= 0);
+
 -- Public or secret is decided once, at creation.
 CREATE TRIGGER IF NOT EXISTS channels_visibility_fixed
 BEFORE UPDATE OF visibility ON channels

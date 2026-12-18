@@ -233,6 +233,16 @@ pub async fn livekit_token(
     if !authorize_room(&state, &authed, &parsed.room, &user_id).await? {
         return Ok(AuthRejection::Forbidden.into_response());
     }
+    // #2555: a secret channel's room (and its call) only for a device that can show it.
+    if authed.is_some() {
+        let conn = state.db.conn().await?;
+        let device = req.headers.get("x-pollis-device").and_then(|v| v.to_str().ok()).unwrap_or("");
+        if crate::directory::is_secret_channel(&conn, &parsed.room).await?
+            && !crate::secret_channels::device_capable(&conn, &user_id, device).await?
+        {
+            return Ok(AuthRejection::Forbidden.into_response());
+        }
+    }
     // #2387: a bot listens for wake-ups in its group's room and its own inbox, and nothing else:
     // no call or voice room, and no audio or video, whatever its runtime asks for.
     let Some(bot_group) = bot_room_check(&state, &authed, &parsed.room, &user_id).await? else {

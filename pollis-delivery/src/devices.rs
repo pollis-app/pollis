@@ -98,6 +98,12 @@ pub async fn apply_publish_key_packages(
         )
         .await?;
     }
+    // #2555: what this build can do, as it reports each time it publishes.
+    tx.execute(
+        "UPDATE user_device SET caps = ?3 WHERE user_id = ?1 AND device_id = ?2",
+        libsql::params![actor.clone(), body.device_id.clone(), crate::secret_channels::caps_bits(&body.caps)],
+    )
+    .await?;
     tx.commit().await?;
     Ok(WriteOutcome::Ok)
 }

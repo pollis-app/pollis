@@ -12,6 +12,10 @@ pub struct PublishKeyPackagesBody {
     /// device produced them.
     pub device_id: String,
     pub packages: Vec<KeyPackageEntry>,
+    /// What this device's build can do ([`DEVICE_CAP_SECRET_CHANNELS`], #2555), recorded on
+    /// its `user_device` row each time it publishes. An older build sends none.
+    #[serde(default)]
+    pub caps: Vec<String>,
     /// No-auth fallback for the actor; when signed it must equal the
     /// authenticated user.
     #[serde(default)]
@@ -108,6 +112,10 @@ pub const PUSH_KIND_DM_REQUEST: &str = "dm_request";
 /// reaction: a build without it would show a reaction as "New message" and open the chat at its
 /// newest message.
 pub const PUSH_CAP_REACTION: &str = "reaction";
+
+/// #2555: the device's build can show secret channels. Only such a device is put in a secret
+/// channel's MLS group, given its room or pushed for it.
+pub const DEVICE_CAP_SECRET_CHANNELS: &str = "secret_channels";
 
 /// #2531: the push kind of a reaction to one of the user's messages, as minted in
 /// `push_handle.kind` and returned by `/v1/push/resolve` and `/v1/push/fetch`. Only ever minted

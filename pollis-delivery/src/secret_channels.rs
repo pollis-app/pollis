@@ -13,7 +13,10 @@
 //! Removal from a group takes the person out of every secret channel in it, and the last member
 //! out of a secret channel deletes it, history and all ([`reap_emptied`]).
 
-use axum::{extract::State, response::Response};
+use axum::{
+    extract::State,
+    response::{IntoResponse as _, Response},
+};
 use libsql::Connection;
 
 use crate::error::AppError;
@@ -27,6 +30,75 @@ use pollis_api::groups::{AddSecretChannelMembersBody, LeaveSecretChannelBody};
 
 /// Most people one create or add names at once.
 pub const MAX_MEMBERS_PER_REQUEST: usize = 256;
+
+/// `user_device.caps`: the device's build can show secret channels.
+pub const CAP_SECRET_CHANNELS: i64 = 1;
+
+/// The `caps` bits of a key-package publish's capability list; unknown names count for nothing.
+pub fn caps_bits(caps: &[String]) -> i64 {
+    if caps.iter().any(|c| c == pollis_api::devices::DEVICE_CAP_SECRET_CHANNELS) {
+        CAP_SECRET_CHANNELS
+    } else {
+        0
+    }
+}
+
+/// Can `device_id` of `user_id` show a secret channel? A device with no row, or a revoked one,
+/// cannot.
+pub async fn device_capable(conn: &Connection, user_id: &str, device_id: &str) -> anyhow::Result<bool> {
+    let mut rows = conn
+        .query(
+            "SELECT 1 FROM user_device WHERE user_id = ?1 AND device_id = ?2 \
+               AND revoked_at IS NULL AND (caps & 1) != 0",
+            libsql::params![user_id.to_string(), device_id.to_string()],
+        )
+        .await?;
+    Ok(rows.next().await?.is_some())
+}
+
+/// The people of `users` with no live device that can show a secret channel: adding them now
+/// would put them in a channel none of their devices can open (#2555).
+pub async fn users_needing_update(conn: &Connection, users: &[String]) -> anyhow::Result<Vec<String>> {
+    let mut out = Vec::new();
+    for user in users {
+        let mut rows = conn
+            .query(
+                "SELECT 1 FROM user_device WHERE user_id = ?1 AND revoked_at IS NULL AND (caps & 1) != 0 LIMIT 1",
+                libsql::params![user.clone()],
+            )
+            .await?;
+        if rows.next().await?.is_none() {
+            out.push(user.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// Keep only the pairs whose device can show a secret channel, when `conversation` is one.
+pub async fn retain_capable(
+    conn: &Connection,
+    conversation: Option<&str>,
+    pairs: Vec<pollis_api::account_reads::DevicePair>,
+) -> anyhow::Result<Vec<pollis_api::account_reads::DevicePair>> {
+    let Some(conversation) = conversation else {
+        return Ok(pairs);
+    };
+    if !crate::directory::is_secret_channel(conn, conversation).await? {
+        return Ok(pairs);
+    }
+    let mut out = Vec::with_capacity(pairs.len());
+    for p in pairs {
+        if device_capable(conn, &p.user_id, &p.device_id).await? {
+            out.push(p);
+        }
+    }
+    Ok(out)
+}
+
+/// The 409 for a create or add naming people who must update first (#2555).
+pub fn needs_update_response(user_ids: Vec<String>) -> Response {
+    crate::error::Refusal::NeedsUpdate { user_ids }.into_response()
+}
 
 /// The `channels` filter a listing for `user` applies, over alias `c`: public channels, and with
 /// `secret` the secret ones `user` is in. A client that never asked for secret channels gets
@@ -377,6 +449,10 @@ pub async fn add_members(
         Err(resp) => return Ok(resp),
     };
     let conn = state.db.conn().await?;
+    let behind = users_needing_update(&conn, &parsed.user_ids).await?;
+    if !behind.is_empty() && secret_channel(&conn, &parsed.channel_id).await?.is_some() {
+        return Ok(needs_update_response(behind));
+    }
     let outcome = apply_add_members(&conn, authed.as_deref(), &parsed).await?;
     outcome_response::<AddSecretChannelMembersBody>(outcome)
 }
@@ -402,6 +478,10 @@ pub async fn apply_add_members(
         return Ok(WriteOutcome::Forbidden);
     }
     if !all_human_group_members(conn, &group_id, &body.user_ids).await? {
+        return Ok(WriteOutcome::Forbidden);
+    }
+    // Nobody whose devices cannot show it (#2555).
+    if !users_needing_update(conn, &body.user_ids).await?.is_empty() {
         return Ok(WriteOutcome::Forbidden);
     }
     let tx = crate::db::write_tx(conn).await?;

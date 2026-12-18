@@ -105,7 +105,7 @@ pub(super) async fn migrate_to_current_suite_if_due(
             .await?
             .roster;
     let valid_devices =
-        crate::commands::ds_reads::registered_devices(state, &roster_user_ids).await?;
+        crate::commands::ds_reads::registered_devices(state, &roster_user_ids, Some(conversation_id)).await?;
     // The same cross-signing gate reconcile applies: a device whose claimed
     // KeyPackage is not the user's certified leaf is refused, not moved.
     let identities = load_pinned_identities(state, &roster_user_ids, actor_user_id).await?;

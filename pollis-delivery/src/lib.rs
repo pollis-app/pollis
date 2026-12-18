@@ -812,6 +812,13 @@ async fn submit(State(state): State<AppState>, req: RawRequest) -> Result<Respon
         if !writes::is_member(&conn, &parsed.conversation_id, user_id).await? {
             return Ok(AuthRejection::Forbidden.into_response());
         }
+        // #2555: a secret channel takes commits only from a device that can show it.
+        let device = req.headers.get("x-pollis-device").and_then(|v| v.to_str().ok()).unwrap_or("");
+        if directory::is_secret_channel(&conn, &parsed.conversation_id).await?
+            && !secret_channels::device_capable(&conn, user_id, device).await?
+        {
+            return Ok(AuthRejection::Forbidden.into_response());
+        }
     }
 
     // Control-plane tables on the log DB; membership (Welcome checks, C1) on main.

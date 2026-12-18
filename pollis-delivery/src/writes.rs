@@ -1041,6 +1041,12 @@ pub async fn apply_welcomes_resubmit(
     if !in_desired_roster(main_conn, &body.conversation_id, &body.recipient_id).await? {
         return Ok(ResubmitOutcome::Forbidden);
     }
+    // #2555: a secret channel's Welcome goes only to a device whose build can show it.
+    if crate::directory::is_secret_channel(main_conn, &body.conversation_id).await?
+        && !crate::secret_channels::device_capable(main_conn, &body.recipient_id, &body.recipient_device_id).await?
+    {
+        return Ok(ResubmitOutcome::Forbidden);
+    }
 
     // A Welcome names only a lineage, not an epoch, so the ceiling that applies
     // is the generation half: epoch 0 is at or below every lineage's head.

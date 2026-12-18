@@ -310,7 +310,7 @@ async fn add_to_tree_when_ready(state: &Arc<AppState>, group_id: &str, me: &str,
     let mut delay = Duration::from_millis(KEY_PACKAGE_BACKOFF_START_MS);
     let want = (bot_user_id.to_string(), device_id.to_string());
     loop {
-        match crate::commands::ds_reads::claimable_devices(state, &[bot_user_id.to_string()], None).await {
+        match crate::commands::ds_reads::claimable_devices(state, &[bot_user_id.to_string()], None, None).await {
             Ok(pairs) if pairs.contains(&want) => break,
             Ok(_) => {}
             Err(e) => crate::diag!("[bots] reading the new bot's key packages failed: {e}"),

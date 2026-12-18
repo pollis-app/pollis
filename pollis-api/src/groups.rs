@@ -97,6 +97,10 @@ pub struct AddSecretChannelMembersBody {
     pub requester_id: Option<String>,
 }
 
+/// The code of a refused secret-channel create or add (#2555, 409): some of the people named
+/// have no device whose build can show a secret channel. The body lists them as `user_ids`.
+pub const SECRET_CHANNEL_NEEDS_UPDATE: &str = "needs_update";
+
 /// `POST /v1/channels/secret/leave` — leave a secret channel (#2555). The last
 /// member out deletes it, history and all.
 #[derive(Serialize, Deserialize)]

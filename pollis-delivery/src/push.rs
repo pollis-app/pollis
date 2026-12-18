@@ -209,7 +209,9 @@ pub(crate) async fn fan_out(
     if user_ids.is_empty() {
         return Ok(());
     }
-    let tokens = push_tokens(conn, user_ids).await?;
+    // A secret channel wakes only the devices that can show it (#2555).
+    let secret = crate::directory::is_secret_channel(conn, conversation_id).await?;
+    let tokens = push_tokens_for(conn, user_ids, secret).await?;
     if tokens.is_empty() {
         return Ok(());
     }
@@ -1021,6 +1023,21 @@ impl PushCaps {
     }
 }
 
+/// The tokens a send in `conversation_id` to `user_ids` would wake: the fan-out's own read,
+/// which for a secret channel keeps only the devices that can show it (#2555).
+pub async fn push_targets_in(
+    conn: &Connection,
+    conversation_id: &str,
+    user_ids: &[String],
+) -> anyhow::Result<Vec<(String, String)>> {
+    let secret = crate::directory::is_secret_channel(conn, conversation_id).await?;
+    Ok(push_tokens_for(conn, user_ids, secret)
+        .await?
+        .into_iter()
+        .map(|t| (t.token, t.user_id))
+        .collect())
+}
+
 /// The tokens a send to `user_ids` would wake, as `(token, user_id)`: the fan-out's own read.
 pub async fn push_targets(conn: &Connection, user_ids: &[String]) -> anyhow::Result<Vec<(String, String)>> {
     Ok(push_tokens(conn, user_ids)
@@ -1044,13 +1061,20 @@ struct PushTarget {
 ///
 /// The handle is minted per RECIPIENT USER (#1122), so it names no conversation.
 async fn push_tokens(conn: &Connection, user_ids: &[String]) -> anyhow::Result<Vec<PushTarget>> {
+    push_tokens_for(conn, user_ids, false).await
+}
+
+/// [`push_tokens`]; with `secret` (#2555) only the tokens of a device whose build can show a
+/// secret channel, so an older build is never woken for one it cannot open.
+async fn push_tokens_for(conn: &Connection, user_ids: &[String], secret: bool) -> anyhow::Result<Vec<PushTarget>> {
     let mut out = Vec::new();
+    let capable = if secret { " AND d.device_id IS NOT NULL AND (d.caps & 1) != 0" } else { "" };
     for chunk in user_ids.chunks(BIND_CHUNK) {
         let placeholders = placeholders(chunk.len(), 1);
         let sql = format!(
             "SELECT t.token, t.platform, t.user_id, t.caps FROM push_token t \
              LEFT JOIN user_device d ON d.device_id = t.device_id AND d.user_id = t.user_id \
-             WHERE t.user_id IN ({placeholders}) AND d.revoked_at IS NULL"
+             WHERE t.user_id IN ({placeholders}) AND d.revoked_at IS NULL{capable}"
         );
         let params: Vec<libsql::Value> = chunk.iter().map(|u| u.clone().into()).collect();
         let mut rows = conn.query(&sql, params).await?;
@@ -1224,7 +1248,8 @@ pub async fn push_reaction(
     reactor: &str,
     emoji: &str,
 ) -> anyhow::Result<usize> {
-    let tokens: Vec<PushTarget> = push_tokens(conn, &[target.to_string()])
+    let secret = crate::directory::is_secret_channel(conn, conversation_id).await?;
+    let tokens: Vec<PushTarget> = push_tokens_for(conn, &[target.to_string()], secret)
         .await?
         .into_iter()
         .filter(|t| t.caps.reaction())

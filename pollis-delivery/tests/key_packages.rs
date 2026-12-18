@@ -246,6 +246,7 @@ async fn publish_one(db: &Db, user: &str, device: &str, suite: Option<i64>) -> S
         device_id: device.to_string(),
         packages: vec![entry],
         user_id: Some(user.to_string()),
+        caps: Vec::new(),
     };
     match apply_publish_key_packages(&conn, Some(user), &body).await.unwrap() {
         WriteOutcome::Ok => {}

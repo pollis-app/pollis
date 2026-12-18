@@ -350,6 +350,16 @@ pub async fn publish_device_cert(
     .await
     {
         Ok(PublishCertOutcome::Applied) => {
+            // #2555: what this build can do, from the moment the device is real.
+            if let Err(e) = conn
+                .execute(
+                    "UPDATE user_device SET caps = ?3 WHERE user_id = ?1 AND device_id = ?2",
+                    libsql::params![user_id.clone(), device_id.clone(), crate::secret_channels::caps_bits(&parsed.caps)],
+                )
+                .await
+            {
+                return internal(e.into());
+            }
             // Single-use through the pivot (gate a).
             if let Some(token) = invalidate_token {
                 state.sessions.invalidate(&token);

@@ -186,3 +186,57 @@ async fn removal_from_the_group_rekeys_its_secret_channels() {
     drop(bob);
     drop(carol);
 }
+
+async fn device_of(client: &TestClient) -> String {
+    client.state.device_id.lock().await.clone().expect("a device id")
+}
+
+async fn set_caps(device_id: &str, caps: i64) {
+    crate::harness::writable_remote()
+        .await
+        .conn()
+        .await
+        .unwrap()
+        .execute("UPDATE user_device SET caps = ?2 WHERE device_id = ?1", libsql::params![device_id, caps])
+        .await
+        .unwrap();
+}
+
+/// #2555: a device on a build that cannot show secret channels is kept out of one (no Welcome,
+/// no leaf); once it updates, the next reconcile adds it and it reads from then on.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn an_older_device_joins_a_secret_channel_once_it_updates() {
+    wipe().await;
+    let mut alice = TestClient::new().await;
+    let mut bob = TestClient::new().await;
+    alice.sign_up("alice@test.local").await;
+    let bob_id = bob.sign_up("bob@test.local").await.id;
+    let group_id = alice.create_group("Caps Test").await;
+    join(&alice, &bob, &group_id).await;
+    let bob2 = crate::harness::enroll_second_device(&bob, "bob@test.local").await;
+    let bob2_device = device_of(&bob2).await;
+    // bob's second device runs an older build.
+    set_caps(&bob2_device, 0).await;
+    let secret = create_secret(&alice, &group_id, "plans", &[bob_id.as_str()]).await;
+    bob.poll().await;
+    bob2.poll().await;
+    let leaves = pollis_lib::commands::mls::local_tree_members(&alice.state, &secret).await;
+    assert!(leaves.iter().any(|(u, d)| u == &bob_id && d != &bob2_device), "bob's current device is in: {leaves:?}");
+    assert!(!leaves.iter().any(|(_, d)| d == &bob2_device), "the older device is not: {leaves:?}");
+    alice.send_channel_message(&secret, "before-update").await;
+    assert!(!contents(&bob2.fetch_channel_messages(&secret).await).contains(&"before-update".to_string()));
+
+    // It updates: its devices' capability is what decides, so the next pass adds it.
+    set_caps(&bob2_device, 1).await;
+    alice.sweep().await;
+    bob2.poll().await;
+    let leaves = pollis_lib::commands::mls::local_tree_members(&alice.state, &secret).await;
+    assert!(leaves.iter().any(|(_, d)| d == &bob2_device), "added once it updated: {leaves:?}");
+    alice.send_channel_message(&secret, "after-update").await;
+    assert!(contents(&bob2.fetch_channel_messages(&secret).await).contains(&"after-update".to_string()));
+
+    drop(alice);
+    drop(bob);
+    drop(bob2);
+}

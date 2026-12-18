@@ -450,6 +450,7 @@ pub(crate) async fn unclaimed_key_packages(
         count_for_ciphersuite: Some(ciphersuite),
         pairs_for_user_ids: Vec::new(),
         pairs_ciphersuite: None,
+        pairs_for_conversation: None,
     };
     let resp = ds_post_json(state, &body).await?;
     Ok((resp.unclaimed.unwrap_or(0), resp.has_last_resort))
@@ -463,6 +464,7 @@ pub(crate) async fn claimable_devices(
     state: &Arc<AppState>,
     user_ids: &[String],
     ciphersuite: Option<i64>,
+    conversation: Option<&str>,
 ) -> Result<Vec<(String, String)>> {
     if user_ids.is_empty() {
         return Ok(Vec::new());
@@ -471,6 +473,8 @@ pub(crate) async fn claimable_devices(
         count_for_ciphersuite: None,
         pairs_for_user_ids: user_ids.to_vec(),
         pairs_ciphersuite: ciphersuite,
+        // A secret channel's are only the devices that can show it (#2555).
+        pairs_for_conversation: conversation.map(str::to_string),
     };
     Ok(ds_post_json(state, &body)
         .await?
@@ -484,12 +488,14 @@ pub(crate) async fn claimable_devices(
 pub(crate) async fn registered_devices(
     state: &Arc<AppState>,
     user_ids: &[String],
+    conversation: Option<&str>,
 ) -> Result<std::collections::HashSet<(String, String)>> {
     if user_ids.is_empty() {
         return Ok(Default::default());
     }
     let body = ar::RegisteredDevicesBody {
         user_ids: user_ids.to_vec(),
+        conversation_id: conversation.map(str::to_string),
     };
     Ok(ds_post_json(state, &body)
         .await?
