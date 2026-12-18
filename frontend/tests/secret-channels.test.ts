@@ -14,10 +14,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 const channels = [
-  { id: "plans", visibility: "secret" as const, channel_type: "text" as const },
-  { id: "lounge", visibility: "public" as const, channel_type: "voice" as const },
-  { id: "general", visibility: "public" as const, channel_type: "text" as const },
-  { id: "mods", visibility: "secret" as const, channel_type: "text" as const },
+  { id: "plans", visibility: "secret" as const },
+  { id: "lounge", visibility: "public" as const },
+  { id: "general", visibility: "public" as const },
+  { id: "mods", visibility: "secret" as const },
 ];
 
 test("one handle for the group's MLS group, then one per secret channel", () => {
@@ -28,8 +28,8 @@ test("one handle for the group's MLS group, then one per secret channel", () => 
   assert.equal(isSecretChannel({}), false);
 });
 
-test("a claim goes to the first public text channel, never a secret one", () => {
-  assert.equal(firstPublicTextChannel(channels)?.id, "general");
+test("a claim goes to the first public channel, never a secret one", () => {
+  assert.equal(firstPublicTextChannel(channels)?.id, "lounge");
   assert.equal(firstPublicTextChannel([channels[0]]), undefined);
 });
 

@@ -76,7 +76,7 @@ pub async fn create_channel(
     member_ids: Option<Vec<String>>,
     state: &Arc<AppState>,
 ) -> Result<Channel> {
-    create_channel_for(group_id, name, description, channel_type, _creator_id, category_id, visibility, member_ids, false, state).await
+    create_channel_for(group_id, name, description, _creator_id, category_id, visibility, member_ids, false, state).await
 }
 
 /// [`create_channel`]; `discord_move` marks a secret channel a Discord move made for a channel
@@ -86,7 +86,6 @@ pub(crate) async fn create_channel_for(
     group_id: String,
     name: String,
     description: Option<String>,
-    channel_type: Option<String>,
     _creator_id: String,
     category_id: Option<String>,
     visibility: Option<String>,

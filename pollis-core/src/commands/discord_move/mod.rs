@@ -925,6 +925,7 @@ mod tests {
             description: None,
             slug: Some("lounge".into()),
             category_id: None,
+            visibility: "public".into(),
         };
         let g = GroupWithChannels {
             id: "g".into(),
@@ -935,6 +936,7 @@ mod tests {
             current_user_role: "admin".into(),
             channels: vec![lounge],
             categories: Vec::new(),
+            hidden_secret_channels: Vec::new(),
         };
         let preview = build_preview(&export, &g, 0, 0);
         let got: Vec<(&str, &Proposed)> = preview.channels.iter().map(|c| (c.discord_id.as_str(), &c.proposed)).collect();

@@ -56,9 +56,6 @@ async fn count(db: &Db, sql: &str, params: impl libsql::params::IntoParams) -> i
 }
 
 async fn seed_account(db: &Db, user_id: &str) -> Account {
-    let mut seed = [0u8; 32];
-    OsRng.fill_bytes(&mut seed);
-    let key = SigningKey::<MlDsa44>::from_seed(&seed.into());
     exec(
         db,
         "INSERT OR IGNORE INTO users (id, email, username) VALUES (?1, ?1 || '@x', ?1)",
