@@ -1,0 +1,38 @@
+appId: ${MAESTRO_APP_ID}
+---
+# pick-newest-photo.yaml, but never the photo the previous call attached. On
+# Android the system picker can still list the PREVIOUS seed first for a moment
+# after `addMedia` (the media index catches up asynchronously), so the newest
+# cell is last round's photo. The same photo saved twice is one tile in the
+# Vault's media grid, so a flow that counts tiles then comes up short. When the
+# strip shows the name the last call attached, remove it and pick again.
+# Remembers the name in `output.lastPickedPhoto`; it never matches on the first
+# call. Leaves the new photo in the strip, like pick-newest-photo.yaml.
+- evalScript: ${output.pickedNewPhoto = false}
+- repeat:
+    while:
+      true: ${!output.pickedNewPhoto}
+    times: 5
+    commands:
+      - runFlow: pick-newest-photo.yaml
+      - copyTextFrom:
+          id: "composer-attachment-0"
+      - evalScript: ${output.pickedNewPhoto = maestro.copiedText != output.lastPickedPhoto}
+      - runFlow:
+          when:
+            true: ${!output.pickedNewPhoto}
+          commands:
+            - tapOn:
+                id: "btn-remove-attachment-0"
+            - extendedWaitUntil:
+                notVisible:
+                  id: "strip-attachments"
+                timeout: 5000
+            # Give the media index a moment before the picker is opened again.
+            - extendedWaitUntil:
+                visible:
+                  id: "never-present-wait"
+                timeout: 3000
+                optional: true
+- assertTrue: ${output.pickedNewPhoto}
+- evalScript: ${output.lastPickedPhoto = maestro.copiedText}
