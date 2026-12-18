@@ -244,6 +244,7 @@ endpoints! {
 
     // Moving a group from Discord (#1180, `docs/discord-move.md`).
     Client   ingest::UpsertIngestKeystateBody   => "/v1/ingest/keystate",                ingest::IngestKeystateUpserted;
+    Client   ingest::RegisterChannelKeyBody     => "/v1/ingest/channel-key",             StatusOk;
     Client   ingest::IngestKeystateBody         => "/v1/read/ingest-keystate",           ingest::IngestKeystateResponse, read;
     Client   ingest::MoveTicketBody             => "/v1/ingest/ticket",                  ingest::MoveTicketResponse;
     Client   ingest::MoveStatusBody             => "/v1/read/discord-move",              ingest::MoveStatusResponse, read;

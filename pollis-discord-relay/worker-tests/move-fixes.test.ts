@@ -33,6 +33,7 @@ import {
   makeRelay,
   openRecord,
   type Relay,
+  TEST_PUBLIC_KEY,
   ticket,
   U_OWNER,
   U_PLAIN,
@@ -182,7 +183,8 @@ test("no public channel: the invite is neither posted nor pinned, reminders post
   const guild = relay.mock.guilds.get(G1) as { roles: { id: string; permissions: string }[] };
   guild.roles[0].permissions = "0";
   await linkMove(relay, U_OWNER, G1);
-  await configureMove(relay, [{ discord_id: CH.QUIET, pollis_channel_id: "p1" }]);
+  // Every channel is private here, so each goes to a secret channel with its own key (#2555).
+  await configureMove(relay, [{ discord_id: CH.QUIET, pollis_channel_id: "p1", key: { key_id: 1, public_key: TEST_PUBLIC_KEY } }]);
   assert.equal(relay.mock.posts.length, 0);
   assert.equal(relay.mock.pins.length, 0);
   await drain(relay);

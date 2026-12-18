@@ -459,6 +459,7 @@ pub fn build_router_with_state(state: AppState) -> Router {
         // Secret channels (#2555).
         .route(<groups::AddSecretChannelMembersBody as DsRequest>::PATH, post(secret_channels::add_members))
         .route(<groups::LeaveSecretChannelBody as DsRequest>::PATH, post(secret_channels::leave))
+        .route(<pollis_api::ingest::RegisterChannelKeyBody as DsRequest>::PATH, post(ingest::register_channel_key))
         // Channel categories and order (#2031).
         .route(<channel_order::MoveChannelBody as DsRequest>::PATH, post(channel_order::move_channel))
         .route(<channel_order::CreateChannelCategoryBody as DsRequest>::PATH, post(channel_order::create_category))

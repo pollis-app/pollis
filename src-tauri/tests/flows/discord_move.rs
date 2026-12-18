@@ -1133,4 +1133,45 @@ async fn a_private_discord_channel_moves_as_a_secret_channel_its_viewers_join_by
         .await
         .unwrap();
     assert!(found.results.iter().all(|r| r.conversation_id != quiet), "nor finds them");
+
+    // Even served past the DS's filter, the channel's records are sealed to the secret channel's
+    // own key: the group's ingest ring, which every member holds, opens none of them.
+    let rows = {
+        let c = crate::harness::writable_remote().await.conn().await.unwrap();
+        let mut rows = c
+            .query(
+                "SELECT id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid, channel_key \
+                 FROM ingest_record WHERE conversation_id = ?1",
+                libsql::params![quiet.clone()],
+            )
+            .await
+            .unwrap();
+        let mut out = Vec::new();
+        while let Some(r) = rows.next().await.unwrap() {
+            let kind: String = r.get(3).unwrap();
+            out.push(pollis_api::ingest::IngestRecordWire {
+                id: r.get(0).unwrap(),
+                conversation_id: r.get(1).unwrap(),
+                seq: r.get(2).unwrap(),
+                kind: pollis_api::ingest::IngestKind::parse(&kind).unwrap(),
+                target_id: r.get(4).unwrap(),
+                key_id: r.get(5).unwrap(),
+                ciphertext: base64::engine::general_purpose::STANDARD.encode(r.get::<Vec<u8>>(6).unwrap()),
+                quiet: r.get::<i64>(7).unwrap() != 0,
+                sent_at_ms: r.get(8).unwrap(),
+                sig: r.get(9).unwrap(),
+                sig_kid: r.get(10).unwrap(),
+                channel_key: r.get::<i64>(11).unwrap() != 0,
+            });
+        }
+        out
+    };
+    assert!(!rows.is_empty());
+    assert!(rows.iter().all(|r| r.channel_key), "every record of the channel is sealed to its own key");
+    for rec in &rows {
+        assert!(
+            !pollis_core::commands::discord_move::ingest::test_opens_with_group_ring(&carol.state, &group, carol.user_id(), rec).await,
+            "the group's ring must not open a secret channel's record"
+        );
+    }
 }

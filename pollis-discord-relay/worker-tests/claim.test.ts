@@ -14,7 +14,7 @@ import { base64url } from "../worker/crypto.ts";
 import { CLAIMS_PER_MINUTE } from "../worker/discord-api.ts";
 import type { Env } from "../worker/env.ts";
 import { canViewChannel } from "../worker/discord.ts";
-import { CH, CLAIM_KEY_PAIR, CLAIM_KID, CLIENT_ID, claimState, configureMove, G1, G2, linkMove, makeRelay, ORIGIN, R_MEMBER, R_MOD, U_ADMIN_EVERYONE, U_MOD, U_OWNER, U_OWNER2, U_PLAIN } from "./harness.ts";
+import { CH, CLAIM_KEY_PAIR, CLAIM_KID, CLIENT_ID, claimState, configureMove, drain, G1, G2, linkMove, makeRelay, ORIGIN, R_MEMBER, R_MOD, TEST_PUBLIC_KEY, U_ADMIN_EVERYONE, U_MOD, U_OWNER, U_OWNER2, U_PLAIN } from "./harness.ts";
 
 const N = "A".repeat(43);
 const VECTOR =
@@ -158,11 +158,24 @@ test("a claim lists the private channels its holder could view, by the Pollis ch
     { id: G1, type: 0, allow: "0", deny: "1024" },
     { id: R_MOD, type: 0, allow: "1024", deny: "0" },
   ];
-  const r = await configureMove(relay, [
+  // Private on Discord without a key of its own: refused, it would be sealed to the group's.
+  const refused = await configureMove(relay, [
     { discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" },
     { discord_id: CH.QUIET, pollis_channel_id: "01JPOLLISQUIET" },
   ]);
+  assert.equal(refused.status, 400, refused.text);
+  const r = await configureMove(relay, [
+    { discord_id: CH.GENERAL, pollis_channel_id: "01JPOLLISGENERAL" },
+    { discord_id: CH.QUIET, pollis_channel_id: "01JPOLLISQUIET", key: { key_id: 3, public_key: TEST_PUBLIC_KEY } },
+  ]);
   assert.equal(r.status, 200, r.text);
+  // Its records are sealed to its own key, and say so; the others to the group's.
+  await drain(relay);
+  const quietRecords = relay.ds.records.filter((x: any) => x.conversation_id === "01JPOLLISQUIET");
+  assert.ok(quietRecords.length > 0);
+  assert.ok(quietRecords.every((x: any) => x.key_id === 3 && typeof x.key_sha256 === "string"), JSON.stringify(quietRecords[0]));
+  const generalRecords = relay.ds.records.filter((x: any) => x.conversation_id === "01JPOLLISGENERAL");
+  assert.ok(generalRecords.length > 0 && generalRecords.every((x: any) => x.key_sha256 === undefined));
   const start = await relay.call("GET", `/claim/start?n=${N}&ret=app&g=${G1}`);
   const state = new URL(start.headers.get("location") as string).searchParams.get("state") as string;
   const claimAs = async (user: string) => {

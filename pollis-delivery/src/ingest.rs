@@ -762,7 +762,8 @@ pub async fn read_records(
 ) -> anyhow::Result<IngestFetchResponse> {
     let head = ingest_head_for(conn, group_id, Some(reader)).await?.unwrap_or(IngestHead { seq: 0, reset: 0 });
     let sql = format!(
-        "SELECT id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid \
+        "SELECT id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid, \
+                channel_key \
          FROM ingest_record WHERE group_id = ?1 AND seq > ?2 AND {} ORDER BY seq LIMIT ?3",
         readable_record_sql("?4"),
     );
@@ -784,6 +785,7 @@ pub async fn read_records(
             sent_at_ms: row.get(8)?,
             sig: row.get(9)?,
             sig_kid: row.get(10)?,
+            channel_key: row.get::<i64>(11)? != 0,
         });
     }
     Ok(IngestFetchResponse { reset: head.reset, records, head: head.seq })
@@ -820,6 +822,61 @@ pub async fn ingest_head_for(
         }
         None => None,
     })
+}
+
+/// `POST /v1/ingest/channel-key` (#2555).
+pub async fn register_channel_key(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (authed, parsed) = match gate_and_parse::<RegisterChannelKeyBody>(&state, &req).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    let Ok(actor) = resolve_actor(authed.as_deref(), parsed.actor_id.as_deref()) else {
+        return Ok(AuthRejection::Forbidden.into_response());
+    };
+    let conn = state.db.conn().await?;
+    crate::writes::outcome_response::<RegisterChannelKeyBody>(
+        apply_register_channel_key(&conn, authed.is_some(), &actor, &parsed).await?,
+    )
+}
+
+/// Register a move's secret channel's own ingest key, once. Authz: a group admin who is in the
+/// channel, while the move is in review; the channel was made by the move.
+pub async fn apply_register_channel_key(
+    conn: &Connection,
+    enforce: bool,
+    actor: &str,
+    body: &RegisterChannelKeyBody,
+) -> anyhow::Result<crate::writes::WriteOutcome> {
+    use crate::writes::WriteOutcome;
+    let Ok(public) = b64_decode(&body.public_key) else {
+        return Ok(WriteOutcome::Invalid("public_key"));
+    };
+    if public.len() != pollis_api::ingest::INGEST_PUBLIC_KEY_LEN || body.key_id < 1 {
+        return Ok(WriteOutcome::Invalid("public_key"));
+    }
+    let in_review = read_move(conn, &body.group_id).await?.is_some_and(|m| m.state == MoveState::Review);
+    if !in_review {
+        return Ok(WriteOutcome::Forbidden);
+    }
+    if enforce
+        && (!crate::groups::is_admin(conn, &body.group_id, actor).await?
+            || !crate::secret_channels::is_secret_member(conn, &body.channel_id, actor).await?)
+    {
+        return Ok(WriteOutcome::Forbidden);
+    }
+    let set = conn
+        .execute(
+            "UPDATE discord_move_secret_channel SET ingest_key_id = ?3, ingest_key_sha256 = ?4 \
+             WHERE channel_id = ?1 AND group_id = ?2 AND ingest_key_id IS NULL",
+            libsql::params![
+                body.channel_id.clone(),
+                body.group_id.clone(),
+                body.key_id,
+                hex::encode(Sha256::digest(&public))
+            ],
+        )
+        .await?;
+    Ok(if set == 1 { WriteOutcome::Ok } else { WriteOutcome::Forbidden })
 }
 
 // --- Claims --------------------------------------------------------------------------------
@@ -1224,13 +1281,51 @@ pub async fn apply_records(
         libsql::params![body.group_id.clone()],
     )
     .await?;
-    let mut decoded: Vec<Option<Vec<u8>>> = Vec::with_capacity(body.records.len());
+    // The move's secret channels with their own key (#2555): a record of one is stored only
+    // sealed to that key, never to the group's, which every group member holds.
+    let mut channel_keys: std::collections::HashMap<String, (i64, String)> = std::collections::HashMap::new();
+    {
+        let mut rows = conn
+            .query(
+                "SELECT channel_id, ingest_key_id, ingest_key_sha256 FROM discord_move_secret_channel \
+                 WHERE group_id = ?1 AND ingest_key_id IS NOT NULL",
+                libsql::params![body.group_id.clone()],
+            )
+            .await?;
+        while let Some(row) = rows.next().await? {
+            channel_keys.insert(row.get(0)?, (row.get(1)?, row.get(2)?));
+        }
+    }
+    let secret_channels = crate::util::query_strings(
+        conn,
+        "SELECT id FROM channels WHERE group_id = ?1 AND visibility = 'secret'",
+        libsql::params![body.group_id.clone()],
+    )
+    .await?;
+    let mut decoded: Vec<Option<(Vec<u8>, bool)>> = Vec::with_capacity(body.records.len());
     for r in &body.records {
         if gone.contains(&r.conversation_id) {
             decoded.push(None);
             continue;
         }
-        if r.key_id != key_id {
+        let channel_key = match channel_keys.get(&r.conversation_id) {
+            Some((id, sha)) => {
+                let sealed_to = r.key_sha256.as_deref().unwrap_or("");
+                if r.key_id != *id || !sealed_to.eq_ignore_ascii_case(sha) {
+                    return Ok(RecordsOutcome::Invalid("a secret channel's record is sealed to its own key"));
+                }
+                true
+            }
+            None => {
+                // A secret channel with no key of its own takes no imported record: sealed to
+                // the group's key, every group member could open it.
+                if secret_channels.contains(&r.conversation_id) {
+                    return Ok(RecordsOutcome::Invalid("a secret channel's record is sealed to its own key"));
+                }
+                false
+            }
+        };
+        if !channel_key && r.key_id != key_id {
             return Ok(RecordsOutcome::StaleKey);
         }
         if r.id.is_empty() || r.id.len() > 64 || !r.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
@@ -1259,7 +1354,7 @@ pub async fn apply_records(
                 return Ok(RecordsOutcome::Invalid("an attachment is not stored"));
             }
         }
-        decoded.push(Some(ct));
+        decoded.push(Some((ct, channel_key)));
     }
 
     let holder = lease_holder(&body.group_id);
@@ -1281,7 +1376,7 @@ pub async fn apply_records(
     let mut released: Vec<String> = Vec::new();
     let mut superseded: Vec<String> = Vec::new();
     for (r, ct) in body.records.iter().zip(decoded) {
-        let Some(ct) = ct else {
+        let Some((ct, channel_key)) = ct else {
             continue;
         };
         let exists = {
@@ -1356,8 +1451,9 @@ pub async fn apply_records(
         seq += 1;
         tx.execute(
             "INSERT INTO ingest_record \
-                 (id, group_id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                 (id, group_id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid, \
+                  channel_key) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             libsql::params![
                 r.id.clone(),
                 body.group_id.clone(),
@@ -1371,6 +1467,7 @@ pub async fn apply_records(
                 r.sent_at_ms,
                 r.sig.clone(),
                 r.sig_kid.clone(),
+                i64::from(channel_key),
             ],
         )
         .await?;

@@ -95,11 +95,32 @@ END;
 -- A secret channel a Discord move created for a channel private on Discord. A claim's signed
 -- list may add its holder to these only: never to a secret channel made any other way, which an
 -- admin running a move could otherwise name as a mapping target to let themselves in.
+--
+-- Its imported records are sealed to the channel's own ingest key, derived from the channel's
+-- file key ring (so from its own MLS group): `ingest_key_id` is the ring version, and
+-- `ingest_key_sha256` the SHA-256 of the public key the admin registered for it, once. The DS
+-- stores a record of the channel only when it is sealed to that key.
 CREATE TABLE IF NOT EXISTS discord_move_secret_channel (
-    channel_id TEXT PRIMARY KEY,
-    group_id   TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    channel_id        TEXT PRIMARY KEY,
+    group_id          TEXT NOT NULL,
+    ingest_key_id     INTEGER CHECK (ingest_key_id IS NULL OR ingest_key_id >= 1),
+    ingest_key_sha256 TEXT CHECK (ingest_key_sha256 IS NULL OR length(ingest_key_sha256) = 64),
+    created_at        TEXT NOT NULL DEFAULT (datetime('now')),
+    CHECK ((ingest_key_id IS NULL) = (ingest_key_sha256 IS NULL))
 );
+
+-- A registered channel key is never replaced.
+CREATE TRIGGER IF NOT EXISTS discord_move_secret_channel_key_fixed
+BEFORE UPDATE OF ingest_key_id, ingest_key_sha256 ON discord_move_secret_channel
+FOR EACH ROW
+WHEN OLD.ingest_key_id IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'a secret channel ingest key is registered once');
+END;
+
+-- An imported record sealed to its secret channel's own key rather than the group's.
+ALTER TABLE ingest_record ADD COLUMN channel_key INTEGER NOT NULL DEFAULT 0
+    CHECK (channel_key IN (0, 1));
 
 -- Someone who left a secret channel. A later Discord claim never puts them back; being added by
 -- a member does (and clears the row).

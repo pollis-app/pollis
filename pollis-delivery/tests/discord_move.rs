@@ -628,6 +628,59 @@ async fn a_claim_admits_to_the_groups_secret_channels_its_holder_could_view_and_
     assert_eq!(secret_members(&w, "sec-2").await, ["admin-1", "joiner-1"]);
 }
 
+/// #2555: a secret channel's imported records are stored only sealed to its own registered key,
+/// never to the group's ring, which every group member holds.
+#[tokio::test]
+async fn a_secret_channels_records_are_stored_only_sealed_to_its_own_key() {
+    let w = world().await;
+    let (s, b) = post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let ticket = mint_ticket(&KEY, G1, ADMIN, chrono::Utc::now().timestamp_millis() + 60_000);
+    let (s, _) = post(&w, "/v1/relay/writer", None, serde_json::json!({"group_id": G1, "ticket": ticket, "writer_hash": sha_hex(WRITER)})).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _) = post(&w, "/v1/relay/bind", Some(WRITER), serde_json::json!({"group_id": G1, "guild_id": GUILD, "server_name": "Gardeners"})).await;
+    assert_eq!(s, StatusCode::OK);
+    secret_channel(&w, "sec-1", G1, true).await;
+    secret_channel(&w, "sec-own", G1, false).await;
+    let register = |channel: &str, fill: u8| {
+        serde_json::json!({"group_id": G1, "channel_id": channel, "key_id": 2, "public_key": b64(&[fill; INGEST_PUBLIC_KEY_LEN]), "actor_id": ADMIN})
+    };
+    let (s, b) = post(&w, "/v1/ingest/channel-key", None, register("sec-1", 4)).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let (s, _) = post(&w, "/v1/ingest/channel-key", None, register("sec-1", 5)).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "registered once, never replaced");
+    let (s, _) = post(&w, "/v1/ingest/channel-key", None, register("sec-own", 5)).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "only a channel the move made");
+    let (s, _) = post(&w, "/v1/relay/progress", Some(WRITER), serde_json::json!({"group_id": G1, "state": "copying", "channels_total": 2})).await;
+    assert_eq!(s, StatusCode::OK);
+    let in_channel = |id: &str, channel: &str, key_id: i64, sha: Option<String>| {
+        let mut r = record(id, "message", None, key_id);
+        r["conversation_id"] = serde_json::json!(channel);
+        if let Some(sha) = sha {
+            r["key_sha256"] = serde_json::json!(sha);
+        }
+        r
+    };
+    for bad in [
+        in_channel("m1", "sec-1", 1, None),
+        in_channel("m1", "sec-1", 2, Some(ksha(5))),
+        in_channel("m1", "sec-1", 1, Some(ksha(4))),
+        in_channel("m1", "sec-own", 1, None),
+    ] {
+        let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [bad]})).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+    }
+    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [
+        in_channel("m1", "sec-1", 2, Some(ksha(4))),
+        record("m2", "message", None, 1),
+    ]})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let read = records(&w, ADMIN).await;
+    let by_id = |id: &str| read.records.iter().find(|r| r.id == id).unwrap().channel_key;
+    assert!(by_id("m1"), "sealed to the channel's key");
+    assert!(!by_id("m2"), "the group's key for a public channel");
+}
+
 async fn gated_link(w: &World) -> String {
     let token = "sel123.secretsecretsecret";
     let (sel, secret) = token.split_once('.').unwrap();

@@ -1192,12 +1192,18 @@ mod conversation_namespace_tests {
         {
             c.execute_batch(sql).await.expect("pre-948 schema");
         }
-        // The membership predicate reads the secret-channel schema (#2555).
+        // The membership predicate reads the secret-channel columns and table (#2555): the
+        // shipped migration up to its Discord-move part, which names tables this pre-948
+        // schema does not have yet.
         let (_, _, secret) = pollis_schema::POST_BASELINE_MIGRATIONS
             .iter()
             .find(|(_, name, _)| *name == "secret_channels")
             .expect("the secret-channel migration");
-        c.execute_batch(secret).await.expect("secret-channel schema");
+        let membership = secret
+            .split("-- A secret channel a Discord move created")
+            .next()
+            .expect("the migration's membership part");
+        c.execute_batch(membership).await.expect("secret-channel schema");
         c
     }
 

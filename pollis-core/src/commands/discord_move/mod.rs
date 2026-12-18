@@ -11,6 +11,7 @@
 //! group"; the relay holds nothing else that ties it to a person.
 
 pub mod authors;
+pub(crate) mod channel_key;
 #[cfg(feature = "test-harness")]
 pub mod dev_seed;
 pub mod ingest;
@@ -633,6 +634,8 @@ pub(crate) async fn configure_inner(
         let Some(c) = by_id.get(entry.discord_id.as_str()) else {
             continue;
         };
+        // A channel private on Discord: its secret channel's own ingest key (#2555).
+        let mut channel_key: Option<serde_json::Value> = None;
         let pollis_channel_id = match entry.action {
             MappingAction::Skip => continue,
             MappingAction::Merge => {
@@ -679,10 +682,17 @@ pub(crate) async fn configure_inner(
                 )
                 .await?;
                 taken.push(created.slug.clone().unwrap_or(name));
+                if c.private {
+                    channel_key = Some(register_channel_key(state, &group_id, &created.id, &user_id).await?);
+                }
                 created.id
             }
         };
-        mapped.push(serde_json::json!({ "discord_id": c.discord_id, "pollis_channel_id": pollis_channel_id, "name": c.name }));
+        let mut entry = serde_json::json!({ "discord_id": c.discord_id, "pollis_channel_id": pollis_channel_id, "name": c.name });
+        if let Some(key) = channel_key {
+            entry["key"] = key;
+        }
+        mapped.push(entry);
     }
     if mapped.is_empty() {
         return Err(Error::User(UserError::DiscordMoveFailed));
@@ -714,6 +724,31 @@ pub(crate) async fn configure_inner(
     )
     .await?;
     Ok((discord_move_status(state, group_id).await?, link.token))
+}
+
+/// Derive a new secret channel's own ingest key from its file key ring (#2555), register its
+/// public half with the DS (once) and answer what the relay pins: `{key_id, public_key}`.
+async fn register_channel_key(
+    state: &Arc<AppState>,
+    group_id: &str,
+    channel_id: &str,
+    user_id: &str,
+) -> Result<serde_json::Value> {
+    let (version, file_key) = crate::commands::file_keys::upload_key(state, channel_id, user_id).await?;
+    let secret = channel_key::secret(&file_key[..], channel_id, version);
+    let public = crate::util::b64(&channel_key::public(&secret)?);
+    crate::commands::mls::ds_post_ok(
+        state,
+        &pollis_api::ingest::RegisterChannelKeyBody {
+            group_id: group_id.to_string(),
+            channel_id: channel_id.to_string(),
+            key_id: version,
+            public_key: public.clone(),
+            actor_id: Some(user_id.to_string()),
+        },
+    )
+    .await?;
+    Ok(serde_json::json!({ "key_id": version, "public_key": public }))
 }
 
 async fn simple_action(state: &Arc<AppState>, group_id: &str, path: &str, extra: serde_json::Value) -> Result<String> {

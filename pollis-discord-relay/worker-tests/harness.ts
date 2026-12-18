@@ -488,6 +488,8 @@ export interface FakeRecord {
   quiet: boolean;
   sent_at_ms: number;
   attachments: string[];
+  /** A secret channel's record (#2555): the channel key it is sealed to. */
+  key_sha256?: string;
 }
 
 /** The DS's relay surface, in memory: what the relay may write, checked as the DS checks it. */
@@ -564,7 +566,8 @@ export class FakeDs {
       }
       case "/v1/relay/records": {
         const recs = body.records as FakeRecord[];
-        if (recs.some((r) => r.key_id !== this.keyId) || body.key_sha256 !== (await this.newestSha())) {
+        // A secret channel's record goes to its own key (#2555); the rest to the newest ring key.
+        if (recs.some((r) => r.key_sha256 === undefined && r.key_id !== this.keyId) || body.key_sha256 !== (await this.newestSha())) {
           return refuse(409, "stale_key");
         }
         if (recs.some((r) => typeof r.sig !== "string" || !r.sig || typeof r.sig_kid !== "string" || !r.sig_kid)) {
@@ -786,7 +789,11 @@ export async function linkMove(relay: Relay, user: string, guild: string, group 
   return { begin, state, back, location: back.headers.get("location") ?? "" };
 }
 
-export async function configureMove(relay: Relay, channels: { discord_id: string; pollis_channel_id: string }[], group = GROUP) {
+export async function configureMove(
+  relay: Relay,
+  channels: { discord_id: string; pollis_channel_id: string; key?: { key_id: number; public_key: string } }[],
+  group = GROUP,
+) {
   return relay.call("POST", "/v1/moves/configure", {
     body: { group_id: group, ticket: await ticket(relay, group), channels, invite_url: "https://pollis.com/invite/sel.secret", group_name: "Dragons" },
   });
