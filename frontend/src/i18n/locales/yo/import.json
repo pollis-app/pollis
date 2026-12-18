@@ -80,7 +80,7 @@
     "overwriteAllowed": "a gbà láàyè: {{list}}",
     "overwriteDenied": "a kọ̀: {{list}}",
     "overwriteOther_other": "àṣẹ {{count}} mìíràn",
-    "overwritesNote": "Gbogbo ọmọ ẹgbẹ́ Pollis ló ń rí gbogbo ìkànnì, nítorí náà a kò tọ́jú àṣẹ ìkànnì-kọ̀ọ̀kan ti {{source}}, tí a kọ sí abẹ́ ìkànnì kọ̀ọ̀kan.",
+    "overwritesNote": "A kò pa àwọn ìyọ̀ǹda ìkànnì kọ̀ọ̀kan ti {{source}} mọ́, tí a kọ sí abẹ́ ìkànnì kọ̀ọ̀kan: gbogbo ènìyàn nínú ẹgbẹ́ lè rí àwọn ìkànnì tí a kó wọlé.",
     "perm": {
       "view": "wò",
       "send_messages": "fi ìfiránṣẹ́ ránṣẹ́",
@@ -129,7 +129,7 @@
     "noteEmailInvites_other": "Ènìyàn {{count}} ní àdírẹ́sì ímeèlì: àwọn tí ímeèlì wọn jẹ́ ti àkáǹtì Pollis yóò gba ìkésíni. Gbogbo àwọn yòókù ń darapọ̀ nípasẹ̀ líǹkì ìkésíni.",
     "noteArchivedSkipped_other": "A fi ìkànnì {{count}} tó wà nínú àkójọ ìpamọ́ sílẹ̀.",
     "noteUserGroups_other": "A kọ ẹgbẹ́ olùmúlò {{count}} sílẹ̀ ṣùgbọ́n a kò kó wọn wọlé.",
-    "notePrivate_other": "Ìkànnì {{count}} jẹ́ àdáni lórí {{source}}. Gbogbo ọmọ ẹgbẹ́ Pollis ló lè rí gbogbo ìkànnì.",
+    "notePrivate_other": "Ìkànnì {{count}} jẹ́ àdáni lórí {{source}}. Gbogbo ènìyàn nínú ẹgbẹ́ lè rí àwọn ìkànnì tí a kó wọlé.",
     "noteRoles_other": "Ipò {{count}} kò ní ohun tó bá a mu nínú Pollis, a sì jù wọ́n sílẹ̀.",
     "noteHistory_other": "A kò kó àwọn ìfiránṣẹ́ wọlé: ìfiránṣẹ́ {{count}} wà lórí {{source}}.",
     "warningsTitle": "Ìṣòro nígbà kíka ohun tí a kó jáde",
@@ -184,6 +184,12 @@
       "link_failed": "Líǹkì rẹ̀ kò ṣiṣẹ́ mọ́",
       "too_large": "Ó tóbi ju ààlà ìwọ̀n fáìlì lọ",
       "not_allowed_host": "Líǹkì sí ibòmíràn yàtọ̀ sí {{source}}"
+    }
+  },
+  "move": {
+    "review": {
+      "private": "Àdáni lórí Discord. Ó ń wọlé gẹ́gẹ́ bí ìkànnì àṣírí: ìwọ, àti gbogbo ẹni tó lè rí i lórí Discord ní kété tí wọ́n bá so àkọọ́lẹ̀ wọn pọ̀.",
+      "targetNewSecret": "Ìkànnì àṣírí tuntun #{{slug}}"
     }
   }
 }

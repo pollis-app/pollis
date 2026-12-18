@@ -97,6 +97,7 @@ pub(crate) async fn catch_up_answer(
         blocked: None,
         advanced,
         ingest: None,
+        group_id: None,
     };
     let Some((mls_group_id, kind)) = first.resolved else {
         // Unknown id: unauthorized, never invented.
@@ -106,6 +107,13 @@ pub(crate) async fn catch_up_answer(
     // Authorization decides before any envelope query is sent; nothing else
     // the first read found leaves this function for a non-member.
     if !first.member {
+        return Ok(unauthorized(mls_group_id, kind));
+    }
+    // #2555: nor for a device whose build cannot show the secret channel.
+    if kind == ConversationKind::Channel
+        && mls_group_id == parsed.conversation_id
+        && !crate::secret_channels::device_capable(&conn, &who, &device_id).await?
+    {
         return Ok(unauthorized(mls_group_id, kind));
     }
 
@@ -184,9 +192,11 @@ pub(crate) async fn catch_up_answer(
         None
     };
 
-    // Where the group's imported records stand (#1180), for a group's catch-up only.
+    // Where the group's imported records stand (#1180), for a group's catch-up only: a
+    // secret channel's are its group's (#2555), the ones the caller may read.
+    let ingest_group = first.owning_group.clone().unwrap_or_else(|| mls_group_id.clone());
     let ingest = if parsed.want_envelopes && kind != ConversationKind::Dm {
-        crate::ingest::ingest_head(&conn, &mls_group_id).await?
+        crate::ingest::ingest_head_for(&conn, &ingest_group, Some(&who)).await?
     } else {
         None
     };
@@ -206,6 +216,7 @@ pub(crate) async fn catch_up_answer(
         blocked,
         advanced,
         ingest,
+        group_id: first.owning_group,
     })
 }
 
@@ -303,6 +314,24 @@ pub async fn desired_roster(conn: &Connection, conversation_id: &str) -> anyhow:
         }
     };
 
+    // A secret channel (#2555): its own members, each still in the group. Never
+    // the group's other members or invitees.
+    if is_secret_channel(conn, conversation_id).await? {
+        let mut rows = conn
+            .query(
+                "SELECT scm.user_id FROM secret_channel_member scm \
+                 JOIN channels c ON c.id = scm.channel_id \
+                 JOIN group_member gm ON gm.group_id = c.group_id AND gm.user_id = scm.user_id \
+                 WHERE scm.channel_id = ?1 ORDER BY scm.added_at, scm.user_id",
+                libsql::params![conversation_id.to_string()],
+            )
+            .await?;
+        while let Some(row) = rows.next().await? {
+            push(row.get::<String>(0)?, &mut out);
+        }
+        return Ok(out);
+    }
+
     let mut rows = conn
         .query(
             "SELECT user_id FROM group_member WHERE group_id = ?1 \
@@ -357,10 +386,24 @@ pub async fn bump_membership_version(conn: &Connection, mls_group_id: &str) -> a
     Ok(())
 }
 
-/// The MLS groups `user_id` is in: every group and DM. Read BEFORE the
-/// membership rows go, for [`bump_membership_version`].
+/// True when `id` names a secret channel (#2555), its own MLS group.
+pub async fn is_secret_channel(conn: &Connection, id: &str) -> anyhow::Result<bool> {
+    let mut rows = conn
+        .query(
+            "SELECT 1 FROM channels WHERE id = ?1 AND visibility = 'secret'",
+            libsql::params![id.to_string()],
+        )
+        .await?;
+    Ok(rows.next().await?.is_some())
+}
+
+/// The MLS groups `user_id` is in: every group, DM and secret channel. Read
+/// BEFORE the membership rows go, for [`bump_membership_version`].
 pub async fn mls_groups_of(conn: &Connection, user_id: &str) -> anyhow::Result<MlsGroupsOf> {
-    let mut out = MlsGroupsOf::default();
+    let mut out = MlsGroupsOf {
+        secret_channels: crate::secret_channels::secret_channels_of(conn, user_id, None).await?,
+        ..MlsGroupsOf::default()
+    };
     let mut rows = conn
         .query(
             "SELECT group_id FROM group_member WHERE user_id = ?1",
@@ -388,11 +431,16 @@ pub async fn mls_groups_of(conn: &Connection, user_id: &str) -> anyhow::Result<M
 pub struct MlsGroupsOf {
     pub groups: Vec<String>,
     pub dms: Vec<String>,
+    /// Secret channels (#2555): conversation-keyed rooms, like a DM's.
+    pub secret_channels: Vec<String>,
 }
 
 impl MlsGroupsOf {
     pub fn all(&self) -> impl Iterator<Item = &String> {
-        self.groups.iter().chain(self.dms.iter())
+        self.groups
+            .iter()
+            .chain(self.dms.iter())
+            .chain(self.secret_channels.iter())
     }
 }
 
@@ -406,7 +454,8 @@ pub async fn bump_membership_versions_of(conn: &Connection, user_id: &str) -> an
 
 /// Resolve an id in the shared conversation namespace to `(mls_group_id, kind)`.
 ///
-/// A `channels` row maps to its group, a `dm_channel` is its own group, a `groups` row is direct.
+/// A public `channels` row maps to its group, a secret one (#2555) and a
+/// `dm_channel` are their own group, a `groups` row is direct.
 pub async fn resolve_conversation(
     conn: &Connection,
     id: &str,
@@ -427,15 +476,18 @@ pub async fn resolve_conversation(
 /// The three columns [`resolve_conversation`] reads for the id bound as
 /// `:resolve_id`, for statements that fold it into a larger read (the send
 /// path, #2180; catch-up, #2181). Decode them with [`decode_resolved`].
-pub(crate) const RESOLVE_COLUMNS: &str = "(SELECT group_id FROM channels WHERE id = :resolve_id), \
+pub(crate) const RESOLVE_COLUMNS: &str = "(SELECT CASE WHEN visibility = 'secret' THEN id ELSE group_id END \
+       FROM channels WHERE id = :resolve_id), \
      EXISTS (SELECT 1 FROM dm_channel WHERE id = :resolve_id), \
      EXISTS (SELECT 1 FROM groups WHERE id = :resolve_id)";
 
-/// The MLS group of the id bound as `:resolve_id`, as SQL: a channel's owning
-/// group, otherwise the id itself (what [`resolve_conversation`] answers for a
-/// DM and a group; an unknown id is refused before it matters).
+/// The MLS group of the id bound as `:resolve_id`, as SQL: a public channel's
+/// owning group, otherwise the id itself (what [`resolve_conversation`] answers
+/// for a secret channel, a DM and a group; an unknown id is refused before it
+/// matters).
 pub(crate) const RESOLVED_GROUP_SQL: &str =
-    "COALESCE((SELECT group_id FROM channels WHERE id = :resolve_id), :resolve_id)";
+    "COALESCE((SELECT CASE WHEN visibility = 'secret' THEN id ELSE group_id END \
+               FROM channels WHERE id = :resolve_id), :resolve_id)";
 
 /// [`RESOLVE_COLUMNS`] at `offset` in `row`, in their one precedence: channel,
 /// then DM, then group.
@@ -466,6 +518,8 @@ struct CatchUpProbe {
     channel_ids: Vec<String>,
     /// [`membership_version`] of the resolved group.
     membership_version: i64,
+    /// The group owning the requested id when it is a channel (#2555).
+    owning_group: Option<String>,
 }
 
 /// One statement of scalar subqueries over the shared definitions: the
@@ -483,9 +537,12 @@ async fn catch_up_probe(
 ) -> anyhow::Result<CatchUpProbe> {
     let sql = format!(
         "SELECT {RESOLVE_COLUMNS}, {member}, \
-                (SELECT json_group_array(id) FROM channels WHERE group_id = {group}), \
+                (SELECT json_group_array(id) FROM channels \
+                  WHERE (group_id = {group} AND visibility = 'public') \
+                     OR (id = {group} AND visibility = 'secret')), \
                 COALESCE((SELECT version FROM conversation_membership_version \
-                          WHERE conversation_id = {group}), 0)",
+                          WHERE conversation_id = {group}), 0), \
+                (SELECT group_id FROM channels WHERE id = :resolve_id)",
         member = crate::writes::member_predicate(RESOLVED_GROUP_SQL, ":user_id"),
         group = RESOLVED_GROUP_SQL,
     );
@@ -508,6 +565,7 @@ async fn catch_up_probe(
         member: row.get::<i64>(3)? != 0,
         channel_ids: serde_json::from_str(&channels)?,
         membership_version: row.get(5)?,
+        owning_group: row.get::<Option<String>>(6)?,
     })
 }
 
@@ -794,7 +852,7 @@ pub async fn bootstrap(
     let conn = state.db.conn().await?;
     Ok(ok_response::<DirectoryBootstrapBody>(
         DirectoryBootstrapResponse {
-            groups: groups_with_channels(&conn, &who).await?,
+            groups: groups_with_channels(&conn, &who, parsed.secret_channels).await?,
             dms: dm_channels(&conn, &who, true).await?,
             dm_requests: dm_channels(&conn, &who, false).await?,
             pending_invites: pending_invites(&conn, &who).await?,
@@ -807,19 +865,27 @@ pub async fn bootstrap(
 /// Every group the caller belongs to, each carrying its channels (in display
 /// order, #2031), its categories and the caller's role. One `LEFT JOIN` so a
 /// group with no channels still appears.
+///
+/// `secret`: the caller's client knows secret channels (#2555). Then the
+/// secret channels it is in are listed among the others, and an admin's
+/// groups carry the ones it is not in, as policy allows. Without it, public
+/// channels only.
 pub async fn groups_with_channels(
     conn: &Connection,
     user_id: &str,
+    secret: bool,
 ) -> anyhow::Result<Vec<GroupWithChannelsWire>> {
     let sql = format!(
         "SELECT g.id, g.name, g.description, g.owner_id, g.created_at, \
-                c.id, c.group_id, c.name, c.description, c.channel_type, gm.role, cc.id, c.slug \
+                c.id, c.group_id, c.name, c.description, c.channel_type, gm.role, cc.id, c.slug, \
+                c.visibility \
          FROM groups g \
          JOIN group_member gm ON gm.group_id = g.id \
-         LEFT JOIN channels c ON c.group_id = g.id \
+         LEFT JOIN channels c ON c.group_id = g.id AND {visible} \
          LEFT JOIN channel_category cc ON {CATEGORY_JOIN} \
          WHERE gm.user_id = ?1 \
-         ORDER BY g.created_at, g.id, {CHANNEL_ORDER_SQL}"
+         ORDER BY g.created_at, g.id, {CHANNEL_ORDER_SQL}",
+        visible = crate::secret_channels::visible_channel_sql("c", "?1", secret),
     );
     let mut rows = conn.query(&sql, libsql::params![user_id.to_string()]).await?;
 
@@ -838,6 +904,9 @@ pub async fn groups_with_channels(
                     .unwrap_or_else(|| "text".to_string()),
                 slug: row.get(12)?,
                 category_id: row.get(11)?,
+                visibility: row
+                    .get::<Option<String>>(13)?
+                    .unwrap_or_else(pollis_api::directory::public_visibility),
             }),
             None => None,
         };
@@ -858,7 +927,15 @@ pub async fn groups_with_channels(
                 channels: channel.into_iter().collect(),
                 role: row.get(10)?,
                 categories: Vec::new(),
+                hidden_secret_channels: Vec::new(),
             }),
+        }
+    }
+    drop(rows);
+    if secret {
+        for g in out.iter_mut().filter(|g| g.role == "admin") {
+            g.hidden_secret_channels =
+                crate::secret_channels::hidden_from_admin(conn, &g.group.id, user_id).await?;
         }
     }
 
@@ -1099,6 +1176,25 @@ async fn preferences(conn: &Connection, user_id: &str) -> anyhow::Result<Option<
     }
 }
 
+/// A group answer with no section filled: not a group, not a member, or the role only.
+fn bare_group_response(group_id: String, exists: bool, role: Option<String>) -> DirectoryGroupResponse {
+    DirectoryGroupResponse {
+        group_id,
+        exists,
+        authorized: role.is_some(),
+        role,
+        group: None,
+        channels: Vec::new(),
+        categories: Vec::new(),
+        members: Vec::new(),
+        invite_links: Vec::new(),
+        join_requests: Vec::new(),
+        emoji: Vec::new(),
+        invites: Vec::new(),
+        hidden_secret_channels: Vec::new(),
+    }
+}
+
 /// POST `/v1/directory/group` — one group's detail, gated per section.
 ///
 /// Admin-only sections come back EMPTY for members rather than refusing the request.
@@ -1113,62 +1209,30 @@ pub async fn group(State(state): State<AppState>, req: RawRequest) -> Result<Res
     };
 
     let conn = state.db.conn().await?;
-    // The id may name a group or one of its channels (one id namespace).
+    // The id may name a group or one of its channels (one id namespace). A
+    // channel answers for its OWNING group: a secret channel resolves to its
+    // own MLS group (#2555), which is not the group this read describes.
     let group_id = match resolve_conversation(&conn, &parsed.group_id).await? {
-        Some((id, ConversationKind::Group)) | Some((id, ConversationKind::Channel)) => id,
+        Some((id, ConversationKind::Group)) => id,
+        Some((_, ConversationKind::Channel)) => {
+            crate::groups::channel_group_id(&conn, &parsed.group_id)
+                .await?
+                .unwrap_or_else(|| parsed.group_id.clone())
+        }
         // A DM, or nothing at all. Neither is a group, and `exists: false` is
         // the honest answer to "is this a group I could be in".
         _ => {
-            return Ok(ok_response::<DirectoryGroupBody>(DirectoryGroupResponse {
-                group_id: parsed.group_id.clone(),
-                exists: false,
-                authorized: false,
-                role: None,
-                group: None,
-                channels: Vec::new(),
-                categories: Vec::new(),
-                members: Vec::new(),
-                invite_links: Vec::new(),
-                join_requests: Vec::new(),
-                emoji: Vec::new(),
-                invites: Vec::new(),
-            }))
+            return Ok(ok_response::<DirectoryGroupBody>(bare_group_response(parsed.group_id.clone(), false, None)));
         }
     };
 
     let role = group_role(&conn, &group_id, &who).await?;
     let Some(role) = role else {
-        return Ok(ok_response::<DirectoryGroupBody>(DirectoryGroupResponse {
-            group_id,
-            exists: true,
-            authorized: false,
-            role: None,
-            group: None,
-            channels: Vec::new(),
-            categories: Vec::new(),
-            members: Vec::new(),
-            invite_links: Vec::new(),
-            join_requests: Vec::new(),
-            emoji: Vec::new(),
-            invites: Vec::new(),
-        }));
+        return Ok(ok_response::<DirectoryGroupBody>(bare_group_response(group_id, true, None)));
     };
     let admin = role == "admin";
     if parsed.role_only {
-        return Ok(ok_response::<DirectoryGroupBody>(DirectoryGroupResponse {
-            group_id,
-            exists: true,
-            authorized: true,
-            role: Some(role),
-            group: None,
-            channels: Vec::new(),
-            categories: Vec::new(),
-            members: Vec::new(),
-            invite_links: Vec::new(),
-            join_requests: Vec::new(),
-            emoji: Vec::new(),
-            invites: Vec::new(),
-        }));
+        return Ok(ok_response::<DirectoryGroupBody>(bare_group_response(group_id, true, Some(role))));
     }
 
     Ok(ok_response::<DirectoryGroupBody>(DirectoryGroupResponse {
@@ -1176,7 +1240,12 @@ pub async fn group(State(state): State<AppState>, req: RawRequest) -> Result<Res
         authorized: true,
         group: group_row(&conn, &group_id).await?,
         group_id: group_id.clone(),
-        channels: channels_of(&conn, &group_id).await?,
+        channels: channels_of(&conn, &group_id, &who, parsed.secret_channels).await?,
+        hidden_secret_channels: if admin && parsed.secret_channels {
+            crate::secret_channels::hidden_from_admin(&conn, &group_id, &who).await?
+        } else {
+            Vec::new()
+        },
         categories: categories_of(&conn, &group_id).await?,
         members: group_members(&conn, &group_id).await?,
         invite_links: if admin {
@@ -1235,16 +1304,26 @@ pub const CHANNEL_ORDER_SQL: &str =
 /// matches, so a channel naming one sorts (and reports) as uncategorised.
 pub const CATEGORY_JOIN: &str = "cc.id = c.category_id AND cc.group_id = c.group_id";
 
-/// One group's channels, in display order (#2031).
-async fn channels_of(conn: &Connection, group_id: &str) -> anyhow::Result<Vec<ChannelWire>> {
+/// One group's channels that `user_id` may see, in display order (#2031):
+/// the public ones, and with `secret` the secret ones it is in (#2555).
+async fn channels_of(
+    conn: &Connection,
+    group_id: &str,
+    user_id: &str,
+    secret: bool,
+) -> anyhow::Result<Vec<ChannelWire>> {
     let sql = format!(
-        "SELECT c.id, c.group_id, c.name, c.description, c.channel_type, cc.id, c.slug \
+        "SELECT c.id, c.group_id, c.name, c.description, c.channel_type, cc.id, c.slug, \
+                c.visibility \
          FROM channels c \
          LEFT JOIN channel_category cc ON {CATEGORY_JOIN} \
-         WHERE c.group_id = ?1 \
-         ORDER BY {CHANNEL_ORDER_SQL}"
+         WHERE c.group_id = ?1 AND {visible} \
+         ORDER BY {CHANNEL_ORDER_SQL}",
+        visible = crate::secret_channels::visible_channel_sql("c", "?2", secret),
     );
-    let mut rows = conn.query(&sql, libsql::params![group_id.to_string()]).await?;
+    let mut rows = conn
+        .query(&sql, libsql::params![group_id.to_string(), user_id.to_string()])
+        .await?;
     let mut out = Vec::new();
     while let Some(row) = rows.next().await? {
         out.push(ChannelWire {
@@ -1257,6 +1336,9 @@ async fn channels_of(conn: &Connection, group_id: &str) -> anyhow::Result<Vec<Ch
                 .unwrap_or_else(|| "text".to_string()),
             slug: row.get(6)?,
             category_id: row.get(5)?,
+            visibility: row
+                .get::<Option<String>>(7)?
+                .unwrap_or_else(pollis_api::directory::public_visibility),
         });
     }
     Ok(out)
@@ -1698,6 +1780,8 @@ pub async fn conversations(
                 Some(other) => one_to_one_dm(&conn, &who, other).await?,
                 None => None,
             },
+            secret_channel_ids: crate::secret_channels::secret_channels_of(&conn, &who, None)
+                .await?,
         },
     ))
 }

@@ -156,13 +156,16 @@ async fn create_ch(c: &Connection, actor: &str, group: &str, id: &str, category:
         channel_type: "text".into(),
         creator_id: None,
         category_id: category.map(str::to_string),
+        visibility: None,
+        member_ids: Vec::new(),
+        discord_move: false,
     };
     apply_create_channel(c, Some(actor), &body).await.unwrap()
 }
 
 /// The group as `user` reads it at launch.
 async fn group(c: &Connection, user: &str, group_id: &str) -> GroupWithChannelsWire {
-    groups_with_channels(c, user)
+    groups_with_channels(c, user, true)
         .await
         .unwrap()
         .into_iter()
@@ -297,7 +300,7 @@ async fn categories_are_read_by_members_only() {
     let c = conn().await;
     assert!(ok(create_cat(&c, "carol", "g2", "k9", "Secret plans").await));
     // alice is not in g2: the launch read carries no g2 and no g2 category.
-    let mine = groups_with_channels(&c, "alice").await.unwrap();
+    let mine = groups_with_channels(&c, "alice", true).await.unwrap();
     assert!(mine.iter().all(|g| g.group.id != "g2"));
     assert!(mine.iter().all(|g| g.categories.iter().all(|k| k.group_id != "g2")));
     // bob is, and sees it.

@@ -233,6 +233,8 @@ pub(crate) async fn bootstrap(
 ) -> Result<dir::DirectoryBootstrapResponse> {
     let body = dir::DirectoryBootstrapBody {
         user_id: Some(user_id.to_string()),
+        // This client knows secret channels (#2555).
+        secret_channels: true,
     };
     ds_post_json(state, &body).await
 }
@@ -251,6 +253,7 @@ pub(crate) async fn group(
         role_only: false,
         want_emoji,
         want_invites: false,
+        secret_channels: true,
     };
     ds_post_json(state, &body).await
 }
@@ -267,6 +270,7 @@ pub(crate) async fn group_with_invites(
         role_only: false,
         want_emoji: false,
         want_invites: true,
+        secret_channels: true,
     };
     ds_post_json(state, &body).await
 }
@@ -284,6 +288,7 @@ pub(crate) async fn group_role(
         role_only: true,
         want_emoji: false,
         want_invites: false,
+        secret_channels: true,
     };
     ds_post_json(state, &body).await
 }
@@ -320,6 +325,19 @@ pub(crate) async fn blocked_among(
         block_check: candidates.to_vec(),
     };
     Ok(ds_post_json(state, &body).await?.blocked)
+}
+
+/// A secret channel's members (#2555); `authorized: false` for a non-member.
+pub(crate) async fn secret_channel_members(
+    state: &Arc<AppState>,
+    channel_id: &str,
+    user_id: &str,
+) -> Result<dir::SecretChannelMembersResponse> {
+    let body = dir::SecretChannelMembersBody {
+        channel_id: channel_id.to_string(),
+        user_id: Some(user_id.to_string()),
+    };
+    ds_post_json(state, &body).await
 }
 
 pub(crate) async fn conversations(
@@ -432,6 +450,7 @@ pub(crate) async fn unclaimed_key_packages(
         count_for_ciphersuite: Some(ciphersuite),
         pairs_for_user_ids: Vec::new(),
         pairs_ciphersuite: None,
+        pairs_for_conversation: None,
     };
     let resp = ds_post_json(state, &body).await?;
     Ok((resp.unclaimed.unwrap_or(0), resp.has_last_resort))
@@ -445,6 +464,7 @@ pub(crate) async fn claimable_devices(
     state: &Arc<AppState>,
     user_ids: &[String],
     ciphersuite: Option<i64>,
+    conversation: Option<&str>,
 ) -> Result<Vec<(String, String)>> {
     if user_ids.is_empty() {
         return Ok(Vec::new());
@@ -453,6 +473,8 @@ pub(crate) async fn claimable_devices(
         count_for_ciphersuite: None,
         pairs_for_user_ids: user_ids.to_vec(),
         pairs_ciphersuite: ciphersuite,
+        // A secret channel's are only the devices that can show it (#2555).
+        pairs_for_conversation: conversation.map(str::to_string),
     };
     Ok(ds_post_json(state, &body)
         .await?
@@ -466,12 +488,14 @@ pub(crate) async fn claimable_devices(
 pub(crate) async fn registered_devices(
     state: &Arc<AppState>,
     user_ids: &[String],
+    conversation: Option<&str>,
 ) -> Result<std::collections::HashSet<(String, String)>> {
     if user_ids.is_empty() {
         return Ok(Default::default());
     }
     let body = ar::RegisteredDevicesBody {
         user_ids: user_ids.to_vec(),
+        conversation_id: conversation.map(str::to_string),
     };
     Ok(ds_post_json(state, &body)
         .await?

@@ -163,24 +163,23 @@ function GroupPanelImpl({
           <Text style={[ty.meta, { fontSize: typeSize.section }]}>{memberCountLabel ?? "\u00a0"}</Text>
         </PressInPressable>
         {isAdmin ? (
-          <>
-            <Button
-              testID={arranging ? "btn-edit-channels-done" : "btn-edit-channels"}
-              variant={arranging ? "primary" : "subtle"}
-              accessibilityLabel={arranging ? t("channels:categories.done") : t("channels:categories.editChannels")}
-              onPress={() => setEditing(!arranging)}
-            >
-              {arranging ? t("channels:categories.done") : t("channels:categories.edit")}
-            </Button>
-            <IconButton
-              testID="btn-create-channel"
-              filled
-              accessibilityLabel={t("channels:group.newChannel")}
-              icon={<Icon.plus size={20} color={semantic.text} />}
-              onPress={() => setCreateIn({ category: null })}
-            />
-          </>
+          <Button
+            testID={arranging ? "btn-edit-channels-done" : "btn-edit-channels"}
+            variant={arranging ? "primary" : "subtle"}
+            accessibilityLabel={arranging ? t("channels:categories.done") : t("channels:categories.editChannels")}
+            onPress={() => setEditing(!arranging)}
+          >
+            {arranging ? t("channels:categories.done") : t("channels:categories.edit")}
+          </Button>
         ) : null}
+        {/* Anyone in the group may make a secret channel (#2555); public ones stay an admin's. */}
+        <IconButton
+          testID="btn-create-channel"
+          filled
+          accessibilityLabel={t("channels:group.newChannel")}
+          icon={<Icon.plus size={20} color={semantic.text} />}
+          onPress={() => setCreateIn({ category: null })}
+        />
         <IconButton
           testID="row-group-invite"
           pressIn
@@ -315,6 +314,8 @@ function GroupPanelImpl({
       {createIn ? (
         <CreateChannelSheet
           groupId={groupId}
+          groupName={groupName}
+          isAdmin={isAdmin}
           category={createIn.category}
           onClose={() => setCreateIn(null)}
           onCreated={onOpenChannel}

@@ -346,6 +346,8 @@ pub(super) async fn replenish_key_packages(
         device_id: device_id.to_string(),
         packages: all_packages,
         user_id: Some(user_id.to_string()),
+        // This build shows secret channels (#2555): the DS may put this device in one.
+        caps: vec![pollis_api::devices::DEVICE_CAP_SECRET_CHANNELS.to_string()],
     };
     crate::commands::mls::ds_post_ok(state, &body).await?;
 

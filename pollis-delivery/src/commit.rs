@@ -269,6 +269,14 @@ pub async fn submit_commit_with(
             return Ok(SubmitVerdict::Forbidden);
         }
     }
+    // #2555: a secret channel's Welcome goes only to a device whose build can show it.
+    if !welcomes.is_empty() && crate::directory::is_secret_channel(main_conn, &body.conversation_id).await? {
+        for (w, _) in &welcomes {
+            if !crate::secret_channels::device_capable(main_conn, &w.recipient_id, &w.recipient_device_id).await? {
+                return Ok(SubmitVerdict::Forbidden);
+            }
+        }
+    }
 
     // Gate 4, before any write (#1851).
     if check == crate::leaf_cert::LeafCheck::Enforce {
@@ -578,7 +586,13 @@ pub(crate) async fn current_member_devices(
                  SELECT user_id FROM group_member WHERE group_id = ?1 \
                  UNION \
                  SELECT gm.user_id FROM channels c \
-                     JOIN group_member gm ON gm.group_id = c.group_id WHERE c.id = ?1 \
+                     JOIN group_member gm ON gm.group_id = c.group_id \
+                     WHERE c.id = ?1 AND c.visibility = 'public' \
+                 UNION \
+                 SELECT scm.user_id FROM secret_channel_member scm \
+                     JOIN channels c ON c.id = scm.channel_id AND c.visibility = 'secret' \
+                     JOIN group_member gm ON gm.group_id = c.group_id AND gm.user_id = scm.user_id \
+                     WHERE scm.channel_id = ?1 \
              )",
             libsql::params![conversation_id.to_string()],
         )

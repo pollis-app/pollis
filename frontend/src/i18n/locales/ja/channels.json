@@ -491,5 +491,68 @@
     "renameFailed": "カテゴリ名を変更できませんでした。",
     "deleteFailed": "カテゴリを削除できませんでした。",
     "moveFailed": "移動できませんでした。リストは元に戻りました。"
+  },
+  "secret": {
+    "lockLabel": "シークレットチャンネル",
+    "picker": {
+      "search": "メンバーを検索",
+      "noMatch": "該当する人がいません。",
+      "nameWithHandle": "{{name}}（@{{handle}}）"
+    },
+    "create": {
+      "visibilityLabel": "見られる人",
+      "public": "公開",
+      "publicDetail": "{{group}} の全員が見て読めます。",
+      "publicAdminsOnly": "グループ全員が見られるチャンネルを作れるのは管理者だけです。",
+      "secret": "シークレット",
+      "secretDetail": "追加した人だけが見て読めます。管理者を含め、グループのほかの人には見えません。",
+      "fixed": "あとから変更することはできません。",
+      "membersLabel": "追加する人",
+      "membersHint": "あなたは参加しています。あとから人を追加することもできます。",
+      "membersNone": "グループにはまだほかに誰もいません。あとから追加できます。"
+    },
+    "members": {
+      "trigger": "メンバー",
+      "pageTitle": "メンバー — {{channel}}",
+      "gone": "このチャンネルは利用できません。",
+      "heading": "参加している人",
+      "lead": "このチャンネルを見て読めるのはこの人たちだけです。",
+      "loadFailed": "参加している人を読み込めませんでした。",
+      "addPeople": "人を追加"
+    },
+    "leave": {
+      "heading": "退出",
+      "question": "{{channel}} から退出しますか？",
+      "consequence": "このチャンネルが見えなくなります。残っている人があなたを再び追加できます。",
+      "consequenceLast": "あなたが最後の一人なので、退出するとチャンネルと履歴が削除されます。",
+      "confirm": "チャンネルから退出",
+      "confirmLast": "退出して削除",
+      "leaving": "退出中…",
+      "failed": "チャンネルから退出できませんでした。"
+    },
+    "add": {
+      "pageTitle": "人を追加 — {{channel}}",
+      "lead": "誰を追加しますか？",
+      "leadDetail": "これから送られるメッセージは読めますが、それ以前のものは読めません。",
+      "nobody": "グループの全員がすでに参加しています。",
+      "failed": "追加できませんでした。",
+      "adding": "追加中…",
+      "submit": "追加"
+    },
+    "admin": {
+      "menuRow": "シークレットチャンネル",
+      "pageTitle": "シークレットチャンネル — {{group}}",
+      "count_other": "あなたが参加していないシークレットチャンネル {{count}} 件",
+      "lead": "名前、メンバー、メッセージは見えません。削除はできます。",
+      "none": "あなたが参加していないシークレットチャンネルはありません。",
+      "rowLabel": "シークレットチャンネル",
+      "deleteQuestion": "このシークレットチャンネルを削除しますか？",
+      "deleteQuestionNamed": "{{name}} を削除しますか？",
+      "deleteConsequence": "参加している全員から、すべてのメッセージとともに削除されます。元に戻せません。",
+      "delete": "削除",
+      "deleting": "削除中…",
+      "deleteFailed": "チャンネルを削除できませんでした。",
+      "memberCount_other": "メンバー {{count}} 人"
+    }
   }
 }

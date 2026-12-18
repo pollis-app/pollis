@@ -54,6 +54,9 @@ async fn create_channel(db: &common::TempDb, id: &str) {
             channel_type: "text".into(),
             creator_id: None,
             category_id: None,
+            visibility: None,
+            member_ids: Vec::new(),
+            discord_move: false,
         },
     )
     .await

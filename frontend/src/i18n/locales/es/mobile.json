@@ -878,5 +878,41 @@
     "notice": "Sin conexión. Se muestran los mensajes guardados en este dispositivo.",
     "retry": "Reintentar",
     "retrying": "Reconectando…"
+  },
+  "secretChannel": {
+    "a11y": "Canal secreto",
+    "picker": {
+      "search": "Buscar personas",
+      "noMatch": "Nadie coincide con tu búsqueda."
+    },
+    "members": {
+      "title": "Personas en este canal",
+      "menuSub": "Agregar personas o salir del canal",
+      "who": "Este es un canal secreto. Solo las personas que están en él pueden verlo o leerlo.",
+      "add": "Agregar personas"
+    },
+    "add": {
+      "lead": "Verán los mensajes desde el momento en que se les agregue.",
+      "everyoneIn": "Todos los del grupo ya están en este canal.",
+      "submit": "Agregar",
+      "adding": "Agregando…",
+      "failed": "No se pudo agregar a esas personas. Inténtalo de nuevo."
+    },
+    "leave": {
+      "action": "Salir del canal",
+      "confirm": "Toca de nuevo para salir",
+      "hint": "Dejarás de ver este canal. Alguien que esté en él puede volver a agregarte.",
+      "lastHint": "Eres la última persona aquí. Al salir se eliminan el canal y su historial.",
+      "leaving": "Saliendo…",
+      "failed": "No se pudo salir del canal. Inténtalo de nuevo."
+    },
+    "admin": {
+      "heading": "Canales secretos",
+      "count_one": "{{count}} canal secreto en el que no estás",
+      "count_other": "{{count}} canales secretos en los que no estás",
+      "unnamed": "Canal secreto",
+      "deleteHint": "Eliminar un canal secreto lo borra, con su historial, para todas las personas que están en él.",
+      "deleteFailed": "No se pudo eliminar el canal. Inténtalo de nuevo."
+    }
   }
 }

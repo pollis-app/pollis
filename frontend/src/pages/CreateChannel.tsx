@@ -14,6 +14,8 @@ import type { Channel } from "../types";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageColumn } from "../components/ui/PageColumn";
 import { FormActions } from "../components/ui/FormActions";
+import { RadioList } from "../components/ui/RadioList";
+import { SecretMemberPicker } from "../components/Channels/SecretMemberPicker";
 
 interface CreateChannelProps {
   /** `channelId` is empty when there was nothing to create (no group chosen). */
@@ -28,6 +30,10 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
   const [description, setDescription] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // #2555: public or secret, fixed at creation. Anyone may make a secret channel; a channel the
+  // whole group sees stays an admin's, as the group menu's "New channel" was.
+  const [pickedVisibility, setVisibility] = useState<"public" | "secret" | null>(null);
+  const [memberIds, setMemberIds] = useState<Set<string>>(() => new Set());
 
   const currentGroup = groups.find((g) => g.id === selectedGroupId);
   // Created from a category's "+" (#2031): it lands at the bottom of that category.
@@ -35,6 +41,10 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
   const category = newChannelCategoryId
     ? tree?.find((g) => g.id === selectedGroupId)?.categories.find((k) => k.id === newChannelCategoryId)
     : undefined;
+  const isAdmin = tree?.find((g) => g.id === selectedGroupId)?.current_user_role === "admin";
+  const visibility = pickedVisibility ?? (isAdmin ? "public" : "secret");
+  const secret = visibility === "secret";
+  const exclude = React.useMemo(() => new Set(currentUser ? [currentUser.id] : []), [currentUser]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,6 +78,8 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
           description: description.trim() || null,
           creatorId: currentUser.id,
           categoryId: category?.id ?? null,
+          visibility,
+          memberIds: secret ? [...memberIds] : [],
         },
       );
       const channelData: Channel = {
@@ -77,6 +89,7 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
         name: channel.name,
         description: channel.description || '',
         category_id: category?.id ?? null,
+        visibility,
         created_by: currentUser.id,
         created_at: Date.now(),
         updated_at: Date.now(),
@@ -165,6 +178,53 @@ export const CreateChannel: React.FC<CreateChannelProps> = observer(({ onSuccess
         id="create-channel-description"
       />
       <input data-testid="create-channel-description-input" type="hidden" value={description} readOnly />
+
+      <div className="flex flex-col gap-2">
+        <p id="create-channel-visibility-label" className="text-secondary font-sans font-medium text-fg">
+          {t("secret.create.visibilityLabel")}
+        </p>
+        <RadioList
+          aria-label={t("secret.create.visibilityLabel")}
+          data-testid="create-channel-visibility"
+          value={visibility}
+          onChange={(v) => setVisibility(v === "secret" ? "secret" : "public")}
+          options={[
+            {
+              value: "public",
+              label: t("secret.create.public"),
+              detail: isAdmin
+                ? t("secret.create.publicDetail", { group: currentGroup.name })
+                : t("secret.create.publicAdminsOnly"),
+              disabled: !isAdmin || isLoading,
+            },
+            {
+              value: "secret",
+              label: t("secret.create.secret"),
+              detail: t("secret.create.secretDetail"),
+              disabled: isLoading,
+            },
+          ]}
+        />
+        <p data-testid="create-channel-visibility-fixed" className="text-secondary text-muted">
+          {t("secret.create.fixed")}
+        </p>
+      </div>
+
+      {secret && (
+        <div className="flex flex-col gap-2" data-testid="create-channel-members">
+          <p className="text-secondary font-sans font-medium text-fg">{t("secret.create.membersLabel")}</p>
+          <p className="text-secondary text-dim">{t("secret.create.membersHint")}</p>
+          <SecretMemberPicker
+            groupId={currentGroup.id}
+            exclude={exclude}
+            selected={memberIds}
+            onChange={setMemberIds}
+            disabled={isLoading}
+            emptyLabel={t("secret.create.membersNone")}
+            testId="create-channel-member-picker"
+          />
+        </div>
+      )}
 
       {error && (
         <p data-testid="create-channel-error" className="text-secondary font-mono text-danger">

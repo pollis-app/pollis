@@ -27,6 +27,7 @@ import { ComposerLinkPreview } from "../ui/ComposerLinkPreview";
 import type { LinkPreviewDraft } from "../../utils/linkPreview";
 import { useRightPanel } from "./RightPanel/useRightPanel";
 import { useGroupMembers, useDeleteChannel } from "../../hooks/queries/useGroups";
+import { channelRoomId } from "../../utils/secretChannels";
 import type { Message, MessageAttachment } from "../../types";
 import { outgoingAttachments, releaseStaged, type OutgoingAttachment } from "../../utils/attachmentEnvelope";
 import { useTypingPublisher } from "../../hooks/useTypingPublisher";
@@ -142,9 +143,13 @@ export const MainContent: React.FC<MainContentProps> = observer(({ pendingDmRequ
 
   const chatInputRef = useRef<ChatInputHandle>(null);
 
-  // LiveKit room: the group's MLS id for channels, the conversation id for DMs.
+  // LiveKit room: the group's for a public channel, a secret channel's own (#2555), the
+  // conversation's for a DM.
+  const selectedChannel = chatGroupId && selectedChannelId
+    ? appStore.channels[chatGroupId]?.find((c) => c.id === selectedChannelId)
+    : undefined;
   const typingRoomId = selectedChannelId
-    ? chatGroupId ?? null
+    ? (chatGroupId ? channelRoomId(chatGroupId, selectedChannel) : null)
     : selectedConversationId ?? null;
   const typing = useTypingPublisher({
     roomId: typingRoomId,

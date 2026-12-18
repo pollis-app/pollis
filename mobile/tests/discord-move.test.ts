@@ -30,6 +30,12 @@ import {
   type MoveStatus,
 } from "../lib/discordMove.ts";
 import { finishOnce, finishStarted } from "../lib/finishOnce.ts";
+import { allowedChoice } from "../lib/discordMove.ts";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const preview: MovePreview = {
   server: { id: "g1", name: "Acme" },
@@ -71,13 +77,27 @@ function author(id: string, over: Partial<ImportedAuthor> = {}): ImportedAuthor 
   };
 }
 
-test("the review starts from the relay's proposals, private channels off", () => {
+test("the review starts from the core's proposals; a private channel is never merged", () => {
   const c = initialChoices(preview);
   assert.deepEqual(c.c1, { action: "merge", pollis_channel_id: "p1" });
   assert.deepEqual(c.c2, { action: "create" });
   assert.deepEqual(c.c3, { action: "skip" });
-  assert.deepEqual(c.c4, { action: "skip" });
-  assert.equal(includedCount(c), 2);
+  // #2555: a private channel comes across as a new secret channel, even if a merge was proposed.
+  assert.deepEqual(c.c4, { action: "create" });
+  assert.equal(includedCount(c), 3);
+});
+
+test("a channel private on Discord takes only create or skip (#2555)", () => {
+  const priv = { private: true };
+  assert.deepEqual(allowedChoice(priv, { action: "merge", pollis_channel_id: "p1" }), { action: "create" });
+  assert.deepEqual(allowedChoice(priv, { action: "skip" }), { action: "skip" });
+  assert.deepEqual(allowedChoice(priv, { action: "create" }), { action: "create" });
+  assert.deepEqual(allowedChoice({ private: false }, { action: "merge", pollis_channel_id: "p1" }), {
+    action: "merge",
+    pollis_channel_id: "p1",
+  });
+  const form = readFileSync(join(root, "components/move/ChannelTargetSheet.tsx"), "utf8");
+  assert.match(form, /pollisChannels\.length > 0 && !channel\.private/);
 });
 
 test("the mapping keeps the preview's order and only names a channel for a merge", () => {
@@ -86,7 +106,7 @@ test("the mapping keeps the preview's order and only names a channel for a merge
     { discord_id: "c1", action: "merge", pollis_channel_id: "p1" },
     { discord_id: "c2", action: "create" },
     { discord_id: "c3", action: "create" },
-    { discord_id: "c4", action: "skip" },
+    { discord_id: "c4", action: "create" },
   ]);
   // A channel with no choice at all is skipped, never dropped.
   assert.equal(mappingFromChoices(preview, {}).every((m) => m.action === "skip"), true);

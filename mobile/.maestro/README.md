@@ -178,6 +178,7 @@ A flow file still runs alone with a bare `maestro test`: `home.yaml` signs
 | `groups` | create group, open, channel visible | no |
 | `channel-categories` | #2031 an admin's Edit mode on the group panel: create a category, a channel from its "+" (the sheet names the category), drag General into it by its ≡ handle, collapse it (both channels hidden, label kept), rename it, delete it through the confirmation sheet (every channel stays). Shots: Edit mode, the normal view, a collapsed category, the delete confirmation | no |
 | `duplicate-channel-name` | #2525 a new channel called "GENERAL!" in a group that has General is refused by pollis-core: the sheet shows "There's already a channel called General." inline under the field (`text-create-channel-error`), changing the name clears it, and a free name is created. Shots: the refusal, the new channel | no |
+| `secret-channels` | #2555 the New channel sheet's Public/Secret radio list (Public first, naming the group; "You can't change this later."), Secret's member picker (no one else in a group of one), the channel opening with the lock in the chat header and on its panel row (`row-channel-<id>-secret`); its member page (only its members, "This is a secret channel…"), Add people with no one to offer, and Leave asking twice with "Leaving deletes the channel and its history" (`text-leave-deletes`), then back on the group with the channel gone. Needs a DS with the #2555 endpoints. Adding someone, leaving with someone still in (`text-leave-hint`), a non-member not seeing it and an admin's "1 secret channel you're not in" + Delete run under `scripts/maestro-secret-channels.sh` (Two-client flows) | no |
 | `group-header-pinned` | #2132 a group with 28 channels, more than fit: scrolled to the end of its list, the panel header (name, member count, "+", invite) is still on screen and its menu opens. Phones and iPad (the persistent left column). Shots: top, scrolled, menu | no |
 | `group-aliases` | #2003 Account → Group aliases: two groups start on the main profile; a name and photo set in one group (photo picked through `subflows/pick-square-photo.yaml`, shared with `profile-photo`); "Apply to all my groups" writes the name to both, not the photo; own messages there carry the alias and its photo; "Use my main profile" in one group resets only that one | no |
 | `bots` | #1182 Group settings → Bots: empty list and the "runs on a machine you control, reads what it receives" copy; a wrong pairing code is refused; the typed code (never pre-filled) creates and pairs the bot. Run by `scripts/maestro-bots.sh`, which starts `pollis-bot` and continues in `two-client/bots/` | yes (`pollis-bot` hosts) |
@@ -416,6 +417,18 @@ then with peer B (`two-client/dm-order/1-open-dms.yaml`); on the Direct list B,
 the newest, is above A; A replies and its row moves above B while the list is on
 screen (received); the device sends into B and, back on the list, B is on top
 again (sent) — `2-order.yaml`, a screenshot at each step.
+
+**Secret channels (automated, #2555):** `mobile/scripts/maestro-secret-channels.sh <device>`
+— one device plus `pollis-tui`'s `membership_peer` in `admin` mode, which creates a group,
+invites the device's fresh account and, moments after it accepts, makes it an admin.
+`two-client/secret-channels/1-create-add-leave.yaml`: the device makes a secret channel (a
+plain member's sheet has Public disabled, "Only an admin can make a channel everyone in the group
+sees.", with Secret picked; if the promotion already landed, it picks Secret), adds the peer from the member page's Add people,
+sees both listed, and leaves: the confirmation is `text-leave-hint` (the peer is still in, so
+nothing is deleted) and the channel is then gone from its list. `2-admin-count-delete.yaml`: as
+an admin it still does not list the channel, Group settings shows "1 secret channel you're not
+in" with one row named "Secret channel", and Delete (two taps) removes the section. Needs a DS
+with the #2555 endpoints for both the build and the peer (`POLLIS_DELIVERY_URL`).
 
 **Device outside the tree (automated, #1571):** `mobile/scripts/maestro-device-outside-tree.sh <device>`
 — one device plus two dev-DS peers (`pollis-tui`'s `outside_tree_peer`, roles

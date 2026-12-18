@@ -331,6 +331,7 @@ export default function RootLayout() {
               <Stack.Screen name="dm/requests" />
               <Stack.Screen name="conversation/info" />
               <Stack.Screen name="conversation/pins" />
+              <Stack.Screen name="conversation/add-members" />
               <Stack.Screen name="chat/[id]" />
               <Stack.Screen name="chat/thread" />
               <Stack.Screen name="media" />

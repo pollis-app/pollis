@@ -493,8 +493,9 @@ async fn finish(state: &Arc<AppState>, nonce: Option<&str>, token: &str) -> Resu
         }
         joined = true;
         admin = made_admin;
-    } else if att.guild.as_ref().is_some_and(|g| g.manage) {
-        // A member who manages the moving server becomes an admin.
+    } else if att.guild.as_ref().is_some_and(|g| g.manage || !g.channels.is_empty()) {
+        // A member who manages the moving server becomes an admin, and (#2555) one who could
+        // view a private channel on Discord joins its secret channel here.
         let body = pollis_api::ingest::DiscordClaimRoleBody {
             group_id: entry.group_id.clone(),
             proof: proof.clone(),
@@ -505,10 +506,11 @@ async fn finish(state: &Arc<AppState>, nonce: Option<&str>, token: &str) -> Resu
             Err(e) => crate::diag!("[discord_claim] admin role for {}: {e}", entry.group_id),
         }
     }
-    let conversation_id = match entry.conversation_id.clone() {
-        Some(c) => c,
-        None => first_channel(state, &entry.group_id, &entry.user_id).await?,
-    };
+    // The secret channels the DS just admitted them to (#2555): join each MLS group now.
+    if let Some(g) = att.guild.as_ref().filter(|g| !g.channels.is_empty()) {
+        join_secret_channels(state, &entry.group_id, &entry.user_id, &g.channels).await;
+    }
+    let conversation_id = claim_channel(state, &entry.group_id, &entry.user_id, entry.conversation_id.as_deref()).await?;
     let (_, claims) = standing(state, &entry.group_id, &entry.user_id).await?;
     let found = |c: &DiscordClaim| DiscordClaim { group_id: entry.group_id.clone(), joined, admin, ..c.clone() };
     if let Some(current) = claims.iter().find(|c| c.discord_user_id == att.discord_user_id && c.accepted) {
@@ -527,15 +529,70 @@ async fn finish(state: &Arc<AppState>, nonce: Option<&str>, token: &str) -> Resu
         .ok_or(Error::User(UserError::DiscordClaimFailed))
 }
 
-/// The group's first channel, where a claim record goes when none was named.
-/// Every channel holds text (#2557), a former voice channel included.
+/// Join the MLS group of each secret channel in `channels` the DS lists this account in (#2555),
+/// by external commit (membership admits it), then read the group's imported history again
+/// from the start: the records of a secret channel are served to its members only, so the ones
+/// this device passed over before are owed to it now. Best effort; the sweep retries a join.
+async fn join_secret_channels(state: &Arc<AppState>, group_id: &str, user_id: &str, channels: &[String]) {
+    let mine = match crate::commands::ds_reads::conversations(state, user_id).await {
+        Ok(c) => c.secret_channel_ids,
+        Err(e) => {
+            crate::diag!("[discord_claim] secret channels: listing failed: {e}");
+            return;
+        }
+    };
+    let mut joined = false;
+    for channel in channels.iter().filter(|c| mine.contains(c)) {
+        joined = true;
+        if let Err(e) =
+            Box::pin(crate::commands::messages::catch_up_mls_group_interleaved(state, channel, user_id)).await
+        {
+            crate::diag!("[discord_claim] join secret channel: {e}");
+        }
+    }
+    if !joined {
+        return;
+    }
+    if let Err(e) = crate::commands::discord_move::ingest::reread_from_start(state, group_id).await {
+        crate::diag!("[discord_claim] imported history re-read: {e}");
+    }
+    if let Err(e) = crate::commands::discord_move::ingest::pull(state, group_id, user_id).await {
+        crate::diag!("[discord_claim] imported history pull: {e}");
+    }
+    if let Err(e) = crate::commands::livekit::publish_membership_changed_to_room(state, group_id).await {
+        crate::diag!("[discord_claim] wake {group_id}: {e}");
+    }
+}
+
+/// The group's first public text channel, where a claim record goes when none was named. Never
+/// a secret one (#2555): a claim is for the whole group, through the group's own MLS group.
 pub(crate) async fn first_channel(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<String> {
-    crate::commands::groups::list_user_groups_with_channels(user_id.to_string(), state)
-        .await?
-        .into_iter()
-        .find(|g| g.id == group_id)
-        .and_then(|g| g.channels.into_iter().next().map(|c| c.id))
-        .ok_or(Error::User(UserError::ChannelGone))
+    claim_channel(state, group_id, user_id, None).await
+}
+
+/// Where a claim record goes: `preferred` when it is a public text channel of the group (the
+/// one the claim was started from), else the group's first public text channel. A secret
+/// channel is never used (#2555): the record must reach the whole group.
+async fn claim_channel(
+    state: &Arc<AppState>,
+    group_id: &str,
+    user_id: &str,
+    preferred: Option<&str>,
+) -> Result<String> {
+    let channels: Vec<crate::commands::groups::Channel> =
+        crate::commands::groups::list_user_groups_with_channels(user_id.to_string(), state)
+            .await?
+            .into_iter()
+            .find(|g| g.id == group_id)
+            .map(|g| g.channels)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|c| c.visibility == pollis_api::directory::CHANNEL_PUBLIC)
+            .collect();
+    if let Some(p) = preferred.filter(|p| channels.iter().any(|c| c.id == *p)) {
+        return Ok(p.to_string());
+    }
+    channels.into_iter().next().map(|c| c.id).ok_or(Error::User(UserError::ChannelGone))
 }
 
 /// Post `record` to the group through `conversation_id`, keep it locally (this device's own
@@ -600,6 +657,8 @@ pub async fn discord_claim_withdraw(
             "only group admins can revoke someone else's Discord claim".into(),
         ));
     };
+    // Through a public channel of the group, whichever one the page was opened from (#2555).
+    let conversation_id = claim_channel(state, &group_id, &user_id, Some(&conversation_id)).await?;
     post(state, &group_id, &conversation_id, &user_id, &record).await?;
     Ok(())
 }

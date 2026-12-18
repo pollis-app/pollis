@@ -612,20 +612,23 @@ pub async fn apply_set_channel_mute(
     Ok(WriteOutcome::Ok)
 }
 
-/// True when `channel_id` names a group CHANNEL (not a DM, not a group) whose
-/// group `user_id` belongs to.
+/// True when `channel_id` names a group CHANNEL (not a DM, not a group) that
+/// `user_id` may read: a public one of a group it belongs to, or a secret one
+/// it is in (#2555).
 pub(crate) async fn is_channel_member(
     conn: &Connection,
     channel_id: &str,
     user_id: &str,
 ) -> anyhow::Result<bool> {
+    let sql = format!(
+        "SELECT 1 FROM channels c \
+         JOIN group_member gm ON gm.group_id = c.group_id \
+         WHERE c.id = ?1 AND gm.user_id = ?2 \
+           AND (c.visibility = 'public' OR {}) LIMIT 1",
+        crate::writes::secret_member_predicate("?1", "?2"),
+    );
     let mut rows = conn
-        .query(
-            "SELECT 1 FROM channels c \
-             JOIN group_member gm ON gm.group_id = c.group_id \
-             WHERE c.id = ?1 AND gm.user_id = ?2 LIMIT 1",
-            libsql::params![channel_id.to_string(), user_id.to_string()],
-        )
+        .query(&sql, libsql::params![channel_id.to_string(), user_id.to_string()])
         .await?;
     Ok(rows.next().await?.is_some())
 }

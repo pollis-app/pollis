@@ -243,7 +243,10 @@ pub async fn seed_conversation_watermarks(
                 datetime('now') \
          FROM channels c \
          JOIN group_member gm ON gm.group_id = c.group_id AND gm.user_id = ?1 \
-         WHERE EXISTS (SELECT 1 FROM user_device ud \
+         WHERE (c.visibility = 'public' \
+                OR EXISTS (SELECT 1 FROM secret_channel_member scm \
+                           WHERE scm.channel_id = c.id AND scm.user_id = ?1)) \
+           AND EXISTS (SELECT 1 FROM user_device ud \
                         WHERE ud.device_id = ?2 AND ud.user_id = ?1 \
                           AND ud.mls_signature_pub IS NULL)",
         libsql::params![user_id.to_string(), device_id.to_string(), cursor.clone()],
@@ -347,6 +350,16 @@ pub async fn publish_device_cert(
     .await
     {
         Ok(PublishCertOutcome::Applied) => {
+            // #2555: what this build can do, from the moment the device is real.
+            if let Err(e) = conn
+                .execute(
+                    "UPDATE user_device SET caps = ?3 WHERE user_id = ?1 AND device_id = ?2",
+                    libsql::params![user_id.clone(), device_id.clone(), crate::secret_channels::caps_bits(&parsed.caps)],
+                )
+                .await
+            {
+                return internal(e.into());
+            }
             // Single-use through the pivot (gate a).
             if let Some(token) = invalidate_token {
                 state.sessions.invalidate(&token);

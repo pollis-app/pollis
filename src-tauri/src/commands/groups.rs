@@ -60,8 +60,23 @@ pub async fn create_group(name: String, description: Option<String>, owner_id: S
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn create_channel(group_id: String, name: String, description: Option<String>, _creator_id: String, category_id: Option<String>, state: State<'_, Arc<AppState>>) -> Result<Channel> {
-    pollis_core::commands::groups::create_channel(group_id, name, description, _creator_id, category_id, &state).await
+pub async fn create_channel(group_id: String, name: String, description: Option<String>, _creator_id: String, category_id: Option<String>, visibility: Option<String>, member_ids: Option<Vec<String>>, state: State<'_, Arc<AppState>>) -> Result<Channel> {
+    pollis_core::commands::groups::create_channel(group_id, name, description, _creator_id, category_id, visibility, member_ids, &state).await
+}
+
+#[tauri::command]
+pub async fn add_secret_channel_members(channel_id: String, user_ids: Vec<String>, requester_id: String, state: State<'_, Arc<AppState>>) -> Result<()> {
+    pollis_core::commands::groups::add_secret_channel_members(channel_id, user_ids, requester_id, &state).await
+}
+
+#[tauri::command]
+pub async fn leave_secret_channel(channel_id: String, user_id: String, state: State<'_, Arc<AppState>>) -> Result<()> {
+    pollis_core::commands::groups::leave_secret_channel(channel_id, user_id, &state).await
+}
+
+#[tauri::command]
+pub async fn list_secret_channel_members(channel_id: String, requester_id: String, state: State<'_, Arc<AppState>>) -> Result<Vec<SecretChannelMember>> {
+    pollis_core::commands::groups::list_secret_channel_members(channel_id, requester_id, &state).await
 }
 
 #[tauri::command]

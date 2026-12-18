@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import { useObserver } from "mobx-react-lite";
 import { appStore } from "../stores/appStore";
-import { useGroupMembers, useDMChannels } from "./queries";
+import { useGroupMembers, useDMChannels, useSecretChannelMembers, useUserGroupsWithChannels } from "./queries";
+import { isSecretChannel } from "../lib/secretChannels";
 import type { ConversationKind } from "./queries";
 import type { MentionCandidate } from "../lib/mentions";
 import { useGroupAliases } from "./queries/useGroupAliases";
@@ -22,11 +23,19 @@ export function useMentionCandidates(
   const { data: dms = [] } = useDMChannels();
   // The picker shows each member as this group does (#2003); it still inserts `@handle`.
   const aliases = useGroupAliases(kind === "channel" ? groupId : null);
+  // A secret channel (#2555) offers only its own members: the group's others cannot read it.
+  const { data: groups } = useUserGroupsWithChannels();
+  const secret =
+    kind === "channel" &&
+    isSecretChannel(groups?.find((g) => g.id === groupId)?.channels.find((c) => c.id === conversationId));
+  const { data: secretMembers } = useSecretChannelMembers(secret ? conversationId : null);
 
   return useMemo(() => {
     if (kind === "channel") {
+      const inChannel = secret ? new Set((secretMembers ?? []).map((m) => m.user_id)) : null;
       return members
         .filter((m) => m.user_id !== currentUser?.id && !!m.username)
+        .filter((m) => !inChannel || inChannel.has(m.user_id))
         .map((m) => ({
           userId: m.user_id,
           username: m.username!,
@@ -49,5 +58,5 @@ export function useMentionCandidates(
       }
     }
     return [];
-  }, [kind, conversationId, members, dms, currentUser?.id, aliases]);
+  }, [kind, conversationId, members, dms, currentUser?.id, aliases, secret, secretMembers]);
 }

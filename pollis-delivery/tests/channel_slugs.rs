@@ -41,6 +41,9 @@ async fn create(c: &Connection, group: &str, id: &str, name: &str) {
         channel_type: "text".into(),
         creator_id: None,
         category_id: None,
+        visibility: None,
+        member_ids: Vec::new(),
+        discord_move: false,
     };
     let out = apply_create_channel(c, Some("alice"), &body).await.unwrap();
     assert!(matches!(out, WriteOutcome::Ok), "{out:?}");
@@ -199,7 +202,7 @@ async fn reads_carry_the_slug() {
     let c = conn().await;
     create(&c, "g1", "a", "Hello World").await;
     legacy(&c, "g1", "b", "legacy", "2026-01-01 00:00:00").await;
-    let groups = groups_with_channels(&c, "alice").await.unwrap();
+    let groups = groups_with_channels(&c, "alice", true).await.unwrap();
     let g1 = groups.iter().find(|g| g.group.id == "g1").unwrap();
     let by_id = |id: &str| g1.channels.iter().find(|ch| ch.id == id).unwrap().slug.clone();
     assert_eq!(by_id("a").as_deref(), Some("hello-world"));

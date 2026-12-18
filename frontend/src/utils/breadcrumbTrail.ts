@@ -71,6 +71,13 @@ export function breadcrumbTrail(pathname: string, ctx: TrailContext, t: T): Segm
           }
           if (pathname.endsWith("/rename")) {
             out.push({ label: t("channels:renameChannel.pageTitle"), to: pathname });
+          } else if (/\/members(\/add)?$/.test(pathname)) {
+            // A secret channel's people (#2555), then Add people.
+            const membersPath = `/groups/${groupId}/channels/${channelId}/members`;
+            out.push({ label: t("channels:secret.members.trigger"), to: membersPath });
+            if (pathname.endsWith("/add")) {
+              out.push({ label: t("channels:secret.members.addPeople"), to: pathname });
+            }
           }
         }
       } else if (pathname.includes("/voice/")) {
@@ -95,6 +102,8 @@ export function breadcrumbTrail(pathname: string, ctx: TrailContext, t: T): Segm
             out.push({ label: t("nav:breadcrumb.deleteBot"), to: pathname });
           }
         }
+      } else if (pathname.endsWith("/secret-channels")) {
+        out.push({ label: t("channels:secret.admin.menuRow"), to: pathname });
       } else if (pathname.endsWith("/history")) {
         // Bring in history (#1180): a group settings page.
         out.push({ label: t("import:move.menuRow"), to: pathname });

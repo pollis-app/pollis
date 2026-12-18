@@ -50,6 +50,64 @@ export function canManageGuild(
   return (perms & ADMINISTRATOR) !== 0n || (perms & MANAGE_GUILD) !== 0n;
 }
 
+function overwriteBits(v: unknown): bigint {
+  return typeof v === "string" && /^[0-9]+$/.test(v) ? BigInt(v) : 0n;
+}
+
+/**
+ * May `userId`, holding `member.roles`, view `channel`? Discord's own computation (#2555): the
+ * owner and Administrator see everything; otherwise the union of `@everyone` and the member's
+ * roles, then the channel's `@everyone` overwrite, then its role overwrites together, then its
+ * member overwrite. A channel synced with its category holds a copy of the category's
+ * overwrites, so its own are the ones that count.
+ */
+export function canViewChannel(
+  guild: { id: string; owner_id?: string; roles?: RoleLike[] },
+  member: { roles?: string[] } | null,
+  userId: string,
+  channel: { permission_overwrites?: unknown },
+): boolean {
+  if (guild.owner_id !== undefined && guild.owner_id === userId) {
+    return true;
+  }
+  if (!member) {
+    return false;
+  }
+  const held = new Set(member.roles ?? []);
+  let perms = 0n;
+  for (const role of guild.roles ?? []) {
+    if ((role.id === guild.id || held.has(role.id)) && typeof role.permissions === "string" && /^[0-9]+$/.test(role.permissions)) {
+      perms |= BigInt(role.permissions);
+    }
+  }
+  if ((perms & ADMINISTRATOR) !== 0n) {
+    return true;
+  }
+  const overwrites = Array.isArray(channel.permission_overwrites)
+    ? (channel.permission_overwrites as Record<string, unknown>[]).filter((o) => typeof o === "object" && o !== null)
+    : [];
+  const everyone = overwrites.find((o) => o.id === guild.id);
+  if (everyone) {
+    perms = (perms & ~overwriteBits(everyone.deny)) | overwriteBits(everyone.allow);
+  }
+  let allow = 0n;
+  let deny = 0n;
+  for (const o of overwrites) {
+    // Type 0 is a role (also sent as the string "role" by older API versions), 1 a member.
+    const isRole = o.type === 0 || o.type === "0" || o.type === "role";
+    if (isRole && o.id !== guild.id && typeof o.id === "string" && held.has(o.id)) {
+      allow |= overwriteBits(o.allow);
+      deny |= overwriteBits(o.deny);
+    }
+  }
+  perms = (perms & ~deny) | allow;
+  const mine = overwrites.find((o) => o.id === userId && (o.type === 1 || o.type === "1" || o.type === "member"));
+  if (mine) {
+    perms = (perms & ~overwriteBits(mine.deny)) | overwriteBits(mine.allow);
+  }
+  return (perms & VIEW_CHANNEL) !== 0n;
+}
+
 function pick(obj: Record<string, unknown>, fields: readonly string[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const f of fields) {

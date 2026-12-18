@@ -122,16 +122,19 @@ async fn sweep(state: &Arc<AppState>, user_id: &str, pass: Pass) -> Result<Backs
 
     let dirs = crate::commands::ds_reads::conversations(state, user_id).await?;
     crate::diag!(
-        "{tag} {user_id}: {} group(s), {} dm(s)",
+        "{tag} {user_id}: {} group(s), {} dm(s), {} secret channel(s)",
         dirs.group_ids.len(),
-        dirs.dm_ids.len()
+        dirs.dm_ids.len(),
+        dirs.secret_channel_ids.len()
     );
     // Regular groups: mls_group_id IS the group id. DMs: it IS the dm_channel_id.
+    // Secret channels (#2555): it IS the channel id.
     let conversations: Vec<(&str, &str)> = dirs
         .group_ids
         .iter()
         .map(|id| (id.as_str(), "group"))
         .chain(dirs.dm_ids.iter().map(|id| (id.as_str(), "dm")))
+        .chain(dirs.secret_channel_ids.iter().map(|id| (id.as_str(), "secret channel")))
         .collect();
 
     let reconciled = std::sync::atomic::AtomicUsize::new(0);
@@ -562,7 +565,7 @@ async fn local_tree_drift(
 
     // 3. Registered devices for the roster, as reconcile uses.
     let roster_ids: Vec<String> = roster.iter().cloned().collect();
-    let valid_devices = crate::commands::ds_reads::registered_devices(state, &roster_ids).await?;
+    let valid_devices = crate::commands::ds_reads::registered_devices(state, &roster_ids, Some(conversation_id)).await?;
 
     // 4. A leaf is stale iff reconcile would remove it — see [`has_stale_leaf`].
     if has_stale_leaf(&tree_members, &roster, &valid_devices) {
@@ -577,6 +580,7 @@ async fn local_tree_drift(
         state,
         &roster_ids,
         Some(i64::from(u16::from(suite))),
+        Some(conversation_id),
     )
     .await?;
     if has_addable_device(&tree_members, &roster, &valid_devices, &claimable) {

@@ -1,7 +1,7 @@
 // Conversation info (#826): member roster + shared media for a channel or DM.
 
 import { joinList } from "../../i18n/list";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { View, Pressable, useWindowDimensions } from "react-native";
 import { Text } from "../../components/Text";
 import { useNav, useRouteParams } from "../../components/pane/paneContext";
@@ -26,6 +26,9 @@ import {
   flattenPages,
   sortMembersByRole,
   usePeerVerificationMap,
+  useUserGroupsWithChannels,
+  useSecretChannelMembers,
+  useLeaveSecretChannel,
   type ConversationKind,
 } from "../../hooks/queries";
 import { PeerShield, peerShieldLabel } from "../../components/PeerShield";
@@ -34,6 +37,10 @@ import { useOpenMediaViewer } from "../../hooks/useOpenMediaViewer";
 import { appStore } from "../../stores/appStore";
 import { observer } from "mobx-react-lite";
 import { useThemeRerender } from "../../components/theme";
+import { Icon } from "../../components/icons";
+import { Hint, ErrorText } from "../../components/groups/FormBits";
+import { haptic } from "../../lib/haptics";
+import { isSecretChannel, leavingDeletes } from "../../lib/secretChannels";
 
 // Each tile decrypts its own bytes, so the grid is capped.
 const MEDIA_LIMIT = 30;
@@ -60,12 +67,47 @@ function ConversationInfo() {
   const { width } = useWindowDimensions();
   const openMedia = useOpenMediaViewer(conversationId, kind);
 
-  const { data: groupMembers = [] } = useGroupMembers(groupId);
+  const { data: groups = [] } = useUserGroupsWithChannels();
+  const channel =
+    kind === "channel"
+      ? groups.find((g) => g.id === groupId)?.channels.find((c) => c.id === conversationId) ?? null
+      : null;
+  // A secret channel (#2555): only its own members, never the group's roster.
+  const secret = isSecretChannel(channel);
+  const secretMembers = useSecretChannelMembers(secret ? conversationId : null);
+  const { data: groupMembers = [] } = useGroupMembers(secret ? null : groupId);
   const dmChannel = useDMChannel(kind === "dm" ? conversationId : null);
   const verificationByPeer = usePeerVerificationMap();
+  const leave = useLeaveSecretChannel(secret ? conversationId : null, groupId ?? null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const lastOne = leavingDeletes(secretMembers.data ?? [], currentUser?.id);
+
+  const onLeave = () => {
+    if (!confirmLeave) {
+      haptic("confirmArm");
+      setConfirmLeave(true);
+      return;
+    }
+    leave.mutate(undefined, {
+      // Gone from the list: back to the group, never to a channel this account cannot read.
+      onSuccess: () => router.exitConversation(),
+    });
+  };
 
   // Role then alphabetical (no presence source on mobile).
   const roster = useMemo(() => {
+    if (secret) {
+      return [...(secretMembers.data ?? [])]
+        .sort((a, b) =>
+          (a.display_name || a.username || a.user_id).localeCompare(b.display_name || b.username || b.user_id),
+        )
+        .map((m) => ({
+          userId: m.user_id,
+          handle: m.username ?? m.user_id.slice(0, 8),
+          avatarKey: m.avatar_url ?? null,
+          role: null as string | null,
+        }));
+    }
     if (kind === "channel") {
       return sortMembersByRole(groupMembers).map((m) => ({
         userId: m.user_id,
@@ -85,7 +127,7 @@ function ConversationInfo() {
         avatarKey: m.avatar_url ?? null,
         role: null as string | null,
       }));
-  }, [kind, groupMembers, dmChannel.data]);
+  }, [kind, secret, secretMembers.data, groupMembers, dmChannel.data]);
 
   const { data: messagesData } = useMessages(conversationId, kind);
   const attachments = useMemo(() => {
@@ -201,6 +243,28 @@ function ConversationInfo() {
           </Group>
         )}
 
+        {secret ? (
+          <View style={{ marginHorizontal: 16, paddingTop: space.md, gap: space.md }}>
+            <Hint>{t("secretChannel.members.who")}</Hint>
+            <Group>
+              <ListRow
+                testID="btn-secret-add-people"
+                glyph={<Icon.userPlus size={20} color={semantic.text} />}
+                name={t("secretChannel.members.add")}
+                chevron
+                onPress={() =>
+                  conversationId
+                    ? router.push({
+                        pathname: "/conversation/add-members",
+                        params: { id: conversationId, ...(groupId ? { groupId } : {}), name: title },
+                      })
+                    : undefined
+                }
+              />
+            </Group>
+          </View>
+        ) : null}
+
         {kind === "dm" ? (
           <SafetyNumberRows
             peers={(dmChannel.data?.members ?? []).filter(
@@ -239,6 +303,48 @@ function ConversationInfo() {
         <View style={{ paddingTop: space.xxxl }}>
           <ExportArchive conversationId={conversationId} />
         </View>
+
+        {/* Leaving: destructive, apart, two taps; the last member out deletes it (#2555). */}
+        {secret ? (
+          <View style={{ marginHorizontal: 16, paddingTop: space.xxxl, gap: space.sm }}>
+            <Group>
+              <ListRow
+                testID="btn-leave-secret-channel"
+                glyph={<Icon.logOut size={20} color={semantic.danger} />}
+                name={
+                  leave.isPending
+                    ? t("secretChannel.leave.leaving")
+                    : confirmLeave
+                      ? t("secretChannel.leave.confirm")
+                      : t("secretChannel.leave.action")
+                }
+                nameStyle={{ color: semantic.danger }}
+                sub={
+                  confirmLeave ? (
+                    <Text testID={lastOne ? "text-leave-deletes" : "text-leave-hint"} style={ty.secondary}>
+                      {lastOne ? t("secretChannel.leave.lastHint") : t("secretChannel.leave.hint")}
+                    </Text>
+                  ) : undefined
+                }
+                accessibilityLabel={
+                  confirmLeave
+                    ? joinList(
+                        t("secretChannel.leave.confirm"),
+                        lastOne ? t("secretChannel.leave.lastHint") : t("secretChannel.leave.hint"),
+                      )
+                    : undefined
+                }
+                disabled={leave.isPending || secretMembers.isLoading}
+                onPress={onLeave}
+              />
+            </Group>
+            {leave.isError ? (
+              <ErrorText testID="text-leave-secret-error">
+                {(leave.error as Error).message || t("secretChannel.leave.failed")}
+              </ErrorText>
+            ) : null}
+          </View>
+        ) : null}
       </Body>
     </Screen>
   );

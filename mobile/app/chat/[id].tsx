@@ -34,6 +34,7 @@ import {
 } from "../../components/chat/MessageRowItem";
 import { usePrefetchAvatars } from "../../components/UserAvatar";
 import { newMemberJoins } from "../../lib/newMember";
+import { conversationRoomName, isSecretChannel } from "../../lib/secretChannels";
 import { botIds } from "../../lib/bots";
 import { Composer } from "../../components/chat/Composer";
 import { authorName } from "../../lib/authorName";
@@ -70,6 +71,7 @@ import {
   usePinnedMessageIds,
   useTogglePinnedMessage,
   useUserGroupsWithChannels,
+  useSecretChannelMembers,
   useGroupMembers,
   useDiscordClaims,
   useDMChannel,
@@ -308,8 +310,20 @@ function TextChat(props: ChatViewProps = {}) {
   const groupId =
     props.groupId ??
     (kind === "channel" ? appStore.selectedGroupId ?? undefined : undefined);
-  useConversationRealtime(conversationId, kind, groupId);
-  const typing = useTypingPublisher(conversationId, kind, groupId);
+  // A secret channel (#2555) is its own MLS group: its typing and live events ride its own room.
+  const { data: listedGroups } = useUserGroupsWithChannels();
+  const listedChannel = useMemo(
+    () =>
+      kind === "channel" && conversationId
+        ? listedGroups?.find((g) => g.id === groupId)?.channels.find((c) => c.id === conversationId) ?? null
+        : null,
+    [kind, conversationId, groupId, listedGroups],
+  );
+  const secretChannel = isSecretChannel(listedChannel);
+  const { data: secretMembers } = useSecretChannelMembers(secretChannel ? conversationId : null);
+  const roomName = conversationRoomName(kind, conversationId, groupId, listedChannel);
+  useConversationRealtime(conversationId, kind, roomName);
+  const typing = useTypingPublisher(conversationId, kind, roomName);
   // #2018: the group's Apps' slash commands, and why a send was held back.
   const { data: groupCommands } = useGroupCommands(kind === "channel" ? groupId ?? null : null);
   const sendCommandRequest = useSendCommandRequest();
@@ -926,11 +940,13 @@ function TextChat(props: ChatViewProps = {}) {
       ? t("dms:conversation.fallbackTitle")
       : t("channels:channel.fallbackTitle"));
 
+  // A secret channel (#2555) counts its own members, never the group's.
+  const headerMemberCount = secretChannel ? secretMembers?.length : groupMembers?.length;
   const subtitle =
     kind === "channel" && group
-      ? groupMembers && groupMembers.length > 0
+      ? headerMemberCount && headerMemberCount > 0
         ? `${group.name} · ${t("group.detail.memberCount", {
-            count: groupMembers.length,
+            count: headerMemberCount,
           })}`
         : group.name
       : undefined;
@@ -1153,7 +1169,13 @@ function TextChat(props: ChatViewProps = {}) {
         subtitle={subtitle}
         titleIcon={
           kind === "channel" ? (
-            <Icon.hash size={15} color={semantic.dim} />
+            secretChannel ? (
+              <View testID="icon-chat-secret" accessible accessibilityLabel={t("mobile:secretChannel.a11y")}>
+                <Icon.lock size={15} color={semantic.dim} />
+              </View>
+            ) : (
+              <Icon.hash size={15} color={semantic.dim} />
+            )
           ) : peerVerified ? (
             // Only while `verified = 1`: a key change clears it and the timeline says why (#1605).
             <View
@@ -1559,12 +1581,13 @@ function TextChat(props: ChatViewProps = {}) {
         <ChannelMenuSheet
           title={title}
           channelId={conversationId}
+          secret={secretChannel}
           onInfo={() => {
             setMenuOpen(false);
             afterSheetClose(() =>
               router.push({
                 pathname: "/conversation/info",
-                params: { id: conversationId, kind: "channel" },
+                params: { id: conversationId, kind: "channel", name: title, ...(groupId ? { groupId } : {}) },
               }),
             );
           }}

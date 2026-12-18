@@ -83,7 +83,7 @@
     "overwriteDenied": "kwenqatshelwe {{list}}",
     "overwriteOther_one": "enye imvume engu-{{count}}",
     "overwriteOther_other": "ezinye izimvume ezingu-{{count}}",
-    "overwritesNote": "Wonke amalungu eqembu le-Pollis abona zonke iziteshi, ngakho izimvume zesiteshi ngasinye ze-{{source}}, ezibalwe ngaphansi kwesiteshi ngasinye, azigcinwa.",
+    "overwritesNote": "Izimvume zesiteshi ngasinye ze-{{source}}, ezibhalwe ngaphansi kwesiteshi ngasinye, azigcinwa: wonke umuntu eqenjini angabona iziteshi ezingenisiwe.",
     "perm": {
       "view": "ukubuka",
       "send_messages": "ukuthumela imilayezo",
@@ -137,8 +137,8 @@
     "noteArchivedSkipped_other": "Iziteshi ezingu-{{count}} ezisengobeni yomlando ziyashiywa.",
     "noteUserGroups_one": "Iqembu labasebenzisi elingu-{{count}} libaliwe kodwa alingeniswa.",
     "noteUserGroups_other": "Amaqembu abasebenzisi angu-{{count}} abaliwe kodwa awangeniswa.",
-    "notePrivate_one": "Isiteshi esingu-{{count}} besiyimfihlo ku-{{source}}. Wonke amalungu eqembu le-Pollis angabona zonke iziteshi.",
-    "notePrivate_other": "Iziteshi ezingu-{{count}} bezeziyimfihlo ku-{{source}}. Wonke amalungu eqembu le-Pollis angabona zonke iziteshi.",
+    "notePrivate_one": "Isiteshi esingu-{{count}} besiyimfihlo ku-{{source}}. Wonke umuntu eqenjini angabona iziteshi ezingenisiwe.",
+    "notePrivate_other": "Iziteshi ezingu-{{count}} bezeziyimfihlo ku-{{source}}. Wonke umuntu eqenjini angabona iziteshi ezingenisiwe.",
     "noteRoles_one": "Indima engu-{{count}} ayinakho okulingana nayo ku-Pollis futhi iyashiywa.",
     "noteRoles_other": "Izindima ezingu-{{count}} azinakho okulingana nazo ku-Pollis futhi ziyashiywa.",
     "noteHistory_one": "Imilayezo ayingeniswa: umlayezo ongu-{{count}} uhlala ku-{{source}}.",
@@ -214,6 +214,12 @@
       "link_failed": "Isixhumanisi salo asisasebenzi",
       "too_large": "Likhulu kunomkhawulo wosayizi wefayela",
       "not_allowed_host": "Isixhumanisi esiya kwenye indawo ngaphandle kwe-{{source}}"
+    }
+  },
+  "move": {
+    "review": {
+      "private": "Kuyimfihlo ku-Discord. Kungena njengesiteshi esiyimfihlo: wena, nawo wonke umuntu obengakubona ku-Discord lapho exhuma i-akhawunti yakhe.",
+      "targetNewSecret": "Isiteshi esisha esiyimfihlo #{{slug}}"
     }
   }
 }

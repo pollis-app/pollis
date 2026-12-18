@@ -95,7 +95,11 @@ matching error: `DiscordMoveCancelled`, `DiscordMoveNotAllowed`, `DiscordMoveSer
 - Text, announcement, voice-chat and stage-chat channels, in Discord's order.
 - `slug` is `pollis_api::channel_slug::derive_channel_slug(name)`. A Discord channel whose slug
   matches a Pollis channel of the group proposes `merge` into it; any other proposes `create`.
-- `private` is true when `@everyone` cannot view it on Discord. Private channels propose `skip`.
+- `private` is true when `@everyone` cannot view it on Discord. Private channels propose `create`:
+  a new **secret channel** (#2555), which only its members see. The admin moving it starts it;
+  the people who could view it on Discord join it as each claims their account (see Claiming).
+  A private channel never merges into a public channel (`DiscordMoveFailed`), and a public one
+  proposes a merge only into a public channel.
 - `retention_warning` is set when the group's message retention would delete history the server
   already holds (it is measured from each message's original Discord time). It is English
   fallback text; renderers show their own translated line when it is non-null.
@@ -220,6 +224,22 @@ status (state `finished`).
     redeemer does.
   - Discord owners and holders of Administrator or Manage Server become Pollis admins
     (`admin: true`), whether they just joined or were already members.
+  - The guild proof also lists, as `channels`, the Pollis ids of the move's private Discord
+    channels this person could view there (#2555), worked out by the relay as Discord does
+    (owner, Administrator, `@everyone`, role overwrites together, then the member's own). The DS
+    adds them to each one that is a secret channel of the group, on the invite redemption and on
+    `/v1/ingest/claim-role` (which the app now also calls for a plain member with channels). The
+    device then external-joins each channel's MLS group and reads the group's imported records
+    again from the start: `/v1/read/ingest` serves a secret channel's records to its members only.
+  - A secret channel's records are sealed to its OWN ingest key, not the group's: the admin
+    derives it at configure from the new channel's file key ring (`HKDF(file key v,
+    "pollis-ingest-channel-v1", channel id ‖ v)`), registers its public half once
+    (`/v1/ingest/channel-key`), and passes `key: { key_id, public_key }` with the channel in
+    `/v1/moves/configure`. The relay refuses a channel private on Discord without one, seals
+    its records to it and posts each with `key_sha256`; the DS stores a secret channel's
+    record only sealed to its registered key. Only the channel's members (later joiners
+    through the ring's history) derive it. The relay keeps that key for the whole move, so a
+    member removed from the channel can open what is imported after the removal.
 - `preview_group_invite_link({ token })` now returns
   `{ group_name, discord: { group_id, server_name } | null }`. A non-null `discord` means the link
   admits only through **Connect Discord** (`discord_claim_begin` with `inviteToken`);

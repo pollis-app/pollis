@@ -902,5 +902,41 @@
     "authors": {
       "change": "Change"
     }
+  },
+  "secretChannel": {
+    "a11y": "Secret channel",
+    "picker": {
+      "search": "Search people",
+      "noMatch": "No one matches your search."
+    },
+    "members": {
+      "title": "People in this channel",
+      "menuSub": "Add people or leave the channel",
+      "who": "This is a secret channel. Only the people in it can see or read it.",
+      "add": "Add people"
+    },
+    "add": {
+      "lead": "They'll see messages from the time they're added.",
+      "everyoneIn": "Everyone in the group is already in this channel.",
+      "submit": "Add",
+      "adding": "Adding…",
+      "failed": "Couldn't add them. Try again."
+    },
+    "leave": {
+      "action": "Leave channel",
+      "confirm": "Tap again to leave",
+      "hint": "You'll no longer see this channel. Someone in it can add you back.",
+      "lastHint": "You're the last person here. Leaving deletes the channel and its history.",
+      "leaving": "Leaving…",
+      "failed": "Couldn't leave the channel. Try again."
+    },
+    "admin": {
+      "heading": "Secret channels",
+      "count_one": "{{count}} secret channel you're not in",
+      "count_other": "{{count}} secret channels you're not in",
+      "unnamed": "Secret channel",
+      "deleteHint": "Deleting a secret channel removes it and its history for everyone in it.",
+      "deleteFailed": "Couldn't delete the channel. Try again."
+    }
   }
 }

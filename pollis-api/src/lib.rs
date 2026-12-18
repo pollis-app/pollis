@@ -212,6 +212,9 @@ endpoints! {
     Client   groups::UpdateChannelBody          => "/v1/channels/update",                groups::UpdatedChannel;
     Client   groups::DeleteChannelBody          => "/v1/channels/delete",                StatusOk;
     Client   groups::MoveChannelBody            => "/v1/channels/move",                  StatusOk;
+    Client   groups::AddSecretChannelMembersBody => "/v1/channels/secret/add",           StatusOk;
+    Client   groups::LeaveSecretChannelBody     => "/v1/channels/secret/leave",          StatusOk;
+    Client   directory::SecretChannelMembersBody => "/v1/read/secret-channel-members",   directory::SecretChannelMembersResponse, read;
     Client   groups::CreateChannelCategoryBody  => "/v1/channel-categories/create",      StatusOk;
     Client   groups::RenameChannelCategoryBody  => "/v1/channel-categories/rename",      StatusOk;
     Client   groups::DeleteChannelCategoryBody  => "/v1/channel-categories/delete",      StatusOk;
@@ -241,6 +244,7 @@ endpoints! {
 
     // Moving a group from Discord (#1180, `docs/discord-move.md`).
     Client   ingest::UpsertIngestKeystateBody   => "/v1/ingest/keystate",                ingest::IngestKeystateUpserted;
+    Client   ingest::RegisterChannelKeyBody     => "/v1/ingest/channel-key",             StatusOk;
     Client   ingest::IngestKeystateBody         => "/v1/read/ingest-keystate",           ingest::IngestKeystateResponse, read;
     Client   ingest::MoveTicketBody             => "/v1/ingest/ticket",                  ingest::MoveTicketResponse;
     Client   ingest::MoveStatusBody             => "/v1/read/discord-move",              ingest::MoveStatusResponse, read;

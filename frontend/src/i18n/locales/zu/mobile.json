@@ -878,5 +878,41 @@
     "notice": "Awuxhunyiwe. Kuboniswa imilayezo egcinwe kule divayisi.",
     "retry": "Zama futhi",
     "retrying": "Iyaphinda ixhume…"
+  },
+  "secretChannel": {
+    "a11y": "Isiteshi esiyimfihlo",
+    "picker": {
+      "search": "Sesha abantu",
+      "noMatch": "Akekho ofana nokusesha kwakho."
+    },
+    "members": {
+      "title": "Abantu kulesi siteshi",
+      "menuSub": "Engeza abantu noma uphume esiteshini",
+      "who": "Lesi yisiteshi esiyimfihlo. Abantu abakuso kuphela abangasibona noma basifunde.",
+      "add": "Engeza abantu"
+    },
+    "add": {
+      "lead": "Bazobona imilayezo kusukela ngesikhathi bengezwa.",
+      "everyoneIn": "Wonke umuntu eqenjini usevele ukulesi siteshi.",
+      "submit": "Engeza",
+      "adding": "Iyengeza…",
+      "failed": "Ayikwazanga ukubengeza. Zama futhi."
+    },
+    "leave": {
+      "action": "Phuma esiteshini",
+      "confirm": "Thepha futhi ukuze uphume",
+      "hint": "Ngeke usasibona lesi siteshi. Noma ubani okuso angakwengeza futhi.",
+      "lastHint": "Nguwe wedwa olapha. Ukuphuma kususa isiteshi nomlando waso.",
+      "leaving": "Iyaphuma…",
+      "failed": "Ayikwazanga ukuphuma esiteshini. Zama futhi."
+    },
+    "admin": {
+      "heading": "Iziteshi eziyimfihlo",
+      "count_one": "Isiteshi esiyimfihlo esingu-{{count}} ongekho kuso",
+      "count_other": "Iziteshi eziyimfihlo ezingu-{{count}} ongekho kuzo",
+      "unnamed": "Isiteshi esiyimfihlo",
+      "deleteHint": "Ukususa isiteshi esiyimfihlo kusisusa kanye nomlando waso kubo bonke abakuso.",
+      "deleteFailed": "Ayikwazanga ukususa isiteshi. Zama futhi."
+    }
   }
 }

@@ -34,7 +34,7 @@
 
 import { base64url } from "./crypto.ts";
 import { discord } from "./discord-api.ts";
-import { canManageGuild, isSnowflake } from "./discord.ts";
+import { canManageGuild, canViewChannel, isSnowflake } from "./discord.ts";
 import { type Env, now, readSecret, SINGLETON } from "./env.ts";
 import { checkState, signState } from "./ticket.ts";
 import { callDoJson } from "./http.ts";
@@ -187,11 +187,14 @@ async function claimKey(env: Env): Promise<CryptoKey | null> {
 }
 
 /** The attestation: `<payload b64url>.<signature b64url>`. */
+/** What a claim proves about the moving server. `channels`: see [`guildProof`]. */
+export type GuildProof = { id: string; manage: boolean; channels?: string[] };
+
 export async function attest(
   env: Env,
   discordUserId: string,
   n: string,
-  guild: { id: string; manage: boolean } | null = null,
+  guild: GuildProof | null = null,
 ): Promise<string | null> {
   const key = await claimKey(env);
   const kid = env.DISCORD_CLAIM_KID ?? "";
@@ -265,18 +268,23 @@ export async function claimCallback(url: URL, env: Env, state: string): Promise<
 }
 
 /**
- * Whether `userId` is in server `guildId`, which must be moving into Pollis (bound here), and
- * whether they manage it. `null`: not a member, or not a moving server.
+ * Whether `userId` is in server `guildId`, which must be moving into Pollis (bound here), whether
+ * they manage it, and (#2555) which of the move's channels that are private on Discord they could
+ * view there: the Pollis channel each went to, so the DS adds them to its secret channel.
+ * `null`: not a member, or not a moving server.
  */
-async function guildProof(env: Env, guildId: string, userId: string): Promise<{ id: string; manage: boolean } | null | "busy"> {
+export async function guildProof(env: Env, guildId: string, userId: string): Promise<GuildProof | null | "busy"> {
   if (isTestId(guildId)) {
     // A test server is never a real one: only the dev relay vouches for its members.
     const u = testSigninOn(env) ? TEST_USERS.find((x) => x.id === userId) : undefined;
-    return u ? { id: guildId, manage: u.manage } : null;
+    if (!u) {
+      return null;
+    }
   }
-  const bound = await callDoJson<{ binding: unknown }>(env.GUILD, guildId, "get", { guild_id: guildId });
+  const bound = await callDoJson<{ binding: { group_id?: unknown } | null }>(env.GUILD, guildId, "get", { guild_id: guildId });
   if (!bound.body.binding) {
-    return null;
+    // A test server answers for its users before any move binds it, as it always did.
+    return isTestId(guildId) ? { id: guildId, manage: TEST_USERS.find((x) => x.id === userId)?.manage ?? false } : null;
   }
   const guild = await discord(env, { method: "GET", path: `/guilds/${guildId}`, auth: "bot" });
   const member = await discord(env, { method: "GET", path: `/guilds/${guildId}/members/${userId}`, auth: "bot" });
@@ -286,8 +294,55 @@ async function guildProof(env: Env, guildId: string, userId: string): Promise<{ 
   if (guild.kind !== "ok" || member.kind !== "ok") {
     return null;
   }
-  const g = guild.body as { id: string; owner_id?: string };
-  return { id: guildId, manage: canManageGuild(g, member.body as { roles?: string[] }, userId) };
+  const g = guild.body as { id: string; owner_id?: string; roles?: { id: string; permissions?: string }[] };
+  const m = member.body as { roles?: string[] };
+  const proof: GuildProof = { id: guildId, manage: canManageGuild(g, m, userId) };
+  const groupId = bound.body.binding.group_id;
+  const channels = typeof groupId === "string" ? await viewableSecretChannels(env, guildId, groupId, g, m, userId) : [];
+  if (channels === "busy") {
+    return "busy";
+  }
+  if (channels.length > 0) {
+    proof.channels = channels;
+  }
+  return proof;
+}
+
+/** The Pollis channels of the move's private Discord channels that `userId` could view. */
+async function viewableSecretChannels(
+  env: Env,
+  guildId: string,
+  groupId: string,
+  guild: { id: string; owner_id?: string; roles?: { id: string; permissions?: string }[] },
+  member: { roles?: string[] },
+  userId: string,
+): Promise<string[] | "busy"> {
+  const mapped = await callDoJson<{ channels?: { discord_id: string; pollis_channel_id: string }[] }>(
+    env.MOVE,
+    groupId,
+    "secret_channels",
+    {},
+  );
+  const secret = Array.isArray(mapped.body.channels) ? mapped.body.channels : [];
+  if (secret.length === 0) {
+    return [];
+  }
+  const chans = await discord(env, { method: "GET", path: `/guilds/${guildId}/channels`, auth: "bot" });
+  if (chans.kind === "rate_limited") {
+    return "busy";
+  }
+  if (chans.kind !== "ok" || !Array.isArray(chans.body)) {
+    return [];
+  }
+  const byId = new Map((chans.body as Record<string, unknown>[]).map((c) => [String(c.id), c]));
+  const out: string[] = [];
+  for (const c of secret) {
+    const d = byId.get(c.discord_id);
+    if (d && canViewChannel(guild, member, userId, d)) {
+      out.push(c.pollis_channel_id);
+    }
+  }
+  return out;
 }
 
 /** The dev relay's sign-in stand-in: `state` as `/claim/start` made it, `user` a test user. */
@@ -298,7 +353,12 @@ export async function testClaim(url: URL, env: Env): Promise<Response> {
     return page(404, "Not found", "No such page.");
   }
   const { n, ret, g } = parsed;
-  const attestation = await attest(env, user.id, n, { id: g, manage: user.manage });
+  // The same proof a real sign-in gets, over the fake Discord (#2555: its private channels).
+  const proof = await guildProof(env, g, user.id);
+  if (proof === "busy") {
+    return await back(env, n, ret, { error: "rate_limited" });
+  }
+  const attestation = await attest(env, user.id, n, proof ?? { id: g, manage: user.manage });
   if (!attestation) {
     return await back(env, n, ret, { error: "failed" });
   }

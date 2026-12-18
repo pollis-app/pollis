@@ -47,6 +47,7 @@ fn publish_body(device: &MlsDevice, kps: &[&Kp]) -> PublishKeyPackagesBody {
         device_id: device.device_id.clone(),
         packages: kps.iter().map(|k| k.entry()).collect(),
         user_id: None,
+        caps: Vec::new(),
     }
 }
 

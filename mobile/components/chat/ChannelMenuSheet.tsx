@@ -10,12 +10,15 @@ import { SheetOverlay } from "./SheetOverlay";
 export function ChannelMenuSheet({
   title,
   channelId,
+  secret = false,
   onInfo,
   onGroupSettings,
   onClose,
 }: {
   title: string;
   channelId: string;
+  // A secret channel (#2555): its details page is its member page (add people, leave).
+  secret?: boolean;
   onInfo: () => void;
   onGroupSettings?: () => void;
   onClose: () => void;
@@ -42,8 +45,11 @@ export function ChannelMenuSheet({
         <ListRow
           testID="btn-menu-info"
           pressIn
-          glyph={<Icon.info size={22} color={semantic.text} />}
-          name={t("nav:panel.ariaLabel")}
+          glyph={
+            secret ? <Icon.users size={22} color={semantic.text} /> : <Icon.info size={22} color={semantic.text} />
+          }
+          name={secret ? t("secretChannel.members.title") : t("nav:panel.ariaLabel")}
+          sub={secret ? t("secretChannel.members.menuSub") : undefined}
           chevron
           onPress={onInfo}
         />

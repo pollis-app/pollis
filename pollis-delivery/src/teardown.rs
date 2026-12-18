@@ -53,6 +53,9 @@ pub const USER_PURGED_TABLES: &[&str] = &[
     "groups",
     "message_envelope",
     "message_reaction",
+    // #2555: the account's secret-channel memberships, and the ones it left.
+    "secret_channel_member",
+    "secret_channel_left",
     "mls_key_package",
     "mls_key_package_claim",
     // Commit-log-DB tables, purged by the delete handler after the main transaction.
@@ -104,6 +107,10 @@ pub const CONVERSATION_PURGED_TABLES: &[&str] = &[
     "groups",
     "message_envelope",
     "message_reaction",
+    // #2555: a secret channel's member list, leavers and Discord mark go with it and its group.
+    "secret_channel_member",
+    "secret_channel_left",
+    "discord_move_secret_channel",
     "mls_commit_log",
     "mls_commit_since",
     "mls_group_info",
@@ -283,7 +290,10 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
     // The lookup budget (#1089): a recreated account gets a new id, so nothing to keep.
     conn.execute("DELETE FROM directory_lookup_budget WHERE user_id = ?1", uid()).await?;
 
-    // Membership and the social graph.
+    // Membership and the social graph. Secret-channel rows first (#2555): they
+    // hang on the group membership (the caller tears down any it emptied).
+    conn.execute("DELETE FROM secret_channel_member WHERE user_id = ?1", uid()).await?;
+    conn.execute("DELETE FROM secret_channel_left WHERE user_id = ?1", uid()).await?;
     conn.execute("DELETE FROM group_member WHERE user_id = ?1", uid()).await?;
     conn.execute("DELETE FROM dm_channel_member WHERE user_id = ?1", uid()).await?;
     conn.execute(
@@ -432,8 +442,8 @@ pub async fn purge_user_rows(conn: &Connection, user_id: &str) -> anyhow::Result
 }
 
 /// Deal with the columns that name a user on a row belonging to something that
-/// outlives them: `groups.owner_id`, `dm_channel.created_by` and
-/// `dm_channel_member.added_by`.
+/// outlives them: `groups.owner_id`, `dm_channel.created_by`,
+/// `dm_channel_member.added_by` and `secret_channel_member.added_by`.
 ///
 /// Those rows outlive the user and the columns are `NOT NULL`, so each is handed on:
 /// * **`dm_channel.created_by` is an authorization input** (`apply_remove_dm_member`).
@@ -478,6 +488,12 @@ async fn hand_over_dangling_pointers(conn: &Connection, user_id: &str) -> anyhow
         uid(),
     )
     .await?;
+    // The same audit field on a secret channel's member list (#2555).
+    conn.execute(
+        "UPDATE secret_channel_member SET added_by = user_id WHERE added_by = ?1",
+        uid(),
+    )
+    .await?;
 
     Ok(())
 }
@@ -519,6 +535,10 @@ pub async fn purge_conversation_rows(
     conn.execute("DELETE FROM file_keystate WHERE conversation_id = ?1", cid()).await?;
     // Mutes of this channel (#1431). A no-op for a DM id, which nobody can mute.
     conn.execute("DELETE FROM channel_mute WHERE channel_id = ?1", cid()).await?;
+    // Its imported Discord records (#1180) stay: deleting them would lower the group's
+    // highest record seq, which the next relay post would reuse below cursors that passed it.
+    // `/v1/read/ingest` serves a record only through a channel that exists (#2555), so they
+    // are read by nobody, and go with the group or an Undo.
     Ok(())
 }
 
@@ -560,6 +580,15 @@ pub async fn purge_group(conn: &Connection, group_id: &str) -> anyhow::Result<Ve
     for channel_id in &channel_ids {
         purge_conversation_rows(conn, channel_id).await?;
     }
+    // Secret channels' rows (#2555), before the channels that own them.
+    for table in ["secret_channel_member", "secret_channel_left"] {
+        conn.execute(
+            &format!("DELETE FROM {table} WHERE channel_id IN (SELECT id FROM channels WHERE group_id = ?1)"),
+            gid(),
+        )
+        .await?;
+    }
+    conn.execute("DELETE FROM discord_move_secret_channel WHERE group_id = ?1", gid()).await?;
     conn.execute("DELETE FROM channels WHERE group_id = ?1", gid()).await?;
     // Its channel categories (#2031), after the channels that named them.
     conn.execute("DELETE FROM channel_category WHERE group_id = ?1", gid()).await?;

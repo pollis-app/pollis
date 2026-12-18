@@ -250,10 +250,16 @@ export function useLiveKitRealtime() {
 
   const allRoomIds = useMemo<string[]>(() => {
     const ids: string[] = [];
-    // One room per GROUP: send_message publishes to the group room, never channel rooms.
+    // One room per GROUP: a public channel's send publishes to the group room. A secret
+    // channel (#2555) is its own MLS group with its own always-open room, as a DM is.
     if (groupsWithChannels) {
       for (const group of groupsWithChannels) {
         ids.push(group.id);
+        for (const channel of group.channels) {
+          if (channel.visibility === 'secret') {
+            ids.push(channel.id);
+          }
+        }
       }
     }
     if (dmConversations) {
@@ -489,6 +495,8 @@ export function useLiveKitRealtime() {
           });
         }
         queryClientRef.current.invalidateQueries({ queryKey: ['group-invites'] });
+        // A secret channel's member list (#2555): its room carries the change.
+        queryClientRef.current.invalidateQueries({ queryKey: ['secret-channel-members'] });
         // Awaited so following actions run on caught-up MLS state (#371).
         try {
           await invoke('poll_mls_welcomes', { userId: currentUser.id });

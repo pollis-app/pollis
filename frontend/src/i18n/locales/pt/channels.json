@@ -503,5 +503,70 @@
     "renameFailed": "Não foi possível mudar o nome da categoria.",
     "deleteFailed": "Não foi possível eliminar a categoria.",
     "moveFailed": "Não foi possível mover. A lista voltou ao que era."
+  },
+  "secret": {
+    "lockLabel": "Canal secreto",
+    "picker": {
+      "search": "Pesquisar pessoas",
+      "noMatch": "Ninguém corresponde.",
+      "nameWithHandle": "{{name}} (@{{handle}})"
+    },
+    "create": {
+      "visibilityLabel": "Quem pode ver",
+      "public": "Público",
+      "publicDetail": "Todos em {{group}} podem ver e ler.",
+      "publicAdminsOnly": "Só um administrador pode criar um canal que todo o grupo vê.",
+      "secret": "Secreto",
+      "secretDetail": "Só as pessoas que você adicionar podem ver ou ler. O resto do grupo, administradores incluídos, não vai ver.",
+      "fixed": "Não é possível mudar isso depois.",
+      "membersLabel": "Pessoas para adicionar",
+      "membersHint": "Você já está nele. Pode adicionar mais pessoas depois.",
+      "membersNone": "Ainda não há mais ninguém no grupo. Pode adicionar pessoas depois."
+    },
+    "members": {
+      "trigger": "Membros",
+      "pageTitle": "Membros — {{channel}}",
+      "gone": "Este canal não está disponível.",
+      "heading": "Quem está nele",
+      "lead": "Só estas pessoas podem ver ou ler este canal.",
+      "loadFailed": "Não foi possível carregar quem está nele.",
+      "addPeople": "Adicionar pessoas"
+    },
+    "leave": {
+      "heading": "Sair",
+      "question": "Sair de {{channel}}?",
+      "consequence": "Você vai deixar de vê-lo. Alguém que ainda esteja nele pode adicionar você de novo.",
+      "consequenceLast": "Você é a última pessoa nele, então sair apaga o canal e o histórico.",
+      "confirm": "Sair do canal",
+      "confirmLast": "Sair e apagar",
+      "leaving": "Saindo…",
+      "failed": "Não foi possível sair do canal."
+    },
+    "add": {
+      "pageTitle": "Adicionar pessoas — {{channel}}",
+      "lead": "Quem deve entrar?",
+      "leadDetail": "Vão ler o que for enviado daqui em diante, não o que veio antes.",
+      "nobody": "Todos do grupo já estão nele.",
+      "failed": "Não foi possível adicioná-las.",
+      "adding": "Adicionando…",
+      "submit": "Adicionar"
+    },
+    "admin": {
+      "menuRow": "Canais secretos",
+      "pageTitle": "Canais secretos — {{group}}",
+      "count_one": "{{count}} canal secreto em que você não está",
+      "count_other": "{{count}} canais secretos em que você não está",
+      "lead": "Você não vê os nomes, membros nem mensagens deles. Pode apagar um.",
+      "none": "Não há canais secretos em que você não esteja.",
+      "rowLabel": "Canal secreto",
+      "deleteQuestion": "Apagar este canal secreto?",
+      "deleteQuestionNamed": "Apagar {{name}}?",
+      "deleteConsequence": "Ele é apagado com todas as mensagens para todos que estão nele. Não dá para desfazer.",
+      "delete": "Apagar",
+      "deleting": "Apagando…",
+      "deleteFailed": "Não foi possível apagar o canal.",
+      "memberCount_one": "{{count}} membro",
+      "memberCount_other": "{{count}} membros"
+    }
   }
 }

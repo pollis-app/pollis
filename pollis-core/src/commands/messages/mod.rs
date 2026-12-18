@@ -201,6 +201,29 @@ pub use ingest::{
 // The channel → MLS group memo (#1610), shared with the voice join so it skips the resolve POST,
 // and with v1 attachment downloads so they skip the group lookup (#2166).
 pub(crate) use ingest::{cached_channel_group, forget_channel_group, remember_channel_group};
+
+/// The realtime room of `channel_id`'s MLS group: the group's for a public channel, the channel's
+/// own for a secret one (#2555). From the memo, else the DS, else `group_id` (a public
+/// channel's room, the safe guess only when the DS cannot be asked).
+pub(crate) async fn channel_room(
+    state: &std::sync::Arc<crate::state::AppState>,
+    channel_id: &str,
+    group_id: &str,
+) -> String {
+    if let Some(cached) = cached_channel_group(channel_id) {
+        return cached;
+    }
+    match crate::commands::mls::ds_reads::resolve_mls_group(state, channel_id).await {
+        Ok(resolved) => {
+            remember_channel_group(channel_id, &resolved);
+            resolved
+        }
+        Err(e) => {
+            crate::diag!("[messages] channel room: resolve failed: {e}");
+            group_id.to_string()
+        }
+    }
+}
 // History transfer (#1735) runs the same convergence and receipt gate after an import.
 pub(crate) use read_state::converge_read_cursors;
 

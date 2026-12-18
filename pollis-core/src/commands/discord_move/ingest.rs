@@ -21,6 +21,8 @@ use serde::Deserialize;
 
 use pollis_api::ingest::{IngestHead, IngestKind, IngestRecordWire, IMPORT_SENDER_ID, MAX_FETCH};
 
+use zeroize::Zeroizing;
+
 use super::keys;
 use super::seal::{self, RecordFields};
 use crate::commands::messages::{file_line, forwarded_edit_content, KeptFile, MessageOrigin};
@@ -225,11 +227,12 @@ pub async fn pull(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Resul
                 ring = Some(fresh);
             }
         }
+        let channel = channel_keys_for(state, user_id, resp.records.iter()).await;
         let outcomes: Vec<(IngestRecordWire, Opened)> = resp
             .records
             .into_iter()
             .map(|rec| {
-                let o = try_open(group_id, &rec, ring.as_ref(), reset, prod);
+                let o = try_open(group_id, &rec, ring.as_ref(), &channel, reset, prod);
                 (rec, o)
             })
             .collect();
@@ -322,11 +325,49 @@ fn signed_by_relay(group_id: &str, rec: &IngestRecordWire, reset: i64, prod: boo
     pollis_api::discord_claim::verify_record_sig(kid, &message, sig, prod)
 }
 
-fn try_open(group_id: &str, rec: &IngestRecordWire, ring: Option<&keys::Ring>, reset: i64, prod: bool) -> Opened {
+/// The secret channels' own ingest keys a batch needs (#2555), by `(channel, key id)`.
+type ChannelKeys = HashMap<(String, i64), Zeroizing<Vec<u8>>>;
+
+/// The channel keys `records` are sealed to, each derived from its secret channel's file key
+/// ring (so only the channel's members hold it). One this device cannot reach yet is absent, and
+/// its records wait as any unopenable record does.
+async fn channel_keys_for<'a>(
+    state: &Arc<AppState>,
+    user_id: &str,
+    records: impl Iterator<Item = &'a IngestRecordWire>,
+) -> ChannelKeys {
+    let mut out = ChannelKeys::new();
+    let wanted: std::collections::BTreeSet<(String, i64)> =
+        records.filter(|r| r.channel_key).map(|r| (r.conversation_id.clone(), r.key_id)).collect();
+    for (channel, version) in wanted {
+        match crate::commands::file_keys::key_at_version(state, &channel, user_id, version).await {
+            Ok(file_key) => {
+                out.insert((channel.clone(), version), super::channel_key::secret(&file_key[..], &channel, version));
+            }
+            Err(e) => crate::diag!("[discord_move] a secret channel's ingest key is not here yet: {e}"),
+        }
+    }
+    out
+}
+
+fn try_open(
+    group_id: &str,
+    rec: &IngestRecordWire,
+    ring: Option<&keys::Ring>,
+    channel: &ChannelKeys,
+    reset: i64,
+    prod: bool,
+) -> Opened {
     if !signed_by_relay(group_id, rec, reset, prod) {
         return Opened::Forged;
     }
-    let Some(secret) = ring.and_then(|r| r.secret(rec.key_id)) else {
+    // A secret channel's record opens only with that channel's key, never the group's (#2555).
+    let secret = if rec.channel_key {
+        channel.get(&(rec.conversation_id.clone(), rec.key_id)).cloned()
+    } else {
+        ring.and_then(|r| r.secret(rec.key_id))
+    };
+    let Some(secret) = secret else {
         return Opened::Unopened;
     };
     match open_record(group_id, rec, &secret) {
@@ -472,10 +513,11 @@ async fn retry_pending(
             records = super::with_db(state, |conn| due_pending(conn, group_id, now, version(&ring))).await?;
         }
     }
+    let channel = channel_keys_for(state, user_id, records.iter()).await;
     let outcomes: Vec<(IngestRecordWire, Opened)> = records
         .into_iter()
         .map(|rec| {
-            let o = try_open(group_id, &rec, ring.as_ref(), reset, prod);
+            let o = try_open(group_id, &rec, ring.as_ref(), &channel, reset, prod);
             (rec, o)
         })
         .collect();
@@ -863,6 +905,27 @@ fn apply(conn: &rusqlite::Connection, group_id: &str, rec: &IngestRecordWire, pl
     Ok(())
 }
 
+/// Read the group's imported records again from the first one (#2555): a secret channel's
+/// records are served to its members only, so a device that just joined one is owed records it
+/// passed over. Stored records are kept (each store is `INSERT OR IGNORE`).
+pub(crate) async fn reread_from_start(state: &Arc<AppState>, group_id: &str) -> Result<()> {
+    super::with_db(state, |conn| {
+        conn.execute("UPDATE ingest_cursor SET seq = 0 WHERE group_id = ?1", rusqlite::params![group_id])?;
+        Ok(())
+    })
+    .await
+}
+
+/// Test harness only (#2555): does any key of the GROUP's ingest ring this device holds open
+/// `rec`, as if the DS had served it past its filter? A secret channel's record must not open.
+#[cfg(feature = "test-harness")]
+pub async fn test_opens_with_group_ring(state: &Arc<AppState>, group_id: &str, user_id: &str, rec: &IngestRecordWire) -> bool {
+    let Ok(Some(ring)) = keys::ensure_ring(state, group_id, user_id, false).await else {
+        return false;
+    };
+    ring.ids().into_iter().any(|id| ring.secret(id).is_some_and(|s| open_record(group_id, rec, &s).is_some()))
+}
+
 /// Remove every imported row of the group from this device (Undo, here or on another device).
 pub(crate) async fn purge_local(state: &Arc<AppState>, group_id: &str) -> Result<()> {
     super::with_db(state, |conn| {
@@ -930,6 +993,7 @@ mod tests {
             sent_at_ms: ms,
             sig: None,
             sig_kid: None,
+            channel_key: false,
         };
         let plain = |ms: i64| {
             serde_json::to_vec(&serde_json::json!({
@@ -975,6 +1039,7 @@ mod tests {
             sent_at_ms: 5,
             sig: None,
             sig_kid: None,
+            channel_key: false,
         };
         let m = pollis_api::discord_claim::record_sig_message("g", &r.id, "c1", r.kind.as_str(), target, true, 5, 1, 0, b"sealed");
         r.sig = Some(pollis_api::discord_claim::test_key::sign_record(&m));
@@ -1001,8 +1066,8 @@ mod tests {
         assert!(!signed_by_relay("g", &swapped, 0, false), "nor the ciphertext");
         assert!(!signed_by_relay("g", &good, 1, false), "a record from before an Undo does not verify after it");
         // A forged record is dropped for good, without trying to open it.
-        assert!(matches!(try_open("g", &unsigned, None, 0, false), Opened::Forged));
-        assert!(matches!(try_open("g", &good, None, 0, false), Opened::Unopened));
+        assert!(matches!(try_open("g", &unsigned, None, &ChannelKeys::new(), 0, false), Opened::Forged));
+        assert!(matches!(try_open("g", &good, None, &ChannelKeys::new(), 0, false), Opened::Unopened));
     }
 
     #[test]

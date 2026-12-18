@@ -17,6 +17,7 @@ import { useClaimDiscordMessages, useDiscordClaims } from "../hooks/queries/useD
 import { appStore } from "../stores/appStore";
 import { errorMessage } from "../utils/errorMessage";
 import type { MoveStatus } from "../types/discordMove";
+import { firstPublicTextChannel } from "../utils/secretChannels";
 
 /**
  * Connected accounts (#1180): per source, the groups that moved from it, and Connect Discord to
@@ -56,7 +57,7 @@ export const ConnectedAccountsPage: React.FC = observer(() => {
                   groupId={group.id}
                   groupName={group.name}
                   serverName={status.server_name ?? ""}
-                  channelId={group.channels[0]?.id}
+                  channelId={firstPublicTextChannel(group.channels)?.id}
                 />
               ))}
             </ul>

@@ -80,7 +80,7 @@
     "overwriteAllowed": "許可：{{list}}",
     "overwriteDenied": "拒否：{{list}}",
     "overwriteOther_other": "ほか {{count}} 件の権限",
-    "overwritesNote": "Pollis グループのメンバーにはすべてのチャンネルが表示されるため、各チャンネルの下に記載した {{source}} のチャンネル別権限は引き継がれません。",
+    "overwritesNote": "各チャンネルの下に表示されている {{source}} のチャンネル別の権限は引き継がれません。インポートしたチャンネルはグループの全員が見られます。",
     "perm": {
       "view": "表示",
       "send_messages": "メッセージの送信",
@@ -129,7 +129,7 @@
     "noteEmailInvites_other": "{{count}} 人にメールアドレスがあります。Pollis アカウントのものと一致すれば招待が届きます。それ以外の人は招待リンクから参加します。",
     "noteArchivedSkipped_other": "アーカイブ済みのチャンネル {{count}} 件は含まれません。",
     "noteUserGroups_other": "ユーザーグループ {{count}} 件は表示されますが、インポートされません。",
-    "notePrivate_other": "{{count}} 件のチャンネルは {{source}} で非公開でした。Pollis グループのメンバーにはすべてのチャンネルが表示されます。",
+    "notePrivate_other": "{{count}} 件のチャンネルは {{source}} で非公開でした。インポートしたチャンネルはグループの全員が見られます。",
     "noteRoles_other": "{{count}} 件のロールは Pollis に相当するものがないため破棄されます。",
     "noteHistory_other": "メッセージはインポートされません。{{count}} 件のメッセージは {{source}} に残ります。",
     "warningsTitle": "エクスポートの読み込み中の問題",
@@ -184,6 +184,12 @@
       "link_failed": "リンクが無効になっています",
       "too_large": "ファイルサイズの上限を超えています",
       "not_allowed_host": "{{source}} 以外へのリンクです"
+    }
+  },
+  "move": {
+    "review": {
+      "private": "Discord では非公開です。シークレットチャンネルとして移行されます。あなたと、Discord で見られた人がアカウントを連携すると参加します。",
+      "targetNewSecret": "新しいシークレットチャンネル #{{slug}}"
     }
   }
 }

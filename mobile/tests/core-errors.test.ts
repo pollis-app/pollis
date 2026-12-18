@@ -232,6 +232,22 @@ test("a taken channel name is refused in the catalogue's words, naming the chann
   assert.equal((mapped as Error).message, "There's already a channel called general.");
 });
 
+test("a secret channel refused for someone's old build names them in the catalogue's words (#2555)", async () => {
+  const rust = readFileSync(join(here, "../../pollis-core/src/error.rs"), "utf8");
+  // The shape coreErrors.ts reads the names back out of.
+  assert.ok(rust.includes(`format!("{names} needs to update Pollis first.")`));
+  await i18n.changeLanguage("en");
+  assert.equal(
+    localizeCoreError("core_error:secret_channel_needs_update: @ana and @bo needs to update Pollis first."),
+    "@ana and @bo needs to update Pollis first.",
+  );
+  // An English the pattern does not know falls back to the English as sent.
+  assert.equal(
+    localizeCoreError("core_error:secret_channel_needs_update: Someone must update."),
+    "Someone must update.",
+  );
+});
+
 test("every core code is mapped here", () => {
   const rust = readFileSync(join(here, "../../pollis-core/src/error.rs"), "utf8");
   const codeFn = rust.slice(rust.indexOf("impl UserError"), rust.indexOf("pub fn english(self)"));

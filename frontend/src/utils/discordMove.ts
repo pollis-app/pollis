@@ -13,7 +13,7 @@ export interface ChannelChoice {
   target: string;
 }
 
-/** The review's starting choices: what the core proposed (a private channel proposes skip). */
+/** The review's starting choices: what the core proposed (a private channel proposes a new secret channel, #2555). */
 export function initialChoices(channels: readonly MovePreviewChannel[]): Record<string, ChannelChoice> {
   const out: Record<string, ChannelChoice> = {};
   for (const c of channels) {

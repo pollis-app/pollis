@@ -503,5 +503,70 @@
     "renameFailed": "Impossible de renommer la catégorie.",
     "deleteFailed": "Impossible de supprimer la catégorie.",
     "moveFailed": "Déplacement impossible. La liste a été rétablie."
+  },
+  "secret": {
+    "lockLabel": "Canal secret",
+    "picker": {
+      "search": "Rechercher des personnes",
+      "noMatch": "Personne ne correspond.",
+      "nameWithHandle": "{{name}} (@{{handle}})"
+    },
+    "create": {
+      "visibilityLabel": "Qui peut le voir",
+      "public": "Public",
+      "publicDetail": "Tout le monde dans {{group}} peut le voir et le lire.",
+      "publicAdminsOnly": "Seul un admin peut créer un canal que tout le groupe voit.",
+      "secret": "Secret",
+      "secretDetail": "Seules les personnes que vous ajoutez peuvent le voir ou le lire. Le reste du groupe, admins compris, ne le verra pas.",
+      "fixed": "Vous ne pourrez pas changer ce choix plus tard.",
+      "membersLabel": "Personnes à ajouter",
+      "membersHint": "Vous en faites partie. Vous pourrez ajouter d'autres personnes plus tard.",
+      "membersNone": "Personne d'autre n'est encore dans le groupe. Vous pourrez ajouter des personnes plus tard."
+    },
+    "members": {
+      "trigger": "Membres",
+      "pageTitle": "Membres — {{channel}}",
+      "gone": "Ce canal n'est pas disponible.",
+      "heading": "Qui en fait partie",
+      "lead": "Seules ces personnes peuvent voir ou lire ce canal.",
+      "loadFailed": "Impossible de charger qui en fait partie.",
+      "addPeople": "Ajouter des personnes"
+    },
+    "leave": {
+      "heading": "Quitter",
+      "question": "Quitter {{channel}} ?",
+      "consequence": "Vous ne le verrez plus. Quelqu'un qui y est encore peut vous rajouter.",
+      "consequenceLast": "Vous êtes la dernière personne dedans : en partant, le canal et son historique sont supprimés.",
+      "confirm": "Quitter le canal",
+      "confirmLast": "Quitter et supprimer",
+      "leaving": "Départ…",
+      "failed": "Impossible de quitter le canal."
+    },
+    "add": {
+      "pageTitle": "Ajouter des personnes — {{channel}}",
+      "lead": "Qui doit rejoindre ?",
+      "leadDetail": "Elles liront ce qui est envoyé à partir de maintenant, pas ce qui précède.",
+      "nobody": "Tout le groupe en fait déjà partie.",
+      "failed": "Impossible de les ajouter.",
+      "adding": "Ajout…",
+      "submit": "Ajouter"
+    },
+    "admin": {
+      "menuRow": "Canaux secrets",
+      "pageTitle": "Canaux secrets — {{group}}",
+      "count_one": "{{count}} canal secret dont vous ne faites pas partie",
+      "count_other": "{{count}} canaux secrets dont vous ne faites pas partie",
+      "lead": "Vous ne voyez ni leurs noms, ni leurs membres, ni leurs messages. Vous pouvez en supprimer un.",
+      "none": "Il n'y a aucun canal secret dont vous ne faites pas partie.",
+      "rowLabel": "Canal secret",
+      "deleteQuestion": "Supprimer ce canal secret ?",
+      "deleteQuestionNamed": "Supprimer {{name}} ?",
+      "deleteConsequence": "Il est supprimé avec tous ses messages pour tous ceux qui en font partie. C'est irréversible.",
+      "delete": "Supprimer",
+      "deleting": "Suppression…",
+      "deleteFailed": "Impossible de supprimer le canal.",
+      "memberCount_one": "{{count}} membre",
+      "memberCount_other": "{{count}} membres"
+    }
   }
 }

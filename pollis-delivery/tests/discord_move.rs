@@ -533,6 +533,154 @@ fn proof(group: &str, user: &str, guild: &str, manage: bool) -> DiscordProof {
     }
 }
 
+/// #2555: [`proof`] listing the moved private channels the holder could view on Discord.
+fn proof_with_channels(group: &str, user: &str, guild: &str, channels: &[&str]) -> DiscordProof {
+    let r = [4u8; 32];
+    let n = claim_nonce(group, user, &r);
+    DiscordProof {
+        attestation: test_key::attest_with_channels("1001", &n, chrono::Utc::now().timestamp_millis(), Some((guild, false)), channels),
+        r: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(r),
+    }
+}
+
+/// A secret channel of `group` with `admin-1` in it; `moved` marks it made by the move.
+async fn secret_channel(w: &World, id: &str, group: &str, moved: bool) {
+    let conn = w.db.conn().await.unwrap();
+    conn.execute("INSERT INTO conversation (id, kind) VALUES (?1, 'channel')", libsql::params![id]).await.unwrap();
+    conn.execute(
+        "INSERT INTO channels (id, group_id, name, visibility) VALUES (?1, ?2, ?1, 'secret')",
+        libsql::params![id, group],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO secret_channel_member (channel_id, user_id, added_by) VALUES (?1, 'admin-1', 'admin-1')",
+        libsql::params![id],
+    )
+    .await
+    .unwrap();
+    if moved {
+        conn.execute(
+            "INSERT INTO discord_move_secret_channel (channel_id, group_id) VALUES (?1, ?2)",
+            libsql::params![id, group],
+        )
+        .await
+        .unwrap();
+    }
+}
+
+async fn secret_members(w: &World, channel: &str) -> Vec<String> {
+    let conn = w.db.conn().await.unwrap();
+    pollis_delivery::util::query_strings(
+        &conn,
+        "SELECT user_id FROM secret_channel_member WHERE channel_id = ?1 ORDER BY user_id",
+        libsql::params![channel],
+    )
+    .await
+    .unwrap()
+}
+
+/// #2555: a claim's signed list adds its holder to the group's secret channels it names, and
+/// nothing else: never a public channel, another group's channel or an unknown id.
+#[tokio::test]
+async fn a_claim_admits_to_the_groups_secret_channels_its_holder_could_view_and_nothing_else() {
+    let w = world().await;
+    copying(&w).await;
+    secret_channel(&w, "sec-1", G1, true).await;
+    secret_channel(&w, "sec-2", G1, true).await;
+    secret_channel(&w, "sec-other", G2, true).await;
+    // A secret channel the move did not make: a mapping naming it must not open it.
+    secret_channel(&w, "sec-own", G1, false).await;
+    let listed = ["sec-1", "ch-1", "sec-other", "nope", "sec-own"];
+    let (s, b) = post(&w, "/v1/ingest/claim-role", None, serde_json::json!({
+        "group_id": G1, "proof": proof_with_channels(G1, MEMBER, GUILD, &listed), "actor_id": MEMBER,
+    }))
+    .await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(secret_members(&w, "sec-1").await, ["admin-1", "member-1"]);
+    assert_eq!(secret_members(&w, "sec-2").await, ["admin-1"], "not listed: not added");
+    assert_eq!(secret_members(&w, "sec-other").await, ["admin-1"], "another group's channel");
+    assert_eq!(secret_members(&w, "sec-own").await, ["admin-1"], "a secret channel the move did not make");
+    // Someone who left is never put back by a later claim.
+    let (s, _) = post(&w, "/v1/channels/secret/leave", None, serde_json::json!({ "channel_id": "sec-1", "user_id": MEMBER })).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _) = post(&w, "/v1/ingest/claim-role", None, serde_json::json!({
+        "group_id": G1, "proof": proof_with_channels(G1, MEMBER, GUILD, &["sec-1"]), "actor_id": MEMBER,
+    }))
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(secret_members(&w, "sec-1").await, ["admin-1"], "a leave stands");
+    // A claim through a gated invite: the joiner is in the group first, then in the channel.
+    let token = gated_link(&w).await;
+    let (s, b) = post(&w, "/v1/invite-links/redeem", None, serde_json::json!({
+        "token": token, "user_id": JOINER, "attempt_id": "a1", "now": "x",
+        "discord_proof": proof_with_channels(G1, JOINER, GUILD, &["sec-2"]),
+    }))
+    .await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(secret_members(&w, "sec-2").await, ["admin-1", "joiner-1"]);
+    // A proof for another server adds nobody anywhere.
+    let (s, _) = post(&w, "/v1/ingest/claim-role", None, serde_json::json!({
+        "group_id": G1, "proof": proof_with_channels(G1, MEMBER, "900000000000000002", &["sec-2"]), "actor_id": MEMBER,
+    }))
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    assert_eq!(secret_members(&w, "sec-2").await, ["admin-1", "joiner-1"]);
+}
+
+/// #2555: a secret channel's imported records are stored only sealed to its own registered key,
+/// never to the group's ring, which every group member holds.
+#[tokio::test]
+async fn a_secret_channels_records_are_stored_only_sealed_to_its_own_key() {
+    let w = world().await;
+    let (s, b) = post(&w, "/v1/ingest/keystate", None, keystate("mint", 1, 0, 7, ADMIN)).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let ticket = mint_ticket(&KEY, G1, ADMIN, chrono::Utc::now().timestamp_millis() + 60_000);
+    let (s, _) = post(&w, "/v1/relay/writer", None, serde_json::json!({"group_id": G1, "ticket": ticket, "writer_hash": sha_hex(WRITER)})).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _) = post(&w, "/v1/relay/bind", Some(WRITER), serde_json::json!({"group_id": G1, "guild_id": GUILD, "server_name": "Gardeners"})).await;
+    assert_eq!(s, StatusCode::OK);
+    secret_channel(&w, "sec-1", G1, true).await;
+    secret_channel(&w, "sec-own", G1, false).await;
+    let register = |channel: &str, fill: u8| {
+        serde_json::json!({"group_id": G1, "channel_id": channel, "key_id": 2, "public_key": b64(&[fill; INGEST_PUBLIC_KEY_LEN]), "actor_id": ADMIN})
+    };
+    let (s, b) = post(&w, "/v1/ingest/channel-key", None, register("sec-1", 4)).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let (s, _) = post(&w, "/v1/ingest/channel-key", None, register("sec-1", 5)).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "registered once, never replaced");
+    let (s, _) = post(&w, "/v1/ingest/channel-key", None, register("sec-own", 5)).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "only a channel the move made");
+    let (s, _) = post(&w, "/v1/relay/progress", Some(WRITER), serde_json::json!({"group_id": G1, "state": "copying", "channels_total": 2})).await;
+    assert_eq!(s, StatusCode::OK);
+    let in_channel = |id: &str, channel: &str, key_id: i64, sha: Option<String>| {
+        let mut r = record(id, "message", None, key_id);
+        r["conversation_id"] = serde_json::json!(channel);
+        if let Some(sha) = sha {
+            r["key_sha256"] = serde_json::json!(sha);
+        }
+        r
+    };
+    for bad in [
+        in_channel("m1", "sec-1", 1, None),
+        in_channel("m1", "sec-1", 2, Some(ksha(5))),
+        in_channel("m1", "sec-1", 1, Some(ksha(4))),
+        in_channel("m1", "sec-own", 1, None),
+    ] {
+        let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [bad]})).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+    }
+    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [
+        in_channel("m1", "sec-1", 2, Some(ksha(4))),
+        record("m2", "message", None, 1),
+    ]})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let read = records(&w, ADMIN).await;
+    let by_id = |id: &str| read.records.iter().find(|r| r.id == id).unwrap().channel_key;
+    assert!(by_id("m1"), "sealed to the channel's key");
+    assert!(!by_id("m2"), "the group's key for a public channel");
+}
+
 async fn gated_link(w: &World) -> String {
     let token = "sel123.secretsecretsecret";
     let (sel, secret) = token.split_once('.').unwrap();
@@ -771,6 +919,30 @@ async fn a_name_an_admin_chose_meanwhile_is_kept() {
     assert_eq!(group_name(&w, G1).await, "Chosen");
     let mut rows = w.db.conn().await.unwrap().query("SELECT 1 FROM discord_move_name_owed", ()).await.unwrap();
     assert!(rows.next().await.unwrap().is_none(), "the debt is dropped");
+}
+
+#[tokio::test]
+async fn a_channel_deleted_before_its_first_record_does_not_stall_the_move() {
+    let w = world().await;
+    copying(&w).await;
+    let conn = w.db.conn().await.unwrap();
+    conn.execute_batch(
+        "INSERT INTO conversation (id, kind) VALUES ('ch-gone','channel');\
+         INSERT INTO channels (id, group_id, name) VALUES ('ch-gone','grp-1','old');\
+         DELETE FROM channels WHERE id = 'ch-gone';",
+    )
+    .await
+    .unwrap();
+    let mut gone = record("g1", "message", None, 1);
+    gone["conversation_id"] = "ch-gone".into();
+    let (s, b) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [gone, record("m1", "message", None, 1)]})).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(b["stored"], 1, "the deleted channel's record is dropped, the rest stored");
+    // A channel that never existed is still refused.
+    let mut made_up = record("x1", "message", None, 1);
+    made_up["conversation_id"] = "ch-made-up".into();
+    let (s, _) = post(&w, "/v1/relay/records", Some(WRITER), serde_json::json!({"group_id": G1, "key_sha256": ksha(7), "records": [made_up]})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

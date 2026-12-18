@@ -28,6 +28,11 @@ pub async fn list_user_groups_with_channels(
             channels: g.channels.into_iter().map(channel_from_wire).collect(),
             categories: g.categories.into_iter().map(category_from_wire).collect(),
             current_user_role: g.role,
+            hidden_secret_channels: g
+                .hidden_secret_channels
+                .into_iter()
+                .map(hidden_from_wire)
+                .collect(),
         })
         .collect();
 
@@ -80,7 +85,14 @@ pub(super) fn channel_from_wire(c: pollis_api::directory::ChannelWire) -> Channe
         description: c.description,
         slug: c.slug,
         category_id: c.category_id,
+        visibility: c.visibility,
     }
+}
+
+pub(super) fn hidden_from_wire(
+    h: pollis_api::directory::HiddenSecretChannelWire,
+) -> super::types::HiddenSecretChannel {
+    super::types::HiddenSecretChannel { id: h.id, name: h.name, member_count: h.member_count }
 }
 
 pub(super) fn category_from_wire(c: pollis_api::directory::ChannelCategoryWire) -> ChannelCategory {

@@ -174,6 +174,16 @@ pub async fn conversation_state(
     for q in &parsed.queries {
         // Membership is the gate AND an answer (`is_member`) for the client's fail-closed join gate.
         let member = is_member(&main, &q.conversation_id, &who.user_id).await;
+        // #2555: a device that cannot show a secret channel gets nothing of it, so it builds no
+        // external commit; to it the channel is as to a non-member.
+        let member = match member {
+            Ok(true) if crate::directory::is_secret_channel(&main, &q.conversation_id).await?
+                && !crate::secret_channels::device_capable(&main, &who.user_id, &who.device_id).await? =>
+            {
+                Ok(false)
+            }
+            other => other,
+        };
         let authorized = matches!(member, Ok(true));
         if !authorized {
             states.push(ConversationState {
@@ -608,7 +618,12 @@ pub async fn member_since(
              UNION ALL \
              SELECT gm.joined_at FROM channels c \
                  JOIN group_member gm ON gm.group_id = c.group_id \
-                 WHERE c.id = ?1 AND gm.user_id = ?2 \
+                 WHERE c.id = ?1 AND gm.user_id = ?2 AND c.visibility = 'public' \
+             UNION ALL \
+             SELECT scm.added_at FROM secret_channel_member scm \
+                 JOIN channels c ON c.id = scm.channel_id AND c.visibility = 'secret' \
+                 JOIN group_member gm ON gm.group_id = c.group_id AND gm.user_id = scm.user_id \
+                 WHERE scm.channel_id = ?1 AND scm.user_id = ?2 \
              LIMIT 1",
             libsql::params![conversation_id.to_string(), user_id.to_string()],
         )

@@ -1266,7 +1266,7 @@ export function Toggle({
 }
 
 // 24pt checkbox; without `onPress` it is a silent visual (see <CheckRow>).
-function Checkbox({
+export function Checkbox({
   checked,
   onPress,
   testID,

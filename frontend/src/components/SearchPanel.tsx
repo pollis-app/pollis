@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "@tanstack/react-router";
-import { Hash, Search, ArrowUp, ArrowDown, Settings as SettingsIcon, Link as LinkIcon } from "lucide-react";
+import { Hash, Lock, Search, ArrowUp, ArrowDown, Settings as SettingsIcon, Link as LinkIcon } from "lucide-react";
 import { PresenceAvatar } from "./ui/PresenceAvatar";
 import { useUserGroupsWithChannels, useAllGroupMembers, type GroupMemberWithGroup } from "../hooks/queries/useGroups";
 import { useDMConversations } from "../hooks/queries/useMessages";
@@ -16,6 +16,7 @@ import { EmptyState } from "./ui/EmptyState";
 import { Kbd } from "./ui/Kbd";
 import { useSkin } from "../hooks/queries/usePreferences";
 import { scrollBehavior } from "../utils/motion";
+import { isSecretChannel } from "../utils/secretChannels";
 
 type SearchResultItem =
   | {
@@ -25,6 +26,8 @@ type SearchResultItem =
       breadcrumb: string;
       groupId: string;
       channelId: string;
+      /** #2555: only its members see it; drawn with a lock. */
+      secret: boolean;
     }
   | {
       // One entry per person: opens their DM if accepted, else their profile.
@@ -75,6 +78,7 @@ function buildChannelResults(groups: GroupWithChannels[] | undefined): SearchRes
         breadcrumb: `/g/${groupSlug}/${channelSlug}`,
         groupId: group.id,
         channelId: channel.id,
+        secret: isSecretChannel(channel),
       });
     }
   }
@@ -560,7 +564,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = observer(({ isOpen, onClo
                     {item.type === "messages" ? (
                       <Search size={14} />
                     ) : item.type === "channel" ? (
-                      <Hash size={14} />
+                      item.secret ? <Lock size={14} aria-label={t("channels:secret.lockLabel")} /> : <Hash size={14} />
                     ) : item.type === "person" ? (
                       <PresenceAvatar
                         userId={item.userId}

@@ -25,6 +25,7 @@ import { aliasName } from "../utils/groupAlias";
 import { withdrawable } from "../utils/discordClaim";
 import { errorMessage } from "../utils/errorMessage";
 import type { DiscordClaim } from "../types/discordClaim";
+import { firstPublicTextChannel } from "../utils/secretChannels";
 
 /** `?channel=` (the channel the claim is posted through) and `?author=` (the Discord id asked about). */
 interface DiscordClaimsSearch {
@@ -68,7 +69,7 @@ export const DiscordClaimsPage: React.FC = observer(() => {
   // The claim is posted through a channel of the group: the one it was started from, else the
   // first text channel.
   const channelId =
-    search.channel ?? group.channels[0]?.id ?? null;
+    search.channel ?? firstPublicTextChannel(group.channels)?.id ?? null;
 
   const nameOf = (userId: string) => {
     const m = members.find((x) => x.user_id === userId);

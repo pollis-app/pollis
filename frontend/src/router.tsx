@@ -49,6 +49,9 @@ import { BringInHistoryPage } from "./pages/BringInHistoryPage";
 import { ConnectedAccountsPage } from "./pages/ConnectedAccountsPage";
 import { DiscordClaimsPage, validateDiscordClaimsSearch } from "./pages/DiscordClaimsPage";
 import { SavedPage } from "./pages/SavedPage";
+import { SecretChannelMembersPage } from "./pages/SecretChannelMembersPage";
+import { AddSecretChannelMembersPage } from "./pages/AddSecretChannelMembersPage";
+import { HiddenSecretChannelsPage } from "./pages/HiddenSecretChannelsPage";
 
 export type { RouterContext };
 
@@ -113,6 +116,26 @@ const renameChannelRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/groups/$groupId/channels/$channelId/rename",
   component: RenameChannelPage,
+});
+
+// A secret channel's people (#2555): parameterized, so not a registered static page.
+const secretChannelMembersRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/$groupId/channels/$channelId/members",
+  component: SecretChannelMembersPage,
+});
+
+const addSecretChannelMembersRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/$groupId/channels/$channelId/members/add",
+  component: AddSecretChannelMembersPage,
+});
+
+// The secret channels an admin is not in (#2555): how many, and delete.
+const hiddenSecretChannelsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/groups/$groupId/secret-channels",
+  component: HiddenSecretChannelsPage,
 });
 
 const renameGroupRoute = createRoute({
@@ -471,6 +494,9 @@ const routeTree = rootRoute.addChildren([
   channelRoute,
   createChannelRoute,
   renameChannelRoute,
+  secretChannelMembersRoute,
+  addSecretChannelMembersRoute,
+  hiddenSecretChannelsRoute,
   renameGroupRoute,
   groupEmojiRoute,
   membersRoute,

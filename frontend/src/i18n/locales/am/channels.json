@@ -503,5 +503,70 @@
     "renameFailed": "የምድቡን ስም መቀየር አልተቻለም።",
     "deleteFailed": "ምድቡን መሰረዝ አልተቻለም።",
     "moveFailed": "ማንቀሳቀስ አልተቻለም። ዝርዝሩ ወደ ነበረበት ተመልሷል።"
+  },
+  "secret": {
+    "lockLabel": "ሚስጥራዊ ቻናል",
+    "picker": {
+      "search": "ሰዎችን ፈልግ",
+      "noMatch": "የሚዛመድ ሰው የለም።",
+      "nameWithHandle": "{{name}} (@{{handle}})"
+    },
+    "create": {
+      "visibilityLabel": "ማን ሊያየው ይችላል",
+      "public": "ይፋዊ",
+      "publicDetail": "በ{{group}} ያለ ሁሉም ሰው ሊያየውና ሊያነበው ይችላል።",
+      "publicAdminsOnly": "መላው ቡድን የሚያየውን ቻናል መፍጠር የሚችለው አስተዳዳሪ ብቻ ነው።",
+      "secret": "ሚስጥራዊ",
+      "secretDetail": "የሚያክሏቸው ሰዎች ብቻ ሊያዩት ወይም ሊያነቡት ይችላሉ። ሌሎች የቡድኑ አባላት፣ አስተዳዳሪዎችን ጨምሮ፣ አያዩትም።",
+      "fixed": "ይህን በኋላ መቀየር አይችሉም።",
+      "membersLabel": "የሚታከሉ ሰዎች",
+      "membersHint": "እርስዎ ውስጥ ነዎት። በኋላ ተጨማሪ ሰዎችን ማከል ይችላሉ።",
+      "membersNone": "በቡድኑ ውስጥ ገና ሌላ ሰው የለም። በኋላ ሰዎችን ማከል ይችላሉ።"
+    },
+    "members": {
+      "trigger": "አባላት",
+      "pageTitle": "አባላት — {{channel}}",
+      "gone": "ይህ ቻናል አይገኝም።",
+      "heading": "ውስጡ ያሉ",
+      "lead": "ይህን ቻናል ሊያዩ ወይም ሊያነቡ የሚችሉት እነዚህ ሰዎች ብቻ ናቸው።",
+      "loadFailed": "ውስጡ ያሉትን መጫን አልተቻለም።",
+      "addPeople": "ሰዎችን አክል"
+    },
+    "leave": {
+      "heading": "ውጣ",
+      "question": "ከ{{channel}} ይወጣሉ?",
+      "consequence": "ከእንግዲህ አያዩትም። ውስጡ ያለ ሰው መልሶ ሊያክልዎ ይችላል።",
+      "consequenceLast": "ውስጡ የቀሩት እርስዎ ብቻ ነዎት፤ ስለዚህ መውጣት ቻናሉንና ታሪኩን ይሰርዛል።",
+      "confirm": "ከቻናሉ ውጣ",
+      "confirmLast": "ውጣና ሰርዝ",
+      "leaving": "በመውጣት ላይ…",
+      "failed": "ከቻናሉ መውጣት አልተቻለም።"
+    },
+    "add": {
+      "pageTitle": "ሰዎችን አክል — {{channel}}",
+      "lead": "ማን ይቀላቀል?",
+      "leadDetail": "ከአሁን ጀምሮ የሚላከውን ያነባሉ፣ ቀደም ያለውን አይደለም።",
+      "nobody": "በቡድኑ ያለ ሁሉም ሰው አስቀድሞ ውስጡ ነው።",
+      "failed": "እነሱን ማከል አልተቻለም።",
+      "adding": "በማከል ላይ…",
+      "submit": "አክል"
+    },
+    "admin": {
+      "menuRow": "ሚስጥራዊ ቻናሎች",
+      "pageTitle": "ሚስጥራዊ ቻናሎች — {{group}}",
+      "count_one": "እርስዎ የሌሉበት {{count}} ሚስጥራዊ ቻናል",
+      "count_other": "እርስዎ የሌሉባቸው {{count}} ሚስጥራዊ ቻናሎች",
+      "lead": "ስማቸውን፣ አባላቸውን ወይም መልዕክቶቻቸውን ማየት አይችሉም። አንዱን መሰረዝ ይችላሉ።",
+      "none": "እርስዎ የሌሉበት ሚስጥራዊ ቻናል የለም።",
+      "rowLabel": "ሚስጥራዊ ቻናል",
+      "deleteQuestion": "ይህ ሚስጥራዊ ቻናል ይሰረዝ?",
+      "deleteQuestionNamed": "{{name}} ይሰረዝ?",
+      "deleteConsequence": "ውስጡ ላሉ ሁሉ ከመልዕክቶቹ ሁሉ ጋር ይሰረዛል። ይህ ሊቀለበስ አይችልም።",
+      "delete": "ሰርዝ",
+      "deleting": "በመሰረዝ ላይ…",
+      "deleteFailed": "ቻናሉን መሰረዝ አልተቻለም።",
+      "memberCount_one": "{{count}} አባል",
+      "memberCount_other": "{{count}} አባላት"
+    }
   }
 }

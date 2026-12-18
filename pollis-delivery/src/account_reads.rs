@@ -306,6 +306,8 @@ pub async fn key_packages(
         }
     }
 
+    // A secret channel's devices are only those that can show it (#2555).
+    let pairs = crate::secret_channels::retain_capable(&conn, parsed.pairs_for_conversation.as_deref(), pairs).await?;
     Ok(ok_response::<KeyPackagesBody>(KeyPackagesResponse {
         unclaimed,
         has_last_resort,
@@ -331,6 +333,7 @@ pub async fn registered_devices(
 
     let conn = state.db.conn().await?;
     let pairs = registered_device_pairs(&conn, &parsed.user_ids).await?;
+    let pairs = crate::secret_channels::retain_capable(&conn, parsed.conversation_id.as_deref(), pairs).await?;
     Ok(ok_response::<RegisteredDevicesBody>(
         RegisteredDevicesResponse { pairs },
     ))

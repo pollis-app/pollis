@@ -491,5 +491,68 @@
     "renameFailed": "无法重命名分类。",
     "deleteFailed": "无法删除分类。",
     "moveFailed": "无法移动。列表已恢复原样。"
+  },
+  "secret": {
+    "lockLabel": "私密频道",
+    "picker": {
+      "search": "搜索成员",
+      "noMatch": "没有匹配的人。",
+      "nameWithHandle": "{{name}}（@{{handle}}）"
+    },
+    "create": {
+      "visibilityLabel": "谁能看到",
+      "public": "公开",
+      "publicDetail": "{{group}} 里的每个人都能看到并阅读。",
+      "publicAdminsOnly": "只有管理员能创建整个群组都能看到的频道。",
+      "secret": "私密",
+      "secretDetail": "只有你添加的人能看到或阅读。群组里的其他人，包括管理员，都看不到。",
+      "fixed": "之后无法更改。",
+      "membersLabel": "要添加的人",
+      "membersHint": "你已在其中。之后还能添加更多人。",
+      "membersNone": "群组里还没有其他人。之后可以再添加。"
+    },
+    "members": {
+      "trigger": "成员",
+      "pageTitle": "成员 — {{channel}}",
+      "gone": "此频道不可用。",
+      "heading": "频道里的人",
+      "lead": "只有这些人能看到或阅读此频道。",
+      "loadFailed": "无法加载频道成员。",
+      "addPeople": "添加成员"
+    },
+    "leave": {
+      "heading": "离开",
+      "question": "要离开 {{channel}} 吗？",
+      "consequence": "你将不再看到它。仍在其中的人可以再把你加回来。",
+      "consequenceLast": "你是最后一个人，离开会删除此频道及其历史记录。",
+      "confirm": "离开频道",
+      "confirmLast": "离开并删除",
+      "leaving": "正在离开…",
+      "failed": "无法离开频道。"
+    },
+    "add": {
+      "pageTitle": "添加成员 — {{channel}}",
+      "lead": "要添加谁？",
+      "leadDetail": "他们只能阅读从现在起发送的消息，看不到之前的内容。",
+      "nobody": "群组里的每个人都已在其中。",
+      "failed": "无法添加他们。",
+      "adding": "正在添加…",
+      "submit": "添加"
+    },
+    "admin": {
+      "menuRow": "私密频道",
+      "pageTitle": "私密频道 — {{group}}",
+      "count_other": "{{count}} 个你不在其中的私密频道",
+      "lead": "你看不到它们的名称、成员或消息，但可以删除。",
+      "none": "没有你不在其中的私密频道。",
+      "rowLabel": "私密频道",
+      "deleteQuestion": "要删除此私密频道吗？",
+      "deleteQuestionNamed": "要删除 {{name}} 吗？",
+      "deleteConsequence": "它及其所有消息将为其中的每个人删除。此操作无法撤销。",
+      "delete": "删除",
+      "deleting": "正在删除…",
+      "deleteFailed": "无法删除频道。",
+      "memberCount_other": "{{count}} 名成员"
+    }
   }
 }

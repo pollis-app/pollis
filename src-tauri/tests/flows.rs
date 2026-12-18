@@ -118,6 +118,8 @@ mod group_aliases;
 mod reports;
 #[path = "flows/sealed_sender.rs"]
 mod sealed_sender;
+#[path = "flows/secret_channels.rs"]
+mod secret_channels;
 #[path = "flows/screen_lock.rs"]
 mod screen_lock;
 #[path = "flows/security.rs"]

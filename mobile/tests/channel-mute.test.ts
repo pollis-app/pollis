@@ -40,6 +40,6 @@ test("the channel menu carries the toggle, and the list marks a muted channel", 
   assert.match(sheet, /useSetChannelMuted\(\)/);
   // The rows moved into the category-aware list (#2031).
   const panel = read("../components/groups/GroupChannelList.tsx");
-  assert.match(panel, /`row-channel-\$\{c\.id\}-muted`/);
+  assert.match(panel, /`row-channel-\$\{c\.id\}\$\{isMuted \? "-muted" : ""\}/);
   assert.match(panel, /muted=\{isMuted\}/);
 });

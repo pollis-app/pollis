@@ -312,6 +312,7 @@ mod tests {
                 blocked: None,
                 advanced: None,
                 ingest: None,
+                group_id: None,
             }),
             account_keys: vec![AccountKeyRow {
                 user_id: "bob".into(),

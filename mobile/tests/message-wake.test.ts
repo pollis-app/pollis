@@ -123,6 +123,31 @@ test("a reconnected room maps to the ingest that covers it", () => {
   assert.equal(roomCatchUpTarget("unknown", groups, dms), null);
 });
 
+// #2555: a secret channel is its own MLS group with its own room; the group's own catch-up goes
+// through a public channel, never a secret one.
+test("a secret channel is caught up on its own, and never stands for its group", () => {
+  const withSecret = [
+    {
+      id: "g1",
+      channels: [
+        { id: "g1-plans", visibility: "secret" },
+        { id: "g1-general", visibility: "public" },
+        { id: "g1-mods", visibility: "secret" },
+      ],
+    },
+  ];
+  assert.deepEqual(catchUpTargets(withSecret, []), [
+    { id: "g1-general", kind: "channel" },
+    { id: "g1-plans", kind: "channel" },
+    { id: "g1-mods", kind: "channel" },
+  ]);
+  assert.deepEqual(roomCatchUpTarget("g1", withSecret, []), { id: "g1-general", kind: "channel" });
+  assert.deepEqual(roomCatchUpTarget("g1-plans", withSecret, []), { id: "g1-plans", kind: "channel" });
+  assert.equal(roomCatchUpTarget("g1-general", withSecret, []), null, "a public channel has no room of its own");
+  const realtime = read("hooks/useInboxRealtime.ts");
+  assert.match(realtime, /if \(c\.visibility === "secret"\) \{\s*roomIds\.push\(c\.id\);/);
+});
+
 // #2482: safety-number verifications converge the same way as read cursors.
 test("the DS verification nudge decodes, only from the DS, and converges verifications", () => {
   const event = decodeRealtimeEvent(JSON.stringify({ type: "verifications_changed" }));

@@ -878,5 +878,41 @@
     "notice": "Hors ligne. Affichage des messages enregistrés sur cet appareil.",
     "retry": "Réessayer",
     "retrying": "Reconnexion…"
+  },
+  "secretChannel": {
+    "a11y": "Canal secret",
+    "picker": {
+      "search": "Rechercher des personnes",
+      "noMatch": "Personne ne correspond à votre recherche."
+    },
+    "members": {
+      "title": "Personnes dans ce canal",
+      "menuSub": "Ajouter des personnes ou quitter le canal",
+      "who": "Ceci est un canal secret. Seules les personnes qui en font partie peuvent le voir ou le lire.",
+      "add": "Ajouter des personnes"
+    },
+    "add": {
+      "lead": "Elles verront les messages envoyés à partir de leur ajout.",
+      "everyoneIn": "Tous les membres du groupe sont déjà dans ce canal.",
+      "submit": "Ajouter",
+      "adding": "Ajout…",
+      "failed": "Impossible de les ajouter. Réessayez."
+    },
+    "leave": {
+      "action": "Quitter le canal",
+      "confirm": "Touchez à nouveau pour quitter",
+      "hint": "Vous ne verrez plus ce canal. Une personne qui en fait partie pourra vous rajouter.",
+      "lastHint": "Vous êtes la dernière personne ici. Partir supprime le canal et son historique.",
+      "leaving": "Départ…",
+      "failed": "Impossible de quitter le canal. Réessayez."
+    },
+    "admin": {
+      "heading": "Canaux secrets",
+      "count_one": "{{count}} canal secret dont vous ne faites pas partie",
+      "count_other": "{{count}} canaux secrets dont vous ne faites pas partie",
+      "unnamed": "Canal secret",
+      "deleteHint": "Supprimer un canal secret le retire, avec son historique, pour tous ses membres.",
+      "deleteFailed": "Impossible de supprimer le canal. Réessayez."
+    }
   }
 }

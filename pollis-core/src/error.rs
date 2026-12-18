@@ -174,6 +174,10 @@ pub enum UserError {
     /// [`Error::UserDetail`] with [`channel_name_taken_english`], which the apps read the
     /// existing channel's name back out of.
     ChannelNameTaken,
+    /// #2555: someone a secret channel would take has no device whose build can show one. Sent
+    /// as [`Error::UserDetail`] with [`secret_channel_needs_update_english`], which the apps
+    /// read the names back out of.
+    SecretChannelNeedsUpdate,
     /// The group no longer exists.
     GroupGone,
     /// A group-alias update that changes nothing.
@@ -281,6 +285,7 @@ impl UserError {
             UserError::DmWithSelf => "dm_with_self",
             UserError::ChannelGone => "channel_gone",
             UserError::ChannelNameTaken => "channel_name_taken",
+            UserError::SecretChannelNeedsUpdate => "secret_channel_needs_update",
             UserError::GroupGone => "group_gone",
             UserError::NothingToChange => "nothing_to_change",
             UserError::MessageNotSentYet => "message_not_sent_yet",
@@ -366,6 +371,7 @@ impl UserError {
             UserError::DmWithSelf => "cannot create a DM with only yourself",
             UserError::ChannelGone => "channel not found",
             UserError::ChannelNameTaken => "There's already a channel with that name.",
+            UserError::SecretChannelNeedsUpdate => "Someone needs to update Pollis first.",
             UserError::GroupGone => "group not found",
             UserError::NothingToChange => "nothing to change",
             UserError::MessageNotSentYet => "message has not been sent yet",
@@ -420,11 +426,17 @@ pub fn channel_name_taken_english(name: &str) -> String {
     format!("There's already a channel called {name}.")
 }
 
+/// The English for [`UserError::SecretChannelNeedsUpdate`] (#2555), naming who must update.
+/// The apps parse `names` back out of exactly this shape (`errors:core.secretChannelNeedsUpdate`).
+pub fn secret_channel_needs_update_english(names: &str) -> String {
+    format!("{names} needs to update Pollis first.")
+}
+
 #[cfg(test)]
 mod user_error_tests {
     use super::*;
 
-    const ALL: [UserError; 67] = [
+    const ALL: [UserError; 68] = [
         UserError::OtpInvalid,
         UserError::OtpTooManyAttempts,
         UserError::EmailRequired,
@@ -459,6 +471,7 @@ mod user_error_tests {
         UserError::DmWithSelf,
         UserError::ChannelGone,
         UserError::ChannelNameTaken,
+        UserError::SecretChannelNeedsUpdate,
         UserError::GroupGone,
         UserError::NothingToChange,
         UserError::MessageNotSentYet,

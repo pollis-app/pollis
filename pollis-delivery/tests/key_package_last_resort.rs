@@ -82,6 +82,7 @@ async fn publish(db: &Db, user: &str, device: &str, packages: Vec<KeyPackageEntr
         device_id: device.to_string(),
         packages,
         user_id: Some(user.to_string()),
+        caps: Vec::new(),
     };
     apply_publish_key_packages(&db.conn().await.unwrap(), Some(user), &body)
         .await

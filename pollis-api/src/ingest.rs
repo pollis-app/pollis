@@ -388,6 +388,25 @@ pub struct IngestRecordWire {
     pub sig: Option<String>,
     #[serde(default)]
     pub sig_kid: Option<String>,
+    /// Sealed to its secret channel's own ingest key (#2555), version `key_id` of that
+    /// channel's file key ring, not to the group's ring. Absent from an older DS.
+    #[serde(default)]
+    pub channel_key: bool,
+}
+
+/// `POST /v1/ingest/channel-key` — register a Discord move's secret channel's own ingest public
+/// key (#2555), once: the admin who made it, while the move is in review. Its records must be
+/// sealed to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegisterChannelKeyBody {
+    pub group_id: String,
+    pub channel_id: String,
+    /// The channel's file key ring version the key derives from.
+    pub key_id: i64,
+    /// base64 ([`INGEST_PUBLIC_KEY_LEN`] bytes).
+    pub public_key: String,
+    #[serde(default)]
+    pub actor_id: Option<String>,
 }
 
 /// Where a group's ingest records stand, on the catch-up read.
@@ -560,6 +579,10 @@ pub struct RelayRecord {
     /// Shared objects (`v2-…`) this record references; each must be stored.
     #[serde(default)]
     pub attachments: Vec<String>,
+    /// For a record of a secret channel (#2555): the SHA-256 (hex) of the channel key it is
+    /// sealed to; `key_id` is then that key's id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_sha256: Option<String>,
     /// The relay's signature and its key id (see [`IngestRecordWire::sig`]).
     pub sig: String,
     pub sig_kid: String,

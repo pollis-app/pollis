@@ -273,6 +273,8 @@ pub async fn import_apply(
             c.description.clone(),
             user_id.clone(),
             category_id,
+            None,
+            None,
             state,
         )
         .await

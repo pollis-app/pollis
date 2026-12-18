@@ -14,6 +14,7 @@ import {
   initialChoices,
   mappingFromChoices,
   reconcileChoices,
+  allowedChoice,
   type ChannelChoice,
   type MappingEntry,
   type MovePreview,
@@ -101,7 +102,7 @@ function ChannelRow({
 
 /**
  * The review step (#1180): every Discord channel, by category, with where it goes. Matches by
- * slug merge, the rest are created, private channels start off; a row's switch turns it on or
+ * slug merge, the rest are created (a channel private on Discord as a secret channel, #2555); a row's switch turns it on or
  * off and its select opens the target sheet to change any match. The count of channels sits under
  * the server's name (#2545); the retention warning follows when the group's retention would
  * remove imported history.
@@ -133,19 +134,23 @@ export function MoveReviewForm({
       case "merge":
         return t("move.review.targetExisting", { name: nameOf(choice.pollis_channel_id) });
       case "create":
-        return t("move.review.targetNew", { slug: c.slug });
+        // Private on Discord: a new secret channel (#2555).
+        return c.private
+          ? t("move.review.targetNewSecret", { slug: c.slug })
+          : t("move.review.targetNew", { slug: c.slug });
       default:
         return t("move.review.skipped");
     }
   };
-  const set = (id: string, c: ChannelChoice) => setChoices((prev) => ({ ...prev, [id]: c }));
+  const set = (c: PreviewChannel, choice: ChannelChoice) =>
+    setChoices((prev) => ({ ...prev, [c.discord_id]: allowedChoice(c, choice) }));
   const toggle = (c: PreviewChannel) => {
     const now = choices[c.discord_id] ?? { action: "skip" as const };
     if (now.action !== "skip") {
-      set(c.discord_id, { action: "skip" });
+      set(c, { action: "skip" });
     } else {
-      // Turned on: the relay's match if it had one, else a new channel.
-      set(c.discord_id, c.proposed.action === "skip" ? { action: "create" } : c.proposed);
+      // Turned on: the relay's match if it had one, else a new channel (a private one: secret).
+      set(c, c.proposed.action === "skip" ? { action: "create" } : c.proposed);
     }
   };
 
@@ -214,7 +219,7 @@ export function MoveReviewForm({
           channel={editing}
           choice={choices[editing.discord_id] ?? { action: "skip" }}
           pollisChannels={pollisChannels}
-          onPick={(c) => set(editing.discord_id, c)}
+          onPick={(c) => set(editing, c)}
           onClose={() => setEditing(null)}
         />
       ) : null}

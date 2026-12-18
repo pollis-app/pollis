@@ -198,6 +198,8 @@ pub enum Refusal {
     /// 409 for the Discord relay (#1180): a move's state refuses the write; the code says
     /// which (`stale_key`, `server_taken`, `in_progress`, `not_writing`, …).
     MoveConflict(&'static str),
+    /// 409 (#2555): people a secret channel would take have no device that can show one yet.
+    NeedsUpdate { user_ids: Vec<String> },
 }
 
 impl Refusal {
@@ -231,6 +233,7 @@ impl Refusal {
             Refusal::TooManyClaims => "too_many_claims",
             Refusal::AttachmentRemoved => "attachment_removed",
             Refusal::MoveConflict(code) => code,
+            Refusal::NeedsUpdate { .. } => pollis_api::groups::SECRET_CHANNEL_NEEDS_UPDATE,
         }
     }
 
@@ -262,7 +265,8 @@ impl Refusal {
             | Refusal::EmojiQuota { .. }
             | Refusal::EmojiShortcodeTaken
             | Refusal::HistoryWindowFull
-            | Refusal::MoveConflict(_) => StatusCode::CONFLICT,
+            | Refusal::MoveConflict(_)
+            | Refusal::NeedsUpdate { .. } => StatusCode::CONFLICT,
             Refusal::AttachmentRemoved => StatusCode::GONE,
         }
     }
@@ -299,6 +303,7 @@ impl Refusal {
             Refusal::AttachmentRemoved => pollis_api::messages::ATTACHMENT_REMOVED,
             Refusal::OutsideAppGrant(why) => why,
             Refusal::MoveConflict(code) => code,
+            Refusal::NeedsUpdate { .. } => "needs_update",
         };
         fixed.to_string()
     }
@@ -308,6 +313,7 @@ impl Refusal {
         let mut body = serde_json::json!({ "error": self.error(), "code": self.code() });
         match self {
             Refusal::EmojiQuota { limit } => body["limit"] = serde_json::json!(limit),
+            Refusal::NeedsUpdate { user_ids } => body["user_ids"] = serde_json::json!(user_ids),
             Refusal::Upstream { timeout: true, .. } => body["retryable"] = serde_json::json!(true),
             Refusal::OutsideAppGrant(_) => {
                 body["reason"] = serde_json::json!(pollis_api::bot_apps::OUTSIDE_APP_GRANT)
@@ -454,6 +460,7 @@ mod tests {
             (Refusal::TooManyClaims, 429, "too_many_claims", "too_many_claims"),
             (Refusal::AttachmentRemoved, 410, "attachment_removed", pollis_api::messages::ATTACHMENT_REMOVED),
             (Refusal::OutsideAppGrant("channel not granted"), 403, "forbidden", "channel not granted"),
+            (Refusal::NeedsUpdate { user_ids: vec!["u".into()] }, 409, "needs_update", "needs_update"),
         ]
     }
 

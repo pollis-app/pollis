@@ -307,6 +307,7 @@ pub(crate) async fn ensure_device_cert_scoped(
         mls_signature_pub: b64.encode(&sig_pub_bytes),
         mls_signature_pub_pq: b64.encode(&pq_sig_pub_bytes),
         user_id: Some(user_id.to_string()),
+        caps: vec![pollis_api::devices::DEVICE_CAP_SECRET_CHANNELS.to_string()],
     };
     match bootstrap_session {
         Some(token) => {

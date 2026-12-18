@@ -1294,15 +1294,37 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let description: Option<String> = arg_opt(&args, "description")?;
             let creator_id: String = arg(&args, "creatorId")?;
             let category_id: Option<String> = arg_opt(&args, "categoryId")?;
+            let visibility: Option<String> = arg_opt(&args, "visibility")?;
+            let member_ids: Option<Vec<String>> = arg_opt(&args, "memberIds")?;
             ok(groups::create_channel(
                 group_id,
                 name,
                 description,
                 creator_id,
                 category_id,
+                visibility,
+                member_ids,
                 &state()?,
             )
             .await?)
+        }
+        "add_secret_channel_members" => {
+            let channel_id: String = arg(&args, "channelId")?;
+            let user_ids: Vec<String> = arg(&args, "userIds")?;
+            let requester_id: String = arg(&args, "requesterId")?;
+            groups::add_secret_channel_members(channel_id, user_ids, requester_id, &state()?).await?;
+            ok(())
+        }
+        "leave_secret_channel" => {
+            let channel_id: String = arg(&args, "channelId")?;
+            let user_id: String = arg(&args, "userId")?;
+            groups::leave_secret_channel(channel_id, user_id, &state()?).await?;
+            ok(())
+        }
+        "list_secret_channel_members" => {
+            let channel_id: String = arg(&args, "channelId")?;
+            let requester_id: String = arg(&args, "requesterId")?;
+            ok(groups::list_secret_channel_members(channel_id, requester_id, &state()?).await?)
         }
         "create_channel_category" => {
             let group_id: String = arg(&args, "groupId")?;

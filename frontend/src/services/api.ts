@@ -1,6 +1,6 @@
 import { invoke, type Channel as ChannelOf } from '../bridge';
 import { activeLocale } from '../utils/format';
-import type { User, Group, Channel, ChannelCategory, AccountsIndex } from '../types';
+import type { User, Group, Channel, ChannelCategory, AccountsIndex, HiddenSecretChannel } from '../types';
 
 export async function requestOTP(email: string): Promise<void> {
   // The app's language, so the Delivery Service writes the code's email in it (#1724).
@@ -457,7 +457,7 @@ export async function updateUserProfile(
 import { deriveSlug } from '../utils/urlRouting';
 
 type RawGroup = { id: string; name: string; description?: string; owner_id: string; created_at: string };
-type RawChannel = { id: string; group_id: string; name: string; description?: string; slug?: string | null; category_id?: string | null };
+type RawChannel = { id: string; group_id: string; name: string; description?: string; slug?: string | null; category_id?: string | null; visibility?: string };
 
 function toGroup(g: RawGroup): Group {
   const ts = new Date(g.created_at).getTime();
@@ -480,6 +480,7 @@ function toChannel(c: RawChannel): Channel {
     name: c.name,
     description: c.description || '',
     category_id: c.category_id ?? null,
+    visibility: c.visibility === 'secret' ? 'secret' : 'public',
     created_by: '',
     created_at: 0,
     updated_at: 0,
@@ -490,6 +491,7 @@ type RawGroupWithChannels = RawGroup & {
   channels: RawChannel[];
   current_user_role: string;
   categories?: ChannelCategory[];
+  hidden_secret_channels?: HiddenSecretChannel[];
 };
 
 export interface GroupWithChannels extends Group {
@@ -498,6 +500,8 @@ export interface GroupWithChannels extends Group {
   /** In display order (#2031). */
   categories: ChannelCategory[];
   current_user_role: 'admin' | 'member';
+  /** #2555: for an admin, the secret channels it is not in, as each one's policy allows. */
+  hidden_secret_channels: HiddenSecretChannel[];
 }
 
 export async function listUserGroupsWithChannels(userId: string): Promise<GroupWithChannels[]> {
@@ -507,6 +511,7 @@ export async function listUserGroupsWithChannels(userId: string): Promise<GroupW
     channels: (g.channels || []).map(toChannel),
     categories: g.categories ?? [],
     current_user_role: (g.current_user_role === 'admin' ? 'admin' : 'member') as 'admin' | 'member',
+    hidden_secret_channels: g.hidden_secret_channels ?? [],
   }));
 }
 

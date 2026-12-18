@@ -38,7 +38,7 @@ import { checkTicket, checkKeyTicket, signState } from "./ticket.ts";
 import { signRecord } from "./claim.ts";
 import { redirectUri } from "./urls.ts";
 import { resultPage } from "./page.ts";
-import { announceChannel, escapeMarkdown, everyonePermissions } from "./guild-channels.ts";
+import { announceChannel, escapeMarkdown, everyonePermissions, visibleToEveryone } from "./guild-channels.ts";
 import { newTestGuildId, TEST_SERVER_NAME, testSigninOn } from "./testsignin.ts";
 
 export const OAUTH_TTL_MS = 15 * 60 * 1000;
@@ -203,6 +203,17 @@ export interface MoveChannel {
   name: string;
   cursor: string;
   done: boolean;
+  /**
+   * Private on Discord (`@everyone` cannot view it), as read at configure (#2555). A claim lists
+   * each such channel the person could view, so the DS adds them to its secret channel. Absent
+   * on a channel configured before secret channels.
+   */
+  secret?: boolean;
+  /**
+   * Its secret channel's own ingest key (#2555), as the admin gave it at configure: the
+   * channel's records are sealed to it, never to the group's key every member holds.
+   */
+  key?: { key_id: number; public_key: string };
 }
 
 /** An imported record before sealing. */
@@ -387,6 +398,13 @@ export class Move {
           return json(await this.guildRemoved());
         case "status":
           return json({ meta: await this.meta(), channels: await this.channels() });
+        case "secret_channels":
+          // For a claim (#2555): the channels private on Discord, and where each one went.
+          return json({
+            channels: (await this.channels())
+              .filter((c) => c.secret === true)
+              .map((c) => ({ discord_id: c.discord_id, pollis_channel_id: c.pollis_channel_id })),
+          });
         default:
           return json({ error: "not_found", message: "Unknown operation." }, 404);
       }
@@ -685,6 +703,13 @@ export class Move {
       throw discordFailure(chans);
     }
     const byId = new Map((chans.body as Record<string, unknown>[]).map((c) => [String(c.id), c]));
+    // Which channels are private on Discord (#2555); when `@everyone` cannot be read, every
+    // channel counts as private, so a claim vouches only for those its holder could view.
+    const guild = await discord(this.env, { method: "GET", path: `/guilds/${meta.guild_id}`, auth: "bot" });
+    if (guild.kind !== "ok") {
+      throw discordFailure(guild);
+    }
+    const everyone = everyonePermissions(guild.body, meta.guild_id);
     const picked: MoveChannel[] = [];
     const seen = new Set<string>();
     for (const raw of body.channels as Record<string, unknown>[]) {
@@ -698,7 +723,38 @@ export class Move {
         throw badRequest(`Channel ${id} is not a text channel of this server.`);
       }
       seen.add(id);
-      picked.push({ discord_id: id, pollis_channel_id: target, name: typeof d.name === "string" ? d.name : "", cursor: "0", done: false });
+      const secret = everyone === null || !visibleToEveryone(d, meta.guild_id, everyone);
+      // A channel private on Discord goes only to a secret channel with its own key (#2555).
+      const k = raw?.key as { key_id?: unknown; public_key?: unknown } | undefined;
+      const key =
+        k && typeof k.key_id === "number" && Number.isSafeInteger(k.key_id) && k.key_id >= 1 && typeof k.public_key === "string"
+          ? { key_id: k.key_id, public_key: k.public_key }
+          : undefined;
+      if (key) {
+        let len = 0;
+        try {
+          len = fromBase64(key.public_key).length;
+        } catch {
+          len = 0;
+        }
+        if (len !== PUBLIC_KEY_LEN) {
+          throw badRequest(`Channel ${id}'s key is not an ingest public key.`);
+        }
+      }
+      if (secret && !key) {
+        throw badRequest(`Channel ${id} is private on Discord: it goes to a secret channel, with its key.`);
+      }
+      // A channel the app made secret (it gave a key) is vouched for by claims, whatever this
+      // read of its overwrites says: the app and the relay may read Discord a moment apart.
+      picked.push({
+        discord_id: id,
+        pollis_channel_id: target,
+        name: typeof d.name === "string" ? d.name : "",
+        cursor: "0",
+        done: false,
+        secret: secret || key !== undefined,
+        ...(key ? { key } : {}),
+      });
     }
     if (!(await this.pinned())) {
       throw new HttpError(409, "no_key", "The group has no ingest key.");
@@ -871,6 +927,14 @@ export class Move {
     }
     const pk = fromBase64(key.public_key);
     const keySha = await sha256hex(pk);
+    // A secret channel's records go to its own key (#2555).
+    const channelKeys = new Map<string, { key_id: number; pk: Uint8Array; sha: string }>();
+    for (const c of await this.channels()) {
+      if (c.key) {
+        const cpk = fromBase64(c.key.public_key);
+        channelKeys.set(c.pollis_channel_id, { key_id: c.key.key_id, pk: cpk, sha: await sha256hex(cpk) });
+      }
+    }
     for (let i = 0; i < pending.length; i += POST_BATCH) {
       const records = [];
       for (const p of pending.slice(i, i + POST_BATCH)) {
@@ -883,8 +947,10 @@ export class Move {
           quiet: p.quiet,
           sent_at_ms: p.sent_at_ms,
         };
-        const sealed = await sealRecord(pk, key.key_id, fields, new TextEncoder().encode(JSON.stringify(p.body)));
-        const signed = await signRecord(this.env, fields, key.key_id, meta.reset ?? 0, sealed);
+        const channelKey = channelKeys.get(p.conversation_id);
+        const keyId = channelKey ? channelKey.key_id : key.key_id;
+        const sealed = await sealRecord(channelKey ? channelKey.pk : pk, keyId, fields, new TextEncoder().encode(JSON.stringify(p.body)));
+        const signed = await signRecord(this.env, fields, keyId, meta.reset ?? 0, sealed);
         if (!signed) {
           return false;
         }
@@ -893,7 +959,8 @@ export class Move {
           conversation_id: p.conversation_id,
           kind: p.kind,
           target_id: p.target_id,
-          key_id: key.key_id,
+          key_id: keyId,
+          ...(channelKey ? { key_sha256: channelKey.sha } : {}),
           ciphertext: base64(sealed),
           quiet: p.quiet,
           sent_at_ms: p.sent_at_ms,

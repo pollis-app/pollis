@@ -1,4 +1,6 @@
+import { joinList } from "../../i18n/list";
 import { useEffect, useState } from "react";
+import { isSecretChannel } from "../../lib/secretChannels";
 import { View } from "react-native";
 import { useNav, useRouteParams } from "../../components/pane/paneContext";
 import { useTranslation } from "react-i18next";
@@ -61,6 +63,9 @@ function GroupSettings() {
   const [confirmDeleteGroup, setConfirmDeleteGroup] = useState(false);
   const [confirmDeleteChannel, setConfirmDeleteChannel] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  // #2555: an admin's view of the secret channels they are not in (only ids under `count`).
+  const hidden = group?.hidden_secret_channels ?? [];
+  const armedHidden = hidden.some((h) => h.id === confirmDeleteChannel);
 
   useEffect(() => {
     if (group && !seeded) {
@@ -207,8 +212,15 @@ function GroupSettings() {
                 <ListRow
                   key={c.id}
                   testID={`row-channel-${c.id}`}
-                  glyph={<Icon.hash size={16} color={semantic.dim} />}
+                  glyph={
+                    isSecretChannel(c) ? (
+                      <Icon.lock size={16} color={semantic.dim} />
+                    ) : (
+                      <Icon.hash size={16} color={semantic.dim} />
+                    )
+                  }
                   name={c.name}
+                  accessibilityLabel={isSecretChannel(c) ? joinList(c.name, t("mobile:secretChannel.a11y"), c.description) : undefined}
                   sub={c.description || undefined}
                   end={
                     iAmAdmin && channels.length > 1 ? (
@@ -237,6 +249,64 @@ function GroupSettings() {
             })}
           </Group>
         )}
+
+        {/* #2555: secret channels an admin is not in — a count, and Delete; no names or members. */}
+        {iAmAdmin && hidden.length > 0 ? (
+          <>
+            <SectionTitle style={{ paddingHorizontal: 0 }}>{t("mobile:secretChannel.admin.heading")}</SectionTitle>
+            <View style={{ gap: space.md }}>
+              <View testID="text-hidden-secret-count">
+                <Hint>{t("mobile:secretChannel.admin.count", { count: hidden.length })}</Hint>
+              </View>
+              <Group testID="list-hidden-secret-channels">
+                {hidden.map((h) => {
+                  const armed = confirmDeleteChannel === h.id;
+                  const label = h.name || t("mobile:secretChannel.admin.unnamed");
+                  return (
+                    <ListRow
+                      key={h.id}
+                      testID={`row-hidden-secret-${h.id}`}
+                      glyph={<Icon.lock size={16} color={semantic.dim} />}
+                      name={label}
+                      sub={
+                        h.member_count != null
+                          ? t("mobile:group.detail.memberCount", { count: h.member_count })
+                          : undefined
+                      }
+                      end={
+                        <Chip
+                          variant="danger"
+                          selected={armed}
+                          testID={`btn-delete-hidden-secret-${h.id}`}
+                          accessibilityLabel={
+                            armed
+                              ? t("mobile:group.settings.tapAgainToConfirm")
+                              : t("mobile:group.settings.deleteChannel", { name: label })
+                          }
+                          leading={<Icon.trash size={14} />}
+                          disabled={deleteChannel.isPending && !armed}
+                          onPress={() => onDeleteChannel(h.id)}
+                        >
+                          {deleteChannel.isPending && armed
+                            ? "…"
+                            : armed
+                              ? t("mobile:group.common.confirm")
+                              : t("common:actions.delete")}
+                        </Chip>
+                      }
+                    />
+                  );
+                })}
+              </Group>
+              {armedHidden ? <Hint>{t("mobile:secretChannel.admin.deleteHint")}</Hint> : null}
+              {deleteChannel.isError ? (
+                <ErrorText testID="text-delete-channel-error">
+                  {(deleteChannel.error as Error).message || t("mobile:secretChannel.admin.deleteFailed")}
+                </ErrorText>
+              ) : null}
+            </View>
+          </>
+        ) : null}
 
         <SectionTitle style={{ paddingHorizontal: 0 }}>{t("mobile:group.common.emoji")}</SectionTitle>
         <Group>

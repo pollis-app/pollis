@@ -59,6 +59,7 @@ import { useDiscordClaimReturns } from "../../hooks/queries/useDiscordClaims";
 import { useInviteLinkArrivals } from "../../hooks/useInviteLinkArrivals";
 import { useMessagePermalink } from "../../hooks/useMessagePermalink";
 import { routeForConversation } from "../../utils/urlRouting";
+import { mlsGroupHandles } from "../../utils/secretChannels";
 
 const SIDEBAR_DEFAULT_LS_KEY = "pollis.sidebar_open_by_default";
 
@@ -331,7 +332,7 @@ export const AppShell: React.FC = observer(() => {
       return "";
     }
     return groupsWithChannels
-      .map((g) => `${g.id}:${g.channels[0]?.id ?? ""}`)
+      .map((g) => `${g.id}:${mlsGroupHandles(g.channels).join("+")}`)
       .sort()
       .join(",");
   }, [groupsWithChannels]);
@@ -341,13 +342,12 @@ export const AppShell: React.FC = observer(() => {
       return;
     }
     for (const group of groupsWithChannels) {
-      const firstChannel = group.channels[0];
-      if (!firstChannel) {
-        continue;
+      // The group's MLS group, and each secret channel's own (#2555).
+      for (const handle of mlsGroupHandles(group.channels)) {
+        invoke('process_pending_commits', { conversationId: handle, userId: currentUser.id }).catch((err) => {
+          console.warn(`[mls] process_pending_commits for group ${group.id}:`, err);
+        });
       }
-      invoke('process_pending_commits', { conversationId: firstChannel.id, userId: currentUser.id }).catch((err) => {
-        console.warn(`[mls] process_pending_commits for group ${group.id}:`, err);
-      });
     }
   }, [membershipSignature, currentUser?.id]);
 
@@ -537,11 +537,10 @@ export const AppShell: React.FC = observer(() => {
         ),
       );
       for (const group of groupsWithChannels ?? []) {
-        const firstChannel = group.channels[0];
-        if (firstChannel) {
+        for (const handle of mlsGroupHandles(group.channels)) {
           mlsPromises.push(
             invoke("process_pending_commits", {
-              conversationId: firstChannel.id,
+              conversationId: handle,
               userId: currentUser.id,
             }).catch((err) => {
               console.warn(

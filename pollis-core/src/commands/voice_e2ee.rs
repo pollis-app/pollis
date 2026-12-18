@@ -30,12 +30,14 @@ const VOICE_KEY_LEN: usize = 32;
 /// Resolves a voice room's channel/conversation id to the MLS group id whose
 /// exporter secret backs the voice key.
 ///
-/// Group channel → parent group; DM → itself; `call-*` → the two users' 1:1 DM.
+/// Public group channel → parent group; secret channel (#2555) and DM → itself;
+/// `call-*` → the two users' 1:1 DM.
 ///
-/// `group_hint` is the renderer's own knowledge of the channel's group (its
-/// `VoiceIntent.groupId`): with it, or with the channel already resolved once
-/// this process (`messages::ingest` remembers channel → group), the DS round
-/// trip is skipped. The DS answer is still what gets remembered.
+/// With the channel already resolved once this process (`messages::ingest`
+/// remembers channel → group from the DS), the DS round trip is skipped. The
+/// renderer's `group_hint` (its `VoiceIntent.groupId`) is trusted only when it
+/// names the room itself: a hint naming a secret channel's owning group would
+/// key its call from the group's MLS group, which every group member holds.
 async fn resolve_mls_group_id(
     state: &Arc<AppState>,
     channel_id: &str,
@@ -43,11 +45,13 @@ async fn resolve_mls_group_id(
     counterparty_user_id: Option<&str>,
     group_hint: Option<&str>,
 ) -> Result<String> {
-    if let Some(group) = group_hint.filter(|g| !g.is_empty()) {
-        return Ok(group.to_string());
-    }
+    // The DS-derived memo first: a secret channel (#2555) is its own MLS group, and a hint
+    // naming the owning group would key its call from a group every member of it holds.
     if let Some(cached) = crate::commands::messages::cached_channel_group(channel_id) {
         return Ok(cached);
+    }
+    if let Some(group) = group_hint.filter(|g| !g.is_empty() && *g == channel_id) {
+        return Ok(group.to_string());
     }
     if channel_id.starts_with("call-") {
         let other = counterparty_user_id.ok_or_else(|| {

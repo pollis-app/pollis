@@ -1,0 +1,139 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# SECRET CHANNELS (#2555), part 1 of 2 — driven by scripts/maestro-secret-channels.sh.
+# The peer (a dev-DS client) made ${GROUP_NAME} and invited this fresh account.
+# Accept, make a secret channel with no one else in it, then add the peer from
+# its member page (the picker lists the group's people not yet in it), so the
+# page lists two. Leave: the confirmation does NOT say it deletes the channel
+# (the peer is still in), and once left the channel is gone from this
+# account's list, as it is for every non-member.
+
+- runFlow: ../../subflows/sign-in.yaml
+- tapOn:
+    id: "tab-groups"
+- extendedWaitUntil:
+    visible:
+      id: "row-invite-.*"
+    timeout: 60000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "row-invite-.*"
+    commands:
+      - stopApp
+      - launchApp
+      - runFlow:
+          when:
+            visible:
+              id: "screen-auth-pin"
+          commands:
+            - runFlow: ../../subflows/enter-pin.yaml
+      - extendedWaitUntil:
+          visible:
+            id: "tab-groups"
+          timeout: 30000
+      - tapOn:
+          id: "tab-groups"
+      - extendedWaitUntil:
+          visible:
+            id: "row-invite-.*"
+          timeout: 60000
+- tapOn:
+    id: "btn-accept-invite-.*"
+- extendedWaitUntil:
+    visible:
+      id: "btn-group-menu"
+      text: "${GROUP_NAME}, .*"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "General"
+    timeout: 30000
+
+# 1. A member may make a secret channel. A plain member's sheet has Public off,
+# saying only an admin can make one, and Secret picked; the peer promotes this
+# account to admin moments after the accept, so the sheet may already be an
+# admin's: either way, pick Secret.
+- tapOn:
+    id: "btn-create-channel"
+- extendedWaitUntil:
+    visible:
+      id: "sheet-create-channel"
+    timeout: 10000
+- tapOn:
+    id: "input-channel-name"
+- inputText: "hideout"
+- runFlow:
+    when:
+      visible: ".*Only an admin can make a channel everyone in the group sees.*"
+    commands:
+      - assertVisible:
+          id: "radio-channel-public"
+          enabled: false
+      - takeScreenshot: secret-two-00-member-sheet
+- tapOn:
+    id: "radio-channel-secret"
+# The peer is offered; leave it unpicked, to add it from the member page.
+# The picker sits under the list, inside the sheet's scroller.
+- scrollUntilVisible:
+    element: "@${MAESTRO_PEER_HANDLE}"
+    timeout: 20000
+- takeScreenshot: secret-two-01-create-member
+- tapOn:
+    id: "btn-create-channel-submit"
+- extendedWaitUntil:
+    visible:
+      id: "screen-chat"
+    timeout: 60000
+
+# 2. Add people: pick the peer, Add, and the member page lists both.
+- tapOn:
+    id: "btn-members"
+- extendedWaitUntil:
+    visible:
+      id: "btn-secret-add-people"
+    timeout: 30000
+- tapOn:
+    id: "btn-secret-add-people"
+- extendedWaitUntil:
+    visible: "@${MAESTRO_PEER_HANDLE}"
+    timeout: 20000
+- tapOn: "@${MAESTRO_PEER_HANDLE}"
+- takeScreenshot: secret-two-02-add-picked
+- tapOn:
+    id: "btn-secret-add-submit"
+- extendedWaitUntil:
+    visible:
+      id: "screen-conversation-info"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "@${MAESTRO_PEER_HANDLE}"
+    timeout: 30000
+- takeScreenshot: secret-two-03-members
+
+# 3. Leave: someone else is still in, so leaving keeps the channel for them.
+- scrollUntilVisible:
+    element:
+      id: "btn-leave-secret-channel"
+- tapOn:
+    id: "btn-leave-secret-channel"
+# The armed row is one element: its label carries the hint.
+- assertVisible:
+    id: "btn-leave-secret-channel"
+    text: ".*Someone in it can add you back.*"
+- assertNotVisible: ".*Leaving deletes the channel.*"
+- tapOn:
+    id: "btn-leave-secret-channel"
+- extendedWaitUntil:
+    visible:
+      id: "btn-group-menu"
+      text: "${GROUP_NAME}, .*"
+    timeout: 30000
+# A non-member never sees it.
+- extendedWaitUntil:
+    notVisible:
+      id: "row-channel-.*-secret"
+    timeout: 30000
+- takeScreenshot: secret-two-04-left

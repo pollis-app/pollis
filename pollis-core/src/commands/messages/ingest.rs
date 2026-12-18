@@ -185,9 +185,28 @@ pub async fn ingest_channel_envelopes_inner(
 
     // Catch up the whole group (all sibling channels) in one epoch-stepped pass.
     catch_up_mls_group_interleaved(state, &mls_group_id, user_id).await?;
-    // A moved group's imported records (#1180), when the pass said there are unread ones.
-    crate::commands::discord_move::ingest::pull_if_behind(state, &mls_group_id, user_id).await;
+    // A moved group's imported records (#1180), when the pass said there are unread ones; a
+    // secret channel's are its group's (#2555).
+    let ingest_group = owning_group_of(&mls_group_id).unwrap_or(mls_group_id);
+    crate::commands::discord_move::ingest::pull_if_behind(state, &ingest_group, user_id).await;
     Ok(())
+}
+
+/// The group owning each secret channel this process has caught up (#2555): its MLS group is
+/// the channel, but its imported records are the group's. Bounded like [`CHANNEL_GROUPS`].
+static OWNING_GROUPS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, String>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
+
+fn remember_owning_group(secret_channel: &str, group_id: &str) {
+    let mut map = OWNING_GROUPS.lock().unwrap_or_else(|p| p.into_inner());
+    if map.len() >= CHANNEL_GROUPS_MAX {
+        map.clear();
+    }
+    map.insert(secret_channel.to_string(), group_id.to_string());
+}
+
+fn owning_group_of(secret_channel: &str) -> Option<String> {
+    OWNING_GROUPS.lock().unwrap_or_else(|p| p.into_inner()).get(secret_channel).cloned()
 }
 
 /// The MLS group behind each channel this process has resolved (#1610). A channel belongs to
@@ -429,7 +448,12 @@ async fn catch_up_once(
     }
     let is_dm = resolved.kind == pollis_api::directory::ConversationKind::Dm;
     if !is_dm {
-        crate::commands::discord_move::ingest::note_head(mls_group_id, resolved.ingest);
+        // A secret channel's imported records are its group's (#2555).
+        let group = resolved.group_id.as_deref().unwrap_or(mls_group_id);
+        if group != mls_group_id {
+            remember_owning_group(mls_group_id, group);
+        }
+        crate::commands::discord_move::ingest::note_head(group, resolved.ingest);
     }
     // The log head the DS read BEFORE it scanned the envelopes (#1041): the
     // replay below must not apply a commit at or beyond it. See `ReplayBound`.

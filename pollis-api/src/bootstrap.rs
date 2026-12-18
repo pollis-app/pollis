@@ -42,6 +42,9 @@ pub struct PublishCertBody {
     /// The publishing user: ignored with a session, required on the subsequent-device path.
     #[serde(default)]
     pub user_id: Option<String>,
+    /// What this device's build can do (#2555), as on a key-package publish.
+    #[serde(default)]
+    pub caps: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]

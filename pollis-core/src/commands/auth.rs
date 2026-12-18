@@ -978,7 +978,8 @@ pub async fn delete_account(
     }
 
     {
-        for dm_id in &mine.dm_ids {
+        // A secret channel (#2555) is a conversation-keyed room, like a DM.
+        for dm_id in mine.dm_ids.iter().chain(mine.secret_channel_ids.iter()) {
             // A deleted account is a leave by another name: nobody else has
             // committed the remove, so the wake-up must ask them to (#1081).
             if let Err(e) = crate::commands::livekit::publish_to_room_server(
@@ -1255,7 +1256,12 @@ async fn revoked_leaf_removal_pass(state: &Arc<AppState>, user_id: &str) {
             return;
         }
     };
-    let conversation_ids: Vec<String> = mine.group_ids.into_iter().chain(mine.dm_ids).collect();
+    let conversation_ids: Vec<String> = mine
+        .group_ids
+        .into_iter()
+        .chain(mine.dm_ids)
+        .chain(mine.secret_channel_ids)
+        .collect();
     let started = std::time::Instant::now();
     futures_util::stream::iter(&conversation_ids)
         .for_each_concurrent(REVOKE_RECONCILE_CONCURRENCY, |cid| async move {

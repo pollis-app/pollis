@@ -576,16 +576,23 @@ async fn wake_status(state: &AppState, group_id: &str) {
     }
 }
 
-/// Wake the group's room for new records in `conversation_id`.
+/// Wake the room of `conversation_id`'s MLS group for new records there: the group's, or a
+/// secret channel's own (#2555), so the group's other members never learn of it.
 async fn wake_records(state: &AppState, group_id: &str, conversation_id: &str) {
     let payload = serde_json::json!({
         "type": "new_message",
         "channel_id": conversation_id,
         "conversation_id": conversation_id,
     });
-    if state.broker.livekit_ready().is_some() {
-        let _ = crate::broker::room_send_data(state, group_id, &payload).await;
+    if state.broker.livekit_ready().is_none() {
+        return;
     }
+    let secret = match state.db.conn().await {
+        Ok(conn) => crate::directory::is_secret_channel(&conn, conversation_id).await.unwrap_or(true),
+        Err(_) => true,
+    };
+    let room = if secret { conversation_id } else { group_id };
+    let _ = crate::broker::room_send_data(state, room, &payload).await;
 }
 
 pub async fn undo(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
@@ -653,6 +660,8 @@ pub async fn apply_undo(conn: &Connection, authed: Option<&str>, body: &MoveUndo
     tx.execute("DELETE FROM attachment_lease WHERE user_id = 'ingest:' || ?1", gid()).await?;
     crate::messages::mark_released_objects(&tx, &released).await?;
     tx.execute("DELETE FROM ingest_record WHERE group_id = ?1", gid()).await?;
+    // The run's secret channels stay, their members too; no later claim adds anyone (#2555).
+    tx.execute("DELETE FROM discord_move_secret_channel WHERE group_id = ?1", gid()).await?;
     if let Some(link) = current.and_then(|m| m.invite_link_id) {
         tx.execute(
             "UPDATE group_invite_link SET revoked_at = datetime('now') WHERE id = ?1 AND group_id = ?2 AND revoked_at IS NULL",
@@ -727,23 +736,63 @@ pub async fn fetch(State(state): State<AppState>, req: RawRequest) -> Result<Res
         return Ok(AuthRejection::Forbidden.into_response());
     }
     let limit = parsed.limit.unwrap_or(MAX_FETCH).clamp(1, MAX_FETCH);
-    Ok(ok_response::<IngestFetchBody>(read_records(&conn, &parsed.group_id, parsed.after_seq, limit).await?))
+    // A secret channel's records only for a device whose build can open them (#2555); with auth
+    // off there is no device to ask, and every record is served as before.
+    let capable = if state.require_auth {
+        let device = req.headers.get("x-pollis-device").and_then(|v| v.to_str().ok()).unwrap_or("");
+        crate::secret_channels::device_capable(&conn, &who, device).await?
+    } else {
+        true
+    };
+    Ok(ok_response::<IngestFetchBody>(
+        read_records_for(&conn, &parsed.group_id, parsed.after_seq, limit, &who, capable).await?,
+    ))
 }
 
-/// The group's records past `after_seq`, its reset counter and head.
+/// The records of `group_id` that `reader` may read: every one but those of a secret channel
+/// (#2555) it is not in. As SQL over `ingest_record` (unaliased), the reader bound as `{reader}`.
+///
+/// Fails closed: a record whose channel is gone is served to nobody.
+fn readable_record_sql(reader: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM channels rc \
+                 WHERE rc.id = ingest_record.conversation_id AND rc.group_id = ingest_record.group_id \
+                   AND (rc.visibility = 'public' OR {}))",
+        crate::writes::secret_member_predicate("rc.id", reader)
+    )
+}
+
+/// The group's records past `after_seq` that `reader` may read, its reset counter and head.
 pub async fn read_records(
     conn: &Connection,
     group_id: &str,
     after_seq: i64,
     limit: u32,
+    reader: &str,
 ) -> anyhow::Result<IngestFetchResponse> {
-    let head = ingest_head(conn, group_id).await?.unwrap_or(IngestHead { seq: 0, reset: 0 });
+    read_records_for(conn, group_id, after_seq, limit, reader, true).await
+}
+
+/// [`read_records`]; `capable` false (a device whose build cannot show a secret channel, #2555)
+/// leaves out the records sealed to a secret channel's own key, and the head counts the same.
+pub async fn read_records_for(
+    conn: &Connection,
+    group_id: &str,
+    after_seq: i64,
+    limit: u32,
+    reader: &str,
+    capable: bool,
+) -> anyhow::Result<IngestFetchResponse> {
+    let head = ingest_head_counting(conn, group_id, Some(reader), capable).await?.unwrap_or(IngestHead { seq: 0, reset: 0 });
+    let device_clause = if capable { "" } else { " AND channel_key = 0" };
+    let sql = format!(
+        "SELECT id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid, \
+                channel_key \
+         FROM ingest_record WHERE group_id = ?1 AND seq > ?2 AND {}{device_clause} ORDER BY seq LIMIT ?3",
+        readable_record_sql("?4"),
+    );
     let mut rows = conn
-        .query(
-            "SELECT id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid \
-             FROM ingest_record WHERE group_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3",
-            libsql::params![group_id.to_string(), after_seq, i64::from(limit)],
-        )
+        .query(&sql, libsql::params![group_id.to_string(), after_seq, i64::from(limit), reader.to_string()])
         .await?;
     let mut records = Vec::new();
     while let Some(row) = rows.next().await? {
@@ -760,6 +809,7 @@ pub async fn read_records(
             sent_at_ms: row.get(8)?,
             sig: row.get(9)?,
             sig_kid: row.get(10)?,
+            channel_key: row.get::<i64>(11)? != 0,
         });
     }
     Ok(IngestFetchResponse { reset: head.reset, records, head: head.seq })
@@ -767,13 +817,41 @@ pub async fn read_records(
 
 /// Where a group's records stand, or `None` when it never had any and never undid a move.
 pub async fn ingest_head(conn: &Connection, group_id: &str) -> anyhow::Result<Option<IngestHead>> {
-    let mut rows = conn
-        .query(
-            "SELECT COALESCE((SELECT MAX(seq) FROM ingest_record WHERE group_id = ?1), 0), \
-                    COALESCE((SELECT reset FROM ingest_reset WHERE group_id = ?1), 0)",
-            libsql::params![group_id.to_string()],
-        )
-        .await?;
+    ingest_head_for(conn, group_id, None).await
+}
+
+/// [`ingest_head`] over the records `reader` may read (#2555), or all of them for `None`, so a
+/// member is never told it is behind on records it will not be served.
+pub async fn ingest_head_for(
+    conn: &Connection,
+    group_id: &str,
+    reader: Option<&str>,
+) -> anyhow::Result<Option<IngestHead>> {
+    ingest_head_counting(conn, group_id, reader, true).await
+}
+
+/// [`ingest_head_for`]; `capable` false counts no record sealed to a secret channel's own key.
+async fn ingest_head_counting(
+    conn: &Connection,
+    group_id: &str,
+    reader: Option<&str>,
+    capable: bool,
+) -> anyhow::Result<Option<IngestHead>> {
+    let mut visible = match reader {
+        Some(_) => readable_record_sql("?2"),
+        None => "1".to_string(),
+    };
+    if !capable {
+        visible.push_str(" AND channel_key = 0");
+    }
+    let sql = format!(
+        "SELECT COALESCE((SELECT MAX(seq) FROM ingest_record WHERE group_id = ?1 AND {visible}), 0), \
+                COALESCE((SELECT reset FROM ingest_reset WHERE group_id = ?1), 0)"
+    );
+    let mut rows = match reader {
+        Some(r) => conn.query(&sql, libsql::params![group_id.to_string(), r.to_string()]).await?,
+        None => conn.query(&sql, libsql::params![group_id.to_string()]).await?,
+    };
     Ok(match rows.next().await? {
         Some(row) => {
             let (seq, reset): (i64, i64) = (row.get(0)?, row.get(1)?);
@@ -781,6 +859,61 @@ pub async fn ingest_head(conn: &Connection, group_id: &str) -> anyhow::Result<Op
         }
         None => None,
     })
+}
+
+/// `POST /v1/ingest/channel-key` (#2555).
+pub async fn register_channel_key(State(state): State<AppState>, req: RawRequest) -> Result<Response, AppError> {
+    let (authed, parsed) = match gate_and_parse::<RegisterChannelKeyBody>(&state, &req).await? {
+        Ok(v) => v,
+        Err(resp) => return Ok(resp),
+    };
+    let Ok(actor) = resolve_actor(authed.as_deref(), parsed.actor_id.as_deref()) else {
+        return Ok(AuthRejection::Forbidden.into_response());
+    };
+    let conn = state.db.conn().await?;
+    crate::writes::outcome_response::<RegisterChannelKeyBody>(
+        apply_register_channel_key(&conn, authed.is_some(), &actor, &parsed).await?,
+    )
+}
+
+/// Register a move's secret channel's own ingest key, once. Authz: a group admin who is in the
+/// channel, while the move is in review; the channel was made by the move.
+pub async fn apply_register_channel_key(
+    conn: &Connection,
+    enforce: bool,
+    actor: &str,
+    body: &RegisterChannelKeyBody,
+) -> anyhow::Result<crate::writes::WriteOutcome> {
+    use crate::writes::WriteOutcome;
+    let Ok(public) = b64_decode(&body.public_key) else {
+        return Ok(WriteOutcome::Invalid("public_key"));
+    };
+    if public.len() != pollis_api::ingest::INGEST_PUBLIC_KEY_LEN || body.key_id < 1 {
+        return Ok(WriteOutcome::Invalid("public_key"));
+    }
+    let in_review = read_move(conn, &body.group_id).await?.is_some_and(|m| m.state == MoveState::Review);
+    if !in_review {
+        return Ok(WriteOutcome::Forbidden);
+    }
+    if enforce
+        && (!crate::groups::is_admin(conn, &body.group_id, actor).await?
+            || !crate::secret_channels::is_secret_member(conn, &body.channel_id, actor).await?)
+    {
+        return Ok(WriteOutcome::Forbidden);
+    }
+    let set = conn
+        .execute(
+            "UPDATE discord_move_secret_channel SET ingest_key_id = ?3, ingest_key_sha256 = ?4 \
+             WHERE channel_id = ?1 AND group_id = ?2 AND ingest_key_id IS NULL",
+            libsql::params![
+                body.channel_id.clone(),
+                body.group_id.clone(),
+                body.key_id,
+                hex::encode(Sha256::digest(&public))
+            ],
+        )
+        .await?;
+    Ok(if set == 1 { WriteOutcome::Ok } else { WriteOutcome::Forbidden })
 }
 
 // --- Claims --------------------------------------------------------------------------------
@@ -820,6 +953,10 @@ pub async fn apply_claim_role(
     else {
         return Ok(None);
     };
+    // The secret channels they could view on Discord (#2555), whatever their role.
+    if let Some(g) = att.guild.as_ref() {
+        crate::secret_channels::admit_from_discord(conn, &body.group_id, actor, &g.channels).await?;
+    }
     if role == "admin" {
         return Ok(Some(true));
     }
@@ -908,6 +1045,12 @@ pub async fn relay_register(State(state): State<AppState>, req: RawRequest) -> R
     if affected == 0 {
         return Ok(conflict("in_progress", "this group's move already has a Discord server"));
     }
+    // A new move: an earlier one's secret channels are no claim's to open (#2555).
+    conn.execute(
+        "DELETE FROM discord_move_secret_channel WHERE group_id = ?1",
+        libsql::params![parsed.group_id.clone()],
+    )
+    .await?;
     // A group made for this move (#2545) owes a rename to the server's name. Only ever added
     // here: a later begin without the flag, or an Undo, leaves the debt until a bind pays it.
     if parsed.name_from_server {
@@ -1165,9 +1308,69 @@ pub async fn apply_records(
         libsql::params![body.group_id.clone()],
     )
     .await?;
-    let mut decoded = Vec::with_capacity(body.records.len());
+    // Channels of the group that are gone (deleted, or a secret channel its last member left,
+    // #2555): their records are dropped, so a batch naming one does not stall the move.
+    let mut gone: Vec<String> = Vec::new();
     for r in &body.records {
-        if r.key_id != key_id {
+        if channels.contains(&r.conversation_id) || gone.contains(&r.conversation_id) {
+            continue;
+        }
+        let mut rows = conn
+            .query(
+                "SELECT 1 FROM conversation cv WHERE cv.id = ?1 AND cv.kind = 'channel' \
+                   AND NOT EXISTS (SELECT 1 FROM channels ch WHERE ch.id = cv.id)",
+                libsql::params![r.conversation_id.clone()],
+            )
+            .await?;
+        if rows.next().await?.is_some() {
+            gone.push(r.conversation_id.clone());
+        }
+    }
+    // The move's secret channels with their own key (#2555): a record of one is stored only
+    // sealed to that key, never to the group's, which every group member holds.
+    let mut channel_keys: std::collections::HashMap<String, (i64, String)> = std::collections::HashMap::new();
+    {
+        let mut rows = conn
+            .query(
+                "SELECT channel_id, ingest_key_id, ingest_key_sha256 FROM discord_move_secret_channel \
+                 WHERE group_id = ?1 AND ingest_key_id IS NOT NULL",
+                libsql::params![body.group_id.clone()],
+            )
+            .await?;
+        while let Some(row) = rows.next().await? {
+            channel_keys.insert(row.get(0)?, (row.get(1)?, row.get(2)?));
+        }
+    }
+    let secret_channels = crate::util::query_strings(
+        conn,
+        "SELECT id FROM channels WHERE group_id = ?1 AND visibility = 'secret'",
+        libsql::params![body.group_id.clone()],
+    )
+    .await?;
+    let mut decoded: Vec<Option<(Vec<u8>, bool)>> = Vec::with_capacity(body.records.len());
+    for r in &body.records {
+        if gone.contains(&r.conversation_id) {
+            decoded.push(None);
+            continue;
+        }
+        let channel_key = match channel_keys.get(&r.conversation_id) {
+            Some((id, sha)) => {
+                let sealed_to = r.key_sha256.as_deref().unwrap_or("");
+                if r.key_id != *id || !sealed_to.eq_ignore_ascii_case(sha) {
+                    return Ok(RecordsOutcome::Invalid("a secret channel's record is sealed to its own key"));
+                }
+                true
+            }
+            None => {
+                // A secret channel with no key of its own takes no imported record: sealed to
+                // the group's key, every group member could open it.
+                if secret_channels.contains(&r.conversation_id) {
+                    return Ok(RecordsOutcome::Invalid("a secret channel's record is sealed to its own key"));
+                }
+                false
+            }
+        };
+        if !channel_key && r.key_id != key_id {
             return Ok(RecordsOutcome::StaleKey);
         }
         if r.id.is_empty() || r.id.len() > 64 || !r.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
@@ -1196,7 +1399,7 @@ pub async fn apply_records(
                 return Ok(RecordsOutcome::Invalid("an attachment is not stored"));
             }
         }
-        decoded.push(ct);
+        decoded.push(Some((ct, channel_key)));
     }
 
     let holder = lease_holder(&body.group_id);
@@ -1218,6 +1421,9 @@ pub async fn apply_records(
     let mut released: Vec<String> = Vec::new();
     let mut superseded: Vec<String> = Vec::new();
     for (r, ct) in body.records.iter().zip(decoded) {
+        let Some((ct, channel_key)) = ct else {
+            continue;
+        };
         let exists = {
             let mut rows = tx
                 .query("SELECT 1 FROM ingest_record WHERE id = ?1", libsql::params![r.id.clone()])
@@ -1290,8 +1496,9 @@ pub async fn apply_records(
         seq += 1;
         tx.execute(
             "INSERT INTO ingest_record \
-                 (id, group_id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                 (id, group_id, conversation_id, seq, kind, target_id, key_id, ciphertext, quiet, sent_at_ms, sig, sig_kid, \
+                  channel_key) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             libsql::params![
                 r.id.clone(),
                 body.group_id.clone(),
@@ -1305,6 +1512,7 @@ pub async fn apply_records(
                 r.sent_at_ms,
                 r.sig.clone(),
                 r.sig_kid.clone(),
+                i64::from(channel_key),
             ],
         )
         .await?;

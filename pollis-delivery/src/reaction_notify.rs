@@ -141,7 +141,10 @@ pub async fn notify_at(conn: &Connection, expo_url: &str, n: &ReactionNotice) ->
         stats().add_tokens(pushed);
         pushed
     };
-    Ok(Outcome { ping: Some(ping), pushed })
+    // A secret channel's reaction goes to no inbox (#2555): every device of the author is on it,
+    // older builds that cannot show the channel included. The push above is capability-filtered.
+    let ping = if crate::directory::is_secret_channel(conn, &n.conversation_id).await? { None } else { Some(ping) };
+    Ok(Outcome { ping, pushed })
 }
 
 /// [`notify_at`] off the request path, then the ping through the broker.
@@ -438,6 +441,26 @@ mod tests {
         let (ping, tokens) = run(&c, &notice("dm1", "m-own", "bob", "bob")).await;
         assert!(ping.is_none());
         assert!(tokens.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_secret_channel_reaction_pings_no_inbox() {
+        let c = fixture().await;
+        for sql in [
+            "INSERT INTO conversation (id, kind) VALUES ('sec1', 'channel')",
+            "INSERT INTO channels (id, group_id, name, visibility) VALUES ('sec1', 'g1', 'quiet', 'secret')",
+            "INSERT INTO secret_channel_member (channel_id, user_id, added_by) VALUES ('sec1', 'alice', 'alice')",
+            "INSERT INTO secret_channel_member (channel_id, user_id, added_by) VALUES ('sec1', 'carol', 'alice')",
+        ] {
+            c.execute(sql, ()).await.unwrap();
+        }
+        set_pref(&c, "carol", "all").await;
+        // Every device of carol is on her inbox, older builds that cannot show the channel too.
+        let (ping, _) = run(&c, &notice("sec1", "m-sec-1", "alice", "carol")).await;
+        assert!(ping.is_none());
+        // A public channel's still does.
+        let (ping, _) = run(&c, &notice("ch1", "m-ch-9", "alice", "carol")).await;
+        assert!(ping.is_some());
     }
 
     #[tokio::test]

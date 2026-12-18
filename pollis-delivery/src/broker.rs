@@ -233,6 +233,16 @@ pub async fn livekit_token(
     if !authorize_room(&state, &authed, &parsed.room, &user_id).await? {
         return Ok(AuthRejection::Forbidden.into_response());
     }
+    // #2555: a secret channel's room (and its call) only for a device that can show it.
+    if authed.is_some() {
+        let conn = state.db.conn().await?;
+        let device = req.headers.get("x-pollis-device").and_then(|v| v.to_str().ok()).unwrap_or("");
+        if crate::directory::is_secret_channel(&conn, &parsed.room).await?
+            && !crate::secret_channels::device_capable(&conn, &user_id, device).await?
+        {
+            return Ok(AuthRejection::Forbidden.into_response());
+        }
+    }
     // #2387: a bot listens for wake-ups in its group's room and its own inbox, and nothing else:
     // no call or voice room, and no audio or video, whatever its runtime asks for.
     let Some(bot_group) = bot_room_check(&state, &authed, &parsed.room, &user_id).await? else {
@@ -819,12 +829,26 @@ pub(crate) async fn kind_fits_target(
             ) else {
                 return Ok(false);
             };
+            // No inbox ping for a secret channel (#2555): every device of the recipient is on its
+            // inbox, older builds that cannot show the channel included. Its mentions reach
+            // members through the channel's room and the capability-filtered push.
+            if crate::directory::is_secret_channel(conn, channel_id).await? {
+                return Ok(false);
+            }
+            // A secret channel (#2555): both ends must be IN it, or a mention
+            // would tell a non-member the channel exists.
+            let sql = format!(
+                "SELECT 1 FROM channels c \
+                 JOIN group_member me ON me.group_id = c.group_id AND me.user_id = ?2 \
+                 JOIN group_member them ON them.group_id = c.group_id AND them.user_id = ?3 \
+                 WHERE c.id = ?1 AND c.group_id = ?4 \
+                   AND (c.visibility = 'public' OR ({} AND {})) LIMIT 1",
+                crate::writes::secret_member_predicate("?1", "?2"),
+                crate::writes::secret_member_predicate("?1", "?3"),
+            );
             let mut rows = conn
                 .query(
-                    "SELECT 1 FROM channels c \
-                     JOIN group_member me ON me.group_id = c.group_id AND me.user_id = ?2 \
-                     JOIN group_member them ON them.group_id = c.group_id AND them.user_id = ?3 \
-                     WHERE c.id = ?1 AND c.group_id = ?4 LIMIT 1",
+                    &sql,
                     libsql::params![
                         channel_id.to_string(),
                         user_id.to_string(),
@@ -1216,6 +1240,8 @@ pub async fn shared_dm_rooms(
 /// all (the ULID is the capability) and nothing in the DB can enumerate them.
 pub async fn user_rooms(conn: &Connection, user_id: &str) -> anyhow::Result<Vec<String>> {
     let mut out = vec![format!("inbox-{user_id}")];
+    // Every channel of their groups, secret ones included (#2555): this is for
+    // eviction, and evicting from a room they were never in is a no-op.
     let mut rows = conn
         .query(
             "SELECT group_id FROM group_member WHERE user_id = ?1 \

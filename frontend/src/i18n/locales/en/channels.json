@@ -509,5 +509,70 @@
     "renameFailed": "Couldn't rename the category.",
     "deleteFailed": "Couldn't delete the category.",
     "moveFailed": "Couldn't move it. The list is back as it was."
+  },
+  "secret": {
+    "lockLabel": "Secret channel",
+    "picker": {
+      "search": "Search people",
+      "noMatch": "No one matches.",
+      "nameWithHandle": "{{name}} (@{{handle}})"
+    },
+    "create": {
+      "visibilityLabel": "Who can see it",
+      "public": "Public",
+      "publicDetail": "Everyone in {{group}} can see and read it.",
+      "publicAdminsOnly": "Only an admin can make a channel everyone in the group sees.",
+      "secret": "Secret",
+      "secretDetail": "Only the people you add can see or read it. Others in the group, admins included, won't see it.",
+      "fixed": "You can't change this later.",
+      "membersLabel": "People to add",
+      "membersHint": "You're in it. You can add more people later.",
+      "membersNone": "No one else is in the group yet. You can add people later."
+    },
+    "members": {
+      "trigger": "Members",
+      "pageTitle": "Members — {{channel}}",
+      "gone": "This channel isn't available.",
+      "heading": "People in it",
+      "lead": "Only these people can see or read this channel.",
+      "loadFailed": "Couldn't load who is in it.",
+      "addPeople": "Add people"
+    },
+    "leave": {
+      "heading": "Leave",
+      "question": "Leave {{channel}}?",
+      "consequence": "You'll stop seeing it. Someone still in it can add you back.",
+      "consequenceLast": "You're the last one in it, so leaving deletes the channel and its history.",
+      "confirm": "Leave channel",
+      "confirmLast": "Leave and delete",
+      "leaving": "Leaving…",
+      "failed": "Couldn't leave the channel."
+    },
+    "add": {
+      "pageTitle": "Add people — {{channel}}",
+      "lead": "Who should join?",
+      "leadDetail": "They'll read what's sent from now on, not what came before.",
+      "nobody": "Everyone in the group is already in it.",
+      "failed": "Couldn't add them.",
+      "adding": "Adding…",
+      "submit": "Add"
+    },
+    "admin": {
+      "menuRow": "Secret channels",
+      "pageTitle": "Secret channels — {{group}}",
+      "count_one": "{{count}} secret channel you're not in",
+      "count_other": "{{count}} secret channels you're not in",
+      "lead": "You can't see their names, members or messages. You can delete one.",
+      "none": "There are no secret channels you're not in.",
+      "rowLabel": "Secret channel",
+      "deleteQuestion": "Delete this secret channel?",
+      "deleteQuestionNamed": "Delete {{name}}?",
+      "deleteConsequence": "It's deleted with all its messages for everyone in it. This can't be undone.",
+      "delete": "Delete",
+      "deleting": "Deleting…",
+      "deleteFailed": "Couldn't delete the channel.",
+      "memberCount_one": "{{count}} member",
+      "memberCount_other": "{{count}} members"
+    }
   }
 }

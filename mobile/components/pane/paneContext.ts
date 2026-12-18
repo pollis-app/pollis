@@ -16,6 +16,7 @@ const PANE_PATHS = [
   "/chat/thread",
   "/conversation/info",
   "/conversation/pins",
+  "/conversation/add-members",
   "/dm/info",
   "/dm/safety",
   "/user/[id]",
@@ -103,6 +104,9 @@ export type Nav = {
   canGoBack: () => boolean;
   // Leave a page whose subject is gone for the tab's list.
   exitToTab: (tab: "groups" | "direct") => void;
+  // Leave a conversation that is gone for this account (a secret channel left, #2555) for its
+  // group's channel list; the group stays selected.
+  exitConversation: () => void;
   // Pops the pane inside it; undefined (router.back) elsewhere.
   onBack: (() => void) | undefined;
   inPane: boolean;
@@ -134,6 +138,15 @@ export function useNav(): Nav {
     [api, router],
   );
 
+  const exitConversation = useCallback(() => {
+    if (api) {
+      api.reset();
+      appStore.setSelectedChannelId(null);
+      return;
+    }
+    router.dismissTo("/(tabs)/groups" as Href);
+  }, [api, router]);
+
   return useMemo<Nav>(
     () => ({
       push: (href) => {
@@ -161,9 +174,10 @@ export function useNav(): Nav {
       },
       canGoBack: () => (api && inPane ? true : router.canGoBack()),
       exitToTab,
+      exitConversation,
       onBack: api && inPane ? api.back : undefined,
       inPane,
     }),
-    [api, inPane, router, exitToTab],
+    [api, inPane, router, exitToTab, exitConversation],
   );
 }

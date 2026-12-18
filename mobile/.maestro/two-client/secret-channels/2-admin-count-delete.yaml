@@ -1,0 +1,60 @@
+appId: ${MAESTRO_APP_ID}
+tags:
+  - two-client
+---
+# SECRET CHANNELS (#2555), part 2 of 2 — driven by scripts/maestro-secret-channels.sh.
+# The peer has made this account an admin. The secret channel it left in part 1
+# still has the peer in it, so Group settings shows "1 secret channel you're not
+# in" with one row named only "Secret channel" (no name, no members under the
+# `count` policy). Delete asks a second tap; then the section is gone.
+
+- stopApp
+- launchApp
+- runFlow:
+    when:
+      visible:
+        id: "screen-auth-pin"
+    commands:
+      - runFlow: ../../subflows/enter-pin.yaml
+- extendedWaitUntil:
+    visible:
+      id: "tab-groups"
+    timeout: 30000
+- tapOn:
+    id: "tab-groups"
+- extendedWaitUntil:
+    visible:
+      id: "btn-group-menu"
+      text: "${GROUP_NAME}, .*"
+    timeout: 30000
+# Still not listed for this account.
+- assertNotVisible:
+    id: "row-channel-.*-secret"
+
+- tapOn:
+    id: "row-group-settings"
+- extendedWaitUntil:
+    visible:
+      id: "screen-group-settings"
+    timeout: 30000
+# The admin role and the hidden list arrive with the group's re-read.
+- scrollUntilVisible:
+    element:
+      id: "text-hidden-secret-count"
+    timeout: 60000
+- assertVisible: "1 secret channel you're not in"
+- assertVisible:
+    id: "row-hidden-secret-.*"
+- assertVisible: "Secret channel"
+- takeScreenshot: secret-two-05-admin-count
+- tapOn:
+    id: "btn-delete-hidden-secret-.*"
+- assertVisible: "Deleting a secret channel removes it and its history for everyone in it."
+- takeScreenshot: secret-two-06-admin-confirm
+- tapOn:
+    id: "btn-delete-hidden-secret-.*"
+- extendedWaitUntil:
+    notVisible:
+      id: "text-hidden-secret-count"
+    timeout: 60000
+- takeScreenshot: secret-two-07-admin-deleted

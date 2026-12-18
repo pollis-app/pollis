@@ -117,7 +117,10 @@ test("room keys and the indicator line match desktop", () => {
 
 test("the chat screen publishes from the composer, stops on send, and shows the indicator", () => {
   const chat = read("app/chat/[id].tsx");
-  assert.match(chat, /useTypingPublisher\(conversationId, kind, groupId\)/);
+  // A secret channel (#2555) types into its own room, a public one into its group's.
+  assert.match(chat, /const roomName = conversationRoomName\(kind, conversationId, groupId, listedChannel\);/);
+  assert.match(chat, /useTypingPublisher\(conversationId, kind, roomName\)/);
+  assert.match(chat, /useConversationRealtime\(conversationId, kind, roomName\)/);
   assert.match(chat, /typing\.notify\(text\)/);
   assert.match(chat, /setDraft\(""\);\n\s*typing\.stop\(\);/);
   assert.match(chat, /<TypingIndicator/);

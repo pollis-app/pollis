@@ -61,6 +61,10 @@ fn refuse_taken_name(
 
 /// Create a channel at the bottom of its block (#2031): of `category_id` when
 /// given (admins only), else of the uncategorised block.
+///
+/// `visibility` `"secret"` (#2555) makes a channel only `member_ids` and the
+/// creator see and read, as its own MLS group; absent or `"public"`, every
+/// member of the group. It cannot change later.
 #[allow(clippy::too_many_arguments)]
 pub async fn create_channel(
     group_id: String,
@@ -68,8 +72,43 @@ pub async fn create_channel(
     description: Option<String>,
     _creator_id: String,
     category_id: Option<String>,
+    visibility: Option<String>,
+    member_ids: Option<Vec<String>>,
     state: &Arc<AppState>,
 ) -> Result<Channel> {
+    create_channel_for(group_id, name, description, _creator_id, category_id, visibility, member_ids, false, state).await
+}
+
+/// [`create_channel`]; `discord_move` marks a secret channel a Discord move made for a channel
+/// private on Discord (#2555), the only kind a claim may add its holder to.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn create_channel_for(
+    group_id: String,
+    name: String,
+    description: Option<String>,
+    _creator_id: String,
+    category_id: Option<String>,
+    visibility: Option<String>,
+    member_ids: Option<Vec<String>>,
+    discord_move: bool,
+    state: &Arc<AppState>,
+) -> Result<Channel> {
+    let visibility = visibility.unwrap_or_else(pollis_api::directory::public_visibility);
+    let secret = visibility == pollis_api::directory::CHANNEL_SECRET;
+    if !secret && visibility != pollis_api::directory::CHANNEL_PUBLIC {
+        return Err(crate::error::Error::Other(anyhow::anyhow!(
+            "visibility must be public or secret"
+        )));
+    }
+    let member_ids: Vec<String> = if secret {
+        member_ids
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|m| m != &_creator_id)
+            .collect()
+    } else {
+        Vec::new()
+    };
     let group = crate::commands::ds_reads::group(state, &group_id, &_creator_id, false).await?;
     if !group.authorized {
         return Err(crate::error::Error::User(crate::error::UserError::NotGroupMember));
@@ -85,17 +124,30 @@ pub async fn create_channel(
         description: description.clone(),
         // One channel kind (#2557): the column keeps its default, never read.
         channel_type: "text".to_string(),
-        creator_id: Some(_creator_id),
+        creator_id: Some(_creator_id.clone()),
         category_id: category_id.clone(),
+        visibility: secret.then(|| visibility.clone()),
+        member_ids,
+        discord_move: secret && discord_move,
     };
     // The DS picks the slug (#2523): only it sees the group's other channels.
     let pollis_api::groups::CreatedChannel::Ok { slug } =
-        crate::commands::mls::ds_post_json(state, &body).await?;
+        match crate::commands::mls::ds_post_json(state, &body).await {
+            Ok(created) => created,
+            Err(e) => {
+                return Err(super::secret_channels::needs_update_named(state, &group_id, &_creator_id, e).await)
+            }
+        };
 
-    // Tell other members a channel appeared (#874).
-    notify_group(state, &group_id, "create_channel").await;
+    if secret {
+        // Its own MLS group (#2555), its members added; wakes the group itself.
+        super::secret_channels::start_mls_group(state, &group_id, &id, &_creator_id).await;
+    } else {
+        // Tell other members a channel appeared (#874).
+        notify_group(state, &group_id, "create_channel").await;
+    }
 
-    Ok(Channel { id, group_id, name, description, slug, category_id })
+    Ok(Channel { id, group_id, name, description, slug, category_id, visibility })
 }
 
 /// Tell the group's other members (and this account's other devices) that its
@@ -247,6 +299,12 @@ pub async fn update_channel(
         slug,
         ..
     } = crate::commands::mls::ds_post_json(state, &body).await?;
+    let visibility = role
+        .channels
+        .iter()
+        .find(|c| c.id == id)
+        .map(|c| c.visibility.clone())
+        .unwrap_or_else(pollis_api::directory::public_visibility);
     let group_id = if group_id.is_empty() {
         updated_group_id.clone()
     } else {
@@ -269,6 +327,7 @@ pub async fn update_channel(
         slug,
         // The update response does not carry it; callers re-read the list.
         category_id: None,
+        visibility,
     })
 }
 
@@ -339,6 +398,7 @@ mod name_taken_tests {
             channel_type: "text".into(),
             slug: slug.map(Into::into),
             category_id: None,
+            visibility: "public".into(),
         }
     }
 
