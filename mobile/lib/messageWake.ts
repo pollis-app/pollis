@@ -14,7 +14,7 @@ type ListedChannel = { id: string; visibility?: string };
  * One channel per MLS group a group's channels stand for: its first public channel (every public
  * channel shares the group's) and each secret channel (#2555, its own MLS group).
  */
-export function mlsGroupHandles(channels: ReadonlyArray<ListedChannel>): string[] {
+function mlsGroupHandles(channels: ReadonlyArray<ListedChannel>): string[] {
   const out: string[] = [];
   const firstPublic = channels.find((c) => c.visibility !== "secret");
   if (firstPublic) {
