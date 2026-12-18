@@ -527,13 +527,14 @@ async fn finish(state: &Arc<AppState>, nonce: Option<&str>, token: &str) -> Resu
         .ok_or(Error::User(UserError::DiscordClaimFailed))
 }
 
-/// The group's first text channel, where a claim record goes when none was named.
+/// The group's first channel, where a claim record goes when none was named.
+/// Every channel holds text (#2557), a former voice channel included.
 pub(crate) async fn first_channel(state: &Arc<AppState>, group_id: &str, user_id: &str) -> Result<String> {
     crate::commands::groups::list_user_groups_with_channels(user_id.to_string(), state)
         .await?
         .into_iter()
         .find(|g| g.id == group_id)
-        .and_then(|g| g.channels.into_iter().find(|c| c.channel_type == "text").map(|c| c.id))
+        .and_then(|g| g.channels.into_iter().next().map(|c| c.id))
         .ok_or(Error::User(UserError::ChannelGone))
 }
 

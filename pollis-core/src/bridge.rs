@@ -983,14 +983,11 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let owner_id: String = arg(&args, "ownerId")?;
             let create_default_text_channel: Option<bool> =
                 arg_opt(&args, "createDefaultTextChannel")?;
-            let create_default_voice_channel: Option<bool> =
-                arg_opt(&args, "createDefaultVoiceChannel")?;
             ok(groups::create_group(
                 name,
                 description,
                 owner_id,
                 create_default_text_channel,
-                create_default_voice_channel,
                 &state()?,
             )
             .await?)
@@ -1295,14 +1292,12 @@ async fn invoke_inner(cmd: String, args_json: String) -> Result<String, BridgeEr
             let group_id: String = arg(&args, "groupId")?;
             let name: String = arg(&args, "name")?;
             let description: Option<String> = arg_opt(&args, "description")?;
-            let channel_type: Option<String> = arg_opt(&args, "channelType")?;
             let creator_id: String = arg(&args, "creatorId")?;
             let category_id: Option<String> = arg_opt(&args, "categoryId")?;
             ok(groups::create_channel(
                 group_id,
                 name,
                 description,
-                channel_type,
                 creator_id,
                 category_id,
                 &state()?,

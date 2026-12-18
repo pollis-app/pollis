@@ -366,7 +366,7 @@ pub async fn discord_move_begin_new_group(state: &Arc<AppState>, provisional_nam
     if !pollis_api::profile::is_valid_display_name(&name) {
         return Err(Error::User(UserError::DiscordMoveFailed));
     }
-    let group = groups::create_group(name, None, user_id.clone(), Some(false), Some(false), state).await?;
+    let group = groups::create_group(name, None, user_id.clone(), Some(false), state).await?;
     match begin(state, &group.id, &user_id, true).await {
         Ok(MoveBegin { authorize_url }) => Ok(MoveBeginNewGroup { group_id: group.id, authorize_url }),
         Err(e) => {
@@ -539,7 +539,6 @@ fn build_preview(export: &pollis_import::model::Export, g: &GroupWithChannels, d
     let by_slug: BTreeMap<String, String> = g
         .channels
         .iter()
-        .filter(|c| c.channel_type == "text")
         .map(|c| (channel_slug_of(c), c.id.clone()))
         .collect();
     // Discord says a channel is private only through its overwrites, which the plan reads.
@@ -548,11 +547,20 @@ fn build_preview(export: &pollis_import::model::Export, g: &GroupWithChannels, d
     let mut channels: Vec<&pollis_import::model::Channel> = export
         .channels
         .iter()
-        .filter(|c| matches!(c.kind, ChannelKind::Text | ChannelKind::Announcement))
+        // One channel kind (#2557): a voice or stage channel comes across as an ordinary
+        // channel, its text chat with it.
+        .filter(|c| {
+            matches!(
+                c.kind,
+                ChannelKind::Text | ChannelKind::Announcement | ChannelKind::Voice | ChannelKind::Stage
+            )
+        })
         .collect();
+    // Discord's order: by category, text-like before voice-like within one, then by position.
     channels.sort_by_key(|c| {
         (
             c.category.as_ref().and_then(|k| k.position).unwrap_or(-1),
+            matches!(c.kind, ChannelKind::Voice | ChannelKind::Stage),
             c.position.unwrap_or(0),
         )
     });
@@ -625,7 +633,7 @@ pub(crate) async fn configure_inner(
             MappingAction::Skip => continue,
             MappingAction::Merge => {
                 let id = entry.pollis_channel_id.clone().ok_or(Error::User(UserError::DiscordMoveFailed))?;
-                if !g.channels.iter().any(|ch| ch.id == id && ch.channel_type == "text") {
+                if !g.channels.iter().any(|ch| ch.id == id) {
                     return Err(Error::User(UserError::ChannelGone));
                 }
                 id
@@ -649,7 +657,6 @@ pub(crate) async fn configure_inner(
                     group_id.clone(),
                     name.clone(),
                     None,
-                    Some("text".to_string()),
                     user_id.clone(),
                     category_id,
                     state,
@@ -816,6 +823,79 @@ mod tests {
         assert!(retention_warning(365, &id, now).is_some());
         assert!(retention_warning(0, &id, now).is_none(), "Forever keeps everything");
         assert!(retention_warning(10_000, &id, now).is_none());
+    }
+
+    fn discord_channel(id: &str, name: &str, kind: pollis_import::model::ChannelKind, position: i64) -> pollis_import::model::Channel {
+        pollis_import::model::Channel {
+            id: id.into(),
+            name: name.into(),
+            kind,
+            topic: None,
+            category: None,
+            parent_id: None,
+            position: Some(position),
+            overwrites: Vec::new(),
+            private: false,
+            archived: false,
+            members: Vec::new(),
+            messages: Vec::new(),
+            file: None,
+        }
+    }
+
+    /// #2557: one channel kind. A Discord voice or stage channel comes across as an ordinary
+    /// channel (its text chat with it), after the text channels as Discord draws them, and one
+    /// whose name a Pollis channel has, a former voice channel included, merges into it.
+    #[test]
+    fn voice_and_stage_channels_move_as_ordinary_channels() {
+        use pollis_import::model::ChannelKind;
+        let export = pollis_import::model::Export {
+            source: pollis_import::model::Source::DiscordApi,
+            community: pollis_import::model::Community { id: "1".into(), name: "Den".into(), icon: None },
+            channels: vec![
+                discord_channel("v1", "lounge", ChannelKind::Voice, 0),
+                discord_channel("t1", "general", ChannelKind::Text, 1),
+                discord_channel("s1", "stage", ChannelKind::Stage, 2),
+                discord_channel("f1", "forum", ChannelKind::Forum, 3),
+            ],
+            categories: Vec::new(),
+            people: Default::default(),
+            emoji: Default::default(),
+            roles: Vec::new(),
+            owner_id: None,
+            user_groups: Vec::new(),
+            has_snapshot: true,
+            warnings: Vec::new(),
+        };
+        let lounge = groups::Channel {
+            id: "p-lounge".into(),
+            group_id: "g".into(),
+            name: "lounge".into(),
+            description: None,
+            slug: Some("lounge".into()),
+            category_id: None,
+        };
+        let g = GroupWithChannels {
+            id: "g".into(),
+            name: "Den".into(),
+            description: None,
+            owner_id: "me".into(),
+            created_at: "t".into(),
+            current_user_role: "admin".into(),
+            channels: vec![lounge],
+            categories: Vec::new(),
+        };
+        let preview = build_preview(&export, &g, 0, 0);
+        let got: Vec<(&str, &Proposed)> = preview.channels.iter().map(|c| (c.discord_id.as_str(), &c.proposed)).collect();
+        assert_eq!(
+            got,
+            vec![
+                ("t1", &Proposed::Create),
+                ("v1", &Proposed::Merge { pollis_channel_id: "p-lounge".into() }),
+                ("s1", &Proposed::Create),
+            ],
+            "text first, then voice-like, each an ordinary channel; a forum has no chat to move"
+        );
     }
 
     #[test]

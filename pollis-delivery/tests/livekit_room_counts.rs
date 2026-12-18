@@ -312,3 +312,175 @@ async fn an_oversized_batch_is_refused() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     drop(db);
 }
+
+/// A stand-in LiveKit that also answers `ListRooms` (filtered by `names`, as LiveKit
+/// does) and counts the `ListParticipants` calls it is asked.
+async fn fake_livekit_with_rooms(
+    table: Vec<(String, Vec<String>)>,
+) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+    let table = Arc::new(table);
+    let listed = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let rooms_table = Arc::clone(&table);
+    let parts_table = Arc::clone(&table);
+    let parts_listed = Arc::clone(&listed);
+    let app = Router::new()
+        .route(
+            "/twirp/livekit.RoomService/ListRooms",
+            post(move |Json(body): Json<serde_json::Value>| {
+                let table = Arc::clone(&rooms_table);
+                async move {
+                    let names: Vec<String> = body["names"]
+                        .as_array()
+                        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+                        .unwrap_or_default();
+                    let rooms: Vec<serde_json::Value> = table
+                        .iter()
+                        .filter(|(r, _)| names.contains(r))
+                        .map(|(r, ids)| serde_json::json!({ "name": r, "num_participants": ids.len() }))
+                        .collect();
+                    Json(serde_json::json!({ "rooms": rooms }))
+                }
+            }),
+        )
+        .route(
+            "/twirp/livekit.RoomService/ListParticipants",
+            post(move |Json(body): Json<serde_json::Value>| {
+                let table = Arc::clone(&parts_table);
+                let listed = Arc::clone(&parts_listed);
+                async move {
+                    listed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let room = body["room"].as_str().unwrap_or_default().to_string();
+                    match table.iter().find(|(r, _)| *r == room) {
+                        Some((_, ids)) => {
+                            let participants: Vec<serde_json::Value> =
+                                ids.iter().map(|i| serde_json::json!({ "identity": i })).collect();
+                            (StatusCode::OK, Json(serde_json::json!({ "participants": participants })))
+                        }
+                        None => (StatusCode::NOT_FOUND, Json(serde_json::json!({ "msg": "room not found" }))),
+                    }
+                }
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    (format!("ws://{addr}"), listed)
+}
+
+/// #2557: every channel can host a call, so the sidebar asks about every channel. One
+/// `ListRooms` finds the rooms that exist and only those are listed, so a group of quiet
+/// channels costs one LiveKit call, not one per channel.
+#[tokio::test]
+async fn only_rooms_that_exist_are_listed() {
+    let db = fresh_db().await;
+    let alice = seed_actor(&db, "alice").await;
+    let rooms: Vec<String> = (0..40).map(|i| format!("ch-{i}")).collect();
+    for room in &rooms {
+        seed_group(&db, room, &["alice", "bob"]).await;
+    }
+    let key = PseudonymKey::legacy(API_SECRET);
+    let bob = participant_pseudonym(&key, "ch-7", "bob", "dev-bob", ParticipantKind::Voice);
+    let (url, listed) = fake_livekit_with_rooms(vec![(room_pseudonym(&key, "ch-7"), vec![bob])]).await;
+    let state = AppState::new(db.arc(), true).with_broker_config(livekit_broker(&url));
+    let router = build_router_with_state(state);
+
+    let refs: Vec<&str> = rooms.iter().map(String::as_str).collect();
+    let (status, body) = counts_of(router, signed_counts(&alice, &refs)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let counts = body["counts"].as_array().unwrap();
+    assert_eq!(counts.len(), 40);
+    for c in counts {
+        let expected = if c["room"] == "ch-7" { 1 } else { 0 };
+        assert_eq!(c["count"], expected, "{c}");
+    }
+    assert_eq!(listed.load(std::sync::atomic::Ordering::SeqCst), 1, "only the one live room was listed");
+    drop(db);
+}
+
+/// #2557: who is in a channel's call, for the push fan-out: voice participants only,
+/// each user once however many devices they joined with; a `view` receiver is not in it.
+#[tokio::test]
+async fn call_members_are_the_voice_participants() {
+    let db = fresh_db().await;
+    seed_group(&db, "ch-1", &["alice", "bob", "carol"]).await;
+    let key = PseudonymKey::legacy(API_SECRET);
+    let table = vec![(
+        room_pseudonym(&key, "ch-1"),
+        vec![
+            participant_pseudonym(&key, "ch-1", "bob", "dev-bob", ParticipantKind::Voice),
+            participant_pseudonym(&key, "ch-1", "bob", "dev-bob-2", ParticipantKind::Voice),
+            participant_pseudonym(&key, "ch-1", "carol", "dev-carol", ParticipantKind::View),
+            "not-ours".into(),
+        ],
+    )];
+    let (url, _) = fake_livekit_with_rooms(table).await;
+    let state = AppState::new(db.arc(), true).with_broker_config(livekit_broker(&url));
+
+    assert_eq!(pollis_delivery::broker::call_members(&state, "ch-1").await, vec!["bob".to_string()]);
+    assert!(pollis_delivery::broker::call_members(&state, "ch-2").await.is_empty(), "no call, nobody");
+    let conn = db.conn().await.unwrap();
+    assert_eq!(
+        pollis_delivery::broker::call_members_for_push(&state, &conn, "ch-1").await,
+        vec!["bob".to_string()]
+    );
+    drop(db);
+}
+
+fn signed_post(actor: &Actor, path: &str, json: serde_json::Value) -> Request<Body> {
+    let body = serde_json::to_vec(&json).unwrap();
+    let ts = now_ts();
+    let msg = canonical_message("POST", path, ts, &body);
+    let sig = b64(&actor.key.sign(&msg).encode());
+    Request::builder()
+        .method("POST")
+        .uri(path)
+        .header("content-type", "application/json")
+        .header("X-Pollis-User", actor.user_id.as_str())
+        .header("X-Pollis-Device", actor.device_id.as_str())
+        .header("X-Pollis-Timestamp", ts.to_string())
+        .header("X-Pollis-Signature", sig)
+        .body(Body::from(body))
+        .unwrap()
+}
+
+/// #2557: one channel kind. Any channel's call, a former voice channel's or an ordinary
+/// one's, can be joined by the group's members, and only by them.
+#[tokio::test]
+async fn any_channels_call_is_open_to_its_group_members_only() {
+    let db = fresh_db().await;
+    let alice = seed_actor(&db, "alice").await;
+    let mallory = seed_actor(&db, "mallory").await;
+    seed_group(&db, "g-1", &["alice", "bob"]).await;
+    let conn = db.conn().await.unwrap();
+    for (id, kind) in [("ch-text", "text"), ("ch-voice", "voice")] {
+        conn.execute(
+            "INSERT INTO conversation (id, kind) VALUES (?1, 'channel')",
+            libsql::params![id],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO channels (id, group_id, name, channel_type) VALUES (?1, 'g-1', ?1, ?2)",
+            libsql::params![id, kind],
+        )
+        .await
+        .unwrap();
+    }
+    let url = fake_livekit(Vec::new()).await;
+    let state = AppState::new(db.arc(), true).with_broker_config(livekit_broker(&url));
+    let router = build_router_with_state(state);
+
+    for room in ["ch-text", "ch-voice"] {
+        let ask = |actor: &Actor| {
+            signed_post(actor, "/v1/livekit/token", serde_json::json!({ "room": room, "kind": "voice" }))
+        };
+        let (status, body) = counts_of(router.clone(), ask(&alice)).await;
+        assert_eq!(status, StatusCode::OK, "a member joins {room}'s call: {body}");
+        assert!(body["token"].as_str().is_some_and(|t| !t.is_empty()), "{body}");
+        let (status, _) = counts_of(router.clone(), ask(&mallory)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "an outsider is refused {room}'s call");
+    }
+    drop(db);
+}

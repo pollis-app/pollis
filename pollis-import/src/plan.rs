@@ -84,29 +84,11 @@ pub struct CategoryPlan {
     pub exists: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TargetKind {
-    Text,
-    Voice,
-}
-
-impl TargetKind {
-    /// The value `create_channel` takes.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            TargetKind::Text => "text",
-            TargetKind::Voice => "voice",
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct ChannelPlan {
     pub source_id: String,
     pub source_name: String,
     pub name: String,
-    pub kind: TargetKind,
     /// The category's name ([`CategoryPlan::name`]), or `None` for the
     /// uncategorised block.
     pub category: Option<String>,
@@ -188,7 +170,6 @@ fn name_bits(bits: u64) -> (Vec<Permission>, u32) {
 pub enum ChannelNote {
     Announcement,
     Forum,
-    Stage,
     Renamed { from: String },
     /// Archived on the source; imported because the admin asked for archived channels.
     Archived,
@@ -483,9 +464,14 @@ pub fn plan(export: &Export, options: &ImportOptions) -> ImportPlan {
             });
             continue;
         }
-        let kind = match &ch.kind {
-            ChannelKind::Text | ChannelKind::Announcement | ChannelKind::Forum => TargetKind::Text,
-            ChannelKind::Voice | ChannelKind::Stage => TargetKind::Voice,
+        // One channel kind (#2557): voice and stage channels arrive as ordinary
+        // channels, in Discord's order, and their text chat imports like any other.
+        match &ch.kind {
+            ChannelKind::Text
+            | ChannelKind::Announcement
+            | ChannelKind::Forum
+            | ChannelKind::Voice
+            | ChannelKind::Stage => {}
             ChannelKind::Thread => continue,
             ChannelKind::Direct => {
                 skipped_channels.push(Skipped {
@@ -507,7 +493,6 @@ pub fn plan(export: &Export, options: &ImportOptions) -> ImportPlan {
         match &ch.kind {
             ChannelKind::Announcement => notes.push(ChannelNote::Announcement),
             ChannelKind::Forum => notes.push(ChannelNote::Forum),
-            ChannelKind::Stage => notes.push(ChannelNote::Stage),
             _ => {}
         }
         if ch.archived {
@@ -566,7 +551,6 @@ pub fn plan(export: &Export, options: &ImportOptions) -> ImportPlan {
             source_name: ch.name.clone(),
             exists: existing.contains(&(category.as_ref().map(|n| n.to_lowercase()), name.to_lowercase())),
             name,
-            kind,
             category,
             description: ch.topic.as_deref().map(fit_description).filter(|d| !d.is_empty()),
             private,

@@ -95,9 +95,9 @@ async fn main() -> Result<()> {
     let target = preview.target.as_ref().map(|t| t.group_id.clone()).or(Some(import::TARGET_NEW.to_string()));
     let first = import::import_apply(source, path.clone(), me.id.clone(), target, options.clone(), &state).await?;
     report("FIRST", &first);
-    let text_channels: Vec<String> =
-        preview.plan.channels.iter().filter(|c| c.kind.as_str() == "text").map(|c| c.source_id.clone()).collect();
-    let posted = post_history(source, &path, &me.id, &first.group_id, &text_channels, &state).await?;
+    // Every channel holds text (#2557), a former voice channel included.
+    let channels: Vec<String> = preview.plan.channels.iter().map(|c| c.source_id.clone()).collect();
+    let posted = post_history(source, &path, &me.id, &first.group_id, &channels, &state).await?;
     println!("FIRST HISTORY +{} posted, {} already", posted.0, posted.1);
 
     let again = import::import_preview(source, path.clone(), me.id.clone(), None, None, &state).await?;
@@ -115,7 +115,7 @@ async fn main() -> Result<()> {
     if second.email_invites.iter().any(|i| i.outcome == EmailInviteOutcome::Invited) {
         bail!("the second run invited someone again");
     }
-    let again_posted = post_history(source, &path, &me.id, &first.group_id, &text_channels, &state).await?;
+    let again_posted = post_history(source, &path, &me.id, &first.group_id, &channels, &state).await?;
     println!("SECOND HISTORY +{} posted, {} already", again_posted.0, again_posted.1);
     if again_posted.0 > 0 {
         bail!("the second run posted {} message(s) again", again_posted.0);
@@ -128,24 +128,18 @@ async fn main() -> Result<()> {
     let layout: Vec<String> = g
         .channels
         .iter()
-        .map(|c| {
-            let voice = if c.channel_type == "voice" { " (voice)" } else { "" };
-            match c.category_id.as_deref().and_then(|id| names.get(id)) {
-                Some(k) => format!("{k} / {}{voice}", c.name),
-                None => format!("{}{voice}", c.name),
-            }
+        .map(|c| match c.category_id.as_deref().and_then(|id| names.get(id)) {
+            Some(k) => format!("{k} / {}", c.name),
+            None => c.name.clone(),
         })
         .collect();
     let planned: Vec<String> = preview
         .plan
         .channels
         .iter()
-        .map(|c| {
-            let voice = if c.kind.as_str() == "voice" { " (voice)" } else { "" };
-            match &c.category {
-                Some(k) => format!("{k} / {}{voice}", c.name),
-                None => format!("{}{voice}", c.name),
-            }
+        .map(|c| match &c.category {
+            Some(k) => format!("{k} / {}", c.name),
+            None => c.name.clone(),
         })
         .collect();
     println!("CATEGORIES {:?}", g.categories.iter().map(|k| k.name.as_str()).collect::<Vec<_>>());

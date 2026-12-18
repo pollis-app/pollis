@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use pollis_import::model::{Media, MessageKind, Source};
-use pollis_import::plan::{plan, ImportOptions, Note, TargetKind};
+use pollis_import::plan::{plan, ImportOptions, Note};
 use pollis_import::{read_export, report, SourceKind};
 
 fn fixture(name: &str) -> PathBuf {
@@ -110,7 +110,6 @@ fn the_plan_creates_one_channel_per_topic_and_imports_history() {
     assert!(p.categories.is_empty());
     let names: Vec<&str> = p.channels.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["general", "Books", "Trips 2024"]);
-    assert!(p.channels.iter().all(|c| c.kind == TargetKind::Text));
     assert_eq!(p.totals.messages, 12);
     assert_eq!(p.totals.system_messages, 6);
     assert_eq!(p.totals.media_missing, 2);

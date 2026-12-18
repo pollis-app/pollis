@@ -722,7 +722,6 @@ async fn channel_slugs_are_unique_in_the_group_and_follow_renames() {
             "groupId": group,
             "name": name,
             "description": null,
-            "channelType": "text",
             "creatorId": user,
         })
     };
@@ -1008,4 +1007,57 @@ async fn the_unlock_returns_before_the_post_join_self_update() {
 
     drop(alice);
     drop(carol);
+}
+
+/// #2557: one channel kind. A channel an older client made as a voice channel (`channelType:
+/// "voice"`) is an ordinary channel: it carries messages both ways, the lists name it like any
+/// other (no type is read back), and its call keys come from the group like any channel's.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_former_voice_channel_holds_messages_like_any_channel() {
+    wipe().await;
+
+    let mut alice = TestClient::new().await;
+    let mut bob = TestClient::new().await;
+    alice.sign_up("alice@test.local").await;
+    let bob_profile = bob.sign_up("bob@test.local").await;
+
+    let group = alice.create_group("One kind").await;
+    let lounge: serde_json::Value = alice
+        .invoke_json(
+            "create_channel",
+            json!({ "groupId": group, "name": "lounge", "description": null,
+                    "channelType": "voice", "creatorId": alice.user_id() }),
+        )
+        .await;
+    let lounge = lounge["id"].as_str().expect("channel id").to_string();
+    assert!(lounge_is_listed_plainly(&alice.list_group_channels(&group).await, &lounge));
+
+    alice.invite(&group, &bob_profile.username).await;
+    let invite = bob.first_pending_invite().await.expect("bob's invite");
+    bob.accept_invite(invite["id"].as_str().expect("invite id")).await;
+    bob.poll().await;
+    alice.process_commits_for(&lounge).await;
+    assert!(lounge_is_listed_plainly(&bob.list_group_channels(&group).await, &lounge));
+
+    alice.send_channel_message(&lounge, "notes from the call").await;
+    let seen = bob.fetch_channel_messages(&lounge).await;
+    assert!(
+        seen.iter().any(|m| m["content"] == "notes from the call"),
+        "bob reads the former voice channel: {seen:?}"
+    );
+    bob.send_channel_message(&lounge, "got them").await;
+    let seen = alice.fetch_channel_messages(&lounge).await;
+    assert!(seen.iter().any(|m| m["content"] == "got them"), "and writes to it: {seen:?}");
+    // Nothing but what was written: a call leaves no line in the history.
+    let contents: Vec<&str> = seen.iter().filter_map(|m| m["content"].as_str()).collect();
+    assert_eq!(contents.len(), 2, "{contents:?}");
+}
+
+/// The channel is in the list, and the list carries no channel kind for a client to branch on.
+fn lounge_is_listed_plainly(channels: &[serde_json::Value], id: &str) -> bool {
+    channels
+        .iter()
+        .find(|c| c["id"] == id)
+        .is_some_and(|c| c.get("channel_type").is_none())
 }

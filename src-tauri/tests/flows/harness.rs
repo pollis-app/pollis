@@ -1691,7 +1691,6 @@ impl TestClient {
                     "description": null,
                     "ownerId": self.user_id(),
                     "createDefaultTextChannel": true,
-                    "createDefaultVoiceChannel": true,
                 }),
             )
             .await;
@@ -1808,7 +1807,6 @@ impl TestClient {
                     "groupId": group_id,
                     "name": name,
                     "description": null,
-                    "channelType": "text",
                     "creatorId": self.user_id(),
                 }),
             )
@@ -1820,8 +1818,8 @@ impl TestClient {
         self.list_group_channels(group_id)
             .await
             .into_iter()
-            .find(|c| c["channel_type"] == "text")
-            .expect("a text channel")["id"]
+            .next()
+            .expect("a channel")["id"]
             .as_str()
             .expect("channel id")
             .to_string()

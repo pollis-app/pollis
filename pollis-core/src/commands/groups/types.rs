@@ -24,8 +24,8 @@ pub struct Channel {
     pub group_id: String,
     pub name: String,
     pub description: Option<String>,
-    // 'text' or 'voice' — persisted in Turso.
-    pub channel_type: String,
+    // One channel kind (#2557): every channel holds text and, on desktop, can
+    // host a call. The remote `channel_type` column is no longer read.
     /// Unique within the group, derived from the name and regenerated on
     /// rename (#2523; `pollis_api::channel_slug`). `None` only from a DS that
     /// predates slugs, or for a row its backfill has not reached yet.

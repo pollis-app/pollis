@@ -36,14 +36,13 @@ pub async fn send_message(
     Ok(message)
 }
 
-/// Create a group owned by `owner_id` (§8 "Create group"). `create_default_*`
-/// toggle the auto-created text / voice channels; `None` takes the core default (both off).
+/// Create a group owned by `owner_id` (§8 "Create group").
+/// `create_default_text_channel` toggles the auto-created #General; `None` takes the core default (off).
 pub async fn create_group(
     name: &str,
     description: Option<String>,
     owner_id: &str,
     create_default_text_channel: Option<bool>,
-    create_default_voice_channel: Option<bool>,
     state: &Arc<AppState>,
 ) -> Result<Group> {
     let group = groups::create_group(
@@ -51,20 +50,18 @@ pub async fn create_group(
         description,
         owner_id.to_string(),
         create_default_text_channel,
-        create_default_voice_channel,
         state,
     )
     .await?;
     Ok(group)
 }
 
-/// Create a channel in `group_id` (§8 "Create channel"). `channel_type` is
-/// `Some("text")` / `Some("voice")`; `None` takes the core default (`text`).
+/// Create a channel in `group_id` (§8 "Create channel"). There is one channel
+/// kind (#2557): every channel holds text.
 pub async fn create_channel(
     group_id: &str,
     name: &str,
     description: Option<String>,
-    channel_type: Option<String>,
     creator_id: &str,
     state: &Arc<AppState>,
 ) -> Result<Channel> {
@@ -72,7 +69,6 @@ pub async fn create_channel(
         group_id.to_string(),
         name.to_string(),
         description,
-        channel_type,
         creator_id.to_string(),
         // The TUI lists channels flat, in the DS's display order (#2031).
         None,
@@ -223,7 +219,7 @@ pub async fn toggle_reaction(
 /// Create a group named `name` owned by `user_id`, with the default text
 /// channel on and no voice channel.
 pub async fn new_group(state: &Arc<AppState>, user_id: &str, name: &str) -> Result<Group> {
-    create_group(name, None, user_id, Some(true), Some(false), state).await
+    create_group(name, None, user_id, Some(true), state).await
 }
 
 /// Create a text channel named `name` in `group_id`, created by `user_id`.
@@ -233,7 +229,7 @@ pub async fn new_channel(
     user_id: &str,
     name: &str,
 ) -> Result<Channel> {
-    create_channel(group_id, name, None, Some("text".to_string()), user_id, state).await
+    create_channel(group_id, name, None, user_id, state).await
 }
 
 /// Start a 2-person DM from `user_id` to `other_user_id`.

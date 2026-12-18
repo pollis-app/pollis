@@ -280,6 +280,9 @@ pub struct ChannelWire {
     pub name: String,
     #[serde(default)]
     pub description: Option<String>,
+    /// The stored `channel_type`, still sent for clients from before #2557,
+    /// which tell text and voice channels apart. Current clients ignore it:
+    /// every channel holds text and can host a call.
     pub channel_type: String,
     /// Its slug, unique within the group (#2523; `crate::channel_slug`).
     /// `None` from a DS that predates slugs, or for a row not yet backfilled.

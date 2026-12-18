@@ -209,7 +209,7 @@ pub async fn import_apply(
         None => {
             let fresh = ImportOptions { include_archived: options.include_archived, ..ImportOptions::default() };
             let plan = pollis_import::plan::plan(&export, &fresh);
-            let g = groups::create_group(plan.group.name.clone(), None, user_id.clone(), Some(false), Some(false), state)
+            let g = groups::create_group(plan.group.name.clone(), None, user_id.clone(), Some(false), state)
                 .await?;
             (g.id, g.name, true, plan)
         }
@@ -271,7 +271,6 @@ pub async fn import_apply(
             group_id.clone(),
             c.name.clone(),
             c.description.clone(),
-            Some(c.kind.as_str().to_string()),
             user_id.clone(),
             category_id,
             state,

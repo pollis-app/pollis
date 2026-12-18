@@ -8,7 +8,7 @@ use std::path::Path;
 use pollis_import::discord::snapshot::export_from_snapshot;
 use pollis_import::model::Export;
 use pollis_import::plan::{
-    plan, ChannelNote, ExistingChannel, ImportOptions, Note, Permission, RoleTarget, TargetKind,
+    plan, ChannelNote, ExistingChannel, ImportOptions, Note, Permission, RoleTarget,
 };
 use pollis_import::report;
 
@@ -21,10 +21,9 @@ fn layout(p: &pollis_import::plan::ImportPlan) -> Vec<String> {
     p.channels
         .iter()
         .map(|c| {
-            let kind = if c.kind == TargetKind::Voice { " (voice)" } else { "" };
             match &c.category {
-                Some(k) => format!("{k} / {}{kind}", c.name),
-                None => format!("{}{kind}", c.name),
+                Some(k) => format!("{k} / {}", c.name),
+                None => c.name.clone(),
             }
         })
         .collect()
@@ -47,9 +46,9 @@ fn the_snapshot_supplies_order_categories_and_unexported_channels() {
             "Campaign / lore",
             "Campaign / maps",
             "Campaign / gm-only",
-            "Campaign / the-table (voice)",
-            "Voice Channels / tavern (voice)",
-            "Voice Channels / storytime (voice)",
+            "Campaign / the-table",
+            "Voice Channels / tavern",
+            "Voice Channels / storytime",
             "Off-topic / memes",
             "Off-topic / 3-fan-art",
             // Same name as Text Channels' general: allowed in another category.
@@ -61,7 +60,8 @@ fn the_snapshot_supplies_order_categories_and_unexported_channels() {
     let by = |n: &str| p.channels.iter().find(|c| c.source_name == n).unwrap();
     assert!(matches!(by("rules").notes[0], ChannelNote::Announcement));
     assert!(matches!(by("lore").notes[0], ChannelNote::Forum));
-    assert!(matches!(by("storytime").notes[0], ChannelNote::Stage));
+    // A stage channel is an ordinary channel (#2557): no note to explain it.
+    assert!(by("storytime").notes.is_empty());
     assert!(matches!(&by("<3-fan-art").notes[0], ChannelNote::Renamed { from } if from == "<3-fan-art"));
     assert_eq!(by("rules").description.as_deref(), Some("Read before your first session"));
     assert!(!p.notes.contains(&Note::NoSnapshot));

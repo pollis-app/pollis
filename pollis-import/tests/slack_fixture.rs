@@ -78,7 +78,7 @@ fn a_workspace_becomes_one_group_with_its_channels_in_slack_order() {
     // The default channel first, then Slack's alphabetical sidebar; no categories.
     assert_eq!(names(&p), ["general", "design", "eng-backend", "leadership", "random", "watercooler-music"]);
     assert!(p.categories.is_empty());
-    assert!(p.channels.iter().all(|c| c.category.is_none() && c.kind.as_str() == "text"));
+    assert!(p.channels.iter().all(|c| c.category.is_none()));
 }
 
 #[test]

@@ -54,14 +54,14 @@ pub async fn reset_group_alias(group_id: String, user_id: String, requester_id: 
 }
 
 #[tauri::command]
-pub async fn create_group(name: String, description: Option<String>, owner_id: String, create_default_text_channel: Option<bool>, create_default_voice_channel: Option<bool>, state: State<'_, Arc<AppState>>) -> Result<Group> {
-    pollis_core::commands::groups::create_group(name, description, owner_id, create_default_text_channel, create_default_voice_channel, &state).await
+pub async fn create_group(name: String, description: Option<String>, owner_id: String, create_default_text_channel: Option<bool>, state: State<'_, Arc<AppState>>) -> Result<Group> {
+    pollis_core::commands::groups::create_group(name, description, owner_id, create_default_text_channel, &state).await
 }
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn create_channel(group_id: String, name: String, description: Option<String>, channel_type: Option<String>, _creator_id: String, category_id: Option<String>, state: State<'_, Arc<AppState>>) -> Result<Channel> {
-    pollis_core::commands::groups::create_channel(group_id, name, description, channel_type, _creator_id, category_id, &state).await
+pub async fn create_channel(group_id: String, name: String, description: Option<String>, _creator_id: String, category_id: Option<String>, state: State<'_, Arc<AppState>>) -> Result<Channel> {
+    pollis_core::commands::groups::create_channel(group_id, name, description, _creator_id, category_id, &state).await
 }
 
 #[tauri::command]

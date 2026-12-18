@@ -434,7 +434,7 @@ pub async fn send_message(
 
     // Best-effort push AFTER the envelope lands (#987); sender from the AUTHENTICATED user (#331); not on replay (#1335).
     if matches!(outcome, WriteOutcome::Ok) && !replayed {
-        if let Some(audience) =
+        if let Some(mut audience) =
             crate::push::PushAudience::from_send(parsed.push_to.clone(), parsed.push_mentions.clone())
         {
             let sender = authed.clone().unwrap_or_else(|| {
@@ -446,15 +446,18 @@ pub async fn send_message(
                 id: parsed.id.clone(),
                 sent_at: parsed.sent_at.clone(),
             };
-            let db = state.db.clone();
+            let state = state.clone();
             tokio::spawn(async move {
-                let conn = match db.conn().await {
+                let conn = match state.db.conn().await {
                     Ok(c) => c,
                     Err(e) => {
                         tracing::warn!("push fan-out: conn failed: {e}");
                         return;
                     }
                 };
+                // #2557: whoever is in the channel's call is not woken by its messages.
+                audience.in_call =
+                    crate::broker::call_members_for_push(&state, &conn, &conversation_id).await;
                 if let Err(e) = crate::push::notify_new_message(
                     &conn,
                     &conversation_id,

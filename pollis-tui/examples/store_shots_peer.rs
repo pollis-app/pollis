@@ -86,7 +86,7 @@ async fn main() -> Result<()> {
     // The welcome can trail the accept, so retry until the channel decrypts.
     let channel_id = loop {
         let gs = groups::list_user_groups_with_channels(me.id.clone(), &state).await?;
-        if let Some(ch) = gs.iter().flat_map(|g| g.channels.iter()).find(|c| c.channel_type == "text") {
+        if let Some(ch) = gs.iter().flat_map(|g| g.channels.iter()).next() {
             break ch.id.clone();
         }
         if started.elapsed() > WAIT {

@@ -9,6 +9,7 @@ use pollis_core::commands::discord_claim::{
     DiscordClaim, DiscordClaimReturn,
 };
 use pollis_core::error::{Error, UserError};
+use serde_json::json;
 use serial_test::serial;
 
 const DISCORD_ID: &str = "80351110224678912";
@@ -96,4 +97,34 @@ async fn a_claim_reaches_the_group_and_the_earliest_unrevoked_one_wins() {
     }
     assert!(claims_seen(&bob, &group_id, &channel_id).await.is_empty());
     assert!(discord_claims(&alice.state, group_id.clone()).await.unwrap().is_empty());
+}
+
+/// #2557: one channel kind. A claim made from a channel an older client created as a voice
+/// channel goes through it like through any channel: the former text-only filter takes it.
+#[tokio::test(flavor = "multi_thread")]
+#[serial]
+async fn a_claim_goes_through_a_former_voice_channel() {
+    wipe().await;
+    let mut alice = TestClient::new().await;
+    alice.sign_up("claim-alice@test.local").await;
+    let mut bob = TestClient::new().await;
+    let bob_profile = bob.sign_up("claim-bob@test.local").await;
+    let group_id = alice.create_group("Claims").await;
+    let lounge: serde_json::Value = alice
+        .invoke_json(
+            "create_channel",
+            json!({ "groupId": group_id, "name": "lounge", "description": null,
+                    "channelType": "voice", "creatorId": alice.user_id() }),
+        )
+        .await;
+    let lounge = lounge["id"].as_str().expect("channel id").to_string();
+    alice.invite(&group_id, &bob_profile.username).await;
+    let invite = bob.first_pending_invite().await.expect("bob has an invite");
+    bob.accept_invite(invite["id"].as_str().expect("invite id")).await;
+    bob.poll().await;
+    alice.process_commits_for(&lounge).await;
+
+    let bobs = claim(&bob, &group_id, &lounge, DISCORD_ID).await.expect("bob claims from the lounge");
+    assert!(bobs.accepted);
+    assert_eq!(claims_seen(&alice, &group_id, &lounge).await, vec![bobs]);
 }

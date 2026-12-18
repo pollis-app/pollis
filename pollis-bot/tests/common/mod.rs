@@ -282,8 +282,9 @@ impl InstallationCore for FakeCore {
     async fn channels(&self) -> Result<Vec<ChannelInfo>, CoreError> {
         self.assert_open();
         Ok(vec![
-            ChannelInfo { id: CHANNEL.into(), name: "alerts".into(), is_text: true },
-            ChannelInfo { id: "01VOICE".into(), name: "standup".into(), is_text: false },
+            ChannelInfo { id: CHANNEL.into(), name: "alerts".into() },
+            // A former voice channel (#2557): an ordinary channel of the group now.
+            ChannelInfo { id: "01VOICE".into(), name: "standup".into() },
         ])
     }
 

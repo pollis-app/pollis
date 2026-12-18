@@ -170,8 +170,6 @@ fn check_files(files: &[FileUpload]) -> Result<(), Refusal> {
 pub struct ChannelInfo {
     pub id: String,
     pub name: String,
-    /// Only text channels can be posted to.
-    pub is_text: bool,
 }
 
 /// The outer bound on what an installation may do: its own group's text channels.
@@ -260,7 +258,7 @@ impl Grants {
     fn exact(&self, channel: &str, action: &'static str) -> Result<String, Refusal> {
         self.channels
             .iter()
-            .find(|c| c.is_text && c.id == channel)
+            .find(|c| c.id == channel)
             .map(|c| c.id.clone())
             .ok_or_else(|| Refusal::NotInGroup { action, channel: channel.to_string() })
     }
@@ -268,12 +266,11 @@ impl Grants {
     /// An exact id wins; otherwise a case-insensitive name, `#` optional. A
     /// name two channels share is ambiguous and resolves to nothing.
     fn resolve(&self, channel: &str) -> Option<String> {
-        let text_channels = self.channels.iter().filter(|c| c.is_text);
-        if let Some(c) = text_channels.clone().find(|c| c.id == channel) {
+        if let Some(c) = self.channels.iter().find(|c| c.id == channel) {
             return Some(c.id.clone());
         }
         let wanted = channel.trim().trim_start_matches('#');
-        let mut by_name = text_channels.filter(|c| c.name.eq_ignore_ascii_case(wanted));
+        let mut by_name = self.channels.iter().filter(|c| c.name.eq_ignore_ascii_case(wanted));
         let first = by_name.next()?;
         if by_name.next().is_some() {
             return None;
@@ -288,10 +285,11 @@ mod tests {
 
     fn grants() -> Grants {
         Grants::own_group(vec![
-            ChannelInfo { id: "01CHAN".into(), name: "alerts".into(), is_text: true },
-            ChannelInfo { id: "01VOICE".into(), name: "standup".into(), is_text: false },
-            ChannelInfo { id: "01DUP1".into(), name: "dup".into(), is_text: true },
-            ChannelInfo { id: "01DUP2".into(), name: "Dup".into(), is_text: true },
+            ChannelInfo { id: "01CHAN".into(), name: "alerts".into() },
+            // A former voice channel (#2557): an ordinary channel now.
+            ChannelInfo { id: "01VOICE".into(), name: "standup".into() },
+            ChannelInfo { id: "01DUP1".into(), name: "dup".into() },
+            ChannelInfo { id: "01DUP2".into(), name: "Dup".into() },
         ])
     }
 
@@ -321,10 +319,15 @@ mod tests {
     }
 
     #[test]
-    fn a_voice_channel_and_an_ambiguous_name_are_refused() {
+    fn a_former_voice_channel_is_postable_and_an_ambiguous_name_is_refused() {
         let g = grants();
-        assert!(matches!(g.check(&post("standup", "hi")), Err(Refusal::ChannelNotGranted { .. })));
-        assert!(matches!(g.check(&post("01VOICE", "hi")), Err(Refusal::ChannelNotGranted { .. })));
+        for name in ["standup", "01VOICE"] {
+            assert_eq!(
+                g.check(&post(name, "hi")),
+                Ok(CheckedAction::Post { channel_id: "01VOICE".into(), text: "hi".into() }),
+                "{name}"
+            );
+        }
         assert!(matches!(g.check(&post("dup", "hi")), Err(Refusal::ChannelNotGranted { .. })));
     }
 
@@ -393,7 +396,7 @@ mod tests {
         };
         let too_big = Action::Forward { channel: "01CHAN".into(), text: String::new(), origin: origin.clone(), files: vec![huge] };
         assert!(matches!(g.check(&too_big), Err(Refusal::FilesTooLarge { .. })));
-        let delete = Action::DeleteForwarded { channel: "01VOICE".into(), source_message_id: "2".into() };
+        let delete = Action::DeleteForwarded { channel: "01ELSEWHERE".into(), source_message_id: "2".into() };
         assert!(matches!(g.check(&delete), Err(Refusal::NotInGroup { .. })));
     }
 
