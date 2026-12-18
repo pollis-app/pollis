@@ -366,6 +366,11 @@ credentials live.
 - `visibility` TEXT NOT NULL DEFAULT 'public' _(migration 000073, #2555)_ — `public` (every group member) or `secret` (only its `secret_channel_member` rows). Fixed at creation: the trigger `channels_visibility_fixed` refuses any change, and `channels_secret_group_fixed` refuses moving a secret channel to another group. A secret channel is its own MLS group keyed by the channel id (a public one shares the group's), so `directory::RESOLVE_COLUMNS` / `RESOLVED_GROUP_SQL` resolve it to itself; see `mls.md` → "Secret channels".
 - `admin_visibility` TEXT NOT NULL DEFAULT 'count' _(migration 000073, #2555)_ — what a group admin who is not in a secret channel learns of it: `none` nothing, `count` its id (so it counts and can be deleted), `details` also its name and member count (`secret_channels::hidden_from_admin`). A DS filter, never a key: no value ever admits a read. Meaningless on a public channel. No endpoint changes it; whatever changes it later must post a notice in each affected channel, and nobody is ever added to a channel without its members seeing it.
 
+### discord_move_secret_channel / secret_channel_left _(migration 000073, #2555)_
+- `discord_move_secret_channel(channel_id PK, group_id, ingest_key_id, ingest_key_sha256)`: the secret channels a Discord move made (an admin's create with `discord_move: true` while the move is in review). A claim admits only to these; the rows go on Undo and when a new move begins. The channel's own ingest key is registered here once (`/v1/ingest/channel-key`, trigger `discord_move_secret_channel_key_fixed`); its records are stored only sealed to it (`ingest_record.channel_key = 1`).
+- `secret_channel_left(channel_id, user_id)`: someone who left a secret channel or its group; a later claim never puts them back. A member's add clears it.
+- `user_device.caps` (bit 1): the device's build can show secret channels.
+
 ### secret_channel_member _(migration 000073, #2555)_
 - PK: (`channel_id`, `user_id`); index `idx_secret_channel_member_user(user_id)`
 - `added_by` TEXT NOT NULL — an audit field; account deletion collapses it to the member's own id (`teardown::hand_over_dangling_pointers`)

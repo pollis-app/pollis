@@ -231,6 +231,15 @@ status (state `finished`).
     `/v1/ingest/claim-role` (which the app now also calls for a plain member with channels). The
     device then external-joins each channel's MLS group and reads the group's imported records
     again from the start: `/v1/read/ingest` serves a secret channel's records to its members only.
+  - A secret channel's records are sealed to its OWN ingest key, not the group's: the admin
+    derives it at configure from the new channel's file key ring (`HKDF(file key v,
+    "pollis-ingest-channel-v1", channel id ‖ v)`), registers its public half once
+    (`/v1/ingest/channel-key`), and passes `key: { key_id, public_key }` with the channel in
+    `/v1/moves/configure`. The relay refuses a channel private on Discord without one, seals
+    its records to it and posts each with `key_sha256`; the DS stores a secret channel's
+    record only sealed to its registered key. Only the channel's members (later joiners
+    through the ring's history) derive it. The relay keeps that key for the whole move, so a
+    member removed from the channel can open what is imported after the removal.
 - `preview_group_invite_link({ token })` now returns
   `{ group_name, discord: { group_id, server_name } | null }`. A non-null `discord` means the link
   admits only through **Connect Discord** (`discord_claim_begin` with `inviteToken`);
